@@ -1,7 +1,7 @@
-import { test, expect, describe, mock } from 'bun:test';
+import { test, expect, describe, mock, beforeEach } from 'bun:test';
 import { Hono } from 'hono';
 import { createInstagramPlacesRouter, intQuery } from './instagramPlaces';
-import { createRateLimit, userOrClientKey } from '../middleware/rateLimit';
+import { createRateLimit, rateLimitStore, userOrClientKey } from '../middleware/rateLimit';
 
 function withAuth(userId: string) {
   return async (c: any, next: any) => { c.set('userId', userId); await next(); };
@@ -15,10 +15,10 @@ const noopReextractJob = mock(async () => true);
 const noopListIgPlaceDays = mock(async () => [] as number[]);
 const noopSetIgPlaceDays = mock(async () => {});
 
-describe('POST /api/korea/places/from-instagram', () => {
+describe('POST /api/instagram', () => {
   test('400 on non-instagram url', async () => {
     const enqueue = mock(async () => ({ jobId: 1, dedupeKey: 'd', status: 'pending', reused: false }));
-    const router = createInstagramPlacesRouter({ enqueue, statsHandler: () => ({}) as any, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });
+    const router = createInstagramPlacesRouter({ enqueue, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });
     const app = new Hono().use('*', withAuth('u')).route('/', router);
     const res = await app.request('/', {
       method: 'POST',
@@ -30,7 +30,7 @@ describe('POST /api/korea/places/from-instagram', () => {
 
   test('202 single url returns one job', async () => {
     const enqueue = mock(async () => ({ jobId: 7, dedupeKey: 'd', status: 'pending', reused: false }));
-    const router = createInstagramPlacesRouter({ enqueue, statsHandler: () => ({}) as any, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });
+    const router = createInstagramPlacesRouter({ enqueue, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });
     const app = new Hono().use('*', withAuth('u')).route('/', router);
     const res = await app.request('/', {
       method: 'POST',
@@ -46,7 +46,7 @@ describe('POST /api/korea/places/from-instagram', () => {
   test('202 urls[] enqueues each', async () => {
     let counter = 0;
     const enqueue = mock(async () => ({ jobId: ++counter, dedupeKey: `d${counter}`, status: 'pending', reused: false }));
-    const router = createInstagramPlacesRouter({ enqueue, statsHandler: () => ({}) as any, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });
+    const router = createInstagramPlacesRouter({ enqueue, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });
     const app = new Hono().use('*', withAuth('u')).route('/', router);
     const res = await app.request('/', {
       method: 'POST',
@@ -67,7 +67,7 @@ describe('POST /api/korea/places/from-instagram', () => {
       capturedOpts = opts;
       return { jobId: 1, dedupeKey: 'd', status: 'pending', reused: false };
     });
-    const router = createInstagramPlacesRouter({ enqueue, statsHandler: () => ({}) as any, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });
+    const router = createInstagramPlacesRouter({ enqueue, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });
     const app = new Hono().use('*', withAuth('u')).route('/', router);
     const res = await app.request('/', {
       method: 'POST',
@@ -79,27 +79,16 @@ describe('POST /api/korea/places/from-instagram', () => {
   });
 });
 
-describe('GET /_stats', () => {
-  test('returns stats payload from handler', async () => {
+describe('GET /jobs', () => {
+  test('is the only job status read: the whole-queue /_stats count is gone', async () => {
     const router = createInstagramPlacesRouter({
-      enqueue: mock(async () => ({} as any)),
-      statsHandler: mock(async () => ({ pending: 3, running: 1, dead: 0 })),
-      listJobs: noopListJobs,
-      retryJob: noopRetryJob,
-      reextractJob: noopReextractJob,
-      listExtractedPlaces: noopListExtractedPlaces,
-      listIgPlaceDays: noopListIgPlaceDays,
-      setIgPlaceDays: noopSetIgPlaceDays,
+      enqueue: mock(async () => ({} as any)), listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob,
+      listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays,
     });
     const app = new Hono().use('*', withAuth('u')).route('/', router);
-    const res = await app.request('/_stats');
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.pending).toBe(3);
+    expect((await app.request('/_stats')).status).toBe(404);
   });
-});
 
-describe('GET /jobs', () => {
   test('returns JSON body from listJobs', async () => {
     const fakeJobs = [
       { id: 1, url: 'https://www.instagram.com/p/A', status: 'done', step: 'done',
@@ -109,7 +98,6 @@ describe('GET /jobs', () => {
     const listJobs = mock(async () => fakeJobs);
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: () => ({}),
       listJobs,
       retryJob: noopRetryJob,
       reextractJob: noopReextractJob,
@@ -135,7 +123,6 @@ describe('GET /jobs', () => {
     });
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: () => ({}),
       listJobs,
       retryJob: noopRetryJob,
       reextractJob: noopReextractJob,
@@ -186,7 +173,7 @@ describe('enqueue rate limit', () => {
   test('runs after auth, keyed per user, before the queue is touched', async () => {
     const enqueue = mock(async () => ({ jobId: 1, dedupeKey: 'd', status: 'pending', reused: false }));
     const router = createInstagramPlacesRouter({
-      enqueue, statsHandler: () => ({}), listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob,
+      enqueue, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob,
       listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays,
       enqueueRateLimit: createRateLimit({ windowMs: 60_000, max: 1, keyPrefix: 'ig-enqueue-test', key: userOrClientKey }),
     });
@@ -206,12 +193,59 @@ describe('enqueue rate limit', () => {
   });
 });
 
+describe('enqueue post limit', () => {
+  beforeEach(() => rateLimitStore.clear());
+
+  function postingApp(userId: string, enqueue = mock(async () => ({ jobId: 1, dedupeKey: 'd', status: 'pending', reused: false }))) {
+    const router = createInstagramPlacesRouter({
+      enqueue, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob,
+      listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays,
+      enqueueRateLimit: createRateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'ig-enqueue-posts-test', key: userOrClientKey }),
+    });
+    const app = new Hono().use('*', withAuth(userId)).route('/', router);
+    const post = (urls: string[]) => app.request('/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls }),
+    });
+    return { enqueue, post };
+  }
+  const posts = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `https://www.instagram.com/p/${prefix}${i}`);
+
+  test('counts posts, not requests: ten 50-post pastes cannot queue 500 posts a minute', async () => {
+    const { enqueue, post } = postingApp('posts-carol');
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) statuses.push((await post(posts(`A${i}x`, 50))).status);
+    expect(statuses[0]).toBe(202);
+    expect(statuses.slice(1).every((status) => status === 429)).toBe(true);
+    expect(enqueue).toHaveBeenCalledTimes(50);
+  });
+
+  test('a paste over what is left of the minute queues none of it and says when to retry', async () => {
+    const { enqueue, post } = postingApp('posts-dave');
+    expect((await post(posts('B', 40))).status).toBe(202);
+    const refused = await post(posts('C', 30));
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: 'rate_limited' });
+    expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(enqueue).toHaveBeenCalledTimes(40);
+    expect((await postingApp('posts-erin').post(posts('D', 50))).status).toBe(202);
+  });
+
+  test('a refused paste spends none of the minute, so a smaller one still fits', async () => {
+    const { enqueue, post } = postingApp('posts-frank');
+    expect((await post(posts('E', 40))).status).toBe(202);
+    expect((await post(posts('F', 30))).status).toBe(429);
+    expect((await post(posts('G', 20))).status).toBe(202);
+    expect(enqueue).toHaveBeenCalledTimes(60);
+  });
+});
+
 describe('POST /jobs/:id/retry', () => {
   test('200 ok when retry succeeds', async () => {
     const retry = mock(async () => true);
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: mock(async () => ({})),
       listJobs: mock(async () => []),
       retryJob: retry,
       reextractJob: noopReextractJob,
@@ -227,7 +261,6 @@ describe('POST /jobs/:id/retry', () => {
   test('404 when retry returns false', async () => {
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: mock(async () => ({})),
       listJobs: mock(async () => []),
       retryJob: mock(async () => false),
       reextractJob: noopReextractJob,
@@ -242,7 +275,6 @@ describe('POST /jobs/:id/retry', () => {
   test('400 on non-numeric id', async () => {
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: mock(async () => ({})),
       listJobs: mock(async () => []),
       retryJob: mock(async () => true),
       reextractJob: noopReextractJob,
@@ -261,7 +293,6 @@ describe('GET /extracted', () => {
     const listExtractedPlaces = mock(async () => ({ places: [], total: 0, hasMore: false }));
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: () => ({}),
       listJobs: noopListJobs,
       retryJob: noopRetryJob,
       reextractJob: noopReextractJob,
@@ -284,7 +315,6 @@ describe('GET /extracted', () => {
     });
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: () => ({}),
       listJobs: noopListJobs,
       retryJob: noopRetryJob,
       reextractJob: noopReextractJob,
@@ -301,7 +331,6 @@ describe('GET /extracted', () => {
   test('400 on unknown category enum', async () => {
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: () => ({}),
       listJobs: noopListJobs,
       retryJob: noopRetryJob,
       reextractJob: noopReextractJob,
@@ -320,7 +349,6 @@ describe('POST /jobs/:id/reextract', () => {
     const reextract = mock(async () => true);
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: mock(async () => ({})),
       listJobs: mock(async () => []),
       retryJob: noopRetryJob,
       reextractJob: reextract,
@@ -337,7 +365,6 @@ describe('POST /jobs/:id/reextract', () => {
   test('404 when reextract returns false', async () => {
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: mock(async () => ({})),
       listJobs: mock(async () => []),
       retryJob: noopRetryJob,
       reextractJob: mock(async () => false),
@@ -353,7 +380,6 @@ describe('POST /jobs/:id/reextract', () => {
   test('400 on non-numeric id', async () => {
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)),
-      statsHandler: mock(async () => ({})),
       listJobs: mock(async () => []),
       retryJob: noopRetryJob,
       reextractJob: mock(async () => true),
@@ -377,7 +403,6 @@ function makeDepsWithDays(
 ) {
   return {
     enqueue: mock(async () => ({} as any)),
-    statsHandler: () => ({}),
     listJobs: noopListJobs,
     retryJob: noopRetryJob,
     reextractJob: noopReextractJob,
@@ -497,7 +522,6 @@ describe('PUT /extracted/:id/days', () => {
 describe('trips import additions', () => {
   const base = {
     enqueue: mock(async () => ({ jobId: 1, dedupeKey: 'd', status: 'pending' as const, reused: false })),
-    statsHandler: () => ({}) as any,
     retryJob: noopRetryJob,
     reextractJob: noopReextractJob,
     listExtractedPlaces: noopListExtractedPlaces,

@@ -17,9 +17,9 @@ export function getWeeklyMinutes(sessions: readonly CompletedSession[], weeks = 
   const thisMonday = getLocalDayStart(getLocalWeekStartKey(now))
   const seconds = new Map<string, { seconds: number; sessions: number }>()
   for (const session of sessions) {
-    const date = new Date(session.date)
-    if (Number.isNaN(date.getTime())) continue
-    const key = getLocalWeekStartKey(date)
+    const day = getSessionDayKey(session)
+    if (!day) continue
+    const key = getLocalWeekStartKey(day)
     const entry = seconds.get(key) ?? { seconds: 0, sessions: 0 }
     entry.seconds += session.durationSeconds
     entry.sessions += 1

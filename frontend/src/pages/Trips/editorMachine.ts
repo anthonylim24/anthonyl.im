@@ -190,8 +190,11 @@ function replayPlan(doc: Trip, from: Plan, to: Plan): Trip {
   const days = mergeDays(from.days, to.days, doc.days, "mine")
   // The wishlist: a stop moved onto a day comes back to it on undo.
   const ideas = from.ideas === to.ideas ? doc.ideas : mergeItems(from.ideas ?? [], to.ideas ?? [], doc.ideas ?? [])
+  // Dates come from the step only when it changed them: a newer change of dates kept its days.
+  const startDate = from.startDate === to.startDate ? doc.startDate : to.startDate
+  const endDate = from.endDate === to.endDate ? doc.endDate : to.endDate
   // An idea scheduled since (by a review) stays on its day, the undone edit with it.
-  return scheduledOnce(from, to, { ...doc, days, startDate: to.startDate, endDate: to.endDate, ideas })
+  return scheduledOnce(from, to, { ...doc, days, startDate, endDate, ideas })
 }
 
 function record(history: History, prev: Trip, next: Trip, undo: UndoMark | undefined): History {
@@ -353,10 +356,11 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
 
     case "SAVE_OK": {
       if (state.sync.k !== "saving" || state.sync.sent !== event.sent) return state
-      if (state.sync.queued) {
-        // An older server may have written over a copy we merged in meanwhile;
-        // the queued send carries it back. Keep the newer of the two bases.
-        const base = event.saved.updatedAt >= state.base.updatedAt ? event.saved : state.base
+      // An older server may have written over a copy we merged in meanwhile;
+      // the queued send carries it back. Keep the newer of the two bases.
+      const base = event.saved.updatedAt >= state.base.updatedAt ? event.saved : state.base
+      // Edits made while it was out go next, unless they came to nothing (made, then undone).
+      if (state.sync.queued && (base !== event.saved || !sameContent(fit(state.doc, state.base).trip, event.sent))) {
         return { ...state, base, sync: send(state, base) }
       }
       // A blank name is one being typed: the server kept the last one, but
@@ -410,10 +414,6 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
 
     case "EXTERNAL_CHANGE":
       if (!isNewer(event.trip, state.base)) return state
-      if (state.sync.k === "conflict") {
-        // A newer copy may make the merge possible again; if not, ask about this one.
-        return rebaseOnto({ ...state, sync: { k: "dirty" } }, event.trip)
-      }
       return rebaseOnto(state, event.trip)
 
     case "SERVER_FIELDS":

@@ -1,4 +1,4 @@
-import { haversineMeters } from "../data/koreaPlaces"
+import { haversineMeters } from "./geo"
 import type { ItineraryItem, Trip, TripDay } from "./types"
 
 // Where the traveller sleeps shapes every day: mornings start there,
@@ -90,15 +90,4 @@ export function describeBases(trip: Pick<Trip, "days">, days: readonly TripDay[]
     return `  ${day.id} ${day.date}: sleeping at ${JSON.stringify(base.name)}${where}${flags.length ? `; ${flags.join("; ")}` : ""}`
   })
   return lines.join("\n")
-}
-
-/** A stable fingerprint of where the traveller sleeps, to notice a change. */
-export function lodgingSignature(trip: Pick<Trip, "days">): string {
-  return trip.days
-    .flatMap((day) =>
-      day.items
-        .filter(isLodging)
-        .map((item) => `${day.id}:${(item.location?.name || item.title).trim().toLowerCase()}@${item.location?.lat?.toFixed(3) ?? ""},${item.location?.lng?.toFixed(3) ?? ""}`),
-    )
-    .join("|")
 }

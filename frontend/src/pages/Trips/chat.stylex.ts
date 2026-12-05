@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 
-// Concierge chat (FAB, panel, transcript, place / move cards, photo lightbox).
+// Concierge chat (panel, transcript, place / move cards, photo lightbox; the
+// button is TripChatLauncher.stylex.ts).
 // Composes with the atlas primitives in atlas.stylex.ts; tokens live on
 // `.trips` in index.css. The expanded panel geometry is the unlayered
 // `.trip-chat-panel-expanded` rule in index.css.
@@ -23,35 +24,6 @@ export const c = stylex.create({
   icon16: { width: "1rem", height: "1rem", flexShrink: 0 },
   icon18: { width: "1.125rem", height: "1.125rem", flexShrink: 0 },
   icon22: { width: "1.375rem", height: "1.375rem", flexShrink: 0 },
-
-  // ── FAB ───────────────────────────────────────────────
-  fab: {
-    position: "fixed",
-    right: "1.125rem",
-    bottom: "calc(1.125rem + env(safe-area-inset-bottom, 0px))",
-    zIndex: 40,
-    display: "grid",
-    placeItems: "center",
-    width: "3.5rem",
-    height: "3.5rem",
-    borderRadius: "999px",
-    backgroundColor: "var(--trips-ink)",
-    color: "var(--trips-canvas)",
-    boxShadow: "var(--trips-shadow-3)",
-    cursor: "pointer",
-    outline: "none",
-    ":focus-visible": { boxShadow: `var(--trips-shadow-3), ${ring}` },
-    // On phones and tablets the trip page has a docked bottom bar; the button
-    // sits inside it rather than floating over the itinerary.
-    "@media (max-width: 1023.98px)": {
-      right: "0.75rem",
-      bottom: "calc(0.5rem + env(safe-area-inset-bottom, 0px))",
-      width: "3rem",
-      height: "3rem",
-      boxShadow: "none",
-    },
-  },
-  fabHidden: { pointerEvents: "none", opacity: 0 },
 
   // ── Scrim ─────────────────────────────────────────────
   // Only behind a modal panel (phone sheet, expanded). A tint, never a blur:

@@ -2,7 +2,7 @@
  * Lim's world, client side: read the model's world orders out of the chat
  * stream, and keep what the visitor has built between visits.
  */
-import { WORLD_MARK, cleanItem, cleanOps, cleanPlace, cleanTweak, type ItemSpec, type PlaceSpec, type Tweak, type WorldOp } from "./spec"
+import { INK, ITEMS, PLACES, WORLD_MARK, cleanItem, cleanOps, cleanPlace, cleanTweak, type ItemSpec, type PlaceSpec, type Tweak, type WorldOp } from "./spec"
 
 export type SavedWorld = { items: ItemSpec[]; place: PlaceSpec | null; tweak?: Tweak; score?: { you: number; lim: number } }
 
@@ -21,8 +21,6 @@ export function orderState(content: string): 'no' | 'maybe' | 'yes' {
   if (!head) return content.trim() ? 'maybe' : 'no'
   return head.length < WORLD_MARK.length && WORLD_MARK.startsWith(head) ? 'maybe' : 'no'
 }
-export const isWorldReply = (content: string) => orderState(content) === 'yes'
-export const maybeWorldReply = (content: string) => orderState(content) === 'maybe'
 
 /** The first balanced {...} after the marker, minding strings. */
 function firstObject(text: string): string | null {
@@ -79,15 +77,41 @@ const write = (key: string, value: unknown) => {
   }
 }
 
+/*
+ * A catalog toy is saved as the catalog has it, and cleaning it on the way back in changes it (the
+ * gumball grows to the size every toy is scaled to), so a spec that cleans to what its catalog
+ * entry cleans to is read back as the entry. A recoloured or reshaped one cleans to something else
+ * and stays as it was made. Two differences don't count, because worlds saved before December 2026
+ * hold them: the cleaner then lifted the ink to #5F498D, and set a place's dots and rug apart from
+ * its floor its own way.
+ */
+const LIFTED_INK = /#5F498D/g
+const itemKey = (item: ItemSpec) => JSON.stringify(item).replace(LIFTED_INK, INK)
+const placeKey = (place: PlaceSpec) => JSON.stringify({ ...place, dots: null, rug: null })
+let catalog: { items: Map<string, ItemSpec>; places: Map<string, PlaceSpec> } | null = null
+const fromCatalog = () =>
+  (catalog ??= {
+    items: new Map(Object.values(ITEMS).map(({ spec }) => [itemKey(cleanItem(spec)!), spec])),
+    places: new Map(Object.values(PLACES).map(({ spec }) => [placeKey(cleanPlace(spec)!), spec])),
+  })
+const readItem = (raw: unknown): ItemSpec | null => {
+  const item = cleanItem(raw)
+  return item && (fromCatalog().items.get(itemKey(item)) ?? item)
+}
+const readPlace = (raw: unknown): PlaceSpec | null => {
+  const place = cleanPlace(raw)
+  return place && (fromCatalog().places.get(placeKey(place)) ?? place)
+}
+
 /** The world as it was left, or undefined on a first visit (so the starter toys appear). */
 export function loadWorld(): SavedWorld | undefined {
   const raw = read(WORLD_KEY) as { items?: unknown; place?: unknown; tweak?: unknown; score?: { you?: unknown; lim?: unknown } | null } | null
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.items)) return undefined
   // Six toys, plus a hoop and a goal.
-  const items = raw.items.map(cleanItem).filter((x): x is ItemSpec => x !== null).slice(0, 8)
+  const items = raw.items.map(readItem).filter((x): x is ItemSpec => x !== null).slice(0, 8)
   const points = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(999, Math.max(0, Math.round(v))) : 0)
   const score = raw.score && typeof raw.score === "object" ? { you: points(raw.score.you), lim: points(raw.score.lim) } : undefined
-  return { items, place: cleanPlace(raw.place), tweak: cleanTweak(raw.tweak) ?? undefined, score }
+  return { items, place: readPlace(raw.place), tweak: cleanTweak(raw.tweak) ?? undefined, score }
 }
 export const saveWorld = (world: SavedWorld) => write(WORLD_KEY, world)
 
@@ -97,8 +121,8 @@ export type Made = { items: ItemSpec[]; places: PlaceSpec[] }
 export function loadMade(): Made {
   const raw = read(MADE_KEY) as { items?: unknown; places?: unknown } | null
   return {
-    items: (Array.isArray(raw?.items) ? raw.items : []).map(cleanItem).filter((x): x is ItemSpec => x !== null).slice(0, MADE_MAX),
-    places: (Array.isArray(raw?.places) ? raw.places : []).map(cleanPlace).filter((x): x is PlaceSpec => x !== null).slice(0, MADE_MAX),
+    items: (Array.isArray(raw?.items) ? raw.items : []).map(readItem).filter((x): x is ItemSpec => x !== null).slice(0, MADE_MAX),
+    places: (Array.isArray(raw?.places) ? raw.places : []).map(readPlace).filter((x): x is PlaceSpec => x !== null).slice(0, MADE_MAX),
   }
 }
 

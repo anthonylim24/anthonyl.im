@@ -1,6 +1,7 @@
 // server/src/igPlaces/process.test.ts
 import { test, expect, describe, mock } from 'bun:test';
 import { createProcessor } from './process';
+import { createGeminiExtractor } from './gemini';
 import type { PostPayload, VotedPlace, EnrichedPlace } from './types';
 import type { IgComment } from './fetchComments';
 
@@ -317,6 +318,57 @@ describe('process', () => {
   });
 });
 
+describe('process: the last-resort Gemini read', () => {
+  const answer = (places: unknown[]) =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ places }) }] } }] }));
+
+  /** Both Gemini readers on one counting fetch, as wire.ts builds them. */
+  function run(opts: { primary: (body: string) => Response; comments?: IgComment[] }) {
+    const bodies: string[] = [];
+    const fetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(String(init.body));
+      return opts.primary(String(init.body));
+    }) as unknown as typeof globalThis.fetch;
+    const proc = createProcessor({
+      fetchPost: mock(async () => ({ ...payload, url: 'https://www.instagram.com/p/A' })),
+      upsertPost: mock(async () => 99),
+      buildBundle: mock(async () => ({ caption: 'nice day out', hashtags: [], mentions: [] })),
+      extract: mock(async () => []),
+      geminiPrimaryExtract: createGeminiExtractor({ apiKey: 'k', fetch }),
+      geminiExtract: createGeminiExtractor({ apiKey: 'k', fetch }),
+      fetchComments: mock(async () => opts.comments ?? []),
+      geocode: mock(async () => enriched),
+      savePlaces: mock(async () => undefined),
+      complete: mock(async () => undefined),
+      fail: mock(async () => undefined),
+      setStep: mock(async () => undefined),
+      log: mock(async () => undefined),
+    });
+    return { bodies, done: proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'd', skipVideo: true } as any) };
+  }
+
+  test('is not paid for twice when Gemini already read the same bundle and found nothing', async () => {
+    const { bodies, done } = run({ primary: () => answer([]) });
+    await done;
+    expect(bodies).toHaveLength(1);
+  });
+
+  test('runs again when comments were added to the bundle since', async () => {
+    const comment: IgComment = { id: 'c1', text: 'Go to Tosokchon near Gyeongbokgung', likesCount: 40, ownerUsername: 'a' };
+    const { bodies, done } = run({ primary: () => answer([]), comments: [comment] });
+    await done;
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toContain('Tosokchon');
+  });
+
+  test('runs again when the first read failed rather than finding nothing', async () => {
+    let calls = 0;
+    const { bodies, done } = run({ primary: () => (++calls <= 2 ? new Response('down', { status: 503 }) : answer([])) });
+    await done;
+    expect(bodies).toHaveLength(3);
+  });
+});
+
 describe('process: deadlines and failures', () => {
   function deps(overrides: Record<string, unknown> = {}) {
     return {
@@ -364,5 +416,58 @@ describe('process: deadlines and failures', () => {
     const proc = createProcessor(d as any);
     await proc({ id: 6, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
     expect(d.fail).toHaveBeenCalledTimes(1);
+  });
+
+  test('a post upsert that fails while extraction fails too is never an unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const d = deps({
+        upsertPost: mock(async () => { throw new Error('supabase POST /instagram_posts → 503'); }),
+        extract: mock(async () => { throw new Error('extract rate-limited'); }),
+      });
+      await createProcessor(d as any)({ id: 7, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+      await Bun.sleep(20);
+      expect(d.fail).toHaveBeenCalledTimes(1);
+      expect((d.fail as any).mock.calls[0][1].message).toMatch(/rate-limited/);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  test('the job signal reaches the bundle and the comments read', async () => {
+    const job = new AbortController();
+    const d = deps({
+      fetchPost: mock(async () => ({ ...payload, url: 'https://www.instagram.com/p/A' })),
+      extract: mock(async () => []),
+      fetchComments: mock(async () => []),
+    });
+    await createProcessor(d as any)({ id: 9, userId: 'u', url: 'x', dedupeKey: 'd' } as any, job.signal);
+    expect((d.buildBundle as any).mock.calls[0][1].signal).toBe(job.signal);
+    expect((d.fetchComments as any).mock.calls[0][1].signal).toBe(job.signal);
+  });
+
+  test('a job that stops during the comments read pays for no last-resort Gemini read', async () => {
+    const job = new AbortController();
+    const d = deps({
+      fetchPost: mock(async () => ({ ...payload, url: 'https://www.instagram.com/p/A' })),
+      extract: mock(async () => []),
+      fetchComments: mock(async () => { job.abort(new Error('job timed out after 1s')); return []; }),
+      geminiExtract: mock(async () => [voted]),
+    });
+    await createProcessor(d as any)({ id: 10, userId: 'u', url: 'x', dedupeKey: 'd' } as any, job.signal);
+    await Bun.sleep(10);
+    expect(d.geminiExtract).not.toHaveBeenCalled();
+    expect(d.savePlaces).not.toHaveBeenCalled();
+    expect((d.fail as any).mock.calls[0][1].message).toMatch(/timed out/);
+  });
+
+  test('a post upsert that fails still fails the job once extraction is done', async () => {
+    const d = deps({ upsertPost: mock(async () => { throw new Error('supabase POST /instagram_posts → 503'); }) });
+    await createProcessor(d as any)({ id: 8, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    expect(d.savePlaces).not.toHaveBeenCalled();
+    expect((d.fail as any).mock.calls[0][1].message).toMatch(/503/);
   });
 });

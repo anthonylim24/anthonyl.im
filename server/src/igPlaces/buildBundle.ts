@@ -1,5 +1,5 @@
 import { ENODEVBROWSER, type ExtractionBundle, type PostPayload } from './types';
-import { rm, stat } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { dirname, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -11,6 +11,9 @@ export interface BundleOpts {
    *  frame extraction, OCR). The bundle contains caption + locationTag +
    *  hashtags + mentions only. Cuts job runtime from ~90s to ~10s. */
   skipVideo?: boolean;
+  /** The job's signal. When it aborts, the running stage is aborted with it
+   *  and the build rejects before starting another. */
+  signal?: AbortSignal;
 }
 
 export interface BundleDeps {
@@ -82,6 +85,15 @@ async function withTimeout<T>(p: Promise<T>, ms: number, label: string, ctrl?: A
 
 export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
   return async function build(post, opts = {}) {
+    const job = opts.signal;
+    job?.throwIfAborted();
+    // Each stage gets a controller its own timeout aborts, with a signal that
+    // also follows the job's. A stopped job starts no new stage.
+    const stage = () => {
+      job?.throwIfAborted();
+      const ctrl = new AbortController();
+      return { ctrl, signal: job ? AbortSignal.any([ctrl.signal, job]) : ctrl.signal };
+    };
     const log = opts.log ?? (async () => {});
     const hashtags = [...post.caption.matchAll(HASHTAG_RE)].map(m => m[1]);
     const mentions = [...post.caption.matchAll(MENTION_RE)].map(m => m[1]);
@@ -129,12 +141,12 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         let localPath: string | null = null;
 
         if (deps.downloadVideoFallback && post.url) {
+          const yt = stage();
           await log('info', `downloading video via yt-dlp from ${post.url}…`);
-          const ytCtrl = new AbortController();
           try {
             localPath = await withTimeout(
-              deps.downloadVideoFallback(post.url, ytCtrl.signal),
-              TIMEOUT_DOWNLOAD_MS, 'yt-dlp download', ytCtrl,
+              deps.downloadVideoFallback(post.url, yt.signal),
+              TIMEOUT_DOWNLOAD_MS, 'yt-dlp download', yt.ctrl,
             );
             trackTmpDir(localPath);
             await log('info', `video saved via yt-dlp (${Date.now() - t0}ms)`);
@@ -157,13 +169,13 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         if (!localPath) {
           // 2nd path: direct CDN fetch of the videoUrl we already have. Cheap
           // when it hasn't expired yet (IG signs URLs for ~10-30 min).
+          const dl = stage();
           const host = (() => { try { return new URL(video.url).hostname; } catch { return video.url.slice(0, 40); } })();
           await log('info', `downloading video from ${host}…`);
-          const dlCtrl = new AbortController();
           try {
             localPath = await withTimeout(
-              deps.downloadVideo(video.url, dlCtrl.signal),
-              TIMEOUT_DOWNLOAD_MS, 'video download', dlCtrl,
+              deps.downloadVideo(video.url, dl.signal),
+              TIMEOUT_DOWNLOAD_MS, 'video download', dl.ctrl,
             );
             trackTmpDir(localPath);
             await log('info', `video saved via direct fetch (${Date.now() - t0}ms)`);
@@ -177,11 +189,11 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
           // 3rd path: headless-browser extraction of /embed/ iframe.
           // Works anonymously, bypasses datacenter-IP login walls, and
           // pulls a fresh <video src> from the rendered DOM.
-          const hlCtrl = new AbortController();
+          const hl = stage();
           try {
             localPath = await withTimeout(
-              deps.downloadVideoHeadless(post.url, hlCtrl.signal),
-              TIMEOUT_DOWNLOAD_MS, 'headless extraction', hlCtrl,
+              deps.downloadVideoHeadless(post.url, hl.signal),
+              TIMEOUT_DOWNLOAD_MS, 'headless extraction', hl.ctrl,
             );
             trackTmpDir(localPath);
             await log('info', `video saved via headless extraction (${Date.now() - t0}ms)`);
@@ -197,6 +209,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
           }
         }
 
+        job?.throwIfAborted();
         if (!localPath) {
           return { caption: post.caption, transcript, ocr,
                    locationTagName: post.locationTag?.name, hashtags, mentions };
@@ -207,14 +220,14 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         // single call. Subsumes the Whisper + frames + Vision OCR chain
         // when it succeeds.
         if (deps.geminiVideoAnalyzer) {
+          const g = stage();
           await log('info', 'analyzing video via Gemini (transcript + OCR + places + Maps grounding)…');
-          const gCtrl = new AbortController();
           const tGem = Date.now();
           try {
             const result = await withTimeout(
-              deps.geminiVideoAnalyzer(post, localPath, gCtrl.signal),
+              deps.geminiVideoAnalyzer(post, localPath, g.signal),
               TIMEOUT_GEMINI_ANALYZER_MS,
-              'Gemini video analyzer', gCtrl,
+              'Gemini video analyzer', g.ctrl,
             );
             await log('info',
               `Gemini analyzer done (${Date.now() - tGem}ms): transcript=${result.transcript.length} chars, ` +
@@ -236,21 +249,21 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         }
 
         // 2. Transcribe + frames in parallel, each with its own timeout
-        const tCtrl = new AbortController();
-        const fCtrl = new AbortController();
+        const tr = stage();
+        const fr = stage();
         await log('info', 'transcribing audio (Whisper dual-pass) + extracting frames…');
         const t1 = Date.now();
         const [maybeTranscript, frames] = await Promise.all([
           withTimeout(
-            deps.transcribe({ filePath: localPath, biasPrompt: deps.biasPrompt ?? '', signal: tCtrl.signal }),
-            TIMEOUT_TRANSCRIBE_MS, 'transcribe', tCtrl,
+            deps.transcribe({ filePath: localPath, biasPrompt: deps.biasPrompt ?? '', signal: tr.signal }),
+            TIMEOUT_TRANSCRIBE_MS, 'transcribe', tr.ctrl,
           ).catch(async (err) => {
             await log('warn', `transcribe failed: ${err instanceof Error ? err.message : String(err)}`);
             return '';
           }),
           withTimeout(
-            deps.extractFrames(localPath, 5, fCtrl.signal),
-            TIMEOUT_FFMPEG_MS, 'extract frames', fCtrl,
+            deps.extractFrames(localPath, 5, fr.signal),
+            TIMEOUT_FFMPEG_MS, 'extract frames', fr.ctrl,
           ).then(framePaths => {
             if (framePaths.length) trackTmpDir(framePaths[0]);
             return framePaths;
@@ -263,6 +276,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         await log('info', `transcript=${transcript ? transcript.length + ' chars' : 'none'}, ${frames.length} frame(s) (${Date.now() - t1}ms)`);
 
         // 3. OCR each frame
+        job?.throwIfAborted();
         if (frames.length) {
           await log('info', `OCR\'ing ${frames.length} frame(s)…`);
           const t2 = Date.now();
@@ -281,11 +295,12 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         await log('info', `downloading ${images.length} carousel image(s)…`);
         const tDl = Date.now();
         const localPaths = await Promise.all(images.map(async (img) => {
-          const dlCtrl = new AbortController();
+          const dl = stage();
           return withTimeout(
-            deps.downloadImage(img.url, dlCtrl.signal), TIMEOUT_DOWNLOAD_MS, 'image download', dlCtrl,
+            deps.downloadImage(img.url, dl.signal), TIMEOUT_DOWNLOAD_MS, 'image download', dl.ctrl,
           ).then(p => { trackTmpDir(p); return p; }).catch(() => null);
         }));
+        job?.throwIfAborted();
         const okPaths = localPaths.filter((p): p is string => Boolean(p));
         await log('info', `downloaded ${okPaths.length}/${images.length} image(s) (${Date.now() - tDl}ms)`);
 
@@ -297,14 +312,14 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         // patterns) to infer e.g. "all of these are Seoul restaurants"
         // even when no single slide states the city.
         if (deps.geminiCarouselAnalyzer && okPaths.length > 0) {
+          const c = stage();
           await log('info', `analyzing ${okPaths.length} carousel image(s) via Gemini (OCR + places + Maps grounding)…`);
-          const cCtrl = new AbortController();
           const tGem = Date.now();
           try {
             const result = await withTimeout(
-              deps.geminiCarouselAnalyzer(post, okPaths, cCtrl.signal),
+              deps.geminiCarouselAnalyzer(post, okPaths, c.signal),
               TIMEOUT_GEMINI_ANALYZER_MS,
-              'Gemini carousel analyzer', cCtrl,
+              'Gemini carousel analyzer', c.ctrl,
             );
             await log('info',
               `Gemini carousel analyzer done (${Date.now() - tGem}ms): ` +
@@ -324,6 +339,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
           }
         }
 
+        job?.throwIfAborted();
         await log('info', `OCR\'ing ${okPaths.length} carousel image(s)…`);
         const t0 = Date.now();
         const texts = await Promise.all(okPaths.map((localPath, i) =>
@@ -348,13 +364,8 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
     } finally {
       if (tmpPaths.length) {
         const uniqueDirs = [...new Set(tmpPaths)];
-        let totalBytes = 0;
-        for (const dir of uniqueDirs) {
-          const size = await stat(dir).then(s => s.size).catch(() => 0);
-          totalBytes += size;
-        }
         await Promise.all(uniqueDirs.map(dir => rm(dir, { recursive: true, force: true })));
-        console.info(`[ig:bundle] cleaned ${uniqueDirs.length} tmp dir(s), ~${totalBytes} bytes`);
+        console.info(`[ig:bundle] cleaned ${uniqueDirs.length} tmp dir(s)`);
       }
     }
   };

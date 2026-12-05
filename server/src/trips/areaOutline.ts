@@ -1,4 +1,4 @@
-import { haversineMeters } from "../data/koreaPlaces"
+import { haversineMeters } from "./geo"
 import { MAX_NAME_PARTS, nameParts } from "./areaPhotos"
 import type { LatLng } from "./conciergeTools"
 import { foldName } from "./placeDetails"

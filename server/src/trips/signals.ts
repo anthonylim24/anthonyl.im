@@ -1,4 +1,4 @@
-import { haversineMeters } from "../data/koreaPlaces"
+import { haversineMeters } from "./geo"
 import { dayEnd, outOfOrder, planStarts, splitPlan } from "./dayClock"
 import { isLodging } from "./lodging"
 import type { ItineraryItem, TripDay } from "./types"

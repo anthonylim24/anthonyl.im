@@ -22,7 +22,8 @@ export interface InsertOptions {
 export interface SupabaseClient {
   select<T>(table: string, opts?: SelectOptions): Promise<T[]>;
   insert<T = unknown>(table: string, row: object, opts?: InsertOptions): Promise<T[]>;
-  update<T = unknown>(table: string, patch: object, eq: Record<string, unknown>): Promise<T[]>;
+  /** The updated rows, every column unless `select` names fewer. */
+  update<T = unknown>(table: string, patch: object, eq: Record<string, unknown>, opts?: { select?: string }): Promise<T[]>;
   delete(table: string, eq: Record<string, unknown>): Promise<void>;
   rpc<T = unknown>(fn: string, args?: object): Promise<T>;
 }
@@ -95,8 +96,8 @@ export function createSupabaseClient(cfg: SupabaseConfig): SupabaseClient {
       return safeJson<T[]>(await r.text(), `insert ${table}`, []);
     },
 
-    async update<T = unknown>(table: string, patch: object, eq: Record<string, unknown>) {
-      const qs = eqParams(eq);
+    async update<T = unknown>(table: string, patch: object, eq: Record<string, unknown>, opts: { select?: string } = {}) {
+      const qs = eqParams(eq) + (opts.select ? `&select=${opts.select}` : '');
       const r = await call(`/${table}?${qs}`, {
         method: 'PATCH',
         headers: { ...baseHeaders, Prefer: 'return=representation' },

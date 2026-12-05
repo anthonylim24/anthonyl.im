@@ -1,6 +1,6 @@
 # anthonyl.im
 
-One Vite SPA + Hono/Bun server hosting six surfaces: Lim, a personal AI chatbot, at the root (`/`; `/chatbot` redirects), a static home page (`/home`), the **lab landing page** (`/lab`), **BreathFlow** (`/breathwork`), the **Korea** itinerary (`/trips/korea-2026`; `/korea` redirects), and a generic **trip planner** (`/trips`).
+One Vite SPA + Hono/Bun server hosting five surfaces: Lim, a personal AI chatbot, at the root (`/`; `/chatbot` redirects), a static home page (`/home`), the **lab landing page** (`/lab`), **BreathFlow** (`/breathwork`), and a generic **trip planner** (`/trips`; the retired Korea addresses `/korea*` and `/trips/korea-2026*` redirect to it).
 
 This file is the always-loaded agent guide (`CLAUDE.md` imports it). It holds the map and the rules. Reference detail lives in the files below: read the matching one before you touch that area.
 
@@ -44,7 +44,6 @@ anthonyl.im/
 │   │   │   ├── motion/ platform/ safety/ session/ recommend/
 │   │   ├── pages/
 │   │   │   ├── Landing/         # `/lab` landing: content, StyleX, WebGPU hero scene
-│   │   │   ├── Korea/           # Concierge client, markdown and theme helpers Trips imports (no pages)
 │   │   │   └── Trips/           # "The atlas": map-first trip planner + concierge
 │   │   │       ├── TripsLayout, TripsIndex, TripCreate, TripWorkspace, TripJoin, TripChat
 │   │   │       ├── workspace/   # OverviewPanel, DayPanel, ItemCard, AddStop, AiPanels, DetailsDialog
@@ -59,29 +58,30 @@ anthonyl.im/
 │   │   ├── hooks/               # useReducedMotion, useLatestCallback, useCloudSync
 │   │   ├── lib/                 # apiBase, apiService, safeAuth, clerk, concierge*, externalMaps
 │   │   ├── stores/              # Zustand: settingsStore, gamificationStore, historyStore, practiceStore
-│   │   └── index.css            # Tokens (breathwork / korea / trips; chatbot in chat/chat.css)
+│   │   └── index.css            # Tokens (breathwork / trips; chatbot in chat/chat.css)
 │   ├── public/
 │   │   ├── sw.js                # CACHE_VERSION = korea-offline-v*
 │   │   ├── robots.txt           # Allow / ; Disallow /preview/
 │   │   ├── site.webmanifest     # BreathFlow (start_url /breathwork)
-│   │   ├── korea.webmanifest    # Installable PWA (start_url /trips/korea-2026)
-│   │   └── trips.webmanifest    # Installable Trips (start_url /trips); shellMeta picks per path
+│   │   └── trips.webmanifest    # Installable Trips (start_url /trips), linked by every page
 │   ├── vite.config.ts           # codeSplitting: three, tiles3d, effect, markdown, …
-│   └── index.html               # Per-route OG / favicon / manifest swap
+│   └── index.html               # Per-route OG / favicon swap
 ├── server/
-│   ├── app.ts                   # Hono: static, SPA fallback, OG tags, preview mount
+│   ├── app.ts                   # Hono: middleware, agent session, review sweep, preview mount
 │   └── src/
 │       ├── config.ts            # Env schema
+│       ├── mountApi.ts          # Every /api/* route production and the preview sidecar share
+│       ├── distFiles.ts         # mountSite: static files, SPA fallback, OG tags
 │       ├── routes/
 │       │   ├── invoke.ts        # POST /api/invoke — chatbot SSE
 │       │   ├── trips.ts         # /api/trips/* (Clerk required)
 │       │   ├── instagramPlaces.ts
 │       │   └── agentSession.ts  # POST /api/agent/session
-│       ├── trips/               # Domain, store, AI, chat, korea seed, place catalog
+│       ├── trips/               # Domain, store, AI, chat
 │       ├── igPlaces/            # Instagram pipeline: Apify fetch, Gemini extraction, worldwide geocoding
 │       ├── gemini*.ts           # Shared Gemini stream/tools/grounding
 │       ├── preview*.ts          # PR preview router + sidecar
-│       └── middleware/          # clerkAuth, rateLimit, error
+│       └── middleware/          # clerkAuth, rateLimit
 ├── scripts/                     # wait-for-preview.ts, clerk-agent-login.ts (Trips screenshots: frontend/scripts/capture-trips.mjs)
 ├── docs/ci-cd.md
 ├── docs/pr-previews.md
@@ -162,7 +162,7 @@ PR opened ─────► .github/workflows/pr.yml ─┬─► pr-server-tes
                                            ├─► pr-frontend-typecheck
                                            ├─► pr-frontend-lint
                                            ├─► pr-frontend-build
-                                           ├─► pr-frontend-tests
+                                           ├─► pr-frontend-tests-1, pr-frontend-tests-2 (vitest shards)
                                            ├─► pr-cloud-setup
                                            └─► pr-gate (aggregate; starts immediately; required by branch protection)
 
@@ -218,7 +218,7 @@ When you add a field to a TypeScript type that is used as `T | null` (not `T | n
 
 ### Frontend unit tests in CI
 
-`pr-frontend-tests` (vitest) **is** part of `pr-gate` since PR #397 cleaned the stale BreathFlow-PWA assertions. It is still intentionally **not** part of `.codex/check.sh` (keeps cloud verify fast). If you see failing tests referencing `/site.webmanifest` or `breathflow-offline-v*`, update them to match the current Korea PWA — don't roll back behavior to match the tests.
+`pr-frontend-tests-1` and `pr-frontend-tests-2` (vitest, one shard each) **are** part of `pr-gate` since PR #397 cleaned the stale BreathFlow-PWA assertions. It is still intentionally **not** part of `.codex/check.sh` (keeps cloud verify fast). If you see failing tests referencing `/site.webmanifest` or `breathflow-offline-v*`, update them to match the current Trips PWA — don't roll back behavior to match the tests.
 
 ### Playwright vs. vitest separation
 
@@ -237,7 +237,7 @@ Two regressions surfaced in May 2026 that the verify gate now catches:
 
 ## Routing
 
-Routes are lazy-loaded inside `Guarded` (`RouteErrorBoundary` + `Suspense`). Before any bundle runs, `index.html` paints the app's boot screen (`#boot`, from its `<template id="boot-<world>">`; the art and its CSS live in the template). `lib/bootScreen.ts` keeps it up while a `BootHold` is mounted (each `Guarded` fallback, the Trips sign-in gate, `AuthPage` before Clerk) and plays its exit when the last one goes; an error or stall screen unmounts the hold, so it is never covered. While a screen shows, `#root` is `inert`; the last release lifts that inside the same commit, so a field the arriving route autofocuses gets the focus. Once the screen has gone, a new hold brings it back only if it is still held after 200 ms, so a short wait inside a running app never flashes it. The boot script's path matching follows the router's, case-insensitive like it (a path the router sends to the 404 paints Lim's screen); `lib/__tests__/bootScript.test.ts` pins both. A screen draws in system faces until this browser has loaded its world's web faces once (the template's `data-fonts`; `bootScreen.ts` records the world in `boot-fonts` a few seconds after the app is up): a cold font download competes with the route's code, which cost BreathFlow 215 ms on slow 4G. Measure with `frontend/scripts/boot-perf.mjs` (`--repeat` for a returning visitor). Animate only `transform` and `opacity` on HTML layers there: the bundles parse while it plays, and an animation that has not started yet stays in its first frame. All five apps share `index.html`; the server injects per-route OG tags / favicon / manifest. Link previews: `appPreviews` in `server/src/shellMeta.ts` (title, description, Home Screen `installName`, 1200×630 card `frontend/public/og-<app>.jpg`; bump `OG_VERSION` when a card changes), written straight after `<meta charset>` so the inline scripts update those tags in place. Keep `index.html`'s bootstrap scripts and `lib/routeMetadata.ts` in sync with it. `/` must stay routed to the SPA shell (Lim) ahead of `serveStatic` (`server/src/previewMeta.test.ts`). Basename comes from `lib/routerBasename.ts` (PR preview support).
+Routes are lazy-loaded inside `Guarded` (`RouteErrorBoundary` + `Suspense`). Before any bundle runs, `index.html` paints the app's boot screen (`#boot`, from its `<template id="boot-<world>">`; the art and its CSS live in the template). `lib/bootScreen.ts` keeps it up while a `BootHold` is mounted (each `Guarded` fallback, the Trips sign-in gate, `AuthPage` before Clerk) and plays its exit when the last one goes; an error or stall screen unmounts the hold, so it is never covered. While a screen shows, `#root` is `inert`; the last release lifts that inside the same commit, so a field the arriving route autofocuses gets the focus. Once the screen has gone, a new hold brings it back only if it is still held after 200 ms, so a short wait inside a running app never flashes it. The boot script's path matching follows the router's, case-insensitive like it (a path the router sends to the 404 paints Lim's screen); `lib/__tests__/bootScript.test.ts` pins both. A screen draws in system faces until this browser has loaded its world's web faces once (the template's `data-fonts`; `bootScreen.ts` records the world in `boot-fonts` a few seconds after the app is up): a cold font download competes with the route's code, which cost BreathFlow 215 ms on slow 4G. Measure with `frontend/scripts/boot-perf.mjs` (`--repeat` for a returning visitor). Animate only `transform` and `opacity` on HTML layers there: the bundles parse while it plays, and an animation that has not started yet stays in its first frame. All five apps share `index.html`; the server injects per-route OG tags / favicon. Link previews: `appPreviews` in `server/src/shellMeta.ts` (title, description, Home Screen `installName`, 1200×630 card `frontend/public/og-<app>.jpg`; bump `OG_VERSION` when a card changes), written straight after `<meta charset>` so the inline scripts update those tags in place. Keep `index.html`'s bootstrap scripts and `lib/routeMetadata.ts` in sync with it. `/` must stay routed to the SPA shell (Lim) ahead of `serveStatic` (`server/src/previewMeta.test.ts`). Basename comes from `lib/routerBasename.ts` (PR preview support).
 
 | Path | App | Auth |
 |------|-----|------|
@@ -252,15 +252,12 @@ Routes are lazy-loaded inside `Guarded` (`RouteErrorBoundary` + `Suspense`). Bef
 | `/breathwork/progress` | BreathFlow progress | Public |
 | `/breathwork/settings` | BreathFlow settings | Public |
 | `/breathwork/*` | BreathFlow `NotFoundPage` | Public |
-| `/korea` | Redirect to `/trips/korea-2026` | Clerk-gated (via trips) |
-| `/korea/day/:slug` | Redirect to `/trips/korea-2026/day/:slug` | Clerk-gated (via trips) |
-| `/korea/places` | Redirect to `/trips/korea-2026` | Clerk-gated (via trips) |
-| `/korea/ingest` | Redirect to `/trips/korea-2026?ingest=1` (opens the Instagram import) | Clerk-gated (via trips) |
-| `/korea/*` | Redirect to `/trips/korea-2026` | Clerk-gated (via trips) |
+| `/korea`, `/korea/*` | 301 to `/trips` (server; `Navigate` in the SPA). The Korea dossier is retired | Public |
+| `/trips/korea-2026`, `/trips/korea-2026/*` | 301 to `/trips` (server; `Navigate` in the SPA). The seeded Korea trip is retired; an installed copy of the old Korea app still starts here. `korea-2026` is a reserved slug | Public |
 | `/trips` | Atlas index — globe with a chip per trip, trip cards (bucketed Happening now / Upcoming / Past from four trips), search `/`, new trip `n` | Clerk-gated |
 | `/trips/new` | Create — destinations, dates, optional name, optional AI draft | Clerk-gated |
 | `/trips/join/:token` | Accept an invite link, then redirect to the trip | Clerk-gated |
-| `/trips/:tripId` | `TripWorkspace`, overview tab (itinerary pane + sticky map). Korea seed is `korea-2026` | Clerk-gated |
+| `/trips/:tripId` | `TripWorkspace`, overview tab (itinerary pane + sticky map) | Clerk-gated |
 | `/trips/:tripId/day/:dayId` | `TripWorkspace`, that day (compact header; left / right arrow keys change day) | Clerk-gated |
 | `/trips/:tripId/edit` | Redirect to `/trips/:tripId` (hash + query kept) | Clerk-gated |
 | `/trips/:tripId/places` | Redirect to `/trips/:tripId` (hash + query kept) | Clerk-gated |
@@ -283,7 +280,7 @@ All stores use **Zustand v5**. Persisted stores write to `localStorage` under th
 
 Active breath session is **not** Zustand — `frontend/src/breathflow/engine/useSessionEngine.ts` (React state).
 
-Cloud sync (Supabase) is managed by `useCloudSync` + `CloudSync` — authenticated users sync settings, history (with mood ratings) and practice (daily goal, journeys). Keep those on Promise/Supabase, not Effect. The lifecycle is the pure reducer in `lib/cloudSync/machine.ts` (push only after a successful pull; retry with backoff); merges are `lib/cloudSync/merge.ts` + `stores/historyMerge.ts` (always merge, never replace). localStorage stays the offline cache; `breathwork-sync` remembers which account owns it, so another account's data is never merged in. Every store cleans persisted state in its `merge` and follows other tabs (`followOtherTabs`).
+Cloud sync (Supabase) is managed by `useCloudSync` + `CloudSync` — authenticated users sync settings, history (with mood ratings) and practice (daily goal, journeys). Keep those on Promise/Supabase, not Effect. The lifecycle is the pure reducer in `lib/cloudSync/machine.ts` (push only after a successful pull; retry with backoff); merges are `lib/cloudSync/merge.ts` + `stores/historyMerge.ts` (always merge, never replace). localStorage stays the offline cache; `breathwork-sync` remembers which account owns it, so another account's data is never merged in (it is set aside the moment that account signs in, before the pull). Every store cleans persisted state in its `merge` and follows other tabs (`followOtherTabs`).
 
 ---
 
@@ -305,10 +302,10 @@ Full list: [`docs/env.md`](docs/env.md). Schema: `server/src/config.ts`; fronten
 **Pipeline:**
 1. Server tests run as gate (`bun test --parallel --bail server/src`) — all external calls are mocked — in parallel with step 2.
 2. Frontend builds on CI (`bun run build` in `frontend/`) with secrets injected as `.env`.
-3. Backend staged on Digital Ocean via SSH into `~/anthonyl.im.next` (shallow clone, `bun install --frozen-lockfile`), system tools checked (yt-dlp, ffmpeg, dev-browser).
+3. Backend staged on Digital Ocean via SSH into `~/anthonyl.im.next` (a depth-1 fetch of the commit the run tested, `bun install --frozen-lockfile`), system tools checked (yt-dlp, ffmpeg, dev-browser).
 4. Frontend `dist/` uploaded via SCP into the staged tree.
 5. Atomic swap `next → live`, install the `anthonyl.im` systemd unit from the release (`deploy/install-service.sh`), restart it through `deploy/restart.sh` (a bridge process holds :3000 meanwhile, so no request is dropped), wait for loopback `/health`; auto-rollback to `prev` if it does not come up.
-6. Post-deploy smoke: `/health` JSON + `/home` and legal pages plus SPA shells on `/`, `/lab`, `/breathwork`, `/trips`, `/trips/korea-2026`.
+6. Post-deploy smoke: `/health` JSON + `/home` and legal pages plus SPA shells on `/`, `/lab`, `/breathwork`, `/trips`. A failed smoke prints the rollback command; the previous release stays at `~/anthonyl.im.prev` until the next deploy.
 
 **Server:** Digital Ocean droplet (1 GB RAM). systemd runs the Bun process (`deploy/systemd/anthonyl.im.service`: restart on any exit, `MemoryMax=700M`, logs in journald, `journalctl -u anthonyl.im`). Frontend is static files served by Hono.
 
@@ -386,7 +383,7 @@ All UI styling is StyleX + semantic CSS classes — Tailwind is removed. Skill: 
 
 **Trips gotchas:** `.trips :focus-visible { outline: none }` disables the global outline, so every new control draws its own ring with `--brand-ring` (`a.focusable`). Chrome uses `--brand*`; `--ta*` is for trip identity only. Portaled UI must go through `components/kit.tsx` `Modal` (or wrap in `.trips.trips-portal`) or it loses the `--trips-*` / `--ta-*` token scope.
 
-**Trips local testing (required for agents):** matching `VITE_DEV_BEARER` + `IG_DEV_BEARER`; `cd frontend && bun run e2e -- e2e/smoke.spec.ts -g "trips skips"`. Screenshots: `cd frontend && node scripts/capture-trips.mjs <out-dir> [tripSlug]` (desktop + phone, light + dark; `CAPTURE_ONLY=desktop-light,phone-light` limits the set, `PLAYWRIGHT_BASE_URL` overrides `:5173`). PR previews use `bun scripts/clerk-agent-login.ts` — never bake dev bearer.
+**Trips local testing (required for agents):** matching `VITE_DEV_BEARER` + `IG_DEV_BEARER`; `cd frontend && bun run e2e -- e2e/smoke.spec.ts -g "trips skips"`. Screenshots: `cd frontend && node scripts/capture-trips.mjs <out-dir> [tripSlug]` (without a slug it makes a throwaway trip and deletes it after; desktop + phone, light + dark; `CAPTURE_ONLY=desktop-light,phone-light` limits the set, `PLAYWRIGHT_BASE_URL` overrides `:5173`). PR previews use `bun scripts/clerk-agent-login.ts` — never bake dev bearer.
 
 ---
 
@@ -403,7 +400,7 @@ Design context (users, personality, look, tokens, anti-references) is in [`PRODU
 - **Lim never trusts a spec:** everything from the model or `localStorage` passes `cleanItem` / `cleanPlace` / `cleanTweak` / `cleanOps`. After editing `worldPrompt()` or changing Lim's model, run `bun scripts/eval-lim-world.ts` (real API, not CI).
 - **BreathFlow:** the cat tracks the engine phase exactly (`scene/breathDrive.ts`); session state is `useSessionEngine`, not Zustand.
 - **`three-blocks` is PolyForm Noncommercial.** Keep the Required Notice in the landing footer.
-- **Korea PWA auto-update:** bump `CACHE_VERSION` in `frontend/public/sw.js` on every service-worker behaviour change.
+- **PWA auto-update:** bump `CACHE_VERSION` in `frontend/public/sw.js` on every service-worker behaviour change.
 
 ---
 
@@ -413,17 +410,20 @@ Design context (users, personality, look, tokens, anti-references) is in [`PRODU
 
 ## Service Worker / Caching Contract
 
-Trips installs as its own app (`trips.webmanifest` on `/trips*`, `korea.webmanifest` on the Korea trip; `manifestForPath` in `server/src/shellMeta.ts`, kept in step on client navigation by `syncManifest`). One service worker serves both (`CACHE_VERSION = korea-offline-v*`); trips read offline from IndexedDB copies, never from cached `/api/*` (see [`docs/trips.md`](docs/trips.md)).  `robots.txt` exists. Every deploy must keep these invariants:
+Trips is the one installable app: every page links `trips.webmanifest` (scope `/trips`). One service worker serves every app (`CACHE_VERSION = korea-offline-v*`, a name kept from the retired Korea app); trips read offline from IndexedDB copies, never from cached `/api/*` (see [`docs/trips.md`](docs/trips.md)).  `robots.txt` exists. Every deploy must keep these invariants:
 
 - **`/sw.js`** served with `Cache-Control: no-cache, no-store, must-revalidate` + `Service-Worker-Allowed: /`
 - **SPA HTML** served with `no-cache, no-store, must-revalidate`
 - **`/assets/*`** content-hashed bundles served with `public, max-age=31536000, immutable`
+- **Other public files** (favicons, `/og-*.jpg`, manifests, `/legal.css`) served with `public, max-age=3600`, since their names survive a deploy
 - **`CACHE_VERSION`** in `sw.js` MUST be bumped on every SW-behavior change
-- **A missing `/assets/*` file is a 404**, never the SPA shell (`server/app.ts`; HTML served as JavaScript breaks lazy imports and gets cached by the SW)
+- **A missing `/assets/*` file, or any missing file with a static extension (`shouldSpaFallback`), is a 404**, never the SPA shell (`mountSite` in `server/src/distFiles.ts`; HTML served as JavaScript breaks lazy imports, and the SW caches it as that file)
 - **Deploys keep earlier builds' hashed chunks for 14 days** (`deploy.yml` copies the live `dist/assets` into the staged build), so a tab left open across a deploy can still lazy-load
 - **Lazy components go through `lazyRetry`** (`lib/lazyRetry.ts`: one retry, and a 20 s deadline per import so a stalled download fails instead of spinning). A route chunk that is gone or stalled reloads the page once (`RouteErrorBoundary`); the Clerk provider import in `main.tsx` does the same; an optional overlay (3D view, Instagram sheet, concierge) sits in an `OverlayBoundary`, so its failure closes only the overlay and offers Reload
 - **Updates never interrupt someone.** `sw.js` does not call `skipWaiting()` on install and never navigates clients; a new worker waits. The client (`serviceWorker.ts`, a pure `updateStep` machine: `uncontrolled → controlled → updateReady → reloading`) posts `SKIP_WAITING` and reloads on the following `controllerchange` only when it is safe: on the next client-side route change, or when the tab is hidden or untouched for 60 s with no text field focused or filled. An app holds it off with `useReloadBlock(key, busy)` (`hooks/useReloadBlock.ts`, over `setReloadBlocked`): BreathFlow from the lead-in until the result is saved, Lim while a turn is not idle. A held block wins even over a route change. A `controllerchange` on a page that had no controller (first visit) never reloads
-- **Navigations are cached as one shell per app** (`/`, `/lab`, `/breathwork`, `/trips`, `/trips/korea-2026`), never under the requested URL: no query strings, and `/trips/join/*`, `/sign-in*`, `/sign-up*` are never stored. A navigation uses the navigation preload when there is one; one still unanswered after 4 s is served from its app's cached shell while the network answer finishes and refreshes that copy, and the HTML never waits for its own cache write. `/assets/*` is cache-first; other public files (favicons, `/og-*.jpg`, `/legal.css`) are stale-while-revalidate; the runtime cache is trimmed on activate
+- **Navigations are cached as one shell per app** (`/`, `/lab`, `/breathwork`, `/trips`), never under the requested URL: no query strings, and `/trips/join/*`, `/sign-in*`, `/sign-up*` are never stored. A path picks its shell the way the router and the boot script match it (case and a trailing slash ignored, prefixes only as whole segments: `/Breathwork/` is BreathFlow, `/tripsy` is Lim's 404). A navigation uses the navigation preload when there is one; one still unanswered after 4 s is served from its app's cached shell while the network answer finishes and refreshes that copy, and the HTML never waits for its own cache write
+- **Static pages are not the SPA.** `/home`, `/privacy`, `/terms`, `/sms-consent` (exact paths, as the server routes them) are cached under their own path and answered only from their own copy: a slow one keeps waiting on the network, and an offline one never seen before is a network error, never an app's shell
+- **`/assets/*` is cache-first**; other public files (favicons, `/og-*.jpg`, `/legal.css`) are stale-while-revalidate. Each new bundle written to the runtime cache trims the oldest entries past 600 (about two builds), as does activate
 
 ---
 
@@ -435,7 +435,7 @@ When creating a pull request that includes frontend changes (any modifications t
 
 **Process:**
 1. Prefer the remote PR preview (`https://anthonyl.im/preview/pr/<n>/`). Wait with `bun scripts/wait-for-preview.ts --pr <n> --sha <head-sha>` (see [`docs/pr-previews.md`](docs/pr-previews.md)). No local Vite server required.
-2. For Clerk-gated preview routes (`/trips`, `/trips/korea-2026`), run `bun scripts/clerk-agent-login.ts --pr <n> --path /trips/korea-2026` once. The helper applies a screenshot-user session in the agent Chrome (Korea + Trips share cookies). **Do not paste the ticket URL** — that is how sign-in walls happen. The helper re-execs from `origin/main` before sending secrets. Cursor cloud `gh` tokens have no push — `CLERK_SECRET_KEY` is enough (screenshot-user default). Dedicated screenshot identity, not a personal production login — do not sign in to production `/trips` or `/trips/korea-2026`. Public routes only need `?hidePreviewChrome=1`.
+2. For Clerk-gated preview routes (`/trips` and every trip under it), run `bun scripts/clerk-agent-login.ts --pr <n> --path /trips` once. The helper applies a screenshot-user session in the agent Chrome. **Do not paste the ticket URL** — that is how sign-in walls happen. The helper re-execs from `origin/main` before sending secrets. Cursor cloud `gh` tokens have no push — `CLERK_SECRET_KEY` is enough (screenshot-user default). Dedicated screenshot identity, not a personal production login — do not sign in to production `/trips`. Public routes only need `?hidePreviewChrome=1`.
 3. **Local fallback for Trips:** when preview/Chrome MCP is unavailable, run backend + `cd frontend && bun run dev` with matching `VITE_DEV_BEARER` / `IG_DEV_BEARER` (see `deploy/README.md`), then `node scripts/capture-trips.mjs <out-dir>` from `frontend/` for the desktop / phone, light / dark set. Confirm bypass with `bun run e2e -- e2e/smoke.spec.ts -g "trips skips"`. Note local screenshots in the PR.
 4. **Upload screenshots to GitHub** using `gh api` so they get permanent URLs visible in the PR. Local file paths and repo blob URLs do not render in PR descriptions. Use: `gh api --method POST repos/{owner}/{repo}/issues/{pr_number}/comments --field body="![screenshot](url)"` or upload via the GitHub upload endpoint.
 5. Add the uploaded screenshot URLs to the PR description body

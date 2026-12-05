@@ -1,10 +1,12 @@
-// Korea is the only installable PWA, but this worker serves every app's shell
+// Trips is the only installable PWA, but this worker serves every app's shell
 // offline. Bump CACHE_VERSION on every behaviour change (AGENTS.md, "Service
 // Worker / Caching Contract").
-const CACHE_VERSION = 'korea-offline-v17'
+const CACHE_VERSION = 'korea-offline-v19'
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`
-// Hashed bundles pile up across deploys; activate trims the oldest beyond this.
-const RUNTIME_MAX_ENTRIES = 150
+// Hashed bundles pile up across deploys, so each new one trims the oldest
+// beyond this. One build is about 300 files; a visitor who opens every app
+// keeps all of the current build plus the last one's.
+const RUNTIME_MAX_ENTRIES = 600
 // A navigation still unanswered after this long is served from the cached
 // shell, if there is one, while the network request carries on and refreshes
 // that copy. A connection that stalls without failing (a lost QUIC stream, a
@@ -18,8 +20,7 @@ const APP_SHELL = [
   '/lab',
   '/breathwork',
   '/trips',
-  '/trips/korea-2026',
-  '/korea.webmanifest',
+  '/trips.webmanifest',
   '/favicon-breath.svg',
   '/favicon-chat.svg',
   '/apple-touch-icon.png',
@@ -31,7 +32,8 @@ const APP_SHELL = [
 const CACHEABLE_DESTINATIONS = new Set(['script', 'style', 'font', 'image', 'manifest'])
 
 // Server-rendered HTML that is not the SPA shell (server/src/staticPages.ts;
-// server/src/staticPages.test.ts fails when the two lists drift).
+// server/src/staticPages.test.ts fails when the two lists drift). Matched
+// exactly, like the server's routes: `/Privacy` is the SPA's 404 page.
 const STATIC_PAGES = new Set(['/home', '/privacy', '/terms', '/sms-consent'])
 
 function cachePutSafe(cache, request, response) {
@@ -114,22 +116,27 @@ self.addEventListener('activate', (event) => {
  * store this response.
  */
 function shellKey(pathname) {
-  if (pathname.startsWith('/trips/join/') || pathname.startsWith('/sign-in') || pathname.startsWith('/sign-up')) {
-    return null
-  }
   if (STATIC_PAGES.has(pathname)) return pathname
   // A file opened directly (robots.txt, an image) is not a shell.
   if (/\.[a-z0-9]+$/i.test(pathname)) return null
-  if (pathname.startsWith('/breathwork')) return '/breathwork'
-  if (pathname.startsWith('/trips/korea-2026') || pathname.startsWith('/korea')) return '/trips/korea-2026'
-  if (pathname.startsWith('/trips')) return '/trips'
-  if (pathname === '/lab') return '/lab'
+  // The router's matching, as the boot script in index.html does it: case
+  // and a trailing slash ignored, a prefix only as whole path segments.
+  const at = (pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname).toLowerCase()
+  const under = (base) => at === base || at.startsWith(base + '/')
+  if (under('/trips/join') || under('/sign-in') || under('/sign-up')) return null
+  if (under('/breathwork')) return '/breathwork'
+  if (under('/trips') || under('/korea')) return '/trips'
+  if (at === '/lab') return '/lab'
   return '/'
 }
 
+// Every SPA route is the same index.html, so any app's shell can stand in for
+// another. A static page is not the SPA: only its own copy will do.
 async function cachedShell(key) {
   const cache = await caches.open(CACHE_VERSION)
-  return (key && (await cache.match(key))) || (await cache.match('/')) || null
+  const own = key && (await cache.match(key))
+  if (own || STATIC_PAGES.has(key)) return own || null
+  return (await cache.match('/')) || null
 }
 
 function networkFirstNavigation(event, request, pathname) {
@@ -165,7 +172,7 @@ function networkFirstNavigation(event, request, pathname) {
 }
 
 // Content-hashed bundles never change under a name.
-async function cacheFirst(request) {
+async function cacheFirst(event, request) {
   const cached = await caches.match(request)
   if (cached) {
     return cached
@@ -173,8 +180,14 @@ async function cacheFirst(request) {
 
   const response = await fetch(request)
   if (response.ok && response.type === 'basic') {
-    const cache = await caches.open(RUNTIME_CACHE)
-    void cachePutSafe(cache, request, response.clone())
+    const copy = response.clone()
+    event.waitUntil(
+      caches
+        .open(RUNTIME_CACHE)
+        .then((cache) => cachePutSafe(cache, request, copy))
+        .then(() => pruneRuntimeCache())
+        .catch(() => undefined),
+    )
   }
   return response
 }
@@ -232,7 +245,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.pathname.startsWith('/assets/')) {
-    event.respondWith(cacheFirst(request))
+    event.respondWith(cacheFirst(event, request))
     return
   }
 

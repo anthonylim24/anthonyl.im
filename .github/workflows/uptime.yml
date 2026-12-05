@@ -1,8 +1,10 @@
 name: Uptime
 
-# Probes production from outside every 15 minutes. A failure opens (or adds
-# to) one issue labelled `uptime`; the next healthy run closes it. This is the
-# only alert that still fires when the droplet itself is down.
+# Probes production from outside. The cron asks for every 15 minutes, but
+# GitHub drops most scheduled runs: in practice it runs a few times a day,
+# hours apart, so this is a slow backstop, not a prompt alert. A failure
+# opens (or adds to) one issue labelled `uptime`; the next healthy run closes
+# it. This is the only alert that still fires when the droplet itself is down.
 
 on:
   schedule:

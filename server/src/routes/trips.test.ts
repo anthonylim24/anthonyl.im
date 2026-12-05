@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Hono } from "hono"
 import { MemoryTripStore } from "../trips/store"
-import { buildKoreaTrip, KOREA_TRIP_ID } from "../trips/koreaTrip"
 import { createTripReviewWorker, type ReviewWorker } from "../trips/reviewWorker"
 import { REVIEW_MAX_ATTEMPTS } from "../trips/types"
 import { createTripsRouter, type TripsRouterDeps } from "./trips"
-import { createRateLimit, userOrClientKey } from "../middleware/rateLimit"
+import { createRateLimit, rateLimitStore, userOrClientKey } from "../middleware/rateLimit"
 
 const AUTH = { Authorization: "Bearer test-token", "Content-Type": "application/json" }
+
+// The /generate and /chat limits are module-wide buckets keyed by user.
+beforeEach(() => rateLimitStore.clear())
 
 function makeApp(overrides: Partial<TripsRouterDeps> = {}) {
   const store = overrides.store ?? new MemoryTripStore()
@@ -88,13 +90,30 @@ describe("trips auth", () => {
 
   test("the rate limit is per signed-in user, not per address", async () => {
     const { app } = makeApp({
-      rateLimit: createRateLimit({ windowMs: 60_000, max: 1, keyPrefix: "trips-per-user-test", key: userOrClientKey }),
+      rateLimit: {
+        read: createRateLimit({ windowMs: 60_000, max: 1, keyPrefix: "trips-per-user-test", key: userOrClientKey }),
+        write: createRateLimit({ windowMs: 60_000, max: 1, keyPrefix: "trips-per-user-test-w", key: userOrClientKey }),
+      },
     })
     const sameIp = { "cf-connecting-ip": "203.0.113.5" }
     expect((await app.request("/api/trips", { headers: { ...AUTH, ...sameIp } })).status).toBe(200)
     expect((await app.request("/api/trips", { headers: { ...AUTH, ...sameIp } })).status).toBe(429)
     const other = { ...sameIp, Authorization: "Bearer other-token" }
     expect((await app.request("/api/trips", { headers: other })).status).toBe(200)
+  })
+
+  test("reads and writes have their own budgets, so polling never blocks a save", async () => {
+    const { app } = makeApp({
+      rateLimit: {
+        read: createRateLimit({ windowMs: 60_000, max: 3, keyPrefix: "trips-split-test-r", key: userOrClientKey }),
+        write: createRateLimit({ windowMs: 60_000, max: 2, keyPrefix: "trips-split-test-w", key: userOrClientKey }),
+      },
+    })
+    const trip = await createTrip(app)
+    const read = () => app.request(`/api/trips/${trip.id}`, { headers: AUTH })
+    const save = () => app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ name: "Renamed" }) })
+    expect([(await read()).status, (await read()).status, (await read()).status, (await read()).status]).toEqual([200, 200, 200, 429])
+    expect([(await save()).status, (await save()).status]).toEqual([200, 429])
   })
 })
 
@@ -114,15 +133,80 @@ describe("trips CRUD", () => {
     expect(res.status).toBe(400)
   })
 
-  test("lists own trips plus the seeded Korea trip", async () => {
-    await createTrip(app)
+  describe("dates", () => {
+    const create = (startDate: string, endDate: string) =>
+      app.request("/api/trips", { method: "POST", headers: AUTH, body: JSON.stringify({ name: "T", destinations: ["Tokyo"], startDate, endDate }) })
+    const issuesOf = async (res: Response) => ((await res.json()) as { issues: Array<{ path: string[]; message: string }> }).issues
+
+    test("a date that is not on the calendar is refused, not rolled over", async () => {
+      for (const [start, end, field] of [["2026-02-30", "2026-03-02", "startDate"], ["2026-03-01", "2026-13-01", "endDate"], ["0000-00-00", "2026-01-01", "startDate"]]) {
+        const res = await create(start!, end!)
+        expect(`${start}..${end} ${res.status}`).toBe(`${start}..${end} 400`)
+        expect((await issuesOf(res)).map((issue) => issue.path)).toContainEqual([field])
+      }
+    })
+
+    test("a trip runs at most 60 days", async () => {
+      const sixty = await create("2026-01-01", "2026-03-01")
+      expect(sixty.status).toBe(201)
+      expect(((await sixty.json()) as { trip: { days: unknown[] } }).trip.days).toHaveLength(60)
+      const year = await create("2026-01-01", "2026-12-31")
+      expect(year.status).toBe(400)
+      expect(await issuesOf(year)).toContainEqual(expect.objectContaining({ path: ["endDate"], message: "a trip can run up to 60 days" }))
+    })
+
+    test("a save that stretches a trip past 60 days is refused", async () => {
+      const trip = await createTrip(app)
+      const res = await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ endDate: "2026-09-30" }) })
+      expect(res.status).toBe(400)
+      expect(await issuesOf(res)).toContainEqual(expect.objectContaining({ path: ["endDate"], message: "a trip can run up to 60 days" }))
+    })
+
+    test("a stored trip whose dates are already out of range still saves edits that keep them", async () => {
+      const { app: own, store } = makeApp()
+      const trip = await createTrip(own)
+      const stored = (await store.get(trip.id))!
+      const old = { ...stored, endDate: "2026-12-31" }
+      expect(await store.updateIfUnchanged(old, stored.updatedAt)).toBe(true)
+      const res = await own.request(`/api/trips/${trip.id}`, {
+        method: "PATCH",
+        headers: AUTH,
+        body: JSON.stringify({ name: "Renamed", startDate: old.startDate, endDate: old.endDate, baseUpdatedAt: old.updatedAt }),
+      })
+      expect(res.status).toBe(200)
+    })
+  })
+
+  test("lists the caller's own trips and nobody else's", async () => {
+    const mine = await createTrip(app)
+    await createTrip(app, { ...AUTH, Authorization: "Bearer other-token" })
     const res = await app.request("/api/trips", { headers: AUTH })
     expect(res.status).toBe(200)
     const { trips } = (await res.json()) as { trips: Array<{ id: string; access: string }> }
-    expect(trips.length).toBe(2)
-    const korea = trips.find((t) => t.id === KOREA_TRIP_ID)
-    expect(korea).toBeDefined()
-    expect(korea!.access).toBe("edit") // sharedWithAllUsers legacy behavior
+    expect(trips.map((t) => [t.id, t.access])).toEqual([[mine.id, "owner"]])
+  })
+
+  test("the list reads only the caller's trips, latest start first", async () => {
+    const { app, store } = makeApp()
+    const at = (startDate: string, headers = AUTH) =>
+      app
+        .request("/api/trips", { method: "POST", headers, body: JSON.stringify({ ...JSON.parse(newTripBody), startDate, endDate: startDate }) })
+        .then(async (res) => ((await res.json()) as { trip: { id: string } }).trip.id)
+    const early = await at("2026-03-01")
+    const lateA = await at("2026-09-01")
+    const lateB = await at("2026-09-01")
+    const theirs = await at("2026-12-01", { ...AUTH, Authorization: "Bearer other-token" })
+    const asked: string[] = []
+    const listVisible = store.listVisible.bind(store)
+    store.listVisible = (userId) => {
+      asked.push(userId)
+      return listVisible(userId)
+    }
+    const res = await app.request("/api/trips", { headers: AUTH })
+    const { trips } = (await res.json()) as { trips: Array<{ id: string }> }
+    expect(trips.map((t) => t.id)).toEqual([lateA, lateB, early])
+    expect(trips.map((t) => t.id)).not.toContain(theirs)
+    expect(asked).toEqual(["user-1"])
   })
 
   test("updates metadata and days", async () => {
@@ -235,39 +319,21 @@ describe("trips CRUD", () => {
     expect((await app.request(`/api/trips/${trip.id}`, { method: "DELETE", headers: AUTH })).status).toBe(200)
     expect((await app.request(`/api/trips/${trip.id}`, { headers: AUTH })).status).toBe(404)
   })
-})
 
-describe("korea seed trip", () => {
-  test("is fetchable and editable by any authenticated user, but not deletable", async () => {
-    const { app } = makeApp()
-    const res = await app.request(`/api/trips/${KOREA_TRIP_ID}`, { headers: AUTH })
-    expect(res.status).toBe(200)
-    const { trip } = (await res.json()) as { trip: { days: Array<{ id: string; items: unknown[] }> } }
-    expect(trip.days.length).toBe(12)
-    expect(trip.days[0]!.items.length).toBeGreaterThan(0)
-    expect((await app.request(`/api/trips/${KOREA_TRIP_ID}`, { method: "DELETE", headers: AUTH })).status).toBe(403)
-  })
+  test("a stored trip still marked sharedWithAllUsers stays private to its owner", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    const stored = (await store.get(trip.id))!
+    const legacy = { ...stored, sharedWithAllUsers: true }
+    expect(await store.updateIfUnchanged(legacy, stored.updatedAt)).toBe(true)
 
-  test("serves Map Mode places for a Korea day in the PlacesResponse shape", async () => {
-    const { app } = makeApp()
-    const res = await app.request(`/api/trips/${KOREA_TRIP_ID}/days/day-4/places?lat=37.55&lng=127.04`, { headers: AUTH })
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as {
-      meta: { slug: string; city: string; center?: { lat: number } }
-      places: Array<{ id: string; lat: number; lng: number; icon: string; color: string; priority: string; distanceLabel?: string }>
-      igSaves: unknown[]
-      neighborhoods: unknown[]
-    }
-    expect(body.meta.slug).toBe("day-4")
-    expect(body.places.length).toBeGreaterThan(0)
-    for (const p of body.places) {
-      expect(typeof p.lat).toBe("number")
-      expect(typeof p.lng).toBe("number")
-      expect(p.icon).toBeTruthy()
-      expect(p.color).toMatch(/^#/)
-      expect(["scheduled", "core", "supplemental"]).toContain(p.priority)
-      expect(p.distanceLabel).toBeTruthy()
-    }
+    const other = { Authorization: "Bearer other-token", "Content-Type": "application/json" }
+    expect((await app.request(`/api/trips/${trip.id}`, { headers: other })).status).toBe(404)
+    const patch = await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: other, body: JSON.stringify({ name: "Mine now" }) })
+    expect(patch.status).toBe(404)
+    const listed = (await (await app.request("/api/trips", { headers: other })).json()) as { trips: Array<{ id: string }> }
+    expect(listed.trips.map((t) => t.id)).not.toContain(trip.id)
+    expect((await app.request(`/api/trips/${trip.id}`, { headers: AUTH })).status).toBe(200)
   })
 })
 
@@ -352,23 +418,80 @@ describe("AI generation endpoint", () => {
     expect(body.trip.days.length).toBe(3)
   })
 
-  test("a slow draft that fails reports the error in the body", async () => {
+  const PROVIDER_ERROR = "gemini 403 https://generativelanguage.googleapis.com/v1beta/models/x?key=AIzaSECRET quota exceeded"
+  const DRAFT_FAILED = { error: "generation_failed", message: "The AI couldn’t write a draft just now. Nothing in your itinerary changed, so you can try again." }
+
+  test("a slow draft that fails reports it in the body, in the traveller's words", async () => {
     const slow = async () => {
       await new Promise((r) => setTimeout(r, 40))
-      return "garbage"
+      throw new Error(PROVIDER_ERROR)
     }
     const { app } = makeApp({ llm: slow, generateGraceMs: 5 })
     const trip = await createTrip(app)
     const res = await app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
     expect(res.status).toBe(200)
-    expect(((await res.json()) as { error: string }).error).toBe("generation_failed")
+    expect(await res.json()).toEqual(DRAFT_FAILED)
   })
 
-  test("maps model failure to 502", async () => {
-    const { app } = makeApp({ llm: async () => "garbage" })
+  test("maps model failure to 502 without passing on what the provider said", async () => {
+    const { app } = makeApp({
+      llm: async () => {
+        throw new Error(PROVIDER_ERROR)
+      },
+    })
     const trip = await createTrip(app)
     const res = await app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
     expect(res.status).toBe(502)
+    expect(await res.json()).toEqual(DRAFT_FAILED)
+  })
+
+  test("one draft at a time per trip: a second answers 409 until the first is saved", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    let calls = 0
+    const { app } = makeApp({
+      llm: async () => {
+        calls++
+        started()
+        await hold
+        return llmOk()
+      },
+    })
+    const trip = await createTrip(app)
+    const generate = () => app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: JSON.stringify({ replaceExisting: true }) })
+    const first = generate()
+    await asked
+    const second = await generate()
+    expect(second.status).toBe(409)
+    expect(await second.json()).toEqual({ error: "generation_running", message: "A draft is already being written for this trip." })
+    expect(calls).toBe(1)
+    release()
+    expect((await first).status).toBe(200)
+    expect((await generate()).status).toBe(200)
+  })
+
+  test("a failed draft frees the trip for the next one", async () => {
+    const { app } = makeApp({ llm: async () => "garbage" })
+    const trip = await createTrip(app)
+    const generate = () => app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    expect((await generate()).status).toBe(502)
+    expect((await generate()).status).toBe(502)
+  })
+
+  test("six drafts per ten minutes per user, then 429 with Retry-After", async () => {
+    const { app } = makeApp({ llm: llmOk })
+    const trip = await createTrip(app)
+    const generate = (headers = AUTH) =>
+      app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers, body: JSON.stringify({ replaceExisting: true }) })
+    const statuses: number[] = []
+    for (let i = 0; i < 6; i++) statuses.push((await generate()).status)
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 200])
+    const refused = await generate()
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual({ error: "rate_limited" })
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(500)
   })
 })
 
@@ -535,18 +658,14 @@ describe("enhancement endpoints", () => {
   test("remeshes a concurrent PATCH instead of overwriting it", async () => {
     const store = new MemoryTripStore()
     const origGet = store.get.bind(store)
-    const origUpdate = store.update.bind(store)
+    const origCas = store.updateIfUnchanged.bind(store)
     let sneakOnNextGet = false
     let sneaked = false
     store.get = async (id) => {
       const trip = await origGet(id)
       if (sneakOnNextGet && !sneaked && trip) {
         sneaked = true
-        await origUpdate({
-          ...trip,
-          name: "Sneak edit",
-          updatedAt: "2099-01-01T00:00:00.000Z",
-        })
+        await origCas({ ...trip, name: "Sneak edit", updatedAt: "2099-01-01T00:00:00.000Z" }, trip.updatedAt)
         return trip
       }
       return trip
@@ -692,6 +811,22 @@ describe("live-document saves (empty drafts)", () => {
 })
 
 describe("permalinks", () => {
+  test("trips created at the same moment with one name each get their own slug", async () => {
+    const { app } = makeApp()
+    const made = await Promise.all(Array.from({ length: 5 }, () => app.request("/api/trips", { method: "POST", headers: AUTH, body: newTripBody })))
+    const slugs = await Promise.all(made.map(async (res) => ((await res.json()) as { trip: { slug: string } }).trip.slug))
+    expect(new Set(slugs).size).toBe(5)
+  })
+
+  test("two trips asking for one slug at the same moment: one gets it, the other is told it is taken", async () => {
+    const { app } = makeApp()
+    const a = await createTrip(app)
+    const b = await createTrip(app)
+    const rename = (id: string) => app.request(`/api/trips/${id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ slug: "same-slug" }) })
+    const statuses = (await Promise.all([rename(a.id), rename(b.id)])).map((res) => res.status).sort()
+    expect(statuses).toEqual([200, 409])
+  })
+
   test("creates an intelligent slug from name + year and resolves by it", async () => {
     const { app } = makeApp()
     const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body: newTripBody })
@@ -714,6 +849,14 @@ describe("permalinks", () => {
     const nameless = await create("東京", ["東京"])
     expect(nameless.slug).not.toMatch(/^\d+$/)
     expect(nameless.slug).toContain("2026")
+  })
+
+  test("a new trip never takes korea-2026, which redirects to /trips", async () => {
+    const { app } = makeApp()
+    const body = JSON.stringify({ ...JSON.parse(newTripBody), name: "Korea", destinations: ["Seoul"], startDate: "2026-09-01", endDate: "2026-09-03" })
+    const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body })
+    expect(res.status).toBe(201)
+    expect(((await res.json()) as { trip: { slug: string } }).trip.slug).toBe("korea-2026-2")
   })
 
   test("auto-dedupes default slugs", async () => {
@@ -803,6 +946,18 @@ describe("concierge chat", () => {
     globalThis.fetch = realFetch
     if (realKey === undefined) delete process.env.GEMINI_API_KEY
     else process.env.GEMINI_API_KEY = realKey
+  })
+
+  test("thirty messages per ten minutes per user, then 429 with Retry-After", async () => {
+    delete process.env.GEMINI_API_KEY
+    const { app } = makeApp()
+    const trip = await createTrip(app)
+    const chat = () => app.request(`/api/trips/${trip.id}/chat`, { method: "POST", headers: AUTH, body: JSON.stringify({ prompt: "hi" }) })
+    for (let i = 0; i < 30; i++) expect((await chat()).status).not.toBe(429)
+    const refused = await chat()
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual({ error: "rate_limited" })
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(500)
   })
 
   test("rejects unauthenticated chat", async () => {
@@ -1130,78 +1285,6 @@ describe("concierge chat", () => {
   })
 })
 
-describe("places catalog", () => {
-  test("rejects unauthenticated catalog reads", async () => {
-    const { app } = makeApp()
-    const res = await app.request("/api/trips/places-catalog")
-    expect(res.status).toBe(401)
-  })
-
-  test("is not captured as a trip id", async () => {
-    const { app } = makeApp()
-    const res = await app.request("/api/trips/places-catalog", { headers: AUTH })
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as { total: number; groups: unknown[] }
-    expect(body.total).toBe(0)
-    expect(body.groups).toEqual([])
-  })
-
-  test("returns Instagram-sourced places grouped by trip, city, and neighborhood", async () => {
-    const { app } = makeApp()
-    const trip = await createTrip(app)
-    const patch = await app.request(`/api/trips/${trip.id}`, {
-      method: "PATCH",
-      headers: AUTH,
-      body: JSON.stringify({
-        days: [
-          {
-            id: "day-1",
-            date: "2026-07-10",
-            city: "Tokyo",
-            neighborhoods: ["Asakusa"],
-            items: [
-              {
-                id: "it-ig",
-                kind: "place",
-                title: "Senso-ji",
-                status: "none",
-                createdBy: "user",
-                links: ["https://www.instagram.com/reel/ABC/"],
-                location: { name: "Senso-ji", source: "user", category: "landmark" },
-              },
-              {
-                id: "it-maps",
-                kind: "place",
-                title: "User cafe",
-                status: "none",
-                createdBy: "user",
-                links: ["https://maps.google.com/?q=cafe"],
-                location: { name: "User cafe", source: "user" },
-              },
-            ],
-          },
-        ],
-      }),
-    })
-    expect(patch.status).toBe(200)
-
-    const res = await app.request("/api/trips/places-catalog?limit=20", { headers: AUTH })
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as {
-      total: number
-      groups: Array<{
-        tripName: string
-        cities: Array<{ city: string; neighborhoods: Array<{ neighborhood: string; places: Array<{ name: string }> }> }>
-      }>
-    }
-    expect(body.total).toBe(1)
-    expect(body.groups[0]!.tripName).toBe("Tokyo Long Weekend")
-    expect(body.groups[0]!.cities[0]!.city).toBe("Tokyo")
-    expect(body.groups[0]!.cities[0]!.neighborhoods[0]!.neighborhood).toBe("Asakusa")
-    expect(body.groups[0]!.cities[0]!.neighborhoods[0]!.places[0]!.name).toBe("Senso-ji")
-  })
-})
-
 const OTHER = { Authorization: "Bearer other-token", "Content-Type": "application/json" }
 
 function placeItem(id: string, lat: number, lng: number) {
@@ -1329,6 +1412,63 @@ describe("invites and joining", () => {
   async function patch(app: Hono, tripId: string, body: unknown, headers = AUTH) {
     return app.request(`/api/trips/${tripId}`, { method: "PATCH", headers, body: JSON.stringify(body) })
   }
+
+  test("a trip with 50 people turns a newcomer away but lets those on it back in", async () => {
+    const { app, store } = makeApp({ verifyAuth: async (header) => (header === "Bearer test-token" ? "user-1" : (header?.slice(7) ?? null)) })
+    const trip = await createTrip(app)
+    const invite = await inviteFor(app, trip.id, "viewer")
+    const as = (userId: string) => ({ ...AUTH, Authorization: `Bearer ${userId}` })
+    for (let i = 0; i < 50; i++) expect((await join(app, invite.token, {}, as(`guest-${i}`))).status).toBe(200)
+    const full = await join(app, invite.token, {}, as("guest-50"))
+    expect(full.status).toBe(409)
+    expect(await full.json()).toEqual({ error: "trip_full", message: "This trip already has 50 people." })
+    expect((await store.get(trip.id))!.collaborators).toHaveLength(50)
+    expect((await join(app, invite.token, { name: "Back again" }, as("guest-7"))).status).toBe(200)
+    expect((await join(app, invite.token, {}, AUTH)).status).toBe(200)
+  })
+
+  test("removing someone replaces the trip's links, so the one they joined with stops working", async () => {
+    const { app } = makeApp()
+    const trip = await createTrip(app)
+    const viewer = await inviteFor(app, trip.id, "viewer")
+    const editor = await inviteFor(app, trip.id, "editor")
+    expect((await join(app, editor.token)).status).toBe(200)
+    const res = await patch(app, trip.id, { collaborators: [] })
+    expect(res.status).toBe(200)
+    const { trip: saved } = (await res.json()) as { trip: { invites: Invite[] } }
+    expect(saved.invites.map((i) => i.role)).toEqual(["viewer", "editor"])
+    expect(saved.invites.map((i) => i.token)).not.toContain(viewer.token)
+    expect(saved.invites.map((i) => i.token)).not.toContain(editor.token)
+    const back = await join(app, editor.token)
+    expect(back.status).toBe(404)
+    expect(await back.json()).toEqual({ error: "invite_not_found" })
+    expect((await app.request(`/api/trips/${trip.id}`, { headers: OTHER })).status).toBe(404)
+    expect((await join(app, saved.invites[1]!.token)).status).toBe(200)
+  })
+
+  test("changing someone's role keeps the links as they are", async () => {
+    const { app } = makeApp()
+    const trip = await createTrip(app)
+    const editor = await inviteFor(app, trip.id, "editor")
+    await join(app, editor.token)
+    const res = await patch(app, trip.id, { collaborators: [{ userId: "user-2", role: "viewer" }] })
+    expect(((await res.json()) as { trip: { invites: Invite[] } }).trip.invites.map((i) => i.token)).toEqual([editor.token])
+  })
+
+  test("a tab still holding the old links cannot bring them back", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    const editor = await inviteFor(app, trip.id, "editor")
+    await join(app, editor.token)
+    const before = ((await (await app.request(`/api/trips/${trip.id}`, { headers: AUTH })).json()) as { trip: { updatedAt: string; invites: Invite[] } }).trip
+    await patch(app, trip.id, { collaborators: [] })
+    const replaced = (await store.get(trip.id))!.invites!.map((i) => i.token)
+    const stale = { name: "Old tab", invites: before.invites }
+    expect((await patch(app, trip.id, { ...stale, baseUpdatedAt: before.updatedAt })).status).toBe(409)
+    expect((await patch(app, trip.id, stale)).status).toBe(200)
+    expect((await store.get(trip.id))!.invites!.map((i) => i.token)).toEqual(replaced)
+    expect((await join(app, editor.token)).status).toBe(404)
+  })
 
   test("owner creates an invite, and the same role reuses it", async () => {
     const { app } = makeApp()
@@ -1575,6 +1715,49 @@ describe("slow /generate body", () => {
     expect(stored.invites?.length).toBe(1)
     expect(stored.days[0]!.items[0]!.title).toBe("Senso-ji")
   })
+
+  test("a stop added while the draft ran stays on its day, in time order", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    const timedDraft = () =>
+      JSON.stringify({
+        days: [
+          { items: [{ kind: "place", title: "Senso-ji", time: "09:00", location: { name: "Senso-ji", lat: 35.7, lng: 139.8 } }] },
+          { items: [{ kind: "place", title: "Meiji Shrine", time: "10:00" }, { kind: "place", title: "Omoide Yokocho", time: "21:00" }] },
+        ],
+      })
+    const { app, store } = makeApp({
+      llm: async () => {
+        started()
+        await hold
+        return timedDraft()
+      },
+    })
+    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: Array<{ id: string; items: unknown[] }> }
+    const pending = app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    await asked
+    const mine = { id: "mine-1", kind: "place", title: "Dinner I booked myself", time: "19:00", status: "booked", createdBy: "user" }
+    const days = trip.days.map((day, i) => (i === 1 ? { ...day, items: [mine] } : day))
+    const saved = await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ days, baseUpdatedAt: trip.updatedAt }) })
+    expect(saved.status).toBe(200)
+    release()
+    expect((await pending).status).toBe(200)
+    const stored = (await store.get(trip.id))!
+    expect(stored.days[1]!.items.map((i) => i.title)).toEqual(["Meiji Shrine", "Dinner I booked myself", "Omoide Yokocho"])
+  })
+
+  test("a redraft still replaces the stops it was asked to replace", async () => {
+    const { app, store } = makeApp({ llm: async () => draft() })
+    const trip = (await createTrip(app)) as unknown as { id: string; days: Array<{ id: string; items: unknown[] }> }
+    const old = { id: "old-1", kind: "place", title: "Old plan", status: "none", createdBy: "user" }
+    await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ days: trip.days.map((d) => ({ ...d, items: [old] })) }) })
+    const res = await app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: JSON.stringify({ replaceExisting: true }) })
+    expect(res.status).toBe(200)
+    const titles = (await store.get(trip.id))!.days.flatMap((d) => d.items.map((i) => i.title))
+    expect(titles).not.toContain("Old plan")
+  })
 })
 
 describe("PATCH with baseUpdatedAt", () => {
@@ -1627,11 +1810,10 @@ describe("PATCH with baseUpdatedAt", () => {
       if (!sneaked) {
         sneaked = true
         const current = (await store.get(next.id))!
-        await store.update({
-          ...current,
-          collaborators: [{ userId: "user-3", role: "viewer" }],
-          updatedAt: "2099-01-01T00:00:00.000Z",
-        })
+        await realCas(
+          { ...current, collaborators: [{ userId: "user-3", role: "viewer" }], updatedAt: "2099-01-01T00:00:00.000Z" },
+          current.updatedAt,
+        )
       }
       return realCas(next, expected)
     }
@@ -1642,10 +1824,32 @@ describe("PATCH with baseUpdatedAt", () => {
     expect(stored.collaborators).toEqual([{ userId: "user-3", role: "viewer" }])
   })
 
+  test("a save that loses the compare-and-set three times is a conflict with the trip as it is now", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    await app.request(`/api/trips/${trip.id}/invites`, { method: "POST", headers: AUTH, body: JSON.stringify({ role: "viewer" }) })
+    await patch(app, trip.id, { collaborators: [{ userId: "user-2", role: "editor" }] })
+    let tries = 0
+    store.updateIfUnchanged = async () => {
+      tries++
+      return false
+    }
+    for (const [headers, seesInvites] of [[AUTH, true], [OTHER, false]] as const) {
+      tries = 0
+      const res = await patch(app, trip.id, { name: "Never lands" }, headers)
+      expect(res.status).toBe(409)
+      const body = (await res.json()) as { error: string; trip: Record<string, unknown> & { name: string } }
+      expect(body.error).toBe("conflict")
+      expect(body.trip.name).toBe("Tokyo Long Weekend")
+      expect("invites" in body.trip).toBe(seesInvites)
+      expect(tries).toBe(3)
+    }
+  })
+
   test("reserved permalinks are refused", async () => {
     const { app } = makeApp()
     const trip = await createTrip(app)
-    for (const slug of ["new", "join", "places-catalog"]) {
+    for (const slug of ["new", "join", "korea-2026"]) {
       expect((await patch(app, trip.id, { slug })).status).toBe(400)
     }
   })
@@ -1771,6 +1975,39 @@ describe("enhancement run lifecycle", () => {
     await startEnhance(app, trip.id)
   })
 
+  test("a poll of a running review reads the trip once and answers without it", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    const run = runningRun(trip.id, ago(1_000))
+    await store.saveRun(run)
+    let reads = 0
+    const get = store.get.bind(store)
+    store.get = (id) => {
+      reads++
+      return get(id)
+    }
+    const res = await app.request(`/api/trips/${trip.id}/enhancements/run-live`, { headers: AUTH })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ run, applied: [] })
+    expect(reads).toBe(1)
+  })
+
+  test("a poll that finds the review finished carries the trip as it is now", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    await store.saveRun({
+      ...runningRun(trip.id, ago(1_000)),
+      status: "complete",
+      outcome: "no_adds_needed",
+      outcomeReason: "The days already hold enough.",
+    })
+    const res = await app.request(`/api/trips/${trip.id}/enhancements/run-live`, { headers: AUTH })
+    const body = (await res.json()) as { run: { status: string }; trip: { id: string }; applied: string[] }
+    expect(body.run.status).toBe("complete")
+    expect(body.trip.id).toBe(trip.id)
+    expect(body.applied).toEqual([])
+  })
+
   test("apply refuses a run that has not finished", async () => {
     const { app, store } = makeApp()
     const trip = await createTrip(app)
@@ -1784,8 +2021,8 @@ describe("enhancement run lifecycle", () => {
     expect(((await res.json()) as { error: string }).error).toBe("run_not_complete")
   })
 
-  test("two applies of the same suggestion at once apply it once", async () => {
-    const { app, store } = makeApp()
+  /** A trip whose days are titled A and B, and a finished review that swaps them. */
+  async function swapReview(app: Hono, store: MemoryTripStore) {
     const trip = await createTrip(app)
     await app.request(`/api/trips/${trip.id}`, {
       method: "PATCH",
@@ -1816,6 +2053,45 @@ describe("enhancement run lifecycle", () => {
         headers: AUTH,
         body: JSON.stringify({ suggestionIds: ["sug-swap"] }),
       })
+    const titles = async () => (await store.get(trip.id))!.days.map((d) => d.title)
+    return { trip, apply, titles }
+  }
+
+  test("an apply whose run write fails once still records it, so trying again changes nothing", async () => {
+    const { app, store } = makeApp()
+    const { trip, apply, titles } = await swapReview(app, store)
+    const realSaveRun = store.saveRun.bind(store)
+    let failures = 1
+    store.saveRun = async (run) => {
+      if (failures-- > 0) throw new Error("supabase POST /trip_enhancement_runs → 503")
+      return realSaveRun(run)
+    }
+    const first = await apply()
+    expect(first.status).toBe(200)
+    expect(((await first.json()) as { applied: string[] }).applied).toEqual(["sug-swap"])
+    expect(await titles()).toEqual(["B", "A"])
+    expect((await store.getRun(trip.id, "run-done"))!.appliedSuggestionIds).toEqual(["sug-swap"])
+    expect((await apply()).status).toBe(200)
+    expect(await titles()).toEqual(["B", "A"])
+  })
+
+  test("an apply whose run write keeps failing answers what landed instead of a 500", async () => {
+    const { app, store } = makeApp()
+    const { apply, titles } = await swapReview(app, store)
+    store.saveRun = async () => {
+      throw new Error("supabase POST /trip_enhancement_runs → 503")
+    }
+    const res = await apply()
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { trip: { days: Array<{ title: string }> }; applied: string[]; skipped: string[]; skipReasons: Record<string, string> }
+    expect(body).toMatchObject({ applied: ["sug-swap"], skipped: [], skipReasons: {} })
+    expect(body.trip.days.map((d) => d.title)).toEqual(["B", "A"])
+    expect(await titles()).toEqual(["B", "A"])
+  })
+
+  test("two applies of the same suggestion at once apply it once", async () => {
+    const { app, store } = makeApp()
+    const { trip, apply } = await swapReview(app, store)
     const responses = await Promise.all([apply(), apply()])
     const bodies = (await Promise.all(responses.map((r) => r.json()))) as Array<{ applied: string[] }>
     expect(bodies.flatMap((b) => b.applied)).toEqual(["sug-swap"])
@@ -1964,7 +2240,20 @@ describe("write body size", () => {
       notes: ko(120),
       createdAt: "2026-10-03T12:34:56.789Z",
     }))
-    const body = JSON.stringify({ days: buildKoreaTrip().days, ideas, expenses })
+    const days = Array.from({ length: 12 }, (_, d) => ({
+      id: `day-${d + 1}`,
+      date: `2026-07-${String(10 + d).padStart(2, "0")}`,
+      items: Array.from({ length: 10 }, (_, i) => ({
+        id: `stop-${d}-${i}`,
+        kind: "place",
+        title: ko(30),
+        notes: ko(150),
+        status: "none",
+        createdBy: "user",
+        location: { name: ko(30), lat: 37.5 + i / 100, lng: 127 + d / 100, source: "user" },
+      })),
+    }))
+    const body = JSON.stringify({ days, ideas, expenses })
     expect(new TextEncoder().encode(body).length).toBeGreaterThan(1_000_000)
     const res = await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body })
     expect(res.status).toBe(200)

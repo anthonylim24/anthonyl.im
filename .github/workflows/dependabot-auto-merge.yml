@@ -6,7 +6,12 @@ name: Dependabot Auto-merge
 # from .github/workflows/pr.yml (configured as required by branch
 # protection on main). So dependabot PRs are gated identically to
 # human PRs; this workflow just skips the human approval step.
-on: pull_request_target
+#
+# `pull_request`, not `pull_request_target`: GitHub blocks the latter on
+# public repositories by default since 2026-12-02 (runs #934 and #935 were
+# startup failures). On a Dependabot `pull_request` run the `permissions:`
+# block below still applies, and `secrets.*` are the Dependabot secrets.
+on: pull_request
 
 permissions:
   pull-requests: write
@@ -17,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     # Gate on who opened the PR and where its head lives, not on
     # github.actor: the actor is whoever triggered this event (a human
-    # re-running it, or a push to the branch), and pull_request_target runs
-    # with a write token. Only same-repo Dependabot branches qualify.
+    # re-running it, or a push to the branch), and this job asks for a write
+    # token. Only same-repo Dependabot branches qualify.
     if: >
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
@@ -55,4 +60,9 @@ jobs:
           fi
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Auto-merge merges as whoever enabled it. A merge made with
+          # GITHUB_TOKEN starts no push workflow, so deploy.yml never ran
+          # for #609, #633 or #648. DEPENDABOT_MERGE_TOKEN (a Dependabot
+          # secret) makes the merge fire the deploy; without it the merge
+          # still lands and the change waits for the next deploy.
+          GH_TOKEN: ${{ secrets.DEPENDABOT_MERGE_TOKEN || secrets.GITHUB_TOKEN }}

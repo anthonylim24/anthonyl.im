@@ -1,6 +1,4 @@
-import { Effect } from "effect"
-import { fetchApi } from "@/effect/http"
-import { runPromise } from "@/effect/runtime"
+import { importWithRetry } from "@/lib/lazyRetry"
 
 // Sends client-side failures to our own server log (`POST /api/telemetry`).
 // Third-party analytics is often blocked on the same networks that break the
@@ -8,7 +6,7 @@ import { runPromise } from "@/effect/runtime"
 
 type Detail = Record<string, string | number | boolean | null>
 
-interface ClientEvent {
+export interface ClientEvent {
   kind: string
   message: string
   route: string
@@ -18,14 +16,12 @@ interface ClientEvent {
 const MAX_EVENTS_PER_PAGE = 10
 const seen = new Set<string>()
 
-const send = Effect.fn("Telemetry.send")(function* (event: ClientEvent) {
-  yield* fetchApi("/api/telemetry", {
-    method: "POST",
-    keepalive: true,
-    headers: { "Content-Type": "text/plain" },
-    body: JSON.stringify(event),
-  })
-})
+// Every app loads this module, so the Effect runtime behind the sender comes
+// with the first report instead of with every page. A sender that will not
+// load (often the very chunk failure being reported) rejects like a request
+// that did not get out, so the report waits for a later load.
+const send = (event: ClientEvent): Promise<void> =>
+  importWithRetry(() => import("./telemetrySend")).then(({ sendClientEvent }) => sendClientEvent(event))
 
 // The failures worth hearing about most (a network that stops this site
 // loading) are the ones whose report cannot get out either. A report that
@@ -79,7 +75,7 @@ const sameReport = (a: Unsent, b: Unsent) =>
 /** Send now; if the network will not carry it, keep it for the next load. */
 function deliver(event: ClientEvent, at: number): void {
   // A non-2xx answer still reached the server, so only a rejected request is kept.
-  void runPromise(send(event)).catch(() => writeUnsent([...readUnsent(), { event, at }]))
+  void send(event).catch(() => writeUnsent([...readUnsent(), { event, at }]))
 }
 
 /** Report one event. Repeats and anything past the per-page cap are dropped;
@@ -115,7 +111,7 @@ export function sendUnsentEvents(now = Date.now()): void {
   for (const entry of fresh) {
     const { event, at } = entry
     const late: ClientEvent = { ...event, detail: { ...event.detail, late: true, ageS: Math.round((now - at) / 1000) } }
-    void runPromise(send(late))
+    void send(late)
       .then(() => writeUnsent(readUnsent().filter((other) => !sameReport(entry, other))))
       .catch(() => {})
   }

@@ -7,15 +7,15 @@ describe("tripsPageAt", () => {
     expect(tripsPageAt("/trips/")).toBe("index")
     expect(tripsPageAt("/trips/new")).toBe("create")
     expect(tripsPageAt("/trips/join/abc123")).toBe("join")
-    expect(tripsPageAt("/trips/korea-2026")).toBe("trip")
-    expect(tripsPageAt("/trips/korea-2026/day/day-3")).toBe("trip")
+    expect(tripsPageAt("/trips/seoul-2026")).toBe("trip")
+    expect(tripsPageAt("/trips/seoul-2026/day/day-3")).toBe("trip")
     // `join` with no token is a trip id, as the router reads it.
     expect(tripsPageAt("/trips/join")).toBe("trip")
   })
 
   it("names nothing for redirects, unknown paths and other apps", () => {
-    expect(tripsPageAt("/trips/korea-2026/edit")).toBeNull()
-    expect(tripsPageAt("/trips/korea-2026/places")).toBeNull()
+    expect(tripsPageAt("/trips/seoul-2026/edit")).toBeNull()
+    expect(tripsPageAt("/trips/seoul-2026/places")).toBeNull()
     expect(tripsPageAt("/trips/a/b/c")).toBeNull()
     expect(tripsPageAt("/breathwork")).toBeNull()
     expect(tripsPageAt("/tripsx")).toBeNull()

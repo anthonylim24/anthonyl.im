@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { haversineMeters } from "../data/koreaPlaces"
+import { haversineMeters } from "./geo"
 import { fetchGeminiWithTransientRetry } from "../geminiTools"
 import { GEMINI_BASE, geminiThinking } from "../igPlaces/gemini"
 import { extractModelJson } from "./ai"

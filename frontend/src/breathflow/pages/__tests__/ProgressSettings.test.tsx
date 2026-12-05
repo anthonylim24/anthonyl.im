@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // Keep the account section out of unit tests — cloud sync is covered by
 // useCloudSync.test.ts and needs a real ClerkProvider.
 vi.mock('@/lib/clerk', () => ({ CLERK_PUBLISHABLE_KEY: '', CLERK_ENABLED: false }))
-import { useGamificationStore } from '@/stores/gamificationStore'
+import { getInitialProgressState, useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
-import { useSettingsStore } from '@/stores/settingsStore'
+import { DEFAULT_SETTINGS_STATE, useSettingsStore } from '@/stores/settingsStore'
 import { xpForLevel } from '../../gamify/levels'
 import { BadgeGrid } from '../../components/BadgeGrid'
 import { ProgressPage } from '../ProgressPage'
@@ -29,8 +29,8 @@ function seedSession(overrides: Partial<Parameters<ReturnType<typeof useHistoryS
 beforeEach(() => {
   localStorage.clear()
   useHistoryStore.getState().clearHistory()
-  useGamificationStore.getState().resetProgress()
-  useSettingsStore.getState().resetSettings()
+  useGamificationStore.setState(getInitialProgressState())
+  useSettingsStore.setState({ ...DEFAULT_SETTINGS_STATE })
 })
 
 describe('ProgressPage', () => {

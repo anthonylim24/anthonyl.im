@@ -28,7 +28,6 @@ interface PracticeState {
   leaveJourney: () => void
   /** Records a finished step. Returns true when it was the journey's last one. */
   completeJourneyStep: (id: JourneyId, step: number) => boolean
-  resetPractice: () => void
 }
 
 export type PersistedPracticeState = Pick<
@@ -95,12 +94,6 @@ export function pickPersistedPractice(state: PersistedPracticeState): PersistedP
   }
 }
 
-export function isDefaultPractice(state: PersistedPracticeState): boolean {
-  return state.dailyGoalMinutes === DEFAULT_DAILY_GOAL_MINUTES
-    && state.activeJourneyId === null
-    && Object.keys(state.journeys).length === 0
-}
-
 export const usePracticeStore = create<PracticeState>()(
   persist(
     (set, get) => ({
@@ -139,10 +132,6 @@ export const usePracticeStore = create<PracticeState>()(
         const done = [...existing.done, step]
         set((state) => ({ journeys: { ...state.journeys, [id]: { ...existing, done } } }))
         return done.length >= stepCount
-      },
-
-      resetPractice: () => {
-        set(getDefaultPracticeState())
       },
     }),
     {

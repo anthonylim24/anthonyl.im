@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { migratePersistedPracticeState, usePracticeStore } from '@/stores/practiceStore'
+import { getDefaultPracticeState, migratePersistedPracticeState, usePracticeStore } from '@/stores/practiceStore'
 import { getDailyGoalStatus } from '../../gamify/dailyGoal'
 import { isAdvancedTechnique } from '../../protocols/catalog'
 import { buildSessionSearch, parseSessionSearch } from '../../session/urlParams'
@@ -41,7 +41,7 @@ describe('journey deep links', () => {
 
 describe('practice store', () => {
   beforeEach(() => {
-    usePracticeStore.getState().resetPractice()
+    usePracticeStore.setState(getDefaultPracticeState())
   })
 
   it('walks a journey to its end, once per step', () => {

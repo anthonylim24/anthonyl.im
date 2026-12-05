@@ -6,6 +6,7 @@ import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useTabTitle } from "@/hooks/useTabTitle"
 import { useGetToken } from "@/lib/safeAuth"
 import { createTrip, generateItinerary, updateTrip } from "./tripsApi"
+import { isDraftRefused } from "./tripConflict"
 import { addDays, dayCount, TRIP_ACCENTS } from "./meta"
 import { AtlasMap } from "./map/AtlasMap"
 import type { AtlasPin } from "./map/geo"
@@ -271,9 +272,11 @@ export function TripCreate() {
       const message = err instanceof Error ? err.message : String(err)
       navigate(path, {
         state: {
-          notice: /GEMINI|GROQ|ai_not_configured|503/i.test(message)
-            ? "Your trip is ready. AI drafting isn’t switched on for this server, so the days start empty."
-            : `Your trip is ready, but the AI draft didn’t finish. Use “Draft with AI” to try again. (${message})`,
+          notice: isDraftRefused(err)
+            ? `Your trip is ready, but the AI draft didn’t start. ${message}`
+            : /GEMINI|GROQ|ai_not_configured|503/i.test(message)
+              ? "Your trip is ready. AI drafting isn’t switched on for this server, so the days start empty."
+              : `Your trip is ready, but the AI draft didn’t finish. Use “Draft with AI” to try again. (${message})`,
         },
       })
     } finally {

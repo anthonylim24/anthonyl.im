@@ -20,7 +20,6 @@ export interface Queue {
   reapStale(thresholdSec: number): Promise<number>;
   setStep(jobId: number, step: IgJobStep): Promise<void>;
   log(jobId: number, step: IgJobStep, level: 'info' | 'warn' | 'error', message: string): Promise<void>;
-  stats(): Promise<{ pending: number; running: number; failed: number; dead: number; done: number }>;
   retryJob(jobId: number, userId: string): Promise<boolean>;
   reextractJob(jobId: number, userId: string): Promise<boolean>;
   shareFromOtherUser(userId: string, dedupeKey: string): Promise<number>;
@@ -149,15 +148,6 @@ export function createQueue(sb: SupabaseClient, deps: QueueDeps = {}): Queue {
     async reapStale(thresholdSec) {
       const n = await sb.rpc<number>('ig_reap_stale', { p_threshold_sec: thresholdSec });
       return typeof n === 'number' ? n : 0;
-    },
-
-    async stats() {
-      const rows = await sb.select<{ status: string; count: string }>(
-        'instagram_jobs', { select: 'status' });
-      // PostgREST: we count by status in app code since aggregation API is more verbose
-      const counts = { pending: 0, running: 0, failed: 0, dead: 0, done: 0 } as Record<string, number>;
-      for (const r of rows) counts[r.status] = (counts[r.status] ?? 0) + 1;
-      return counts as { pending: number; running: number; failed: number; dead: number; done: number };
     },
 
     async retryJob(jobId, userId) {

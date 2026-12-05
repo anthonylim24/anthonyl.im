@@ -47,11 +47,19 @@ test("the retired Korea and entity endpoints are JSON 404s, not the SPA shell", 
     ["POST", "/api/korea/chat"],
     ["POST", "/api/entity/about"],
     ["GET", "/api/entity/about/_stats"],
+    ["POST", "/api/korea/places/from-instagram"],
+    ["GET", "/api/korea/places/from-instagram/jobs"],
   ] as const) {
     const res = await app.request(path, { method, headers: { "Content-Type": "application/json" }, body: method === "POST" ? "{}" : undefined })
     expect(`${method} ${path} ${res.status}`).toBe(`${method} ${path} 404`)
     expect(res.headers.get("content-type")).toContain("application/json")
   }
+})
+
+test("a public file that is not there is a 404, built or not", async () => {
+  const app = await loadApp()
+  const res = await app.request("/og-nope.jpg")
+  expect(res.status).toBe(404)
 })
 
 test("/health stays public; /health/metrics needs a local shell or the token", async () => {

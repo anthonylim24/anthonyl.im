@@ -1,11 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import {
-  extractGeminiTextDelta,
-  mergeGeminiGrounding,
-  parseGeminiStreamLine,
-  readGeminiAgentRound,
-  textFromGeminiParts,
-} from "./geminiStream"
+import { mergeGeminiGrounding, readGeminiAgentRound, textFromGeminiParts } from "./geminiStream"
 
 describe("textFromGeminiParts", () => {
   test("joins visible text and skips thought scratchpads", () => {
@@ -26,77 +20,7 @@ describe("textFromGeminiParts", () => {
   })
 })
 
-describe("extractGeminiTextDelta", () => {
-  test("reads candidates[0].content.parts", () => {
-    expect(
-      extractGeminiTextDelta({
-        candidates: [{ content: { parts: [{ text: "Hello" }, { text: " there" }] } }],
-      }),
-    ).toBe("Hello there")
-  })
-
-  test("falls back to candidate.text or top-level text", () => {
-    expect(extractGeminiTextDelta({ candidates: [{ text: "plain" }] })).toBe("plain")
-    expect(extractGeminiTextDelta({ text: "top" })).toBe("top")
-  })
-})
-
-describe("parseGeminiStreamLine", () => {
-  test("parses SSE data: lines", () => {
-    const chunk = { candidates: [{ content: { parts: [{ text: "# Dinner" }] } }] }
-    expect(parseGeminiStreamLine(`data: ${JSON.stringify(chunk)}`)).toEqual({
-      delta: "# Dinner",
-      finishReason: undefined,
-      blockReason: undefined,
-      grounding: undefined,
-    })
-  })
-
-  test("parses raw NDJSON (no data: prefix)", () => {
-    const chunk = { candidates: [{ content: { parts: [{ text: "- Mingles" }] }, finishReason: "STOP" }] }
-    expect(parseGeminiStreamLine(JSON.stringify(chunk))).toEqual({
-      delta: "- Mingles",
-      finishReason: "STOP",
-      blockReason: undefined,
-      grounding: undefined,
-    })
-  })
-
-  test("extracts Maps grounding metadata", () => {
-    const chunk = {
-      candidates: [
-        {
-          content: { parts: [{ text: "Go." }] },
-          groundingMetadata: {
-            groundingChunks: [{ maps: { title: "Cafe", uri: "https://maps.google.com/?cid=1", placeId: "places/ChIJabcdefgh" } }],
-            webSearchQueries: ["cafe nearby"],
-          },
-        },
-      ],
-    }
-    expect(parseGeminiStreamLine(`data: ${JSON.stringify(chunk)}`)).toEqual({
-      delta: "Go.",
-      finishReason: undefined,
-      blockReason: undefined,
-      grounding: {
-        chunks: [{ kind: "maps", title: "Cafe", uri: "https://maps.google.com/?cid=1", placeId: "ChIJabcdefgh" }],
-        webSearchQueries: ["cafe nearby"],
-      },
-    })
-  })
-
-  test("drops grounding chunks with an unsafe uri", () => {
-    const chunk = {
-      candidates: [
-        {
-          content: { parts: [{ text: "Go." }] },
-          groundingMetadata: { groundingChunks: [{ web: { title: "X", uri: "javascript:alert(1)" } }] },
-        },
-      ],
-    }
-    expect(parseGeminiStreamLine(`data: ${JSON.stringify(chunk)}`)?.grounding).toBeUndefined()
-  })
-
+describe("mergeGeminiGrounding", () => {
   test("merges grounding chunks across stream lines and dedupes by uri", () => {
     const first = mergeGeminiGrounding(undefined, {
       chunks: [{ kind: "maps", title: "A", uri: "https://maps.google.com/?cid=1" }],
@@ -116,18 +40,6 @@ describe("parseGeminiStreamLine", () => {
       ],
       webSearchQueries: ["a", "b"],
     })
-  })
-
-  test("captures safety blocks and ignores keepalives", () => {
-    expect(parseGeminiStreamLine(`data: ${JSON.stringify({ promptFeedback: { blockReason: "SAFETY" } })}`)).toEqual({
-      delta: "",
-      finishReason: undefined,
-      blockReason: "SAFETY",
-      grounding: undefined,
-    })
-    expect(parseGeminiStreamLine("")).toBeNull()
-    expect(parseGeminiStreamLine("data: [DONE]")).toBeNull()
-    expect(parseGeminiStreamLine("not-json")).toBeNull()
   })
 })
 
@@ -199,5 +111,43 @@ describe("readGeminiAgentRound", () => {
     expect(round.blockReason).toBe("SAFETY")
     expect(round.text).toBe("")
     expect(round.functionCalls).toEqual([])
+  })
+
+  test("reads Maps grounding, with the place id cleaned", async () => {
+    const round = await readGeminiAgentRound(
+      body([
+        {
+          candidates: [
+            {
+              content: { parts: [{ text: "Go." }] },
+              groundingMetadata: {
+                groundingChunks: [{ maps: { title: "Cafe", uri: "https://maps.google.com/?cid=1", placeId: "places/ChIJabcdefgh" } }],
+                webSearchQueries: ["cafe nearby"],
+              },
+            },
+          ],
+        },
+      ]),
+    )
+    expect(round.grounding).toEqual({
+      chunks: [{ kind: "maps", title: "Cafe", uri: "https://maps.google.com/?cid=1", placeId: "ChIJabcdefgh" }],
+      webSearchQueries: ["cafe nearby"],
+    })
+  })
+
+  test("drops grounding chunks with an unsafe uri", async () => {
+    const round = await readGeminiAgentRound(
+      body([
+        {
+          candidates: [
+            {
+              content: { parts: [{ text: "Go." }] },
+              groundingMetadata: { groundingChunks: [{ web: { title: "X", uri: "javascript:alert(1)" } }] },
+            },
+          ],
+        },
+      ]),
+    )
+    expect(round.grounding).toBeUndefined()
   })
 })

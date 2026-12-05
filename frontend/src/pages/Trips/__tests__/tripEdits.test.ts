@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest"
 import {
   addItem,
-  convertNoteToPlace,
   copyItemToDays,
   dayHasPlaceNamed,
   duplicateItem,
-  insertItemAt,
   itemFromConciergePlace,
   makeItem,
   moveItem,
@@ -33,27 +31,6 @@ describe("tripEdits", () => {
   it("adds an item at the end by default", () => {
     const next = addItem(makeDays(), "day-1", makeItem("note", "New"))
     expect(next[0]!.items.map((i) => i.title)).toEqual(["Temple", "Buy Suica", "New"])
-  })
-
-  it("inserts an item at a position", () => {
-    const next = insertItemAt(makeDays(), "day-1", makeItem("note", "New"), 1)
-    expect(next[0]!.items.map((i) => i.title)).toEqual(["Temple", "New", "Buy Suica"])
-  })
-
-  it("clamps an out-of-range insert index", () => {
-    const first = insertItemAt(makeDays(), "day-1", makeItem("note", "New"), -3)
-    expect(first[0]!.items.map((i) => i.title)).toEqual(["New", "Temple", "Buy Suica"])
-    const last = insertItemAt(makeDays(), "day-1", makeItem("note", "New"), 99)
-    expect(last[0]!.items.map((i) => i.title)).toEqual(["Temple", "Buy Suica", "New"])
-  })
-
-  it("restores a deleted item at its original index", () => {
-    const days = makeDays()
-    const index = days[0]!.items.findIndex((i) => i.id === "a")
-    const removed = days[0]!.items[index]!
-    const restored = insertItemAt(removeItem(days, "day-1", "a"), "day-1", removed, index)
-    expect(restored[0]!.items.map((i) => i.id)).toEqual(["a", "b"])
-    expect(restored[0]!.items[index]).toBe(removed)
   })
 
   it("updates an item without touching others", () => {
@@ -131,18 +108,10 @@ describe("tripEdits", () => {
     expect(copyItemToDays(days, "day-1", "missing", ["day-2"])).toBe(days)
   })
 
-  it("converts a note into a place with a seeded location", () => {
-    const next = convertNoteToPlace(makeDays(), "day-1", "b")
-    const converted = next[0]!.items[1]!
-    expect(converted.kind).toBe("place")
-    expect(converted.location).toEqual({ name: "Buy Suica", source: "user" })
-  })
-
   it("does not mutate the input", () => {
     const days = makeDays()
     const snapshot = JSON.stringify(days)
     addItem(days, "day-1", makeItem("note"))
-    insertItemAt(days, "day-1", makeItem("note"), 0)
     moveItem(days, "day-1", "a", 1)
     removeItem(days, "day-1", "a")
     expect(JSON.stringify(days)).toBe(snapshot)

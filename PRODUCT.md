@@ -2,9 +2,9 @@
 
 Read the section for the route you are changing before any UI work. Always-on engineering rules live in [`AGENTS.md`](AGENTS.md); this file is the only copy of the design context.
 
-Six surfaces share one Vite SPA: Lim the chatbot (`/`), a static home page (`/home`), the lab landing page (`/lab`), **BreathFlow** (`/breathwork`), the **Korea** itinerary (`/trips/korea-2026`) and the generic **trip planner** (`/trips`). Each has its own visual identity; all share the craft principles below.
+Five surfaces share one Vite SPA: Lim the chatbot (`/`), a static home page (`/home`), the lab landing page (`/lab`), **BreathFlow** (`/breathwork`) and the **trip planner** (`/trips`). Each has its own visual identity; all share the craft principles below.
 
-**Register:** landing + chatbot = brand surfaces; BreathFlow / Korea / Trips = product UIs. Infer the register from the route before applying craft rules.
+**Register:** landing + chatbot = brand surfaces; BreathFlow / Trips = product UIs. Infer the register from the route before applying craft rules.
 
 ---
 
@@ -51,7 +51,7 @@ Each app's first paint is a small scene in its own world, drawn in `index.html` 
 | `/breathwork` | Cotton paper `#F7F1E6`, ink-blue `#15161C` at night | Fraunces / Geist | The technique's pigment | Wet paint spreading at the pace of a breath |
 | `/trips` | Chart paper `#f1f0eb`, `#0b0d10` at night | Instrument Serif / Inter, Fragment Mono for data | Signal orange for chrome, the trip's own accent for identity | Camera flights, springy pins |
 
-The `:root` defaults in `frontend/src/index.css` (Inter, warm canvas `#F5F2ED`, Cormorant Garamond) dress only the legal pages and the unrouted legacy Korea pages. Do not reach for them in a live app.
+The `:root` defaults in `frontend/src/index.css` (Inter, warm canvas `#F5F2ED`, Cormorant Garamond) dress only the legal pages. Do not reach for them in a live app.
 
 ---
 
@@ -169,22 +169,6 @@ The March 2025 audit is historical: BreathFlow was rebuilt in `frontend/src/brea
 
 ---
 
-## Design Context: `/trips/korea-2026` — Korea Trip Itinerary
-
-The Korea trip is the seeded trip `korea-2026` (rose accent). It renders in the atlas workspace like any other trip; there is no separate rose / amber parchment dossier any more. Page design: the "Design Context: `/trips/*`" section below. Legacy `/korea*` frontend routes redirect here. `/api/korea/*` remains. Do not add new destination-specific routes.
-
-What stays Korea-specific is data (the snapshot seed) and the Korea-scoped PWA.
-
-### Users
-Anthony (primary) and his partner, planning and executing a 12-day Seoul + Busan trip in late May / early June 2026. Phones for in-trip lookups, desktop for planning.
-
-### Korea-specific Principles
-
-1. **Smart links everywhere.** Flight numbers → carrier tracker, KTX → Korail timetable, addresses → Google Maps, phones → `tel:`, times → AM/PM tooltip. Free-form copy gets auto-linked by the `LinkifiedText` engine.
-2. **PWA auto-update is mandatory.** Service worker + client must auto-swap to the latest version after each deploy. Bump `CACHE_VERSION` on every breaking SW change.
-
----
-
 ## Design Context: photoreal 3D view — "Fly the day"
 
 Code: `frontend/src/pages/Trips/photoreal/`. Any trip day opens it from the day map's "Fly in 3D" button or its "⋯" menu ("Fly the day in 3D"). The day's located stops stand on Google Photorealistic 3D Tiles; chrome is atlas paper plates (opaque `--trips-*` surfaces, no glass stacks), in the Liquid Glass look too.
@@ -204,10 +188,10 @@ Code: `frontend/src/pages/Trips/photoreal/`. Any trip day opens it from the day 
 
 ## Design Context: `/trips/*` — Generic Trip Planner
 
-Code: `frontend/src/pages/Trips/`. Visual spec: [`DESIGN.md`](DESIGN.md). Engineering: [`docs/trips.md`](docs/trips.md). Token source of truth: the `.trips` block in `frontend/src/index.css` ("TRIPS — the atlas"). Korea is the seeded trip `korea-2026`; every new destination is a trip document, not a new route tree. Shared-site Cormorant / parchment does not apply here.
+Code: `frontend/src/pages/Trips/`. Visual spec: [`DESIGN.md`](DESIGN.md). Engineering: [`docs/trips.md`](docs/trips.md). Token source of truth: the `.trips` block in `frontend/src/index.css` ("TRIPS — the atlas"). Every destination is a trip document, not a new route tree. Shared-site Cormorant / parchment does not apply here.
 
 ### Users
-The same travelers as Korea, plus future trips and the people they share a link with. Phone for in-trip lookups; desktop for planning, AI drafts, and concierge chat.
+Anthony and his partner, planning their trips, plus the people they share a link with. Phone for in-trip lookups; desktop for planning, AI drafts, and concierge chat.
 
 ### Brand Personality
 **"The atlas": a cartographer's desk.** Map-first planner. Cool chart-paper surfaces, hairline rules, soft layered shadows, serif names set like map labels, coordinates and data in mono, and one live 3D map per page. Two accents: a constant brand accent (signal orange, `--brand*`) for chrome, and the trip's own accent (`--ta*`) for trip identity; everything else is ink and paper.
@@ -241,7 +225,7 @@ The same travelers as Korea, plus future trips and the people they share a link 
 - **Accent (two, never mixed):** the **brand** accent is constant signal orange (`--brand` text, `--brand-fill`, `--brand-soft`, `--brand-ring`) and paints chrome: focus rings, AI actions, switches, links, the compass mark. The **trip** accent (`--ta`, `--ta-fill`, `--ta-on`, `--ta-soft`, `--ta-ring`; set by `data-trip-accent`, defaults to the brand) is reserved for trip identity: pins, route, date tiles, the status eyebrow, covers. The stop editor's pinned place is a neutral raised box, and only its pin glyph wears the trip accent. Trip accents: rose "Poppy" `#e5484d`, amber "Saffron" `#f2a71b` (dark ink on fill), emerald "Jade" `#0f9b76`, sky "Cobalt" `#2f7bf0`, violet "Iris" `#7c5cff`. Primary buttons are ink.
 - **Code:** `atlas.stylex.ts` (primitives `a`), `index.stylex.ts` (`shell`, `idx`, `cover`, `create`), `workspace.stylex.ts` (`share`, `ws`), `map/map.stylex.ts`, `chat.stylex.ts`, `components/kit.tsx` (`Menu`, `Modal`), `meta.ts`, `useTripEditor.ts`.
 - **Motion:** spring on pins / buttons, fly-to camera, drop-in for new pins, staggered card rise. Reduced motion: map uses `jumpTo`, globe does not spin.
-- **Anti-references:** the previous toy / sticker look, glassmorphism stacks, gradient text, stock travel photography, generic SaaS dashboards. Do not restyle Trips into the Korea dossier. The one sanctioned exception is the opt-in Liquid Glass look below.
+- **Anti-references:** the previous toy / sticker look, glassmorphism stacks, gradient text, stock travel photography, generic SaaS dashboards. The one sanctioned exception is the opt-in Liquid Glass look below.
 
 ### The Liquid Glass look (opt-in)
 

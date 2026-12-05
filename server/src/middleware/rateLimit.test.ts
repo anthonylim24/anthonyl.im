@@ -2,6 +2,7 @@ import { test, expect, describe } from "bun:test";
 import { Hono } from "hono";
 import {
   MAX_BUCKETS,
+  addressBucket,
   consumeRateLimit,
   createRateLimit,
   rateLimitStore,
@@ -116,6 +117,42 @@ describe("createRateLimit", () => {
     expect((await app.request("/", { headers: { ...ip, "x-test-user": "u2" } })).status).toBe(200);
     expect((await app.request("/", { headers: ip })).status).toBe(200);
     expect((await app.request("/", { headers: ip })).status).toBe(429);
+  });
+});
+
+describe("IPv6 callers", () => {
+  test("one /64 is one bucket, however many addresses it rotates through", async () => {
+    rateLimitStore.clear();
+    const app = makeApp(20);
+    let allowed = 0;
+    for (let i = 0; i < 200; i++) {
+      const res = await app.request("/", { headers: { "cf-connecting-ip": `2001:db8:abcd:12::${i.toString(16)}` } });
+      if (res.status === 200) allowed++;
+    }
+    expect(allowed).toBe(20);
+    expect(rateLimitStore.size()).toBe(1);
+    const neighbour = await app.request("/", { headers: { "cf-connecting-ip": "2001:db8:abcd:13::1" } });
+    expect(neighbour.status).toBe(200);
+  });
+
+  test("a signed-out caller is keyed by its /64 too", async () => {
+    const app = new Hono();
+    app.use("/*", createRateLimit({ windowMs: 60_000, max: 1, keyPrefix: "per-user-v6", key: userOrClientKey }));
+    app.get("/", (c) => c.json({ ok: true }));
+    expect((await app.request("/", { headers: { "cf-connecting-ip": "2001:db8:1:2::a" } })).status).toBe(200);
+    expect((await app.request("/", { headers: { "cf-connecting-ip": "2001:db8:1:2:ffff::b" } })).status).toBe(429);
+  });
+
+  test("addressBucket reads every way of writing one address", () => {
+    const bucket = "2001:db8:abcd:12::/64";
+    expect(addressBucket("2001:db8:abcd:12::1")).toBe(bucket);
+    expect(addressBucket("2001:0DB8:ABCD:0012:0000:0000:0000:00ff")).toBe(bucket);
+    expect(addressBucket("[2001:db8:abcd:12:1:2:3:4]")).toBe(bucket);
+    expect(addressBucket("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+    expect(addressBucket("::1")).toBe("0:0:0:0::/64");
+    expect(addressBucket("::ffff:192.0.2.1")).toBe("192.0.2.1");
+    expect(addressBucket("192.0.2.1")).toBe("192.0.2.1");
+    for (const odd of ["unknown", "2001:db8::1::2", "2001:db8:zz::1", "1:2:3:4:5:6:7:8:9", "1:2:3:4:5:6:7:8::9"]) expect(addressBucket(odd)).toBe(odd);
   });
 });
 

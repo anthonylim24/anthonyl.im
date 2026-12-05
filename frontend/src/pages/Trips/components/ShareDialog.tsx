@@ -54,8 +54,8 @@ export function ShareDialog({
   const [load, setLoad] = useState<Load>({ status: "loading" })
   const [role, setRole] = useState<CollaboratorRole>("viewer")
   const [busy, setBusy] = useState<string | null>(null)
-  /** The role whose link is on the clipboard, so the label never speaks for another role. */
-  const [copied, setCopied] = useState<CollaboratorRole | null>(null)
+  /** The link on the clipboard, so the label never speaks for another role's link or a replaced one. */
+  const [copied, setCopied] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const roleRefs = useRef<Partial<Record<CollaboratorRole, HTMLButtonElement | null>>>({})
 
@@ -92,7 +92,7 @@ export function ShareDialog({
   const trip = load.status === "ready" ? load.trip : null
   const owner = load.status === "ready" && load.access === "owner"
   const invite = trip?.invites?.find((i) => i.role === role)
-  const linkCopied = copied === role
+  const linkCopied = invite !== undefined && copied === invite.token
 
   const run = async (key: string, work: () => Promise<void>) => {
     setBusy(key)
@@ -117,7 +117,7 @@ export function ShareDialog({
       if (!invite) setTrip({ ...trip, invites: [...(trip.invites ?? []), active] })
       try {
         await navigator.clipboard.writeText(inviteUrl(active.token))
-        setCopied(active.role)
+        setCopied(active.token)
       } catch {
         // No clipboard permission: the link is shown above, ready to select.
         setError("Your browser blocked copying. Select the link above and copy it yourself.")
@@ -136,7 +136,8 @@ export function ShareDialog({
     run(key, async () => {
       if (!trip) return
       const saved = await updateTrip(getToken, trip.id, { collaborators })
-      const next = { ...saved, invites: trip.invites }
+      // Removing someone replaces the links, and the owner's answer carries the new ones.
+      const next = { ...saved, invites: saved.invites ?? trip.invites }
       setTrip(next)
       onChanged?.(next)
     })
@@ -167,13 +168,7 @@ export function ShareDialog({
       onClose={onClose}
       title="Share this trip"
       description={
-        trip
-          ? trip.sharedWithAllUsers
-            ? `Everyone with an account can already see and edit ${trip.name}.`
-            : owner
-              ? `Invite people to ${trip.name}.`
-              : undefined
-          : undefined
+        trip && owner ? `Invite people to ${trip.name}.` : undefined
       }
       accent={trip ? resolveAccent(trip.appearance?.accent) : undefined}
     >
@@ -296,7 +291,7 @@ export function ShareDialog({
                 )
               })}
             </ul>
-            {trip.collaborators.length === 0 && !trip.sharedWithAllUsers && (
+            {trip.collaborators.length === 0 && (
               <p {...sx(a.small)}>Only you so far. Copy the link above to invite someone.</p>
             )}
           </section>

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useGamificationStore } from '@/stores/gamificationStore'
+import { getInitialProgressState, useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
 import { HomePage } from '../HomePage'
 
@@ -13,7 +13,7 @@ describe('HomePage', () => {
   beforeEach(() => {
     localStorage.clear()
     useHistoryStore.getState().clearHistory()
-    useGamificationStore.getState().resetProgress()
+    useGamificationStore.setState(getInitialProgressState())
     // Fix "now" at 2pm so the default goal is Calm and greeting is stable.
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 7, 14, 14, 0, 0))

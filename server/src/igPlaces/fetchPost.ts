@@ -1,12 +1,7 @@
 import { type PostPayload, type MediaItem, type LocationTag,
          RetryableError, NonRetryableError } from './types';
 import { rememberComments, tryApify } from './apify';
-
-/** Extract the post shortcode from any IG URL form: /p/, /reel/, /tv/.
- *  Handles trailing slashes + query strings without choking. */
-function parseShortcode(url: string): string {
-  return url.match(/\/(p|reel|tv)\/([^/?#]+)/)?.[2] ?? '';
-}
+import { shortcodeOf } from './normalizeUrl';
 
 export interface FetchPostDeps {
   spawn?: (cmd: string[], opts?: { timeout?: number }) => {
@@ -187,7 +182,7 @@ function normalizeBrightData(it: BrightDataItem, url: string): PostPayload {
     : undefined;
 
   return {
-    shortcode: it.shortcode ?? parseShortcode(url),
+    shortcode: it.shortcode ?? shortcodeOf(url),
     url,
     ownerUsername: it.user_posted,
     caption: it.description ?? '',

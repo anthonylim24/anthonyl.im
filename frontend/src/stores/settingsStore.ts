@@ -22,7 +22,6 @@ export interface SettingsState {
   setHapticsEnabled: (enabled: boolean) => void
   setSoundscape: (soundscape: SoundscapeId) => void
   setVoiceGuidance: (enabled: boolean) => void
-  resetSettings: () => void
 }
 
 export type PersistedSettingsState = Pick<
@@ -129,10 +128,6 @@ export const useSettingsStore = create<SettingsState>()(
 
       setVoiceGuidance: (enabled) => {
         set({ voiceGuidance: enabled, updatedAt: Date.now() })
-      },
-
-      resetSettings: () => {
-        set(DEFAULT_SETTINGS_STATE)
       },
     }),
     {

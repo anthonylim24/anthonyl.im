@@ -189,7 +189,6 @@ export interface Trip {
   tags: string[]
   description?: string
   collaborators: TripCollaborator[]
-  sharedWithAllUsers?: boolean
   appearance?: TripAppearance
   /** Where the trip is on the globe before it has any pinned places. */
   center?: TripCenter
@@ -221,7 +220,6 @@ export interface TripSummary {
   description?: string
   accent?: TripAccent
   collaborators: TripCollaborator[]
-  sharedWithAllUsers: boolean
   dayCount: number
   itemCount: number
   /** Items with coordinates. */

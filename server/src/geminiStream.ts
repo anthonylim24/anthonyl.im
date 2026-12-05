@@ -1,9 +1,6 @@
-/** Shared Gemini response-text extraction for concierge + trips AI.
- *
- *  Gemini 3.x streams several shapes: SSE `data: {GenerateContentResponse}`,
- *  newline-delimited JSON (when `alt=sse` is dropped), a single JSON body,
- *  and parts that mix `thought: true` scratchpads with the visible answer.
- *  One helper keeps those quirks out of each route. */
+/** Reading Gemini answers for the trips concierge and AI: the visible text
+ *  (parts marked `thought: true` are the model's scratchpad, never shown),
+ *  function calls, Google-side tool calls and grounding. */
 
 import {
   normalizePlaceId,
@@ -27,16 +24,14 @@ type GeminiGroundingMetadata = {
   webSearchQueries?: string[]
 }
 
-export type GeminiStreamChunk = {
+type GeminiStreamChunk = {
   candidates?: Array<{
     content?: { parts?: GeminiPart[] }
-    text?: string
     finishReason?: string
     groundingMetadata?: GeminiGroundingMetadata
   }>
   promptFeedback?: { blockReason?: string }
   groundingMetadata?: GeminiGroundingMetadata
-  text?: string
 }
 
 export function textFromGeminiParts(parts: GeminiPart[] | undefined): string {
@@ -47,22 +42,6 @@ export function textFromGeminiParts(parts: GeminiPart[] | undefined): string {
     out += part.text
   }
   return out
-}
-
-export function extractGeminiTextDelta(chunk: GeminiStreamChunk): string {
-  const candidate = chunk.candidates?.[0]
-  const fromParts = textFromGeminiParts(candidate?.content?.parts)
-  if (fromParts) return fromParts
-  if (typeof candidate?.text === "string" && candidate.text) return candidate.text
-  if (typeof chunk.text === "string" && chunk.text) return chunk.text
-  return ""
-}
-
-export interface GeminiStreamLine {
-  delta: string
-  finishReason?: string
-  blockReason?: string
-  grounding?: GeminiGrounding
 }
 
 function chunkFromRaw(raw: GeminiGroundingChunkRaw): GeminiGroundingChunk | null {
@@ -88,7 +67,7 @@ function chunkFromRaw(raw: GeminiGroundingChunkRaw): GeminiGroundingChunk | null
   return null
 }
 
-export function groundingFromGeminiChunk(chunk: GeminiStreamChunk): GeminiGrounding | undefined {
+function groundingFromGeminiChunk(chunk: GeminiStreamChunk): GeminiGrounding | undefined {
   const meta = chunk.candidates?.[0]?.groundingMetadata ?? chunk.groundingMetadata
   if (!meta) return undefined
   const chunks: GeminiGroundingChunk[] = []
@@ -116,26 +95,6 @@ export function mergeGeminiGrounding(
   }
   const webSearchQueries = [...new Set([...current.webSearchQueries, ...next.webSearchQueries])]
   return { chunks, webSearchQueries }
-}
-
-/** Parse one stream line — SSE (`data: …`) or raw NDJSON. */
-export function parseGeminiStreamLine(line: string): GeminiStreamLine | null {
-  const trimmed = line.trim()
-  if (!trimmed || trimmed === "[DONE]") return null
-  const payload = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : trimmed
-  if (!payload || payload === "[DONE]") return null
-  try {
-    const json = JSON.parse(payload) as GeminiStreamChunk
-    if (!json || typeof json !== "object") return null
-    return {
-      delta: extractGeminiTextDelta(json),
-      finishReason: json.candidates?.[0]?.finishReason,
-      blockReason: json.promptFeedback?.blockReason,
-      grounding: groundingFromGeminiChunk(json),
-    }
-  } catch {
-    return null
-  }
 }
 
 export interface GeminiFunctionCall {

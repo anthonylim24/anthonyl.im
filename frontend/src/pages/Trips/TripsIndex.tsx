@@ -160,7 +160,7 @@ const TripCard = memo(function TripCard({
   const tags = visibleTags(trip.tags)
   const points = useMemo(() => (trip.points ?? []).map(([lng, lat]) => ({ lat, lng })), [trip.points])
   const coverPoints = useMemo(() => (points.length > 0 ? points : trip.center ? [trip.center] : []), [points, trip.center])
-  const shared = trip.sharedWithAllUsers || trip.collaborators.length > 0
+  const shared = trip.collaborators.length > 0
   const places = trip.destinations.join(" · ")
   const line = [places.toLowerCase() === trip.name.trim().toLowerCase() ? "" : places, ...tags.slice(0, 2)].filter(Boolean).join(" · ")
   const enter = () => onHot(trip.id)
@@ -170,7 +170,7 @@ const TripCard = memo(function TripCard({
       ? [
           { label: "Share…", icon: <Share2 size={16} strokeWidth={1.75} aria-hidden />, onSelect: () => actions.share(trip) },
           { label: "Duplicate", icon: <Copy size={16} strokeWidth={1.75} aria-hidden />, onSelect: () => actions.duplicate(trip) },
-          ...(trip.access === "owner" && !trip.sharedWithAllUsers
+          ...(trip.access === "owner"
             ? [
                 {
                   label: "Delete trip…",
@@ -221,9 +221,9 @@ const TripCard = memo(function TripCard({
           {plural(trip.placeCount ?? 0, "place")}
           <span aria-hidden>·</span>
           {shared ? (
-            <span {...sx(a.chip)} title={trip.sharedWithAllUsers ? "Shared with everyone" : plural(trip.collaborators.length, "guest")}>
+            <span {...sx(a.chip)} title={plural(trip.collaborators.length, "guest")}>
               <Users size={12} strokeWidth={2} aria-hidden />
-              {trip.sharedWithAllUsers ? "Everyone" : `${trip.collaborators.length + 1} people`}
+              {trip.collaborators.length + 1} people
             </span>
           ) : (
             "Only you"

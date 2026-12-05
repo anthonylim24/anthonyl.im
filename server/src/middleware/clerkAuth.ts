@@ -18,32 +18,46 @@ async function fetchClerkJwks(secretKey: string): Promise<SigningKey[]> {
 // @clerk/backend empties its key cache every 5 minutes when it verifies with
 // secretKey, and the next request waits on api.clerk.com. Here keys refresh in
 // the background instead, so a request waits only for a key id not seen yet.
+// Fetches are spaced by `missCooldownMs` whether they worked or not: while
+// api.clerk.com is down, a request with an unknown key id fails at once
+// instead of each one waiting up to 5 s on its own fetch. Requests that arrive
+// during a fetch wait on that one.
 export function createClerkVerifier(
   fetchJwks: () => Promise<SigningKey[]>,
-  { missCooldownMs = 10_000, refreshAfterMs = 5 * 60_000 }: { missCooldownMs?: number; refreshAfterMs?: number } = {},
+  {
+    missCooldownMs = 10_000,
+    refreshAfterMs = 5 * 60_000,
+    now = Date.now,
+  }: { missCooldownMs?: number; refreshAfterMs?: number; now?: () => number } = {},
 ) {
   let pems = new Map<string, string>();
   let fetchedAt = -Infinity;
+  let triedAt = -Infinity;
   let fetching: Promise<void> | null = null;
 
   function refresh(): Promise<void> {
-    fetching ??= fetchJwks()
+    if (fetching) return fetching;
+    triedAt = now();
+    fetching = fetchJwks()
       .then((keys) => {
         pems = new Map(keys.map((key) => [
           key.kid,
           createPublicKey({ key, format: 'jwk' }).export({ type: 'spki', format: 'pem' }) as string,
         ]));
-        fetchedAt = Date.now();
+        fetchedAt = now();
       })
       .finally(() => { fetching = null; });
     return fetching;
   }
 
   async function pemFor(kid: string): Promise<string> {
-    const age = Date.now() - fetchedAt;
+    const cooled = now() - triedAt >= missCooldownMs;
     if (pems.has(kid)) {
-      if (age >= refreshAfterMs) refresh().catch((err) => console.warn('[auth] Clerk key refresh failed:', err instanceof Error ? err.message : err));
-    } else if (age >= missCooldownMs) {
+      const lastFailed = triedAt > fetchedAt;
+      if (now() - fetchedAt >= refreshAfterMs && (cooled || !lastFailed) && !fetching) {
+        refresh().catch((err) => console.warn('[auth] Clerk key refresh failed:', err instanceof Error ? err.message : err));
+      }
+    } else if (fetching || cooled) {
       await refresh();
     }
     const pem = pems.get(kid);
@@ -113,8 +127,7 @@ export function createClerkAuth(deps: ClerkAuthDeps = {}): MiddlewareHandler {
  * reject the request when missing. Returns the userId (sub) or null.
  *
  * Used by routes that serve public data but can augment the response with
- * user-specific data when the caller is authenticated (e.g. Korea day places
- * route that appends IG-assigned saves when a valid JWT is supplied).
+ * user-specific data when the caller is authenticated.
  */
 export async function verifyClerkOptional(
   authHeader: string | undefined,

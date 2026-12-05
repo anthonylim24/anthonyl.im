@@ -89,6 +89,8 @@ export interface MergeOptions {
    * before signing in (or by unknown data) must not erase their cloud history.
    */
   localIsOwn: boolean
+  /** When "Clear all data" was used on this device while signed out (`SyncMeta.erasedAt`), or null. */
+  erasedAt: string | null
 }
 
 function isLater(a: string | null, b: string | null): boolean {
@@ -104,6 +106,14 @@ export function mergeSnapshots(local: Snapshot, cloud: Snapshot, options: MergeO
     return {
       ...cloud,
       history: mergeHistoryStates(cloud.history, localHistory),
+    }
+  }
+
+  // The mirror image: everything was erased here after the cloud's last erase.
+  if (options.localIsOwn && isLater(options.erasedAt, cloud.history.resetAt)) {
+    return {
+      ...local,
+      history: mergeHistoryStates(localHistory, cloud.history),
     }
   }
 

@@ -256,6 +256,31 @@ describe('worldwide geocoding', () => {
     expect(bodies.find((b) => String(b.textQuery).includes('Tak'))!.regionCode).toBe('KR');
   });
 
+  test('a place outside Korea never asks Kakao, so a same-name Korean hit cannot dispute it', async () => {
+    const kakaoLookup = mock(async () => ({
+      id: 'k1', name: '타임아웃', address: '서울 강남구', lat: 37.5, lng: 127.03, url: 'https://place.map.kakao.com/1',
+    }));
+    const resolveDispute = mock(async () => null);
+    const g = createGeocoder({
+      googleLookup: async () => ({
+        place_id: 'g1', name: 'Time Out Market Lisboa', address: 'Av. 24 de Julho 49, Lisboa',
+        lat: 38.7069, lng: -9.1459, types: ['food_court'], rating: 4.4, userRatingCount: 60000, phone: null,
+      }),
+      kakaoLookup,
+      resolveDispute,
+    });
+    const lisbon: VotedPlace = {
+      ...base, name: 'Time Out Market', name_romanized: null, city: 'Lisbon',
+      category: 'restaurant', supporting_quote: 'Time Out Market', confidence_band: 'high',
+    };
+    const out = await g(lisbon, undefined);
+    expect(kakaoLookup).not.toHaveBeenCalled();
+    expect(resolveDispute).not.toHaveBeenCalled();
+    expect(out).toMatchObject({
+      geocode_source: 'google', geocode_disagree: false, confidence_band: 'high', lat: 38.7069, lng: -9.1459,
+    });
+  });
+
   test('expectsKorea reads Hangul and Korean place names, nothing else', () => {
     expect(expectsKorea({ name: 'JNcQUOI Fish', city: 'Lisbon' })).toBe(false);
     expect(expectsKorea({ name: 'Onion', city: 'Seongsu' })).toBe(true);

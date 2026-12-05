@@ -1,6 +1,6 @@
 import { Droplet, Keyboard, LayoutGrid, Map as MapIcon, Monitor, Moon, Plus, Sun } from "lucide-react"
 import type { Look } from "../glass/look"
-import type { Theme } from "../../Korea/koreaUtils"
+import type { Theme } from "../themePreference"
 import type { Command } from "./commands"
 
 // Commands the palette offers on every Trips page, after the page's own.

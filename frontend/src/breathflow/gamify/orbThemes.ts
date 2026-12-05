@@ -29,10 +29,6 @@ export function getOrbTheme(id: string): OrbTheme {
   return ORB_THEMES.find((theme) => theme.id === id) ?? ORB_THEMES[0]
 }
 
-export function isOrbThemeUnlocked(id: string, level: number): boolean {
-  return getOrbTheme(id).unlockLevel <= level
-}
-
 /**
  * The theme to render: the saved theme when unlocked, otherwise Default.
  * The stored selection is never overwritten by the fallback.

@@ -10,7 +10,7 @@ Auth code:
 - Gate: `TripsAuthGate`
 - Server JWT: `server/src/middleware/clerkAuth.ts`
 
-Preview screenshots (Clerk-gated `/trips` and `/trips/korea-2026`): `bun scripts/clerk-agent-login.ts --pr <n> --path /trips/korea-2026`. The helper applies the session in Chrome — do not paste Agent Task URLs. See [`docs/pr-previews.md`](../../docs/pr-previews.md).
+Preview screenshots (Clerk-gated `/trips`): `bun scripts/clerk-agent-login.ts --pr <n> --path /trips`. The helper applies the session in Chrome — do not paste Agent Task URLs. See [`docs/pr-previews.md`](../../docs/pr-previews.md).
 
 **Local Trips UI work (required bypass):** matching `VITE_DEV_BEARER` + `IG_DEV_BEARER` in dev (see `deploy/README.md`, `frontend/.env.local`). Confirm with `cd frontend && bun run e2e -- e2e/smoke.spec.ts -g "trips skips"`. Never use dev bearer on production or PR previews.
 

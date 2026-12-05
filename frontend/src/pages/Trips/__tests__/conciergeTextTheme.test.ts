@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 // matched, so bold names, headings, tables and quotes were unreadable in dark
 // mode. Text colours here must come from theme tokens (or inherit).
 
-const read = (file: string) => readFileSync(resolve(__dirname, "../../Korea", file), "utf8")
+const read = (file: string) => readFileSync(resolve(__dirname, "..", file), "utf8")
 
 describe("concierge markdown colours follow the theme", () => {
   for (const file of ["ConciergeText.stylex.ts"]) {

@@ -22,6 +22,7 @@ import {
 import { conciergePlaceKey, type ConciergePlace, type ConciergeStatus } from "../../lib/conciergeGrounding"
 import { lastMessageIdByRole } from "../../lib/transcriptAnchor"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
+import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { useTranscriptAnchor } from "@/hooks/useTranscriptAnchor"
 import { useAuthReady, useGetToken } from "@/lib/safeAuth"
 import { AssistantMessage, type AssistantActions } from "./ConciergeMessage"
@@ -203,6 +204,8 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
   const [input, setInput] = useState("")
   const [runState, setRunState] = useState<RunState>(IDLE)
   const phase = runState.phase
+  // The panel outlives a day switch, the route change an app update reloads on.
+  useReloadBlock("trips-concierge", input.trim() !== "" || phase !== "idle")
   const [status, setStatus] = useState<ConciergeStatus | null>(null)
   const [shareLocation, setShareLocation] = useState(false)
   const [locationNote, setLocationNote] = useState<string | null>(null)
