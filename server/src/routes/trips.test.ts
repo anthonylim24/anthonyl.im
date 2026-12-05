@@ -1957,6 +1957,39 @@ describe("enhancement run lifecycle", () => {
     await startEnhance(app, trip.id)
   })
 
+  test("a poll of a running review reads the trip once and answers without it", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    const run = runningRun(trip.id, ago(1_000))
+    await store.saveRun(run)
+    let reads = 0
+    const get = store.get.bind(store)
+    store.get = (id) => {
+      reads++
+      return get(id)
+    }
+    const res = await app.request(`/api/trips/${trip.id}/enhancements/run-live`, { headers: AUTH })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ run, applied: [] })
+    expect(reads).toBe(1)
+  })
+
+  test("a poll that finds the review finished carries the trip as it is now", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    await store.saveRun({
+      ...runningRun(trip.id, ago(1_000)),
+      status: "complete",
+      outcome: "no_adds_needed",
+      outcomeReason: "The days already hold enough.",
+    })
+    const res = await app.request(`/api/trips/${trip.id}/enhancements/run-live`, { headers: AUTH })
+    const body = (await res.json()) as { run: { status: string }; trip: { id: string }; applied: string[] }
+    expect(body.run.status).toBe("complete")
+    expect(body.trip.id).toBe(trip.id)
+    expect(body.applied).toEqual([])
+  })
+
   test("apply refuses a run that has not finished", async () => {
     const { app, store } = makeApp()
     const trip = await createTrip(app)

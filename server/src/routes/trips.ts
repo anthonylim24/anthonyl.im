@@ -731,6 +731,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     const stored = await deps.store.getRun(result.trip.id, c.req.param("runId"))
     if (!stored) return c.json({ error: "run not found" }, 404)
     const run = settleStaleRun(stored)
+    if (run.status === "running") return c.json({ run, applied: run.appliedSuggestionIds })
     // Re-read after the run: the review may have finished between loadTrip
     // and getRun, and the client stops polling on a terminal status.
     const trip = (await deps.store.get(result.trip.id)) ?? result.trip
