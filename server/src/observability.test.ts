@@ -1,6 +1,8 @@
 import { beforeEach, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { zValidator } from "@hono/zod-validator";
+import { z } from "zod";
 import {
   canReadMetrics,
   createReadiness,
@@ -54,6 +56,20 @@ test("onError answers JSON with the request id and hides 5xx detail", async () =
   expect(bad.status).toBe(422);
   expect(((await bad.json()) as { error: string }).error).toBe("nope");
   expect((metricsSnapshot().counters as Record<string, number>).unhandled_errors).toBe(1);
+});
+
+test("onError keeps Hono's own 400 for a malformed JSON body", async () => {
+  const app = new Hono();
+  app.onError(onError);
+  app.post("/thing", zValidator("json", z.object({ name: z.string() })), (c) => c.json({ ok: true }));
+  const res = await app.fetch(new Request("http://x/thing", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{not json",
+  }));
+  expect(res.status).toBe(400);
+  expect(((await res.json()) as { error: string }).error).toMatch(/malformed json/i);
+  expect((metricsSnapshot().counters as Record<string, number>).unhandled_errors).toBeUndefined();
 });
 
 test("onError never passes on another library's error status or message", async () => {
