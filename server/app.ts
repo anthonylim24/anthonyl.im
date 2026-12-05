@@ -89,8 +89,7 @@ app.use("/api/invoke/*", createRateLimit({ windowMs: 60_000, max: 20, keyPrefix:
 app.route("/api/invoke", invokeRouter);
 
 // Multi-trip travel planner — Clerk-authenticated CRUD + AI generation /
-// enhancement + per-day Map Mode places. The Korea trip is seeded into the
-// store on first request and appears as a normal trip.
+// enhancement.
 const tripStore = getTripStore();
 // Gemini (GEMINI_MODEL, Maps → Search → JSON retry) with Groq as final fallback —
 // Groq's on-demand tier 8k-TPM still 413s on full-trip itineraries, so

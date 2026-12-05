@@ -32,7 +32,7 @@ const CLOCK = /^\d{2}:\d{2}$/
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const CURRENCY = /^[A-Z]{3}$/
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,78}[a-z0-9])?$/
-const RESERVED_SLUGS = new Set(["new", "join", "places-catalog"])
+const RESERVED_SLUGS = new Set(["new", "join"])
 
 export interface Sanitized {
   trip: Trip

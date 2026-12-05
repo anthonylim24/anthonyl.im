@@ -6,8 +6,8 @@ import { reservationOf, type ReservationStatus } from "./kinds"
 // how it went) and the booking's own (`reservation.status`, which the
 // overview, the calendar file and print read). Its editor and card show one.
 // Until the stop is Done or Skipped that one is the booking's, and changing
-// it moves both, paired the way an imported booking is
-// (server/src/trips/koreaTrip.ts). Done and Skipped are the stop's alone.
+// it moves both, paired by `STOP_STATUS_OF`. Done and Skipped are the stop's
+// alone.
 
 export type BookingStatus = ReservationStatus | "completed" | "skipped"
 
