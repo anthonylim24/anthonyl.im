@@ -91,6 +91,7 @@ export interface TripsRouterDeps {
  *  expenses and long Korean notes is about 1 MB of JSON. */
 const MAX_WRITE_BYTES = 2 * 1024 * 1024
 const MAX_SUMMARY_POINTS = 48
+const DRAFT_FAILED = "The AI couldn’t write a draft just now. Nothing in your itinerary changed, so you can try again."
 const round4 = (n: number) => Math.round(n * 1e4) / 1e4
 
 /** Evenly pick at most `max` entries, keeping the first and last. */
@@ -563,9 +564,10 @@ export function createTripsRouter(deps: TripsRouterDeps) {
           },
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        console.warn("[trips/generate] failed:", message)
-        return { status: 502 as const, body: { error: "generation_failed", message } }
+        // The provider's own words (URLs, quota and project details) stay in
+        // the log; the traveller gets a sentence.
+        console.warn(`[trips/generate] trip=${tripId} failed:`, err instanceof Error ? err.message : err)
+        return { status: 502 as const, body: { error: "generation_failed", message: DRAFT_FAILED } }
       } finally {
         drafting.delete(tripId)
       }

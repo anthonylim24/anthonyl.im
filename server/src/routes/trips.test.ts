@@ -351,23 +351,31 @@ describe("AI generation endpoint", () => {
     expect(body.trip.days.length).toBe(3)
   })
 
-  test("a slow draft that fails reports the error in the body", async () => {
+  const PROVIDER_ERROR = "gemini 403 https://generativelanguage.googleapis.com/v1beta/models/x?key=AIzaSECRET quota exceeded"
+  const DRAFT_FAILED = { error: "generation_failed", message: "The AI couldn’t write a draft just now. Nothing in your itinerary changed, so you can try again." }
+
+  test("a slow draft that fails reports it in the body, in the traveller's words", async () => {
     const slow = async () => {
       await new Promise((r) => setTimeout(r, 40))
-      return "garbage"
+      throw new Error(PROVIDER_ERROR)
     }
     const { app } = makeApp({ llm: slow, generateGraceMs: 5 })
     const trip = await createTrip(app)
     const res = await app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
     expect(res.status).toBe(200)
-    expect(((await res.json()) as { error: string }).error).toBe("generation_failed")
+    expect(await res.json()).toEqual(DRAFT_FAILED)
   })
 
-  test("maps model failure to 502", async () => {
-    const { app } = makeApp({ llm: async () => "garbage" })
+  test("maps model failure to 502 without passing on what the provider said", async () => {
+    const { app } = makeApp({
+      llm: async () => {
+        throw new Error(PROVIDER_ERROR)
+      },
+    })
     const trip = await createTrip(app)
     const res = await app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
     expect(res.status).toBe(502)
+    expect(await res.json()).toEqual(DRAFT_FAILED)
   })
 
   test("one draft at a time per trip: a second answers 409 until the first is saved", async () => {
