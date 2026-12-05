@@ -207,6 +207,18 @@ describe("editing and saving", () => {
     expect(next.doc.name).toBe("Two")
   })
 
+  it("comes back clean when an edit made while a save was out was undone before it landed", () => {
+    const titled: EditorEvent = { type: "EDIT", fn: (doc) => ({ ...doc, days: doc.days.map((d, i) => (i === 1 ? { ...d, title: "Belém" } : d)) }), undo: { label: "Titled day 2" } }
+    const { state, sent } = saving(run([rename("One")], loaded()))
+    const undone = run([titled, { type: "UNDO" }], state) as Ready
+    expect(undone.sync).toMatchObject({ k: "saving", queued: true })
+    const saved = { ...sent, updatedAt: T1 }
+    const done = editorReducer(undone, { type: "SAVE_OK", sent, saved }) as Ready
+    expect(done.sync).toEqual({ k: "clean" })
+    expect(done.doc).toBe(saved)
+    expect(done.base).toBe(saved)
+  })
+
   it("ignores an answer to a save it is no longer waiting for", () => {
     const { state, sent } = saving(run([rename("One")], loaded()))
     const stale = { ...sent }

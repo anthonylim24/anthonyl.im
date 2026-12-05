@@ -356,10 +356,11 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
 
     case "SAVE_OK": {
       if (state.sync.k !== "saving" || state.sync.sent !== event.sent) return state
-      if (state.sync.queued) {
-        // An older server may have written over a copy we merged in meanwhile;
-        // the queued send carries it back. Keep the newer of the two bases.
-        const base = event.saved.updatedAt >= state.base.updatedAt ? event.saved : state.base
+      // An older server may have written over a copy we merged in meanwhile;
+      // the queued send carries it back. Keep the newer of the two bases.
+      const base = event.saved.updatedAt >= state.base.updatedAt ? event.saved : state.base
+      // Edits made while it was out go next, unless they came to nothing (made, then undone).
+      if (state.sync.queued && (base !== event.saved || !sameContent(fit(state.doc, state.base).trip, event.sent))) {
         return { ...state, base, sync: send(state, base) }
       }
       // A blank name is one being typed: the server kept the last one, but
