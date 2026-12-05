@@ -51,6 +51,12 @@ run(
 )
 
 run(
+  'trips-glass-lazy',
+  ['import { useLook } from "./glass/look"', 'import { LookToggle } from "../glass/LookToggle"', 'import "./glass/glass.css"', 'import type { Look } from "../glass/GlassLayer"', 'const G = lazyRetry(() => import("./glass/GlassLayer"))'],
+  ['import { GlassLayer } from "./glass/GlassLayer"', 'import { refract } from "../glass/refraction"'],
+)
+
+run(
   'no-effect-layers',
   ['import { Effect, Schema } from "effect"'],
   ['import { Layer } from "effect"', 'import { Context } from "effect"', 'import { FetchHttpClient } from "@effect/platform"', 'class Api extends Effect.Service<Api>()("Api", {}) {}'],

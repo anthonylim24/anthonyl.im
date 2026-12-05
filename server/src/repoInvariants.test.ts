@@ -40,6 +40,67 @@ describe("CI", () => {
     expect(body).not.toMatch(/^\s{4}needs:/m)
   })
 
+  test("every third-party action is pinned to a full commit SHA", () => {
+    const unpinned = tracked()
+      .filter((f) => f.startsWith(".github/") && /\.ya?ml$/.test(f))
+      .flatMap((f) => read(f).split("\n").map((line, i) => ({ f, i, line })))
+      .filter(({ line }) => {
+        const target = line.match(/^\s*-?\s*uses:\s*(\S+)/)?.[1]
+        return target !== undefined && !target.startsWith("./") && !/@[0-9a-f]{40}$/.test(target)
+      })
+      .map(({ f, i, line }) => `${f}:${i + 1} ${line.trim()}`)
+    expect(unpinned).toEqual([])
+  })
+
+  test("secrets and vars reach scripts through env:, never inside run: text", () => {
+    const leaks: string[] = []
+    for (const f of tracked().filter((f) => f.startsWith(".github/") && /\.ya?ml$/.test(f))) {
+      let runIndent = -1
+      read(f).split("\n").forEach((line, i) => {
+        const indent = line.length - line.trimStart().length
+        const run = line.match(/^(\s*)(?:-\s*)?run:/)
+        if (run) runIndent = run[1].length
+        else if (runIndent >= 0 && line.trim() && indent <= runIndent) runIndent = -1
+        if ((run || runIndent >= 0) && /\$\{\{\s*(secrets|vars)\./.test(line)) leaks.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(leaks).toEqual([])
+  })
+
+  test("every bun install in CI and on the droplet is --frozen-lockfile", () => {
+    const files = tracked().filter((f) => /^(\.github\/|deploy\/|\.codex\/|\.claude\/cloud\/)/.test(f) && /\.(ya?ml|sh)$/.test(f))
+    const loose = files.flatMap((f) =>
+      read(f)
+        .split("\n")
+        .map((line, i) => ({ line: line.replace(/#.*$/, ""), at: `${f}:${i + 1}` }))
+        .filter(({ line }) => /\bbun install\b/.test(line) && !/--frozen-lockfile/.test(line) && !/^\s*echo\b/.test(line))
+        .map(({ at }) => at),
+    )
+    expect(loose).toEqual([])
+  })
+
+  test("the systemd unit reads its env itself, never EnvironmentFile= (systemd parses quotes and $ differently)", () => {
+    for (const f of tracked().filter((f) => f.startsWith("deploy/systemd/"))) {
+      expect(read(f).split("\n").filter((l) => /^\s*EnvironmentFile=/.test(l))).toEqual([])
+    }
+  })
+
+  test("PR previews are not a merge gate", () => {
+    const workflow = read(".github/workflows/pr.yml")
+    const required = workflow.slice(workflow.indexOf("REQUIRED_JOBS=("), workflow.indexOf(")", workflow.indexOf("REQUIRED_JOBS=(")))
+    expect(required).toContain("pr-server-tests")
+    expect(required).not.toMatch(/preview/)
+  })
+
+  test("lint is disabled one rule on one line, never for a block or a file", () => {
+    const wide = tracked()
+      .filter((f) => f.startsWith("frontend/") && /\.(ts|tsx|js|mjs)$/.test(f))
+      .flatMap((f) => read(f).split("\n").map((line, i) => ({ line, at: `${f}:${i + 1}` })))
+      .filter(({ line }) => /(\/\/|\/\*)\s*eslint-(disable|enable)(?!-line|-next-line)\b/.test(line))
+      .map(({ at }) => at)
+    expect(wide).toEqual([])
+  })
+
   test("vitest never collects Playwright's e2e/ specs", () => {
     expect(read("frontend/vitest.config.ts")).toMatch(/['"]e2e\/\*\*['"]/)
   })

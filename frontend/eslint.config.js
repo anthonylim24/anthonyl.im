@@ -53,6 +53,7 @@ export default tseslint.config(
     },
   },
   { files: ['src/pages/Trips/**/*.tsx'], ignores: TESTS, rules: { 'repo/trips-portal-scope': 'error' } },
+  { files: ['src/pages/Trips/**/*.{ts,tsx}'], ignores: [...TESTS, 'src/pages/Trips/glass/**'], rules: { 'repo/trips-glass-lazy': 'error' } },
   // The one place each thing is allowed.
   { files: ['src/effect/http.ts', 'src/lib/apiBase.ts'], rules: { 'repo/no-raw-fetch': 'off' } },
   { files: ['src/effect/runtime.ts'], rules: { 'repo/effect-run-via-runtime': 'off' } },

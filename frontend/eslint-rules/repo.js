@@ -162,6 +162,27 @@ export default {
       },
     },
 
+    'trips-glass-lazy': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          glass: 'GlassLayer and the rest of pages/Trips/glass/ load lazily (lazyRetry(() => import(…))); only glass/look, glass/LookToggle and glass/glass.css may be imported statically.',
+        },
+      },
+      create(context) {
+        return {
+          ImportDeclaration(node) {
+            if (node.importKind === 'type') return
+            const source = node.source.value
+            if (/(^|\/)glass\//.test(source) && !/(^|\/)glass\/(look|LookToggle|glass\.css)$/.test(source)) {
+              context.report({ node, messageId: 'glass' })
+            }
+          },
+        }
+      },
+    },
+
     'no-effect-layers': {
       meta: {
         type: 'problem',
