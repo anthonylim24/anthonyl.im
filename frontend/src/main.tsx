@@ -4,6 +4,7 @@ import { AppRoutes } from './AppRoutes'
 import { loadInflectTracking } from './lib/analytics'
 import { createOptionalClerkTree } from './lib/clerkProvider'
 import { isChunkLoadError, reloadForNewBuild } from './lib/lazyRetry'
+import { FIRST_ROUTE_GRACE_MS, preloadFirstRoute } from './lib/routeChunks'
 import { registerServiceWorker } from './lib/serviceWorker'
 import { installErrorReporting, reportClientEvent, sendUnsentEvents } from './lib/telemetry'
 import './index.css'
@@ -25,7 +26,11 @@ if (import.meta.env.PROD) {
 
 const root = createRoot(document.getElementById('root')!)
 
+const firstRoute = preloadFirstRoute(window.location.pathname)
+const grace = () => new Promise<void>((resolve) => setTimeout(resolve, FIRST_ROUTE_GRACE_MS))
+
 void createOptionalClerkTree(<AppRoutes />)
+  .then((app) => Promise.race([firstRoute, grace()]).then(() => app))
   .then((app) => {
     root.render(<StrictMode>{app}</StrictMode>)
   })

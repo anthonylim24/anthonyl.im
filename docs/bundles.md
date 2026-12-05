@@ -31,7 +31,7 @@ Chunk size warning ceiling is 1100 kB (intentional — `maplibre` is the largest
 
 ## The entry
 
-Every route is a `lazyRetry` import in `AppRoutes.tsx`, Landing included, so `dist/index.html` preloads only what every app needs: `react-vendor`, `router` and the entry itself. `lib/telemetry.ts` is in the entry, but its Effect sender is an `import()` that downloads with the first report; a sender that fails or stalls to load leaves the report in the unsent queue for a later load. `scripts/check-entry-preloads.mjs` runs after `vite build` and fails the build if the modulepreload list names `effect`, `motion`, `radix`, `supabase`, `maplibre`, `three*`, `tiles3d` or `photoreal`; it also prints the entry's size.
+Every route is a `lazyRetry` import in `lib/routeChunks.ts` (the route tree in `AppRoutes.tsx` renders them), Landing included, so `dist/index.html` preloads only what every app needs: `react-vendor`, `router` and the entry itself. `lib/telemetry.ts` is in the entry, but its Effect sender is an `import()` that downloads with the first report; a sender that fails or stalls to load leaves the report in the unsent queue for a later load. `scripts/check-entry-preloads.mjs` runs after `vite build` and fails the build if the modulepreload list names `effect`, `motion`, `radix`, `supabase`, `maplibre`, `three*`, `tiles3d` or `photoreal`; it also prints the entry's size.
 
 | Entry JS (modulepreloads + `index-*.js`) | Files | Raw | Gzip |
 |---|---|---|---|
@@ -40,6 +40,10 @@ Every route is a `lazyRetry` import in `AppRoutes.tsx`, Landing included, so `di
 | Telemetry's sender lazy (`effect` leaves the entry) | 4 | 299.8 kB | 96.2 kB |
 
 Before, `/` preloaded `motion` (59 kB gz), `supabase` (54 kB gz), `radix` (17 kB gz) and `icons` (10.5 kB gz) through the landing page's static import.
+
+### The first route
+
+On `/`, `/lab`, `/breathwork` and `/trips` (case and a trailing slash ignored; no other address), `main.tsx` starts the route's chunks alongside the Clerk provider's instead of after it (`FIRST_ROUTES` in `lib/routeChunks.ts`). The first render waits for them, at most `FIRST_ROUTE_GRACE_MS` (300 ms, React's fallback throttle) past the provider, and a component whose module is here then draws without suspending (`prime()` in `lib/lazyRetry.ts`), so React never commits the boot fallback and holds it for 300 ms. `/trips` waits only for `TripsLayout`: its sign-in gate starts while `TripsIndex` downloads. A prime that stalls fails the render at its own 20 s deadline, not a fresh one.
 
 ## The entry stylesheet
 
