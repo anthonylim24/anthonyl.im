@@ -4,7 +4,7 @@ import { logger } from "hono/logger"
 import { prettyJSON } from "hono/pretty-json"
 
 import { config } from "./config"
-import { errorHandler } from "./middleware/error"
+import { onError } from "./observability"
 import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
 import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
 import invokeRouter from "./routes/invoke"
@@ -51,8 +51,8 @@ export function createPreviewApiApp(): Hono {
       allowHeaders: ["Content-Type", "Authorization"],
       maxAge: 86400,
     }),
-    errorHandler,
   )
+  app.onError(onError)
 
   const applySse = async (c: Context, next: Next) => {
     Object.entries(sseHeaders).forEach(([key, value]) => {
