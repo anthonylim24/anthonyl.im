@@ -67,9 +67,11 @@ anthonyl.im/
 │   ├── vite.config.ts           # codeSplitting: three, tiles3d, effect, markdown, …
 │   └── index.html               # Per-route OG / favicon swap
 ├── server/
-│   ├── app.ts                   # Hono: static, SPA fallback, OG tags, preview mount
+│   ├── app.ts                   # Hono: middleware, agent session, review sweep, preview mount
 │   └── src/
 │       ├── config.ts            # Env schema
+│       ├── mountApi.ts          # Every /api/* route production and the preview sidecar share
+│       ├── distFiles.ts         # mountSite: static files, SPA fallback, OG tags
 │       ├── routes/
 │       │   ├── invoke.ts        # POST /api/invoke — chatbot SSE
 │       │   ├── trips.ts         # /api/trips/* (Clerk required)
@@ -79,7 +81,7 @@ anthonyl.im/
 │       ├── igPlaces/            # Instagram pipeline: Apify fetch, Gemini extraction, worldwide geocoding
 │       ├── gemini*.ts           # Shared Gemini stream/tools/grounding
 │       ├── preview*.ts          # PR preview router + sidecar
-│       └── middleware/          # clerkAuth, rateLimit, error
+│       └── middleware/          # clerkAuth, rateLimit
 ├── scripts/                     # wait-for-preview.ts, clerk-agent-login.ts (Trips screenshots: frontend/scripts/capture-trips.mjs)
 ├── docs/ci-cd.md
 ├── docs/pr-previews.md

@@ -27,7 +27,8 @@ The sticky PR comment (`<!-- pr-preview -->`) and the GitHub deployment
   `CLERK_SECRET_KEY`; a bundle on another instance gets 401 from every
   gated call. CI fails the publish if the bundle holds a `pk_test_` key or
   lacks the production one.
-- **Is:** a loopback copy of the PR's `/api/*` server (IG worker off),
+- **Is:** a loopback copy of the PR's `/api/*` server: production's routes
+  (`mountApi`), without the agent session, the review sweep or the IG worker,
   proxied by production Hono at `/preview/pr/<n>/api/*`. The preview
   frontend sets `VITE_API_BASE=/preview/pr/<n>` and calls that mount
   **only** — it does not fall back to production `/api` (a same-origin
@@ -202,7 +203,8 @@ Do not add fork-PR previews without moving them off `anthonyl.im`.
 | `deploy/write-frontend-env.sh` | `frontend/.env` for preview and production builds (same Clerk / Supabase values) |
 | `server/src/preview.ts` | path guard, stamp, Hono router, API proxy, wait helper |
 | `server/src/previewApi.ts` | loopback API sidecar entry |
-| `server/src/previewApiApp.ts` | API-only Hono app (no SPA, no IG worker) |
+| `server/src/previewApiApp.ts` | API-only Hono app: `mountApi`, no SPA, agent session, review sweep or IG worker |
+| `server/src/mountApi.ts` | every `/api/*` route production and the sidecar share, ending in the JSON 404 |
 | `server/src/previewStamp.ts` | CLI used by CI after `vite build` |
 | `scripts/wait-for-preview.ts` | agent poller |
 | `scripts/clerk-agent-login.ts` | apply a Clerk screenshot-user session for `/trips` (do not paste tickets) |

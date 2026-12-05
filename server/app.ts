@@ -2,19 +2,10 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { prettyJSON } from "hono/pretty-json";
 import { config } from "./src/config";
-import invokeRouter from "./src/routes/invoke";
-import { createInstagramPlacesRouter } from "./src/routes/instagramPlaces";
-import { createTripsRouter } from "./src/routes/trips";
-import { createPlaceSearchRouter } from "./src/routes/placeSearch";
-import { createGooglePlaceTypeahead } from "./src/trips/placeSearch";
-import { createGooglePlaceDetails } from "./src/trips/placeDetails";
-import { getTripStore } from "./src/trips/store";
-import { createGoogleGeocoder, createPhotonGeocoder, createTripsLlm } from "./src/trips/ai";
-import { createTripReviewWorker, REVIEW_SWEEP_MS } from "./src/trips/reviewWorker";
+import { REVIEW_SWEEP_MS } from "./src/trips/reviewWorker";
 import { onShutdown } from "./src/shutdown";
-import { createClerkAuth, verifyClerkOptional } from "./src/middleware/clerkAuth";
-import { clientKey, createRateLimit, userOrClientKey } from "./src/middleware/rateLimit";
-import { bootIgWorker, getQueue, listJobsForUser, listExtractedPlaces, listIgPlaceDays, setIgPlaceDays, removeExtractedPlace } from "./src/igPlaces/wire";
+import { clientKey, createRateLimit } from "./src/middleware/rateLimit";
+import { bootIgWorker } from "./src/igPlaces/wire";
 import { createPreviewRouter, getPreviewRoot, previewSiteUrl } from "./src/preview";
 import { createAgentSessionRouter } from "./src/routes/agentSession";
 import { parseAgentOnBehalfOf, parseAllowedRedirectHosts } from "./src/agentTasks";
@@ -22,7 +13,6 @@ import { CLERK_FRONTEND_API, CLERK_PROXY_PATH, clerkProxyHeaders, createClerkPro
 import {
   canReadMetrics,
   createReadiness,
-  createTelemetryRouter,
   httpCheck,
   metricsSnapshot,
   onError,
@@ -32,6 +22,7 @@ import {
 import { join, resolve } from "path";
 import { BUN_IDLE_TIMEOUT_SEC } from "./src/httpIdleTimeout";
 import { securityHeaders } from "./src/securityHeaders";
+import { mountApi } from "./src/mountApi";
 import { mountSite } from "./src/distFiles";
 
 const app = new Hono();
@@ -56,71 +47,29 @@ const commonMiddleware = [
 app.use("*", ...commonMiddleware);
 app.onError(onError);
 
-// SSE headers middleware
-const sseHeaders = {
-  "Content-Type": "text/event-stream; charset=utf-8",
-  "Cache-Control": "no-cache",
-  "X-Accel-Buffering": "no",
-  Connection: "keep-alive",
-} as const;
-
-app.use("/api/invoke/*", async (c, next) => {
-  Object.entries(sseHeaders).forEach(([key, value]) => {
-    c.header(key, value);
-  });
-  await next();
+// Clerk Agent Tasks — mint a one-time sign-in URL for AI agents / Playwright
+// against production or PR previews. 404 until CLERK_SECRET_KEY and
+// CLERK_AGENT_USER_ID (or _EMAIL) are set. Never a public bypass. Production
+// only, so it goes ahead of the shared API and its JSON 404.
+const agentSessionRateLimit = createRateLimit({
+  windowMs: 60_000,
+  max: 10,
+  keyPrefix: "agent-session",
+  key: clientKey,
 });
-
-// Trip concierge chat — same SSE shape, scoped to a trip document.
-app.use("/api/trips/:id/chat", async (c, next) => {
-  Object.entries(sseHeaders).forEach(([key, value]) => {
-    c.header(key, value);
-  });
-  await next();
-});
-
-// Rate limiting for public LLM endpoints
-app.use("/api/invoke/*", createRateLimit({ windowMs: 60_000, max: 20, keyPrefix: "invoke" }));
-
-// API Routes
-app.route("/api/invoke", invokeRouter);
-
-// Multi-trip travel planner — Clerk-authenticated CRUD + AI generation /
-// enhancement.
-const tripStore = getTripStore();
-// Gemini (GEMINI_MODEL, Maps → Search → JSON retry) with Groq as final fallback —
-// Groq's on-demand tier 8k-TPM still 413s on full-trip itineraries, so
-// it's last resort only.
-const tripsLlm = createTripsLlm({
-  geminiApiKey: config.geminiApiKey,
-  groqApiKey: config.groqApiKey,
-});
-// No Maps key → keyless Photon (OpenStreetMap) so AI places still get coordinates.
-const tripsGeocode = config.googleMapsApiKey ? createGoogleGeocoder(config.googleMapsApiKey) : createPhotonGeocoder();
-// One worker for AI reviews: `/enhance` kicks it with each new run, and (when
-// TRIPS_REVIEW_WORKER is on) it also sweeps the queue, below.
-const reviewWorker = tripsLlm
-  ? createTripReviewWorker({ store: tripStore, llm: tripsLlm, geocode: tripsGeocode })
-  : undefined;
+app.use("/api/agent/*", agentSessionRateLimit);
 app.route(
-  "/api/trips",
-  createTripsRouter({
-    store: tripStore,
-    rateLimit: {
-      read: createRateLimit({ windowMs: 60_000, max: 240, keyPrefix: "trips-read", key: userOrClientKey }),
-      write: createRateLimit({ windowMs: 60_000, max: 60, keyPrefix: "trips", key: userOrClientKey }),
-    },
-    verifyAuth: (authHeader) =>
-      verifyClerkOptional(authHeader, {
-        secretKey: config.clerkSecretKey,
-        devBearer: config.igDevBearer,
-        devUserId: config.igDevUserId,
-      }),
-    llm: tripsLlm,
-    geocode: tripsGeocode,
-    reviewWorker,
+  "/api/agent",
+  createAgentSessionRouter({
+    clerkSecretKey: config.clerkSecretKey,
+    loginSecret: config.agentLoginSecret,
+    onBehalfOf: parseAgentOnBehalfOf(process.env),
+    allowedHosts: parseAllowedRedirectHosts(config.agentRedirectHosts),
+    githubRepo: config.agentGithubRepo,
   }),
 );
+
+const { reviewWorker } = mountApi(app);
 
 // The sweep picks up retries, runs whose worker died, and (with its first
 // pass, now) the runs this process's restart left behind. On shutdown the
@@ -141,84 +90,7 @@ if (reviewWorker && config.tripsReviewWorkerEnabled) {
   console.log("[trips/review] TRIPS_REVIEW_WORKER is off: reviews start when asked for, nothing sweeps");
 }
 
-// Type-ahead place search for the planner's place fields (Google Places,
-// biased to the trip). Its own bucket: a search per pause in typing must
-// never starve trip saves.
-app.route(
-  "/api/places",
-  createPlaceSearchRouter({
-    search: config.googleMapsApiKey ? createGooglePlaceTypeahead(config.googleMapsApiKey) : null,
-    rateLimit: createRateLimit({ windowMs: 60_000, max: 120, keyPrefix: "places", key: userOrClientKey }),
-    // The wishlist's details popover: Place Details plus up to six photos per
-    // answer, so a tighter bucket than type-ahead.
-    details: config.googleMapsApiKey ? createGooglePlaceDetails(config.googleMapsApiKey) : null,
-    detailsRateLimit: createRateLimit({ windowMs: 10 * 60_000, max: 60, keyPrefix: "place-details", key: userOrClientKey }),
-    verifyAuth: (authHeader) =>
-      verifyClerkOptional(authHeader, {
-        secretKey: config.clerkSecretKey,
-        devBearer: config.igDevBearer,
-        devUserId: config.igDevUserId,
-      }),
-  }),
-);
-
-// IG place extractor — Clerk-gated route + in-process worker
-const clerkAuth = (config.clerkSecretKey || config.igDevBearer)
-  ? createClerkAuth({
-      secretKey: config.clerkSecretKey,
-      devBearer: config.igDevBearer,
-      devUserId: config.igDevUserId,
-    })
-  : null;
-
-if (clerkAuth) {
-  const igPlacesRouter = createInstagramPlacesRouter({
-    enqueue: (userId, url, opts) => getQueue().enqueue(userId, url, opts),
-    listJobs: listJobsForUser,
-    retryJob: (jobId, userId) => getQueue().retryJob(jobId, userId),
-    reextractJob: (jobId, userId) => getQueue().reextractJob(jobId, userId),
-    listExtractedPlaces,
-    listIgPlaceDays,
-    setIgPlaceDays,
-    removeExtractedPlace,
-    enqueueRateLimit: createRateLimit({ windowMs: 60_000, max: 10, keyPrefix: "ig-enqueue", key: userOrClientKey }),
-  });
-  app.use("/api/instagram/*", clerkAuth);
-  app.route("/api/instagram", igPlacesRouter);
-} else {
-  // Always answer JSON on this path so the SPA fallback can't intercept and
-  // serve index.html with status 200 — which silently breaks the polling FE.
-  console.warn('[ig-places] CLERK_SECRET_KEY and IG_DEV_BEARER both missing; route will 503 with a JSON error');
-  for (const path of ["/api/instagram", "/api/instagram/*"]) {
-    app.all(path, (c) => c.json({
-      error: 'ig_places_not_configured',
-      message: 'Server is missing CLERK_SECRET_KEY (or IG_DEV_BEARER for dev). Set it and restart.',
-    }, 503));
-  }
-}
-
 bootIgWorker();
-
-// Clerk Agent Tasks — mint a one-time sign-in URL for AI agents / Playwright
-// against production or PR previews. 404 until CLERK_SECRET_KEY and
-// CLERK_AGENT_USER_ID (or _EMAIL) are set. Never a public bypass.
-const agentSessionRateLimit = createRateLimit({
-  windowMs: 60_000,
-  max: 10,
-  keyPrefix: "agent-session",
-  key: clientKey,
-});
-app.use("/api/agent/*", agentSessionRateLimit);
-app.route(
-  "/api/agent",
-  createAgentSessionRouter({
-    clerkSecretKey: config.clerkSecretKey,
-    loginSecret: config.agentLoginSecret,
-    onBehalfOf: parseAgentOnBehalfOf(process.env),
-    allowedHosts: parseAllowedRedirectHosts(config.agentRedirectHosts),
-    githubRepo: config.agentGithubRepo,
-  }),
-);
 
 if (config.clerkSecretKey) {
   app.all(`${CLERK_PROXY_PATH}/*`, createClerkProxy({
@@ -283,13 +155,6 @@ app.get("/health/metrics", (c) => {
   if (!canReadMetrics(c, config.metricsToken)) return c.json({ error: "forbidden" }, 403);
   return c.json(metricsSnapshot());
 });
-
-// Browser error beacon: a line in the server log per client-side failure.
-app.use("/api/telemetry", createRateLimit({ windowMs: 60_000, max: 30, keyPrefix: "telemetry" }));
-app.route("/api/telemetry", createTelemetryRouter());
-
-// An API path nobody serves is a JSON 404, never the SPA shell with a 200.
-app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
 mountSite(app, { dist: distPath, siteUrl, memoise: process.env.NODE_ENV === "production" });
 
