@@ -198,7 +198,7 @@ changed the same field; the chosen side wins only the parts that truly clash
 and, on 409, re-reads and re-applies its change once. Undo keeps the last 30
 plan snapshots (`days`, dates and the wishlist; Cmd/Ctrl+Z, Shift for Redo,
 outside text fields) and replays them the same way, so Undo never erases a
-newer change on another day. Before a save, `offline/sanitize.ts` cuts text to
+newer change on another day; it puts dates back only for a step that changed them. Before a save, `offline/sanitize.ts` cuts text to
 the schema's limits (a 400 shows the server's reason, and the same document
 is not sent again). One save line (`offline/SaveIndicator`: Saved / Saving /
 Offline · will save when back online / Not saved · reason · Retry) sits in the
