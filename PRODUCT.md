@@ -47,7 +47,7 @@ Each app's first paint is a small scene in its own world, drawn in `index.html` 
 
 Code: `frontend/src/pages/Landing/`.
 
-- **License:** the footer carries the `three-blocks` Required Notice — keep it. Commercial use needs a three-blocks license.
+- **License:** commercial use needs a `three-blocks` license.
 
 ---
 
@@ -86,7 +86,7 @@ Wellness enthusiasts and people seeking anxiety / stress relief. They open Breat
 **Emotional goals:** Immediate calm (wet paint spreading slowly on paper) and quiet confidence (the bloom fills exactly as long as the breath).
 
 ### What it does
-- **Journeys:** built only from published, non-gated protocols (no new technique or claim). Journey ids are persisted: never rename them.
+- **Journeys:** built only from published protocols (no new technique or claim). Journey ids are persisted: never rename them.
 
 ### Aesthetic Direction
 - **Cat:** lit by a warm key from the upper left, with warm floor bounce in the shadows.
@@ -137,13 +137,10 @@ Anthony and his partner, planning their trips, plus the people they share a link
 - **Index:** No stock imagery or photography. The only illustrations are copperplate-style engravings (drawn with ChatGPT Image, [`docs/art.md`](docs/art.md)). **Never "Inbox".**
 - **Create:** no step circles.
 - **Overview tabs:** booking status chips are mono outline, never a green pill. Days past the 16-day forecast show the weather typical of the date with a "Typical" label, never as a forecast.
-- **Wishlist:** a place's details never guess a photo for a business. The day picker has every day usable except a full one or one that already has the place ("Already on this day"), and a Recommended block above it: up to three days.
-- **Neighborhoods:** moving a pin inside its area, removing a stop, or adding one inside an area changes nothing; only a stop outside every area groups the trip again, and areas whose stops did not change keep their words. At most 12 areas, each stop in at most one; a lone stop inside another area's shape joins it. An area's photo is never a hotel or a station, and never a photo of a landmark that only shares the area's name. Its one plain sentence is about the place: never the trip, no guidebook adjectives. Show on map draws OpenStreetMap's outline (a hairline) when it holds most of the area's stops, otherwise a soft shape around the stops, never passed off as a boundary.
-- **Day:** no leg out of a flight or train booking. A rain line marks the stops the rain meets, set in ink from 70% or a storm. A number alone beside the street is its house number; a part is dropped as a postcode only when it is nothing but a 〒 number, or shaped like a postcode and either last or further from the street than the next part. A stop starting in the small hours after an evening one belongs to that night everywhere (sorting, countdowns, the timeline, calendar export).
-- **Money:** a currency that cannot convert is shown as "not in totals", never guessed.
-- **Prep:** "Suggest from your plan" never duplicates.
+- **Wishlist:** the day picker has every day usable except a full one or one that already has the place ("Already on this day"), and a Recommended block above it.
+- **Neighborhoods:** an area's one plain sentence is about the place: never the trip, no guidebook adjectives. Show on map draws OpenStreetMap's outline as a hairline, or else a soft shape around the stops, never passed off as a boundary.
 - **Offline and saving:** Enter that confirms a Korean or Japanese word never submits a field.
-- **Editing:** in a day's composer, Enter takes the top result only when it is near the trip and named what was typed; Enter never takes a far place, even one named exactly as typed, and results for earlier text are never listed or taken. Every target in the stop editor's foot is 44px. Remove pin offers its Undo in the field itself, since the dock's toast cannot be reached under a sheet. A suggested start time is never past midnight or where the stop would not fit before the next one. Autosave asks Keep mine / Use theirs only on a true clash.
+- **Editing:** every target in the stop editor's foot is 44px. Remove pin offers its Undo in the field itself, since the dock's toast cannot be reached under a sheet. Autosave asks Keep mine / Use theirs only on a true clash.
 - **Instagram import:** never show pipeline logs or raw errors.
 - **AI:** when a hotel is added or changed, the workspace offers to rework the plan around it; the rework is never automatic.
 - **Accent:** two, never mixed.
@@ -162,11 +159,10 @@ The `.trips` block in `frontend/src/index.css` ("TRIPS — the atlas").
 
 ### Trips-specific Principles
 
-1. **One map per viewport.** Keep the engine a lazy chunk (`maplibre`).
+1. **One map per viewport.**
 2. **AI-added places must carry structured locations**, never prose only.
 3. **Never add destination-specific routes.**
 4. **44px targets; draw your own focus ring.** Every new control needs a `--brand-ring` ring (`a.focusable`).
-5. **Portals** go through `kit.tsx` `Modal`.
-6. **The photoreal 3D view must unmount** when closed (never React `Activity`).
-7. **Brand for chrome, trip accent for identity.** Never tint focus rings, AI actions, switches or links with `--ta*`.
-8. **One state, one owner.** Model a mode as one union (`status`, `mutation`, `action`), not several booleans.
+5. **The photoreal 3D view must unmount** when closed (never React `Activity`).
+6. **Brand for chrome, trip accent for identity.** Never tint focus rings, AI actions, switches or links with `--ta*`.
+7. **One state, one owner.** Model a mode as one union (`status`, `mutation`, `action`), not several booleans.

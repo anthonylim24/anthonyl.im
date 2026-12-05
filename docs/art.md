@@ -4,8 +4,6 @@ Lim's toy pictures and stage models, BreathFlow's wax seals and the Trips engrav
 
 A full toy run is about 25 minutes on an M1 Max; seals take about two. Commit the WebP and mesh files with the change to the scripts that made them.
 
-Parity tests fail when a catalog toy has no picture or no stage model, or a badge has no picture: `chat/__tests__/ToyCard.test.tsx`, `chat/__tests__/toyMesh.test.ts`, `breathflow/components/__tests__/BadgeGrid.test.tsx`. A new toy needs a builder in `BUILD` (`toys.py` refuses to run without one), a render and a mesh. A new badge needs only a render.
-
 ## Stage models
 
 The format and the build are `export` in `frontend/art/toys.py`. Anything a shader painted in the picture (the beach ball's panels) must be geometry or a spec paint to reach the stage.
