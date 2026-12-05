@@ -93,23 +93,29 @@ export async function geminiTextStream(args: GeminiTextArgs): Promise<AsyncGener
     let buffer = ""
     for (;;) {
       const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      let cut: number
-      while ((cut = buffer.indexOf("\n")) >= 0) {
-        const line = buffer.slice(0, cut).trim()
-        buffer = buffer.slice(cut + 1)
-        if (!line.startsWith("data:")) continue
-        const payload = line.slice(5).trim()
-        if (!payload || payload === "[DONE]") continue
-        try {
-          const chunk = JSON.parse(payload) as { candidates?: Array<{ content?: { parts?: Part[] } }> }
-          const text = visibleText(chunk.candidates?.[0]?.content?.parts)
-          if (text) yield text
-        } catch {
-          // A partial or keep-alive line: skip it.
-        }
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
+      const lines = buffer.split("\n")
+      // The last piece may be a line still arriving; once the body ends it is whole.
+      buffer = done ? "" : (lines.pop() ?? "")
+      for (const line of lines) {
+        const text = textOfLine(line)
+        if (text) yield text
       }
+      if (done) return
     }
   })()
+}
+
+/** The visible text in one SSE line; "" for keep-alives, `[DONE]` and lines that are not JSON. */
+function textOfLine(line: string): string {
+  const trimmed = line.trim()
+  if (!trimmed.startsWith("data:")) return ""
+  const payload = trimmed.slice(5).trim()
+  if (!payload || payload === "[DONE]") return ""
+  try {
+    const chunk = JSON.parse(payload) as { candidates?: Array<{ content?: { parts?: Part[] } }> }
+    return visibleText(chunk.candidates?.[0]?.content?.parts)
+  } catch {
+    return ""
+  }
 }
