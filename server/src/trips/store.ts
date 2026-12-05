@@ -25,7 +25,6 @@ export interface TripStore {
   /** The trip holding an invite link with this token, if any. */
   findByInviteToken(token: string): Promise<Trip | null>
   create(trip: Trip): Promise<void>
-  update(trip: Trip): Promise<void>
   /** Persist `trip` only if the stored row still has `expectedUpdatedAt`. */
   updateIfUnchanged(trip: Trip, expectedUpdatedAt: string): Promise<boolean>
   delete(id: string): Promise<void>
@@ -119,9 +118,6 @@ export class MemoryTripStore implements TripStore {
     return null
   }
   async create(trip: Trip) {
-    this.trips.set(trip.id, structuredClone(trip))
-  }
-  async update(trip: Trip) {
     this.trips.set(trip.id, structuredClone(trip))
   }
   async updateIfUnchanged(trip: Trip, expectedUpdatedAt: string) {
@@ -375,9 +371,6 @@ export class SupabaseTripStore implements TripStore {
       updated_at: trip.updatedAt,
       doc: trip,
     })
-  }
-  async update(trip: Trip) {
-    await this.sb.update("trips", { doc: trip, updated_at: trip.updatedAt }, { id: trip.id })
   }
   async updateIfUnchanged(trip: Trip, expectedUpdatedAt: string) {
     // Only whether a row matched matters; the whole document coming back

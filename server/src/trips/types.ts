@@ -741,12 +741,6 @@ export const enhanceRequestSchema = z.object({
 
 // ── Permalinks ───────────────────────────────────────────────────────────
 
-export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,78}[a-z0-9])?$/
-
-export const slugSchema = z
-  .string()
-  .regex(SLUG_PATTERN, "lowercase letters, numbers, and hyphens only (3-80 chars)")
-
 const HANGUL_INITIALS = ["g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"]
 const HANGUL_VOWELS = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i"]
 const HANGUL_FINALS = ["", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l", "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t"]
@@ -847,15 +841,6 @@ export const aiSuggestionSchema = z.object({
     )
     .optional(),
   toDayId: z.string().max(64).optional(),
-})
-
-export const enhancementOutcomeSchema = z.enum(["added_places", "no_adds_needed", "no_adds_possible"])
-
-export const aiEnhancementSchema = z.object({
-  summary: z.string().max(2000).optional(),
-  outcome: enhancementOutcomeSchema.optional(),
-  outcomeReason: z.string().max(2000).optional(),
-  suggestions: z.array(aiSuggestionSchema).max(40).default([]),
 })
 
 // ── Helpers ──────────────────────────────────────────────────────────────

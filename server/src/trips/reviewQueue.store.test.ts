@@ -256,7 +256,7 @@ describe("MemoryTripStore review queue", () => {
     const claim = await claimed(store)
 
     const edited = trip("t1", iso(T0 + 1_000))
-    await store.update(edited)
+    expect(await store.updateIfUnchanged(edited, iso(T0))).toBe(true)
     const reviewed = { ...trip("t1", iso(T0 + 2_000)), name: "reviewed" }
     expect(await store.completeReview(claim, completeDoc(claim), { trip: reviewed, expectedUpdatedAt: iso(T0) })).toBe(
       "trip_changed",

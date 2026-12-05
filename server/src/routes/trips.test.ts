@@ -635,18 +635,14 @@ describe("enhancement endpoints", () => {
   test("remeshes a concurrent PATCH instead of overwriting it", async () => {
     const store = new MemoryTripStore()
     const origGet = store.get.bind(store)
-    const origUpdate = store.update.bind(store)
+    const origCas = store.updateIfUnchanged.bind(store)
     let sneakOnNextGet = false
     let sneaked = false
     store.get = async (id) => {
       const trip = await origGet(id)
       if (sneakOnNextGet && !sneaked && trip) {
         sneaked = true
-        await origUpdate({
-          ...trip,
-          name: "Sneak edit",
-          updatedAt: "2099-01-01T00:00:00.000Z",
-        })
+        await origCas({ ...trip, name: "Sneak edit", updatedAt: "2099-01-01T00:00:00.000Z" }, trip.updatedAt)
         return trip
       }
       return trip
@@ -1791,11 +1787,10 @@ describe("PATCH with baseUpdatedAt", () => {
       if (!sneaked) {
         sneaked = true
         const current = (await store.get(next.id))!
-        await store.update({
-          ...current,
-          collaborators: [{ userId: "user-3", role: "viewer" }],
-          updatedAt: "2099-01-01T00:00:00.000Z",
-        })
+        await realCas(
+          { ...current, collaborators: [{ userId: "user-3", role: "viewer" }], updatedAt: "2099-01-01T00:00:00.000Z" },
+          current.updatedAt,
+        )
       }
       return realCas(next, expected)
     }
