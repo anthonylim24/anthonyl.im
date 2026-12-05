@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { COUNTRIES } from "../countries"
+import { normalizePlace } from "../countryPlaces"
 import {
   countriesFor,
   countryForZone,
   formatLocalTime,
   formatMains,
   localZone,
-  normalizePlace,
   plugsToAdapt,
   timeDifference,
   voltageDiffers,
