@@ -2,12 +2,11 @@
 /**
  * Sign the agent Chrome into a Clerk-gated PR preview.
  *
- *   bun scripts/clerk-agent-login.ts --pr 123 --path /trips/korea-2026
+ *   bun scripts/clerk-agent-login.ts --pr 123 --path /trips
  *
  * Default: mint a Clerk Agent Task + Testing Token, then apply the session
  * in the running Chrome (CDP when it actually listens; otherwise open a tab
- * in the existing profile). One login covers `/trips` and `/trips/korea-2026`.
- * Legacy `/korea` still works (redirects to the seed trip; same cookies).
+ * in the existing profile). One login covers every `/trips` page.
  *
  * Do not paste a ticket URL into the browser. One-time JWTs get corrupted
  * when an LLM retypes them, and automated browsers without a Testing Token
@@ -65,7 +64,7 @@ function hasFlag(flag: string, argv: string[]): boolean {
 
 function usage(): never {
   console.error(`usage:
-  bun scripts/clerk-agent-login.ts --pr <n> [--path /trips/korea-2026|/trips]
+  bun scripts/clerk-agent-login.ts --pr <n> [--path /trips|/trips/<slug>]
   bun scripts/clerk-agent-login.ts --redirect <preview-or-localhost-url>
 
 Applies the session in the agent Chrome. Do not paste a ticket URL.
@@ -220,7 +219,6 @@ function reexecFromOriginMain(argv: string[]): never {
 function writeSessionMarker(result: {
   redirectUrl: string;
   via: string;
-  korea: boolean;
   trips: boolean;
   verified?: boolean;
 }): void {
@@ -269,7 +267,6 @@ if (apply && hasAppliedClerkSession()) {
   writeSessionMarker({
     redirectUrl,
     via: "already-signed-in",
-    korea: false,
     trips: false,
     verified: false,
   });

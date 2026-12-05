@@ -80,10 +80,7 @@ export function previewBaseFromRedirect(redirectUrl: string): string {
   return match ? `${url.origin}${match[1]}` : url.origin;
 }
 
-export function siblingPreviewUrl(
-  redirectUrl: string,
-  path: "/korea" | "/trips" | "/trips/korea-2026",
-): string {
+export function siblingPreviewUrl(redirectUrl: string, path: `/${string}`): string {
   const url = new URL(`${previewBaseFromRedirect(redirectUrl)}${path}`);
   url.searchParams.set("hidePreviewChrome", "1");
   return url.toString();
@@ -101,21 +98,17 @@ export function clerkSignInWallPresent(text: string): boolean {
   return clerkAgentTaskFailed(text) || /sign in to (continue|view|plan)/i.test(text);
 }
 
-/**
- * Signed-in Korea/Trips copy. Do not treat the sign-in card's
- * "South Korea" / "Seoul · Busan" heading as authenticated.
- */
+/** Signed-in Trips copy. The sign-in card's own heading does not count. */
 export function clerkSignedInCopyPresent(text: string): boolean {
   if (clerkSignInWallPresent(text)) return false;
-  const korea = /daily itinerary/i.test(text) || /the twelve days/i.test(text);
-  const trips =
+  return (
     /your trips/i.test(text) ||
     /open a trip to edit/i.test(text) ||
     /where to next/i.test(text) ||
     /no trips yet/i.test(text) ||
     /enhance trip/i.test(text) ||
-    /edit this day/i.test(text);
-  return korea || trips;
+    /edit this day/i.test(text)
+  );
 }
 
 export function clerkSessionCookiePresent(names: readonly string[]): boolean {

@@ -42,19 +42,19 @@ async function post(
 describe("POST /api/agent/session", () => {
   test("404 when Clerk agent user is not configured", async () => {
     const { app: hono } = app({ clerkSecretKey: undefined, onBehalfOf: null });
-    const res = await post(hono, { redirectUrl: "https://anthonyl.im/korea" }, "login-secret");
+    const res = await post(hono, { redirectUrl: "https://anthonyl.im/trips" }, "login-secret");
     expect(res.status).toBe(404);
   });
 
   test("401 without a bearer token", async () => {
     const { app: hono } = app();
-    const res = await post(hono, { redirectUrl: "https://anthonyl.im/korea" });
+    const res = await post(hono, { redirectUrl: "https://anthonyl.im/trips" });
     expect(res.status).toBe(401);
   });
 
   test("401 on wrong secret when GitHub also denies", async () => {
     const { app: hono, createTask } = app();
-    const res = await post(hono, { redirectUrl: "https://anthonyl.im/korea" }, "nope");
+    const res = await post(hono, { redirectUrl: "https://anthonyl.im/trips" }, "nope");
     expect(res.status).toBe(401);
     expect(createTask).not.toHaveBeenCalled();
   });
@@ -70,7 +70,7 @@ describe("POST /api/agent/session", () => {
     const { app: hono, createTask, verifyGithub } = app();
     const res = await post(
       hono,
-      { redirectUrl: "https://anthonyl.im/preview/pr/9/korea?hidePreviewChrome=1" },
+      { redirectUrl: "https://anthonyl.im/preview/pr/9/trips?hidePreviewChrome=1" },
       "login-secret",
     );
     expect(res.status).toBe(200);
@@ -86,7 +86,7 @@ describe("POST /api/agent/session", () => {
   test("200 accepts a GitHub collaborator or installation token", async () => {
     const verifyGithub = mock(async (token: string) => token === "gho_ok");
     const { app: hono, createTask } = app({ verifyGithub });
-    const res = await post(hono, { redirectUrl: "http://localhost:5173/korea" }, "gho_ok");
+    const res = await post(hono, { redirectUrl: "http://localhost:5173/trips" }, "gho_ok");
     expect(res.status).toBe(200);
     expect(createTask).toHaveBeenCalledTimes(1);
   });
@@ -96,7 +96,7 @@ describe("POST /api/agent/session", () => {
       throw new AgentTaskError("Clerk Agent Tasks are not enabled on this instance. Enable them in the Clerk dashboard (Beta).", 503);
     });
     const { app: hono } = app({ createTask });
-    const res = await post(hono, { redirectUrl: "https://anthonyl.im/korea" }, "login-secret");
+    const res = await post(hono, { redirectUrl: "https://anthonyl.im/trips" }, "login-secret");
     expect(res.status).toBe(503);
     const json = await res.json();
     expect(json.error).toBe("agent_task_failed");
@@ -116,7 +116,7 @@ describe("POST /api/agent/session", () => {
 
   test("429 after the authenticated identity exceeds the window", async () => {
     const { app: hono } = app({ loginSecret: "identity-limit-secret" });
-    const body = { redirectUrl: "https://anthonyl.im/korea" };
+    const body = { redirectUrl: "https://anthonyl.im/trips" };
     for (let i = 0; i < 10; i++) {
       const res = await post(hono, body, "identity-limit-secret");
       expect(res.status).toBe(200);

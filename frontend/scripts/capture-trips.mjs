@@ -4,17 +4,81 @@
  *
  * Requires the API on :3000 and Vite on :5173 with matching
  * IG_DEV_BEARER / VITE_DEV_BEARER. Usage:
- *   node scripts/capture-trips.mjs <out-dir> [tripSlug]
- * `tripSlug` is a trip with a few pinned days (defaults to korea-2026).
+ *   node scripts/capture-trips.mjs <out-dir> [tripSlug] [dayId]
+ * `tripSlug` is a trip with a few pinned days. Without one, the script makes
+ * a three-day Lisbon trip through the API and shoots that.
  */
 import { chromium, devices } from "@playwright/test"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:5173"
+const BEARER = process.env.VITE_DEV_BEARER ?? "codex-dev-bearer"
 const OUT = process.argv[2] ?? "screenshots/trips"
-const TRIP = process.argv[3] ?? "korea-2026"
-const DAY = process.argv[4] ?? "day-1"
+
+async function api(method, url, body) {
+  const res = await fetch(`${BASE}/api/trips${url}`, {
+    method,
+    headers: { authorization: `Bearer ${BEARER}`, "content-type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) throw new Error(`${method} ${url}: ${res.status} ${await res.text()}`)
+  return res.json()
+}
+
+const place = (name, lat, lng, category) => ({ name, lat, lng, category, source: "user", confidence: "high" })
+let n = 0
+const stop = (title, time, endTime, location) => ({
+  id: `fx-${++n}`,
+  kind: "place",
+  title,
+  ...(time ? { time, endTime } : {}),
+  status: "none",
+  location,
+  createdBy: "user",
+})
+
+const PLAN = [
+  {
+    title: "Alfama and the castle",
+    items: [
+      stop("Castelo de S. Jorge", "09:30", "11:00", place("Castelo de S. Jorge", 38.7139, -9.1335, "castle")),
+      stop("Miradouro de Santa Luzia", "11:15", "11:45", place("Miradouro de Santa Luzia", 38.7118, -9.1302, "viewpoint")),
+      stop("Lunch at Time Out Market", "13:00", "14:00", place("Time Out Market", 38.7069, -9.1459, "market")),
+      stop("Pastéis de Belém", undefined, undefined, place("Pastéis de Belém", 38.6975, -9.2032, "bakery")),
+    ],
+  },
+  {
+    title: "Belém",
+    items: [
+      stop("Jerónimos Monastery", "10:00", "11:30", place("Jerónimos Monastery", 38.6979, -9.2068, "monastery")),
+      stop("Belém Tower", "12:00", "12:45", place("Belém Tower", 38.6916, -9.216, "landmark")),
+    ],
+  },
+  { title: "Sintra", items: [stop("Pena Palace", "10:00", "13:00", place("Pena Palace", 38.7876, -9.3906, "palace"))] },
+]
+
+/** A trip with a few pinned days, made for this run. */
+async function fixtureTrip() {
+  const start = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+  const end = new Date(Date.parse(start) + (PLAN.length - 1) * 86_400_000).toISOString().slice(0, 10)
+  const { trip } = await api("POST", "", {
+    name: "Lisbon in the spring",
+    destinations: ["Lisbon"],
+    startDate: start,
+    endDate: end,
+    timezone: "Europe/Lisbon",
+    center: { lat: 38.7223, lng: -9.1393 },
+  })
+  const days = trip.days.map((day, i) => ({ ...day, city: "Lisbon", title: PLAN[i].title, items: PLAN[i].items }))
+  await api("PATCH", `/${trip.id}`, { days })
+  console.log("trip", trip.id)
+  return { id: trip.id, day: trip.days[0].id }
+}
+
+const fixture = process.argv[3] ? null : await fixtureTrip()
+const TRIP = process.argv[3] ?? fixture.id
+const DAY = process.argv[4] ?? fixture?.day ?? "day-1"
 
 await mkdir(OUT, { recursive: true })
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] })
