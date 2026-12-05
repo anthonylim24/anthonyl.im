@@ -1,7 +1,7 @@
-import { test, expect, describe, mock } from 'bun:test';
+import { test, expect, describe, mock, beforeEach } from 'bun:test';
 import { Hono } from 'hono';
 import { createInstagramPlacesRouter, intQuery } from './instagramPlaces';
-import { createRateLimit, userOrClientKey } from '../middleware/rateLimit';
+import { createRateLimit, rateLimitStore, userOrClientKey } from '../middleware/rateLimit';
 
 function withAuth(userId: string) {
   return async (c: any, next: any) => { c.set('userId', userId); await next(); };
@@ -203,6 +203,46 @@ describe('enqueue rate limit', () => {
     expect(enqueue).toHaveBeenCalledTimes(2);
     // Reads are not limited by the enqueue bucket.
     expect((await alice.request('/jobs')).status).toBe(200);
+  });
+});
+
+describe('enqueue post limit', () => {
+  beforeEach(() => rateLimitStore.clear());
+
+  function postingApp(userId: string, enqueue = mock(async () => ({ jobId: 1, dedupeKey: 'd', status: 'pending', reused: false }))) {
+    const router = createInstagramPlacesRouter({
+      enqueue, statsHandler: () => ({}), listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob,
+      listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays,
+      enqueueRateLimit: createRateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'ig-enqueue-posts-test', key: userOrClientKey }),
+    });
+    const app = new Hono().use('*', withAuth(userId)).route('/', router);
+    const post = (urls: string[]) => app.request('/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls }),
+    });
+    return { enqueue, post };
+  }
+  const posts = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `https://www.instagram.com/p/${prefix}${i}`);
+
+  test('counts posts, not requests: ten 50-post pastes cannot queue 500 posts a minute', async () => {
+    const { enqueue, post } = postingApp('posts-carol');
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) statuses.push((await post(posts(`A${i}x`, 50))).status);
+    expect(statuses[0]).toBe(202);
+    expect(statuses.slice(1).every((status) => status === 429)).toBe(true);
+    expect(enqueue).toHaveBeenCalledTimes(50);
+  });
+
+  test('a paste over what is left of the minute queues none of it and says when to retry', async () => {
+    const { enqueue, post } = postingApp('posts-dave');
+    expect((await post(posts('B', 40))).status).toBe(202);
+    const refused = await post(posts('C', 30));
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: 'rate_limited' });
+    expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(enqueue).toHaveBeenCalledTimes(40);
+    expect((await postingApp('posts-erin').post(posts('D', 50))).status).toBe(202);
   });
 });
 

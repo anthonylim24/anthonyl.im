@@ -51,6 +51,9 @@ curl -X POST https://anthonyl.im/api/korea/places/from-instagram \
 ```
 
 Returns `202` and a job id. Poll the `instagram_jobs` table or `_stats` for state.
+`{"urls":[…]}` queues up to 50 posts at once. One user may send 10 requests
+and queue 60 posts a minute; past either the answer is `429` with
+`Retry-After`, and a paste over the post limit queues none of its posts.
 
 ## Dev shortcut: static bearer
 
