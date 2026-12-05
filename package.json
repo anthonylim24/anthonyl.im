@@ -28,10 +28,10 @@
     "typescript": "~7.0.2"
   },
   "dependencies": {
-    "@clerk/backend": "^3.32.0",
+    "@clerk/backend": "^3.34.0",
     "@hono/zod-validator": "^0.9.1",
     "groq-sdk": "^1.6.0",
-    "hono": "^4.13.21",
+    "hono": "^4.13.23",
     "zod": "^4.6.7"
   }
 }
