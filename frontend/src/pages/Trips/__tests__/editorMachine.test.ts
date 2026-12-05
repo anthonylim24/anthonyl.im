@@ -207,6 +207,18 @@ describe("editing and saving", () => {
     expect(next.doc.name).toBe("Two")
   })
 
+  it("comes back clean when an edit made while a save was out was undone before it landed", () => {
+    const titled: EditorEvent = { type: "EDIT", fn: (doc) => ({ ...doc, days: doc.days.map((d, i) => (i === 1 ? { ...d, title: "Belém" } : d)) }), undo: { label: "Titled day 2" } }
+    const { state, sent } = saving(run([rename("One")], loaded()))
+    const undone = run([titled, { type: "UNDO" }], state) as Ready
+    expect(undone.sync).toMatchObject({ k: "saving", queued: true })
+    const saved = { ...sent, updatedAt: T1 }
+    const done = editorReducer(undone, { type: "SAVE_OK", sent, saved }) as Ready
+    expect(done.sync).toEqual({ k: "clean" })
+    expect(done.doc).toBe(saved)
+    expect(done.base).toBe(saved)
+  })
+
   it("ignores an answer to a save it is no longer waiting for", () => {
     const { state, sent } = saving(run([rename("One")], loaded()))
     const stale = { ...sent }
@@ -344,6 +356,15 @@ describe("someone else's changes", () => {
     expect(editorReducer(edited, { type: "DEBOUNCE_ELAPSED" })).toBe(edited)
   })
 
+  it("while asking, takes a newer copy: one that agrees ends the question, one that still clashes is the one asked about", () => {
+    const conflicted = run([rename("Mine"), { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T1, name: "Theirs" }) }], loaded())
+    const agreed = editorReducer(conflicted, { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T2, name: "Mine" }) }) as Ready
+    expect(agreed).toMatchObject({ doc: { name: "Mine", updatedAt: T2 }, base: { updatedAt: T2 }, sync: { k: "clean" } })
+    const still = editorReducer(conflicted, { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T2, name: "Theirs again" }) }) as Ready
+    expect(still.sync).toMatchObject({ k: "conflict", theirs: { name: "Theirs again", updatedAt: T2 } })
+    expect(still.doc.name).toBe("Mine")
+  })
+
   it("on “Use theirs” drops the traveller's version", () => {
     const conflicted = run([rename("Mine"), { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T1, name: "Theirs" }) }], loaded())
     const state = editorReducer(conflicted, { type: "RESOLVE", keep: "theirs" }) as Ready
@@ -379,6 +400,16 @@ describe("someone else's changes", () => {
   it("ignores RESOLVE without a conflict", () => {
     const state = loaded()
     expect(editorReducer(state, { type: "RESOLVE", keep: "mine" })).toBe(state)
+  })
+
+  it("keeps a stop the traveller is typing in on the day someone else moved it to, once", () => {
+    const typed: EditorEvent = { type: "EDIT", fn: (doc) => ({ ...doc, days: doc.days.map((d) => ({ ...d, items: d.items.map((i) => (i.id === "market" ? { ...i, notes: "Cash only" } : i)) })) }) }
+    const theirs = trip({ updatedAt: T1, days: [{ id: "day-1", date: "2026-07-10", items: [] }, { id: "day-2", date: "2026-07-11", items: [museum, market] }] })
+    const state = run([typed, { type: "EXTERNAL_CHANGE", trip: theirs }], loaded()) as Ready
+    expect(itemIds(state, 0)).toEqual([])
+    expect(itemIds(state, 1)).toEqual(["museum", "market"])
+    expect(state.doc.days[1]!.items[1]!.notes).toBe("Cash only")
+    expect(state.sync.k).toBe("dirty")
   })
 
   describe("a 409 from the server", () => {
@@ -691,6 +722,46 @@ describe("undo and redo", () => {
     expect(itemIds(state, 1)).toEqual(["museum", "concierge"])
   })
 
+  const notesOnMarket = (notes: string): EditorEvent => ({
+    type: "EDIT",
+    fn: (doc) => ({ ...doc, days: doc.days.map((d) => ({ ...d, items: d.items.map((i) => (i.id === "market" ? { ...i, notes } : i)) })) }),
+  })
+  const marketTo = (from: Trip, dayId: string): Trip => {
+    const stop = from.days.flatMap((d) => d.items).find((i) => i.id === "market")!
+    return {
+      ...from,
+      days: from.days.map((d) => {
+        const rest = d.items.filter((i) => i.id !== "market")
+        return { ...d, items: d.id === dayId ? [...rest, stop] : rest }
+      }),
+    }
+  }
+  const marketOf = (state: Editor) => (state as Ready).doc.days.flatMap((d) => d.items).filter((i) => i.id === "market")
+
+  it("undoes an edit to a stop someone else moved since, on the day they moved it to", () => {
+    const { state: out, sent } = saving(run([notesOnMarket("Cash only")], loaded()))
+    const saved = { ...sent, updatedAt: T1 }
+    const state = run([{ type: "SAVE_OK", sent, saved }, { type: "EXTERNAL_CHANGE", trip: { ...marketTo(saved, "day-2"), updatedAt: T2 } }, { type: "UNDO" }], out)
+    expect(itemIds(state, 0)).toEqual([])
+    expect(itemIds(state, 1)).toEqual(["museum", "market"])
+    expect(marketOf(state)[0]!.notes).toBeUndefined()
+  })
+
+  it("undoes a move back to the stop's day, with the edit someone else made since", () => {
+    const move: EditorEvent = { type: "EDIT", fn: (doc) => marketTo(doc, "day-2"), undo: { label: "Moved a stop to another day", toast: true } }
+    const { state: out, sent } = saving(run([move], loaded()))
+    const saved = { ...sent, updatedAt: T1 }
+    const retitled: Trip = {
+      ...saved,
+      updatedAt: T2,
+      days: saved.days.map((d) => ({ ...d, items: d.items.map((i) => (i.id === "market" ? { ...i, title: "Flea market" } : i)) })),
+    }
+    const state = run([{ type: "SAVE_OK", sent, saved }, { type: "EXTERNAL_CHANGE", trip: retitled }, { type: "UNDO" }], out)
+    expect(itemIds(state, 0)).toEqual(["market"])
+    expect(itemIds(state, 1)).toEqual(["museum"])
+    expect(marketOf(state)[0]!.title).toBe("Flea market")
+  })
+
   it("restores the dates with the days (shortening a trip is undoable)", () => {
     const shorten: EditorEvent = {
       type: "EDIT",
@@ -700,6 +771,16 @@ describe("undo and redo", () => {
     const state = run([shorten, { type: "UNDO" }], loaded()) as Ready
     expect(state.doc.endDate).toBe("2026-07-11")
     expect(state.doc.days).toHaveLength(2)
+  })
+
+  it("keeps the dates someone else changed since, when the step undone did not change them", () => {
+    const { state: out, sent } = saving(run([notesOnMarket("Cash only")], loaded()))
+    const saved = { ...sent, updatedAt: T1 }
+    const longer: Trip = { ...saved, updatedAt: T2, endDate: "2026-07-12", days: [...saved.days, { id: "day-3", date: "2026-07-12", items: [] }] }
+    const state = run([{ type: "SAVE_OK", sent, saved }, { type: "EXTERNAL_CHANGE", trip: longer }, { type: "UNDO" }], out) as Ready
+    expect(state.doc.days.map((d) => d.date)).toEqual(["2026-07-10", "2026-07-11", "2026-07-12"])
+    expect([state.doc.startDate, state.doc.endDate]).toEqual(["2026-07-10", "2026-07-12"])
+    expect(marketOf(state)[0]!.notes).toBeUndefined()
   })
 
   it(`keeps the last ${HISTORY_LIMIT} steps`, () => {

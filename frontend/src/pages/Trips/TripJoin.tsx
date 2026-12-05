@@ -56,6 +56,17 @@ export function TripJoin() {
               Go to your trips
             </Link>
           </>
+        ) : failure?.kind === "full" ? (
+          <>
+            <p {...sx(a.eyebrow)}>Invite link</p>
+            <h1 {...sx(a.display, s.gateTitle)}>
+              This trip is <span {...sx(a.italic)}>full.</span>
+            </h1>
+            <p {...sx(a.body)}>{failure.detail} Ask the owner to make room and send you a new link.</p>
+            <Link to="/trips" {...sx(a.btn, a.btnPrimary)}>
+              Go to your trips
+            </Link>
+          </>
         ) : failure?.kind === "retry" ? (
           <>
             <p {...sx(a.eyebrow)}>Invite link</p>

@@ -7,14 +7,17 @@ description: Property check of the Trips save protocol (editor reducer, three-wa
 
 ## What it promises
 
-A traveller edits a trip while other writers (a second device, a shared editor, the concierge) save to the same trip, and the network may lose or reorder requests. The check holds the editor to four promises:
+A traveller edits a trip while other writers (a second device, a shared editor, the concierge) save to the same trip, and the network may lose or reorder requests. The check holds the editor to five promises:
 
 1. A traveller alone is never asked to choose between two copies.
 2. The same, even when a save's answer is lost. **Known defect, kept failing on purpose** (see Findings).
 3. Every edit ends up saved, and no one else's change is lost.
-4. Undo and redo never take back someone else's change.
+4. A stop moved on either side ends on one day, and no one's edit is lost. Lossless network only: a lost answer then a move back is the second known defect (see Findings).
+5. Undo and redo never take back someone else's change.
 
-The harm when one breaks: a traveller's plan silently loses a stop or a rename, or they are asked "Keep mine / Use theirs" about a clash that never happened.
+Every run also checks that each stop is on one day, once, and that the trip's dates are its first and last day's.
+
+The harm when one breaks: a traveller's plan silently loses a stop or a rename, shows a stop twice, or they are asked "Keep mine / Use theirs" about a clash that never happened.
 
 ## How it checks
 
@@ -23,16 +26,17 @@ The harm when one breaks: a traveller's plan silently loses a stop or a rename, 
 | Step | Real code it stands for |
 |------|------------------------|
 | `mineNotes`, `mineDayTitle`, `mineAdd` | the traveller's `EDIT` events (typing coalesces by key) |
+| `mineMove`, `mineExtend` | the stop editor's move to another day (`moveItemToDay`) and one more day from trip details (`applyDetailsPatch`), each its own undo step |
 | `debounce` | the editor's save timer firing (`DEBOUNCE_ELAPSED`) |
 | `undo`, `redo` | `UNDO` / `REDO` |
-| `theirsTitle`, `theirsDayTitle`, `theirsAdd` | another writer's PATCH landing on the server |
+| `theirsTitle`, `theirsDayTitle`, `theirsAdd`, `theirsMove`, `theirsExtend` | another writer's PATCH landing on the server |
 | `hear` | a `trip-changed` event (`EXTERNAL_CHANGE`) or a refetch (`LOADED`) |
 | `network {pick, fate}` | one in-flight PATCH: `answered`, `handled` (answer arrives later, so answers overtake each other), `requestLost`, `answerLost`; answers come back as `SAVE_OK`, `SAVE_CONFLICT` or `SAVE_FAILED` |
 | `retry`, `resolve` | `RETRY` after a failed save, and `RESOLVE` from the conflict sheet's Keep mine / Use theirs |
 
 The `Server` class is `PATCH /api/trips/:id` in `server/src/routes/trips.ts` reduced to compare-and-set on `baseUpdatedAt`: 409 with its copy on a stale base, otherwise merge the defined fields and stamp `updatedAt`. The `World` shell sends a request whenever `sync.sent` is a new object, as `useTripEditor`'s save effect does. Each step is one reducer event, which is one React dispatch in the app.
 
-After the steps, `drain()` brings the network back: it answers every request, fires the timer, retries, resolves conflicts as "mine", and refetches when the server is newer. Then the checks run: `settles` (clean, nothing in flight, page equals server), `keepsTheirs`, `keepsMine`.
+After the steps, `drain()` brings the network back: it answers every request, fires the timer, retries, resolves conflicts as "mine", and refetches when the server is newer. Then the checks run: `settles` (clean, nothing in flight, page equals server, each stop once, dates match the days), `keepsTheirs`, `keepsMine`. A move's ledger slot is `<stop>.day`; their move is excused only when the traveller moved the same stop, or changed the dates and their day is gone (Keep mine on a clash of days keeps the traveller's list).
 
 ## Run it
 
@@ -40,7 +44,7 @@ After the steps, `drain()` brings the network back: it answers every request, fi
 cd frontend && bunx vitest run src/pages/Trips/__tests__/saveProtocol.property.test.ts
 ```
 
-Expect `3 passed | 1 expected fail`, in about 5 s. Before merging a change to the covered code, run the deeper pass too (about 2 min):
+Expect `4 passed | 2 expected fail`, in about 3 s. Before merging a change to the covered code, run the deeper pass too (about 10 s; both measured 2026-12-05 on a loaded laptop):
 
 ```bash
 cd frontend && SAVE_PROTOCOL_RUNS=20000 bunx vitest run src/pages/Trips/__tests__/saveProtocol.property.test.ts
@@ -66,31 +70,36 @@ Never raise the run count, drop a pinned example or loosen an assertion to make 
 
 - **Fixed.** Typing during a save sent the same PATCH twice; the hook deduped on the `Sync` object, which an edit replaces. `send()` now makes a new `sent` per request and the hook dedupes on it. Pinned example `typedTwiceWhileSaving`.
 - **Fixed.** Undo after a merge erased the other writer's change (an open typing step spanned the merge), and an undo that clashed fell back to the whole remembered plan. `merged()` closes the step on every merge; `replayPlan` merges with the step winning only clashing fields. Pinned examples `undoAcrossTheirCopy`, `redoOverTheirRename`.
-- **Open.** A save that landed but whose answer was lost is retried against the old base, the server answers 409 with the traveller's own save, and newer typing on the same field clashes with it, so a traveller alone sees "Keep mine / Use theirs". No data is lost (Keep mine keeps the newest). Property 2 is `it.fails` with the pinned example `answerLostThenTyped`; when it is fixed, vitest reports the `it.fails` as passing unexpectedly, so flip it to `it`.
+- **Fixed.** A stop one side moved to another day met the other side's edit on the day it left: on two days, or the edit dropped (`mergeTrip` merged day by day). `onePlacePerStop` in `mergePlan`: the move decides the day, the item rule the content. Pinned examples `movedThenRetitled`, `movedByThemThenTyped`.
+- **Fixed.** Undo of an edit to a stop someone else had moved since put it on both days (`replayPlan` went through `mergeDays`, which lacked that pass). Pinned example `undoAfterTheirMove`.
+- **Fixed.** Undo after someone else made the trip longer kept their day but put the old end date back (`replayPlan` always took the step's dates). Pinned example `undoAfterTheirDates`.
+- **Open.** A save that landed but whose answer was lost is retried against the old base, the server answers 409 with the traveller's own save, and newer typing on the same field clashes with it, so a traveller alone sees "Keep mine / Use theirs" (Keep mine keeps the newest). Property 2 is `it.fails` with the pinned example `answerLostThenTyped`; when it is fixed, vitest reports the `it.fails` as passing unexpectedly, so flip it to `it`.
+- **Open, same cause, loses data.** If the traveller then puts the field back as it was before that save (moves the stop back to its day, or undoes the move), the merge reads their own landed save as another writer's change and keeps it: the move back is lost without a prompt. Typed text never returns to its old value in the model, so only moves show it. Pinned as `it.fails` with `answerLostThenMovedBack`, and why property 4 runs on a lossless network. A fix needs the client to recognise its own landed save in a 409.
 
 ## Bounds and what it does not cover
 
-- 2 days × 2 stops, up to 40 steps per run, 5,000 runs by default. A pass means no counterexample was found in that space. It is a property check, not an exhaustive proof.
-- Edits covered: stop notes, day titles, new stops. Not covered: deletes, moves between days, the wishlist, budget, checklist, invites, layout fields.
+- 2 days × 2 stops (more as the trip grows), up to 40 steps per run, 5,000 runs by default. A pass means no counterexample was found in that space. It is a property check, not an exhaustive proof.
+- Edits covered: stop notes, day titles, new stops, moves between days, one more day at the end. Not covered: deletes, shorter trips, the wishlist, budget, checklist, invites, layout fields. Moves never meet a lost answer in a passing property (the open defect above).
 - AI runs (`AI_START` / `AI_DONE`) are not generated; their merge goes through the same `merged()` seal but is unchecked here.
 - The offline draft store (`tripDrafts`), IndexedDB and the service worker are outside the model.
 - One other writer, not several.
 
 ## Coverage record
 
-Last confirmed against the code at **2026-11-23T00:17Z**. A time, not a commit, because squash merges drop branch commits.
+Last confirmed against the code at **2026-12-05T10:31Z**. A time, not a commit, because squash merges drop branch commits.
 
 | File | What the check depends on |
 |------|---------------------------|
 | `frontend/src/pages/Trips/editorMachine.ts` | `editorReducer`, `send`, `rebaseOnto`, `replayPlan`, `merged`, `savePatch`, `sameContent` |
-| `frontend/src/pages/Trips/tripMerge.ts` | `rebaseTrip`, `resolveTrip`, `mergeDays`, `mergeItems`, `mergePlan` |
+| `frontend/src/pages/Trips/tripMerge.ts` | `rebaseTrip`, `resolveTrip`, `mergeDays`, `mergeItems`, `mergePlan`, `onePlacePerStop` |
+| `frontend/src/pages/Trips/tripEdits.ts`, `workspace/tripDetails.ts` | `moveItemToDay`, `applyDetailsPatch` (the model's moves and longer trips) |
 | `frontend/src/pages/Trips/useTripEditor.ts` | the save effect: one request per new `sync.sent` (`inflightRef`) |
 | `server/src/routes/trips.ts` | `PATCH /api/trips/:id`: compare-and-set on `baseUpdatedAt`, 409 with the server copy |
 
 To see whether the check needs another look after a change:
 
 ```bash
-git log --oneline --since=2026-11-23T00:17Z -- frontend/src/pages/Trips/editorMachine.ts frontend/src/pages/Trips/tripMerge.ts frontend/src/pages/Trips/useTripEditor.ts server/src/routes/trips.ts
+git log --oneline --since=2026-12-05T10:31Z -- frontend/src/pages/Trips/editorMachine.ts frontend/src/pages/Trips/tripMerge.ts frontend/src/pages/Trips/useTripEditor.ts server/src/routes/trips.ts
 ```
 
 For each commit listed, confirm the model still matches the code (a new event, a new field in `savePatch`, a different 409 rule, a second request path in the hook) and update the test if not. The first commit listed may be the one that recorded this time. Move the time above forward only after that confirmation.

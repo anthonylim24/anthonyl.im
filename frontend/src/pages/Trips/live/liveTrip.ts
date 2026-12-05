@@ -40,11 +40,6 @@ export function clockText(minutes: number): string {
   return `${String(Math.floor(wrapped / 60)).padStart(2, "0")}:${String(wrapped % 60).padStart(2, "0")}`
 }
 
-/** The time in `zone` as "HH:mm". */
-export function clockIn(zone: string, now: Date): string {
-  return clockText(zonedNow(zone, now).minutes)
-}
-
 /** Live state moves on whole minutes, as the clock on the card does. */
 const toMinute = (now: Date) => Math.floor(now.getTime() / MINUTE) * MINUTE
 

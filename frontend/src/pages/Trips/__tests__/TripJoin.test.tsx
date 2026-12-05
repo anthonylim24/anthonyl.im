@@ -21,6 +21,7 @@ vi.mock("../tripsApi", () => ({
 
 import { HttpStatusError } from "../../../effect/errors"
 import { joinFailure } from "../joinFailure"
+import { TripFullError } from "../tripConflict"
 import { TripJoin } from "../TripJoin"
 
 function Landing() {
@@ -95,6 +96,18 @@ describe("TripJoin", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }))
     expect(await screen.findByTestId("path")).toHaveTextContent("/trips/lisbon-2026")
     expect(mockJoinTrip).toHaveBeenCalledTimes(2)
+  })
+
+  it("says the trip is full instead of asking to try again", async () => {
+    mockJoinTrip.mockRejectedValue(new TripFullError({ message: "This trip already has 50 people." }))
+    renderJoin()
+
+    expect(await screen.findByRole("heading", { level: 1, name: "This trip is full." })).toBeInTheDocument()
+    expect(
+      screen.getByText("This trip already has 50 people. Ask the owner to make room and send you a new link."),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+    expect(screen.getByRole("link", { name: "Go to your trips" })).toHaveAttribute("href", "/trips")
   })
 
   it("treats a 5xx as worth retrying", () => {

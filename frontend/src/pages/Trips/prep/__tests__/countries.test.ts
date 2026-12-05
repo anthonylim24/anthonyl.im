@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { COUNTRIES, EXTRA_ZONES, PLACES, isCountryCode, type CountryCode } from "../countries"
-import { countryForZone, normalizePlace } from "../essentials"
+import { COUNTRIES } from "../countries"
+import { EXTRA_ZONES, PLACES, isCountryCode, normalizePlace, type CountryCode } from "../countryPlaces"
+import { countryForZone } from "../essentials"
 
 // The facts table is data a person maintains by hand: these checks catch a
 // typo before it reaches a traveller.

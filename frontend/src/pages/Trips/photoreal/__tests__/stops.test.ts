@@ -4,6 +4,7 @@ import { dayPins } from "../../map/geo"
 import { formatWalkMinutes } from "../../reservationView"
 import type { TripDay } from "../../types"
 import {
+  NEARBY_M,
   announcement,
   dayMeters,
   dayStops,
@@ -11,7 +12,6 @@ import {
   parkedStops,
   distanceToStops,
   formatDistance,
-  isNearby,
   legInto,
   legSummary,
   stackLabel,
@@ -219,12 +219,11 @@ describe("you", () => {
   const stops = dayStops(day)
 
   it("is on the map from across town", () => {
-    expect(isNearby({ lat: 38.7369, lng: -9.1427 }, stops)).toBe(true)
+    expect(distanceToStops({ lat: 38.7369, lng: -9.1427 }, stops)).toBeLessThanOrEqual(NEARBY_M)
   })
 
   it("is not on the map from another continent", () => {
     const sanFrancisco = { lat: 37.7749, lng: -122.4194 }
-    expect(isNearby(sanFrancisco, stops)).toBe(false)
     expect(distanceToStops(sanFrancisco, stops)).toBeGreaterThan(8_000_000)
     expect(distanceToStops(sanFrancisco, [])).toBe(Infinity)
   })

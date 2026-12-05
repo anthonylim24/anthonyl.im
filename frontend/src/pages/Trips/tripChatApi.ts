@@ -14,6 +14,7 @@ import { AuthError, HttpStatusError, StreamError } from "../../effect/errors"
 import { fetchApi, readAuthToken } from "../../effect/http"
 import { runPromise } from "../../effect/runtime"
 import { readSse } from "../../effect/sse"
+import { retryAfterSeconds, retryIn } from "./retryAfter"
 
 /** A card the traveller saw under an earlier reply, sent back so the
  *  concierge can resolve "the second one". */
@@ -119,7 +120,7 @@ const streamTripChatEffect = Effect.fn("TripChatService.stream")(function* (
     if (response.status === 429) {
       return yield* Effect.fail(new HttpStatusError({
         status: response.status,
-        message: "The concierge is busy. Give it a moment and try again.",
+        message: `You’ve made a lot of requests in a short time. Try again ${retryIn(retryAfterSeconds(response))}.`,
       }))
     }
     if (response.status === 502 || response.status === 504) {
