@@ -1507,6 +1507,49 @@ describe("slow /generate body", () => {
     expect(stored.invites?.length).toBe(1)
     expect(stored.days[0]!.items[0]!.title).toBe("Senso-ji")
   })
+
+  test("a stop added while the draft ran stays on its day, in time order", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    const timedDraft = () =>
+      JSON.stringify({
+        days: [
+          { items: [{ kind: "place", title: "Senso-ji", time: "09:00", location: { name: "Senso-ji", lat: 35.7, lng: 139.8 } }] },
+          { items: [{ kind: "place", title: "Meiji Shrine", time: "10:00" }, { kind: "place", title: "Omoide Yokocho", time: "21:00" }] },
+        ],
+      })
+    const { app, store } = makeApp({
+      llm: async () => {
+        started()
+        await hold
+        return timedDraft()
+      },
+    })
+    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: Array<{ id: string; items: unknown[] }> }
+    const pending = app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    await asked
+    const mine = { id: "mine-1", kind: "place", title: "Dinner I booked myself", time: "19:00", status: "booked", createdBy: "user" }
+    const days = trip.days.map((day, i) => (i === 1 ? { ...day, items: [mine] } : day))
+    const saved = await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ days, baseUpdatedAt: trip.updatedAt }) })
+    expect(saved.status).toBe(200)
+    release()
+    expect((await pending).status).toBe(200)
+    const stored = (await store.get(trip.id))!
+    expect(stored.days[1]!.items.map((i) => i.title)).toEqual(["Meiji Shrine", "Dinner I booked myself", "Omoide Yokocho"])
+  })
+
+  test("a redraft still replaces the stops it was asked to replace", async () => {
+    const { app, store } = makeApp({ llm: async () => draft() })
+    const trip = (await createTrip(app)) as unknown as { id: string; days: Array<{ id: string; items: unknown[] }> }
+    const old = { id: "old-1", kind: "place", title: "Old plan", status: "none", createdBy: "user" }
+    await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ days: trip.days.map((d) => ({ ...d, items: [old] })) }) })
+    const res = await app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: JSON.stringify({ replaceExisting: true }) })
+    expect(res.status).toBe(200)
+    const titles = (await store.get(trip.id))!.days.flatMap((d) => d.items.map((i) => i.title))
+    expect(titles).not.toContain("Old plan")
+  })
 })
 
 describe("PATCH with baseUpdatedAt", () => {

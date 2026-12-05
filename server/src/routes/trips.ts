@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit"
 import { applySuggestions, generateItinerary, type AppliedSuggestions, type Geocoder, type LlmCall, type WeatherFetcher } from "../trips/ai"
 import { streamTripChat } from "../trips/chat"
 import { createBookingParserFromKeys, type BookingParser } from "../trips/bookingParse"
+import { insertByTime, sortByTime } from "../trips/dayClock"
 import { config } from "../config"
 import { registerAreaRoutes } from "./tripAreas"
 import { registerBookingRoutes } from "./tripBookings"
@@ -172,6 +173,17 @@ export function keepDayNotes(drafted: TripDay[], before: TripDay[]): TripDay[] {
       ...(was.journal !== undefined ? { journal: was.journal } : {}),
       ...(was.timezone !== undefined ? { timezone: was.timezone } : {}),
     }
+  })
+}
+
+/** `drafted` with every stop the traveller added while the draft ran (an id
+ *  `planned` did not hold) on the day of its date, in time order. */
+function keepAddedStops(drafted: TripDay[], now: TripDay[], planned: ReadonlySet<string>): TripDay[] {
+  const added = new Map(now.map((day) => [day.date, day.items.filter((item) => !planned.has(item.id))]))
+  return drafted.map((day) => {
+    const extra = added.get(day.date) ?? []
+    if (extra.length === 0) return day
+    return { ...day, items: sortByTime(extra.reduce((list, item) => insertByTime(list, item), day.items)) }
   })
 }
 
@@ -475,6 +487,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     const tripId = result.trip.id
     const userId = userIdOf(c)
     const llm = deps.llm
+    const planned = new Set(result.trip.days.flatMap((day) => day.items.map((item) => item.id)))
     type Outcome = { status: 200 | 404 | 502; body: Record<string, unknown> }
     const work: Promise<Outcome> = (async () => {
       try {
@@ -486,12 +499,13 @@ export function createTripsRouter(deps: TripsRouterDeps) {
           geocode: deps.geocode,
         })
         // Only the draft's own fields land, and on the trip as it is now:
-        // sharing changes or a rename made while the model worked survive.
-        // What the traveller wrote about a day, and the zone they set for it,
-        // belong to the date, not the draft: they carry over.
+        // sharing changes, a rename or a stop added while the model worked
+        // survive. The draft replaces only the stops it was shown. What the
+        // traveller wrote about a day, and the zone they set for it, belong
+        // to the date, not the draft: they carry over.
         const next = await mutate(tripId, (fresh) => ({
           ...fresh,
-          days: keepDayNotes(generated.days, fresh.days),
+          days: keepAddedStops(keepDayNotes(generated.days, fresh.days), fresh.days, planned),
           // AI-proposed theming fills gaps but never overwrites user choices.
           appearance: { ...generated.appearance, ...fresh.appearance },
         }))
