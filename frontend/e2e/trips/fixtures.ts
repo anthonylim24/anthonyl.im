@@ -185,7 +185,6 @@ const AI_REQUESTS: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^\/api\/trips\/[^/]+\/(generate|enhance|chat)$/ },
   { method: 'POST', path: /^\/api\/trips\/[^/]+\/enhancements\/[^/]+\/apply$/ },
   { method: 'POST', path: /^\/api\/instagram(\/.*)?$/ },
-  { method: 'POST', path: /^\/api\/korea\/places\/from-instagram(\/.*)?$/ },
   { method: 'POST', path: /^\/api\/invoke$/ },
 ]
 
