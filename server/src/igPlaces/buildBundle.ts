@@ -1,5 +1,5 @@
 import { ENODEVBROWSER, type ExtractionBundle, type PostPayload } from './types';
-import { rm, stat } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { dirname, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -348,13 +348,8 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
     } finally {
       if (tmpPaths.length) {
         const uniqueDirs = [...new Set(tmpPaths)];
-        let totalBytes = 0;
-        for (const dir of uniqueDirs) {
-          const size = await stat(dir).then(s => s.size).catch(() => 0);
-          totalBytes += size;
-        }
         await Promise.all(uniqueDirs.map(dir => rm(dir, { recursive: true, force: true })));
-        console.info(`[ig:bundle] cleaned ${uniqueDirs.length} tmp dir(s), ~${totalBytes} bytes`);
+        console.info(`[ig:bundle] cleaned ${uniqueDirs.length} tmp dir(s)`);
       }
     }
   };

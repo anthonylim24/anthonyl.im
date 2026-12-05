@@ -18,9 +18,9 @@ import { createProcessor } from './process';
 import { createWorkerLoop } from './worker';
 import { createCommentsFetcher } from './fetchComments';
 import { createBusynessFetcher } from './fetchBusyness';
-import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveBodyToFile, YT_DLP_MAX_FILESIZE } from './download';
+import { inTempDir, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveBodyToFile, YT_DLP_MAX_FILESIZE } from './download';
 import type { LookupQuery } from './geocode';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir, hostname } from 'node:os';
 import { join } from 'node:path';
 
@@ -37,22 +37,24 @@ const CDN_FETCH_HEADERS = {
 
 // Media is streamed to disk under a hard size cap (see download.ts): reading
 // a whole video into memory, then copying it, took the 1 GB droplet down.
-async function downloadVideo(url: string, signal?: AbortSignal): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'ig-video-'));
-  const out = join(dir, 'video.mp4');
-  const r = await fetch(url, { signal, headers: CDN_FETCH_HEADERS });
-  if (!r.ok) throw new Error(`video download ${r.status}`);
-  await saveBodyToFile(r, out, MAX_VIDEO_BYTES);
-  return out;
+export function downloadVideo(url: string, signal?: AbortSignal): Promise<string> {
+  return inTempDir('ig-video-', async (dir) => {
+    const out = join(dir, 'video.mp4');
+    const r = await fetch(url, { signal, headers: CDN_FETCH_HEADERS });
+    if (!r.ok) throw new Error(`video download ${r.status}`);
+    await saveBodyToFile(r, out, MAX_VIDEO_BYTES);
+    return out;
+  });
 }
 
-async function downloadImage(url: string, signal?: AbortSignal): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'ig-image-'));
-  const out = join(dir, 'image.jpg');
-  const r = await fetch(url, { signal, headers: CDN_FETCH_HEADERS });
-  if (!r.ok) throw new Error(`image download ${r.status}`);
-  await saveBodyToFile(r, out, MAX_IMAGE_BYTES);
-  return out;
+export function downloadImage(url: string, signal?: AbortSignal): Promise<string> {
+  return inTempDir('ig-image-', async (dir) => {
+    const out = join(dir, 'image.jpg');
+    const r = await fetch(url, { signal, headers: CDN_FETCH_HEADERS });
+    if (!r.ok) throw new Error(`image download ${r.status}`);
+    await saveBodyToFile(r, out, MAX_IMAGE_BYTES);
+    return out;
+  });
 }
 
 /**
@@ -109,46 +111,46 @@ async function downloadVideoYtDlp(igUrl: string, signal?: AbortSignal): Promise<
   if (!(await probeYtDlpOnce())) {
     throw new Error('ENOYTDLP: yt-dlp not installed on server');
   }
-  const dir = await mkdtemp(join(tmpdir(), 'ig-video-ytdlp-'));
-  const out = join(dir, 'video.%(ext)s');
-  // Flags target IG rate-limiting from VPS IPs. throttled-rate 50K re-extracts
-  // if the CDN throttles us below 50 KB/s (otherwise returns a corrupt file).
-  // YT_DLP_COOKIES_FILE: optional Netscape cookies.txt — single biggest VPS
-  // reliability bump, but ToS-sensitive, so opt-in.
-  const cookiesFile = process.env.YT_DLP_COOKIES_FILE;
-  const args = [
-    'yt-dlp',
-    '-f', 'best[ext=mp4]/best',
-    '-o', out,
-    '--no-warnings', '--quiet', '--no-playlist',
-    '--socket-timeout', '30',
-    '--extractor-retries', '5',
-    '--retry-sleep', 'extractor:exp=1:16:2',
-    '--sleep-requests', '1',
-    '--throttled-rate', '50K',
-    // Same cap as the direct download; a larger file is skipped (no output).
-    '--max-filesize', YT_DLP_MAX_FILESIZE,
-    ...(cookiesFile ? ['--cookies', cookiesFile] : []),
-    igUrl,
-  ];
-  const proc = Bun.spawn(args, { stdout: 'ignore', stderr: 'pipe' });
-  const onAbort = () => { try { proc.kill(); } catch {} };
-  signal?.addEventListener('abort', onAbort);
-  try {
-    const code = await proc.exited;
-    if (signal?.aborted) throw new Error('yt-dlp aborted');
-    if (code !== 0) {
-      let err = '';
-      try { err = await new Response(proc.stderr as ReadableStream<Uint8Array>).text(); } catch {}
-      throw new Error(`yt-dlp exit ${code}: ${err.slice(0, 200)}`);
+  return inTempDir('ig-video-ytdlp-', async (dir) => {
+    const out = join(dir, 'video.%(ext)s');
+    // Flags target IG rate-limiting from VPS IPs. throttled-rate 50K re-extracts
+    // if the CDN throttles us below 50 KB/s (otherwise returns a corrupt file).
+    // YT_DLP_COOKIES_FILE: optional Netscape cookies.txt — single biggest VPS
+    // reliability bump, but ToS-sensitive, so opt-in.
+    const cookiesFile = process.env.YT_DLP_COOKIES_FILE;
+    const args = [
+      'yt-dlp',
+      '-f', 'best[ext=mp4]/best',
+      '-o', out,
+      '--no-warnings', '--quiet', '--no-playlist',
+      '--socket-timeout', '30',
+      '--extractor-retries', '5',
+      '--retry-sleep', 'extractor:exp=1:16:2',
+      '--sleep-requests', '1',
+      '--throttled-rate', '50K',
+      // Same cap as the direct download; a larger file is skipped (no output).
+      '--max-filesize', YT_DLP_MAX_FILESIZE,
+      ...(cookiesFile ? ['--cookies', cookiesFile] : []),
+      igUrl,
+    ];
+    const proc = Bun.spawn(args, { stdout: 'ignore', stderr: 'pipe' });
+    const onAbort = () => { try { proc.kill(); } catch {} };
+    signal?.addEventListener('abort', onAbort);
+    try {
+      const code = await proc.exited;
+      if (signal?.aborted) throw new Error('yt-dlp aborted');
+      if (code !== 0) {
+        let err = '';
+        try { err = await new Response(proc.stderr as ReadableStream<Uint8Array>).text(); } catch {}
+        throw new Error(`yt-dlp exit ${code}: ${err.slice(0, 200)}`);
+      }
+      const files = (await readdir(dir)).filter(f => f.startsWith('video.'));
+      if (!files.length) throw new Error('yt-dlp produced no output file');
+      return join(dir, files[0]);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
     }
-    const { readdir } = await import('node:fs/promises');
-    const files = (await readdir(dir)).filter(f => f.startsWith('video.'));
-    if (!files.length) throw new Error('yt-dlp produced no output file');
-    return join(dir, files[0]);
-  } finally {
-    signal?.removeEventListener('abort', onAbort);
-  }
+  });
 }
 
 /**
@@ -208,15 +210,15 @@ try {
   console.error('NAV_ERR:' + (err && err.message ? err.message : String(err)))
 }
 `;
-  await Bun.write(scriptPath, script);
-
-  const proc = Bun.spawn(
-    ['dev-browser', 'run', scriptPath],
-    { stdout: 'pipe', stderr: 'pipe' },
-  );
-  const onAbort = () => { try { proc.kill(); } catch {} };
-  signal?.addEventListener('abort', onAbort);
+  let onAbort: (() => void) | null = null;
   try {
+    await Bun.write(scriptPath, script);
+    const proc = Bun.spawn(
+      ['dev-browser', 'run', scriptPath],
+      { stdout: 'pipe', stderr: 'pipe' },
+    );
+    onAbort = () => { try { proc.kill(); } catch {} };
+    signal?.addEventListener('abort', onAbort);
     const code = await proc.exited;
     if (signal?.aborted) throw new Error('headless aborted');
     const stdout = await new Response(proc.stdout as ReadableStream<Uint8Array>).text();
@@ -231,16 +233,15 @@ try {
     const videoSrc = stdout.trim().split('\n').pop() || '';
     if (!videoSrc.startsWith('http')) throw new Error(`headless: unexpected output: ${videoSrc.slice(0, 80)}`);
 
-    const dir = await mkdtemp(join(tmpdir(), 'ig-video-headless-'));
-    const outPath = join(dir, 'video.mp4');
-    const dl = await fetch(videoSrc, { signal, headers: CDN_FETCH_HEADERS });
-    if (!dl.ok) throw new Error(`headless CDN stream ${dl.status}`);
-    await saveBodyToFile(dl, outPath, MAX_VIDEO_BYTES);
-    return outPath;
+    return await inTempDir('ig-video-headless-', async (dir) => {
+      const outPath = join(dir, 'video.mp4');
+      const dl = await fetch(videoSrc, { signal, headers: CDN_FETCH_HEADERS });
+      if (!dl.ok) throw new Error(`headless CDN stream ${dl.status}`);
+      await saveBodyToFile(dl, outPath, MAX_VIDEO_BYTES);
+      return outPath;
+    });
   } finally {
-    signal?.removeEventListener('abort', onAbort);
-    // Always clean up the script-dir; the video-output dir is tracked
-    // separately by buildBundle's trackTmpDir for post-bundling cleanup.
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
     void rm(scriptDir, { recursive: true, force: true }).catch(() => {});
   }
 }
