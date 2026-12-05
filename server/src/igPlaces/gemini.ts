@@ -17,6 +17,7 @@
 import type { ExtractionBundle, IgPlaceCategory, IgSignalSource, PostPayload, RawExtractedPlace, VotedPlace } from './types';
 import { RetryableError } from './types';
 import { renderBundle, SYSTEM_PROMPT } from './extractPlaces';
+import { expectsKorea, withinKoreaBbox } from './geocode';
 import { stat } from 'node:fs/promises';
 
 // ─── Enum coercion ────────────────────────────────────────────────────
@@ -296,7 +297,8 @@ export function createGeminiPlaceResolver(deps: GeminiResolverDeps): GeminiPlace
   const f = deps.fetch ?? fetch;
   const model = deps.model ?? GEMINI_MODEL;
   return async (input) => {
-    const prompt = buildResolverPrompt(input);
+    const korea = expectsKorea({ ...input, address: input.addressHint });
+    const prompt = buildResolverPrompt(input, korea);
     const r = await fetchGeminiGenerate(f, `${GEMINI_BASE}/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': deps.apiKey },
@@ -323,14 +325,14 @@ export function createGeminiPlaceResolver(deps: GeminiResolverDeps): GeminiPlace
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
     const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join('') ?? '';
-    return parseResolverOutput(text);
+    return parseResolverOutput(text, korea);
   };
 }
 
-function buildResolverPrompt(input: GeminiResolveInput): string {
+function buildResolverPrompt(input: GeminiResolveInput, korea: boolean): string {
   const sections: string[] = [];
   sections.push(
-    `You are resolving a geographic dispute for a place in South Korea. ` +
+    `You are resolving a geographic dispute for a place${korea ? ' in South Korea' : ''}. ` +
     `Use Google Maps grounding to determine the correct venue and return its coordinates.`,
   );
   const placeBits: string[] = [];
@@ -378,7 +380,16 @@ interface ResolverJson {
   chose?: unknown;
 }
 
-function parseResolverOutput(text: string): GeminiResolveResult | null {
+/** A coordinate the model wrote as a number or a numeric string; null for
+ *  anything else (`Number(null)` and `Number('')` are 0, a real place). */
+function coordinate(value: unknown): number | null {
+  const n = typeof value === 'number' ? value
+    : typeof value === 'string' && value.trim() !== '' ? Number(value)
+    : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseResolverOutput(text: string, korea: boolean): GeminiResolveResult | null {
   const match = text.match(/\{[\s\S]*\}/);
   if (!match) return null;
   let parsed: ResolverJson;
@@ -387,11 +398,11 @@ function parseResolverOutput(text: string): GeminiResolveResult | null {
   } catch {
     return null;
   }
-  const lat = typeof parsed.lat === 'number' ? parsed.lat : Number(parsed.lat);
-  const lng = typeof parsed.lng === 'number' ? parsed.lng : Number(parsed.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  // Korea bounding box — refuse coordinates obviously outside the trip.
-  if (lat < 33 || lat > 39 || lng < 124 || lng > 132) return null;
+  const lat = coordinate(parsed.lat);
+  const lng = coordinate(parsed.lng);
+  if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  // A Korean post that resolves outside Korea is a same-name venue elsewhere.
+  if (korea && !withinKoreaBbox(lat, lng)) return null;
   const name = typeof parsed.name === 'string' ? parsed.name : '';
   const address = typeof parsed.address === 'string' ? parsed.address : '';
   if (!name || !address) return null;

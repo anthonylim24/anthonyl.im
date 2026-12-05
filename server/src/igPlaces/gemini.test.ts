@@ -1,6 +1,7 @@
 import { test, expect, describe, mock } from 'bun:test';
 import {
   createGeminiExtractor,
+  createGeminiPlaceResolver,
   createGeminiVideoAnalyzer,
   createGeminiVideoTranscriber,
   fetchGeminiModel,
@@ -176,6 +177,43 @@ describe('createGeminiExtractor', () => {
     await extract(baseBundle);
     expect(captured.tools).toEqual([{ googleMaps: {} }]);
     expect(captured.generationConfig.thinkingConfig).toBeDefined();
+  });
+});
+
+describe('createGeminiPlaceResolver', () => {
+  function resolverAnswering(reply: Record<string, unknown>) {
+    const prompts: string[] = [];
+    const fetch = (async (_url: string, init: RequestInit) => {
+      prompts.push(JSON.parse(String(init.body)).contents[0].parts[0].text);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] }));
+    }) as unknown as typeof globalThis.fetch;
+    return { resolve: createGeminiPlaceResolver({ apiKey: 'k', fetch }), prompts };
+  }
+
+  test('a place outside Korea is resolved where it is', async () => {
+    const { resolve, prompts } = resolverAnswering({
+      name: 'Time Out Market Lisboa', address: 'Av. 24 de Julho 49, Lisboa', lat: 38.7069, lng: -9.1459, confidence: 0.97, chose: 'google',
+    });
+    const out = await resolve({ name: 'Time Out Market', city: 'Lisbon' });
+    expect(out).toMatchObject({ name: 'Time Out Market Lisboa', lat: 38.7069, lng: -9.1459, chose: 'google' });
+    expect(prompts[0]).not.toContain('Korea');
+  });
+
+  test('a Korean place is described as one and must resolve inside Korea', async () => {
+    const { resolve, prompts } = resolverAnswering({
+      name: 'Onion', address: 'Shibuya, Tokyo', lat: 35.66, lng: 139.7, confidence: 0.9, chose: 'gemini-new',
+    });
+    expect(await resolve({ name: 'Cafe Onion', nameRomanized: '어니언', city: 'Seoul' })).toBeNull();
+    expect(prompts[0]).toContain('South Korea');
+  });
+
+  test('coordinates must be numbers on the globe', async () => {
+    for (const [lat, lng] of [[null, null], ['', ''], [true, false], [91, 10], [10, -181], ['38.7', 'west']]) {
+      const { resolve } = resolverAnswering({ name: 'Somewhere', address: 'A street', lat, lng, confidence: 0.9, chose: 'gemini-new' });
+      expect(await resolve({ name: 'Somewhere', city: 'Lisbon' })).toBeNull();
+    }
+    const { resolve } = resolverAnswering({ name: 'Somewhere', address: 'A street', lat: '38.7', lng: '-9.1', confidence: 0.9, chose: 'gemini-new' });
+    expect(await resolve({ name: 'Somewhere', city: 'Lisbon' })).toMatchObject({ lat: 38.7, lng: -9.1 });
   });
 });
 
