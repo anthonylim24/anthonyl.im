@@ -4,9 +4,12 @@ import { MemoryTripStore } from "../trips/store"
 import { createTripReviewWorker, type ReviewWorker } from "../trips/reviewWorker"
 import { REVIEW_MAX_ATTEMPTS } from "../trips/types"
 import { createTripsRouter, type TripsRouterDeps } from "./trips"
-import { createRateLimit, userOrClientKey } from "../middleware/rateLimit"
+import { createRateLimit, rateLimitStore, userOrClientKey } from "../middleware/rateLimit"
 
 const AUTH = { Authorization: "Bearer test-token", "Content-Type": "application/json" }
+
+// The /generate and /chat limits are module-wide buckets keyed by user.
+beforeEach(() => rateLimitStore.clear())
 
 function makeApp(overrides: Partial<TripsRouterDeps> = {}) {
   const store = overrides.store ?? new MemoryTripStore()
@@ -365,6 +368,55 @@ describe("AI generation endpoint", () => {
     const trip = await createTrip(app)
     const res = await app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
     expect(res.status).toBe(502)
+  })
+
+  test("one draft at a time per trip: a second answers 409 until the first is saved", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    let calls = 0
+    const { app } = makeApp({
+      llm: async () => {
+        calls++
+        started()
+        await hold
+        return llmOk()
+      },
+    })
+    const trip = await createTrip(app)
+    const generate = () => app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: JSON.stringify({ replaceExisting: true }) })
+    const first = generate()
+    await asked
+    const second = await generate()
+    expect(second.status).toBe(409)
+    expect(await second.json()).toEqual({ error: "generation_running", message: "A draft is already being written for this trip." })
+    expect(calls).toBe(1)
+    release()
+    expect((await first).status).toBe(200)
+    expect((await generate()).status).toBe(200)
+  })
+
+  test("a failed draft frees the trip for the next one", async () => {
+    const { app } = makeApp({ llm: async () => "garbage" })
+    const trip = await createTrip(app)
+    const generate = () => app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    expect((await generate()).status).toBe(502)
+    expect((await generate()).status).toBe(502)
+  })
+
+  test("six drafts per ten minutes per user, then 429 with Retry-After", async () => {
+    const { app } = makeApp({ llm: llmOk })
+    const trip = await createTrip(app)
+    const generate = (headers = AUTH) =>
+      app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers, body: JSON.stringify({ replaceExisting: true }) })
+    const statuses: number[] = []
+    for (let i = 0; i < 6; i++) statuses.push((await generate()).status)
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 200])
+    const refused = await generate()
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual({ error: "rate_limited" })
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(500)
   })
 })
 
@@ -807,6 +859,18 @@ describe("concierge chat", () => {
     globalThis.fetch = realFetch
     if (realKey === undefined) delete process.env.GEMINI_API_KEY
     else process.env.GEMINI_API_KEY = realKey
+  })
+
+  test("thirty messages per ten minutes per user, then 429 with Retry-After", async () => {
+    delete process.env.GEMINI_API_KEY
+    const { app } = makeApp()
+    const trip = await createTrip(app)
+    const chat = () => app.request(`/api/trips/${trip.id}/chat`, { method: "POST", headers: AUTH, body: JSON.stringify({ prompt: "hi" }) })
+    for (let i = 0; i < 30; i++) expect((await chat()).status).not.toBe(429)
+    const refused = await chat()
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual({ error: "rate_limited" })
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(500)
   })
 
   test("rejects unauthenticated chat", async () => {

@@ -5,6 +5,7 @@ import { streamTripChat } from "../trips/chat"
 import { createBookingParserFromKeys, type BookingParser } from "../trips/bookingParse"
 import { insertByTime, sortByTime } from "../trips/dayClock"
 import { config } from "../config"
+import { createRateLimit, userOrClientKey } from "../middleware/rateLimit"
 import { registerAreaRoutes } from "./tripAreas"
 import { registerBookingRoutes } from "./tripBookings"
 import { registerIdeaRoutes } from "./tripIdeas"
@@ -64,6 +65,10 @@ export interface TripsRouterDeps {
    *  the neighborhoods tab every few seconds, and that must never use up the
    *  budget its autosaves need. */
   rateLimit?: { read: MiddlewareHandler; write: MiddlewareHandler }
+  /** A draft is minutes of model calls: 6 per 10 min per user by default. */
+  generateRateLimit?: MiddlewareHandler
+  /** Each concierge message is a tool loop of paid calls: 30 per 10 min per user by default. */
+  chatRateLimit?: MiddlewareHandler
   /** Reads bookings out of a pasted confirmation. Undefined: built from the server's Gemini / Groq keys; null: not available (503). */
   parseBookings?: BookingParser | null
   /** Recommends days for a wishlist idea. Undefined: Gemini 4 Hydrogen from the server's Gemini key, or the distance ranking alone without one. */
@@ -228,6 +233,12 @@ export function createTripsRouter(deps: TripsRouterDeps) {
 
   const userIdOf = (c: Context) => c.get("userId" as never) as string
   const withLock = createKeyedLock()
+  const generateLimit =
+    deps.generateRateLimit ?? createRateLimit({ windowMs: 10 * 60_000, max: 6, keyPrefix: "trips-generate", key: userOrClientKey })
+  const chatLimit = deps.chatRateLimit ?? createRateLimit({ windowMs: 10 * 60_000, max: 30, keyPrefix: "trips-chat", key: userOrClientKey })
+  /** Trips with a draft being written in this process. Two at once would pay
+   *  for both and the later save would overwrite the earlier. */
+  const drafting = new Set<string>()
   const mutate = (tripId: string, change: (trip: Trip) => Trip) => mutateTrip(deps.store, tripId, change)
   const reviews =
     deps.reviewWorker ??
@@ -492,7 +503,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
 
   // ── AI: starter itinerary ──────────────────────────────────────────────
 
-  trips.post("/:id/generate", async (c) => {
+  trips.post("/:id/generate", generateLimit, async (c) => {
     const result = await loadTrip(c, c.req.param("id"), true)
     if ("error" in result) return result.error
     const body = generateRequestSchema.safeParse(await c.req.json().catch(() => ({})))
@@ -505,10 +516,16 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     }
 
     const tripId = result.trip.id
+    if (drafting.has(tripId)) {
+      return c.json({ error: "generation_running", message: "A draft is already being written for this trip." }, 409)
+    }
+    drafting.add(tripId)
     const userId = userIdOf(c)
     const llm = deps.llm
     const planned = new Set(result.trip.days.flatMap((day) => day.items.map((item) => item.id)))
     type Outcome = { status: 200 | 404 | 502; body: Record<string, unknown> }
+    // The draft outlives a client that hangs up, so the trip is freed when
+    // the draft settles, not when the response ends.
     const work: Promise<Outcome> = (async () => {
       try {
         const generated = await generateItinerary({
@@ -542,6 +559,8 @@ export function createTripsRouter(deps: TripsRouterDeps) {
         const message = err instanceof Error ? err.message : String(err)
         console.warn("[trips/generate] failed:", message)
         return { status: 502 as const, body: { error: "generation_failed", message } }
+      } finally {
+        drafting.delete(tripId)
       }
     })()
 
@@ -722,7 +741,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
 
   // ── AI: concierge chat (SSE) ───────────────────────────────────────────
 
-  trips.post("/:id/chat", async (c) => {
+  trips.post("/:id/chat", chatLimit, async (c) => {
     const result = await loadTrip(c, c.req.param("id"))
     if ("error" in result) return result.error
     const body = tripChatRequestSchema.safeParse(await c.req.json().catch(() => null))
