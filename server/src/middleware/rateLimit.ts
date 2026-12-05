@@ -46,9 +46,14 @@ function sweep(now: number) {
   }
 }
 
+/**
+ * Spend `cost` from the caller's budget for this window, all or nothing: a
+ * refusal spends none of it, so a smaller request can still fit afterwards.
+ */
 export function consumeRateLimit(
   key: string,
   opts: { windowMs: number; max: number },
+  cost = 1,
 ): RateLimitConsume {
   const now = Date.now();
 
@@ -60,11 +65,10 @@ export function consumeRateLimit(
     store.set(key, bucket);
   }
 
-  bucket.count++;
-
-  if (bucket.count > opts.max) {
+  if (bucket.count + cost > opts.max) {
     return { ok: false, retryAfter: Math.ceil((bucket.resetAt - now) / 1000) };
   }
+  bucket.count += cost;
   return { ok: true };
 }
 

@@ -231,6 +231,14 @@ describe('enqueue post limit', () => {
     expect(enqueue).toHaveBeenCalledTimes(40);
     expect((await postingApp('posts-erin').post(posts('D', 50))).status).toBe(202);
   });
+
+  test('a refused paste spends none of the minute, so a smaller one still fits', async () => {
+    const { enqueue, post } = postingApp('posts-frank');
+    expect((await post(posts('E', 40))).status).toBe(202);
+    expect((await post(posts('F', 30))).status).toBe(429);
+    expect((await post(posts('G', 20))).status).toBe(202);
+    expect(enqueue).toHaveBeenCalledTimes(60);
+  });
 });
 
 describe('POST /jobs/:id/retry', () => {
