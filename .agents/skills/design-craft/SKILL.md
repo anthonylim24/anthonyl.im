@@ -7,7 +7,7 @@ description: How interfaces are designed in this repo, from first principles. Us
 
 People decide what they think of a screen in about a second, then spend the rest of the visit either confirming it or being surprised. Craft is what survives the second look: how a thing moves when touched, what it does when it fails, whether the tenth detail was cared for like the first.
 
-This is the method. The facts about each app (who it is for, its palette, its type, what it must never look like) are in [`PRODUCT.md`](../../../PRODUCT.md); Trips tokens are in [`DESIGN.md`](../../../DESIGN.md). Read the app's section there before you draw anything.
+This is the method. The facts about each app (who it is for, its palette, its type, what it must never look like) are in [`PRODUCT.md`](../../../PRODUCT.md); Trips' visual system is in [`DESIGN.md`](../../../DESIGN.md). Read the app's section there before you draw anything.
 
 ## 1. One living thing, and quiet around it
 
