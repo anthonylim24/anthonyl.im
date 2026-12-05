@@ -6,7 +6,7 @@ import { routeError } from '@/styles/chatbot.stylex'
 
 interface Props {
   /** Which app this boundary protects — drives accent color + copy. */
-  app: 'chatbot' | 'breathwork' | 'korea' | 'trips'
+  app: 'chatbot' | 'breathwork' | 'trips'
   /** A caught error is cleared when this changes (the router's location key),
    *  so navigating away from a crashed route renders the new route. */
   resetKey?: unknown
@@ -24,9 +24,6 @@ const appCopy: Record<Props['app'], { heading: string }> = {
   breathwork: {
     heading: 'Couldn\'t load BreathFlow.',
   },
-  korea: {
-    heading: 'The Korea itinerary moved to /trips/korea-2026.',
-  },
   trips: {
     heading: 'Something went wrong loading the trip planner.',
   },
@@ -35,7 +32,6 @@ const appCopy: Record<Props['app'], { heading: string }> = {
 const headingStyles: Record<Props['app'], Parameters<typeof sx>[0]> = {
   chatbot: routeError.headingChatbot,
   breathwork: routeError.headingBreathwork,
-  korea: routeError.headingKorea,
   trips: routeError.headingTrips,
 }
 

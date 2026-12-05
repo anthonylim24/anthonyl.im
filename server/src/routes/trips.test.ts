@@ -695,6 +695,14 @@ describe("permalinks", () => {
     expect(nameless.slug).toContain("2026")
   })
 
+  test("a new trip never takes korea-2026, which redirects to /trips", async () => {
+    const { app } = makeApp()
+    const body = JSON.stringify({ ...JSON.parse(newTripBody), name: "Korea", destinations: ["Seoul"], startDate: "2026-09-01", endDate: "2026-09-03" })
+    const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body })
+    expect(res.status).toBe(201)
+    expect(((await res.json()) as { trip: { slug: string } }).trip.slug).toBe("korea-2026-2")
+  })
+
   test("auto-dedupes default slugs", async () => {
     const { app } = makeApp()
     const t1 = await createTrip(app)
@@ -1552,7 +1560,7 @@ describe("PATCH with baseUpdatedAt", () => {
   test("reserved permalinks are refused", async () => {
     const { app } = makeApp()
     const trip = await createTrip(app)
-    for (const slug of ["new", "join"]) {
+    for (const slug of ["new", "join", "korea-2026"]) {
       expect((await patch(app, trip.id, { slug })).status).toBe(400)
     }
   })

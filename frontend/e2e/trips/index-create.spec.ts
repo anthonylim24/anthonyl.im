@@ -22,7 +22,6 @@ test.describe.configure({ timeout: 240_000 })
 const LEFT_INDEX = { timeout: 90_000 }
 
 const AUTH = { Authorization: `Bearer ${DEV_BEARER}` }
-const KOREA = 'korea-2026'
 /** The Hono server itself: the redirects it answers before the SPA loads, and cleanup that outlives a dev-server crash. */
 const API_ORIGIN = `http://localhost:${process.env.PORT ?? 3210}`
 
@@ -491,24 +490,6 @@ test.describe('trip lifecycle', () => {
       await remove(request, original.id)
     }
   })
-
-  test('the shared Korea trip offers Duplicate but never Delete', async ({ page, request }) => {
-    const korea = await readTrip(request, KOREA)
-    await page.goto(`/trips/${KOREA}`)
-    await expect(page.getByRole('textbox', { name: 'Trip name' })).toHaveValue(korea.name)
-    await page.getByRole('button', { name: 'More trip options' }).click()
-    await expect(page.getByRole('menuitem', { name: 'Duplicate trip' })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: /Delete trip/ })).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('menuitem', { name: 'Duplicate trip' })).toBeHidden()
-
-    await page.goto('/trips')
-    await page.getByRole('searchbox', { name: 'Search trips' }).fill(korea.name)
-    await page.getByRole('button', { name: `Options for ${korea.name}` }).click()
-    await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: /Delete trip/ })).toHaveCount(0)
-    await page.keyboard.press('Escape')
-  })
 })
 
 test.describe('routing', () => {
@@ -536,39 +517,30 @@ test.describe('routing', () => {
     }
   })
 
-  test('old /korea addresses open the Korea trip in the app', async ({ page, request }) => {
-    const korea = await readTrip(request, KOREA)
-    for (const path of ['/korea', '/korea/places']) {
+  test('retired Korea addresses land on the trip index in the app', async ({ page }) => {
+    for (const path of ['/korea', '/korea/places', '/korea/day/day-2', '/trips/korea-2026', '/trips/korea-2026/day/day-2', '/trips/korea-2026/edit?ingest=1']) {
       await page.goto(path)
-      await expect(page).toHaveURL(new RegExp(`/trips/${KOREA}$`))
-      await expect(page.getByRole('textbox', { name: 'Trip name' })).toHaveValue(korea.name)
+      await expect(page, path).toHaveURL(/\/trips$/)
+      await expect(page.getByRole('searchbox', { name: 'Search trips' })).toBeVisible()
     }
-    const second = korea.days[1]
-    await page.goto(`/korea/day/${second.id}`)
-    await expect(page).toHaveURL(new RegExp(`/trips/${KOREA}/day/${escapeRegExp(second.id)}$`))
-    await expect(page.getByRole('region', { name: 'Day 2 plan' })).toBeVisible()
   })
 
-  test('the server sends old /korea addresses to the Korea trip before the app loads', async ({ request }) => {
-    const cases = [
-      ['/korea', `/trips/${KOREA}`],
-      ['/korea/places', `/trips/${KOREA}`],
-      ['/korea/day/day-2', `/trips/${KOREA}/day/day-2`],
-      ['/korea/anything-else', `/trips/${KOREA}`],
-    ] as const
-    for (const [from, to] of cases) {
+  test('the server sends retired Korea addresses to /trips before the app loads', async ({ request }) => {
+    for (const from of [
+      '/korea',
+      '/korea/places',
+      '/korea/ingest',
+      '/korea/day/day-2',
+      '/korea/day/a%0d%0aSet-Cookie:x=1',
+      '/korea/anything-else',
+      '/trips/korea-2026',
+      '/trips/korea-2026/day/day-2',
+      '/trips/korea-2026?ingest=1',
+    ]) {
       const res = await request.get(`${API_ORIGIN}${from}`, { maxRedirects: 0 })
       expect(res.status(), from).toBe(301)
-      const location = new URL(res.headers().location ?? '', API_ORIGIN)
-      expect(`${location.pathname}${location.search}`, from).toBe(to)
+      expect(res.headers().location, from).toBe('/trips')
     }
-  })
-
-  test('the server sends /korea/ingest to the Korea trip with the Instagram import open', async ({ request }) => {
-    const res = await request.get(`${API_ORIGIN}/korea/ingest`, { maxRedirects: 0 })
-    expect(res.status()).toBe(301)
-    const location = new URL(res.headers().location ?? '', API_ORIGIN)
-    expect(`${location.pathname}${location.search}`).toBe(`/trips/${KOREA}?ingest=1`)
   })
 
   test('a trip opens by its slug and by its id', async ({ page, request }) => {

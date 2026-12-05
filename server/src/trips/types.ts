@@ -610,9 +610,10 @@ export const createTripSchema = z.object({
   center: centerSchema.optional(),
 })
 
-/** Path segments the client router owns under /trips; a trip cannot take
- *  one as its permalink or the trip would be unreachable. */
-export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["new", "join"])
+/** Path segments the client router owns under /trips, and the retired
+ *  Korea trip's address (a redirect to /trips); a trip cannot take one as
+ *  its permalink or the trip would be unreachable. */
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["new", "join", "korea-2026"])
 
 export const updateTripSchema = z.object({
   /** The `updatedAt` the client's edit was based on. When set and the stored

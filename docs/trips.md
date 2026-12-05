@@ -231,8 +231,9 @@ grants nothing). Only owners delete,
 create or revoke invite links, and change collaborators; collaborators can leave. The legacy `/api/korea/*` API is gone:
 the snapshot, day, reservation, dong and entity endpoints and `/api/entity/about` served reservation
 details to anyone, and `POST /api/korea/chat` (an unauthenticated concierge whose prompt held the
-itinerary) was only a client fallback for servers without `/api/trips/:id/chat`, which every server now has. Frontend `/korea*` redirects to `/trips/korea-2026`.
-The snapshot is data, and the trips system is the path for all new
+itinerary) was only a client fallback for servers without `/api/trips/:id/chat`, which every server now has. The seeded
+`korea-2026` trip is retired too: `/korea*` and `/trips/korea-2026*` answer 301 to `/trips` (and `Navigate` there in the
+SPA), and `korea-2026` is a reserved slug so no new trip lands on that redirect. The trips system is the path for all
 destination work. Do not add new destination-specific routes or logic.
 
 **Jank bench:** `frontend/scripts/trips-jank.mjs` measures frame pacing, long

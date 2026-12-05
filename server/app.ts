@@ -390,13 +390,12 @@ app.use("*", serveStatic({ root: distPath }));
 app.get("/chatbot", (c) => c.redirect("/", 301));
 app.get("/chatbot/", (c) => c.redirect("/", 301));
 
-// Legacy Korea dossier URLs fold into the seeded trip.
-app.get("/korea", (c) => c.redirect("/trips/korea-2026", 301));
-app.get("/korea/", (c) => c.redirect("/trips/korea-2026", 301));
-app.get("/korea/places", (c) => c.redirect("/trips/korea-2026", 301));
-app.get("/korea/ingest", (c) => c.redirect("/trips/korea-2026?ingest=1", 301));
-app.get("/korea/day/:slug", (c) => c.redirect(`/trips/korea-2026/day/${c.req.param("slug")}`, 301));
-app.get("/korea/*", (c) => c.redirect("/trips/korea-2026", 301));
+// The Korea dossier and its seeded trip are gone. An installed copy of the
+// old Korea app still starts at /trips/korea-2026. Nothing from the path
+// goes into Location.
+for (const path of ["/korea", "/korea/*", "/trips/korea-2026", "/trips/korea-2026/*"]) {
+  app.get(path, (c) => c.redirect("/trips", 301));
+}
 
 // Serve index.html for all other routes (SPA fallback).
 app.get("*", spaShell);

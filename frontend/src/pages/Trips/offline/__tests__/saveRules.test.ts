@@ -63,6 +63,12 @@ describe("sanitizeForSave", () => {
     expect(out.trip.slug).toBe("lisbon")
   })
 
+  it("keeps the saved link name instead of one the server reserves", () => {
+    for (const slug of ["new", "join", "korea-2026"]) {
+      expect(sanitizeForSave({ ...saved, slug }, { ...saved, slug: "lisbon" }).trip.slug).toBe("lisbon")
+    }
+  })
+
   it("never drops a stop", () => {
     const many = Array.from({ length: 205 }, (_, i) => makeItem({ id: `s${i}` }))
     const trip = { ...saved, days: [{ ...saved.days[0]!, items: many }, saved.days[1]!] }

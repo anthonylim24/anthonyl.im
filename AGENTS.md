@@ -1,6 +1,6 @@
 # anthonyl.im
 
-One Vite SPA + Hono/Bun server hosting six surfaces: Lim, a personal AI chatbot, at the root (`/`; `/chatbot` redirects), a static home page (`/home`), the **lab landing page** (`/lab`), **BreathFlow** (`/breathwork`), the **Korea** itinerary (`/trips/korea-2026`; `/korea` redirects), and a generic **trip planner** (`/trips`).
+One Vite SPA + Hono/Bun server hosting five surfaces: Lim, a personal AI chatbot, at the root (`/`; `/chatbot` redirects), a static home page (`/home`), the **lab landing page** (`/lab`), **BreathFlow** (`/breathwork`), and a generic **trip planner** (`/trips`; the retired Korea addresses `/korea*` and `/trips/korea-2026*` redirect to it).
 
 This file is the always-loaded agent guide (`CLAUDE.md` imports it). It holds the map and the rules. Reference detail lives in the files below: read the matching one before you touch that area.
 
@@ -252,15 +252,12 @@ Routes are lazy-loaded inside `Guarded` (`RouteErrorBoundary` + `Suspense`). Bef
 | `/breathwork/progress` | BreathFlow progress | Public |
 | `/breathwork/settings` | BreathFlow settings | Public |
 | `/breathwork/*` | BreathFlow `NotFoundPage` | Public |
-| `/korea` | Redirect to `/trips/korea-2026` | Clerk-gated (via trips) |
-| `/korea/day/:slug` | Redirect to `/trips/korea-2026/day/:slug` | Clerk-gated (via trips) |
-| `/korea/places` | Redirect to `/trips/korea-2026` | Clerk-gated (via trips) |
-| `/korea/ingest` | Redirect to `/trips/korea-2026?ingest=1` (opens the Instagram import) | Clerk-gated (via trips) |
-| `/korea/*` | Redirect to `/trips/korea-2026` | Clerk-gated (via trips) |
+| `/korea`, `/korea/*` | 301 to `/trips` (server; `Navigate` in the SPA). The Korea dossier is retired | Public |
+| `/trips/korea-2026`, `/trips/korea-2026/*` | 301 to `/trips` (server; `Navigate` in the SPA). The seeded Korea trip is retired; an installed copy of the old Korea app still starts here. `korea-2026` is a reserved slug | Public |
 | `/trips` | Atlas index — globe with a chip per trip, trip cards (bucketed Happening now / Upcoming / Past from four trips), search `/`, new trip `n` | Clerk-gated |
 | `/trips/new` | Create — destinations, dates, optional name, optional AI draft | Clerk-gated |
 | `/trips/join/:token` | Accept an invite link, then redirect to the trip | Clerk-gated |
-| `/trips/:tripId` | `TripWorkspace`, overview tab (itinerary pane + sticky map). Korea seed is `korea-2026` | Clerk-gated |
+| `/trips/:tripId` | `TripWorkspace`, overview tab (itinerary pane + sticky map) | Clerk-gated |
 | `/trips/:tripId/day/:dayId` | `TripWorkspace`, that day (compact header; left / right arrow keys change day) | Clerk-gated |
 | `/trips/:tripId/edit` | Redirect to `/trips/:tripId` (hash + query kept) | Clerk-gated |
 | `/trips/:tripId/places` | Redirect to `/trips/:tripId` (hash + query kept) | Clerk-gated |
