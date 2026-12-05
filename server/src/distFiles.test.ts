@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createBoundedMemo, createDistReader } from "./distFiles"
+import { Hono } from "hono"
+import { createBoundedMemo, createDistReader, mountSite } from "./distFiles"
 
 const dirs: string[] = []
 async function distWith(files: Record<string, string>) {
@@ -63,5 +64,73 @@ describe("createBoundedMemo", () => {
     expect(memo.get("/a", () => "1")).toBe("1")
     expect(memo.get("/a", () => "2")).toBe("2")
     expect(memo.size()).toBe(0)
+  })
+})
+
+describe("mountSite", () => {
+  async function site() {
+    const dir = await distWith({
+      "index.html": `<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>`,
+      "sw.js": "self.version = 1",
+      "home.html": "<p>home</p>",
+      "privacy.html": "<p>privacy</p>",
+      "terms.html": "<p>terms</p>",
+      "sms-consent.html": "<p>consent</p>",
+      "legal.css": "body{}",
+      "og-trips.jpg": "jpeg",
+    })
+    await mkdir(join(dir, "assets"))
+    await writeFile(join(dir, "assets", "app-abc123.js"), "export {}")
+    const app = new Hono()
+    mountSite(app, { dist: dir, siteUrl: "https://example.test", memoise: true })
+    return app
+  }
+
+  test("the shell answers / and any app path with its own address, never cached", async () => {
+    const app = await site()
+    for (const path of ["/", "/trips/tokyo-2026/day/day-1"]) {
+      const res = await app.request(path)
+      expect(res.status).toBe(200)
+      expect(res.headers.get("cache-control")).toBe("no-cache, no-store, must-revalidate")
+      expect(await res.text()).toContain(`<link rel="canonical" href="https://example.test${path}" />`)
+    }
+  })
+
+  test("the service worker is never cached and may control the whole site", async () => {
+    const res = await (await site()).request("/sw.js")
+    expect(await res.text()).toBe("self.version = 1")
+    expect(res.headers.get("cache-control")).toBe("no-cache, no-store, must-revalidate")
+    expect(res.headers.get("service-worker-allowed")).toBe("/")
+  })
+
+  test("a hashed bundle is immutable, and a missing one is a 404, not the shell", async () => {
+    const app = await site()
+    const found = await app.request("/assets/app-abc123.js")
+    expect(found.status).toBe(200)
+    expect(found.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
+    const gone = await app.request("/assets/app-old999.js")
+    expect(gone.status).toBe(404)
+    expect(await gone.text()).toBe("Not found")
+  })
+
+  test("the static pages are plain HTML that revalidates", async () => {
+    const app = await site()
+    for (const [path, text] of [["/home", "home"], ["/privacy", "privacy"], ["/terms", "terms"]]) {
+      const res = await app.request(path)
+      expect(res.headers.get("cache-control")).toBe("no-cache")
+      expect(await res.text()).toBe(`<p>${text}</p>`)
+    }
+    const consent = await app.request("/sms-consent")
+    expect(consent.headers.get("cache-control")).toBe("no-cache, no-store, must-revalidate")
+    expect(await consent.text()).toBe("<p>consent</p>")
+  })
+
+  test("old addresses redirect", async () => {
+    const app = await site()
+    for (const [from, to] of [["/chatbot", "/"], ["/korea/day/day-2", "/trips"], ["/trips/korea-2026", "/trips"]]) {
+      const res = await app.request(from)
+      expect(res.status).toBe(301)
+      expect(res.headers.get("location")).toBe(to)
+    }
   })
 })

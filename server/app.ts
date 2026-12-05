@@ -1,5 +1,4 @@
-import { Hono, type Context } from "hono";
-import { serveStatic } from "hono/bun";
+import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { prettyJSON } from "hono/pretty-json";
 import { config } from "./src/config";
@@ -33,9 +32,7 @@ import {
 import { join, resolve } from "path";
 import { BUN_IDLE_TIMEOUT_SEC } from "./src/httpIdleTimeout";
 import { securityHeaders } from "./src/securityHeaders";
-import { createBoundedMemo, createDistReader } from "./src/distFiles";
-import { injectPreviewMeta, stripExistingPreviewMeta } from "./src/shellMeta";
-import { STATIC_PAGES } from "./src/staticPages";
+import { mountSite } from "./src/distFiles";
 
 const app = new Hono();
 const siteUrl = (process.env.SITE_URL || "https://anthonyl.im").replace(/\/+$/, "");
@@ -294,99 +291,7 @@ app.route("/api/telemetry", createTelemetryRouter());
 // An API path nobody serves is a JSON 404, never the SPA shell with a 200.
 app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
-// In production dist/ only changes on a deploy, which restarts the process,
-// so each file is read once. In development every request reads the disk.
-const memoiseDist = process.env.NODE_ENV === "production";
-const readDist = createDistReader(distPath, { memoise: memoiseDist });
-
-// `/sw.js` MUST be served fresh on every request — the browser only updates
-// the service worker when it detects a byte-difference in the SW script, so
-// a cached SW means deploys never roll out. We route it explicitly before the
-// static-asset middleware so we can set our own headers.
-app.get("/sw.js", async (c) => {
-  c.header("Cache-Control", "no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Service-Worker-Allowed", "/");
-  c.header("Content-Type", "application/javascript; charset=utf-8");
-  return c.body(await readDist("sw.js"));
-});
-
-// Twilio SMS proof-of-consent page — static HTML (no SPA shell) so compliance
-// crawlers that do not execute JS still see the full opt-in disclosure.
-app.get("/sms-consent", async (c) => {
-  const file = Bun.file(join(distPath, STATIC_PAGES["/sms-consent"]));
-  if (!(await file.exists())) {
-    return c.text("SMS consent page not found", 404);
-  }
-  c.header("Cache-Control", "no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Content-Type", "text/html; charset=utf-8");
-  return c.html(await file.text());
-});
-
-
-// Serve static assets — content-hashed bundles get long-cache so the new
-// bundle hashes (the only files referenced by the fresh index.html) are
-// immutable + browser-cached, while the entry HTML stays no-cache below.
-app.use(
-  "/assets/*",
-  serveStatic({
-    root: distPath,
-    onFound: (_, c) => {
-      c.header("Cache-Control", "public, max-age=31536000, immutable");
-    },
-  }),
-);
-// A hashed bundle that is not on disk must be a 404, never the SPA shell: a
-// tab left open across a deploy asks for old chunk names, and HTML served as
-// JavaScript fails the import with no way to tell why (and the service
-// worker would cache it).
-app.all("/assets/*", (c) => {
-  c.header("Cache-Control", "no-cache, no-store, must-revalidate");
-  return c.text("Not found", 404);
-});
-// The SPA shell, with per-route title / description / preview card. The HTML
-// itself must never be long-cached — it references hashed asset filenames that
-// change on every build, so a stale index.html would point at deleted bundles.
-// Rendered shells are memoised per path (og:url and canonical carry it); the
-// cap bounds what random paths can make it hold.
-const renderedShells = createBoundedMemo<string>(256, { enabled: memoiseDist });
-const spaShell = async (c: Context) => {
-  const template = await readDist("index.html", stripExistingPreviewMeta);
-  const html = renderedShells.get(c.req.path, () => injectPreviewMeta(template, c.req.path, siteUrl));
-  c.header("Cache-Control", "no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
-  return c.html(html);
-};
-// Plain HTML, readable without JavaScript, because Google's OAuth branding
-// review fetches these URLs and does not run the SPA. (/sms-consent has its
-// own no-store route above.)
-for (const [path, file] of Object.entries(STATIC_PAGES)) {
-  if (path === "/sms-consent") continue;
-  app.get(path, async (c) => {
-    c.header("Cache-Control", "no-cache");
-    return c.html(await readDist(file));
-  });
-}
-// "/" is Lim. Registered ahead of serveStatic, which would otherwise answer
-// it with the raw index.html (no preview meta, no no-store).
-app.get("/", spaShell);
-app.use("*", serveStatic({ root: distPath }));
-
-// Lim used to live at /chatbot; it is the home page now.
-app.get("/chatbot", (c) => c.redirect("/", 301));
-app.get("/chatbot/", (c) => c.redirect("/", 301));
-
-// The Korea dossier and its seeded trip are gone. An installed copy of the
-// old Korea app still starts at /trips/korea-2026. Nothing from the path
-// goes into Location.
-for (const path of ["/korea", "/korea/*", "/trips/korea-2026", "/trips/korea-2026/*"]) {
-  app.get(path, (c) => c.redirect("/trips", 301));
-}
-
-// Serve index.html for all other routes (SPA fallback).
-app.get("*", spaShell);
+mountSite(app, { dist: distPath, siteUrl, memoise: process.env.NODE_ENV === "production" });
 
 // Bun auto-serves this default export when the entry is `server/app.ts`.
 // Attach idleTimeout so that path keeps SSE alive the same way `index.ts` does.
