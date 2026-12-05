@@ -111,14 +111,6 @@ export function createPreviewApiApp(): Hono {
   if (clerkAuth) {
     const igPlacesRouter = createInstagramPlacesRouter({
       enqueue: (userId, url, opts) => getQueue().enqueue(userId, url, opts),
-      statsHandler: async () => {
-        try {
-          const counts = await getQueue().stats()
-          return { enabled: false, ...counts }
-        } catch {
-          return { enabled: false, error: "stats unavailable" }
-        }
-      },
       listJobs: listJobsForUser,
       retryJob: (jobId, userId) => getQueue().retryJob(jobId, userId),
       reextractJob: (jobId, userId) => getQueue().reextractJob(jobId, userId),

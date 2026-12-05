@@ -175,14 +175,6 @@ const clerkAuth = (config.clerkSecretKey || config.igDevBearer)
 if (clerkAuth) {
   const igPlacesRouter = createInstagramPlacesRouter({
     enqueue: (userId, url, opts) => getQueue().enqueue(userId, url, opts),
-    statsHandler: async () => {
-      try {
-        const counts = await getQueue().stats();
-        return { enabled: config.igWorkerEnabled, ...counts };
-      } catch (err) {
-        return { enabled: config.igWorkerEnabled, error: 'stats unavailable' };
-      }
-    },
     listJobs: listJobsForUser,
     retryJob: (jobId, userId) => getQueue().retryJob(jobId, userId),
     reextractJob: (jobId, userId) => getQueue().reextractJob(jobId, userId),

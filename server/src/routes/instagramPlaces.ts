@@ -8,8 +8,6 @@ import type { ExtractedPlacesOpts } from '../igPlaces/wire';
 
 export interface InstagramPlacesDeps {
   enqueue: (userId: string, url: string, opts?: { skipVideo?: boolean }) => Promise<EnqueueResult>;
-  /** Unused: `GET /_stats` is gone. Kept optional until app.ts and previewApiApp.ts stop passing it. */
-  statsHandler?: () => Promise<unknown> | unknown;
   listJobs: (userId: string, limit?: number, opts?: { logs?: boolean }) => Promise<unknown>;
   retryJob: (jobId: number, userId: string) => Promise<boolean>;
   reextractJob: (jobId: number, userId: string) => Promise<boolean>;

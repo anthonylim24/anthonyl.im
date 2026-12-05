@@ -84,7 +84,6 @@ describe('GET /jobs', () => {
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)), listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob,
       listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays,
-      statsHandler: mock(async () => ({ pending: 3 })),
     });
     const app = new Hono().use('*', withAuth('u')).route('/', router);
     expect((await app.request('/_stats')).status).toBe(404);
