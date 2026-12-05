@@ -4,6 +4,7 @@ import { BREATH_PHASES, STORAGE_KEYS } from '@/lib/constants'
 import { INITIAL_SYNC_STATE } from '@/lib/cloudSync/machine'
 import { readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
 import { eraseAllData, useSyncStore } from '@/lib/cloudSync/store'
+import { reportClientEvent } from '@/lib/telemetry'
 import { useGamificationStore } from '@/stores/gamificationStore'
 import { getEmptyHistoryState, useHistoryStore, type CompletedSession } from '@/stores/historyStore'
 import { getDefaultPracticeState, usePracticeStore } from '@/stores/practiceStore'
@@ -435,6 +436,19 @@ describe('useCloudSync merging', () => {
     expect(useSettingsStore.getState().theme).toBe('light')
     expect(cloud.tables.state).toMatchObject({ xp: 0, earned_badges: [], settings: expect.objectContaining({ theme: 'light' }) })
     expect(cloud.tables.sessions).toEqual([])
+  })
+
+  it('a full storage costs only the copy on disk: a change made signed out still lands', async () => {
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
+    renderHook(() => useCloudSync())
+    await advance(0)
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+    })
+
+    expect(() => useGamificationStore.setState({ xp: 40 })).not.toThrow()
+    expect(useGamificationStore.getState().xp).toBe(40)
+    expect(reportClientEvent).toHaveBeenCalledWith('storage_write_failed', expect.stringContaining('QuotaExceededError'), { key: STORAGE_KEYS.SYNC_META })
   })
 })
 

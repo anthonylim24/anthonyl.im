@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { reportClientEvent } from '@/lib/telemetry'
 import { useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
 import { completeSession } from '../completeSession'
+
+vi.mock('@/lib/telemetry', () => ({ reportClientEvent: vi.fn() }))
 
 describe('completeSession persistence bridge', () => {
   beforeEach(() => {
@@ -102,5 +105,19 @@ describe('completeSession persistence bridge', () => {
     const result = completeSession({ techniqueId: 'box_breathing', rounds: 19, holdTimes: [], now })
     expect(result.streak).toBe(2)
     expect(result.xpEarned).toBe(Math.round(50 * 1.2))
+  })
+
+  it('a full storage loses only the copy on disk: the session still counts, and the failure is reported', () => {
+    const full = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+    })
+    try {
+      const result = completeSession({ techniqueId: 'box_breathing', rounds: 4, holdTimes: [] })
+      expect(useHistoryStore.getState().sessions).toEqual([result.session])
+      expect(useGamificationStore.getState().xp).toBe(result.xpEarned)
+      expect(reportClientEvent).toHaveBeenCalledWith('storage_write_failed', expect.stringContaining('QuotaExceededError'), { key: 'breathwork-session-history' })
+    } finally {
+      full.mockRestore()
+    }
   })
 })

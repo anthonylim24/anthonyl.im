@@ -1,4 +1,5 @@
 import { STORAGE_KEYS } from '@/lib/constants'
+import { writeLocal } from '@/lib/persistStorage'
 import { isDateString, isNonNegativeNumber, isRecord } from '@/stores/sessionRecord'
 
 /**
@@ -71,7 +72,7 @@ export function readSyncMeta(storage: MetaStorage | null = browserStorage()): Sy
 }
 
 export function writeSyncMeta(meta: SyncMeta, storage: MetaStorage | null = browserStorage()): void {
-  storage?.setItem(STORAGE_KEYS.SYNC_META, JSON.stringify(meta))
+  if (storage) writeLocal(storage, STORAGE_KEYS.SYNC_META, JSON.stringify(meta))
 }
 
 /** Records an unsynced local change for the account that owns this device's data. */
