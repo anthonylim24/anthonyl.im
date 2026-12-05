@@ -68,6 +68,24 @@ export const TRIP_FIELDS = [
  * same time both keep what they added.
  */
 export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas"] as const satisfies readonly (keyof Trip)[]
+export type TripList = (typeof TRIP_LISTS)[number]
+
+/** Trip fields only the server writes; the editor never sends them. */
+type ServerOwned = "id" | "ownerId" | "collaborators" | "invites" | "createdAt" | "updatedAt"
+type IdList = { [K in keyof Trip]-?: NonNullable<Trip[K]> extends ReadonlyArray<{ id: string }> ? K : never }[keyof Trip]
+type Unclassified = Exclude<keyof Trip, (typeof TRIP_FIELDS)[number] | TripList | ServerOwned | "days">
+type MergedWhole = Exclude<IdList, TripList | "days">
+type Assert<T extends true> = T
+/**
+ * Compile-time: every Trip field is sent (TRIP_FIELDS), merged entry by entry
+ * (TRIP_LISTS, or `days`), or server-owned; and every list of records with ids
+ * merges entry by entry, so two people adding at once both keep what they
+ * added. A new list in TRIP_LISTS then also needs its words in
+ * offline/saveIssues.ts and its cleaner in offline/sanitize.ts (both typed by it).
+ */
+export type EveryTripFieldMerges = Assert<
+  [Unclassified | MergedWhole] extends [never] ? true : { addToTripFieldsOrLists: Unclassified; addToTripLists: MergedWhole }
+>
 
 /** Who wins a true conflict. Without one, a conflict makes the merge fail. */
 export type Side = "mine" | "theirs"

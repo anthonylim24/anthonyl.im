@@ -135,3 +135,9 @@ run(
   ['import maplibregl from "maplibre-gl"', 'const m = import("./map/engine")'],
   ['import L from "leaflet"', 'import mapboxgl from "mapbox-gl"', 'import { Loader } from "@googlemaps/js-api-loader"', 'const g = import("@react-google-maps/api")'],
 )
+
+run(
+  'trips-controls-styled',
+  ['<a {...sx(a.btn)} href="tel:1">Call</a>', '<button className="trips-x">Go</button>', '<input type="hidden" name="x" />', '<input {...props} />', '<div>text</div>'],
+  ['<a href="tel:+82">Call</a>', '<button onClick={f}>Remove</button>', '<input type="tel" value={v} />', '<textarea />'],
+)

@@ -53,7 +53,7 @@ export default tseslint.config(
       '@stylexjs/no-unused': 'error',
     },
   },
-  { files: ['src/pages/Trips/**/*.tsx'], ignores: TESTS, rules: { 'repo/trips-portal-scope': 'error', 'repo/trips-no-native-pickers': 'error' } },
+  { files: ['src/pages/Trips/**/*.tsx'], ignores: TESTS, rules: { 'repo/trips-portal-scope': 'error', 'repo/trips-no-native-pickers': 'error', 'repo/trips-controls-styled': 'error' } },
   { files: ['src/pages/Trips/**/*.{ts,tsx}'], ignores: TESTS, rules: { 'repo/trips-maplibre-only': 'error' } },
   { files: ['src/pages/Trips/**/*.{ts,tsx}'], ignores: [...TESTS, 'src/pages/Trips/glass/**'], rules: { 'repo/trips-glass-lazy': 'error' } },
   // The one place each thing is allowed.

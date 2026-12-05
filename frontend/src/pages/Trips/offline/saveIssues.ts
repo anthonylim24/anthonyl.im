@@ -3,6 +3,8 @@
 // sentence a traveller can act on ("The title of a stop on day 3 is too
 // long."), never a pipeline message or a JSON path.
 
+import type { TripList } from "../tripMerge"
+
 interface Issue {
   path: readonly (string | number)[]
   code: string
@@ -52,6 +54,15 @@ function lastField(rest: readonly (string | number)[]): string | null {
   return null
 }
 
+/** How a refusal names each trip-level list and one of its entries. Typed by TRIP_LISTS, so no list is refused as "Part of this trip". */
+const LISTS = {
+  ideas: { all: "The wishlist", one: "a wishlist place" },
+  expenses: { all: "The list of expenses", one: "an expense" },
+  checklist: { all: "The checklist", one: "a checklist item" },
+  party: { all: "The list of travellers", one: "someone in the party" },
+} satisfies Record<TripList, { all: string; one: string }>
+const isList = (head: unknown): head is TripList => typeof head === "string" && Object.prototype.hasOwnProperty.call(LISTS, head)
+
 function where(path: readonly (string | number)[]): string {
   const [head, index, ...rest] = path
   const nth = typeof index === "number" ? index + 1 : null
@@ -59,6 +70,7 @@ function where(path: readonly (string | number)[]): string {
     const field = lastField(rest)
     return field ? `The ${field} of ${thing}` : capitalise(thing)
   }
+  if (isList(head)) return nth ? of(LISTS[head].one) : LISTS[head].all
   switch (head) {
     case "name":
       return "The trip name"
@@ -90,14 +102,6 @@ function where(path: readonly (string | number)[]): string {
       const dayField = word(field)
       return dayField ? `Day ${nth}’s ${dayField}` : `Day ${nth}`
     }
-    case "ideas":
-      return nth ? of("a wishlist place") : "The wishlist"
-    case "expenses":
-      return nth ? of("an expense") : "The list of expenses"
-    case "checklist":
-      return nth ? of("a checklist item") : "The checklist"
-    case "party":
-      return nth ? of("someone in the party") : "The list of travellers"
     default:
       return "Part of this trip"
   }

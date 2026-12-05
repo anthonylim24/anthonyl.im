@@ -362,6 +362,29 @@ export default {
       },
     },
 
+    'trips-controls-styled': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          bare: '.trips turns the browser focus outline off, so a bare <{{tag}}> has no visible focus ring and no 44 px target. Compose an a.* primitive from atlas.stylex.ts ({...sx(a.btn)}, a.focusable) or a kit component.',
+        },
+      },
+      create(context) {
+        const CONTROLS = new Set(['a', 'button', 'input', 'textarea', 'select', 'summary'])
+        return {
+          JSXOpeningElement(node) {
+            if (node.name.type !== 'JSXIdentifier' || !CONTROLS.has(node.name.name)) return
+            const attr = (name) => node.attributes.find((a) => a.type === 'JSXAttribute' && a.name.name === name)
+            const styled = node.attributes.some((a) => a.type === 'JSXSpreadAttribute') || attr('className') || attr('style')
+            const type = attr('type')?.value
+            const hidden = type?.type === 'Literal' && type.value === 'hidden'
+            if (!styled && !hidden) context.report({ node, messageId: 'bare', data: { tag: node.name.name } })
+          },
+        }
+      },
+    },
+
     'stylex-no-define-vars': bannedImports(
       '@stylexjs/stylex',
       ['defineVars', 'createTheme', 'defineConsts'],
