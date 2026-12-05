@@ -63,6 +63,13 @@ export function IdeaDayPicker({ trip, idea, getToken, onPick, onClose }: IdeaDay
   const picked = useRef<string | undefined>(undefined)
   const [fromPlace] = useState(() => focusOnPlace(idea.id))
   const toPlace = () => ideaFocusReturn(idea.id, { dayId: picked.current })
+  // Cancel from the details brings them back, and they take focus as they
+  // open, before this sheet has finished leaving: focus stays with them.
+  // Sent anywhere else, it would close them again.
+  const keptBy = () => {
+    const at = document.activeElement
+    return at instanceof HTMLElement && at.closest('[role="dialog"]') ? at : null
+  }
   const choose = (dayId: string) => {
     picked.current = dayId
     onPick(dayId)
@@ -138,8 +145,8 @@ export function IdeaDayPicker({ trip, idea, getToken, onPick, onClose }: IdeaDay
       // and to the place itself when anything else did. A heart or row that
       // left with the place hands over to its entry under "On your days", or
       // its new stop or day, to show where it went.
-      sendFocus={() => (fromPlace ? null : toPlace())}
-      returnFocus={toPlace}
+      sendFocus={() => keptBy() ?? (fromPlace ? null : toPlace())}
+      returnFocus={() => keptBy() ?? toPlace()}
       onPick={choose}
       onClose={onClose}
     />

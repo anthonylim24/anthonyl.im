@@ -175,6 +175,31 @@ describe("IdeaDayPicker", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: after }))
   })
 
+  it("leaves focus in the details when Cancel brings them back", async () => {
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise<Response>(() => {}))
+    function FromTheDetails() {
+      const [picking, setPicking] = useState(true)
+      return (
+        <>
+          <button type="button" data-idea-id="idea-1">
+            Time Out Market, on the wishlist
+          </button>
+          {!picking && (
+            // The details popover: non-modal, and it focuses itself as it opens.
+            <div role="dialog" aria-modal="false" aria-label="Time Out Market" tabIndex={-1} ref={(node) => node?.focus()} />
+          )}
+          <Presence when={picking ? idea : null}>{(shown) => (
+            <IdeaDayPicker trip={trip} idea={shown} getToken={getToken} onPick={() => {}} onClose={() => setPicking(false)} />
+          )}</Presence>
+        </>
+      )
+    }
+    render(<FromTheDetails />)
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: /to a day/ }), { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /to a day/ })).toBeNull())
+    expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Time Out Market" }))
+  })
+
   it("picking from the full list works before any answer", () => {
     vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise<Response>(() => {}))
     const { onPick, onClose } = renderPicker()
