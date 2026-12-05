@@ -11,7 +11,7 @@ PR → .github/workflows/pr.yml
         ├─ pr-frontend-typecheck    tsc -b --noEmit
         ├─ pr-frontend-lint         eslint . (zero errors; warnings allowed)
         ├─ pr-frontend-build        tsc -b && vite build (stub .env)
-        ├─ pr-frontend-tests        vitest run
+        ├─ pr-frontend-tests-1/-2   vitest run --shard=1/2 and --shard=2/2 (vitest was the slowest sibling)
         ├─ pr-cloud-setup           .codex/setup.sh → check.sh + invariant lints
         └─ pr-gate (aggregate)      ← starts immediately; ONLY required context
 
@@ -128,7 +128,7 @@ Secrets: `SSH_HOST`, `SSH_USERNAME`, `SSH_KEY`, `FRONTEND_ENV`, `VITE_CLERK_PUBL
 - Playwright e2e — opt-in via `.claude/cloud/e2e.sh`
 - Remote PR preview publish — droplet SSH; tracked in `preview.yml`, not check.sh
 
-Frontend **unit** tests ARE in GitHub `pr-gate` (`pr-frontend-tests`). Older docs saying they are excluded are stale.
+Frontend **unit** tests ARE in GitHub `pr-gate` (`pr-frontend-tests-1` and `pr-frontend-tests-2`, one vitest shard each). Older docs saying they are excluded are stale.
 
 ## Editing checklist
 
