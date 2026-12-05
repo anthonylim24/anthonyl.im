@@ -27,7 +27,7 @@ Component  →  {...sx(stylexStyles, 'semantic-class', layout.srOnly)}  →  DOM
 | Piece | Location |
 |-------|----------|
 | Merge helper | `frontend/src/styles/merge.ts` — `sx(...)` merges StyleX props + optional semantic class strings |
-| Shared layout primitives | `frontend/src/styles/common.stylex.ts` — `layout.srOnly`, focus rings, etc. |
+| Shared layout primitives | `frontend/src/styles/common.stylex.ts` — `layout.srOnly` |
 | Global tokens + semantic classes | `frontend/src/index.css` |
 | Vite plugin + CSS layers | `frontend/vite.config.ts` — `useCSSLayers: { before: ['reset','base'], after: ['utilities'], prefix: 'stylex' }` |
 | Route StyleX modules | `*.stylex.ts` next to pages (e.g. `atlas.stylex.ts`, `breathflow.stylex.ts`, `landing.stylex.ts`) |
