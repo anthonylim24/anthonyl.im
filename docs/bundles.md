@@ -4,8 +4,6 @@ Source of truth: `frontend/vite.config.ts`, where each `codeSplitting` group car
 
 Measured: `three-hdr` keeps the chat page from downloading the whole WebGL build (≈ 134 kB gzip) for one loader; `radix-select` is ≈ 16 kB gzip.
 
-No route entry module may import from `pages/Trips/glass/` (`GlassLayer`, ≈ 16 kB / 7 kB gzip) except `look.ts`, `LookToggle.tsx` and `glass.css`.
-
 ## The entry
 
 | Entry JS (modulepreloads + `index-*.js`) | Files | Raw | Gzip |
