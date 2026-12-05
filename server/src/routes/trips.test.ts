@@ -1408,6 +1408,49 @@ describe("invites and joining", () => {
     expect((await join(app, invite.token, {}, AUTH)).status).toBe(200)
   })
 
+  test("removing someone replaces the trip's links, so the one they joined with stops working", async () => {
+    const { app } = makeApp()
+    const trip = await createTrip(app)
+    const viewer = await inviteFor(app, trip.id, "viewer")
+    const editor = await inviteFor(app, trip.id, "editor")
+    expect((await join(app, editor.token)).status).toBe(200)
+    const res = await patch(app, trip.id, { collaborators: [] })
+    expect(res.status).toBe(200)
+    const { trip: saved } = (await res.json()) as { trip: { invites: Invite[] } }
+    expect(saved.invites.map((i) => i.role)).toEqual(["viewer", "editor"])
+    expect(saved.invites.map((i) => i.token)).not.toContain(viewer.token)
+    expect(saved.invites.map((i) => i.token)).not.toContain(editor.token)
+    const back = await join(app, editor.token)
+    expect(back.status).toBe(404)
+    expect(await back.json()).toEqual({ error: "invite_not_found" })
+    expect((await app.request(`/api/trips/${trip.id}`, { headers: OTHER })).status).toBe(404)
+    expect((await join(app, saved.invites[1]!.token)).status).toBe(200)
+  })
+
+  test("changing someone's role keeps the links as they are", async () => {
+    const { app } = makeApp()
+    const trip = await createTrip(app)
+    const editor = await inviteFor(app, trip.id, "editor")
+    await join(app, editor.token)
+    const res = await patch(app, trip.id, { collaborators: [{ userId: "user-2", role: "viewer" }] })
+    expect(((await res.json()) as { trip: { invites: Invite[] } }).trip.invites.map((i) => i.token)).toEqual([editor.token])
+  })
+
+  test("a tab still holding the old links cannot bring them back", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    const editor = await inviteFor(app, trip.id, "editor")
+    await join(app, editor.token)
+    const before = ((await (await app.request(`/api/trips/${trip.id}`, { headers: AUTH })).json()) as { trip: { updatedAt: string; invites: Invite[] } }).trip
+    await patch(app, trip.id, { collaborators: [] })
+    const replaced = (await store.get(trip.id))!.invites!.map((i) => i.token)
+    const stale = { name: "Old tab", invites: before.invites }
+    expect((await patch(app, trip.id, { ...stale, baseUpdatedAt: before.updatedAt })).status).toBe(409)
+    expect((await patch(app, trip.id, stale)).status).toBe(200)
+    expect((await store.get(trip.id))!.invites!.map((i) => i.token)).toEqual(replaced)
+    expect((await join(app, editor.token)).status).toBe(404)
+  })
+
   test("owner creates an invite, and the same role reuses it", async () => {
     const { app } = makeApp()
     const trip = await createTrip(app)

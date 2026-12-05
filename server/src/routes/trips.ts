@@ -40,6 +40,7 @@ import {
   type ReviewRequest,
   type RunningEnhancementRun,
   type Trip,
+  type TripCollaborator,
   type TripDay,
   type TripAccess,
   type TripInvite,
@@ -112,6 +113,18 @@ function present(trip: Trip, access: TripAccess): Trip {
 /** URL-safe, crypto-random invite token (32 chars). */
 function newInviteToken(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url")
+}
+
+/** True when `collaborators` leaves out someone on the trip now. */
+function removesSomeone(trip: Trip, collaborators: readonly TripCollaborator[]): boolean {
+  const kept = new Set(collaborators.map((col) => col.userId))
+  return trip.collaborators.some((col) => !kept.has(col.userId))
+}
+
+/** The same links with new tokens. Someone removed from a trip still holds
+ *  the link they joined with; without this they could join again at once. */
+function replaceTokens(invites: readonly TripInvite[]): TripInvite[] {
+  return invites.map((invite) => ({ ...invite, token: newInviteToken(), createdAt: nowIso() }))
 }
 
 function summarize(trip: Trip, userId: string) {
@@ -453,6 +466,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
           ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
           description: patch.description === null ? undefined : (patch.description ?? fresh.description),
           budget: patch.budget === null ? undefined : (patch.budget ?? fresh.budget),
+          ...(fresh.invites && patch.collaborators && removesSomeone(fresh, patch.collaborators) ? { invites: replaceTokens(fresh.invites) } : {}),
           updatedAt: nextUpdatedAt(fresh.updatedAt),
         })
         if (next.endDate < next.startDate) {
