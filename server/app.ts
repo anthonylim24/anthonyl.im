@@ -14,7 +14,7 @@ import { createGoogleGeocoder, createPhotonGeocoder, createTripsLlm } from "./sr
 import { createTripReviewWorker, REVIEW_SWEEP_MS } from "./src/trips/reviewWorker";
 import { onShutdown } from "./src/shutdown";
 import { createClerkAuth, verifyClerkOptional } from "./src/middleware/clerkAuth";
-import { createRateLimit, trustedProxyClientAddress, userOrClientKey } from "./src/middleware/rateLimit";
+import { clientKey, createRateLimit, userOrClientKey } from "./src/middleware/rateLimit";
 import { bootIgWorker, getQueue, listJobsForUser, listExtractedPlaces, listIgPlaceDays, setIgPlaceDays, removeExtractedPlace } from "./src/igPlaces/wire";
 import { createPreviewRouter, getPreviewRoot, previewSiteUrl } from "./src/preview";
 import { createAgentSessionRouter } from "./src/routes/agentSession";
@@ -209,7 +209,7 @@ const agentSessionRateLimit = createRateLimit({
   windowMs: 60_000,
   max: 10,
   keyPrefix: "agent-session",
-  key: trustedProxyClientAddress,
+  key: clientKey,
 });
 app.use("/api/agent/*", agentSessionRateLimit);
 app.route(
