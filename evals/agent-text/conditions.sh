@@ -23,6 +23,19 @@ lock = json.load(open("skills-lock.json"))
 for name in sys.argv[1:]: lock["skills"].pop(name, None)
 json.dump(lock, open("skills-lock.json", "w"), indent=2); open("skills-lock.json", "a").write("\n")
 PY
+# Text that points at a removed skill would leave a dangling link (a failing
+# invariant), so it is reworded to stand alone.
+python3 - "${generic[@]}" <<'PY'
+import os, re, subprocess, sys
+gone = "|".join(map(re.escape, sys.argv[1:]))
+special = {"How to design here, step by step, is the [`design-craft`](.agents/skills/design-craft/SKILL.md) skill. The short version:": "How to design here, in short:"}
+for path in [p for p in subprocess.run(["git", "ls-files", "*.md"], capture_output=True, text=True).stdout.split() if os.path.exists(p)]:
+    text = open(path).read()
+    new = text
+    for old, rep in special.items(): new = new.replace(old, rep)
+    new = re.sub(r"\[([^\]]+)\]\([^)]*skills/(?:%s)/[^)]*\)" % gone, r"\1", new)
+    if new != text: open(path, "w").write(new)
+PY
 commit "condition B: domain-only text"
 git -C "$repo" branch -f ablation/B "$(git rev-parse HEAD)"
 

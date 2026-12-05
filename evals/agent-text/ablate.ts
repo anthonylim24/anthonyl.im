@@ -21,6 +21,18 @@ const MODEL = process.env.ABLATION_MODEL ?? "gpt-6.1-terra"
 const EFFORT = process.env.ABLATION_EFFORT ?? "medium"
 const RUN_LIMIT_MS = 40 * 60_000
 
+// Never process.env: bun loads the source checkout's .env into it, and those
+// keys must reach neither the agent nor the gate. An explicit allowlist only.
+function cleanEnv(home: string, extra: Record<string, string> = {}): Record<string, string> {
+  const env: Record<string, string> = { HOME: home }
+  for (const name of ["PATH", "TMPDIR", "LANG", "LC_ALL", "TERM", "USER", "LOGNAME", "SHELL"]) {
+    const value = process.env[name]
+    if (value) env[name] = value
+  }
+  return { ...env, ...extra }
+}
+const GRADER_HOME = join(ROOT, "../homes/grader")
+
 type Key = Record<string, { condition: string; ref: string; task?: TaskId }>
 const readKey = (): Key => (existsSync(KEY) ? JSON.parse(readFileSync(KEY, "utf8")) : {})
 const writeKey = (key: Key) => {
@@ -30,9 +42,10 @@ const writeKey = (key: Key) => {
 
 function sh(cmd: string[], cwd: string, opts: { timeoutMs?: number; env?: Record<string, string> } = {}) {
   const started = Date.now()
+  mkdirSync(GRADER_HOME, { recursive: true })
   const out = Bun.spawnSync(cmd, {
     cwd,
-    env: { ...process.env, ...opts.env },
+    env: cleanEnv(GRADER_HOME, opts.env),
     timeout: opts.timeoutMs ?? 15 * 60_000,
     stdout: "pipe",
     stderr: "pipe",
@@ -93,7 +106,7 @@ async function run(rid: string, task: TaskId) {
     stderr: Bun.file(join(out, "stderr.txt")),
     // A HOME of its own: the operator's ~/.agents/skills would otherwise be in
     // every condition's prompt. Auth stays in CODEX_HOME.
-    env: { ...process.env, HOME: home, CODEX_HOME: process.env.CODEX_HOME ?? join(process.env.HOME ?? "", ".codex"), UNSNOOZE_ACTIVE: "1" },
+    env: cleanEnv(home, { CODEX_HOME: process.env.CODEX_HOME ?? join(process.env.HOME ?? "", ".codex"), UNSNOOZE_ACTIVE: "1" }),
   })
   const timer = setTimeout(() => proc.kill(), RUN_LIMIT_MS)
   const code = await proc.exited
@@ -135,7 +148,8 @@ function grade(rid: string, task: TaskId) {
     let passed = 0
     if (probe.runner === "bun") {
       const r = sh(["bun", "test", probe.dest], dir, { env })
-      passed = (r.stdout + r.stderr).split("\n").filter((l) => l.startsWith("(pass)")).length
+      // bun prints only failures when not on a TTY; the summary line has the count.
+      passed = Number((r.stdout + r.stderr).match(/^\s*(\d+) pass$/m)?.[1] ?? 0)
       appendFileSync(join(out, "probes.log"), `### ${probe.file}\n${r.stdout}${r.stderr}\n`)
     } else {
       const report = join(out, `${probe.file}.json`)
