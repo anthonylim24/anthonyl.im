@@ -1,6 +1,7 @@
 // server/src/igPlaces/process.test.ts
 import { test, expect, describe, mock } from 'bun:test';
 import { createProcessor } from './process';
+import { createGeminiExtractor } from './gemini';
 import type { PostPayload, VotedPlace, EnrichedPlace } from './types';
 import type { IgComment } from './fetchComments';
 
@@ -314,6 +315,57 @@ describe('process', () => {
     await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'd', skipVideo: false } as any);
     expect(geminiPrimaryExtract).toHaveBeenCalledTimes(1);
     expect(extract).not.toHaveBeenCalled();
+  });
+});
+
+describe('process: the last-resort Gemini read', () => {
+  const answer = (places: unknown[]) =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ places }) }] } }] }));
+
+  /** Both Gemini readers on one counting fetch, as wire.ts builds them. */
+  function run(opts: { primary: (body: string) => Response; comments?: IgComment[] }) {
+    const bodies: string[] = [];
+    const fetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(String(init.body));
+      return opts.primary(String(init.body));
+    }) as unknown as typeof globalThis.fetch;
+    const proc = createProcessor({
+      fetchPost: mock(async () => ({ ...payload, url: 'https://www.instagram.com/p/A' })),
+      upsertPost: mock(async () => 99),
+      buildBundle: mock(async () => ({ caption: 'nice day out', hashtags: [], mentions: [] })),
+      extract: mock(async () => []),
+      geminiPrimaryExtract: createGeminiExtractor({ apiKey: 'k', fetch }),
+      geminiExtract: createGeminiExtractor({ apiKey: 'k', fetch }),
+      fetchComments: mock(async () => opts.comments ?? []),
+      geocode: mock(async () => enriched),
+      savePlaces: mock(async () => undefined),
+      complete: mock(async () => undefined),
+      fail: mock(async () => undefined),
+      setStep: mock(async () => undefined),
+      log: mock(async () => undefined),
+    });
+    return { bodies, done: proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'd', skipVideo: true } as any) };
+  }
+
+  test('is not paid for twice when Gemini already read the same bundle and found nothing', async () => {
+    const { bodies, done } = run({ primary: () => answer([]) });
+    await done;
+    expect(bodies).toHaveLength(1);
+  });
+
+  test('runs again when comments were added to the bundle since', async () => {
+    const comment: IgComment = { id: 'c1', text: 'Go to Tosokchon near Gyeongbokgung', likesCount: 40, ownerUsername: 'a' };
+    const { bodies, done } = run({ primary: () => answer([]), comments: [comment] });
+    await done;
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toContain('Tosokchon');
+  });
+
+  test('runs again when the first read failed rather than finding nothing', async () => {
+    let calls = 0;
+    const { bodies, done } = run({ primary: () => (++calls <= 2 ? new Response('down', { status: 503 }) : answer([])) });
+    await done;
+    expect(bodies).toHaveLength(3);
   });
 });
 
