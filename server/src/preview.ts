@@ -36,7 +36,7 @@ const MIME_BY_EXT: Record<string, string> = {
 };
 
 const ASSET_EXT_RE =
-  /\.(?:css|gif|ico|jpe?g|js|json|map|mjs|png|svg|txt|webmanifest|webp|woff2?|xml)$/i;
+  /\.(?:css|gif|ico|jpe?g|js|json|map|mjs|png|svg|txt|wasm|webmanifest|webp|woff2?|xml)$/i;
 
 export type PreviewMeta = {
   v: 1;
