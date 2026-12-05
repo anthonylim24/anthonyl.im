@@ -1,23 +1,13 @@
-// Last-resort fallbacks via Google's Gemini API. Two surfaces:
-//
-//   1. `createGeminiExtractor` — text-based extraction with Maps grounding.
-//      Wired into process.ts after the primary (Groq) + comments retry
-//      both come back with 0 places. Gemini's Maps grounding can resolve
-//      address-less mentions to concrete places ("the chicken place in
-//      Hannam") via the live Maps index.
-//
-//   2. `createGeminiVideoTranscriber` — uploads the downloaded video via
-//      Gemini's resumable Files API and asks the configured Gemini model
-//      (see GEMINI_MODEL) for a
-//      transcript. Wired into transcribe.ts as the 429 fallback when
-//      Groq Whisper rate-limits.
-//
-// Both functions need only GEMINI_API_KEY — no separate Google Maps key
-// (grounding is bundled), no SDK dependency (raw fetch is enough).
+// The app's Gemini plumbing (model choice and fallback, thinking levels, one
+// transient retry) and the importer's Gemini readers: the text extractor, the
+// geocode-dispute resolver, the video transcriber and the video and carousel
+// analyzers. Each needs only GEMINI_API_KEY (Maps grounding is bundled) and
+// raw fetch, no SDK.
 import type { ExtractionBundle, IgPlaceCategory, IgSignalSource, PostPayload, VotedPlace } from './types';
 import { RetryableError } from './types';
 import { renderBundle, SYSTEM_PROMPT } from './extractPlaces';
 import { expectsKorea, withinKoreaBbox } from './geocode';
+import { textFromGeminiParts, type GeminiPart } from '../geminiStream';
 import { stat } from 'node:fs/promises';
 
 // ─── Enum coercion ────────────────────────────────────────────────────
@@ -163,22 +153,72 @@ export function geminiThinking(level: GeminiThinkingLevel = 'low'): {
  *  https://ai.google.dev/gemini-api/docs/troubleshooting */
 const TRANSIENT_5XX = new Set([500, 502, 503, 504]);
 
-/** Wraps a generateContent fetch with one retry on transient 5xx. Google's
- *  own "Internal error encountered" 500 is intermittent and the recommended
- *  client behavior is a short backoff + retry rather than failing through
- *  to a slower backup. 429 is NOT retried here — the caller maps it to a
- *  RetryableError so the worker requeues the whole job. */
-async function fetchGeminiGenerate(
-  f: typeof fetch,
+/**
+ * `fetchGeminiModel` with one retry on a transient 5xx: Google's "Internal
+ * error encountered" is intermittent, and a short wait and one more try beats
+ * failing through to a slower backup. The wait ends early, with the signal's
+ * reason, when the request's signal aborts. A 429 is not retried here.
+ */
+export async function fetchGeminiWithTransientRetry(
   url: string,
   init: RequestInit,
+  fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
-  const first = await fetchGeminiModel(f, url, init);
+  const first = await fetchGeminiModel(fetchImpl, url, init);
   if (!TRANSIENT_5XX.has(first.status)) return first;
-  // Drain the first body so the socket can be reused, then back off briefly.
   await first.text().catch(() => {});
-  await new Promise((r) => setTimeout(r, 1500));
-  return fetchGeminiModel(f, url, init);
+  await delay(800, init.signal);
+  return fetchGeminiModel(fetchImpl, url, init);
+}
+
+/** Wait `ms`, or reject with the signal's reason as soon as it aborts. */
+export function delay(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * One generateContent request and the visible text of its answer. A 429 is
+ * a RetryableError (the worker requeues the job after Retry-After); any other
+ * failure is an Error naming the call (`what`), e.g. "gemini extract 500: …".
+ */
+async function generateText(opts: {
+  apiKey: string;
+  model: string;
+  what: string;
+  body: object;
+  signal: AbortSignal;
+  fetch: typeof fetch;
+}): Promise<string> {
+  const r = await fetchGeminiWithTransientRetry(`${GEMINI_BASE}/models/${opts.model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': opts.apiKey },
+    body: JSON.stringify(opts.body),
+    signal: opts.signal,
+  }, opts.fetch);
+  if (r.status === 429) {
+    const retryAfter = Number(r.headers.get('retry-after')) * 1000 || 60_000;
+    throw new RetryableError(`gemini ${opts.what} rate-limited`, retryAfter);
+  }
+  if (!r.ok) {
+    const body = await r.text().catch(() => '');
+    throw new Error(`gemini ${opts.what} ${r.status}: ${body.slice(0, 200)}`);
+  }
+  const j = await r.json() as { candidates?: Array<{ content?: { parts?: GeminiPart[] } }> };
+  return textFromGeminiParts(j.candidates?.[0]?.content?.parts);
 }
 
 export interface GeminiExtractorDeps {
@@ -200,18 +240,10 @@ export function createGeminiExtractor(deps: GeminiExtractorDeps): GeminiExtracto
   const f = deps.fetch ?? fetch;
   const model = deps.model ?? GEMINI_MODEL;
   return async (bundle) => {
-    const userMsg = renderBundle(bundle);
-    const r = await fetchGeminiGenerate(f, `${GEMINI_BASE}/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': deps.apiKey,
-      },
-      body: JSON.stringify({
-        contents: [{
-          role: 'user',
-          parts: [{ text: `${SYSTEM_PROMPT}\n\n${userMsg}` }],
-        }],
+    const text = await generateText({
+      apiKey: deps.apiKey, model, fetch: f, what: 'extract',
+      body: {
+        contents: [{ role: 'user', parts: [{ text: `${SYSTEM_PROMPT}\n\n${renderBundle(bundle)}` }] }],
         tools: [{ googleMaps: {} }],
         generationConfig: {
           temperature: 0.3,
@@ -219,23 +251,9 @@ export function createGeminiExtractor(deps: GeminiExtractorDeps): GeminiExtracto
           // grounding without the latency of medium/high.
           thinkingConfig: geminiThinking('low'),
         },
-      }),
+      },
       signal: AbortSignal.timeout(45_000),
     });
-    if (r.status === 429) {
-      const retryAfter = Number(r.headers.get('retry-after')) * 1000 || 60_000;
-      throw new RetryableError('gemini extract rate-limited', retryAfter);
-    }
-    if (!r.ok) {
-      const body = await r.text().catch(() => '');
-      throw new Error(`gemini extract ${r.status}: ${body.slice(0, 200)}`);
-    }
-    const j = await r.json() as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join('') ?? '';
     return parseGeminiPlaces(text);
   };
 }
@@ -298,33 +316,19 @@ export function createGeminiPlaceResolver(deps: GeminiResolverDeps): GeminiPlace
   const model = deps.model ?? GEMINI_MODEL;
   return async (input) => {
     const korea = expectsKorea({ ...input, address: input.addressHint });
-    const prompt = buildResolverPrompt(input, korea);
-    const r = await fetchGeminiGenerate(f, `${GEMINI_BASE}/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': deps.apiKey },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    const text = await generateText({
+      apiKey: deps.apiKey, model, fetch: f, what: 'geocode resolver',
+      body: {
+        contents: [{ role: 'user', parts: [{ text: buildResolverPrompt(input, korea) }] }],
         tools: [{ googleMaps: {} }],
         generationConfig: {
           temperature: 0.1,
           // Low temp + low thinking: precision pick A/B/C, not creative.
           thinkingConfig: geminiThinking('low'),
         },
-      }),
+      },
       signal: AbortSignal.timeout(45_000),
     });
-    if (r.status === 429) {
-      const retryAfter = Number(r.headers.get('retry-after')) * 1000 || 60_000;
-      throw new RetryableError('gemini geocode resolver rate-limited', retryAfter);
-    }
-    if (!r.ok) {
-      const body = await r.text().catch(() => '');
-      throw new Error(`gemini geocode resolver ${r.status}: ${body.slice(0, 200)}`);
-    }
-    const j = await r.json() as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join('') ?? '';
     return parseResolverOutput(text, korea);
   };
 }
@@ -493,11 +497,9 @@ export function createGeminiVideoTranscriber(deps: GeminiVideoTranscriberDeps): 
 
   return async (videoPath, signal) => {
     const fileUri = await uploadFile(deps.apiKey, videoPath, 'video/mp4', f, signal);
-
-    const r = await fetchGeminiGenerate(f, `${GEMINI_BASE}/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': deps.apiKey },
-      body: JSON.stringify({
+    const text = await generateText({
+      apiKey: deps.apiKey, model, fetch: f, what: 'video',
+      body: {
         contents: [{
           role: 'user',
           parts: [
@@ -508,21 +510,9 @@ export function createGeminiVideoTranscriber(deps: GeminiVideoTranscriberDeps): 
           ],
         }],
         generationConfig: { temperature: 0.0 },
-      }),
+      },
       signal: signal ?? AbortSignal.timeout(120_000),
     });
-    if (r.status === 429) {
-      const retryAfter = Number(r.headers.get('retry-after')) * 1000 || 60_000;
-      throw new RetryableError('gemini video rate-limited', retryAfter);
-    }
-    if (!r.ok) {
-      const body = await r.text().catch(() => '');
-      throw new Error(`gemini video ${r.status}: ${body.slice(0, 200)}`);
-    }
-    const j = await r.json() as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join('') ?? '';
     return text.trim();
   };
 }
@@ -632,42 +622,26 @@ export function createGeminiVideoAnalyzer(deps: GeminiVideoAnalyzerDeps): Gemini
   const model = deps.model ?? GEMINI_MODEL;
   return async (post, videoPath, signal) => {
     const fileUri = await uploadFile(deps.apiKey, videoPath, 'video/mp4', f, signal);
-
-    const prompt = buildAnalyzerPrompt(post);
-    const r = await fetchGeminiGenerate(f, `${GEMINI_BASE}/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': deps.apiKey },
-      body: JSON.stringify({
+    const text = await generateText({
+      apiKey: deps.apiKey, model, fetch: f, what: 'video analyzer',
+      body: {
         contents: [{
           role: 'user',
           parts: [
-            { text: prompt },
+            { text: buildAnalyzerPrompt(post) },
             { file_data: { mime_type: 'video/mp4', file_uri: fileUri } },
           ],
         }],
         tools: [{ googleMaps: {} }],
         generationConfig: {
           temperature: 0.3,
-          // 1024-token reasoning budget so the model can plan across the
           // Medium thinking for multimodal planning (audio + frames +
           // caption + grounding). Minimal/low occasionally short-circuits OCR.
           thinkingConfig: geminiThinking('medium'),
         },
-      }),
+      },
       signal: signal ?? AbortSignal.timeout(180_000),
     });
-    if (r.status === 429) {
-      const retryAfter = Number(r.headers.get('retry-after')) * 1000 || 60_000;
-      throw new RetryableError('gemini video analyzer rate-limited', retryAfter);
-    }
-    if (!r.ok) {
-      const body = await r.text().catch(() => '');
-      throw new Error(`gemini video analyzer ${r.status}: ${body.slice(0, 200)}`);
-    }
-    const j = await r.json() as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join('') ?? '';
     return parseAnalyzerOutput(text);
   };
 }
@@ -728,18 +702,13 @@ export function createGeminiCarouselAnalyzer(deps: GeminiCarouselAnalyzerDeps): 
       capped.map((p) => uploadFile(deps.apiKey, p, 'image/jpeg', f, signal)),
     );
 
-    const prompt = buildCarouselPrompt(post, capped.length);
     const parts: Array<{ text?: string; file_data?: { mime_type: string; file_uri: string } }> = [
-      { text: prompt },
+      { text: buildCarouselPrompt(post, capped.length) },
+      ...fileUris.map((uri) => ({ file_data: { mime_type: 'image/jpeg', file_uri: uri } })),
     ];
-    for (const uri of fileUris) {
-      parts.push({ file_data: { mime_type: 'image/jpeg', file_uri: uri } });
-    }
-
-    const r = await fetchGeminiGenerate(f, `${GEMINI_BASE}/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': deps.apiKey },
-      body: JSON.stringify({
+    const text = await generateText({
+      apiKey: deps.apiKey, model, fetch: f, what: 'carousel analyzer',
+      body: {
         contents: [{ role: 'user', parts }],
         tools: [{ googleMaps: {} }],
         generationConfig: {
@@ -748,21 +717,9 @@ export function createGeminiCarouselAnalyzer(deps: GeminiCarouselAnalyzerDeps): 
           // caption + grounding), matching the video analyzer.
           thinkingConfig: geminiThinking('medium'),
         },
-      }),
+      },
       signal: signal ?? AbortSignal.timeout(180_000),
     });
-    if (r.status === 429) {
-      const retryAfter = Number(r.headers.get('retry-after')) * 1000 || 60_000;
-      throw new RetryableError('gemini carousel analyzer rate-limited', retryAfter);
-    }
-    if (!r.ok) {
-      const body = await r.text().catch(() => '');
-      throw new Error(`gemini carousel analyzer ${r.status}: ${body.slice(0, 200)}`);
-    }
-    const j = await r.json() as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join('') ?? '';
     const out = parseAnalyzerOutput(text);
     return { ocrText: out.ocrText, places: out.places };
   };

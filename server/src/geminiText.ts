@@ -1,4 +1,5 @@
 import { fetchGeminiModel, GEMINI_BASE, GEMINI_MODEL, geminiThinking, isModelUnavailable } from "./igPlaces/gemini"
+import { textFromGeminiParts, type GeminiPart } from "./geminiStream"
 
 // Plain text generation on the app's Gemini model, for the small surfaces
 // that are not trip planning: entity blurbs and the homepage chatbot. Both
@@ -61,21 +62,14 @@ async function post(args: GeminiTextArgs, method: string, signal: AbortSignal): 
   return fetchGeminiModel(f, url(GEMINI_MODEL), init)
 }
 
-type Part = { text?: string; thought?: boolean }
-const visibleText = (parts: Part[] | undefined) =>
-  (parts ?? [])
-    .filter((part) => !part.thought && typeof part.text === "string")
-    .map((part) => part.text)
-    .join("")
-
 /** One complete answer. Throws on any failure so the caller can fall back. */
 export async function geminiText(args: GeminiTextArgs): Promise<string> {
   const res = await post(args, "generateContent", args.signal ?? AbortSignal.timeout(30_000))
   if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`)
-  const body = (await res.json()) as { candidates?: Array<{ finishReason?: string; content?: { parts?: Part[] } }> }
+  const body = (await res.json()) as { candidates?: Array<{ finishReason?: string; content?: { parts?: GeminiPart[] } }> }
   // Cut-off JSON is not an answer: let the caller's backup try.
   if (args.json && body.candidates?.[0]?.finishReason === "MAX_TOKENS") throw new Error("gemini answer was cut off at the token limit")
-  const text = visibleText(body.candidates?.[0]?.content?.parts)
+  const text = textFromGeminiParts(body.candidates?.[0]?.content?.parts)
   if (!text) throw new Error("gemini returned an empty response")
   return text
 }
@@ -113,8 +107,8 @@ function textOfLine(line: string): string {
   const payload = trimmed.slice(5).trim()
   if (!payload || payload === "[DONE]") return ""
   try {
-    const chunk = JSON.parse(payload) as { candidates?: Array<{ content?: { parts?: Part[] } }> }
-    return visibleText(chunk.candidates?.[0]?.content?.parts)
+    const chunk = JSON.parse(payload) as { candidates?: Array<{ content?: { parts?: GeminiPart[] } }> }
+    return textFromGeminiParts(chunk.candidates?.[0]?.content?.parts)
   } catch {
     return ""
   }

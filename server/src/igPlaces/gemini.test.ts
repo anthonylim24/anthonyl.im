@@ -427,4 +427,51 @@ describe('createGeminiVideoTranscriber', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  test('a job cancelled while a transient 5xx waits to retry stops at once, with no second call', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gemini-test-'));
+    const path = join(dir, 'video.mp4');
+    await writeFile(path, new Uint8Array(64));
+    try {
+      let generations = 0;
+      const fetch = mock(async (input: string, init?: RequestInit) => {
+        if (input.endsWith('/upload/v1beta/files') && init?.method === 'POST') {
+          return new Response(null, { status: 200, headers: { 'x-goog-upload-url': 'https://upload.example/u6' } });
+        }
+        if (input === 'https://upload.example/u6') {
+          return new Response(JSON.stringify({ file: { name: 'files/x', uri: 'gs://x', state: 'ACTIVE' } }), { status: 200 });
+        }
+        if (input.endsWith(':generateContent')) {
+          generations++;
+          return new Response('{"error":{"code":503}}', { status: 503 });
+        }
+        throw new Error(`unexpected: ${input}`);
+      }) as unknown as typeof globalThis.fetch;
+      const job = new AbortController();
+      const started = performance.now();
+      const running = createGeminiVideoTranscriber({ apiKey: 'k', fetch })(path, job.signal);
+      setTimeout(() => job.abort(new Error('job timed out')), 30);
+      await expect(running).rejects.toThrow(/timed out/);
+      expect(performance.now() - started).toBeLessThan(500);
+      expect(generations).toBe(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Gemini answer text', () => {
+  test('the model\'s thought parts are never read as its answer', async () => {
+    const fetch = mockFetch([{
+      url: /generateContent$/,
+      response: () => new Response(JSON.stringify({
+        candidates: [{ content: { parts: [
+          { thought: true, text: 'Draft: {"places":[{"name":"Scratch Pad","confidence":0.9}]}' },
+          { text: '{"places":[{"name":"Real Cafe","confidence":0.9,"category":"cafe"}]}' },
+        ] } }],
+      })),
+    }]) as unknown as typeof globalThis.fetch;
+    const out = await createGeminiExtractor({ apiKey: 'k', fetch })(baseBundle);
+    expect(out.map((p) => p.name)).toEqual(['Real Cafe']);
+  });
 });
