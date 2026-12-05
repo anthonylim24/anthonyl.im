@@ -112,6 +112,9 @@ export function createProcessor(deps: ProcessorDeps) {
       // isn't needed until savePlaces (5 phases later). This overlaps a
       // Supabase round-trip (~200-500ms) with the extract LLM call.
       const postIdPromise = deps.upsertPost(job.dedupeKey, job.url, payload, bundle.transcript, bundle.ocr);
+      // A later stage may fail first, and then nothing awaits this promise.
+      // Its failure still reaches the job through the await before saving.
+      postIdPromise.catch(() => {});
 
       await step('extracting');
 

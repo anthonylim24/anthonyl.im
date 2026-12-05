@@ -417,4 +417,30 @@ describe('process: deadlines and failures', () => {
     await proc({ id: 6, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
     expect(d.fail).toHaveBeenCalledTimes(1);
   });
+
+  test('a post upsert that fails while extraction fails too is never an unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const d = deps({
+        upsertPost: mock(async () => { throw new Error('supabase POST /instagram_posts → 503'); }),
+        extract: mock(async () => { throw new Error('extract rate-limited'); }),
+      });
+      await createProcessor(d as any)({ id: 7, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+      await Bun.sleep(20);
+      expect(d.fail).toHaveBeenCalledTimes(1);
+      expect((d.fail as any).mock.calls[0][1].message).toMatch(/rate-limited/);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  test('a post upsert that fails still fails the job once extraction is done', async () => {
+    const d = deps({ upsertPost: mock(async () => { throw new Error('supabase POST /instagram_posts → 503'); }) });
+    await createProcessor(d as any)({ id: 8, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    expect(d.savePlaces).not.toHaveBeenCalled();
+    expect((d.fail as any).mock.calls[0][1].message).toMatch(/503/);
+  });
 });
