@@ -7,6 +7,8 @@
  *
  * Nothing here trusts its input: `cleanItem` / `cleanPlace` accept unknown
  * JSON (from the model, or from localStorage) and return a safe spec or null.
+ * A cleaned spec is clean: cleaning it again changes nothing, so a saved world
+ * looks the same however many times it is read back.
  * Mirrored on the server in `server/src/lim/world.ts`.
  */
 
@@ -141,27 +143,45 @@ function fromHsl(h: number, s: number, l: number): string {
   }
   return `#${[f(0), f(8), f(4)].map((c) => c.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
 }
-export function soften(color: string): string {
+/** Within one 8-bit step on every channel. */
+function nearly(a: string, b: string): boolean {
+  const x = parseInt(a.slice(1), 16)
+  const y = parseInt(b.slice(1), 16)
+  return [16, 8, 0].every((shift) => Math.abs(((x >> shift) & 255) - ((y >> shift) & 255)) <= 1)
+}
+/**
+ * `color` with at most `maxS` saturation and its lightness in `[lo, hi]`. A
+ * colour already there comes back as it is. "There" allows one step of 8-bit
+ * rounding: compared exactly, about 20,000 of the 2^24 colours moved a step on
+ * every clean; with the step allowed, none do.
+ */
+function settle(color: string, maxS: number, lo: number, hi: number): string {
   const [h, s, l] = toHsl(color)
-  if (l < 0.17) return '#2B2140'
-  return fromHsl(h, Math.min(s, 0.86), Math.min(0.92, Math.max(0.42, l)))
+  const held = fromHsl(h, Math.min(s, maxS), Math.min(hi, Math.max(lo, l)))
+  return nearly(held, color) ? color : held
+}
+/** The plum ink Lim's outlines are drawn in. */
+const INK = '#2B2140'
+export function soften(color: string): string {
+  if (color === INK || toHsl(color)[2] < 0.17) return INK
+  return settle(color, 0.86, 0.42, 0.92)
 }
 /** A place colour: any lightness (nights are dark), but never neon; `apart` keeps it distinct from a neighbour. */
 function tone(color: string, apart?: string): string {
-  const [h, s, l] = toHsl(color)
-  let light = l
-  if (apart) {
-    const other = toHsl(apart)[2]
-    if (Math.abs(other - l) < 0.06) light = l > 0.5 ? l - 0.09 : l + 0.09
-  }
-  return fromHsl(h, Math.min(s, 0.8), Math.min(0.97, Math.max(0.06, light)))
+  const toned = settle(color, 0.8, 0.06, 0.97)
+  if (!apart) return toned
+  const other = toHsl(apart)[2]
+  if (Math.abs(toHsl(toned)[2] - other) >= 0.06) return toned
+  // Set clear of the neighbour, toward the middle so the range never clips it back, and far enough that the next clean leaves it.
+  const [h, s] = toHsl(color)
+  return fromHsl(h, Math.min(s, 0.8), other > 0.5 ? other - 0.09 : other + 0.09)
 }
 
 /** A short, plain label: letters, digits, spaces, a few marks. */
 export function cleanName(v: unknown, fallback = ''): string {
   if (typeof v !== 'string') return fallback
-  const name = v.replace(/[^\p{L}\p{N} '-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 28).toLowerCase()
-  return name || fallback
+  const plain = v.toLowerCase().replace(/[^\p{L}\p{N} '-]/gu, ' ').replace(/\s+/g, ' ').trim()
+  return [...plain].slice(0, 28).join('').trim() || fallback
 }
 
 export function cleanItem(raw: unknown): ItemSpec | null {
@@ -182,18 +202,19 @@ export function cleanItem(raw: unknown): ItemSpec | null {
     })
   }
   if (parts.length === 0) return null
-  // The body sets the scale of everything else, so it can't be a sliver.
-  parts[0].scale = parts[0].scale.map((s) => Math.max(0.3, s)) as [number, number, number]
   // Whatever units the model thought in, the whole thing ends up about one body radius across.
+  // The result lands inside the bounds read above, so cleaning it again leaves it where it is.
   let reach = 0
   for (const p of parts) for (let a = 0; a < 2; a++) reach = Math.max(reach, Math.abs(p.at[a]) + p.scale[a])
   if (reach < 0.95 || reach > 2.3) {
-    const k = Math.min(3, Math.max(0.4, 1.35 / reach))
+    const k = 1.35 / reach
     for (const p of parts) {
       p.at = p.at.map((v) => v * k) as [number, number, number]
-      p.scale = p.scale.map((v) => Math.min(1.8, Math.max(0.06, v * k))) as [number, number, number]
+      p.scale = p.scale.map((v) => Math.min(1.6, Math.max(0.08, v * k))) as [number, number, number]
     }
   }
+  // The body sets the scale of everything else, so it can't be a sliver. After the rescale, which could shrink it again.
+  parts[0].scale = parts[0].scale.map((s) => Math.max(0.3, s)) as [number, number, number]
   // Depth stays shallow: nothing pokes out at the camera or hides behind the body.
   for (const p of parts) {
     p.at[2] = Math.min(1.2, Math.max(-1.2, p.at[2]))
@@ -221,23 +242,23 @@ function sceneryFor(horizon: PlaceSpec['horizon'], mood: PlaceSpec['mood'], dark
 export function cleanPlace(raw: unknown): PlaceSpec | null {
   const o = obj(raw)
   if (!o) return null
-  const sky = Array.isArray(o.sky) ? o.sky : []
-  const top = hex(sky[0], '')
-  const bottom = hex(sky[1], top)
+  const given = Array.isArray(o.sky) ? o.sky : []
+  const top = hex(given[0], '')
   if (!top) return null
   const floor = tone(hex(o.floor, '#F3E3C8'))
   const name = cleanName(o.name, 'somewhere')
   // "studio" is Lim's own room and has no spec; a spec by that name would shadow it.
   if (name === 'studio') return null
+  const sky: [string, string] = [tone(top), tone(hex(given[1], top))]
   return {
     name,
-    sky: [tone(top), tone(bottom)],
+    sky,
     floor,
     dots: tone(hex(o.dots, floor), floor),
     rug: tone(hex(o.rug, '#C8F0E0'), floor),
     pattern: pick(o.pattern, PATTERNS, 'plain'),
     horizon: pick(o.horizon, HORIZONS, 'none'),
-    horizonColor: tone(hex(o.horizonColor, floor), bottom),
+    horizonColor: tone(hex(o.horizonColor, floor), sky[1]),
     scenery: Array.isArray(o.scenery)
       ? [...new Set(o.scenery.filter((s): s is Scenery => typeof s === 'string' && (SCENERY as readonly string[]).includes(s)))].slice(0, 5)
       : sceneryFor(pick(o.horizon, HORIZONS, 'none'), pick(o.mood, MOODS, 'calm'), o.dark === true),
