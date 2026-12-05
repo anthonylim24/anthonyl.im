@@ -83,23 +83,20 @@ describe('a cleaned spec is clean', () => {
 
   it('an item the model wrote comes back unchanged, about one body radius across and inside every bound', () => {
     const r = randomFrom(42)
+    const broken: string[] = []
     for (let i = 0; i < 4000; i++) {
       const raw = itemFrom(r)
       const once = cleanItem(raw)!
-      expect(reload(cleanItem, once), JSON.stringify(raw)).toEqual(once)
-      expect(reach(once)).toBeGreaterThanOrEqual(0.95)
-      expect(reach(once)).toBeLessThanOrEqual(2.3)
-      for (const part of once.parts) {
-        for (const v of part.at.slice(0, 2)) expect(Math.abs(v)).toBeLessThanOrEqual(1.8)
-        expect(Math.abs(part.at[2])).toBeLessThanOrEqual(1.2)
-        for (const v of part.scale) {
-          expect(v).toBeGreaterThanOrEqual(0.08)
-          expect(v).toBeLessThanOrEqual(1.6)
-        }
-        expect(part.scale[2]).toBeLessThanOrEqual(1.4)
+      const rules = {
+        'cleans to itself': JSON.stringify(reload(cleanItem, once)) === JSON.stringify(once),
+        'about one body radius across': reach(once) >= 0.95 && reach(once) <= 2.3,
+        'parts placed near the body': once.parts.every((p) => Math.abs(p.at[0]) <= 1.8 && Math.abs(p.at[1]) <= 1.8 && Math.abs(p.at[2]) <= 1.2),
+        'parts sized in bounds': once.parts.every((p) => p.scale.every((v) => v >= 0.08 && v <= 1.6) && p.scale[2] <= 1.4),
+        'a body, not a sliver': once.parts[0].scale.every((v) => v >= 0.3),
       }
-      for (const v of once.parts[0].scale) expect(v).toBeGreaterThanOrEqual(0.3)
+      for (const [rule, kept] of Object.entries(rules)) if (!kept) broken.push(`${rule}: ${JSON.stringify(raw)}`)
     }
+    expect(broken).toEqual([])
   })
 
   it('a place the model wrote comes back unchanged, however close its colours sit', () => {
