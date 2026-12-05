@@ -225,6 +225,22 @@ describe("ShareDialog", () => {
     expect(screen.getByRole("button", { name: "Turn off link" })).toBeInTheDocument()
   })
 
+  it("owner: shows the new link once removing someone has replaced the old one", async () => {
+    const old = { token: "existing-view", role: "viewer" as const, createdAt: "2026-05-01T00:00:00Z" }
+    const fresh = { token: "fresh-view", role: "viewer" as const, createdAt: "2026-06-02T00:00:00Z" }
+    const trip = makeTrip({ collaborators: [mina], invites: [old] })
+    mockUpdateTrip.mockResolvedValue(makeTrip({ collaborators: [], invites: [fresh] }))
+    renderShare(trip, "owner")
+    fireEvent.click(await screen.findByRole("button", { name: "Copy invite link" }))
+    expect(await screen.findByRole("button", { name: "Link copied" })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Mina" }))
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Invite link" })).toHaveValue(joinUrl("fresh-view")))
+    // The link on the clipboard is the old one.
+    expect(screen.getByRole("button", { name: "Copy invite link" })).toBeInTheDocument()
+    expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ invites: [fresh] }))
+  })
+
   it("shows what went wrong when a change fails", async () => {
     mockUpdateTrip.mockRejectedValue(new Error("HTTP 409"))
     renderShare(makeTrip({ collaborators: [mina] }), "owner")
