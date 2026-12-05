@@ -161,7 +161,7 @@ function settle(color: string, maxS: number, lo: number, hi: number): string {
   return nearly(held, color) ? color : held
 }
 /** The plum ink Lim's outlines are drawn in. */
-const INK = '#2B2140'
+export const INK = '#2B2140'
 export function soften(color: string): string {
   if (color === INK || toHsl(color)[2] < 0.17) return INK
   return settle(color, 0.86, 0.42, 0.92)

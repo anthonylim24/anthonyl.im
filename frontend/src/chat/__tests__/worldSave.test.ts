@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { catalogKey } from '../scene/toyMesh'
 import { ITEMS, PAINTS, PLACES, SHAPES, TRAITS, cleanItem, cleanName, cleanPlace, soften, type ItemSpec } from '../world/spec'
+import { loadMade, loadWorld, saveWorld } from '../world/worldApi'
 
 /** What the next visit reads back: the value as saved, through the same cleaner. */
 const reload = <T>(clean: (raw: unknown) => T | null, value: T): T | null => clean(JSON.parse(JSON.stringify(value)))
@@ -124,5 +126,69 @@ describe('a cleaned spec is clean', () => {
     expect(name).toBe('abcdefghij abcdefghij abcde')
     expect(cleanName(name)).toBe(name)
     expect(cleanName(cleanName('İSTANBUL Ünicorn'))).toBe(cleanName('İSTANBUL Ünicorn'))
+  })
+})
+
+/** Catalog entries as a world saved before December 2026 holds them: cleaned on every load, colours drifting. */
+const SAVED_BEFORE = {
+  gumball: { name: 'gumball', parts: [{ shape: 'ball', color: '#A6D2F8', at: [0, 0, 0], scale: [1.35, 1.35, 1.35], tilt: 0 }], size: 1, traits: ['bouncy'], face: -1 },
+  sunglasses: {
+    name: 'sunglasses', size: 1.25, traits: ['glasses'], face: -1,
+    parts: [
+      { shape: 'box', color: '#5F498D', at: [0, 0, 0], scale: [0.3, 0.3, 0.3], tilt: 0 },
+      { shape: 'box', color: '#5F498D', at: [-0.74, -0.06, 0], scale: [0.56, 0.42, 0.14], tilt: 0 },
+      { shape: 'box', color: '#5F498D', at: [0.74, -0.06, 0], scale: [0.56, 0.42, 0.14], tilt: 0 },
+    ],
+  },
+  soccerBall: { name: 'soccer ball', parts: [{ shape: 'ball', color: '#EBEBEB', at: [0, 0, 0], scale: [1, 1, 1], tilt: 0, paint: 'patches', ink: '#5F498D' }], size: 1.1, traits: ['bouncy'], face: -1 },
+  haunted: {
+    name: 'haunted', sky: ['#17132B', '#3B2E5C'], floor: '#4A4470', dots: '#5F589A', rug: '#6CC08B', pattern: 'stripes', horizon: 'trees', horizonColor: '#120E22',
+    scenery: ['deadtrees', 'graves', 'mist'], orb: 'moon', orbColor: '#F3EDFF', stars: true, weather: 'fireflies', weatherColor: '#C8FF9E', gravity: 1, slippery: false, dark: true, mood: 'spooky',
+  },
+}
+
+describe('a saved world', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('reads its catalog toys and places back as the catalog has them', () => {
+    saveWorld({ items: [ITEMS.gumball.spec, ITEMS.sunglasses.spec, ITEMS.hoop.spec], place: PLACES.beach.spec })
+    const world = loadWorld()!
+    expect(world.items).toEqual([ITEMS.gumball.spec, ITEMS.sunglasses.spec, ITEMS.hoop.spec])
+    expect(world.place).toEqual(PLACES.beach.spec)
+  })
+
+  it('still finds the catalog in a world saved before cleaning was stable, stage models and all', () => {
+    localStorage.setItem('lim-world-v1', JSON.stringify({ items: [SAVED_BEFORE.gumball, SAVED_BEFORE.sunglasses, SAVED_BEFORE.soccerBall], place: SAVED_BEFORE.haunted }))
+    const world = loadWorld()!
+    expect(world.items).toEqual([ITEMS.gumball.spec, ITEMS.sunglasses.spec, ITEMS['soccer ball'].spec])
+    expect(world.items.map(catalogKey)).toEqual(['gumball', 'sunglasses', 'soccer ball'])
+    expect(world.place).toEqual(PLACES.haunted.spec)
+  })
+
+  it('keeps a catalog toy or place the model recoloured or reshaped as it was made', () => {
+    const gumball = ITEMS.gumball.spec
+    const red = cleanItem({ ...gumball, parts: [{ ...gumball.parts[0], color: '#E8505B' }] })!
+    const big = cleanItem({ ...gumball, size: 1.6 })!
+    const lilac = cleanItem({ ...ITEMS.sunglasses.spec, parts: ITEMS.sunglasses.spec.parts.map((p) => ({ ...p, color: '#5F498D' })), size: 1.3 })!
+    const night = cleanPlace({ ...PLACES.beach.spec, sky: ['#101830', '#203060'] })!
+    saveWorld({ items: [red, big, lilac], place: night })
+    expect(loadWorld()).toMatchObject({ items: [red, big, lilac], place: night })
+  })
+
+  it('looks the same on every visit', () => {
+    const made = cleanItem({ name: 'snail', parts: [{ shape: 'bean', color: '#B9E59B', scale: [0.2, 0.1, 0.1] }, { shape: 'ball', color: '#111111', at: [0.3, 0.2, 0], scale: [0.1, 0.1, 0.1] }] })!
+    const place = cleanPlace({ name: 'candy land', sky: ['#FFC7E3', '#FFF3C4'], floor: '#FFE0F0', dots: '#FFD6EA' })!
+    saveWorld({ items: [ITEMS.teddy.spec, ITEMS.drum.spec, made], place })
+    const first = loadWorld()!
+    for (let visit = 0; visit < 3; visit++) {
+      saveWorld(loadWorld()!)
+      expect(loadWorld()).toEqual(first)
+    }
+  })
+
+  it('reads made things back the same way', () => {
+    const snail = cleanItem({ name: 'snail', parts: [{ shape: 'bean', color: '#B9E59B' }] })!
+    localStorage.setItem('lim-made-v1', JSON.stringify({ items: [snail, SAVED_BEFORE.gumball], places: [SAVED_BEFORE.haunted] }))
+    expect(loadMade()).toEqual({ items: [snail, ITEMS.gumball.spec], places: [PLACES.haunted.spec] })
   })
 })
