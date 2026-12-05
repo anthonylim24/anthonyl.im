@@ -27,7 +27,7 @@ PR → .github/workflows/preview.yml   (NOT a merge gate)
 merge to main → .github/workflows/deploy.yml
         ├─ server tests (frozen lockfile)
         ├─ frontend build (FRONTEND_ENV + deploy/write-frontend-env.sh)
-        ├─ SSH: stage ~/anthonyl.im.next (shallow clone + bun install)
+        ├─ SSH: stage ~/anthonyl.im.next (depth-1 fetch of exactly github.sha + bun install)
         ├─ SCP dist → anthonyl.im.next/frontend/dist
         ├─ SSH: atomic swap next→live, install unit, deploy/restart.sh, rollback on failure
         └─ smoke: /health JSON, static pages (/home /privacy /terms) + SPA shells (/ /lab /breathwork /trips)
@@ -96,6 +96,7 @@ cd frontend && bun run lint && bun run build && bun run test:run
 5. **Smoke is mandatory** — `/health` must return `"status":"ok"`; SPA routes must contain `<div id="root">`.
 6. **No `VITE_DEV_BEARER` in `FRONTEND_ENV`** — production must not bypass Clerk.
 7. **PR previews are not a merge gate** — `.github/workflows/preview.yml` must stay out of `pr-gate`. Same-repo only; never bake `VITE_DEV_BEARER` into a preview. Agents screenshot Clerk-gated preview routes via `bun scripts/clerk-agent-login.ts` (applies a Clerk Agent Task + Testing Token in Chrome; do not paste tickets; helper re-execs from `origin/main`; Cursor cloud `gh` tokens are installation tokens, not push collaborators). Details: [`docs/pr-previews.md`](pr-previews.md).
+8. **Stage the run's commit** — the stage step fetches exactly `github.sha` (depth 1), never `main`'s tip, so the backend always matches the frontend that run tested and built; a later merge deploys in its own run.
 
 **Disk preflight.** The stage step prints free space on the droplet, clears only re-creatable caches (the previous `~/anthonyl.im.next`, Bun's install cache, day-old temp archives) when under 800 MB, and fails early with a `du` breakdown when under 300 MB. A full disk otherwise shows up as `No space left on device` in the clone or an scp `exit status 1`. It never deletes logs or live data: if the breakdown points at old PM2 logs (`~/.pm2/logs`, unused since the move to systemd) or worker files, clear those on the droplet by hand. journald caps its own size (`/etc/systemd/journald.conf.d/size.conf`, 100 MB).
 

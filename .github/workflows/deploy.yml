@@ -104,6 +104,13 @@ jobs:
 
             NEXT="$HOME/anthonyl.im.next"
             REPO="git@github.com:anthonylim24/anthonyl.im.git"
+            # The commit this run tested and built the frontend from, not
+            # whatever main points at by now.
+            SHA="${{ github.sha }}"
+            if [ "${#SHA}" -ne 40 ] || [ -n "$(printf '%s' "$SHA" | tr -d 0-9a-f)" ]; then
+              echo "::error::Refusing to stage '$SHA': not a commit SHA"
+              exit 1
+            fi
 
             # Disk preflight. The droplet is small and a full disk used to
             # surface as a cryptic clone or scp failure. Report free space,
@@ -130,9 +137,16 @@ jobs:
             fi
 
             # Stage into a sibling directory so the live tree keeps serving
-            # until the atomic swap step. Shallow clone keeps droplet disk low.
-            git clone --depth=1 --branch main "$REPO" "$NEXT"
+            # until the atomic swap step. A depth-1 fetch keeps droplet disk low.
+            git init -q "$NEXT"
             cd "$NEXT"
+            git remote add origin "$REPO"
+            git fetch -q --depth=1 origin "$SHA"
+            git checkout -q FETCH_HEAD
+            if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+              echo "::error::Staged $(git rev-parse HEAD), expected $SHA"
+              exit 1
+            fi
 
             # Bun loads the release's .env from its working directory. The
             # frontend is built on the runner, so frontend/ gets no copy of
@@ -193,7 +207,7 @@ jobs:
               fi
             fi
 
-            echo "[deploy] staged $NEXT"
+            echo "[deploy] staged $NEXT at $SHA"
             echo "[deploy] yt-dlp: $(command -v yt-dlp >/dev/null 2>&1 && yt-dlp --version 2>/dev/null || echo MISSING)"
             echo "[deploy] ffmpeg: $(command -v ffmpeg >/dev/null 2>&1 && ffmpeg -version 2>/dev/null | head -1 || echo MISSING)"
             echo "[deploy] dev-browser: $(command -v dev-browser >/dev/null 2>&1 && dev-browser --version 2>/dev/null || echo MISSING)"

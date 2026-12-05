@@ -11,7 +11,7 @@ git push → GitHub Actions (.github/workflows/deploy.yml)
               ├─ bun test server/src         # red tests block the deploy
               ├─ frontend build              # uses FRONTEND_ENV GH secret
               │  → frontend/dist             # CI-built artifact
-              ├─ SSH to droplet:
+              ├─ SSH to droplet (stages the run's commit, github.sha, never main's tip):
               │  ├─ shallow clone → ~/anthonyl.im.next
               │  ├─ copy ~/.env  →  staged root
               │  ├─ bun install --frozen-lockfile
