@@ -38,3 +38,8 @@ export class DraftRefusedError extends Schema.TaggedError<DraftRefusedError>()("
 }) {}
 
 export const isDraftRefused = (err: unknown): err is DraftRefusedError => err instanceof DraftRefusedError
+
+/** Joining by invite link found the trip at its limit of people. `message` is the server's words. */
+export class TripFullError extends Schema.TaggedError<TripFullError>()("TripFullError", {
+  message: Schema.String,
+}) {}

@@ -7,10 +7,11 @@ import {
   followEnhancement,
   generateItinerary,
   getTrip,
+  joinTrip,
   listEnhancements,
   updateTrip,
 } from "../tripsApi"
-import { isDraftRefused, isTripConflict, isTripRefused } from "../tripConflict"
+import { TripFullError, isDraftRefused, isTripConflict, isTripRefused } from "../tripConflict"
 import { READ_TIMEOUT_MS } from "../offline/network"
 import type { EnhancementRun, RunQueueInfo } from "../types"
 import { makeTrip } from "./tripFixtures"
@@ -445,6 +446,32 @@ describe("asking for a draft", () => {
   it("fails a slow draft whose body ends in an error", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ error: "generation_failed", message: "The model timed out." }))
     await expect(generateItinerary(getToken, "lisbon", {})).rejects.toThrow("The model timed out.")
+  })
+})
+
+describe("joining by invite link", () => {
+  it("says the trip is full, in the server's words", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ error: "trip_full", message: "This trip already has 50 people." }, 409))
+    const err = await joinTrip(getToken, "tok-1", "Mina").catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(TripFullError)
+    expect((err as Error).message).toBe("This trip already has 50 people.")
+  })
+
+  it("keeps any other answer as it was", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ error: "invite_not_found" }, 404))
+    const err = await joinTrip(getToken, "tok-1").catch((e: unknown) => e)
+    expect(err).not.toBeInstanceOf(TripFullError)
+    expect((err as Error).message).toBe("invite_not_found")
+  })
+
+  it("joins with the name and returns the trip", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ trip: { id: "t-1", name: "Lisbon" }, access: "view" }))
+    await expect(joinTrip(getToken, "tok 1", "Mina")).resolves.toEqual({ trip: { id: "t-1", name: "Lisbon" }, access: "view" })
+    const [url, init] = spy.mock.calls[0]! as [string, RequestInit]
+    expect(url).toContain("/api/trips/join/tok%201")
+    expect(init.method).toBe("POST")
+    expect(JSON.parse(init.body as string)).toEqual({ name: "Mina" })
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer test-token")
   })
 })
 
