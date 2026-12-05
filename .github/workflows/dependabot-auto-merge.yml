@@ -10,21 +10,34 @@ name: Dependabot Auto-merge
 # `pull_request`, not `pull_request_target`: GitHub blocks the latter on
 # public repositories by default since 2026-12-02 (runs #934 and #935 were
 # startup failures). On a Dependabot `pull_request` run the `permissions:`
-# block below still applies, and `secrets.*` are the Dependabot secrets.
-on: pull_request
+# blocks below still apply, and `secrets.*` are the Dependabot secrets.
+#
+# The `deploy` job is the second half. Auto-merge merges as whoever enabled
+# it, here GITHUB_TOKEN, and a merge made with that token starts no push
+# workflow: deploy.yml never ran for #609, #633 or #648. `workflow_dispatch`
+# is the one event that token may start, so once PR Checks finishes green on
+# a Dependabot PR, `deploy` waits for the bot's merge and dispatches
+# deploy.yml on main. No long-lived token is stored anywhere.
+on:
+  pull_request:
+  workflow_run:
+    workflows: ["PR Checks"]
+    types: [completed]
 
-permissions:
-  pull-requests: write
-  contents: write
+permissions: {}
 
 jobs:
   dependabot:
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: write
     # Gate on who opened the PR and where its head lives, not on
     # github.actor: the actor is whoever triggered this event (a human
     # re-running it, or a push to the branch), and this job asks for a write
     # token. Only same-repo Dependabot branches qualify.
     if: >
+      github.event_name == 'pull_request' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -60,9 +73,53 @@ jobs:
           fi
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
-          # Auto-merge merges as whoever enabled it. A merge made with
-          # GITHUB_TOKEN starts no push workflow, so deploy.yml never ran
-          # for #609, #633 or #648. DEPENDABOT_MERGE_TOKEN (a Dependabot
-          # secret) makes the merge fire the deploy; without it the merge
-          # still lands and the change waits for the next deploy.
-          GH_TOKEN: ${{ secrets.DEPENDABOT_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      pull-requests: read
+    # This run uses the workflow file on main and checks out nothing, so the
+    # PR's code never runs with the `actions: write` token.
+    if: >
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    steps:
+      - name: Deploy main after the bot's merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          PR="$(gh api "repos/$GH_REPO/commits/$HEAD_SHA/pulls" \
+            --jq '[.[] | select(.user.login == "dependabot[bot]" and .head.sha == env.HEAD_SHA and .base.ref == "main")][0].number // empty')"
+          if [ -z "$PR" ]; then
+            echo "Not a Dependabot PR at $HEAD_SHA. Nothing to do."
+            exit 0
+          fi
+          # Auto-merge lands a few seconds after the required check; a major
+          # (no auto-merge) or a blocked PR never does, and that is fine.
+          for attempt in $(seq 1 18); do
+            STATE="$(gh api "repos/$GH_REPO/pulls/$PR" --jq '[(.merged | tostring), (.merged_by.login // ""), .head.sha] | join("|")')"
+            IFS='|' read -r merged merged_by head <<<"$STATE"
+            if [ "$head" != "$HEAD_SHA" ]; then
+              echo "#$PR moved past $HEAD_SHA. The newer run handles it."
+              exit 0
+            fi
+            if [ "$merged" = "true" ]; then
+              if [ "$merged_by" != "github-actions[bot]" ]; then
+                echo "#$PR was merged by $merged_by. That push already started the deploy."
+                exit 0
+              fi
+              gh workflow run deploy.yml --ref main
+              echo "#$PR merged by the bot. Dispatched deploy.yml on main."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "#$PR is not merged after 3 minutes (a major, or blocked). No deploy."
