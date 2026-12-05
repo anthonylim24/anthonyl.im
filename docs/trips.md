@@ -225,8 +225,9 @@ the run. Stop on a review the server has named also cancels it there and says
 how it ended: stopped (nothing changed), finished first (its stops land), or
 not confirmed (it may still finish, and its change arrives like any other).
 
-**Permissions:** owner > editor/viewer collaborators > `sharedWithAllUsers`
-(legacy Korea behavior: all signed-in users can view/edit). Only owners delete,
+**Permissions:** owner > editor/viewer collaborators; nobody else sees a trip
+(a stored document that still carries the retired `sharedWithAllUsers` flag
+grants nothing). Only owners delete,
 create or revoke invite links, and change collaborators; collaborators can leave. The legacy `/api/korea/*` API is gone:
 the snapshot, day, reservation, dong and entity endpoints and `/api/entity/about` served reservation
 details to anyone, and `POST /api/korea/chat` (an unauthenticated concierge whose prompt held the

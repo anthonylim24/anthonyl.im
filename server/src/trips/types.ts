@@ -225,9 +225,6 @@ export interface Trip {
   invites?: TripInvite[]
   /** Map anchor for the trip; derived from located items when absent. */
   center?: TripCenter
-  // Legacy Korea behavior: every signed-in user can view and edit. New trips
-  // default to private (owner + collaborators only).
-  sharedWithAllUsers?: boolean
   appearance?: TripAppearance
   days: TripDay[]
   /** Budget currency and limit. */
@@ -876,7 +873,6 @@ export function accessFor(trip: Trip, userId: string): TripAccess {
   if (trip.ownerId === userId) return "owner"
   const collab = trip.collaborators.find((c) => c.userId === userId)
   if (collab) return collab.role === "editor" ? "edit" : "view"
-  if (trip.sharedWithAllUsers) return "edit"
   return "none"
 }
 

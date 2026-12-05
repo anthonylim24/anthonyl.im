@@ -1481,12 +1481,6 @@ describe("TripWorkspace", () => {
       fireEvent.keyDown(dialog, { key: "Escape" })
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Lisbon Long Weekend" })).not.toBeInTheDocument())
     })
-
-    it("has no Delete for a trip shared with everyone", async () => {
-      renderWorkspace("/trips/lisbon", planned({ sharedWithAllUsers: true }))
-      fireEvent.click(await screen.findByRole("button", { name: "More trip options" }))
-      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Add places from Instagram", "Trip details", "Export to calendar", "Print itinerary", "Trip recap", "Copy itinerary", "Duplicate trip"])
-    })
   })
 
   describe("state that belongs to one trip, one day, one run", () => {

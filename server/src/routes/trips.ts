@@ -130,7 +130,6 @@ function summarize(trip: Trip, userId: string) {
     description: trip.description,
     accent: trip.appearance?.accent,
     collaborators: trip.collaborators,
-    sharedWithAllUsers: trip.sharedWithAllUsers ?? false,
     dayCount: trip.days.length,
     itemCount: trip.days.reduce((n, d) => n + d.items.length, 0),
     center,

@@ -232,6 +232,22 @@ describe("trips CRUD", () => {
     expect((await app.request(`/api/trips/${trip.id}`, { method: "DELETE", headers: AUTH })).status).toBe(200)
     expect((await app.request(`/api/trips/${trip.id}`, { headers: AUTH })).status).toBe(404)
   })
+
+  test("a stored trip still marked sharedWithAllUsers stays private to its owner", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    const stored = (await store.get(trip.id))!
+    const legacy = { ...stored, sharedWithAllUsers: true }
+    expect(await store.updateIfUnchanged(legacy, stored.updatedAt)).toBe(true)
+
+    const other = { Authorization: "Bearer other-token", "Content-Type": "application/json" }
+    expect((await app.request(`/api/trips/${trip.id}`, { headers: other })).status).toBe(404)
+    const patch = await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: other, body: JSON.stringify({ name: "Mine now" }) })
+    expect(patch.status).toBe(404)
+    const listed = (await (await app.request("/api/trips", { headers: other })).json()) as { trips: Array<{ id: string }> }
+    expect(listed.trips.map((t) => t.id)).not.toContain(trip.id)
+    expect((await app.request(`/api/trips/${trip.id}`, { headers: AUTH })).status).toBe(200)
+  })
 })
 
 describe("AI generation endpoint", () => {

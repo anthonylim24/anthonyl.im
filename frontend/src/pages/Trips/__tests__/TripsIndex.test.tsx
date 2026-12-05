@@ -409,11 +409,10 @@ describe("TripsIndex", () => {
     expect(screen.queryByText(/^Deleted/)).toBeNull()
   })
 
-  it("hides Delete for trips the viewer doesn't own and for trips shared with everyone", async () => {
+  it("hides Delete for trips the viewer doesn't own", async () => {
     mockListTrips.mockResolvedValue([
       makeSummary({ id: "mine", name: "Mine" }),
       makeSummary({ id: "guest", name: "Guest Trip", access: "edit", collaborators: [{ userId: "u1", role: "editor" }] }),
-      makeSummary({ id: "korea-2026", name: "Korea Seed", sharedWithAllUsers: true }),
     ])
     renderIndex()
 
@@ -429,7 +428,6 @@ describe("TripsIndex", () => {
     await screen.findByRole("heading", { level: 4, name: "Mine" })
     expect(labelsFor("Mine")).toEqual(["Share…", "Duplicate", "Delete trip…"])
     expect(labelsFor("Guest Trip")).toEqual(["Share…", "Duplicate"])
-    expect(labelsFor("Korea Seed")).toEqual(["Share…", "Duplicate"])
     expect(screen.queryByRole("menu")).toBeNull()
   })
 
