@@ -1,4 +1,5 @@
 import { STORAGE_KEYS } from '@/lib/constants'
+import { writeLocal } from '@/lib/persistStorage'
 import { isDateString, isNonNegativeNumber, isRecord } from '@/stores/sessionRecord'
 
 /**
@@ -7,20 +8,29 @@ import { isDateString, isNonNegativeNumber, isRecord } from '@/stores/sessionRec
  *
  * - `ownerId`: the account the local stores belong to. Set on the first
  *   successful pull and kept after sign-out, so the data stays usable offline
- *   but is never merged into a different account.
+ *   but is never merged into a different account: when another one signs in,
+ *   the stores are emptied for it at once, before its pull.
  * - `xpBase`: the cloud XP total this device last agreed with (see `mergeXP`).
+ * - `pushingXp`: the XP total a push that has not been answered was sending.
+ *   A cloud that holds exactly this at the next pull got the push even though
+ *   its answer was lost, so it is not counted twice.
  * - `dirty`: local changes have not reached the cloud yet. Decides whose copy
  *   wins a conflict on the next pull, even after a reload.
  * - `pushedResetAt`: the history erase the cloud has already applied, so the
  *   matching delete is sent once.
+ * - `erasedAt`: when "Clear all data" was used here while signed out. Unlike
+ *   "Clear history", which also moves the history's `resetAt`, it erased
+ *   progress, badges and settings too, so those give way at the next sync.
  *
  * No record at all means data from before this existed: merged cautiously.
  */
 export interface SyncMeta {
   ownerId: string
   xpBase: number
+  pushingXp: number | null
   dirty: boolean
   pushedResetAt: string | null
+  erasedAt: string | null
 }
 
 type MetaStorage = Pick<Storage, 'getItem' | 'setItem'>
@@ -46,9 +56,16 @@ export function parseSyncMeta(raw: string | null): SyncMeta | null {
   return {
     ownerId: value.ownerId,
     xpBase: isNonNegativeNumber(value.xpBase) ? value.xpBase : 0,
+    pushingXp: isNonNegativeNumber(value.pushingXp) ? value.pushingXp : null,
     dirty: value.dirty === true,
     pushedResetAt: isDateString(value.pushedResetAt) ? value.pushedResetAt : null,
+    erasedAt: isDateString(value.erasedAt) ? value.erasedAt : null,
   }
+}
+
+/** The cloud XP total this device agrees with: what an unanswered push sent, when the cloud holds exactly that, or else `xpBase`. */
+export function agreedXp(meta: SyncMeta, cloudXp: number): number {
+  return meta.pushingXp === cloudXp ? cloudXp : meta.xpBase
 }
 
 export function readSyncMeta(storage: MetaStorage | null = browserStorage()): SyncMeta | null {
@@ -56,7 +73,7 @@ export function readSyncMeta(storage: MetaStorage | null = browserStorage()): Sy
 }
 
 export function writeSyncMeta(meta: SyncMeta, storage: MetaStorage | null = browserStorage()): void {
-  storage?.setItem(STORAGE_KEYS.SYNC_META, JSON.stringify(meta))
+  if (storage) writeLocal(storage, STORAGE_KEYS.SYNC_META, JSON.stringify(meta))
 }
 
 /** Records an unsynced local change for the account that owns this device's data. */

@@ -17,7 +17,6 @@ interface GamificationState {
   addXP: (amount: number) => void
   unlockBadges: (badgeIds: string[]) => void
   setSelectedTheme: (id: string) => void
-  resetProgress: () => void
 }
 
 export type PersistedGamificationState = Pick<GamificationState, 'xp' | 'earnedBadges' | 'selectedTheme'>
@@ -72,10 +71,6 @@ export const useGamificationStore = create<GamificationState>()(
 
       setSelectedTheme: (id) => {
         set({ selectedTheme: id })
-      },
-
-      resetProgress: () => {
-        set(getInitialProgressState())
       },
     }),
     {

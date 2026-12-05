@@ -36,6 +36,17 @@ describe('getWeeklyMinutes', () => {
     const weeks = getWeeklyMinutes([{ ...session(NOW), date: 'nope' }], 2, NOW)
     expect(weeks.every((w) => w.minutes === 0)).toBe(true)
   })
+
+  it('puts a session in the week of the day it was finished on, as the day chart does', () => {
+    // Finished on Monday 9 November where it was done; here that moment is still Sunday the 8th.
+    const travelled = session(at(2026, 11, 8, 12), { localDay: '2026-11-09' })
+    const weeks = getWeeklyMinutes([travelled], 2, NOW)
+    expect(weeks).toEqual([
+      { startKey: '2026-11-02', minutes: 0, sessions: 0 },
+      { startKey: '2026-11-09', minutes: 5, sessions: 1 },
+    ])
+    expect(getLastSevenDays([travelled], NOW).find((d) => d.minutes > 0)?.key).toBe('2026-11-09')
+  })
 })
 
 describe('day parts', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasWorldOrder, isWorldReply, maybeWorldReply, readWorldReply } from '../world/worldApi'
+import { hasWorldOrder, orderState, readWorldReply } from '../world/worldApi'
 import {
   ACTIONS, ITEMS, PLACES, SHAPES, TRAITS, actionsFor, cleanItem, cleanName, cleanOps, cleanPlace, cleanTweak, localIntent,
   looksLikeWorldRequest, soften,
@@ -277,26 +277,17 @@ describe('reading a message without the model', () => {
 
 describe('reading the model\'s world order', () => {
   it('tells an order from prose as it streams in', () => {
-    for (const head of ['@', '@@', '@@wor', '  @@worl']) {
-      expect(maybeWorldReply(head), head).toBe(true)
-      expect(isWorldReply(head), head).toBe(false)
-    }
-    for (const head of ['@@world', '  @@world {"ops"', '@@world {"ops":[]}']) {
-      expect(isWorldReply(head), head).toBe(true)
-      expect(maybeWorldReply(head), head).toBe(false)
-    }
-    for (const text of ['', 'Anthony is…', '@anthony', 'See @@world', '@ me later']) {
-      expect(isWorldReply(text), text).toBe(false)
-      expect(maybeWorldReply(text), text).toBe(false)
-    }
+    for (const head of ['@', '@@', '@@wor', '  @@worl']) expect(orderState(head), head).toBe('maybe')
+    for (const head of ['@@world', '  @@world {"ops"', '@@world {"ops":[]}']) expect(orderState(head), head).toBe('yes')
+    for (const text of ['', 'Anthony is…', '@anthony', 'See @@world', '@ me later']) expect(orderState(text), text).toBe('no')
     // Wrapped or prefaced by the model: found once the reply is complete.
     expect(hasWorldOrder('```\n@@world {"ops":[]}\n```')).toBe(true)
     expect(hasWorldOrder('Sure!\n@@world {"ops":[]}')).toBe(true)
     // Mid-line, quoted or bulleted: still an order. Merely mentioning the marker is not.
     for (const text of ['Sure! @@world {"ops":[]}', '> @@world {"ops":[]}', '- @@world {"ops":[]}', '**@@world {']) expect(hasWorldOrder(text), text).toBe(true)
     expect(hasWorldOrder('The docs mention @@world orders.')).toBe(false)
-    for (const early of ['`', '```', '```json', '```json\n', '```\n@@wo', '\n\n@']) expect(maybeWorldReply(early), JSON.stringify(early)).toBe(true)
-    expect(maybeWorldReply('```js\nconst x = 1')).toBe(false)
+    for (const early of ['`', '```', '```json', '```json\n', '```\n@@wo', '\n\n@']) expect(orderState(early), JSON.stringify(early)).toBe('maybe')
+    expect(orderState('```js\nconst x = 1')).toBe('no')
   })
 
   it('reads ops and the line, and survives anything', () => {

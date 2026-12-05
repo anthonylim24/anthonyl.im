@@ -49,7 +49,7 @@ describe('eraseAllData', () => {
 
   it("signed in, deletes the account's session rows and resets its progress, then this device", async () => {
     const { client, stateUpsert, deleteUpTo, eqUser } = createClient()
-    writeSyncMeta({ ownerId: 'user_1', xpBase: 400, dirty: false, pushedResetAt: null })
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 400, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
     useSyncStore.setState({ state: ready, client })
 
     await eraseAllData(NOW)
