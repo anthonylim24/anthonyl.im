@@ -1,4 +1,4 @@
-import { haversineMeters } from "../data/koreaPlaces"
+import { haversineMeters } from "./geo"
 import type { ItineraryItem, Trip, TripDay } from "./types"
 
 // Where the traveller sleeps shapes every day: mornings start there,
