@@ -40,6 +40,7 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
       xpBase: meta === null ? null : own ? agreedXp(meta, cloud.snapshot.gamification.xp) : 0,
       prefer: own && meta.dirty ? 'local' : 'cloud',
       localIsOwn: own,
+      erasedAt: own ? meta.erasedAt : null,
     })
     applySnapshot(merged)
     writeSyncMeta({
@@ -48,6 +49,8 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
       pushingXp: null,
       dirty: true,
       pushedResetAt: cloud.snapshot.history.resetAt,
+      // Kept until a push has carried the erase up, in case this one fails.
+      erasedAt: own ? meta.erasedAt : null,
     })
     dispatchSync({ type: 'PULL_OK', seq })
     return cloud.sessionIds
@@ -83,6 +86,7 @@ async function push(client: SupabaseClient, userId: string, seq: number, cloudId
       pushingXp: null,
       dirty: after.tag === 'ready' && after.dirty,
       pushedResetAt: resetAt,
+      erasedAt: null,
     })
   } catch (error) {
     report('push', error)

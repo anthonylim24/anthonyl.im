@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BREATH_PHASES, STORAGE_KEYS } from '@/lib/constants'
 import { INITIAL_SYNC_STATE } from '@/lib/cloudSync/machine'
 import { readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
-import { useSyncStore } from '@/lib/cloudSync/store'
+import { eraseAllData, useSyncStore } from '@/lib/cloudSync/store'
 import { useGamificationStore } from '@/stores/gamificationStore'
 import { getEmptyHistoryState, useHistoryStore, type CompletedSession } from '@/stores/historyStore'
 import { getDefaultPracticeState, usePracticeStore } from '@/stores/practiceStore'
@@ -273,7 +273,7 @@ describe('useCloudSync lifecycle', () => {
 
 describe('useCloudSync merging', () => {
   it('a reload with default local settings keeps the synced ones (and keeps localStorage)', async () => {
-    writeSyncMeta({ ownerId: 'user_1', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null })
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
     const cloud = createCloud({ state: { xp: 0, settings: { ...DEFAULT_SETTINGS_STATE, theme: 'dark', soundVolume: 0.8 } } })
     signInAs('user_1')
     supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
@@ -289,7 +289,7 @@ describe('useCloudSync merging', () => {
   })
 
   it('adds XP earned on this device to XP earned elsewhere since the last sync', async () => {
-    writeSyncMeta({ ownerId: 'user_1', xpBase: 100, pushingXp: null, dirty: true, pushedResetAt: null })
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 100, pushingXp: null, dirty: true, pushedResetAt: null, erasedAt: null })
     useGamificationStore.setState({ xp: 130 })
     const cloud = createCloud({ state: { xp: 150, settings: {} } })
     signInAs('user_1')
@@ -304,7 +304,7 @@ describe('useCloudSync merging', () => {
   })
 
   it('a push whose progress landed but whose answer was lost does not count its XP twice', async () => {
-    writeSyncMeta({ ownerId: 'user_1', xpBase: 100, pushingXp: null, dirty: true, pushedResetAt: null })
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 100, pushingXp: null, dirty: true, pushedResetAt: null, erasedAt: null })
     useGamificationStore.setState({ xp: 150 })
     useHistoryStore.setState({ sessions: [session('earned-here')] })
     const cloud = createCloud({ state: { xp: 100, settings: {} } })
@@ -325,7 +325,7 @@ describe('useCloudSync merging', () => {
   })
 
   it("another account's data on this device is set aside, never merged into this account", async () => {
-    writeSyncMeta({ ownerId: 'user_a', xpBase: 300, pushingXp: null, dirty: true, pushedResetAt: null })
+    writeSyncMeta({ ownerId: 'user_a', xpBase: 300, pushingXp: null, dirty: true, pushedResetAt: null, erasedAt: null })
     useHistoryStore.setState({ sessions: [session('a-private')] })
     useGamificationStore.setState({ xp: 300, earnedBadges: ['first_session'] })
     const cloud = createCloud({ state: { xp: 20, settings: {} } })
@@ -399,7 +399,7 @@ describe('useCloudSync merging', () => {
   })
 
   it('a history erase made here deletes the older cloud rows on the next push', async () => {
-    writeSyncMeta({ ownerId: 'user_1', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null })
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
     const cloud = createCloud({ sessions: [sessionRow('old')] })
     signInAs('user_1')
     supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
@@ -414,6 +414,27 @@ describe('useCloudSync merging', () => {
     expect(cloud.sessionDeletes).toHaveBeenCalledWith('2026-05-10T00:00:00.000Z')
     expect(cloud.tables.sessions).toEqual([])
     expect(cloud.tables.state).toMatchObject({ settings: expect.objectContaining({ resetAt: '2026-05-10T00:00:00.000Z' }) })
+  })
+
+  it('Clear all data used signed out reaches the account whole at the next sign-in', async () => {
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 5000, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
+    useGamificationStore.setState({ xp: 5000, earnedBadges: ['first_session', 'streak_7'] })
+    useSettingsStore.setState({ theme: 'dark', updatedAt: 5 })
+    const cloud = createCloud({
+      state: { xp: 5000, earned_badges: ['first_session', 'streak_7'], settings: { ...DEFAULT_SETTINGS_STATE, theme: 'dark', updatedAt: 5 } },
+      sessions: [sessionRow('old')],
+    })
+    await eraseAllData(new Date('2026-05-10T00:00:00.000Z'))
+    signInAs('user_1')
+    supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
+
+    renderHook(() => useCloudSync())
+    await advance(3_000)
+
+    expect(useGamificationStore.getState()).toMatchObject({ xp: 0, earnedBadges: [] })
+    expect(useSettingsStore.getState().theme).toBe('light')
+    expect(cloud.tables.state).toMatchObject({ xp: 0, earned_badges: [], settings: expect.objectContaining({ theme: 'light' }) })
+    expect(cloud.tables.sessions).toEqual([])
   })
 })
 

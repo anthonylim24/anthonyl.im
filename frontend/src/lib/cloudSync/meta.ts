@@ -16,6 +16,9 @@ import { isDateString, isNonNegativeNumber, isRecord } from '@/stores/sessionRec
  *   wins a conflict on the next pull, even after a reload.
  * - `pushedResetAt`: the history erase the cloud has already applied, so the
  *   matching delete is sent once.
+ * - `erasedAt`: when "Clear all data" was used here while signed out. Unlike
+ *   "Clear history", which also moves the history's `resetAt`, it erased
+ *   progress, badges and settings too, so those give way at the next sync.
  *
  * No record at all means data from before this existed: merged cautiously.
  */
@@ -25,6 +28,7 @@ export interface SyncMeta {
   pushingXp: number | null
   dirty: boolean
   pushedResetAt: string | null
+  erasedAt: string | null
 }
 
 type MetaStorage = Pick<Storage, 'getItem' | 'setItem'>
@@ -53,6 +57,7 @@ export function parseSyncMeta(raw: string | null): SyncMeta | null {
     pushingXp: isNonNegativeNumber(value.pushingXp) ? value.pushingXp : null,
     dirty: value.dirty === true,
     pushedResetAt: isDateString(value.pushedResetAt) ? value.pushedResetAt : null,
+    erasedAt: isDateString(value.erasedAt) ? value.erasedAt : null,
   }
 }
 

@@ -41,16 +41,20 @@ export class EraseUnavailableError extends Error {
 }
 
 /**
- * "Clear all data". Signed out, this device's stores are reset. Signed in,
- * the synced copy is erased first and this device only after that succeeds,
- * so a failure leaves both as they were (and says so) instead of a local
- * erase the next sync would undo.
+ * "Clear all data". Signed out, this device's stores are reset, and when they
+ * belong to an account the erase reaches its copy at the next sign-in. Signed
+ * in, the synced copy is erased first and this device only after that
+ * succeeds, so a failure leaves both as they were (and says so) instead of a
+ * local erase the next sync would undo.
  */
 export async function eraseAllData(now: Date = new Date()): Promise<void> {
   const resetAt = now.toISOString()
   const { state, client } = useSyncStore.getState()
   if (state.tag === 'signedOut') {
     resetLocalStores(resetAt)
+    // Read after the reset, which marked it dirty.
+    const meta = readSyncMeta()
+    if (meta) writeSyncMeta({ ...meta, erasedAt: resetAt })
     return
   }
   if (state.tag !== 'ready' || state.pushing || !client) throw new EraseUnavailableError()
@@ -68,6 +72,7 @@ export async function eraseAllData(now: Date = new Date()): Promise<void> {
       pushingXp: null,
       dirty: readSyncMeta()?.dirty ?? false,
       pushedResetAt: sessionsErased ? resetAt : null,
+      erasedAt: null,
     })
     resetLocalStores(resetAt)
   } catch (error) {
