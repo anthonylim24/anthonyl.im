@@ -1,0 +1,89 @@
+// Each repo lint rule fires on the mistake it exists for and stays quiet on the
+// accepted pattern. These rules replace prose; this file is their proof.
+import { RuleTester } from 'eslint'
+import tseslint from 'typescript-eslint'
+import repo from './repo.js'
+
+const tester = new RuleTester({
+  languageOptions: {
+    parser: tseslint.parser,
+    parserOptions: { ecmaFeatures: { jsx: true } },
+    ecmaVersion: 2022,
+    sourceType: 'module',
+  },
+})
+
+const run = (name: keyof typeof repo.rules, valid: string[], invalid: string[]) =>
+  tester.run(name, repo.rules[name] as never, {
+    valid,
+    invalid: invalid.map((code) => ({ code, errors: 1 })),
+  })
+
+run(
+  'no-raw-fetch',
+  ['fetchApi("/api/trips")', 'const fetch = (u: string) => u; fetch("x")', 'client.fetch("/api")'],
+  ['fetch("/api/trips")', 'window.fetch("https://example.com")', 'globalThis.fetch("/api")', 'await fetch(url, { method: "POST" })'],
+)
+
+run(
+  'effect-run-via-runtime',
+  ['runPromise(effect)', 'Effect.fn("Trips.get")(function* () {})'],
+  ['Effect.runPromise(effect)', 'Effect.runSync(effect)', 'Effect.runFork(effect)', 'Effect.runPromiseExit(effect)'],
+)
+
+run(
+  'no-effect-layers',
+  ['import { Effect, Schema } from "effect"'],
+  ['import { Layer } from "effect"', 'import { Context } from "effect"', 'import { FetchHttpClient } from "@effect/platform"', 'class Api extends Effect.Service<Api>()("Api", {}) {}'],
+)
+
+run(
+  'schema-decode-only-for-errors',
+  ['Schema.TaggedError', 'Schema.Struct({})'],
+  ['Schema.decodeUnknownSync(TripSchema)(json)', 'Schema.decodeUnknownEither(X)(raw)', 'Schema.validateSync(X)(y)'],
+)
+
+run(
+  'lazy-via-lazy-retry',
+  ['import { lazyRetry } from "@/lib/lazyRetry"', 'import { Suspense } from "react"'],
+  ['import { lazy } from "react"', 'import React from "react"; React.lazy(() => import("./x"))', 'import * as R from "react"; R.lazy(f)'],
+)
+
+run(
+  'no-react-activity',
+  ['import { useState } from "react"'],
+  ['import { Activity } from "react"', 'import { unstable_Activity } from "react"', 'import React from "react"; React.Activity'],
+)
+
+run(
+  'use-effect-event-only-in-cloud-sync',
+  ['import { useLatestCallback } from "@/hooks/useLatestCallback"'],
+  ['import { useEffectEvent } from "react"'],
+)
+
+run(
+  'trips-portal-scope',
+  [
+    'createPortal(<div className="trips trips-portal"><p /></div>, document.body)',
+    'createPortal(<div {...sx("trips", "trip-chat-portal", c.viewer)} />, document.body)',
+    '<Select.Portal><div className="trips trips-portal"><Select.Content /></div></Select.Portal>',
+  ],
+  [
+    'createPortal(<div className="sheet" />, document.body)',
+    'createPortal(<div {...sx(c.viewer)} />, document.body)',
+    'ReactDOM.createPortal(<aside />, document.body)',
+    '<Dialog.Portal><Dialog.Content /></Dialog.Portal>',
+  ],
+)
+
+run(
+  'stylex-no-ampersand-selectors',
+  ['stylex.create({ a: { color: { default: "red", ":hover": "blue" } } })'],
+  ['stylex.create({ a: { color: { default: "red", ":is(.group:hover) &": "blue" } } })'],
+)
+
+run(
+  'stylex-no-define-vars',
+  ['import * as stylex from "@stylexjs/stylex"; stylex.create({})'],
+  ['import * as stylex from "@stylexjs/stylex"; stylex.defineVars({ a: "1" })', 'import { createTheme } from "@stylexjs/stylex"'],
+)

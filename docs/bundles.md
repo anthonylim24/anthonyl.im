@@ -31,7 +31,7 @@ Chunk size warning ceiling is 1100 kB (intentional — `maplibre` is the largest
 
 ## The entry
 
-Every route is a `lazyRetry` import in `AppRoutes.tsx`, Landing included, so `dist/index.html` preloads only what every app needs: `react-vendor`, `router` and the entry itself. `lib/telemetry.ts` is in the entry, but its Effect sender is an `import()` that downloads with the first report; a sender that fails or stalls to load leaves the report in the unsent queue for a later load. `scripts/check-entry-preloads.mjs` runs after `vite build` and fails the build if the modulepreload list names `effect`, `motion`, `radix`, `supabase`, `maplibre`, `three*`, `tiles3d` or `photoreal`; it also prints the entry's size.
+Every route is a `lazyRetry` import in `AppRoutes.tsx`, Landing included, so `dist/index.html` preloads only what every app needs: `react-vendor`, `router` and the entry itself. `lib/telemetry.ts` is in the entry, but its Effect sender is an `import()` that downloads with the first report; a sender that fails or stalls to load leaves the report in the unsent queue for a later load. `frontend/scripts/check-entry-preloads.mjs` runs after `vite build` and fails the build if the modulepreload list names `effect`, `motion`, `radix`, `supabase`, `maplibre`, `three*`, `tiles3d` or `photoreal`; it also prints the entry's size.
 
 | Entry JS (modulepreloads + `index-*.js`) | Files | Raw | Gzip |
 |---|---|---|---|
@@ -43,7 +43,7 @@ Before, `/` preloaded `motion` (59 kB gz), `supabase` (54 kB gz), `radix` (17 kB
 
 ## The entry stylesheet
 
-`index-*.css` holds `index.css` and every StyleX rule (`cssInjectionTarget` in `vite.config.ts`). The StyleX plugin adds its rules after Vite has minified the sheet, so the plugin minifies them itself (`lightningcssOptions: { minify: true }`); `scripts/check-stylex-css.mjs` fails the build if they are missing.
+`index-*.css` holds `index.css` and every StyleX rule (`cssInjectionTarget` in `vite.config.ts`). The StyleX plugin adds its rules after Vite has minified the sheet, so the plugin minifies them itself (`lightningcssOptions: { minify: true }`); `frontend/scripts/check-stylex-css.mjs` fails the build if they are missing.
 
 | `index-*.css` | Raw | Gzip |
 |---|---|---|
