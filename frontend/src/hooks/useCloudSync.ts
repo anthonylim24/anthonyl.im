@@ -23,6 +23,18 @@ function report(step: 'pull' | 'push', error: unknown) {
 }
 
 /**
+ * This device's data belongs to another account: set it aside before this one
+ * sees any of it, and before anything it does here is recorded, so a pull that
+ * lands later has nothing of the other account's to clear.
+ */
+function claimDevice(userId: string) {
+  const meta = readSyncMeta()
+  if (!meta || meta.ownerId === userId) return
+  resetLocalStores(null)
+  writeSyncMeta({ ownerId: userId, xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
+}
+
+/**
  * Pulls the cloud copy and merges it into the stores. Runs once per `seq`.
  * The local copy is read after the network answers and written back in the
  * same tick, so a change made while the request was out is merged, not lost.
@@ -32,9 +44,9 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
     const cloud = await pullCloud(client, userId)
     if (!isStill(userId, seq)) return null
 
+    // Claimed at sign-in; again here in case another tab has claimed it since.
+    claimDevice(userId)
     const meta = readSyncMeta()
-    // This device's data belongs to another account: start this one clean.
-    if (meta && meta.ownerId !== userId) resetLocalStores(null)
     const own = meta !== null && meta.ownerId === userId
     const merged = mergeSnapshots(readLocalSnapshot(), cloud.snapshot, {
       xpBase: meta === null ? null : own ? agreedXp(meta, cloud.snapshot.gamification.xp) : 0,
@@ -116,6 +128,7 @@ export function useCloudSync() {
   // Without a client (Supabase not configured) there is nothing to sync with.
   const userId = isSignedIn && user && client ? user.id : null
   useEffect(() => {
+    if (userId) claimDevice(userId)
     dispatchSync(userId ? { type: 'SIGNED_IN', userId } : { type: 'SIGNED_OUT' })
   }, [userId])
 

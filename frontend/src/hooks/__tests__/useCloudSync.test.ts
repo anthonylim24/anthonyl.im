@@ -366,6 +366,49 @@ describe('useCloudSync merging', () => {
     expect(readSyncMeta()?.ownerId).toBe('user_b')
   })
 
+  it("another account's data is gone the moment this one signs in, before the cloud answers", async () => {
+    writeSyncMeta({ ownerId: 'user_a', xpBase: 300, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
+    useHistoryStore.setState({ sessions: [session('a-private')] })
+    useGamificationStore.setState({ xp: 300, earnedBadges: ['first_session'] })
+    const cloud = createCloud({ state: { xp: 20, settings: {} } })
+    cloud.hold('pull')
+    signInAs('user_b')
+    supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
+
+    renderHook(() => useCloudSync())
+    await advance(1_000)
+
+    expect(tag()).toBe('pulling')
+    expect(useHistoryStore.getState().sessions).toEqual([])
+    expect(useGamificationStore.getState()).toMatchObject({ xp: 0, earnedBadges: [] })
+  })
+
+  it('a session made while the first pull keeps failing survives the pull that lands', async () => {
+    writeSyncMeta({ ownerId: 'user_a', xpBase: 300, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
+    useHistoryStore.setState({ sessions: [session('a-private')] })
+    useGamificationStore.setState({ xp: 300 })
+    const cloud = createCloud({ state: { xp: 20, settings: {} } })
+    cloud.fail.pull = 4 // both halves of the first two pulls
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    signInAs('user_b')
+    supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
+
+    renderHook(() => useCloudSync())
+    await advance(100)
+    expect(tag()).toBe('error')
+    act(() => {
+      useHistoryStore.setState({ sessions: [session('b-made-offline'), ...useHistoryStore.getState().sessions] })
+      useGamificationStore.setState({ xp: useGamificationStore.getState().xp + 40 })
+    })
+    await advance(30_000)
+
+    expect(tag()).toBe('ready')
+    expect(useHistoryStore.getState().sessions.map((s) => s.id)).toEqual(['b-made-offline'])
+    expect(useGamificationStore.getState().xp).toBe(60)
+    expect(cloud.tables.sessions.map((row) => row.id)).toEqual(['b-made-offline'])
+    expect(cloud.tables.state).toMatchObject({ user_id: 'user_b', xp: 60 })
+  })
+
   it('signing out keeps the data usable offline and remembers whose it is', async () => {
     const cloud = createCloud({ sessions: [sessionRow('cloud-1')] })
     signInAs('user_1')

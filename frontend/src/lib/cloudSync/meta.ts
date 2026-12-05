@@ -8,7 +8,8 @@ import { isDateString, isNonNegativeNumber, isRecord } from '@/stores/sessionRec
  *
  * - `ownerId`: the account the local stores belong to. Set on the first
  *   successful pull and kept after sign-out, so the data stays usable offline
- *   but is never merged into a different account.
+ *   but is never merged into a different account: when another one signs in,
+ *   the stores are emptied for it at once, before its pull.
  * - `xpBase`: the cloud XP total this device last agreed with (see `mergeXP`).
  * - `pushingXp`: the XP total a push that has not been answered was sending.
  *   A cloud that holds exactly this at the next pull got the push even though
