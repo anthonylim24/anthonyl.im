@@ -102,6 +102,8 @@ cd frontend && bun run lint && bun run build && bun run test:run
 
 Secrets: `SSH_HOST`, `SSH_USERNAME`, `SSH_KEY`, `FRONTEND_ENV`, `VITE_CLERK_PUBLISHABLE_KEY` (production Clerk key; `deploy/write-frontend-env.sh` drops any copy in `FRONTEND_ENV` and appends this one, with the `VITE_CLERK_PROXY_URL` and `VITE_SUPABASE_ANON_KEY` variables. Deploys and previews both use it: the preview API sidecar verifies tokens with the production `CLERK_SECRET_KEY`, so a preview on another Clerk instance cannot sign in). Droplet runtime secrets live in `~/.env` (copied into the staged tree each deploy). Details: `deploy/README.md`.
 
+**Asset carry-over.** Before the swap, earlier builds' hashed assets (up to 14 days old) go into the staged `frontend/dist/assets` as hard links (`cp -plnR`), so a tab open across a deploy can still lazy-load and releases share those bytes. A failed carry-over is a `::warning::` with cp's last line, never a failed deploy.
+
 ## Known failure modes (and where they are caught)
 
 | Failure | Catch |
