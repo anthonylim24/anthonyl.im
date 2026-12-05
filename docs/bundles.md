@@ -9,6 +9,7 @@ Source of truth: `frontend/vite.config.ts`.
 | `three-core` | `three.core.js` | Shared by the photoreal 3D view and every WebGPU scene |
 | `three` | three.js WebGL build + loaders + OrbitControls | Only loaded by the photoreal 3D view |
 | `three-webgpu` | `three/webgpu` + `three/tsl` + TSL addons + `three-blocks` | Lazy WebGPU scenes: landing hero, Lim, BreathFlow bloom |
+| `three-hdr` | `HDRLoader` only (`includeDependenciesRecursively: false`) | Lim's studio lighting. Inside `three`, the chat page downloaded the whole WebGL build (≈ 134 kB gzip) for this one loader |
 | `tiles3d` | 3d-tiles-renderer | Only loaded by the photoreal 3D view |
 | `maplibre` | maplibre-gl + `@maplibre/*` + `@mapbox/*` | Every Trips map. Lazy: loads with the first map (`map/engine.ts`), not with the route. ≈ 1.07 MB / 290 kB gzip |
 | `react-vendor` | react + react-dom + scheduler | Stable cache |
