@@ -112,8 +112,9 @@ with a chip to its day and "Back to wishlist" (`ideas/onDays.ts`).
 `photorealAvailable()` is true (a Google tiles / Places key plus WebGL2 in
 production; always in a dev build, which falls back to a procedural ground).
 
-**Concierge panel:** `TripChatLauncher` (in the layout chunk) draws the FAB;
-the panel (`TripChat.tsx`, `TripChatPanel`) is a lazy chunk fetched on the
+**Concierge panel:** `TripChatLauncher` (in the layout chunk, with its own
+`TripChatLauncher.stylex.ts`) draws the FAB; the panel (`TripChat.tsx`,
+`TripChatPanel`, `chat.stylex.ts`) is a lazy chunk fetched on the
 FAB's first hover, focus or press, and reads the trip on first open (merged
 with any newer `trip-changed` doc via `mergeFetchedTrip`). Docked on desktop
 it is a non-modal `complementary` region; expanded or on a phone it is a
