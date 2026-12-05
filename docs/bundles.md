@@ -40,3 +40,12 @@ Every route is a `lazyRetry` import in `AppRoutes.tsx`, Landing included, so `di
 | Telemetry's sender lazy (`effect` leaves the entry) | 4 | 299.8 kB | 96.2 kB |
 
 Before, `/` preloaded `motion` (59 kB gz), `supabase` (54 kB gz), `radix` (17 kB gz) and `icons` (10.5 kB gz) through the landing page's static import.
+
+## The entry stylesheet
+
+`index-*.css` holds `index.css` and every StyleX rule (`cssInjectionTarget` in `vite.config.ts`). The StyleX plugin adds its rules after Vite has minified the sheet, so the plugin minifies them itself (`lightningcssOptions: { minify: true }`); `scripts/check-stylex-css.mjs` fails the build if they are missing.
+
+| `index-*.css` | Raw | Gzip |
+|---|---|---|
+| StyleX rules unminified | 216.7 kB | 46.4 kB |
+| StyleX rules minified | 160.7 kB | 43.3 kB |

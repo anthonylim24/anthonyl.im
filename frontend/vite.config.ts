@@ -20,6 +20,8 @@ export default defineConfig({
         after: ["utilities"],
         prefix: "stylex",
       },
+      // The plugin adds its CSS after Vite has minified the sheet.
+      lightningcssOptions: { minify: true },
     }),
     react(),
   ],
