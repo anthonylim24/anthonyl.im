@@ -7,7 +7,7 @@ Pre-registration: [`PREREGISTRATION.md`](PREREGISTRATION.md) (commit 043f5a0c, b
 | | Files | Bytes | First-party | Vendored |
 |---|---|---|---|---|
 | `main` before the audit | 125 | 779,942 | 372,854 | 407,088 |
-| Now | 42 | 271,829 | 90,292 | 181,537 |
+| Now | 42 | 269,129 | 87,592 | 181,537 |
 
 `AGENTS.md`, the only always-loaded file, went from 37,416 to 5,628 bytes. `bun evals/agent-text/inventory.ts <ref>` lists every file with its size, how it reaches an agent and whose it is.
 
@@ -22,11 +22,11 @@ Claims were classified one sentence, bullet or table row at a time, against the 
 |---|---|---|---|---|---|
 | `docs/trips.md` | 47,959 → 6,821 | 781 | 39 | 30 | 6 |
 | `DESIGN.md` | 30,600 → 5,301 | 466 | 33 | 50 | 8 |
-| `PRODUCT.md` | 61,638 → 11,947 | 689 | 59 | 67 | 27 (+1 U) |
-| `docs/lim.md` | 26,086 → 2,964 | ~114 | 8 | ~11 | 3 |
-| `docs/art.md` | 7,041 → 2,678 | 29 | 3 | 12 | 2 |
+| `PRODUCT.md` | 61,638 → 10,314 | 689 | 59 | 67 | 27 (+1 U) |
+| `docs/lim.md` | 26,086 → 2,250 | ~114 | 8 | ~11 | 3 |
+| `docs/art.md` | 7,041 → 2,325 | 29 | 3 | 12 | 2 |
 | Ops docs (`docs/ci-cd.md`, `pr-previews.md`, `observability.md`, `env.md`, `bundles.md`, `codex-cloud.md`, `deploy/README.md`, `.claude/cloud/README.md`) | 76,776 → 18,525 | ~261 | 8 | 102 | 18 |
-| **Total counted** | 250,100 → 48,236 | **~2,340** | **150** | **~272** | **64** |
+| **Total counted** | 250,100 → 45,536 | **~2,340** | **150** | **~272** | **64** |
 
 `AGENTS.md` and the skills were pruned by section, not counted claim by claim. Deleted that way: two restated skills, the `effect-ts` and `stylex` skills (replaced by lints), the `.agents` memory folder and the skills catalog.
 
@@ -47,9 +47,11 @@ Other checks:
 
 Each check was proven to fail on an injected violation, and each had zero violations when it was added.
 
-**E claims still in prose.** In `PRODUCT.md`, `docs/lim.md` and `docs/art.md`, 70 E claims were left in place:
-- About 35 of them are already covered by existing tests, so the prose can go. That is the next pass.
-- The rest need a check that does not exist yet: WCAG contrast, 44 px boxes and a reduced-motion e2e run.
+**E claims already held by tests.** The first pass left 70 E claims in `PRODUCT.md`, `docs/lim.md` and `docs/art.md`. 35 of them cited an existing test. A second pass (commit 0034a5dc) read each cited test against its claim:
+- **34 are deleted.** Where the prose told an agent what to do (a toy's builder, render and mesh, a badge's seal, mirroring a Lim catalog id), that instruction is now the test's failure message. A planted catalog toy with no art and no server id confirmed the new messages print.
+- **One stays:** "Autosave asks Keep mine / Use theirs only on a true clash." Tests hold it for today's fields, but in the ablation new code broke it (section 4), and nothing but prose reaches new code.
+
+The other 35 E claims need a check that does not exist yet, for example WCAG contrast, 44 px boxes, a reduced-motion e2e run or a lint against `--ta*` in focus styles.
 
 ## 2. Ablation scorecard (out of 20: gate 6, hidden probes 6, blinded judge 8)
 
