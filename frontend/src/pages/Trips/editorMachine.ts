@@ -190,8 +190,11 @@ function replayPlan(doc: Trip, from: Plan, to: Plan): Trip {
   const days = mergeDays(from.days, to.days, doc.days, "mine")
   // The wishlist: a stop moved onto a day comes back to it on undo.
   const ideas = from.ideas === to.ideas ? doc.ideas : mergeItems(from.ideas ?? [], to.ideas ?? [], doc.ideas ?? [])
+  // Dates come from the step only when it changed them: a newer change of dates kept its days.
+  const startDate = from.startDate === to.startDate ? doc.startDate : to.startDate
+  const endDate = from.endDate === to.endDate ? doc.endDate : to.endDate
   // An idea scheduled since (by a review) stays on its day, the undone edit with it.
-  return scheduledOnce(from, to, { ...doc, days, startDate: to.startDate, endDate: to.endDate, ideas })
+  return scheduledOnce(from, to, { ...doc, days, startDate, endDate, ideas })
 }
 
 function record(history: History, prev: Trip, next: Trip, undo: UndoMark | undefined): History {

@@ -752,6 +752,16 @@ describe("undo and redo", () => {
     expect(state.doc.days).toHaveLength(2)
   })
 
+  it("keeps the dates someone else changed since, when the step undone did not change them", () => {
+    const { state: out, sent } = saving(run([notesOnMarket("Cash only")], loaded()))
+    const saved = { ...sent, updatedAt: T1 }
+    const longer: Trip = { ...saved, updatedAt: T2, endDate: "2026-07-12", days: [...saved.days, { id: "day-3", date: "2026-07-12", items: [] }] }
+    const state = run([{ type: "SAVE_OK", sent, saved }, { type: "EXTERNAL_CHANGE", trip: longer }, { type: "UNDO" }], out) as Ready
+    expect(state.doc.days.map((d) => d.date)).toEqual(["2026-07-10", "2026-07-11", "2026-07-12"])
+    expect([state.doc.startDate, state.doc.endDate]).toEqual(["2026-07-10", "2026-07-12"])
+    expect(marketOf(state)[0]!.notes).toBeUndefined()
+  })
+
   it(`keeps the last ${HISTORY_LIMIT} steps`, () => {
     const events = Array.from({ length: HISTORY_LIMIT + 5 }, (_, i) => addTo("day-1", makeItem({ id: `x${i}` }), { label: `Added ${i}` }))
     const state = run(events, loaded()) as Ready

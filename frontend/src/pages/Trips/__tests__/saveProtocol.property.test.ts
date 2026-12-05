@@ -413,8 +413,10 @@ function keepsTheirs(world: World) {
       if (ledger.mineTouched.has(id)) continue
       expect(titleOf(server.trip, id), `their title on ${id}`).toBe(token)
     } else if (field === "day") {
-      // The move decides the day, unless the traveller moved the stop too.
+      // The move decides the day, unless the traveller moved the stop too, or
+      // their day is gone because the traveller's dates won.
       if (ledger.mine.has(slot)) continue
+      if (ledger.mineDates && !server.trip.days.some((d) => d.id === token)) continue
       expect(dayOfStop(server.trip, id), `their move of ${id}`).toBe(token)
     } else {
       if (ledger.mine.has(slot)) continue
@@ -489,6 +491,14 @@ const undoAfterTheirMove: Step[] = [
   { k: "hear", how: "trip-changed" },
   { k: "undo" },
 ]
+const undoAfterTheirDates: Step[] = [
+  { k: "mineNotes", day: 0, stop: 0 },
+  { k: "debounce" },
+  { k: "network", pick: 0, fate: "answered" },
+  { k: "theirsExtend" },
+  { k: "hear", how: "trip-changed" },
+  { k: "undo" },
+]
 
 describe("save protocol (property)", () => {
   const params = (...examples: Step[][]) => ({ numRuns: RUNS, examples: examples.map((steps): [Step[]] => [steps]) })
@@ -519,7 +529,7 @@ describe("save protocol (property)", () => {
 
   it("every edit saves and no one else's change is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: false, dates: false }), (steps) => {
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: false, dates: true }), (steps) => {
         const world = play(steps)
         settles(world)
         keepsTheirs(world)
@@ -532,7 +542,7 @@ describe("save protocol (property)", () => {
   // Lossless: a lost answer plus a move back is the defect pinned below.
   it("a stop moved on either side ends on one day, and no one's edit is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: false, theirs: true, lossy: false, moves: true, dates: false }), (steps) => {
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: false, moves: true, dates: true }), (steps) => {
         const world = play(steps)
         settles(world)
         keepsTheirs(world)
@@ -552,12 +562,12 @@ describe("save protocol (property)", () => {
 
   it("undo and redo never take back someone else's change", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: false }), (steps) => {
+      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: true }), (steps) => {
         const world = play(steps)
         settles(world)
         keepsTheirs(world)
       }),
-      params(undoAcrossTheirCopy, redoOverTheirRename, undoAfterTheirMove),
+      params(undoAcrossTheirCopy, redoOverTheirRename, undoAfterTheirMove, undoAfterTheirDates),
     )
   }, TIMEOUT_MS)
 })
