@@ -481,6 +481,14 @@ const redoOverTheirRename: Step[] = [
   { k: "hear", how: "trip-changed" },
   { k: "redo" },
 ]
+const undoAfterTheirMove: Step[] = [
+  { k: "mineNotes", day: 0, stop: 0 },
+  { k: "debounce" },
+  { k: "network", pick: 0, fate: "answered" },
+  { k: "theirsMove", day: 0, stop: 0, to: 1 },
+  { k: "hear", how: "trip-changed" },
+  { k: "undo" },
+]
 
 describe("save protocol (property)", () => {
   const params = (...examples: Step[][]) => ({ numRuns: RUNS, examples: examples.map((steps): [Step[]] => [steps]) })
@@ -544,12 +552,12 @@ describe("save protocol (property)", () => {
 
   it("undo and redo never take back someone else's change", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: false, dates: false }), (steps) => {
+      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: false }), (steps) => {
         const world = play(steps)
         settles(world)
         keepsTheirs(world)
       }),
-      params(undoAcrossTheirCopy, redoOverTheirRename),
+      params(undoAcrossTheirCopy, redoOverTheirRename, undoAfterTheirMove),
     )
   }, TIMEOUT_MS)
 })

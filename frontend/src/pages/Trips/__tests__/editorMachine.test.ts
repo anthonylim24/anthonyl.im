@@ -701,6 +701,46 @@ describe("undo and redo", () => {
     expect(itemIds(state, 1)).toEqual(["museum", "concierge"])
   })
 
+  const notesOnMarket = (notes: string): EditorEvent => ({
+    type: "EDIT",
+    fn: (doc) => ({ ...doc, days: doc.days.map((d) => ({ ...d, items: d.items.map((i) => (i.id === "market" ? { ...i, notes } : i)) })) }),
+  })
+  const marketTo = (from: Trip, dayId: string): Trip => {
+    const stop = from.days.flatMap((d) => d.items).find((i) => i.id === "market")!
+    return {
+      ...from,
+      days: from.days.map((d) => {
+        const rest = d.items.filter((i) => i.id !== "market")
+        return { ...d, items: d.id === dayId ? [...rest, stop] : rest }
+      }),
+    }
+  }
+  const marketOf = (state: Editor) => (state as Ready).doc.days.flatMap((d) => d.items).filter((i) => i.id === "market")
+
+  it("undoes an edit to a stop someone else moved since, on the day they moved it to", () => {
+    const { state: out, sent } = saving(run([notesOnMarket("Cash only")], loaded()))
+    const saved = { ...sent, updatedAt: T1 }
+    const state = run([{ type: "SAVE_OK", sent, saved }, { type: "EXTERNAL_CHANGE", trip: { ...marketTo(saved, "day-2"), updatedAt: T2 } }, { type: "UNDO" }], out)
+    expect(itemIds(state, 0)).toEqual([])
+    expect(itemIds(state, 1)).toEqual(["museum", "market"])
+    expect(marketOf(state)[0]!.notes).toBeUndefined()
+  })
+
+  it("undoes a move back to the stop's day, with the edit someone else made since", () => {
+    const move: EditorEvent = { type: "EDIT", fn: (doc) => marketTo(doc, "day-2"), undo: { label: "Moved a stop to another day", toast: true } }
+    const { state: out, sent } = saving(run([move], loaded()))
+    const saved = { ...sent, updatedAt: T1 }
+    const retitled: Trip = {
+      ...saved,
+      updatedAt: T2,
+      days: saved.days.map((d) => ({ ...d, items: d.items.map((i) => (i.id === "market" ? { ...i, title: "Flea market" } : i)) })),
+    }
+    const state = run([{ type: "SAVE_OK", sent, saved }, { type: "EXTERNAL_CHANGE", trip: retitled }, { type: "UNDO" }], out)
+    expect(itemIds(state, 0)).toEqual(["market"])
+    expect(itemIds(state, 1)).toEqual(["museum"])
+    expect(marketOf(state)[0]!.title).toBe("Flea market")
+  })
+
   it("restores the dates with the days (shortening a trip is undoable)", () => {
     const shorten: EditorEvent = {
       type: "EDIT",

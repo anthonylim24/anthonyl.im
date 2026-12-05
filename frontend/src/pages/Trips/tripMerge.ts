@@ -210,7 +210,7 @@ function mergePlan(base: readonly TripDay[], mine: readonly TripDay[], theirs: r
     if (merged === NO_MERGE) return NO_MERGE
     days.push(merged)
   }
-  return { days, layoutFrom }
+  return { days: onePlacePerStop(base, mine, theirs, days, side ?? "mine"), layoutFrom }
 }
 
 /** Null on a true clash; with `side`, that side wins only what clashes and the merge always succeeds. */
@@ -287,8 +287,7 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip): Trip | null
 function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side): Trip | null {
   const plan = mergePlan(base.days, mine.days, theirs.days, side)
   if (plan === NO_MERGE) return null
-  const days = onePlacePerStop(base.days, mine.days, theirs.days, plan.days, side ?? "mine")
-  const out: Record<string, unknown> = { ...theirs, days }
+  const out: Record<string, unknown> = { ...theirs, days: plan.days }
   const [b, m, t] = [base, mine, theirs] as unknown as Record<string, unknown>[]
   for (const field of TRIP_FIELDS) {
     // Days that won as a whole bring their dates with them.
