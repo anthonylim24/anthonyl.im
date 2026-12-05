@@ -43,8 +43,9 @@ export function createCommentsFetcher(deps: FetchCommentsDeps): CommentsFetcher 
     const remembered = recallComments(igUrl);
     if (remembered?.length) return remembered.slice(0, opts.limit ?? remembered.length);
     if (deps.apifyToken) {
-      const apify = await tryApify(igUrl, f, deps.apifyToken);
+      const apify = await tryApify(igUrl, f, deps.apifyToken, opts.signal);
       if (apify.comments?.length) return apify.comments.slice(0, opts.limit ?? apify.comments.length);
+      opts.signal?.throwIfAborted();
     }
     if (!deps.brightDataApiKey) {
       // Soft-fail: no key configured → no comments. Caller treats this
@@ -60,9 +61,9 @@ export function createCommentsFetcher(deps: FetchCommentsDeps): CommentsFetcher 
           'Content-Type': 'application/json',
         },
         body: JSON.stringify([{ url: igUrl }]),
-        // 3-min default cap so a hung Bright Data response can't pin a worker
-        // job indefinitely; mirrors tryBrightData's timeout in fetchPost.ts.
-        signal: opts.signal ?? AbortSignal.timeout(180_000),
+        // A 3-minute cap of its own, as tryBrightData has in fetchPost.ts,
+        // whatever the caller's signal allows.
+        signal: opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(180_000)]) : AbortSignal.timeout(180_000),
       });
     if (r.status === 429) throw new RetryableError('bright-data comments rate-limited', 300_000);
     if (!r.ok) {

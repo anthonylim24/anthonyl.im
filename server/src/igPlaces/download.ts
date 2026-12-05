@@ -1,4 +1,6 @@
-import { rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /** Largest video the worker will hold on disk. Instagram reels are a few
  *  MB to a few tens of MB; anything bigger is not worth a 1 GB droplet. */
@@ -8,6 +10,22 @@ export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /** yt-dlp's `--max-filesize` value for the same cap. */
 export const YT_DLP_MAX_FILESIZE = `${Math.floor(MAX_VIDEO_BYTES / (1024 * 1024))}M`;
+
+/**
+ * Run one download in a fresh directory under the system temp dir. When
+ * `fill` throws, the directory is removed with whatever it holds; when it
+ * succeeds, the directory is the caller's (buildBundle removes it once the
+ * bundle is built).
+ */
+export async function inTempDir<T>(prefix: string, fill: (dir: string) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  try {
+    return await fill(dir);
+  } catch (err) {
+    await rm(dir, { recursive: true, force: true });
+    throw err;
+  }
+}
 
 /**
  * Stream a response body to `outPath`, never holding more than one chunk in

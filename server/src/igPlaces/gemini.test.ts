@@ -1,6 +1,7 @@
 import { test, expect, describe, mock } from 'bun:test';
 import {
   createGeminiExtractor,
+  createGeminiPlaceResolver,
   createGeminiVideoAnalyzer,
   createGeminiVideoTranscriber,
   fetchGeminiModel,
@@ -128,6 +129,36 @@ describe('createGeminiExtractor', () => {
     expect(out).toEqual([]);
   });
 
+  test('cleans each place the model wrote, and one bad entry drops only itself', async () => {
+    const places = [
+      {
+        name: 'X'.repeat(5000), city: { nested: true }, address: 12345, confidence: 95,
+        supporting_quote: ['a'], name_romanized: 7, is_subject: 'false', category: 'bakery',
+      },
+      null, 'Cafe Onion', { name: '   ' }, { name: 42 }, { city: 'Seoul' },
+      { name: '  Good Cafe ', confidence: 'high', signal_source: 'image' },
+    ];
+    const fetch = mockFetch([{
+      url: /generateContent$/,
+      response: () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ places }) }] } }] })),
+    }]) as unknown as typeof globalThis.fetch;
+    const out = await createGeminiExtractor({ apiKey: 'k', fetch })(baseBundle);
+    expect(out.map((p) => p.name)).toEqual(['X'.repeat(200), 'Good Cafe']);
+    expect(out[0]).toMatchObject({
+      name_romanized: '7', city: null, address: '12345', category: 'cafe', confidence: 1,
+      confidence_band: 'high', is_subject: false, supporting_quote: '', signal_source: 'caption', vote_count: 1,
+    });
+    expect(out[1]).toMatchObject({ confidence: 0.9, confidence_band: 'high', signal_source: 'ocr', city: null, address: null });
+  });
+
+  test('a places field that is not a list reads as no places', async () => {
+    const fetch = mockFetch([{
+      url: /generateContent$/,
+      response: () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"places":{"name":"Cafe"}}' }] } }] })),
+    }]) as unknown as typeof globalThis.fetch;
+    expect(await createGeminiExtractor({ apiKey: 'k', fetch })(baseBundle)).toEqual([]);
+  });
+
   test('429 throws RetryableError', async () => {
     const fetch = mockFetch([{
       url: /generateContent$/,
@@ -176,6 +207,43 @@ describe('createGeminiExtractor', () => {
     await extract(baseBundle);
     expect(captured.tools).toEqual([{ googleMaps: {} }]);
     expect(captured.generationConfig.thinkingConfig).toBeDefined();
+  });
+});
+
+describe('createGeminiPlaceResolver', () => {
+  function resolverAnswering(reply: Record<string, unknown>) {
+    const prompts: string[] = [];
+    const fetch = (async (_url: string, init: RequestInit) => {
+      prompts.push(JSON.parse(String(init.body)).contents[0].parts[0].text);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] }));
+    }) as unknown as typeof globalThis.fetch;
+    return { resolve: createGeminiPlaceResolver({ apiKey: 'k', fetch }), prompts };
+  }
+
+  test('a place outside Korea is resolved where it is', async () => {
+    const { resolve, prompts } = resolverAnswering({
+      name: 'Time Out Market Lisboa', address: 'Av. 24 de Julho 49, Lisboa', lat: 38.7069, lng: -9.1459, confidence: 0.97, chose: 'google',
+    });
+    const out = await resolve({ name: 'Time Out Market', city: 'Lisbon' });
+    expect(out).toMatchObject({ name: 'Time Out Market Lisboa', lat: 38.7069, lng: -9.1459, chose: 'google' });
+    expect(prompts[0]).not.toContain('Korea');
+  });
+
+  test('a Korean place is described as one and must resolve inside Korea', async () => {
+    const { resolve, prompts } = resolverAnswering({
+      name: 'Onion', address: 'Shibuya, Tokyo', lat: 35.66, lng: 139.7, confidence: 0.9, chose: 'gemini-new',
+    });
+    expect(await resolve({ name: 'Cafe Onion', nameRomanized: '어니언', city: 'Seoul' })).toBeNull();
+    expect(prompts[0]).toContain('South Korea');
+  });
+
+  test('coordinates must be numbers on the globe', async () => {
+    for (const [lat, lng] of [[null, null], ['', ''], [true, false], [91, 10], [10, -181], ['38.7', 'west']]) {
+      const { resolve } = resolverAnswering({ name: 'Somewhere', address: 'A street', lat, lng, confidence: 0.9, chose: 'gemini-new' });
+      expect(await resolve({ name: 'Somewhere', city: 'Lisbon' })).toBeNull();
+    }
+    const { resolve } = resolverAnswering({ name: 'Somewhere', address: 'A street', lat: '38.7', lng: '-9.1', confidence: 0.9, chose: 'gemini-new' });
+    expect(await resolve({ name: 'Somewhere', city: 'Lisbon' })).toMatchObject({ lat: 38.7, lng: -9.1 });
   });
 });
 
@@ -276,6 +344,34 @@ describe('createGeminiVideoTranscriber', () => {
     }
   });
 
+  test('analyzer: cleans its places like the text extractor, keeping its own default source', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gemini-test-'));
+    const path = join(dir, 'video.mp4');
+    await writeFile(path, new Uint8Array(64));
+    try {
+      const reply = { transcript: 7, ocrText: 'menu', places: [null, { name: ' Tak ', confidence: -3, city: ['Seoul'] }] };
+      const fetch = (async (input: string, init?: RequestInit) => {
+        if (input.endsWith('/upload/v1beta/files') && init?.method === 'POST') {
+          return new Response(null, { status: 200, headers: { 'x-goog-upload-url': 'https://upload.example/u5' } });
+        }
+        if (input === 'https://upload.example/u5') {
+          return new Response(JSON.stringify({ file: { name: 'files/w', uri: 'gs://w', state: 'ACTIVE' } }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] }));
+      }) as unknown as typeof globalThis.fetch;
+      const analyze = createGeminiVideoAnalyzer({ apiKey: 'k', fetch });
+      const post = { shortcode: 'abc', url: 'https://x', caption: '', mediaItems: [{ type: 'video' as const, url: 'x' }], source: 'bright-data' as const, raw: {} };
+      const result = await analyze(post, path);
+      expect(result.transcript).toBe('');
+      expect(result.places).toHaveLength(1);
+      expect(result.places[0]).toMatchObject({
+        name: 'Tak', city: null, confidence: 0, confidence_band: 'low', signal_source: 'transcript',
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test('analyzer: returns empty result if Gemini output is non-JSON', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'gemini-test-'));
     const path = join(dir, 'video.mp4');
@@ -330,5 +426,52 @@ describe('createGeminiVideoTranscriber', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  test('a job cancelled while a transient 5xx waits to retry stops at once, with no second call', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gemini-test-'));
+    const path = join(dir, 'video.mp4');
+    await writeFile(path, new Uint8Array(64));
+    try {
+      let generations = 0;
+      const fetch = mock(async (input: string, init?: RequestInit) => {
+        if (input.endsWith('/upload/v1beta/files') && init?.method === 'POST') {
+          return new Response(null, { status: 200, headers: { 'x-goog-upload-url': 'https://upload.example/u6' } });
+        }
+        if (input === 'https://upload.example/u6') {
+          return new Response(JSON.stringify({ file: { name: 'files/x', uri: 'gs://x', state: 'ACTIVE' } }), { status: 200 });
+        }
+        if (input.endsWith(':generateContent')) {
+          generations++;
+          return new Response('{"error":{"code":503}}', { status: 503 });
+        }
+        throw new Error(`unexpected: ${input}`);
+      }) as unknown as typeof globalThis.fetch;
+      const job = new AbortController();
+      const started = performance.now();
+      const running = createGeminiVideoTranscriber({ apiKey: 'k', fetch })(path, job.signal);
+      setTimeout(() => job.abort(new Error('job timed out')), 30);
+      await expect(running).rejects.toThrow(/timed out/);
+      expect(performance.now() - started).toBeLessThan(500);
+      expect(generations).toBe(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Gemini answer text', () => {
+  test('the model\'s thought parts are never read as its answer', async () => {
+    const fetch = mockFetch([{
+      url: /generateContent$/,
+      response: () => new Response(JSON.stringify({
+        candidates: [{ content: { parts: [
+          { thought: true, text: 'Draft: {"places":[{"name":"Scratch Pad","confidence":0.9}]}' },
+          { text: '{"places":[{"name":"Real Cafe","confidence":0.9,"category":"cafe"}]}' },
+        ] } }],
+      })),
+    }]) as unknown as typeof globalThis.fetch;
+    const out = await createGeminiExtractor({ apiKey: 'k', fetch })(baseBundle);
+    expect(out.map((p) => p.name)).toEqual(['Real Cafe']);
   });
 });

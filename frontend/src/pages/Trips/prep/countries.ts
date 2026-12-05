@@ -1,3 +1,5 @@
+import { COUNTRY_NAMES, type CountryCode, type CountryName } from "./countryPlaces"
+
 // Static travel facts for the countries people most often plan trips to,
 // keyed by ISO 3166-1 alpha-2. A field that could not be stated with
 // confidence for a country is left out rather than guessed; the Essentials
@@ -8,8 +10,9 @@
 // types than it has: the ones a traveller meets most. Tipping, languages,
 // driving side and calling codes are general knowledge, not source-checked.
 //
-// `prep/__tests__/countries.test.ts` checks every code, currency and zone
-// against `Intl`, and every city and zone below against this table.
+// Names, aliases, cities and zones are in `countryPlaces.ts`, keyed by the
+// same codes; `prep/__tests__/countries.test.ts` checks every code, currency
+// and zone against `Intl`.
 
 export interface EmergencyNumber {
   /** "Police", "Ambulance", "Emergency". */
@@ -23,7 +26,6 @@ export interface Mains {
 }
 
 interface Facts {
-  name: string
   /** ISO 4217 code and its English name. */
   currency: readonly [code: string, name: string]
   /** IEC socket letters. */
@@ -34,12 +36,6 @@ interface Facts {
   tipping?: string
   languages?: string
   callingCode?: string
-  /** The zone used when nothing more specific is known (usually the capital's). */
-  zone: string
-  /** Spans several UTC offsets, so the clock names the city it shows. */
-  multiZone?: boolean
-  /** Other names travellers type, besides `name`. */
-  aliases?: readonly string[]
 }
 
 const EU_MAINS: Mains = { volts: [230], hertz: [50] }
@@ -50,7 +46,6 @@ const N911: readonly EmergencyNumber[] = [{ label: "Emergency", number: "911" }]
 const TABLE = {
   // ── East Asia ─────────────────────────────────────────────────────────
   JP: {
-    name: "Japan",
     currency: ["JPY", "Japanese yen"],
     plugs: ["A", "B"],
     power: { volts: [100], hertz: [50, 60] },
@@ -62,11 +57,8 @@ const TABLE = {
     tipping: "Not customary; a tip can cause confusion.",
     languages: "Japanese",
     callingCode: "+81",
-    zone: "Asia/Tokyo",
-    aliases: ["日本"],
   },
   KR: {
-    name: "South Korea",
     currency: ["KRW", "South Korean won"],
     plugs: CF,
     power: { volts: [220], hertz: [60] },
@@ -79,11 +71,8 @@ const TABLE = {
     tipping: "Not customary.",
     languages: "Korean",
     callingCode: "+82",
-    zone: "Asia/Seoul",
-    aliases: ["korea", "republic of korea", "대한민국", "한국"],
   },
   CN: {
-    name: "China",
     currency: ["CNY", "Chinese yuan"],
     plugs: ["A", "I"],
     power: { volts: [220], hertz: [50] },
@@ -96,11 +85,8 @@ const TABLE = {
     tipping: "Not customary, except for tour guides and some upscale hotels.",
     languages: "Mandarin Chinese",
     callingCode: "+86",
-    zone: "Asia/Shanghai",
-    aliases: ["mainland china", "prc", "中国"],
   },
   HK: {
-    name: "Hong Kong",
     currency: ["HKD", "Hong Kong dollar"],
     plugs: ["G"],
     power: { volts: [220], hertz: [50] },
@@ -109,11 +95,8 @@ const TABLE = {
     tipping: "Restaurants usually add a 10% service charge; rounding up is common elsewhere.",
     languages: "Cantonese, English",
     callingCode: "+852",
-    zone: "Asia/Hong_Kong",
-    aliases: ["香港"],
   },
   TW: {
-    name: "Taiwan",
     currency: ["TWD", "New Taiwan dollar"],
     plugs: ["A", "B"],
     power: { volts: [110], hertz: [60] },
@@ -125,13 +108,10 @@ const TABLE = {
     tipping: "Not customary; restaurants often add a 10% service charge.",
     languages: "Mandarin Chinese",
     callingCode: "+886",
-    zone: "Asia/Taipei",
-    aliases: ["台灣", "台湾"],
   },
 
   // ── Southeast and South Asia ──────────────────────────────────────────
   TH: {
-    name: "Thailand",
     currency: ["THB", "Thai baht"],
     plugs: ["A", "B", "C", "O"],
     power: { volts: [230], hertz: [50] },
@@ -144,10 +124,8 @@ const TABLE = {
     tipping: "Not expected; leaving small change or rounding up is appreciated.",
     languages: "Thai",
     callingCode: "+66",
-    zone: "Asia/Bangkok",
   },
   VN: {
-    name: "Vietnam",
     currency: ["VND", "Vietnamese dong"],
     plugs: ["A", "C"],
     power: { volts: [220], hertz: [50] },
@@ -160,11 +138,8 @@ const TABLE = {
     tipping: "Not expected; small tips for guides and good service are appreciated.",
     languages: "Vietnamese",
     callingCode: "+84",
-    zone: "Asia/Ho_Chi_Minh",
-    aliases: ["viet nam"],
   },
   SG: {
-    name: "Singapore",
     currency: ["SGD", "Singapore dollar"],
     plugs: ["G"],
     power: { volts: [230], hertz: [50] },
@@ -176,10 +151,8 @@ const TABLE = {
     tipping: "Not customary; restaurants add a 10% service charge.",
     languages: "English, Malay, Mandarin, Tamil",
     callingCode: "+65",
-    zone: "Asia/Singapore",
   },
   MY: {
-    name: "Malaysia",
     currency: ["MYR", "Malaysian ringgit"],
     plugs: ["G"],
     power: { volts: [230], hertz: [50] },
@@ -188,10 +161,8 @@ const TABLE = {
     tipping: "Not customary; many restaurants add a 10% service charge.",
     languages: "Malay",
     callingCode: "+60",
-    zone: "Asia/Kuala_Lumpur",
   },
   ID: {
-    name: "Indonesia",
     currency: ["IDR", "Indonesian rupiah"],
     plugs: CF,
     power: { volts: [230], hertz: [50] },
@@ -200,11 +171,8 @@ const TABLE = {
     tipping: "Not required; 5–10% is appreciated where no service charge is added.",
     languages: "Indonesian",
     callingCode: "+62",
-    zone: "Asia/Jakarta",
-    multiZone: true,
   },
   PH: {
-    name: "Philippines",
     currency: ["PHP", "Philippine peso"],
     plugs: ["A", "B", "C"],
     power: { volts: [230], hertz: [60] },
@@ -213,11 +181,8 @@ const TABLE = {
     tipping: "About 10% where no service charge is added.",
     languages: "Filipino, English",
     callingCode: "+63",
-    zone: "Asia/Manila",
-    aliases: ["the philippines"],
   },
   IN: {
-    name: "India",
     currency: ["INR", "Indian rupee"],
     plugs: ["C", "D", "M"],
     power: { volts: [230], hertz: [50] },
@@ -226,10 +191,8 @@ const TABLE = {
     tipping: "About 10% at restaurants where no service charge is added.",
     languages: "Hindi, English",
     callingCode: "+91",
-    zone: "Asia/Kolkata",
   },
   LK: {
-    name: "Sri Lanka",
     currency: ["LKR", "Sri Lankan rupee"],
     plugs: ["D", "G"],
     power: { volts: [230], hertz: [50] },
@@ -241,10 +204,8 @@ const TABLE = {
     tipping: "A 10% service charge is common; small extra tips are appreciated.",
     languages: "Sinhala, Tamil",
     callingCode: "+94",
-    zone: "Asia/Colombo",
   },
   NP: {
-    name: "Nepal",
     currency: ["NPR", "Nepalese rupee"],
     plugs: ["C", "D", "M"],
     power: { volts: [230], hertz: [50] },
@@ -257,10 +218,8 @@ const TABLE = {
     tipping: "About 10% at restaurants; guides and porters are usually tipped.",
     languages: "Nepali",
     callingCode: "+977",
-    zone: "Asia/Kathmandu",
   },
   KH: {
-    name: "Cambodia",
     currency: ["KHR", "Cambodian riel"],
     plugs: ["A", "C", "G"],
     power: { volts: [230], hertz: [50] },
@@ -273,10 +232,8 @@ const TABLE = {
     tipping: "Not required; small tips are appreciated.",
     languages: "Khmer",
     callingCode: "+855",
-    zone: "Asia/Phnom_Penh",
   },
   MV: {
-    name: "Maldives",
     currency: ["MVR", "Maldivian rufiyaa"],
     power: { volts: [230], hertz: [50] },
     emergency: [{ label: "Police", number: "119" }],
@@ -284,13 +241,10 @@ const TABLE = {
     tipping: "Resorts and restaurants usually add a 10% service charge.",
     languages: "Dhivehi",
     callingCode: "+960",
-    zone: "Indian/Maldives",
-    aliases: ["the maldives"],
   },
 
   // ── Middle East ───────────────────────────────────────────────────────
   AE: {
-    name: "United Arab Emirates",
     currency: ["AED", "UAE dirham"],
     plugs: ["G"],
     power: { volts: [230], hertz: [50] },
@@ -303,11 +257,8 @@ const TABLE = {
     tipping: "Service charges are often included; about 10% is customary where not.",
     languages: "Arabic",
     callingCode: "+971",
-    zone: "Asia/Dubai",
-    aliases: ["uae", "emirates"],
   },
   QA: {
-    name: "Qatar",
     currency: ["QAR", "Qatari riyal"],
     plugs: ["D", "G"],
     power: { volts: [240], hertz: [50] },
@@ -315,10 +266,8 @@ const TABLE = {
     driving: "right",
     languages: "Arabic",
     callingCode: "+974",
-    zone: "Asia/Qatar",
   },
   IL: {
-    name: "Israel",
     currency: ["ILS", "Israeli new shekel"],
     plugs: ["C", "H"],
     power: { volts: [230], hertz: [50] },
@@ -331,10 +280,8 @@ const TABLE = {
     tipping: "About 12–15% at restaurants.",
     languages: "Hebrew, Arabic",
     callingCode: "+972",
-    zone: "Asia/Jerusalem",
   },
   JO: {
-    name: "Jordan",
     currency: ["JOD", "Jordanian dinar"],
     plugs: ["B", "C", "D", "F", "G", "J"],
     power: { volts: [230], hertz: [50] },
@@ -343,10 +290,8 @@ const TABLE = {
     tipping: "About 10% where no service charge is added.",
     languages: "Arabic",
     callingCode: "+962",
-    zone: "Asia/Amman",
   },
   TR: {
-    name: "Türkiye",
     currency: ["TRY", "Turkish lira"],
     plugs: CF,
     power: { volts: [230], hertz: [50] },
@@ -355,13 +300,10 @@ const TABLE = {
     tipping: "About 5–10% at restaurants.",
     languages: "Turkish",
     callingCode: "+90",
-    zone: "Europe/Istanbul",
-    aliases: ["turkey", "turkiye"],
   },
 
   // ── Europe ────────────────────────────────────────────────────────────
   GB: {
-    name: "United Kingdom",
     currency: ["GBP", "Pound sterling"],
     plugs: ["G"],
     power: EU_MAINS,
@@ -370,11 +312,8 @@ const TABLE = {
     tipping: "10–12.5% at restaurants, often added as a service charge.",
     languages: "English",
     callingCode: "+44",
-    zone: "Europe/London",
-    aliases: ["uk", "great britain", "britain", "england", "scotland", "wales", "northern ireland"],
   },
   IE: {
-    name: "Ireland",
     currency: ["EUR", "Euro"],
     plugs: ["G"],
     power: EU_MAINS,
@@ -386,11 +325,8 @@ const TABLE = {
     tipping: "10–15% at restaurants for good service.",
     languages: "English, Irish",
     callingCode: "+353",
-    zone: "Europe/Dublin",
-    aliases: ["republic of ireland"],
   },
   FR: {
-    name: "France",
     currency: ["EUR", "Euro"],
     plugs: ["C", "E"],
     power: EU_MAINS,
@@ -399,10 +335,8 @@ const TABLE = {
     tipping: "Service is included by law; rounding up is a courtesy.",
     languages: "French",
     callingCode: "+33",
-    zone: "Europe/Paris",
   },
   DE: {
-    name: "Germany",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -414,11 +348,8 @@ const TABLE = {
     tipping: "Round up or add 5–10%, telling the server the total as you pay.",
     languages: "German",
     callingCode: "+49",
-    zone: "Europe/Berlin",
-    aliases: ["deutschland"],
   },
   IT: {
-    name: "Italy",
     currency: ["EUR", "Euro"],
     plugs: ["C", "F", "L"],
     power: EU_MAINS,
@@ -427,11 +358,8 @@ const TABLE = {
     tipping: "Not expected; bills often include a cover charge (coperto). Rounding up is a courtesy.",
     languages: "Italian",
     callingCode: "+39",
-    zone: "Europe/Rome",
-    aliases: ["italia"],
   },
   ES: {
-    name: "Spain",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -440,12 +368,8 @@ const TABLE = {
     tipping: "Not expected; rounding up or 5–10% for good service is common.",
     languages: "Spanish",
     callingCode: "+34",
-    zone: "Europe/Madrid",
-    multiZone: true,
-    aliases: ["españa", "espana"],
   },
   PT: {
-    name: "Portugal",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -454,11 +378,8 @@ const TABLE = {
     tipping: "Not expected; 5–10% for good service.",
     languages: "Portuguese",
     callingCode: "+351",
-    zone: "Europe/Lisbon",
-    multiZone: true,
   },
   NL: {
-    name: "Netherlands",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -467,11 +388,8 @@ const TABLE = {
     tipping: "Service is included; rounding up or 5–10% is common.",
     languages: "Dutch",
     callingCode: "+31",
-    zone: "Europe/Amsterdam",
-    aliases: ["the netherlands", "holland"],
   },
   BE: {
-    name: "Belgium",
     currency: ["EUR", "Euro"],
     plugs: ["C", "E"],
     power: EU_MAINS,
@@ -480,10 +398,8 @@ const TABLE = {
     tipping: "Service is included; rounding up is a courtesy.",
     languages: "Dutch, French, German",
     callingCode: "+32",
-    zone: "Europe/Brussels",
   },
   LU: {
-    name: "Luxembourg",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -491,10 +407,8 @@ const TABLE = {
     driving: "right",
     languages: "Luxembourgish, French, German",
     callingCode: "+352",
-    zone: "Europe/Luxembourg",
   },
   CH: {
-    name: "Switzerland",
     currency: ["CHF", "Swiss franc"],
     plugs: ["C", "J"],
     power: EU_MAINS,
@@ -508,10 +422,8 @@ const TABLE = {
     tipping: "Service is included; rounding up is a courtesy.",
     languages: "German, French, Italian, Romansh",
     callingCode: "+41",
-    zone: "Europe/Zurich",
   },
   AT: {
-    name: "Austria",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -520,10 +432,8 @@ const TABLE = {
     tipping: "Round up or add 5–10%.",
     languages: "German",
     callingCode: "+43",
-    zone: "Europe/Vienna",
   },
   CZ: {
-    name: "Czechia",
     currency: ["CZK", "Czech koruna"],
     plugs: ["C", "E"],
     power: EU_MAINS,
@@ -532,11 +442,8 @@ const TABLE = {
     tipping: "About 10% at restaurants.",
     languages: "Czech",
     callingCode: "+420",
-    zone: "Europe/Prague",
-    aliases: ["czech republic"],
   },
   HU: {
-    name: "Hungary",
     currency: ["HUF", "Hungarian forint"],
     plugs: CF,
     power: EU_MAINS,
@@ -545,10 +452,8 @@ const TABLE = {
     tipping: "10–15% where no service charge is added.",
     languages: "Hungarian",
     callingCode: "+36",
-    zone: "Europe/Budapest",
   },
   PL: {
-    name: "Poland",
     currency: ["PLN", "Polish złoty"],
     plugs: ["C", "E"],
     power: EU_MAINS,
@@ -557,10 +462,8 @@ const TABLE = {
     tipping: "About 10% at restaurants.",
     languages: "Polish",
     callingCode: "+48",
-    zone: "Europe/Warsaw",
   },
   GR: {
-    name: "Greece",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -569,10 +472,8 @@ const TABLE = {
     tipping: "Rounding up or 5–10% at restaurants.",
     languages: "Greek",
     callingCode: "+30",
-    zone: "Europe/Athens",
   },
   HR: {
-    name: "Croatia",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -581,10 +482,8 @@ const TABLE = {
     tipping: "About 10% for good service.",
     languages: "Croatian",
     callingCode: "+385",
-    zone: "Europe/Zagreb",
   },
   SI: {
-    name: "Slovenia",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -592,10 +491,8 @@ const TABLE = {
     driving: "right",
     languages: "Slovene",
     callingCode: "+386",
-    zone: "Europe/Ljubljana",
   },
   DK: {
-    name: "Denmark",
     currency: ["DKK", "Danish krone"],
     plugs: ["C", "E", "F", "K"],
     power: EU_MAINS,
@@ -604,10 +501,8 @@ const TABLE = {
     tipping: "Service is included; tips are not expected.",
     languages: "Danish",
     callingCode: "+45",
-    zone: "Europe/Copenhagen",
   },
   SE: {
-    name: "Sweden",
     currency: ["SEK", "Swedish krona"],
     plugs: CF,
     power: EU_MAINS,
@@ -616,10 +511,8 @@ const TABLE = {
     tipping: "Service is included; rounding up is common.",
     languages: "Swedish",
     callingCode: "+46",
-    zone: "Europe/Stockholm",
   },
   NO: {
-    name: "Norway",
     currency: ["NOK", "Norwegian krone"],
     plugs: CF,
     power: EU_MAINS,
@@ -632,10 +525,8 @@ const TABLE = {
     tipping: "Service is included; rounding up is a courtesy.",
     languages: "Norwegian",
     callingCode: "+47",
-    zone: "Europe/Oslo",
   },
   FI: {
-    name: "Finland",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -644,10 +535,8 @@ const TABLE = {
     tipping: "Not expected.",
     languages: "Finnish, Swedish",
     callingCode: "+358",
-    zone: "Europe/Helsinki",
   },
   IS: {
-    name: "Iceland",
     currency: ["ISK", "Icelandic króna"],
     plugs: CF,
     power: EU_MAINS,
@@ -656,10 +545,8 @@ const TABLE = {
     tipping: "Not expected; service is included.",
     languages: "Icelandic",
     callingCode: "+354",
-    zone: "Atlantic/Reykjavik",
   },
   MT: {
-    name: "Malta",
     currency: ["EUR", "Euro"],
     plugs: ["G"],
     power: EU_MAINS,
@@ -668,10 +555,8 @@ const TABLE = {
     tipping: "5–10% for good service.",
     languages: "Maltese, English",
     callingCode: "+356",
-    zone: "Europe/Malta",
   },
   EE: {
-    name: "Estonia",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -679,10 +564,8 @@ const TABLE = {
     driving: "right",
     languages: "Estonian",
     callingCode: "+372",
-    zone: "Europe/Tallinn",
   },
   LV: {
-    name: "Latvia",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -690,10 +573,8 @@ const TABLE = {
     driving: "right",
     languages: "Latvian",
     callingCode: "+371",
-    zone: "Europe/Riga",
   },
   LT: {
-    name: "Lithuania",
     currency: ["EUR", "Euro"],
     plugs: CF,
     power: EU_MAINS,
@@ -701,10 +582,8 @@ const TABLE = {
     driving: "right",
     languages: "Lithuanian",
     callingCode: "+370",
-    zone: "Europe/Vilnius",
   },
   CY: {
-    name: "Cyprus",
     currency: ["EUR", "Euro"],
     plugs: ["G"],
     power: { volts: [240], hertz: [50] },
@@ -712,10 +591,8 @@ const TABLE = {
     driving: "left",
     languages: "Greek, Turkish",
     callingCode: "+357",
-    zone: "Asia/Nicosia",
   },
   RO: {
-    name: "Romania",
     currency: ["RON", "Romanian leu"],
     plugs: CF,
     power: EU_MAINS,
@@ -724,12 +601,10 @@ const TABLE = {
     tipping: "About 10% at restaurants.",
     languages: "Romanian",
     callingCode: "+40",
-    zone: "Europe/Bucharest",
   },
 
   // ── The Americas ──────────────────────────────────────────────────────
   US: {
-    name: "United States",
     currency: ["USD", "US dollar"],
     plugs: ["A", "B"],
     power: { volts: [120], hertz: [60] },
@@ -738,12 +613,8 @@ const TABLE = {
     tipping: "15–20% at sit-down restaurants; also customary for bartenders, taxis and hotel staff.",
     languages: "English",
     callingCode: "+1",
-    zone: "America/New_York",
-    multiZone: true,
-    aliases: ["usa", "us", "united states of america"],
   },
   CA: {
-    name: "Canada",
     currency: ["CAD", "Canadian dollar"],
     plugs: ["A", "B"],
     power: { volts: [120], hertz: [60] },
@@ -752,11 +623,8 @@ const TABLE = {
     tipping: "15–20% at restaurants.",
     languages: "English, French",
     callingCode: "+1",
-    zone: "America/Toronto",
-    multiZone: true,
   },
   MX: {
-    name: "Mexico",
     currency: ["MXN", "Mexican peso"],
     plugs: ["A", "B"],
     power: { volts: [127], hertz: [60] },
@@ -765,12 +633,8 @@ const TABLE = {
     tipping: "10–15% at restaurants.",
     languages: "Spanish",
     callingCode: "+52",
-    zone: "America/Mexico_City",
-    multiZone: true,
-    aliases: ["méxico"],
   },
   CR: {
-    name: "Costa Rica",
     currency: ["CRC", "Costa Rican colón"],
     plugs: ["A", "B"],
     power: { volts: [120], hertz: [60] },
@@ -779,10 +643,8 @@ const TABLE = {
     tipping: "Restaurant bills include a 10% service charge.",
     languages: "Spanish",
     callingCode: "+506",
-    zone: "America/Costa_Rica",
   },
   PE: {
-    name: "Peru",
     currency: ["PEN", "Peruvian sol"],
     plugs: ["A", "C"],
     power: { volts: [220], hertz: [60] },
@@ -795,11 +657,8 @@ const TABLE = {
     tipping: "About 10% at restaurants.",
     languages: "Spanish, Quechua",
     callingCode: "+51",
-    zone: "America/Lima",
-    aliases: ["perú"],
   },
   BR: {
-    name: "Brazil",
     currency: ["BRL", "Brazilian real"],
     plugs: ["C", "N"],
     power: { volts: [127, 220], hertz: [60] },
@@ -812,12 +671,8 @@ const TABLE = {
     tipping: "Restaurants usually add a 10% service charge.",
     languages: "Portuguese",
     callingCode: "+55",
-    zone: "America/Sao_Paulo",
-    multiZone: true,
-    aliases: ["brasil"],
   },
   AR: {
-    name: "Argentina",
     currency: ["ARS", "Argentine peso"],
     plugs: ["C", "I"],
     power: { volts: [220], hertz: [50] },
@@ -831,10 +686,8 @@ const TABLE = {
     tipping: "About 10% at restaurants.",
     languages: "Spanish",
     callingCode: "+54",
-    zone: "America/Argentina/Buenos_Aires",
   },
   CL: {
-    name: "Chile",
     currency: ["CLP", "Chilean peso"],
     plugs: ["C", "L"],
     power: { volts: [220], hertz: [50] },
@@ -847,11 +700,8 @@ const TABLE = {
     tipping: "10% is customary and usually suggested on the bill.",
     languages: "Spanish",
     callingCode: "+56",
-    zone: "America/Santiago",
-    multiZone: true,
   },
   CO: {
-    name: "Colombia",
     currency: ["COP", "Colombian peso"],
     plugs: ["A", "B"],
     power: { volts: [120], hertz: [60] },
@@ -860,10 +710,8 @@ const TABLE = {
     tipping: "Restaurants usually suggest a 10% service charge on the bill.",
     languages: "Spanish",
     callingCode: "+57",
-    zone: "America/Bogota",
   },
   DO: {
-    name: "Dominican Republic",
     currency: ["DOP", "Dominican peso"],
     plugs: ["A", "B"],
     power: { volts: [120], hertz: [60] },
@@ -872,10 +720,8 @@ const TABLE = {
     tipping: "Restaurants add a 10% service charge; a little extra is common.",
     languages: "Spanish",
     callingCode: "+1 809, 829, 849",
-    zone: "America/Santo_Domingo",
   },
   JM: {
-    name: "Jamaica",
     currency: ["JMD", "Jamaican dollar"],
     plugs: ["A", "B"],
     power: { volts: [110], hertz: [50] },
@@ -887,12 +733,10 @@ const TABLE = {
     tipping: "10–15% where no service charge is added.",
     languages: "English",
     callingCode: "+1 876",
-    zone: "America/Jamaica",
   },
 
   // ── Oceania ───────────────────────────────────────────────────────────
   AU: {
-    name: "Australia",
     currency: ["AUD", "Australian dollar"],
     plugs: ["I"],
     power: { volts: [230], hertz: [50] },
@@ -901,11 +745,8 @@ const TABLE = {
     tipping: "Not expected; 10% for good service at restaurants is appreciated.",
     languages: "English",
     callingCode: "+61",
-    zone: "Australia/Sydney",
-    multiZone: true,
   },
   NZ: {
-    name: "New Zealand",
     currency: ["NZD", "New Zealand dollar"],
     plugs: ["I"],
     power: { volts: [230], hertz: [50] },
@@ -914,11 +755,8 @@ const TABLE = {
     tipping: "Not expected.",
     languages: "English, Māori",
     callingCode: "+64",
-    zone: "Pacific/Auckland",
-    aliases: ["aotearoa"],
   },
   FJ: {
-    name: "Fiji",
     currency: ["FJD", "Fijian dollar"],
     plugs: ["I"],
     power: { volts: [240], hertz: [50] },
@@ -930,12 +768,10 @@ const TABLE = {
     tipping: "Not expected.",
     languages: "English, Fijian, Fiji Hindi",
     callingCode: "+679",
-    zone: "Pacific/Fiji",
   },
 
   // ── Africa ────────────────────────────────────────────────────────────
   MA: {
-    name: "Morocco",
     currency: ["MAD", "Moroccan dirham"],
     plugs: ["C", "E"],
     power: { volts: [220], hertz: [50] },
@@ -947,11 +783,8 @@ const TABLE = {
     tipping: "About 10% at restaurants; guides and porters are usually tipped.",
     languages: "Arabic, Tamazight; French is widely used",
     callingCode: "+212",
-    zone: "Africa/Casablanca",
-    aliases: ["maroc"],
   },
   EG: {
-    name: "Egypt",
     currency: ["EGP", "Egyptian pound"],
     plugs: CF,
     power: { volts: [220], hertz: [50] },
@@ -965,10 +798,8 @@ const TABLE = {
     tipping: "Tipping (baksheesh) is expected widely; 10–15% at restaurants.",
     languages: "Arabic",
     callingCode: "+20",
-    zone: "Africa/Cairo",
   },
   ZA: {
-    name: "South Africa",
     currency: ["ZAR", "South African rand"],
     plugs: ["C", "M", "N"],
     power: { volts: [230], hertz: [50] },
@@ -981,10 +812,8 @@ const TABLE = {
     tipping: "10–15% at restaurants; small tips for car guards and fuel attendants.",
     languages: "12 official languages; English is widely used",
     callingCode: "+27",
-    zone: "Africa/Johannesburg",
   },
   KE: {
-    name: "Kenya",
     currency: ["KES", "Kenyan shilling"],
     plugs: ["G"],
     power: { volts: [240], hertz: [50] },
@@ -996,10 +825,8 @@ const TABLE = {
     tipping: "About 10% at restaurants; safari guides are usually tipped.",
     languages: "Swahili, English",
     callingCode: "+254",
-    zone: "Africa/Nairobi",
   },
   TZ: {
-    name: "Tanzania",
     currency: ["TZS", "Tanzanian shilling"],
     plugs: ["D", "G"],
     power: { volts: [230], hertz: [50] },
@@ -1008,13 +835,10 @@ const TABLE = {
     tipping: "Safari guides and porters are usually tipped.",
     languages: "Swahili, English",
     callingCode: "+255",
-    zone: "Africa/Dar_es_Salaam",
   },
-} satisfies Record<string, Facts>
+} satisfies Record<CountryCode, Facts>
 
-export type CountryCode = keyof typeof TABLE
-
-export interface Country extends Omit<Facts, "currency"> {
+export interface Country extends CountryName, Omit<Facts, "currency"> {
   code: CountryCode
   currency: { code: string; name: string }
 }
@@ -1022,204 +846,6 @@ export interface Country extends Omit<Facts, "currency"> {
 export const COUNTRIES: Readonly<Record<CountryCode, Country>> = Object.fromEntries(
   (Object.entries(TABLE) as Array<[CountryCode, Facts]>).map(([code, facts]) => [
     code,
-    { ...facts, code, currency: { code: facts.currency[0], name: facts.currency[1] } },
+    { ...COUNTRY_NAMES[code], ...facts, code, currency: { code: facts.currency[0], name: facts.currency[1] } },
   ]),
 ) as Record<CountryCode, Country>
-
-export function isCountryCode(value: unknown): value is CountryCode {
-  return typeof value === "string" && Object.prototype.hasOwnProperty.call(TABLE, value)
-}
-
-/**
- * Cities and regions travellers name as destinations. A tuple carries the
- * place's own zone in a country that spans several (`multiZone`). Names that
- * belong to several countries (Georgia, Córdoba, San José, Kingston, Lagos)
- * are left out on purpose, and the longer names that contain a country's
- * name ("New Mexico", "New South Wales") are listed so they win.
- */
-export const PLACES: Readonly<Record<string, CountryCode | readonly [CountryCode, string]>> = {
-  // Japan
-  tokyo: "JP", kyoto: "JP", osaka: "JP", nara: "JP", hiroshima: "JP", sapporo: "JP", hokkaido: "JP",
-  okinawa: "JP", naha: "JP", fukuoka: "JP", nagoya: "JP", yokohama: "JP", kanazawa: "JP", hakone: "JP",
-  nikko: "JP", kobe: "JP", takayama: "JP", miyajima: "JP", kamakura: "JP", niseko: "JP",
-  東京: "JP", 京都: "JP", 大阪: "JP",
-  // South Korea
-  seoul: "KR", busan: "KR", jeju: "KR", "jeju island": "KR", jejudo: "KR", incheon: "KR", gyeongju: "KR",
-  daegu: "KR", gangneung: "KR", jeonju: "KR", sokcho: "KR", 서울: "KR", 부산: "KR", 제주: "KR", 제주도: "KR",
-  // China, Hong Kong, Taiwan
-  beijing: "CN", shanghai: "CN", xian: "CN", chengdu: "CN", guilin: "CN", hangzhou: "CN", shenzhen: "CN",
-  guangzhou: "CN", suzhou: "CN", zhangjiajie: "CN", 北京: "CN", 上海: "CN",
-  "hong kong": "HK", kowloon: "HK",
-  taipei: "TW", kaohsiung: "TW", tainan: "TW", taichung: "TW", hualien: "TW", 台北: "TW",
-  // Southeast and South Asia
-  bangkok: "TH", "chiang mai": "TH", "chiang rai": "TH", phuket: "TH", krabi: "TH", "koh samui": "TH",
-  "koh phangan": "TH", "koh tao": "TH", pattaya: "TH", ayutthaya: "TH",
-  hanoi: "VN", "ho chi minh city": "VN", saigon: "VN", "da nang": "VN", "hoi an": "VN", "ha long bay": "VN",
-  "halong bay": "VN", hue: "VN", "nha trang": "VN", sapa: "VN", "phu quoc": "VN",
-  "kuala lumpur": "MY", penang: "MY", langkawi: "MY", malacca: "MY", melaka: "MY", "kota kinabalu": "MY",
-  bali: ["ID", "Asia/Makassar"], ubud: ["ID", "Asia/Makassar"], seminyak: ["ID", "Asia/Makassar"],
-  canggu: ["ID", "Asia/Makassar"], lombok: ["ID", "Asia/Makassar"], komodo: ["ID", "Asia/Makassar"],
-  jakarta: ["ID", "Asia/Jakarta"], yogyakarta: ["ID", "Asia/Jakarta"],
-  manila: "PH", cebu: "PH", boracay: "PH", palawan: "PH", "el nido": "PH", siargao: "PH",
-  delhi: "IN", "new delhi": "IN", mumbai: "IN", jaipur: "IN", agra: "IN", goa: "IN", kerala: "IN",
-  varanasi: "IN", udaipur: "IN", bangalore: "IN", bengaluru: "IN", kolkata: "IN", chennai: "IN", rishikesh: "IN",
-  colombo: "LK", kandy: "LK", galle: "LK", ella: "LK", sigiriya: "LK",
-  kathmandu: "NP", pokhara: "NP",
-  "siem reap": "KH", "phnom penh": "KH", angkor: "KH", "angkor wat": "KH",
-  male: "MV",
-  // Middle East
-  dubai: "AE", "abu dhabi": "AE", doha: "QA", jerusalem: "IL", "tel aviv": "IL",
-  amman: "JO", petra: "JO", "wadi rum": "JO", aqaba: "JO",
-  istanbul: "TR", cappadocia: "TR", antalya: "TR", izmir: "TR", bodrum: "TR", ankara: "TR", ephesus: "TR",
-  // Europe
-  london: "GB", edinburgh: "GB", glasgow: "GB", manchester: "GB", liverpool: "GB", oxford: "GB",
-  cambridge: "GB", bath: "GB", york: "GB", cotswolds: "GB", "the cotswolds": "GB", "scottish highlands": "GB",
-  "isle of skye": "GB", cornwall: "GB", brighton: "GB", belfast: "GB", cardiff: "GB", "lake district": "GB",
-  inverness: "GB",
-  dublin: "IE", galway: "IE", cork: "IE", killarney: "IE", dingle: "IE",
-  paris: "FR", nice: "FR", lyon: "FR", marseille: "FR", bordeaux: "FR", provence: "FR", "cote d'azur": "FR",
-  "french riviera": "FR", strasbourg: "FR", chamonix: "FR", normandy: "FR", "loire valley": "FR",
-  "mont saint michel": "FR", avignon: "FR", cannes: "FR", toulouse: "FR", annecy: "FR", corsica: "FR",
-  berlin: "DE", munich: "DE", hamburg: "DE", frankfurt: "DE", cologne: "DE", heidelberg: "DE",
-  bavaria: "DE", dresden: "DE", "black forest": "DE",
-  rome: "IT", florence: "IT", venice: "IT", milan: "IT", naples: "IT", "amalfi coast": "IT", amalfi: "IT",
-  positano: "IT", "cinque terre": "IT", tuscany: "IT", sicily: "IT", sardinia: "IT", "lake como": "IT",
-  bologna: "IT", dolomites: "IT", "the dolomites": "IT", capri: "IT", sorrento: "IT", verona: "IT",
-  pisa: "IT", siena: "IT", puglia: "IT", turin: "IT", palermo: "IT", roma: "IT", firenze: "IT", venezia: "IT",
-  barcelona: "ES", madrid: "ES", seville: "ES", sevilla: "ES", granada: "ES", valencia: "ES", malaga: "ES",
-  ibiza: "ES", mallorca: "ES", majorca: "ES", "san sebastian": "ES", bilbao: "ES", andalusia: "ES",
-  "santiago de compostela": "ES",
-  tenerife: ["ES", "Atlantic/Canary"], "gran canaria": ["ES", "Atlantic/Canary"],
-  "canary islands": ["ES", "Atlantic/Canary"], lanzarote: ["ES", "Atlantic/Canary"],
-  lisbon: "PT", lisboa: "PT", porto: "PT", algarve: "PT", sintra: "PT", madeira: "PT", funchal: "PT",
-  azores: ["PT", "Atlantic/Azores"], "ponta delgada": ["PT", "Atlantic/Azores"],
-  amsterdam: "NL", rotterdam: "NL", "the hague": "NL", utrecht: "NL",
-  brussels: "BE", bruges: "BE", ghent: "BE", antwerp: "BE",
-  zurich: "CH", geneva: "CH", lucerne: "CH", interlaken: "CH", zermatt: "CH", bern: "CH", basel: "CH",
-  grindelwald: "CH", lausanne: "CH", "swiss alps": "CH",
-  vienna: "AT", salzburg: "AT", innsbruck: "AT", hallstatt: "AT",
-  prague: "CZ", "cesky krumlov": "CZ", budapest: "HU", krakow: "PL", warsaw: "PL", gdansk: "PL",
-  athens: "GR", santorini: "GR", mykonos: "GR", crete: "GR", rhodes: "GR", corfu: "GR", thessaloniki: "GR",
-  naxos: "GR", paros: "GR", milos: "GR",
-  dubrovnik: "HR", split: "HR", zagreb: "HR", hvar: "HR", plitvice: "HR",
-  ljubljana: "SI", bled: "SI", "lake bled": "SI",
-  copenhagen: "DK", stockholm: "SE", gothenburg: "SE", oslo: "NO", bergen: "NO", tromso: "NO", lofoten: "NO",
-  helsinki: "FI", rovaniemi: "FI", lapland: "FI", reykjavik: "IS",
-  valletta: "MT", gozo: "MT", tallinn: "EE", riga: "LV", vilnius: "LT",
-  paphos: "CY", larnaca: "CY", "ayia napa": "CY",
-  bucharest: "RO", transylvania: "RO", brasov: "RO",
-  // United States
-  "new york": ["US", "America/New_York"], "new york city": ["US", "America/New_York"],
-  nyc: ["US", "America/New_York"], manhattan: ["US", "America/New_York"], brooklyn: ["US", "America/New_York"],
-  boston: ["US", "America/New_York"], "washington dc": ["US", "America/New_York"], dc: ["US", "America/New_York"],
-  philadelphia: ["US", "America/New_York"], miami: ["US", "America/New_York"], orlando: ["US", "America/New_York"],
-  "key west": ["US", "America/New_York"], florida: ["US", "America/New_York"], atlanta: ["US", "America/New_York"],
-  savannah: ["US", "America/New_York"], "new england": ["US", "America/New_York"],
-  chicago: ["US", "America/Chicago"], "new orleans": ["US", "America/Chicago"], nashville: ["US", "America/Chicago"],
-  austin: ["US", "America/Chicago"], dallas: ["US", "America/Chicago"], houston: ["US", "America/Chicago"],
-  texas: ["US", "America/Chicago"],
-  denver: ["US", "America/Denver"], "salt lake city": ["US", "America/Denver"], yellowstone: ["US", "America/Denver"],
-  "new mexico": ["US", "America/Denver"], "santa fe": ["US", "America/Denver"],
-  phoenix: ["US", "America/Phoenix"], scottsdale: ["US", "America/Phoenix"], sedona: ["US", "America/Phoenix"],
-  "grand canyon": ["US", "America/Phoenix"],
-  "los angeles": ["US", "America/Los_Angeles"], "san francisco": ["US", "America/Los_Angeles"],
-  "las vegas": ["US", "America/Los_Angeles"], seattle: ["US", "America/Los_Angeles"],
-  "san diego": ["US", "America/Los_Angeles"], yosemite: ["US", "America/Los_Angeles"],
-  california: ["US", "America/Los_Angeles"], napa: ["US", "America/Los_Angeles"],
-  "napa valley": ["US", "America/Los_Angeles"], "palm springs": ["US", "America/Los_Angeles"],
-  alaska: ["US", "America/Anchorage"], anchorage: ["US", "America/Anchorage"],
-  hawaii: ["US", "Pacific/Honolulu"], honolulu: ["US", "Pacific/Honolulu"], maui: ["US", "Pacific/Honolulu"],
-  oahu: ["US", "Pacific/Honolulu"], kauai: ["US", "Pacific/Honolulu"],
-  // Canada
-  toronto: ["CA", "America/Toronto"], ottawa: ["CA", "America/Toronto"], montreal: ["CA", "America/Toronto"],
-  "quebec city": ["CA", "America/Toronto"], "niagara falls": ["CA", "America/Toronto"],
-  vancouver: ["CA", "America/Vancouver"], whistler: ["CA", "America/Vancouver"],
-  banff: ["CA", "America/Edmonton"], calgary: ["CA", "America/Edmonton"], jasper: ["CA", "America/Edmonton"],
-  // Mexico
-  "mexico city": ["MX", "America/Mexico_City"], cdmx: ["MX", "America/Mexico_City"],
-  oaxaca: ["MX", "America/Mexico_City"], guadalajara: ["MX", "America/Mexico_City"],
-  "puerto vallarta": ["MX", "America/Mexico_City"], "san miguel de allende": ["MX", "America/Mexico_City"],
-  cancun: ["MX", "America/Cancun"], tulum: ["MX", "America/Cancun"], "playa del carmen": ["MX", "America/Cancun"],
-  merida: ["MX", "America/Merida"], "cabo san lucas": ["MX", "America/Mazatlan"], "los cabos": ["MX", "America/Mazatlan"],
-  // Central and South America, Caribbean
-  "la fortuna": "CR", monteverde: "CR", tamarindo: "CR", "manuel antonio": "CR",
-  lima: "PE", cusco: "PE", cuzco: "PE", "machu picchu": "PE", "sacred valley": "PE", arequipa: "PE",
-  "rio de janeiro": ["BR", "America/Sao_Paulo"], "sao paulo": ["BR", "America/Sao_Paulo"],
-  florianopolis: ["BR", "America/Sao_Paulo"], "foz do iguacu": ["BR", "America/Sao_Paulo"],
-  salvador: ["BR", "America/Bahia"], manaus: ["BR", "America/Manaus"],
-  "buenos aires": "AR", mendoza: "AR", bariloche: "AR", ushuaia: "AR", "el calafate": "AR",
-  santiago: ["CL", "America/Santiago"], valparaiso: ["CL", "America/Santiago"],
-  "san pedro de atacama": ["CL", "America/Santiago"], atacama: ["CL", "America/Santiago"],
-  "torres del paine": ["CL", "America/Punta_Arenas"], "easter island": ["CL", "Pacific/Easter"],
-  bogota: "CO", medellin: "CO", cartagena: "CO", cali: "CO",
-  "punta cana": "DO", "santo domingo": "DO",
-  "montego bay": "JM", negril: "JM", "ocho rios": "JM",
-  // Oceania
-  sydney: ["AU", "Australia/Sydney"], "byron bay": ["AU", "Australia/Sydney"],
-  "new south wales": ["AU", "Australia/Sydney"],
-  melbourne: ["AU", "Australia/Melbourne"],
-  brisbane: ["AU", "Australia/Brisbane"], cairns: ["AU", "Australia/Brisbane"], "gold coast": ["AU", "Australia/Brisbane"],
-  "great barrier reef": ["AU", "Australia/Brisbane"], queensland: ["AU", "Australia/Brisbane"],
-  perth: ["AU", "Australia/Perth"], adelaide: ["AU", "Australia/Adelaide"],
-  darwin: ["AU", "Australia/Darwin"], uluru: ["AU", "Australia/Darwin"],
-  hobart: ["AU", "Australia/Hobart"], tasmania: ["AU", "Australia/Hobart"],
-  auckland: "NZ", queenstown: "NZ", wellington: "NZ", christchurch: "NZ", rotorua: "NZ", "milford sound": "NZ",
-  nadi: "FJ", suva: "FJ",
-  // Africa
-  marrakech: "MA", marrakesh: "MA", fes: "MA", fez: "MA", casablanca: "MA", chefchaouen: "MA",
-  essaouira: "MA", tangier: "MA", rabat: "MA",
-  cairo: "EG", luxor: "EG", giza: "EG", aswan: "EG", hurghada: "EG", "sharm el sheikh": "EG", alexandria: "EG",
-  "cape town": "ZA", johannesburg: "ZA", durban: "ZA", kruger: "ZA", stellenbosch: "ZA",
-  nairobi: "KE", mombasa: "KE", "masai mara": "KE", "maasai mara": "KE", diani: "KE",
-  zanzibar: "TZ", "stone town": "TZ", arusha: "TZ", serengeti: "TZ", kilimanjaro: "TZ", "dar es salaam": "TZ",
-}
-
-/**
- * IANA zones beyond each country's own `zone` and the zones in `PLACES`:
- * the other zones of countries that span several, and the legacy names
- * some browsers still report (`Asia/Calcutta`, `Asia/Saigon`).
- */
-export const EXTRA_ZONES: Readonly<Record<string, CountryCode>> = {
-  "Asia/Calcutta": "IN",
-  "Asia/Saigon": "VN",
-  "Asia/Katmandu": "NP",
-  "Asia/Tel_Aviv": "IL",
-  "Asia/Istanbul": "TR",
-  "Asia/Urumqi": "CN",
-  "Asia/Pontianak": "ID",
-  "Asia/Jayapura": "ID",
-  "Asia/Famagusta": "CY",
-  "Europe/Belfast": "GB",
-  "Africa/Ceuta": "ES",
-  "Atlantic/Madeira": "PT",
-  "America/Detroit": "US",
-  "America/Boise": "US",
-  "America/Indiana/Indianapolis": "US",
-  "America/Kentucky/Louisville": "US",
-  "US/Eastern": "US",
-  "US/Central": "US",
-  "US/Mountain": "US",
-  "US/Pacific": "US",
-  "US/Alaska": "US",
-  "US/Hawaii": "US",
-  "America/Halifax": "CA",
-  "America/St_Johns": "CA",
-  "America/Winnipeg": "CA",
-  "America/Regina": "CA",
-  "America/Montreal": "CA",
-  "America/Tijuana": "MX",
-  "America/Monterrey": "MX",
-  "America/Chihuahua": "MX",
-  "America/Hermosillo": "MX",
-  "America/Bahia_Banderas": "MX",
-  "America/Fortaleza": "BR",
-  "America/Recife": "BR",
-  "America/Belem": "BR",
-  "America/Noronha": "BR",
-  "America/Cuiaba": "BR",
-  "America/Buenos_Aires": "AR",
-  "America/Argentina/Cordoba": "AR",
-  "America/Argentina/Mendoza": "AR",
-  "America/Argentina/Ushuaia": "AR",
-  "Pacific/Chatham": "NZ",
-}

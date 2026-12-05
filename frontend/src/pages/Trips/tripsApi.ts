@@ -12,7 +12,8 @@ import {
   type RequestOptions,
 } from "../../effect/http"
 import { runPromise } from "../../effect/runtime"
-import { TripConflictError, TripRefusedError } from "./tripConflict"
+import { DraftRefusedError, TripConflictError, TripFullError, TripRefusedError } from "./tripConflict"
+import { retryAfterSeconds, retryIn } from "./retryAfter"
 import { describeRefusal } from "./offline/saveIssues"
 import { READ_TIMEOUT_MS, isOffline } from "./offline/network"
 import type {
@@ -48,6 +49,10 @@ export interface ReadOptions {
 
 const readOptions = (options?: ReadOptions): RequestOptions | undefined =>
   options?.timeoutMs === undefined ? undefined : { timeoutMs: options.timeoutMs, timeoutMessage: "Couldn’t reach the server." }
+
+/** An error answer's `{ error, message }`, read from a copy so `requireOk` can still read the body. */
+const refusalOf = (res: Response) =>
+  parseJson<{ error?: string; message?: string } | null>(res.clone()).pipe(Effect.orElseSucceed(() => null))
 
 export interface CreateTripInput {
   name: string
@@ -159,12 +164,27 @@ export const revokeInvite = (getToken: GetToken, id: string, token: string) =>
     method: "DELETE",
   })
 
+const joinEffect = Effect.fn("TripsService.join")(function* (getToken: GetToken, token: string, name?: string) {
+  const auth = yield* readAuthToken(getToken)
+  const res = yield* fetchApi(`/api/trips/join/${encodeURIComponent(token)}`, {
+    method: "POST",
+    headers: bearerHeaders(auth, { "Content-Type": "application/json" }),
+    cache: "no-store",
+    body: JSON.stringify(name ? { name } : {}),
+  })
+  if (res.status === 409) {
+    const refusal = yield* refusalOf(res)
+    if (refusal?.error === "trip_full") {
+      return yield* Effect.fail(new TripFullError({ message: refusal.message || "This trip is full." }))
+    }
+  }
+  yield* requireOk(res)
+  return yield* parseJson<{ trip: { id: string; slug?: string; name: string }; access: TripAccess }>(res)
+})
+
+/** Accept an invite link. Rejects with `TripFullError` when the trip has no room. */
 export const joinTrip = (getToken: GetToken, token: string, name?: string) =>
-  request<{ trip: { id: string; slug?: string; name: string }; access: TripAccess }>(
-    getToken,
-    `/join/${encodeURIComponent(token)}`,
-    { method: "POST", body: JSON.stringify(name ? { name } : {}) },
-  )
+  runPromise(joinEffect(getToken, token, name))
 
 export const leaveTrip = (getToken: GetToken, id: string) =>
   request<{ ok: boolean }>(getToken, `/${encodeURIComponent(id)}/leave`, { method: "POST" })
@@ -246,22 +266,48 @@ export async function duplicateTrip(getToken: GetToken, source: Trip): Promise<T
   }
 }
 
-export const generateItinerary = (
+type GenerateInput = { prompt?: string; preferences?: GeneratePreferences; replaceExisting?: boolean }
+type GenerateBody = { trip?: Trip; summary?: string; incompleteDays?: number[]; error?: string; message?: string }
+
+const generateEffect = Effect.fn("TripsService.generate")(function* (
   getToken: GetToken,
   id: string,
-  input: { prompt?: string; preferences?: GeneratePreferences; replaceExisting?: boolean },
+  input: GenerateInput,
   signal?: AbortSignal,
-) =>
-  // A slow draft answers 200 with a heartbeat body, so a late failure
-  // arrives as `{ error, message }` rather than a status code.
-  request<{ trip?: Trip; summary?: string; incompleteDays?: number[]; error?: string; message?: string }>(getToken, `/${encodeURIComponent(id)}/generate`, {
+) {
+  const token = yield* readAuthToken(getToken)
+  const res = yield* fetchApi(`/api/trips/${encodeURIComponent(id)}/generate`, {
     method: "POST",
+    headers: bearerHeaders(token, { "Content-Type": "application/json" }),
+    cache: "no-store",
     body: JSON.stringify(input),
     signal,
-  }).then((body) => {
-    if (!body.trip) throw new Error(body.message ?? body.error ?? "The draft did not finish.")
-    return { trip: body.trip, summary: body.summary, incompleteDays: body.incompleteDays ?? [] }
   })
+  if (res.status === 429) {
+    const message = `You’ve made a lot of requests in a short time. Try again ${retryIn(retryAfterSeconds(res))}.`
+    return yield* Effect.fail(new DraftRefusedError({ message }))
+  }
+  if (res.status === 409) {
+    const refusal = yield* refusalOf(res)
+    if (refusal?.error === "generation_running") {
+      const message = refusal.message || "A draft is already being written for this trip."
+      return yield* Effect.fail(new DraftRefusedError({ message }))
+    }
+  }
+  yield* requireOk(res)
+  // A slow draft answers 200 with a heartbeat body, so a late failure
+  // arrives as `{ error, message }` rather than a status code.
+  const body = yield* parseJson<GenerateBody>(res)
+  if (!body.trip) return yield* Effect.fail(new Error(body.message ?? body.error ?? "The draft did not finish."))
+  return { trip: body.trip, summary: body.summary, incompleteDays: body.incompleteDays ?? [] }
+})
+
+/**
+ * Draft the itinerary. Rejects with `DraftRefusedError` when the server would
+ * not start one (a draft already running, too many asked for).
+ */
+export const generateItinerary = (getToken: GetToken, id: string, input: GenerateInput, signal?: AbortSignal) =>
+  runPromise(generateEffect(getToken, id, input, signal))
 
 export interface EnhanceTripResult {
   run: EnhancementRun

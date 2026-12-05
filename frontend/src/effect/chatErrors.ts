@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-/** Shared remapping for concierge SSE (Korea + trips). */
+/** Shared remapping for the trip concierge's SSE. */
 
 export const CONCIERGE_CUTOFF_ERROR = "The concierge lost its connection. Try again."
 

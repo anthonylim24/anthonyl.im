@@ -87,6 +87,20 @@ describe("zones", () => {
     expect((to - from) / 3_600_000).toBe(9)
   })
 
+  it("reads a wall time a spring-forward skipped as the instant just after", () => {
+    const read = (date: string, minutes: number, zone: string) => wallClock(zonedEpoch(date, minutes, zone), zone)
+    expect(read("2026-03-08", 150, "America/New_York")).toEqual({ date: "2026-03-08", minutes: 210 })
+    expect(read("2026-03-08", 150, "America/Los_Angeles")).toEqual({ date: "2026-03-08", minutes: 210 })
+    expect(read("2026-09-06", 30, "America/Santiago")).toEqual({ date: "2026-09-06", minutes: 90 })
+    expect(read("2026-03-29", 150, "Europe/Berlin")).toEqual({ date: "2026-03-29", minutes: 210 })
+    expect(read("2026-10-04", 150, "Australia/Sydney")).toEqual({ date: "2026-10-04", minutes: 210 })
+  })
+
+  it("reads a wall time that happens twice, as clocks go back, as itself", () => {
+    expect(wallClock(zonedEpoch("2026-11-01", 90, "America/New_York"), "America/New_York")).toEqual({ date: "2026-11-01", minutes: 90 })
+    expect(wallClock(zonedEpoch("2026-10-25", 150, "Europe/Berlin"), "Europe/Berlin")).toEqual({ date: "2026-10-25", minutes: 150 })
+  })
+
   it("reads an instant back as the zone's date and clock", () => {
     expect(wallClock(Date.UTC(2026, 10, 20, 20, 0), "Pacific/Auckland")).toEqual({ date: "2026-11-21", minutes: 540 })
   })

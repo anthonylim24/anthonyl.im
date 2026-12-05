@@ -12,7 +12,7 @@ import {
 } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
-import { getInitialTheme, type Theme } from "../../Korea/koreaUtils"
+import { getInitialTheme, type Theme } from "../themePreference"
 import { builtInCommands } from "./builtins"
 import { CommandPalette } from "./CommandPalette"
 import type { Command } from "./commands"

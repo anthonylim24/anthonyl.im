@@ -12,7 +12,7 @@ import {
 import { memoLRU } from "../igPlaces/lru"
 import { tripLatLngHint } from "./latLngHint"
 import { GEMINI_BASE, GEMINI_MODEL, geminiThinking } from "../igPlaces/gemini"
-import { haversineMeters } from "../data/koreaPlaces"
+import { haversineMeters } from "./geo"
 import { sameVenue, venueSet } from "./sameVenue"
 import { fromModel, redactPrivate } from "./privateText"
 import { ENHANCEMENT_SYSTEM, GENERATION_SYSTEM, OUTLINE_SYSTEM } from "./prompts"

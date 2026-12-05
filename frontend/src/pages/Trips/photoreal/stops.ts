@@ -185,7 +185,3 @@ export function distanceToStops(user: LngLat, stops: readonly LngLat[]): number 
   for (const stop of stops) nearest = Math.min(nearest, distanceMeters(user, stop))
   return nearest
 }
-
-export function isNearby(user: LngLat, stops: readonly LngLat[]): boolean {
-  return distanceToStops(user, stops) <= NEARBY_M
-}

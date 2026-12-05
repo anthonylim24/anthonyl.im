@@ -1,7 +1,8 @@
 import { LIMITS } from "../limits"
 import { daysBetween } from "../meta"
 import type { ChecklistGroup, ChecklistItem, ItineraryItem, Trip } from "../types"
-import { COUNTRIES, isCountryCode, type Country } from "./countries"
+import { COUNTRIES, type Country } from "./countries"
+import { isCountryCode } from "./countryPlaces"
 import { countriesFor, plugsToAdapt, voltageDiffers } from "./essentials"
 
 // The trip checklist: its groups, progress, the pure edits the panel makes,

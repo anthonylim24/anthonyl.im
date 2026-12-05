@@ -138,14 +138,45 @@ describe('createClerkVerifier', () => {
     await expect(verify(await impostor.sign('x'))).rejects.toThrow();
   });
 
-  test('a failed key fetch is retried on the next request, not held off', async () => {
+  test('while the key endpoint is down, requests fail fast instead of each waiting on a fetch', async () => {
     const key = signingKey('ins_1');
     let up = false;
+    let now = 1_000_000;
     const fetchJwks = mock(async () => { if (!up) throw new Error('api.clerk.com down'); return [key.jwk]; });
     const { createClerkVerifier } = await import('./clerkAuth');
-    const verify = createClerkVerifier(fetchJwks, { missCooldownMs: 60_000 });
-    await expect(verify(await key.sign('u'))).rejects.toThrow();
+    const verify = createClerkVerifier(fetchJwks, { missCooldownMs: 10_000, now: () => now });
+    for (let i = 0; i < 25; i++) await expect(verify(await key.sign('u'))).rejects.toThrow();
+    expect(fetchJwks).toHaveBeenCalledTimes(1);
     up = true;
+    now += 10_000;
     expect(await verify(await key.sign('u'))).toEqual({ sub: 'u' });
+    expect(fetchJwks).toHaveBeenCalledTimes(2);
+  });
+
+  test('requests that arrive together share one key fetch', async () => {
+    const key = signingKey('ins_1');
+    const fetchJwks = mock(async () => { await Bun.sleep(5); return [key.jwk]; });
+    const { createClerkVerifier } = await import('./clerkAuth');
+    const verify = createClerkVerifier(fetchJwks);
+    const tokens = await Promise.all([key.sign('a'), key.sign('b'), key.sign('c')]);
+    expect(await Promise.all(tokens.map((t) => verify(t)))).toEqual([{ sub: 'a' }, { sub: 'b' }, { sub: 'c' }]);
+    expect(fetchJwks).toHaveBeenCalledTimes(1);
+  });
+
+  test('a known key keeps verifying while background refreshes fail, and they are spaced by the cooldown', async () => {
+    const key = signingKey('ins_1');
+    let up = true;
+    let now = 1_000_000;
+    const fetchJwks = mock(async () => { if (!up) throw new Error('api.clerk.com down'); return [key.jwk]; });
+    const { createClerkVerifier } = await import('./clerkAuth');
+    const verify = createClerkVerifier(fetchJwks, { refreshAfterMs: 60_000, missCooldownMs: 10_000, now: () => now });
+    await verify(await key.sign('u'));
+    up = false;
+    now += 60_000;
+    for (let i = 0; i < 5; i++) {
+      expect(await verify(await key.sign('u'))).toEqual({ sub: 'u' });
+      await Bun.sleep(1);
+    }
+    expect(fetchJwks).toHaveBeenCalledTimes(2);
   });
 });

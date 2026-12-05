@@ -4,7 +4,7 @@ import { themeToggle } from './ThemeToggle.stylex'
 import { useEffect, useState } from "react"
 import { motion, useReducedMotion } from "motion/react"
 import { Moon, Sun, Monitor } from "lucide-react"
-import { applyTheme, getInitialTheme, persistTheme, THEME_EVENT, type Theme } from "./koreaUtils"
+import { applyTheme, getInitialTheme, persistTheme, THEME_EVENT, type Theme } from "./themePreference"
 
 const ORDER: Theme[] = ["system", "light", "dark"]
 

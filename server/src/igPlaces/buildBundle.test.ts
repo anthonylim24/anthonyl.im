@@ -266,3 +266,40 @@ describe('buildBundle', () => {
     expect(extractFrames).not.toHaveBeenCalled();
   });
 });
+
+describe('buildBundle: when the job stops', () => {
+  test('a job stopped mid-download ends that download and starts no later stage', async () => {
+    let downloadSignal: AbortSignal | undefined;
+    const downloadVideo = mock((_url: string, signal?: AbortSignal) => {
+      downloadSignal = signal;
+      return new Promise<string>((resolve, reject) => {
+        const done = setTimeout(() => resolve('/tmp/v.mp4'), 200);
+        signal?.addEventListener('abort', () => { clearTimeout(done); reject(signal.reason); }, { once: true });
+      });
+    });
+    const later = {
+      downloadVideoHeadless: mock(async () => '/tmp/h.mp4'),
+      geminiVideoAnalyzer: mock(async () => ({ transcript: 'words', ocrText: '', places: [] })),
+      transcribe: mock(async () => 'words'),
+      extractFrames: mock(async () => [] as string[]),
+      ocr: mock(async () => ''),
+    };
+    const build = createBundleBuilder({ ...later, downloadVideo, downloadImage: mock(async () => 'unused') });
+    const job = new AbortController();
+    setTimeout(() => job.abort(new Error('job timed out after 1s')), 20);
+    await expect(build({ ...videoPost, url: 'https://www.instagram.com/reel/A' }, { signal: job.signal }))
+      .rejects.toThrow(/timed out/);
+    expect(downloadSignal?.aborted).toBe(true);
+    for (const stage of Object.values(later)) expect(stage).not.toHaveBeenCalled();
+  });
+
+  test('a job that stopped before bundling starts nothing', async () => {
+    const downloadImage = mock(async () => '/tmp/img.jpg');
+    const build = createBundleBuilder({
+      transcribe: mock(async () => ''), ocr: mock(async () => ''), downloadVideo: mock(async () => ''),
+      downloadImage, extractFrames: mock(async () => []),
+    });
+    await expect(build(imagePost, { signal: AbortSignal.abort(new Error('job timed out')) })).rejects.toThrow(/timed out/);
+    expect(downloadImage).not.toHaveBeenCalled();
+  });
+});

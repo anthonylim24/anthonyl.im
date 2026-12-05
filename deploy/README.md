@@ -11,9 +11,9 @@ git push → GitHub Actions (.github/workflows/deploy.yml)
               ├─ bun test server/src         # red tests block the deploy
               ├─ frontend build              # uses FRONTEND_ENV GH secret
               │  → frontend/dist             # CI-built artifact
-              ├─ SSH to droplet:
-              │  ├─ shallow clone → ~/anthonyl.im.next
-              │  ├─ copy ~/.env  →  staged root + frontend
+              ├─ SSH to droplet (stages the run's commit, github.sha, never main's tip):
+              │  ├─ fetch the run's commit → ~/anthonyl.im.next
+              │  ├─ copy ~/.env  →  staged root
               │  ├─ bun install --frozen-lockfile
               │  └─ apt/curl ↓ yt-dlp + ffmpeg + dev-browser (idempotent, non-fatal)
               ├─ scp frontend/dist → ~/anthonyl.im.next/frontend/dist
@@ -69,7 +69,7 @@ VITE_GOOGLE_MAP_TILES_API_KEY=...             # referrer-restricted to *.anthony
 VITE_ENABLE_SERVICE_WORKER=true
 ```
 
-If `VITE_CLERK_PUBLISHABLE_KEY` isn't in `FRONTEND_ENV`, `/korea/ingest` will show the **"Frontend build is missing Clerk configuration"** banner and polling won't work. (Verified by `grep -c 'pk_live_' frontend/dist/assets/*.js` — expect ≥1 after a good build.)
+If `VITE_CLERK_PUBLISHABLE_KEY` isn't in `FRONTEND_ENV`, the Trips sign-in gate will show the **"Frontend build is missing Clerk configuration"** banner and polling won't work. (Verified by `grep -c 'pk_live_' frontend/dist/assets/*.js` — expect ≥1 after a good build.)
 
 ## On the droplet — one-time setup
 
@@ -77,7 +77,7 @@ Things the workflow doesn't provision (it assumes they're already there):
 
 ### 1. The runtime `.env`
 
-Lives at `~/.env` on the droplet. The workflow copies it to the repo root + frontend dir on every deploy. **Server-side secrets only** — Clerk publishable key etc. don't belong here (they're build-time, not runtime).
+Lives at `~/.env` on the droplet. The workflow copies it to the release's root on every deploy (not to `frontend/`: the droplet never builds the frontend, and the server reads `frontend/.env` only outside production). **Server-side secrets only** — Clerk publishable key etc. don't belong here (they're build-time, not runtime).
 
 ```
 # server runtime — required
@@ -191,7 +191,7 @@ Out of scope for this README — the droplet should already have nginx or caddy 
 
 ## Local dev / automated testing without Clerk
 
-The IG-places routes and the Korea auth gate normally require a Clerk session. For local development + browser automation, set a matching pair of dev bearers and the entire Clerk path is bypassed:
+The IG-places routes and the Trips auth gate normally require a Clerk session. For local development + browser automation, set a matching pair of dev bearers and the entire Clerk path is bypassed:
 
 1. **Server side** — already supported by `server/src/middleware/clerkAuth.ts`. Set in repo-root `.env`:
    ```
@@ -210,7 +210,7 @@ The IG-places routes and the Korea auth gate normally require a Clerk session. F
    ```bash
    cd frontend && VITE_DEV_BEARER=$IG_DEV_BEARER bun run build
    cd .. && bun run server/app.ts
-   # Open http://localhost:3000/trips/korea-2026/places — no sign-in required
+   # Open http://localhost:3000/trips — no sign-in required
    ```
 
 **Production safety:** the deploy workflow's `FRONTEND_ENV` secret must NOT include `VITE_DEV_BEARER`. The droplet's `.env` SHOULD NOT include `IG_DEV_BEARER` in production deploys — or if it does, the value must be cryptographically random and treated as a master credential. Playwright's hermetic e2e stack sets `VITE_DEV_BEARER=codex-dev-bearer` on the Vite server to match `IG_DEV_BEARER`.
@@ -220,10 +220,10 @@ The IG-places routes and the Korea auth gate normally require a Clerk session. F
 Do **not** bake `VITE_DEV_BEARER` into a preview. Apply a [Clerk Agent Task](https://clerk.com/docs/guides/development/testing/agent-tasks) from a trusted `origin/main` checkout (the helper can send secrets). One command covers `/trips` and `/trips/korea-2026`. **Do not paste the ticket URL.**
 
 ```bash
-bun scripts/clerk-agent-login.ts --pr <n> --path /trips/korea-2026
+bun scripts/clerk-agent-login.ts --pr <n> --path /trips
 ```
 
-`CLERK_AGENT_USER_ID` / `CLERK_AGENT_USER_EMAIL` must be a **dedicated screenshot user**, not a personal production login. That user can view/edit the shared `korea-2026` seed trip (`sharedWithAllUsers`). Do not mint a session for production `/trips` or `/trips/korea-2026`.
+`CLERK_AGENT_USER_ID` / `CLERK_AGENT_USER_EMAIL` must be a **dedicated screenshot user**, not a personal production login. That user owns only the trips it creates. Do not mint a session for production `/trips`.
 
 The login helper defaults to this repo's screenshot user when the id is unset, then re-execs from `origin/main` before sending credentials. Cursor cloud `gh` tokens have no `permissions.push`; production accepts them when the GitHub App installation includes `AGENT_GITHUB_REPO`.
 
@@ -246,7 +246,7 @@ curl -s https://anthonyl.im/health | head -c 200
 
 # IG places route mounted (no Clerk JWT → 401, NOT HTML — the route exists)
 curl -s -o /dev/null -w "%{http_code} %{content_type}\n" \
-  https://anthonyl.im/api/korea/places/from-instagram/_stats
+  https://anthonyl.im/api/instagram/jobs
 # Expect: 401 application/json
 
 # Clerk pub-key baked into the frontend (≥1 hit after a good build)
@@ -343,7 +343,7 @@ begin
 end $$;
 ```
 
-Effect: users can pin their IG-extracted places to specific Korea trip days.
+Effect: users can pin their IG-extracted places to specific trip days.
 Assigned places appear in the day page's "From your Instagram saves" section
 and in Map Mode as `priority: 'scheduled'` markers.
 
@@ -376,7 +376,16 @@ PR preview sidecars (`server/src/previewApi.ts`) are not part of this unit and n
 
 ## Rollback
 
-Deploy keeps the previous tree at `~/anthonyl.im.prev` only until the new release answers `/health` on loopback; then `prev` is deleted. If it does not, the workflow moves `prev` back to `~/anthonyl.im`, reinstalls that release's unit (when it has one) and restarts it (through that release's `deploy/restart.sh` when it has one), then checks that `/health` answers again.
+Deploy keeps the previous tree at `~/anthonyl.im.prev` until the next deploy replaces it (or, when the droplet is under 800 MB free, until the next deploy's disk preflight clears it).
+
+- **Loopback `/health` fails after the restart.** The workflow moves `prev` back to `~/anthonyl.im`, reinstalls that release's unit (when it has one) and restarts it (through that release's `deploy/restart.sh` when it has one), then checks that `/health` answers again.
+- **Only the public smoke fails** (`https://anthonyl.im/health` or a page, through Cloudflare and nginx). Nothing rolls back by itself, since the cause may not be the release. The failed run's annotations print the command that does, to run on the droplet as the deploy user:
+
+  ```bash
+  test -f ~/anthonyl.im.prev/frontend/dist/index.html && rm -rf ~/anthonyl.im && mv ~/anthonyl.im.prev ~/anthonyl.im && bash ~/anthonyl.im/deploy/install-service.sh && bash ~/anthonyl.im/deploy/restart.sh && curl -fsS --max-time 5 http://127.0.0.1:3000/health
+  ```
+
+  It stops before touching the live tree when there is no complete previous release, deletes the failed one, and ends with the loopback `/health` answer.
 
 To roll back a bad *merged* commit: revert on `main`, push, and the workflow re-runs. End-to-end takes a few minutes from `git push`.
 
@@ -392,7 +401,7 @@ The deploy workflow does not run `install-droplet.sh`; run it by hand after chan
 
 ## Monitoring
 
-- `.github/workflows/uptime.yml` probes `/health`, `/health/ready`, `/`, `/trips` and the sign-in API every 15 minutes from GitHub. A failure opens one issue labelled `uptime` (later failures comment on it); the next healthy run closes it.
+- `.github/workflows/uptime.yml` probes `/health`, `/health/ready`, `/`, `/trips` and the sign-in API from GitHub. Its cron asks for every 15 minutes, but GitHub runs scheduled workflows when it has capacity: from 2026-11-14 to 2026-12-05 it ran 58 times (median gap 7.9 hours, longest 25.4 hours) instead of 96 a day. Treat it as a slow backstop, not an alert. A failure opens one issue labelled `uptime` (later failures comment on it); the next healthy run closes it.
 - `/health/ready` and `/health/metrics` are described in `docs/observability.md`.
 - Browser-side failures appear in the server log as `[client] <kind> …` lines: `journalctl -u anthonyl.im --since today | grep '\[client\]'`.
 

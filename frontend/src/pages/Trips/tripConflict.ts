@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import type { Trip } from "./types"
 
-// The two ways a save can be turned away, as errors of their own. They live
+// The ways the server turns a write away, as errors of their own. They live
 // apart from `tripsApi.ts` so tests that stub the API still see them.
 
 /**
@@ -27,3 +27,19 @@ export class TripRefusedError extends Schema.TaggedError<TripRefusedError>()("Tr
 }) {}
 
 export const isTripRefused = (err: unknown): err is TripRefusedError => err instanceof TripRefusedError
+
+/**
+ * `/generate` would not start a draft: one is already being written for the
+ * trip, or the traveller asked for too many in a short time. Nothing on the
+ * trip changed; `message` says so in the traveller's words.
+ */
+export class DraftRefusedError extends Schema.TaggedError<DraftRefusedError>()("DraftRefusedError", {
+  message: Schema.String,
+}) {}
+
+export const isDraftRefused = (err: unknown): err is DraftRefusedError => err instanceof DraftRefusedError
+
+/** Joining by invite link found the trip at its limit of people. `message` is the server's words. */
+export class TripFullError extends Schema.TaggedError<TripFullError>()("TripFullError", {
+  message: Schema.String,
+}) {}

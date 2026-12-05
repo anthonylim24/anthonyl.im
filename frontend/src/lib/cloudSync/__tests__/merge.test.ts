@@ -154,7 +154,7 @@ describe('mergePractice', () => {
 })
 
 describe('mergeSnapshots', () => {
-  const own = { xpBase: 0, prefer: 'cloud' as const, localIsOwn: true }
+  const own = { xpBase: 0, prefer: 'cloud' as const, localIsOwn: true, erasedAt: null }
 
   it('unions sessions from both sides and keeps progress from each', () => {
     const local = snapshot({
@@ -205,10 +205,44 @@ describe('mergeSnapshots', () => {
     expect(merged.settings).toEqual(cloud.settings)
   })
 
+  describe('Clear all data, used here while signed out', () => {
+    const erasedAt = '2026-05-10T00:00:00.000Z'
+    const synced = () => snapshot({
+      history: { sessions: [session('before', '2026-05-01T10:00:00.000Z')] },
+      gamification: { xp: 5000, earnedBadges: ['first_session', 'streak_7'], selectedTheme: 'ember' },
+      settings: { theme: 'dark', updatedAt: 5 },
+      practice: { dailyGoalMinutes: 10, goalUpdatedAt: 5 },
+    })
+
+    it('carries the whole erase to the account, not only its history', () => {
+      const local = snapshot({ history: { resetAt: erasedAt, sessions: [session('after', '2026-05-11T10:00:00.000Z')] }, gamification: { xp: 40 } })
+      const merged = mergeSnapshots(local, synced(), { ...own, xpBase: 5000, prefer: 'local', erasedAt })
+      expect(merged.history.sessions.map((s) => s.id)).toEqual(['after'])
+      expect(merged.gamification).toEqual(local.gamification)
+      expect(merged.settings).toEqual(local.settings)
+      expect(merged.practice).toEqual(local.practice)
+    })
+
+    it('gives way to an erase the account made after it', () => {
+      const cloud = { ...synced(), history: { ...synced().history, sessions: [], resetAt: '2026-05-12T00:00:00.000Z' } }
+      const merged = mergeSnapshots(snapshot({ history: { resetAt: erasedAt } }), cloud, { ...own, prefer: 'local', erasedAt })
+      expect(merged.gamification).toEqual(cloud.gamification)
+      expect(merged.settings).toEqual(cloud.settings)
+    })
+
+    it("is not what Clear history does: the account's progress and settings stay", () => {
+      const local = snapshot({ history: { resetAt: erasedAt } })
+      const merged = mergeSnapshots(local, synced(), { ...own, xpBase: 5000, prefer: 'local', erasedAt: null })
+      expect(merged.history.sessions).toEqual([])
+      expect(merged.gamification).toMatchObject({ xp: 5000, earnedBadges: ['first_session', 'streak_7'] })
+      expect(merged.settings.theme).toBe('dark')
+    })
+  })
+
   it("a clear made before signing in never erases the account's history", () => {
     const local = snapshot({ history: { resetAt: '2026-05-10T00:00:00.000Z' } })
     const cloud = snapshot({ history: { sessions: [session('kept', '2026-05-01T10:00:00.000Z')] } })
-    const merged = mergeSnapshots(local, cloud, { xpBase: null, prefer: 'cloud', localIsOwn: false })
+    const merged = mergeSnapshots(local, cloud, { xpBase: null, prefer: 'cloud', localIsOwn: false, erasedAt: null })
     expect(merged.history.sessions.map((s) => s.id)).toEqual(['kept'])
     expect(merged.history.resetAt).toBeNull()
   })

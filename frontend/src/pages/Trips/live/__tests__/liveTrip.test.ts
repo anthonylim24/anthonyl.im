@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 import { makeItem, makeSummary } from "../../__tests__/tripFixtures"
 import type { Trip, TripDay } from "../../types"
 import {
-  clockIn,
   clockMinutes,
   clockText,
   countdownLabel,
@@ -32,10 +31,11 @@ const duringAt = (iso: string, trip = seoulTrip()) => {
 describe("clock in the trip's zone", () => {
   it("reads the wall clock of the trip, not the machine", () => {
     const instant = at("2026-05-27T15:05:00Z")
-    expect(clockIn("Asia/Seoul", instant)).toBe("00:05")
-    expect(clockIn("America/Los_Angeles", instant)).toBe("08:05")
-    expect(clockIn("UTC", instant)).toBe("15:05")
-    expect(clockIn("Asia/Kathmandu", instant)).toBe("20:50")
+    const clock = (zone: string) => clockText(zonedNow(zone, instant).minutes)
+    expect(clock("Asia/Seoul")).toBe("00:05")
+    expect(clock("America/Los_Angeles")).toBe("08:05")
+    expect(clock("UTC")).toBe("15:05")
+    expect(clock("Asia/Kathmandu")).toBe("20:50")
   })
 
   it("names the zone's own date across the date line", () => {
@@ -46,7 +46,7 @@ describe("clock in the trip's zone", () => {
   })
 
   it("falls back to UTC for a zone it does not know", () => {
-    expect(clockIn("Mars/Olympus_Mons", at("2026-05-27T15:05:00Z"))).toBe("15:05")
+    expect(zonedNow("Mars/Olympus_Mons", at("2026-05-27T15:05:00Z")).minutes).toBe(15 * 60 + 5)
   })
 
   it("parses and prints 24-hour times", () => {

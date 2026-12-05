@@ -36,7 +36,7 @@ const MIME_BY_EXT: Record<string, string> = {
 };
 
 const ASSET_EXT_RE =
-  /\.(?:css|gif|ico|jpe?g|js|json|map|mjs|png|svg|txt|webmanifest|webp|woff2?|xml)$/i;
+  /\.(?:css|gif|ico|jpe?g|js|json|map|mjs|png|svg|txt|wasm|webmanifest|webp|woff2?|xml)$/i;
 
 export type PreviewMeta = {
   v: 1;
@@ -418,7 +418,7 @@ function indexPage(metas: PreviewMeta[], siteUrl: string): string {
   <body>
     <main>
       <h1>PR previews</h1>
-      <p>Remote frontend builds for open pull requests. Korea and Trips still require a Clerk session.</p>
+      <p>Remote frontend builds for open pull requests. Trips still requires a Clerk session.</p>
       ${metas.length === 0 ? "<p>No previews published.</p>" : `<ul>${rows}</ul>`}
     </main>
   </body>

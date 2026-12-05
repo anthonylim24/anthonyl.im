@@ -191,6 +191,15 @@ export function AtlasMap({
     let observer: ResizeObserver | null = null
     let raf = 0
     let timer: ReturnType<typeof setTimeout> | undefined
+    const letGo = () => {
+      observer?.disconnect()
+      observer = null
+      handle?.destroy()
+      handle = null
+      handleRef.current = null
+      framedRef.current = false
+      reportIdeaHover(null)
+    }
     void loadMapEngine()
       // The chunk's evaluation, the map's construction and MapLibre's first
       // render each take a frame's worth of a phone's time. Building the map
@@ -218,8 +227,9 @@ export function AtlasMap({
           onHover: hover,
           onSelectIdea: selectIdea,
           onIdeaHover: reportIdeaHover,
+          // A dead GL context: the chart takes over for good, and the map's context and listeners go.
           onError: () => {
-            reportIdeaHover(null)
+            letGo()
             setStatus("static")
           },
           onTilt: setTilted,
@@ -257,11 +267,7 @@ export function AtlasMap({
       cancelled = true
       cancelAnimationFrame(raf)
       clearTimeout(timer)
-      observer?.disconnect()
-      handle?.destroy()
-      reportIdeaHover(null)
-      handleRef.current = null
-      framedRef.current = false
+      letGo()
     }
     // The engine is created once; later prop changes flow through the effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps

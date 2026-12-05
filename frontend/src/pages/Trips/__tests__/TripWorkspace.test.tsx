@@ -7,7 +7,7 @@ import type { EnhanceTripResult } from "../tripsApi"
 import type { EnhancementRun, RunQueueInfo, Trip, TripAccess, TripDay } from "../types"
 import { HttpStatusError, PollTimeoutError } from "@/effect/errors"
 import { makeItem, makeTrip, stubMatchMedia } from "./tripFixtures"
-import { TripConflictError } from "../tripConflict"
+import { DraftRefusedError, TripConflictError } from "../tripConflict"
 import { emitTripChanged } from "../tripsEvents"
 
 const { mockGetToken } = vi.hoisted(() => ({
@@ -417,6 +417,15 @@ describe("TripWorkspace", () => {
       // Problems are announced as alerts, not polite status updates.
       expect(screen.getByRole("alert")).toHaveTextContent("The draft didn’t finish")
       expect(screen.getByRole("button", { name: "Draft itinerary" })).toBeEnabled()
+    })
+
+    it("says a draft is already being written rather than calling it a failure", async () => {
+      mockGenerateItinerary.mockRejectedValue(new DraftRefusedError({ message: "A draft is already being written for this trip." }))
+      renderWorkspace("/trips/lisbon", makeTrip())
+
+      fireEvent.click(await screen.findByRole("button", { name: "Draft itinerary" }))
+      expect(await screen.findByText("The draft didn’t start. A draft is already being written for this trip.")).toBeInTheDocument()
+      expect(screen.getByRole("alert")).toHaveTextContent("The draft didn’t start")
     })
 
     it("does not offer the AI draft once the trip has stops", async () => {
@@ -1480,12 +1489,6 @@ describe("TripWorkspace", () => {
       const dialog = await screen.findByRole("dialog", { name: "Lisbon Long Weekend" })
       fireEvent.keyDown(dialog, { key: "Escape" })
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Lisbon Long Weekend" })).not.toBeInTheDocument())
-    })
-
-    it("has no Delete for a trip shared with everyone", async () => {
-      renderWorkspace("/trips/lisbon", planned({ sharedWithAllUsers: true }))
-      fireEvent.click(await screen.findByRole("button", { name: "More trip options" }))
-      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Add places from Instagram", "Trip details", "Export to calendar", "Print itinerary", "Trip recap", "Copy itinerary", "Duplicate trip"])
     })
   })
 

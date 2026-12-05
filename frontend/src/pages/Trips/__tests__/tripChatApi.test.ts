@@ -236,8 +236,19 @@ describe("streamTripChat", () => {
     expect(body.messages).toEqual(messages)
   })
 
-  it("explains a rate limit", async () => {
+  it("says how long to wait once the traveller is over a limit", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers: { "Retry-After": "95" } }),
+    )
+    await expect(streamTripChat("tokyo", "hi", [], undefined, getToken, () => {})).rejects.toThrow(
+      "You’ve made a lot of requests in a short time. Try again in 2 minutes.",
+    )
+  })
+
+  it("stays vague about the wait when the limit does not say", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 429 }))
-    await expect(streamTripChat("tokyo", "hi", [], undefined, getToken, () => {})).rejects.toThrow(/busy/i)
+    await expect(streamTripChat("tokyo", "hi", [], undefined, getToken, () => {})).rejects.toThrow(
+      "You’ve made a lot of requests in a short time. Try again in a few minutes.",
+    )
   })
 })

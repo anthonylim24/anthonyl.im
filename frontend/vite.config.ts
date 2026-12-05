@@ -20,6 +20,8 @@ export default defineConfig({
         after: ["utilities"],
         prefix: "stylex",
       },
+      // The plugin adds its CSS after Vite has minified the sheet.
+      lightningcssOptions: { minify: true },
     }),
     react(),
   ],
@@ -34,14 +36,6 @@ export default defineConfig({
     },
   },
   build: {
-    // Three.js is ~600 kB on its own and is the dominant cost of the
-    // /korea Map Mode chunk. The chunk is already lazy-loaded (only
-    // downloaded when a user opens Map Mode), and we split it into its
-    // own chunk so it can be cached independently of our Map Mode glue
-    // code. We lift the warning ceiling to 650 kB to silence the noise
-    // for that one intentionally-large vendor chunk.
-    // The "three" chunk also carries the GLTF / DRACO / KTX2 loaders
-    // + OrbitControls used by Map Mode's photorealistic tiles scene.
     // MapLibre (the Trips maps) is the largest lazy vendor chunk at ~1.07 MB
     // (~290 kB gzip); the ceiling sits just above it.
     chunkSizeWarningLimit: 1100,
@@ -61,6 +55,14 @@ export default defineConfig({
               name: 'three-webgpu',
               test: /[\\/]node_modules[\\/](three[\\/](build[\\/]three\.(webgpu|tsl)|examples[\\/]jsm[\\/]tsl)|three-blocks)[\\/.]/,
               priority: 101,
+            },
+            // Lim's one WebGL-era loader. Inside `three` it made the chat page
+            // download the whole WebGL build for it.
+            {
+              name: 'three-hdr',
+              test: /[\\/]node_modules[\\/]three[\\/]examples[\\/]jsm[\\/]loaders[\\/]HDRLoader/,
+              priority: 101,
+              includeDependenciesRecursively: false,
             },
             { name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/, priority: 100 },
             // 3DTilesRendererJS only loads when the photoreal 3D view opens

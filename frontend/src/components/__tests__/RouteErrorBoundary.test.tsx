@@ -31,22 +31,22 @@ describe('RouteErrorBoundary', () => {
 
   it('renders children when no error is thrown', () => {
     render(
-      <RouteErrorBoundary app="korea">
+      <RouteErrorBoundary app="trips">
         <p>itinerary</p>
       </RouteErrorBoundary>,
     )
     expect(screen.getByText('itinerary')).toBeTruthy()
   })
 
-  it('renders the Korea recovery surface when a descendant throws', () => {
+  it('renders the Trips recovery surface when a descendant throws', () => {
     render(
-      <RouteErrorBoundary app="korea">
+      <RouteErrorBoundary app="trips">
         <Bomb />
       </RouteErrorBoundary>,
     )
     expect(screen.getByRole('alert')).toBeTruthy()
     expect(
-      screen.getByText(/The Korea itinerary moved to \/trips\/korea-2026\./),
+      screen.getByText(/Something went wrong loading the trip planner\./),
     ).toBeTruthy()
     expect(screen.getByRole('button', { name: /reload/i })).toBeTruthy()
   })
@@ -73,7 +73,7 @@ describe('RouteErrorBoundary', () => {
     })
 
     render(
-      <RouteErrorBoundary app="korea">
+      <RouteErrorBoundary app="trips">
         <Bomb />
       </RouteErrorBoundary>,
     )
@@ -91,7 +91,7 @@ describe('RouteErrorBoundary', () => {
     // crashing past every boundary above it.
     const Broken = lazy(() => Promise.reject(new Error('chunk load failed')))
     render(
-      <RouteErrorBoundary app="korea">
+      <RouteErrorBoundary app="trips">
         <Suspense fallback={<span>loading</span>}>
           <Broken />
         </Suspense>
@@ -99,7 +99,7 @@ describe('RouteErrorBoundary', () => {
     )
     await waitFor(() => {
       expect(
-        screen.getByText(/The Korea itinerary moved to \/trips\/korea-2026\./),
+        screen.getByText(/Something went wrong loading the trip planner\./),
       ).toBeTruthy()
     })
   })

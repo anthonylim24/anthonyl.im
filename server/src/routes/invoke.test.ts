@@ -15,6 +15,7 @@ function fakeGroqStream(contents: string[]) {
 let lastGroqMessages: { role: string; content: string }[] = [];
 let groqCalls = 0;
 let groqFails = false;
+let groqReply = ["Hello", " world"];
 let lastGroqSignal: AbortSignal | undefined;
 
 // We mock groq-sdk before importing invoke so the module picks up the mock.
@@ -28,7 +29,7 @@ mock.module("groq-sdk", () => {
             lastGroqSignal = opts?.signal;
             if (groqFails) throw new Error("groq 503");
             lastGroqMessages = args.messages;
-            return fakeGroqStream(["Hello", " world"]);
+            return fakeGroqStream(groqReply);
           },
         },
       };
@@ -159,6 +160,58 @@ describe("POST /api/invoke", () => {
       body: JSON.stringify({ prompt: "say hi" }),
     })).text();
     expect(lastGroqSignal).toBeInstanceOf(AbortSignal);
+  });
+
+  describe("when Gemini answers with no text", () => {
+    const sse = (events: unknown[]) =>
+      new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+    const blocked = { promptFeedback: { blockReason: "SAFETY" } };
+    const said = (text: string) => ({ candidates: [{ content: { parts: [{ text }] } }] });
+
+    async function askWithGemini(events: unknown[]) {
+      process.env.GEMINI_API_KEY = "test-key";
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("generativelanguage.googleapis.com")) return sse(events);
+        outbound.push(url);
+        throw new TypeError(`unexpected network call in invoke.test.ts: ${url}`);
+      }) as unknown as typeof fetch;
+      const res = await makeApp().request("/api/invoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "hello" }),
+      });
+      return res.text();
+    }
+
+    test("a blocked or empty answer is answered by Groq instead", async () => {
+      const before = groqCalls;
+      for (const events of [[blocked], [], [said("")]]) {
+        const text = await askWithGemini(events);
+        expect(text).toContain(`data: ${JSON.stringify("Hello")}`);
+        expect(text).toContain("data: [DONE]");
+      }
+      expect(groqCalls).toBe(before + 3);
+    });
+
+    test("a Gemini answer with text never reaches Groq", async () => {
+      const before = groqCalls;
+      const text = await askWithGemini([said("Hi "), said("there")]);
+      expect(text).toContain(`data: ${JSON.stringify("Hi ")}`);
+      expect(text).toContain(`data: ${JSON.stringify("there")}`);
+      expect(groqCalls).toBe(before);
+    });
+
+    test("when Groq has nothing to say either, the visitor gets the error event, not a blank reply", async () => {
+      groqReply = [];
+      try {
+        const text = await askWithGemini([blocked]);
+        expect(text).toContain('data: {"error":');
+        expect(text).not.toContain("[DONE]");
+      } finally {
+        groqReply = ["Hello", " world"];
+      }
+    });
   });
 
   test("does not fall back to Groq when the visitor already left", async () => {

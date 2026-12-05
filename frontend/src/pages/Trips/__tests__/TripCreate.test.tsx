@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-rou
 import type { CityResult } from "../geocode"
 import type { AtlasMapProps } from "../map/AtlasMap"
 import { makeItem, makeTrip, stubMatchMedia } from "./tripFixtures"
+import { DraftRefusedError } from "../tripConflict"
 
 const { mockGetToken } = vi.hoisted(() => ({
   mockGetToken: vi.fn().mockResolvedValue("test-token"),
@@ -370,6 +371,19 @@ describe("TripCreate", () => {
     expect(await screen.findByTestId("path")).toHaveTextContent("/trips/lisbon-9")
     expect(screen.getByTestId("notice")).toHaveTextContent(
       "Your trip is ready, but the AI draft didn’t finish. Use “Draft with AI” to try again. (upstream timeout)",
+    )
+  })
+
+  it("says the draft did not start when the server turns it away", async () => {
+    mockGenerateItinerary.mockRejectedValue(
+      new DraftRefusedError({ message: "You’ve made a lot of requests in a short time. Try again in 7 minutes." }),
+    )
+    renderCreate()
+    await pickCity("Lis", /Lisbon/)
+    fireEvent.click(screen.getByRole("button", { name: "Create and draft itinerary" }))
+
+    expect(await screen.findByTestId("notice")).toHaveTextContent(
+      "Your trip is ready, but the AI draft didn’t start. You’ve made a lot of requests in a short time. Try again in 7 minutes.",
     )
   })
 

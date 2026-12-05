@@ -349,7 +349,3 @@ export function isAdvancedProtocol(protocol: BreathingProtocol): boolean {
 export function isAdvancedTechnique(id: TechniqueId): boolean {
   return isAdvancedProtocol(getProtocol(id))
 }
-
-export const ADVANCED_TECHNIQUE_IDS: readonly TechniqueId[] = PROTOCOLS
-  .filter(isAdvancedProtocol)
-  .map((protocol) => protocol.id)

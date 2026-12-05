@@ -9,8 +9,8 @@ import { test as base, expect, type APIRequestContext, type Locator } from '@pla
  * whose page asks for a draft, a review, the concierge or an Instagram read,
  * so these specs can never spend model calls.
  *
- * All specs share one dev user, so a test seeds its own trip, never edits
- * `korea-2026`, and never asserts how many trips the index holds.
+ * All specs share one dev user, so a test seeds its own trip and never
+ * asserts how many trips the index holds.
  */
 
 export const DEV_BEARER = 'codex-dev-bearer'
@@ -185,7 +185,6 @@ const AI_REQUESTS: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^\/api\/trips\/[^/]+\/(generate|enhance|chat)$/ },
   { method: 'POST', path: /^\/api\/trips\/[^/]+\/enhancements\/[^/]+\/apply$/ },
   { method: 'POST', path: /^\/api\/instagram(\/.*)?$/ },
-  { method: 'POST', path: /^\/api\/korea\/places\/from-instagram(\/.*)?$/ },
   { method: 'POST', path: /^\/api\/invoke$/ },
 ]
 

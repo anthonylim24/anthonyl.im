@@ -97,6 +97,25 @@ describe('createCommentsFetcher', () => {
     const result = await fetcher('https://www.instagram.com/p/abc/', { limit: 5 });
     expect(result.length).toBe(5);
   });
+
+  test('a caller that stops mid-read aborts the Apify read and never moves on to Bright Data', async () => {
+    const hosts: string[] = [];
+    let apifySignal: AbortSignal | undefined;
+    const mockFetch = async (url: string, init?: RequestInit) => {
+      hosts.push(new URL(url).hostname);
+      apifySignal = init?.signal ?? undefined;
+      return new Promise<Response>((resolve, reject) => {
+        const done = setTimeout(() => resolve(new Response('[]')), 200);
+        init?.signal?.addEventListener('abort', () => { clearTimeout(done); reject(init.signal!.reason); }, { once: true });
+      });
+    };
+    const fetcher = createCommentsFetcher({ fetch: mockFetch as any, apifyToken: 'apify', brightDataApiKey: 'tok' });
+    const job = new AbortController();
+    setTimeout(() => job.abort(new Error('job timed out')), 20);
+    await expect(fetcher('https://www.instagram.com/p/stop1/', { signal: job.signal })).rejects.toThrow(/timed out/);
+    expect(apifySignal?.aborted).toBe(true);
+    expect(hosts).toEqual(['api.apify.com']);
+  });
 });
 
 // ---------------------------------------------------------------------------

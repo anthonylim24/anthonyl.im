@@ -2,6 +2,8 @@
 
 import { syncThemeColor } from "@/lib/themeColor"
 
+// Named for the retired Korea app, which first stored it. Renaming it would
+// drop every saved choice, and index.html's boot script reads it too.
 const THEME_KEY = "korea-theme"
 export type Theme = "light" | "dark" | "system"
 
@@ -22,7 +24,6 @@ export function applyTheme(theme: Theme) {
         : "light"
       : theme
   root.classList.toggle("dark", effective === "dark")
-  root.dataset.koreaTheme = effective
   syncThemeColor(effective)
 }
 

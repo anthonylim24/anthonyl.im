@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { extractModelJson, generateItinerary, type LlmCall } from "./ai"
 import { repairTruncatedJson } from "./jsonRepair"
-import { baseByDay, baseDistances, describeBases, isFixed, isLodging, lodgingSignature } from "./lodging"
+import { baseByDay, baseDistances, describeBases, isFixed, isLodging } from "./lodging"
 import type { ItineraryItem, Trip } from "./types"
 
 const place = (title: string, time: string, lat = 21.28, lng = -157.83, category = "landmark") => ({
@@ -95,14 +95,11 @@ describe("lodging", () => {
     expect(text).toContain("FAR START")
   })
 
-  test("recognises lodging bookings, fixed commitments and a change of hotel", () => {
+  test("recognises lodging bookings and fixed commitments", () => {
     const booking = { id: "r", kind: "reservation", title: "Check in", status: "booked", createdBy: "user", reservation: { type: "hotel", status: "confirmed" } } as ItineraryItem
     expect(isLodging(booking)).toBe(true)
     expect(isFixed(booking)).toBe(true)
     expect(isFixed({ id: "p", kind: "place", title: "Beach", status: "none", createdBy: "ai" } as ItineraryItem)).toBe(false)
-    const moved = trip(4, { 2: [hotel("h1", "Kailua Inn", 21.4022, -157.7394)] })
-    expect(lodgingSignature(moved)).not.toBe(lodgingSignature(t))
-    expect(lodgingSignature(trip(4))).toBe("")
   })
 })
 

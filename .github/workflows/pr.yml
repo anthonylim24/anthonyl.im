@@ -124,8 +124,10 @@ jobs:
 
   # ─── 4. Frontend unit tests ─────────────────────────────────────────
   # Required since PR #397 cleaned the stale BreathFlow-PWA assertions.
-  pr-frontend-tests:
-    name: pr-frontend-tests
+  # Two shards, two plain jobs rather than a matrix: pr-gate matches these
+  # exact names in REQUIRED_JOBS.
+  pr-frontend-tests-1:
+    name: pr-frontend-tests-1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -135,9 +137,24 @@ jobs:
       - uses: ./.github/actions/setup-ci
         with:
           install-frontend: "true"
-      - name: Vitest
+      - name: Vitest (shard 1 of 2)
         working-directory: frontend
-        run: bun run test:run
+        run: bun run test:run --shard=1/2
+
+  pr-frontend-tests-2:
+    name: pr-frontend-tests-2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+        with:
+          install-frontend: "true"
+      - name: Vitest (shard 2 of 2)
+        working-directory: frontend
+        run: bun run test:run --shard=2/2
 
   # ─── 5. Cloud-agent setup smoke ─────────────────────────────────────
   # Verifies Codex/Claude bootstrap still works end-to-end. Intentionally
@@ -202,7 +219,8 @@ jobs:
             pr-frontend-typecheck
             pr-frontend-lint
             pr-frontend-build
-            pr-frontend-tests
+            pr-frontend-tests-1
+            pr-frontend-tests-2
             pr-cloud-setup
           )
 

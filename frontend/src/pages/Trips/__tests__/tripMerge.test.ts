@@ -209,6 +209,50 @@ describe("a wishlist idea someone else scheduled", () => {
   })
 })
 
+describe("a stop moved to another day", () => {
+  // Day 1 has X then Y; day 2 has Z. One side moves X to day 2 (it lands
+  // last there), the other edits it where it was.
+  const x = item("x", "Tram 28")
+  const start = makeTrip({ days: [day("day-1", [x, item("y")]), day("day-2", [item("z")])] })
+  const newer = (trip: Trip): Trip => ({ ...trip, updatedAt: "2026-01-02T00:00:00Z" })
+  const moved = (trip: Trip, to = "day-2"): Trip => ({
+    ...trip,
+    days: trip.days.map((d) => ({ ...d, items: d.id === to ? [...d.items.filter((i) => i.id !== "x"), x] : d.items.filter((i) => i.id !== "x") })),
+  })
+  const edited = (trip: Trip, change: Partial<ItineraryItem>): Trip => ({
+    ...trip,
+    days: trip.days.map((d) => ({ ...d, items: d.items.map((i) => (i.id === "x" ? { ...i, ...change } : i)) })),
+  })
+  const placesOfX = (trip: Trip) => trip.days.flatMap((d) => d.items.filter((i) => i.id === "x").map((i) => ({ day: d.id, notes: i.notes ?? null })))
+
+  it("is on the day they moved it to, once, with the traveller's edit", () => {
+    const out = rebaseTrip(start, edited(start, { notes: "Sit on the left" }), newer(moved(start)))!
+    expect(placesOfX(out)).toEqual([{ day: "day-2", notes: "Sit on the left" }])
+    expect(ids(out.days[1]!.items)).toEqual(["z", "x"])
+  })
+
+  it("is on the day the traveller moved it to, once, with their edit", () => {
+    const out = rebaseTrip(start, moved(start), newer(edited(start, { notes: "Sit on the left" })))!
+    expect(placesOfX(out)).toEqual([{ day: "day-2", notes: "Sit on the left" }])
+    expect(ids(out.days[0]!.items)).toEqual(["y"])
+  })
+
+  it("follows the move whichever side wins a clash, and the winner's edit", () => {
+    const mine = edited(moved(start), { notes: "Mine" })
+    const theirs = newer(edited(start, { notes: "Theirs" }))
+    expect(placesOfX(resolveTrip(start, mine, theirs, "mine"))).toEqual([{ day: "day-2", notes: "Mine" }])
+    expect(placesOfX(resolveTrip(start, mine, theirs, "theirs"))).toEqual([{ day: "day-2", notes: "Theirs" }])
+  })
+
+  it("goes where the traveller put it when both moved it, or where they did with Use theirs", () => {
+    const three = makeTrip({ days: [...start.days, day("day-3", [])] })
+    const mine = moved(three, "day-2")
+    const theirs = newer(edited(moved(three, "day-3"), { notes: "Theirs" }))
+    expect(placesOfX(rebaseTrip(three, mine, theirs)!)).toEqual([{ day: "day-2", notes: "Theirs" }])
+    expect(placesOfX(resolveTrip(three, mine, theirs, "theirs"))).toEqual([{ day: "day-3", notes: "Theirs" }])
+  })
+})
+
 describe("mergeItems with a side", () => {
   const a = item("a")
   const b = item("b")

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BREATH_PHASES } from '@/lib/constants'
 import {
-  ADVANCED_TECHNIQUE_IDS,
   DEFAULT_TECHNIQUE_ID,
   getProtocol,
   isAdvancedProtocol,
@@ -57,7 +56,6 @@ describe('protocol catalog', () => {
   })
 
   it('safety-gates exactly co2_tolerance and power_breathing', () => {
-    expect(ADVANCED_TECHNIQUE_IDS).toEqual(['co2_tolerance', 'power_breathing'])
     for (const protocol of PROTOCOLS) {
       const advanced = protocol.id === 'co2_tolerance' || protocol.id === 'power_breathing'
       expect(isAdvancedProtocol(protocol)).toBe(advanced)

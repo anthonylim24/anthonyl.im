@@ -4,6 +4,7 @@ import { act, render, waitFor } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { TimeoutError } from "@/effect/errors"
 import { makeTrip } from "../../__tests__/tripFixtures"
+import { TripRefusedError } from "../../tripConflict"
 import type { Trip } from "../../types"
 import { memoryStore } from "../deviceStore"
 import { keepDraft, keepTrip, readDraft, readTrip } from "../tripCopies"
@@ -196,5 +197,24 @@ describe("the editor and this device", () => {
     await waitFor(async () => expect((await readTrip(d.store, "u1", "t1")).copy?.trip.name).toBe("Lisbon by train"))
     expect(await readDraft(d.store, "u1", "t1")).toBeNull()
     expect(d.leftUnsaved).not.toHaveBeenCalled()
+  })
+
+  it("answers flush() at once when the server already refused what it would send", async () => {
+    mockGetTrip.mockResolvedValue({ trip: server, access: "owner" })
+    mockUpdateTrip.mockRejectedValue(new TripRefusedError({ message: "A day title is too long." }))
+    open(device())
+    await waitFor(() => expect(editor().trip).not.toBeNull())
+    act(() => editor().edit((doc) => ({ ...doc, description: "x" })))
+    await waitFor(() => expect(editor().sync).toMatchObject({ k: "saveError", failure: "refused" }))
+    let answer = "pending"
+    editor()
+      .flush()
+      .then(
+        () => (answer = "resolved"),
+        (err: Error) => (answer = err.message),
+      )
+    await act(async () => {})
+    expect(answer).toMatch(/^Couldn’t save your latest edits\. .*A day title is too long\./)
+    expect(mockUpdateTrip).toHaveBeenCalledTimes(1)
   })
 })

@@ -16,7 +16,7 @@ import {
   updateTrip,
   type EnhanceTripResult,
 } from "./tripsApi"
-import { isTripConflict } from "./tripConflict"
+import { isDraftRefused, isTripConflict } from "./tripConflict"
 import { READ_TIMEOUT_MS, isNetworkError, isOffline, saveFailure, useOnline } from "./offline/network"
 import { dropDraft, keepDraft, keepDraftNow, keepTrip, readDraft, readTrip, type TripDraft } from "./offline/tripCopies"
 import { saveOnLeave } from "./offline/leaveSave"
@@ -385,7 +385,9 @@ export function useTripEditor() {
           return true
         }
         const now = stateRef.current
-        if (now.s !== "ready" || now.sync.k === "clean" || now.sync.k === "conflict") {
+        // A FLUSH that changes nothing (content the server already refused) renders nothing to settle on.
+        const idle = now.s !== "ready" || now.sync.k === "clean" || now.sync.k === "conflict"
+        if (idle || (now.sync.k === "saveError" && editorReducer(now, { type: "FLUSH" }) === now)) {
           settle(now)
           return
         }
@@ -668,9 +670,11 @@ export function useTripEditor() {
           setNotice(
             message.startsWith("Couldn’t save your latest edits")
               ? message
-              : /GEMINI|GROQ|ai_not_configured|503/i.test(message)
-                ? "AI isn’t switched on for this server yet, so drafts are unavailable. You can still add stops yourself."
-                : `The draft didn’t finish, so nothing changed. Try again in a moment. (${message})`,
+              : isDraftRefused(err)
+                ? `The draft didn’t start. ${message}`
+                : /GEMINI|GROQ|ai_not_configured|503/i.test(message)
+                  ? "AI isn’t switched on for this server yet, so drafts are unavailable. You can still add stops yourself."
+                  : `The draft didn’t finish, so nothing changed. Try again in a moment. (${message})`,
           )
         },
       )

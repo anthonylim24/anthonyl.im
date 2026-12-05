@@ -2,12 +2,12 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { isInstagramUrl } from '../igPlaces/normalizeUrl';
+import { consumeRateLimit, rateLimitsOff } from '../middleware/rateLimit';
 import type { Queue, EnqueueResult } from '../igPlaces/queue';
 import type { ExtractedPlacesOpts } from '../igPlaces/wire';
 
 export interface InstagramPlacesDeps {
   enqueue: (userId: string, url: string, opts?: { skipVideo?: boolean }) => Promise<EnqueueResult>;
-  statsHandler: () => Promise<unknown> | unknown;
   listJobs: (userId: string, limit?: number, opts?: { logs?: boolean }) => Promise<unknown>;
   retryJob: (jobId: number, userId: string) => Promise<boolean>;
   reextractJob: (jobId: number, userId: string) => Promise<boolean>;
@@ -30,6 +30,13 @@ export function intQuery(raw: string | undefined, fallback: number, min: number,
 
 const passThrough: MiddlewareHandler = (_c, next) => next();
 
+/**
+ * Posts one user may queue a minute. `enqueueRateLimit` counts requests, and
+ * one request carries up to 50 posts, each a scrape plus model calls; this
+ * counts the posts, with room for one full paste.
+ */
+const POSTS_PER_MINUTE = { windowMs: 60_000, max: 60 };
+
 const igUrl = z.string().refine(isInstagramUrl, 'not an instagram url');
 
 const submitSchema = z.union([
@@ -39,23 +46,28 @@ const submitSchema = z.union([
 
 export function createInstagramPlacesRouter(deps: InstagramPlacesDeps) {
   const r = new Hono();
+  const countPosts = !rateLimitsOff();
 
   r.post('/', deps.enqueueRateLimit ?? passThrough, zValidator('json', submitSchema), async (c) => {
     const userId = c.get('userId' as never) as string;
-    const body = (await c.req.json()) as z.infer<typeof submitSchema>;
+    const body = c.req.valid('json');
     const urls = 'url' in body ? [body.url] : body.urls;
     const skipVideo = body.skipVideo;
+    if (countPosts) {
+      // All or nothing: a paste is queued whole or not at all, so the client
+      // never has to work out which of its posts were dropped.
+      const consumed = consumeRateLimit(`ig-enqueue-posts:user:${userId}`, POSTS_PER_MINUTE, urls.length);
+      if (!consumed.ok) {
+        c.header('Retry-After', String(consumed.retryAfter));
+        return c.json({ error: 'rate_limited' }, 429);
+      }
+    }
     const jobs = [];
     for (const url of urls) {
       const result = await deps.enqueue(userId, url, { skipVideo });
       jobs.push(result);
     }
     return c.json({ jobs }, 202);
-  });
-
-  r.get('/_stats', async (c) => {
-    const stats = await deps.statsHandler();
-    return c.json(stats);
   });
 
   r.get('/jobs', async (c) => {

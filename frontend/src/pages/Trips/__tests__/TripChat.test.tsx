@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { Link, MemoryRouter, useLocation } from "react-router-dom"
+import { isReloadBlocked } from "@/lib/serviceWorker"
 import { loadConversation } from "../conciergeStore"
 import { emitTripChanged } from "../tripsEvents"
 import type { Trip } from "../types"
@@ -393,6 +394,27 @@ describe("TripChat conversation", () => {
     finish({ content: "Ichiran." })
     await waitFor(() => expect(dialog.querySelector("[data-concierge-status]")).toBeNull())
     expect(within(dialog).getByRole("button", { name: "Send message" })).toBeTruthy()
+  })
+
+  // A day switch is a route change, which lets a waiting app update reload
+  // the page: the panel stays open across it, so it holds the reload off.
+  it("holds an app update back while a question is typed or its answer is coming", async () => {
+    let finish: (value: { content: string }) => void = () => {}
+    mockStreamTripChat.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    renderChat("/trips/tokyo/day/day-1")
+    const dialog = await openChat()
+    const box = within(dialog).getByRole("textbox", { name: "Message the concierge" })
+    expect(isReloadBlocked()).toBe(false)
+    fireEvent.change(box, { target: { value: "ramen?" } })
+    expect(isReloadBlocked()).toBe(true)
+    fireEvent.change(box, { target: { value: "  " } })
+    expect(isReloadBlocked()).toBe(false)
+    fireEvent.change(box, { target: { value: "ramen?" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(mockStreamTripChat).toHaveBeenCalled())
+    expect(isReloadBlocked()).toBe(true)
+    finish({ content: "Ichiran." })
+    await waitFor(() => expect(isReloadBlocked()).toBe(false))
   })
 
   it("adds a suggested place at its time, in clock order, and can undo it", async () => {

@@ -46,7 +46,3 @@ export const chromeTransition = {
   duration: 0.2,
   ease: EASE_SETTLE,
 }
-
-export function scaleToAmplitude(scale: number): number {
-  return Math.min(1, Math.max(0, (scale - 0.62) / 0.48))
-}
