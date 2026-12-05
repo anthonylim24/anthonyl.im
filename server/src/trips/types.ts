@@ -425,6 +425,9 @@ export const DEFAULT_ITINERARY_PROMPT =
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected yyyy-mm-dd")
 
+/** People a trip can be shared with, besides its owner. */
+export const MAX_COLLABORATORS = 50
+
 export const collaboratorSchema = z.object({
   userId: z.string().min(1).max(128),
   role: z.enum(["viewer", "editor"]),
@@ -606,7 +609,7 @@ export const createTripSchema = z.object({
   status: z.enum(["draft", "active", "archived", "completed"]).default("draft"),
   tags: z.array(z.string().max(40)).max(20).default([]),
   description: z.string().max(4000).optional(),
-  collaborators: z.array(collaboratorSchema).max(50).default([]),
+  collaborators: z.array(collaboratorSchema).max(MAX_COLLABORATORS).default([]),
   center: centerSchema.optional(),
 })
 
@@ -632,7 +635,7 @@ export const updateTripSchema = z.object({
   status: z.enum(["draft", "active", "archived", "completed"]).optional(),
   tags: z.array(z.string().max(40)).max(20).optional(),
   description: z.string().max(4000).nullable().optional(),
-  collaborators: z.array(collaboratorSchema).max(50).optional(),
+  collaborators: z.array(collaboratorSchema).max(MAX_COLLABORATORS).optional(),
   center: centerSchema.optional(),
   appearance: appearanceSchema.optional(),
   days: z.array(daySchema).max(60).optional(),

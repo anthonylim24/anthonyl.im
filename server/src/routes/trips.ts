@@ -24,6 +24,7 @@ import {
   enhanceRequestSchema,
   generateRequestSchema,
   joinTripSchema,
+  MAX_COLLABORATORS,
   tripChatRequestSchema,
   newId,
   nowIso,
@@ -341,12 +342,17 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     const holder = await deps.store.findByInviteToken(token)
     if (!holder) return c.json({ error: "invite_not_found" }, 404)
 
+    let full = false
     const joined = await mutate(holder.id, (trip) => {
+      full = false
       // Re-check on the fresh copy: the owner may have revoked it meanwhile.
       const invite = trip.invites?.find((i) => i.token === token)
       if (!invite || trip.ownerId === userId) return trip
       const existing = trip.collaborators.find((col) => col.userId === userId)
       if (!existing) {
+        // Past the cap the owner could not save the sharing list at all.
+        full = trip.collaborators.length >= MAX_COLLABORATORS
+        if (full) return trip
         return {
           ...trip,
           collaborators: [...trip.collaborators, { userId, role: invite.role, ...(name ? { name } : {}) }],
@@ -359,6 +365,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       return { ...trip, collaborators: trip.collaborators.map((col) => (col === existing ? { ...col, name } : col)) }
     })
     if (!joined) return c.json({ error: "invite_not_found" }, 404)
+    if (full) return c.json({ error: "trip_full", message: `This trip already has ${MAX_COLLABORATORS} people.` }, 409)
     const access = accessFor(joined, userId)
     if (!canView(access)) return c.json({ error: "invite_not_found" }, 404)
     return c.json({ trip: { id: joined.id, slug: joined.slug, name: joined.name }, access })

@@ -1326,6 +1326,20 @@ describe("invites and joining", () => {
     return app.request(`/api/trips/${tripId}`, { method: "PATCH", headers, body: JSON.stringify(body) })
   }
 
+  test("a trip with 50 people turns a newcomer away but lets those on it back in", async () => {
+    const { app, store } = makeApp({ verifyAuth: async (header) => (header === "Bearer test-token" ? "user-1" : (header?.slice(7) ?? null)) })
+    const trip = await createTrip(app)
+    const invite = await inviteFor(app, trip.id, "viewer")
+    const as = (userId: string) => ({ ...AUTH, Authorization: `Bearer ${userId}` })
+    for (let i = 0; i < 50; i++) expect((await join(app, invite.token, {}, as(`guest-${i}`))).status).toBe(200)
+    const full = await join(app, invite.token, {}, as("guest-50"))
+    expect(full.status).toBe(409)
+    expect(await full.json()).toEqual({ error: "trip_full", message: "This trip already has 50 people." })
+    expect((await store.get(trip.id))!.collaborators).toHaveLength(50)
+    expect((await join(app, invite.token, { name: "Back again" }, as("guest-7"))).status).toBe(200)
+    expect((await join(app, invite.token, {}, AUTH)).status).toBe(200)
+  })
+
   test("owner creates an invite, and the same role reuses it", async () => {
     const { app } = makeApp()
     const trip = await createTrip(app)
