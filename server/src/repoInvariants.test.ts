@@ -50,6 +50,12 @@ describe("CI", () => {
   })
 })
 
+describe("modules", () => {
+  test("no utils / helpers grab-bags: name a module after what it knows", () => {
+    expect(tracked().filter((f) => /(^|\/)(utils?|helpers?)\.(ts|tsx)$/.test(f))).toEqual([])
+  })
+})
+
 describe("licences", () => {
   test("the lab footer keeps the three-blocks Required Notice (PolyForm Noncommercial)", () => {
     const landing = read("frontend/src/pages/Landing/Landing.tsx")
@@ -59,7 +65,7 @@ describe("licences", () => {
 })
 
 describe("agent docs", () => {
-  const vendored = Object.keys(JSON.parse(read("skills-lock.json")).skills)
+  const vendored = existsSync(join(ROOT, "skills-lock.json")) ? Object.keys(JSON.parse(read("skills-lock.json")).skills) : []
   const isVendored = (f: string) => vendored.some((name) => f.startsWith(`.agents/skills/${name}/`))
   // Snapshots of the past keep the paths they had.
   const historical = (f: string) => f.startsWith("docs/audits/") || f.startsWith(".impeccable/")
@@ -93,7 +99,7 @@ describe("agent docs", () => {
 
   test(".claude/skills links resolve to a vendored or first-party skill", () => {
     const dir = join(ROOT, ".claude/skills")
-    for (const name of readdirSync(dir)) {
+    for (const name of existsSync(dir) ? readdirSync(dir) : []) {
       const link = join(dir, name)
       if (lstatSync(link).isSymbolicLink()) {
         expect(existsSync(join(realpathSync(link), "SKILL.md"))).toBe(true)

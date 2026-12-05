@@ -46,7 +46,7 @@ Use **only** these Clerk skills here:
 - **Dashboard / CLI ops** → `clerk-cli` (do not invent a new Clerk app)
 - **Router / version detection** → this file (`clerk`)
 
-Every other Clerk skill is **upstream vendor reference only**. Do not apply Next.js, React Router SSR (`@clerk/react-router`), Expo, Vue, Nuxt, Astro, TanStack, Android, Swift, Chrome extension, billing, orgs, or webhook patterns. See [`.agents/skills/README.md`](../README.md).
+Every other Clerk skill is **upstream vendor reference only**. Do not apply Next.js, React Router SSR (`@clerk/react-router`), Expo, Vue, Nuxt, Astro, TanStack, Android, Swift, Chrome extension, billing, orgs, or webhook patterns.
 
 **Clerk CLI confirmation (this repo):** Get explicit user confirmation before any Clerk mutation or production-state change — impersonation, user/org/session writes, `clerk enable` / `disable`, `clerk api` POST/PATCH/PUT/DELETE, config patches, deletes. Preview with `--dry-run` when the command supports it. Agent mode skips interactive `y/n` prompts, so confirmation is external.
 

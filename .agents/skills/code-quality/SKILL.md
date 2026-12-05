@@ -11,8 +11,6 @@ This codebase has one maintainer and many contributors who arrive with no memory
 
 Everything below follows from that question. Where a rule and the question disagree, the question wins.
 
-Stack-specific method lives in two sibling skills: [`effect-ts`](../effect-ts/SKILL.md) for frontend I/O and [`stylex`](../stylex/SKILL.md) for styling. Read those too when you touch either.
-
 ## 1. Make the wrong state impossible to write
 
 A bug that the type checker rejects never ships. Spend effort on the shape of the data before the code that moves it.
@@ -29,8 +27,8 @@ Every piece of state and every rule should live in exactly one place. Duplicatio
 - **Derive, do not store.** If a value can be computed from state you already hold, compute it during render (or memoise it). A `useEffect` that copies one state into another is a second owner and will disagree with the first for one frame, then forever.
 - **Reset with identity, not with effects.** A component that must start fresh for a new trip gets `key={tripId}`. That deletes a whole class of "stale field from the last trip" bugs for free.
 - **Async results belong to whoever asked.** When the owner is gone (trip changed, component unmounted, a newer request started) the result is dropped: a sequence guard, an `AbortSignal`, or a check on the id the request was made for. Writes that touch the same document are serialised.
-- **Shared shapes are mirrored on purpose.** `server/src/trips/types.ts` and `frontend/src/pages/Trips/types.ts` describe one document. Change both in the same commit. A piece that imports nothing can live once in `server/src/trips/` for the client to import instead (`apiShapes.ts`, `areaHull.ts`): server code stays inside `server/src`, which is all the preview API ships, and neither side's type check pulls in the other's packages.
-- **Constants have homes.** Storage keys in `lib/constants.ts`, tokens in `index.css`, catalog ids in `chat/world/spec.ts` with a parity test against the server. A literal that appears twice wants a name.
+- **Shared shapes.** A piece that imports nothing can live once in `server/src/trips/` for the client to import (`apiShapes.ts`, `areaHull.ts`): server code stays inside `server/src`, which is all the preview API ships, and neither side's type check pulls in the other's packages.
+- **Constants have homes.** Tokens in `index.css`, catalog ids in `chat/world/spec.ts` with a parity test against the server. A literal that appears twice wants a name.
 
 ## 3. Pure core, thin shell
 
@@ -39,7 +37,7 @@ The parts of this repo that are easy to change are pure: `photoreal/camera.ts`, 
 - **Functions that decide do not also do.** Work out *what* should happen as data (a proposal, a list of ops, a camera pose), then hand it to a small piece of code that performs it. The concierge proposes changes; the client applies them. That split is why Undo was cheap.
 - **Engines are objects with a lifetime.** A map, a WebGL scene, a physics world is created once, driven by methods (`select`, `fitAll`, `setTheme`), and has a `dispose()` that releases everything it took. React holds it in a ref and translates props into method calls. React does not own its frame loop and the engine does not know React exists.
 - **Components render.** A component reads state and returns markup. Date maths, sorting, geometry and formatting live in a module beside it where a test can reach them.
-- **A file is as long as its one job.** `limScene.ts` is long because it is one creature. Split a file when it has two reasons to change, not when it crosses a line count. Never split to hit a number, and never create `utils.ts`: name the module after what it knows.
+- **A file is as long as its one job.** `limScene.ts` is long because it is one creature. Split a file when it has two reasons to change, not when it crosses a line count; name the module after what it knows.
 - **Dependencies are passed in on the server.** Routers are factories (`createTripsRouter(deps)`), so a test hands in a memory store and a fake model. Reach for a module-level singleton and you have chosen to mock instead.
 
 ## 4. Failure is part of the design
@@ -67,7 +65,6 @@ The server is a 1 GB droplet. The client is often a phone drawing a soft body at
 - State is the minimum that cannot be derived. Effects synchronise with something outside React (a socket, an engine, the DOM); they do not compute.
 - A value read inside a long-lived callback goes through `useLatestCallback`, so the callback stays stable and never sees a stale closure.
 - Urgent updates (typing, streaming tokens) are synchronous; list and document commits go through `useTransition`.
-- Lazy boundaries: a route goes in `Guarded`, an optional overlay in `OverlayBoundary`. A WebGL view unmounts when closed; hiding it keeps a GPU context alive.
 - One write path per piece of state. Two code paths that both append to the same list will, one day, both run.
 
 ## 7. Tests buy the right to change things
@@ -93,7 +90,6 @@ A test is worth writing when it would catch a real mistake and would not need re
 - One purpose per PR. A refactor that rides along with a feature hides both from review.
 - Leave the file more consistent than you found it, in the style it already has. Do not introduce a second way to do something that already has one.
 - Update the one document that owns the fact you changed ([`AGENTS.md`](../../../AGENTS.md) says which).
-- Run the gate before you ask anyone to look: server tests and frontend typecheck always; build and vitest if `frontend/` changed.
 
 ## Before you call it done
 

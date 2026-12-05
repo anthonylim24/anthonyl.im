@@ -1,7 +1,7 @@
 import { Component, createRef, type ErrorInfo, type ReactNode } from 'react'
 import { isChunkLoadError, reloadForNewBuild } from '@/lib/lazyRetry'
 import { reportClientEvent } from '@/lib/telemetry'
-import { sx } from '@/lib/utils'
+import { sx } from '@/styles/merge'
 import { routeError } from '@/styles/chatbot.stylex'
 
 interface Props {

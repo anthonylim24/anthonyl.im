@@ -32,6 +32,25 @@ run(
 )
 
 run(
+  'effect-no-throw-in-gen',
+  [
+    'Effect.fn("A.b")(function* () { return yield* Effect.fail(new E()) })',
+    'Effect.gen(function* () { yield* readSse(body, { onData: () => { throw new E() } }) })',
+    'function* plain() { throw new Error("x") }',
+  ],
+  [
+    'Effect.fn("A.b")(function* () { throw new Error("x") })',
+    'Effect.gen(function* () { try { yield* f() } catch { return null } })',
+  ],
+)
+
+run(
+  'storage-keys-from-constants',
+  ['localStorage.getItem(STORAGE_KEYS.settings)', 'window.sessionStorage.setItem(KEY, "1")', 'map.getItem("x")'],
+  ['localStorage.getItem("breathwork-settings")', 'window.localStorage.setItem(`trip-${id}`, "1")', 'sessionStorage.removeItem("k")'],
+)
+
+run(
   'no-effect-layers',
   ['import { Effect, Schema } from "effect"'],
   ['import { Layer } from "effect"', 'import { Context } from "effect"', 'import { FetchHttpClient } from "@effect/platform"', 'class Api extends Effect.Service<Api>()("Api", {}) {}'],

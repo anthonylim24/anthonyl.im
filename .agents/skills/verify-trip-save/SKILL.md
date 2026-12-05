@@ -21,18 +21,7 @@ The harm when one breaks: a traveller's plan silently loses a stop or a rename, 
 
 ## How it checks
 
-`frontend/src/pages/Trips/__tests__/saveProtocol.property.test.ts` drives the real `editorReducer` with fast-check. Each run is up to 40 random steps against a modelled server and a modelled save shell:
-
-| Step | Real code it stands for |
-|------|------------------------|
-| `mineNotes`, `mineDayTitle`, `mineAdd` | the traveller's `EDIT` events (typing coalesces by key) |
-| `mineMove`, `mineExtend` | the stop editor's move to another day (`moveItemToDay`) and one more day from trip details (`applyDetailsPatch`), each its own undo step |
-| `debounce` | the editor's save timer firing (`DEBOUNCE_ELAPSED`) |
-| `undo`, `redo` | `UNDO` / `REDO` |
-| `theirsTitle`, `theirsDayTitle`, `theirsAdd`, `theirsMove`, `theirsExtend` | another writer's PATCH landing on the server |
-| `hear` | a `trip-changed` event (`EXTERNAL_CHANGE`) or a refetch (`LOADED`) |
-| `network {pick, fate}` | one in-flight PATCH: `answered`, `handled` (answer arrives later, so answers overtake each other), `requestLost`, `answerLost`; answers come back as `SAVE_OK`, `SAVE_CONFLICT` or `SAVE_FAILED` |
-| `retry`, `resolve` | `RETRY` after a failed save, and `RESOLVE` from the conflict sheet's Keep mine / Use theirs |
+`frontend/src/pages/Trips/__tests__/saveProtocol.property.test.ts` drives the real `editorReducer` with fast-check. Each run is up to 40 random steps (the traveller's edits, another writer's PATCHes, lost or reordered answers, undo/redo, conflict resolution) against a modelled server and a modelled save shell.
 
 The `Server` class is `PATCH /api/trips/:id` in `server/src/routes/trips.ts` reduced to compare-and-set on `baseUpdatedAt`: 409 with its copy on a stale base, otherwise merge the defined fields and stamp `updatedAt`. The `World` shell sends a request whenever `sync.sent` is a new object, as `useTripEditor`'s save effect does. Each step is one reducer event, which is one React dispatch in the app.
 
@@ -68,11 +57,6 @@ Never raise the run count, drop a pinned example or loosen an assertion to make 
 
 ## Findings
 
-- **Fixed.** Typing during a save sent the same PATCH twice; the hook deduped on the `Sync` object, which an edit replaces. `send()` now makes a new `sent` per request and the hook dedupes on it. Pinned example `typedTwiceWhileSaving`.
-- **Fixed.** Undo after a merge erased the other writer's change (an open typing step spanned the merge), and an undo that clashed fell back to the whole remembered plan. `merged()` closes the step on every merge; `replayPlan` merges with the step winning only clashing fields. Pinned examples `undoAcrossTheirCopy`, `redoOverTheirRename`.
-- **Fixed.** A stop one side moved to another day met the other side's edit on the day it left: on two days, or the edit dropped (`mergeTrip` merged day by day). `onePlacePerStop` in `mergePlan`: the move decides the day, the item rule the content. Pinned examples `movedThenRetitled`, `movedByThemThenTyped`.
-- **Fixed.** Undo of an edit to a stop someone else had moved since put it on both days (`replayPlan` went through `mergeDays`, which lacked that pass). Pinned example `undoAfterTheirMove`.
-- **Fixed.** Undo after someone else made the trip longer kept their day but put the old end date back (`replayPlan` always took the step's dates). Pinned example `undoAfterTheirDates`.
 - **Open.** A save that landed but whose answer was lost is retried against the old base, the server answers 409 with the traveller's own save, and newer typing on the same field clashes with it, so a traveller alone sees "Keep mine / Use theirs" (Keep mine keeps the newest). Property 2 is `it.fails` with the pinned example `answerLostThenTyped`; when it is fixed, vitest reports the `it.fails` as passing unexpectedly, so flip it to `it`.
 - **Open, same cause, loses data.** If the traveller then puts the field back as it was before that save (moves the stop back to its day, or undoes the move), the merge reads their own landed save as another writer's change and keeps it: the move back is lost without a prompt. Typed text never returns to its old value in the model, so only moves show it. Pinned as `it.fails` with `answerLostThenMovedBack`, and why property 4 runs on a lossless network. A fix needs the client to recognise its own landed save in a 409.
 

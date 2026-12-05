@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { Check, Copy, ImageIcon } from "lucide-react";
-import { sx } from "@/lib/utils";
+import { sx } from "@/styles/merge";
 import { messageContent } from "@/styles/messageContent.stylex";
 import { chatbot } from "@/styles/chatbot.stylex";
 

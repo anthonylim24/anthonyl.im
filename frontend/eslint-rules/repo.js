@@ -111,6 +111,57 @@ export default {
       },
     },
 
+    'effect-no-throw-in-gen': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          throwing: 'Inside an Effect generator, fail with `yield* Effect.fail(new TaggedError(…))` and recover with Effect.catchTag; {{what}} escapes the typed error channel.',
+        },
+      },
+      create(context) {
+        const isEffectGen = (fn) => {
+          if (fn?.type !== 'FunctionExpression' || !fn.generator) return false
+          const call = fn.parent
+          if (call?.type !== 'CallExpression' || !call.arguments.includes(fn)) return false
+          const callee = call.callee
+          if (objectName(callee) === 'Effect' && memberName(callee) === 'gen') return true
+          // Effect.fn("Name")(function* () {})
+          return callee.type === 'CallExpression' && objectName(callee.callee) === 'Effect' && memberName(callee.callee) === 'fn'
+        }
+        const nearestFunction = (node) => {
+          let current = node.parent
+          while (current && !/Function/.test(current.type)) current = current.parent
+          return current
+        }
+        const check = (what) => (node) => {
+          if (isEffectGen(nearestFunction(node))) context.report({ node, messageId: 'throwing', data: { what } })
+        }
+        return { ThrowStatement: check('throw'), TryStatement: check('try/catch') }
+      },
+    },
+
+    'storage-keys-from-constants': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          key: 'Storage keys have one home: name this key in src/lib/constants.ts and import it.',
+        },
+      },
+      create(context) {
+        return {
+          CallExpression(node) {
+            const callee = node.callee
+            if (!['getItem', 'setItem', 'removeItem'].includes(memberName(callee))) return
+            if (!['localStorage', 'sessionStorage'].includes(objectName(callee) ?? memberName(callee.object))) return
+            const key = node.arguments[0]
+            if (key?.type === 'Literal' || key?.type === 'TemplateLiteral') context.report({ node: key, messageId: 'key' })
+          },
+        }
+      },
+    },
+
     'no-effect-layers': {
       meta: {
         type: 'problem',

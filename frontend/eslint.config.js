@@ -41,6 +41,8 @@ export default tseslint.config(
       'repo/no-raw-fetch': 'error',
       'repo/effect-run-via-runtime': 'error',
       'repo/no-effect-layers': 'error',
+      'repo/effect-no-throw-in-gen': 'error',
+      'repo/storage-keys-from-constants': 'error',
       'repo/schema-decode-only-for-errors': 'error',
       'repo/lazy-via-lazy-retry': 'error',
       'repo/no-react-activity': 'error',
