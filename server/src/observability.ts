@@ -1,5 +1,6 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { getConnInfo } from "hono/bun";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { secretsEqual } from "./agentTasks";
 
@@ -129,19 +130,22 @@ export function requestLog(log: (line: string) => void = console.log): Middlewar
   };
 }
 
-/** Hono routes thrown errors to `onError`, not to middleware around `next()`. */
+/**
+ * Hono routes thrown errors to `onError`, not to middleware around `next()`.
+ * Only an `HTTPException` (ours or Hono's, such as malformed JSON) answers
+ * with its own 4xx status and message. Anything else is a logged 500: an SDK
+ * error's `status` and message describe its upstream call, sometimes with a
+ * key in them, never this request.
+ */
 export function onError(error: Error, c: Context): Response {
-  const status = "status" in error ? Number(error.status) : 500;
   const id = c.get("requestId" as never) as string | undefined;
-  if (!(status >= 400 && status < 500)) {
+  const status = error instanceof HTTPException && error.status >= 400 && error.status < 500 ? error.status : 500;
+  if (status === 500) {
     count("unhandled_errors");
     console.error(`[error] ${c.req.method} ${c.req.path} id=${id ?? "-"}`, error);
+    return c.json({ success: false, error: "Internal server error", requestId: id }, 500);
   }
-  const expose = status >= 400 && status < 500;
-  return c.json(
-    { success: false, error: expose ? error.message : "Internal server error", requestId: id },
-    (expose ? status : 500) as 500,
-  );
+  return c.json({ success: false, error: error.message, requestId: id }, status);
 }
 
 // ── Deep health ──────────────────────────────────────────────────────────
