@@ -107,7 +107,8 @@ describe('sw.js', () => {
     const sw = loadWorker(async () => basic('<html>'))
     await sw.extend('install')
     expect(sw.self.skipWaiting).not.toHaveBeenCalled()
-    expect(sw.cached(version)).toEqual(expect.arrayContaining(['/', '/lab', '/breathwork', '/trips', '/trips/korea-2026']))
+    expect(sw.cached(version)).toEqual(expect.arrayContaining(['/', '/lab', '/breathwork', '/trips']))
+    expect(sw.cached(version)).not.toContain('/trips/korea-2026')
 
     await sw.extend('message', { data: { type: 'SKIP_WAITING' } })
     expect(sw.self.skipWaiting).toHaveBeenCalledTimes(1)
@@ -115,12 +116,13 @@ describe('sw.js', () => {
 
   it('keeps one shell per app, without the query', async () => {
     const sw = loadWorker(async () => basic('<html>'))
-    await sw.navigate('/trips/korea-2026/day/3?instagram=https%3A%2F%2Fwww.instagram.com%2Fp%2Fabc')
-    await sw.navigate('/trips/abc123?url=https%3A%2F%2Fexample.com')
+    await sw.navigate('/trips/abc123/day/3?instagram=https%3A%2F%2Fwww.instagram.com%2Fp%2Fabc')
+    await sw.navigate('/trips/korea-2026')
+    await sw.navigate('/korea/day/day-2')
     await sw.navigate('/breathwork/session?technique=cyclic_sighing&rounds=30')
     await sw.navigate('/lab')
     await sw.navigate('/some/unknown/page')
-    expect(sw.cached(version).sort()).toEqual(['/', '/breathwork', '/lab', '/trips', '/trips/korea-2026'])
+    expect(sw.cached(version).sort()).toEqual(['/', '/breathwork', '/lab', '/trips'])
   })
 
   it('never stores invite links, sign-in pages or files opened directly', async () => {

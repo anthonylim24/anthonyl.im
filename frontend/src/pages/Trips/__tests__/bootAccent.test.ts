@@ -11,19 +11,19 @@ afterEach(() => {
 
 describe("the accent the Trips boot screen paints a trip in", () => {
   it("is the one the trip last opened with, read by the boot script before any bundle runs", () => {
-    rememberTripAccent("korea-2026", "rose")
-    expect(paintBoot("/trips/korea-2026/day/day-3")).toHaveAttribute("data-accent", "rose")
+    rememberTripAccent("seoul-2026", "rose")
+    expect(paintBoot("/trips/seoul-2026/day/day-3")).toHaveAttribute("data-accent", "rose")
   })
 
   it("keeps only the accent name, per trip, and writes only when it changes", () => {
     const write = vi.spyOn(localStorage, "setItem")
-    rememberTripAccent("korea-2026", "rose")
-    rememberTripAccent("korea-2026", "rose")
+    rememberTripAccent("seoul-2026", "rose")
+    rememberTripAccent("seoul-2026", "rose")
     expect(write).toHaveBeenCalledTimes(1)
     rememberTripAccent("tokyo-in-spring", "sky")
-    rememberTripAccent("korea-2026", "emerald")
+    rememberTripAccent("seoul-2026", "emerald")
     expect(write).toHaveBeenCalledTimes(3)
-    expect(saved()).toEqual({ "tokyo-in-spring": "sky", "korea-2026": "emerald" })
+    expect(saved()).toEqual({ "tokyo-in-spring": "sky", "seoul-2026": "emerald" })
   })
 
   it("remembers the 24 most recently changed trips", () => {
@@ -42,9 +42,9 @@ describe("the accent the Trips boot screen paints a trip in", () => {
 
   it("starts over from a stored value it cannot read", () => {
     localStorage.setItem("trips-boot-accent", '["rose"]')
-    rememberTripAccent("korea-2026", "rose")
-    expect(saved()).toEqual({ "korea-2026": "rose" })
-    localStorage.setItem("trips-boot-accent", '{"korea-2026":"crimson","tokyo-in-spring":"sky"}')
+    rememberTripAccent("seoul-2026", "rose")
+    expect(saved()).toEqual({ "seoul-2026": "rose" })
+    localStorage.setItem("trips-boot-accent", '{"seoul-2026":"crimson","tokyo-in-spring":"sky"}')
     rememberTripAccent("lisbon", "amber")
     expect(saved()).toEqual({ "tokyo-in-spring": "sky", lisbon: "amber" })
   })
@@ -53,10 +53,10 @@ describe("the accent the Trips boot screen paints a trip in", () => {
     vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new DOMException("full", "QuotaExceededError")
     })
-    expect(() => rememberTripAccent("korea-2026", "rose")).not.toThrow()
+    expect(() => rememberTripAccent("seoul-2026", "rose")).not.toThrow()
     vi.spyOn(localStorage, "getItem").mockImplementation(() => {
       throw new DOMException("blocked", "SecurityError")
     })
-    expect(() => rememberTripAccent("korea-2026", "rose")).not.toThrow()
+    expect(() => rememberTripAccent("seoul-2026", "rose")).not.toThrow()
   })
 })

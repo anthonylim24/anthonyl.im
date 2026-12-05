@@ -5,7 +5,6 @@ import { ArrowLeft, Lock, Plus, RotateCw } from "lucide-react"
 import { SignedIn, SignedOut, SignInButton, UserButton, useAuth, useClerk } from "@clerk/clerk-react"
 import { stylex, sx } from "@/styles/merge"
 import { CLERK_ENABLED } from "@/lib/clerk"
-import { syncManifest } from "@/lib/routeMetadata"
 import { useAuthStall, type StallCause } from "@/lib/authStall"
 import { BootHold } from "@/lib/bootScreen"
 import { ThemeToggle } from "../Korea/ThemeToggle"
@@ -254,11 +253,6 @@ export function TripsLayout() {
     applyLook(look)
   }, [look])
   useEffect(() => clearLook, [])
-
-  // Installing from here gets the app for where the traveller is (Trips, or the Korea trip).
-  useEffect(() => {
-    syncManifest(window.location.pathname)
-  }, [pathname])
 
   useEffect(() => {
     document.documentElement.dataset.tripsScroll = ""

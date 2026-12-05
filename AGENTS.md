@@ -59,15 +59,14 @@ anthonyl.im/
 │   │   ├── hooks/               # useReducedMotion, useLatestCallback, useCloudSync
 │   │   ├── lib/                 # apiBase, apiService, safeAuth, clerk, concierge*, externalMaps
 │   │   ├── stores/              # Zustand: settingsStore, gamificationStore, historyStore, practiceStore
-│   │   └── index.css            # Tokens (breathwork / korea / trips; chatbot in chat/chat.css)
+│   │   └── index.css            # Tokens (breathwork / trips; chatbot in chat/chat.css)
 │   ├── public/
 │   │   ├── sw.js                # CACHE_VERSION = korea-offline-v*
 │   │   ├── robots.txt           # Allow / ; Disallow /preview/
 │   │   ├── site.webmanifest     # BreathFlow (start_url /breathwork)
-│   │   ├── korea.webmanifest    # Installable PWA (start_url /trips/korea-2026)
-│   │   └── trips.webmanifest    # Installable Trips (start_url /trips); shellMeta picks per path
+│   │   └── trips.webmanifest    # Installable Trips (start_url /trips), linked by every page
 │   ├── vite.config.ts           # codeSplitting: three, tiles3d, effect, markdown, …
-│   └── index.html               # Per-route OG / favicon / manifest swap
+│   └── index.html               # Per-route OG / favicon swap
 ├── server/
 │   ├── app.ts                   # Hono: static, SPA fallback, OG tags, preview mount
 │   └── src/
@@ -218,7 +217,7 @@ When you add a field to a TypeScript type that is used as `T | null` (not `T | n
 
 ### Frontend unit tests in CI
 
-`pr-frontend-tests` (vitest) **is** part of `pr-gate` since PR #397 cleaned the stale BreathFlow-PWA assertions. It is still intentionally **not** part of `.codex/check.sh` (keeps cloud verify fast). If you see failing tests referencing `/site.webmanifest` or `breathflow-offline-v*`, update them to match the current Korea PWA — don't roll back behavior to match the tests.
+`pr-frontend-tests` (vitest) **is** part of `pr-gate` since PR #397 cleaned the stale BreathFlow-PWA assertions. It is still intentionally **not** part of `.codex/check.sh` (keeps cloud verify fast). If you see failing tests referencing `/site.webmanifest` or `breathflow-offline-v*`, update them to match the current Trips PWA — don't roll back behavior to match the tests.
 
 ### Playwright vs. vitest separation
 
@@ -237,7 +236,7 @@ Two regressions surfaced in May 2026 that the verify gate now catches:
 
 ## Routing
 
-Routes are lazy-loaded inside `Guarded` (`RouteErrorBoundary` + `Suspense`). Before any bundle runs, `index.html` paints the app's boot screen (`#boot`, from its `<template id="boot-<world>">`; the art and its CSS live in the template). `lib/bootScreen.ts` keeps it up while a `BootHold` is mounted (each `Guarded` fallback, the Trips sign-in gate, `AuthPage` before Clerk) and plays its exit when the last one goes; an error or stall screen unmounts the hold, so it is never covered. While a screen shows, `#root` is `inert`; the last release lifts that inside the same commit, so a field the arriving route autofocuses gets the focus. Once the screen has gone, a new hold brings it back only if it is still held after 200 ms, so a short wait inside a running app never flashes it. The boot script's path matching follows the router's, case-insensitive like it (a path the router sends to the 404 paints Lim's screen); `lib/__tests__/bootScript.test.ts` pins both. A screen draws in system faces until this browser has loaded its world's web faces once (the template's `data-fonts`; `bootScreen.ts` records the world in `boot-fonts` a few seconds after the app is up): a cold font download competes with the route's code, which cost BreathFlow 215 ms on slow 4G. Measure with `frontend/scripts/boot-perf.mjs` (`--repeat` for a returning visitor). Animate only `transform` and `opacity` on HTML layers there: the bundles parse while it plays, and an animation that has not started yet stays in its first frame. All five apps share `index.html`; the server injects per-route OG tags / favicon / manifest. Link previews: `appPreviews` in `server/src/shellMeta.ts` (title, description, Home Screen `installName`, 1200×630 card `frontend/public/og-<app>.jpg`; bump `OG_VERSION` when a card changes), written straight after `<meta charset>` so the inline scripts update those tags in place. Keep `index.html`'s bootstrap scripts and `lib/routeMetadata.ts` in sync with it. `/` must stay routed to the SPA shell (Lim) ahead of `serveStatic` (`server/src/previewMeta.test.ts`). Basename comes from `lib/routerBasename.ts` (PR preview support).
+Routes are lazy-loaded inside `Guarded` (`RouteErrorBoundary` + `Suspense`). Before any bundle runs, `index.html` paints the app's boot screen (`#boot`, from its `<template id="boot-<world>">`; the art and its CSS live in the template). `lib/bootScreen.ts` keeps it up while a `BootHold` is mounted (each `Guarded` fallback, the Trips sign-in gate, `AuthPage` before Clerk) and plays its exit when the last one goes; an error or stall screen unmounts the hold, so it is never covered. While a screen shows, `#root` is `inert`; the last release lifts that inside the same commit, so a field the arriving route autofocuses gets the focus. Once the screen has gone, a new hold brings it back only if it is still held after 200 ms, so a short wait inside a running app never flashes it. The boot script's path matching follows the router's, case-insensitive like it (a path the router sends to the 404 paints Lim's screen); `lib/__tests__/bootScript.test.ts` pins both. A screen draws in system faces until this browser has loaded its world's web faces once (the template's `data-fonts`; `bootScreen.ts` records the world in `boot-fonts` a few seconds after the app is up): a cold font download competes with the route's code, which cost BreathFlow 215 ms on slow 4G. Measure with `frontend/scripts/boot-perf.mjs` (`--repeat` for a returning visitor). Animate only `transform` and `opacity` on HTML layers there: the bundles parse while it plays, and an animation that has not started yet stays in its first frame. All five apps share `index.html`; the server injects per-route OG tags / favicon. Link previews: `appPreviews` in `server/src/shellMeta.ts` (title, description, Home Screen `installName`, 1200×630 card `frontend/public/og-<app>.jpg`; bump `OG_VERSION` when a card changes), written straight after `<meta charset>` so the inline scripts update those tags in place. Keep `index.html`'s bootstrap scripts and `lib/routeMetadata.ts` in sync with it. `/` must stay routed to the SPA shell (Lim) ahead of `serveStatic` (`server/src/previewMeta.test.ts`). Basename comes from `lib/routerBasename.ts` (PR preview support).
 
 | Path | App | Auth |
 |------|-----|------|
@@ -400,7 +399,7 @@ Design context (users, personality, look, tokens, anti-references) is in [`PRODU
 - **Lim never trusts a spec:** everything from the model or `localStorage` passes `cleanItem` / `cleanPlace` / `cleanTweak` / `cleanOps`. After editing `worldPrompt()` or changing Lim's model, run `bun scripts/eval-lim-world.ts` (real API, not CI).
 - **BreathFlow:** the cat tracks the engine phase exactly (`scene/breathDrive.ts`); session state is `useSessionEngine`, not Zustand.
 - **`three-blocks` is PolyForm Noncommercial.** Keep the Required Notice in the landing footer.
-- **Korea PWA auto-update:** bump `CACHE_VERSION` in `frontend/public/sw.js` on every service-worker behaviour change.
+- **PWA auto-update:** bump `CACHE_VERSION` in `frontend/public/sw.js` on every service-worker behaviour change.
 
 ---
 
@@ -410,7 +409,7 @@ Design context (users, personality, look, tokens, anti-references) is in [`PRODU
 
 ## Service Worker / Caching Contract
 
-Trips installs as its own app (`trips.webmanifest` on `/trips*`, `korea.webmanifest` on the Korea trip; `manifestForPath` in `server/src/shellMeta.ts`, kept in step on client navigation by `syncManifest`). One service worker serves both (`CACHE_VERSION = korea-offline-v*`); trips read offline from IndexedDB copies, never from cached `/api/*` (see [`docs/trips.md`](docs/trips.md)).  `robots.txt` exists. Every deploy must keep these invariants:
+Trips is the one installable app: every page links `trips.webmanifest` (scope `/trips`). One service worker serves every app (`CACHE_VERSION = korea-offline-v*`, a name kept from the retired Korea app); trips read offline from IndexedDB copies, never from cached `/api/*` (see [`docs/trips.md`](docs/trips.md)).  `robots.txt` exists. Every deploy must keep these invariants:
 
 - **`/sw.js`** served with `Cache-Control: no-cache, no-store, must-revalidate` + `Service-Worker-Allowed: /`
 - **SPA HTML** served with `no-cache, no-store, must-revalidate`
@@ -420,7 +419,7 @@ Trips installs as its own app (`trips.webmanifest` on `/trips*`, `korea.webmanif
 - **Deploys keep earlier builds' hashed chunks for 14 days** (`deploy.yml` copies the live `dist/assets` into the staged build), so a tab left open across a deploy can still lazy-load
 - **Lazy components go through `lazyRetry`** (`lib/lazyRetry.ts`: one retry, and a 20 s deadline per import so a stalled download fails instead of spinning). A route chunk that is gone or stalled reloads the page once (`RouteErrorBoundary`); the Clerk provider import in `main.tsx` does the same; an optional overlay (3D view, Instagram sheet, concierge) sits in an `OverlayBoundary`, so its failure closes only the overlay and offers Reload
 - **Updates never interrupt someone.** `sw.js` does not call `skipWaiting()` on install and never navigates clients; a new worker waits. The client (`serviceWorker.ts`, a pure `updateStep` machine: `uncontrolled → controlled → updateReady → reloading`) posts `SKIP_WAITING` and reloads on the following `controllerchange` only when it is safe: on the next client-side route change, or when the tab is hidden or untouched for 60 s with no text field focused or filled. An app holds it off with `useReloadBlock(key, busy)` (`hooks/useReloadBlock.ts`, over `setReloadBlocked`): BreathFlow from the lead-in until the result is saved, Lim while a turn is not idle. A held block wins even over a route change. A `controllerchange` on a page that had no controller (first visit) never reloads
-- **Navigations are cached as one shell per app** (`/`, `/lab`, `/breathwork`, `/trips`, `/trips/korea-2026`), never under the requested URL: no query strings, and `/trips/join/*`, `/sign-in*`, `/sign-up*` are never stored. A navigation uses the navigation preload when there is one; one still unanswered after 4 s is served from its app's cached shell while the network answer finishes and refreshes that copy, and the HTML never waits for its own cache write. `/assets/*` is cache-first; other public files (favicons, `/og-*.jpg`, `/legal.css`) are stale-while-revalidate; the runtime cache is trimmed on activate
+- **Navigations are cached as one shell per app** (`/`, `/lab`, `/breathwork`, `/trips`), never under the requested URL: no query strings, and `/trips/join/*`, `/sign-in*`, `/sign-up*` are never stored. A navigation uses the navigation preload when there is one; one still unanswered after 4 s is served from its app's cached shell while the network answer finishes and refreshes that copy, and the HTML never waits for its own cache write. `/assets/*` is cache-first; other public files (favicons, `/og-*.jpg`, `/legal.css`) are stale-while-revalidate; the runtime cache is trimmed on activate
 
 ---
 

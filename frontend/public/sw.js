@@ -1,7 +1,7 @@
-// Korea is the only installable PWA, but this worker serves every app's shell
+// Trips is the only installable PWA, but this worker serves every app's shell
 // offline. Bump CACHE_VERSION on every behaviour change (AGENTS.md, "Service
 // Worker / Caching Contract").
-const CACHE_VERSION = 'korea-offline-v17'
+const CACHE_VERSION = 'korea-offline-v18'
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`
 // Hashed bundles pile up across deploys; activate trims the oldest beyond this.
 const RUNTIME_MAX_ENTRIES = 150
@@ -18,8 +18,7 @@ const APP_SHELL = [
   '/lab',
   '/breathwork',
   '/trips',
-  '/trips/korea-2026',
-  '/korea.webmanifest',
+  '/trips.webmanifest',
   '/favicon-breath.svg',
   '/favicon-chat.svg',
   '/apple-touch-icon.png',
@@ -121,7 +120,6 @@ function shellKey(pathname) {
   // A file opened directly (robots.txt, an image) is not a shell.
   if (/\.[a-z0-9]+$/i.test(pathname)) return null
   if (pathname.startsWith('/breathwork')) return '/breathwork'
-  if (pathname.startsWith('/trips/korea-2026') || pathname.startsWith('/korea')) return '/trips/korea-2026'
   if (pathname.startsWith('/trips')) return '/trips'
   if (pathname === '/lab') return '/lab'
   return '/'

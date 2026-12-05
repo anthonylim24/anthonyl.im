@@ -26,9 +26,6 @@ describe("injectPreviewMeta", () => {
 
   test("gives each app its short Home Screen name, once", () => {
     for (const [path, name] of [
-      ["/trips/korea-2026", "Korea Trip"],
-      ["/trips/korea-2026/day/3", "Korea Trip"],
-      ["/korea", "Korea Trip"],
       ["/trips", "Trips"],
       ["/trips/tokyo/day/1", "Trips"],
       ["/", "Lim"],
@@ -41,22 +38,10 @@ describe("injectPreviewMeta", () => {
     }
   });
 
-  test("links one manifest: Trips for every trip but Korea's, Korea's elsewhere", () => {
-    for (const [path, manifest] of [
-      ["/trips", "/trips.webmanifest"],
-      ["/trips/new", "/trips.webmanifest"],
-      ["/trips/tokyo/day/1", "/trips.webmanifest"],
-      ["/trips/korea-2026", "/korea.webmanifest"],
-      ["/trips/korea-2026/day/3", "/korea.webmanifest"],
-      ["/korea", "/korea.webmanifest"],
-      ["/", "/korea.webmanifest"],
-      ["/breathwork", "/korea.webmanifest"],
-    ] as const) {
-      const html = render(path);
-      const links = [...html.matchAll(/<link rel="manifest" href="([^"]*)"/g)].map((m) => m[1]);
-      expect(links).toEqual([manifest]);
-      // Ahead of the route scripts, which keep it right under a preview base.
-      expect(html.indexOf('rel="manifest"')).toBeLessThan(html.indexOf("<script"));
+  test("every page links the one Trips manifest, once", () => {
+    for (const path of ["/trips", "/trips/new", "/trips/tokyo/day/1", "/", "/lab", "/breathwork"]) {
+      const links = [...render(path).matchAll(/<link rel="manifest" href="([^"]*)"/g)].map((m) => m[1]);
+      expect(links).toEqual(["/trips.webmanifest"]);
     }
   });
 
