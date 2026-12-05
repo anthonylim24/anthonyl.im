@@ -47,12 +47,31 @@ export interface CloudCopy {
   sessionIds: Set<string>
 }
 
+/**
+ * Rows asked for per request. Supabase answers at most its API's max rows (1000
+ * unless the project raises it) and says nothing about the rest, so a shorter
+ * page is the only sign the read is complete.
+ */
+const SESSIONS_PAGE = 1000
+
+async function readSessions(supabase: SupabaseClient, userId: string): Promise<unknown[]> {
+  const rows: unknown[] = []
+  for (let from = 0; ; from += SESSIONS_PAGE) {
+    const page = await run<unknown[]>('read your sessions', supabase.from('sessions').select('*').eq('user_id', userId)
+      .order('date', { ascending: false })
+      .order('id')
+      .range(from, from + SESSIONS_PAGE - 1))
+    rows.push(...(page ?? []))
+    if ((page?.length ?? 0) < SESSIONS_PAGE) return rows
+  }
+}
+
 export async function pullCloud(supabase: SupabaseClient, userId: string): Promise<CloudCopy> {
   const [stateRow, sessionRows] = await Promise.all([
     run('read your progress', supabase.from('user_state').select('*').eq('user_id', userId).maybeSingle()),
-    run<unknown[]>('read your sessions', supabase.from('sessions').select('*').eq('user_id', userId).order('date', { ascending: false })),
+    readSessions(supabase, userId),
   ])
-  const snapshot = parseCloudSnapshot(stateRow, sessionRows ?? [])
+  const snapshot = parseCloudSnapshot(stateRow, sessionRows)
   return { snapshot, sessionIds: new Set(snapshot.history.sessions.map((session) => session.id)) }
 }
 

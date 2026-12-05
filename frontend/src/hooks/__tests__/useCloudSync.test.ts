@@ -37,6 +37,9 @@ import { useCloudSync } from '../useCloudSync'
 
 type Row = Record<string, unknown>
 
+/** Supabase's default cap on the rows one request answers with. */
+const MAX_ROWS = 1000
+
 /**
  * An in-memory stand-in for the two tables, with the query shapes the sync
  * uses. `hold` makes the next request of a kind wait until released, to put
@@ -73,6 +76,26 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}) {
   })
   const sessionDeletes = vi.fn()
 
+  /** Like PostgREST: newest first, and never more than the API's max rows in one answer. */
+  const readSessions = () => {
+    let from = 0
+    let to = Infinity
+    const query = {
+      eq: () => query,
+      order: () => query,
+      range: (start: number, end: number) => {
+        from = start
+        to = end
+        return query
+      },
+      then<T>(resolve: (value: { data: Row[] | null; error: unknown }) => T, reject: (reason: unknown) => T) {
+        const sorted = [...tables.sessions].sort((a, b) => Date.parse(b.date as string) - Date.parse(a.date as string) || String(a.id).localeCompare(String(b.id)))
+        return (async () => (await pass('pull')) ?? { data: sorted.slice(from, Math.min(to + 1, from + MAX_ROWS)), error: null })().then(resolve, reject)
+      },
+    }
+    return query
+  }
+
   const client = {
     from: vi.fn((table: string) => {
       if (table === 'profiles') return { upsert: vi.fn(async () => ({ error: null })) }
@@ -83,7 +106,7 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}) {
         }
       }
       return {
-        select: () => ({ eq: () => ({ order: async () => (await pass('pull')) ?? { data: [...tables.sessions], error: null } }) }),
+        select: readSessions,
         upsert: sessionUpserts,
         delete: () => ({
           eq: () => ({
@@ -436,6 +459,21 @@ describe('useCloudSync merging', () => {
     expect(useSettingsStore.getState().theme).toBe('light')
     expect(cloud.tables.state).toMatchObject({ xp: 0, earned_badges: [], settings: expect.objectContaining({ theme: 'light' }) })
     expect(cloud.tables.sessions).toEqual([])
+  })
+
+  it('reads every session, past the rows one request can answer with', async () => {
+    const start = Date.parse('2020-01-01T00:00:00.000Z')
+    const rows = Array.from({ length: 2345 }, (_, i) => sessionRow(`cloud-${i}`, { date: new Date(start + i * 3_600_000).toISOString() }))
+    const cloud = createCloud({ state: { xp: 0, settings: {} }, sessions: rows })
+    signInAs('user_1')
+    supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
+
+    renderHook(() => useCloudSync())
+    await advance(3_000)
+
+    expect(useHistoryStore.getState().sessions).toHaveLength(2345)
+    expect(cloud.sessionUpserts).toHaveBeenCalledTimes(1)
+    expect(cloud.sessionUpserts.mock.calls[0][0]).toHaveLength(50)
   })
 
   it('a full storage costs only the copy on disk: a change made signed out still lands', async () => {
