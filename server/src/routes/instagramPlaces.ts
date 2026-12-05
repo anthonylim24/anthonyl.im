@@ -8,7 +8,8 @@ import type { ExtractedPlacesOpts } from '../igPlaces/wire';
 
 export interface InstagramPlacesDeps {
   enqueue: (userId: string, url: string, opts?: { skipVideo?: boolean }) => Promise<EnqueueResult>;
-  statsHandler: () => Promise<unknown> | unknown;
+  /** Unused: `GET /_stats` is gone. Kept optional until app.ts and previewApiApp.ts stop passing it. */
+  statsHandler?: () => Promise<unknown> | unknown;
   listJobs: (userId: string, limit?: number, opts?: { logs?: boolean }) => Promise<unknown>;
   retryJob: (jobId: number, userId: string) => Promise<boolean>;
   reextractJob: (jobId: number, userId: string) => Promise<boolean>;
@@ -71,11 +72,6 @@ export function createInstagramPlacesRouter(deps: InstagramPlacesDeps) {
       jobs.push(result);
     }
     return c.json({ jobs }, 202);
-  });
-
-  r.get('/_stats', async (c) => {
-    const stats = await deps.statsHandler();
-    return c.json(stats);
   });
 
   r.get('/jobs', async (c) => {
