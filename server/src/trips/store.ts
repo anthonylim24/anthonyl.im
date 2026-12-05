@@ -380,10 +380,13 @@ export class SupabaseTripStore implements TripStore {
     await this.sb.update("trips", { doc: trip, updated_at: trip.updatedAt }, { id: trip.id })
   }
   async updateIfUnchanged(trip: Trip, expectedUpdatedAt: string) {
+    // Only whether a row matched matters; the whole document coming back
+    // would double every save's traffic.
     const rows = await this.sb.update(
       "trips",
       { doc: trip, updated_at: trip.updatedAt },
       { id: trip.id, updated_at: expectedUpdatedAt },
+      { select: "id" },
     )
     return rows.length > 0
   }
