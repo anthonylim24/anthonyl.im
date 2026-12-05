@@ -129,7 +129,18 @@ export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string;
   // "/" is Lim. Registered ahead of serveStatic, which would otherwise answer
   // it with the raw index.html (no preview meta, no no-store).
   app.get("/", spaShell);
-  app.use("*", serveStatic({ root: dist }));
+  // Favicons, cards, manifests, legal.css and the decoders keep their names
+  // across deploys, so an hour bounds how long a changed one stays stale. With
+  // no header, a browser guesses from Last-Modified and can keep it for days.
+  app.use(
+    "*",
+    serveStatic({
+      root: dist,
+      onFound: (path, c) => {
+        if (!path.endsWith(".html")) c.header("Cache-Control", "public, max-age=3600");
+      },
+    }),
+  );
 
   // Lim used to live at /chatbot; it is the home page now.
   app.get("/chatbot", (c) => c.redirect("/", 301));

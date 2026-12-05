@@ -113,6 +113,21 @@ describe("mountSite", () => {
     expect(await gone.text()).toBe("Not found")
   })
 
+  test("a public file is cached for an hour; HTML, the worker and bundles keep their own rules", async () => {
+    const app = await site()
+    for (const path of ["/legal.css", "/og-trips.jpg"]) {
+      const res = await app.request(path)
+      expect(res.status).toBe(200)
+      expect(res.headers.get("cache-control")).toBe("public, max-age=3600")
+    }
+    const page = await app.request("/home.html")
+    expect(page.status).toBe(200)
+    expect(page.headers.get("cache-control")).toBeNull()
+    expect((await app.request("/sw.js")).headers.get("cache-control")).toBe("no-cache, no-store, must-revalidate")
+    expect((await app.request("/assets/app-abc123.js")).headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
+    expect((await app.request("/")).headers.get("cache-control")).toBe("no-cache, no-store, must-revalidate")
+  })
+
   test("a missing public file is a 404, not the shell", async () => {
     const app = await site()
     for (const path of ["/og-nope.jpg", "/favicon-old.svg", "/legal.css.map", "/OG-NOPE.JPG"]) {

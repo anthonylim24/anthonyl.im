@@ -413,6 +413,7 @@ Trips is the one installable app: every page links `trips.webmanifest` (scope `/
 - **`/sw.js`** served with `Cache-Control: no-cache, no-store, must-revalidate` + `Service-Worker-Allowed: /`
 - **SPA HTML** served with `no-cache, no-store, must-revalidate`
 - **`/assets/*`** content-hashed bundles served with `public, max-age=31536000, immutable`
+- **Other public files** (favicons, `/og-*.jpg`, manifests, `/legal.css`) served with `public, max-age=3600`, since their names survive a deploy
 - **`CACHE_VERSION`** in `sw.js` MUST be bumped on every SW-behavior change
 - **A missing `/assets/*` file, or any missing file with a static extension (`shouldSpaFallback`), is a 404**, never the SPA shell (`mountSite` in `server/src/distFiles.ts`; HTML served as JavaScript breaks lazy imports, and the SW caches it as that file)
 - **Deploys keep earlier builds' hashed chunks for 14 days** (`deploy.yml` copies the live `dist/assets` into the staged build), so a tab left open across a deploy can still lazy-load
