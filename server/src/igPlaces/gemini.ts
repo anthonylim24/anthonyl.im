@@ -14,7 +14,7 @@
 //
 // Both functions need only GEMINI_API_KEY — no separate Google Maps key
 // (grounding is bundled), no SDK dependency (raw fetch is enough).
-import type { ExtractionBundle, IgPlaceCategory, IgSignalSource, PostPayload, RawExtractedPlace, VotedPlace } from './types';
+import type { ExtractionBundle, IgPlaceCategory, IgSignalSource, PostPayload, VotedPlace } from './types';
 import { RetryableError } from './types';
 import { renderBundle, SYSTEM_PROMPT } from './extractPlaces';
 import { expectsKorea, withinKoreaBbox } from './geocode';
@@ -371,13 +371,16 @@ function buildResolverPrompt(input: GeminiResolveInput, korea: boolean): string 
   return sections.join('\n\n');
 }
 
-interface ResolverJson {
-  name?: unknown;
-  address?: unknown;
-  lat?: unknown;
-  lng?: unknown;
-  confidence?: unknown;
-  chose?: unknown;
+/** The first `{…}` in a model's answer (often wrapped in ```json fences),
+ *  parsed; null when there is none or it is not JSON. */
+function jsonObjectIn(text: string): Record<string, unknown> | null {
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    return JSON.parse(match[0]) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
 }
 
 /** A coordinate the model wrote as a number or a numeric string; null for
@@ -390,14 +393,8 @@ function coordinate(value: unknown): number | null {
 }
 
 function parseResolverOutput(text: string, korea: boolean): GeminiResolveResult | null {
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) return null;
-  let parsed: ResolverJson;
-  try {
-    parsed = JSON.parse(match[0]);
-  } catch {
-    return null;
-  }
+  const parsed = jsonObjectIn(text);
+  if (!parsed) return null;
   const lat = coordinate(parsed.lat);
   const lng = coordinate(parsed.lng);
   if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
@@ -412,43 +409,55 @@ function parseResolverOutput(text: string, korea: boolean): GeminiResolveResult 
   return { name, address, lat, lng, confidence: conf, chose };
 }
 
-/** Parse Gemini's text output (often wrapped in ```json fences) into
- *  VotedPlace[]. Tolerates markdown wrappers and minor model variance.
- *  Each extracted place becomes a single-vote VotedPlace with a confidence
- *  band derived from its confidence value. */
+const NAME_MAX = 200;
+const CITY_MAX = 120;
+const ADDRESS_MAX = 300;
+const QUOTE_MAX = 300;
+
+/** A text field as the model wrote it: a string (trimmed) or a number, capped
+ *  at `max`; null for anything else or nothing. */
+function textField(value: unknown, max: number): string | null {
+  const text = typeof value === 'string' ? value.trim()
+    : typeof value === 'number' && Number.isFinite(value) ? String(value)
+    : '';
+  return text ? text.slice(0, max) : null;
+}
+
+/**
+ * One place from a Gemini answer, as a single-vote VotedPlace; null when the
+ * entry is not a place (no name, not an object). Every field is checked:
+ * the model's JSON is untrusted, and one bad entry must cost only itself.
+ */
+function cleanPlace(raw: unknown, defaultSource: IgSignalSource): VotedPlace | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Record<string, unknown>;
+  const name = typeof p.name === 'string' ? textField(p.name, NAME_MAX) : null;
+  if (!name) return null;
+  const said = typeof p.confidence === 'number' && Number.isFinite(p.confidence)
+    ? p.confidence
+    : confidenceFromWord(String(p.confidence ?? 'medium'));
+  const confidence = Math.min(1, Math.max(0, said));
+  return {
+    name,
+    name_romanized: textField(p.name_romanized, NAME_MAX),
+    city: textField(p.city, CITY_MAX),
+    address: textField(p.address, ADDRESS_MAX),
+    category: coerceCategory(p.category),
+    confidence,
+    is_subject: p.is_subject === true,
+    supporting_quote: textField(p.supporting_quote, QUOTE_MAX) ?? '',
+    signal_source: coerceSignalSource(p.signal_source, defaultSource),
+    vote_count: 1,
+    confidence_band: confidence >= 0.8 ? 'high' : confidence >= 0.5 ? 'medium' : 'low',
+  };
+}
+
+function cleanPlaces(raw: unknown, defaultSource: IgSignalSource): VotedPlace[] {
+  return Array.isArray(raw) ? raw.flatMap((p) => cleanPlace(p, defaultSource) ?? []) : [];
+}
+
 function parseGeminiPlaces(text: string): VotedPlace[] {
-  // Strip code fences, isolate the first {...} block.
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) return [];
-  let parsed: { places?: Array<Partial<RawExtractedPlace> & { confidence?: number | string }> };
-  try {
-    parsed = JSON.parse(match[0]);
-  } catch {
-    return [];
-  }
-  const raw = parsed.places ?? [];
-  return raw
-    .filter((p) => p.name && typeof p.name === 'string')
-    .map((p) => {
-      const confidence = typeof p.confidence === 'number'
-        ? p.confidence
-        : confidenceFromWord(String(p.confidence ?? 'medium'));
-      const band: VotedPlace['confidence_band'] =
-        confidence >= 0.8 ? 'high' : confidence >= 0.5 ? 'medium' : 'low';
-      return {
-        name: p.name!,
-        name_romanized: p.name_romanized ?? null,
-        city: p.city ?? null,
-        address: p.address ?? null,
-        category: coerceCategory(p.category),
-        confidence,
-        is_subject: Boolean(p.is_subject),
-        supporting_quote: p.supporting_quote ?? '',
-        signal_source: coerceSignalSource(p.signal_source, 'caption'),
-        vote_count: 1,
-        confidence_band: band,
-      } as VotedPlace;
-    });
+  return cleanPlaces(jsonObjectIn(text)?.places, 'caption');
 }
 
 function confidenceFromWord(s: string): number {
@@ -819,50 +828,13 @@ You are analyzing an Instagram video. Watch every frame, listen to every spoken 
 Use Google Maps grounding to confirm place names exist and to add structure. If no places can be confidently extracted, return places: []. Output ONLY the JSON object, no fencing, no preamble.${captionSection}${locationSection}`;
 }
 
-interface AnalyzerJson {
-  transcript?: string;
-  ocrText?: string;
-  ocr?: string;
-  places?: Array<Partial<RawExtractedPlace> & { confidence?: number | string }>;
-}
-
 function parseAnalyzerOutput(text: string): GeminiVideoAnalyzeResult {
-  const empty: GeminiVideoAnalyzeResult = { transcript: '', ocrText: '', places: [] };
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) return empty;
-  let parsed: AnalyzerJson;
-  try {
-    parsed = JSON.parse(match[0]);
-  } catch {
-    return empty;
-  }
-  const raw = parsed.places ?? [];
-  const places: VotedPlace[] = raw
-    .filter((p) => p.name && typeof p.name === 'string')
-    .map((p) => {
-      const confidence = typeof p.confidence === 'number'
-        ? p.confidence
-        : confidenceFromWord(String(p.confidence ?? 'medium'));
-      const band: VotedPlace['confidence_band'] =
-        confidence >= 0.8 ? 'high' : confidence >= 0.5 ? 'medium' : 'low';
-      return {
-        name: p.name!,
-        name_romanized: p.name_romanized ?? null,
-        city: p.city ?? null,
-        address: p.address ?? null,
-        category: coerceCategory(p.category),
-        confidence,
-        is_subject: Boolean(p.is_subject),
-        supporting_quote: p.supporting_quote ?? '',
-        signal_source: coerceSignalSource(p.signal_source, 'transcript'),
-        vote_count: 1,
-        confidence_band: band,
-      } as VotedPlace;
-    });
+  const parsed = jsonObjectIn(text);
+  if (!parsed) return { transcript: '', ocrText: '', places: [] };
   return {
     transcript: typeof parsed.transcript === 'string' ? parsed.transcript : '',
     ocrText: typeof parsed.ocrText === 'string' ? parsed.ocrText
       : typeof parsed.ocr === 'string' ? parsed.ocr : '',
-    places,
+    places: cleanPlaces(parsed.places, 'transcript'),
   };
 }
