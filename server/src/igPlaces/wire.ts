@@ -1,7 +1,7 @@
 import Groq from 'groq-sdk';
 import { config } from '../config';
 import { onShutdown } from '../shutdown';
-import { createSupabaseClient } from './supabase';
+import { createSupabaseClient, type SupabaseClient } from './supabase';
 import { createQueue } from './queue';
 import { createFetchPost } from './fetchPost';
 import { createTranscriber, BIAS_PROMPT } from './transcribe';
@@ -622,108 +622,103 @@ export async function removeExtractedPlace(opts: { userId: string; placeId: numb
 }
 
 export async function listJobsForUser(userId: string, limit = 20, opts: { logs?: boolean } = {}) {
-  const supabaseUrl = config.supabaseUrl;
-  const supabaseServiceKey = config.supabaseServiceKey;
-  if (!supabaseUrl || !supabaseServiceKey) {
+  if (!config.supabaseUrl || !config.supabaseServiceKey) return [];
+  const supabase = createSupabaseClient({ url: config.supabaseUrl, serviceKey: config.supabaseServiceKey });
+  return createJobLister(supabase)(userId, limit, opts);
+}
+
+interface PostPreviewRow {
+  id: number;
+  caption: string | null;
+  transcript: string | null;
+  ocr_text: string | null;
+  location_tag: unknown | null;
+  owner_username?: string | null;
+  shortcode?: string | null;
+}
+
+/** A follow-up read the list can do without: on failure its part is empty. */
+function orNothing<T>(read: Promise<T[]>, what: string): Promise<T[]> {
+  return read.catch((err) => {
+    console.warn(`[ig:jobs] ${what} unavailable: ${err instanceof Error ? err.message : String(err)}`);
     return [];
-  }
-  const supabase = createSupabaseClient({ url: supabaseUrl, serviceKey: supabaseServiceKey });
-
-  const jobs = await supabase.select<{
-    id: number; url: string; status: string; step: string; step_started_at: string | null;
-    attempts: number; last_error: string | null; created_at: string; updated_at: string; post_id: number | null;
-    skip_video: boolean | null;
-  }>('instagram_jobs', {
-    eq: { user_id: userId },
-    select: 'id,url,status,step,step_started_at,attempts,last_error,created_at,updated_at,post_id,skip_video',
-    order: 'created_at.desc',
-    limit,
   });
+}
 
-  const postIds = jobs.map(j => j.post_id).filter((x): x is number => x != null);
-  let placesByPost: Record<number, unknown[]> = {};
-
-  if (postIds.length) {
-    // A post is a shared scrape; places are per user. Without the user
-    // filter a shared post showed other people's rows (and removed ones).
-    const url = `${supabaseUrl}/rest/v1/instagram_places?post_id=in.(${postIds.join(',')})` +
-      `&user_id=eq.${encodeURIComponent(userId)}&status=neq.rejected&order=is_subject.desc,confidence.desc` +
-      `&select=id,post_id,name,name_romanized,city,category,confidence,confidence_band,google_place_id,rating,` +
-      `is_subject,supporting_quote,address,lat,lng,geocode_source,geocode_disagree,` +
-      `signal_source,vote_count,geocode_kakao_id`;
-    const r = await fetch(url, {
-      headers: {
-        apikey: supabaseServiceKey,
-        Authorization: `Bearer ${supabaseServiceKey}`,
-      },
+/** A user's newest jobs, each with its places, a preview of its post and (unless `logs: false`) its log. */
+export function createJobLister(supabase: SupabaseClient) {
+  return async function listJobs(userId: string, limit = 20, opts: { logs?: boolean } = {}) {
+    const jobs = await supabase.select<{
+      id: number; url: string; status: string; step: string; step_started_at: string | null;
+      attempts: number; last_error: string | null; created_at: string; updated_at: string; post_id: number | null;
+      skip_video: boolean | null;
+    }>('instagram_jobs', {
+      eq: { user_id: userId },
+      select: 'id,url,status,step,step_started_at,attempts,last_error,created_at,updated_at,post_id,skip_video',
+      order: 'created_at.desc',
+      limit,
     });
-    if (r.ok) {
-      const rows = await r.json() as Array<{ post_id: number; [key: string]: unknown }>;
-      for (const p of rows) {
-        (placesByPost[p.post_id] ??= []).push(p);
-      }
-    }
-  }
 
-  // Fetch a small preview of each post (caption, transcript) so the UI can
-  // show users *what* the LLM saw when 0 places were extracted. Cheap query —
-  // we already need post_ids for places.
-  const postsById: Record<number, { caption: string | null; transcript: string | null; ocr_text: string | null; location_tag: unknown | null; owner_username?: string | null; shortcode?: string | null }> = {};
-  if (postIds.length) {
-    const postsUrl = `${supabaseUrl}/rest/v1/instagram_posts?id=in.(${postIds.join(',')})` +
-      `&select=id,caption,transcript,ocr_text,location_tag,owner_username,shortcode`;
-    const r = await fetch(postsUrl, {
-      headers: {
-        apikey: supabaseServiceKey,
-        Authorization: `Bearer ${supabaseServiceKey}`,
-      },
+    const postIds = jobs.map(j => j.post_id).filter((x): x is number => x != null);
+    const jobIds = jobs.map(j => j.id);
+    const [places, posts, logs] = await Promise.all([
+      postIds.length
+        ? orNothing(supabase.select<{ post_id: number }>('instagram_places', {
+          // A post is a shared scrape; places are per user. Without the user
+          // filter a shared post showed other people's rows (and removed ones).
+          eq: { user_id: userId },
+          filters: { post_id: `in.(${postIds.join(',')})`, status: 'neq.rejected' },
+          order: 'is_subject.desc,confidence.desc',
+          select: 'id,post_id,name,name_romanized,city,category,confidence,confidence_band,google_place_id,rating,' +
+            'is_subject,supporting_quote,address,lat,lng,geocode_source,geocode_disagree,' +
+            'signal_source,vote_count,geocode_kakao_id',
+        }), 'places')
+        : [],
+      // The caption and transcript the model read, so the user can see why
+      // a post gave no places.
+      postIds.length
+        ? orNothing(supabase.select<PostPreviewRow>('instagram_posts', {
+          filters: { id: `in.(${postIds.join(',')})` },
+          select: 'id,caption,transcript,ocr_text,location_tag,owner_username,shortcode',
+        }), 'post previews')
+        : [],
+      jobIds.length && opts.logs !== false
+        ? orNothing(supabase.select<{ job_id: number }>('instagram_job_logs', {
+          filters: { job_id: `in.(${jobIds.join(',')})` },
+          select: 'id,job_id,step,level,message,created_at',
+          order: 'id.asc',
+          limit: 2000,
+        }), 'logs')
+        : [],
+    ]);
+
+    const placesByPost: Record<number, unknown[]> = {};
+    for (const p of places) (placesByPost[p.post_id] ??= []).push(p);
+    const postsById: Record<number, PostPreviewRow> = {};
+    for (const p of posts) postsById[p.id] = p;
+    const logsByJob: Record<number, unknown[]> = {};
+    for (const l of logs) (logsByJob[l.job_id] ??= []).push(l);
+
+    return jobs.map(j => {
+      const post = j.post_id != null ? postsById[j.post_id] : undefined;
+      return {
+        ...j,
+        places: j.post_id != null ? (placesByPost[j.post_id] ?? []) : [],
+        logs: logsByJob[j.id] ?? [],
+        // Instagram caps captions at 2200 characters; a multi-minute reel's
+        // transcript can be far longer, so its preview is capped to keep the
+        // polling payload small. The model still read the whole transcript.
+        post_preview: post ? {
+          caption: post.caption ?? null,
+          caption_truncated: false,
+          transcript: post.transcript ? post.transcript.slice(0, 5000) : null,
+          transcript_truncated: !!post.transcript && post.transcript.length > 5000,
+          has_ocr: !!post.ocr_text,
+          location_tag: post.location_tag,
+          owner_username: post.owner_username ?? null,
+          shortcode: post.shortcode ?? null,
+        } : null,
+      };
     });
-    if (r.ok) {
-      const rows = await r.json() as Array<{ id: number; caption: string | null; transcript: string | null; ocr_text: string | null; location_tag: unknown | null; owner_username?: string | null; shortcode?: string | null }>;
-      for (const p of rows) postsById[p.id] = p;
-    }
-  }
-
-  let logsByJob: Record<number, unknown[]> = {};
-  const jobIds = jobs.map(j => j.id);
-  if (jobIds.length && opts.logs !== false) {
-    const logsUrl = `${supabaseUrl}/rest/v1/instagram_job_logs?` +
-      `job_id=in.(${jobIds.join(',')})` +
-      `&select=id,job_id,step,level,message,created_at` +
-      `&order=id.asc&limit=2000`;
-    const r = await fetch(logsUrl, {
-      headers: {
-        apikey: supabaseServiceKey,
-        Authorization: `Bearer ${supabaseServiceKey}`,
-      },
-    });
-    if (r.ok) {
-      const rows = await r.json() as Array<{ job_id: number; [key: string]: unknown }>;
-      for (const l of rows) (logsByJob[l.job_id] ??= []).push(l);
-    }
-  }
-
-  return jobs.map(j => {
-    const post = j.post_id != null ? postsById[j.post_id] : undefined;
-    return {
-      ...j,
-      places: j.post_id != null ? (placesByPost[j.post_id] ?? []) : [],
-      logs: logsByJob[j.id] ?? [],
-      // Preview the same caption + transcript the LLM saw, so the user can
-      // verify what the model was looking at. Instagram caps captions at
-      // 2200 chars; transcripts can be long for multi-minute reels, so we
-      // still cap transcript previews to keep the polling payload reasonable.
-      // (The full transcript is still what the LLM extracted from.)
-      post_preview: post ? {
-        caption: post.caption ?? null,
-        caption_truncated: false,
-        transcript: post.transcript ? post.transcript.slice(0, 5000) : null,
-        transcript_truncated: !!post.transcript && post.transcript.length > 5000,
-        has_ocr: !!post.ocr_text,
-        location_tag: post.location_tag,
-        owner_username: post.owner_username ?? null,
-        shortcode: post.shortcode ?? null,
-      } : null,
-    };
-  });
+  };
 }
