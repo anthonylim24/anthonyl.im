@@ -22,7 +22,7 @@ function serverTags(title: string, description: string, installName: string) {
 /** `injected` is what the server writes after `<meta charset>`; the scripts run after it, mid-parse. */
 function boot(path: string, injected: string) {
   window.history.replaceState(null, '', path)
-  document.head.innerHTML = `${injected}<link rel="icon" type="image/svg+xml" href="/favicon-chat.svg" /><link rel="manifest" href="/trips.webmanifest" />`
+  document.head.innerHTML = `${injected}<link rel="icon" type="image/svg+xml" href="/favicon-chat.svg" /><link rel="manifest" href="/trips.webmanifest" /><link rel="icon" type="image/png" sizes="192x192" href="/icons/breathflow-192.png" /><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />`
   for (const code of scripts) new Function(code)()
 }
 
@@ -60,6 +60,24 @@ describe('route metadata bootstrap', () => {
     boot('/trips', serverTags('Trips — Plan trips on a map', 'Plan trips', 'Trips'))
     expect(contents('meta[name="apple-mobile-web-app-title"]')).toEqual(['Trips'])
     expect(contents('meta[name="application-name"]')).toEqual(['Trips'])
+  })
+
+  it('gives Trips its own icons, under a preview base too, and leaves the other apps\' alone', () => {
+    const icons = () =>
+      ['link[rel="icon"][type="image/svg+xml"]', 'link[rel="icon"][type="image/png"]', 'link[rel="apple-touch-icon"]'].map(
+        (selector) => document.head.querySelector(selector)?.getAttribute('href'),
+      )
+
+    boot('/trips/tokyo/day/1', '')
+    expect(icons()).toEqual(['/favicon-trips.svg', '/icons/trips-192.png', '/apple-touch-icon-trips.png'])
+    boot('/preview/pr/12/trips', '')
+    expect(icons()).toEqual([
+      '/preview/pr/12/favicon-trips.svg',
+      '/preview/pr/12/icons/trips-192.png',
+      '/preview/pr/12/apple-touch-icon-trips.png',
+    ])
+    boot('/', '')
+    expect(icons()).toEqual(['/favicon-chat.svg', '/icons/breathflow-192.png', '/apple-touch-icon.png'])
   })
 
   it('leaves Lim\'s server tags alone', () => {

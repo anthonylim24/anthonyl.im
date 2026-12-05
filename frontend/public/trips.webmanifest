@@ -10,26 +10,32 @@
     "travel",
     "lifestyle"
   ],
-  "background_color": "#FBF6EE",
-  "theme_color": "#FBF6EE",
+  "background_color": "#F1F0EB",
+  "theme_color": "#F1F0EB",
   "icons": [
     {
-      "src": "/favicon-chat.svg",
+      "src": "/favicon-trips.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/icons/breathflow-192.png",
+      "src": "/icons/trips-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/breathflow-512.png",
+      "src": "/icons/trips-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/trips-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "shortcuts": [

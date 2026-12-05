@@ -17,6 +17,13 @@ export const BREATHFLOW_ROUTE_METADATA = {
   favicon: '/favicon-breath.svg',
 } as const
 
+export const TRIPS_ROUTE_METADATA = {
+  title: 'Trips — Plan trips on a map',
+  // Same text as appPreviews.trips in server/src/shellMeta.ts.
+  description: 'Plan trips on a live 3D map: let AI draft the days, pin every stop, and share the plan with whoever is coming.',
+  favicon: '/favicon-trips.svg',
+} as const
+
 /** Tab titles for BreathFlow's inner pages (Home keeps the full title). */
 const BREATHFLOW_PAGES: Record<string, string> = {
   '/breathwork/session': 'Breathe',
@@ -32,6 +39,7 @@ export function breathflowTitle(pathname: string) {
 export function getRouteMetadata(pathname: string) {
   const appPath = pathname.replace(/^\/preview\/pr\/\d+(?=\/|$)/, "") || "/"
   if (appPath === "/lab") return LANDING_ROUTE_METADATA
+  if (appPath.startsWith("/trips")) return TRIPS_ROUTE_METADATA
   return appPath.startsWith("/breathwork")
     ? BREATHFLOW_ROUTE_METADATA
     : DEFAULT_ROUTE_METADATA

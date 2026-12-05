@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { BREATHFLOW_ROUTE_METADATA } from '../routeMetadata'
+import { BREATHFLOW_ROUTE_METADATA, TRIPS_ROUTE_METADATA } from '../routeMetadata'
 
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -105,15 +105,32 @@ describe('metadata assets', () => {
     // Shared links land on /trips, which forwards them to the right trip.
     expect(trips.share_target).toMatchObject({ action: '/trips', method: 'GET' })
     expect(trips.shortcuts).toEqual([{ name: 'New trip', short_name: 'New trip', url: '/trips/new' }])
-    for (const icon of trips.icons as Array<{ src: string }>) {
+    const icons = trips.icons as Array<{ src: string; purpose: string }>
+    for (const icon of icons) {
+      expect(icon.src).toMatch(/trips/)
       expect(existsSync(resolve(process.cwd(), `public${icon.src}`))).toBe(true)
     }
+    expect(icons.filter((icon) => icon.purpose === 'maskable').map((icon) => icon.src)).toEqual([
+      '/icons/trips-maskable-512.png',
+    ])
+  })
+
+  it('bootstraps the Trips icons before React runs', () => {
+    const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
+
+    expect(html).toContain(`const title = '${TRIPS_ROUTE_METADATA.title}';`)
+    expect(html).toContain(`const description = '${TRIPS_ROUTE_METADATA.description}';`)
+    expect(html).toContain(`favicon.setAttribute('href', assetBase + '${TRIPS_ROUTE_METADATA.favicon}');`)
   })
 
   it('ships concrete PNG install icons for mobile and PWA surfaces', () => {
     expectPngAsset('public/apple-touch-icon.png')
+    expectPngAsset('public/apple-touch-icon-trips.png')
     expectPngAsset('public/icons/breathflow-192.png')
     expectPngAsset('public/icons/breathflow-512.png')
+    expectPngAsset('public/icons/trips-192.png')
+    expectPngAsset('public/icons/trips-512.png')
+    expectPngAsset('public/icons/trips-maskable-512.png')
   })
 
   it('publishes robots and sitemap metadata for crawlable public routes', () => {
@@ -141,9 +158,14 @@ describe('metadata assets', () => {
 
     for (const asset of [
       '/trips.webmanifest',
+      '/favicon-trips.svg',
       '/apple-touch-icon.png',
+      '/apple-touch-icon-trips.png',
       '/icons/breathflow-192.png',
       '/icons/breathflow-512.png',
+      '/icons/trips-192.png',
+      '/icons/trips-512.png',
+      '/icons/trips-maskable-512.png',
       '/robots.txt',
       '/sitemap.xml',
     ]) {

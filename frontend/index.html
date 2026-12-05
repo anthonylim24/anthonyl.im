@@ -91,6 +91,11 @@
 
         const favicon = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
         if (favicon) favicon.setAttribute('href', assetBase + '/favicon-trips.svg');
+        const pngIcon = document.querySelector('link[rel="icon"][type="image/png"]');
+        if (pngIcon) pngIcon.setAttribute('href', assetBase + '/icons/trips-192.png');
+        // The server writes this one on /trips (shellMeta.ts); dev and PR previews rely on this line.
+        const touchIcon = document.querySelector('link[rel="apple-touch-icon"]');
+        if (touchIcon) touchIcon.setAttribute('href', assetBase + '/apple-touch-icon-trips.png');
 
         document.title = title;
         setRouteMeta('name', 'description', description);

@@ -17,6 +17,11 @@ type AppPreviewMeta = {
    * Screen saves a shortcut to that page, so it carries that app's own name.
    */
   installName: string;
+  /**
+   * The Home Screen icon (`apple-touch-icon`), a public file. iOS reads it from
+   * the HTML, so the server swaps it into index.html's link.
+   */
+  touchIcon: string;
 };
 
 // Preview cards are 1200×630 JPEGs in frontend/public, each the app's own
@@ -32,6 +37,7 @@ export const appPreviews = {
       "Frontier models and the agents that put them to work — they plan before they act, stay inside the bounds you set, and verify every step.",
     imagePathOrUrl: card("landing"),
     installName: "anthonyl.im",
+    touchIcon: "/apple-touch-icon.png",
     imageAlt: "“Intelligence you can hold to account.” beside a glass droplet in ultramarine brush strokes",
   },
   chatbot: {
@@ -40,6 +46,7 @@ export const appPreviews = {
       "Meet Lim, a squishy jelly who answers for Anthony Lim. Ask about his work, projects, and engineering background.",
     imagePathOrUrl: card("chatbot"),
     installName: "Lim",
+    touchIcon: "/apple-touch-icon.png",
     imageAlt: "Lim, a glossy coral jelly with big eyes, sitting on a mint rug beside jelly beans",
   },
   breathwork: {
@@ -48,6 +55,7 @@ export const appPreviews = {
       "Research-backed breathing — box breathing, cyclic sighing, 4-7-8, resonance and more — paced by a hand-painted cat that breathes with you.",
     imagePathOrUrl: card("breathwork"),
     installName: "BreathFlow",
+    touchIcon: "/apple-touch-icon.png",
     imageAlt: "A violet watercolour cat sitting in splashes of paint beside the BreathFlow wordmark",
   },
   trips: {
@@ -56,6 +64,7 @@ export const appPreviews = {
       "Plan trips on a live 3D map: let AI draft the days, pin every stop, and share the plan with whoever is coming.",
     imagePathOrUrl: card("trips"),
     installName: "Trips",
+    touchIcon: "/apple-touch-icon-trips.png",
     imageAlt: "A squishy toy globe with a trip pin and a paper plane, under puffy clouds",
   },
 } as const satisfies Record<string, AppPreviewMeta>;
@@ -101,6 +110,7 @@ export const stripExistingPreviewMeta = (html: string): string =>
     .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/i, "");
 
 const CHARSET = /<meta\s+charset=["']?[^"'>\s]+["']?\s*\/?>/i;
+const TOUCH_ICON = /(<link\s+rel="apple-touch-icon"[^>]*\bhref=")[^"]*("[^>]*>)/i;
 
 /**
  * `template` is index.html already through `stripExistingPreviewMeta`. The
@@ -133,8 +143,9 @@ export const injectPreviewMeta = (template: string, pathname: string, siteUrl: s
     <meta name="application-name" content="${escapeHtml(preview.installName)}" />
     <link rel="canonical" href="${escapeHtml(pageUrl)}" />`;
 
+  const page = template.replace(TOUCH_ICON, (_link, open: string, close: string) => `${open}${preview.touchIcon}${close}`);
   // Replacer functions: a string replacement would expand `$&` / `$'` that
   // arrive in the request path (og:url, canonical).
-  if (CHARSET.test(template)) return template.replace(CHARSET, (charset) => `${charset}${metaTags}`);
-  return template.replace(/<head[^>]*>/i, (head) => `${head}${metaTags}`);
+  if (CHARSET.test(page)) return page.replace(CHARSET, (charset) => `${charset}${metaTags}`);
+  return page.replace(/<head[^>]*>/i, (head) => `${head}${metaTags}`);
 };

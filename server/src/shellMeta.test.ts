@@ -45,6 +45,19 @@ describe("injectPreviewMeta", () => {
     }
   });
 
+  test("gives Trips its own Home Screen icon, and the other apps the shared one", () => {
+    for (const [path, icon] of [
+      ["/trips", "/apple-touch-icon-trips.png"],
+      ["/trips/tokyo/day/1", "/apple-touch-icon-trips.png"],
+      ["/", "/apple-touch-icon.png"],
+      ["/breathwork/session", "/apple-touch-icon.png"],
+      ["/lab", "/apple-touch-icon.png"],
+    ] as const) {
+      const links = [...render(path).matchAll(/<link rel="apple-touch-icon"[^>]*href="([^"]*)"/g)].map((m) => m[1]);
+      expect(links).toEqual([icon]);
+    }
+  });
+
   test("never puts the full page title in the install name", () => {
     expect(contentOf(render("/trips"), "apple-mobile-web-app-title")).not.toContain("Trips — Plan trips on a map");
   });
