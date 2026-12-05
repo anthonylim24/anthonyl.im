@@ -30,7 +30,7 @@ merge to main → .github/workflows/deploy.yml
         ├─ SSH: stage ~/anthonyl.im.next (shallow clone + bun install)
         ├─ SCP dist → anthonyl.im.next/frontend/dist
         ├─ SSH: atomic swap next→live, install unit, deploy/restart.sh, rollback on failure
-        └─ smoke: /health JSON + SPA shells (/ /lab /breathwork /trips /trips/korea-2026)
+        └─ smoke: /health JSON, static pages (/home /privacy /terms) + SPA shells (/ /lab /breathwork /trips)
 ```
 
 `pr.yml` also triggers on `merge_group` (merge queue).

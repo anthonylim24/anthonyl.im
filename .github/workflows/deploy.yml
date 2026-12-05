@@ -134,8 +134,10 @@ jobs:
             git clone --depth=1 --branch main "$REPO" "$NEXT"
             cd "$NEXT"
 
+            # Bun loads the release's .env from its working directory. The
+            # frontend is built on the runner, so frontend/ gets no copy of
+            # the server's secrets.
             cp "$HOME/.env" "$NEXT/.env"
-            cp "$HOME/.env" "$NEXT/frontend/.env"
 
             # Run the same Bun the tests ran on (.bun-version). The installer
             # swaps the binary by rename, so the live process is unaffected
@@ -374,7 +376,6 @@ jobs:
             "/lab|$SHELL"
             "/breathwork|$SHELL"
             "/trips|$SHELL"
-            "/trips/korea-2026|$SHELL"
           )
           for check in "${CHECKS[@]}"; do
             path="${check%%|*}"

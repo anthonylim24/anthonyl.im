@@ -13,7 +13,7 @@ git push → GitHub Actions (.github/workflows/deploy.yml)
               │  → frontend/dist             # CI-built artifact
               ├─ SSH to droplet:
               │  ├─ shallow clone → ~/anthonyl.im.next
-              │  ├─ copy ~/.env  →  staged root + frontend
+              │  ├─ copy ~/.env  →  staged root
               │  ├─ bun install --frozen-lockfile
               │  └─ apt/curl ↓ yt-dlp + ffmpeg + dev-browser (idempotent, non-fatal)
               ├─ scp frontend/dist → ~/anthonyl.im.next/frontend/dist
@@ -77,7 +77,7 @@ Things the workflow doesn't provision (it assumes they're already there):
 
 ### 1. The runtime `.env`
 
-Lives at `~/.env` on the droplet. The workflow copies it to the repo root + frontend dir on every deploy. **Server-side secrets only** — Clerk publishable key etc. don't belong here (they're build-time, not runtime).
+Lives at `~/.env` on the droplet. The workflow copies it to the release's root on every deploy (not to `frontend/`: the droplet never builds the frontend, and the server reads `frontend/.env` only outside production). **Server-side secrets only** — Clerk publishable key etc. don't belong here (they're build-time, not runtime).
 
 ```
 # server runtime — required
