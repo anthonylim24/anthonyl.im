@@ -21,8 +21,6 @@ export function orderState(content: string): 'no' | 'maybe' | 'yes' {
   if (!head) return content.trim() ? 'maybe' : 'no'
   return head.length < WORLD_MARK.length && WORLD_MARK.startsWith(head) ? 'maybe' : 'no'
 }
-export const isWorldReply = (content: string) => orderState(content) === 'yes'
-export const maybeWorldReply = (content: string) => orderState(content) === 'maybe'
 
 /** The first balanced {...} after the marker, minding strings. */
 function firstObject(text: string): string | null {

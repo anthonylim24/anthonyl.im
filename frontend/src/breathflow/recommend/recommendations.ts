@@ -1,6 +1,6 @@
 import { TECHNIQUE_IDS, type TechniqueId } from '@/lib/constants'
 import type { CompletedSession } from '@/stores/historyStore'
-import { getProtocol, isAdvancedProtocol, PROTOCOLS } from '../protocols/catalog'
+import { isAdvancedProtocol, PROTOCOLS } from '../protocols/catalog'
 import { clampRounds, plannedSessionSeconds } from '../protocols/cadence'
 import type { BreathingProtocol, ProtocolCategory } from '../protocols/types'
 
@@ -194,25 +194,4 @@ export function recommendProtocols(input: RecommendationInput): Recommendation {
     top: ranked[0],
     alternatives: [ranked[1], ranked[2]],
   }
-}
-
-/** Convenience for tests and Home: the default recommendation right now. */
-export function getDefaultRecommendation(
-  sessions: readonly CompletedSession[],
-  dailyGoalMet: boolean,
-  recoveryActive: boolean,
-  now: Date = new Date(),
-): Recommendation {
-  return recommendProtocols({
-    goal: getDefaultGoalForHour(now.getHours()),
-    windowSeconds: 300,
-    now,
-    sessions,
-    dailyGoalMet,
-    recoveryActive,
-  })
-}
-
-export function getProtocolById(id: TechniqueId): BreathingProtocol {
-  return getProtocol(id)
 }

@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useGamificationStore } from '@/stores/gamificationStore'
+import { getInitialProgressState, useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
-import { usePracticeStore } from '@/stores/practiceStore'
-import { useSettingsStore } from '@/stores/settingsStore'
+import { getDefaultPracticeState, usePracticeStore } from '@/stores/practiceStore'
+import { DEFAULT_SETTINGS_STATE, useSettingsStore } from '@/stores/settingsStore'
 import { LEAD_IN_SECONDS } from '../../protocols/coaching'
 import { SessionPage } from '../SessionPage'
 import { isReloadBlocked } from '@/lib/serviceWorker'
@@ -36,10 +36,10 @@ const BOX_FAST = 'technique=box_breathing&rounds=1&phase_inhale=1&phase_hold_in=
 describe('SessionPage', () => {
   beforeEach(() => {
     localStorage.clear()
-    usePracticeStore.getState().resetPractice()
+    usePracticeStore.setState(getDefaultPracticeState())
     useHistoryStore.getState().clearHistory()
-    useGamificationStore.getState().resetProgress()
-    useSettingsStore.getState().resetSettings()
+    useGamificationStore.setState(getInitialProgressState())
+    useSettingsStore.setState({ ...DEFAULT_SETTINGS_STATE })
   })
 
   afterEach(() => {

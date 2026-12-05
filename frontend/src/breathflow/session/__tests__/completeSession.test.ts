@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reportClientEvent } from '@/lib/telemetry'
-import { useGamificationStore } from '@/stores/gamificationStore'
+import { getInitialProgressState, useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
 import { completeSession } from '../completeSession'
 
@@ -10,7 +10,7 @@ describe('completeSession persistence bridge', () => {
   beforeEach(() => {
     localStorage.clear()
     useHistoryStore.getState().clearHistory()
-    useGamificationStore.getState().resetProgress()
+    useGamificationStore.setState(getInitialProgressState())
   })
 
   it('saves the session, awards XP and first_session, and returns the summary data', () => {
