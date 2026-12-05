@@ -3,7 +3,9 @@ import { bodyLimit } from "hono/body-limit"
 import { applySuggestions, generateItinerary, type AppliedSuggestions, type Geocoder, type LlmCall, type WeatherFetcher } from "../trips/ai"
 import { streamTripChat } from "../trips/chat"
 import { createBookingParserFromKeys, type BookingParser } from "../trips/bookingParse"
+import { insertByTime, sortByTime } from "../trips/dayClock"
 import { config } from "../config"
+import { createRateLimit, userOrClientKey } from "../middleware/rateLimit"
 import { registerAreaRoutes } from "./tripAreas"
 import { registerBookingRoutes } from "./tripBookings"
 import { registerIdeaRoutes } from "./tripIdeas"
@@ -22,6 +24,7 @@ import {
   enhanceRequestSchema,
   generateRequestSchema,
   joinTripSchema,
+  MAX_COLLABORATORS,
   tripChatRequestSchema,
   newId,
   nowIso,
@@ -30,11 +33,14 @@ import {
   REVIEW_MAX_ATTEMPTS,
   settleStaleRun,
   defaultTripSlug,
+  tripRangeIssues,
   updateTripSchema,
   withoutScheduledIdeas,
+  type EnhancementRun,
   type ReviewRequest,
   type RunningEnhancementRun,
   type Trip,
+  type TripCollaborator,
   type TripDay,
   type TripAccess,
   type TripInvite,
@@ -57,8 +63,15 @@ export interface TripsRouterDeps {
   generateGraceMs?: number
   /** Gap between keep-alive bytes on a slow /generate body (tests shorten it). */
   generateHeartbeatMs?: number
-  /** Runs after the auth gate, so it can key on the signed-in user. */
-  rateLimit?: MiddlewareHandler
+  /** Run after the auth gate, so they can key on the signed-in user. Reads
+   *  (GET) and writes have separate budgets: the editor polls a review and
+   *  the neighborhoods tab every few seconds, and that must never use up the
+   *  budget its autosaves need. */
+  rateLimit?: { read: MiddlewareHandler; write: MiddlewareHandler }
+  /** A draft is minutes of model calls: 6 per 10 min per user by default. */
+  generateRateLimit?: MiddlewareHandler
+  /** Each concierge message is a tool loop of paid calls: 30 per 10 min per user by default. */
+  chatRateLimit?: MiddlewareHandler
   /** Reads bookings out of a pasted confirmation. Undefined: built from the server's Gemini / Groq keys; null: not available (503). */
   parseBookings?: BookingParser | null
   /** Recommends days for a wishlist idea. Undefined: Gemini 4 Hydrogen from the server's Gemini key, or the distance ranking alone without one. */
@@ -80,6 +93,7 @@ export interface TripsRouterDeps {
  *  expenses and long Korean notes is about 1 MB of JSON. */
 const MAX_WRITE_BYTES = 2 * 1024 * 1024
 const MAX_SUMMARY_POINTS = 48
+const DRAFT_FAILED = "The AI couldn’t write a draft just now. Nothing in your itinerary changed, so you can try again."
 const round4 = (n: number) => Math.round(n * 1e4) / 1e4
 
 /** Evenly pick at most `max` entries, keeping the first and last. */
@@ -99,6 +113,18 @@ function present(trip: Trip, access: TripAccess): Trip {
 /** URL-safe, crypto-random invite token (32 chars). */
 function newInviteToken(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url")
+}
+
+/** True when `collaborators` leaves out someone on the trip now. */
+function removesSomeone(trip: Trip, collaborators: readonly TripCollaborator[]): boolean {
+  const kept = new Set(collaborators.map((col) => col.userId))
+  return trip.collaborators.some((col) => !kept.has(col.userId))
+}
+
+/** The same links with new tokens. Someone removed from a trip still holds
+ *  the link they joined with; without this they could join again at once. */
+function replaceTokens(invites: readonly TripInvite[]): TripInvite[] {
+  return invites.map((invite) => ({ ...invite, token: newInviteToken(), createdAt: nowIso() }))
 }
 
 function summarize(trip: Trip, userId: string) {
@@ -172,6 +198,17 @@ export function keepDayNotes(drafted: TripDay[], before: TripDay[]): TripDay[] {
   })
 }
 
+/** `drafted` with every stop the traveller added while the draft ran (an id
+ *  `planned` did not hold) on the day of its date, in time order. */
+function keepAddedStops(drafted: TripDay[], now: TripDay[], planned: ReadonlySet<string>): TripDay[] {
+  const added = new Map(now.map((day) => [day.date, day.items.filter((item) => !planned.has(item.id))]))
+  return drafted.map((day) => {
+    const extra = added.get(day.date) ?? []
+    if (extra.length === 0) return day
+    return { ...day, items: sortByTime(extra.reduce((list, item) => insertByTime(list, item), day.items)) }
+  })
+}
+
 export function createTripsRouter(deps: TripsRouterDeps) {
   const trips = new Hono()
 
@@ -200,7 +237,8 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     c.set("userId" as never, userId as never)
     await next()
   })
-  if (deps.rateLimit) trips.use("*", deps.rateLimit)
+  const limits = deps.rateLimit
+  if (limits) trips.use("*", (c, next) => (c.req.method === "GET" || c.req.method === "HEAD" ? limits.read : limits.write)(c, next))
   trips.use(
     "*",
     bodyLimit({
@@ -211,12 +249,37 @@ export function createTripsRouter(deps: TripsRouterDeps) {
 
   const userIdOf = (c: Context) => c.get("userId" as never) as string
   const withLock = createKeyedLock()
+  const generateLimit =
+    deps.generateRateLimit ?? createRateLimit({ windowMs: 10 * 60_000, max: 6, keyPrefix: "trips-generate", key: userOrClientKey })
+  const chatLimit = deps.chatRateLimit ?? createRateLimit({ windowMs: 10 * 60_000, max: 30, keyPrefix: "trips-chat", key: userOrClientKey })
+  /** Trips with a draft being written in this process. Two at once would pay
+   *  for both and the later save would overwrite the earlier. */
+  const drafting = new Set<string>()
   const mutate = (tripId: string, change: (trip: Trip) => Trip) => mutateTrip(deps.store, tripId, change)
   const reviews =
     deps.reviewWorker ??
     (deps.llm
       ? createTripReviewWorker({ store: deps.store, llm: deps.llm, fetchWeather: deps.fetchWeather, geocode: deps.geocode })
       : null)
+
+  /** Save which suggestions an apply landed. The trip is already written, so
+   *  a failure here must not answer 500: the client would apply again, and a
+   *  swap or a time edit applied twice undoes itself. The write is an upsert,
+   *  safe to repeat, so it gets two more tries; after that it is logged. */
+  async function recordApplied(run: EnhancementRun) {
+    let lastError: unknown
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await deps.store.saveRun(run)
+      } catch (err) {
+        lastError = err
+      }
+    }
+    console.error(
+      `[trips/apply] run=${run.id} trip=${run.tripId} applied ${run.appliedSuggestionIds.join(",")} but could not record it:`,
+      lastError instanceof Error ? lastError.message : lastError,
+    )
+  }
 
   /** Resolve a trip by id, falling back to its permalink slug. */
   async function resolveTrip(idOrSlug: string): Promise<Trip | null> {
@@ -294,12 +357,17 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     const holder = await deps.store.findByInviteToken(token)
     if (!holder) return c.json({ error: "invite_not_found" }, 404)
 
+    let full = false
     const joined = await mutate(holder.id, (trip) => {
+      full = false
       // Re-check on the fresh copy: the owner may have revoked it meanwhile.
       const invite = trip.invites?.find((i) => i.token === token)
       if (!invite || trip.ownerId === userId) return trip
       const existing = trip.collaborators.find((col) => col.userId === userId)
       if (!existing) {
+        // Past the cap the owner could not save the sharing list at all.
+        full = trip.collaborators.length >= MAX_COLLABORATORS
+        if (full) return trip
         return {
           ...trip,
           collaborators: [...trip.collaborators, { userId, role: invite.role, ...(name ? { name } : {}) }],
@@ -312,6 +380,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       return { ...trip, collaborators: trip.collaborators.map((col) => (col === existing ? { ...col, name } : col)) }
     })
     if (!joined) return c.json({ error: "invite_not_found" }, 404)
+    if (full) return c.json({ error: "trip_full", message: `This trip already has ${MAX_COLLABORATORS} people.` }, 409)
     const access = accessFor(joined, userId)
     if (!canView(access)) return c.json({ error: "invite_not_found" }, 404)
     return c.json({ trip: { id: joined.id, slug: joined.slug, name: joined.name }, access })
@@ -321,8 +390,8 @@ export function createTripsRouter(deps: TripsRouterDeps) {
 
   trips.get("/", async (c) => {
     const userId = userIdOf(c)
-    const all = await deps.store.list()
-    const visible = all.filter((t) => canView(accessFor(t, userId)))
+    const mine = await deps.store.listVisible(userId)
+    const visible = mine.filter((t) => canView(accessFor(t, userId)))
     visible.sort((a, b) => b.startDate.localeCompare(a.startDate))
     return c.json({ trips: visible.map((t) => summarize(t, userId)) })
   })
@@ -335,16 +404,21 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     }
     const now = nowIso()
     const id = newId("trip")
-    const trip: Trip = {
-      id,
-      slug: await uniqueSlug(defaultTripSlug({ id, ...body.data })),
-      ownerId: userIdOf(c),
-      ...body.data,
-      days: emptyDays(body.data.startDate, body.data.endDate),
-      createdAt: now,
-      updatedAt: now,
-    }
-    await deps.store.create(trip)
+    const fields = body.data
+    // Under the slug lock, so trips created together cannot pick one slug.
+    const trip = await withLock("slug", async () => {
+      const made: Trip = {
+        id,
+        slug: await uniqueSlug(defaultTripSlug({ id, ...fields })),
+        ownerId: userIdOf(c),
+        ...fields,
+        days: emptyDays(fields.startDate, fields.endDate),
+        createdAt: now,
+        updatedAt: now,
+      }
+      await deps.store.create(made)
+      return made
+    })
     return c.json({ trip }, 201)
   })
 
@@ -364,41 +438,62 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     if (patch.collaborators && result.access !== "owner") {
       return c.json({ error: "only the owner can change collaborators" }, 403)
     }
-    // Custom permalinks must stay unique across all trips (ids included).
-    if (patch.slug && patch.slug !== result.trip.slug && (await slugTaken(patch.slug, result.trip.id))) {
-      return c.json({ error: "slug_taken", message: `The permalink “${patch.slug}” is already in use.` }, 409)
+    const userId = userIdOf(c)
+    const newSlug = patch.slug !== undefined && patch.slug !== result.trip.slug ? patch.slug : null
+
+    const save = async (): Promise<Response> => {
+      // Custom permalinks must stay unique across all trips (ids included).
+      if (newSlug !== null && (await slugTaken(newSlug, result.trip.id))) {
+        return c.json({ error: "slug_taken", message: `The permalink “${newSlug}” is already in use.` }, 409)
+      }
+
+      // The patch lands on the stored trip, never on a stale copy: fields the
+      // body does not name (invites, collaborators, …) keep their stored value.
+      // With `baseUpdatedAt`, a save based on an older version is refused with
+      // the current trip so the client can rebase; without it (older clients)
+      // the patch is merged as before.
+      let fresh: Trip | null = result.trip
+      for (let attempt = 0; attempt < PERSIST_RETRIES; attempt++) {
+        if (attempt > 0) fresh = await deps.store.get(result.trip.id)
+        if (!fresh) return c.json({ error: "trip not found" }, 404)
+        const access = accessFor(fresh, userId)
+        if (!canEdit(access)) return c.json({ error: "trip not found" }, 404)
+        if (baseUpdatedAt !== undefined && fresh.updatedAt !== baseUpdatedAt) {
+          return c.json({ error: "conflict", trip: present(fresh, access) }, 409)
+        }
+        const next: Trip = withoutScheduledIdeas({
+          ...fresh,
+          ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
+          description: patch.description === null ? undefined : (patch.description ?? fresh.description),
+          budget: patch.budget === null ? undefined : (patch.budget ?? fresh.budget),
+          ...(fresh.invites && patch.collaborators && removesSomeone(fresh, patch.collaborators) ? { invites: replaceTokens(fresh.invites) } : {}),
+          updatedAt: nextUpdatedAt(fresh.updatedAt),
+        })
+        if (next.endDate < next.startDate) {
+          return c.json({ error: "endDate must be on or after startDate" }, 400)
+        }
+        // Only a save that moves the dates is held to the calendar and the
+        // 60-day cap: every autosave resends them, and a trip stored before
+        // the cap must stay editable.
+        if (next.startDate !== fresh.startDate || next.endDate !== fresh.endDate) {
+          const issues = tripRangeIssues(next.startDate, next.endDate)
+          if (issues.length > 0) return c.json({ error: "invalid update", issues }, 400)
+        }
+        if (await deps.store.updateIfUnchanged(next, fresh.updatedAt)) {
+          return c.json({ trip: present(next, access) })
+        }
+      }
+      // Another writer won every try. The client rebases onto the trip as it
+      // is now, as it does for a stale `baseUpdatedAt`.
+      const latest = await deps.store.get(result.trip.id)
+      const access = latest ? accessFor(latest, userId) : "none"
+      if (!latest || !canEdit(access)) return c.json({ error: "trip not found" }, 404)
+      return c.json({ error: "conflict", trip: present(latest, access) }, 409)
     }
 
-    // The patch lands on the stored trip, never on a stale copy: fields the
-    // body does not name (invites, collaborators, …) keep their stored value.
-    // With `baseUpdatedAt`, a save based on an older version is refused with
-    // the current trip so the client can rebase; without it (older clients)
-    // the patch is merged as before.
-    const userId = userIdOf(c)
-    let fresh: Trip | null = result.trip
-    for (let attempt = 0; attempt < PERSIST_RETRIES; attempt++) {
-      if (attempt > 0) fresh = await deps.store.get(result.trip.id)
-      if (!fresh) return c.json({ error: "trip not found" }, 404)
-      const access = accessFor(fresh, userId)
-      if (!canEdit(access)) return c.json({ error: "trip not found" }, 404)
-      if (baseUpdatedAt !== undefined && fresh.updatedAt !== baseUpdatedAt) {
-        return c.json({ error: "conflict", trip: present(fresh, access) }, 409)
-      }
-      const next: Trip = withoutScheduledIdeas({
-        ...fresh,
-        ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
-        description: patch.description === null ? undefined : (patch.description ?? fresh.description),
-        budget: patch.budget === null ? undefined : (patch.budget ?? fresh.budget),
-        updatedAt: nextUpdatedAt(fresh.updatedAt),
-      })
-      if (next.endDate < next.startDate) {
-        return c.json({ error: "endDate must be on or after startDate" }, 400)
-      }
-      if (await deps.store.updateIfUnchanged(next, fresh.updatedAt)) {
-        return c.json({ trip: present(next, access) })
-      }
-    }
-    throw new Error("Trip kept changing while saving")
+    // A new permalink is checked and written under the slug lock, so two
+    // trips cannot both take it.
+    return newSlug === null ? save() : withLock("slug", save)
   })
 
   trips.delete("/:id", async (c) => {
@@ -456,7 +551,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
 
   // ── AI: starter itinerary ──────────────────────────────────────────────
 
-  trips.post("/:id/generate", async (c) => {
+  trips.post("/:id/generate", generateLimit, async (c) => {
     const result = await loadTrip(c, c.req.param("id"), true)
     if ("error" in result) return result.error
     const body = generateRequestSchema.safeParse(await c.req.json().catch(() => ({})))
@@ -469,9 +564,16 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     }
 
     const tripId = result.trip.id
+    if (drafting.has(tripId)) {
+      return c.json({ error: "generation_running", message: "A draft is already being written for this trip." }, 409)
+    }
+    drafting.add(tripId)
     const userId = userIdOf(c)
     const llm = deps.llm
+    const planned = new Set(result.trip.days.flatMap((day) => day.items.map((item) => item.id)))
     type Outcome = { status: 200 | 404 | 502; body: Record<string, unknown> }
+    // The draft outlives a client that hangs up, so the trip is freed when
+    // the draft settles, not when the response ends.
     const work: Promise<Outcome> = (async () => {
       try {
         const generated = await generateItinerary({
@@ -482,12 +584,13 @@ export function createTripsRouter(deps: TripsRouterDeps) {
           geocode: deps.geocode,
         })
         // Only the draft's own fields land, and on the trip as it is now:
-        // sharing changes or a rename made while the model worked survive.
-        // What the traveller wrote about a day, and the zone they set for it,
-        // belong to the date, not the draft: they carry over.
+        // sharing changes, a rename or a stop added while the model worked
+        // survive. The draft replaces only the stops it was shown. What the
+        // traveller wrote about a day, and the zone they set for it, belong
+        // to the date, not the draft: they carry over.
         const next = await mutate(tripId, (fresh) => ({
           ...fresh,
-          days: keepDayNotes(generated.days, fresh.days),
+          days: keepAddedStops(keepDayNotes(generated.days, fresh.days), fresh.days, planned),
           // AI-proposed theming fills gaps but never overwrites user choices.
           appearance: { ...generated.appearance, ...fresh.appearance },
         }))
@@ -501,9 +604,12 @@ export function createTripsRouter(deps: TripsRouterDeps) {
           },
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        console.warn("[trips/generate] failed:", message)
-        return { status: 502 as const, body: { error: "generation_failed", message } }
+        // The provider's own words (URLs, quota and project details) stay in
+        // the log; the traveller gets a sentence.
+        console.warn(`[trips/generate] trip=${tripId} failed:`, err instanceof Error ? err.message : err)
+        return { status: 502 as const, body: { error: "generation_failed", message: DRAFT_FAILED } }
+      } finally {
+        drafting.delete(tripId)
       }
     })()
 
@@ -625,6 +731,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     const stored = await deps.store.getRun(result.trip.id, c.req.param("runId"))
     if (!stored) return c.json({ error: "run not found" }, 404)
     const run = settleStaleRun(stored)
+    if (run.status === "running") return c.json({ run, applied: run.appliedSuggestionIds })
     // Re-read after the run: the review may have finished between loadTrip
     // and getRun, and the client stops polling on a terminal status.
     const trip = (await deps.store.get(result.trip.id)) ?? result.trip
@@ -676,9 +783,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       })
       if (!next) return c.json({ error: "trip not found" }, 404)
       const { applied, skipped, skipReasons } = outcome
-      if (applied.length > 0) {
-        await deps.store.saveRun({ ...run, appliedSuggestionIds: [...run.appliedSuggestionIds, ...applied] })
-      }
+      if (applied.length > 0) await recordApplied({ ...run, appliedSuggestionIds: [...run.appliedSuggestionIds, ...applied] })
       return c.json({ trip: present(next, accessFor(next, userId)), applied, skipped, skipReasons })
     })
   })
@@ -686,7 +791,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
 
   // ── AI: concierge chat (SSE) ───────────────────────────────────────────
 
-  trips.post("/:id/chat", async (c) => {
+  trips.post("/:id/chat", chatLimit, async (c) => {
     const result = await loadTrip(c, c.req.param("id"))
     if ("error" in result) return result.error
     const body = tripChatRequestSchema.safeParse(await c.req.json().catch(() => null))

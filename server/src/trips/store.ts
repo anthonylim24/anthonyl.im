@@ -18,14 +18,14 @@ import type {
 // happens in process rather than in SQL.
 
 export interface TripStore {
-  list(): Promise<Trip[]>
+  /** The trips `userId` owns or is a collaborator on. */
+  listVisible(userId: string): Promise<Trip[]>
   get(id: string): Promise<Trip | null>
   /** The trip whose permalink is `slug`, without loading every trip. */
   getBySlug(slug: string): Promise<Trip | null>
   /** The trip holding an invite link with this token, if any. */
   findByInviteToken(token: string): Promise<Trip | null>
   create(trip: Trip): Promise<void>
-  update(trip: Trip): Promise<void>
   /** Persist `trip` only if the stored row still has `expectedUpdatedAt`. */
   updateIfUnchanged(trip: Trip, expectedUpdatedAt: string): Promise<boolean>
   delete(id: string): Promise<void>
@@ -96,6 +96,9 @@ interface MemoryQueueRow {
   lastError?: string
 }
 
+/** A Clerk user id (`user_…`) or a dev id such as `dev-user`. */
+const USER_ID = /^[\w-]{1,128}$/
+
 export class MemoryTripStore implements TripStore {
   private trips = new Map<string, Trip>()
   private runs = new Map<string, EnhancementRun>()
@@ -104,8 +107,9 @@ export class MemoryTripStore implements TripStore {
   /** Clock seam for tests. */
   constructor(private now: () => number = Date.now) {}
 
-  async list() {
-    return [...this.trips.values()]
+  async listVisible(userId: string) {
+    if (!USER_ID.test(userId)) return []
+    return [...this.trips.values()].filter((t) => t.ownerId === userId || t.collaborators.some((c) => c.userId === userId))
   }
   async get(id: string) {
     return this.trips.get(id) ?? null
@@ -119,9 +123,6 @@ export class MemoryTripStore implements TripStore {
     return null
   }
   async create(trip: Trip) {
-    this.trips.set(trip.id, structuredClone(trip))
-  }
-  async update(trip: Trip) {
     this.trips.set(trip.id, structuredClone(trip))
   }
   async updateIfUnchanged(trip: Trip, expectedUpdatedAt: string) {
@@ -346,9 +347,20 @@ function oneOf<T extends string>(fn: string, value: unknown, allowed: readonly T
 export class SupabaseTripStore implements TripStore {
   constructor(private sb: SupabaseClient) {}
 
-  async list() {
-    const rows = await this.sb.select<TripRow>("trips", { select: "doc" })
-    return rows.map((r) => r.doc)
+  async listVisible(userId: string) {
+    // The id goes into a PostgREST filter: nothing but a Clerk or dev id shape.
+    if (!USER_ID.test(userId)) return []
+    // Owned trips by the indexed column; shared ones by jsonb containment on
+    // the collaborator list, the same form findByInviteToken uses.
+    const [owned, shared] = await Promise.all([
+      this.sb.select<TripRow>("trips", { select: "doc", eq: { owner_id: userId } }),
+      this.sb.select<TripRow>("trips", {
+        select: "doc",
+        filters: { "doc->collaborators": `cs.${JSON.stringify([{ userId }])}` },
+      }),
+    ])
+    const byId = new Map([...owned, ...shared].map((r) => [r.doc.id, r.doc]))
+    return [...byId.values()]
   }
   async get(id: string) {
     const rows = await this.sb.select<TripRow>("trips", { select: "doc", eq: { id } })
@@ -376,14 +388,14 @@ export class SupabaseTripStore implements TripStore {
       doc: trip,
     })
   }
-  async update(trip: Trip) {
-    await this.sb.update("trips", { doc: trip, updated_at: trip.updatedAt }, { id: trip.id })
-  }
   async updateIfUnchanged(trip: Trip, expectedUpdatedAt: string) {
+    // Only whether a row matched matters; the whole document coming back
+    // would double every save's traffic.
     const rows = await this.sb.update(
       "trips",
       { doc: trip, updated_at: trip.updatedAt },
       { id: trip.id, updated_at: expectedUpdatedAt },
+      { select: "id" },
     )
     return rows.length > 0
   }

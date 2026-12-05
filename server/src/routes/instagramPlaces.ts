@@ -8,8 +8,6 @@ import type { ExtractedPlacesOpts } from '../igPlaces/wire';
 
 export interface InstagramPlacesDeps {
   enqueue: (userId: string, url: string, opts?: { skipVideo?: boolean }) => Promise<EnqueueResult>;
-  /** Unused: `GET /_stats` is gone. Kept optional until app.ts and previewApiApp.ts stop passing it. */
-  statsHandler?: () => Promise<unknown> | unknown;
   listJobs: (userId: string, limit?: number, opts?: { logs?: boolean }) => Promise<unknown>;
   retryJob: (jobId: number, userId: string) => Promise<boolean>;
   reextractJob: (jobId: number, userId: string) => Promise<boolean>;
@@ -58,12 +56,10 @@ export function createInstagramPlacesRouter(deps: InstagramPlacesDeps) {
     if (countPosts) {
       // All or nothing: a paste is queued whole or not at all, so the client
       // never has to work out which of its posts were dropped.
-      for (let i = 0; i < urls.length; i++) {
-        const consumed = consumeRateLimit(`ig-enqueue-posts:user:${userId}`, POSTS_PER_MINUTE);
-        if (!consumed.ok) {
-          c.header('Retry-After', String(consumed.retryAfter));
-          return c.json({ error: 'rate_limited' }, 429);
-        }
+      const consumed = consumeRateLimit(`ig-enqueue-posts:user:${userId}`, POSTS_PER_MINUTE, urls.length);
+      if (!consumed.ok) {
+        c.header('Retry-After', String(consumed.retryAfter));
+        return c.json({ error: 'rate_limited' }, 429);
       }
     }
     const jobs = [];

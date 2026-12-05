@@ -331,7 +331,8 @@ describe("review worker: saving onto a trip that moved on", () => {
       saves++
       if (saves <= times) {
         const trip = (await store.get(tripId))!
-        await store.update({ ...trip, name: `Tokyo (edit ${saves})`, updatedAt: new Date(Date.parse(trip.updatedAt) + 1).toISOString() })
+        const edit = { ...trip, name: `Tokyo (edit ${saves})`, updatedAt: new Date(Date.parse(trip.updatedAt) + 1).toISOString() }
+        await store.updateIfUnchanged(edit, trip.updatedAt)
       }
       return complete(claim, run, tripWrite)
     }

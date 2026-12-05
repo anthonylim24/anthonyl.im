@@ -425,6 +425,35 @@ export const DEFAULT_ITINERARY_PROMPT =
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected yyyy-mm-dd")
 
+/** The longest trip, in days: what the editor and a draft can hold. */
+export const MAX_TRIP_DAYS = 60
+
+const DAY_MS = 86_400_000
+
+/** Midnight UTC of a yyyy-mm-dd that names a real day, else null: `Date`
+ *  rolls "2026-02-30" over to 2 March rather than refusing it. */
+function calendarDay(date: string): number | null {
+  const t = Date.parse(`${date}T00:00:00Z`)
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === date ? t : null
+}
+
+/** What is wrong with a trip's dates, as zod-shaped issues (none when they
+ *  are fine). An end before the start is left to the caller's own answer. */
+export function tripRangeIssues(startDate: string, endDate: string): Array<{ code: "custom"; path: [string]; message: string }> {
+  const start = calendarDay(startDate)
+  const end = calendarDay(endDate)
+  const issues: Array<{ code: "custom"; path: [string]; message: string }> = []
+  if (start === null) issues.push({ code: "custom", path: ["startDate"], message: "not a date on the calendar" })
+  if (end === null) issues.push({ code: "custom", path: ["endDate"], message: "not a date on the calendar" })
+  if (start !== null && end !== null && (end - start) / DAY_MS + 1 > MAX_TRIP_DAYS) {
+    issues.push({ code: "custom", path: ["endDate"], message: `a trip can run up to ${MAX_TRIP_DAYS} days` })
+  }
+  return issues
+}
+
+/** People a trip can be shared with, besides its owner. */
+export const MAX_COLLABORATORS = 50
+
 export const collaboratorSchema = z.object({
   userId: z.string().min(1).max(128),
   role: z.enum(["viewer", "editor"]),
@@ -606,8 +635,10 @@ export const createTripSchema = z.object({
   status: z.enum(["draft", "active", "archived", "completed"]).default("draft"),
   tags: z.array(z.string().max(40)).max(20).default([]),
   description: z.string().max(4000).optional(),
-  collaborators: z.array(collaboratorSchema).max(50).default([]),
+  collaborators: z.array(collaboratorSchema).max(MAX_COLLABORATORS).default([]),
   center: centerSchema.optional(),
+}).superRefine((trip, ctx) => {
+  for (const issue of tripRangeIssues(trip.startDate, trip.endDate)) ctx.addIssue(issue)
 })
 
 /** Path segments the client router owns under /trips, and the retired
@@ -632,10 +663,10 @@ export const updateTripSchema = z.object({
   status: z.enum(["draft", "active", "archived", "completed"]).optional(),
   tags: z.array(z.string().max(40)).max(20).optional(),
   description: z.string().max(4000).nullable().optional(),
-  collaborators: z.array(collaboratorSchema).max(50).optional(),
+  collaborators: z.array(collaboratorSchema).max(MAX_COLLABORATORS).optional(),
   center: centerSchema.optional(),
   appearance: appearanceSchema.optional(),
-  days: z.array(daySchema).max(60).optional(),
+  days: z.array(daySchema).max(MAX_TRIP_DAYS).optional(),
   /** `null` removes the budget. */
   budget: budgetSchema.nullable().optional(),
   party: z.array(personSchema).max(50).optional(),
@@ -709,12 +740,6 @@ export const enhanceRequestSchema = z.object({
 })
 
 // ── Permalinks ───────────────────────────────────────────────────────────
-
-export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,78}[a-z0-9])?$/
-
-export const slugSchema = z
-  .string()
-  .regex(SLUG_PATTERN, "lowercase letters, numbers, and hyphens only (3-80 chars)")
 
 const HANGUL_INITIALS = ["g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"]
 const HANGUL_VOWELS = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i"]
@@ -796,7 +821,7 @@ export const aiAppearanceSchema = z.object({
 export const aiItinerarySchema = z.object({
   summary: z.string().max(2000).optional(),
   appearance: aiAppearanceSchema.optional(),
-  days: z.array(aiDaySchema).max(60),
+  days: z.array(aiDaySchema).max(MAX_TRIP_DAYS),
 })
 
 export const aiSuggestionSchema = z.object({
@@ -816,15 +841,6 @@ export const aiSuggestionSchema = z.object({
     )
     .optional(),
   toDayId: z.string().max(64).optional(),
-})
-
-export const enhancementOutcomeSchema = z.enum(["added_places", "no_adds_needed", "no_adds_possible"])
-
-export const aiEnhancementSchema = z.object({
-  summary: z.string().max(2000).optional(),
-  outcome: enhancementOutcomeSchema.optional(),
-  outcomeReason: z.string().max(2000).optional(),
-  suggestions: z.array(aiSuggestionSchema).max(40).default([]),
 })
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -848,12 +864,12 @@ export function nowIso(): string {
   return new Date().toISOString()
 }
 
-/** Inclusive list of ISO dates between start and end (capped at 60 days). */
+/** Inclusive list of ISO dates between start and end (capped at `MAX_TRIP_DAYS`). */
 export function tripDates(startDate: string, endDate: string): string[] {
   const out: string[] = []
   const start = new Date(`${startDate}T00:00:00Z`)
   const end = new Date(`${endDate}T00:00:00Z`)
-  for (let t = start.getTime(); t <= end.getTime() && out.length < 60; t += 86_400_000) {
+  for (let t = start.getTime(); t <= end.getTime() && out.length < MAX_TRIP_DAYS; t += DAY_MS) {
     out.push(new Date(t).toISOString().slice(0, 10))
   }
   return out

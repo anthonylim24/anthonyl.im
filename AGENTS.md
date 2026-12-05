@@ -67,9 +67,11 @@ anthonyl.im/
 │   ├── vite.config.ts           # codeSplitting: three, tiles3d, effect, markdown, …
 │   └── index.html               # Per-route OG / favicon swap
 ├── server/
-│   ├── app.ts                   # Hono: static, SPA fallback, OG tags, preview mount
+│   ├── app.ts                   # Hono: middleware, agent session, review sweep, preview mount
 │   └── src/
 │       ├── config.ts            # Env schema
+│       ├── mountApi.ts          # Every /api/* route production and the preview sidecar share
+│       ├── distFiles.ts         # mountSite: static files, SPA fallback, OG tags
 │       ├── routes/
 │       │   ├── invoke.ts        # POST /api/invoke — chatbot SSE
 │       │   ├── trips.ts         # /api/trips/* (Clerk required)
@@ -79,7 +81,7 @@ anthonyl.im/
 │       ├── igPlaces/            # Instagram pipeline: Apify fetch, Gemini extraction, worldwide geocoding
 │       ├── gemini*.ts           # Shared Gemini stream/tools/grounding
 │       ├── preview*.ts          # PR preview router + sidecar
-│       └── middleware/          # clerkAuth, rateLimit, error
+│       └── middleware/          # clerkAuth, rateLimit
 ├── scripts/                     # wait-for-preview.ts, clerk-agent-login.ts (Trips screenshots: frontend/scripts/capture-trips.mjs)
 ├── docs/ci-cd.md
 ├── docs/pr-previews.md
@@ -413,8 +415,9 @@ Trips is the one installable app: every page links `trips.webmanifest` (scope `/
 - **`/sw.js`** served with `Cache-Control: no-cache, no-store, must-revalidate` + `Service-Worker-Allowed: /`
 - **SPA HTML** served with `no-cache, no-store, must-revalidate`
 - **`/assets/*`** content-hashed bundles served with `public, max-age=31536000, immutable`
+- **Other public files** (favicons, `/og-*.jpg`, manifests, `/legal.css`) served with `public, max-age=3600`, since their names survive a deploy
 - **`CACHE_VERSION`** in `sw.js` MUST be bumped on every SW-behavior change
-- **A missing `/assets/*` file is a 404**, never the SPA shell (`server/app.ts`; HTML served as JavaScript breaks lazy imports and gets cached by the SW)
+- **A missing `/assets/*` file, or any missing file with a static extension (`shouldSpaFallback`), is a 404**, never the SPA shell (`mountSite` in `server/src/distFiles.ts`; HTML served as JavaScript breaks lazy imports, and the SW caches it as that file)
 - **Deploys keep earlier builds' hashed chunks for 14 days** (`deploy.yml` copies the live `dist/assets` into the staged build), so a tab left open across a deploy can still lazy-load
 - **Lazy components go through `lazyRetry`** (`lib/lazyRetry.ts`: one retry, and a 20 s deadline per import so a stalled download fails instead of spinning). A route chunk that is gone or stalled reloads the page once (`RouteErrorBoundary`); the Clerk provider import in `main.tsx` does the same; an optional overlay (3D view, Instagram sheet, concierge) sits in an `OverlayBoundary`, so its failure closes only the overlay and offers Reload
 - **Updates never interrupt someone.** `sw.js` does not call `skipWaiting()` on install and never navigates clients; a new worker waits. The client (`serviceWorker.ts`, a pure `updateStep` machine: `uncontrolled → controlled → updateReady → reloading`) posts `SKIP_WAITING` and reloads on the following `controllerchange` only when it is safe: on the next client-side route change, or when the tab is hidden or untouched for 60 s with no text field focused or filled. An app holds it off with `useReloadBlock(key, busy)` (`hooks/useReloadBlock.ts`, over `setReloadBlocked`): BreathFlow from the lead-in until the result is saved, Lim while a turn is not idle. A held block wins even over a route change. A `controllerchange` on a page that had no controller (first visit) never reloads

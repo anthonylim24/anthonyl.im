@@ -5,7 +5,7 @@ interface RateLimitOpts {
   windowMs: number;
   max: number;
   keyPrefix: string;
-  /** Override the bucket key. Default is the client address (`trustedProxyClientAddress`). */
+  /** Override the bucket key. Default is the client's network (`clientKey`). */
   key?: (c: Context) => string;
 }
 
@@ -46,9 +46,14 @@ function sweep(now: number) {
   }
 }
 
+/**
+ * Spend `cost` from the caller's budget for this window, all or nothing: a
+ * refusal spends none of it, so a smaller request can still fit afterwards.
+ */
 export function consumeRateLimit(
   key: string,
   opts: { windowMs: number; max: number },
+  cost = 1,
 ): RateLimitConsume {
   const now = Date.now();
 
@@ -60,11 +65,10 @@ export function consumeRateLimit(
     store.set(key, bucket);
   }
 
-  bucket.count++;
-
-  if (bucket.count > opts.max) {
+  if (bucket.count + cost > opts.max) {
     return { ok: false, retryAfter: Math.ceil((bucket.resetAt - now) / 1000) };
   }
+  bucket.count += cost;
   return { ok: true };
 }
 
@@ -102,13 +106,41 @@ export function trustedProxyClientAddress(c: Context): string {
 }
 
 /**
+ * The bucket an address belongs to. An IPv4 address is its own. An IPv6
+ * address is its /64: one subscriber is handed a whole /64 and can use a
+ * fresh address per request. An IPv4-mapped address (`::ffff:a.b.c.d`) is
+ * its IPv4 address; anything unreadable stays as it is.
+ */
+export function addressBucket(address: string): string {
+  if (!address.includes(":")) return address;
+  const bare = address.replace(/^\[|\]$/g, "").split("%")[0]!.toLowerCase();
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(bare);
+  if (mapped) return mapped[1]!;
+  const halves = bare.split("::");
+  if (halves.length > 2) return address;
+  const words = (half: string | undefined) => (half ? half.split(":") : []);
+  const head = words(halves[0]);
+  const tail = words(halves[1]);
+  const missing = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (missing < 0) return address;
+  const groups = [...head, ...Array<string>(missing).fill("0"), ...tail];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return address;
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+}
+
+/** The caller's bucket: their address as our proxies saw it, IPv6 cut to its /64. */
+export function clientKey(c: Context): string {
+  return addressBucket(trustedProxyClientAddress(c));
+}
+
+/**
  * The signed-in user when an auth middleware ran first (`c.get("userId")`),
- * else the client address. Users behind one NAT or office IP then get a
+ * else the client's network. Users behind one NAT or office IP then get a
  * bucket each.
  */
 export function userOrClientKey(c: Context): string {
   const userId = c.get("userId" as never) as string | undefined;
-  return userId ? `user:${userId}` : `ip:${trustedProxyClientAddress(c)}`;
+  return userId ? `user:${userId}` : `ip:${clientKey(c)}`;
 }
 
 export function hashedIdentityKey(token: string): string {
@@ -124,7 +156,7 @@ export function rateLimitsOff(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 export function createRateLimit(opts: RateLimitOpts): MiddlewareHandler {
-  const { windowMs, max, keyPrefix, key: keyFn = trustedProxyClientAddress } = opts;
+  const { windowMs, max, keyPrefix, key: keyFn = clientKey } = opts;
   if (rateLimitsOff()) return (_c, next) => next();
 
   return async (c, next) => {

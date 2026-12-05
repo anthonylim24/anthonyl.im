@@ -115,7 +115,7 @@ Secrets: `SSH_HOST`, `SSH_USERNAME`, `SSH_KEY`, `FRONTEND_ENV`, `VITE_CLERK_PUBL
 | Cloud agent builds before `frontend/node_modules` exists → TS 5.x fallback | `.codex/lib.sh` `verify_frontend_typescript` |
 | Dependabot bumps `package.json` without lockfile | Fixed by `package-ecosystem: bun` + text `bun.lock` |
 | Unit active but app dead on first request | Post-deploy `/health` + SPA smoke |
-| Stale service worker after deploy | `sw.js` no-cache headers in `server/app.ts`; bump `CACHE_VERSION` on SW behavior changes |
+| Stale service worker after deploy | `sw.js` no-cache headers in `mountSite` (`server/src/distFiles.ts`); bump `CACHE_VERSION` on SW behavior changes |
 | Preview HTML served as production SPA | Preview router is mounted **before** the SPA fallback; missing trees 404 |
 | Stale `api.pid` naming an unrelated process (root `kill`) | `publish-preview.sh` and the cleanup job only signal a pid whose `/proc/<pid>/cmdline` contains `previewApi`; otherwise they drop the pid file |
 | Sidecar never healthy, proxy routes to a dead port | `publish-preview.sh` stops it and removes `api.json`, so `/api/*` answers 404 `preview_api_not_published` |

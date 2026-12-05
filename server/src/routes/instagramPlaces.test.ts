@@ -15,7 +15,7 @@ const noopReextractJob = mock(async () => true);
 const noopListIgPlaceDays = mock(async () => [] as number[]);
 const noopSetIgPlaceDays = mock(async () => {});
 
-describe('POST /api/korea/places/from-instagram', () => {
+describe('POST /api/instagram', () => {
   test('400 on non-instagram url', async () => {
     const enqueue = mock(async () => ({ jobId: 1, dedupeKey: 'd', status: 'pending', reused: false }));
     const router = createInstagramPlacesRouter({ enqueue, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });
@@ -84,7 +84,6 @@ describe('GET /jobs', () => {
     const router = createInstagramPlacesRouter({
       enqueue: mock(async () => ({} as any)), listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob,
       listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays,
-      statsHandler: mock(async () => ({ pending: 3 })),
     });
     const app = new Hono().use('*', withAuth('u')).route('/', router);
     expect((await app.request('/_stats')).status).toBe(404);
@@ -231,6 +230,14 @@ describe('enqueue post limit', () => {
     expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(0);
     expect(enqueue).toHaveBeenCalledTimes(40);
     expect((await postingApp('posts-erin').post(posts('D', 50))).status).toBe(202);
+  });
+
+  test('a refused paste spends none of the minute, so a smaller one still fits', async () => {
+    const { enqueue, post } = postingApp('posts-frank');
+    expect((await post(posts('E', 40))).status).toBe(202);
+    expect((await post(posts('F', 30))).status).toBe(429);
+    expect((await post(posts('G', 20))).status).toBe(202);
+    expect(enqueue).toHaveBeenCalledTimes(60);
   });
 });
 
