@@ -93,11 +93,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          GH_OWNER: ${{ github.repository_owner }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          PR="$(gh api "repos/$GH_REPO/commits/$HEAD_SHA/pulls" \
-            --jq '[.[] | select(.user.login == "dependabot[bot]" and .head.sha == env.HEAD_SHA and .base.ref == "main")][0].number // empty')"
+          # Ask by branch, not `commits/<sha>/pulls`: that index lags a merge
+          # by seconds and returned nothing for #653.
+          PR="$(gh api --method GET "repos/$GH_REPO/pulls" \
+            -f head="$GH_OWNER:$HEAD_BRANCH" -f base=main -f state=all \
+            --jq '[.[] | select(.user.login == "dependabot[bot]" and .head.sha == env.HEAD_SHA)][0].number // empty')"
           if [ -z "$PR" ]; then
             echo "Not a Dependabot PR at $HEAD_SHA. Nothing to do."
             exit 0
