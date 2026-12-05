@@ -1,45 +1,107 @@
-# Agent-text ablation: results
+# Agent-text audit and ablation: results
 
-Pre-registration: [`PREREGISTRATION.md`](PREREGISTRATION.md) (commit 043f5a0c, before any run). Raw data: [`results/`](results/) (`replicates.json` has every grade, judge score and note, audit and token count; `plan.json` and `blind-*.json` are the unblinding key).
+Pre-registration: [`PREREGISTRATION.md`](PREREGISTRATION.md) (commit 043f5a0c, before any run). Raw data in [`results/`](results/): `replicates.json` holds every grade, judge score and note, transcript audit and token count. `plan.json` and `blind-*.json` are the unblinding key, and `judge-prompts.md` has the prompts as sent.
 
-18 Codex replicates (`gpt-6.1-terra`, effort medium), 3 per condition per task, on base c4dc74b3. Conditions differ only in text (`conditions.sh` prints the diff and checks no non-text file changed).
+## 1. Inventory and classification
 
-## Scorecard (out of 20: gate 6 + hidden probes 6 + blinded judge 8)
+| | Files | Bytes | First-party | Vendored |
+|---|---|---|---|---|
+| `main` before the audit | 125 | 779,942 | 372,854 | 407,088 |
+| Now | 42 | 271,829 | 90,292 | 181,537 |
 
-| Condition | T1 contacts | T2 wind | Median (6) | Mean | Judge: spec / fit / experience / tests (mean) |
+`AGENTS.md`, the only always-loaded file, went from 37,416 to 5,628 bytes. `bun evals/agent-text/inventory.ts <ref>` lists every file with its size, how it reaches an agent and whose it is.
+
+Claims were classified one sentence, bullet or table row at a time, against the code with a file:line. The classes are:
+- **R**: restates code or types.
+- **E**: mechanically enforceable.
+- **J**: irreducible judgment.
+- **S**: stale, meaning the code contradicts the claim. This class was added; S claims were deleted.
+- **U**: unverified.
+
+| Files | Bytes before → after | R | E | J | S |
+|---|---|---|---|---|---|
+| `docs/trips.md` | 47,959 → 6,821 | 781 | 39 | 30 | 6 |
+| `DESIGN.md` | 30,600 → 5,301 | 466 | 33 | 50 | 8 |
+| `PRODUCT.md` | 61,638 → 11,947 | 689 | 59 | 67 | 27 (+1 U) |
+| `docs/lim.md` | 26,086 → 2,964 | ~114 | 8 | ~11 | 3 |
+| `docs/art.md` | 7,041 → 2,678 | 29 | 3 | 12 | 2 |
+| Ops docs (`docs/ci-cd.md`, `pr-previews.md`, `observability.md`, `env.md`, `bundles.md`, `codex-cloud.md`, `deploy/README.md`, `.claude/cloud/README.md`) | 76,776 → 18,525 | ~261 | 8 | 102 | 18 |
+| **Total counted** | 250,100 → 48,236 | **~2,340** | **150** | **~272** | **64** |
+
+`AGENTS.md` and the skills were pruned by section, not counted claim by claim. Deleted that way: two restated skills, the `effect-ts` and `stylex` skills (replaced by lints), the `.agents` memory folder and the skills catalog.
+
+**E claims that became checks.** Lint rules in `frontend/eslint-rules/repo.js`, each proven by RuleTester:
+- I/O and Effect: `no-raw-fetch`, `effect-run-via-runtime`, `effect-no-throw-in-gen`, `no-effect-layers`, `schema-decode-only-for-errors`;
+- storage and lazy loading: `storage-keys-from-constants`, `lazy-via-lazy-retry`;
+- React: `no-react-activity`, `use-effect-event-only-in-cloud-sync`;
+- input: `ime-via-composing`;
+- StyleX: `stylex-no-ampersand-selectors`, `stylex-no-define-vars`;
+- Trips: `trips-glass-lazy`, `trips-portal-scope`, `trips-no-native-pickers`, `trips-maplibre-only`, `trips-controls-styled`.
+
+Other checks:
+- **Client/server type parity:** 30 types in `server/src/trips/typeParity.ts`.
+- **Repo invariants:** 17 tests in `server/src/repoInvariants.test.ts` (lockfiles, SHA-pinned actions, `--frozen-lockfile`, no secrets in `run:`, no file-wide `eslint-disable`, doc links and paths that resolve, and more).
+- **CI:** a `CACHE_VERSION` bump check in `scripts/check-sw-version.ts`.
+- **Trip fields:** the `EveryTripFieldMerges` type chain.
+- **Tests:** `MessageContent` images, rain streak tilt, and the pinned legacy save.
+
+Each check was proven to fail on an injected violation, and each had zero violations when it was added.
+
+**E claims still in prose.** In `PRODUCT.md`, `docs/lim.md` and `docs/art.md`, 70 E claims were left in place:
+- About 35 of them are already covered by existing tests, so the prose can go. That is the next pass.
+- The rest need a check that does not exist yet: WCAG contrast, 44 px boxes and a reduced-motion e2e run.
+
+## 2. Ablation scorecard (out of 20: gate 6, hidden probes 6, blinded judge 8)
+
+18 Codex replicates (`gpt-6.1-terra`, effort medium) ran on base c4dc74b3, 3 per condition per task. The conditions differ only in text: `conditions.sh` prints the diff and checks that no non-text file changed.
+
+| Condition | T1 contacts | T2 wind | Median (6) | Mean | Judge spec / fit / experience / tests (mean) |
 |---|---|---|---|---|---|
 | A full (pruned docs + all skills) | 19, 19, 19 | 18, 19, 20 | **19** | 19.0 | 1.67 / 1.33 / 2.00 / 2.00 |
 | B domain only (no generic skills) | 19, 19, 19 | 18, 19, 19 | **19** | 18.8 | 1.67 / 1.67 / 1.50 / 2.00 |
 | C minimal root (1 KB, no skills, no docs) | 16, 17, 18 | 17, 17, 20 | **17** | 17.5 | 1.50 / 1.17 / 1.00 / 1.83 |
 
-Every replicate passed all six gate steps and every hidden probe (12/12 automated; an untouched base scores 8/12). The automated half has a ceiling, so the whole difference between conditions came from the judge.
+Every replicate passed all six gate steps and every hidden probe, scoring 12/12 automated; an untouched base scores 8/12. The automated half hit its ceiling, so every difference between conditions comes from the judge.
 
-## Prune rule, as applied
+## 3. Prune rule, as applied
 
 1. median(A) − median(B) = 0 < 2: **the generic skills are deleted** (`code-quality`, `design-craft`, `vercel-react-best-practices`; commit 00f49550). The seven `clerk*` skills are A-only too, but the pre-registration names them untested and says the rule does not delete untested text, so they stay.
-2. median(B) − median(C) = 2, not < 2: **the domain text stays** (`AGENTS.md`, `verify-trip-save`, `PRODUCT.md`, `DESIGN.md`, `docs/trips.md`, `docs/lim.md`). This is exactly on the threshold: one judge point on one C replicate would have flipped it.
+2. median(B) − median(C) = 2, not < 2: **the domain text stays** (`AGENTS.md`, `verify-trip-save`, `PRODUCT.md`, `DESIGN.md`, `docs/trips.md`, `docs/lim.md`). This is exactly on the threshold. It rests on single judge calls: if the T1 judge had scored S04 or S09's concurrency bullet differently, rule 2 would flip.
 3. No larger set scored 2 or more below a smaller one: **no text measurably hurt.**
 
-## Where text helped
+## 4. Where text helped
 
-All of B's advantage over C is on T1 and on two concrete rules the domain text states:
-- **A bare `<a>`/`<button>` under `.trips`** (no focus ring, since `.trips` turns the outline off; no 44 px target): **3 of 3 C runs, 0 of 6 A/B runs.**
-- **Edits to different fields of one contact treated as a conflict** (so a change that did not clash is lost): **2 of 3 C runs, 0 of 6 A/B runs.**
+All of B's advantage over C is on T1, and it comes from two rules the domain text states:
+- **A bare `<a>`/`<button>` under `.trips`.** It gets no focus ring, because `.trips` turns the outline off, and no 44 px target. This happened in **3 of 3 C runs and 0 of 6 A/B runs**. `AGENTS.md` states the rule (".trips :focus-visible { outline: none }: every new control draws its own --brand-ring ring").
+- **Edits to different fields of one contact treated as a conflict.** The traveller is asked to choose, so a change that did not clash is lost. This happened in **2 of 3 C runs and 0 of 6 A/B runs**. `docs/trips.md` states the rule: ask "Keep mine / Use theirs" only when two sides changed the same field.
 
-On T2, C had both the best run (20) and the two lowest (17); the judge found no condition pattern there.
+On T2, C had both the best run (20) and the two lowest (17); the judge found no pattern by condition.
 
-The generic skills changed nothing measurable. Every A run opened `code-quality` and `design-craft`, and every A T1 run also opened `vercel-react-best-practices`. On T1 that cost about 62% more input tokens (median 1.91 M vs 1.18 M for B), for an identical score.
+The generic skills changed nothing measurable. Every A run opened `code-quality` and `design-craft`, and every A run on T1 also opened `vercel-react-best-practices`. On T1, A's median cumulative input was 1.91 M tokens against B's 1.18 M, but most of that was cached: uncached input was 58.9 k against 55.5 k, about 6% more. The ranges overlap with n = 3. On T2 the difference was about 2%.
 
-## What was opened (transcript audit)
+## 5. What was opened, and leaks
 
-No run read outside its replicate or used the network (0 leaks in 18). `AGENTS.md` is in Codex's prompt in every condition, so "opened" counts only reads of other files.
+The audit counts file reads in each transcript's shell commands. `AGENTS.md` is in Codex's prompt in every condition, so it is not counted.
+- **Opened:** every A and B run opened its task's domain docs.
+  - T1: `docs/trips.md`, `DESIGN.md`, `PRODUCT.md`, `verify-trip-save`.
+  - T2: `docs/lim.md`, `PRODUCT.md`.
+- **Never opened by any run, and never surfaced in any search output:**
+  - the seven `clerk*` skills;
+  - `docs/art.md`, `docs/ci-cd.md`, `docs/pr-previews.md`, `docs/observability.md`, `docs/env.md`, `docs/bundles.md`, `docs/codex-cloud.md`;
+  - `deploy/README.md`, `.claude/cloud/README.md`, `frontend/README.md` and both `server/src/igPlaces` READMEs;
+  - the `.impeccable/` critiques and `docs/audits/`.
 
-- **Opened:** every A and B run opened its task's domain docs (`docs/trips.md`, `DESIGN.md`, `PRODUCT.md` and `verify-trip-save` for T1; `docs/lim.md` and `PRODUCT.md` for T2). C runs had no docs to open.
-- **Never opened by any run:** the seven `clerk*` skills, `docs/art.md`, `docs/ci-cd.md`, `docs/pr-previews.md`, `docs/observability.md`, `docs/env.md`, `docs/bundles.md`, `docs/codex-cloud.md`, `deploy/README.md`, `.claude/cloud/README.md`, `frontend/README.md`, both `server/src/igPlaces` READMEs, the `.impeccable/` critiques and `docs/audits/`. No search output surfaced them either. None of the tasks could reach them; they are **untested**, not failed.
+  Neither task could reach them, so they are **untested**, not failed.
+- **Leaks:**
+  - No run used the network.
+  - No run read a file outside its replicate other than logs it had just written to `/tmp`.
+  - Two overlapping pilot runs (one A, one C) both wrote a `/tmp/trips-lint.log`, but each read only right after writing it.
+  - One A run dumped its docs to `/tmp/trips-context`, which no other run touched.
+  - The judges read only their packets and a docs-free base tree.
 
-## Recurring failure modes, now checks
+## 6. Recurring failure modes, now checks
 
-These are the judges' defects seen in at least 2 replicates and expressible mechanically (commit 8b04a8bd):
+These are the defects the judges saw in at least 2 replicates that could be expressed mechanically (commit 8b04a8bd):
 
 | Failure (replicates) | Check |
 |---|---|
@@ -48,36 +110,39 @@ These are the judges' defects seen in at least 2 replicates and expressible mech
 | Offline cleaning and refusal wording not extended for a new list (9) | `CLEAN_LIST` (`offline/sanitize.ts`) and `LISTS` (`offline/saveIssues.ts`) are typed by `TRIP_LISTS`, so the first check chains into both |
 | Rain streaks leaning against the wind (5) | `streakTilt(vx, vy)` derives the tilt from the drop's velocity; `chat/__tests__/weather.test.ts` |
 | Legacy save fixture edited instead of the loader (2) | the fixture is pinned by hash in `worldSave.test.ts` |
-| `air()` allocating on every frame (9) | `air()` is memoised by identity in `limScene.ts` (structural; the scene cannot be built under jsdom) |
+| `air()` allocating on every frame (9) | `air()` is memoised by identity in `limScene.ts`, which is safe because `mods` and `site` are only ever replaced, never mutated. This is structural; the scene cannot be built under jsdom |
 
-Left as findings because they are design calls, not mechanical:
-- a clash in the details dialog disables Save and says "close and reopen" (5 runs);
-- no empty state for contacts (9 runs);
-- the 20-contact cap is not re-checked after concurrent additions merge (7 runs);
-- limits typed inline rather than mirrored in `limits.ts` (6 runs).
+Left as findings, because no check here can hold them:
+- **Different fields of one entry forced into a conflict (2).** `mergeItems`, which `TRIP_LISTS` uses, merges whole entries: when both sides changed an entry, the traveller's version wins entirely. A new list there inherits that, so `EveryTripFieldMerges` does not prevent this failure. A field-level merge for trip lists is a save-protocol change and needs `verify-trip-save`.
+- A clash in the details dialog disables Save and says "close and reopen" (5 runs).
+- No empty state for contacts (9 runs).
+- The 20-contact cap is not re-checked after concurrent additions merge (7 runs).
+- Limits typed inline instead of mirrored in `limits.ts` (6 runs).
 
-## Deviations from the pre-registration
+## 7. Product code changed along the way
+
+The audit changed product code in three places:
+- **IME:** `TripChat` and Lim's `Composer` submitted half-typed Korean in Safari (keyCode 229). They now use `composing()` from `src/lib/ime.ts`. Existing tests cover this.
+- **Rain streak tilt:** `streakTilt` now derives the tilt from velocity.
+- **`air()` memo.**
+
+At runtime, `/` loads and "make it rain" / "make it snow" log no console errors. Weather particles do not show in the in-app browser's capture even on the untouched snow path, so the tilt is verified by unit test only.
+
+## 8. Deviations from the pre-registration
 
 1. **Harness fixes before the first replicate** (commit 58be4369, after the pre-registration and before any run). Baseline grading found these:
    - bun had loaded the checkout's `.env` into the environment the harness passed on, so agents and the gate would have seen real keys and the gate flaked. Both now get an allowlisted environment.
    - A clean `HOME` keeps the operator's 27 user-level skills out of every condition, and browser and computer-use tools are off.
    - Probe passes are now read from bun's summary line.
    - Condition B rewords `PRODUCT.md`'s pointer to the removed `design-craft` skill instead of leaving a dangling link that failed a repo invariant in every B run.
-2. **The first batch ran 5 replicates instead of 15** (an argument-parsing bug); the other 10 ran in a second batch in planned order. Assignment is unchanged.
-3. **`key.json` lost the condition of 3 rids** to concurrent writes. It was restored from `plan.json`, written before any run, and every replicate's tree was checked against its planned condition (18/18 match).
-4. **The `clerk*` skills.** Rule 1's A-only text formally includes them, but the pre-registration's own clause on untested text keeps them.
+2. **The judge prompts added "Check especially…" lines and code pointers** to the pre-registered rubric. They were written after the automated grades and one T2 diff had been seen. The exact prompts are in `results/judge-prompts.md`.
+3. **The first batch ran 5 replicates instead of 15** (an argument-parsing bug); the other 10 ran in a second batch in planned order. Assignment is unchanged.
+4. **`key.json` lost the condition of 3 rids** to concurrent writes. It was restored from `plan.json`, written before any run, and every replicate's tree was checked against its planned condition (18/18 match).
+5. **The `clerk*` skills.** Rule 1's A-only text formally includes them, but the pre-registration's own clause on untested text keeps them.
+6. **Diffs, transcripts and judge packets** are in the session scratchpad, not the repo. They will not survive a reboot; `results/` keeps the scores, notes, audits and key.
 
-## Limits of this evidence
+## 9. Limits of this evidence
 
-- 3 replicates per cell, one judge per task, one agent model (Codex: headless Claude Code was not authenticated on this machine). The B − C margin is exactly the threshold.
-- The new checks enforce the two rules that separated B from C on T1. A re-run on today's tree would likely show a smaller B − C gap; the rule should be applied again then.
+- 3 replicates per cell, one judge per task, one agent model (Codex: headless Claude Code was not authenticated on this machine).
+- The new lint now enforces the first rule that separated B from C. The second, ask only on a true clash, is still prose. A re-run on today's tree would likely show a smaller B − C gap, and the rule should be applied again then.
 - Ops docs, the `clerk*` skills and `docs/art.md` were never exercised.
-
-## Text inventory
-
-| | Files | Bytes | First-party | Vendored |
-|---|---|---|---|---|
-| `main` before the audit | 125 | 779,942 | 372,854 | 407,088 |
-| Now | 42 | 271,829 | 90,292 | 181,537 |
-
-`AGENTS.md`, the only always-loaded file, went from 37,416 to 5,628 bytes. `bun evals/agent-text/inventory.ts <ref>` reproduces these numbers.
