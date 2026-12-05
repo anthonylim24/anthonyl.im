@@ -4,7 +4,7 @@ import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { Select } from "../components/Select"
 import { ws } from "../workspace.stylex"
-import { holdEnterWhileComposing } from "../ime"
+import { holdEnterWhileComposing } from "@/lib/ime"
 import { formatTripDate } from "../meta"
 import type { ExpenseCategory, Trip, TripPerson } from "../types"
 import {

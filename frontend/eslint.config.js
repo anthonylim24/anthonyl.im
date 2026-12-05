@@ -49,10 +49,12 @@ export default tseslint.config(
       'repo/use-effect-event-only-in-cloud-sync': 'error',
       'repo/stylex-no-ampersand-selectors': 'error',
       'repo/stylex-no-define-vars': 'error',
+      'repo/ime-via-composing': 'error',
       '@stylexjs/no-unused': 'error',
     },
   },
-  { files: ['src/pages/Trips/**/*.tsx'], ignores: TESTS, rules: { 'repo/trips-portal-scope': 'error' } },
+  { files: ['src/pages/Trips/**/*.tsx'], ignores: TESTS, rules: { 'repo/trips-portal-scope': 'error', 'repo/trips-no-native-pickers': 'error' } },
+  { files: ['src/pages/Trips/**/*.{ts,tsx}'], ignores: TESTS, rules: { 'repo/trips-maplibre-only': 'error' } },
   { files: ['src/pages/Trips/**/*.{ts,tsx}'], ignores: [...TESTS, 'src/pages/Trips/glass/**'], rules: { 'repo/trips-glass-lazy': 'error' } },
   // The one place each thing is allowed.
   { files: ['src/effect/http.ts', 'src/lib/apiBase.ts'], rules: { 'repo/no-raw-fetch': 'off' } },
@@ -60,4 +62,5 @@ export default tseslint.config(
   { files: ['src/effect/**'], rules: { 'repo/schema-decode-only-for-errors': 'off' } },
   { files: ['src/lib/lazyRetry.ts'], rules: { 'repo/lazy-via-lazy-retry': 'off' } },
   { files: ['src/hooks/useCloudSync.ts'], rules: { 'repo/use-effect-event-only-in-cloud-sync': 'off' } },
+  { files: ['src/lib/ime.ts'], rules: { 'repo/ime-via-composing': 'off' } },
 )

@@ -112,3 +112,26 @@ run(
   ['import * as stylex from "@stylexjs/stylex"; stylex.create({})'],
   ['import * as stylex from "@stylexjs/stylex"; stylex.defineVars({ a: "1" })', 'import { createTheme } from "@stylexjs/stylex"'],
 )
+
+run(
+  'ime-via-composing',
+  ['if (e.key === "Enter" && !composing(e)) submit()', 'if (e.keyCode === 13) submit()', 'const ev = { isComposing: true }'],
+  [
+    'if (e.key === "Enter" && !e.nativeEvent.isComposing) submit()',
+    'if (event.isComposing) return',
+    'if (event.keyCode === 229) return',
+    'if (229 == e.keyCode) return',
+  ],
+)
+
+run(
+  'trips-no-native-pickers',
+  ['<Select value={v} options={o} />', '<input type="text" />', '<input type="time" />'],
+  ['<select><option /></select>', '<input type="date" />', '<input type={"datetime-local"} />', '<input type="month" />'],
+)
+
+run(
+  'trips-maplibre-only',
+  ['import maplibregl from "maplibre-gl"', 'const m = import("./map/engine")'],
+  ['import L from "leaflet"', 'import mapboxgl from "mapbox-gl"', 'import { Loader } from "@googlemaps/js-api-loader"', 'const g = import("@react-google-maps/api")'],
+)

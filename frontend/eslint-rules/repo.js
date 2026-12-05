@@ -294,6 +294,74 @@ export default {
       },
     },
 
+    'ime-via-composing': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          ime: 'Check input-method composition with composing(event) from src/lib/ime.ts: Safari ends the composition before its Enter (keyCode 229, isComposing false), so a bare isComposing check submits half-typed Korean or Japanese.',
+        },
+      },
+      create(context) {
+        const is229 = (node) => node.type === 'Literal' && node.value === 229
+        return {
+          MemberExpression(node) {
+            if (memberName(node) === 'isComposing') context.report({ node, messageId: 'ime' })
+          },
+          BinaryExpression(node) {
+            if (!['===', '==', '!==', '!='].includes(node.operator)) return
+            const [a, b] = [node.left, node.right]
+            if ((memberName(a) === 'keyCode' && is229(b)) || (memberName(b) === 'keyCode' && is229(a))) {
+              context.report({ node, messageId: 'ime' })
+            }
+          },
+        }
+      },
+    },
+
+    'trips-no-native-pickers': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          select: 'Trips has no native <select>: use Select from components/Select.tsx (tests pick with pickOption).',
+          date: 'Trips has no native {{type}} input: use DateRange from components/DateRange.tsx or bookings/TimeField.tsx.',
+        },
+      },
+      create(context) {
+        return {
+          JSXOpeningElement(node) {
+            if (node.name.type !== 'JSXIdentifier') return
+            if (node.name.name === 'select') context.report({ node, messageId: 'select' })
+            if (node.name.name !== 'input') return
+            for (const attr of node.attributes) {
+              if (attr.type !== 'JSXAttribute' || attr.name.name !== 'type') continue
+              const value = attr.value?.type === 'Literal' ? attr.value.value : attr.value?.expression?.type === 'Literal' ? attr.value.expression.value : null
+              if (['date', 'datetime-local', 'month', 'week'].includes(value)) context.report({ node, messageId: 'date', data: { type: value } })
+            }
+          },
+        }
+      },
+    },
+
+    'trips-maplibre-only': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: { map: 'Every Trips map is MapLibre through map/engine.ts (a lazy chunk); do not add {{source}}.' },
+      },
+      create(context) {
+        const banned = /^(leaflet|react-leaflet|mapbox-gl|@mapbox\/|@googlemaps\/|@react-google-maps\/|google-map-react|ol$|ol\/)/
+        const check = (node, source) => {
+          if (typeof source === 'string' && banned.test(source)) context.report({ node, messageId: 'map', data: { source } })
+        }
+        return {
+          ImportDeclaration: (node) => check(node, node.source.value),
+          ImportExpression: (node) => node.source.type === 'Literal' && check(node, node.source.value),
+        }
+      },
+    },
+
     'stylex-no-define-vars': bannedImports(
       '@stylexjs/stylex',
       ['defineVars', 'createTheme', 'defineConsts'],
