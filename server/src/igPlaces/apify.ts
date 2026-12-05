@@ -1,5 +1,6 @@
 import { NonRetryableError, RetryableError, type LocationTag, type MediaItem, type PostPayload } from './types';
 import type { IgComment } from './fetchComments';
+import { shortcodeOf } from './normalizeUrl';
 
 // Apify's Instagram scraper is the first choice for reading a post: it
 // answers in a few seconds from any server, returns the caption, author,
@@ -33,10 +34,6 @@ export interface ApifyAttempt {
   /** Comments that came with the post (most recent first), for the comments fallback. */
   comments?: IgComment[];
   error?: Error;
-}
-
-function shortcodeOf(url: string): string {
-  return url.match(/\/(p|reel|reels|tv)\/([^/?#]+)/)?.[2] ?? '';
 }
 
 export function normalizeApifyPost(it: ApifyPost, url: string): PostPayload {

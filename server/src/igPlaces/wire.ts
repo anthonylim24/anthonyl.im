@@ -20,6 +20,7 @@ import { createCommentsFetcher } from './fetchComments';
 import { createBusynessFetcher } from './fetchBusyness';
 import { inTempDir, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveBodyToFile, YT_DLP_MAX_FILESIZE } from './download';
 import type { LookupQuery } from './geocode';
+import { shortcodeOf } from './normalizeUrl';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir, hostname } from 'node:os';
 import { join } from 'node:path';
@@ -179,7 +180,7 @@ async function downloadVideoHeadless(igUrl: string, signal?: AbortSignal): Promi
   if (!(await probeDevBrowserOnce())) {
     throw new Error(`${ENODEVBROWSER}: dev-browser not installed on server`);
   }
-  const shortcode = igUrl.match(/\/(p|reel|tv)\/([^/?#]+)/)?.[2];
+  const shortcode = shortcodeOf(igUrl);
   if (!shortcode) throw new Error(`headless: cannot parse shortcode from ${igUrl}`);
 
   const embedUrl = `https://www.instagram.com/p/${shortcode}/embed/`;
