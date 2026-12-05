@@ -33,6 +33,7 @@ import {
   defaultTripSlug,
   updateTripSchema,
   withoutScheduledIdeas,
+  type EnhancementRun,
   type ReviewRequest,
   type RunningEnhancementRun,
   type Trip,
@@ -233,6 +234,25 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     (deps.llm
       ? createTripReviewWorker({ store: deps.store, llm: deps.llm, fetchWeather: deps.fetchWeather, geocode: deps.geocode })
       : null)
+
+  /** Save which suggestions an apply landed. The trip is already written, so
+   *  a failure here must not answer 500: the client would apply again, and a
+   *  swap or a time edit applied twice undoes itself. The write is an upsert,
+   *  safe to repeat, so it gets two more tries; after that it is logged. */
+  async function recordApplied(run: EnhancementRun) {
+    let lastError: unknown
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await deps.store.saveRun(run)
+      } catch (err) {
+        lastError = err
+      }
+    }
+    console.error(
+      `[trips/apply] run=${run.id} trip=${run.tripId} applied ${run.appliedSuggestionIds.join(",")} but could not record it:`,
+      lastError instanceof Error ? lastError.message : lastError,
+    )
+  }
 
   /** Resolve a trip by id, falling back to its permalink slug. */
   async function resolveTrip(idOrSlug: string): Promise<Trip | null> {
@@ -694,9 +714,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       })
       if (!next) return c.json({ error: "trip not found" }, 404)
       const { applied, skipped, skipReasons } = outcome
-      if (applied.length > 0) {
-        await deps.store.saveRun({ ...run, appliedSuggestionIds: [...run.appliedSuggestionIds, ...applied] })
-      }
+      if (applied.length > 0) await recordApplied({ ...run, appliedSuggestionIds: [...run.appliedSuggestionIds, ...applied] })
       return c.json({ trip: present(next, accessFor(next, userId)), applied, skipped, skipReasons })
     })
   })

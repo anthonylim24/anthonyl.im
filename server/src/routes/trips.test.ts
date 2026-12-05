@@ -1759,8 +1759,8 @@ describe("enhancement run lifecycle", () => {
     expect(((await res.json()) as { error: string }).error).toBe("run_not_complete")
   })
 
-  test("two applies of the same suggestion at once apply it once", async () => {
-    const { app, store } = makeApp()
+  /** A trip whose days are titled A and B, and a finished review that swaps them. */
+  async function swapReview(app: Hono, store: MemoryTripStore) {
     const trip = await createTrip(app)
     await app.request(`/api/trips/${trip.id}`, {
       method: "PATCH",
@@ -1791,6 +1791,45 @@ describe("enhancement run lifecycle", () => {
         headers: AUTH,
         body: JSON.stringify({ suggestionIds: ["sug-swap"] }),
       })
+    const titles = async () => (await store.get(trip.id))!.days.map((d) => d.title)
+    return { trip, apply, titles }
+  }
+
+  test("an apply whose run write fails once still records it, so trying again changes nothing", async () => {
+    const { app, store } = makeApp()
+    const { trip, apply, titles } = await swapReview(app, store)
+    const realSaveRun = store.saveRun.bind(store)
+    let failures = 1
+    store.saveRun = async (run) => {
+      if (failures-- > 0) throw new Error("supabase POST /trip_enhancement_runs → 503")
+      return realSaveRun(run)
+    }
+    const first = await apply()
+    expect(first.status).toBe(200)
+    expect(((await first.json()) as { applied: string[] }).applied).toEqual(["sug-swap"])
+    expect(await titles()).toEqual(["B", "A"])
+    expect((await store.getRun(trip.id, "run-done"))!.appliedSuggestionIds).toEqual(["sug-swap"])
+    expect((await apply()).status).toBe(200)
+    expect(await titles()).toEqual(["B", "A"])
+  })
+
+  test("an apply whose run write keeps failing answers what landed instead of a 500", async () => {
+    const { app, store } = makeApp()
+    const { apply, titles } = await swapReview(app, store)
+    store.saveRun = async () => {
+      throw new Error("supabase POST /trip_enhancement_runs → 503")
+    }
+    const res = await apply()
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { trip: { days: Array<{ title: string }> }; applied: string[]; skipped: string[]; skipReasons: Record<string, string> }
+    expect(body).toMatchObject({ applied: ["sug-swap"], skipped: [], skipReasons: {} })
+    expect(body.trip.days.map((d) => d.title)).toEqual(["B", "A"])
+    expect(await titles()).toEqual(["B", "A"])
+  })
+
+  test("two applies of the same suggestion at once apply it once", async () => {
+    const { app, store } = makeApp()
+    const { trip, apply } = await swapReview(app, store)
     const responses = await Promise.all([apply(), apply()])
     const bodies = (await Promise.all(responses.map((r) => r.json()))) as Array<{ applied: string[] }>
     expect(bodies.flatMap((b) => b.applied)).toEqual(["sug-swap"])
