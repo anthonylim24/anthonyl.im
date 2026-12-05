@@ -101,7 +101,7 @@ cd frontend && bun run dev
 
 Verify bypass: `cd frontend && bun run e2e -- e2e/smoke.spec.ts -g "trips skips"`
 
-Screenshots (desktop + phone, light + dark): `cd frontend && node scripts/capture-trips.mjs <out-dir> [tripSlug]`. `CAPTURE_ONLY=desktop-light,phone-light` limits the set; `PLAYWRIGHT_BASE_URL` overrides `http://localhost:5173`.
+Screenshots (desktop + phone, light + dark): `cd frontend && node scripts/capture-trips.mjs <out-dir> [tripSlug]` (without a slug it makes a throwaway trip and deletes it after). `CAPTURE_ONLY=desktop-light,phone-light` limits the set; `PLAYWRIGHT_BASE_URL` overrides `http://localhost:5173`.
 
 **PR previews:** never bake `VITE_DEV_BEARER`. Use `bun scripts/clerk-agent-login.ts --pr <n> --path /trips` — see [`docs/pr-previews.md`](../../../docs/pr-previews.md) and [`.agents/memory/clerk.md`](../../memory/clerk.md).
 

@@ -6,7 +6,7 @@
  * IG_DEV_BEARER / VITE_DEV_BEARER. Usage:
  *   node scripts/capture-trips.mjs <out-dir> [tripSlug] [dayId]
  * `tripSlug` is a trip with a few pinned days. Without one, the script makes
- * a three-day Lisbon trip through the API and shoots that.
+ * a three-day Lisbon trip through the API, shoots that, and deletes it.
  */
 import { chromium, devices } from "@playwright/test"
 import { mkdir } from "node:fs/promises"
@@ -186,7 +186,11 @@ const RUNS = {
 }
 // CAPTURE_ONLY=desktop-light,phone-light limits the set.
 const only = process.env.CAPTURE_ONLY?.split(",")
-for (const [label, opts] of Object.entries(RUNS)) {
-  if (!only || only.includes(label)) await run(label, opts)
+try {
+  for (const [label, opts] of Object.entries(RUNS)) {
+    if (!only || only.includes(label)) await run(label, opts)
+  }
+} finally {
+  await browser.close()
+  if (fixture) await api("DELETE", `/${fixture.id}`)
 }
-await browser.close()

@@ -381,7 +381,7 @@ All UI styling is StyleX + semantic CSS classes — Tailwind is removed. Skill: 
 
 **Trips gotchas:** `.trips :focus-visible { outline: none }` disables the global outline, so every new control draws its own ring with `--brand-ring` (`a.focusable`). Chrome uses `--brand*`; `--ta*` is for trip identity only. Portaled UI must go through `components/kit.tsx` `Modal` (or wrap in `.trips.trips-portal`) or it loses the `--trips-*` / `--ta-*` token scope.
 
-**Trips local testing (required for agents):** matching `VITE_DEV_BEARER` + `IG_DEV_BEARER`; `cd frontend && bun run e2e -- e2e/smoke.spec.ts -g "trips skips"`. Screenshots: `cd frontend && node scripts/capture-trips.mjs <out-dir> [tripSlug]` (desktop + phone, light + dark; `CAPTURE_ONLY=desktop-light,phone-light` limits the set, `PLAYWRIGHT_BASE_URL` overrides `:5173`). PR previews use `bun scripts/clerk-agent-login.ts` — never bake dev bearer.
+**Trips local testing (required for agents):** matching `VITE_DEV_BEARER` + `IG_DEV_BEARER`; `cd frontend && bun run e2e -- e2e/smoke.spec.ts -g "trips skips"`. Screenshots: `cd frontend && node scripts/capture-trips.mjs <out-dir> [tripSlug]` (without a slug it makes a throwaway trip and deletes it after; desktop + phone, light + dark; `CAPTURE_ONLY=desktop-light,phone-light` limits the set, `PLAYWRIGHT_BASE_URL` overrides `:5173`). PR previews use `bun scripts/clerk-agent-login.ts` — never bake dev bearer.
 
 ---
 
