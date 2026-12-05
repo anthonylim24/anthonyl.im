@@ -10,7 +10,7 @@ Each surface has its own visual identity; all share the craft principles below.
 
 ## House style (every route)
 
-How to design here, step by step, is the [`design-craft`](.agents/skills/design-craft/SKILL.md) skill. The short version:
+How to design here, in short:
 
 1. **One living thing, and quiet around it.** Each surface has one centrepiece that responds (Lim, the droplet, the cat, the map) and chrome that stays out of its way. Never two vivid moments in one viewport.
 2. **Worlds do not mix.** Each app owns its material, type pair, single accent and motion character. Nothing is shared between them except the standards below.
