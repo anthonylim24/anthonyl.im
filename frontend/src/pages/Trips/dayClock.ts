@@ -121,10 +121,11 @@ export function zoneOffsetMs(epoch: number, zone: string): number {
 export function zonedEpoch(date: string, minutes: number, zone: string): number {
   const [y, m, d] = date.split("-").map(Number)
   const wall = Date.UTC(y, m - 1, d, 0, minutes)
-  let epoch = wall - zoneOffsetMs(wall, zone)
-  const corrected = wall - zoneOffsetMs(epoch, zone)
-  if (corrected !== epoch) epoch = corrected
-  return epoch
+  const first = wall - zoneOffsetMs(wall, zone)
+  const second = wall - zoneOffsetMs(first, zone)
+  if (second + zoneOffsetMs(second, zone) === wall) return second
+  // Skipped: the two guesses straddle the gap, and the later one is just after it.
+  return Math.max(first, second)
 }
 
 /** The ISO date and minutes after midnight that an instant reads as in a zone. */
