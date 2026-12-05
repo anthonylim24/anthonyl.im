@@ -166,14 +166,14 @@ describe('service worker registration', () => {
   it('ships a conservative same-origin offline cache worker', () => {
     const worker = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8')
 
-    // Post-PR #319 the only installable PWA is Korea; the SW still
-    // precaches the BreathFlow routes/icons so they work offline on
-    // visitors who installed the legacy app, but the cache namespace
-    // is now korea-offline-v*.
+    // The only installable PWA is Trips; the SW still precaches the
+    // BreathFlow routes/icons so they work offline on visitors who
+    // installed the legacy app. The cache namespace keeps its old name.
     expect(worker).toMatch(/CACHE_VERSION = 'korea-offline-v\d+'/)
     expect(worker).toContain("'/trips'")
-    expect(worker).toContain("'/trips/korea-2026'")
-    expect(worker).toContain("'/korea.webmanifest'")
+    expect(worker).toContain("'/trips.webmanifest'")
+    expect(worker).not.toContain("'/trips/korea-2026'")
+    expect(worker).not.toContain('korea.webmanifest')
     expect(worker).toContain("'/breathwork'")
     expect(worker).toContain("request.mode === 'navigate'")
     expect(worker).toContain("url.pathname.startsWith('/api/')")

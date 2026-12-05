@@ -40,23 +40,8 @@ const BreathworkNotFound = lazyRetry(() =>
     default: module.NotFoundPage,
   })),
 )
-const KoreaIndexRedirect = lazyRetry(() =>
-  import('./pages/Trips/KoreaRedirects').then((module) => ({ default: module.KoreaIndexRedirect })),
-)
-const KoreaDayRedirect = lazyRetry(() =>
-  import('./pages/Trips/KoreaRedirects').then((module) => ({ default: module.KoreaDayRedirect })),
-)
-const KoreaPlacesRedirect = lazyRetry(() =>
-  import('./pages/Trips/KoreaRedirects').then((module) => ({ default: module.KoreaPlacesRedirect })),
-)
-const KoreaIngestRedirect = lazyRetry(() =>
-  import('./pages/Trips/KoreaRedirects').then((module) => ({ default: module.KoreaIngestRedirect })),
-)
-const KoreaCatchRedirect = lazyRetry(() =>
-  import('./pages/Trips/KoreaRedirects').then((module) => ({ default: module.KoreaCatchRedirect })),
-)
 const TripEditRedirect = lazyRetry(() =>
-  import('./pages/Trips/KoreaRedirects').then((module) => ({ default: module.TripEditRedirect })),
+  import('./pages/Trips/TripEditRedirect').then((module) => ({ default: module.TripEditRedirect })),
 )
 const TripsLayout = lazyRetry(() =>
   import('./pages/Trips/TripsLayout').then((module) => ({ default: module.TripsLayout })),
@@ -91,7 +76,7 @@ export function Guarded({
   fallback,
   children,
 }: {
-  app: 'chatbot' | 'breathwork' | 'korea' | 'trips'
+  app: 'chatbot' | 'breathwork' | 'trips'
   fallback: ReactNode
   children: ReactNode
 }) {
@@ -108,6 +93,13 @@ export function Guarded({
 }
 
 const tripsPages = { index: TripsIndex, create: TripCreate, join: TripJoin, trip: TripWorkspace } as const
+
+// The Korea dossier and its seeded trip are gone; an installed copy of the
+// old Korea app still starts at /trips/korea-2026. Each entry must outrank
+// the trip route of the same shape, and `:tripId/day/:dayId` outranks a bare
+// splat, hence the day entry. `/edit` and `/places` reach here through
+// TripEditRedirect.
+const RETIRED_ADDRESSES = ['/korea/*', '/trips/korea-2026/*', '/trips/korea-2026/day/*'] as const
 
 // TripsLayout renders its page only once the sign-in gate (Clerk, then
 // `claimDevice`) has answered. The page's chunk downloads meanwhile, next to
@@ -172,46 +164,9 @@ export function AppRoutes() {
           <Route path="*" element={<BreathworkNotFound />} />
         </Route>
 
-        <Route
-          path="/korea"
-          element={
-            <Guarded app="trips" fallback={<BootHold world="trips" step="code" />}>
-              <KoreaIndexRedirect />
-            </Guarded>
-          }
-        />
-        <Route
-          path="/korea/day/:slug"
-          element={
-            <Guarded app="trips" fallback={<BootHold world="trips" step="code" />}>
-              <KoreaDayRedirect />
-            </Guarded>
-          }
-        />
-        <Route
-          path="/korea/places"
-          element={
-            <Guarded app="trips" fallback={<BootHold world="trips" step="code" />}>
-              <KoreaPlacesRedirect />
-            </Guarded>
-          }
-        />
-        <Route
-          path="/korea/ingest"
-          element={
-            <Guarded app="trips" fallback={<BootHold world="trips" step="code" />}>
-              <KoreaIngestRedirect />
-            </Guarded>
-          }
-        />
-        <Route
-          path="/korea/*"
-          element={
-            <Guarded app="trips" fallback={<BootHold world="trips" step="code" />}>
-              <KoreaCatchRedirect />
-            </Guarded>
-          }
-        />
+        {RETIRED_ADDRESSES.map((path) => (
+          <Route key={path} path={path} element={<Navigate to="/trips" replace />} />
+        ))}
 
         <Route
           path="/trips"

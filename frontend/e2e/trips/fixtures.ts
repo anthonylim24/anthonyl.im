@@ -9,8 +9,8 @@ import { test as base, expect, type APIRequestContext, type Locator } from '@pla
  * whose page asks for a draft, a review, the concierge or an Instagram read,
  * so these specs can never spend model calls.
  *
- * All specs share one dev user, so a test seeds its own trip, never edits
- * `korea-2026`, and never asserts how many trips the index holds.
+ * All specs share one dev user, so a test seeds its own trip and never
+ * asserts how many trips the index holds.
  */
 
 export const DEV_BEARER = 'codex-dev-bearer'

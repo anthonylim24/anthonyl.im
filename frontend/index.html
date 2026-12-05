@@ -12,22 +12,20 @@
     <!-- Short label shown under the icon when added to iOS Home Screen.
          iOS Safari reads these synchronously at page load, BEFORE any
          route script runs, so the server writes each route's own short
-         name into the HTML (server/src/shellMeta.ts: "Korea Trip" on
-         /trips/korea-2026, "Trips" on other /trips, "Lim", "BreathFlow",
-         "anthonyl.im"). These defaults only show in dev. -->
-    <meta name="apple-mobile-web-app-title" content="Korea Trip" />
-    <meta name="application-name" content="Korea Trip" />
+         name into the HTML (server/src/shellMeta.ts: "Trips" on /trips,
+         "Lim", "BreathFlow", "anthonyl.im"). These defaults only show in
+         dev. -->
+    <meta name="apple-mobile-web-app-title" content="Lim" />
+    <meta name="application-name" content="Lim" />
     <meta name="description" content="Meet Lim, a squishy jelly who answers for Anthony Lim. Ask about his work, projects, and engineering background." />
     <meta property="og:site_name" content="Anthony Lim" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon-chat.svg" />
-    <!-- iOS reads the manifest synchronously at page load, so the server
-         writes each path's own (server/src/shellMeta.ts manifestForPath):
-         /trips.webmanifest on /trips, /korea.webmanifest on the Korea trip
-         and, as before, everywhere else. This default only shows in dev. -->
-    <link rel="manifest" href="/korea.webmanifest" />
+    <!-- Every page links the Trips manifest. Its scope is /trips, so
+         elsewhere Add to Home Screen saves a shortcut to that page. -->
+    <link rel="manifest" href="/trips.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/breathflow-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -74,34 +72,25 @@
         setRouteMeta('property', 'og:description', description);
         setRouteMeta('name', 'twitter:title', title);
         setRouteMeta('name', 'twitter:description', description);
-        // BreathFlow is not a PWA: the manifest stays the Korea trip's,
+        // BreathFlow is not a PWA: the manifest stays the Trips one,
         // whose scope is /trips. Its Home Screen label ("BreathFlow") is
         // in the server's HTML, since iOS reads it before this runs.
       })();
     </script>
 
-    <script data-route-metadata="korea">
+    <script data-route-metadata="trips">
       (() => {
         const appPath = location.pathname.replace(/^\/preview\/pr\/\d+(?=\/|$)/, '') || '/';
         const assetBase = (location.pathname.match(/^\/preview\/pr\/\d+/) || [''])[0];
-        if (!appPath.startsWith('/korea') && !appPath.startsWith('/trips')) return;
-        const korea = appPath.startsWith('/korea') || appPath.startsWith('/trips/korea-2026');
-        const title = korea ? 'Seoul + Busan — Korea 2026 trip dossier' : 'Trips — Plan trips on a map';
-        const description = korea
-          ? 'A 12-day Seoul + Busan trip (May 26 – Jun 6, 2026): reservations, neighborhoods, the places worth a detour, and a 3D Map Mode.'
-          : 'Plan trips on a live 3D map: let AI draft the days, pin every stop, and share the plan with whoever is coming.';
+        if (!appPath.startsWith('/trips')) return;
+        const title = 'Trips — Plan trips on a map';
+        const description = 'Plan trips on a live 3D map: let AI draft the days, pin every stop, and share the plan with whoever is coming.';
         // iOS Home Screen short label (read at Add-to-Home-Screen time).
-        const appName = korea ? 'Korea Trip' : 'Trips';
+        const appName = 'Trips';
         const setRouteMeta = window.__setRouteMeta;
 
-        // Every trip installs as "Trips" but Korea's, which keeps its own.
-        // The server already wrote the right one; this keeps it right in dev
-        // and under a PR preview base. (iOS Safari reads the manifest at page
-        // load and may ignore later changes.)
-        const manifest = document.querySelector('link[rel="manifest"]');
-        if (manifest) manifest.setAttribute('href', assetBase + (korea ? '/korea.webmanifest' : '/trips.webmanifest'));
         const favicon = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
-        if (favicon) favicon.setAttribute('href', assetBase + '/favicon-korea.svg');
+        if (favicon) favicon.setAttribute('href', assetBase + '/favicon-trips.svg');
 
         document.title = title;
         setRouteMeta('name', 'description', description);

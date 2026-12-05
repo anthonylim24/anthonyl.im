@@ -916,7 +916,7 @@ function Workspace() {
               }),
           },
         ]),
-    ...(owner && !trip.sharedWithAllUsers
+    ...(owner
       ? [
           {
             label: "Delete trip…",

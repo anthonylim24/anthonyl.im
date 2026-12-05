@@ -44,16 +44,14 @@ test('trips skips the Clerk sign-in wall under VITE_DEV_BEARER', async ({ page }
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
 
-  for (const path of ['/trips', '/trips/korea-2026'] as const) {
-    const response = await page.goto(path)
-    expect(response?.status(), `${path} should not 5xx`).toBeLessThan(500)
-    await expect(page).toHaveTitle(/.+/)
-    await expect(page.getByRole('button', { name: /sign in to continue/i })).toHaveCount(0)
-  }
+  const response = await page.goto('/trips')
+  expect(response?.status(), '/trips should not 5xx').toBeLessThan(500)
+  await expect(page).toHaveTitle(/.+/)
+  await expect(page.getByRole('button', { name: /sign in to continue/i })).toHaveCount(0)
   expect(errors, 'no uncaught page errors').toEqual([])
 })
 
-test('legacy /korea redirects to the korea-2026 trip', async ({ page }) => {
+test('the retired /korea address lands on /trips', async ({ page }) => {
   const targetingRemotePreview =
     typeof process.env.E2E_BASE_URL === 'string' &&
     /\/preview\/pr\//.test(process.env.E2E_BASE_URL)
@@ -64,5 +62,5 @@ test('legacy /korea redirects to the korea-2026 trip', async ({ page }) => {
 
   const response = await page.goto('/korea')
   expect(response?.status(), '/korea should not 5xx').toBeLessThan(500)
-  await expect(page).toHaveURL(/\/trips\/korea-2026/)
+  await expect(page).toHaveURL(/\/trips$/)
 })

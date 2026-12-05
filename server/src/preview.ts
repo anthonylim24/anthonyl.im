@@ -418,7 +418,7 @@ function indexPage(metas: PreviewMeta[], siteUrl: string): string {
   <body>
     <main>
       <h1>PR previews</h1>
-      <p>Remote frontend builds for open pull requests. Korea and Trips still require a Clerk session.</p>
+      <p>Remote frontend builds for open pull requests. Trips still requires a Clerk session.</p>
       ${metas.length === 0 ? "<p>No previews published.</p>" : `<ul>${rows}</ul>`}
     </main>
   </body>

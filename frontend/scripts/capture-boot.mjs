@@ -17,7 +17,7 @@ const args = Object.fromEntries(rest.reduce((pairs, a, i, all) => (a.startsWith(
 const CACHED = 'cached' in args
 const BASE = args.base ?? 'http://localhost:5173'
 const AT = Number(args.at ?? 3000)
-const WORLDS = (args.worlds ?? 'lim,lab,breathwork,trips,trips-korea,auth').split(',')
+const WORLDS = (args.worlds ?? 'lim,lab,breathwork,trips,trips-accent,auth').split(',')
 
 /** Where each world is mounted, and the stored preference that turns it dark. */
 const SETUPS = {
@@ -25,7 +25,7 @@ const SETUPS = {
   lab: { path: '/lab' },
   breathwork: { path: '/breathwork', dark: ['breathwork-settings', JSON.stringify({ state: { theme: 'dark' } })] },
   trips: { path: '/trips', dark: ['korea-theme', 'dark'], light: ['korea-theme', 'light'] },
-  'trips-korea': { path: '/trips/korea-2026', dark: ['korea-theme', 'dark'], light: ['korea-theme', 'light'], accent: { 'korea-2026': 'rose' } },
+  'trips-accent': { path: '/trips/seoul-2026', dark: ['korea-theme', 'dark'], light: ['korea-theme', 'light'], accent: { 'seoul-2026': 'rose' } },
   auth: { path: '/sign-in' },
 }
 const VIEWPORTS = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } }

@@ -136,8 +136,8 @@ export interface TripDay {
 
 // ── Trip appearance (configurable, AI-fillable theming) ──────────────────
 //
-// Drives the Korea-dossier-style rendering of trip pages. Every field has a
-// sensible default; AI generation proposes values and the editor overrides.
+// Drives how a trip page looks. Every field has a sensible default; AI
+// generation proposes values and the editor overrides.
 
 export type TripAccent = "rose" | "amber" | "emerald" | "sky" | "violet"
 
@@ -225,9 +225,6 @@ export interface Trip {
   invites?: TripInvite[]
   /** Map anchor for the trip; derived from located items when absent. */
   center?: TripCenter
-  // Legacy Korea behavior: every signed-in user can view and edit. New trips
-  // default to private (owner + collaborators only).
-  sharedWithAllUsers?: boolean
   appearance?: TripAppearance
   days: TripDay[]
   /** Budget currency and limit. */
@@ -613,9 +610,10 @@ export const createTripSchema = z.object({
   center: centerSchema.optional(),
 })
 
-/** Path segments the client router owns under /trips; a trip cannot take
- *  one as its permalink or the trip would be unreachable. */
-export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["new", "join", "places-catalog"])
+/** Path segments the client router owns under /trips, and the retired
+ *  Korea trip's address (a redirect to /trips); a trip cannot take one as
+ *  its permalink or the trip would be unreachable. */
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["new", "join", "korea-2026"])
 
 export const updateTripSchema = z.object({
   /** The `updatedAt` the client's edit was based on. When set and the stored
@@ -876,7 +874,6 @@ export function accessFor(trip: Trip, userId: string): TripAccess {
   if (trip.ownerId === userId) return "owner"
   const collab = trip.collaborators.find((c) => c.userId === userId)
   if (collab) return collab.role === "editor" ? "edit" : "view"
-  if (trip.sharedWithAllUsers) return "edit"
   return "none"
 }
 

@@ -34,14 +34,6 @@ export default defineConfig({
     },
   },
   build: {
-    // Three.js is ~600 kB on its own and is the dominant cost of the
-    // /korea Map Mode chunk. The chunk is already lazy-loaded (only
-    // downloaded when a user opens Map Mode), and we split it into its
-    // own chunk so it can be cached independently of our Map Mode glue
-    // code. We lift the warning ceiling to 650 kB to silence the noise
-    // for that one intentionally-large vendor chunk.
-    // The "three" chunk also carries the GLTF / DRACO / KTX2 loaders
-    // + OrbitControls used by Map Mode's photorealistic tiles scene.
     // MapLibre (the Trips maps) is the largest lazy vendor chunk at ~1.07 MB
     // (~290 kB gzip); the ceiling sits just above it.
     chunkSizeWarningLimit: 1100,

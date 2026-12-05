@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { z } from "zod"
-import { haversineMeters } from "../data/koreaPlaces"
+import { haversineMeters } from "./geo"
 import { fetchGeminiWithTransientRetry } from "../geminiTools"
 import { GEMINI_BASE, GEMINI_MODEL, geminiThinking } from "../igPlaces/gemini"
 import { createGroqLlm, extractModelJson, groqFitsTpm } from "./ai"

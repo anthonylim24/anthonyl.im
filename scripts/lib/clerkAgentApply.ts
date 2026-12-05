@@ -38,9 +38,8 @@ export type ApplyClerkAgentSessionOpts = {
 export type ApplyClerkAgentSessionResult = {
   redirectUrl: string;
   via: "cdp" | "chrome-tab" | "already-signed-in";
-  korea: boolean;
   trips: boolean;
-  /** True only after CDP loaded the Korea and Trips pages. Cookie-only paths are false. */
+  /** True only after CDP loaded the Trips page. Cookie-only paths are false. */
   verified: boolean;
 };
 
@@ -218,7 +217,7 @@ async function applyViaCdp(opts: {
     await page.goto(consumeUrl, { waitUntil: "domcontentloaded", timeout: opts.timeoutMs });
     await page.waitForFunction(
       () =>
-        /daily itinerary|the twelve days|your trips|open a trip to edit|where to next|no trips yet|enhance trip|edit this day|sign in to continue|ticket is invalid|bot traffic detected/i.test(
+        /your trips|open a trip to edit|where to next|no trips yet|enhance trip|edit this day|sign in to continue|ticket is invalid|bot traffic detected/i.test(
           document.body?.innerText ?? "",
         ),
       undefined,
@@ -232,19 +231,7 @@ async function applyViaCdp(opts: {
       throw new Error("Landed on a Clerk sign-in wall after applying the Agent Task.");
     }
 
-    const koreaUrl = siblingPreviewUrl(opts.redirectUrl, "/trips/korea-2026");
     const tripsUrl = siblingPreviewUrl(opts.redirectUrl, "/trips");
-    await page.goto(koreaUrl, { waitUntil: "domcontentloaded", timeout: opts.timeoutMs });
-    await page.waitForFunction(
-      () =>
-        /daily itinerary|the twelve days|enhance trip|edit this day|itinerary|sign in to continue|ticket is invalid/i.test(
-          document.body?.innerText ?? "",
-        ),
-      undefined,
-      { timeout: opts.timeoutMs },
-    );
-    const korea = clerkSignedInCopyPresent(await page.innerText("body"));
-    if (!korea) throw new Error("Korea trip preview is still a sign-in wall.");
     await page.goto(tripsUrl, { waitUntil: "domcontentloaded", timeout: opts.timeoutMs });
     await page.waitForFunction(
       () =>
@@ -258,7 +245,7 @@ async function applyViaCdp(opts: {
     if (!trips) throw new Error("Trips preview is still a sign-in wall.");
 
     await page.goto(opts.redirectUrl, { waitUntil: "domcontentloaded", timeout: opts.timeoutMs });
-    return { redirectUrl: opts.redirectUrl, via: "cdp", korea, trips, verified: true };
+    return { redirectUrl: opts.redirectUrl, via: "cdp", trips, verified: true };
   } finally {
     await context.unroute(routePattern).catch(() => undefined);
     // Leave the tab open so computerUse can continue from the signed-in page.
@@ -287,7 +274,6 @@ async function applyViaChromeTab(opts: {
   return {
     redirectUrl: opts.redirectUrl,
     via: "chrome-tab",
-    korea: false,
     trips: false,
     verified: false,
   };
@@ -305,7 +291,6 @@ export async function applyClerkAgentSession(
     return {
       redirectUrl: opts.redirectUrl,
       via: "already-signed-in",
-      korea: false,
       trips: false,
       verified: false,
     };

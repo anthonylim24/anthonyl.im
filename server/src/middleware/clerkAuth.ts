@@ -113,8 +113,7 @@ export function createClerkAuth(deps: ClerkAuthDeps = {}): MiddlewareHandler {
  * reject the request when missing. Returns the userId (sub) or null.
  *
  * Used by routes that serve public data but can augment the response with
- * user-specific data when the caller is authenticated (e.g. Korea day places
- * route that appends IG-assigned saves when a valid JWT is supplied).
+ * user-specific data when the caller is authenticated.
  */
 export async function verifyClerkOptional(
   authHeader: string | undefined,

@@ -1,6 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { bodyLimit } from "hono/body-limit"
-import { categoryColor, categoryIcon, formatDistance, haversineMeters, type PlaceCategory } from "../data/koreaPlaces"
 import { applySuggestions, generateItinerary, type AppliedSuggestions, type Geocoder, type LlmCall, type WeatherFetcher } from "../trips/ai"
 import { streamTripChat } from "../trips/chat"
 import { createBookingParserFromKeys, type BookingParser } from "../trips/bookingParse"
@@ -10,8 +9,6 @@ import { registerBookingRoutes } from "./tripBookings"
 import { registerIdeaRoutes } from "./tripIdeas"
 import { createDaySuggesterFromKeys, type DaySuggester } from "../trips/suggestDays"
 import { createNeighborhoodsFromKeys, type NeighborhoodService } from "../trips/neighborhoods"
-import { collectCatalogPlaces, groupCatalogPlaces } from "../trips/placeCatalog"
-import { buildKoreaTrip, KOREA_TRIP_ID } from "../trips/koreaTrip"
 import { createTripReviewWorker, type ReviewWorker } from "../trips/reviewWorker"
 import { isNotProvisionedError, type TripStore } from "../trips/store"
 import { mutateTrip, nextUpdatedAt, PERSIST_RETRIES } from "../trips/tripWrites"
@@ -133,7 +130,6 @@ function summarize(trip: Trip, userId: string) {
     description: trip.description,
     accent: trip.appearance?.accent,
     collaborators: trip.collaborators,
-    sharedWithAllUsers: trip.sharedWithAllUsers ?? false,
     dayCount: trip.days.length,
     itemCount: trip.days.reduce((n, d) => n + d.items.length, 0),
     center,
@@ -143,12 +139,6 @@ function summarize(trip: Trip, userId: string) {
     access: accessFor(trip, userId),
     updatedAt: trip.updatedAt,
   }
-}
-
-const FALLBACK_CATEGORY: PlaceCategory = "landmark"
-
-function asPlaceCategory(category: string | undefined): PlaceCategory {
-  return category && category in categoryIcon ? (category as PlaceCategory) : FALLBACK_CATEGORY
 }
 
 /** Serialises async work per key inside this process (the server runs as
@@ -180,43 +170,6 @@ export function keepDayNotes(drafted: TripDay[], before: TripDay[]): TripDay[] {
       ...(was.timezone !== undefined ? { timezone: was.timezone } : {}),
     }
   })
-}
-
-/** One-time display-data upgrade for a Korea trip seeded before the dossier
- *  theming existed: backfill appearance + per-day neighborhoods / weather /
- *  callouts from the canonical seed, preserving the traveller's edits. */
-function upgradeKoreaSeed(existing: Trip): Trip {
-  if (existing.appearance && existing.slug) return existing
-  const seed = buildKoreaTrip()
-  return {
-    ...existing,
-    slug: existing.slug ?? seed.slug,
-    appearance: existing.appearance ?? seed.appearance,
-    days: existing.days.map((d) => {
-      const seedDay = seed.days.find((s) => s.id === d.id)
-      if (!seedDay) return d
-      return {
-        ...d,
-        neighborhoods: d.neighborhoods ?? seedDay.neighborhoods,
-        weather: d.weather ?? seedDay.weather,
-        callouts: d.callouts ?? seedDay.callouts,
-      }
-    }),
-  }
-}
-
-// Seed the Korea trip once per store so it appears as a normal trip.
-const seededStores = new WeakSet<TripStore>()
-async function ensureSeeded(store: TripStore) {
-  if (seededStores.has(store)) return
-  try {
-    const existing = await store.get(KOREA_TRIP_ID)
-    if (!existing) await store.create(buildKoreaTrip())
-    else await mutateTrip(store, KOREA_TRIP_ID, upgradeKoreaSeed)
-    seededStores.add(store)
-  } catch (err) {
-    console.warn("[trips] korea seed failed:", err instanceof Error ? err.message : err)
-  }
 }
 
 export function createTripsRouter(deps: TripsRouterDeps) {
@@ -301,10 +254,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     return { trip, access }
   }
 
-  const loadForEdit = async (c: Context) => {
-    await ensureSeeded(deps.store)
-    return loadTrip(c, c.req.param("id") ?? "", true)
-  }
+  const loadForEdit = (c: Context) => loadTrip(c, c.req.param("id") ?? "", true)
 
   registerBookingRoutes(trips, {
     parse:
@@ -327,10 +277,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     waitMs: deps.areasWaitMs,
     outlineMs: deps.areaOutlineMs,
     // Viewers see the tab too: the areas say nothing the trip does not.
-    load: async (c) => {
-      await ensureSeeded(deps.store)
-      return loadTrip(c, c.req.param("id") ?? "")
-    },
+    load: (c) => loadTrip(c, c.req.param("id") ?? ""),
   })
 
   // ── Sharing: join by invite link ───────────────────────────────────────
@@ -373,31 +320,11 @@ export function createTripsRouter(deps: TripsRouterDeps) {
   // ── CRUD ───────────────────────────────────────────────────────────────
 
   trips.get("/", async (c) => {
-    await ensureSeeded(deps.store)
     const userId = userIdOf(c)
     const all = await deps.store.list()
     const visible = all.filter((t) => canView(accessFor(t, userId)))
     visible.sort((a, b) => b.startDate.localeCompare(a.startDate))
     return c.json({ trips: visible.map((t) => summarize(t, userId)) })
-  })
-
-  // Static path must be registered before `GET /:id` or "places-catalog"
-  // is treated as a trip id and 404s.
-  trips.get("/places-catalog", async (c) => {
-    await ensureSeeded(deps.store)
-    const userId = userIdOf(c)
-    const limit = Math.min(100, Math.max(1, Number(c.req.query("limit") ?? 20) || 20))
-    const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0)
-    const visible = (await deps.store.list()).filter((t) => canView(accessFor(t, userId)))
-    const all = collectCatalogPlaces(visible)
-    const slice = all.slice(offset, offset + limit)
-    return c.json({
-      total: all.length,
-      offset,
-      limit,
-      hasMore: offset + limit < all.length,
-      groups: groupCatalogPlaces(slice),
-    })
   })
 
   trips.post("/", async (c) => {
@@ -422,7 +349,6 @@ export function createTripsRouter(deps: TripsRouterDeps) {
   })
 
   trips.get("/:id", async (c) => {
-    await ensureSeeded(deps.store)
     const result = await loadTrip(c, c.req.param("id"))
     if ("error" in result) return result.error
     return c.json({ trip: present(result.trip, result.access), access: result.access })
@@ -761,7 +687,6 @@ export function createTripsRouter(deps: TripsRouterDeps) {
   // ── AI: concierge chat (SSE) ───────────────────────────────────────────
 
   trips.post("/:id/chat", async (c) => {
-    await ensureSeeded(deps.store)
     const result = await loadTrip(c, c.req.param("id"))
     if ("error" in result) return result.error
     const body = tripChatRequestSchema.safeParse(await c.req.json().catch(() => null))
@@ -776,82 +701,6 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       messages: body.data.messages ?? [],
       location: body.data.location,
       geocode: deps.geocode,
-    })
-  })
-
-  // ── Map Mode: per-day places in the existing PlacesResponse contract ───
-
-  trips.get("/:id/days/:dayId/places", async (c) => {
-    await ensureSeeded(deps.store)
-    const result = await loadTrip(c, c.req.param("id"))
-    if ("error" in result) return result.error
-    const trip = result.trip
-    const day = trip.days.find((d) => d.id === c.req.param("dayId"))
-    if (!day) return c.json({ error: "day not found" }, 404)
-
-    const userLat = c.req.query("lat") ? parseFloat(c.req.query("lat")!) : undefined
-    const userLng = c.req.query("lng") ? parseFloat(c.req.query("lng")!) : undefined
-
-    const located = day.items.filter((i) => i.location?.lat != null && i.location?.lng != null)
-    let places = located.map((item, order) => {
-      const loc = item.location!
-      const category = asPlaceCategory(loc.category)
-      const scheduled = item.kind === "reservation" || item.status === "booked"
-      return {
-        id: item.id,
-        name: loc.name,
-        category,
-        icon: categoryIcon[category],
-        color: categoryColor[category],
-        lat: loc.lat!,
-        lng: loc.lng!,
-        city: day.city ?? trip.destinations[0] ?? "",
-        address: loc.address,
-        description: item.notes ?? item.title,
-        // Clients look photos up themselves; the field stays for the shared shape.
-        photoUrl: "",
-        priority: (scheduled ? "scheduled" : "core") as "scheduled" | "core" | "supplemental",
-        reason: scheduled
-          ? item.reservation
-            ? `Reservation: ${item.title}`
-            : `Booked: ${item.title}`
-          : `Itinerary stop ${order + 1}`,
-        reservationId: item.reservation ? item.id : undefined,
-        reservationTime: item.time,
-        distanceMeters: undefined as number | undefined,
-        distanceLabel: undefined as string | undefined,
-      }
-    })
-
-    if (typeof userLat === "number" && typeof userLng === "number" && !Number.isNaN(userLat) && !Number.isNaN(userLng)) {
-      places = places.map((p) => {
-        const d = haversineMeters({ lat: userLat, lng: userLng }, { lat: p.lat, lng: p.lng })
-        return { ...p, distanceMeters: d, distanceLabel: formatDistance(d) }
-      })
-    }
-
-    const anchor =
-      located.find((i) => i.location!.category === "hotel") ?? located[0]
-    const center = anchor
-      ? { lat: anchor.location!.lat!, lng: anchor.location!.lng!, label: anchor.location!.name }
-      : undefined
-
-    const dayIndex = trip.days.findIndex((d) => d.id === day.id)
-    return c.json({
-      meta: {
-        slug: day.id,
-        testMode: false,
-        city: day.city ?? trip.destinations[0] ?? "",
-        day: {
-          n: dayIndex + 1,
-          title: day.title ?? `Day ${dayIndex + 1}`,
-          hotel: located.find((i) => i.location!.category === "hotel")?.location!.name ?? "",
-        },
-        center,
-      },
-      places: places.slice(0, 60),
-      igSaves: [],
-      neighborhoods: [],
     })
   })
 

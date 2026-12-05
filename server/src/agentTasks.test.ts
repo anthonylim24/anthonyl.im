@@ -8,7 +8,6 @@ import {
   parseAgentOnBehalfOf,
   parseAllowedRedirectHosts,
   previewAgentRedirectUrl,
-  AGENT_PREVIEW_PATHS,
   DEFAULT_AGENT_PREVIEW_PATH,
   secretsEqual,
   DEFAULT_CLERK_AGENT_USER_ID,
@@ -54,25 +53,25 @@ describe("parseAgentOnBehalfOf", () => {
 
 describe("isAllowedAgentRedirect", () => {
   test("allows production https paths including previews", () => {
-    expect(isAllowedAgentRedirect("https://anthonyl.im/korea")).toBe(true);
+    expect(isAllowedAgentRedirect("https://anthonyl.im/trips")).toBe(true);
     expect(
-      isAllowedAgentRedirect("https://anthonyl.im/preview/pr/12/korea?hidePreviewChrome=1"),
+      isAllowedAgentRedirect("https://anthonyl.im/preview/pr/12/trips?hidePreviewChrome=1"),
     ).toBe(true);
     expect(isAllowedAgentRedirect("https://www.anthonyl.im/trips")).toBe(true);
   });
 
   test("allows loopback http for local Clerk instances", () => {
-    expect(isAllowedAgentRedirect("http://localhost:5173/korea")).toBe(true);
+    expect(isAllowedAgentRedirect("http://localhost:5173/trips")).toBe(true);
     expect(isAllowedAgentRedirect("http://127.0.0.1:3000/trips")).toBe(true);
-    expect(isAllowedAgentRedirect("http://[::1]:3000/korea")).toBe(true);
+    expect(isAllowedAgentRedirect("http://[::1]:3000/trips")).toBe(true);
     expect(isAllowedAgentRedirect("http://[0:0:0:0:0:0:0:1]/trips")).toBe(true);
   });
 
   test("rejects open redirects and non-https production", () => {
-    expect(isAllowedAgentRedirect("https://anthonyl.im.evil.com/korea")).toBe(false);
+    expect(isAllowedAgentRedirect("https://anthonyl.im.evil.com/trips")).toBe(false);
     expect(isAllowedAgentRedirect("https://evil.com/?next=https://anthonyl.im")).toBe(false);
-    expect(isAllowedAgentRedirect("http://anthonyl.im/korea")).toBe(false);
-    expect(isAllowedAgentRedirect("https://user:pass@anthonyl.im/korea")).toBe(false);
+    expect(isAllowedAgentRedirect("http://anthonyl.im/trips")).toBe(false);
+    expect(isAllowedAgentRedirect("https://user:pass@anthonyl.im/trips")).toBe(false);
     expect(isAllowedAgentRedirect("not a url")).toBe(false);
     expect(isAllowedAgentRedirect("javascript:alert(1)")).toBe(false);
   });
@@ -110,14 +109,13 @@ describe("parseAllowedRedirectHosts", () => {
 });
 
 describe("previewAgentRedirectUrl", () => {
-  test("defaults to the korea-2026 trip and keeps /korea as an allowed path", () => {
-    expect(DEFAULT_AGENT_PREVIEW_PATH).toBe("/trips/korea-2026");
-    expect(AGENT_PREVIEW_PATHS).toEqual(["/trips", "/trips/korea-2026", "/korea"]);
+  test("defaults to the trip index", () => {
+    expect(DEFAULT_AGENT_PREVIEW_PATH).toBe("/trips");
   });
 
   test("builds a chrome-hidden preview URL", () => {
     expect(previewAgentRedirectUrl({ siteUrl: "https://anthonyl.im/", pr: 42 })).toBe(
-      "https://anthonyl.im/preview/pr/42/trips/korea-2026?hidePreviewChrome=1",
+      "https://anthonyl.im/preview/pr/42/trips?hidePreviewChrome=1",
     );
     expect(
       previewAgentRedirectUrl({
@@ -135,7 +133,7 @@ describe("createClerkAgentTask", () => {
       const body = JSON.parse(String(init?.body));
       expect(body.on_behalf_of).toEqual({ user_id: "user_1" });
       expect(body.permissions).toBe("*");
-      expect(body.redirect_url).toBe("https://anthonyl.im/korea");
+      expect(body.redirect_url).toBe("https://anthonyl.im/trips");
       return new Response(
         JSON.stringify({ url: "https://clerk.example/task", agent_task_id: "atsk_1" }),
         { status: 200 },
@@ -145,7 +143,7 @@ describe("createClerkAgentTask", () => {
     const result = await createClerkAgentTask({
       secretKey: "sk_test",
       onBehalfOf: { userId: "user_1" },
-      redirectUrl: "https://anthonyl.im/korea",
+      redirectUrl: "https://anthonyl.im/trips",
       fetchImpl,
     });
     expect(result).toEqual({ url: "https://clerk.example/task", agentTaskId: "atsk_1" });
@@ -160,7 +158,7 @@ describe("createClerkAgentTask", () => {
       await createClerkAgentTask({
         secretKey: "sk_test",
         onBehalfOf: { identifier: "a@b.co" },
-        redirectUrl: "https://anthonyl.im/korea",
+        redirectUrl: "https://anthonyl.im/trips",
         fetchImpl,
       });
       throw new Error("expected throw");
@@ -184,7 +182,7 @@ describe("createClerkAgentTask", () => {
       await createClerkAgentTask({
         secretKey: "sk_test",
         onBehalfOf: { userId: "user_1" },
-        redirectUrl: "https://anthonyl.im/korea",
+        redirectUrl: "https://anthonyl.im/trips",
         fetchImpl,
         timeoutMs: 20,
       });

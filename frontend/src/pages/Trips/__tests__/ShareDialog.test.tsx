@@ -254,15 +254,6 @@ describe("ShareDialog", () => {
     expect(mockUpdateTrip).not.toHaveBeenCalled()
   })
 
-  it("does not offer Leave to someone who isn't a collaborator", async () => {
-    renderShare(makeTrip({ sharedWithAllUsers: true }), "edit", "u9")
-    const dialog = await screen.findByRole("dialog", { name: "Share this trip" })
-    expect(dialog).toHaveAccessibleDescription("Everyone with an account can already see and edit Lisbon Long Weekend.")
-    expect(within(dialog).queryByText(/Invite people/)).toBeNull()
-    expect(screen.queryByRole("button", { name: "Leave this trip" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Copy invite link" })).toBeNull()
-  })
-
   it("owner: locks the role while a link is being made, so the label matches the clipboard", async () => {
     let mint: (invite: { token: string; role: "editor"; createdAt: string }) => void = () => {}
     mockCreateInvite.mockReturnValue(new Promise((resolve) => (mint = resolve)))

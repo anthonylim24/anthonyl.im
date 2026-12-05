@@ -184,5 +184,5 @@ Spring (`--trips-spring`) on pins and buttons, fly-to camera moves, a drop-in fo
 - Stack glassmorphism, use gradient text, stock travel photography, or generic SaaS dashboard chrome. (The opt-in Liquid Glass look is one layer of glass over content, never glass over glass.)
 - Put two maps in one viewport.
 - Tint chrome (focus rings, AI actions, switches, links) with the trip accent, or trip identity with the brand.
-- Add destination-specific routes, or restyle Trips into the Korea dossier.
+- Add destination-specific routes.
 - Hide the photoreal 3D view with React `Activity`. Unmount it.

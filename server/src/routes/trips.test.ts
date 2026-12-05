@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Hono } from "hono"
 import { MemoryTripStore } from "../trips/store"
-import { buildKoreaTrip, KOREA_TRIP_ID } from "../trips/koreaTrip"
 import { createTripReviewWorker, type ReviewWorker } from "../trips/reviewWorker"
 import { REVIEW_MAX_ATTEMPTS } from "../trips/types"
 import { createTripsRouter, type TripsRouterDeps } from "./trips"
@@ -114,15 +113,13 @@ describe("trips CRUD", () => {
     expect(res.status).toBe(400)
   })
 
-  test("lists own trips plus the seeded Korea trip", async () => {
-    await createTrip(app)
+  test("lists the caller's own trips and nobody else's", async () => {
+    const mine = await createTrip(app)
+    await createTrip(app, { ...AUTH, Authorization: "Bearer other-token" })
     const res = await app.request("/api/trips", { headers: AUTH })
     expect(res.status).toBe(200)
     const { trips } = (await res.json()) as { trips: Array<{ id: string; access: string }> }
-    expect(trips.length).toBe(2)
-    const korea = trips.find((t) => t.id === KOREA_TRIP_ID)
-    expect(korea).toBeDefined()
-    expect(korea!.access).toBe("edit") // sharedWithAllUsers legacy behavior
+    expect(trips.map((t) => [t.id, t.access])).toEqual([[mine.id, "owner"]])
   })
 
   test("updates metadata and days", async () => {
@@ -235,39 +232,21 @@ describe("trips CRUD", () => {
     expect((await app.request(`/api/trips/${trip.id}`, { method: "DELETE", headers: AUTH })).status).toBe(200)
     expect((await app.request(`/api/trips/${trip.id}`, { headers: AUTH })).status).toBe(404)
   })
-})
 
-describe("korea seed trip", () => {
-  test("is fetchable and editable by any authenticated user, but not deletable", async () => {
-    const { app } = makeApp()
-    const res = await app.request(`/api/trips/${KOREA_TRIP_ID}`, { headers: AUTH })
-    expect(res.status).toBe(200)
-    const { trip } = (await res.json()) as { trip: { days: Array<{ id: string; items: unknown[] }> } }
-    expect(trip.days.length).toBe(12)
-    expect(trip.days[0]!.items.length).toBeGreaterThan(0)
-    expect((await app.request(`/api/trips/${KOREA_TRIP_ID}`, { method: "DELETE", headers: AUTH })).status).toBe(403)
-  })
+  test("a stored trip still marked sharedWithAllUsers stays private to its owner", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    const stored = (await store.get(trip.id))!
+    const legacy = { ...stored, sharedWithAllUsers: true }
+    expect(await store.updateIfUnchanged(legacy, stored.updatedAt)).toBe(true)
 
-  test("serves Map Mode places for a Korea day in the PlacesResponse shape", async () => {
-    const { app } = makeApp()
-    const res = await app.request(`/api/trips/${KOREA_TRIP_ID}/days/day-4/places?lat=37.55&lng=127.04`, { headers: AUTH })
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as {
-      meta: { slug: string; city: string; center?: { lat: number } }
-      places: Array<{ id: string; lat: number; lng: number; icon: string; color: string; priority: string; distanceLabel?: string }>
-      igSaves: unknown[]
-      neighborhoods: unknown[]
-    }
-    expect(body.meta.slug).toBe("day-4")
-    expect(body.places.length).toBeGreaterThan(0)
-    for (const p of body.places) {
-      expect(typeof p.lat).toBe("number")
-      expect(typeof p.lng).toBe("number")
-      expect(p.icon).toBeTruthy()
-      expect(p.color).toMatch(/^#/)
-      expect(["scheduled", "core", "supplemental"]).toContain(p.priority)
-      expect(p.distanceLabel).toBeTruthy()
-    }
+    const other = { Authorization: "Bearer other-token", "Content-Type": "application/json" }
+    expect((await app.request(`/api/trips/${trip.id}`, { headers: other })).status).toBe(404)
+    const patch = await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: other, body: JSON.stringify({ name: "Mine now" }) })
+    expect(patch.status).toBe(404)
+    const listed = (await (await app.request("/api/trips", { headers: other })).json()) as { trips: Array<{ id: string }> }
+    expect(listed.trips.map((t) => t.id)).not.toContain(trip.id)
+    expect((await app.request(`/api/trips/${trip.id}`, { headers: AUTH })).status).toBe(200)
   })
 })
 
@@ -716,6 +695,14 @@ describe("permalinks", () => {
     expect(nameless.slug).toContain("2026")
   })
 
+  test("a new trip never takes korea-2026, which redirects to /trips", async () => {
+    const { app } = makeApp()
+    const body = JSON.stringify({ ...JSON.parse(newTripBody), name: "Korea", destinations: ["Seoul"], startDate: "2026-09-01", endDate: "2026-09-03" })
+    const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body })
+    expect(res.status).toBe(201)
+    expect(((await res.json()) as { trip: { slug: string } }).trip.slug).toBe("korea-2026-2")
+  })
+
   test("auto-dedupes default slugs", async () => {
     const { app } = makeApp()
     const t1 = await createTrip(app)
@@ -1127,78 +1114,6 @@ describe("concierge chat", () => {
     const text = await res.text()
     expect(text).toContain('"error":"The concierge isn’t available right now. Try again in a moment."')
     expect(text).toContain("data: [DONE]")
-  })
-})
-
-describe("places catalog", () => {
-  test("rejects unauthenticated catalog reads", async () => {
-    const { app } = makeApp()
-    const res = await app.request("/api/trips/places-catalog")
-    expect(res.status).toBe(401)
-  })
-
-  test("is not captured as a trip id", async () => {
-    const { app } = makeApp()
-    const res = await app.request("/api/trips/places-catalog", { headers: AUTH })
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as { total: number; groups: unknown[] }
-    expect(body.total).toBe(0)
-    expect(body.groups).toEqual([])
-  })
-
-  test("returns Instagram-sourced places grouped by trip, city, and neighborhood", async () => {
-    const { app } = makeApp()
-    const trip = await createTrip(app)
-    const patch = await app.request(`/api/trips/${trip.id}`, {
-      method: "PATCH",
-      headers: AUTH,
-      body: JSON.stringify({
-        days: [
-          {
-            id: "day-1",
-            date: "2026-07-10",
-            city: "Tokyo",
-            neighborhoods: ["Asakusa"],
-            items: [
-              {
-                id: "it-ig",
-                kind: "place",
-                title: "Senso-ji",
-                status: "none",
-                createdBy: "user",
-                links: ["https://www.instagram.com/reel/ABC/"],
-                location: { name: "Senso-ji", source: "user", category: "landmark" },
-              },
-              {
-                id: "it-maps",
-                kind: "place",
-                title: "User cafe",
-                status: "none",
-                createdBy: "user",
-                links: ["https://maps.google.com/?q=cafe"],
-                location: { name: "User cafe", source: "user" },
-              },
-            ],
-          },
-        ],
-      }),
-    })
-    expect(patch.status).toBe(200)
-
-    const res = await app.request("/api/trips/places-catalog?limit=20", { headers: AUTH })
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as {
-      total: number
-      groups: Array<{
-        tripName: string
-        cities: Array<{ city: string; neighborhoods: Array<{ neighborhood: string; places: Array<{ name: string }> }> }>
-      }>
-    }
-    expect(body.total).toBe(1)
-    expect(body.groups[0]!.tripName).toBe("Tokyo Long Weekend")
-    expect(body.groups[0]!.cities[0]!.city).toBe("Tokyo")
-    expect(body.groups[0]!.cities[0]!.neighborhoods[0]!.neighborhood).toBe("Asakusa")
-    expect(body.groups[0]!.cities[0]!.neighborhoods[0]!.places[0]!.name).toBe("Senso-ji")
   })
 })
 
@@ -1645,7 +1560,7 @@ describe("PATCH with baseUpdatedAt", () => {
   test("reserved permalinks are refused", async () => {
     const { app } = makeApp()
     const trip = await createTrip(app)
-    for (const slug of ["new", "join", "places-catalog"]) {
+    for (const slug of ["new", "join", "korea-2026"]) {
       expect((await patch(app, trip.id, { slug })).status).toBe(400)
     }
   })
@@ -1964,7 +1879,20 @@ describe("write body size", () => {
       notes: ko(120),
       createdAt: "2026-10-03T12:34:56.789Z",
     }))
-    const body = JSON.stringify({ days: buildKoreaTrip().days, ideas, expenses })
+    const days = Array.from({ length: 12 }, (_, d) => ({
+      id: `day-${d + 1}`,
+      date: `2026-07-${String(10 + d).padStart(2, "0")}`,
+      items: Array.from({ length: 10 }, (_, i) => ({
+        id: `stop-${d}-${i}`,
+        kind: "place",
+        title: ko(30),
+        notes: ko(150),
+        status: "none",
+        createdBy: "user",
+        location: { name: ko(30), lat: 37.5 + i / 100, lng: 127 + d / 100, source: "user" },
+      })),
+    }))
+    const body = JSON.stringify({ days, ideas, expenses })
     expect(new TextEncoder().encode(body).length).toBeGreaterThan(1_000_000)
     const res = await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body })
     expect(res.status).toBe(200)

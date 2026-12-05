@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { haversineMeters } from "../data/koreaPlaces"
+import { haversineMeters } from "./geo"
 import { bufferedHull, hullBuffer, hullDistance } from "./areaHull"
 
 type Point = { lat: number; lng: number }

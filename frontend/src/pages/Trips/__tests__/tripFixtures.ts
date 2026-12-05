@@ -47,7 +47,6 @@ export function makeSummary(overrides: Partial<TripSummary> = {}): TripSummary {
     status: "active",
     tags: [],
     collaborators: [],
-    sharedWithAllUsers: false,
     dayCount: 2,
     itemCount: 0,
     access: "owner",

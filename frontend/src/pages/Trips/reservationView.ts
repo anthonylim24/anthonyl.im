@@ -1,5 +1,32 @@
-import type { Reservation, ReservationStatus, ReservationType } from "../Korea/types"
 import type { ItineraryItem, TripDay, TripLocation } from "./types"
+
+export type ReservationStatus = "confirmed" | "tentative" | "pending"
+
+export type ReservationType =
+  | "flight"
+  | "hotel"
+  | "meal"
+  | "bar"
+  | "experience"
+  | "transit"
+  | "event"
+  | "appointment"
+  | "wedding"
+
+export interface Reservation {
+  id: string
+  date: string
+  time?: string
+  type: ReservationType
+  status: ReservationStatus
+  title: string
+  subtitle?: string
+  address?: string
+  contact?: string
+  url?: string
+  notes?: string
+  dayNumber?: number
+}
 
 const TYPES: readonly ReservationType[] = [
   "flight",
@@ -41,7 +68,7 @@ function reservationSubtitle(item: ItineraryItem): string | undefined {
   return parts.length > 0 ? parts.join(" · ") : undefined
 }
 
-/** Project a trip reservation item onto the Korea card shape. */
+/** Project a trip reservation item onto the reservation card shape. */
 export function itemToReservation(item: ItineraryItem, day: TripDay, dayNumber: number): Reservation | null {
   if (item.kind !== "reservation") return null
   return {

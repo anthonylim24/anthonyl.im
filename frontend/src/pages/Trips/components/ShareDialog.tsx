@@ -167,13 +167,7 @@ export function ShareDialog({
       onClose={onClose}
       title="Share this trip"
       description={
-        trip
-          ? trip.sharedWithAllUsers
-            ? `Everyone with an account can already see and edit ${trip.name}.`
-            : owner
-              ? `Invite people to ${trip.name}.`
-              : undefined
-          : undefined
+        trip && owner ? `Invite people to ${trip.name}.` : undefined
       }
       accent={trip ? resolveAccent(trip.appearance?.accent) : undefined}
     >
@@ -296,7 +290,7 @@ export function ShareDialog({
                 )
               })}
             </ul>
-            {trip.collaborators.length === 0 && !trip.sharedWithAllUsers && (
+            {trip.collaborators.length === 0 && (
               <p {...sx(a.small)}>Only you so far. Copy the link above to invite someone.</p>
             )}
           </section>

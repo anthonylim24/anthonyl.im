@@ -122,6 +122,31 @@ const days = trip.days.map((day, i) => ({ ...day, city: "Kyoto", title: PLAN[i].
 await api("PATCH", `/${trip.id}`, { days })
 console.log("trip", trip.id, "from", START)
 
+// A trip that is over, whose first day carries the AI's weather.
+const { trip: past } = await api("POST", "", {
+  name: "Seoul last spring",
+  destinations: ["Seoul"],
+  startDate: addDays(START, -200),
+  endDate: addDays(START, -198),
+  timezone: "Asia/Seoul",
+  center: { lat: 37.5665, lng: 126.978 },
+})
+const pastDays = past.days.map((day, i) =>
+  i === 0
+    ? {
+        ...day,
+        city: "Seoul",
+        title: "Palaces",
+        weather: { highC: 24, lowC: 15, condition: "Partly cloudy" },
+        items: [
+          stop("Gyeongbokgung", "10:00", "12:00", place("Gyeongbokgung", 37.5796, 126.977, "palace")),
+          stop("Bukchon Hanok Village", "13:00", "14:30", place("Bukchon Hanok Village", 37.5826, 126.9831, "neighborhood")),
+        ],
+      }
+    : { ...day, city: "Seoul" },
+)
+await api("PATCH", `/${past.id}`, { days: pastDays })
+
 function weather(route) {
   const url = new URL(route.request().url())
   const start = url.searchParams.get("start_date")
@@ -258,8 +283,8 @@ async function run(label, opts) {
   }
 
   // A past trip: the AI's weather is the fallback.
-  await openDay(p, "korea-2026", "day-1", "Timeline")
-  await shot(p, `${label}-korea-day1-timeline`)
+  await openDay(p, past.id, past.days[0].id, "Timeline")
+  await shot(p, `${label}-past-day1-timeline`)
   await context.close()
 
   // Open-Meteo unreachable: the header holds without a forecast.

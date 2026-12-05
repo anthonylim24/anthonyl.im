@@ -144,7 +144,7 @@ describe("tripListCommands", () => {
   it("opens each trip by slug, or by id without one", () => {
     const navigate = vi.fn()
     const commands = tripListCommands(
-      [makeSummary({ id: "t1", slug: "korea-2026", name: "Korea", destinations: ["Seoul", "Busan"] }), makeSummary({ id: "t2", name: "Lisbon" })],
+      [makeSummary({ id: "t1", slug: "seoul-busan", name: "Korea", destinations: ["Seoul", "Busan"] }), makeSummary({ id: "t2", name: "Lisbon" })],
       navigate,
     )
     expect(commands.map((c) => [c.group, c.title, c.subtitle])).toEqual([
@@ -154,6 +154,6 @@ describe("tripListCommands", () => {
     expect(commands[0]!.keywords).toEqual(["Seoul", "Busan"])
     commands[0]!.run()
     commands[1]!.run()
-    expect(navigate.mock.calls).toEqual([["/trips/korea-2026"], ["/trips/t2"]])
+    expect(navigate.mock.calls).toEqual([["/trips/seoul-busan"], ["/trips/t2"]])
   })
 })

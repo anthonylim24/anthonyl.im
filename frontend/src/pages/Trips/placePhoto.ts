@@ -12,7 +12,7 @@
 //   - works from the browser (origin=*) without an API key
 //
 // We try en.wikipedia first, then ko.wikipedia (much better coverage of
-// Korean neighborhoods, palaces and restaurants for the Korea trip).
+// Korean neighborhoods, palaces and restaurants).
 //
 // Reference: https://www.mediawiki.org/wiki/API:Pageimages
 
@@ -144,7 +144,7 @@ export async function lookupPhoto(
 // ── Google Places primary photo lookup ─────────────────────────────────
 //
 // Wikipedia is great for landmarks but thin on restaurants/cafés — the bulk
-// of the Korea trip. The Google Places API (New) has user-submitted photos
+// of most trips. The Google Places API (New) has user-submitted photos
 // for almost every business and supports CORS for browser-side requests,
 // which makes it a perfect primary source for the bottom-sheet image.
 //

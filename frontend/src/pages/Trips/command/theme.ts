@@ -1,7 +1,7 @@
-import { applyTheme, getInitialTheme, persistTheme, THEME_EVENT, type Theme } from "../../Korea/koreaUtils"
+import { applyTheme, getInitialTheme, persistTheme, THEME_EVENT, type Theme } from "../themePreference"
 
 // Theme changes made from the palette. The stored choice ("korea-theme" in
-// localStorage, via koreaUtils) stays the one owner; this module only writes
+// localStorage, via themePreference) stays the one owner; this module only writes
 // it and tells the page.
 
 /**
