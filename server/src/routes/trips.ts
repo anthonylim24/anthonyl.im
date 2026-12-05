@@ -391,16 +391,21 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     }
     const now = nowIso()
     const id = newId("trip")
-    const trip: Trip = {
-      id,
-      slug: await uniqueSlug(defaultTripSlug({ id, ...body.data })),
-      ownerId: userIdOf(c),
-      ...body.data,
-      days: emptyDays(body.data.startDate, body.data.endDate),
-      createdAt: now,
-      updatedAt: now,
-    }
-    await deps.store.create(trip)
+    const fields = body.data
+    // Under the slug lock, so trips created together cannot pick one slug.
+    const trip = await withLock("slug", async () => {
+      const made: Trip = {
+        id,
+        slug: await uniqueSlug(defaultTripSlug({ id, ...fields })),
+        ownerId: userIdOf(c),
+        ...fields,
+        days: emptyDays(fields.startDate, fields.endDate),
+        createdAt: now,
+        updatedAt: now,
+      }
+      await deps.store.create(made)
+      return made
+    })
     return c.json({ trip }, 201)
   })
 
@@ -420,53 +425,61 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     if (patch.collaborators && result.access !== "owner") {
       return c.json({ error: "only the owner can change collaborators" }, 403)
     }
-    // Custom permalinks must stay unique across all trips (ids included).
-    if (patch.slug && patch.slug !== result.trip.slug && (await slugTaken(patch.slug, result.trip.id))) {
-      return c.json({ error: "slug_taken", message: `The permalink “${patch.slug}” is already in use.` }, 409)
+    const userId = userIdOf(c)
+    const newSlug = patch.slug !== undefined && patch.slug !== result.trip.slug ? patch.slug : null
+
+    const save = async (): Promise<Response> => {
+      // Custom permalinks must stay unique across all trips (ids included).
+      if (newSlug !== null && (await slugTaken(newSlug, result.trip.id))) {
+        return c.json({ error: "slug_taken", message: `The permalink “${newSlug}” is already in use.` }, 409)
+      }
+
+      // The patch lands on the stored trip, never on a stale copy: fields the
+      // body does not name (invites, collaborators, …) keep their stored value.
+      // With `baseUpdatedAt`, a save based on an older version is refused with
+      // the current trip so the client can rebase; without it (older clients)
+      // the patch is merged as before.
+      let fresh: Trip | null = result.trip
+      for (let attempt = 0; attempt < PERSIST_RETRIES; attempt++) {
+        if (attempt > 0) fresh = await deps.store.get(result.trip.id)
+        if (!fresh) return c.json({ error: "trip not found" }, 404)
+        const access = accessFor(fresh, userId)
+        if (!canEdit(access)) return c.json({ error: "trip not found" }, 404)
+        if (baseUpdatedAt !== undefined && fresh.updatedAt !== baseUpdatedAt) {
+          return c.json({ error: "conflict", trip: present(fresh, access) }, 409)
+        }
+        const next: Trip = withoutScheduledIdeas({
+          ...fresh,
+          ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
+          description: patch.description === null ? undefined : (patch.description ?? fresh.description),
+          budget: patch.budget === null ? undefined : (patch.budget ?? fresh.budget),
+          updatedAt: nextUpdatedAt(fresh.updatedAt),
+        })
+        if (next.endDate < next.startDate) {
+          return c.json({ error: "endDate must be on or after startDate" }, 400)
+        }
+        // Only a save that moves the dates is held to the calendar and the
+        // 60-day cap: every autosave resends them, and a trip stored before
+        // the cap must stay editable.
+        if (next.startDate !== fresh.startDate || next.endDate !== fresh.endDate) {
+          const issues = tripRangeIssues(next.startDate, next.endDate)
+          if (issues.length > 0) return c.json({ error: "invalid update", issues }, 400)
+        }
+        if (await deps.store.updateIfUnchanged(next, fresh.updatedAt)) {
+          return c.json({ trip: present(next, access) })
+        }
+      }
+      // Another writer won every try. The client rebases onto the trip as it
+      // is now, as it does for a stale `baseUpdatedAt`.
+      const latest = await deps.store.get(result.trip.id)
+      const access = latest ? accessFor(latest, userId) : "none"
+      if (!latest || !canEdit(access)) return c.json({ error: "trip not found" }, 404)
+      return c.json({ error: "conflict", trip: present(latest, access) }, 409)
     }
 
-    // The patch lands on the stored trip, never on a stale copy: fields the
-    // body does not name (invites, collaborators, …) keep their stored value.
-    // With `baseUpdatedAt`, a save based on an older version is refused with
-    // the current trip so the client can rebase; without it (older clients)
-    // the patch is merged as before.
-    const userId = userIdOf(c)
-    let fresh: Trip | null = result.trip
-    for (let attempt = 0; attempt < PERSIST_RETRIES; attempt++) {
-      if (attempt > 0) fresh = await deps.store.get(result.trip.id)
-      if (!fresh) return c.json({ error: "trip not found" }, 404)
-      const access = accessFor(fresh, userId)
-      if (!canEdit(access)) return c.json({ error: "trip not found" }, 404)
-      if (baseUpdatedAt !== undefined && fresh.updatedAt !== baseUpdatedAt) {
-        return c.json({ error: "conflict", trip: present(fresh, access) }, 409)
-      }
-      const next: Trip = withoutScheduledIdeas({
-        ...fresh,
-        ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
-        description: patch.description === null ? undefined : (patch.description ?? fresh.description),
-        budget: patch.budget === null ? undefined : (patch.budget ?? fresh.budget),
-        updatedAt: nextUpdatedAt(fresh.updatedAt),
-      })
-      if (next.endDate < next.startDate) {
-        return c.json({ error: "endDate must be on or after startDate" }, 400)
-      }
-      // Only a save that moves the dates is held to the calendar and the
-      // 60-day cap: every autosave resends them, and a trip stored before
-      // the cap must stay editable.
-      if (next.startDate !== fresh.startDate || next.endDate !== fresh.endDate) {
-        const issues = tripRangeIssues(next.startDate, next.endDate)
-        if (issues.length > 0) return c.json({ error: "invalid update", issues }, 400)
-      }
-      if (await deps.store.updateIfUnchanged(next, fresh.updatedAt)) {
-        return c.json({ trip: present(next, access) })
-      }
-    }
-    // Another writer won every try. The client rebases onto the trip as it
-    // is now, as it does for a stale `baseUpdatedAt`.
-    const latest = await deps.store.get(result.trip.id)
-    const access = latest ? accessFor(latest, userId) : "none"
-    if (!latest || !canEdit(access)) return c.json({ error: "trip not found" }, 404)
-    return c.json({ error: "conflict", trip: present(latest, access) }, 409)
+    // A new permalink is checked and written under the slug lock, so two
+    // trips cannot both take it.
+    return newSlug === null ? save() : withLock("slug", save)
   })
 
   trips.delete("/:id", async (c) => {

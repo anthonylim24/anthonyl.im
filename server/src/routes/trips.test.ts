@@ -792,6 +792,22 @@ describe("live-document saves (empty drafts)", () => {
 })
 
 describe("permalinks", () => {
+  test("trips created at the same moment with one name each get their own slug", async () => {
+    const { app } = makeApp()
+    const made = await Promise.all(Array.from({ length: 5 }, () => app.request("/api/trips", { method: "POST", headers: AUTH, body: newTripBody })))
+    const slugs = await Promise.all(made.map(async (res) => ((await res.json()) as { trip: { slug: string } }).trip.slug))
+    expect(new Set(slugs).size).toBe(5)
+  })
+
+  test("two trips asking for one slug at the same moment: one gets it, the other is told it is taken", async () => {
+    const { app } = makeApp()
+    const a = await createTrip(app)
+    const b = await createTrip(app)
+    const rename = (id: string) => app.request(`/api/trips/${id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ slug: "same-slug" }) })
+    const statuses = (await Promise.all([rename(a.id), rename(b.id)])).map((res) => res.status).sort()
+    expect(statuses).toEqual([200, 409])
+  })
+
   test("creates an intelligent slug from name + year and resolves by it", async () => {
     const { app } = makeApp()
     const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body: newTripBody })
