@@ -162,7 +162,7 @@ PR opened ─────► .github/workflows/pr.yml ─┬─► pr-server-tes
                                            ├─► pr-frontend-typecheck
                                            ├─► pr-frontend-lint
                                            ├─► pr-frontend-build
-                                           ├─► pr-frontend-tests
+                                           ├─► pr-frontend-tests-1, pr-frontend-tests-2 (vitest shards)
                                            ├─► pr-cloud-setup
                                            └─► pr-gate (aggregate; starts immediately; required by branch protection)
 
@@ -218,7 +218,7 @@ When you add a field to a TypeScript type that is used as `T | null` (not `T | n
 
 ### Frontend unit tests in CI
 
-`pr-frontend-tests` (vitest) **is** part of `pr-gate` since PR #397 cleaned the stale BreathFlow-PWA assertions. It is still intentionally **not** part of `.codex/check.sh` (keeps cloud verify fast). If you see failing tests referencing `/site.webmanifest` or `breathflow-offline-v*`, update them to match the current Trips PWA — don't roll back behavior to match the tests.
+`pr-frontend-tests-1` and `pr-frontend-tests-2` (vitest, one shard each) **are** part of `pr-gate` since PR #397 cleaned the stale BreathFlow-PWA assertions. It is still intentionally **not** part of `.codex/check.sh` (keeps cloud verify fast). If you see failing tests referencing `/site.webmanifest` or `breathflow-offline-v*`, update them to match the current Trips PWA — don't roll back behavior to match the tests.
 
 ### Playwright vs. vitest separation
 
@@ -302,10 +302,10 @@ Full list: [`docs/env.md`](docs/env.md). Schema: `server/src/config.ts`; fronten
 **Pipeline:**
 1. Server tests run as gate (`bun test --parallel --bail server/src`) — all external calls are mocked — in parallel with step 2.
 2. Frontend builds on CI (`bun run build` in `frontend/`) with secrets injected as `.env`.
-3. Backend staged on Digital Ocean via SSH into `~/anthonyl.im.next` (shallow clone, `bun install --frozen-lockfile`), system tools checked (yt-dlp, ffmpeg, dev-browser).
+3. Backend staged on Digital Ocean via SSH into `~/anthonyl.im.next` (a depth-1 fetch of the commit the run tested, `bun install --frozen-lockfile`), system tools checked (yt-dlp, ffmpeg, dev-browser).
 4. Frontend `dist/` uploaded via SCP into the staged tree.
 5. Atomic swap `next → live`, install the `anthonyl.im` systemd unit from the release (`deploy/install-service.sh`), restart it through `deploy/restart.sh` (a bridge process holds :3000 meanwhile, so no request is dropped), wait for loopback `/health`; auto-rollback to `prev` if it does not come up.
-6. Post-deploy smoke: `/health` JSON + `/home` and legal pages plus SPA shells on `/`, `/lab`, `/breathwork`, `/trips`, `/trips/korea-2026`.
+6. Post-deploy smoke: `/health` JSON + `/home` and legal pages plus SPA shells on `/`, `/lab`, `/breathwork`, `/trips`. A failed smoke prints the rollback command; the previous release stays at `~/anthonyl.im.prev` until the next deploy.
 
 **Server:** Digital Ocean droplet (1 GB RAM). systemd runs the Bun process (`deploy/systemd/anthonyl.im.service`: restart on any exit, `MemoryMax=700M`, logs in journald, `journalctl -u anthonyl.im`). Frontend is static files served by Hono.
 
