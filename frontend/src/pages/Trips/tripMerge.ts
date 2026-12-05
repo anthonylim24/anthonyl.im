@@ -1,4 +1,4 @@
-import type { Trip, TripDay } from "./types"
+import type { ItineraryItem, Trip, TripDay } from "./types"
 
 // Three-way merge of a trip document. `base` is the version the traveller's
 // edits started from, `mine` is the editor's working copy, `theirs` is what
@@ -18,6 +18,9 @@ import type { Trip, TripDay } from "./types"
 //   kept, an item the other side deleted goes unless the traveller edited it,
 //   an item the traveller deleted stays deleted (with "Use theirs", their
 //   edit or deletion wins instead);
+// - a stop is on one day: moved by one side, it goes where it was moved
+//   (moved by both, the traveller's day, or the chosen side's), carrying the
+//   edit the item rule picks;
 // - a day field (title, city, notes, …) both sides changed differently, or a
 //   change to the list of days on both sides, is a real conflict. Resolved,
 //   the chosen side's list of days wins together with its dates, so the days
@@ -110,6 +113,12 @@ function arrange(primary: readonly string[], secondary: readonly string[], survi
   return out
 }
 
+/** An entry both sides hold: the side that changed it, else `side`; new on both sides, `side`'s. */
+function pickEntry<T>(base: T | undefined, mine: T, theirs: T, side: Side): T {
+  if (base === undefined) return side === "theirs" ? theirs : mine
+  return sameJson(mine, base) ? theirs : sameJson(theirs, base) ? mine : side === "mine" ? mine : theirs
+}
+
 /**
  * Merge a list of records by id. Never a conflict: an entry both sides
  * changed, or one side deleted while the other edited it, goes to `side`
@@ -124,8 +133,8 @@ export function mergeItems<T extends { id: string }>(base: readonly T[], mine: r
     const bi = b.get(id)
     const mi = m.get(id)
     const ti = t.get(id)
-    if (!bi) result.set(id, (side === "theirs" ? (ti ?? mi) : (mi ?? ti))!) // new on one side (or, rarely, both): keep it
-    else if (mi && ti) result.set(id, sameJson(mi, bi) ? ti : sameJson(ti, bi) ? mi : side === "mine" ? mi : ti)
+    if (mi && ti) result.set(id, pickEntry(bi, mi, ti, side))
+    else if (!bi) result.set(id, (mi ?? ti)!) // new on one side: keep it
     // Deleted on one side: gone, unless the other side edited it and wins.
     else if (mi && side === "mine" && !sameJson(mi, bi)) result.set(id, mi)
     else if (ti && side === "theirs" && !sameJson(ti, bi)) result.set(id, ti)
@@ -212,12 +221,74 @@ export function mergeDays(base: readonly TripDay[], mine: readonly TripDay[], th
   return plan === NO_MERGE ? null : plan.days
 }
 
+interface Placed {
+  day: string
+  item: ItineraryItem
+  /** The stop before it on that day; null when it leads. */
+  after: string | null
+}
+
+/** Where each stop is: its day, its version there, and the stop before it. */
+function placesOf(days: readonly TripDay[]): Map<string, Placed> {
+  const out = new Map<string, Placed>()
+  for (const day of days) {
+    day.items.forEach((item, i) => {
+      if (!out.has(item.id)) out.set(item.id, { day: day.id, item, after: i > 0 ? day.items[i - 1]!.id : null })
+    })
+  }
+  return out
+}
+
+/**
+ * A stop is on one day. Days merge one at a time, so a stop one side moved
+ * to another day meets the other side's edit on the day it left: kept there
+ * (an edit beats a delete), or dropped with the edit lost. Every stop both
+ * sides still have goes on one day: the move decides the day (both moved:
+ * `side`), the edit decides the content (`pickEntry`). It stays where the
+ * merge put it on that day, else after the stop it followed there. When that
+ * day is gone (the other side's list of days won), it goes back to the day
+ * the other side has it on.
+ */
+function onePlacePerStop(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[], days: TripDay[], side: Side): TripDay[] {
+  const b = placesOf(base)
+  const t = placesOf(theirs)
+  const dayIds = new Set(days.map((d) => d.id))
+  const settled = new Map<string, Placed>()
+  for (const [id, ms] of placesOf(mine)) {
+    const ts = t.get(id)
+    const bs = b.get(id)
+    // On one side only (deleted, or moved to the wishlist): the day merge's rules stand.
+    if (!ts || (ms.day === bs?.day && ts.day === bs.day)) continue
+    const mineMoved = ms.day !== bs?.day
+    const theirsMoved = ts.day !== bs?.day
+    const [mover, other] = mineMoved && (!theirsMoved || side === "mine") ? [ms, ts] : [ts, ms]
+    const at = dayIds.has(mover.day) ? mover : other
+    settled.set(id, { day: at.day, after: at.after, item: pickEntry(bs?.item, ms.item, ts.item, side) })
+  }
+  if (settled.size === 0) return days
+  return days.map((day) => {
+    const here = [...settled].filter(([, s]) => s.day === day.id)
+    if (here.length === 0 && !day.items.some((i) => settled.has(i.id))) return day
+    const items = day.items.flatMap((item) => {
+      const s = settled.get(item.id)
+      return !s ? [item] : s.day === day.id ? [s.item] : []
+    })
+    for (const [id, s] of here) {
+      if (items.some((i) => i.id === id)) continue
+      const after = s.after === null ? -1 : items.findIndex((i) => i.id === s.after)
+      items.splice(after + 1, 0, s.item)
+    }
+    return { ...day, items }
+  })
+}
+
 function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side: Side): Trip
 function mergeTrip(base: Trip, mine: Trip, theirs: Trip): Trip | null
 function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side): Trip | null {
   const plan = mergePlan(base.days, mine.days, theirs.days, side)
   if (plan === NO_MERGE) return null
-  const out: Record<string, unknown> = { ...theirs, days: plan.days }
+  const days = onePlacePerStop(base.days, mine.days, theirs.days, plan.days, side ?? "mine")
+  const out: Record<string, unknown> = { ...theirs, days }
   const [b, m, t] = [base, mine, theirs] as unknown as Record<string, unknown>[]
   for (const field of TRIP_FIELDS) {
     // Days that won as a whole bring their dates with them.

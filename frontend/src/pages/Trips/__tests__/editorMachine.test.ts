@@ -381,6 +381,16 @@ describe("someone else's changes", () => {
     expect(editorReducer(state, { type: "RESOLVE", keep: "mine" })).toBe(state)
   })
 
+  it("keeps a stop the traveller is typing in on the day someone else moved it to, once", () => {
+    const typed: EditorEvent = { type: "EDIT", fn: (doc) => ({ ...doc, days: doc.days.map((d) => ({ ...d, items: d.items.map((i) => (i.id === "market" ? { ...i, notes: "Cash only" } : i)) })) }) }
+    const theirs = trip({ updatedAt: T1, days: [{ id: "day-1", date: "2026-07-10", items: [] }, { id: "day-2", date: "2026-07-11", items: [museum, market] }] })
+    const state = run([typed, { type: "EXTERNAL_CHANGE", trip: theirs }], loaded()) as Ready
+    expect(itemIds(state, 0)).toEqual([])
+    expect(itemIds(state, 1)).toEqual(["museum", "market"])
+    expect(state.doc.days[1]!.items[1]!.notes).toBe("Cash only")
+    expect(state.sync.k).toBe("dirty")
+  })
+
   describe("a 409 from the server", () => {
     it("replays the traveller's changes onto the server's copy and sends again", () => {
       const { state, sent } = saving(run([addTo("day-2", makeItem({ id: "mine" }))], loaded()))

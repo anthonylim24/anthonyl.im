@@ -452,6 +452,20 @@ const answerLostThenTyped: Step[] = [
   { k: "network", pick: 0, fate: "answerLost" },
   { k: "mineDayTitle", day: 0 },
 ]
+const movedThenRetitled: Step[] = [
+  { k: "mineMove", day: 0, stop: 1, to: 1 },
+  { k: "theirsTitle", day: 0, stop: 1 },
+]
+const movedByThemThenTyped: Step[] = [
+  { k: "theirsMove", day: 0, stop: 0, to: 1 },
+  { k: "mineNotes", day: 0, stop: 0 },
+]
+const answerLostThenMovedBack: Step[] = [
+  { k: "mineMove", day: 0, stop: 0, to: 1 },
+  { k: "debounce" },
+  { k: "network", pick: 0, fate: "answerLost" },
+  { k: "mineMove", day: 0, stop: 0, to: 0 },
+]
 const undoAcrossTheirCopy: Step[] = [
   { k: "theirsTitle", day: 0, stop: 1 },
   { k: "mineNotes", day: 0, stop: 0 },
@@ -506,6 +520,27 @@ describe("save protocol (property)", () => {
       params(typedTwiceWhileSaving, answerLostThenTyped, undoAcrossTheirCopy.filter((s) => s.k !== "undo")),
     )
   }, TIMEOUT_MS)
+
+  // Lossless: a lost answer plus a move back is the defect pinned below.
+  it("a stop moved on either side ends on one day, and no one's edit is lost", () => {
+    fc.assert(
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: false, moves: true, dates: false }), (steps) => {
+        const world = play(steps)
+        settles(world)
+        keepsTheirs(world)
+        if (!world.ledger.choseTheirs) keepsMine(world)
+      }),
+      params(movedThenRetitled, movedByThemThenTyped),
+    )
+  }, TIMEOUT_MS)
+
+  // DEFECT: the same lost answer, then a move back to where the stop was:
+  // the landed save reads as someone else's move, and the move back is lost.
+  it.fails("a stop moved back after a save whose answer was lost stays where the traveller put it", () => {
+    const world = play(answerLostThenMovedBack)
+    settles(world)
+    keepsMine(world)
+  })
 
   it("undo and redo never take back someone else's change", () => {
     fc.assert(

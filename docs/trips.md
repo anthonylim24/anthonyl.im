@@ -192,7 +192,7 @@ edit. Saves are serialised and never aborted; each PATCH carries
 409, on the concierge's `trip-changed` event, or on a refetch when the tab
 comes back into view, the editor replays the traveller's unsaved changes onto
 the newer copy (`rebaseTrip`: per day, items merged by id, the traveller's
-edit to an item wins; `party`, `expenses` and `checklist` merge by id the same way, and a budget both sides changed is a conflict) and asks "Keep mine / Use theirs" only when two sides
+edit to an item wins; a stop one side moved to another day is on that day once, with the edit that wins; `party`, `expenses` and `checklist` merge by id the same way, and a budget both sides changed is a conflict) and asks "Keep mine / Use theirs" only when two sides
 changed the same field; the chosen side wins only the parts that truly clash
 (`resolveTrip`). The concierge's `saveDays` sends `baseUpdatedAt` too
 and, on 409, re-reads and re-applies its change once. Undo keeps the last 30
