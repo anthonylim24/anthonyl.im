@@ -233,12 +233,17 @@ test.describe('index', () => {
     }
   })
 
-  test('pressing n on the index opens a new trip', async ({ page }) => {
-    await page.goto('/trips')
-    await expect(page.getByRole('searchbox', { name: 'Search trips' })).toBeVisible()
-    await page.keyboard.press('n')
-    await expect(page).toHaveURL(/\/trips\/new$/)
-    await expect(page.getByRole('heading', { name: 'Where to?' })).toBeVisible(LEFT_INDEX)
+  test('pressing n on the index opens a new trip', async ({ page, request }) => {
+    const trip = await seed(request, 'press n')
+    try {
+      await page.goto('/trips')
+      await expect(page.getByRole('searchbox', { name: 'Search trips' })).toBeVisible()
+      await page.keyboard.press('n')
+      await expect(page).toHaveURL(/\/trips\/new$/)
+      await expect(page.getByRole('heading', { name: 'Where to?' })).toBeVisible(LEFT_INDEX)
+    } finally {
+      await remove(request, trip.id)
+    }
   })
 })
 
@@ -438,7 +443,8 @@ test.describe('trip lifecycle', () => {
       await confirm.getByRole('button', { name: 'Delete trip' }).click()
 
       await expect(page).toHaveURL(/\/trips$/)
-      await expect(page.getByRole('searchbox', { name: 'Search trips' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Where to next?', level: 1 })).toBeVisible()
+      await expect(page.getByRole('status', { name: 'Loading trips' })).toHaveCount(0)
       await expect(cardLink(page, trip.name)).toHaveCount(0)
       expect(await apiStatus(request, trip.id)).toBe(404)
       expect(await apiStatus(request, trip.slug)).toBe(404)
@@ -521,7 +527,7 @@ test.describe('routing', () => {
     for (const path of ['/korea', '/korea/places', '/korea/day/day-2', '/trips/korea-2026', '/trips/korea-2026/day/day-2', '/trips/korea-2026/edit?ingest=1']) {
       await page.goto(path)
       await expect(page, path).toHaveURL(/\/trips$/)
-      await expect(page.getByRole('searchbox', { name: 'Search trips' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Where to next?', level: 1 })).toBeVisible()
     }
   })
 
