@@ -11,6 +11,10 @@ name: Build & Deploy
 # Deploy strategy: prepare ~/anthonyl.im.next, then atomic swap into
 # ~/anthonyl.im before restarting the anthonyl.im systemd unit. Avoids the
 # old rm -rf + clone window where the live path briefly disappeared.
+#
+# The previous release stays at ~/anthonyl.im.prev until the next deploy.
+# The swap step moves it back by itself when loopback /health fails; when
+# only the public smoke fails, the run prints the command to do it by hand.
 
 on:
   push:
@@ -115,16 +119,17 @@ jobs:
             # Disk preflight. The droplet is small and a full disk used to
             # surface as a cryptic clone or scp failure. Report free space,
             # reclaim only what the next steps re-create (the previous staging
-            # tree, Bun's download cache, day-old temp archives owned by this
-            # user), and stop with a usage breakdown if that isn't enough.
-            # Logs and live data are never touched here.
+            # tree, the release kept for a manual rollback, which the swap
+            # replaces anyway, Bun's download cache, day-old temp archives
+            # owned by this user), and stop with a usage breakdown if that
+            # isn't enough. Logs and live data are never touched here.
             free_mb() { df -Pm "$HOME" | awk 'NR==2 { print $4 }'; }
             NEED_MB=300
             rm -rf "$NEXT"
             echo "[deploy] disk: $(free_mb) MB free on $(df -P "$HOME" | awk 'NR==2 { print $6 }')"
             if [ "$(free_mb)" -lt 800 ]; then
               echo "[deploy] low disk — clearing re-creatable caches"
-              rm -rf "$HOME/.bun/install/cache" || true
+              rm -rf "$HOME/anthonyl.im.prev" "$HOME/.bun/install/cache" || true
               find /tmp -maxdepth 1 -user "$(id -un)" -mtime +0 \
                 \( -name '*.tar.gz' -o -name 'tmp.*' \) -exec rm -rf {} + 2>/dev/null || true
               echo "[deploy] disk after cleanup: $(free_mb) MB free"
@@ -337,7 +342,11 @@ jobs:
               journalctl -u anthonyl.im.service -n 15 --no-pager -o cat
               echo ""
               echo 'Deployment successful to Digital Ocean'
-              rm -rf "$PREV"
+              # Kept for the smoke step's manual rollback; the next deploy
+              # replaces it.
+              if [ -d "$PREV" ]; then
+                echo "[deploy] previous release kept at $PREV"
+              fi
             else
               echo "ERROR: /health did not come up — attempting rollback to prev"
               journalctl -u anthonyl.im.service -n 40 --no-pager -o cat || true
@@ -359,10 +368,21 @@ jobs:
 
       # Post-deploy smoke. Last line of defense: systemd "active" can lie if
       # the app crashes on first request. Probe health JSON + SPA shells.
+      # A failure here does not roll back by itself (the cause may sit
+      # between GitHub and the droplet); it prints the command that does.
       - name: Post-deploy smoke (live URL healthy + SPA shell)
         run: |
           set -euo pipefail
           BASE="https://anthonyl.im"
+          # The swap step's rollback as one command for the droplet. It stops
+          # before touching the live tree when no complete previous release is
+          # there.
+          ROLLBACK='test -f ~/anthonyl.im.prev/frontend/dist/index.html && rm -rf ~/anthonyl.im && mv ~/anthonyl.im.prev ~/anthonyl.im && bash ~/anthonyl.im/deploy/install-service.sh && bash ~/anthonyl.im/deploy/restart.sh && curl -fsS --max-time 5 http://127.0.0.1:3000/health'
+          fail() {
+            echo "::error::Post-deploy smoke failed — $1"
+            echo "::error::The previous release is kept at ~/anthonyl.im.prev. To roll back, run on the droplet: $ROLLBACK"
+            exit 1
+          }
           echo "[smoke] waiting for /health"
           OK=0
           for attempt in 1 2 3 4 5 6; do
@@ -379,8 +399,7 @@ jobs:
             sleep 3
           done
           if [ "$OK" -ne 1 ]; then
-            echo "::error::Post-deploy smoke failed — $BASE/health did not return status ok"
-            exit 1
+            fail "$BASE/health did not return status ok"
           fi
 
           # path|text the page must contain. /home, /privacy and /terms are
@@ -413,8 +432,7 @@ jobs:
               sleep 3
             done
             if [ "$OK" -ne 1 ]; then
-              echo "::error::Post-deploy smoke failed — $URL did not serve: $expect"
-              exit 1
+              fail "$URL did not serve: $expect"
             fi
           done
           echo "[smoke] all routes OK"

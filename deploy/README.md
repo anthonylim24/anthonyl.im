@@ -376,7 +376,16 @@ PR preview sidecars (`server/src/previewApi.ts`) are not part of this unit and n
 
 ## Rollback
 
-Deploy keeps the previous tree at `~/anthonyl.im.prev` only until the new release answers `/health` on loopback; then `prev` is deleted. If it does not, the workflow moves `prev` back to `~/anthonyl.im`, reinstalls that release's unit (when it has one) and restarts it (through that release's `deploy/restart.sh` when it has one), then checks that `/health` answers again.
+Deploy keeps the previous tree at `~/anthonyl.im.prev` until the next deploy replaces it (or, when the droplet is under 800 MB free, until the next deploy's disk preflight clears it).
+
+- **Loopback `/health` fails after the restart.** The workflow moves `prev` back to `~/anthonyl.im`, reinstalls that release's unit (when it has one) and restarts it (through that release's `deploy/restart.sh` when it has one), then checks that `/health` answers again.
+- **Only the public smoke fails** (`https://anthonyl.im/health` or a page, through Cloudflare and nginx). Nothing rolls back by itself, since the cause may not be the release. The failed run's annotations print the command that does, to run on the droplet as the deploy user:
+
+  ```bash
+  test -f ~/anthonyl.im.prev/frontend/dist/index.html && rm -rf ~/anthonyl.im && mv ~/anthonyl.im.prev ~/anthonyl.im && bash ~/anthonyl.im/deploy/install-service.sh && bash ~/anthonyl.im/deploy/restart.sh && curl -fsS --max-time 5 http://127.0.0.1:3000/health
+  ```
+
+  It stops before touching the live tree when there is no complete previous release, deletes the failed one, and ends with the loopback `/health` answer.
 
 To roll back a bad *merged* commit: revert on `main`, push, and the workflow re-runs. End-to-end takes a few minutes from `git push`.
 
