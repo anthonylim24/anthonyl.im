@@ -132,6 +132,45 @@ describe("SupabaseTripStore compare-and-set", () => {
   })
 })
 
+describe("listVisible", () => {
+  const trips = [
+    trip("mine", { ownerId: "user_a" }),
+    trip("shared", { ownerId: "user_b", collaborators: [{ userId: "user_a", role: "viewer" }] }),
+    trip("theirs", { ownerId: "user_b", collaborators: [{ userId: "user_c", role: "editor" }], description: "x".repeat(100_000) }),
+    trip("odd", { ownerId: "user_a", collaborators: [{ userId: "user_a", role: "editor" }] }),
+  ]
+  const ids = (list: Trip[]) => list.map((t) => t.id).sort()
+
+  test("Supabase asks for the trips the user owns or is on, and never downloads the rest", async () => {
+    const { store, answers } = fakePostgrest(trips.map(rowOf))
+    expect(ids(await store.listVisible("user_a"))).toEqual(["mine", "odd", "shared"])
+    expect(answers.map((a) => a.query).sort()).toEqual([
+      '?doc->collaborators=cs.[{"userId":"user_a"}]&select=doc',
+      "?owner_id=eq.user_a&select=doc",
+    ])
+    expect(answers.reduce((sum, a) => sum + a.bytes, 0)).toBeLessThan(10_000)
+  })
+
+  test("the memory store answers the same", async () => {
+    const store = new MemoryTripStore()
+    for (const t of trips) await store.create(t)
+    expect(ids(await store.listVisible("user_a"))).toEqual(["mine", "odd", "shared"])
+    expect(ids(await store.listVisible("user_c"))).toEqual(["theirs"])
+    expect(await store.listVisible("user_z")).toEqual([])
+  })
+
+  test("an id that is not a user id's shape reads nothing", async () => {
+    const { store, answers } = fakePostgrest(trips.map(rowOf))
+    const memory = new MemoryTripStore()
+    for (const t of trips) await memory.create(t)
+    for (const id of ["", "user_a,owner_id.neq.x", 'user_a"}]', "x".repeat(129)]) {
+      expect(await store.listVisible(id)).toEqual([])
+      expect(await memory.listVisible(id)).toEqual([])
+    }
+    expect(answers).toEqual([])
+  })
+})
+
 describe("MemoryTripStore lookups", () => {
   test("finds by slug and by invite token, or null", async () => {
     const store = new MemoryTripStore()

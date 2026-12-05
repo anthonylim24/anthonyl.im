@@ -390,8 +390,8 @@ export function createTripsRouter(deps: TripsRouterDeps) {
 
   trips.get("/", async (c) => {
     const userId = userIdOf(c)
-    const all = await deps.store.list()
-    const visible = all.filter((t) => canView(accessFor(t, userId)))
+    const mine = await deps.store.listVisible(userId)
+    const visible = mine.filter((t) => canView(accessFor(t, userId)))
     visible.sort((a, b) => b.startDate.localeCompare(a.startDate))
     return c.json({ trips: visible.map((t) => summarize(t, userId)) })
   })

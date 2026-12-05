@@ -186,6 +186,29 @@ describe("trips CRUD", () => {
     expect(trips.map((t) => [t.id, t.access])).toEqual([[mine.id, "owner"]])
   })
 
+  test("the list reads only the caller's trips, latest start first", async () => {
+    const { app, store } = makeApp()
+    const at = (startDate: string, headers = AUTH) =>
+      app
+        .request("/api/trips", { method: "POST", headers, body: JSON.stringify({ ...JSON.parse(newTripBody), startDate, endDate: startDate }) })
+        .then(async (res) => ((await res.json()) as { trip: { id: string } }).trip.id)
+    const early = await at("2026-03-01")
+    const lateA = await at("2026-09-01")
+    const lateB = await at("2026-09-01")
+    const theirs = await at("2026-12-01", { ...AUTH, Authorization: "Bearer other-token" })
+    const asked: string[] = []
+    const listVisible = store.listVisible.bind(store)
+    store.listVisible = (userId) => {
+      asked.push(userId)
+      return listVisible(userId)
+    }
+    const res = await app.request("/api/trips", { headers: AUTH })
+    const { trips } = (await res.json()) as { trips: Array<{ id: string }> }
+    expect(trips.map((t) => t.id)).toEqual([lateA, lateB, early])
+    expect(trips.map((t) => t.id)).not.toContain(theirs)
+    expect(asked).toEqual(["user-1"])
+  })
+
   test("updates metadata and days", async () => {
     const trip = await createTrip(app)
     const res = await app.request(`/api/trips/${trip.id}`, {
