@@ -20,6 +20,8 @@ export default defineConfig({
         after: ["utilities"],
         prefix: "stylex",
       },
+      // The plugin adds its CSS after Vite has minified the sheet.
+      lightningcssOptions: { minify: true },
     }),
     react(),
   ],
@@ -53,6 +55,14 @@ export default defineConfig({
               name: 'three-webgpu',
               test: /[\\/]node_modules[\\/](three[\\/](build[\\/]three\.(webgpu|tsl)|examples[\\/]jsm[\\/]tsl)|three-blocks)[\\/.]/,
               priority: 101,
+            },
+            // Lim's one WebGL-era loader. Inside `three` it made the chat page
+            // download the whole WebGL build for it.
+            {
+              name: 'three-hdr',
+              test: /[\\/]node_modules[\\/]three[\\/]examples[\\/]jsm[\\/]loaders[\\/]HDRLoader/,
+              priority: 101,
+              includeDependenciesRecursively: false,
             },
             { name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/, priority: 100 },
             // 3DTilesRendererJS only loads when the photoreal 3D view opens

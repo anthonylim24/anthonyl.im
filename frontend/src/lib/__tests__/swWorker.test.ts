@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 const ORIGIN = 'https://anthonyl.im'
 const source = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8')
 const version = source.match(/CACHE_VERSION = '([^']+)'/)![1]
+const runtimeLimit = Number(source.match(/RUNTIME_MAX_ENTRIES = (\d+)/)![1])
 
 type Req = { url: string; method: string; mode: string; destination: string; cache?: string }
 type Listener = (event: unknown) => void
@@ -22,11 +23,21 @@ function basic(body: string, contentType = 'text/html; charset=utf-8', status = 
 
 function loadWorker(fetchImpl: (req: string | Req) => Promise<Response>) {
   const store = new Map<string, Map<string, Response>>()
+  let writes: Promise<void> = Promise.resolve()
+  /** Cache writes wait until the returned function is called. */
+  const holdWrites = () => {
+    let release = (): void => undefined
+    writes = new Promise((resolve) => (release = resolve))
+    return release
+  }
   const open = async (name: string) => {
     if (!store.has(name)) store.set(name, new Map())
     const entries = store.get(name)!
     return {
-      put: async (req: string | Req, res: Response) => void entries.set(keyOf(req), res),
+      put: async (req: string | Req, res: Response) => {
+        await writes
+        entries.set(keyOf(req), res)
+      },
       match: async (req: string | Req) => entries.get(keyOf(req))?.clone(),
       keys: async () => [...entries.keys()].map((url) => ({ url })),
       delete: async (req: string | Req) => entries.delete(keyOf(req)),
@@ -99,7 +110,7 @@ function loadWorker(fetchImpl: (req: string | Req) => Promise<Response>) {
   const startNavigation = (path: string, extra: object = {}) => dispatch(path, NAVIGATE, extra)
   const cached = (name: string) => [...(store.get(name)?.keys() ?? [])].map((url) => url.replace(ORIGIN, ''))
   const cachedText = (name: string, path: string) => store.get(name)?.get(`${ORIGIN}${path}`)?.clone().text()
-  return { self, fetch, store, extend, request, navigate, startNavigation, cached, cachedText, enablePreload }
+  return { self, fetch, store, extend, request, dispatch, navigate, startNavigation, cached, cachedText, enablePreload, holdWrites }
 }
 
 describe('sw.js', () => {
@@ -125,6 +136,28 @@ describe('sw.js', () => {
     expect(sw.cached(version).sort()).toEqual(['/', '/breathwork', '/lab', '/trips'])
   })
 
+  it('files each page under the app the router sends it to, case and trailing slash ignored', async () => {
+    const sw = loadWorker(async () => basic('<html>'))
+    const storedUnder = async (path: string) => {
+      sw.store.clear()
+      await sw.navigate(path)
+      return sw.cached(version)
+    }
+    expect(await storedUnder('/Breathwork')).toEqual(['/breathwork'])
+    expect(await storedUnder('/BREATHWORK/session')).toEqual(['/breathwork'])
+    expect(await storedUnder('/breathwork/')).toEqual(['/breathwork'])
+    expect(await storedUnder('/LAB')).toEqual(['/lab'])
+    expect(await storedUnder('/lab/')).toEqual(['/lab'])
+    expect(await storedUnder('/Trips/abc')).toEqual(['/trips'])
+    expect(await storedUnder('/korea/day/2')).toEqual(['/trips'])
+    expect(await storedUnder('/breathworkshop')).toEqual(['/'])
+    expect(await storedUnder('/tripsy')).toEqual(['/'])
+    expect(await storedUnder('/koreatown')).toEqual(['/'])
+    expect(await storedUnder('/TRIPS/join/tok123')).toEqual([])
+    expect(await storedUnder('/Trips/Join/tok123')).toEqual([])
+    expect(await storedUnder('/Sign-In')).toEqual([])
+  })
+
   it('never stores invite links, sign-in pages or files opened directly', async () => {
     const sw = loadWorker(async (req) =>
       keyOf(req).endsWith('.txt') ? basic('User-agent: *', 'text/plain') : basic('<html>'),
@@ -140,6 +173,43 @@ describe('sw.js', () => {
     const sw = loadWorker(async () => basic('<html>static'))
     await sw.navigate('/privacy')
     expect(sw.cached(version)).toEqual(['/privacy'])
+  })
+
+  it('keeps waiting on a slow static page rather than answer with an app shell', async () => {
+    vi.useFakeTimers()
+    try {
+      let release = (): void => undefined
+      let stalled = false
+      const sw = loadWorker(async () =>
+        stalled ? new Promise<Response>((resolve) => (release = () => resolve(basic('<html>privacy')))) : basic('<html>lim'),
+      )
+      await sw.navigate('/')
+      stalled = true
+      for (const path of ['/privacy', '/terms', '/home', '/sms-consent']) {
+        const { response } = sw.startNavigation(path)
+        let answered = false
+        void response!.then(() => (answered = true))
+        await vi.advanceTimersByTimeAsync(10_000)
+        expect(answered).toBe(false)
+        release()
+        expect(await (await response!).text()).toBe('<html>privacy')
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('answers an offline static page from its own copy only', async () => {
+    let online = true
+    const sw = loadWorker(async (req) => {
+      if (!online) throw new TypeError('Failed to fetch')
+      return basic(`<html>${keyOf(req)}`)
+    })
+    await sw.navigate('/')
+    await sw.navigate('/terms')
+    online = false
+    expect(await (await sw.navigate('/terms'))!.text()).toBe(`<html>${ORIGIN}/terms`)
+    expect((await sw.navigate('/privacy'))!.type).toBe('error')
   })
 
   it('answers an offline navigation from its app shell', async () => {
@@ -229,6 +299,32 @@ describe('sw.js', () => {
     expect(sw.fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('answers a bundle without waiting for its cache write', async () => {
+    const sw = loadWorker(async () => basic('code', 'text/javascript'))
+    const release = sw.holdWrites()
+    const { response, settled } = sw.dispatch('/assets/index-abc.js', { destination: 'script' })
+    expect(await (await response!).text()).toBe('code')
+    expect(sw.cached(`${version}-runtime`)).toEqual([])
+    release()
+    await settled()
+    expect(sw.cached(`${version}-runtime`)).toEqual(['/assets/index-abc.js'])
+  })
+
+  it('keeps a whole build of bundles, and trims the oldest as new ones arrive', async () => {
+    const sw = loadWorker(async () => basic('code', 'text/javascript'))
+    const fetchBundles = async (from: number, to: number) => {
+      for (let i = from; i < to; i++) await sw.request(`/assets/chunk-${i}.js`, { destination: 'script' })
+    }
+    await fetchBundles(0, 300)
+    expect(sw.cached(`${version}-runtime`)).toHaveLength(300)
+
+    await fetchBundles(300, runtimeLimit + 100)
+    const kept = sw.cached(`${version}-runtime`)
+    expect(kept).toHaveLength(runtimeLimit)
+    expect(kept).toContain(`/assets/chunk-${runtimeLimit + 99}.js`)
+    expect(kept).not.toContain('/assets/chunk-0.js')
+  })
+
   it('leaves the API, Clerk, previews and the worker itself to the network', async () => {
     const sw = loadWorker(async () => basic('{}', 'application/json'))
     for (const path of ['/api/korea/places', '/api/trips', '/__clerk/v1/client', '/preview/pr/3/', '/sw.js']) {
@@ -241,15 +337,16 @@ describe('sw.js', () => {
     sw.store.set('korea-offline-v1', new Map())
     sw.store.set('korea-offline-v1-korea-api', new Map())
     const runtime = new Map<string, Response>()
-    for (let i = 0; i < 200; i++) runtime.set(`${ORIGIN}/assets/chunk-${i}.js`, basic('x'))
+    const seeded = runtimeLimit + 50
+    for (let i = 0; i < seeded; i++) runtime.set(`${ORIGIN}/assets/chunk-${i}.js`, basic('x'))
     sw.store.set(`${version}-runtime`, runtime)
 
     await sw.extend('activate')
 
     expect([...sw.store.keys()]).toEqual([`${version}-runtime`])
-    expect(runtime.size).toBe(150)
+    expect(runtime.size).toBe(runtimeLimit)
     expect(runtime.has(`${ORIGIN}/assets/chunk-0.js`)).toBe(false)
-    expect(runtime.has(`${ORIGIN}/assets/chunk-199.js`)).toBe(true)
+    expect(runtime.has(`${ORIGIN}/assets/chunk-${seeded - 1}.js`)).toBe(true)
     expect(sw.self.clients.claim).toHaveBeenCalled()
     expect(sw.self.clients.matchAll).not.toHaveBeenCalled()
   })

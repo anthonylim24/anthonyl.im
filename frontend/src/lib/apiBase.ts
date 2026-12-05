@@ -16,8 +16,6 @@ export function apiUrl(path: string): string {
   return `${base}${p}`
 }
 
-export const PREVIEW_API_HEADER = "X-Preview-API"
-
 /**
  * Fetch an `/api/...` path. Preview builds call
  * `/preview/pr/<n>/api/...` only — they must not fall back to production
