@@ -131,31 +131,30 @@ export function createGeocoder(deps: GeocoderDeps): Geocoder {
       };
     }
 
+    const query: LookupQuery = {
+      name: place.name,
+      nameRomanized: place.name_romanized,
+      city: place.city,
+      address: place.address,
+      category: place.category,
+    };
+    // Kakao only knows Korea: for a place anywhere else its best hit is a
+    // same-name venue in Seoul, which would dispute a correct Google answer.
     const [googleRaw, kakao] = await Promise.all([
-      deps.googleLookup({
-        name: place.name,
-        nameRomanized: place.name_romanized,
-        city: place.city,
-        address: place.address,
-        category: place.category,
-      }).catch(async (err) => {
+      deps.googleLookup(query).catch(async (err) => {
         const msg = err?.message ?? String(err);
         console.warn('[ig:geocode] google failed:', msg);
         await log('warn', `Google Places lookup failed for "${place.name}": ${msg}`);
         return null;
       }),
-      deps.kakaoLookup({
-        name: place.name,
-        nameRomanized: place.name_romanized,
-        city: place.city,
-        address: place.address,
-        category: place.category,
-      }).catch(async (err) => {
-        const msg = err?.message ?? String(err);
-        console.warn('[ig:geocode] kakao failed:', msg);
-        await log('warn', `Kakao Local lookup failed for "${place.name}": ${msg}`);
-        return null;
-      }),
+      expectsKorea(place)
+        ? deps.kakaoLookup(query).catch(async (err) => {
+            const msg = err?.message ?? String(err);
+            console.warn('[ig:geocode] kakao failed:', msg);
+            await log('warn', `Kakao Local lookup failed for "${place.name}": ${msg}`);
+            return null;
+          })
+        : null,
     ]);
     const google = googleRaw && googlePassesQualityBar(place, googleRaw) ? googleRaw : null;
 

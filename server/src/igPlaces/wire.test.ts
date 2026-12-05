@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createJobLister, downloadImage, downloadVideo } from './wire';
+import { createSupabaseClient } from './supabase';
+
+describe('media downloads', () => {
+  const realFetch = globalThis.fetch;
+  const savedTmp = process.env.TMPDIR;
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'ig-wire-test-'));
+    process.env.TMPDIR = root;
+  });
+
+  afterEach(async () => {
+    globalThis.fetch = realFetch;
+    if (savedTmp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = savedTmp;
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test('a download that fails leaves no directory behind', async () => {
+    globalThis.fetch = (async () => new Response('expired signature', { status: 403 })) as unknown as typeof fetch;
+    await expect(downloadVideo('https://cdn.example/expired.mp4')).rejects.toThrow(/403/);
+    await expect(downloadImage('https://cdn.example/expired.jpg')).rejects.toThrow(/403/);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  test('a download over the size cap leaves no directory behind', async () => {
+    globalThis.fetch = (async () =>
+      new Response('x', { headers: { 'content-length': String(500 * 1024 * 1024) } })) as unknown as typeof fetch;
+    await expect(downloadVideo('https://cdn.example/huge.mp4')).rejects.toThrow(/too large/);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  test('a finished download keeps its file for the bundle to read', async () => {
+    globalThis.fetch = (async () => new Response('frames')) as unknown as typeof fetch;
+    const path = await downloadVideo('https://cdn.example/ok.mp4');
+    expect(await Bun.file(path).text()).toBe('frames');
+  });
+});
+
+describe('createJobLister', () => {
+  const jobs = [
+    { id: 1, url: 'https://www.instagram.com/p/A', status: 'done', step: 'done', post_id: 5 },
+    { id: 2, url: 'https://www.instagram.com/p/B', status: 'done', step: 'done', post_id: 6 },
+  ];
+  const tables: Record<string, unknown[]> = {
+    instagram_jobs: jobs,
+    instagram_places: [{ id: 10, post_id: 6, name: 'Onion' }],
+    instagram_posts: [{ id: 5, caption: 'cafe day', transcript: null, ocr_text: null, location_tag: null }],
+    instagram_job_logs: [{ id: 100, job_id: 1, step: 'done', level: 'info', message: 'ok' }],
+  };
+
+  function fakeSupabase(fail: string | null = null) {
+    const reads: Array<{ url: URL; signal: boolean }> = [];
+    let inFlight = 0;
+    let mostInFlight = 0;
+    const fetch = async (input: string, init?: RequestInit) => {
+      const url = new URL(input);
+      const table = url.pathname.split('/').pop()!;
+      reads.push({ url, signal: !!init?.signal });
+      inFlight++;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      await Bun.sleep(20);
+      inFlight--;
+      if (table === fail) return new Response('upstream down', { status: 503 });
+      return Response.json(tables[table] ?? []);
+    };
+    const supabase = createSupabaseClient({ url: 'https://sb.example', serviceKey: 'k', fetch: fetch as unknown as typeof globalThis.fetch });
+    return { supabase, reads, mostInFlight: () => mostInFlight };
+  }
+
+  test('reads places, posts and logs at once, each with a deadline, and joins them to their jobs', async () => {
+    const sb = fakeSupabase();
+    const listed = (await createJobLister(sb.supabase)('user_1', 20)) as Array<Record<string, any>>;
+    expect(sb.reads).toHaveLength(4);
+    expect(sb.mostInFlight()).toBe(3);
+    expect(sb.reads.every((read) => read.signal)).toBe(true);
+    const places = sb.reads.find((read) => read.url.pathname.endsWith('/instagram_places'))!.url.searchParams;
+    expect(places.get('user_id')).toBe('eq.user_1');
+    expect(places.get('post_id')).toBe('in.(5,6)');
+    expect(places.get('status')).toBe('neq.rejected');
+    expect(listed.map((job) => job.places.length)).toEqual([0, 1]);
+    expect(listed.map((job) => job.logs.length)).toEqual([1, 0]);
+    expect(listed[0]!.post_preview.caption).toBe('cafe day');
+    expect(listed[1]!.post_preview).toBeNull();
+  });
+
+  test('one follow-up read that fails leaves its part empty and the rest intact', async () => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const listed = (await createJobLister(fakeSupabase('instagram_posts').supabase)('user_1', 20)) as Array<Record<string, any>>;
+      expect(listed).toHaveLength(2);
+      expect(listed[1]!.places).toHaveLength(1);
+      expect(listed[0]!.logs).toHaveLength(1);
+      expect(listed[0]!.post_preview).toBeNull();
+    } finally {
+      console.warn = warn;
+    }
+  });
+
+  test('logs are not read when the caller does not want them', async () => {
+    const sb = fakeSupabase();
+    await createJobLister(sb.supabase)('user_1', 20, { logs: false });
+    expect(sb.reads.some((read) => read.url.pathname.endsWith('/instagram_job_logs'))).toBe(false);
+  });
+});

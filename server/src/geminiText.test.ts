@@ -43,6 +43,14 @@ describe("geminiText", () => {
     await expect(geminiTextStream({ apiKey: "K", system: "s", messages: [{ role: "user", content: "x" }], fetchImpl: down })).rejects.toThrow(/503/)
   })
 
+  test("streams the last line even when the body ends without a newline", async () => {
+    const fetchImpl = (async () =>
+      new Response(`data: ${JSON.stringify(part("first "))}\n\ndata: ${JSON.stringify(part("last"))}`)) as unknown as typeof fetch
+    const chunks: string[] = []
+    for await (const text of await geminiTextStream({ apiKey: "K", system: "s", messages: [{ role: "user", content: "x" }], fetchImpl })) chunks.push(text)
+    expect(chunks.join("")).toBe("first last")
+  })
+
   test("the backup Gemini model is the newer Flash", async () => {
     resetGeminiModelFallback()
     const urls: string[] = []

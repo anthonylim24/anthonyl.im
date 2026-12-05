@@ -1,7 +1,7 @@
 import Groq from 'groq-sdk';
 import { config } from '../config';
 import { onShutdown } from '../shutdown';
-import { createSupabaseClient } from './supabase';
+import { createSupabaseClient, type SupabaseClient } from './supabase';
 import { createQueue } from './queue';
 import { createFetchPost } from './fetchPost';
 import { createTranscriber, BIAS_PROMPT } from './transcribe';
@@ -18,9 +18,10 @@ import { createProcessor } from './process';
 import { createWorkerLoop } from './worker';
 import { createCommentsFetcher } from './fetchComments';
 import { createBusynessFetcher } from './fetchBusyness';
-import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveBodyToFile, YT_DLP_MAX_FILESIZE } from './download';
+import { inTempDir, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveBodyToFile, YT_DLP_MAX_FILESIZE } from './download';
 import type { LookupQuery } from './geocode';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { shortcodeOf } from './normalizeUrl';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir, hostname } from 'node:os';
 import { join } from 'node:path';
 
@@ -37,22 +38,24 @@ const CDN_FETCH_HEADERS = {
 
 // Media is streamed to disk under a hard size cap (see download.ts): reading
 // a whole video into memory, then copying it, took the 1 GB droplet down.
-async function downloadVideo(url: string, signal?: AbortSignal): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'ig-video-'));
-  const out = join(dir, 'video.mp4');
-  const r = await fetch(url, { signal, headers: CDN_FETCH_HEADERS });
-  if (!r.ok) throw new Error(`video download ${r.status}`);
-  await saveBodyToFile(r, out, MAX_VIDEO_BYTES);
-  return out;
+export function downloadVideo(url: string, signal?: AbortSignal): Promise<string> {
+  return inTempDir('ig-video-', async (dir) => {
+    const out = join(dir, 'video.mp4');
+    const r = await fetch(url, { signal, headers: CDN_FETCH_HEADERS });
+    if (!r.ok) throw new Error(`video download ${r.status}`);
+    await saveBodyToFile(r, out, MAX_VIDEO_BYTES);
+    return out;
+  });
 }
 
-async function downloadImage(url: string, signal?: AbortSignal): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'ig-image-'));
-  const out = join(dir, 'image.jpg');
-  const r = await fetch(url, { signal, headers: CDN_FETCH_HEADERS });
-  if (!r.ok) throw new Error(`image download ${r.status}`);
-  await saveBodyToFile(r, out, MAX_IMAGE_BYTES);
-  return out;
+export function downloadImage(url: string, signal?: AbortSignal): Promise<string> {
+  return inTempDir('ig-image-', async (dir) => {
+    const out = join(dir, 'image.jpg');
+    const r = await fetch(url, { signal, headers: CDN_FETCH_HEADERS });
+    if (!r.ok) throw new Error(`image download ${r.status}`);
+    await saveBodyToFile(r, out, MAX_IMAGE_BYTES);
+    return out;
+  });
 }
 
 /**
@@ -109,46 +112,46 @@ async function downloadVideoYtDlp(igUrl: string, signal?: AbortSignal): Promise<
   if (!(await probeYtDlpOnce())) {
     throw new Error('ENOYTDLP: yt-dlp not installed on server');
   }
-  const dir = await mkdtemp(join(tmpdir(), 'ig-video-ytdlp-'));
-  const out = join(dir, 'video.%(ext)s');
-  // Flags target IG rate-limiting from VPS IPs. throttled-rate 50K re-extracts
-  // if the CDN throttles us below 50 KB/s (otherwise returns a corrupt file).
-  // YT_DLP_COOKIES_FILE: optional Netscape cookies.txt — single biggest VPS
-  // reliability bump, but ToS-sensitive, so opt-in.
-  const cookiesFile = process.env.YT_DLP_COOKIES_FILE;
-  const args = [
-    'yt-dlp',
-    '-f', 'best[ext=mp4]/best',
-    '-o', out,
-    '--no-warnings', '--quiet', '--no-playlist',
-    '--socket-timeout', '30',
-    '--extractor-retries', '5',
-    '--retry-sleep', 'extractor:exp=1:16:2',
-    '--sleep-requests', '1',
-    '--throttled-rate', '50K',
-    // Same cap as the direct download; a larger file is skipped (no output).
-    '--max-filesize', YT_DLP_MAX_FILESIZE,
-    ...(cookiesFile ? ['--cookies', cookiesFile] : []),
-    igUrl,
-  ];
-  const proc = Bun.spawn(args, { stdout: 'ignore', stderr: 'pipe' });
-  const onAbort = () => { try { proc.kill(); } catch {} };
-  signal?.addEventListener('abort', onAbort);
-  try {
-    const code = await proc.exited;
-    if (signal?.aborted) throw new Error('yt-dlp aborted');
-    if (code !== 0) {
-      let err = '';
-      try { err = await new Response(proc.stderr as ReadableStream<Uint8Array>).text(); } catch {}
-      throw new Error(`yt-dlp exit ${code}: ${err.slice(0, 200)}`);
+  return inTempDir('ig-video-ytdlp-', async (dir) => {
+    const out = join(dir, 'video.%(ext)s');
+    // Flags target IG rate-limiting from VPS IPs. throttled-rate 50K re-extracts
+    // if the CDN throttles us below 50 KB/s (otherwise returns a corrupt file).
+    // YT_DLP_COOKIES_FILE: optional Netscape cookies.txt — single biggest VPS
+    // reliability bump, but ToS-sensitive, so opt-in.
+    const cookiesFile = process.env.YT_DLP_COOKIES_FILE;
+    const args = [
+      'yt-dlp',
+      '-f', 'best[ext=mp4]/best',
+      '-o', out,
+      '--no-warnings', '--quiet', '--no-playlist',
+      '--socket-timeout', '30',
+      '--extractor-retries', '5',
+      '--retry-sleep', 'extractor:exp=1:16:2',
+      '--sleep-requests', '1',
+      '--throttled-rate', '50K',
+      // Same cap as the direct download; a larger file is skipped (no output).
+      '--max-filesize', YT_DLP_MAX_FILESIZE,
+      ...(cookiesFile ? ['--cookies', cookiesFile] : []),
+      igUrl,
+    ];
+    const proc = Bun.spawn(args, { stdout: 'ignore', stderr: 'pipe' });
+    const onAbort = () => { try { proc.kill(); } catch {} };
+    signal?.addEventListener('abort', onAbort);
+    try {
+      const code = await proc.exited;
+      if (signal?.aborted) throw new Error('yt-dlp aborted');
+      if (code !== 0) {
+        let err = '';
+        try { err = await new Response(proc.stderr as ReadableStream<Uint8Array>).text(); } catch {}
+        throw new Error(`yt-dlp exit ${code}: ${err.slice(0, 200)}`);
+      }
+      const files = (await readdir(dir)).filter(f => f.startsWith('video.'));
+      if (!files.length) throw new Error('yt-dlp produced no output file');
+      return join(dir, files[0]);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
     }
-    const { readdir } = await import('node:fs/promises');
-    const files = (await readdir(dir)).filter(f => f.startsWith('video.'));
-    if (!files.length) throw new Error('yt-dlp produced no output file');
-    return join(dir, files[0]);
-  } finally {
-    signal?.removeEventListener('abort', onAbort);
-  }
+  });
 }
 
 /**
@@ -177,7 +180,7 @@ async function downloadVideoHeadless(igUrl: string, signal?: AbortSignal): Promi
   if (!(await probeDevBrowserOnce())) {
     throw new Error(`${ENODEVBROWSER}: dev-browser not installed on server`);
   }
-  const shortcode = igUrl.match(/\/(p|reel|tv)\/([^/?#]+)/)?.[2];
+  const shortcode = shortcodeOf(igUrl);
   if (!shortcode) throw new Error(`headless: cannot parse shortcode from ${igUrl}`);
 
   const embedUrl = `https://www.instagram.com/p/${shortcode}/embed/`;
@@ -208,15 +211,15 @@ try {
   console.error('NAV_ERR:' + (err && err.message ? err.message : String(err)))
 }
 `;
-  await Bun.write(scriptPath, script);
-
-  const proc = Bun.spawn(
-    ['dev-browser', 'run', scriptPath],
-    { stdout: 'pipe', stderr: 'pipe' },
-  );
-  const onAbort = () => { try { proc.kill(); } catch {} };
-  signal?.addEventListener('abort', onAbort);
+  let onAbort: (() => void) | null = null;
   try {
+    await Bun.write(scriptPath, script);
+    const proc = Bun.spawn(
+      ['dev-browser', 'run', scriptPath],
+      { stdout: 'pipe', stderr: 'pipe' },
+    );
+    onAbort = () => { try { proc.kill(); } catch {} };
+    signal?.addEventListener('abort', onAbort);
     const code = await proc.exited;
     if (signal?.aborted) throw new Error('headless aborted');
     const stdout = await new Response(proc.stdout as ReadableStream<Uint8Array>).text();
@@ -231,16 +234,15 @@ try {
     const videoSrc = stdout.trim().split('\n').pop() || '';
     if (!videoSrc.startsWith('http')) throw new Error(`headless: unexpected output: ${videoSrc.slice(0, 80)}`);
 
-    const dir = await mkdtemp(join(tmpdir(), 'ig-video-headless-'));
-    const outPath = join(dir, 'video.mp4');
-    const dl = await fetch(videoSrc, { signal, headers: CDN_FETCH_HEADERS });
-    if (!dl.ok) throw new Error(`headless CDN stream ${dl.status}`);
-    await saveBodyToFile(dl, outPath, MAX_VIDEO_BYTES);
-    return outPath;
+    return await inTempDir('ig-video-headless-', async (dir) => {
+      const outPath = join(dir, 'video.mp4');
+      const dl = await fetch(videoSrc, { signal, headers: CDN_FETCH_HEADERS });
+      if (!dl.ok) throw new Error(`headless CDN stream ${dl.status}`);
+      await saveBodyToFile(dl, outPath, MAX_VIDEO_BYTES);
+      return outPath;
+    });
   } finally {
-    signal?.removeEventListener('abort', onAbort);
-    // Always clean up the script-dir; the video-output dir is tracked
-    // separately by buildBundle's trackTmpDir for post-bundling cleanup.
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
     void rm(scriptDir, { recursive: true, force: true }).catch(() => {});
   }
 }
@@ -620,108 +622,103 @@ export async function removeExtractedPlace(opts: { userId: string; placeId: numb
 }
 
 export async function listJobsForUser(userId: string, limit = 20, opts: { logs?: boolean } = {}) {
-  const supabaseUrl = config.supabaseUrl;
-  const supabaseServiceKey = config.supabaseServiceKey;
-  if (!supabaseUrl || !supabaseServiceKey) {
+  if (!config.supabaseUrl || !config.supabaseServiceKey) return [];
+  const supabase = createSupabaseClient({ url: config.supabaseUrl, serviceKey: config.supabaseServiceKey });
+  return createJobLister(supabase)(userId, limit, opts);
+}
+
+interface PostPreviewRow {
+  id: number;
+  caption: string | null;
+  transcript: string | null;
+  ocr_text: string | null;
+  location_tag: unknown | null;
+  owner_username?: string | null;
+  shortcode?: string | null;
+}
+
+/** A follow-up read the list can do without: on failure its part is empty. */
+function orNothing<T>(read: Promise<T[]>, what: string): Promise<T[]> {
+  return read.catch((err) => {
+    console.warn(`[ig:jobs] ${what} unavailable: ${err instanceof Error ? err.message : String(err)}`);
     return [];
-  }
-  const supabase = createSupabaseClient({ url: supabaseUrl, serviceKey: supabaseServiceKey });
-
-  const jobs = await supabase.select<{
-    id: number; url: string; status: string; step: string; step_started_at: string | null;
-    attempts: number; last_error: string | null; created_at: string; updated_at: string; post_id: number | null;
-    skip_video: boolean | null;
-  }>('instagram_jobs', {
-    eq: { user_id: userId },
-    select: 'id,url,status,step,step_started_at,attempts,last_error,created_at,updated_at,post_id,skip_video',
-    order: 'created_at.desc',
-    limit,
   });
+}
 
-  const postIds = jobs.map(j => j.post_id).filter((x): x is number => x != null);
-  let placesByPost: Record<number, unknown[]> = {};
-
-  if (postIds.length) {
-    // A post is a shared scrape; places are per user. Without the user
-    // filter a shared post showed other people's rows (and removed ones).
-    const url = `${supabaseUrl}/rest/v1/instagram_places?post_id=in.(${postIds.join(',')})` +
-      `&user_id=eq.${encodeURIComponent(userId)}&status=neq.rejected&order=is_subject.desc,confidence.desc` +
-      `&select=id,post_id,name,name_romanized,city,category,confidence,confidence_band,google_place_id,rating,` +
-      `is_subject,supporting_quote,address,lat,lng,geocode_source,geocode_disagree,` +
-      `signal_source,vote_count,geocode_kakao_id`;
-    const r = await fetch(url, {
-      headers: {
-        apikey: supabaseServiceKey,
-        Authorization: `Bearer ${supabaseServiceKey}`,
-      },
+/** A user's newest jobs, each with its places, a preview of its post and (unless `logs: false`) its log. */
+export function createJobLister(supabase: SupabaseClient) {
+  return async function listJobs(userId: string, limit = 20, opts: { logs?: boolean } = {}) {
+    const jobs = await supabase.select<{
+      id: number; url: string; status: string; step: string; step_started_at: string | null;
+      attempts: number; last_error: string | null; created_at: string; updated_at: string; post_id: number | null;
+      skip_video: boolean | null;
+    }>('instagram_jobs', {
+      eq: { user_id: userId },
+      select: 'id,url,status,step,step_started_at,attempts,last_error,created_at,updated_at,post_id,skip_video',
+      order: 'created_at.desc',
+      limit,
     });
-    if (r.ok) {
-      const rows = await r.json() as Array<{ post_id: number; [key: string]: unknown }>;
-      for (const p of rows) {
-        (placesByPost[p.post_id] ??= []).push(p);
-      }
-    }
-  }
 
-  // Fetch a small preview of each post (caption, transcript) so the UI can
-  // show users *what* the LLM saw when 0 places were extracted. Cheap query —
-  // we already need post_ids for places.
-  const postsById: Record<number, { caption: string | null; transcript: string | null; ocr_text: string | null; location_tag: unknown | null; owner_username?: string | null; shortcode?: string | null }> = {};
-  if (postIds.length) {
-    const postsUrl = `${supabaseUrl}/rest/v1/instagram_posts?id=in.(${postIds.join(',')})` +
-      `&select=id,caption,transcript,ocr_text,location_tag,owner_username,shortcode`;
-    const r = await fetch(postsUrl, {
-      headers: {
-        apikey: supabaseServiceKey,
-        Authorization: `Bearer ${supabaseServiceKey}`,
-      },
+    const postIds = jobs.map(j => j.post_id).filter((x): x is number => x != null);
+    const jobIds = jobs.map(j => j.id);
+    const [places, posts, logs] = await Promise.all([
+      postIds.length
+        ? orNothing(supabase.select<{ post_id: number }>('instagram_places', {
+          // A post is a shared scrape; places are per user. Without the user
+          // filter a shared post showed other people's rows (and removed ones).
+          eq: { user_id: userId },
+          filters: { post_id: `in.(${postIds.join(',')})`, status: 'neq.rejected' },
+          order: 'is_subject.desc,confidence.desc',
+          select: 'id,post_id,name,name_romanized,city,category,confidence,confidence_band,google_place_id,rating,' +
+            'is_subject,supporting_quote,address,lat,lng,geocode_source,geocode_disagree,' +
+            'signal_source,vote_count,geocode_kakao_id',
+        }), 'places')
+        : [],
+      // The caption and transcript the model read, so the user can see why
+      // a post gave no places.
+      postIds.length
+        ? orNothing(supabase.select<PostPreviewRow>('instagram_posts', {
+          filters: { id: `in.(${postIds.join(',')})` },
+          select: 'id,caption,transcript,ocr_text,location_tag,owner_username,shortcode',
+        }), 'post previews')
+        : [],
+      jobIds.length && opts.logs !== false
+        ? orNothing(supabase.select<{ job_id: number }>('instagram_job_logs', {
+          filters: { job_id: `in.(${jobIds.join(',')})` },
+          select: 'id,job_id,step,level,message,created_at',
+          order: 'id.asc',
+          limit: 2000,
+        }), 'logs')
+        : [],
+    ]);
+
+    const placesByPost: Record<number, unknown[]> = {};
+    for (const p of places) (placesByPost[p.post_id] ??= []).push(p);
+    const postsById: Record<number, PostPreviewRow> = {};
+    for (const p of posts) postsById[p.id] = p;
+    const logsByJob: Record<number, unknown[]> = {};
+    for (const l of logs) (logsByJob[l.job_id] ??= []).push(l);
+
+    return jobs.map(j => {
+      const post = j.post_id != null ? postsById[j.post_id] : undefined;
+      return {
+        ...j,
+        places: j.post_id != null ? (placesByPost[j.post_id] ?? []) : [],
+        logs: logsByJob[j.id] ?? [],
+        // Instagram caps captions at 2200 characters; a multi-minute reel's
+        // transcript can be far longer, so its preview is capped to keep the
+        // polling payload small. The model still read the whole transcript.
+        post_preview: post ? {
+          caption: post.caption ?? null,
+          caption_truncated: false,
+          transcript: post.transcript ? post.transcript.slice(0, 5000) : null,
+          transcript_truncated: !!post.transcript && post.transcript.length > 5000,
+          has_ocr: !!post.ocr_text,
+          location_tag: post.location_tag,
+          owner_username: post.owner_username ?? null,
+          shortcode: post.shortcode ?? null,
+        } : null,
+      };
     });
-    if (r.ok) {
-      const rows = await r.json() as Array<{ id: number; caption: string | null; transcript: string | null; ocr_text: string | null; location_tag: unknown | null; owner_username?: string | null; shortcode?: string | null }>;
-      for (const p of rows) postsById[p.id] = p;
-    }
-  }
-
-  let logsByJob: Record<number, unknown[]> = {};
-  const jobIds = jobs.map(j => j.id);
-  if (jobIds.length && opts.logs !== false) {
-    const logsUrl = `${supabaseUrl}/rest/v1/instagram_job_logs?` +
-      `job_id=in.(${jobIds.join(',')})` +
-      `&select=id,job_id,step,level,message,created_at` +
-      `&order=id.asc&limit=2000`;
-    const r = await fetch(logsUrl, {
-      headers: {
-        apikey: supabaseServiceKey,
-        Authorization: `Bearer ${supabaseServiceKey}`,
-      },
-    });
-    if (r.ok) {
-      const rows = await r.json() as Array<{ job_id: number; [key: string]: unknown }>;
-      for (const l of rows) (logsByJob[l.job_id] ??= []).push(l);
-    }
-  }
-
-  return jobs.map(j => {
-    const post = j.post_id != null ? postsById[j.post_id] : undefined;
-    return {
-      ...j,
-      places: j.post_id != null ? (placesByPost[j.post_id] ?? []) : [],
-      logs: logsByJob[j.id] ?? [],
-      // Preview the same caption + transcript the LLM saw, so the user can
-      // verify what the model was looking at. Instagram caps captions at
-      // 2200 chars; transcripts can be long for multi-minute reels, so we
-      // still cap transcript previews to keep the polling payload reasonable.
-      // (The full transcript is still what the LLM extracted from.)
-      post_preview: post ? {
-        caption: post.caption ?? null,
-        caption_truncated: false,
-        transcript: post.transcript ? post.transcript.slice(0, 5000) : null,
-        transcript_truncated: !!post.transcript && post.transcript.length > 5000,
-        has_ocr: !!post.ocr_text,
-        location_tag: post.location_tag,
-        owner_username: post.owner_username ?? null,
-        shortcode: post.shortcode ?? null,
-      } : null,
-    };
-  });
+  };
 }

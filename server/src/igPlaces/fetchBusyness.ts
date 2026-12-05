@@ -10,6 +10,7 @@
 
 import type { BusynessLevel, BusynessSource } from './types';
 import { GEMINI_MODEL, GEMINI_BASE, fetchGeminiModel, geminiThinking } from './gemini';
+import { textFromGeminiParts, type GeminiPart } from '../geminiStream';
 
 export interface BusynessResult {
   busyness: BusynessLevel;
@@ -94,13 +95,8 @@ async function fetchBusynessFromGemini(
 
   if (!r.ok) return null;
 
-  const j = await r.json() as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const text = j.candidates?.[0]?.content?.parts
-    ?.map((p) => p.text)
-    .filter(Boolean)
-    .join('') ?? '';
+  const j = await r.json() as { candidates?: Array<{ content?: { parts?: GeminiPart[] } }> };
+  const text = textFromGeminiParts(j.candidates?.[0]?.content?.parts);
 
   // Strip optional markdown fences before parsing.
   const cleaned = text.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();

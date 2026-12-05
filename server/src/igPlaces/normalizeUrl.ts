@@ -6,6 +6,17 @@ const IG_HOSTS = new Set(['instagram.com', 'www.instagram.com', 'm.instagram.com
 // same post.
 const POST_PATH = /^\/(?:[A-Za-z0-9._]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)(?:\/.*)?$/;
 
+const SHORTCODE = /\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/;
+
+/**
+ * The post's shortcode from any Instagram post URL (any of the four kinds,
+ * with or without a prefix, suffix, query or hash); '' when there is none.
+ * Never throws: callers pass stored, cached and partial URLs.
+ */
+export function shortcodeOf(url: string): string {
+  return SHORTCODE.exec(url)?.[1] ?? '';
+}
+
 /** True when the URL names one Instagram post that the importer can read. */
 export function isInstagramUrl(input: string): boolean {
   try {
