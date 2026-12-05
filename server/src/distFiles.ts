@@ -24,30 +24,6 @@ export function createDistReader(dir: string, { memoise }: { memoise: boolean })
 }
 
 /**
- * A memo with a hard size cap, for values keyed by something a visitor
- * chooses (a URL path). Past `max` the oldest entry goes, so random paths can
- * churn it but never grow it.
- */
-export function createBoundedMemo<V>(max: number, { enabled }: { enabled: boolean }) {
-  const cache = new Map<string, V>();
-  return {
-    get(key: string, make: () => V): V {
-      const hit = cache.get(key);
-      if (hit !== undefined) return hit;
-      const value = make();
-      if (!enabled) return value;
-      if (cache.size >= max) {
-        const oldest = cache.keys().next().value;
-        if (oldest !== undefined) cache.delete(oldest);
-      }
-      cache.set(key, value);
-      return value;
-    },
-    size: () => cache.size,
-  };
-}
-
-/**
  * The built site under `dist`: the service worker, hashed bundles, the static
  * pages, public files and the SPA shell, with the legacy redirects. Mount it
  * after every API route and the preview router.
@@ -105,12 +81,11 @@ export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string;
   // The SPA shell, with per-route title / description / preview card. The HTML
   // itself must never be long-cached — it references hashed asset filenames that
   // change on every build, so a stale index.html would point at deleted bundles.
-  // Rendered shells are memoised per path (og:url and canonical carry it); the
-  // cap bounds what random paths can make it hold.
-  const renderedShells = createBoundedMemo<string>(256, { enabled: memoise });
+  // Each request renders its own (og:url and canonical carry the path): a
+  // render is a few string replaces, cheaper to redo than to hold per path.
   const spaShell = async (c: Context) => {
     const template = await readDist("index.html", stripExistingPreviewMeta);
-    const html = renderedShells.get(c.req.path, () => injectPreviewMeta(template, c.req.path, siteUrl));
+    const html = injectPreviewMeta(template, c.req.path, siteUrl);
     c.header("Cache-Control", "no-cache, no-store, must-revalidate");
     c.header("Pragma", "no-cache");
     c.header("Expires", "0");

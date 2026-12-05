@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Hono } from "hono"
-import { createBoundedMemo, createDistReader, mountSite } from "./distFiles"
+import { createDistReader, mountSite } from "./distFiles"
 
 const dirs: string[] = []
 async function distWith(files: Record<string, string>) {
@@ -42,28 +42,6 @@ describe("createDistReader", () => {
     await expect(read("home.html")).rejects.toThrow()
     await writeFile(join(dir, "home.html"), "here now")
     expect(await read("home.html")).toBe("here now")
-  })
-})
-
-describe("createBoundedMemo", () => {
-  test("holds at most max entries, dropping the oldest", () => {
-    const memo = createBoundedMemo<string>(2, { enabled: true })
-    let made = 0
-    const make = (v: string) => () => (made++, v)
-    memo.get("/a", make("A"))
-    memo.get("/b", make("B"))
-    memo.get("/c", make("C"))
-    expect(memo.size()).toBe(2)
-    expect(memo.get("/c", make("C2"))).toBe("C")
-    expect(memo.get("/a", make("A2"))).toBe("A2")
-    expect(made).toBe(4)
-  })
-
-  test("disabled: always makes, never holds", () => {
-    const memo = createBoundedMemo<string>(2, { enabled: false })
-    expect(memo.get("/a", () => "1")).toBe("1")
-    expect(memo.get("/a", () => "2")).toBe("2")
-    expect(memo.size()).toBe(0)
   })
 })
 
