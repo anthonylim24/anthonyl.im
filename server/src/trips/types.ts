@@ -136,8 +136,8 @@ export interface TripDay {
 
 // ── Trip appearance (configurable, AI-fillable theming) ──────────────────
 //
-// Drives the Korea-dossier-style rendering of trip pages. Every field has a
-// sensible default; AI generation proposes values and the editor overrides.
+// Drives how a trip page looks. Every field has a sensible default; AI
+// generation proposes values and the editor overrides.
 
 export type TripAccent = "rose" | "amber" | "emerald" | "sky" | "violet"
 

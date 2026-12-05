@@ -12,7 +12,6 @@ https://anthonyl.im/preview/pr/<n>/
 | --- | --- |
 | Chatbot | `/preview/pr/<n>/` |
 | BreathFlow | `/preview/pr/<n>/breathwork` |
-| Korea | `/preview/pr/<n>/trips/korea-2026` (`/korea` redirects) |
 | Trips | `/preview/pr/<n>/trips` |
 
 The sticky PR comment (`<!-- pr-preview -->`) and the GitHub deployment
@@ -40,16 +39,16 @@ The sticky PR comment (`<!-- pr-preview -->`) and the GitHub deployment
   does not run a stack of Hono processes. Older PRs keep their frontend;
   API calls 404 until that PR's sidecar is the live one.
 
-Korea and Trips still require a Clerk session on this origin. Previews
+Trips still requires a Clerk session on this origin. Previews
 never bake `VITE_DEV_BEARER`. Agents mint a session for a **dedicated
 screenshot identity** via
 [Clerk Agent Tasks](https://clerk.com/docs/guides/development/testing/agent-tasks)
 — see below. That user is `screenshots@anthonyl.im` on the **production**
 Clerk instance (`DEFAULT_CLERK_AGENT_USER_ID`; no password, sessions only
 come from agent tasks), because previews sign in with production Clerk.
-It is not a personal production login. It can view and edit the shared
-`korea-2026` seed trip (`sharedWithAllUsers`). Do not sign in to
-production `/trips` or `/trips/korea-2026` for screenshots.
+It is not a personal production login. It sees only the trips it owns or
+joined; make one in the preview when a screenshot needs a trip page. Do not
+sign in to production `/trips` for screenshots.
 
 ## Agent workflow (screenshots)
 
@@ -66,11 +65,11 @@ production `/trips` or `/trips/korea-2026` for screenshots.
    `sha` matches (prefix match is OK).
 
 2. For Clerk-gated preview routes, apply a screenshot-user session
-   **before** screenshotting. One command signs Chrome into both
-   `/trips` and `/trips/korea-2026` (same-origin cookies; `/korea` redirects):
+   **before** screenshotting. One command signs Chrome into every
+   `/trips` page (same-origin cookies):
 
    ```bash
-   bun scripts/clerk-agent-login.ts --pr <n> --path /trips/korea-2026
+   bun scripts/clerk-agent-login.ts --pr <n> --path /trips
    ```
 
    The helper mints a Clerk Agent Task + Testing Token and applies them
@@ -169,8 +168,8 @@ Same-origin untrusted HTML can read production cookies. Mitigations:
   accepts it. That is why previews are same-repo only.
 - Preview JS never falls back to production `/api`
 - Agent login uses a dedicated Clerk screenshot user — never a personal
-  production session. That user can edit the shared `korea-2026` seed
-  (`sharedWithAllUsers`); do not treat it as write-isolated.
+  production session. Its trips live in production storage; do not treat
+  it as write-isolated.
 - Login helper re-execs from `origin/main` before sending credentials.
   Do not run a PR-controlled copy with `--skip-main-check`.
 - `X-Robots-Tag: noindex, nofollow` + `robots.txt` `Disallow: /preview/`
@@ -206,7 +205,7 @@ Do not add fork-PR previews without moving them off `anthonyl.im`.
 | `server/src/previewApiApp.ts` | API-only Hono app (no SPA, no IG worker) |
 | `server/src/previewStamp.ts` | CLI used by CI after `vite build` |
 | `scripts/wait-for-preview.ts` | agent poller |
-| `scripts/clerk-agent-login.ts` | apply a Clerk screenshot-user session for `/trips` + `/trips/korea-2026` (do not paste tickets) |
+| `scripts/clerk-agent-login.ts` | apply a Clerk screenshot-user session for `/trips` (do not paste tickets) |
 | `server/src/routes/agentSession.ts` | `POST /api/agent/session` (secret, collaborator push/admin, or installation token for this repo) |
 | `frontend/src/lib/routerBasename.ts` | React Router `basename` from Vite `base` |
 | `frontend/src/lib/apiBase.ts` | `VITE_API_BASE` rewrite (no production `/api` fallback) |
