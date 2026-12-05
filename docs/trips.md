@@ -166,7 +166,7 @@ start > substring, then all-words / subsequence only when nothing better
 matches; accent- and case-insensitive, Hangul to jamo), `tripCommands` /
 `tripListCommands`. Global keys: ⌘K / Ctrl+K toggles; `?` opens the shortcuts
 sheet unless typing or a dialog is open. Theme commands write through
-`koreaUtils` and fire `THEME_EVENT` so the header toggle follows.
+`themePreference` and fire `THEME_EVENT` so the header toggle follows.
 
 **Calendar export:** "Export to calendar" in the trip menu and each day's
 "…" menu downloads an RFC 5545 `.ics` built client-side by
@@ -246,16 +246,3 @@ its own `TRIPS_STORE=memory` API and seeded with
 GPU, CPU 4x, alternating targets, medians) is in the script's header. `--look
 glass` and `--theme dark` cover the other looks. The 3D scenarios need a dev
 build (no Google key).
-
-## Korea helpers (`frontend/src/pages/Korea/`)
-
-The legacy Korea pages are gone; frontend `/korea*` redirects to
-`/trips/korea-2026` (`pages/Trips/KoreaRedirects.tsx`). What remains are the
-helpers Trips imports. Do not add `/japan`-style routes.
-
-| File | Purpose |
-|------|---------|
-| `ConciergeText.tsx` | Concierge markdown renderer (with `conciergeMarkdown.ts`) |
-| `ThemeToggle.tsx`, `koreaUtils.ts` | Light / dark / system theme toggle and persistence for the Trips layout |
-| `types.ts` | `Reservation` shape used by `pages/Trips/reservationView.ts` |
-| `korea.stylex.ts` | Palette constants for the theme toggle |

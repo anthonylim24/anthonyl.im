@@ -38,7 +38,7 @@ describe("itemToReservation", () => {
     expect(itemToReservation(place({ id: "p1", title: "Senso-ji" }), day, 1)).toBeNull()
   })
 
-  it("projects booking fields onto the Korea card shape", () => {
+  it("projects booking fields onto the reservation card shape", () => {
     const item = reservation({
       id: "r1",
       title: "Ichiran",

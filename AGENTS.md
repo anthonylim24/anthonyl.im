@@ -44,7 +44,6 @@ anthonyl.im/
 │   │   │   ├── motion/ platform/ safety/ session/ recommend/
 │   │   ├── pages/
 │   │   │   ├── Landing/         # `/lab` landing: content, StyleX, WebGPU hero scene
-│   │   │   ├── Korea/           # Concierge client, markdown and theme helpers Trips imports (no pages)
 │   │   │   └── Trips/           # "The atlas": map-first trip planner + concierge
 │   │   │       ├── TripsLayout, TripsIndex, TripCreate, TripWorkspace, TripJoin, TripChat
 │   │   │       ├── workspace/   # OverviewPanel, DayPanel, ItemCard, AddStop, AiPanels, DetailsDialog
@@ -76,7 +75,7 @@ anthonyl.im/
 │       │   ├── trips.ts         # /api/trips/* (Clerk required)
 │       │   ├── instagramPlaces.ts
 │       │   └── agentSession.ts  # POST /api/agent/session
-│       ├── trips/               # Domain, store, AI, chat, korea seed, place catalog
+│       ├── trips/               # Domain, store, AI, chat
 │       ├── igPlaces/            # Instagram pipeline: Apify fetch, Gemini extraction, worldwide geocoding
 │       ├── gemini*.ts           # Shared Gemini stream/tools/grounding
 │       ├── preview*.ts          # PR preview router + sidecar
