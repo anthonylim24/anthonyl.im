@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { Context, Hono } from "hono";
 import { serveStatic } from "hono/bun";
+import { shouldSpaFallback } from "./preview";
 import { injectPreviewMeta, stripExistingPreviewMeta } from "./shellMeta";
 import { STATIC_PAGES } from "./staticPages";
 
@@ -141,6 +142,12 @@ export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string;
     app.get(path, (c) => c.redirect("/trips", 301));
   }
 
-  // Serve index.html for all other routes (SPA fallback).
-  app.get("*", spaShell);
+  // Serve index.html for all other routes (SPA fallback), but a missing file
+  // with a static extension is a 404: an old favicon or card answered with
+  // HTML gets cached as that file. No app route ends in one of these.
+  app.get("*", async (c) => {
+    if (shouldSpaFallback(c.req.path.slice(1))) return spaShell(c);
+    c.header("Cache-Control", "no-cache, no-store, must-revalidate");
+    return c.text("Not found", 404);
+  });
 }

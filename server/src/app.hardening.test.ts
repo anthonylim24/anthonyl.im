@@ -56,6 +56,12 @@ test("the retired Korea and entity endpoints are JSON 404s, not the SPA shell", 
   }
 })
 
+test("a public file that is not there is a 404, built or not", async () => {
+  const app = await loadApp()
+  const res = await app.request("/og-nope.jpg")
+  expect(res.status).toBe(404)
+})
+
 test("/health stays public; /health/metrics needs a local shell or the token", async () => {
   const app = await loadApp()
   expect((await app.request("/health")).status).toBe(200)

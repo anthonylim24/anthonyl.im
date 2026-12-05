@@ -113,6 +113,18 @@ describe("mountSite", () => {
     expect(await gone.text()).toBe("Not found")
   })
 
+  test("a missing public file is a 404, not the shell", async () => {
+    const app = await site()
+    for (const path of ["/og-nope.jpg", "/favicon-old.svg", "/legal.css.map", "/OG-NOPE.JPG"]) {
+      const res = await app.request(path)
+      expect(res.status).toBe(404)
+      expect(res.headers.get("cache-control")).toBe("no-cache, no-store, must-revalidate")
+      expect(await res.text()).toBe("Not found")
+    }
+    expect((await app.request("/trips/tokyo-2026")).status).toBe(200)
+    expect((await app.request("/korea/map.png")).status).toBe(301)
+  })
+
   test("the static pages are plain HTML that revalidates", async () => {
     const app = await site()
     for (const [path, text] of [["/home", "home"], ["/privacy", "privacy"], ["/terms", "terms"]]) {
