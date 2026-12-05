@@ -12,7 +12,7 @@ git push → GitHub Actions (.github/workflows/deploy.yml)
               ├─ frontend build              # uses FRONTEND_ENV GH secret
               │  → frontend/dist             # CI-built artifact
               ├─ SSH to droplet (stages the run's commit, github.sha, never main's tip):
-              │  ├─ shallow clone → ~/anthonyl.im.next
+              │  ├─ fetch the run's commit → ~/anthonyl.im.next
               │  ├─ copy ~/.env  →  staged root
               │  ├─ bun install --frozen-lockfile
               │  └─ apt/curl ↓ yt-dlp + ffmpeg + dev-browser (idempotent, non-fatal)
@@ -69,7 +69,7 @@ VITE_GOOGLE_MAP_TILES_API_KEY=...             # referrer-restricted to *.anthony
 VITE_ENABLE_SERVICE_WORKER=true
 ```
 
-If `VITE_CLERK_PUBLISHABLE_KEY` isn't in `FRONTEND_ENV`, `/korea/ingest` will show the **"Frontend build is missing Clerk configuration"** banner and polling won't work. (Verified by `grep -c 'pk_live_' frontend/dist/assets/*.js` — expect ≥1 after a good build.)
+If `VITE_CLERK_PUBLISHABLE_KEY` isn't in `FRONTEND_ENV`, the Trips sign-in gate will show the **"Frontend build is missing Clerk configuration"** banner and polling won't work. (Verified by `grep -c 'pk_live_' frontend/dist/assets/*.js` — expect ≥1 after a good build.)
 
 ## On the droplet — one-time setup
 
@@ -191,7 +191,7 @@ Out of scope for this README — the droplet should already have nginx or caddy 
 
 ## Local dev / automated testing without Clerk
 
-The IG-places routes and the Korea auth gate normally require a Clerk session. For local development + browser automation, set a matching pair of dev bearers and the entire Clerk path is bypassed:
+The IG-places routes and the Trips auth gate normally require a Clerk session. For local development + browser automation, set a matching pair of dev bearers and the entire Clerk path is bypassed:
 
 1. **Server side** — already supported by `server/src/middleware/clerkAuth.ts`. Set in repo-root `.env`:
    ```
@@ -210,7 +210,7 @@ The IG-places routes and the Korea auth gate normally require a Clerk session. F
    ```bash
    cd frontend && VITE_DEV_BEARER=$IG_DEV_BEARER bun run build
    cd .. && bun run server/app.ts
-   # Open http://localhost:3000/trips/korea-2026/places — no sign-in required
+   # Open http://localhost:3000/trips — no sign-in required
    ```
 
 **Production safety:** the deploy workflow's `FRONTEND_ENV` secret must NOT include `VITE_DEV_BEARER`. The droplet's `.env` SHOULD NOT include `IG_DEV_BEARER` in production deploys — or if it does, the value must be cryptographically random and treated as a master credential. Playwright's hermetic e2e stack sets `VITE_DEV_BEARER=codex-dev-bearer` on the Vite server to match `IG_DEV_BEARER`.
@@ -220,10 +220,10 @@ The IG-places routes and the Korea auth gate normally require a Clerk session. F
 Do **not** bake `VITE_DEV_BEARER` into a preview. Apply a [Clerk Agent Task](https://clerk.com/docs/guides/development/testing/agent-tasks) from a trusted `origin/main` checkout (the helper can send secrets). One command covers `/trips` and `/trips/korea-2026`. **Do not paste the ticket URL.**
 
 ```bash
-bun scripts/clerk-agent-login.ts --pr <n> --path /trips/korea-2026
+bun scripts/clerk-agent-login.ts --pr <n> --path /trips
 ```
 
-`CLERK_AGENT_USER_ID` / `CLERK_AGENT_USER_EMAIL` must be a **dedicated screenshot user**, not a personal production login. That user can view/edit the shared `korea-2026` seed trip (`sharedWithAllUsers`). Do not mint a session for production `/trips` or `/trips/korea-2026`.
+`CLERK_AGENT_USER_ID` / `CLERK_AGENT_USER_EMAIL` must be a **dedicated screenshot user**, not a personal production login. That user owns only the trips it creates. Do not mint a session for production `/trips`.
 
 The login helper defaults to this repo's screenshot user when the id is unset, then re-execs from `origin/main` before sending credentials. Cursor cloud `gh` tokens have no `permissions.push`; production accepts them when the GitHub App installation includes `AGENT_GITHUB_REPO`.
 
@@ -343,7 +343,7 @@ begin
 end $$;
 ```
 
-Effect: users can pin their IG-extracted places to specific Korea trip days.
+Effect: users can pin their IG-extracted places to specific trip days.
 Assigned places appear in the day page's "From your Instagram saves" section
 and in Map Mode as `priority: 'scheduled'` markers.
 
