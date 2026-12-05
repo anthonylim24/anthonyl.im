@@ -87,13 +87,30 @@ describe("trips auth", () => {
 
   test("the rate limit is per signed-in user, not per address", async () => {
     const { app } = makeApp({
-      rateLimit: createRateLimit({ windowMs: 60_000, max: 1, keyPrefix: "trips-per-user-test", key: userOrClientKey }),
+      rateLimit: {
+        read: createRateLimit({ windowMs: 60_000, max: 1, keyPrefix: "trips-per-user-test", key: userOrClientKey }),
+        write: createRateLimit({ windowMs: 60_000, max: 1, keyPrefix: "trips-per-user-test-w", key: userOrClientKey }),
+      },
     })
     const sameIp = { "cf-connecting-ip": "203.0.113.5" }
     expect((await app.request("/api/trips", { headers: { ...AUTH, ...sameIp } })).status).toBe(200)
     expect((await app.request("/api/trips", { headers: { ...AUTH, ...sameIp } })).status).toBe(429)
     const other = { ...sameIp, Authorization: "Bearer other-token" }
     expect((await app.request("/api/trips", { headers: other })).status).toBe(200)
+  })
+
+  test("reads and writes have their own budgets, so polling never blocks a save", async () => {
+    const { app } = makeApp({
+      rateLimit: {
+        read: createRateLimit({ windowMs: 60_000, max: 3, keyPrefix: "trips-split-test-r", key: userOrClientKey }),
+        write: createRateLimit({ windowMs: 60_000, max: 2, keyPrefix: "trips-split-test-w", key: userOrClientKey }),
+      },
+    })
+    const trip = await createTrip(app)
+    const read = () => app.request(`/api/trips/${trip.id}`, { headers: AUTH })
+    const save = () => app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ name: "Renamed" }) })
+    expect([(await read()).status, (await read()).status, (await read()).status, (await read()).status]).toEqual([200, 200, 200, 429])
+    expect([(await save()).status, (await save()).status]).toEqual([200, 429])
   })
 })
 

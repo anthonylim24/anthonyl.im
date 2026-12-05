@@ -57,8 +57,11 @@ export interface TripsRouterDeps {
   generateGraceMs?: number
   /** Gap between keep-alive bytes on a slow /generate body (tests shorten it). */
   generateHeartbeatMs?: number
-  /** Runs after the auth gate, so it can key on the signed-in user. */
-  rateLimit?: MiddlewareHandler
+  /** Run after the auth gate, so they can key on the signed-in user. Reads
+   *  (GET) and writes have separate budgets: the editor polls a review and
+   *  the neighborhoods tab every few seconds, and that must never use up the
+   *  budget its autosaves need. */
+  rateLimit?: { read: MiddlewareHandler; write: MiddlewareHandler }
   /** Reads bookings out of a pasted confirmation. Undefined: built from the server's Gemini / Groq keys; null: not available (503). */
   parseBookings?: BookingParser | null
   /** Recommends days for a wishlist idea. Undefined: Gemini 4 Hydrogen from the server's Gemini key, or the distance ranking alone without one. */
@@ -200,7 +203,8 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     c.set("userId" as never, userId as never)
     await next()
   })
-  if (deps.rateLimit) trips.use("*", deps.rateLimit)
+  const limits = deps.rateLimit
+  if (limits) trips.use("*", (c, next) => (c.req.method === "GET" || c.req.method === "HEAD" ? limits.read : limits.write)(c, next))
   trips.use(
     "*",
     bodyLimit({

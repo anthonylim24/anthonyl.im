@@ -109,7 +109,10 @@ app.route(
   "/api/trips",
   createTripsRouter({
     store: tripStore,
-    rateLimit: createRateLimit({ windowMs: 60_000, max: 60, keyPrefix: "trips", key: userOrClientKey }),
+    rateLimit: {
+      read: createRateLimit({ windowMs: 60_000, max: 240, keyPrefix: "trips-read", key: userOrClientKey }),
+      write: createRateLimit({ windowMs: 60_000, max: 60, keyPrefix: "trips", key: userOrClientKey }),
+    },
     verifyAuth: (authHeader) =>
       verifyClerkOptional(authHeader, {
         secretKey: config.clerkSecretKey,
