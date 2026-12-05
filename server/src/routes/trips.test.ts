@@ -133,6 +133,50 @@ describe("trips CRUD", () => {
     expect(res.status).toBe(400)
   })
 
+  describe("dates", () => {
+    const create = (startDate: string, endDate: string) =>
+      app.request("/api/trips", { method: "POST", headers: AUTH, body: JSON.stringify({ name: "T", destinations: ["Tokyo"], startDate, endDate }) })
+    const issuesOf = async (res: Response) => ((await res.json()) as { issues: Array<{ path: string[]; message: string }> }).issues
+
+    test("a date that is not on the calendar is refused, not rolled over", async () => {
+      for (const [start, end, field] of [["2026-02-30", "2026-03-02", "startDate"], ["2026-03-01", "2026-13-01", "endDate"], ["0000-00-00", "2026-01-01", "startDate"]]) {
+        const res = await create(start!, end!)
+        expect(`${start}..${end} ${res.status}`).toBe(`${start}..${end} 400`)
+        expect((await issuesOf(res)).map((issue) => issue.path)).toContainEqual([field])
+      }
+    })
+
+    test("a trip runs at most 60 days", async () => {
+      const sixty = await create("2026-01-01", "2026-03-01")
+      expect(sixty.status).toBe(201)
+      expect(((await sixty.json()) as { trip: { days: unknown[] } }).trip.days).toHaveLength(60)
+      const year = await create("2026-01-01", "2026-12-31")
+      expect(year.status).toBe(400)
+      expect(await issuesOf(year)).toContainEqual(expect.objectContaining({ path: ["endDate"], message: "a trip can run up to 60 days" }))
+    })
+
+    test("a save that stretches a trip past 60 days is refused", async () => {
+      const trip = await createTrip(app)
+      const res = await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ endDate: "2026-09-30" }) })
+      expect(res.status).toBe(400)
+      expect(await issuesOf(res)).toContainEqual(expect.objectContaining({ path: ["endDate"], message: "a trip can run up to 60 days" }))
+    })
+
+    test("a stored trip whose dates are already out of range still saves edits that keep them", async () => {
+      const { app: own, store } = makeApp()
+      const trip = await createTrip(own)
+      const stored = (await store.get(trip.id))!
+      const old = { ...stored, endDate: "2026-12-31" }
+      expect(await store.updateIfUnchanged(old, stored.updatedAt)).toBe(true)
+      const res = await own.request(`/api/trips/${trip.id}`, {
+        method: "PATCH",
+        headers: AUTH,
+        body: JSON.stringify({ name: "Renamed", startDate: old.startDate, endDate: old.endDate, baseUpdatedAt: old.updatedAt }),
+      })
+      expect(res.status).toBe(200)
+    })
+  })
+
   test("lists the caller's own trips and nobody else's", async () => {
     const mine = await createTrip(app)
     await createTrip(app, { ...AUTH, Authorization: "Bearer other-token" })

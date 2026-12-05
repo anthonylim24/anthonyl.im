@@ -33,6 +33,7 @@ import {
   REVIEW_MAX_ATTEMPTS,
   settleStaleRun,
   defaultTripSlug,
+  tripRangeIssues,
   updateTripSchema,
   withoutScheduledIdeas,
   type EnhancementRun,
@@ -448,6 +449,13 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       })
       if (next.endDate < next.startDate) {
         return c.json({ error: "endDate must be on or after startDate" }, 400)
+      }
+      // Only a save that moves the dates is held to the calendar and the
+      // 60-day cap: every autosave resends them, and a trip stored before
+      // the cap must stay editable.
+      if (next.startDate !== fresh.startDate || next.endDate !== fresh.endDate) {
+        const issues = tripRangeIssues(next.startDate, next.endDate)
+        if (issues.length > 0) return c.json({ error: "invalid update", issues }, 400)
       }
       if (await deps.store.updateIfUnchanged(next, fresh.updatedAt)) {
         return c.json({ trip: present(next, access) })
