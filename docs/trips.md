@@ -121,7 +121,9 @@ it is a non-modal `complementary` region; expanded or on a phone it is a
 modal dialog. A place card that names a stop already on the day records it
 as `preexisting` and never offers Undo; proposal Undo is offered only while
 the touched days still match what Apply saved (`daysFingerprint`). "Show"
-opens `/day/:dayId#item-<id>`.
+opens `/day/:dayId#item-<id>`. The panel stays open across a day switch, so
+`useReloadBlock` holds an app update while its box holds text or a reply is
+coming.
 
 **Live forecast:** `forecast.ts` reads Open-Meteo (keyless, through
 `fetchExternal`) for the days inside its 16-day window, each day at its first
