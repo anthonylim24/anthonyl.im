@@ -392,7 +392,7 @@ The deploy workflow does not run `install-droplet.sh`; run it by hand after chan
 
 ## Monitoring
 
-- `.github/workflows/uptime.yml` probes `/health`, `/health/ready`, `/`, `/trips` and the sign-in API every 15 minutes from GitHub. A failure opens one issue labelled `uptime` (later failures comment on it); the next healthy run closes it.
+- `.github/workflows/uptime.yml` probes `/health`, `/health/ready`, `/`, `/trips` and the sign-in API from GitHub. Its cron asks for every 15 minutes, but GitHub runs scheduled workflows when it has capacity: from 2026-11-14 to 2026-12-05 it ran 58 times (median gap 7.9 hours, longest 25.4 hours) instead of 96 a day. Treat it as a slow backstop, not an alert. A failure opens one issue labelled `uptime` (later failures comment on it); the next healthy run closes it.
 - `/health/ready` and `/health/metrics` are described in `docs/observability.md`.
 - Browser-side failures appear in the server log as `[client] <kind> …` lines: `journalctl -u anthonyl.im --since today | grep '\[client\]'`.
 
