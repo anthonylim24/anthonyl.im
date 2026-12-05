@@ -9,6 +9,9 @@ import { isDateString, isNonNegativeNumber, isRecord } from '@/stores/sessionRec
  *   successful pull and kept after sign-out, so the data stays usable offline
  *   but is never merged into a different account.
  * - `xpBase`: the cloud XP total this device last agreed with (see `mergeXP`).
+ * - `pushingXp`: the XP total a push that has not been answered was sending.
+ *   A cloud that holds exactly this at the next pull got the push even though
+ *   its answer was lost, so it is not counted twice.
  * - `dirty`: local changes have not reached the cloud yet. Decides whose copy
  *   wins a conflict on the next pull, even after a reload.
  * - `pushedResetAt`: the history erase the cloud has already applied, so the
@@ -19,6 +22,7 @@ import { isDateString, isNonNegativeNumber, isRecord } from '@/stores/sessionRec
 export interface SyncMeta {
   ownerId: string
   xpBase: number
+  pushingXp: number | null
   dirty: boolean
   pushedResetAt: string | null
 }
@@ -46,9 +50,15 @@ export function parseSyncMeta(raw: string | null): SyncMeta | null {
   return {
     ownerId: value.ownerId,
     xpBase: isNonNegativeNumber(value.xpBase) ? value.xpBase : 0,
+    pushingXp: isNonNegativeNumber(value.pushingXp) ? value.pushingXp : null,
     dirty: value.dirty === true,
     pushedResetAt: isDateString(value.pushedResetAt) ? value.pushedResetAt : null,
   }
+}
+
+/** The cloud XP total this device agrees with: what an unanswered push sent, when the cloud holds exactly that, or else `xpBase`. */
+export function agreedXp(meta: SyncMeta, cloudXp: number): number {
+  return meta.pushingXp === cloudXp ? cloudXp : meta.xpBase
 }
 
 export function readSyncMeta(storage: MetaStorage | null = browserStorage()): SyncMeta | null {

@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClerkSupabaseClient } from '@/lib/supabase'
 import { reportClientEvent } from '@/lib/telemetry'
 import { mergeSnapshots } from '@/lib/cloudSync/merge'
-import { markSyncMetaDirty, readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
+import { agreedXp, markSyncMetaDirty, readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
 import { pullCloud, pushCloud, sessionsToPush, upsertProfile } from '@/lib/cloudSync/remote'
 import { applySnapshot, readLocalSnapshot, resetLocalStores, subscribeToStores } from '@/lib/cloudSync/snapshot'
 import { dispatchSync, setSyncClient, useSyncStore } from '@/lib/cloudSync/store'
@@ -37,7 +37,7 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
     if (meta && meta.ownerId !== userId) resetLocalStores(null)
     const own = meta !== null && meta.ownerId === userId
     const merged = mergeSnapshots(readLocalSnapshot(), cloud.snapshot, {
-      xpBase: meta === null ? null : own ? meta.xpBase : 0,
+      xpBase: meta === null ? null : own ? agreedXp(meta, cloud.snapshot.gamification.xp) : 0,
       prefer: own && meta.dirty ? 'local' : 'cloud',
       localIsOwn: own,
     })
@@ -45,6 +45,7 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
     writeSyncMeta({
       ownerId: userId,
       xpBase: cloud.snapshot.gamification.xp,
+      pushingXp: null,
       dirty: true,
       pushedResetAt: cloud.snapshot.history.resetAt,
     })
@@ -67,6 +68,7 @@ async function push(client: SupabaseClient, userId: string, seq: number, cloudId
   const resetAt = snapshot.history.resetAt
   const sessions = sessionsToPush(snapshot.history.sessions, cloudIds)
   try {
+    if (meta?.ownerId === userId) writeSyncMeta({ ...meta, pushingXp: snapshot.gamification.xp })
     await pushCloud(client, userId, {
       snapshot,
       sessions,
@@ -78,6 +80,7 @@ async function push(client: SupabaseClient, userId: string, seq: number, cloudId
     writeSyncMeta({
       ownerId: userId,
       xpBase: snapshot.gamification.xp,
+      pushingXp: null,
       dirty: after.tag === 'ready' && after.dirty,
       pushedResetAt: resetAt,
     })

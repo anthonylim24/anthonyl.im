@@ -65,6 +65,7 @@ export async function eraseAllData(now: Date = new Date()): Promise<void> {
     writeSyncMeta({
       ownerId: userId,
       xpBase: 0,
+      pushingXp: null,
       dirty: readSyncMeta()?.dirty ?? false,
       pushedResetAt: sessionsErased ? resetAt : null,
     })
