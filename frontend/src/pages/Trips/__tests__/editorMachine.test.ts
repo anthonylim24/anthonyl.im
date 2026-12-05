@@ -356,6 +356,15 @@ describe("someone else's changes", () => {
     expect(editorReducer(edited, { type: "DEBOUNCE_ELAPSED" })).toBe(edited)
   })
 
+  it("while asking, takes a newer copy: one that agrees ends the question, one that still clashes is the one asked about", () => {
+    const conflicted = run([rename("Mine"), { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T1, name: "Theirs" }) }], loaded())
+    const agreed = editorReducer(conflicted, { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T2, name: "Mine" }) }) as Ready
+    expect(agreed).toMatchObject({ doc: { name: "Mine", updatedAt: T2 }, base: { updatedAt: T2 }, sync: { k: "clean" } })
+    const still = editorReducer(conflicted, { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T2, name: "Theirs again" }) }) as Ready
+    expect(still.sync).toMatchObject({ k: "conflict", theirs: { name: "Theirs again", updatedAt: T2 } })
+    expect(still.doc.name).toBe("Mine")
+  })
+
   it("on “Use theirs” drops the traveller's version", () => {
     const conflicted = run([rename("Mine"), { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T1, name: "Theirs" }) }], loaded())
     const state = editorReducer(conflicted, { type: "RESOLVE", keep: "theirs" }) as Ready

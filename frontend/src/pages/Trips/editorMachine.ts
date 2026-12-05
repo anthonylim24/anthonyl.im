@@ -414,10 +414,6 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
 
     case "EXTERNAL_CHANGE":
       if (!isNewer(event.trip, state.base)) return state
-      if (state.sync.k === "conflict") {
-        // A newer copy may make the merge possible again; if not, ask about this one.
-        return rebaseOnto({ ...state, sync: { k: "dirty" } }, event.trip)
-      }
       return rebaseOnto(state, event.trip)
 
     case "SERVER_FIELDS":
