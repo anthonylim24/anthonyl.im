@@ -26,10 +26,7 @@ export function warmCopy(): Promise<Copier> {
 /** Copy the itinerary as plain text for a message; `announce` gets the outcome. */
 export function copyTrip(trip: Trip, announce: (message: string) => void): void {
   const copy = (loaded: Copier) =>
-    loaded.copyItinerary(trip).then((result) => {
-      const message = loaded.COPY_MESSAGE[result]
-      if (message) announce(message)
-    })
+    loaded.copyItinerary(trip).then((result) => announce(loaded.COPY_MESSAGE[result]))
   void (copier ? copy(copier) : warmCopy().then(copy)).catch(() => announce("Couldn't copy the itinerary"))
 }
 

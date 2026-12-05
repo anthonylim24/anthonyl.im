@@ -7,9 +7,7 @@ import {
   hexToLinear,
   inBand,
   isCoolHue,
-  linearToHex,
   luminance,
-  tintFloor,
   wallPalette,
 } from "../palette"
 
@@ -24,9 +22,6 @@ describe("colour arithmetic", () => {
     expect(contrast(0.2, 0.2)).toBe(1)
   })
 
-  it("round-trips hex through linear light", () => {
-    for (const hex of ["#eef1f6", "#9a3409", "#0b0f18", "#f2a71b"]) expect(linearToHex(hexToLinear(hex))).toBe(hex)
-  })
 
   it("reads unreadable colours as a mid grey rather than throwing", () => {
     expect(hexToLinear("tomato")).toEqual([0.2, 0.2, 0.2])
@@ -98,37 +93,16 @@ describe("the wallpaper band", () => {
   })
 })
 
-describe("tintFloor", () => {
-  const white = hexToLinear("#ffffff")
-  const ink2 = hexToLinear("#4d5259")
+// The tints in glass.css, over a busy blurred backdrop, blended in linear
+// light (what the compositor does, near enough).
+describe("glass tints", () => {
+  const over = (tint: string, alpha: number, backdrop: number) => L(tint) * alpha + backdrop * (1 - alpha)
 
-  it("is 0 when the backdrop alone already passes", () => {
-    expect(tintFloor(ink2, white, hexToLinear("#ffffff"))).toBe(0)
-  })
-
-  it("is 1 when even a solid tint cannot pass", () => {
-    expect(tintFloor(hexToLinear("#777777"), hexToLinear("#888888"), hexToLinear("#7f7f7f"))).toBe(1)
-  })
-
-  it("finds the least opacity that passes, and that opacity does pass", () => {
-    const backdrop = hexToLinear("#6a6a6a")
-    const alpha = tintFloor(ink2, white, backdrop)
-    expect(alpha).toBeGreaterThan(0)
-    expect(alpha).toBeLessThan(1)
-    const mixed = luminance(white) * alpha + luminance(backdrop) * (1 - alpha)
-    expect(contrast(luminance(ink2), mixed)).toBeGreaterThanOrEqual(4.5)
-    const less = luminance(white) * (alpha - 0.02) + luminance(backdrop) * (1 - alpha + 0.02)
-    expect(contrast(luminance(ink2), less)).toBeLessThan(4.5)
-  })
-
-  // The tints in glass.css, over a busy blurred backdrop (L 0.15: a dark map or dense text).
   it("light bar and pill tints keep secondary ink at 4.5:1 over a dark backdrop", () => {
-    const backdrop: [number, number, number] = [0.15, 0.15, 0.15]
-    expect(tintFloor(ink2, white, backdrop)).toBeLessThanOrEqual(0.56)
+    expect(contrast(L("#4d5259"), over("#ffffff", 0.56, 0.15))).toBeGreaterThanOrEqual(4.5)
   })
 
   it("dark bar tint keeps tertiary ink at 4.5:1 over a lit backdrop", () => {
-    const backdrop: [number, number, number] = [0.06, 0.06, 0.06]
-    expect(tintFloor(hexToLinear("#9a9fa6"), hexToLinear("#1e212a"), backdrop)).toBeLessThanOrEqual(0.72)
+    expect(contrast(L("#9a9fa6"), over("#1e212a", 0.72, 0.06))).toBeGreaterThanOrEqual(4.5)
   })
 })

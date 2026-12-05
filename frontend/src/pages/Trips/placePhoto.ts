@@ -241,15 +241,3 @@ export async function lookupGooglePlacePhoto(args: GooglePlaceLookupArgs): Promi
   googleInflight.set(cacheKey, promise)
   return promise
 }
-
-export function formatWalkingTime(distanceMeters?: number): string | null {
-  if (typeof distanceMeters !== "number") return null
-  // Average urban walking speed ≈ 1.35 m/s (≈ 4.8 km/h)
-  const seconds = distanceMeters / 1.35
-  if (seconds < 60) return `${Math.round(seconds)} sec walk`
-  const minutes = Math.round(seconds / 60)
-  if (minutes < 60) return `${minutes} min walk`
-  const hours = Math.floor(minutes / 60)
-  const rem = minutes % 60
-  return `${hours}h ${rem}m walk`
-}

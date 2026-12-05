@@ -97,16 +97,6 @@ export function unparkDay(days: TripDay[], dayId: string): TripDay[] {
   })
 }
 
-/** Insert an item at a position, clamped into range — the undo path for a
- *  deleted item, which must land back where it was. */
-export function insertItemAt(days: TripDay[], dayId: string, item: ItineraryItem, index: number): TripDay[] {
-  return mapDay(days, dayId, (day) => {
-    const items = [...day.items]
-    items.splice(Math.min(Math.max(index, 0), items.length), 0, item)
-    return { ...day, items }
-  })
-}
-
 export function updateItem(
   days: TripDay[],
   dayId: string,
@@ -263,18 +253,6 @@ export function ideaToDay<T extends IdeaDoc>(trip: T, ideaId: string, dayId: str
   const taken = trip.days.some((d) => d.items.some((i) => i.id === idea.id))
   const item: ItineraryItem = { ...idea, ...(taken ? { id: makeItem(idea.kind).id } : {}), fromWishlist: true }
   return { ...trip, ideas: trip.ideas!.filter((i) => i.id !== ideaId), days: addItem(trip.days, dayId, item) }
-}
-
-/** Convert a note into a place item, seeding the location from the title. */
-export function convertNoteToPlace(days: TripDay[], dayId: string, itemId: string): TripDay[] {
-  return mapDay(days, dayId, (day) => ({
-    ...day,
-    items: day.items.map((i) =>
-      i.id === itemId && i.kind === "note"
-        ? { ...i, kind: "place" as const, location: i.location ?? { name: i.title, source: "user" as const } }
-        : i,
-    ),
-  }))
 }
 
 export function itemFromConciergePlace(place: ConciergePlace): ItineraryItem {
