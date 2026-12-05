@@ -568,7 +568,7 @@ async function uploadFile(
   const deadline = Date.now() + 60_000;
   while (state === 'PROCESSING') {
     if (Date.now() > deadline) throw new Error('gemini upload: file PROCESSING > 60s');
-    await new Promise((r) => setTimeout(r, 1500));
+    await delay(1500, signal);
     const sR = await f(`${GEMINI_BASE}/${fileName}`, {
       headers: { 'x-goog-api-key': apiKey },
       signal,

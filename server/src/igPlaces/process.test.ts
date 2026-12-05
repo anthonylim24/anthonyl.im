@@ -437,6 +437,33 @@ describe('process: deadlines and failures', () => {
     }
   });
 
+  test('the job signal reaches the bundle and the comments read', async () => {
+    const job = new AbortController();
+    const d = deps({
+      fetchPost: mock(async () => ({ ...payload, url: 'https://www.instagram.com/p/A' })),
+      extract: mock(async () => []),
+      fetchComments: mock(async () => []),
+    });
+    await createProcessor(d as any)({ id: 9, userId: 'u', url: 'x', dedupeKey: 'd' } as any, job.signal);
+    expect((d.buildBundle as any).mock.calls[0][1].signal).toBe(job.signal);
+    expect((d.fetchComments as any).mock.calls[0][1].signal).toBe(job.signal);
+  });
+
+  test('a job that stops during the comments read pays for no last-resort Gemini read', async () => {
+    const job = new AbortController();
+    const d = deps({
+      fetchPost: mock(async () => ({ ...payload, url: 'https://www.instagram.com/p/A' })),
+      extract: mock(async () => []),
+      fetchComments: mock(async () => { job.abort(new Error('job timed out after 1s')); return []; }),
+      geminiExtract: mock(async () => [voted]),
+    });
+    await createProcessor(d as any)({ id: 10, userId: 'u', url: 'x', dedupeKey: 'd' } as any, job.signal);
+    await Bun.sleep(10);
+    expect(d.geminiExtract).not.toHaveBeenCalled();
+    expect(d.savePlaces).not.toHaveBeenCalled();
+    expect((d.fail as any).mock.calls[0][1].message).toMatch(/timed out/);
+  });
+
   test('a post upsert that fails still fails the job once extraction is done', async () => {
     const d = deps({ upsertPost: mock(async () => { throw new Error('supabase POST /instagram_posts → 503'); }) });
     await createProcessor(d as any)({ id: 8, userId: 'u', url: 'x', dedupeKey: 'd' } as any);

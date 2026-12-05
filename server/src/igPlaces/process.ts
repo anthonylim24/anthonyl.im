@@ -102,6 +102,7 @@ export function createProcessor(deps: ProcessorDeps) {
       const bundle = await deps.buildBundle(payload, {
         log: (level, message) => deps.log(job.id, 'bundling', level, message).catch(() => {}),
         skipVideo: job.skipVideo,
+        signal,
       });
       await deps.log(job.id, 'bundling', 'info',
         `caption=${bundle.caption.length} chars` +
@@ -171,13 +172,15 @@ export function createProcessor(deps: ProcessorDeps) {
 
       // LATE-STAGE FALLBACK: when no place extracted from primary signals,
       // fetch comments and re-extract. Only triggers on full 0-result to keep
-      // Bright Data quota usage bounded.
+      // Bright Data quota usage bounded. Neither fallback is paid for once
+      // the job has stopped.
+      signal?.throwIfAborted();
       if (voted.length === 0 && deps.fetchComments && payload.url) {
         await deps.log(job.id, 'extracting', 'info',
           'no places from primary signals; fetching comments as fallback'
         ).catch(() => {});
         try {
-          const comments = await deps.fetchComments(payload.url, { limit: 50 });
+          const comments = await deps.fetchComments(payload.url, { limit: 50, signal });
           if (comments.length === 0) {
             await deps.log(job.id, 'extracting', 'info',
               'no comments available — staying at 0 places'
@@ -205,6 +208,7 @@ export function createProcessor(deps: ProcessorDeps) {
       // with 0 places. Try Gemini with Maps grounding before
       // giving up — Maps grounding can sometimes resolve a vague mention
       // ("the chicken place near Hannam") to a real venue.
+      signal?.throwIfAborted();
       if (voted.length === 0 && deps.geminiExtract && !geminiFoundNothing) {
         await deps.log(job.id, 'extracting', 'info',
           'primary chain returned 0 places; trying Gemini with Maps grounding'
