@@ -1,7 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { LayoutGroup, motion } from 'motion/react'
 import { NavLink, useLocation, useOutlet } from 'react-router-dom'
+import { OverlayBoundary } from '@/components/OverlayBoundary'
 import { CLERK_ENABLED } from '@/lib/clerk'
+import { lazyRetry } from '@/lib/lazyRetry'
+import { reportClientEvent } from '@/lib/telemetry'
 import { useDocumentMetadata } from '@/hooks/useDocumentMetadata'
 import { useFavicon } from '@/hooks/useFavicon'
 import { BREATHFLOW_ROUTE_METADATA, breathflowTitle } from '@/lib/routeMetadata'
@@ -18,9 +21,12 @@ import { bf } from '../styles/breathflow.stylex'
 import { wc } from '../styles/watercolor.stylex'
 import '../styles/watercolor.css'
 
-const CloudSync = lazy(() =>
+const CloudSync = lazyRetry(() =>
   import('@/components/layout/CloudSync').then((module) => ({ default: module.CloudSync })),
 )
+
+/** Sync is optional: when it cannot load or breaks, the practice goes on without it. */
+const syncFailed = (error: Error) => reportClientEvent('lazy_part_failed', `${error.name}: ${error.message}`, { part: 'CloudSync' })
 
 const NAV_ITEMS = [
   { to: '/breathwork', label: 'Home', end: true },
@@ -52,9 +58,11 @@ export function BreathflowLayout() {
       <div {...sx('bf-paper')} aria-hidden="true" />
 
       {CLERK_ENABLED && (
-        <Suspense fallback={null}>
-          <CloudSync />
-        </Suspense>
+        <OverlayBoundary onError={syncFailed}>
+          <Suspense fallback={null}>
+            <CloudSync />
+          </Suspense>
+        </OverlayBoundary>
       )}
 
       <a href="#bf-main" inert={immersive || undefined} {...sx(bf.skipLink)}>

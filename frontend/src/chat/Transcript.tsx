@@ -1,5 +1,8 @@
-import { lazy, memo, Suspense } from "react"
+import { memo, Suspense, useState } from "react"
 import { Check, Copy, RotateCcw } from "lucide-react"
+import { OverlayBoundary } from "@/components/OverlayBoundary"
+import { lazyRetry } from "@/lib/lazyRetry"
+import { reportClientEvent } from "@/lib/telemetry"
 import { sx } from "@/styles/merge"
 import { chatbot } from "@/styles/chatbot.stylex"
 import { layout } from "@/styles/common.stylex"
@@ -7,7 +10,25 @@ import { LimArt } from "./LimArt"
 import type { Suggestion } from "./suggestions"
 import type { AssistantMessage as Reply, ChatMessage } from "./conversation"
 
-const MessageContent = lazy(() => import("../components/message-content"))
+const MessageContent = lazyRetry(() => import("../components/message-content"))
+
+/** A reply in markdown, or as plain text while the renderer loads and if it cannot. */
+function ReplyText({ content, streaming }: { content: string; streaming: boolean }) {
+  const [failed, setFailed] = useState(false)
+  const plain = <p>{content}</p>
+  if (failed) return plain
+  const renderFailed = (error: Error) => {
+    reportClientEvent("lazy_part_failed", `${error.name}: ${error.message}`, { part: "MessageContent" })
+    setFailed(true)
+  }
+  return (
+    <OverlayBoundary onError={renderFailed}>
+      <Suspense fallback={plain}>
+        <MessageContent content={content} isStreaming={streaming} />
+      </Suspense>
+    </OverlayBoundary>
+  )
+}
 
 const CHIP_TINTS = [chatbot.chip1, chatbot.chip2, chatbot.chip3, chatbot.chip4]
 
@@ -63,9 +84,7 @@ const AssistantMessage = memo(function AssistantMessage({
         <div {...sx(chatbot.card, failed && !content && chatbot.cardError)}>
           <span {...sx(layout.srOnly)}>Lim: </span>
           {content ? (
-            <Suspense fallback={<p>{content}</p>}>
-              <MessageContent content={content} isStreaming={streaming} />
-            </Suspense>
+            <ReplyText content={content} streaming={streaming} />
           ) : streaming ? (
             waiting ? (
               <span key={waiting} {...sx(chatbot.making)}>
