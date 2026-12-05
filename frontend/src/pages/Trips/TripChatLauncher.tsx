@@ -5,7 +5,7 @@ import { OverlayBoundary } from "@/components/OverlayBoundary"
 import { lazyRetry } from "@/lib/lazyRetry"
 import { sx } from "@/styles/merge"
 import { useTripChatRoute } from "./tripChatRoute"
-import { c } from "./chat.stylex"
+import { launcher as s } from "./TripChatLauncher.stylex"
 
 // The concierge's button lives in the Trips layout chunk so it shows at
 // once; the panel (transcript, cards, markdown) is its own chunk, fetched
@@ -51,9 +51,9 @@ export function TripChatLauncher() {
           whileHover={reduce || shown ? undefined : { scale: 1.06 }}
           whileTap={reduce || shown ? undefined : { scale: 0.94 }}
           transition={reduce ? { duration: 0.15 } : FAB_SPRING}
-          {...sx(c.fab, shown ? c.fabHidden : undefined, "trips-glass-pill")}
+          {...sx(s.fab, shown ? s.hidden : undefined, "trips-glass-pill")}
         >
-          <MessageCircle {...sx(c.icon22)} strokeWidth={1.75} aria-hidden />
+          <MessageCircle {...sx(s.icon)} strokeWidth={1.75} aria-hidden />
         </motion.button>
       ) : null}
       {wanted ? (

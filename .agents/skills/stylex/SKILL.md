@@ -27,7 +27,7 @@ Component  →  {...sx(stylexStyles, 'semantic-class', layout.srOnly)}  →  DOM
 | Piece | Location |
 |-------|----------|
 | Merge helper | `frontend/src/styles/merge.ts` — `sx(...)` merges StyleX props + optional semantic class strings |
-| Shared layout primitives | `frontend/src/styles/common.stylex.ts` — `layout.srOnly`, focus rings, etc. |
+| Shared layout primitives | `frontend/src/styles/common.stylex.ts` — `layout.srOnly` |
 | Global tokens + semantic classes | `frontend/src/index.css` |
 | Vite plugin + CSS layers | `frontend/vite.config.ts` — `useCSSLayers: { before: ['reset','base'], after: ['utilities'], prefix: 'stylex' }` |
 | Route StyleX modules | `*.stylex.ts` next to pages (e.g. `atlas.stylex.ts`, `breathflow.stylex.ts`, `landing.stylex.ts`) |
@@ -101,9 +101,9 @@ cd frontend && bun run dev
 
 Verify bypass: `cd frontend && bun run e2e -- e2e/smoke.spec.ts -g "trips skips"`
 
-Screenshots (desktop + phone, light + dark): `cd frontend && node scripts/capture-trips.mjs <out-dir> [tripSlug]`. `CAPTURE_ONLY=desktop-light,phone-light` limits the set; `PLAYWRIGHT_BASE_URL` overrides `http://localhost:5173`.
+Screenshots (desktop + phone, light + dark): `cd frontend && node scripts/capture-trips.mjs <out-dir> [tripSlug]` (without a slug it makes a throwaway trip and deletes it after). `CAPTURE_ONLY=desktop-light,phone-light` limits the set; `PLAYWRIGHT_BASE_URL` overrides `http://localhost:5173`.
 
-**PR previews:** never bake `VITE_DEV_BEARER`. Use `bun scripts/clerk-agent-login.ts --pr <n> --path /trips/korea-2026` — see [`docs/pr-previews.md`](../../../docs/pr-previews.md) and [`.agents/memory/clerk.md`](../../memory/clerk.md).
+**PR previews:** never bake `VITE_DEV_BEARER`. Use `bun scripts/clerk-agent-login.ts --pr <n> --path /trips` — see [`docs/pr-previews.md`](../../../docs/pr-previews.md) and [`.agents/memory/clerk.md`](../../memory/clerk.md).
 
 ## Common parity traps (already hit on this migration)
 

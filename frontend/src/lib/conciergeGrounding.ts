@@ -299,10 +299,6 @@ export function asConciergeMoves(raw: unknown): ConciergeMove[] {
   return raw.map(asConciergeMove).filter((m): m is ConciergeMove => m !== null).slice(0, 8)
 }
 
-export function conciergeMoveKey(move: ConciergeMove): string {
-  return [move.type, move.name.trim().toLowerCase(), move.dayId ?? "", move.toDayId ?? "", move.time ?? ""].join("|")
-}
-
 export function asConciergePlaces(raw: unknown): ConciergePlace[] {
   if (!Array.isArray(raw)) return []
   return raw.map(asConciergePlace).filter((p): p is ConciergePlace => p !== null).slice(0, 8)

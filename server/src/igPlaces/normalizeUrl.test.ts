@@ -1,5 +1,5 @@
 import { test, expect, describe } from 'bun:test';
-import { normalizeInstagramUrl, isInstagramUrl } from './normalizeUrl';
+import { normalizeInstagramUrl, isInstagramUrl, shortcodeOf } from './normalizeUrl';
 
 describe('normalizeInstagramUrl', () => {
   test('lowercases host and strips trailing slash', () => {
@@ -56,5 +56,24 @@ describe('normalizeInstagramUrl', () => {
     expect(isInstagramUrl('https://www.instagram.com/p/abc')).toBe(true);
     expect(isInstagramUrl('https://m.instagram.com/reel/abc')).toBe(true);
     expect(isInstagramUrl('https://instagram.com/reel/abc/?igsh=1')).toBe(true);
+  });
+});
+
+describe('shortcodeOf', () => {
+  test('reads the shortcode from every post form', () => {
+    for (const url of [
+      'https://www.instagram.com/p/DAbc_1-x',
+      'https://www.instagram.com/reel/DAbc_1-x/',
+      'https://www.instagram.com/reels/DAbc_1-x?igsh=abc',
+      'https://www.instagram.com/tv/DAbc_1-x#top',
+      'https://instagram.com/someone/p/DAbc_1-x/embed/',
+      'https://www.instagram.com/share/reel/DAbc_1-x',
+    ]) expect(shortcodeOf(url)).toBe('DAbc_1-x');
+  });
+
+  test('is empty, never an error, for anything that is not a post', () => {
+    for (const url of ['', 'not a url', 'https://www.instagram.com/reelsfan/', 'https://www.instagram.com/p/', 'https://www.instagram.com/stories/x/1']) {
+      expect(shortcodeOf(url)).toBe('');
+    }
   });
 });

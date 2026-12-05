@@ -33,8 +33,6 @@ interface HistoryState extends PersistedHistoryState {
   /** Forgets everything. `resetAt` lets a caller share one instant with the cloud copy. */
   clearHistory: (resetAt?: string) => void
   setVO2Max: (value: number) => void
-  getSessionsByTechnique: (techniqueId: TechniqueId) => CompletedSession[]
-  getRecentSessions: (count: number) => CompletedSession[]
   getStreak: () => number
 }
 
@@ -139,14 +137,6 @@ export const useHistoryStore = create<HistoryState>()(
             { value, date: new Date().toISOString() },
           ],
         }))
-      },
-
-      getSessionsByTechnique: (techniqueId) => {
-        return get().sessions.filter((s) => s.techniqueId === techniqueId)
-      },
-
-      getRecentSessions: (count) => {
-        return get().sessions.slice(0, count)
       },
 
       getStreak: () => {

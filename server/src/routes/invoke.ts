@@ -41,10 +41,13 @@ invoke.post("/", zValidator("json", invokeSchema), async (c) => {
   return streamSSE(c, async (stream) => {
     try {
       const chunks = await openLimStream({ prompt, messages, world, system, signal });
+      let said = false;
       for await (const content of chunks) {
+        said = true;
         // JSON encode to preserve newlines and special characters
         await stream.writeSSE({ data: JSON.stringify(content) });
       }
+      if (!said) throw new Error("no model had anything to say");
       await stream.writeSSE({ data: "[DONE]" });
     } catch (error) {
       // The visitor left: nobody is listening, and nothing failed.
@@ -68,9 +71,11 @@ type LimRequest = {
 /**
  * Jev (lim/jev.ts) picks the Gemini model: Hydrogen for regular chat, Neon
  * for playing with the jelly (toy-world orders and the toys Lim invents).
- * If the Gemini stream cannot be opened (no key, quota, outage), the previous
- * model on Groq answers instead, unless the visitor already left, when
- * opening a second paid stream would only bill for nobody.
+ * If the Gemini stream cannot be opened (no key, quota, outage) or ends
+ * before any text (a blocked or empty answer), the previous model on Groq
+ * answers instead, unless the visitor already left, when opening a second
+ * paid stream would only bill for nobody. Once Gemini has said something,
+ * Groq never starts: the visitor would get two half answers.
  */
 async function openLimStream({ prompt, messages, world, system, signal }: LimRequest): Promise<AsyncIterable<string>> {
   try {
@@ -78,13 +83,19 @@ async function openLimStream({ prompt, messages, world, system, signal }: LimReq
     if (!apiKey) throw new Error("GEMINI_API_KEY missing");
     const { model, route, via, pJelly } = await routeLimModel({ prompt, messages, world, signal });
     console.info(`[invoke] ${model} (route=${route ?? "-"} via=${via}${pJelly === undefined ? "" : ` pJelly=${pJelly.toFixed(2)}`})`);
-    return await geminiTextStream({
+    const reply = await geminiTextStream({
       apiKey,
       model,
       system,
       messages: [...messages, { role: "user", content: prompt }],
       signal: AbortSignal.any([AbortSignal.timeout(120_000), signal]),
     });
+    const first = await reply.next();
+    if (first.done) throw new Error("gemini sent no text");
+    return (async function* () {
+      yield first.value;
+      yield* reply;
+    })();
   } catch (err) {
     if (signal.aborted) throw err;
     console.warn("[invoke] gemini unavailable, using groq:", err instanceof Error ? err.message : String(err));

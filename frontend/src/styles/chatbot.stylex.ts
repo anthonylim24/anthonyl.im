@@ -1374,12 +1374,6 @@ export const routeError = stylex.create({
       color: '#fcd34d',
     },
   },
-  headingKorea: {
-    color: '#9f1239',
-    ':is(.dark *)': {
-      color: '#fda4af',
-    },
-  },
   headingTrips: {
     color: '#92400e',
     ':is(.dark *)': {

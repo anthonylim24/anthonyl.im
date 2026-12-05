@@ -1,4 +1,3 @@
-import type { TechniqueId } from '@/lib/constants'
 import type { CompletedSession } from '@/stores/historyStore'
 import { getProtocol, isAdvancedTechnique } from '../protocols/catalog'
 
@@ -48,9 +47,4 @@ export function getRecoveryStatus(
     remainingSeconds: ADVANCED_RECOVERY_SECONDS - elapsed,
     sinceProtocolName: getProtocol(latest.techniqueId).name,
   }
-}
-
-/** Only advanced techniques are blocked while the window is active. */
-export function isBlockedByRecovery(techniqueId: TechniqueId, status: RecoveryStatus): boolean {
-  return status.isActive && isAdvancedTechnique(techniqueId)
 }

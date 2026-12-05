@@ -1,4 +1,4 @@
-import { haversineMeters } from "../data/koreaPlaces"
+import { haversineMeters } from "./geo"
 import type { PlacePhoto } from "./apiShapes"
 import type { LatLng } from "./conciergeTools"
 

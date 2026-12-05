@@ -38,6 +38,7 @@ describe("reportClientEvent", () => {
   it("swallows a failed send", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch") }))
     expect(() => reportClientEvent("js_error", "boom")).not.toThrow()
+    await vi.waitFor(() => expect(localStorage.getItem("telemetry-unsent")).toContain("boom"))
   })
 
   it("keeps a report the network would not carry, and sends it late on the next load", async () => {
@@ -60,8 +61,10 @@ describe("reportClientEvent", () => {
     const at = Date.UTC(2026, 10, 25)
     localStorage.setItem("telemetry-unsent", JSON.stringify([{ at, event: { kind: "auth_stalled", message: "m", route: "/trips" } }]))
     let fail = (): void => undefined
-    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((_, reject) => (fail = () => reject(new TypeError("Failed to fetch"))))))
+    const fetchMock = vi.fn(() => new Promise<Response>((_, reject) => (fail = () => reject(new TypeError("Failed to fetch")))))
+    vi.stubGlobal("fetch", fetchMock)
     sendUnsentEvents(at + 1000)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     expect(localStorage.getItem("telemetry-unsent")).toContain("auth_stalled")
     fail()
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -69,9 +72,10 @@ describe("reportClientEvent", () => {
   })
 
   it("does not keep a report the server answered, even with an error", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 400 })))
+    const fetchMock = vi.fn(async () => new Response(null, { status: 400 }))
+    vi.stubGlobal("fetch", fetchMock)
     reportClientEvent("js_error", "rejected by the server")
-    await Promise.resolve()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(localStorage.getItem("telemetry-unsent")).toBeNull()
   })

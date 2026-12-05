@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CompletedSession } from '@/stores/historyStore'
-import { ADVANCED_RECOVERY_SECONDS, getRecoveryStatus, isBlockedByRecovery } from '../recovery'
+import { ADVANCED_RECOVERY_SECONDS, getRecoveryStatus } from '../recovery'
 
 function makeSession(overrides: Partial<CompletedSession> = {}): CompletedSession {
   return {
@@ -51,15 +51,5 @@ describe('advanced recovery window', () => {
     const status = getRecoveryStatus(sessions, secondsLater(30))
     expect(status.isActive).toBe(true)
     expect(status.sinceProtocolName).toBe('Power Breathing')
-  })
-
-  it('blocks only advanced techniques while active', () => {
-    const active = getRecoveryStatus([makeSession()], secondsLater(5))
-    expect(isBlockedByRecovery('power_breathing', active)).toBe(true)
-    expect(isBlockedByRecovery('co2_tolerance', active)).toBe(true)
-    expect(isBlockedByRecovery('cyclic_sighing', active)).toBe(false)
-
-    const inactive = getRecoveryStatus([makeSession()], secondsLater(200))
-    expect(isBlockedByRecovery('power_breathing', inactive)).toBe(false)
   })
 })

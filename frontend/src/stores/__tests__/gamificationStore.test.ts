@@ -47,14 +47,6 @@ describe('gamificationStore', () => {
     expect(useGamificationStore.getState().selectedTheme).toBe('aurora')
   })
 
-  it('resets progress and theme unlock state to defaults', () => {
-    useGamificationStore.setState({ xp: 420, earnedBadges: ['first_session'], selectedTheme: 'tidal' })
-
-    useGamificationStore.getState().resetProgress()
-
-    expect(useGamificationStore.getState()).toMatchObject({ xp: 0, earnedBadges: [], selectedTheme: 'default' })
-  })
-
   it('versions and migrates persisted gamification state, ignoring the retired session counters', () => {
     const migrated = migratePersistedGamificationState({
       xp: 240,

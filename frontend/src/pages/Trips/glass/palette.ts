@@ -27,14 +27,6 @@ export function hexToLinear(hex: string): Linear {
   return [toLinear(((n >> 16) & 255) / 255), toLinear(((n >> 8) & 255) / 255), toLinear((n & 255) / 255)]
 }
 
-export function linearToHex([r, g, b]: Linear): string {
-  const byte = (c: number) =>
-    Math.round(Math.min(1, Math.max(0, toSrgb(c))) * 255)
-      .toString(16)
-      .padStart(2, "0")
-  return `#${byte(r)}${byte(g)}${byte(b)}`
-}
-
 /** WCAG relative luminance. */
 export function luminance([r, g, b]: Linear): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -130,24 +122,3 @@ export function wallPalette(accentHex: string, dark: boolean): WallPalette {
   return { base: inBand(raw.base, dark), fields: raw.fields.map((c) => inBand(c, dark)) }
 }
 
-/**
- * The least opacity a tint needs over `backdrop` for `text` to reach
- * `target`, blending in linear light (what the compositor does to a blurred
- * backdrop, near enough). 1 when even a solid tint falls short.
- */
-export function tintFloor(text: Linear, tint: Linear, backdrop: Linear, target = 4.5): number {
-  const lt = luminance(text)
-  const lTint = luminance(tint)
-  const lb = luminance(backdrop)
-  const passes = (alpha: number) => contrast(lt, lTint * alpha + lb * (1 - alpha)) >= target
-  if (passes(0)) return 0
-  if (!passes(1)) return 1
-  let lo = 0
-  let hi = 1
-  for (let i = 0; i < 24; i++) {
-    const mid = (lo + hi) / 2
-    if (passes(mid)) hi = mid
-    else lo = mid
-  }
-  return hi
-}

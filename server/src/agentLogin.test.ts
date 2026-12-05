@@ -47,7 +47,7 @@ describe("isClerkFrontendApiHost / request", () => {
       isClerkFrontendApiRequest("https://natural-bee-70.clerk.accounts.dev/v1/client"),
     ).toBe(true);
     expect(isClerkFrontendApiRequest("https://api.clerk.com/v1/testing_tokens")).toBe(false);
-    expect(isClerkFrontendApiRequest("https://anthonyl.im/korea")).toBe(false);
+    expect(isClerkFrontendApiRequest("https://anthonyl.im/trips")).toBe(false);
   });
 
   test("accepts a known FAPI host from the Agent Task URL", () => {
@@ -72,7 +72,7 @@ describe("isClerkFrontendApiHost / request", () => {
 
   test("rejects the Backend API and unrelated hosts", () => {
     expect(clerkFrontendApiHostFromUrl("https://api.clerk.com/v1/testing_tokens")).toBeNull();
-    expect(clerkFrontendApiHostFromUrl("https://anthonyl.im/korea")).toBeNull();
+    expect(clerkFrontendApiHostFromUrl("https://anthonyl.im/trips")).toBeNull();
     expect(clerkFrontendApiHostFromUrl("https://evil.example/v1/client")).toBeNull();
   });
 
@@ -98,23 +98,17 @@ describe("withClerkTestingToken", () => {
 describe("preview helpers", () => {
   test("previewBaseFromRedirect keeps the PR mount", () => {
     expect(
-      previewBaseFromRedirect("https://anthonyl.im/preview/pr/12/korea?hidePreviewChrome=1"),
+      previewBaseFromRedirect("https://anthonyl.im/preview/pr/12/trips?hidePreviewChrome=1"),
     ).toBe("https://anthonyl.im/preview/pr/12");
   });
 
-  test("siblingPreviewUrl switches korea-2026 ↔ trips on the same preview", () => {
+  test("siblingPreviewUrl moves to another page of the same preview", () => {
     expect(
-      siblingPreviewUrl(
-        "https://anthonyl.im/preview/pr/9/trips/korea-2026?hidePreviewChrome=1",
-        "/trips",
-      ),
+      siblingPreviewUrl("https://anthonyl.im/preview/pr/9/trips/tokyo-2026?hidePreviewChrome=1", "/trips"),
     ).toBe("https://anthonyl.im/preview/pr/9/trips?hidePreviewChrome=1");
     expect(
-      siblingPreviewUrl("https://anthonyl.im/preview/pr/9/trips?hidePreviewChrome=1", "/trips/korea-2026"),
-    ).toBe("https://anthonyl.im/preview/pr/9/trips/korea-2026?hidePreviewChrome=1");
-    expect(
-      siblingPreviewUrl("https://anthonyl.im/preview/pr/9/trips?hidePreviewChrome=1", "/korea"),
-    ).toBe("https://anthonyl.im/preview/pr/9/korea?hidePreviewChrome=1");
+      siblingPreviewUrl("https://anthonyl.im/preview/pr/9/trips?hidePreviewChrome=1", "/trips/new"),
+    ).toBe("https://anthonyl.im/preview/pr/9/trips/new?hidePreviewChrome=1");
   });
 
   test("agent sessions are longer than the 30-minute HTTP default", () => {
@@ -123,7 +117,7 @@ describe("preview helpers", () => {
 });
 
 describe("sign-in wall vs signed-in copy", () => {
-  test("detects the Korea and Trips gates", () => {
+  test("detects the sign-in gates", () => {
     expect(clerkSignInWallPresent("Sign in to continue")).toBe(true);
     expect(
       clerkSignInWallPresent("Sign in to view the full itinerary, reservations, and live travel status."),
@@ -131,19 +125,17 @@ describe("sign-in wall vs signed-in copy", () => {
     expect(clerkSignInWallPresent("Sign in to plan days, reservations, and Map Mode.")).toBe(true);
   });
 
-  test("does not treat the Korea sign-in card heading as authenticated", () => {
+  test("does not treat the Trips sign-in card as authenticated", () => {
     const wall = [
-      "South Korea",
-      "Seoul · Busan",
-      "Sign in to view the full itinerary, reservations, and live travel status.",
+      "Sign in to Trips",
+      "Your itineraries, maps and bookings stay private to you and the people you invite.",
       "Sign in to continue",
     ].join("\n");
     expect(clerkSignedInCopyPresent(wall)).toBe(false);
     expect(clerkSignInWallPresent(wall)).toBe(true);
   });
 
-  test("detects signed-in Korea and Trips pages", () => {
-    expect(clerkSignedInCopyPresent("The twelve days\nDaily itinerary")).toBe(true);
+  test("detects signed-in Trips pages", () => {
     expect(clerkSignedInCopyPresent("Itinerary workspace\nYour trips\nNew trip")).toBe(true);
     expect(clerkSignedInCopyPresent("Inbox\nOpen a trip to edit it in place.\nNew trip")).toBe(true);
     expect(clerkSignedInCopyPresent("Enhance trip\nItinerary")).toBe(true);

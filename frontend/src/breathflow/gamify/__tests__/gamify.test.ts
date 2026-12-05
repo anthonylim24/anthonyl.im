@@ -3,7 +3,7 @@ import type { CompletedSession } from '@/stores/historyStore'
 import { calculateXP, MIN_LENGTH_SHARE, plannedLengthShare } from '../xp'
 import { getLevelProgress, getLevelTitle, levelForXP, xpForLevel } from '../levels'
 import { BADGES, checkBadgeUnlocks } from '../badges'
-import { DEFAULT_ORB_THEME_ID, isOrbThemeUnlocked, ORB_THEMES, resolveOrbTheme } from '../orbThemes'
+import { DEFAULT_ORB_THEME_ID, ORB_THEMES, resolveOrbTheme } from '../orbThemes'
 
 function makeSession(overrides: Partial<CompletedSession> = {}): CompletedSession {
   return {
@@ -218,9 +218,9 @@ describe('orb themes', () => {
     ])
   })
 
-  it('locks themes above the current level', () => {
-    expect(isOrbThemeUnlocked('tidal', 4)).toBe(false)
-    expect(isOrbThemeUnlocked('tidal', 5)).toBe(true)
+  it('unlocks a theme at its level', () => {
+    expect(resolveOrbTheme('tidal', 4).id).toBe(DEFAULT_ORB_THEME_ID)
+    expect(resolveOrbTheme('tidal', 5).id).toBe('tidal')
   })
 
   it('renders Default when the saved theme is above the current level', () => {

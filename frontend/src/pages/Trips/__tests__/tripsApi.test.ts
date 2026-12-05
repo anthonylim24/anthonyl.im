@@ -7,10 +7,11 @@ import {
   followEnhancement,
   generateItinerary,
   getTrip,
+  joinTrip,
   listEnhancements,
   updateTrip,
 } from "../tripsApi"
-import { isTripConflict, isTripRefused } from "../tripConflict"
+import { TripFullError, isDraftRefused, isTripConflict, isTripRefused } from "../tripConflict"
 import { READ_TIMEOUT_MS } from "../offline/network"
 import type { EnhancementRun, RunQueueInfo } from "../types"
 import { makeTrip } from "./tripFixtures"
@@ -397,6 +398,80 @@ describe("updateTrip", () => {
     const err = await updateTrip(getToken, "lisbon", { name: "x" }).catch((e: unknown) => e)
     expect(isTripRefused(err)).toBe(true)
     expect((err as Error).message).toBe("The confirmation number of a stop on day 1 is too long (120 characters at most).")
+  })
+})
+
+describe("asking for a draft", () => {
+  it("says a draft is already being written, in the server's words", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      json({ error: "generation_running", message: "A draft is already being written for this trip." }, 409),
+    )
+    const err = await generateItinerary(getToken, "lisbon", {}).catch((e: unknown) => e)
+    expect(isDraftRefused(err)).toBe(true)
+    expect((err as Error).message).toBe("A draft is already being written for this trip.")
+  })
+
+  it("says how long to wait after too many drafts", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers: { "Retry-After": "400" } }),
+    )
+    const err = await generateItinerary(getToken, "lisbon", {}).catch((e: unknown) => e)
+    expect(isDraftRefused(err)).toBe(true)
+    expect((err as Error).message).toBe("You’ve made a lot of requests in a short time. Try again in 7 minutes.")
+  })
+
+  it("keeps the server's words for any other refusal", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      json({ error: "itinerary_not_empty", message: "pass replaceExisting: true to overwrite" }, 409),
+    )
+    const err = await generateItinerary(getToken, "lisbon", {}).catch((e: unknown) => e)
+    expect(isDraftRefused(err)).toBe(false)
+    expect((err as Error).message).toBe("pass replaceExisting: true to overwrite")
+  })
+
+  it("returns the drafted trip", async () => {
+    const trip = makeTrip()
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ trip, summary: "Drafted." }))
+    await expect(generateItinerary(getToken, "lisbon", { prompt: "food" })).resolves.toEqual({
+      trip,
+      summary: "Drafted.",
+      incompleteDays: [],
+    })
+    const init = spy.mock.calls[0]![1] as RequestInit
+    expect(init.method).toBe("POST")
+    expect(JSON.parse(init.body as string)).toEqual({ prompt: "food" })
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer test-token")
+  })
+
+  it("fails a slow draft whose body ends in an error", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ error: "generation_failed", message: "The model timed out." }))
+    await expect(generateItinerary(getToken, "lisbon", {})).rejects.toThrow("The model timed out.")
+  })
+})
+
+describe("joining by invite link", () => {
+  it("says the trip is full, in the server's words", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ error: "trip_full", message: "This trip already has 50 people." }, 409))
+    const err = await joinTrip(getToken, "tok-1", "Mina").catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(TripFullError)
+    expect((err as Error).message).toBe("This trip already has 50 people.")
+  })
+
+  it("keeps any other answer as it was", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ error: "invite_not_found" }, 404))
+    const err = await joinTrip(getToken, "tok-1").catch((e: unknown) => e)
+    expect(err).not.toBeInstanceOf(TripFullError)
+    expect((err as Error).message).toBe("invite_not_found")
+  })
+
+  it("joins with the name and returns the trip", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ trip: { id: "t-1", name: "Lisbon" }, access: "view" }))
+    await expect(joinTrip(getToken, "tok 1", "Mina")).resolves.toEqual({ trip: { id: "t-1", name: "Lisbon" }, access: "view" })
+    const [url, init] = spy.mock.calls[0]! as [string, RequestInit]
+    expect(url).toContain("/api/trips/join/tok%201")
+    expect(init.method).toBe("POST")
+    expect(JSON.parse(init.body as string)).toEqual({ name: "Mina" })
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer test-token")
   })
 })
 

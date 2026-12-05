@@ -102,6 +102,7 @@ export function createProcessor(deps: ProcessorDeps) {
       const bundle = await deps.buildBundle(payload, {
         log: (level, message) => deps.log(job.id, 'bundling', level, message).catch(() => {}),
         skipVideo: job.skipVideo,
+        signal,
       });
       await deps.log(job.id, 'bundling', 'info',
         `caption=${bundle.caption.length} chars` +
@@ -112,6 +113,9 @@ export function createProcessor(deps: ProcessorDeps) {
       // isn't needed until savePlaces (5 phases later). This overlaps a
       // Supabase round-trip (~200-500ms) with the extract LLM call.
       const postIdPromise = deps.upsertPost(job.dedupeKey, job.url, payload, bundle.transcript, bundle.ocr);
+      // A later stage may fail first, and then nothing awaits this promise.
+      // Its failure still reaches the job through the await before saving.
+      postIdPromise.catch(() => {});
 
       await step('extracting');
 
@@ -119,6 +123,10 @@ export function createProcessor(deps: ProcessorDeps) {
       // Groq 3-vote extractor — the analyzer's output is what we'd ask the
       // secondary chain to confirm anyway, and re-running adds latency + cost.
       let voted: VotedPlace[];
+      // Set once Gemini has read the bundle as it now stands and answered with
+      // no places. The last-resort read below is the same request; it is
+      // worth paying for only after comments have changed the bundle.
+      let geminiFoundNothing = false;
       if (bundle.preExtractedPlaces && bundle.preExtractedPlaces.length > 0) {
         voted = bundle.preExtractedPlaces;
         await deps.log(job.id, 'extracting', 'info',
@@ -135,6 +143,7 @@ export function createProcessor(deps: ProcessorDeps) {
         ).catch(() => {});
         try {
           voted = await deps.geminiPrimaryExtract(bundle);
+          geminiFoundNothing = voted.length === 0;
           if (voted.length > 0) {
             await deps.log(job.id, 'extracting', 'info',
               `Gemini primary returned ${voted.length} place(s); bands: ` +
@@ -163,13 +172,15 @@ export function createProcessor(deps: ProcessorDeps) {
 
       // LATE-STAGE FALLBACK: when no place extracted from primary signals,
       // fetch comments and re-extract. Only triggers on full 0-result to keep
-      // Bright Data quota usage bounded.
+      // Bright Data quota usage bounded. Neither fallback is paid for once
+      // the job has stopped.
+      signal?.throwIfAborted();
       if (voted.length === 0 && deps.fetchComments && payload.url) {
         await deps.log(job.id, 'extracting', 'info',
           'no places from primary signals; fetching comments as fallback'
         ).catch(() => {});
         try {
-          const comments = await deps.fetchComments(payload.url, { limit: 50 });
+          const comments = await deps.fetchComments(payload.url, { limit: 50, signal });
           if (comments.length === 0) {
             await deps.log(job.id, 'extracting', 'info',
               'no comments available — staying at 0 places'
@@ -180,6 +191,7 @@ export function createProcessor(deps: ProcessorDeps) {
               `${comments.length} comments fetched, ${rendered.split('\n').length} after filter; re-extracting`
             ).catch(() => {});
             bundle.comments = rendered;
+            geminiFoundNothing = false;
             voted = await deps.extract(bundle, {
               log: (l, m) => deps.log(job.id, 'extracting', l, m).catch(() => {}),
             });
@@ -196,7 +208,8 @@ export function createProcessor(deps: ProcessorDeps) {
       // with 0 places. Try Gemini with Maps grounding before
       // giving up — Maps grounding can sometimes resolve a vague mention
       // ("the chicken place near Hannam") to a real venue.
-      if (voted.length === 0 && deps.geminiExtract) {
+      signal?.throwIfAborted();
+      if (voted.length === 0 && deps.geminiExtract && !geminiFoundNothing) {
         await deps.log(job.id, 'extracting', 'info',
           'primary chain returned 0 places; trying Gemini with Maps grounding'
         ).catch(() => {});

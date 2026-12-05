@@ -23,7 +23,7 @@ The setup script writes ignored local env files only when they are missing:
 Those defaults are intentionally safe for cloud tasks:
 
 - `IG_WORKER_ENABLED=false`
-- matching `IG_DEV_BEARER` / `VITE_DEV_BEARER` values for Clerk-free Korea route development
+- matching `IG_DEV_BEARER` / `VITE_DEV_BEARER` values for Clerk-free Trips development
 - `VITE_ENABLE_SERVICE_WORKER=false` to avoid stale PWA state in short-lived containers
 
 Do not put production secrets in these files. For tasks that genuinely need live integrations, add narrowly scoped environment variables in Codex settings for that task or environment.

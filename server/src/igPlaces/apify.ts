@@ -1,5 +1,6 @@
 import { NonRetryableError, RetryableError, type LocationTag, type MediaItem, type PostPayload } from './types';
 import type { IgComment } from './fetchComments';
+import { shortcodeOf } from './normalizeUrl';
 
 // Apify's Instagram scraper is the first choice for reading a post: it
 // answers in a few seconds from any server, returns the caption, author,
@@ -33,10 +34,6 @@ export interface ApifyAttempt {
   /** Comments that came with the post (most recent first), for the comments fallback. */
   comments?: IgComment[];
   error?: Error;
-}
-
-function shortcodeOf(url: string): string {
-  return url.match(/\/(p|reel|reels|tv)\/([^/?#]+)/)?.[2] ?? '';
 }
 
 export function normalizeApifyPost(it: ApifyPost, url: string): PostPayload {
@@ -81,8 +78,8 @@ export function normalizeApifyComments(it: ApifyPost): IgComment[] {
     }));
 }
 
-/** One synchronous scraper run for one post. Never throws: the caller decides what an error means. */
-export async function tryApify(url: string, f: typeof fetch, token: string | undefined): Promise<ApifyAttempt> {
+/** One synchronous scraper run for one post, ended early when `signal` aborts. Never throws: the caller decides what an error means. */
+export async function tryApify(url: string, f: typeof fetch, token: string | undefined, signal?: AbortSignal): Promise<ApifyAttempt> {
   if (!token) return { error: new NonRetryableError('APIFY_TOKEN missing') };
   try {
     const r = await f(
@@ -91,7 +88,9 @@ export async function tryApify(url: string, f: typeof fetch, token: string | und
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ directUrls: [url], resultsType: 'posts', resultsLimit: 1, addParentData: false }),
-        signal: AbortSignal.timeout((RUN_TIMEOUT_SECS + 20) * 1000),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout((RUN_TIMEOUT_SECS + 20) * 1000)])
+          : AbortSignal.timeout((RUN_TIMEOUT_SECS + 20) * 1000),
       },
     );
     if (r.status === 401 || r.status === 403) {

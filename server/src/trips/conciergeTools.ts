@@ -6,7 +6,7 @@
 // against the itinerary and hands the client a resolved proposal; the
 // traveller applies it (and can undo it) in the UI.
 
-import { haversineMeters } from "../data/koreaPlaces"
+import { haversineMeters } from "./geo"
 import type { PlaceGeocoder } from "../geminiGrounding"
 import { weekday } from "./signals"
 import type { ItineraryItem, Trip, TripDay } from "./types"

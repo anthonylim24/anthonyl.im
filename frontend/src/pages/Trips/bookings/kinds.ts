@@ -49,14 +49,6 @@ export function bookingTypeOptions(current: string | undefined): string[] {
   return current && !known.includes(current) ? [current, ...known] : [...known]
 }
 
-export const RESERVATION_STATUSES: readonly ReservationStatus[] = ["confirmed", "tentative", "pending"]
-
-export const RESERVATION_STATUS_LABEL: Record<ReservationStatus, string> = {
-  confirmed: "Confirmed",
-  tentative: "Tentative",
-  pending: "Pending",
-}
-
 /** An item's reservation, or the one a booking without details starts from. */
 export function reservationOf(item: Pick<ItineraryItem, "reservation">): Reservation {
   return item.reservation ?? { type: "experience", status: "confirmed" }

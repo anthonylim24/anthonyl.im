@@ -1,4 +1,5 @@
 import { fetchGeminiModel, GEMINI_BASE, GEMINI_MODEL, geminiThinking, isModelUnavailable } from "./igPlaces/gemini"
+import { textFromGeminiParts, type GeminiPart } from "./geminiStream"
 
 // Plain text generation on the app's Gemini model, for the small surfaces
 // that are not trip planning: entity blurbs and the homepage chatbot. Both
@@ -61,21 +62,14 @@ async function post(args: GeminiTextArgs, method: string, signal: AbortSignal): 
   return fetchGeminiModel(f, url(GEMINI_MODEL), init)
 }
 
-type Part = { text?: string; thought?: boolean }
-const visibleText = (parts: Part[] | undefined) =>
-  (parts ?? [])
-    .filter((part) => !part.thought && typeof part.text === "string")
-    .map((part) => part.text)
-    .join("")
-
 /** One complete answer. Throws on any failure so the caller can fall back. */
 export async function geminiText(args: GeminiTextArgs): Promise<string> {
   const res = await post(args, "generateContent", args.signal ?? AbortSignal.timeout(30_000))
   if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`)
-  const body = (await res.json()) as { candidates?: Array<{ finishReason?: string; content?: { parts?: Part[] } }> }
+  const body = (await res.json()) as { candidates?: Array<{ finishReason?: string; content?: { parts?: GeminiPart[] } }> }
   // Cut-off JSON is not an answer: let the caller's backup try.
   if (args.json && body.candidates?.[0]?.finishReason === "MAX_TOKENS") throw new Error("gemini answer was cut off at the token limit")
-  const text = visibleText(body.candidates?.[0]?.content?.parts)
+  const text = textFromGeminiParts(body.candidates?.[0]?.content?.parts)
   if (!text) throw new Error("gemini returned an empty response")
   return text
 }
@@ -93,23 +87,29 @@ export async function geminiTextStream(args: GeminiTextArgs): Promise<AsyncGener
     let buffer = ""
     for (;;) {
       const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      let cut: number
-      while ((cut = buffer.indexOf("\n")) >= 0) {
-        const line = buffer.slice(0, cut).trim()
-        buffer = buffer.slice(cut + 1)
-        if (!line.startsWith("data:")) continue
-        const payload = line.slice(5).trim()
-        if (!payload || payload === "[DONE]") continue
-        try {
-          const chunk = JSON.parse(payload) as { candidates?: Array<{ content?: { parts?: Part[] } }> }
-          const text = visibleText(chunk.candidates?.[0]?.content?.parts)
-          if (text) yield text
-        } catch {
-          // A partial or keep-alive line: skip it.
-        }
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
+      const lines = buffer.split("\n")
+      // The last piece may be a line still arriving; once the body ends it is whole.
+      buffer = done ? "" : (lines.pop() ?? "")
+      for (const line of lines) {
+        const text = textOfLine(line)
+        if (text) yield text
       }
+      if (done) return
     }
   })()
+}
+
+/** The visible text in one SSE line; "" for keep-alives, `[DONE]` and lines that are not JSON. */
+function textOfLine(line: string): string {
+  const trimmed = line.trim()
+  if (!trimmed.startsWith("data:")) return ""
+  const payload = trimmed.slice(5).trim()
+  if (!payload || payload === "[DONE]") return ""
+  try {
+    const chunk = JSON.parse(payload) as { candidates?: Array<{ content?: { parts?: GeminiPart[] } }> }
+    return textFromGeminiParts(chunk.candidates?.[0]?.content?.parts)
+  } catch {
+    return ""
+  }
 }

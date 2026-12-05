@@ -1,4 +1,18 @@
 import { createJSONStorage, type StateStorage } from 'zustand/middleware'
+import { reportClientEvent } from '@/lib/telemetry'
+
+/**
+ * Writes one key, and never throws. A full or blocked storage loses only this
+ * copy on disk: the state in memory, and whatever is using it (a session being
+ * saved, a sync), carries on. The failure is reported.
+ */
+export function writeLocal(storage: Pick<Storage, 'setItem'>, key: string, value: string): void {
+  try {
+    storage.setItem(key, value)
+  } catch (error) {
+    reportClientEvent('storage_write_failed', error instanceof Error ? `${error.name}: ${error.message}` : String(error), { key })
+  }
+}
 
 function getBrowserLocalStorage(): StateStorage {
   if (
@@ -9,7 +23,12 @@ function getBrowserLocalStorage(): StateStorage {
     throw new Error('Browser localStorage is unavailable')
   }
 
-  return window.localStorage
+  const storage = window.localStorage
+  return {
+    getItem: (key) => storage.getItem(key),
+    setItem: (key, value) => writeLocal(storage, key, value),
+    removeItem: (key) => storage.removeItem(key),
+  }
 }
 
 export function createBrowserJSONStorage<State>() {

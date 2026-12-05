@@ -1,5 +1,8 @@
 import { beforeEach, expect, test } from "bun:test";
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { zValidator } from "@hono/zod-validator";
+import { z } from "zod";
 import {
   canReadMetrics,
   createReadiness,
@@ -39,7 +42,7 @@ test("onError answers JSON with the request id and hides 5xx detail", async () =
     throw new Error("secret detail");
   });
   app.get("/bad", () => {
-    throw Object.assign(new Error("nope"), { status: 422 });
+    throw new HTTPException(422, { message: "nope" });
   });
 
   const originalError = console.error;
@@ -52,6 +55,40 @@ test("onError answers JSON with the request id and hides 5xx detail", async () =
   const bad = await app.fetch(new Request("http://x/bad"));
   expect(bad.status).toBe(422);
   expect(((await bad.json()) as { error: string }).error).toBe("nope");
+  expect((metricsSnapshot().counters as Record<string, number>).unhandled_errors).toBe(1);
+});
+
+test("onError keeps Hono's own 400 for a malformed JSON body", async () => {
+  const app = new Hono();
+  app.onError(onError);
+  app.post("/thing", zValidator("json", z.object({ name: z.string() })), (c) => c.json({ ok: true }));
+  const res = await app.fetch(new Request("http://x/thing", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{not json",
+  }));
+  expect(res.status).toBe(400);
+  expect(((await res.json()) as { error: string }).error).toMatch(/malformed json/i);
+  expect((metricsSnapshot().counters as Record<string, number>).unhandled_errors).toBeUndefined();
+});
+
+test("onError never passes on another library's error status or message", async () => {
+  const app = new Hono();
+  app.onError(onError);
+  app.get("/upstream", () => {
+    throw Object.assign(new Error("401 Incorrect API key provided: gsk_live_abc123"), { status: 401 });
+  });
+
+  const logged: unknown[] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => { logged.push(args); };
+  const res = await app.fetch(new Request("http://x/upstream"));
+  console.error = originalError;
+  expect(res.status).toBe(500);
+  const body = await res.text();
+  expect(body).not.toContain("gsk_");
+  expect(JSON.parse(body).error).toBe("Internal server error");
+  expect(logged).toHaveLength(1);
   expect((metricsSnapshot().counters as Record<string, number>).unhandled_errors).toBe(1);
 });
 

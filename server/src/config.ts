@@ -62,7 +62,6 @@ export function resolveDevBearers(
 }
 
 export const config = {
-  port: process.env.PORT || 3000,
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
 
   supabaseUrl: process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL,
@@ -92,12 +91,9 @@ export const config = {
 
   clerkSecretKey: process.env.CLERK_SECRET_KEY,
   clerkProxyUrl: process.env.CLERK_PROXY_URL ?? "https://anthonyl.im/__clerk",
-  clerkPublishableKey: process.env.CLERK_PUBLISHABLE_KEY ?? process.env.VITE_CLERK_PUBLISHABLE_KEY,
   // Clerk Agent Tasks (PR-preview screenshots / agent login). Unset →
   // POST /api/agent/session returns 404. Never bake a frontend bypass.
   agentLoginSecret: process.env.AGENT_LOGIN_SECRET,
-  clerkAgentUserId: process.env.CLERK_AGENT_USER_ID,
-  clerkAgentUserEmail: process.env.CLERK_AGENT_USER_EMAIL,
   agentGithubRepo: process.env.AGENT_GITHUB_REPO ?? "anthonylim24/anthonyl.im",
   agentRedirectHosts: process.env.AGENT_REDIRECT_HOSTS,
   // Bearer for GET /health/metrics from off the droplet. Unset → local requests only.

@@ -4,7 +4,7 @@ import { fetchExternal, parseJson, requireOk } from "../../effect/http"
 import { TimeoutError } from "../../effect/errors"
 import { runPromise } from "../../effect/runtime"
 import { todayIsoIn } from "./meta"
-import { dayCountries } from "./prep/essentials"
+import { dayCountryCodes } from "./prep/countryPlaces"
 import type { Trip } from "./types"
 
 // Public holidays on the trip's days, in the country each day is spent in,
@@ -63,11 +63,11 @@ export interface HolidayDay {
 
 /** The trip's days from `today` on, each with its country; days whose country is unknown are left out. */
 export function holidayDays(trip: Pick<Trip, "destinations" | "timezone" | "days">, today: string): HolidayDay[] {
-  const countries = dayCountries(trip)
+  const countries = dayCountryCodes(trip)
   return trip.days.flatMap((day) => {
     const country = countries.get(day.id)
     if (!country || day.date < today) return []
-    return [{ dayId: day.id, date: day.date, country: country.code, list: `${country.code}:${day.date.slice(0, 4)}` }]
+    return [{ dayId: day.id, date: day.date, country, list: `${country}:${day.date.slice(0, 4)}` }]
   })
 }
 

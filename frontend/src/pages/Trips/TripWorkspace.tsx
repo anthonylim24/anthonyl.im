@@ -62,7 +62,6 @@ import { INLINE_EDITOR_QUERY, type EditorSurface } from "./workspace/stopEdits"
 import { useMedia } from "./useMedia"
 import { DayRail } from "./workspace/DayRail"
 import { Parts } from "./workspace/Parts"
-import { DetailsDialog } from "./workspace/DetailsDialog"
 import { OverviewPanel } from "./workspace/OverviewPanel"
 import { OverviewTabs, type TabBadge } from "./workspace/OverviewTabs"
 import { OVERVIEW_TABS, readOverviewTab, type OverviewTab } from "./workspace/overviewTab"
@@ -72,8 +71,7 @@ import { useAreaOnMap } from "./areas/useAreaOnMap"
 import { calendarMenuItem, exportCalendar } from "./calendar/calendarMenu"
 import { tripCommands } from "./command/tripCommands"
 import { useRegisterCommands } from "./command/CommandContext"
-import { COPY_MESSAGE, copyItinerary } from "./print/copyItinerary"
-import { copyMenuItem, printMenuItem } from "./print/printMenu"
+import { copyMenuItem, copyTrip, printMenuItem, warmCopy } from "./print/printMenu"
 import { usePrintItinerary } from "./print/usePrintItinerary"
 import type { ItineraryItem, Trip, TripDay } from "./types"
 import { a } from "./atlas.stylex"
@@ -94,6 +92,7 @@ const IdeaOverlay = lazyRetry(() => import("./ideas/IdeaOverlay").then((m) => ({
 // warmed at idle when the map has hearts and the device can hover.
 const IdeaPreview = lazyRetry(() => import("./ideas/IdeaPreview").then((m) => ({ default: m.IdeaPreview })))
 const ChangesSheet = lazyRetry(() => import("./changes/ChangesSheet").then((m) => ({ default: m.ChangesSheet })))
+const DetailsDialog = lazyRetry(() => import("./workspace/DetailsDialog").then((m) => ({ default: m.DetailsDialog })))
 
 /** Notices that describe a problem: announced as alerts and never auto-dismissed. */
 const PROBLEM = /couldn|didn|isn’t|not |fail|error/i
@@ -485,6 +484,12 @@ function Workspace() {
   useEffect(() => {
     if (idle && hasWishPins && window.matchMedia("(hover: hover)").matches) IdeaPreview.preload()
   }, [idle, hasWishPins])
+  // Trip details and the copy's text are their own chunks, fetched after first paint so they are here when asked for.
+  useEffect(() => {
+    if (!idle) return
+    void warmCopy().catch(() => undefined)
+    if (editable) DetailsDialog.preload()
+  }, [idle, editable])
   const focusPin = focusId ? mapPins.find((p) => p.id === focusId) : undefined
   const cardCovers = !wide && focusPin !== undefined && cardInset > MAP_PADDING_NARROW.bottom
   const mapPadding = wide ? MAP_PADDING : cardCovers ? { ...MAP_PADDING_NARROW, bottom: cardInset } : MAP_PADDING_NARROW
@@ -763,11 +768,7 @@ function Workspace() {
   // openInstagram resets a ref; a stable wrapper keeps that out of render.
   const importFromInstagram = useLatestCallback(() => openInstagram([]))
   const copyFromPalette = useLatestCallback(() => {
-    if (!trip) return
-    void copyItinerary(trip).then((result) => {
-      const message = COPY_MESSAGE[result]
-      if (message) confirm(message)
-    })
+    if (trip) copyTrip(trip, confirm)
   })
   const printFromPalette = printer.print
   const paletteDay = trip ? todayIsoIn(trip.timezone) : ""
@@ -916,7 +917,7 @@ function Workspace() {
               }),
           },
         ]),
-    ...(owner && !trip.sharedWithAllUsers
+    ...(owner
       ? [
           {
             label: "Delete trip…",
@@ -1433,19 +1434,23 @@ function Workspace() {
           onLeft={() => navigate("/trips")}
         />
       )}</Presence>
-      {editable && (
-        <DetailsDialog
-          trip={trip}
-          open={dialog === "details" && !locked}
-          onClose={() => setDialog(null)}
-          onApply={(patch) => {
-            // Only what the dialog changed lands, on the trip as it is now.
-            editor.edit((doc) => applyDetailsPatch(doc, patch), detailsUndo(trip, patch))
-            const next = applyDetailsPatch(trip, patch)
-            if (dayId && !next.days.some((d: TripDay) => d.id === dayId)) navigate(basePath)
-          }}
-        />
-      )}
+      <Presence when={editable && dialog === "details" && !locked}>{() => (
+        <OverlayBoundary onError={overlayFailed("Trip details", () => setDialog(null))}>
+          <Suspense fallback={null}>
+            <DetailsDialog
+              trip={trip}
+              open
+              onClose={() => setDialog(null)}
+              onApply={(patch) => {
+                // Only what the dialog changed lands, on the trip as it is now.
+                editor.edit((doc) => applyDetailsPatch(doc, patch), detailsUndo(trip, patch))
+                const next = applyDetailsPatch(trip, patch)
+                if (dayId && !next.days.some((d: TripDay) => d.id === dayId)) navigate(basePath)
+              }}
+            />
+          </Suspense>
+        </OverlayBoundary>
+      )}</Presence>
       <AiSheet
         open={typeof dialog === "object" && dialog !== null}
         scope={typeof dialog === "object" && dialog !== null ? dialog.ai : "trip"}
