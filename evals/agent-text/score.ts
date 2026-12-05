@@ -7,7 +7,9 @@ import { join } from "node:path"
 const ROOT = process.env.ABLATION_DIR ?? "/private/tmp/agent-text-ablation/replicates"
 const OUT = join(ROOT, "../ablation-out")
 const KEYDIR = join(ROOT, "../ablation-key")
-const key: Record<string, { condition: string; task?: string }> = JSON.parse(readFileSync(join(KEYDIR, "key.json"), "utf8"))
+// plan.json is written once, before any run; key.json is rewritten by concurrent runs.
+const plan: Array<{ rid: string; condition: string; task: string }> = JSON.parse(readFileSync(join(KEYDIR, "plan.json"), "utf8"))
+const key: Record<string, { condition: string; task?: string }> = Object.fromEntries(plan.map(({ rid, condition, task }) => [rid, { condition, task }]))
 
 // judge-<task>.json: { "S01": { "spec": 2, "fit": 1, "experience": 1, "tests": 2, "note": "…" }, … }
 const judge: Record<string, { spec: number; fit: number; experience: number; tests: number }> = {}
@@ -60,3 +62,35 @@ console.log(`\nRule 1: median(A) − median(B) = ${ab} → ${ab < 2 ? "DELETE A-
 console.log(`Rule 2: median(B) − median(C) = ${bc} → ${bc < 2 ? "DELETE exercised B-only text" : "keep B-only text"}`)
 if (ab <= -2) console.log("Rule 3: A-only text hurt (A scored ≥ 2 below B).")
 if (bc <= -2) console.log("Rule 3: B-only text hurt (B scored ≥ 2 below C).")
+
+// Which text each condition offered, and which of it any of its 6 runs opened.
+// "Surfaced" = a doc path heading a line of search output (rg/grep), without an explicit open.
+const git = (...args: string[]) => Bun.spawnSync(["git", ...args]).stdout.toString()
+const unit = (path: string) => path.match(/^\.agents\/skills\/[^/]+/)?.[0] ?? path
+const DOC = /^(?:\.\/)?((?:[\w.-]+\/)*[\w.-]+\.md|\.agents\/skills\/[\w-]+\/[\w./-]+)(?::\d+)?[:-]/
+console.log("\nText never opened, by condition (skills as directories):")
+for (const c of conditions) {
+  const offered = new Set(
+    git("ls-tree", "-r", "--name-only", `ablation/${c}`)
+      .split("\n")
+      .filter((p) => (/\.md$/.test(p) || p.startsWith(".agents/")) && !p.startsWith("evals/"))
+      .map(unit),
+  )
+  const opened = new Set<string>()
+  const surfaced = new Set<string>()
+  for (const r of rows.filter((r) => r.condition === c)) {
+    for (const p of r.opened) opened.add(unit(p.replace(/^\.\//, "")))
+    for (const line of readFileSync(join(OUT, r.rid, "events.jsonl"), "utf8").split("\n").filter(Boolean)) {
+      const e = JSON.parse(line)
+      if (e.type !== "item.completed" || e.item?.type !== "command_execution") continue
+      for (const out of String(e.item.aggregated_output ?? "").split("\n")) {
+        const m = out.match(DOC)
+        if (m) surfaced.add(unit(m[1]))
+      }
+    }
+  }
+  const never = [...offered].filter((p) => !opened.has(p)).sort()
+  console.log(`  ${c}: offered ${offered.size}, opened ${[...offered].filter((p) => opened.has(p)).length}: ${[...offered].filter((p) => opened.has(p)).sort().join(", ")}`)
+  console.log(`     surfaced in search output only: ${[...surfaced].filter((p) => offered.has(p) && !opened.has(p)).sort().join(", ") || "none"}`)
+  console.log(`     never opened (${never.length}): ${never.join(", ")}`)
+}

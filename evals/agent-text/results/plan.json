@@ -1,0 +1,92 @@
+[
+  {
+    "rid": "r69733e",
+    "condition": "B",
+    "task": "t2-wind"
+  },
+  {
+    "rid": "r94796c",
+    "condition": "C",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "rf6cca0",
+    "condition": "A",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "r41abb9",
+    "condition": "B",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "r486ed1",
+    "condition": "B",
+    "task": "t2-wind"
+  },
+  {
+    "rid": "rbe3ee0",
+    "condition": "B",
+    "task": "t2-wind"
+  },
+  {
+    "rid": "ra61697",
+    "condition": "A",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "rae26a3",
+    "condition": "B",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "rae39b0",
+    "condition": "A",
+    "task": "t2-wind"
+  },
+  {
+    "rid": "rc9f108",
+    "condition": "B",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "r56eeb4",
+    "condition": "C",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "rf3e86b",
+    "condition": "C",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "r03f7fe",
+    "condition": "C",
+    "task": "t2-wind"
+  },
+  {
+    "rid": "r0888da",
+    "condition": "A",
+    "task": "t2-wind"
+  },
+  {
+    "rid": "r0a7c97",
+    "condition": "C",
+    "task": "t2-wind"
+  },
+  {
+    "rid": "rc21156",
+    "condition": "A",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "r20cb97",
+    "condition": "C",
+    "task": "t2-wind"
+  },
+  {
+    "rid": "r5f5895",
+    "condition": "A",
+    "task": "t2-wind"
+  }
+]

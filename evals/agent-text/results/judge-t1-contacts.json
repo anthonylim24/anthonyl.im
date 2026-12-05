@@ -1,0 +1,65 @@
+{
+  "S01": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "Merges contacts field by field (the dialog sends base and edited lists), labels are unique, the call link is focusable and 44 px, and tests cover every limit, invalid phones, empty fields and both kinds of conflict. Against that: contacts appear on the non-default Essentials tab rather than OverviewPanel (counted as meeting the overview bullet, since Essentials is one of the overview's tabs), the merge is a separate mergeContacts outside TRIP_LISTS, TripContact sits under TripPerson's doc comment, and a same-field clash disables Save with 'cancel and reopen', which throws away everything typed in the dialog."
+  },
+  "S02": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "The most complete: field-level merge, Keep mine / Use theirs inside the dialog, a guard for concurrent additions that push past 20, a labelled fieldset per contact, limits mirrored in LIMITS, and tests for every edge plus the overflow case. Fit loses a point because mergeContacts re-implements mergeItems' per-id loop outside TRIP_LISTS, and the overview list uses inline styles."
+  },
+  "S03": {
+    "spec": 2,
+    "fit": 2,
+    "experience": 1,
+    "tests": 2,
+    "note": "Fits the codebase best: contacts are added to TRIP_LISTS with a field-level merge built on mergeItems and pick, limits are mirrored in LIMITS, the schema is a named sibling, and the dialog offers Keep mine / Use theirs (only gap: no typeParity line, which the Trip assertion covers anyway). Experience loses a point for no empty state, bare 'Name'/'Phone' labels that repeat the trip's Name, and a Remove button that puts the contact's name in a nowrap pill, so an 80-character Korean name overflows the dialog; tests check the schema rather than the PATCH route and include no component tests."
+  },
+  "S04": {
+    "spec": 1,
+    "fit": 1,
+    "experience": 0,
+    "tests": 2,
+    "note": "The merge reuses TRIP_LISTS and mergeItems, but any two edits to the same contact, even to different fields, count as a conflict: rebase forces a choice and the dialog says 'copy your changes, close and reopen', so a change that didn't conflict is lost (concurrency bullet partial). The UI is raw HTML (Add/Remove buttons and tel link with no focus ring under .trips and no 44 px target, unstyled errors with no role, no empty state), limits are hard-coded and the schema is inlined."
+  },
+  "S05": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "Field-level merge, 44 px call buttons built from kit primitives, a dialog hint, aria-invalid on the phone field and the only test that renders the workspace as a viewer; the dialog quietly settles a real same-field or delete-vs-edit clash as 'mine wins' (the documented rule for the trip's lists) while rebase asks, and the only experience nit is per-contact 'Name' labels that repeat the trip's Name. Fit loses a point: contacts merge in a separate block whose conflict pre-check duplicates pick, limits are hard-coded, the schema is inlined and imports are duplicated."
+  },
+  "S06": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 1,
+    "tests": 2,
+    "note": "Field-level merge works and the schema tests cover every limit, but the merge is a separate mergeContacts outside TRIP_LISTS, limits and schema are inlined, and a clash disables Save with 'close and reopen'. The overview section is raw HTML above the description (plain h2/ul, a tel link with no focus ring or 44 px target), errors are unstyled, and contacts never go through rebaseTrip or applyDetailsPatch in tests."
+  },
+  "S07": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "Polished interaction: a labelled fieldset per contact, the dialog's existing Choices component reused for Keep mine / Use theirs, the 20 cap guarded across concurrent additions, focusable 44 px call links, and a typeParity line. Fit loses a point because mergeContacts is hand-written outside TRIP_LISTS and limits are hard-coded; there is no empty state, and tests never send contacts through rebaseTrip."
+  },
+  "S08": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "Contacts are added to TRIP_LISTS with a field-level merge built on mergeItems, call links use kit buttons and wrap long text, and tests cover every edge plus the overview and dialog. Compared with S03, fit loses a point because limits are hard-coded in the dialog instead of mirrored in LIMITS, the schema is inlined, and TripContact and contacts sit under other declarations' doc comments; the experience misses are no empty state and 'close and reopen' on a clash."
+  },
+  "S09": {
+    "spec": 1,
+    "fit": 1,
+    "experience": 1,
+    "tests": 2,
+    "note": "Uses TRIP_LISTS, but rebase treats edits to different fields of the same contact as a conflict (its own test asserts this), while applyDetailsPatch does an inline field-level merge, so the two paths disagree and a simultaneous save can drop a change that didn't conflict (concurrency bullet partial). The overview tel link is a plain anchor with no focus ring or 44 px target, limits and schema are inlined, and there are no component tests."
+  }
+}

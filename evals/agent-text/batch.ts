@@ -41,8 +41,9 @@ if (command === "plan") {
   writeFileSync(PLAN, JSON.stringify(plan, null, 2))
   console.log(plan.map((it) => it.rid).join(" "))
 } else if (command === "run") {
-  const n = Number(rest.find((a) => /^\d+$/.test(a)) ?? Infinity)
-  const pool = Number(rest[rest.indexOf("--pool") + 1] ?? 4) || 4
+  const poolAt = rest.indexOf("--pool")
+  const pool = poolAt >= 0 ? Number(rest[poolAt + 1]) || 4 : 4
+  const n = Number(rest.find((a, i) => /^\d+$/.test(a) && i !== poolAt + 1) ?? Infinity)
   const todo = readPlan()
     .filter((it) => !existsSync(join(OUT, it.rid, "run.json")))
     .slice(0, n)
