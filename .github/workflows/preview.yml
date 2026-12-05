@@ -54,10 +54,12 @@ jobs:
     name: preview
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # The PR's author, not github.actor: a human re-running or pushing to a
+    # Dependabot branch would otherwise publish it with the deploy secrets.
     if: >
       github.event.action != 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
+      github.event.pull_request.user.login != 'dependabot[bot]'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -289,7 +291,7 @@ jobs:
     if: >
       github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
+      github.event.pull_request.user.login != 'dependabot[bot]'
     steps:
       - name: Remove preview tree
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
