@@ -461,7 +461,12 @@ export function createTripsRouter(deps: TripsRouterDeps) {
         return c.json({ trip: present(next, access) })
       }
     }
-    throw new Error("Trip kept changing while saving")
+    // Another writer won every try. The client rebases onto the trip as it
+    // is now, as it does for a stale `baseUpdatedAt`.
+    const latest = await deps.store.get(result.trip.id)
+    const access = latest ? accessFor(latest, userId) : "none"
+    if (!latest || !canEdit(access)) return c.json({ error: "trip not found" }, 404)
+    return c.json({ error: "conflict", trip: present(latest, access) }, 409)
   })
 
   trips.delete("/:id", async (c) => {

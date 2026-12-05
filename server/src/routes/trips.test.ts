@@ -1747,6 +1747,28 @@ describe("PATCH with baseUpdatedAt", () => {
     expect(stored.collaborators).toEqual([{ userId: "user-3", role: "viewer" }])
   })
 
+  test("a save that loses the compare-and-set three times is a conflict with the trip as it is now", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    await app.request(`/api/trips/${trip.id}/invites`, { method: "POST", headers: AUTH, body: JSON.stringify({ role: "viewer" }) })
+    await patch(app, trip.id, { collaborators: [{ userId: "user-2", role: "editor" }] })
+    let tries = 0
+    store.updateIfUnchanged = async () => {
+      tries++
+      return false
+    }
+    for (const [headers, seesInvites] of [[AUTH, true], [OTHER, false]] as const) {
+      tries = 0
+      const res = await patch(app, trip.id, { name: "Never lands" }, headers)
+      expect(res.status).toBe(409)
+      const body = (await res.json()) as { error: string; trip: Record<string, unknown> & { name: string } }
+      expect(body.error).toBe("conflict")
+      expect(body.trip.name).toBe("Tokyo Long Weekend")
+      expect("invites" in body.trip).toBe(seesInvites)
+      expect(tries).toBe(3)
+    }
+  })
+
   test("reserved permalinks are refused", async () => {
     const { app } = makeApp()
     const trip = await createTrip(app)
