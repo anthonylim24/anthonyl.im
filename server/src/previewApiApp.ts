@@ -125,10 +125,8 @@ export function createPreviewApiApp(): Hono {
         key: userOrClientKey,
       }),
     })
-    for (const base of ["/api/instagram", "/api/korea/places/from-instagram"]) {
-      app.use(`${base}/*`, clerkAuth)
-      app.route(base, igPlacesRouter)
-    }
+    app.use("/api/instagram/*", clerkAuth)
+    app.route("/api/instagram", igPlacesRouter)
   }
 
   app.get("/health", (c) =>

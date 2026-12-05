@@ -246,7 +246,7 @@ curl -s https://anthonyl.im/health | head -c 200
 
 # IG places route mounted (no Clerk JWT → 401, NOT HTML — the route exists)
 curl -s -o /dev/null -w "%{http_code} %{content_type}\n" \
-  https://anthonyl.im/api/korea/places/from-instagram/_stats
+  https://anthonyl.im/api/instagram/jobs
 # Expect: 401 application/json
 
 # Clerk pub-key baked into the frontend (≥1 hit after a good build)

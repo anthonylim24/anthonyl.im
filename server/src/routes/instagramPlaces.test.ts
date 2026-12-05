@@ -15,7 +15,7 @@ const noopReextractJob = mock(async () => true);
 const noopListIgPlaceDays = mock(async () => [] as number[]);
 const noopSetIgPlaceDays = mock(async () => {});
 
-describe('POST /api/korea/places/from-instagram', () => {
+describe('POST /api/instagram', () => {
   test('400 on non-instagram url', async () => {
     const enqueue = mock(async () => ({ jobId: 1, dedupeKey: 'd', status: 'pending', reused: false }));
     const router = createInstagramPlacesRouter({ enqueue, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });

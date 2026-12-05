@@ -47,6 +47,8 @@ test("the retired Korea and entity endpoints are JSON 404s, not the SPA shell", 
     ["POST", "/api/korea/chat"],
     ["POST", "/api/entity/about"],
     ["GET", "/api/entity/about/_stats"],
+    ["POST", "/api/korea/places/from-instagram"],
+    ["GET", "/api/korea/places/from-instagram/jobs"],
   ] as const) {
     const res = await app.request(path, { method, headers: { "Content-Type": "application/json" }, body: method === "POST" ? "{}" : undefined })
     expect(`${method} ${path} ${res.status}`).toBe(`${method} ${path} 404`)

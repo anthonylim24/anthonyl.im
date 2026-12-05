@@ -44,7 +44,7 @@ bun run server/src/igPlaces/eval/run.ts   # accuracy eval against fixtures
 ## Submitting a real URL through the queue
 
 ```bash
-curl -X POST https://anthonyl.im/api/korea/places/from-instagram \
+curl -X POST https://anthonyl.im/api/instagram \
   -H "Authorization: Bearer $CLERK_JWT" \
   -H "Content-Type: application/json" \
   -d '{"url":"https://www.instagram.com/p/ABC123"}'
@@ -69,7 +69,7 @@ IG_DEV_USER_ID=dev-user        # optional, default 'dev-user'
 Then curl with that static string:
 
 ```bash
-curl -X POST http://localhost:3000/api/korea/places/from-instagram \
+curl -X POST http://localhost:3000/api/instagram \
   -H "Authorization: Bearer $IG_DEV_BEARER" \
   -H "Content-Type: application/json" \
   -d '{"url":"https://www.instagram.com/p/ABC123"}'
