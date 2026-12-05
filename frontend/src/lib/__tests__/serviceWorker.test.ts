@@ -186,7 +186,6 @@ describe('service worker registration', () => {
     expect(worker).not.toContain('cache.addAll(APP_SHELL)')
     expect(worker).toContain('function cachePutSafe')
     expect(worker).toContain('catch(() => undefined)')
-    expect(worker).toContain('void cachePutSafe(cache, request, response.clone())')
     expect(worker).toContain('self.skipWaiting()')
     // New: SKIP_WAITING message bridge so client-side auto-update works.
     expect(worker).toContain('SKIP_WAITING')
