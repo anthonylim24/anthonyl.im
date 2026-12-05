@@ -385,7 +385,9 @@ export function useTripEditor() {
           return true
         }
         const now = stateRef.current
-        if (now.s !== "ready" || now.sync.k === "clean" || now.sync.k === "conflict") {
+        // A FLUSH that changes nothing (content the server already refused) renders nothing to settle on.
+        const idle = now.s !== "ready" || now.sync.k === "clean" || now.sync.k === "conflict"
+        if (idle || (now.sync.k === "saveError" && editorReducer(now, { type: "FLUSH" }) === now)) {
           settle(now)
           return
         }
