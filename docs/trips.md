@@ -196,13 +196,17 @@ edit. Saves are serialised and never aborted; each PATCH carries
 comes back into view, the editor replays the traveller's unsaved changes onto
 the newer copy (`rebaseTrip`: per day, items merged by id, the traveller's
 edit to an item wins; a stop one side moved to another day is on that day once, with the edit that wins; a move is not an
-edit, so a stop one side deleted while the other only moved it stays deleted (saving it for later counts as a move); `party`, `expenses` and `checklist` merge by id the same way, and a budget both sides changed is a conflict) and asks "Keep mine / Use theirs" only when two sides
+edit, so a stop one side deleted while the other only moved it stays deleted (saving it for later counts as a move, and the edit that wins goes with the stop, to its day or the wishlist: `shelvedContent`); `party`, `expenses` and `checklist` merge by id the same way, and a budget both sides changed is a conflict) and asks "Keep mine / Use theirs" only when two sides
 changed the same field; the chosen side wins only the parts that truly clash
 (`resolveTrip`). A save whose answer never came may have landed: the editor
-remembers it (`unanswered`), and a newer copy holding exactly that save
-(compared on the fields a save sends) becomes the base without a merge, so the
+remembers it (`unanswered`), and before merging a newer copy takes that save
+back out of it, field by field, wherever the copy still holds what was sent
+(`withoutOwnSave`; a field someone changed since keeps their change). So the
 traveller's later edits, a stop moved back included, are never read as
-clashing with their own save. The concierge's `saveDays` sends `baseUpdatedAt` too
+clashing with their own save, even with another writer's save on top. At most
+one unanswered save per base can have landed and the client cannot see which:
+it takes the one the copy differs least from, and none when the copy is nearer
+the base. The concierge's `saveDays` sends `baseUpdatedAt` too
 and, on 409, re-reads and re-applies its change once. Undo keeps the last 30
 plan snapshots (`days`, dates and the wishlist; Cmd/Ctrl+Z, Shift for Redo,
 outside text fields) and replays them the same way, so Undo never erases a

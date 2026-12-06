@@ -4,6 +4,7 @@ import { sx } from "@/styles/merge"
 import { routerBasename } from "@/lib/routerBasename"
 import { createInvite, getTrip, leaveTrip, removeCollaborator, revokeInvite, setCollaboratorRole, type GetToken } from "../tripsApi"
 import { resolveAccent } from "../meta"
+import { READ_TIMEOUT_MS } from "../offline/network"
 import type { CollaboratorRole, Trip, TripAccess } from "../types"
 import { a } from "../atlas.stylex"
 import { share as s } from "../workspace.stylex"
@@ -142,7 +143,7 @@ export function ShareDialog({
       } catch (err) {
         // The list may be out of date (they left, or were removed on another
         // device). Read while still busy, so no later change lands before it.
-        await getTrip(getToken, trip.id).then(({ trip: fresh }) => setTrip(fresh), () => {})
+        await getTrip(getToken, trip.id, { timeoutMs: READ_TIMEOUT_MS }).then(({ trip: fresh }) => setTrip(fresh), () => {})
         throw err
       }
       // Removing someone replaces the links, and the owner's answer carries the new ones.

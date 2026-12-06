@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { READ_TIMEOUT_MS } from "../offline/network"
 import type { Trip, TripAccess } from "../types"
 import { makeTrip } from "./tripFixtures"
 
@@ -263,6 +264,29 @@ describe("ShareDialog", () => {
     expect(mockSetRole).toHaveBeenCalledWith(getToken, "lisbon", "u2", "editor")
     await waitFor(() => expect(screen.queryByText("Mina")).toBeNull())
     expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it("owner: a re-read that never answers gives up at the read deadline, then shows what went wrong", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderShare(makeTrip({ collaborators: [mina, joon] }), "owner")
+      const remove = await screen.findByRole("button", { name: "Remove Mina" })
+      mockRemove.mockRejectedValue(new Error("HTTP 500"))
+      // The read stalls, failing only at the deadline it was given.
+      mockGetTrip.mockImplementation(
+        (_t: unknown, _id: string, options?: { timeoutMs?: number }) =>
+          new Promise((_, reject) => {
+            if (options?.timeoutMs !== undefined) setTimeout(() => reject(new Error("Couldn’t reach the server.")), options.timeoutMs)
+          }),
+      )
+
+      fireEvent.click(remove)
+      await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS)
+      expect(await screen.findByRole("alert")).toHaveTextContent("That didn’t go through. (HTTP 500)")
+      expect(screen.getByRole("button", { name: "Remove Mina" })).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("guest: sees no invite controls and can leave", async () => {

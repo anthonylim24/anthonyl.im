@@ -22,7 +22,7 @@ import type { ItineraryItem, Trip, TripDay } from "./types"
 //   (moved by both, the traveller's day, or the chosen side's), carrying the
 //   edit the item rule picks. A move is not an edit: a stop one side deleted
 //   while the other moved it follows the delete rule above. Saving it for
-//   later is a move (to the wishlist);
+//   later is a move (to the wishlist), and the edit that wins goes with it;
 // - a day field (title, city, notes, …) both sides changed differently, or a
 //   change to the list of days on both sides, is a real conflict. Resolved,
 //   the chosen side's list of days wins together with its dates, so the days
@@ -356,7 +356,51 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side): Trip | nu
     if (sameJson(ml, bl)) continue // theirs already
     out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
   }
-  return scheduledOnce(base, mine, out as unknown as Trip)
+  return scheduledOnce(base, mine, shelvedContent(base, mine, theirs, out as unknown as Trip, side ?? "mine"))
+}
+
+/** Fields that putting a stop on a day or the wishlist sets or clears (`asIdea`, a move): never an edit. */
+const PLACED = new Set(["time", "endTime", "highlight", "fromWishlist", "status"])
+
+const split = (item: ItineraryItem) => {
+  const content: Record<string, unknown> = {}
+  const placed: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(item)) (PLACED.has(key) ? placed : content)[key] = value
+  return { content, placed }
+}
+
+/**
+ * A stop one side saved for later while the other kept it on a day (moved,
+ * edited, or both). `onePlacePerStop` settled where it goes; its content is
+ * settled here by the item rule, the same wherever it went, so an edit made on
+ * the day reaches the wishlist and an edit to the idea reaches the day.
+ */
+export function shelvedContent<T extends Pick<Trip, "days" | "ideas">>(
+  base: Pick<Trip, "days">,
+  mine: Pick<Trip, "days" | "ideas">,
+  theirs: Pick<Trip, "days" | "ideas">,
+  out: T,
+  side: Side,
+): T {
+  const [m, t] = [placesOf(mine.days), placesOf(theirs.days)]
+  const [mIdeas, tIdeas] = [mine, theirs].map((s) => new Map((s.ideas ?? []).map((i) => [i.id, i])))
+  const content = new Map<string, Record<string, unknown>>()
+  for (const [id, bs] of placesOf(base.days)) {
+    const ms = m.get(id)?.item
+    const ts = t.get(id)?.item
+    const mc = ms ?? mIdeas!.get(id)
+    const tc = ts ?? tIdeas!.get(id)
+    if (!mc || !tc || !ms === !ts) continue
+    const [b, mineSide, theirsSide] = [bs.item, mc, tc].map((i) => split(i).content)
+    content.set(id, pickEntry(b!, mineSide!, theirsSide!, side))
+  }
+  if (content.size === 0) return out
+  const withContent = (item: ItineraryItem) => {
+    const c = content.get(item.id)
+    return c ? ({ ...c, ...split(item).placed } as unknown as ItineraryItem) : item
+  }
+  const days = out.days.map((d) => (d.items.some((i) => content.has(i.id)) ? { ...d, items: d.items.map(withContent) } : d))
+  return { ...out, days, ideas: out.ideas?.map(withContent) }
 }
 
 /** Fields only a stop on a day has, which an edit to an idea never sets. */
@@ -405,6 +449,39 @@ export function scheduledOnce<T extends Pick<Trip, "days" | "ideas">>(base: Pick
             : day,
         )
   return { ...trip, days, ideas: ideas.filter((idea) => !gone.has(idea.id)) }
+}
+
+/**
+ * How many places two copies differ in, on the fields a save sends: a trip
+ * field, a day's field, where a stop is, each field of a stop, each entry of a
+ * trip-level list. Each counts once.
+ */
+export function differences(a: Trip, b: Trip): number {
+  const keyed = <T>(x: readonly T[], y: readonly T[], id: (v: T) => string, count: (p: T, q: T) => number) => {
+    const xs = new Map(x.map((v) => [id(v), v]))
+    const ys = new Map(y.map((v) => [id(v), v]))
+    let n = 0
+    for (const key of new Set([...xs.keys(), ...ys.keys()])) {
+      const p = xs.get(key)
+      const q = ys.get(key)
+      n += p === undefined || q === undefined ? 1 : count(p, q)
+    }
+    return n
+  }
+  const fields = (p: object, q: object, skip: ReadonlySet<string>) => {
+    const [pr, qr] = [p, q] as Record<string, unknown>[]
+    return [...new Set([...Object.keys(pr!), ...Object.keys(qr!)])].filter((k) => !skip.has(k) && !sameJson(pr![k], qr![k])).length
+  }
+  const [ar, br] = [a, b] as unknown as Record<string, unknown>[]
+  let n = TRIP_FIELDS.filter((f) => !sameJson(ar![f], br![f])).length
+  n += keyed(a.days, b.days, (d) => d.id, (p, q) => fields(p, q, new Set(["id", "items"])))
+  const none = new Set<string>()
+  n += keyed([...placesOf(a.days)], [...placesOf(b.days)], ([id]) => id, ([, p], [, q]) => (p.day === q.day ? 0 : 1) + fields(p.item, q.item, none))
+  for (const list of TRIP_LISTS) {
+    const [x, y] = [a[list] ?? [], b[list] ?? []] as readonly { id: string }[][]
+    n += keyed(x!, y!, (e) => e.id, (p, q) => (sameJson(p, q) ? 0 : 1))
+  }
+  return n
 }
 
 /** `theirs` with the traveller's changes since `base` replayed on top, or null on a real conflict. */
