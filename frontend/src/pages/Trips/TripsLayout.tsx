@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react"
+import { syncFavicon } from "@/hooks/useFavicon"
 import { Link, Outlet, useLocation } from "react-router-dom"
 import { MotionConfig } from "motion/react"
 import { ArrowLeft, Lock, Plus, RotateCw } from "lucide-react"
@@ -230,6 +231,10 @@ function ReportMode({ mode, onMode }: { mode: "live" | "copy"; onMode: (copy: bo
 }
 
 export function TripsLayout() {
+  // The server sets the icon on a full load; arriving from another app by a
+  // client-side link keeps that app's icon without this. Trips paints its own
+  // theme colour, so `useFavicon` (which resets it) is not used here.
+  useEffect(() => syncFavicon("/trips"), [])
   const { pathname } = useLocation()
   const atIndex = /^\/trips\/?$/.test(pathname)
   const creating = /^\/trips\/new\/?$/.test(pathname)

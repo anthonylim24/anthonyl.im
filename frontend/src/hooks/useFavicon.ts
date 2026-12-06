@@ -4,18 +4,20 @@ import { getRouteMetadata } from '@/lib/routeMetadata'
 import { withViteBase } from '@/lib/routerBasename'
 import { syncThemeColor } from '@/lib/themeColor'
 
+/** Point the tab icon at the app that owns `pathname`. */
+export function syncFavicon(pathname: string) {
+  const href = withViteBase(getRouteMetadata(pathname).favicon)
+  const link = document.querySelector<HTMLLinkElement>("link[rel='icon'][type='image/svg+xml']")
+  if (link && link.getAttribute('href') !== href) {
+    link.setAttribute('href', href)
+  }
+}
+
 export function useFavicon() {
   const { pathname } = useLocation()
 
   useEffect(() => {
-    const meta = getRouteMetadata(pathname)
-    const href = withViteBase(meta.favicon)
-
-    const link = document.querySelector<HTMLLinkElement>("link[rel='icon'][type='image/svg+xml']")
-    if (link && link.getAttribute('href') !== href) {
-      link.setAttribute('href', href)
-    }
-
+    syncFavicon(pathname)
     syncThemeColor()
   }, [pathname])
 }
