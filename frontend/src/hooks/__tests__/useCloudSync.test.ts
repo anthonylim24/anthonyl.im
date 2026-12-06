@@ -47,8 +47,10 @@ const MAX_ROWS = 1000
  * a change in the middle of a pull or push.
  */
 function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}, options = { xpColumn: true }) {
-  const tables = { state: initial.state ?? null, sessions: [...(initial.sessions ?? [])] }
+  const tables = { state: initial.state ? { version: 0, ...initial.state } as Row : null, sessions: [...(initial.sessions ?? [])] }
   const fail = { pull: 0, push: 0, delete: 0 }
+  /** How many more reads of the progress row another device's write follows at once, moving its version on. */
+  const interference = { reads: 0 }
   const gates: Partial<Record<'pull' | 'push', () => void>> = {}
   const pending: Partial<Record<'pull' | 'push', Promise<void>>> = {}
 
@@ -61,12 +63,54 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}, opt
     return null
   }
 
-  const stateUpserts = vi.fn(async (row: Row) => {
+  /** Every write of the progress row, whichever request carried it. */
+  const stateWrites = vi.fn()
+  /** A write without a version check, as builds before compare-and-set send: the stored version is left as it was. */
+  const stateUpserts = async (row: Row) => {
+    stateWrites(row)
     const refused = await pass('push')
     if (refused) return refused
-    tables.state = { ...tables.state, ...row }
+    tables.state = { version: 0, ...tables.state, ...row }
     return { error: null }
-  })
+  }
+  /** Like PostgREST's PATCH with `return=representation`: the rows every filter matched, after the change; none is an empty array. */
+  const stateUpdate = (row: Row) => {
+    const filters: Row = {}
+    const query = {
+      eq: (column: string, value: unknown) => {
+        filters[column] = value
+        return query
+      },
+      select: async () => {
+        stateWrites(row)
+        const refused = await pass('push')
+        if (refused) return refused
+        const current = tables.state
+        if (!current || Object.entries(filters).some(([column, value]) => current[column] !== value)) return { data: [], error: null }
+        tables.state = { ...current, ...row }
+        return { data: [{ version: tables.state.version }], error: null }
+      },
+    }
+    return query
+  }
+  const stateInsert = async (row: Row) => {
+    stateWrites(row)
+    const refused = await pass('push')
+    if (refused) return refused
+    if (tables.state) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "user_state_pkey"' } }
+    tables.state = { version: 0, ...row }
+    return { data: null, error: null }
+  }
+  const readState = async () => {
+    const refused = await pass('pull')
+    if (refused) return refused
+    const data = tables.state
+    if (interference.reads > 0 && tables.state) {
+      interference.reads--
+      tables.state = { ...tables.state, version: (tables.state.version as number) + 1 }
+    }
+    return { data, error: null }
+  }
   /**
    * Like PostgREST's merge-duplicates upsert from supabase-js: the batch's
    * columns are the union of its rows' keys, a row missing one of them sends
@@ -116,8 +160,10 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}, opt
       if (table === 'profiles') return { upsert: vi.fn(async () => ({ error: null })) }
       if (table === 'user_state') {
         return {
-          select: () => ({ eq: () => ({ maybeSingle: async () => (await pass('pull')) ?? { data: tables.state, error: null } }) }),
+          select: () => ({ eq: () => ({ maybeSingle: readState }) }),
           upsert: stateUpserts,
+          update: stateUpdate,
+          insert: stateInsert,
         }
       }
       return {
@@ -145,7 +191,8 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}, opt
     tables,
     fail,
     options,
-    stateUpserts,
+    interference,
+    stateWrites,
     sessionUpserts,
     sessionDeletes,
     hold(kind: 'pull' | 'push') {
@@ -228,7 +275,7 @@ describe('useCloudSync lifecycle', () => {
     await advance(10_000)
 
     expect(tag()).toBe('pulling')
-    expect(cloud.stateUpserts).not.toHaveBeenCalled()
+    expect(cloud.stateWrites).not.toHaveBeenCalled()
     expect(cloud.sessionUpserts).not.toHaveBeenCalled()
 
     cloud.release('pull')
@@ -249,7 +296,7 @@ describe('useCloudSync lifecycle', () => {
     renderHook(() => useCloudSync())
     await advance(100)
     expect(tag()).toBe('error')
-    expect(cloud.stateUpserts).not.toHaveBeenCalled()
+    expect(cloud.stateWrites).not.toHaveBeenCalled()
 
     await advance(5_000)
     expect(cloud.tables.state).toMatchObject({ xp: 900 })
@@ -676,7 +723,7 @@ describe('useCloudSync across devices and tabs', () => {
     const { rerender } = renderHook(() => useCloudSync())
     await advance(3_000)
     expect(useHistoryStore.getState().sessions.map((s) => s.id)).toEqual(['a-private'])
-    cloudA.stateUpserts.mockClear()
+    cloudA.stateWrites.mockClear()
 
     // The other tab signs in as user_b and claims the device, as `claimDevice` does there: the
     // emptied stores first, then the new owner, which may reach this tab only after it has re-read them.
@@ -686,7 +733,7 @@ describe('useCloudSync across devices and tabs', () => {
     await advance(5_000)
 
     expect(useHistoryStore.getState().sessions).toEqual([])
-    expect(cloudA.stateUpserts).not.toHaveBeenCalled()
+    expect(cloudA.stateWrites).not.toHaveBeenCalled()
     expect(readSyncMeta()?.ownerId).toBe('user_b')
 
     // Clerk catches this tab up to user_b.
@@ -727,13 +774,13 @@ describe('useCloudSync across devices and tabs', () => {
     act(() => writeFromOtherTab(STORAGE_KEYS.SYNC_META, metaFor('user_b')))
     act(() => useSettingsStore.getState().setTheme('dark'))
     await advance(5_000)
-    cloudA.stateUpserts.mockClear()
+    cloudA.stateWrites.mockClear()
 
     act(() => writeFromOtherTab(STORAGE_KEYS.SYNC_META, metaFor('user_a')))
     act(() => useSettingsStore.getState().setTheme('light'))
     await advance(5_000)
 
-    expect(cloudA.stateUpserts).toHaveBeenCalled()
+    expect(cloudA.stateWrites).toHaveBeenCalled()
     expect(cloudA.tables.state).toMatchObject({ user_id: 'user_a', settings: expect.objectContaining({ theme: 'light' }) })
   })
 
@@ -764,21 +811,171 @@ describe('useCloudSync across devices and tabs', () => {
   })
 })
 
-describe('useCloudSync XP on session rows', () => {
-  /** The total a device that has never synced sees on its first sign-in, once the devices that earned it are gone. */
-  async function totalOnNewDevice() {
+/** The total a device that has never synced sees on its first sign-in, once the devices that earned it are gone. */
+async function totalOnNewDevice() {
+  await loadDevice(FRESH_DEVICE)
+  const hook = renderHook(() => useCloudSync())
+  await advance(3_000)
+  hook.unmount()
+  return totalXP(useGamificationStore.getState())
+}
+
+function signInTo(cloud: ReturnType<typeof createCloud>) {
+  signInAs('user_1')
+  supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
+}
+
+/** A device that syncs once and stays open, so what it pushes later is against the cloud copy it saw then. */
+async function deviceThatSynced() {
+  await loadDevice(FRESH_DEVICE)
+  const hook = renderHook(() => useCloudSync())
+  await advance(3_000)
+  hook.unmount()
+  return saveDevice()
+}
+
+describe('useCloudSync progress row written only over the copy it merged', () => {
+  it('a device that never heard of a session Clear history removed elsewhere keeps that session\'s XP when it pushes', async () => {
+    const cloud = createCloud({ state: { xp: 0, settings: {} } })
+    signInTo(cloud)
+    const laptop = await deviceThatSynced()
+
     await loadDevice(FRESH_DEVICE)
-    const hook = renderHook(() => useCloudSync())
+    let hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    const earnedOnPhone = finishSession('2026-05-04')
+    await advance(3_000)
+    act(() => useHistoryStore.getState().clearHistory('2026-05-10T00:00:00.000Z'))
     await advance(3_000)
     hook.unmount()
-    return totalXP(useGamificationStore.getState())
-  }
+    expect(cloud.tables.sessions).toEqual([])
 
-  function signInTo(cloud: ReturnType<typeof createCloud>) {
-    signInAs('user_1')
-    supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
-  }
+    await loadDevice(laptop)
+    hook = renderHook(() => useCloudSync())
+    const earnedOnLaptop = finishSession('2026-05-12')
+    await advance(10_000)
+    hook.unmount()
 
+    expect(await totalOnNewDevice()).toBe(earnedOnPhone + earnedOnLaptop)
+  })
+
+  it('legacy XP another device added after this one pulled is added to, not written over', async () => {
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 100, pushingXp: null, dirty: true, pushedResetAt: null, erasedAt: null })
+    useGamificationStore.setState({ sessionXp: {}, legacyXp: 130 })
+    const cloud = createCloud({ state: { xp: 100, settings: {} } })
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(100)
+
+    // Another device merged 50 XP an older version earned there, and its write landed first.
+    cloud.tables.state = { ...cloud.tables.state, xp: 150, version: (cloud.tables.state?.version as number) + 1 }
+    await advance(10_000)
+    hook.unmount()
+
+    expect(await totalOnNewDevice()).toBe(180)
+  })
+
+  it('a device open since before Clear all data elsewhere leaves the erase standing, and writes no session rows', async () => {
+    const cloud = createCloud({ state: { xp: 0, settings: {} } })
+    signInTo(cloud)
+    let hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    expect(finishSession('2026-05-04')).toBeGreaterThan(0)
+    await advance(3_000)
+    hook.unmount()
+    const laptop = saveDevice()
+
+    await loadDevice(FRESH_DEVICE)
+    hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    await act(() => eraseAllData(new Date('2026-06-01T00:00:00.000Z')))
+    hook.unmount()
+    expect(cloud.tables.sessions).toEqual([])
+    cloud.sessionUpserts.mockClear()
+
+    await loadDevice(laptop)
+    hook = renderHook(() => useCloudSync())
+    act(() => useSettingsStore.getState().setTheme('dark'))
+    await advance(10_000)
+    hook.unmount()
+
+    expect(cloud.sessionUpserts).not.toHaveBeenCalled()
+    expect(cloud.tables.sessions).toEqual([])
+    expect(cloud.tables.state).toMatchObject({ settings: expect.objectContaining({ resetAt: '2026-06-01T00:00:00.000Z' }) })
+    expect(await totalOnNewDevice()).toBe(0)
+  })
+
+  it('two devices that push over the same copy both land their changes', async () => {
+    const cloud = createCloud({ state: { xp: 0, settings: {} } })
+    signInTo(cloud)
+    let phone = await deviceThatSynced()
+    let laptop = await deviceThatSynced()
+
+    await loadDevice(phone)
+    let hook = renderHook(() => useCloudSync())
+    act(() => useSettingsStore.getState().setTheme('dark'))
+    await advance(3_000)
+    hook.unmount()
+    phone = saveDevice()
+
+    await loadDevice(laptop)
+    hook = renderHook(() => useCloudSync())
+    act(() => usePracticeStore.getState().setDailyGoalMinutes(15))
+    await advance(10_000)
+    hook.unmount()
+    laptop = saveDevice()
+
+    await loadDevice(FRESH_DEVICE)
+    hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    hook.unmount()
+    expect(useSettingsStore.getState().theme).toBe('dark')
+    expect(usePracticeStore.getState().dailyGoalMinutes).toBe(15)
+  })
+
+  it('two devices that each find no progress row both land their changes', async () => {
+    const cloud = createCloud()
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(100)
+    act(() => usePracticeStore.getState().setDailyGoalMinutes(15))
+
+    // The other device's first write lands before this one's.
+    cloud.tables.state = { user_id: 'user_1', version: 0, xp: 0, settings: { ...DEFAULT_SETTINGS_STATE, theme: 'dark', updatedAt: 5 } }
+    await advance(10_000)
+    hook.unmount()
+
+    await loadDevice(FRESH_DEVICE)
+    const fresh = renderHook(() => useCloudSync())
+    await advance(3_000)
+    fresh.unmount()
+    expect(useSettingsStore.getState().theme).toBe('dark')
+    expect(usePracticeStore.getState().dailyGoalMinutes).toBe(15)
+  })
+
+  it('a row that keeps moving under it is retried a bounded number of times, then waits offline and lands later', async () => {
+    const cloud = createCloud({ state: { xp: 0, settings: {} } })
+    cloud.interference.reads = Infinity
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    for (let second = 0; second < 60 && tag() !== 'error'; second++) await advance(1_000)
+
+    expect(tag()).toBe('error')
+    const tries = cloud.stateWrites.mock.calls.length
+    expect(tries).toBeGreaterThan(1)
+    expect(tries).toBeLessThanOrEqual(4)
+
+    cloud.interference.reads = 0
+    act(() => useSettingsStore.getState().setTheme('dark'))
+    await advance(70_000)
+    hook.unmount()
+    expect(tag()).toBe('ready')
+    expect(cloud.tables.state).toMatchObject({ settings: expect.objectContaining({ theme: 'dark' }) })
+  })
+})
+
+describe('useCloudSync XP on session rows', () => {
   it('a device that pushes over another\'s progress row loses none of its XP, though that device never syncs again', async () => {
     const cloud = createCloud({ state: { xp: 100, settings: {} } })
     signInTo(cloud)
@@ -983,10 +1180,10 @@ describe('useCloudSync flushing', () => {
     supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
     const hook = renderHook(() => useCloudSync())
     await advance(3_000)
-    cloud.stateUpserts.mockClear()
+    cloud.stateWrites.mockClear()
     useHistoryStore.setState({ sessions: [session('pending')] })
     await advance(0)
-    expect(cloud.stateUpserts).not.toHaveBeenCalled()
+    expect(cloud.stateWrites).not.toHaveBeenCalled()
     return { cloud, hook }
   }
 
@@ -999,7 +1196,7 @@ describe('useCloudSync flushing', () => {
     })
     await advance(0)
 
-    expect(cloud.stateUpserts).toHaveBeenCalled()
+    expect(cloud.stateWrites).toHaveBeenCalled()
     expect(cloud.tables.sessions.map((row) => row.id)).toEqual(['pending'])
     hook.unmount()
     visibility.mockRestore()
