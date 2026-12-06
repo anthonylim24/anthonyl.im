@@ -43,6 +43,10 @@ alter table if exists public.sessions
   add column if not exists mood_before smallint check (mood_before between 1 and 5),
   add column if not exists mood_after  smallint check (mood_after between 1 and 5);
 
+-- The XP the session earned. Null before per-session XP (that XP is in user_state.xp).
+alter table if exists public.sessions
+  add column if not exists xp integer check (xp >= 0);
+
 alter table public.sessions enable row level security;
 
 create policy "Users manage own sessions"

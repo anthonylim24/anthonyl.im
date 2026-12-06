@@ -224,6 +224,16 @@ describe('mergeSnapshots', () => {
       expect(merged.practice).toEqual(local.practice)
     })
 
+    it('keeps the XP of a session another device finished after it', () => {
+      const cloud = snapshot({
+        history: { sessions: [session('before', '2026-05-01T10:00:00.000Z'), session('after', '2026-05-11T10:00:00.000Z')] },
+        gamification: { legacyXp: 5000, sessionXp: { before: 40, after: 50 } },
+      })
+      const merged = mergeSnapshots(snapshot({ history: { resetAt: erasedAt } }), cloud, { ...own, prefer: 'local', erasedAt })
+      expect(merged.history.sessions.map((s) => s.id)).toEqual(['after'])
+      expect(totalXP(merged.gamification)).toBe(50)
+    })
+
     it('gives way to an erase the account made after it', () => {
       const cloud = { ...synced(), history: { ...synced().history, sessions: [], resetAt: '2026-05-12T00:00:00.000Z' } }
       const merged = mergeSnapshots(snapshot({ history: { resetAt: erasedAt } }), cloud, { ...own, prefer: 'local', erasedAt })

@@ -411,3 +411,5 @@ SQL under `supabase/migrations/` is applied by hand (Supabase SQL editor or MCP 
 
 Apply a migration **before** the code that needs it deploys. `20261121_trip_review_queue.sql` (the durable AI review queue) is additive and safe under the older server; without it the new server answers `503 trips_not_provisioned` on `/enhance`.
 
+`20261206_session_xp.sql` (BreathFlow's per-session XP on `sessions.xp`) is additive, and older clients never send the column, so it is safe under every earlier build. Apply it before any build that writes the column deploys, PR previews included, since they share the database. Without it a signed-in BreathFlow push of a session with XP is refused: the app shows its sync as offline and keeps retrying, and nothing local is lost.
+

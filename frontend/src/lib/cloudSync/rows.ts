@@ -2,7 +2,7 @@ import { migratePersistedGamificationState } from '@/stores/gamificationStore'
 import { migratePersistedHistoryState } from '@/stores/historyStore'
 import { migratePersistedPracticeState } from '@/stores/practiceStore'
 import { migratePersistedSettingsState } from '@/stores/settingsStore'
-import { isRecord, parseSession, type CompletedSession } from '@/stores/sessionRecord'
+import { isNonNegativeNumber, isRecord, parseSession, type CompletedSession } from '@/stores/sessionRecord'
 import type { Snapshot } from './snapshot'
 
 /**
@@ -11,19 +11,29 @@ import type { Snapshot } from './snapshot'
  * same cleaner as localStorage, so a null column or a stray type is dropped
  * here and never reaches a render.
  *
- * Three values ride inside the `settings` jsonb column because the schema has
- * no column for them: `updatedAt` (which copy of the preferences is newer),
- * `resetAt` (when history was last erased) and `sessionXp` (the XP each
- * session earned). The `xp` column holds the legacy XP only, as localStorage
- * does (`StoredGamification`): older versions read it as their total. A row
- * they write drops `sessionXp`; every device pushes its whole copy after each
- * pull, so it comes back from the next device that holds it to sync. Only an
- * entry no device holds any more is lost, which the schema cannot prevent
- * without a server-side merge.
+ * Two values ride inside the `settings` jsonb column because the schema has
+ * no column for them: `updatedAt` (which copy of the preferences is newer)
+ * and `resetAt` (when history was last erased). The `xp` column holds the
+ * legacy XP only, as localStorage does (`StoredGamification`): older versions
+ * read it as their total.
+ *
+ * The XP each session earned lives on its own session row (`sessions.xp`), so
+ * no device's push can overwrite another's: `user_state` is one row written
+ * whole by whichever device pushes last, and versions from before per-session
+ * XP rewrite it without the ledger. The whole ledger is also kept in
+ * `settings.sessionXp`, for the sessions whose rows "Clear history" deleted
+ * and for the version that read it only from there. The cloud's ledger is the
+ * two merged by session id, the row winning.
  */
 
-export function sessionToRow(session: CompletedSession, userId: string) {
-  return {
+/** Whether `amount` fits `sessions.xp` (a Postgres integer). Any other amount stays in `settings.sessionXp` only. */
+function fitsXpColumn(amount: number | undefined): amount is number {
+  return amount !== undefined && Number.isInteger(amount) && amount <= 2_147_483_647
+}
+
+/** The row for `session`, with `xp` only when there is an amount to store: a row sent without the key leaves the stored value alone. */
+export function sessionToRow(session: CompletedSession, userId: string, xp?: number) {
+  const row = {
     id: session.id,
     user_id: userId,
     technique_id: session.techniqueId,
@@ -37,6 +47,12 @@ export function sessionToRow(session: CompletedSession, userId: string) {
     mood_before: session.moodBefore ?? null,
     mood_after: session.moodAfter ?? null,
   }
+  return fitsXpColumn(xp) ? { ...row, xp } : row
+}
+
+/** Whether pushing `session` would store an XP amount its cloud row lacks. */
+export function rowLacksXp(session: CompletedSession, sessionXp: Readonly<Record<string, number>>, idsWithXp: ReadonlySet<string>): boolean {
+  return fitsXpColumn(sessionXp[session.id]) && !idsWithXp.has(session.id)
 }
 
 /** A clean session, or null for a row that is not one. */
@@ -72,27 +88,44 @@ export function snapshotToStateRow(snapshot: Snapshot, userId: string) {
   }
 }
 
-/** The cloud copy as a snapshot. A missing `user_state` row reads as a first run. */
-export function parseCloudSnapshot(stateRow: unknown, sessionRows: readonly unknown[]): Snapshot {
+/**
+ * The cloud copy as a snapshot, and which of its session rows carry XP. A
+ * missing `user_state` row reads as a first run. A row from before the last
+ * erase brings no XP: it outlived an erase whose delete failed.
+ */
+export function parseCloudSnapshot(stateRow: unknown, sessionRows: readonly unknown[]): { snapshot: Snapshot; idsWithXp: Set<string> } {
   const state = isRecord(stateRow) ? stateRow : {}
   const settings = isRecord(state.settings) ? state.settings : {}
+  const history = migratePersistedHistoryState({
+    personalBests: state.personal_bests,
+    vo2MaxManual: state.vo2_max_manual,
+    vo2MaxHistory: state.vo2_max_history,
+    resetAt: settings.resetAt,
+  })
+  const resetTime = history.resetAt === null ? -Infinity : Date.parse(history.resetAt)
+  const sessions: CompletedSession[] = []
+  const rowXp: Record<string, number> = {}
+  const idsWithXp = new Set<string>()
+  for (const row of sessionRows) {
+    const session = rowToSession(row)
+    if (!session) continue
+    sessions.push(session)
+    if (!isRecord(row) || !isNonNegativeNumber(row.xp)) continue
+    idsWithXp.add(session.id)
+    if (Date.parse(session.date) > resetTime) rowXp[session.id] = row.xp
+  }
   return {
-    history: {
-      ...migratePersistedHistoryState({
-        personalBests: state.personal_bests,
-        vo2MaxManual: state.vo2_max_manual,
-        vo2MaxHistory: state.vo2_max_history,
-        resetAt: settings.resetAt,
+    snapshot: {
+      history: { ...history, sessions },
+      gamification: migratePersistedGamificationState({
+        xp: state.xp,
+        sessionXp: { ...(isRecord(settings.sessionXp) ? settings.sessionXp : {}), ...rowXp },
+        earnedBadges: state.earned_badges,
+        selectedTheme: state.selected_theme,
       }),
-      sessions: sessionRows.map(rowToSession).filter((session): session is CompletedSession => session !== null),
+      settings: migratePersistedSettingsState(settings),
+      practice: migratePersistedPracticeState(state.practice),
     },
-    gamification: migratePersistedGamificationState({
-      xp: state.xp,
-      sessionXp: settings.sessionXp,
-      earnedBadges: state.earned_badges,
-      selectedTheme: state.selected_theme,
-    }),
-    settings: migratePersistedSettingsState(settings),
-    practice: migratePersistedPracticeState(state.practice),
+    idsWithXp,
   }
 }

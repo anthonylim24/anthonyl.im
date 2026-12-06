@@ -46,9 +46,9 @@ const MAX_ROWS = 1000
  * uses. `hold` makes the next request of a kind wait until released, to put
  * a change in the middle of a pull or push.
  */
-function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}) {
+function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}, options = { xpColumn: true }) {
   const tables = { state: initial.state ?? null, sessions: [...(initial.sessions ?? [])] }
-  const fail = { pull: 0, push: 0 }
+  const fail = { pull: 0, push: 0, delete: 0 }
   const gates: Partial<Record<'pull' | 'push', () => void>> = {}
   const pending: Partial<Record<'pull' | 'push', Promise<void>>> = {}
 
@@ -67,11 +67,25 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}) {
     tables.state = { ...row }
     return { error: null }
   })
+  /**
+   * Like PostgREST's merge-duplicates upsert from supabase-js: the batch's
+   * columns are the union of its rows' keys, a row missing one of them sends
+   * null, and a column no row names is left as it was.
+   */
   const sessionUpserts = vi.fn(async (rows: Row[]) => {
     const refused = await pass('push')
     if (refused) return refused
+    const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))]
+    if (!options.xpColumn && columns.includes('xp')) {
+      return { data: null, error: { code: 'PGRST204', message: "Could not find the 'xp' column of 'sessions' in the schema cache" } }
+    }
+    if (rows.some((row) => row.xp != null && !Number.isInteger(row.xp))) {
+      return { data: null, error: { code: '22P02', message: 'invalid input syntax for type integer' } }
+    }
     for (const row of rows) {
-      tables.sessions = [...tables.sessions.filter((existing) => existing.id !== row.id), row]
+      const sent = Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))
+      const existing = tables.sessions.find((candidate) => candidate.id === row.id)
+      tables.sessions = [...tables.sessions.filter((candidate) => candidate !== existing), { ...existing, ...sent }]
     }
     return { error: null }
   })
@@ -113,6 +127,10 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}) {
           eq: () => ({
             lte: async (_column: string, upTo: string) => {
               sessionDeletes(upTo)
+              if (fail.delete > 0) {
+                fail.delete--
+                return { error: new Error('delete refused') }
+              }
               tables.sessions = tables.sessions.filter((row) => Date.parse(row.date as string) > Date.parse(upTo))
               return { error: null }
             },
@@ -126,6 +144,7 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}) {
     client,
     tables,
     fail,
+    options,
     stateUpserts,
     sessionUpserts,
     sessionDeletes,
@@ -742,6 +761,158 @@ describe('useCloudSync across devices and tabs', () => {
     act(() => useSettingsStore.getState().setTheme('dark'))
     await advance(3_000)
     expect(cloudB.tables.state).toMatchObject({ user_id: 'user_b', settings: expect.objectContaining({ theme: 'dark' }) })
+  })
+})
+
+describe('useCloudSync XP on session rows', () => {
+  /** The total a device that has never synced sees on its first sign-in, once the devices that earned it are gone. */
+  async function totalOnNewDevice() {
+    await loadDevice(FRESH_DEVICE)
+    const hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    hook.unmount()
+    return totalXP(useGamificationStore.getState())
+  }
+
+  function signInTo(cloud: ReturnType<typeof createCloud>) {
+    signInAs('user_1')
+    supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
+  }
+
+  it('a device that pushes over another\'s progress row loses none of its XP, though that device never syncs again', async () => {
+    const cloud = createCloud({ state: { xp: 100, settings: {} } })
+    signInTo(cloud)
+    let hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    hook.unmount()
+    const phone = saveDevice()
+    await loadDevice(FRESH_DEVICE)
+    hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    hook.unmount()
+    const laptop = saveDevice()
+
+    await loadDevice(phone)
+    hook = renderHook(() => useCloudSync())
+    const earnedOnPhone = finishSession('2026-05-04')
+    await advance(3_000)
+    hook.unmount()
+
+    await loadDevice(laptop)
+    hook = renderHook(() => useCloudSync())
+    const earnedOnLaptop = finishSession('2026-05-04')
+    await advance(3_000)
+    hook.unmount()
+
+    expect(await totalOnNewDevice()).toBe(100 + earnedOnPhone + earnedOnLaptop)
+  })
+
+  it('a tab from before per-session XP that rewrites the progress row loses no session XP, and what it earns counts once', async () => {
+    const cloud = createCloud({ state: { xp: 100, settings: {} } })
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    const earned = finishSession('2026-05-04')
+    await advance(3_000)
+    hook.unmount()
+
+    // That version earned 20 for its own session, added them to `xp`, and wrote back the row it knows, without `sessionXp`.
+    await cloud.sessionUpserts([sessionRow('old-version-session', { date: '2026-05-05T08:00:00.000Z' })])
+    cloud.tables.state = { ...cloud.tables.state, xp: 120, settings: {} }
+
+    expect(await totalOnNewDevice()).toBe(120 + earned)
+  })
+
+  it('a resent session this device holds no XP for never blanks the XP another device put on its row', async () => {
+    const cloud = createCloud({ state: { xp: 0, settings: {} }, sessions: [sessionRow('earned-elsewhere')] })
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+
+    // Another device holds that session's XP and puts it on the row after this one pulled.
+    cloud.tables.sessions = cloud.tables.sessions.map((row) => ({ ...row, xp: 40 }))
+    cloud.tables.state = { ...cloud.tables.state, settings: { sessionXp: { 'earned-elsewhere': 40 } } }
+    const earned = finishSession('2026-05-04')
+    await advance(3_000)
+    hook.unmount()
+
+    expect(await totalOnNewDevice()).toBe(40 + earned)
+  })
+
+  it('XP kept only in the progress row moves onto every session row, older than the resent ones too', async () => {
+    const start = Date.parse('2026-01-01T00:00:00.000Z')
+    const rows = Array.from({ length: 60 }, (_, i) => sessionRow(`s-${i}`, { date: new Date(start + i * 86_400_000).toISOString() }))
+    const cloud = createCloud({ state: { xp: 0, settings: { sessionXp: Object.fromEntries(rows.map((row) => [row.id, 10])) } }, sessions: rows })
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    hook.unmount()
+
+    cloud.tables.state = { ...cloud.tables.state, settings: {} }
+
+    expect(await totalOnNewDevice()).toBe(600)
+  })
+
+  it('a session XP amount the column cannot hold still syncs, and stops nothing else', async () => {
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 0, pushingXp: null, dirty: true, pushedResetAt: null, erasedAt: null })
+    useHistoryStore.setState({ sessions: [session('imported', '2026-05-02T12:00:00.000Z'), session('earned', '2026-05-01T12:00:00.000Z')] })
+    useGamificationStore.setState({ sessionXp: { imported: 12.5, earned: 30 }, earnedBadges: ['first_session'] })
+    const cloud = createCloud({ state: { xp: 0, settings: {} } })
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    hook.unmount()
+
+    expect(tag()).toBe('ready')
+    expect(await totalOnNewDevice()).toBe(42.5)
+  })
+
+  it('Clear all data clears session XP even when the session rows outlive it', async () => {
+    const cloud = createCloud({ state: { xp: 0, settings: { sessionXp: { kept: 30 } } }, sessions: [sessionRow('kept', { xp: 30 })] })
+    cloud.fail.delete = Infinity
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    expect(totalXP(useGamificationStore.getState())).toBe(30)
+
+    await act(() => eraseAllData(new Date('2026-06-01T00:00:00.000Z')))
+    hook.unmount()
+    expect(cloud.tables.sessions.map((row) => row.id)).toEqual(['kept'])
+
+    expect(await totalOnNewDevice()).toBe(0)
+  })
+
+  it('a session finished after another device cleared all data, before this one heard of it, keeps its XP', async () => {
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 500, pushingXp: null, dirty: true, pushedResetAt: null, erasedAt: null })
+    useHistoryStore.setState({ sessions: [session('after-erase', '2026-05-12T08:00:00.000Z')] })
+    useGamificationStore.setState({ legacyXp: 500, sessionXp: { 'after-erase': 45 }, earnedBadges: ['first_session'] })
+    const cloud = createCloud({ state: { xp: 0, settings: { resetAt: '2026-05-10T00:00:00.000Z' } } })
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    hook.unmount()
+
+    expect(totalXP(useGamificationStore.getState())).toBe(45)
+    expect(await totalOnNewDevice()).toBe(45)
+  })
+
+  it('without the column (migration not applied) nothing is lost: the push retries and lands once it exists', async () => {
+    const cloud = createCloud({ state: { xp: 0, settings: {} } }, { xpColumn: false })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    const earned = finishSession('2026-05-04')
+    await advance(3_000)
+    expect(tag()).toBe('error')
+    expect(totalXP(useGamificationStore.getState())).toBe(earned)
+
+    cloud.options.xpColumn = true
+    await advance(10_000)
+    hook.unmount()
+    expect(tag()).toBe('ready')
+    cloud.tables.state = { ...cloud.tables.state, settings: {} }
+    expect(await totalOnNewDevice()).toBe(earned)
   })
 })
 
