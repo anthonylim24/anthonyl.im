@@ -179,14 +179,12 @@ interface MergedPlan {
 }
 
 /** Ids on each side's wishlist: a stop that left the days for it was moved, not deleted. */
-export interface Shelved {
+interface Shelved {
   mine: ReadonlySet<string>
   theirs: ReadonlySet<string>
 }
 
-const NOTHING_SHELVED: Shelved = { mine: new Set(), theirs: new Set() }
-
-export const shelvedIn = (mine: Pick<Trip, "ideas">, theirs: Pick<Trip, "ideas">): Shelved => ({
+const shelvedIn = (mine: Pick<Trip, "ideas">, theirs: Pick<Trip, "ideas">): Shelved => ({
   mine: new Set((mine.ideas ?? []).map((i) => i.id)),
   theirs: new Set((theirs.ideas ?? []).map((i) => i.id)),
 })
@@ -195,8 +193,9 @@ function mergePlan(
   base: readonly TripDay[],
   mine: readonly TripDay[],
   theirs: readonly TripDay[],
+  shelved: Shelved,
   side?: Side,
-  shelved: Shelved = NOTHING_SHELVED,
+  layoutSide: Side | undefined = side,
 ): Merged<MergedPlan> {
   const ids = (days: readonly TripDay[]) => days.map((d) => d.id)
   const baseIds = ids(base)
@@ -215,8 +214,8 @@ function mergePlan(
       const ti = t.get(id)
       return (!mi && ti !== undefined && !sameJson(ti, day)) || (!ti && mi !== undefined && !sameJson(mi, day))
     })
-  if (clash && !side) return NO_MERGE
-  const layoutFrom = clash && side ? side : null
+  if (clash && !layoutSide) return NO_MERGE
+  const layoutFrom = clash && layoutSide ? layoutSide : null
   const layout = layoutFrom ? (layoutFrom === "mine" ? mine : theirs) : mineChanged ? mine : theirs
   const days: TripDay[] = []
   for (const { id } of layout) {
@@ -232,14 +231,6 @@ function mergePlan(
     days.push(merged)
   }
   return { days: onePlacePerStop(base, mine, theirs, days, side ?? "mine", shelved), layoutFrom }
-}
-
-/** Null on a true clash; with `side`, that side wins only what clashes and the merge always succeeds. */
-export function mergeDays(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[]): TripDay[] | null
-export function mergeDays(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[], side: Side, shelved?: Shelved): TripDay[]
-export function mergeDays(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[], side?: Side, shelved?: Shelved): TripDay[] | null {
-  const plan = mergePlan(base, mine, theirs, side, shelved)
-  return plan === NO_MERGE ? null : plan.days
 }
 
 interface Placed {
@@ -332,10 +323,10 @@ function onePlacePerStop(
   })
 }
 
-function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side: Side): Trip
+function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side: Side, layoutSide?: Side): Trip
 function mergeTrip(base: Trip, mine: Trip, theirs: Trip): Trip | null
-function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side): Trip | null {
-  const plan = mergePlan(base.days, mine.days, theirs.days, side, shelvedIn(mine, theirs))
+function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide: Side | undefined = side): Trip | null {
+  const plan = mergePlan(base.days, mine.days, theirs.days, shelvedIn(mine, theirs), side, layoutSide)
   if (plan === NO_MERGE) return null
   const out: Record<string, unknown> = { ...theirs, days: plan.days }
   const [b, m, t] = [base, mine, theirs] as unknown as Record<string, unknown>[]
@@ -497,4 +488,45 @@ export function rebaseTrip(base: Trip, mine: Trip, theirs: Trip): Trip | null {
  */
 export function resolveTrip(base: Trip, mine: Trip, theirs: Trip, side: Side): Trip {
   return mergeTrip(base, mine, theirs, side)
+}
+
+/**
+ * What the merges after a resolution start from: `theirs`, with every stop
+ * the resolution took off a day of theirs that is gone (Keep mine on a clash
+ * of days) where `resolved` put it. Nobody moved that stop; measured from
+ * `theirs`, the traveller would seem to have, and that move would beat a
+ * later real move of theirs.
+ */
+export function settledBase(theirs: Trip, resolved: Trip): Trip {
+  const kept = new Set(resolved.days.map((d) => d.id))
+  const there = new Set(theirs.days.map((d) => d.id))
+  const now = placesOf(resolved.days)
+  const put = new Map<string, ItineraryItem>()
+  for (const [id, p] of placesOf(theirs.days)) {
+    const at = now.get(id)
+    if (at && !kept.has(p.day) && there.has(at.day)) put.set(id, p.item)
+  }
+  if (put.size === 0) return theirs
+  const days = theirs.days.map((day) => {
+    const items = day.items.filter((i) => !put.has(i.id))
+    for (const placed of resolved.days.find((d) => d.id === day.id)?.items ?? []) {
+      const item = put.get(placed.id)
+      if (!item) continue
+      const after = now.get(placed.id)!.after
+      items.splice(after === null ? 0 : items.findIndex((i) => i.id === after) + 1, 0, item)
+    }
+    return items.length === day.items.length && items.every((i, n) => i === day.items[n]) ? day : { ...day, items }
+  })
+  return { ...theirs, days }
+}
+
+/**
+ * Undo or redo: `doc` turned from `from` to `to`, keeping whatever changed
+ * since. A newer change that clashes with the step loses that field to the
+ * step, but a clash over the list of days keeps the document's list, with its
+ * dates: what `doc` holds beyond `from` is someone else's work (or the side
+ * the traveller chose for it), and a step never takes that back.
+ */
+export function replayTrip(doc: Trip, from: Trip, to: Trip): Trip {
+  return mergeTrip(from, to, doc, "mine", "theirs")
 }

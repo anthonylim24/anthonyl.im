@@ -170,6 +170,8 @@ interface Ledger {
   theirsAdded: Set<string>
   /** The traveller changed the trip's dates at some point. */
   mineDates: boolean
+  /** Their moves (`<stop>.day`) onto a day that Keep mine on a clash of days dropped. */
+  keptMyDays: Set<string>
   /** Days the other writer added by making the trip longer. */
   theirsDays: Set<string>
   /** The other writer saved something at some point. */
@@ -200,6 +202,7 @@ class World {
     mineAdded: new Set(),
     theirsAdded: new Set(),
     mineDates: false,
+    keptMyDays: new Set(),
     theirsDays: new Set(),
     theirsWrote: false,
     asked: false,
@@ -220,7 +223,9 @@ class World {
   }
 
   dispatch(event: EditorEvent) {
+    const asked = this.ready?.sync.k === "conflict" ? this.ready.sync.theirs : null
     this.editor = editorReducer(this.editor, event)
+    if (asked && event.type === "RESOLVE" && event.keep === "mine") this.noteDroppedDays(asked)
     const sync = this.ready?.sync
     // useTripEditor's save effect: every request the machine asks for goes out once.
     if (sync?.k === "saving" && sync.sent !== this.lastSent) {
@@ -228,6 +233,15 @@ class World {
       this.inflight.push({ sent: sync.sent, against: sync.against })
     }
     if (sync?.k === "conflict") this.ledger.asked = true
+  }
+
+  /** Keep mine on a clash of days keeps the traveller's list: a move of theirs onto a day it dropped is gone with that day. */
+  private noteDroppedDays(theirs: Trip) {
+    const kept = new Set(this.ready!.doc.days.map((d) => d.id))
+    for (const [slot, day] of this.ledger.theirs) {
+      const [id, field] = slot.split(".") as [string, string]
+      if (field === "day" && !kept.has(day) && dayOfStop(theirs, id) === day) this.ledger.keptMyDays.add(slot)
+    }
   }
 
   private edit(fn: (doc: Trip) => Trip, onApplied: () => void, undo?: UndoMark) {
@@ -311,6 +325,7 @@ class World {
         if (!moved) return
         this.server.write(() => moved.trip)
         l.theirs.set(`${id}.day`, moved.day)
+        l.keptMyDays.delete(`${id}.day`)
         l.theirsWrote = true
         return
       }
@@ -416,9 +431,8 @@ function keepsTheirs(world: World) {
       expect(titleOf(server.trip, id), `their title on ${id}`).toBe(token)
     } else if (field === "day") {
       // The move decides the day, unless the traveller moved the stop too, or
-      // their day is gone because the traveller's dates won.
-      if (ledger.mine.has(slot)) continue
-      if (ledger.mineDates && !server.trip.days.some((d) => d.id === token)) continue
+      // Keep mine on a clash of days dropped their day.
+      if (ledger.mine.has(slot) || ledger.keptMyDays.has(slot)) continue
       expect(dayOfStop(server.trip, id), `their move of ${id}`).toBe(token)
     } else {
       if (ledger.mine.has(slot)) continue
@@ -526,7 +540,6 @@ const redoThenTypedAcrossTheirCopy: Step[] = [
   { k: "mineDayTitle", day: 0 },
   { k: "undo" },
 ]
-// Open defects with dates (see the skill's Findings), kept failing on purpose.
 const keptMyDaysThenTheirMove: Step[] = [
   { k: "theirsExtend" },
   { k: "theirsExtend" },
@@ -534,6 +547,16 @@ const keptMyDaysThenTheirMove: Step[] = [
   { k: "theirsMove", day: 0, stop: 0, to: 3 },
   { k: "hear", how: "trip-changed" },
   { k: "theirsMove", day: 0, stop: 0, to: 1 },
+]
+/** Keep mine drops their day with their move; a longer trip later makes a new day with the same id. */
+const keptMyDaysThenMadeLonger: Step[] = [
+  { k: "theirsExtend" },
+  { k: "theirsExtend" },
+  { k: "theirsMove", day: 0, stop: 0, to: 3 },
+  { k: "mineExtend" },
+  { k: "hear", how: "trip-changed" },
+  { k: "resolve", keep: "mine" },
+  { k: "mineExtend" },
 ]
 const undoMyDatesUnderTheirMove: Step[] = [
   { k: "theirsExtend" },
@@ -633,6 +656,8 @@ describe("save protocol (property)", () => {
     answerLostThenMovedBackUnderTheirs,
     handledThenTheirsThenAnswerLost,
     answerLostThenTheirsOnTheSameStop,
+    keptMyDaysThenTheirMove,
+    keptMyDaysThenMadeLonger,
   ]
 
   it("a stop moved on either side ends on one day, and no one's edit is lost", () => {
@@ -642,10 +667,9 @@ describe("save protocol (property)", () => {
     )
   }, TIMEOUT_MS)
 
-  // Long runs with longer trips find the open defects with dates pinned below.
-  it("long runs: a moved stop ends on one day and no edit is lost, dates unchanged", () => {
+  it("long runs: a moved stop ends on one day and no edit is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: true, dates: false, long: true }), keepsEveryone),
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: true, dates: true, long: true }), keepsEveryone),
       params(...movedExamples),
     )
   }, TIMEOUT_MS)
@@ -656,7 +680,15 @@ describe("save protocol (property)", () => {
     keepsMine(world)
   })
 
-  const undoExamples = [undoAcrossTheirCopy, redoOverTheirRename, undoAfterTheirMove, undoAfterTheirDates, redoThenTypedAcrossTheirCopy]
+  const undoExamples = [
+    undoAcrossTheirCopy,
+    redoOverTheirRename,
+    undoAfterTheirMove,
+    undoAfterTheirDates,
+    redoThenTypedAcrossTheirCopy,
+    undoMyDatesUnderTheirMove,
+    useTheirsThenUndoDates,
+  ]
 
   it("undo and redo never take back someone else's change", () => {
     fc.assert(
@@ -665,22 +697,10 @@ describe("save protocol (property)", () => {
     )
   }, TIMEOUT_MS)
 
-  it("long runs: undo and redo never take back their change, dates unchanged", () => {
+  it("long runs: undo and redo never take back their change", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: false, long: true }), undoKeepsTheirs),
+      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: true, long: true }), undoKeepsTheirs),
       params(...undoExamples),
     )
   }, TIMEOUT_MS)
-
-  // DEFECT: after Keep mine on a clash of days, their stop left on a day that
-  // is gone goes back to the traveller's day, and the next merge reads that as
-  // the traveller's move, so their later move is lost.
-  it.fails("their move after Keep mine on a clash of days is kept", () => keepsEveryone(keptMyDaysThenTheirMove))
-
-  // DEFECT: undoing a longer trip drops the day someone else has since put a stop on.
-  it.fails("undoing a longer trip keeps a stop someone else moved onto the new day", () => undoKeepsTheirs(undoMyDatesUnderTheirMove))
-
-  // DEFECT: after Use theirs on a clash of days, undoing the traveller's longer
-  // trip leaves the trip's end date off its last day.
-  it.fails("undo after Use theirs on a clash of days keeps the dates on the days", () => undoKeepsTheirs(useTheirsThenUndoDates))
 })

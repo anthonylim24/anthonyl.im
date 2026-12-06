@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { saveForLater } from "../tripEdits"
-import { mergeDays, mergeItems, rebaseTrip, resolveTrip, sameJson } from "../tripMerge"
+import { mergeItems, rebaseTrip, resolveTrip, sameJson } from "../tripMerge"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 import { makeItem, makeTrip } from "./tripFixtures"
 
@@ -64,7 +64,9 @@ describe("mergeItems", () => {
   })
 })
 
-describe("mergeDays", () => {
+describe("merging the days", () => {
+  const mergeDays = (base: TripDay[], mine: TripDay[], theirs: TripDay[]) =>
+    rebaseTrip(makeTrip({ days: base }), makeTrip({ days: mine }), makeTrip({ days: theirs }))?.days ?? null
   const d1 = day("d1", [item("a")])
   const d2 = day("d2", [item("b")])
   const base = [d1, d2]

@@ -1,5 +1,5 @@
 import { describeSanitized, sanitizeForSave } from "./offline/sanitize"
-import { differences, mergeDays, mergeItems, rebaseTrip, resolveTrip, sameJson, scheduledOnce, shelvedContent, shelvedIn } from "./tripMerge"
+import { differences, rebaseTrip, replayTrip, resolveTrip, sameJson, settledBase } from "./tripMerge"
 import type { UpdateTripPatch } from "./tripsApi"
 import type { EnhancementRun, Trip, TripAccess } from "./types"
 
@@ -193,20 +193,7 @@ const samePlanRefs = (a: Trip, b: Trip) =>
 /** Same content as far as a save is concerned (the server stamps `updatedAt`). */
 export const sameContent = (a: Trip, b: Trip) => sameJson({ ...a, updatedAt: "" }, { ...b, updatedAt: "" })
 
-/**
- * Turn `doc` from one plan to another, keeping anything that changed since.
- * Where a newer change clashes with the step, the step wins that field only.
- */
-function replayPlan(doc: Trip, from: Plan, to: Plan): Trip {
-  const days = mergeDays(from.days, to.days, doc.days, "mine", shelvedIn(to, doc))
-  // The wishlist: a stop moved onto a day comes back to it on undo.
-  const ideas = from.ideas === to.ideas ? doc.ideas : mergeItems(from.ideas ?? [], to.ideas ?? [], doc.ideas ?? [])
-  // Dates come from the step only when it changed them: a newer change of dates kept its days.
-  const startDate = from.startDate === to.startDate ? doc.startDate : to.startDate
-  const endDate = from.endDate === to.endDate ? doc.endDate : to.endDate
-  // An idea scheduled since (by a review) stays on its day, the undone edit with it.
-  return scheduledOnce(from, to, shelvedContent(from, to, doc, { ...doc, days, startDate, endDate, ideas }, "mine"))
-}
+const replayPlan = (doc: Trip, from: Plan, to: Plan): Trip => replayTrip(doc, { ...doc, ...from }, { ...doc, ...to })
 
 function record(history: History, prev: Trip, next: Trip, undo: UndoMark | undefined): History {
   if (samePlanRefs(prev, next)) return history
@@ -453,7 +440,7 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       // both sides did is kept. The next PATCH is made against their copy.
       const resolved = resolveTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered), event.keep)
       if (sameContent(resolved, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })
-      const next = merged({ ...state, doc: resolved, base: theirs })
+      const next = merged({ ...state, doc: resolved, base: settledBase(theirs, resolved) })
       return { ...next, sync: send(next) }
     }
 

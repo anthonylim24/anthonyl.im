@@ -14,6 +14,7 @@ import {
 } from "../editorMachine"
 import { saveForLater } from "../tripEdits"
 import type { EnhancementRun, ItineraryItem, Trip, TripAccess } from "../types"
+import { applyDetailsPatch } from "../workspace/tripDetails"
 import { makeItem, makeTrip } from "./tripFixtures"
 
 const T0 = "2026-01-01T00:00:00Z"
@@ -782,6 +783,20 @@ describe("undo and redo", () => {
     expect(state.doc.days.map((d) => d.date)).toEqual(["2026-07-10", "2026-07-11", "2026-07-12"])
     expect([state.doc.startDate, state.doc.endDate]).toEqual(["2026-07-10", "2026-07-12"])
     expect(marketOf(state)[0]!.notes).toBeUndefined()
+  })
+
+  it("undoes a shorter trip under someone else's longer one: the stops come back and their day stays", () => {
+    const dates = (doc: Trip, endDate: string) => applyDetailsPatch(doc, { dates: { startDate: doc.startDate, endDate, plan: "keep", outside: "ideas" } })
+    const shorten: EditorEvent = { type: "EDIT", fn: (doc) => dates(doc, "2026-07-10"), undo: { label: "Changed the trip dates", toast: true } }
+    const { state: out, sent } = saving(run([shorten], loaded()))
+    const saved = { ...sent, updatedAt: T1 }
+    expect(saved.ideas!.map((i) => i.id)).toEqual(["museum"])
+    const longer = { ...dates(saved, "2026-07-12"), updatedAt: T2 }
+    const state = run([{ type: "SAVE_OK", sent, saved }, { type: "EXTERNAL_CHANGE", trip: longer }, { type: "UNDO" }], out) as Ready
+    expect(state.doc.days.map((d) => d.date)).toEqual(["2026-07-10", "2026-07-11", "2026-07-12"])
+    expect([state.doc.startDate, state.doc.endDate]).toEqual(["2026-07-10", "2026-07-12"])
+    expect(itemIds(state, 1)).toEqual(["museum"])
+    expect(state.doc.ideas ?? []).toEqual([])
   })
 
   it(`keeps the last ${HISTORY_LIMIT} steps`, () => {
