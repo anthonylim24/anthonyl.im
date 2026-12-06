@@ -31,7 +31,7 @@ describe('buildBreathFlowExportData', () => {
       techniqueId: TECHNIQUE_IDS.BOX_BREATHING, date: '2026-05-01T10:00:00.000Z', durationSeconds: 120, rounds: 3,
       holdTimes: [], maxHoldTime: 0, avgHoldTime: 0,
     })
-    useGamificationStore.setState({ xp: 75, earnedBadges: ['first_session'], selectedTheme: 'default' })
+    useGamificationStore.setState({ sessionXp: {}, legacyXp: 75, earnedBadges: ['first_session'], selectedTheme: 'default' })
     // A signed-in device's localStorage can lag the stores (or, before, be emptied by sync).
     localStorage.clear()
 
@@ -41,7 +41,7 @@ describe('buildBreathFlowExportData', () => {
     const history = JSON.parse(data[STORAGE_KEYS.SESSION_HISTORY])
     expect(history.version).toBe(HISTORY_STORAGE_VERSION)
     expect(history.state.sessions).toHaveLength(1)
-    expect(JSON.parse(data[STORAGE_KEYS.GAMIFICATION]).state).toEqual({ xp: 75, earnedBadges: ['first_session'], selectedTheme: 'default' })
+    expect(JSON.parse(data[STORAGE_KEYS.GAMIFICATION]).state).toEqual({ xp: 75, sessionXp: {}, earnedBadges: ['first_session'], selectedTheme: 'default' })
   })
 
   it('round-trips through the importer', () => {

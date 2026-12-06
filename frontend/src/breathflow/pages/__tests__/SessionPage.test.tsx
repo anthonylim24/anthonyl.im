@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getInitialProgressState, useGamificationStore } from '@/stores/gamificationStore'
+import { getInitialProgressState, totalXP, useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
 import { getDefaultPracticeState, usePracticeStore } from '@/stores/practiceStore'
 import { DEFAULT_SETTINGS_STATE, useSettingsStore } from '@/stores/settingsStore'
@@ -145,7 +145,7 @@ describe('SessionPage', () => {
     })
     expect(history.sessions[0].durationSeconds).toBe(4)
     expect(history.sessions[0].holdTimes).toEqual([1, 1])
-    expect(useGamificationStore.getState().xp).toBeGreaterThan(0)
+    expect(totalXP(useGamificationStore.getState())).toBeGreaterThan(0)
     expect(useGamificationStore.getState().earnedBadges).toContain('first_session')
   })
 
@@ -217,7 +217,7 @@ describe('SessionPage', () => {
     // Back to setup, nothing saved.
     expect(screen.getByRole('button', { name: /start/i })).toBeInTheDocument()
     expect(useHistoryStore.getState().sessions).toHaveLength(0)
-    expect(useGamificationStore.getState().xp).toBe(0)
+    expect(totalXP(useGamificationStore.getState())).toBe(0)
   })
 
   it('ending early keeps the rounds already breathed, with XP in proportion', () => {
@@ -235,7 +235,7 @@ describe('SessionPage', () => {
     const [session] = useHistoryStore.getState().sessions
     expect(session.rounds).toBe(2)
     expect(session.durationSeconds).toBe(8)
-    expect(useGamificationStore.getState().xp).toBe(Math.round(50 * 1.1 * 0.5 * 0.25))
+    expect(totalXP(useGamificationStore.getState())).toBe(Math.round(50 * 1.1 * 0.5 * 0.25))
   })
 
   it('announces phase changes through the live region', () => {

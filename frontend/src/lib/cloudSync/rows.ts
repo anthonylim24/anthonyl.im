@@ -11,9 +11,13 @@ import type { Snapshot } from './snapshot'
  * same cleaner as localStorage, so a null column or a stray type is dropped
  * here and never reaches a render.
  *
- * Two values ride inside existing jsonb columns because the schema has no
- * column for them: `settings.updatedAt` (which copy of the preferences is
- * newer) and `settings.resetAt` (when history was last erased).
+ * Three values ride inside the `settings` jsonb column because the schema has
+ * no column for them: `updatedAt` (which copy of the preferences is newer),
+ * `resetAt` (when history was last erased) and `sessionXp` (the XP each
+ * session earned). The `xp` column holds the legacy XP only, as localStorage
+ * does (`StoredGamification`): older versions read it as their total, and a
+ * row they write drops `sessionXp`, which the merge then takes from the
+ * devices that still hold it.
  */
 
 export function sessionToRow(session: CompletedSession, userId: string) {
@@ -54,13 +58,13 @@ export function rowToSession(row: unknown): CompletedSession | null {
 export function snapshotToStateRow(snapshot: Snapshot, userId: string) {
   return {
     user_id: userId,
-    xp: snapshot.gamification.xp,
+    xp: snapshot.gamification.legacyXp,
     earned_badges: snapshot.gamification.earnedBadges,
     selected_theme: snapshot.gamification.selectedTheme,
     personal_bests: snapshot.history.personalBests,
     vo2_max_manual: snapshot.history.vo2MaxManual,
     vo2_max_history: snapshot.history.vo2MaxHistory,
-    settings: { ...snapshot.settings, resetAt: snapshot.history.resetAt },
+    settings: { ...snapshot.settings, resetAt: snapshot.history.resetAt, sessionXp: snapshot.gamification.sessionXp },
     practice: snapshot.practice,
     updated_at: new Date().toISOString(),
   }
@@ -82,6 +86,7 @@ export function parseCloudSnapshot(stateRow: unknown, sessionRows: readonly unkn
     },
     gamification: migratePersistedGamificationState({
       xp: state.xp,
+      sessionXp: settings.sessionXp,
       earnedBadges: state.earned_badges,
       selectedTheme: state.selected_theme,
     }),

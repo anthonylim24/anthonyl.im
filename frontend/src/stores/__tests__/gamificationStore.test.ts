@@ -3,25 +3,26 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import {
   GAMIFICATION_STORAGE_VERSION,
   migratePersistedGamificationState,
+  totalXP,
   useGamificationStore,
 } from '../gamificationStore'
 
 describe('gamificationStore', () => {
   beforeEach(() => {
-    useGamificationStore.setState({ xp: 0, earnedBadges: [], selectedTheme: 'default' })
+    useGamificationStore.setState({ sessionXp: {}, legacyXp: 0, earnedBadges: [], selectedTheme: 'default' })
   })
 
   it('starts at 0 XP', () => {
-    const state = useGamificationStore.getState()
-    expect(state.xp).toBe(0)
+    expect(totalXP(useGamificationStore.getState())).toBe(0)
   })
 
-  it('adds XP correctly', () => {
-    const { addXP } = useGamificationStore.getState()
-    addXP(100)
-    expect(useGamificationStore.getState().xp).toBe(100)
-    addXP(50)
-    expect(useGamificationStore.getState().xp).toBe(150)
+  it('totals the legacy XP and what each session earned, counting a session once', () => {
+    useGamificationStore.setState({ legacyXp: 40 })
+    const { awardSessionXP } = useGamificationStore.getState()
+    awardSessionXP('a', 100)
+    awardSessionXP('b', 50)
+    awardSessionXP('a', 100)
+    expect(totalXP(useGamificationStore.getState())).toBe(190)
   })
 
   it('tracks badges without duplicates', () => {
@@ -59,8 +60,13 @@ describe('gamificationStore', () => {
     })
 
     expect(GAMIFICATION_STORAGE_VERSION).toBeGreaterThan(0)
-    expect(migrated).toEqual({ xp: 240, earnedBadges: ['first_session'], selectedTheme: 'tidal' })
-    expect(migratePersistedGamificationState(null)).toEqual({ xp: 0, earnedBadges: [], selectedTheme: 'default' })
-    expect(migratePersistedGamificationState({ xp: '120' }).xp).toBe(0)
+    expect(migrated).toEqual({ legacyXp: 240, sessionXp: {}, earnedBadges: ['first_session'], selectedTheme: 'tidal' })
+    expect(migratePersistedGamificationState(null)).toEqual({ legacyXp: 0, sessionXp: {}, earnedBadges: [], selectedTheme: 'default' })
+    expect(migratePersistedGamificationState({ xp: '120' }).legacyXp).toBe(0)
+  })
+
+  it('a copy that keeps XP per session is read as such, dropping entries that are not amounts', () => {
+    expect(migratePersistedGamificationState({ xp: 40, sessionXp: { a: 30, b: -1, c: 'x' } }))
+      .toMatchObject({ legacyXp: 40, sessionXp: { a: 30 } })
   })
 })

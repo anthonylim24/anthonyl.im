@@ -10,8 +10,10 @@ import { isDateString, isNonNegativeNumber, isRecord } from '@/stores/sessionRec
  *   successful pull and kept after sign-out, so the data stays usable offline
  *   but is never merged into a different account: when another one signs in,
  *   the stores are emptied for it at once, before its pull.
- * - `xpBase`: the cloud XP total this device last agreed with (see `mergeXP`).
- * - `pushingXp`: the XP total a push that has not been answered was sending.
+ * - `xpBase`: the cloud legacy XP this device last agreed with (see
+ *   `mergeLegacyXP`). Only an older version still adds to legacy XP, and it
+ *   reads this as its own running total's base.
+ * - `pushingXp`: the legacy XP a push that has not been answered was sending.
  *   A cloud that holds exactly this at the next pull got the push even though
  *   its answer was lost, so it is not counted twice.
  * - `dirty`: local changes have not reached the cloud yet. Decides whose copy
@@ -63,7 +65,7 @@ export function parseSyncMeta(raw: string | null): SyncMeta | null {
   }
 }
 
-/** The cloud XP total this device agrees with: what an unanswered push sent, when the cloud holds exactly that, or else `xpBase`. */
+/** The cloud legacy XP this device agrees with: what an unanswered push sent, when the cloud holds exactly that, or else `xpBase`. */
 export function agreedXp(meta: SyncMeta, cloudXp: number): number {
   return meta.pushingXp === cloudXp ? cloudXp : meta.xpBase
 }
@@ -72,8 +74,55 @@ export function readSyncMeta(storage: MetaStorage | null = browserStorage()): Sy
   return parseSyncMeta(storage?.getItem(STORAGE_KEYS.SYNC_META) ?? null)
 }
 
+function storedOwner(): string | null {
+  return readSyncMeta()?.ownerId ?? null
+}
+
+/** Another tab has handed this device to a different account: the stores here are not `userId`'s. */
+export function isDisplaced(userId: string): boolean {
+  const owner = storedOwner()
+  return owner !== null && owner !== userId
+}
+
+/** The account the stores in this tab hold data for: the stored owner when they loaded, or when this tab last named one. */
+let ownerInThisTab = storedOwner()
+
 export function writeSyncMeta(meta: SyncMeta, storage: MetaStorage | null = browserStorage()): void {
+  ownerInThisTab = meta.ownerId
   if (storage) writeLocal(storage, STORAGE_KEYS.SYNC_META, JSON.stringify(meta))
+}
+
+/**
+ * A persisted store's `merge` for following other tabs. Two copies of one
+ * account's data are merged; once another tab has handed this device to a
+ * different account (`claimDevice` there), this tab's copy is the previous
+ * account's and is replaced by the stored one, never merged into it. That
+ * other tab empties the stores before naming the new owner, so what is
+ * stored by then is the new owner's.
+ */
+export function mergeWithinOwner<T>(
+  merge: (persisted: unknown, current: T) => T,
+  replace: (persisted: unknown, current: T) => T,
+): (persisted: unknown, current: T) => T {
+  return (persisted, current) => {
+    const owner = storedOwner()
+    if (owner === ownerInThisTab) return merge(persisted, current)
+    ownerInThisTab = owner
+    return replace(persisted, current)
+  }
+}
+
+/**
+ * Re-reads `store` when another tab hands this device to a different
+ * account, for when that tab's store writes reached this one before its
+ * ownership change did.
+ */
+export function followOwnerChange(store: { persist: { rehydrate: () => Promise<void> | void } }): void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+  window.addEventListener('storage', (event) => {
+    if (event.key !== STORAGE_KEYS.SYNC_META) return
+    if (parseSyncMeta(event.oldValue)?.ownerId !== parseSyncMeta(event.newValue)?.ownerId) void store.persist.rehydrate()
+  })
 }
 
 /** Records an unsynced local change for the account that owns this device's data. */

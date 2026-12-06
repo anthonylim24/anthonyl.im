@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { Link } from 'react-router-dom'
 import { sx } from '@/styles/merge'
 import { getAverageMoodShift } from '@/lib/mood'
-import { useGamificationStore } from '@/stores/gamificationStore'
+import { totalXP, useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { ActivityHeatmap } from '../components/ActivityHeatmap'
@@ -44,7 +44,7 @@ export function ProgressPage() {
   const sessions = useHistoryStore((state) => state.sessions)
   const personalBests = useHistoryStore((state) => state.personalBests)
   const clearHistory = useHistoryStore((state) => state.clearHistory)
-  const xp = useGamificationStore((state) => state.xp)
+  const xp = useGamificationStore(totalXP)
   const earnedBadges = useGamificationStore((state) => state.earnedBadges)
   const streak = useHistoryStore((state) => state.getStreak())
   const night = useSettingsStore((state) => state.theme === 'dark')

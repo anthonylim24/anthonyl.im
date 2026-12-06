@@ -14,7 +14,7 @@ vi.mock('@clerk/clerk-react', () => ({
 
 import { INITIAL_SYNC_STATE, type SyncState } from '@/lib/cloudSync/machine'
 import { useSyncStore } from '@/lib/cloudSync/store'
-import { useGamificationStore } from '@/stores/gamificationStore'
+import { totalXP, useGamificationStore } from '@/stores/gamificationStore'
 import { getEmptyHistoryState, useHistoryStore } from '@/stores/historyStore'
 import { SettingsAccount } from '../SettingsAccount'
 import { SettingsPage } from '../SettingsPage'
@@ -40,7 +40,7 @@ beforeEach(() => {
     techniqueId: 'box_breathing', date: new Date().toISOString(), durationSeconds: 120, rounds: 3,
     holdTimes: [], maxHoldTime: 0, avgHoldTime: 0,
   })
-  useGamificationStore.setState({ xp: 100, earnedBadges: [], selectedTheme: 'default' })
+  useGamificationStore.setState({ sessionXp: {}, legacyXp: 100, earnedBadges: [], selectedTheme: 'default' })
 })
 
 function openConfirm() {
@@ -61,7 +61,7 @@ describe('Clear all data, signed in', () => {
     expect(cloud.stateUpsert).toHaveBeenCalled()
     expect(cloud.deleteRows).toHaveBeenCalled()
     expect(useHistoryStore.getState().sessions).toHaveLength(0)
-    expect(useGamificationStore.getState().xp).toBe(0)
+    expect(totalXP(useGamificationStore.getState())).toBe(0)
   })
 
   it('shows the failure and keeps everything when the account cannot be reached', async () => {
@@ -74,7 +74,7 @@ describe('Clear all data, signed in', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/nothing was erased/i)
     expect(useHistoryStore.getState().sessions).toHaveLength(1)
-    expect(useGamificationStore.getState().xp).toBe(100)
+    expect(totalXP(useGamificationStore.getState())).toBe(100)
   })
 
   it('signed out, the confirmation speaks only of this device', () => {

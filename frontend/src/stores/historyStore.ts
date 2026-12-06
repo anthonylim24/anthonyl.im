@@ -10,6 +10,7 @@ import {
   getLocalDayStart,
   getSessionDayKey,
 } from '@/lib/localDates'
+import { followOwnerChange, mergeWithinOwner } from '@/lib/cloudSync/meta'
 import { createBrowserJSONStorage, followOtherTabs } from '@/lib/persistStorage'
 import { mergeHistoryStates, type PersistedHistoryState } from './historyMerge'
 import {
@@ -181,12 +182,16 @@ export const useHistoryStore = create<HistoryState>()(
       // zustand calls `migrate` only on a version change, so same-version data
       // is cleaned here too. On a rehydrate from another tab's write the two
       // logs are merged by id, so neither tab's new session is lost.
-      merge: (persisted, current) =>
-        persisted === undefined
-          ? current
-          : { ...current, ...mergeHistoryStates(migratePersistedHistoryState(persisted), pickPersistedHistory(current)) },
+      merge: mergeWithinOwner<HistoryState>(
+        (persisted, current) =>
+          persisted === undefined
+            ? current
+            : { ...current, ...mergeHistoryStates(migratePersistedHistoryState(persisted), pickPersistedHistory(current)) },
+        (persisted, current) => ({ ...current, ...migratePersistedHistoryState(persisted) }),
+      ),
     }
   )
 )
 
 followOtherTabs(useHistoryStore, STORAGE_KEYS.SESSION_HISTORY)
+followOwnerChange(useHistoryStore)

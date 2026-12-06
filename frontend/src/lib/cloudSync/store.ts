@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { create } from 'zustand'
 import { INITIAL_SYNC_STATE, syncReducer, type SyncEvent, type SyncState } from './machine'
-import { readSyncMeta, writeSyncMeta } from './meta'
+import { isDisplaced, readSyncMeta, writeSyncMeta } from './meta'
 import { eraseCloud } from './remote'
 import { resetLocalStores } from './snapshot'
 
@@ -64,8 +64,8 @@ export async function eraseAllData(now: Date = new Date()): Promise<void> {
   try {
     const { sessionsErased } = await eraseCloud(client, userId, resetAt)
     const current = useSyncStore.getState().state
-    // Signed out or switched account mid-erase: the cloud copy is gone, this device's data is someone else's business now.
-    if (current.tag !== 'ready' || current.userId !== userId || current.seq !== seq) return
+    // Signed out, switched account or handed to another one by another tab mid-erase: the cloud copy is gone, this device's data is someone else's business now.
+    if (current.tag !== 'ready' || current.userId !== userId || current.seq !== seq || isDisplaced(userId)) return
     writeSyncMeta({
       ownerId: userId,
       xpBase: 0,

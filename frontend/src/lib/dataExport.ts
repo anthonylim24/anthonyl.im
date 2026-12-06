@@ -1,6 +1,6 @@
 import { isSoundscapeId } from '@/breathflow/engine/soundscape'
 import { readLocalSnapshot, type Snapshot } from '@/lib/cloudSync/snapshot'
-import { GAMIFICATION_STORAGE_VERSION } from '@/stores/gamificationStore'
+import { GAMIFICATION_STORAGE_VERSION, toStoredGamification } from '@/stores/gamificationStore'
 import { HISTORY_STORAGE_VERSION } from '@/stores/historyStore'
 import { PRACTICE_STORAGE_VERSION } from '@/stores/practiceStore'
 import {
@@ -27,7 +27,7 @@ export function buildBreathFlowExportData(snapshot: Snapshot = readLocalSnapshot
   const entry = (state: unknown, version: number) => JSON.stringify({ state, version })
   return {
     [STORAGE_KEYS.SESSION_HISTORY]: entry(snapshot.history, HISTORY_STORAGE_VERSION),
-    [STORAGE_KEYS.GAMIFICATION]: entry(snapshot.gamification, GAMIFICATION_STORAGE_VERSION),
+    [STORAGE_KEYS.GAMIFICATION]: entry(toStoredGamification(snapshot.gamification), GAMIFICATION_STORAGE_VERSION),
     [STORAGE_KEYS.SETTINGS]: entry(snapshot.settings, SETTINGS_STORAGE_VERSION),
     [STORAGE_KEYS.PRACTICE]: entry(snapshot.practice, PRACTICE_STORAGE_VERSION),
   }
@@ -73,6 +73,9 @@ function validateHistoryState(state: Record<string, unknown>, key: BreathFlowSto
 
 function validateGamificationState(state: Record<string, unknown>, key: BreathFlowStorageKey) {
   if (state.xp !== undefined && !isNonNegativeNumber(state.xp)) {
+    throw new Error(`Import value for ${key} has invalid XP.`)
+  }
+  if (state.sessionXp !== undefined && (!isRecord(state.sessionXp) || !Object.values(state.sessionXp).every(isNonNegativeNumber))) {
     throw new Error(`Import value for ${key} has invalid XP.`)
   }
   if (state.earnedBadges !== undefined) {

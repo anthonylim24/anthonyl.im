@@ -56,32 +56,36 @@ export function mergePractice(primary: PersistedPracticeState, secondary: Persis
 }
 
 /**
- * XP is an earned total, so two devices that each earned from the same
- * starting point must add up. `xpBase` is the cloud total this device last
- * agreed with: what it holds above that is its own unsynced earning. With no
- * base (data from before sync tracked one) the larger total is kept, which
- * never double-counts but can under-count.
+ * The XP earned before it was kept per session. This version never adds to
+ * it, but an older one (another device, or a tab not yet reloaded) still
+ * does, so two copies that grew from the same base must add up. `legacyBase`
+ * is the cloud legacy XP this device last agreed with: what it holds above
+ * that is its own unsynced earning. With no base (data from before sync
+ * tracked one) the larger is kept, which never double-counts but can
+ * under-count. Outside an erase, legacy XP never shrinks.
  */
-export function mergeXP(localXP: number, cloudXP: number, xpBase: number | null): number {
-  if (xpBase === null) return Math.max(localXP, cloudXP)
-  return cloudXP + Math.max(0, localXP - xpBase)
+export function mergeLegacyXP(localXP: number, cloudXP: number, legacyBase: number | null): number {
+  if (legacyBase === null) return Math.max(localXP, cloudXP)
+  return Math.max(localXP, cloudXP + Math.max(0, localXP - legacyBase))
 }
 
 export function mergeGamification(
   local: PersistedGamificationState,
   cloud: PersistedGamificationState,
-  xpBase: number | null,
+  legacyBase: number | null,
 ): PersistedGamificationState {
   return {
-    xp: mergeXP(local.xp, cloud.xp, xpBase),
+    legacyXp: mergeLegacyXP(local.legacyXp, cloud.legacyXp, legacyBase),
+    // One session is awarded once, by the device that finished it, so a shared id holds the same amount.
+    sessionXp: { ...cloud.sessionXp, ...local.sessionXp },
     earnedBadges: [...new Set([...cloud.earnedBadges, ...local.earnedBadges])],
     selectedTheme: local.selectedTheme !== DEFAULT_ORB_THEME_ID ? local.selectedTheme : cloud.selectedTheme,
   }
 }
 
 export interface MergeOptions {
-  /** See `mergeXP`. */
-  xpBase: number | null
+  /** See `mergeLegacyXP`. */
+  legacyXpBase: number | null
   /** Whose copy wins a true conflict (a session's ratings, a tie): this device's when it holds unpushed changes. */
   prefer: 'local' | 'cloud'
   /**
@@ -124,7 +128,7 @@ export function mergeSnapshots(local: Snapshot, cloud: Snapshot, options: MergeO
 
   return {
     history: mergeHistoryStates(primary, secondary),
-    gamification: mergeGamification(local.gamification, cloud.gamification, options.xpBase),
+    gamification: mergeGamification(local.gamification, cloud.gamification, options.legacyXpBase),
     settings: mergeSettings(local.settings, cloud.settings),
     practice: mergePractice(primaryPractice, secondaryPractice),
   }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { STORAGE_KEYS } from '@/lib/constants'
-import { useGamificationStore } from '../gamificationStore'
+import { totalXP, useGamificationStore } from '../gamificationStore'
 import { getEmptyHistoryState, useHistoryStore } from '../historyStore'
 import { getDefaultPracticeState, usePracticeStore } from '../practiceStore'
 import type { CompletedSession } from '../sessionRecord'
@@ -23,7 +23,7 @@ function persist(key: string, state: unknown, version = 1) {
 
 function resetAll() {
   useHistoryStore.setState(getEmptyHistoryState())
-  useGamificationStore.setState({ xp: 0, earnedBadges: [], selectedTheme: 'default' })
+  useGamificationStore.setState({ sessionXp: {}, legacyXp: 0, earnedBadges: [], selectedTheme: 'default' })
   useSettingsStore.setState({ ...DEFAULT_SETTINGS_STATE })
   usePracticeStore.setState(getDefaultPracticeState())
 }
@@ -62,7 +62,7 @@ describe('same-version persisted data is cleaned on load', () => {
   it('gamification: a string XP is not trusted', async () => {
     persist(STORAGE_KEYS.GAMIFICATION, { xp: '120', earnedBadges: 'first_session', selectedTheme: 3 })
     await useGamificationStore.persist.rehydrate()
-    expect(useGamificationStore.getState()).toMatchObject({ xp: 0, earnedBadges: [], selectedTheme: 'default' })
+    expect(useGamificationStore.getState()).toMatchObject({ legacyXp: 0, sessionXp: {}, earnedBadges: [], selectedTheme: 'default' })
   })
 
   it('settings and practice fall back to defaults field by field', async () => {
@@ -77,8 +77,8 @@ describe('same-version persisted data is cleaned on load', () => {
   it('actions survive a rehydrate', async () => {
     persist(STORAGE_KEYS.GAMIFICATION, { xp: 10 })
     await useGamificationStore.persist.rehydrate()
-    useGamificationStore.getState().addXP(5)
-    expect(useGamificationStore.getState().xp).toBe(15)
+    useGamificationStore.getState().awardSessionXP('s1', 5)
+    expect(totalXP(useGamificationStore.getState())).toBe(15)
   })
 })
 
@@ -106,8 +106,19 @@ describe('two tabs', () => {
     writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 90, earnedBadges: ['first_session'], selectedTheme: 'default' })
     writeFromOtherTab(STORAGE_KEYS.PRACTICE, { ...getDefaultPracticeState(), dailyGoalMinutes: 10 })
     await expect.poll(() => useSettingsStore.getState().theme).toBe('dark')
-    await expect.poll(() => useGamificationStore.getState().xp).toBe(90)
+    await expect.poll(() => totalXP(useGamificationStore.getState())).toBe(90)
     await expect.poll(() => usePracticeStore.getState().dailyGoalMinutes).toBe(10)
+  })
+
+  it('a tab still on a version from before per-session XP adds to the legacy XP and keeps the XP each session earned', async () => {
+    useGamificationStore.setState({ legacyXp: 100, sessionXp: { s1: 30 } })
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.GAMIFICATION)!).state).toMatchObject({ xp: 100 })
+
+    // That version read `xp` as its total, earned 20 and wrote back only the fields it knows.
+    writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 120, earnedBadges: [], selectedTheme: 'default' })
+
+    await expect.poll(() => totalXP(useGamificationStore.getState())).toBe(150)
+    expect(useGamificationStore.getState().sessionXp).toEqual({ s1: 30 })
   })
 
   it('ignores keys that are not its own', async () => {
