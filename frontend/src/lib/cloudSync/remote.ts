@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { CompletedSession } from '@/stores/sessionRecord'
+import { isRecord, type CompletedSession } from '@/stores/sessionRecord'
+import { MAX_CONFLICT_RETRIES } from './machine'
 import { emptySnapshot, type Snapshot } from './snapshot'
-import { parseCloudSnapshot, rowLacksXp, sessionToRow, snapshotToStateRow } from './rows'
+import { parseCloudSnapshot, parseStateVersion, rowLacksXp, sessionToRow, snapshotToStateRow } from './rows'
 
 /**
  * The Supabase calls, and nothing else. Promise-based on purpose: BreathFlow's
@@ -51,6 +52,8 @@ export interface CloudRows {
 export interface CloudCopy {
   snapshot: Snapshot
   rows: CloudRows
+  /** The progress row's version (`parseStateVersion`). */
+  version: number | null
 }
 
 /**
@@ -78,7 +81,43 @@ export async function pullCloud(supabase: SupabaseClient, userId: string): Promi
     readSessions(supabase, userId),
   ])
   const { snapshot, idsWithXp } = parseCloudSnapshot(stateRow, sessionRows)
-  return { snapshot, rows: { ids: new Set(snapshot.history.sessions.map((session) => session.id)), idsWithXp } }
+  return {
+    snapshot,
+    rows: { ids: new Set(snapshot.history.sessions.map((session) => session.id)), idsWithXp },
+    version: parseStateVersion(stateRow),
+  }
+}
+
+/** Postgres's unique_violation: the row a first write meant to create is already there. */
+const DUPLICATE_KEY = '23505'
+
+type StateRow = ReturnType<typeof snapshotToStateRow>
+
+/**
+ * Writes the progress row only if it is still at `version` (null: there is no
+ * row yet), as the next version. 'conflict' when another write got there
+ * first, in which case nothing was written.
+ */
+async function writeState(supabase: SupabaseClient, userId: string, row: StateRow, version: number | null): Promise<number | 'conflict'> {
+  if (version === null) {
+    try {
+      await run('save your progress', supabase.from('user_state').insert({ ...row, version: 1 }))
+      return 1
+    } catch (error) {
+      if (error instanceof CloudSyncError && isRecord(error.cause) && error.cause.code === DUPLICATE_KEY) return 'conflict'
+      throw error
+    }
+  }
+  const written = await run<unknown[]>('save your progress', supabase.from('user_state')
+    .update({ ...row, version: version + 1 })
+    .eq('user_id', userId)
+    .eq('version', version)
+    .select('version'))
+  return written && written.length > 0 ? version + 1 : 'conflict'
+}
+
+async function readStateVersion(supabase: SupabaseClient, userId: string): Promise<number | null> {
+  return parseStateVersion(await run('read your progress', supabase.from('user_state').select('version').eq('user_id', userId).maybeSingle()))
 }
 
 /** The sessions a push sends: any the cloud does not have yet or holds without their XP, plus the most recent few. */
@@ -103,19 +142,28 @@ export interface PushRequest {
   eraseSessionsUpTo: string | null
   /** The cloud legacy XP this device last agreed with (`SyncMeta.xpBase`), or null when it has none. Legacy XP equal to it is not sent. */
   legacyXpBase: number | null
+  /** The progress row's version the snapshot was merged with or last written as. */
+  version: number | null
 }
 
-export async function pushCloud(supabase: SupabaseClient, userId: string, request: PushRequest): Promise<void> {
+/**
+ * The progress row goes first, and the session rows only once it has landed,
+ * so a device that has not merged the latest copy writes nothing at all.
+ * Returns the version written, or 'conflict'.
+ */
+export async function pushCloud(supabase: SupabaseClient, userId: string, request: PushRequest): Promise<number | 'conflict'> {
+  const withLegacyXp = request.snapshot.gamification.legacyXp !== request.legacyXpBase
+  const version = await writeState(supabase, userId, snapshotToStateRow(request.snapshot, userId, { withLegacyXp }), request.version)
+  if (version === 'conflict') return version
   if (request.eraseSessionsUpTo !== null) {
     await deleteSessionsUpTo(supabase, userId, request.eraseSessionsUpTo)
   }
-  const withLegacyXp = request.snapshot.gamification.legacyXp !== request.legacyXpBase
-  await run('save your progress', supabase.from('user_state').upsert(snapshotToStateRow(request.snapshot, userId, { withLegacyXp }), { onConflict: 'user_id' }))
   // A batch's columns are the union of its rows' keys, and a row missing one sends null: rows without XP go on their own.
   const rows = request.sessions.map((session) => sessionToRow(session, userId, request.snapshot.gamification.sessionXp[session.id]))
   for (const batch of [rows.filter((row) => 'xp' in row), rows.filter((row) => !('xp' in row))]) {
     if (batch.length > 0) await run('save your sessions', supabase.from('sessions').upsert(batch, { onConflict: 'id' }))
   }
+  return version
 }
 
 function deleteSessionsUpTo(supabase: SupabaseClient, userId: string, upTo: string) {
@@ -128,19 +176,30 @@ function deleteSessionsUpTo(supabase: SupabaseClient, userId: string, upTo: stri
  * point: once the marker is written every device drops older sessions, so a
  * failed delete is reported (`sessionsErased: false`) for the next push to
  * retry rather than thrown. A failed reset throws and nothing has changed.
+ *
+ * The erase is the newest intent and keeps nothing of the row it replaces, so
+ * when another device wrote since `version` it reads the new version and
+ * writes again rather than merging. Devices that wrote before it then find a
+ * newer `resetAt` at their next merge.
  */
 export async function eraseCloud(
   supabase: SupabaseClient,
   userId: string,
   resetAt: string,
-): Promise<{ sessionsErased: boolean }> {
-  await run('reset your progress', supabase.from('user_state').upsert(snapshotToStateRow(emptySnapshot(resetAt), userId), { onConflict: 'user_id' }))
+  version: number | null,
+): Promise<{ sessionsErased: boolean; version: number }> {
+  const row = snapshotToStateRow(emptySnapshot(resetAt), userId)
+  let written = await writeState(supabase, userId, row, version)
+  for (let retry = 0; written === 'conflict'; retry++) {
+    if (retry === MAX_CONFLICT_RETRIES) throw new CloudSyncError('reset your progress', new Error('the progress row kept changing'))
+    written = await writeState(supabase, userId, row, await readStateVersion(supabase, userId))
+  }
   try {
     await deleteSessionsUpTo(supabase, userId, resetAt)
-    return { sessionsErased: true }
+    return { sessionsErased: true, version: written }
   } catch (error) {
     console.error('[CloudSync] Session rows will be erased on the next sync:', error)
-    return { sessionsErased: false }
+    return { sessionsErased: false, version: written }
   }
 }
 

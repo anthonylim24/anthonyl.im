@@ -17,13 +17,17 @@ import type { Snapshot } from './snapshot'
  * legacy XP only, as localStorage does (`StoredGamification`): older versions
  * read it as their total.
  *
+ * `user_state` is one row written whole, so every write is a compare-and-set
+ * on its `version`: a device writes only over the version it last merged or
+ * wrote, as that plus one, and merges again when another device wrote first.
+ * Builds from before the column write it without the check and leave
+ * `version` as it was, so a device of this build cannot see their writes.
+ *
  * The XP each session earned lives on its own session row (`sessions.xp`), so
- * no device's push can overwrite another's: `user_state` is one row written
- * whole by whichever device pushes last, and versions from before per-session
- * XP rewrite it without the ledger. The whole ledger is also kept in
- * `settings.sessionXp`, for the sessions whose rows "Clear history" deleted
- * and for the version that read it only from there. The cloud's ledger is the
- * two merged by session id, the row winning.
+ * a build that rewrites `user_state` without the ledger cannot lose it. The
+ * whole ledger is also kept in `settings.sessionXp`, for the sessions whose
+ * rows "Clear history" deleted and for the version that read it only from
+ * there. The cloud's ledger is the two merged by session id, the row winning.
  */
 
 /** Whether `amount` fits `sessions.xp` (a Postgres integer). Any other amount stays in `settings.sessionXp` only. */
@@ -91,6 +95,12 @@ export function snapshotToStateRow(snapshot: Snapshot, userId: string, { withLeg
     practice: snapshot.practice,
     updated_at: new Date().toISOString(),
   }
+}
+
+/** The progress row's version, or null when there is no row. A row from before the column reads as its default, 0. */
+export function parseStateVersion(stateRow: unknown): number | null {
+  if (!isRecord(stateRow)) return null
+  return Number.isInteger(stateRow.version) ? stateRow.version as number : 0
 }
 
 /**

@@ -413,3 +413,5 @@ Apply a migration **before** the code that needs it deploys. `20261121_trip_revi
 
 `20261206_session_xp.sql` (BreathFlow's per-session XP on `sessions.xp`) is additive, and older clients never send the column, so it is safe under every earlier build. Apply it before any build that writes the column deploys, PR previews included, since they share the database. Without it a signed-in BreathFlow push of a session with XP is refused: the app shows its sync as offline and keeps retrying, and nothing local is lost.
 
+`20261206_user_state_version.sql` (a `version` on BreathFlow's `user_state`, which the client writes by compare-and-set) is additive with a default, and older builds never send the column, so it is safe under every earlier build. Apply it before any build that reads it deploys, PR previews included. Without it every signed-in BreathFlow push is refused (PostgREST cannot find the column), so sync shows offline and keeps retrying; nothing local is lost.
+

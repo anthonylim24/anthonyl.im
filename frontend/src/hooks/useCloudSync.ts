@@ -65,7 +65,7 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
       erasedAt: own ? meta.erasedAt : null,
     })
     applySnapshot(merged)
-    dispatchSync({ type: 'PULL_OK', seq })
+    dispatchSync({ type: 'PULL_OK', seq, version: cloud.version })
     return cloud.rows
   } catch (error) {
     report('pull', error)
@@ -86,15 +86,23 @@ async function push(client: SupabaseClient, userId: string, seq: number, cloudRo
   const sessions = sessionsToPush(snapshot, cloudRows)
   try {
     if (meta?.ownerId === userId) writeSyncMeta({ ...meta, pushingXp: snapshot.gamification.legacyXp })
-    await pushCloud(client, userId, {
+    const version = await pushCloud(client, userId, {
       snapshot,
       sessions,
       eraseSessionsUpTo: resetAt !== null && resetAt !== meta?.pushedResetAt ? resetAt : null,
       legacyXpBase: meta?.ownerId === userId ? meta.xpBase : null,
+      version: before.version,
     })
     if (!isStill(userId, seq)) return
+    if (version === 'conflict') {
+      // Nothing landed, so the cloud's legacy XP is never this push's even when it happens to match.
+      const current = readSyncMeta()
+      if (current?.ownerId === userId) writeSyncMeta({ ...current, pushingXp: null })
+      dispatchSync({ type: 'PUSH_CONFLICT', now: Date.now() })
+      return
+    }
     markPushed(cloudRows, sessions, snapshot.gamification.sessionXp)
-    const after = dispatchSync({ type: 'PUSH_OK' })
+    const after = dispatchSync({ type: 'PUSH_OK', version })
     if (isDisplaced(userId)) return
     writeSyncMeta({
       ownerId: userId,

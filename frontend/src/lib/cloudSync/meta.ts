@@ -15,7 +15,8 @@ import { isDateString, isNonNegativeNumber, isRecord } from '@/stores/sessionRec
  *   reads this as its own running total's base.
  * - `pushingXp`: the legacy XP a push that has not been answered was sending.
  *   A cloud that holds exactly this at the next pull got the push even though
- *   its answer was lost, so it is not counted twice.
+ *   its answer was lost, so it is not counted twice. A push refused by the
+ *   version check landed nothing, so it clears this.
  * - `dirty`: local changes have not reached the cloud yet. Decides whose copy
  *   wins a conflict on the next pull, even after a reload.
  * - `pushedResetAt`: the history erase the cloud has already applied, so the
