@@ -89,13 +89,20 @@ const breathworkPages: Record<string, string> = {
   "/breathwork/settings": "Settings",
 };
 
+/**
+ * Matched as the router and the client's `getRouteMetadata` match: case and a
+ * trailing slash ignored, an app's root and its children (`/Trips` is Trips,
+ * `/tripsfoo` is not). shellMeta.test.ts pins the two together.
+ */
 export const getPreviewMetaForPath = (pathname: string): AppPreviewMeta => {
-  if (pathname.startsWith("/breathwork")) {
-    const page = breathworkPages[pathname.replace(/\/+$/, "")];
+  const path = (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname).toLowerCase();
+  const under = (base: string) => path === base || path.startsWith(`${base}/`);
+  if (path === "/lab") return appPreviews.landing;
+  if (under("/breathwork")) {
+    const page = breathworkPages[path];
     return page ? { ...appPreviews.breathwork, title: `${page} · BreathFlow` } : appPreviews.breathwork;
   }
-  if (pathname.startsWith("/trips")) return appPreviews.trips;
-  if (pathname === "/lab") return appPreviews.landing;
+  if (under("/trips")) return appPreviews.trips;
   return appPreviews.chatbot;
 };
 

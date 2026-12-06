@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { BREATHFLOW_ROUTE_METADATA, TRIPS_ROUTE_METADATA } from '../routeMetadata'
+import { BREATHFLOW_ROUTE_METADATA, DEFAULT_ROUTE_METADATA, TRIPS_ROUTE_METADATA } from '../routeMetadata'
 
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -41,7 +41,7 @@ describe('metadata assets', () => {
     const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
 
     expect(html).toContain('data-route-metadata="breathflow"')
-    expect(html).toContain("appPath.startsWith('/breathwork')")
+    expect(html).toContain("if (window.__routeApp !== 'breathwork') return;")
     expect(html).toContain(`const title = '${BREATHFLOW_ROUTE_METADATA.title}';`)
     expect(html).toContain(`const description = '${BREATHFLOW_ROUTE_METADATA.description}';`)
     expect(html).toContain(`favicon.setAttribute('href', assetBase + '${BREATHFLOW_ROUTE_METADATA.favicon}');`)
@@ -121,6 +121,16 @@ describe('metadata assets', () => {
     expect(html).toContain(`const title = '${TRIPS_ROUTE_METADATA.title}';`)
     expect(html).toContain(`const description = '${TRIPS_ROUTE_METADATA.description}';`)
     expect(html).toContain(`favicon.setAttribute('href', assetBase + '${TRIPS_ROUTE_METADATA.favicon}');`)
+    expect(html).toContain(`pngIcon.setAttribute('href', assetBase + '${TRIPS_ROUTE_METADATA.pngIcon}');`)
+    expect(html).toContain(`touchIcon.setAttribute('href', assetBase + '${TRIPS_ROUTE_METADATA.touchIcon}');`)
+  })
+
+  it('restores the icons index.html links when a route leaves Trips', () => {
+    const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
+
+    expect(html).toContain(`<link rel="icon" type="image/svg+xml" href="${DEFAULT_ROUTE_METADATA.favicon}" />`)
+    expect(html).toContain(`<link rel="icon" type="image/png" sizes="192x192" href="${DEFAULT_ROUTE_METADATA.pngIcon}" />`)
+    expect(html).toContain(`<link rel="apple-touch-icon" sizes="180x180" href="${DEFAULT_ROUTE_METADATA.touchIcon}" />`)
   })
 
   it('ships concrete PNG install icons for mobile and PWA surfaces', () => {

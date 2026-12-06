@@ -50,14 +50,22 @@
           }
           element.setAttribute('content', content);
         };
+        // The app at this address, matched as the router and getRouteMetadata
+        // (lib/routeMetadata.ts) match it: /Trips is Trips, /tripsfoo is not.
+        const appPath = location.pathname.replace(/^\/preview\/pr\/\d+(?=\/|$)/, '') || '/';
+        const path = (appPath.length > 1 ? appPath.replace(/\/$/, '') : appPath).toLowerCase();
+        const under = (base) => path === base || path.startsWith(base + '/');
+        window.__routeApp = path === '/lab' ? 'lab'
+          : under('/breathwork') ? 'breathwork'
+          : under('/trips') ? 'trips'
+          : 'chatbot';
       })();
     </script>
 
     <script data-route-metadata="breathflow">
       (() => {
-        const appPath = location.pathname.replace(/^\/preview\/pr\/\d+(?=\/|$)/, '') || '/';
+        if (window.__routeApp !== 'breathwork') return;
         const assetBase = (location.pathname.match(/^\/preview\/pr\/\d+/) || [''])[0];
-        if (!appPath.startsWith('/breathwork')) return;
 
         const title = 'BreathFlow — Guided breathing with a watercolour cat';
         const description = 'Research-backed breathing — box breathing, cyclic sighing, 4-7-8, resonance and more — paced by a hand-painted cat that breathes with you.';
@@ -80,9 +88,8 @@
 
     <script data-route-metadata="trips">
       (() => {
-        const appPath = location.pathname.replace(/^\/preview\/pr\/\d+(?=\/|$)/, '') || '/';
+        if (window.__routeApp !== 'trips') return;
         const assetBase = (location.pathname.match(/^\/preview\/pr\/\d+/) || [''])[0];
-        if (!appPath.startsWith('/trips')) return;
         const title = 'Trips — Plan trips on a map';
         const description = 'Plan trips on a live 3D map: let AI draft the days, pin every stop, and share the plan with whoever is coming.';
         // iOS Home Screen short label (read at Add-to-Home-Screen time).

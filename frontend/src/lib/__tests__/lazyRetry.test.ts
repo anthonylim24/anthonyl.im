@@ -154,4 +154,41 @@ describe("lazyRetry prime", () => {
       vi.useRealTimers()
     }
   })
+
+  it("fails a render that starts after a stalled prime's deadline at once, without asking again", async () => {
+    vi.useFakeTimers()
+    try {
+      const load = vi.fn(() => new Promise<Module>(() => {}))
+      const Page = lazyRetry(load)
+      void Page.prime()
+      await act(() => vi.advanceTimersByTimeAsync(IMPORT_DEADLINE_MS + 1))
+
+      render(guarded(Page))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(screen.getByText(/Failed: Loading chunk timed out/)).toBeInTheDocument()
+      expect(load).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("draws a timed-out prime's module if that request lands before the render", async () => {
+    vi.useFakeTimers()
+    try {
+      let land: (module: Module) => void = () => {}
+      const request = new Promise<Module>((resolve) => (land = resolve))
+      const load = vi.fn(() => request)
+      const Page = lazyRetry(load)
+      void Page.prime()
+      await act(() => vi.advanceTimersByTimeAsync(IMPORT_DEADLINE_MS + 1))
+      await act(async () => land({ default: () => createElement("p", null, "Lim") }))
+
+      render(guarded(Page))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(screen.getByText("Lim")).toBeInTheDocument()
+      expect(load).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

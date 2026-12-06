@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "fs";
 import { resolve } from "path";
+import { getRouteMetadata } from "../../frontend/src/lib/routeMetadata";
 import { injectPreviewMeta, stripExistingPreviewMeta } from "./shellMeta";
 
 // The real template, so a change to index.html's head is tested too.
@@ -56,6 +57,37 @@ describe("injectPreviewMeta", () => {
       const links = [...render(path).matchAll(/<link rel="apple-touch-icon"[^>]*href="([^"]*)"/g)].map((m) => m[1]);
       expect(links).toEqual([icon]);
     }
+  });
+
+  // The SPA picks its app with getRouteMetadata, as the router matches: case
+  // and a trailing slash ignored, an app's root and its children only.
+  test("picks the app the client's getRouteMetadata picks", () => {
+    for (const path of [
+      "/",
+      "/lab",
+      "/Lab",
+      "/lab/",
+      "/lab/specimen",
+      "/breathwork",
+      "/Breathwork/Session/",
+      "/breathworks",
+      "/trips",
+      "/Trips",
+      "/TRIPS/seoul-2026/day/2",
+      "/trips/",
+      "/tripsfoo",
+      "/some-404",
+    ]) {
+      const html = render(path);
+      const client = getRouteMetadata(path);
+      expect([path, contentOf(html, "description")]).toEqual([path, [client.description]]);
+      const touchIcons = [...html.matchAll(/<link rel="apple-touch-icon"[^>]*href="([^"]*)"/g)].map((m) => m[1]);
+      expect([path, touchIcons]).toEqual([path, [client.touchIcon]]);
+    }
+  });
+
+  test("titles BreathFlow's inner pages whatever their case", () => {
+    expect(render("/Breathwork/Session/")).toContain("<title>Breathe · BreathFlow</title>");
   });
 
   test("never puts the full page title in the install name", () => {

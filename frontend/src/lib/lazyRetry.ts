@@ -102,7 +102,10 @@ function handedOver<M>(module: M): Promise<M> {
  * React.lazy with one retry built in. Use for every lazily loaded component.
  * `preload()` starts the download early (say, while something above it is
  * still waiting) and the first render uses that same import. A failed
- * preload is forgotten, so rendering tries again and reports the error.
+ * preload is forgotten, so rendering tries again and reports the error. One
+ * that timed out is not: a render that starts later fails at once rather
+ * than wait a second deadline on the same stalled request, unless that
+ * request has landed by then.
  * `prime()` is `preload()` that resolves once the module is here (or failed),
  * after which a first render draws the component without suspending.
  */
@@ -111,8 +114,18 @@ export function lazyRetry<T extends ComponentType<any>>(load: () => Promise<{ de
   let started: Promise<{ default: T }> | null = null
   let primed: { default: T } | null = null
   const start = () => {
-    started ??= importWithRetry(load).catch((error: unknown) => {
-      started = null
+    let request: Promise<{ default: T }> | null = null
+    started ??= importWithRetry(() => (request = load())).catch((error: unknown) => {
+      if (error instanceof ChunkTimeoutError && request) {
+        request.then(
+          (module) => {
+            started = Promise.resolve(module)
+          },
+          () => {},
+        )
+      } else {
+        started = null
+      }
       throw error
     })
     return started
