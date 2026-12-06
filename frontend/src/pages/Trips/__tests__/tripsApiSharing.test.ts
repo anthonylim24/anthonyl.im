@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { createInvite, duplicateTrip, joinTrip, leaveTrip, revokeInvite } from "../tripsApi"
+import { createInvite, duplicateTrip, joinTrip, leaveTrip, removeCollaborator, revokeInvite, setCollaboratorRole } from "../tripsApi"
 import type { Trip } from "../types"
 
 const getToken = async () => "test-token"
@@ -92,6 +92,17 @@ describe("invite links", () => {
     expect(sent.url).toBe("/api/trips/lisbon/leave")
     expect(sent.method).toBe("POST")
     expect(sent.auth).toBe("Bearer test-token")
+  })
+
+  it("changes one person's role, and removes one person, by their id", async () => {
+    const trip = makeTrip()
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => json({ trip }))
+
+    await expect(setCollaboratorRole(getToken, "lisbon", "user/2", "editor")).resolves.toEqual(trip)
+    expect(call(spy, 0)).toMatchObject({ url: "/api/trips/lisbon/collaborators/user%2F2", method: "PATCH", body: { role: "editor" } })
+
+    await expect(removeCollaborator(getToken, "lisbon", "user/2")).resolves.toEqual(trip)
+    expect(call(spy, 1)).toMatchObject({ url: "/api/trips/lisbon/collaborators/user%2F2", method: "DELETE", body: undefined })
   })
 
   it("sends no Authorization header without a token", async () => {

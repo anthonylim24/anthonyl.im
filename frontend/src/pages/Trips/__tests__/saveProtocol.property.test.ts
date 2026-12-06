@@ -468,6 +468,16 @@ const answerLostThenMovedBack: Step[] = [
   { k: "network", pick: 0, fate: "answerLost" },
   { k: "mineMove", day: 0, stop: 0, to: 0 },
 ]
+/** The save that landed is the oldest of many with no answer. */
+const answerLostThenManyLost: Step[] = [
+  ...answerLostThenTyped.slice(0, 3),
+  ...Array.from({ length: 10 }, (): Step[] => [
+    { k: "mineDayTitle", day: 0 },
+    { k: "debounce" },
+    { k: "network", pick: 0, fate: "requestLost" },
+  ]).flat(),
+]
+const answerLostThenMovedBackThenRefetched: Step[] = [...answerLostThenMovedBack, { k: "hear", how: "refetch" }]
 const undoAcrossTheirCopy: Step[] = [
   { k: "theirsTitle", day: 0, stop: 1 },
   { k: "mineNotes", day: 0, stop: 0 },
@@ -514,16 +524,14 @@ describe("save protocol (property)", () => {
     )
   }, TIMEOUT_MS)
 
-  // DEFECT: a save that landed but whose answer was lost comes back as a 409
-  // on the retry, and the traveller's newer typing clashes with it.
-  it.fails("a traveller alone is never asked to choose, even when a save's answer is lost", () => {
+  it("a traveller alone is never asked to choose, even when a save's answer is lost", () => {
     fc.assert(
       fc.property(stepsArb({ undo: true, theirs: false, lossy: true, moves: true, dates: true }), (steps) => {
         const world = play(steps)
         expect(world.ledger.asked, "no Keep mine / Use theirs prompt").toBe(false)
         settles(world)
       }),
-      params(answerLostThenTyped),
+      params(answerLostThenTyped, answerLostThenManyLost),
     )
   }, TIMEOUT_MS)
 
@@ -539,22 +547,19 @@ describe("save protocol (property)", () => {
     )
   }, TIMEOUT_MS)
 
-  // Lossless: a lost answer plus a move back is the defect pinned below.
   it("a stop moved on either side ends on one day, and no one's edit is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: false, theirs: true, lossy: false, moves: true, dates: true }), (steps) => {
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: true, dates: true }), (steps) => {
         const world = play(steps)
         settles(world)
         keepsTheirs(world)
         if (!world.ledger.choseTheirs) keepsMine(world)
       }),
-      params(movedThenRetitled, movedByThemThenTyped),
+      params(movedThenRetitled, movedByThemThenTyped, answerLostThenMovedBack, answerLostThenMovedBackThenRefetched),
     )
   }, TIMEOUT_MS)
 
-  // DEFECT: the same lost answer, then a move back to where the stop was:
-  // the landed save reads as someone else's move, and the move back is lost.
-  it.fails("a stop moved back after a save whose answer was lost stays where the traveller put it", () => {
+  it("a stop moved back after a save whose answer was lost stays where the traveller put it", () => {
     const world = play(answerLostThenMovedBack)
     settles(world)
     keepsMine(world)

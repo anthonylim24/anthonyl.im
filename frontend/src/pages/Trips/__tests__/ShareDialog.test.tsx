@@ -4,14 +4,16 @@ import type { Trip, TripAccess } from "../types"
 import { makeTrip } from "./tripFixtures"
 
 const mockGetTrip = vi.fn()
-const mockUpdateTrip = vi.fn()
+const mockSetRole = vi.fn()
+const mockRemove = vi.fn()
 const mockCreateInvite = vi.fn()
 const mockRevokeInvite = vi.fn()
 const mockLeaveTrip = vi.fn()
 
 vi.mock("../tripsApi", () => ({
   getTrip: (...args: unknown[]) => mockGetTrip(...args),
-  updateTrip: (...args: unknown[]) => mockUpdateTrip(...args),
+  setCollaboratorRole: (...args: unknown[]) => mockSetRole(...args),
+  removeCollaborator: (...args: unknown[]) => mockRemove(...args),
   createInvite: (...args: unknown[]) => mockCreateInvite(...args),
   revokeInvite: (...args: unknown[]) => mockRevokeInvite(...args),
   leaveTrip: (...args: unknown[]) => mockLeaveTrip(...args),
@@ -182,9 +184,9 @@ describe("ShareDialog", () => {
 
   it("owner: changes a guest's role", async () => {
     const trip = makeTrip({ collaborators: [mina, joon] })
-    mockUpdateTrip.mockImplementation(async (_t: unknown, _id: string, patch: { collaborators: Trip["collaborators"] }) => ({
+    mockSetRole.mockImplementation(async (_t: unknown, _id: string, userId: string, role: "viewer" | "editor") => ({
       ...trip,
-      collaborators: patch.collaborators,
+      collaborators: trip.collaborators.map((c) => (c.userId === userId ? { ...c, role } : c)),
     }))
     renderShare(trip, "owner")
 
@@ -193,22 +195,19 @@ describe("ShareDialog", () => {
     expect(screen.getByRole("combobox", { name: "Role for guest 2" })).toHaveTextContent("Can edit")
 
     pickOption(select, "Can edit")
-    await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(1))
-    expect(mockUpdateTrip).toHaveBeenCalledWith(getToken, "lisbon", { collaborators: [{ ...mina, role: "editor" }, joon] })
+    await waitFor(() => expect(mockSetRole).toHaveBeenCalledTimes(1))
+    expect(mockSetRole).toHaveBeenCalledWith(getToken, "lisbon", "u2", "editor")
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Role for Mina" })).toHaveTextContent("Can edit"))
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ collaborators: [{ ...mina, role: "editor" }, joon] }))
   })
 
   it("owner: removes a guest", async () => {
     const trip = makeTrip({ collaborators: [mina, joon] })
-    mockUpdateTrip.mockImplementation(async (_t: unknown, _id: string, patch: { collaborators: Trip["collaborators"] }) => ({
-      ...trip,
-      collaborators: patch.collaborators,
-    }))
+    mockRemove.mockResolvedValue({ ...trip, collaborators: [joon] })
     renderShare(trip, "owner")
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove Mina" }))
-    await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledWith(getToken, "lisbon", { collaborators: [joon] }))
+    await waitFor(() => expect(mockRemove).toHaveBeenCalledWith(getToken, "lisbon", "u2"))
     await waitFor(() => expect(screen.queryByText("Mina")).toBeNull())
     expect(screen.getByText("Guest 1")).toBeInTheDocument()
   })
@@ -216,8 +215,8 @@ describe("ShareDialog", () => {
   it("owner: keeps the invite links after a collaborator save", async () => {
     const invite = { token: "existing-view", role: "viewer" as const, createdAt: "2026-05-01T00:00:00Z" }
     const trip = makeTrip({ collaborators: [mina], invites: [invite] })
-    // The PATCH response does not echo invites back.
-    mockUpdateTrip.mockResolvedValue(makeTrip({ collaborators: [] }))
+    // An answer without invites (an older server) keeps the links shown.
+    mockRemove.mockResolvedValue(makeTrip({ collaborators: [] }))
     renderShare(trip, "owner")
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove Mina" }))
@@ -229,7 +228,7 @@ describe("ShareDialog", () => {
     const old = { token: "existing-view", role: "viewer" as const, createdAt: "2026-05-01T00:00:00Z" }
     const fresh = { token: "fresh-view", role: "viewer" as const, createdAt: "2026-06-02T00:00:00Z" }
     const trip = makeTrip({ collaborators: [mina], invites: [old] })
-    mockUpdateTrip.mockResolvedValue(makeTrip({ collaborators: [], invites: [fresh] }))
+    mockRemove.mockResolvedValue(makeTrip({ collaborators: [], invites: [fresh] }))
     renderShare(trip, "owner")
     fireEvent.click(await screen.findByRole("button", { name: "Copy invite link" }))
     expect(await screen.findByRole("button", { name: "Link copied" })).toBeInTheDocument()
@@ -242,12 +241,27 @@ describe("ShareDialog", () => {
   })
 
   it("shows what went wrong when a change fails", async () => {
-    mockUpdateTrip.mockRejectedValue(new Error("HTTP 409"))
+    mockRemove.mockRejectedValue(new Error("HTTP 500"))
     renderShare(makeTrip({ collaborators: [mina] }), "owner")
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove Mina" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent("That didn’t go through. (HTTP 409)")
+    expect(await screen.findByRole("alert")).toHaveTextContent("That didn’t go through. (HTTP 500)")
     expect(screen.getByText("Mina")).toBeInTheDocument()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it("owner: a change to someone removed elsewhere never sends the old list, and shows the list as it is now", async () => {
+    const opened = makeTrip({ collaborators: [mina, joon] })
+    renderShare(opened, "owner")
+    const select = await screen.findByRole("combobox", { name: "Role for Mina" })
+    // Another device removed Mina after this dialog read the list.
+    mockSetRole.mockRejectedValue(new Error("collaborator_not_found"))
+    mockGetTrip.mockResolvedValue({ trip: makeTrip({ collaborators: [joon] }), access: "owner" })
+
+    pickOption(select, "Can edit")
+    expect(await screen.findByRole("alert")).toHaveTextContent("collaborator_not_found")
+    expect(mockSetRole).toHaveBeenCalledWith(getToken, "lisbon", "u2", "editor")
+    await waitFor(() => expect(screen.queryByText("Mina")).toBeNull())
     expect(onChanged).not.toHaveBeenCalled()
   })
 
@@ -267,7 +281,8 @@ describe("ShareDialog", () => {
     await waitFor(() => expect(mockLeaveTrip).toHaveBeenCalledWith(getToken, "lisbon"))
     await waitFor(() => expect(onLeft).toHaveBeenCalledTimes(1))
     expect(mockCreateInvite).not.toHaveBeenCalled()
-    expect(mockUpdateTrip).not.toHaveBeenCalled()
+    expect(mockSetRole).not.toHaveBeenCalled()
+    expect(mockRemove).not.toHaveBeenCalled()
   })
 
   it("owner: locks the role while a link is being made, so the label matches the clipboard", async () => {

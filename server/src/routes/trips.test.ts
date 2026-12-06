@@ -44,6 +44,13 @@ async function createTrip(app: Hono, headers: Record<string, string> = AUTH) {
   return trip
 }
 
+async function createSharedTrip(app: Hono, collaborators: { userId: string; role: "viewer" | "editor" }[]) {
+  const body = JSON.stringify({ ...JSON.parse(newTripBody), collaborators })
+  const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body })
+  expect(res.status).toBe(201)
+  return ((await res.json()) as { trip: { id: string; updatedAt: string } }).trip
+}
+
 async function startEnhance(app: Hono, tripId: string, body: unknown = { scope: "trip" }) {
   const res = await app.request(`/api/trips/${tripId}/enhance`, {
     method: "POST",
@@ -276,12 +283,7 @@ describe("trips CRUD", () => {
   })
 
   test("viewer collaborators can view but not edit", async () => {
-    const trip = await createTrip(app)
-    await app.request(`/api/trips/${trip.id}`, {
-      method: "PATCH",
-      headers: AUTH,
-      body: JSON.stringify({ collaborators: [{ userId: "user-2", role: "viewer" }] }),
-    })
+    const trip = await createSharedTrip(app, [{ userId: "user-2", role: "viewer" }])
     const other = { Authorization: "Bearer other-token", "Content-Type": "application/json" }
     expect((await app.request(`/api/trips/${trip.id}`, { headers: other })).status).toBe(200)
     expect(
@@ -291,25 +293,16 @@ describe("trips CRUD", () => {
   })
 
   test("editor collaborators can edit but not change collaborators or delete", async () => {
-    const trip = await createTrip(app)
-    await app.request(`/api/trips/${trip.id}`, {
-      method: "PATCH",
-      headers: AUTH,
-      body: JSON.stringify({ collaborators: [{ userId: "user-2", role: "editor" }] }),
-    })
+    const trip = await createSharedTrip(app, [{ userId: "user-2", role: "editor" }, { userId: "user-3", role: "viewer" }])
     const other = { Authorization: "Bearer other-token", "Content-Type": "application/json" }
     expect(
       (await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: other, body: JSON.stringify({ name: "Shared" }) }))
         .status,
     ).toBe(200)
+    const people = `/api/trips/${trip.id}/collaborators`
+    expect((await app.request(`${people}/user-3`, { method: "DELETE", headers: other })).status).toBe(403)
     expect(
-      (
-        await app.request(`/api/trips/${trip.id}`, {
-          method: "PATCH",
-          headers: other,
-          body: JSON.stringify({ collaborators: [] }),
-        })
-      ).status,
+      (await app.request(`${people}/user-3`, { method: "PATCH", headers: other, body: JSON.stringify({ role: "editor" }) })).status,
     ).toBe(403)
     expect((await app.request(`/api/trips/${trip.id}`, { method: "DELETE", headers: other })).status).toBe(403)
   })
@@ -1412,6 +1405,46 @@ describe("invites and joining", () => {
   async function patch(app: Hono, tripId: string, body: unknown, headers = AUTH) {
     return app.request(`/api/trips/${tripId}`, { method: "PATCH", headers, body: JSON.stringify(body) })
   }
+  async function setRole(app: Hono, tripId: string, userId: string, role: "viewer" | "editor") {
+    return app.request(`/api/trips/${tripId}/collaborators/${userId}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ role }) })
+  }
+  async function remove(app: Hono, tripId: string, userId: string) {
+    return app.request(`/api/trips/${tripId}/collaborators/${userId}`, { method: "DELETE", headers: AUTH })
+  }
+
+  test("a sharing list read before someone was removed cannot put them back", async () => {
+    const { app, store } = makeApp({ verifyAuth: async (header) => (header === "Bearer test-token" ? "user-1" : (header?.slice(7) ?? null)) })
+    const trip = await createTrip(app)
+    const invite = await inviteFor(app, trip.id, "viewer")
+    for (const userId of ["user-2", "user-3"]) await join(app, invite.token, {}, { ...AUTH, Authorization: `Bearer ${userId}` })
+    const staleList = (await store.get(trip.id))!.collaborators
+
+    expect((await remove(app, trip.id, "user-2")).status).toBe(200)
+    const listed = await patch(app, trip.id, { collaborators: staleList.map((c) => ({ ...c, role: "editor" })) })
+    expect(listed.status).toBe(400)
+    const stale = await setRole(app, trip.id, "user-2", "editor")
+    expect(stale.status).toBe(404)
+    expect(await stale.json()).toEqual({ error: "collaborator_not_found" })
+    expect((await store.get(trip.id))!.collaborators).toEqual([{ userId: "user-3", role: "viewer" }])
+
+    const changed = await setRole(app, trip.id, "user-3", "editor")
+    expect(changed.status).toBe(200)
+    expect(((await changed.json()) as { trip: { collaborators: unknown[] } }).trip.collaborators).toEqual([{ userId: "user-3", role: "editor" }])
+  })
+
+  test("removing someone leaves everyone else, and removing them again changes nothing", async () => {
+    const { app, store } = makeApp()
+    const trip = await createSharedTrip(app, [{ userId: "user-2", role: "viewer" }, { userId: "user-3", role: "editor" }])
+    await inviteFor(app, trip.id, "viewer")
+    expect((await remove(app, trip.id, "user-2")).status).toBe(200)
+    const after = (await store.get(trip.id))!
+    expect(after.collaborators).toEqual([{ userId: "user-3", role: "editor" }])
+    const again = await remove(app, trip.id, "user-2")
+    expect(again.status).toBe(200)
+    const unchanged = (await store.get(trip.id))!
+    expect(unchanged.updatedAt).toBe(after.updatedAt)
+    expect(unchanged.invites).toEqual(after.invites)
+  })
 
   test("a trip with 50 people turns a newcomer away but lets those on it back in", async () => {
     const { app, store } = makeApp({ verifyAuth: async (header) => (header === "Bearer test-token" ? "user-1" : (header?.slice(7) ?? null)) })
@@ -1433,7 +1466,7 @@ describe("invites and joining", () => {
     const viewer = await inviteFor(app, trip.id, "viewer")
     const editor = await inviteFor(app, trip.id, "editor")
     expect((await join(app, editor.token)).status).toBe(200)
-    const res = await patch(app, trip.id, { collaborators: [] })
+    const res = await remove(app, trip.id, "user-2")
     expect(res.status).toBe(200)
     const { trip: saved } = (await res.json()) as { trip: { invites: Invite[] } }
     expect(saved.invites.map((i) => i.role)).toEqual(["viewer", "editor"])
@@ -1451,7 +1484,7 @@ describe("invites and joining", () => {
     const trip = await createTrip(app)
     const editor = await inviteFor(app, trip.id, "editor")
     await join(app, editor.token)
-    const res = await patch(app, trip.id, { collaborators: [{ userId: "user-2", role: "viewer" }] })
+    const res = await setRole(app, trip.id, "user-2", "viewer")
     expect(((await res.json()) as { trip: { invites: Invite[] } }).trip.invites.map((i) => i.token)).toEqual([editor.token])
   })
 
@@ -1461,7 +1494,7 @@ describe("invites and joining", () => {
     const editor = await inviteFor(app, trip.id, "editor")
     await join(app, editor.token)
     const before = ((await (await app.request(`/api/trips/${trip.id}`, { headers: AUTH })).json()) as { trip: { updatedAt: string; invites: Invite[] } }).trip
-    await patch(app, trip.id, { collaborators: [] })
+    await remove(app, trip.id, "user-2")
     const replaced = (await store.get(trip.id))!.invites!.map((i) => i.token)
     const stale = { name: "Old tab", invites: before.invites }
     expect((await patch(app, trip.id, { ...stale, baseUpdatedAt: before.updatedAt })).status).toBe(409)
@@ -1553,7 +1586,7 @@ describe("invites and joining", () => {
     expect(((await viaEditor.json()) as { access: string }).access).toBe("view")
     expect((await store.get(trip.id))!.collaborators).toEqual([{ userId: "user-2", role: "viewer", name: "Sam" }])
 
-    await patch(app, trip.id, { collaborators: [{ userId: "user-2", role: "editor", name: "Sam" }] })
+    await setRole(app, trip.id, "user-2", "editor")
     const viaViewer = await join(app, viewer.token, { name: "Samantha" })
     expect(((await viaViewer.json()) as { access: string }).access).toBe("edit")
     expect((await store.get(trip.id))!.collaborators).toEqual([{ userId: "user-2", role: "editor", name: "Samantha" }])
@@ -1564,7 +1597,7 @@ describe("invites and joining", () => {
     const trip = await createTrip(app)
     const editor = await inviteFor(app, trip.id, "editor")
     await join(app, editor.token)
-    const downgrade = await patch(app, trip.id, { collaborators: [{ userId: "user-2", role: "viewer" }] })
+    const downgrade = await setRole(app, trip.id, "user-2", "viewer")
     expect(downgrade.status).toBe(200)
 
     const rejoin = await join(app, editor.token)
@@ -1777,6 +1810,35 @@ describe("PATCH with baseUpdatedAt", () => {
     expect((await patch(app, trip.id, { name: "Second", baseUpdatedAt: saved.updatedAt })).status).toBe(200)
   })
 
+  // The editor knows a landed save whose answer it lost by these fields coming back as sent (`isOwnSave`).
+  test("a save is stored as sent, so a later 409 carrying it is recognisable", async () => {
+    const { app } = makeApp()
+    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: Array<{ id: string; date: string }> }
+    const stop = {
+      id: "it-1",
+      kind: "place",
+      title: "Senso-ji",
+      time: "09:00",
+      notes: "Go early",
+      status: "none",
+      createdBy: "user",
+      location: { name: "Senso-ji", lat: 35.71, lng: 139.79, source: "user" },
+    }
+    const sent = {
+      name: "Moved",
+      tags: ["temples"],
+      days: trip.days.map((d, i) => ({ ...d, title: `Day ${i + 1}`, items: i === 1 ? [stop] : [] })),
+      party: [],
+      expenses: [],
+      checklist: [],
+      ideas: [],
+    }
+    const res = await patch(app, trip.id, { ...sent, description: null, budget: null, baseUpdatedAt: trip.updatedAt })
+    expect(res.status).toBe(200)
+    const { trip: saved } = (await res.json()) as { trip: Record<string, unknown> }
+    for (const [key, value] of Object.entries(sent)) expect(saved[key], key).toEqual(value)
+  })
+
   test("a save based on an older version is refused with the current trip and writes nothing", async () => {
     const { app, store } = makeApp()
     const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string }
@@ -1792,8 +1854,7 @@ describe("PATCH with baseUpdatedAt", () => {
 
   test("the conflict body is the trip as that user may see it (no invites for an editor)", async () => {
     const { app } = makeApp()
-    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string }
-    await patch(app, trip.id, { collaborators: [{ userId: "user-2", role: "editor" }] })
+    const trip = await createSharedTrip(app, [{ userId: "user-2", role: "editor" }])
     await app.request(`/api/trips/${trip.id}/invites`, { method: "POST", headers: AUTH, body: JSON.stringify({ role: "viewer" }) })
     const res = await patch(app, trip.id, { name: "Stale", baseUpdatedAt: trip.updatedAt }, OTHER)
     expect(res.status).toBe(409)
@@ -1826,9 +1887,8 @@ describe("PATCH with baseUpdatedAt", () => {
 
   test("a save that loses the compare-and-set three times is a conflict with the trip as it is now", async () => {
     const { app, store } = makeApp()
-    const trip = await createTrip(app)
+    const trip = await createSharedTrip(app, [{ userId: "user-2", role: "editor" }])
     await app.request(`/api/trips/${trip.id}/invites`, { method: "POST", headers: AUTH, body: JSON.stringify({ role: "viewer" }) })
-    await patch(app, trip.id, { collaborators: [{ userId: "user-2", role: "editor" }] })
     let tries = 0
     store.updateIfUnchanged = async () => {
       tries++

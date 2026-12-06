@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { Check, Copy, LogOut, UserRound, X } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { routerBasename } from "@/lib/routerBasename"
-import { createInvite, getTrip, leaveTrip, revokeInvite, updateTrip, type GetToken } from "../tripsApi"
+import { createInvite, getTrip, leaveTrip, removeCollaborator, revokeInvite, setCollaboratorRole, type GetToken } from "../tripsApi"
 import { resolveAccent } from "../meta"
 import type { CollaboratorRole, Trip, TripAccess } from "../types"
 import { a } from "../atlas.stylex"
@@ -107,7 +107,7 @@ export function ShareDialog({
   }
 
   const setTrip = (next: Trip) => {
-    setLoad((current) => (current.status === "ready" ? { ...current, trip: next } : current))
+    setLoad((current) => (current.status === "ready" && current.trip.id === next.id ? { ...current, trip: next } : current))
   }
 
   const copyLink = () =>
@@ -132,10 +132,19 @@ export function ShareDialog({
       setTrip({ ...trip, invites: (trip.invites ?? []).filter((i) => i.token !== invite.token) })
     })
 
-  const saveCollaborators = (key: string, collaborators: Trip["collaborators"]) =>
+  /** One person's change, answered with the trip as stored, so the list shown is never older than the server's. */
+  const changePerson = (key: string, write: (trip: Trip) => Promise<Trip>) =>
     run(key, async () => {
       if (!trip) return
-      const saved = await updateTrip(getToken, trip.id, { collaborators })
+      let saved: Trip
+      try {
+        saved = await write(trip)
+      } catch (err) {
+        // The list may be out of date (they left, or were removed on another
+        // device). Read while still busy, so no later change lands before it.
+        await getTrip(getToken, trip.id).then(({ trip: fresh }) => setTrip(fresh), () => {})
+        throw err
+      }
       // Removing someone replaces the links, and the owner's answer carries the new ones.
       const next = { ...saved, invites: saved.invites ?? trip.invites }
       setTrip(next)
@@ -263,10 +272,7 @@ export function ShareDialog({
                           options={ROLE_OPTIONS}
                           triggerStyle={s.roleSelect}
                           onChange={(role) =>
-                            void saveCollaborators(
-                              `role-${person.userId}`,
-                              trip.collaborators.map((c) => (c.userId === person.userId ? { ...c, role } : c)),
-                            )
+                            void changePerson(`role-${person.userId}`, (t) => setCollaboratorRole(getToken, t.id, person.userId, role))
                           }
                         />
                         <button
@@ -274,12 +280,7 @@ export function ShareDialog({
                           {...sx(a.iconBtn, a.iconBtnSm)}
                           aria-label={`Remove ${person.name || `guest ${index + 1}`}`}
                           disabled={busy !== null}
-                          onClick={() =>
-                            void saveCollaborators(
-                              `remove-${person.userId}`,
-                              trip.collaborators.filter((c) => c.userId !== person.userId),
-                            )
-                          }
+                          onClick={() => void changePerson(`remove-${person.userId}`, (t) => removeCollaborator(getToken, t.id, person.userId))}
                         >
                           <X size={16} strokeWidth={1.75} aria-hidden />
                         </button>

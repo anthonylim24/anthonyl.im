@@ -20,7 +20,9 @@ import type { ItineraryItem, Trip, TripDay } from "./types"
 //   edit or deletion wins instead);
 // - a stop is on one day: moved by one side, it goes where it was moved
 //   (moved by both, the traveller's day, or the chosen side's), carrying the
-//   edit the item rule picks;
+//   edit the item rule picks. A move is not an edit: a stop one side deleted
+//   while the other moved it follows the delete rule above. Saving it for
+//   later is a move (to the wishlist);
 // - a day field (title, city, notes, …) both sides changed differently, or a
 //   change to the list of days on both sides, is a real conflict. Resolved,
 //   the chosen side's list of days wins together with its dates, so the days
@@ -176,7 +178,26 @@ interface MergedPlan {
   layoutFrom: Side | null
 }
 
-function mergePlan(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[], side?: Side): Merged<MergedPlan> {
+/** Ids on each side's wishlist: a stop that left the days for it was moved, not deleted. */
+export interface Shelved {
+  mine: ReadonlySet<string>
+  theirs: ReadonlySet<string>
+}
+
+const NOTHING_SHELVED: Shelved = { mine: new Set(), theirs: new Set() }
+
+export const shelvedIn = (mine: Pick<Trip, "ideas">, theirs: Pick<Trip, "ideas">): Shelved => ({
+  mine: new Set((mine.ideas ?? []).map((i) => i.id)),
+  theirs: new Set((theirs.ideas ?? []).map((i) => i.id)),
+})
+
+function mergePlan(
+  base: readonly TripDay[],
+  mine: readonly TripDay[],
+  theirs: readonly TripDay[],
+  side?: Side,
+  shelved: Shelved = NOTHING_SHELVED,
+): Merged<MergedPlan> {
   const ids = (days: readonly TripDay[]) => days.map((d) => d.id)
   const baseIds = ids(base)
   const mineChanged = !sameOrder(ids(mine), baseIds)
@@ -210,14 +231,14 @@ function mergePlan(base: readonly TripDay[], mine: readonly TripDay[], theirs: r
     if (merged === NO_MERGE) return NO_MERGE
     days.push(merged)
   }
-  return { days: onePlacePerStop(base, mine, theirs, days, side ?? "mine"), layoutFrom }
+  return { days: onePlacePerStop(base, mine, theirs, days, side ?? "mine", shelved), layoutFrom }
 }
 
 /** Null on a true clash; with `side`, that side wins only what clashes and the merge always succeeds. */
 export function mergeDays(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[]): TripDay[] | null
-export function mergeDays(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[], side: Side): TripDay[]
-export function mergeDays(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[], side?: Side): TripDay[] | null {
-  const plan = mergePlan(base, mine, theirs, side)
+export function mergeDays(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[], side: Side, shelved?: Shelved): TripDay[]
+export function mergeDays(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[], side?: Side, shelved?: Shelved): TripDay[] | null {
+  const plan = mergePlan(base, mine, theirs, side, shelved)
   return plan === NO_MERGE ? null : plan.days
 }
 
@@ -248,16 +269,44 @@ function placesOf(days: readonly TripDay[]): Map<string, Placed> {
  * merge put it on that day, else after the stop it followed there. When that
  * day is gone (the other side's list of days won), it goes back to the day
  * the other side has it on.
+ *
+ * On its new day a moved stop looks new to the day merge, which keeps it
+ * whatever the other side did. So a stop one side took off the days while
+ * the other moved it is settled here. Saved for later, it was moved too, and
+ * `side` decides. Deleted, the item rule decides: a move is not an edit, and
+ * only an edit that wins keeps it.
  */
-function onePlacePerStop(base: readonly TripDay[], mine: readonly TripDay[], theirs: readonly TripDay[], days: TripDay[], side: Side): TripDay[] {
+function onePlacePerStop(
+  base: readonly TripDay[],
+  mine: readonly TripDay[],
+  theirs: readonly TripDay[],
+  days: TripDay[],
+  side: Side,
+  shelved: Shelved,
+): TripDay[] {
   const b = placesOf(base)
+  const m = placesOf(mine)
   const t = placesOf(theirs)
   const dayIds = new Set(days.map((d) => d.id))
+  const gone = new Set<string>()
+  for (const [id, bs] of b) {
+    const ms = m.get(id)
+    const ts = t.get(id)
+    if (ms && ts) continue
+    const kept = ms ?? ts
+    const keeper: Side = ms ? "mine" : "theirs"
+    const remover = ms ? theirs : mine
+    // A day dropped with the stop on it is a change of dates, which the day merge settles.
+    if (!kept || kept.day === bs.day || !remover.some((d) => d.id === bs.day)) continue
+    const shelvedByRemover = (ms ? shelved.theirs : shelved.mine).has(id)
+    const keptWins = side === keeper && (shelvedByRemover || !sameJson(kept.item, bs.item))
+    if (!keptWins) gone.add(id)
+  }
   const settled = new Map<string, Placed>()
-  for (const [id, ms] of placesOf(mine)) {
+  for (const [id, ms] of m) {
     const ts = t.get(id)
     const bs = b.get(id)
-    // On one side only (deleted, or moved to the wishlist): the day merge's rules stand.
+    // On one side only (deleted, or moved to the wishlist): settled above or by the day merge.
     if (!ts || (ms.day === bs?.day && ts.day === bs.day)) continue
     const mineMoved = ms.day !== bs?.day
     const theirsMoved = ts.day !== bs?.day
@@ -265,11 +314,12 @@ function onePlacePerStop(base: readonly TripDay[], mine: readonly TripDay[], the
     const at = dayIds.has(mover.day) ? mover : other
     settled.set(id, { day: at.day, after: at.after, item: pickEntry(bs?.item, ms.item, ts.item, side) })
   }
-  if (settled.size === 0) return days
+  if (settled.size === 0 && gone.size === 0) return days
   return days.map((day) => {
     const here = [...settled].filter(([, s]) => s.day === day.id)
-    if (here.length === 0 && !day.items.some((i) => settled.has(i.id))) return day
+    if (here.length === 0 && !day.items.some((i) => settled.has(i.id) || gone.has(i.id))) return day
     const items = day.items.flatMap((item) => {
+      if (gone.has(item.id)) return []
       const s = settled.get(item.id)
       return !s ? [item] : s.day === day.id ? [s.item] : []
     })
@@ -285,7 +335,7 @@ function onePlacePerStop(base: readonly TripDay[], mine: readonly TripDay[], the
 function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side: Side): Trip
 function mergeTrip(base: Trip, mine: Trip, theirs: Trip): Trip | null
 function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side): Trip | null {
-  const plan = mergePlan(base.days, mine.days, theirs.days, side)
+  const plan = mergePlan(base.days, mine.days, theirs.days, side, shelvedIn(mine, theirs))
   if (plan === NO_MERGE) return null
   const out: Record<string, unknown> = { ...theirs, days: plan.days }
   const [b, m, t] = [base, mine, theirs] as unknown as Record<string, unknown>[]

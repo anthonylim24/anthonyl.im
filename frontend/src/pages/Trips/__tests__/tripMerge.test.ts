@@ -251,6 +251,39 @@ describe("a stop moved to another day", () => {
     expect(placesOfX(rebaseTrip(three, mine, theirs)!)).toEqual([{ day: "day-2", notes: "Theirs" }])
     expect(placesOfX(resolveTrip(three, mine, theirs, "theirs"))).toEqual([{ day: "day-3", notes: "Theirs" }])
   })
+
+  const deleted = (trip: Trip): Trip => ({ ...trip, days: trip.days.map((d) => ({ ...d, items: d.items.filter((i) => i.id !== "x") })) })
+
+  it("stays deleted when the other side only moved it, whichever side deleted it and whichever side wins", () => {
+    for (const [mine, theirs] of [
+      [moved(start), newer(deleted(start))],
+      [deleted(start), newer(moved(start))],
+    ] as const) {
+      expect(placesOfX(rebaseTrip(start, mine, theirs)!)).toEqual([])
+      expect(placesOfX(resolveTrip(start, mine, theirs, "mine"))).toEqual([])
+      expect(placesOfX(resolveTrip(start, mine, theirs, "theirs"))).toEqual([])
+    }
+  })
+
+  it("follows the item rule when the side that moved it also edited it", () => {
+    const mineEdited = edited(moved(start), { notes: "Mine" })
+    expect(placesOfX(rebaseTrip(start, mineEdited, newer(deleted(start)))!)).toEqual([{ day: "day-2", notes: "Mine" }])
+    expect(placesOfX(resolveTrip(start, mineEdited, newer(deleted(start)), "theirs"))).toEqual([])
+
+    const theirsEdited = newer(edited(moved(start), { notes: "Theirs" }))
+    expect(placesOfX(rebaseTrip(start, deleted(start), theirsEdited)!)).toEqual([])
+    expect(placesOfX(resolveTrip(start, deleted(start), theirsEdited, "theirs"))).toEqual([{ day: "day-2", notes: "Theirs" }])
+  })
+
+  it("saved for later on one side and moved on the other counts as two moves: the traveller's, or the chosen side's", () => {
+    const shelved = (trip: Trip): Trip => ({ ...deleted(trip), ideas: [x] })
+    const mineShelved = rebaseTrip(start, shelved(start), newer(moved(start)))!
+    expect([placesOfX(mineShelved), ids(mineShelved.ideas!)]).toEqual([[], ["x"]])
+    const theirsShelved = rebaseTrip(start, moved(start), newer(shelved(start)))!
+    expect([placesOfX(theirsShelved), ids(theirsShelved.ideas!)]).toEqual([[{ day: "day-2", notes: null }], []])
+    const useTheirs = resolveTrip(start, moved(start), newer(shelved(start)), "theirs")
+    expect([placesOfX(useTheirs), ids(useTheirs.ideas!)]).toEqual([[], ["x"]])
+  })
 })
 
 describe("mergeItems with a side", () => {

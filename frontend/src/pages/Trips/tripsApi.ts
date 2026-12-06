@@ -84,7 +84,6 @@ export type UpdateTripPatch = {
   timezone?: string
   status?: TripStatus
   tags?: string[]
-  collaborators?: TripCollaborator[]
   days?: TripDay[]
   slug?: string
   appearance?: TripAppearance
@@ -185,6 +184,16 @@ const joinEffect = Effect.fn("TripsService.join")(function* (getToken: GetToken,
 /** Accept an invite link. Rejects with `TripFullError` when the trip has no room. */
 export const joinTrip = (getToken: GetToken, token: string, name?: string) =>
   runPromise(joinEffect(getToken, token, name))
+
+const personPath = (id: string, userId: string) => `/${encodeURIComponent(id)}/collaborators/${encodeURIComponent(userId)}`
+
+/** Owner only. Answers the trip as stored; someone no longer on it is an error, never added back. */
+export const setCollaboratorRole = (getToken: GetToken, id: string, userId: string, role: CollaboratorRole) =>
+  request<{ trip: Trip }>(getToken, personPath(id, userId), { method: "PATCH", body: JSON.stringify({ role }) }).then((r) => r.trip)
+
+/** Owner only. Also replaces the trip's invite links (the answer carries the new ones). */
+export const removeCollaborator = (getToken: GetToken, id: string, userId: string) =>
+  request<{ trip: Trip }>(getToken, personPath(id, userId), { method: "DELETE" }).then((r) => r.trip)
 
 export const leaveTrip = (getToken: GetToken, id: string) =>
   request<{ ok: boolean }>(getToken, `/${encodeURIComponent(id)}/leave`, { method: "POST" })
