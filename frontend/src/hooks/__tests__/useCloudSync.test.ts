@@ -898,6 +898,10 @@ describe('useCloudSync progress row written only over the copy it merged', () =>
   it('a device open since before Clear all data elsewhere leaves the erase standing, and writes no session rows', async () => {
     const cloud = createCloud({ state: { xp: 0, settings: {} } })
     signInTo(cloud)
+    const phone = await deviceThatSynced()
+
+    // The laptop writes last, so it holds the version the erase finds.
+    await loadDevice(FRESH_DEVICE)
     let hook = renderHook(() => useCloudSync())
     await advance(3_000)
     expect(finishSession('2026-05-04')).toBeGreaterThan(0)
@@ -905,11 +909,15 @@ describe('useCloudSync progress row written only over the copy it merged', () =>
     hook.unmount()
     const laptop = saveDevice()
 
-    await loadDevice(FRESH_DEVICE)
+    await loadDevice(phone)
     hook = renderHook(() => useCloudSync())
-    await advance(3_000)
     await act(() => eraseAllData(new Date('2026-06-01T00:00:00.000Z')))
+    // The push that follows the erase never lands, so the erase's own write is all that guards it.
+    cloud.fail.push = Infinity
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     hook.unmount()
+    await advance(0)
+    cloud.fail.push = 0
     expect(cloud.tables.sessions).toEqual([])
     cloud.sessionUpserts.mockClear()
 
