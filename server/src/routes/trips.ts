@@ -32,6 +32,7 @@ import {
   RESERVED_SLUGS,
   REVIEW_MAX_ATTEMPTS,
   settleStaleRun,
+  setRoleSchema,
   defaultTripSlug,
   tripRangeIssues,
   updateTripSchema,
@@ -40,7 +41,6 @@ import {
   type ReviewRequest,
   type RunningEnhancementRun,
   type Trip,
-  type TripCollaborator,
   type TripDay,
   type TripAccess,
   type TripInvite,
@@ -113,12 +113,6 @@ function present(trip: Trip, access: TripAccess): Trip {
 /** URL-safe, crypto-random invite token (32 chars). */
 function newInviteToken(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url")
-}
-
-/** True when `collaborators` leaves out someone on the trip now. */
-function removesSomeone(trip: Trip, collaborators: readonly TripCollaborator[]): boolean {
-  const kept = new Set(collaborators.map((col) => col.userId))
-  return trip.collaborators.some((col) => !kept.has(col.userId))
 }
 
 /** The same links with new tokens. Someone removed from a trip still holds
@@ -434,10 +428,6 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     const body = updateTripSchema.safeParse(await c.req.json().catch(() => null))
     if (!body.success) return c.json({ error: "invalid update", issues: body.error.issues }, 400)
     const { baseUpdatedAt, ...patch } = body.data
-    // Only the owner may change sharing-relevant fields (collaborators).
-    if (patch.collaborators && result.access !== "owner") {
-      return c.json({ error: "only the owner can change collaborators" }, 403)
-    }
     const userId = userIdOf(c)
     const newSlug = patch.slug !== undefined && patch.slug !== result.trip.slug ? patch.slug : null
 
@@ -466,7 +456,6 @@ export function createTripsRouter(deps: TripsRouterDeps) {
           ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
           description: patch.description === null ? undefined : (patch.description ?? fresh.description),
           budget: patch.budget === null ? undefined : (patch.budget ?? fresh.budget),
-          ...(fresh.invites && patch.collaborators && removesSomeone(fresh, patch.collaborators) ? { invites: replaceTokens(fresh.invites) } : {}),
           updatedAt: nextUpdatedAt(fresh.updatedAt),
         })
         if (next.endDate < next.startDate) {
@@ -547,6 +536,49 @@ export function createTripsRouter(deps: TripsRouterDeps) {
         : trip,
     )
     return c.json({ ok: true })
+  })
+
+  // ── Sharing: one person at a time ──────────────────────────────────────
+  //
+  // Each write names one person and lands on the stored list, so a Share
+  // dialog opened before someone joined or was removed cannot undo that.
+
+  trips.patch("/:id/collaborators/:userId", async (c) => {
+    const result = await loadTrip(c, c.req.param("id"))
+    if ("error" in result) return result.error
+    if (result.access !== "owner") return c.json({ error: "only the owner can change collaborators" }, 403)
+    const body = setRoleSchema.safeParse(await c.req.json().catch(() => null))
+    if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400)
+    const { role } = body.data
+    const userId = c.req.param("userId")
+    let onTrip = false
+    const next = await mutate(result.trip.id, (trip) => {
+      const person = trip.collaborators.find((col) => col.userId === userId)
+      onTrip = person !== undefined
+      if (!person || person.role === role) return trip
+      return { ...trip, collaborators: trip.collaborators.map((col) => (col === person ? { ...col, role } : col)) }
+    })
+    if (!next) return c.json({ error: "trip not found" }, 404)
+    if (!onTrip) return c.json({ error: "collaborator_not_found" }, 404)
+    return c.json({ trip: present(next, "owner") })
+  })
+
+  trips.delete("/:id/collaborators/:userId", async (c) => {
+    const result = await loadTrip(c, c.req.param("id"))
+    if ("error" in result) return result.error
+    if (result.access !== "owner") return c.json({ error: "only the owner can change collaborators" }, 403)
+    const userId = c.req.param("userId")
+    const next = await mutate(result.trip.id, (trip) =>
+      trip.collaborators.some((col) => col.userId === userId)
+        ? {
+            ...trip,
+            collaborators: trip.collaborators.filter((col) => col.userId !== userId),
+            ...(trip.invites ? { invites: replaceTokens(trip.invites) } : {}),
+          }
+        : trip,
+    )
+    if (!next) return c.json({ error: "trip not found" }, 404)
+    return c.json({ trip: present(next, "owner") })
   })
 
   // ── AI: starter itinerary ──────────────────────────────────────────────

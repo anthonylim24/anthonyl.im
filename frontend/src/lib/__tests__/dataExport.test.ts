@@ -31,7 +31,7 @@ describe('buildBreathFlowExportData', () => {
       techniqueId: TECHNIQUE_IDS.BOX_BREATHING, date: '2026-05-01T10:00:00.000Z', durationSeconds: 120, rounds: 3,
       holdTimes: [], maxHoldTime: 0, avgHoldTime: 0,
     })
-    useGamificationStore.setState({ xp: 75, earnedBadges: ['first_session'], selectedTheme: 'default' })
+    useGamificationStore.setState({ sessionXp: {}, legacyXp: 75, earnedBadges: ['first_session'], selectedTheme: 'default' })
     // A signed-in device's localStorage can lag the stores (or, before, be emptied by sync).
     localStorage.clear()
 
@@ -46,6 +46,30 @@ describe('buildBreathFlowExportData', () => {
 
   it('round-trips through the importer', () => {
     expect(() => parseBreathFlowImportData(buildBreathFlowExportData())).not.toThrow()
+  })
+
+  it('the XP each session earned comes back on a device that belongs to another account', async () => {
+    localStorage.setItem(STORAGE_KEYS.SYNC_META, JSON.stringify({ ownerId: 'user_a', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null }))
+    useGamificationStore.setState({ sessionXp: { s1: 30 }, legacyXp: 75, earnedBadges: ['first_session'], selectedTheme: 'default' })
+    const data = parseBreathFlowImportData(buildBreathFlowExportData())
+    useGamificationStore.setState({ sessionXp: {}, legacyXp: 0, earnedBadges: [] })
+    localStorage.setItem(STORAGE_KEYS.SYNC_META, JSON.stringify({ ownerId: 'someone_else', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null }))
+
+    replaceBreathFlowStorageData(localStorage, data)
+    await useGamificationStore.persist.rehydrate()
+
+    expect(useGamificationStore.getState()).toMatchObject({ legacyXp: 75, sessionXp: { s1: 30 } })
+  })
+
+  it('a file from before per-session XP leaves none of this device\'s on import', async () => {
+    useGamificationStore.setState({ sessionXp: { s1: 30 }, legacyXp: 75, earnedBadges: ['first_session'], selectedTheme: 'default' })
+
+    replaceBreathFlowStorageData(localStorage, parseBreathFlowImportData({ [STORAGE_KEYS.GAMIFICATION]: '{"state":{"xp":120,"earnedBadges":["first_session"]},"version":1}' }))
+    await useGamificationStore.persist.rehydrate()
+
+    expect(localStorage.getItem(STORAGE_KEYS.SESSION_XP)).toBeNull()
+    expect(useGamificationStore.getState().legacyXp).toBe(120)
+    expect(useGamificationStore.getState().sessionXp).toEqual({})
   })
 })
 

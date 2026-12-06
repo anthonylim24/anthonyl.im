@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { saveForLater } from "../tripEdits"
 import { mergeDays, mergeItems, rebaseTrip, resolveTrip, sameJson } from "../tripMerge"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 import { makeItem, makeTrip } from "./tripFixtures"
@@ -250,6 +251,80 @@ describe("a stop moved to another day", () => {
     const theirs = newer(edited(moved(three, "day-3"), { notes: "Theirs" }))
     expect(placesOfX(rebaseTrip(three, mine, theirs)!)).toEqual([{ day: "day-2", notes: "Theirs" }])
     expect(placesOfX(resolveTrip(three, mine, theirs, "theirs"))).toEqual([{ day: "day-3", notes: "Theirs" }])
+  })
+
+  const deleted = (trip: Trip): Trip => ({ ...trip, days: trip.days.map((d) => ({ ...d, items: d.items.filter((i) => i.id !== "x") })) })
+
+  it("stays deleted when the other side only moved it, whichever side deleted it and whichever side wins", () => {
+    for (const [mine, theirs] of [
+      [moved(start), newer(deleted(start))],
+      [deleted(start), newer(moved(start))],
+    ] as const) {
+      expect(placesOfX(rebaseTrip(start, mine, theirs)!)).toEqual([])
+      expect(placesOfX(resolveTrip(start, mine, theirs, "mine"))).toEqual([])
+      expect(placesOfX(resolveTrip(start, mine, theirs, "theirs"))).toEqual([])
+    }
+  })
+
+  it("follows the item rule when the side that moved it also edited it", () => {
+    const mineEdited = edited(moved(start), { notes: "Mine" })
+    expect(placesOfX(rebaseTrip(start, mineEdited, newer(deleted(start)))!)).toEqual([{ day: "day-2", notes: "Mine" }])
+    expect(placesOfX(resolveTrip(start, mineEdited, newer(deleted(start)), "theirs"))).toEqual([])
+
+    const theirsEdited = newer(edited(moved(start), { notes: "Theirs" }))
+    expect(placesOfX(rebaseTrip(start, deleted(start), theirsEdited)!)).toEqual([])
+    expect(placesOfX(resolveTrip(start, deleted(start), theirsEdited, "theirs"))).toEqual([{ day: "day-2", notes: "Theirs" }])
+  })
+
+  it("saved for later on one side and moved on the other counts as two moves: the traveller's, or the chosen side's", () => {
+    const shelved = (trip: Trip): Trip => ({ ...deleted(trip), ideas: [x] })
+    const mineShelved = rebaseTrip(start, shelved(start), newer(moved(start)))!
+    expect([placesOfX(mineShelved), ids(mineShelved.ideas!)]).toEqual([[], ["x"]])
+    const theirsShelved = rebaseTrip(start, moved(start), newer(shelved(start)))!
+    expect([placesOfX(theirsShelved), ids(theirsShelved.ideas!)]).toEqual([[{ day: "day-2", notes: null }], []])
+    const useTheirs = resolveTrip(start, moved(start), newer(shelved(start)), "theirs")
+    expect([placesOfX(useTheirs), ids(useTheirs.ideas!)]).toEqual([[], ["x"]])
+  })
+
+  describe("saved for later on one side, moved and edited on the other: the edit goes where the stop goes", () => {
+    const shelved = (trip: Trip, change: Partial<ItineraryItem> = {}): Trip => ({ ...deleted(trip), ideas: [{ ...x, ...change }] })
+    const idea = (trip: Trip) => trip.ideas?.filter((i) => i.id === "x").map((i) => ({ notes: i.notes ?? null, time: i.time ?? null }))
+
+    it("onto the wishlist, without the day's time, when only the side that moved it edited it", () => {
+      const out = rebaseTrip(start, shelved(start), newer(edited(moved(start), { notes: "Theirs", time: "10:00" })))!
+      expect([placesOfX(out), idea(out)]).toEqual([[], [{ notes: "Theirs", time: null }]])
+      const useTheirs = resolveTrip(start, edited(moved(start), { notes: "Mine", time: "10:00" }), newer(shelved(start)), "theirs")
+      expect([placesOfX(useTheirs), idea(useTheirs)]).toEqual([[], [{ notes: "Mine", time: null }]])
+    })
+
+    it("onto the day when only the side that saved it for later edited it", () => {
+      const out = rebaseTrip(start, moved(start), newer(shelved(start, { notes: "Theirs" })))!
+      expect([placesOfX(out), idea(out)]).toEqual([[{ day: "day-2", notes: "Theirs" }], []])
+      const useTheirs = resolveTrip(start, shelved(start, { notes: "Mine" }), newer(moved(start)), "theirs")
+      expect([placesOfX(useTheirs), idea(useTheirs)]).toEqual([[{ day: "day-2", notes: "Mine" }], []])
+    })
+
+    it("saving a timed, done stop for later is not an edit to it", () => {
+      const done: ItineraryItem = { ...x, time: "09:00", status: "completed" }
+      const timed = makeTrip({ days: [day("day-1", [done, item("y")]), day("day-2", [item("z")])] })
+      const shelvedFor = (trip: Trip) => saveForLater(trip, "day-1", "x")
+      const movedTimed = (trip: Trip): Trip => ({ ...trip, days: [day("day-1", [item("y")]), day("day-2", [item("z"), done])] })
+      const movedAndEdited = newer(edited(movedTimed(timed), { notes: "Theirs" }))
+      const out = rebaseTrip(timed, shelvedFor(timed), movedAndEdited)!
+      expect([placesOfX(out), idea(out)]).toEqual([[], [{ notes: "Theirs", time: null }]])
+
+      const kept = rebaseTrip(timed, edited(movedTimed(timed), { notes: "Mine" }), newer(shelvedFor(timed)))!
+      expect(kept.days[1]!.items.find((i) => i.id === "x")).toMatchObject({ notes: "Mine", time: "09:00", status: "completed" })
+    })
+
+    it("both edited: the side that wins the clash wins the content too", () => {
+      const mine = shelved(start, { notes: "Mine" })
+      const theirs = newer(edited(moved(start), { notes: "Theirs" }))
+      const kept = rebaseTrip(start, mine, theirs)!
+      expect([placesOfX(kept), idea(kept)]).toEqual([[], [{ notes: "Mine", time: null }]])
+      const useTheirs = resolveTrip(start, mine, theirs, "theirs")
+      expect([placesOfX(useTheirs), idea(useTheirs)]).toEqual([[{ day: "day-2", notes: "Theirs" }], []])
+    })
   })
 })
 

@@ -12,6 +12,7 @@ import {
   type Ready,
   type UndoMark,
 } from "../editorMachine"
+import { saveForLater } from "../tripEdits"
 import type { EnhancementRun, ItineraryItem, Trip, TripAccess } from "../types"
 import { makeItem, makeTrip } from "./tripFixtures"
 
@@ -788,5 +789,51 @@ describe("undo and redo", () => {
     const state = run(events, loaded()) as Ready
     expect(state.history.past).toHaveLength(HISTORY_LIMIT)
     expect(state.history.past[0]!.label).toBe("Added 5")
+  })
+})
+
+describe("a save whose answer was lost", () => {
+  it("landed under a change of people: the page shows the people as stored, and is saved", () => {
+    const { state, sent } = saving(run([rename("One")], loaded()))
+    const lost = editorReducer(state, { type: "SAVE_FAILED", sent, message: "Failed to fetch", failure: "network" })
+    const stored = { ...sent, updatedAt: T1, collaborators: [{ userId: "u2", role: "editor" as const }] }
+    const heard = editorReducer(lost, { type: "EXTERNAL_CHANGE", trip: stored }) as Ready
+    expect(heard.doc.collaborators).toEqual(stored.collaborators)
+    expect(heard.sync).toEqual({ k: "clean" })
+  })
+
+  it("landed a save-for-later that was then undone, under their save: the stop stays on its day", () => {
+    const shelved = editorReducer(loaded(), { type: "EDIT", fn: (doc) => saveForLater(doc, "day-1", "market"), undo: { label: "Saved for later" } })
+    const { state, sent } = saving(shelved)
+    const lost = editorReducer(state, { type: "SAVE_FAILED", sent, message: "Failed to fetch", failure: "network" })
+    const undone = editorReducer(lost, { type: "UNDO" })
+    const retitled = { ...sent.days[1]!, items: [{ ...museum, title: "Theirs" }] }
+    const stored = { ...sent, updatedAt: T2, days: [sent.days[0]!, retitled] }
+    const heard = editorReducer(undone, { type: "LOADED", trip: stored, access: "owner" }) as Ready
+    expect([itemIds(heard, 0), heard.doc.ideas ?? [], heard.doc.days[1]!.items[0]!.title]).toEqual([["market"], [], "Theirs"])
+    const { state: resending, sent: again } = saving(heard)
+    const done = editorReducer(resending, { type: "SAVE_OK", sent: again, saved: { ...again, updatedAt: "2026-01-01T00:03:00Z" } }) as Ready
+    expect(done.sync).toEqual({ k: "clean" })
+  })
+})
+
+describe("undo and redo across someone else's copy", () => {
+  it("redo of save-for-later over their move and edit keeps their edit on the wishlist", () => {
+    const shelved = editorReducer(loaded(), { type: "EDIT", fn: (doc) => saveForLater(doc, "day-1", "market"), undo: { label: "Saved for later" } })
+    const undone = editorReducer(shelved, { type: "UNDO" })
+    const theirs = trip({ updatedAt: T1, days: [{ ...trip().days[0]!, items: [] }, { ...trip().days[1]!, items: [museum, { ...market, notes: "Theirs" }] }] })
+    const redone = run([{ type: "EXTERNAL_CHANGE", trip: theirs }, { type: "REDO" }], undone) as Ready
+    expect(redone.doc.days.flatMap((d) => d.items.map((i) => i.id))).toEqual(["museum"])
+    expect(redone.doc.ideas?.map((i) => [i.id, i.notes])).toEqual([["market", "Theirs"]])
+  })
+
+  it("typing after a redo is its own step, so undoing it keeps their change", () => {
+    const retitled = trip({ updatedAt: T1, days: [trip().days[0]!, { ...trip().days[1]!, items: [{ ...museum, title: "Theirs" }] }] })
+    const typed = run([addTo("day-1", makeItem({ id: "a" }))], loaded())
+    const undone = editorReducer(saving(typed).state, { type: "UNDO" })
+    const heard = editorReducer(undone, { type: "EXTERNAL_CHANGE", trip: retitled })
+    const state = run([{ type: "REDO" }, addTo("day-1", makeItem({ id: "b" })), { type: "UNDO" }], heard) as Ready
+    expect(state.doc.days[1]!.items[0]!.title).toBe("Theirs")
+    expect(itemIds(state, 0)).toEqual(["market", "a"])
   })
 })

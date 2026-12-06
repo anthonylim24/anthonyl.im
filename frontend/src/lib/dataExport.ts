@@ -1,6 +1,6 @@
 import { isSoundscapeId } from '@/breathflow/engine/soundscape'
 import { readLocalSnapshot, type Snapshot } from '@/lib/cloudSync/snapshot'
-import { GAMIFICATION_STORAGE_VERSION } from '@/stores/gamificationStore'
+import { GAMIFICATION_STORAGE_VERSION, toStoredGamification, toStoredSessionXp } from '@/stores/gamificationStore'
 import { HISTORY_STORAGE_VERSION } from '@/stores/historyStore'
 import { PRACTICE_STORAGE_VERSION } from '@/stores/practiceStore'
 import {
@@ -21,13 +21,15 @@ type BreathFlowStorageKey = typeof BREATHFLOW_STORAGE_KEYS[number]
  * The backup file: each store as zustand persists it (`{ state, version }`,
  * stringified), keyed by its localStorage key, so an import is a plain write
  * of those keys. Built from the live stores rather than read back from
- * localStorage, which may be behind them.
+ * localStorage, which may be behind them. The XP each session earned is
+ * written for no account, so whichever device imports it takes it over.
  */
 export function buildBreathFlowExportData(snapshot: Snapshot = readLocalSnapshot()): Record<BreathFlowStorageKey, string> {
   const entry = (state: unknown, version: number) => JSON.stringify({ state, version })
   return {
     [STORAGE_KEYS.SESSION_HISTORY]: entry(snapshot.history, HISTORY_STORAGE_VERSION),
-    [STORAGE_KEYS.GAMIFICATION]: entry(snapshot.gamification, GAMIFICATION_STORAGE_VERSION),
+    [STORAGE_KEYS.GAMIFICATION]: entry(toStoredGamification(snapshot.gamification), GAMIFICATION_STORAGE_VERSION),
+    [STORAGE_KEYS.SESSION_XP]: entry(toStoredSessionXp(snapshot.gamification, null), GAMIFICATION_STORAGE_VERSION),
     [STORAGE_KEYS.SETTINGS]: entry(snapshot.settings, SETTINGS_STORAGE_VERSION),
     [STORAGE_KEYS.PRACTICE]: entry(snapshot.practice, PRACTICE_STORAGE_VERSION),
   }
@@ -94,6 +96,15 @@ function validateGamificationState(state: Record<string, unknown>, key: BreathFl
   }
 }
 
+function validateSessionXpState(state: Record<string, unknown>, key: BreathFlowStorageKey) {
+  if (!isRecord(state.sessionXp) || !Object.values(state.sessionXp).every(isNonNegativeNumber)) {
+    throw new Error(`Import value for ${key} has invalid XP.`)
+  }
+  if (state.ownerId !== null && typeof state.ownerId !== 'string') {
+    throw new Error(`Import value for ${key} has invalid owner.`)
+  }
+}
+
 function validateSettingsState(state: Record<string, unknown>, key: BreathFlowStorageKey) {
   if (state.theme !== undefined && state.theme !== 'light' && state.theme !== 'dark') {
     throw new Error(`Import value for ${key} has invalid theme.`)
@@ -125,6 +136,10 @@ function validatePersistedState(key: BreathFlowStorageKey, parsedValue: unknown)
   }
   if (key === STORAGE_KEYS.GAMIFICATION) {
     validateGamificationState(parsedValue.state, key)
+    return
+  }
+  if (key === STORAGE_KEYS.SESSION_XP) {
+    validateSessionXpState(parsedValue.state, key)
     return
   }
   if (key === STORAGE_KEYS.SETTINGS) {

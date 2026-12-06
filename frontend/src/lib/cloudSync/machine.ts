@@ -43,6 +43,8 @@ export type SyncEvent =
   | { type: 'RETRY'; now: number }
   /** The browser came back online. */
   | { type: 'ONLINE' }
+  /** Another tab handed the device back to this account, after holding it for another (`isDisplaced`). */
+  | { type: 'OWNER_RETURNED' }
 
 export const INITIAL_SYNC_STATE: SyncState = { tag: 'signedOut', seq: 0 }
 
@@ -109,6 +111,12 @@ export function syncReducer(state: SyncState, event: SyncEvent): SyncState {
     case 'ONLINE':
       if (state.tag !== 'error') return state
       return { tag: 'pulling', userId: state.userId, seq: state.seq + 1, attempt: state.attempt }
+
+    case 'OWNER_RETURNED':
+      // A push skipped meanwhile left `dirty` set with nothing to retry it, and this tab's stores
+      // were re-read from the other tab's copy: merge with the cloud again, then push.
+      if (state.tag !== 'ready' || state.pushing) return state
+      return { tag: 'pulling', userId: state.userId, seq: state.seq + 1, attempt: 0 }
   }
 }
 

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useGamificationStore } from '@/stores/gamificationStore'
+import { totalXP, useGamificationStore } from '@/stores/gamificationStore'
 import { getEmptyHistoryState, useHistoryStore, type CompletedSession } from '@/stores/historyStore'
 import { DEFAULT_SETTINGS_STATE, useSettingsStore } from '@/stores/settingsStore'
 import { INITIAL_SYNC_STATE, type SyncState } from '../machine'
@@ -28,7 +28,7 @@ function createClient(options: { stateError?: unknown; deleteError?: unknown } =
 
 function seed() {
   useHistoryStore.setState({ ...getEmptyHistoryState(), sessions: [session('a')] })
-  useGamificationStore.setState({ xp: 400, earnedBadges: ['first_session'], selectedTheme: 'default' })
+  useGamificationStore.setState({ sessionXp: {}, legacyXp: 400, earnedBadges: ['first_session'], selectedTheme: 'default' })
   useSettingsStore.setState({ ...DEFAULT_SETTINGS_STATE, theme: 'dark', updatedAt: 1 })
 }
 
@@ -43,7 +43,7 @@ describe('eraseAllData', () => {
     await eraseAllData(NOW)
     expect(useHistoryStore.getState().sessions).toEqual([])
     expect(useHistoryStore.getState().resetAt).toBe(NOW.toISOString())
-    expect(useGamificationStore.getState().xp).toBe(0)
+    expect(totalXP(useGamificationStore.getState())).toBe(0)
     expect(useSettingsStore.getState().theme).toBe('light')
   })
 
@@ -61,7 +61,7 @@ describe('eraseAllData', () => {
     expect(eqUser).toHaveBeenCalledWith('user_id', 'user_1')
     expect(deleteUpTo).toHaveBeenCalledWith('date', NOW.toISOString())
     expect(useHistoryStore.getState().sessions).toEqual([])
-    expect(useGamificationStore.getState().xp).toBe(0)
+    expect(totalXP(useGamificationStore.getState())).toBe(0)
     expect(readSyncMeta()).toMatchObject({ ownerId: 'user_1', xpBase: 0, pushedResetAt: NOW.toISOString() })
     expect(useSyncStore.getState().state).toMatchObject({ tag: 'ready', pushing: false })
   })
@@ -74,7 +74,7 @@ describe('eraseAllData', () => {
     await expect(eraseAllData(NOW)).rejects.toBeInstanceOf(EraseUnavailableError)
 
     expect(useHistoryStore.getState().sessions.map((s) => s.id)).toEqual(['a'])
-    expect(useGamificationStore.getState().xp).toBe(400)
+    expect(totalXP(useGamificationStore.getState())).toBe(400)
     expect(useSyncStore.getState().state).toMatchObject({ tag: 'ready', pushing: false })
   })
 

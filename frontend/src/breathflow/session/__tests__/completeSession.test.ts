@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reportClientEvent } from '@/lib/telemetry'
-import { getInitialProgressState, useGamificationStore } from '@/stores/gamificationStore'
+import { getInitialProgressState, totalXP, useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
 import { completeSession } from '../completeSession'
 
@@ -30,7 +30,7 @@ describe('completeSession persistence bridge', () => {
     const history = useHistoryStore.getState()
     expect(history.sessions).toHaveLength(1)
     const gamification = useGamificationStore.getState()
-    expect(gamification.xp).toBe(result.xpEarned)
+    expect(gamification.sessionXp).toEqual({ [result.session.id]: result.xpEarned })
     expect(gamification.earnedBadges).toContain('first_session')
   })
 
@@ -114,7 +114,7 @@ describe('completeSession persistence bridge', () => {
     try {
       const result = completeSession({ techniqueId: 'box_breathing', rounds: 4, holdTimes: [] })
       expect(useHistoryStore.getState().sessions).toEqual([result.session])
-      expect(useGamificationStore.getState().xp).toBe(result.xpEarned)
+      expect(totalXP(useGamificationStore.getState())).toBe(result.xpEarned)
       expect(reportClientEvent).toHaveBeenCalledWith('storage_write_failed', expect.stringContaining('QuotaExceededError'), { key: 'breathwork-session-history' })
     } finally {
       full.mockRestore()

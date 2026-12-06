@@ -469,6 +469,10 @@ export const createInviteSchema = z.object({
   role: z.enum(["viewer", "editor"]),
 })
 
+export const setRoleSchema = z.object({
+  role: collaboratorSchema.shape.role,
+})
+
 export const joinTripSchema = z.object({
   name: z
     .string()
@@ -663,7 +667,10 @@ export const updateTripSchema = z.object({
   status: z.enum(["draft", "active", "archived", "completed"]).optional(),
   tags: z.array(z.string().max(40)).max(20).optional(),
   description: z.string().max(4000).nullable().optional(),
-  collaborators: z.array(collaboratorSchema).max(MAX_COLLABORATORS).optional(),
+  /** Refused: people change one at a time (`/:id/collaborators/:userId`). A
+   *  whole list sent from an open Share dialog would put back anyone removed
+   *  since it was read. */
+  collaborators: z.never().optional(),
   center: centerSchema.optional(),
   appearance: appearanceSchema.optional(),
   days: z.array(daySchema).max(MAX_TRIP_DAYS).optional(),

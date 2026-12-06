@@ -25,6 +25,8 @@ const composerOf = (page: Page) => page.getByRole('combobox', { name: 'Add a pla
 const stopOf = (page: Page, id: string) => page.locator(`#item-${id}`)
 /** The stop's header button: the only button in the row whose text is the title (the pin shows a number). */
 const headOf = (stop: Locator, title: string) => stop.getByRole('button').filter({ hasText: title })
+/** The stop's name: a textarea, so its label's text holds the name too and `getByLabel` would not match it. */
+const nameOf = (stop: Locator) => stop.getByRole('textbox', { name: 'Name', exact: true })
 const toast = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text })
 
 /**
@@ -136,7 +138,7 @@ test.describe('editing a stop', () => {
       const stop = stopOf(page, market.id)
       await headOf(stop, market.title).click()
 
-      await stop.getByLabel('Name', { exact: true }).fill(renamed)
+      await nameOf(stop).fill(renamed)
       const starts = stop.getByLabel('Starts')
       await starts.fill('8:30a')
       await starts.press('Enter')
@@ -147,6 +149,7 @@ test.describe('editing a stop', () => {
       await ends.press('Enter')
       await expect(ends).toHaveValue('10:15 AM')
       await stop.getByLabel('Notes').fill('Tamagoyaki at the corner stall')
+      await stop.getByRole('button', { name: 'Add cost' }).click()
       await pickOption(stop.getByLabel('Cost currency'), /^USD · /)
       const cost = stop.getByLabel('Cost', { exact: true })
       await cost.fill('12.50')
@@ -170,7 +173,7 @@ test.describe('editing a stop', () => {
       await page.reload()
       const again = stopOf(page, market.id)
       await headOf(again, renamed).click()
-      await expect(again.getByLabel('Name', { exact: true })).toHaveValue(renamed)
+      await expect(nameOf(again)).toHaveValue(renamed)
       await expect(again.getByLabel('Starts')).toHaveValue('8:30 AM')
       await expect(again.getByLabel('Ends')).toHaveValue('10:15 AM')
       await expect(again.getByLabel('Notes')).toHaveValue('Tamagoyaki at the corner stall')
@@ -189,6 +192,7 @@ test.describe('editing a stop', () => {
       await openDay(page, trip)
       const stop = stopOf(page, first.id)
       await headOf(stop, first.title).click()
+      await stop.getByRole('button', { name: 'Add status' }).click()
       await pickOption(stop.getByLabel('Status'), 'Skipped')
 
       const plan = planOf(page, 1)

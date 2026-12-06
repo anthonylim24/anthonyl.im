@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { PHASE_LABELS, TECHNIQUE_IDS } from '@/lib/constants'
 import type { MoodValue } from '@/lib/mood'
-import { useGamificationStore } from '@/stores/gamificationStore'
+import { totalXP, useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
 import { usePracticeStore } from '@/stores/practiceStore'
 import { useSettingsStore } from '@/stores/settingsStore'
@@ -121,7 +121,7 @@ export function SessionPage() {
   const recovery = useRecoveryStatus()
 
   const soundEnabled = useSettingsStore((s) => s.soundEnabled)
-  const xp = useGamificationStore((s) => s.xp)
+  const xp = useGamificationStore(totalXP)
   const selectedTheme = useGamificationStore((s) => s.selectedTheme)
   const orbTheme = resolveOrbTheme(selectedTheme, levelForXP(xp))
   const pigment = sessionPigment(protocol.id, orbTheme)

@@ -79,7 +79,7 @@ export function completeSession(input: CompletionInput): CompletionResult {
     input.rounds / Math.max(1, plannedRounds),
     plannedLengthShare(protocol.id, plannedRounds, input.customDurations),
   )
-  gamification.addXP(xpEarned)
+  gamification.awardSessionXP(session.id, xpEarned)
 
   const newBadgeIds = checkBadgeUnlocks({
     sessions: updatedHistory.sessions,

@@ -1,5 +1,5 @@
 import { describeSanitized, sanitizeForSave } from "./offline/sanitize"
-import { mergeDays, mergeItems, rebaseTrip, resolveTrip, sameJson, scheduledOnce } from "./tripMerge"
+import { differences, mergeDays, mergeItems, rebaseTrip, resolveTrip, sameJson, scheduledOnce, shelvedContent, shelvedIn } from "./tripMerge"
 import type { UpdateTripPatch } from "./tripsApi"
 import type { EnhancementRun, Trip, TripAccess } from "./types"
 
@@ -105,7 +105,18 @@ export type Editor =
       sync: Sync
       ai: Ai
       history: History
+      /**
+       * Saves that failed without a refusal: no answer, or an error from a
+       * proxy that may have come after the write. Any may have landed (at most
+       * one per base). Only those made against the current `base` still count.
+       */
+      unanswered: readonly Unanswered[]
     }
+
+export interface Unanswered {
+  sent: Trip
+  against: string
+}
 
 export type Ready = Extract<Editor, { s: "ready" }>
 
@@ -187,14 +198,14 @@ export const sameContent = (a: Trip, b: Trip) => sameJson({ ...a, updatedAt: "" 
  * Where a newer change clashes with the step, the step wins that field only.
  */
 function replayPlan(doc: Trip, from: Plan, to: Plan): Trip {
-  const days = mergeDays(from.days, to.days, doc.days, "mine")
+  const days = mergeDays(from.days, to.days, doc.days, "mine", shelvedIn(to, doc))
   // The wishlist: a stop moved onto a day comes back to it on undo.
   const ideas = from.ideas === to.ideas ? doc.ideas : mergeItems(from.ideas ?? [], to.ideas ?? [], doc.ideas ?? [])
   // Dates come from the step only when it changed them: a newer change of dates kept its days.
   const startDate = from.startDate === to.startDate ? doc.startDate : to.startDate
   const endDate = from.endDate === to.endDate ? doc.endDate : to.endDate
   // An idea scheduled since (by a review) stays on its day, the undone edit with it.
-  return scheduledOnce(from, to, { ...doc, days, startDate, endDate, ideas })
+  return scheduledOnce(from, to, shelvedContent(from, to, doc, { ...doc, days, startDate, endDate, ideas }, "mine"))
 }
 
 function record(history: History, prev: Trip, next: Trip, undo: UndoMark | undefined): History {
@@ -236,11 +247,14 @@ function forgetScheduled(history: History, run: EnhancementRun | null, landed: T
  * Another copy was merged into the document: the next edit starts its own
  * undo step. A step that spanned the merge would remember the document from
  * before it, and undoing that step would take the other side's changes back.
+ * A step waiting in Redo was recorded before the merge too, and comes back on top.
  */
 function merged(state: Ready): Ready {
-  const top = state.history.past[state.history.past.length - 1]
-  if (!top || top.key === null) return state
-  return { ...state, history: { ...state.history, past: [...state.history.past.slice(0, -1), { ...top, key: null }] } }
+  const { past, future } = state.history
+  const top = past[past.length - 1]
+  if ((!top || top.key === null) && future.every((e) => e.key === null)) return state
+  const sealed = (e: HistoryEntry): HistoryEntry => (e.key === null ? e : { ...e, key: null })
+  return { ...state, history: { ...state.history, past: top ? [...past.slice(0, -1), sealed(top)] : past, future: future.map(sealed) } }
 }
 
 /** Where saving goes after the document changed locally. */
@@ -288,12 +302,43 @@ export function draftOutcome(server: Trip, draft: { doc: Trip; base: Trip }): "n
 }
 
 /**
+ * Remember a save that got no answer, forgetting those made against an older
+ * base. Not capped: the one that landed can be the oldest.
+ */
+function unanswered(state: Ready, sent: Trip, against: string): readonly Unanswered[] {
+  const live = state.unanswered.filter((u) => u.against === state.base.updatedAt && !sameContent(u.sent, sent))
+  return [...live, { sent, against }]
+}
+
+/**
+ * `theirs` with the traveller's own save that landed in it taken back out,
+ * field by field, wherever it still holds what was sent. Merged as someone
+ * else's change, a landed save would clash with the traveller's newer edits to
+ * the same fields, and beat an edit that put a field back as it was (a stop
+ * moved back). Any save with no answer may have landed, but at most one per
+ * base did, and the client cannot see which: it takes the one `theirs` is
+ * nearest to, and none when `theirs` is nearer the base. A field someone
+ * changed since keeps their change.
+ */
+function withoutOwnSave(state: Ready, theirs: Trip, own: readonly Unanswered[]): Trip {
+  let landed: Unanswered | null = null
+  let nearest = differences(state.base, theirs)
+  for (const u of own) {
+    if (u.against !== state.base.updatedAt) continue
+    const d = differences(u.sent, theirs)
+    if (d < nearest) [landed, nearest] = [u, d]
+  }
+  return landed ? resolveTrip(landed.sent, state.base, theirs, "theirs") : theirs
+}
+
+/**
  * Someone else's newer copy arrived. Take it, carrying over whatever the
  * traveller hasn't saved; stop and ask only when that can't be done safely.
  */
 function rebaseOnto(state: Ready, theirs: Trip): Ready {
   if (state.sync.k === "clean") return merged({ ...state, doc: theirs, base: theirs })
-  const rebased = rebaseTrip(state.base, state.doc, theirs)
+  const inFlight = state.sync.k === "saving" ? [{ sent: state.sync.sent, against: state.sync.against }] : []
+  const rebased = rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs, [...state.unanswered, ...inFlight]))
   if (state.sync.k === "saving") {
     // The PATCH in flight was made against the old base, so it will 409 (or,
     // on an older server, overwrite): either way its answer brings us back
@@ -320,6 +365,7 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
           sync: { k: "clean" },
           ai: { k: "idle" },
           history: EMPTY_HISTORY,
+          unanswered: [],
         }
       }
       // A refetch (tab came back into view): same as any newer copy.
@@ -371,7 +417,13 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
 
     case "SAVE_FAILED": {
       if (state.sync.k !== "saving" || state.sync.sent !== event.sent) return state
-      if (event.failure !== "refused") return { ...state, sync: { k: "saveError", message: event.message, failure: event.failure } }
+      if (event.failure !== "refused") {
+        return {
+          ...state,
+          sync: { k: "saveError", message: event.message, failure: event.failure },
+          unanswered: unanswered(state, state.sync.sent, state.sync.against),
+        }
+      }
       // Edits made while it was out may be the fix: they go once more.
       if (state.sync.queued && !sameContent(fit(state.doc, state.base).trip, event.sent)) return { ...state, sync: { k: "dirty" } }
       return { ...state, sync: { k: "saveError", message: event.message, failure: "refused", refused: event.sent } }
@@ -384,7 +436,7 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       if (theirs.updatedAt <= state.sync.against) return { ...state, sync: { k: "conflict", theirs } }
       // Their copy already reached us (and was merged) while the PATCH was out.
       if (theirs.updatedAt <= state.base.updatedAt) return { ...state, sync: send(state) }
-      const rebased = rebaseTrip(state.base, state.doc, theirs)
+      const rebased = rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered))
       if (!rebased) return { ...state, sync: { k: "conflict", theirs } }
       if (sameContent(rebased, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })
       const next = merged({ ...state, doc: rebased, base: theirs })
@@ -399,7 +451,7 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       const theirs = state.sync.theirs
       // Only what truly clashes goes to the chosen side; everything else
       // both sides did is kept. The next PATCH is made against their copy.
-      const resolved = resolveTrip(state.base, state.doc, theirs, event.keep)
+      const resolved = resolveTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered), event.keep)
       if (sameContent(resolved, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })
       const next = merged({ ...state, doc: resolved, base: theirs })
       return { ...next, sync: send(next) }

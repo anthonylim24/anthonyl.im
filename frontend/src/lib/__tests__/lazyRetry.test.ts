@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { createElement, Suspense, type ReactElement } from "react"
-import { render, screen } from "@testing-library/react"
-import { importWithRetry, isChunkLoadError, lazyRetry, reloadForNewBuild } from "../lazyRetry"
+import { Component, createElement, Suspense, type ReactElement, type ReactNode } from "react"
+import { act, render, screen } from "@testing-library/react"
+import { IMPORT_DEADLINE_MS, importWithRetry, isChunkLoadError, lazyRetry, reloadForNewBuild } from "../lazyRetry"
 
 const stale = () => new TypeError("Failed to fetch dynamically imported module: https://x/assets/photoreal-abc.js")
 
@@ -100,5 +100,95 @@ describe("lazyRetry preload", () => {
     render(createElement(Suspense, { fallback: null }, createElement(Page)))
     expect(await screen.findByText("Loaded")).toBeInTheDocument()
     expect(load).toHaveBeenCalledTimes(2)
+  })
+})
+
+class Boundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null }
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+  render() {
+    return this.state.error ? createElement("p", null, `Failed: ${this.state.error.message}`) : this.props.children
+  }
+}
+
+describe("lazyRetry prime", () => {
+  type Module = { default: () => ReactElement }
+  const page = (): Promise<Module> => Promise.resolve({ default: () => createElement("p", null, "Lim") })
+  const guarded = (Page: ReturnType<typeof lazyRetry>) =>
+    createElement(Boundary, null, createElement(Suspense, { fallback: createElement("p", null, "Loading") }, createElement(Page)))
+
+  it("draws a primed component in the first commit, where a preloaded one shows its fallback first", async () => {
+    const Primed = lazyRetry(page)
+    const Preloaded = lazyRetry(page)
+    await Primed.prime()
+    Preloaded.preload()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    const primed = render(guarded(Primed))
+    expect(primed.container).toHaveTextContent("Lim")
+    primed.unmount()
+
+    const preloaded = render(guarded(Preloaded))
+    expect(preloaded.container).toHaveTextContent("Loading")
+    expect(await screen.findByText("Lim")).toBeInTheDocument()
+  })
+
+  it("fails a render behind a stalled prime at the prime's own deadline", async () => {
+    vi.useFakeTimers()
+    try {
+      const load = vi.fn(() => new Promise<Module>(() => {}))
+      const Page = lazyRetry(load)
+      void Page.prime()
+      await act(() => vi.advanceTimersByTimeAsync(300))
+      render(guarded(Page))
+      expect(screen.getByText("Loading")).toBeInTheDocument()
+
+      await act(() => vi.advanceTimersByTimeAsync(IMPORT_DEADLINE_MS - 301))
+      expect(screen.getByText("Loading")).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(screen.getByText(/Failed: Loading chunk timed out/)).toBeInTheDocument()
+      expect(load).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("fails a render that starts after a stalled prime's deadline at once, without asking again", async () => {
+    vi.useFakeTimers()
+    try {
+      const load = vi.fn(() => new Promise<Module>(() => {}))
+      const Page = lazyRetry(load)
+      void Page.prime()
+      await act(() => vi.advanceTimersByTimeAsync(IMPORT_DEADLINE_MS + 1))
+
+      render(guarded(Page))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(screen.getByText(/Failed: Loading chunk timed out/)).toBeInTheDocument()
+      expect(load).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("draws a timed-out prime's module if that request lands before the render", async () => {
+    vi.useFakeTimers()
+    try {
+      let land: (module: Module) => void = () => {}
+      const request = new Promise<Module>((resolve) => (land = resolve))
+      const load = vi.fn(() => request)
+      const Page = lazyRetry(load)
+      void Page.prime()
+      await act(() => vi.advanceTimersByTimeAsync(IMPORT_DEADLINE_MS + 1))
+      await act(async () => land({ default: () => createElement("p", null, "Lim") }))
+
+      render(guarded(Page))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(screen.getByText("Lim")).toBeInTheDocument()
+      expect(load).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

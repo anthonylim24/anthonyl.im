@@ -84,7 +84,8 @@ test('an edit made offline says it will save, then saves by itself once back onl
     await context.setOffline(true)
     await name.fill('Senso-ji at dawn')
     await expect(saveLine(page)).toHaveText('Offline · will save when back online')
-    await expect(plan.getByText('Senso-ji at dawn', { exact: true })).toBeVisible()
+    // The card's title, not the name field the text was typed in.
+    await expect(plan.getByRole('button').getByText('Senso-ji at dawn', { exact: true })).toBeVisible()
     expect(titled(await readTrip(request, trip.id), 0, 'Senso-ji'), 'nothing reached the server while offline').toBeTruthy()
 
     await context.setOffline(false)

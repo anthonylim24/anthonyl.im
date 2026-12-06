@@ -18,3 +18,15 @@ describe('BreathFlow favicon asset', () => {
     expect(favicon).not.toMatch(/#F5F2ED|#B8860B|#D6AD47|#6366F1|#818CF8|#050816/i)
   })
 })
+
+describe('Trips favicon asset', () => {
+  const favicon = readFileSync(resolve(process.cwd(), 'public/favicon-trips.svg'), 'utf8')
+
+  it('is the atlas compass rose: brand orange on chart paper, no Korea cinnabar', () => {
+    expect(favicon).toContain('#F1F0EB')
+    expect(favicon).toContain('#F0582B')
+    expect(favicon).toContain('<g id="rose">')
+
+    expect(favicon).not.toMatch(/taegeuk|#ff4d6d|#c01c3a/i)
+  })
+})

@@ -4,7 +4,8 @@ import { getJourney } from '@/breathflow/journeys/catalog'
 import type { CompletedSession } from '@/stores/historyStore'
 import { getDefaultPracticeState, type PersistedPracticeState } from '@/stores/practiceStore'
 import { DEFAULT_SETTINGS_STATE } from '@/stores/settingsStore'
-import { mergeJourneyProgress, mergePractice, mergeSettings, mergeSnapshots, mergeXP } from '../merge'
+import { totalXP } from '@/stores/gamificationStore'
+import { mergeGamification, mergeJourneyProgress, mergeLegacyXP, mergePractice, mergeSettings, mergeSnapshots } from '../merge'
 import { emptySnapshot, type Snapshot } from '../snapshot'
 
 function session(id: string, date: string, extra: Partial<CompletedSession> = {}): CompletedSession {
@@ -26,29 +27,29 @@ function snapshot(patch: { [K in keyof Snapshot]?: Partial<Snapshot[K]> }): Snap
 
 const sortedIds = (s: Snapshot) => s.history.sessions.map((x) => x.id).sort()
 
-describe('mergeXP', () => {
-  it('adds what each device earned from the same starting point', () => {
+describe('mergeLegacyXP', () => {
+  it('a device last synced by an older version adds what it earned since to the cloud total', () => {
     // Both devices synced at 100; this one earned 30, the other pushed 150.
-    expect(mergeXP(130, 150, 100)).toBe(180)
+    expect(mergeLegacyXP(130, 150, 100)).toBe(180)
+    expect(mergeLegacyXP(100, 150, 100)).toBe(150)
   })
 
-  it('adds nothing when this device has earned nothing since', () => {
-    expect(mergeXP(100, 150, 100)).toBe(150)
-    expect(mergeXP(150, 150, 150)).toBe(150)
+  it('once frozen, keeps the larger (never double-counts)', () => {
+    expect(mergeLegacyXP(500, 300, null)).toBe(500)
+    expect(mergeLegacyXP(300, 500, null)).toBe(500)
+    expect(mergeLegacyXP(500, 500, null)).toBe(500)
   })
+})
 
-  it('anonymous progress on a first sign-in counts in full', () => {
-    expect(mergeXP(40, 500, 0)).toBe(540)
-  })
-
-  it('with no recorded base, keeps the larger total (never double-counts)', () => {
-    expect(mergeXP(500, 300, null)).toBe(500)
-    expect(mergeXP(300, 500, null)).toBe(500)
-  })
-
-  it('is idempotent once the base has caught up', () => {
-    const merged = mergeXP(130, 150, 100)
-    expect(mergeXP(merged, 150, 150)).toBe(merged)
+describe('mergeGamification', () => {
+  it('keeps every session\'s XP from both sides, counting a shared session once', () => {
+    const local = { ...emptySnapshot().gamification, legacyXp: 100, sessionXp: { mine: 30, both: 20 } }
+    const cloud = { ...emptySnapshot().gamification, legacyXp: 100, sessionXp: { theirs: 40, both: 20 } }
+    const merged = mergeGamification(local, cloud, null)
+    expect(merged.sessionXp).toEqual({ mine: 30, theirs: 40, both: 20 })
+    expect(totalXP(merged)).toBe(190)
+    expect(mergeGamification(merged, cloud, null)).toEqual(merged)
+    expect(totalXP(mergeGamification(cloud, local, null))).toBe(190)
   })
 })
 
@@ -154,20 +155,20 @@ describe('mergePractice', () => {
 })
 
 describe('mergeSnapshots', () => {
-  const own = { xpBase: 0, prefer: 'cloud' as const, localIsOwn: true, erasedAt: null }
+  const own = { legacyXpBase: null, prefer: 'cloud' as const, localIsOwn: true, erasedAt: null }
 
   it('unions sessions from both sides and keeps progress from each', () => {
     const local = snapshot({
       history: { sessions: [session('a', '2026-05-02T10:00:00.000Z'), session('b', '2026-05-01T10:00:00.000Z')] },
-      gamification: { xp: 30, earnedBadges: ['first_session'] },
+      gamification: { sessionXp: { a: 30 }, earnedBadges: ['first_session'] },
     })
     const cloud = snapshot({
       history: { sessions: [session('b', '2026-05-01T10:00:00.000Z'), session('c', '2026-04-30T10:00:00.000Z')] },
-      gamification: { xp: 200, earnedBadges: ['streak_3'] },
+      gamification: { legacyXp: 200, earnedBadges: ['streak_3'] },
     })
     const merged = mergeSnapshots(local, cloud, own)
     expect(merged.history.sessions.map((s) => s.id)).toEqual(['a', 'b', 'c'])
-    expect(merged.gamification.xp).toBe(230)
+    expect(totalXP(merged.gamification)).toBe(230)
     expect(merged.gamification.earnedBadges.sort()).toEqual(['first_session', 'streak_3'])
   })
 
@@ -177,7 +178,7 @@ describe('mergeSnapshots', () => {
     const lr = mergeSnapshots(left, right, own)
     const rl = mergeSnapshots(right, left, own)
     expect(sortedIds(lr)).toEqual(sortedIds(rl))
-    expect(mergeSnapshots(lr, right, { ...own, xpBase: lr.gamification.xp })).toEqual(lr)
+    expect(mergeSnapshots(lr, right, own)).toEqual(lr)
   })
 
   it('a shared session takes the preferred side whole, so a cleared rating stays cleared', () => {
@@ -194,11 +195,11 @@ describe('mergeSnapshots', () => {
   it('an erase on another device drops what this device held from before it', () => {
     const local = snapshot({
       history: { sessions: [session('old', '2026-05-01T10:00:00.000Z'), session('new', '2026-05-05T10:00:00.000Z')] },
-      gamification: { xp: 500, earnedBadges: ['first_session'] },
+      gamification: { legacyXp: 500, earnedBadges: ['first_session'] },
       settings: { theme: 'dark', updatedAt: 10 },
     })
     const cloud = snapshot({ history: { resetAt: '2026-05-03T00:00:00.000Z' } })
-    const merged = mergeSnapshots(local, cloud, { ...own, xpBase: 500 })
+    const merged = mergeSnapshots(local, cloud, { ...own })
     expect(merged.history.sessions.map((s) => s.id)).toEqual(['new'])
     expect(merged.history.resetAt).toBe('2026-05-03T00:00:00.000Z')
     expect(merged.gamification).toEqual(cloud.gamification)
@@ -209,14 +210,14 @@ describe('mergeSnapshots', () => {
     const erasedAt = '2026-05-10T00:00:00.000Z'
     const synced = () => snapshot({
       history: { sessions: [session('before', '2026-05-01T10:00:00.000Z')] },
-      gamification: { xp: 5000, earnedBadges: ['first_session', 'streak_7'], selectedTheme: 'ember' },
+      gamification: { legacyXp: 5000, earnedBadges: ['first_session', 'streak_7'], selectedTheme: 'ember' },
       settings: { theme: 'dark', updatedAt: 5 },
       practice: { dailyGoalMinutes: 10, goalUpdatedAt: 5 },
     })
 
     it('carries the whole erase to the account, not only its history', () => {
-      const local = snapshot({ history: { resetAt: erasedAt, sessions: [session('after', '2026-05-11T10:00:00.000Z')] }, gamification: { xp: 40 } })
-      const merged = mergeSnapshots(local, synced(), { ...own, xpBase: 5000, prefer: 'local', erasedAt })
+      const local = snapshot({ history: { resetAt: erasedAt, sessions: [session('after', '2026-05-11T10:00:00.000Z')] }, gamification: { legacyXp: 40 } })
+      const merged = mergeSnapshots(local, synced(), { ...own, prefer: 'local', erasedAt })
       expect(merged.history.sessions.map((s) => s.id)).toEqual(['after'])
       expect(merged.gamification).toEqual(local.gamification)
       expect(merged.settings).toEqual(local.settings)
@@ -232,9 +233,9 @@ describe('mergeSnapshots', () => {
 
     it("is not what Clear history does: the account's progress and settings stay", () => {
       const local = snapshot({ history: { resetAt: erasedAt } })
-      const merged = mergeSnapshots(local, synced(), { ...own, xpBase: 5000, prefer: 'local', erasedAt: null })
+      const merged = mergeSnapshots(local, synced(), { ...own, prefer: 'local', erasedAt: null })
       expect(merged.history.sessions).toEqual([])
-      expect(merged.gamification).toMatchObject({ xp: 5000, earnedBadges: ['first_session', 'streak_7'] })
+      expect(merged.gamification).toMatchObject({ legacyXp: 5000, earnedBadges: ['first_session', 'streak_7'] })
       expect(merged.settings.theme).toBe('dark')
     })
   })
@@ -242,7 +243,7 @@ describe('mergeSnapshots', () => {
   it("a clear made before signing in never erases the account's history", () => {
     const local = snapshot({ history: { resetAt: '2026-05-10T00:00:00.000Z' } })
     const cloud = snapshot({ history: { sessions: [session('kept', '2026-05-01T10:00:00.000Z')] } })
-    const merged = mergeSnapshots(local, cloud, { xpBase: null, prefer: 'cloud', localIsOwn: false, erasedAt: null })
+    const merged = mergeSnapshots(local, cloud, { legacyXpBase: null, prefer: 'cloud', localIsOwn: false, erasedAt: null })
     expect(merged.history.sessions.map((s) => s.id)).toEqual(['kept'])
     expect(merged.history.resetAt).toBeNull()
   })

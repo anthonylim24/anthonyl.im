@@ -124,9 +124,11 @@ interface Mix {
   moves: boolean
   /** The trip gets longer. */
   dates: boolean
+  /** Up to 40 steps. Otherwise fast-check's default size keeps a run to 10. */
+  long: boolean
 }
 
-const stepsArb = (mix: Mix) => fc.array(stepArb(mix), { maxLength: 40 })
+const stepsArb = (mix: Mix) => fc.array(stepArb(mix), { maxLength: 40, size: mix.long ? "max" : undefined })
 const stepArb = ({ undo, theirs, lossy, moves, dates }: Mix): fc.Arbitrary<Step> =>
   fc.oneof(
     { weight: 4, arbitrary: fc.record({ k: fc.constant("mineNotes" as const), day, stop }) },
@@ -468,6 +470,88 @@ const answerLostThenMovedBack: Step[] = [
   { k: "network", pick: 0, fate: "answerLost" },
   { k: "mineMove", day: 0, stop: 0, to: 0 },
 ]
+/** The save that landed is the oldest of many with no answer. */
+const answerLostThenManyLost: Step[] = [
+  ...answerLostThenTyped.slice(0, 3),
+  ...Array.from({ length: 10 }, (): Step[] => [
+    { k: "mineDayTitle", day: 0 },
+    { k: "debounce" },
+    { k: "network", pick: 0, fate: "requestLost" },
+  ]).flat(),
+]
+const answerLostThenMovedBackThenRefetched: Step[] = [...answerLostThenMovedBack, { k: "hear", how: "refetch" }]
+/** Another writer saves on top of the landed save before the traveller hears of it. */
+const answerLostThenMovedBackUnderTheirs: Step[] = [
+  ...answerLostThenMovedBack,
+  { k: "theirsTitle", day: 1, stop: 1 },
+  { k: "hear", how: "refetch" },
+]
+/** The same through a 409: the save landed, another writer saved, and its answer never came. */
+const handledThenTheirsThenAnswerLost: Step[] = [
+  { k: "mineMove", day: 1, stop: 1, to: 0 },
+  { k: "debounce" },
+  { k: "network", pick: 0, fate: "handled" },
+  { k: "theirsDayTitle", day: 0 },
+  { k: "network", pick: 0, fate: "requestLost" },
+  { k: "mineMove", day: 1, stop: 1, to: 3 },
+]
+/** The landed save and their later save both changed the same stop. */
+const answerLostThenTheirsOnTheSameStop: Step[] = [
+  { k: "mineMove", day: 0, stop: 0, to: 3 },
+  { k: "debounce" },
+  { k: "theirsTitle", day: 0, stop: 0 },
+  { k: "mineNotes", day: 0, stop: 0 },
+  { k: "network", pick: 0, fate: "answered" },
+  { k: "network", pick: 0, fate: "answerLost" },
+  { k: "theirsTitle", day: 0, stop: 0 },
+  { k: "mineMove", day: 0, stop: 0, to: 0 },
+]
+/** The save that landed and a later one that did not share a move onto a new day. */
+const answerLostThenRetryLost: Step[] = [
+  { k: "mineExtend" },
+  { k: "mineMove", day: 0, stop: 0, to: 2 },
+  { k: "debounce" },
+  { k: "mineExtend" },
+  { k: "network", pick: 0, fate: "answerLost" },
+  { k: "retry" },
+  { k: "network", pick: 0, fate: "requestLost" },
+]
+const redoThenTypedAcrossTheirCopy: Step[] = [
+  { k: "theirsTitle", day: 0, stop: 0 },
+  { k: "mineDayTitle", day: 0 },
+  { k: "undo" },
+  { k: "debounce" },
+  { k: "network", pick: 0, fate: "answered" },
+  { k: "redo" },
+  { k: "mineDayTitle", day: 0 },
+  { k: "undo" },
+]
+// Open defects with dates (see the skill's Findings), kept failing on purpose.
+const keptMyDaysThenTheirMove: Step[] = [
+  { k: "theirsExtend" },
+  { k: "theirsExtend" },
+  { k: "mineExtend" },
+  { k: "theirsMove", day: 0, stop: 0, to: 3 },
+  { k: "hear", how: "trip-changed" },
+  { k: "theirsMove", day: 0, stop: 0, to: 1 },
+]
+const undoMyDatesUnderTheirMove: Step[] = [
+  { k: "theirsExtend" },
+  { k: "theirsMove", day: 0, stop: 0, to: 2 },
+  { k: "mineExtend" },
+  { k: "hear", how: "trip-changed" },
+  { k: "undo" },
+  { k: "mineExtend" },
+]
+const useTheirsThenUndoDates: Step[] = [
+  { k: "theirsExtend" },
+  { k: "mineExtend" },
+  { k: "mineExtend" },
+  { k: "mineMove", day: 0, stop: 0, to: 3 },
+  { k: "hear", how: "trip-changed" },
+  { k: "resolve", keep: "theirs" },
+  { k: "undo" },
+]
 const undoAcrossTheirCopy: Step[] = [
   { k: "theirsTitle", day: 0, stop: 1 },
   { k: "mineNotes", day: 0, stop: 0 },
@@ -503,71 +587,100 @@ const undoAfterTheirDates: Step[] = [
 describe("save protocol (property)", () => {
   const params = (...examples: Step[][]) => ({ numRuns: RUNS, examples: examples.map((steps): [Step[]] => [steps]) })
 
+  function aloneNeverAsked(steps: Step[]) {
+    const world = play(steps)
+    expect(world.ledger.asked, "no Keep mine / Use theirs prompt").toBe(false)
+    settles(world)
+  }
+  function keepsEveryone(steps: Step[]) {
+    const world = play(steps)
+    settles(world)
+    keepsTheirs(world)
+    if (!world.ledger.choseTheirs) keepsMine(world)
+  }
+  function undoKeepsTheirs(steps: Step[]) {
+    const world = play(steps)
+    settles(world)
+    keepsTheirs(world)
+  }
+
   it("a traveller alone is never asked to choose between two copies", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: true, theirs: false, lossy: false, moves: true, dates: true }), (steps) => {
-        const world = play(steps)
-        expect(world.ledger.asked, "no Keep mine / Use theirs prompt").toBe(false)
-        settles(world)
-      }),
+      fc.property(stepsArb({ undo: true, theirs: false, lossy: false, moves: true, dates: true, long: true }), aloneNeverAsked),
       params(typedTwiceWhileSaving),
     )
   }, TIMEOUT_MS)
 
-  // DEFECT: a save that landed but whose answer was lost comes back as a 409
-  // on the retry, and the traveller's newer typing clashes with it.
-  it.fails("a traveller alone is never asked to choose, even when a save's answer is lost", () => {
+  it("a traveller alone is never asked to choose, even when a save's answer is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: true, theirs: false, lossy: true, moves: true, dates: true }), (steps) => {
-        const world = play(steps)
-        expect(world.ledger.asked, "no Keep mine / Use theirs prompt").toBe(false)
-        settles(world)
-      }),
-      params(answerLostThenTyped),
+      fc.property(stepsArb({ undo: true, theirs: false, lossy: true, moves: true, dates: true, long: true }), aloneNeverAsked),
+      params(answerLostThenTyped, answerLostThenManyLost, answerLostThenRetryLost),
     )
   }, TIMEOUT_MS)
 
   it("every edit saves and no one else's change is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: false, dates: true }), (steps) => {
-        const world = play(steps)
-        settles(world)
-        keepsTheirs(world)
-        if (!world.ledger.choseTheirs) keepsMine(world)
-      }),
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: false, dates: true, long: true }), keepsEveryone),
       params(typedTwiceWhileSaving, answerLostThenTyped, undoAcrossTheirCopy.filter((s) => s.k !== "undo")),
     )
   }, TIMEOUT_MS)
 
-  // Lossless: a lost answer plus a move back is the defect pinned below.
+  const movedExamples = [
+    movedThenRetitled,
+    movedByThemThenTyped,
+    answerLostThenMovedBack,
+    answerLostThenMovedBackThenRefetched,
+    answerLostThenMovedBackUnderTheirs,
+    handledThenTheirsThenAnswerLost,
+    answerLostThenTheirsOnTheSameStop,
+  ]
+
   it("a stop moved on either side ends on one day, and no one's edit is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: false, theirs: true, lossy: false, moves: true, dates: true }), (steps) => {
-        const world = play(steps)
-        settles(world)
-        keepsTheirs(world)
-        if (!world.ledger.choseTheirs) keepsMine(world)
-      }),
-      params(movedThenRetitled, movedByThemThenTyped),
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: true, dates: true, long: false }), keepsEveryone),
+      params(...movedExamples),
     )
   }, TIMEOUT_MS)
 
-  // DEFECT: the same lost answer, then a move back to where the stop was:
-  // the landed save reads as someone else's move, and the move back is lost.
-  it.fails("a stop moved back after a save whose answer was lost stays where the traveller put it", () => {
+  // Long runs with longer trips find the open defects with dates pinned below.
+  it("long runs: a moved stop ends on one day and no edit is lost, dates unchanged", () => {
+    fc.assert(
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: true, dates: false, long: true }), keepsEveryone),
+      params(...movedExamples),
+    )
+  }, TIMEOUT_MS)
+
+  it("a stop moved back after a save whose answer was lost stays where the traveller put it", () => {
     const world = play(answerLostThenMovedBack)
     settles(world)
     keepsMine(world)
   })
 
+  const undoExamples = [undoAcrossTheirCopy, redoOverTheirRename, undoAfterTheirMove, undoAfterTheirDates, redoThenTypedAcrossTheirCopy]
+
   it("undo and redo never take back someone else's change", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: true }), (steps) => {
-        const world = play(steps)
-        settles(world)
-        keepsTheirs(world)
-      }),
-      params(undoAcrossTheirCopy, redoOverTheirRename, undoAfterTheirMove, undoAfterTheirDates),
+      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: true, long: false }), undoKeepsTheirs),
+      params(...undoExamples),
     )
   }, TIMEOUT_MS)
+
+  it("long runs: undo and redo never take back their change, dates unchanged", () => {
+    fc.assert(
+      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: false, long: true }), undoKeepsTheirs),
+      params(...undoExamples),
+    )
+  }, TIMEOUT_MS)
+
+  // DEFECT: after Keep mine on a clash of days, their stop left on a day that
+  // is gone goes back to the traveller's day, and the next merge reads that as
+  // the traveller's move, so their later move is lost.
+  it.fails("their move after Keep mine on a clash of days is kept", () => keepsEveryone(keptMyDaysThenTheirMove))
+
+  // DEFECT: undoing a longer trip drops the day someone else has since put a stop on.
+  it.fails("undoing a longer trip keeps a stop someone else moved onto the new day", () => undoKeepsTheirs(undoMyDatesUnderTheirMove))
+
+  // DEFECT: after Use theirs on a clash of days, undoing the traveller's longer
+  // trip leaves the trip's end date off its last day.
+  it.fails("undo after Use theirs on a clash of days keeps the dates on the days", () => undoKeepsTheirs(useTheirsThenUndoDates))
 })

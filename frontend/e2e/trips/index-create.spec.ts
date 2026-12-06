@@ -455,6 +455,8 @@ test.describe('trip lifecycle', () => {
 
   test('a card’s Delete trip on the index removes the card and the server copy', async ({ page, request }) => {
     const trip = await seed(request, 'card delete')
+    // Deleting the only trip swaps the search for the empty index, so another one stays.
+    const other = await seed(request, 'card delete bystander')
     try {
       await page.goto('/trips')
       await page.getByRole('searchbox', { name: 'Search trips' }).fill(trip.name)
@@ -468,6 +470,7 @@ test.describe('trip lifecycle', () => {
       expect(await apiStatus(request, trip.id)).toBe(404)
     } finally {
       await remove(request, trip.id)
+      await remove(request, other.id)
     }
   })
 

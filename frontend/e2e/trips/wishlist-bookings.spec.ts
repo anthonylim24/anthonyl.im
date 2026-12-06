@@ -410,6 +410,7 @@ test.describe('bookings by hand', () => {
       await page.goto(`/trips/${trip.id}/day/${trip.days[0].id}`)
       const plan = await addBooking(page, 'Korean Air to Tokyo')
       await pickOption(plan.getByRole('combobox', { name: 'Type', exact: true }), 'Flight')
+      await plan.getByRole('button', { name: 'More booking details' }).click()
       await plan.getByLabel('Airline', { exact: true }).fill('Korean Air')
       await plan.getByLabel('Flight number', { exact: true }).fill('KE 703')
       const from = plan.getByLabel('From', { exact: true })
@@ -453,6 +454,7 @@ test.describe('bookings by hand', () => {
       await fillTime(page, 'Check-in', '3:00 PM')
       await pickOption(plan.getByRole('combobox', { name: 'Check-out', exact: true }), 'Wed 3 Mar · 2 nights')
       await fillTime(page, 'Check-out time', '11:00 AM')
+      await plan.getByRole('button', { name: 'More booking details' }).click()
       await plan.getByLabel('Booked with', { exact: true }).fill('Booking.com')
       await plan.getByLabel('Confirmation', { exact: true }).fill('88412907')
 

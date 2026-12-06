@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClerkSupabaseClient } from '@/lib/supabase'
 import { reportClientEvent } from '@/lib/telemetry'
 import { mergeSnapshots } from '@/lib/cloudSync/merge'
-import { agreedXp, markSyncMetaDirty, readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
+import { adoptSyncMeta, agreedXp, isDisplaced, markSyncMetaDirty, onOwnerChange, readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
 import { pullCloud, pushCloud, sessionsToPush, upsertProfile } from '@/lib/cloudSync/remote'
 import { applySnapshot, readLocalSnapshot, resetLocalStores, subscribeToStores } from '@/lib/cloudSync/snapshot'
 import { dispatchSync, setSyncClient, useSyncStore } from '@/lib/cloudSync/store'
@@ -31,7 +31,7 @@ function claimDevice(userId: string) {
   const meta = readSyncMeta()
   if (!meta || meta.ownerId === userId) return
   resetLocalStores(null)
-  writeSyncMeta({ ownerId: userId, xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
+  adoptSyncMeta({ ownerId: userId, xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
 }
 
 /**
@@ -49,21 +49,22 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
     const meta = readSyncMeta()
     const own = meta !== null && meta.ownerId === userId
     const merged = mergeSnapshots(readLocalSnapshot(), cloud.snapshot, {
-      xpBase: meta === null ? null : own ? agreedXp(meta, cloud.snapshot.gamification.xp) : 0,
+      legacyXpBase: meta === null ? null : own ? agreedXp(meta, cloud.snapshot.gamification.legacyXp) : 0,
       prefer: own && meta.dirty ? 'local' : 'cloud',
       localIsOwn: own,
       erasedAt: own ? meta.erasedAt : null,
     })
-    applySnapshot(merged)
-    writeSyncMeta({
+    // Named first, so what the stores write is stamped with this account (`StoredSessionXp`).
+    adoptSyncMeta({
       ownerId: userId,
-      xpBase: cloud.snapshot.gamification.xp,
+      xpBase: cloud.snapshot.gamification.legacyXp,
       pushingXp: null,
       dirty: true,
       pushedResetAt: cloud.snapshot.history.resetAt,
       // Kept until a push has carried the erase up, in case this one fails.
       erasedAt: own ? meta.erasedAt : null,
     })
+    applySnapshot(merged)
     dispatchSync({ type: 'PULL_OK', seq })
     return cloud.sessionIds
   } catch (error) {
@@ -75,7 +76,8 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
 
 async function push(client: SupabaseClient, userId: string, seq: number, cloudIds: Set<string>): Promise<void> {
   const before = useSyncStore.getState().state
-  if (before.tag !== 'ready' || !before.dirty || before.pushing) return
+  // Left dirty, so it shows unsynced until this tab signs in as the device's owner, or the device is this account's again (`OWNER_RETURNED`).
+  if (before.tag !== 'ready' || !before.dirty || before.pushing || isDisplaced(userId)) return
   dispatchSync({ type: 'PUSH_START' })
 
   const snapshot = readLocalSnapshot()
@@ -83,7 +85,7 @@ async function push(client: SupabaseClient, userId: string, seq: number, cloudId
   const resetAt = snapshot.history.resetAt
   const sessions = sessionsToPush(snapshot.history.sessions, cloudIds)
   try {
-    if (meta?.ownerId === userId) writeSyncMeta({ ...meta, pushingXp: snapshot.gamification.xp })
+    if (meta?.ownerId === userId) writeSyncMeta({ ...meta, pushingXp: snapshot.gamification.legacyXp })
     await pushCloud(client, userId, {
       snapshot,
       sessions,
@@ -92,9 +94,10 @@ async function push(client: SupabaseClient, userId: string, seq: number, cloudId
     if (!isStill(userId, seq)) return
     for (const session of sessions) cloudIds.add(session.id)
     const after = dispatchSync({ type: 'PUSH_OK' })
+    if (isDisplaced(userId)) return
     writeSyncMeta({
       ownerId: userId,
-      xpBase: snapshot.gamification.xp,
+      xpBase: snapshot.gamification.legacyXp,
       pushingXp: null,
       dirty: after.tag === 'ready' && after.dirty,
       pushedResetAt: resetAt,
@@ -130,6 +133,13 @@ export function useCloudSync() {
   useEffect(() => {
     if (userId) claimDevice(userId)
     dispatchSync(userId ? { type: 'SIGNED_IN', userId } : { type: 'SIGNED_OUT' })
+  }, [userId])
+
+  useEffect(() => {
+    if (!userId) return
+    return onOwnerChange((owner) => {
+      if (owner === userId) dispatchSync({ type: 'OWNER_RETURNED' })
+    })
   }, [userId])
 
   const saveProfile = useEffectEvent(() => {

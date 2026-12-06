@@ -11,7 +11,7 @@ import {
 } from '@/lib/dataExport'
 import { stylex, sx } from '@/styles/merge'
 import { layout } from '@/styles/common.stylex'
-import { useGamificationStore } from '@/stores/gamificationStore'
+import { totalXP, useGamificationStore } from '@/stores/gamificationStore'
 import { DAILY_GOAL_OPTIONS, usePracticeStore } from '@/stores/practiceStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { btn } from '../components/buttonStyles.stylex'
@@ -135,7 +135,7 @@ export function SettingsPage() {
   const hapticsEnabled = useSettingsStore((s) => s.hapticsEnabled)
   const setHapticsEnabled = useSettingsStore((s) => s.setHapticsEnabled)
 
-  const xp = useGamificationStore((s) => s.xp)
+  const xp = useGamificationStore(totalXP)
   const selectedTheme = useGamificationStore((s) => s.selectedTheme)
   const setSelectedTheme = useGamificationStore((s) => s.setSelectedTheme)
   const level = levelForXP(xp)

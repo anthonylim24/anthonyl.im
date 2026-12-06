@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // Keep the account section out of unit tests — cloud sync is covered by
 // useCloudSync.test.ts and needs a real ClerkProvider.
 vi.mock('@/lib/clerk', () => ({ CLERK_PUBLISHABLE_KEY: '', CLERK_ENABLED: false }))
-import { getInitialProgressState, useGamificationStore } from '@/stores/gamificationStore'
+import { getInitialProgressState, totalXP, useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
 import { DEFAULT_SETTINGS_STATE, useSettingsStore } from '@/stores/settingsStore'
 import { xpForLevel } from '../../gamify/levels'
@@ -99,7 +99,7 @@ describe('SettingsPage', () => {
   })
 
   it('unlocks orb colors once the level is reached', () => {
-    useGamificationStore.getState().addXP(xpForLevel(5))
+    useGamificationStore.setState({ legacyXp: xpForLevel(5) })
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
 
     const tidal = screen.getByRole('button', { name: 'Tidal' })
@@ -120,7 +120,7 @@ describe('SettingsPage', () => {
 
   it('clears all data after two-tap confirm', () => {
     seedSession()
-    useGamificationStore.getState().addXP(100)
+    useGamificationStore.getState().awardSessionXP('seeded', 100)
     useSettingsStore.getState().setTheme('dark')
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
 
@@ -130,7 +130,7 @@ describe('SettingsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /erase everything/i }))
     expect(useHistoryStore.getState().sessions).toHaveLength(0)
-    expect(useGamificationStore.getState().xp).toBe(0)
+    expect(totalXP(useGamificationStore.getState())).toBe(0)
     expect(useSettingsStore.getState().theme).toBe('light')
   })
 

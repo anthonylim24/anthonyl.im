@@ -1,69 +1,29 @@
 import { Suspense, useEffect, useRef, type ReactNode } from 'react'
-import { lazyRetry } from './lib/lazyRetry'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import { routerBasename } from './lib/routerBasename'
 import { notifyRouteChange } from './lib/serviceWorker'
 import { BootHold, BootReady } from './lib/bootScreen'
+import {
+  App,
+  AuthPage,
+  BreathworkLayout,
+  BreathworkNotFound,
+  Home,
+  Landing,
+  Progress,
+  Session,
+  Settings,
+  SiteNotFound,
+  TripCreate,
+  TripEditRedirect,
+  TripJoin,
+  TripsIndex,
+  TripsLayout,
+  TripsNotFound,
+  TripWorkspace,
+} from './lib/routeChunks'
 import { tripsPageAt } from './pages/Trips/routePages'
-
-// Every route is lazy: the entry holds only the router, the boundaries and
-// the fallbacks, so no app's code or vendor groups load with another app.
-// `scripts/check-entry-preloads.mjs` fails the build if that slips.
-const App = lazyRetry(() => import('./App'))
-const Landing = lazyRetry(() =>
-  import('./pages/Landing/Landing').then((module) => ({ default: module.Landing })),
-)
-const AuthPage = lazyRetry(() =>
-  import('./pages/Auth/AuthPage').then((module) => ({ default: module.AuthPage })),
-)
-// Lazy load the BreathFlow shell and pages for better initial bundle size.
-const BreathworkLayout = lazyRetry(() =>
-  import('./breathflow/pages/BreathflowLayout').then((module) => ({
-    default: module.BreathflowLayout,
-  })),
-)
-const Home = lazyRetry(() =>
-  import('./breathflow/pages/HomePage').then((module) => ({ default: module.HomePage })),
-)
-const Session = lazyRetry(() =>
-  import('./breathflow/pages/SessionPage').then((module) => ({ default: module.SessionPage })),
-)
-const Progress = lazyRetry(() =>
-  import('./breathflow/pages/ProgressPage').then((module) => ({ default: module.ProgressPage })),
-)
-const Settings = lazyRetry(() =>
-  import('./breathflow/pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
-)
-const BreathworkNotFound = lazyRetry(() =>
-  import('./breathflow/pages/NotFoundPage').then((module) => ({
-    default: module.NotFoundPage,
-  })),
-)
-const TripEditRedirect = lazyRetry(() =>
-  import('./pages/Trips/TripEditRedirect').then((module) => ({ default: module.TripEditRedirect })),
-)
-const TripsLayout = lazyRetry(() =>
-  import('./pages/Trips/TripsLayout').then((module) => ({ default: module.TripsLayout })),
-)
-const TripsIndex = lazyRetry(() =>
-  import('./pages/Trips/TripsIndex').then((module) => ({ default: module.TripsIndex })),
-)
-const TripCreate = lazyRetry(() =>
-  import('./pages/Trips/TripCreate').then((module) => ({ default: module.TripCreate })),
-)
-const TripWorkspace = lazyRetry(() =>
-  import('./pages/Trips/TripWorkspace').then((module) => ({ default: module.TripWorkspace })),
-)
-const TripJoin = lazyRetry(() =>
-  import('./pages/Trips/TripJoin').then((module) => ({ default: module.TripJoin })),
-)
-const SiteNotFound = lazyRetry(() =>
-  import('./pages/SiteNotFound').then((module) => ({ default: module.SiteNotFound })),
-)
-const TripsNotFound = lazyRetry(() =>
-  import('./pages/Trips/TripsNotFound').then((module) => ({ default: module.TripsNotFound })),
-)
 
 // Wraps the element in <boundary><suspense>{element}</suspense></boundary> so
 // that BOTH a chunk-load rejection (handled by the boundary) and a slow chunk

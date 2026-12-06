@@ -36,6 +36,8 @@ export const STORAGE_KEYS = {
   SESSION_HISTORY: 'breathwork-session-history',
   USER_PREFERENCES: 'breathwork-user-preferences',
   GAMIFICATION: 'breathwork-gamification',
+  /** The XP each session earned, apart from `GAMIFICATION`, which versions from before it rewrite whole (`stores/gamificationStore.ts`). */
+  SESSION_XP: 'breathwork-session-xp',
   SETTINGS: 'breathwork-settings',
   PRACTICE: 'breathwork-practice',
   /** Cloud-sync bookkeeping (`lib/cloudSync/meta.ts`); deliberately not exported with the data. */
@@ -45,6 +47,7 @@ export const STORAGE_KEYS = {
 export const BREATHFLOW_STORAGE_KEYS = [
   STORAGE_KEYS.SESSION_HISTORY,
   STORAGE_KEYS.GAMIFICATION,
+  STORAGE_KEYS.SESSION_XP,
   STORAGE_KEYS.SETTINGS,
   STORAGE_KEYS.PRACTICE,
 ] as const
