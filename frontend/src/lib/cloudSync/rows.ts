@@ -96,7 +96,9 @@ export function snapshotToStateRow(snapshot: Snapshot, userId: string, { withLeg
 /**
  * The cloud copy as a snapshot, and which of its session rows carry XP. A
  * missing `user_state` row reads as a first run. A row from before the last
- * erase brings no XP: it outlived an erase whose delete failed.
+ * erase is left out: it outlived an erase whose delete failed, and a history
+ * marked with `resetAt` holds nothing from before it (`mergeHistoryStates`
+ * trusts that and does not filter it again).
  */
 export function parseCloudSnapshot(stateRow: unknown, sessionRows: readonly unknown[]): { snapshot: Snapshot; idsWithXp: Set<string> } {
   const state = isRecord(stateRow) ? stateRow : {}
@@ -113,11 +115,11 @@ export function parseCloudSnapshot(stateRow: unknown, sessionRows: readonly unkn
   const idsWithXp = new Set<string>()
   for (const row of sessionRows) {
     const session = rowToSession(row)
-    if (!session) continue
+    if (!session || Date.parse(session.date) <= resetTime) continue
     sessions.push(session)
     if (!isRecord(row) || !isNonNegativeNumber(row.xp)) continue
     idsWithXp.add(session.id)
-    if (Date.parse(session.date) > resetTime) rowXp[session.id] = row.xp
+    rowXp[session.id] = row.xp
   }
   return {
     snapshot: {

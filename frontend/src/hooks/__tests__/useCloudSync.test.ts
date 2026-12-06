@@ -912,6 +912,36 @@ describe('useCloudSync XP on session rows', () => {
     expect(await totalOnNewDevice()).toBe(0)
   })
 
+  it('a device that still holds a session Clear all data erased elsewhere brings back neither it nor its XP, though its row outlived the erase', async () => {
+    const cloud = createCloud({ state: { xp: 0, settings: {} } })
+    cloud.fail.delete = Infinity
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    signInTo(cloud)
+    let hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    const earned = finishSession('2026-05-04')
+    await advance(3_000)
+    hook.unmount()
+    expect(earned).toBeGreaterThan(0)
+    const laptop = saveDevice()
+
+    await loadDevice(FRESH_DEVICE)
+    hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    await act(() => eraseAllData(new Date('2026-06-01T00:00:00.000Z')))
+    hook.unmount()
+    expect(cloud.tables.sessions).toHaveLength(1)
+
+    await loadDevice(laptop, { reload: true })
+    hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    hook.unmount()
+
+    expect(useHistoryStore.getState().sessions).toEqual([])
+    expect(totalXP(useGamificationStore.getState())).toBe(0)
+    expect(await totalOnNewDevice()).toBe(0)
+  })
+
   it('a session finished after another device cleared all data, before this one heard of it, keeps its XP', async () => {
     writeSyncMeta({ ownerId: 'user_1', xpBase: 500, pushingXp: null, dirty: true, pushedResetAt: null, erasedAt: null })
     useHistoryStore.setState({ sessions: [session('after-erase', '2026-05-12T08:00:00.000Z')] })
