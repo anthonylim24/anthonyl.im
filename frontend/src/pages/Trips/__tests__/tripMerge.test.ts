@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { saveForLater } from "../tripEdits"
-import { mergeDays, mergeItems, rebaseTrip, resolveTrip, sameJson } from "../tripMerge"
+import { addDays } from "../meta"
+import { ideaToDay, saveForLater } from "../tripEdits"
+import { mergeItems, rebaseTrip, replayTrip, resolveTrip, sameJson } from "../tripMerge"
 import type { ItineraryItem, Trip, TripDay } from "../types"
+import { applyDetailsPatch, type DatePlan } from "../workspace/tripDetails"
 import { makeItem, makeTrip } from "./tripFixtures"
 
 const item = (id: string, title = id, extra: Partial<ItineraryItem> = {}) => makeItem({ id, title, ...extra })
@@ -64,7 +66,9 @@ describe("mergeItems", () => {
   })
 })
 
-describe("mergeDays", () => {
+describe("merging the days", () => {
+  const mergeDays = (base: TripDay[], mine: TripDay[], theirs: TripDay[]) =>
+    rebaseTrip(makeTrip({ days: base }), makeTrip({ days: mine }), makeTrip({ days: theirs }))?.days ?? null
   const d1 = day("d1", [item("a")])
   const d2 = day("d2", [item("b")])
   const base = [d1, d2]
@@ -111,8 +115,8 @@ describe("rebaseTrip", () => {
   const base = makeTrip({ updatedAt: "2026-01-01T00:00:00Z" })
 
   it("carries the traveller's changes onto their newer copy", () => {
-    const mine = { ...base, name: "Mine", days: [day("day-1", [item("m")]), base.days[1]!] }
-    const theirs = { ...base, updatedAt: "2026-01-02T00:00:00Z", description: "Theirs", days: [base.days[0]!, day("day-2", [item("t")])] }
+    const mine = { ...base, name: "Mine", days: [{ ...base.days[0]!, items: [item("m")] }, base.days[1]!] }
+    const theirs = { ...base, updatedAt: "2026-01-02T00:00:00Z", description: "Theirs", days: [base.days[0]!, { ...base.days[1]!, items: [item("t")] }] }
     const out = rebaseTrip(base, mine, theirs)!
     expect(out).toMatchObject({ name: "Mine", description: "Theirs", updatedAt: "2026-01-02T00:00:00Z" })
     expect(out.days.map((d) => ids(d.items))).toEqual([["m"], ["t"]])
@@ -328,6 +332,57 @@ describe("a stop moved to another day", () => {
   })
 })
 
+describe("a wishlist idea placed on a day on one side and edited on the other", () => {
+  const w = item("w", "Pastéis de Belém")
+  const start = makeTrip({ days: [day("day-1", [item("y")]), day("day-2", [])], ideas: [w] })
+  const newer = (trip: Trip): Trip => ({ ...trip, updatedAt: "2026-01-02T00:00:00Z" })
+  const placed = (trip: Trip) => ideaToDay(trip, "w", "day-2")
+  const noted = (trip: Trip, notes: string): Trip => ({ ...trip, ideas: trip.ideas!.map((i) => (i.id === "w" ? { ...i, notes } : i)) })
+  const where = (trip: Trip) => ({
+    days: trip.days.flatMap((d) => d.items.filter((i) => i.id === "w").map((i) => ({ day: d.id, notes: i.notes ?? null }))),
+    ideas: (trip.ideas ?? []).filter((i) => i.id === "w").length,
+  })
+  const onDay2 = (notes: string) => ({ days: [{ day: "day-2", notes }], ideas: 0 })
+
+  it("is on the day with the notes, whichever side placed it and whichever side wins", () => {
+    for (const [mine, theirs, notes] of [
+      [placed(start), newer(noted(start, "Theirs")), "Theirs"],
+      [noted(start, "Mine"), newer(placed(start)), "Mine"],
+    ] as const) {
+      expect(where(rebaseTrip(start, mine, theirs)!)).toEqual(onDay2(notes))
+      expect(where(resolveTrip(start, mine, theirs, "mine"))).toEqual(onDay2(notes))
+      expect(where(resolveTrip(start, mine, theirs, "theirs"))).toEqual(onDay2(notes))
+    }
+  })
+
+  it("both edited: the side that wins the clash wins the notes", () => {
+    const mine = placed(noted(start, "Mine"))
+    const theirs = newer(noted(start, "Theirs"))
+    expect(where(rebaseTrip(start, mine, theirs)!)).toEqual(onDay2("Mine"))
+    expect(where(resolveTrip(start, mine, theirs, "theirs"))).toEqual(onDay2("Theirs"))
+  })
+
+  it("placed by both, edited by one: the edit stays", () => {
+    const theirs = newer(placed(noted(start, "Theirs")))
+    expect(where(rebaseTrip(start, placed(start), theirs)!)).toEqual(onDay2("Theirs"))
+  })
+
+  it("on a day both sides added, stays with the day", () => {
+    const longer = (trip: Trip): Trip => ({ ...trip, days: [...trip.days, day("day-3", [])] })
+    const out = rebaseTrip(start, longer(start), newer(ideaToDay(longer(start), "w", "day-3")))!
+    expect(where(out)).toEqual({ days: [{ day: "day-3", notes: null }], ideas: 0 })
+  })
+
+  it("on a day of theirs that Keep mine drops, goes back to the wishlist with their edit", () => {
+    const mine = { ...start, days: [...start.days, day("day-3", [], { title: "Mine" })] }
+    const theirs = newer(ideaToDay(noted({ ...start, days: [...start.days, day("day-3", []), day("day-4", [])] }, "Theirs"), "w", "day-4"))
+    expect(rebaseTrip(start, mine, theirs)).toBeNull()
+    const kept = resolveTrip(start, mine, theirs, "mine")
+    expect(where(kept)).toEqual({ days: [], ideas: 1 })
+    expect(kept.ideas!.find((i) => i.id === "w")!.notes).toBe("Theirs")
+  })
+})
+
 describe("mergeItems with a side", () => {
   const a = item("a")
   const b = item("b")
@@ -448,5 +503,52 @@ describe("resolveTrip", () => {
     const mine = withDay(base, 2, (d) => ({ ...d, emoji: "🌊", title: "Mine" }))
     const theirs = withDay({ ...base, updatedAt: T1 }, 2, (d) => ({ ...d, neighborhoods: ["Alfama"], title: "Theirs" }))
     expect(resolveTrip(base, mine, theirs, "theirs").days[1]).toMatchObject({ emoji: "🌊", neighborhoods: ["Alfama"], title: "Theirs" })
+  })
+})
+
+describe("the trip's dates after a merge of two date changes", () => {
+  const T1 = "2026-01-02T00:00:00Z"
+  const base = makeTrip({
+    startDate: "2026-07-11",
+    endDate: "2026-07-12",
+    days: [day("day-1", [item("s1")], { date: "2026-07-11" }), day("day-2", [item("s2")], { date: "2026-07-12" })],
+  })
+  const redate = (startDate: string, endDate: string, plan: DatePlan) => applyDetailsPatch(base, { dates: { startDate, endDate, plan, outside: "ideas" } })
+  const theirs = { ...redate("2026-07-11", "2026-07-14", "keep"), updatedAt: T1 }
+  const calendar = (trip: Trip) => ({ from: trip.startDate, to: trip.endDate, days: trip.days.map((d) => `${d.id}@${d.date}`) })
+  const consecutive = (trip: Trip) => ({
+    from: trip.startDate,
+    to: addDays(trip.startDate, trip.days.length - 1),
+    days: trip.days.map((d, i) => `${d.id}@${addDays(trip.startDate, i)}`),
+  })
+
+  for (const plan of ["shift", "keep"] as const) {
+    for (const [change, mine] of [
+      ["an earlier start", redate("2026-07-10", "2026-07-12", plan)],
+      ["the whole trip a day earlier", redate("2026-07-10", "2026-07-11", plan)],
+    ] as const) {
+      it(`takes one side's days with their dates when they made it longer and the traveller chose ${change} (${plan})`, () => {
+        expect(rebaseTrip(base, mine, theirs)).toBeNull()
+        const outcomes: [string, Trip, Trip][] = [
+          ["Keep mine", resolveTrip(base, mine, theirs, "mine"), mine],
+          ["Use theirs", resolveTrip(base, mine, theirs, "theirs"), theirs],
+          ["the change replayed onto theirs", replayTrip(theirs, base, mine), theirs],
+          ["undo after Use theirs", replayTrip(resolveTrip(base, mine, theirs, "theirs"), mine, base), theirs],
+          ["undo after Keep mine", replayTrip(resolveTrip(base, mine, theirs, "mine"), mine, base), base],
+        ]
+        for (const [outcome, trip, wins] of outcomes) {
+          expect([outcome, calendar(trip)]).toEqual([outcome, consecutive(trip)])
+          expect([outcome, calendar(trip)]).toEqual([outcome, calendar(wins)])
+        }
+      })
+    }
+  }
+
+  it("carries the whole trip a day earlier onto their newer copy that changed only a stop", () => {
+    const mine = redate("2026-07-10", "2026-07-11", "shift")
+    const retitled = { ...base, updatedAt: T1, days: [base.days[0]!, day("day-2", [item("s2", "Theirs")], { date: "2026-07-12" })] }
+    const out = rebaseTrip(base, mine, retitled)!
+    expect(calendar(out)).toEqual(calendar(mine))
+    expect(out.days[1]!.items[0]!.title).toBe("Theirs")
   })
 })

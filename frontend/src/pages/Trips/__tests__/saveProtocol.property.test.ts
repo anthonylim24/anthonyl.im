@@ -2,9 +2,9 @@ import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { editorReducer, initialEditor, sameContent, savePatch, type Editor, type EditorEvent, type UndoMark } from "../editorMachine"
 import { addDays } from "../meta"
-import { moveItemToDay } from "../tripEdits"
+import { ideaToDay, moveItemToDay } from "../tripEdits"
 import type { ItineraryItem, Trip } from "../types"
-import { applyDetailsPatch } from "../workspace/tripDetails"
+import { applyDetailsPatch, type DatePlan } from "../workspace/tripDetails"
 import { makeItem, makeTrip } from "./tripFixtures"
 
 // Property check of the save protocol: the real editor reducer against a
@@ -16,10 +16,12 @@ const RUNS = Number(process.env.SAVE_PROTOCOL_RUNS ?? 5000)
 const TIMEOUT_MS = Math.max(30_000, RUNS * 6)
 const DAYS = 2
 const STOPS = 2
+const IDEAS = 2
 
 const stamp = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 1000).toISOString()
 const stopId = (day: number, stop: number) => `s${day}${stop}`
 const dayId = (day: number) => `day-${day}`
+const ideaId = (idea: number) => `w${idea}`
 
 function startTrip(): Trip {
   return makeTrip({
@@ -29,12 +31,15 @@ function startTrip(): Trip {
       date: `2026-07-1${d}`,
       items: Array.from({ length: STOPS }, (_, s) => makeItem({ id: stopId(d, s), title: `Stop ${d}${s}` })),
     })),
+    ideas: Array.from({ length: IDEAS }, (_, n) => makeItem({ id: ideaId(n), title: `Idea ${n}` })),
   })
 }
 
+/** An edit to a stop, on its day or on the wishlist. */
 const editItem = (trip: Trip, id: string, change: Partial<ItineraryItem>): Trip => ({
   ...trip,
   days: trip.days.map((d) => (d.items.some((i) => i.id === id) ? { ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...change } : i)) } : d)),
+  ideas: trip.ideas?.some((i) => i.id === id) ? trip.ideas.map((i) => (i.id === id ? { ...i, ...change } : i)) : trip.ideas,
 })
 const editDay = (trip: Trip, day: number, title: string): Trip => ({
   ...trip,
@@ -52,11 +57,23 @@ function moveStop(trip: Trip, id: string, to: number): { trip: Trip; day: string
   if (!from || from === target) return null
   return { trip: { ...trip, days: moveItemToDay(trip.days, from, id, target) }, day: target }
 }
+/** The wishlist's "Add to a day"; null when the idea is no longer on the wishlist. */
+function placeIdea(trip: Trip, id: string, to: number): { trip: Trip; day: string } | null {
+  const target = trip.days[to % trip.days.length]!.id
+  const next = ideaToDay(trip, id, target)
+  return next === trip ? null : { trip: next, day: target }
+}
 /** Trip details: one more day at the end, every day kept on its date. */
 const extend = (trip: Trip): Trip =>
   applyDetailsPatch(trip, { dates: { startDate: trip.startDate, endDate: addDays(trip.endDate, 1), plan: "keep", outside: "ideas" } })
+/** Trip details: the start a day earlier, by `plan`; `whole` moves the end with it (shift only, so no day drops). */
+const earlier = (trip: Trip, { plan, whole }: Earlier): Trip =>
+  applyDetailsPatch(trip, {
+    dates: { startDate: addDays(trip.startDate, -1), endDate: whole ? addDays(trip.endDate, -1) : trip.endDate, plan, outside: "ideas" },
+  })
 const MOVED: UndoMark = { label: "Moved a stop to another day", toast: true }
 const EXTENDED: UndoMark = { label: "Changed the trip dates" }
+const PLACED: UndoMark = { label: "Added an idea to a day", toast: true }
 
 class Server {
   trip = startTrip()
@@ -71,13 +88,16 @@ class Server {
     delete patch.baseUpdatedAt
     const { description, budget, ...fields } = patch
     const defined = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined))
-    this.trip = {
+    const stored: Trip = {
       ...this.trip,
       ...defined,
       description: description === null ? undefined : (description ?? this.trip.description),
       budget: budget === null ? undefined : (budget ?? this.trip.budget),
       updatedAt: this.next(),
     }
+    // withoutScheduledIdeas: an idea whose id is on a day is dropped from the wishlist.
+    const onDays = new Set(stored.days.flatMap((d) => d.items.map((i) => i.id)))
+    this.trip = { ...stored, ideas: stored.ideas?.filter((i) => !onDays.has(i.id)) }
     return { ok: this.trip }
   }
   write(change: (trip: Trip) => Trip) {
@@ -92,6 +112,7 @@ class Server {
  * `requestLost`, `answerLost`.
  */
 type Fate = "answered" | "handled" | "requestLost" | "answerLost"
+type Earlier = { plan: DatePlan; whole: false } | { plan: "shift"; whole: true }
 type Step =
   | { k: "mineNotes"; day: number; stop: number }
   | { k: "mineDayTitle"; day: number }
@@ -106,6 +127,12 @@ type Step =
   | { k: "theirsMove"; day: number; stop: number; to: number }
   | { k: "mineExtend" }
   | { k: "theirsExtend" }
+  | ({ k: "mineEarlier" } & Earlier)
+  | ({ k: "theirsEarlier" } & Earlier)
+  | { k: "minePlace"; idea: number; to: number }
+  | { k: "theirsPlace"; idea: number; to: number }
+  | { k: "mineIdeaNotes"; idea: number }
+  | { k: "theirsIdeaNotes"; idea: number }
   | { k: "hear"; how: "trip-changed" | "refetch" }
   | { k: "network"; pick: number; fate: Fate }
   | { k: "retry" }
@@ -113,8 +140,10 @@ type Step =
 
 const day = fc.integer({ min: 0, max: DAYS - 1 })
 const stop = fc.integer({ min: 0, max: STOPS - 1 })
+const idea = fc.integer({ min: 0, max: IDEAS - 1 })
 /** A day by its place on the trip as it is when the step runs (the trip may have grown). */
 const toDay = fc.nat(3)
+const earlierArb = fc.constantFrom<Earlier>({ plan: "shift", whole: false }, { plan: "keep", whole: false }, { plan: "shift", whole: true })
 interface Mix {
   undo: boolean
   theirs: boolean
@@ -124,12 +153,14 @@ interface Mix {
   moves: boolean
   /** The trip gets longer. */
   dates: boolean
+  /** Wishlist ideas go onto days, and their notes change. */
+  ideas: boolean
   /** Up to 40 steps. Otherwise fast-check's default size keeps a run to 10. */
   long: boolean
 }
 
 const stepsArb = (mix: Mix) => fc.array(stepArb(mix), { maxLength: 40, size: mix.long ? "max" : undefined })
-const stepArb = ({ undo, theirs, lossy, moves, dates }: Mix): fc.Arbitrary<Step> =>
+const stepArb = ({ undo, theirs, lossy, moves, dates, ideas }: Mix): fc.Arbitrary<Step> =>
   fc.oneof(
     { weight: 4, arbitrary: fc.record({ k: fc.constant("mineNotes" as const), day, stop }) },
     { weight: 3, arbitrary: fc.record({ k: fc.constant("mineDayTitle" as const), day }) },
@@ -144,6 +175,12 @@ const stepArb = ({ undo, theirs, lossy, moves, dates }: Mix): fc.Arbitrary<Step>
     { weight: moves && theirs ? 2 : 0, arbitrary: fc.record({ k: fc.constant("theirsMove" as const), day, stop, to: toDay }) },
     { weight: dates ? 1 : 0, arbitrary: fc.constant({ k: "mineExtend" as const }) },
     { weight: dates && theirs ? 1 : 0, arbitrary: fc.constant({ k: "theirsExtend" as const }) },
+    { weight: dates ? 1 : 0, arbitrary: earlierArb.map((e) => ({ k: "mineEarlier" as const, ...e })) },
+    { weight: dates && theirs ? 1 : 0, arbitrary: earlierArb.map((e) => ({ k: "theirsEarlier" as const, ...e })) },
+    { weight: ideas ? 1 : 0, arbitrary: fc.record({ k: fc.constant("minePlace" as const), idea, to: toDay }) },
+    { weight: ideas && theirs ? 1 : 0, arbitrary: fc.record({ k: fc.constant("theirsPlace" as const), idea, to: toDay }) },
+    { weight: ideas ? 2 : 0, arbitrary: fc.record({ k: fc.constant("mineIdeaNotes" as const), idea }) },
+    { weight: ideas && theirs ? 2 : 0, arbitrary: fc.record({ k: fc.constant("theirsIdeaNotes" as const), idea }) },
     { weight: 2, arbitrary: fc.record({ k: fc.constant("hear" as const), how: fc.constantFrom("trip-changed" as const, "refetch" as const) }) },
     {
       weight: 6,
@@ -161,7 +198,7 @@ const stepArb = ({ undo, theirs, lossy, moves, dates }: Mix): fc.Arbitrary<Step>
 
 /** What each side wrote, to judge the end state against. */
 interface Ledger {
-  /** Slot → the token the traveller last wrote there. Slots: `<stop>.notes`, `<day>.title`, `<stop>.day` (where it was moved). */
+  /** Slot → the token the traveller last wrote there. Slots: `<stop>.notes`, `<day>.title`, `<stop>.day` (where it was moved or an idea placed). */
   mine: Map<string, string>
   theirs: Map<string, string>
   /** Stops whose fields the traveller ever changed. */
@@ -170,6 +207,8 @@ interface Ledger {
   theirsAdded: Set<string>
   /** The traveller changed the trip's dates at some point. */
   mineDates: boolean
+  /** Their moves (`<stop>.day`) onto a day that Keep mine on a clash of days dropped. */
+  keptMyDays: Set<string>
   /** Days the other writer added by making the trip longer. */
   theirsDays: Set<string>
   /** The other writer saved something at some point. */
@@ -200,6 +239,7 @@ class World {
     mineAdded: new Set(),
     theirsAdded: new Set(),
     mineDates: false,
+    keptMyDays: new Set(),
     theirsDays: new Set(),
     theirsWrote: false,
     asked: false,
@@ -220,7 +260,9 @@ class World {
   }
 
   dispatch(event: EditorEvent) {
+    const asked = this.ready?.sync.k === "conflict" ? this.ready.sync.theirs : null
     this.editor = editorReducer(this.editor, event)
+    if (asked && event.type === "RESOLVE") this.noteDroppedDays(asked, event.keep)
     const sync = this.ready?.sync
     // useTripEditor's save effect: every request the machine asks for goes out once.
     if (sync?.k === "saving" && sync.sent !== this.lastSent) {
@@ -228,6 +270,21 @@ class World {
       this.inflight.push({ sent: sync.sent, against: sync.against })
     }
     if (sync?.k === "conflict") this.ledger.asked = true
+  }
+
+  /**
+   * Keep mine on a clash of days keeps the traveller's list: a move of theirs
+   * onto a day it dropped is gone with that day. Use theirs that brings the
+   * day back owes their move again.
+   */
+  private noteDroppedDays(theirs: Trip, keep: "mine" | "theirs") {
+    const kept = new Set(this.ready!.doc.days.map((d) => d.id))
+    for (const [slot, day] of this.ledger.theirs) {
+      const [id, field] = slot.split(".") as [string, string]
+      if (field !== "day") continue
+      if (keep === "theirs" && kept.has(day)) this.ledger.keptMyDays.delete(slot)
+      if (keep === "mine" && !kept.has(day) && dayOfStop(theirs, id) === day) this.ledger.keptMyDays.add(slot)
+    }
   }
 
   private edit(fn: (doc: Trip) => Trip, onApplied: () => void, undo?: UndoMark) {
@@ -277,6 +334,30 @@ class World {
       }
       case "mineExtend":
         return this.edit(extend, () => (l.mineDates = true), EXTENDED)
+      case "mineEarlier":
+        return this.edit((doc) => earlier(doc, step), () => (l.mineDates = true), EXTENDED)
+      case "minePlace": {
+        const id = ideaId(step.idea)
+        const doc = this.ready?.doc
+        const placed = doc ? placeIdea(doc, id, step.to) : null
+        if (!placed) return
+        return this.edit(
+          (d) => placeIdea(d, id, step.to)?.trip ?? d,
+          () => l.mine.set(`${id}.day`, placed.day),
+          PLACED,
+        )
+      }
+      case "mineIdeaNotes": {
+        const id = ideaId(step.idea)
+        const notes = this.token("m")
+        return this.edit(
+          (doc) => editItem(doc, id, { notes }),
+          () => {
+            l.mine.set(`${id}.notes`, notes)
+            l.mineTouched.add(id)
+          },
+        )
+      }
       case "debounce":
         return this.dispatch({ type: "DEBOUNCE_ELAPSED" })
       case "undo":
@@ -311,12 +392,32 @@ class World {
         if (!moved) return
         this.server.write(() => moved.trip)
         l.theirs.set(`${id}.day`, moved.day)
+        l.keptMyDays.delete(`${id}.day`)
         l.theirsWrote = true
         return
       }
-      case "theirsExtend": {
+      case "theirsPlace": {
+        const id = ideaId(step.idea)
+        const placed = placeIdea(this.server.trip, id, step.to)
+        if (!placed) return
+        this.server.write(() => placed.trip)
+        l.theirs.set(`${id}.day`, placed.day)
+        l.keptMyDays.delete(`${id}.day`)
+        l.theirsWrote = true
+        return
+      }
+      case "theirsIdeaNotes": {
+        const id = ideaId(step.idea)
+        const notes = this.token("t")
+        this.server.write((t) => editItem(t, id, { notes }))
+        l.theirs.set(`${id}.notes`, notes)
+        l.theirsWrote = true
+        return
+      }
+      case "theirsExtend":
+      case "theirsEarlier": {
         const before = new Set(this.server.trip.days.map((d) => d.id))
-        this.server.write(extend)
+        this.server.write((t) => (step.k === "theirsExtend" ? extend(t) : earlier(t, step)))
         for (const d of this.server.trip.days) if (!before.has(d.id)) l.theirsDays.add(d.id)
         l.theirsWrote = true
         return
@@ -379,11 +480,13 @@ class World {
   }
 }
 
-const notesOf = (trip: Trip, id: string) => trip.days.flatMap((d) => d.items).find((i) => i.id === id)?.notes
+const notesOf = (trip: Trip, id: string) => [...trip.days.flatMap((d) => d.items), ...(trip.ideas ?? [])].find((i) => i.id === id)?.notes
 const titleOf = (trip: Trip, id: string) => trip.days.flatMap((d) => d.items).find((i) => i.id === id)?.title
 const dayTitleOf = (trip: Trip, id: string) => trip.days.find((d) => d.id === id)?.title
 const countOf = (trip: Trip, id: string) => trip.days.flatMap((d) => d.items).filter((i) => i.id === id).length
 const BASE_STOPS = Array.from({ length: DAYS }, (_, d) => Array.from({ length: STOPS }, (_, s) => stopId(d, s))).flat()
+const BASE_IDEAS = Array.from({ length: IDEAS }, (_, n) => ideaId(n))
+const wishlistCountOf = (trip: Trip, id: string) => (trip.ideas ?? []).filter((i) => i.id === id).length
 
 function play(steps: Step[]): World {
   const world = new World()
@@ -400,10 +503,14 @@ function settles(world: World) {
   expect(sameContent(ready!.doc, world.server.trip), "the page shows what the server stores").toBe(true)
   const { days, startDate, endDate } = world.server.trip
   expect([startDate, endDate], "the trip's dates are its first and last day's").toEqual([days[0]?.date, days[days.length - 1]?.date])
+  expect(days.map((d) => d.date), "the days follow one another from the start").toEqual(days.map((_, i) => addDays(startDate, i)))
   const ids = days.flatMap((d) => d.items.map((i) => i.id))
   expect(ids.length, "each stop is on one day, once").toBe(new Set(ids).size)
   // Nothing in the model deletes a stop the trip started with.
   for (const id of BASE_STOPS) expect(countOf(world.server.trip, id), `stop ${id} is on the trip`).toBe(1)
+  for (const id of BASE_IDEAS) {
+    expect(countOf(world.server.trip, id) + wishlistCountOf(world.server.trip, id), `idea ${id} is on a day or the wishlist, once`).toBe(1)
+  }
 }
 
 /** A change the other writer saved, to a stop or day title the traveller never wrote, is never overwritten. */
@@ -414,11 +521,14 @@ function keepsTheirs(world: World) {
     if (field === "title" && id.startsWith("s")) {
       if (ledger.mineTouched.has(id)) continue
       expect(titleOf(server.trip, id), `their title on ${id}`).toBe(token)
+    } else if (field === "notes") {
+      // Both changed the stop: the traveller's version wins whole.
+      if (ledger.mineTouched.has(id)) continue
+      expect(notesOf(server.trip, id), `their notes on ${id}`).toBe(token)
     } else if (field === "day") {
       // The move decides the day, unless the traveller moved the stop too, or
-      // their day is gone because the traveller's dates won.
-      if (ledger.mine.has(slot)) continue
-      if (ledger.mineDates && !server.trip.days.some((d) => d.id === token)) continue
+      // Keep mine on a clash of days dropped their day.
+      if (ledger.mine.has(slot) || ledger.keptMyDays.has(slot)) continue
       expect(dayOfStop(server.trip, id), `their move of ${id}`).toBe(token)
     } else {
       if (ledger.mine.has(slot)) continue
@@ -526,7 +636,6 @@ const redoThenTypedAcrossTheirCopy: Step[] = [
   { k: "mineDayTitle", day: 0 },
   { k: "undo" },
 ]
-// Open defects with dates (see the skill's Findings), kept failing on purpose.
 const keptMyDaysThenTheirMove: Step[] = [
   { k: "theirsExtend" },
   { k: "theirsExtend" },
@@ -534,6 +643,16 @@ const keptMyDaysThenTheirMove: Step[] = [
   { k: "theirsMove", day: 0, stop: 0, to: 3 },
   { k: "hear", how: "trip-changed" },
   { k: "theirsMove", day: 0, stop: 0, to: 1 },
+]
+/** Keep mine drops their day with their move; a longer trip later makes a new day with the same id. */
+const keptMyDaysThenMadeLonger: Step[] = [
+  { k: "theirsExtend" },
+  { k: "theirsExtend" },
+  { k: "theirsMove", day: 0, stop: 0, to: 3 },
+  { k: "mineExtend" },
+  { k: "hear", how: "trip-changed" },
+  { k: "resolve", keep: "mine" },
+  { k: "mineExtend" },
 ]
 const undoMyDatesUnderTheirMove: Step[] = [
   { k: "theirsExtend" },
@@ -552,6 +671,53 @@ const useTheirsThenUndoDates: Step[] = [
   { k: "resolve", keep: "theirs" },
   { k: "undo" },
 ]
+/** The traveller puts a wishlist idea on a day while the other writer edits its notes. */
+const placedThenTheirNotes: Step[] = [
+  { k: "minePlace", idea: 0, to: 0 },
+  { k: "theirsIdeaNotes", idea: 0 },
+]
+const theirNotesThenPlacedByBoth: Step[] = [
+  { k: "theirsPlace", idea: 1, to: 0 },
+  { k: "theirsIdeaNotes", idea: 1 },
+  { k: "minePlace", idea: 1, to: 0 },
+]
+/** Both made the trip longer, which makes the same new day; they put an idea on it. */
+const answerLostThenPlacedOnOurNewDay: Step[] = [
+  { k: "mineExtend" },
+  { k: "debounce" },
+  { k: "network", pick: 0, fate: "answerLost" },
+  { k: "theirsPlace", idea: 0, to: 2 },
+]
+/** Keep mine drops the day they put an idea on. */
+const keptMyDaysOverTheirPlacedIdea: Step[] = [
+  { k: "theirsExtend" },
+  { k: "theirsExtend" },
+  { k: "theirsPlace", idea: 0, to: 3 },
+  { k: "mineExtend" },
+]
+/** Both moved the start a day earlier, one with the end and one without. */
+const bothEarlier: Step[] = [
+  { k: "mineEarlier", plan: "shift", whole: false },
+  { k: "theirsEarlier", plan: "shift", whole: true },
+]
+/** The traveller made the trip longer; they moved its start a day earlier, re-dating every day. */
+const longerUnderTheirEarlierStart: Step[] = [
+  { k: "mineExtend" },
+  { k: "theirsEarlier", plan: "shift", whole: false },
+]
+const earlierKeptUnderTheirsShifted: Step[] = [
+  { k: "mineEarlier", plan: "keep", whole: false },
+  { k: "theirsEarlier", plan: "shift", whole: false },
+]
+const undoEarlierStartUnderTheirLongerTrip: Step[] = [
+  { k: "mineEarlier", plan: "shift", whole: false },
+  { k: "debounce" },
+  { k: "network", pick: 0, fate: "answered" },
+  { k: "theirsExtend" },
+  { k: "hear", how: "trip-changed" },
+  { k: "undo" },
+]
+const undoPlacedUnderTheirNotes: Step[] = [...placedThenTheirNotes, { k: "hear", how: "trip-changed" }, { k: "undo" }]
 const undoAcrossTheirCopy: Step[] = [
   { k: "theirsTitle", day: 0, stop: 1 },
   { k: "mineNotes", day: 0, stop: 0 },
@@ -606,22 +772,30 @@ describe("save protocol (property)", () => {
 
   it("a traveller alone is never asked to choose between two copies", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: true, theirs: false, lossy: false, moves: true, dates: true, long: true }), aloneNeverAsked),
+      fc.property(stepsArb({ undo: true, theirs: false, lossy: false, moves: true, dates: true, ideas: true, long: true }), aloneNeverAsked),
       params(typedTwiceWhileSaving),
     )
   }, TIMEOUT_MS)
 
   it("a traveller alone is never asked to choose, even when a save's answer is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: true, theirs: false, lossy: true, moves: true, dates: true, long: true }), aloneNeverAsked),
+      fc.property(stepsArb({ undo: true, theirs: false, lossy: true, moves: true, dates: true, ideas: true, long: true }), aloneNeverAsked),
       params(answerLostThenTyped, answerLostThenManyLost, answerLostThenRetryLost),
     )
   }, TIMEOUT_MS)
 
   it("every edit saves and no one else's change is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: false, dates: true, long: true }), keepsEveryone),
-      params(typedTwiceWhileSaving, answerLostThenTyped, undoAcrossTheirCopy.filter((s) => s.k !== "undo")),
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: false, dates: true, ideas: true, long: true }), keepsEveryone),
+      params(
+        typedTwiceWhileSaving,
+        answerLostThenTyped,
+        undoAcrossTheirCopy.filter((s) => s.k !== "undo"),
+        placedThenTheirNotes,
+        bothEarlier,
+        longerUnderTheirEarlierStart,
+        earlierKeptUnderTheirsShifted,
+      ),
     )
   }, TIMEOUT_MS)
 
@@ -633,19 +807,27 @@ describe("save protocol (property)", () => {
     answerLostThenMovedBackUnderTheirs,
     handledThenTheirsThenAnswerLost,
     answerLostThenTheirsOnTheSameStop,
+    keptMyDaysThenTheirMove,
+    keptMyDaysThenMadeLonger,
+    placedThenTheirNotes,
+    theirNotesThenPlacedByBoth,
+    answerLostThenPlacedOnOurNewDay,
+    keptMyDaysOverTheirPlacedIdea,
+    bothEarlier,
+    longerUnderTheirEarlierStart,
+    earlierKeptUnderTheirsShifted,
   ]
 
   it("a stop moved on either side ends on one day, and no one's edit is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: true, dates: true, long: false }), keepsEveryone),
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: true, dates: true, ideas: true, long: false }), keepsEveryone),
       params(...movedExamples),
     )
   }, TIMEOUT_MS)
 
-  // Long runs with longer trips find the open defects with dates pinned below.
-  it("long runs: a moved stop ends on one day and no edit is lost, dates unchanged", () => {
+  it("long runs: a moved stop ends on one day and no edit is lost", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: true, dates: false, long: true }), keepsEveryone),
+      fc.property(stepsArb({ undo: false, theirs: true, lossy: true, moves: true, dates: true, ideas: true, long: true }), keepsEveryone),
       params(...movedExamples),
     )
   }, TIMEOUT_MS)
@@ -656,31 +838,30 @@ describe("save protocol (property)", () => {
     keepsMine(world)
   })
 
-  const undoExamples = [undoAcrossTheirCopy, redoOverTheirRename, undoAfterTheirMove, undoAfterTheirDates, redoThenTypedAcrossTheirCopy]
+  const undoExamples = [
+    undoAcrossTheirCopy,
+    redoOverTheirRename,
+    undoAfterTheirMove,
+    undoAfterTheirDates,
+    redoThenTypedAcrossTheirCopy,
+    undoMyDatesUnderTheirMove,
+    useTheirsThenUndoDates,
+    undoPlacedUnderTheirNotes,
+    undoEarlierStartUnderTheirLongerTrip,
+    longerUnderTheirEarlierStart,
+  ]
 
   it("undo and redo never take back someone else's change", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: true, long: false }), undoKeepsTheirs),
+      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: true, ideas: true, long: false }), undoKeepsTheirs),
       params(...undoExamples),
     )
   }, TIMEOUT_MS)
 
-  it("long runs: undo and redo never take back their change, dates unchanged", () => {
+  it("long runs: undo and redo never take back their change", () => {
     fc.assert(
-      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: false, long: true }), undoKeepsTheirs),
+      fc.property(stepsArb({ undo: true, theirs: true, lossy: true, moves: true, dates: true, ideas: true, long: true }), undoKeepsTheirs),
       params(...undoExamples),
     )
   }, TIMEOUT_MS)
-
-  // DEFECT: after Keep mine on a clash of days, their stop left on a day that
-  // is gone goes back to the traveller's day, and the next merge reads that as
-  // the traveller's move, so their later move is lost.
-  it.fails("their move after Keep mine on a clash of days is kept", () => keepsEveryone(keptMyDaysThenTheirMove))
-
-  // DEFECT: undoing a longer trip drops the day someone else has since put a stop on.
-  it.fails("undoing a longer trip keeps a stop someone else moved onto the new day", () => undoKeepsTheirs(undoMyDatesUnderTheirMove))
-
-  // DEFECT: after Use theirs on a clash of days, undoing the traveller's longer
-  // trip leaves the trip's end date off its last day.
-  it.fails("undo after Use theirs on a clash of days keeps the dates on the days", () => undoKeepsTheirs(useTheirsThenUndoDates))
 })

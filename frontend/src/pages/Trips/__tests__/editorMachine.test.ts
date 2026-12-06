@@ -14,6 +14,7 @@ import {
 } from "../editorMachine"
 import { saveForLater } from "../tripEdits"
 import type { EnhancementRun, ItineraryItem, Trip, TripAccess } from "../types"
+import { applyDetailsPatch } from "../workspace/tripDetails"
 import { makeItem, makeTrip } from "./tripFixtures"
 
 const T0 = "2026-01-01T00:00:00Z"
@@ -784,11 +785,65 @@ describe("undo and redo", () => {
     expect(marketOf(state)[0]!.notes).toBeUndefined()
   })
 
+  it("undoes a shorter trip under someone else's longer one: the stops come back and their day stays", () => {
+    const dates = (doc: Trip, endDate: string) => applyDetailsPatch(doc, { dates: { startDate: doc.startDate, endDate, plan: "keep", outside: "ideas" } })
+    const shorten: EditorEvent = { type: "EDIT", fn: (doc) => dates(doc, "2026-07-10"), undo: { label: "Changed the trip dates", toast: true } }
+    const { state: out, sent } = saving(run([shorten], loaded()))
+    const saved = { ...sent, updatedAt: T1 }
+    expect(saved.ideas!.map((i) => i.id)).toEqual(["museum"])
+    const longer = { ...dates(saved, "2026-07-12"), updatedAt: T2 }
+    const state = run([{ type: "SAVE_OK", sent, saved }, { type: "EXTERNAL_CHANGE", trip: longer }, { type: "UNDO" }], out) as Ready
+    expect(state.doc.days.map((d) => d.date)).toEqual(["2026-07-10", "2026-07-11", "2026-07-12"])
+    expect([state.doc.startDate, state.doc.endDate]).toEqual(["2026-07-10", "2026-07-12"])
+    expect(itemIds(state, 1)).toEqual(["museum"])
+    expect(state.doc.ideas ?? []).toEqual([])
+  })
+
   it(`keeps the last ${HISTORY_LIMIT} steps`, () => {
     const events = Array.from({ length: HISTORY_LIMIT + 5 }, (_, i) => addTo("day-1", makeItem({ id: `x${i}` }), { label: `Added ${i}` }))
     const state = run(events, loaded()) as Ready
     expect(state.history.past).toHaveLength(HISTORY_LIMIT)
     expect(state.history.past[0]!.label).toBe("Added 5")
+  })
+})
+
+describe("Keep mine on a clash of days", () => {
+  const longer = (doc: Trip, endDate: string) => applyDetailsPatch(doc, { dates: { startDate: doc.startDate, endDate, plan: "keep", outside: "ideas" } })
+  const marketOn = (doc: Trip, dayId: string): Trip => ({
+    ...doc,
+    days: doc.days.map((d) => ({ ...d, items: d.id === dayId ? [...d.items.filter((i) => i.id !== "market"), market] : d.items.filter((i) => i.id !== "market") })),
+  })
+  const theirs = { ...marketOn(longer(trip(), "2026-07-13"), "day-4"), updatedAt: T1 }
+  const mineLonger: EditorEvent = { type: "EDIT", fn: (doc) => longer(doc, "2026-07-12"), undo: { label: "Changed the trip dates" } }
+  const keptMine = () => {
+    const asked = run([mineLonger, { type: "EXTERNAL_CHANGE", trip: theirs }], loaded()) as Ready
+    expect(asked.sync.k).toBe("conflict")
+    const kept = editorReducer(asked, { type: "RESOLVE", keep: "mine" }) as Ready
+    expect(kept.doc.days.map((d) => d.id)).toEqual(["day-1", "day-2", "day-3"])
+    expect(itemIds(kept, 0)).toEqual(["market"])
+    return kept
+  }
+
+  it("a save that never left comes back from the device as the traveller left it, without asking again", () => {
+    const kept = keptMine()
+    if (kept.sync.k !== "saving") throw new Error("expected saving")
+    const offline = editorReducer(kept, { type: "SAVE_FAILED", sent: kept.sync.sent, message: "Failed to fetch", failure: "network" }) as Ready
+    const draft = { doc: offline.doc, base: offline.base }
+    expect(draftOutcome(theirs, draft)).toBe("replay")
+    const restored = editorReducer(loaded(theirs), { type: "RESTORE_DRAFT", ...draft }) as Ready
+    expect(restored.sync.k).toBe("dirty")
+    expect(restored.doc.days.map((d) => d.id)).toEqual(["day-1", "day-2", "day-3"])
+    expect(itemIds(restored, 0)).toEqual(["market"])
+  })
+
+  it("their later move of the stop wins over where Keep mine put it back", () => {
+    const kept = keptMine()
+    if (kept.sync.k !== "saving") throw new Error("expected saving")
+    const moved = { ...marketOn(theirs, "day-2"), updatedAt: T2 }
+    const state = editorReducer(kept, { type: "SAVE_CONFLICT", sent: kept.sync.sent, theirs: moved }) as Ready
+    expect(state.sync.k).toBe("saving")
+    expect(state.doc.days.map((d) => d.id)).toEqual(["day-1", "day-2", "day-3"])
+    expect(itemIds(state, 1)).toEqual(["museum", "market"])
   })
 })
 

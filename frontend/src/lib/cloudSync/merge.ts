@@ -2,6 +2,7 @@ import { getJourney, type JourneyId } from '@/breathflow/journeys/catalog'
 import { DEFAULT_ORB_THEME_ID } from '@/breathflow/gamify/orbThemes'
 import type { PersistedGamificationState } from '@/stores/gamificationStore'
 import { mergeHistoryStates } from '@/stores/historyMerge'
+import type { PersistedHistoryState } from '@/stores/historyStore'
 import type { JourneyProgress, PersistedPracticeState } from '@/stores/practiceStore'
 import { hasNonDefaultSettings, type PersistedSettingsState } from '@/stores/settingsStore'
 import type { Snapshot } from './snapshot'
@@ -101,24 +102,33 @@ function isLater(a: string | null, b: string | null): boolean {
   return a !== null && (b === null || Date.parse(a) > Date.parse(b))
 }
 
+/** The erasing side's progress, plus the XP the other side holds for sessions finished after the erase. */
+function progressAfterErase(
+  erased: PersistedGamificationState,
+  other: PersistedGamificationState,
+  history: PersistedHistoryState,
+): PersistedGamificationState {
+  const sessionXp = { ...erased.sessionXp }
+  for (const { id } of history.sessions) {
+    if (sessionXp[id] === undefined && other.sessionXp[id] !== undefined) sessionXp[id] = other.sessionXp[id]
+  }
+  return { ...erased, sessionXp }
+}
+
 export function mergeSnapshots(local: Snapshot, cloud: Snapshot, options: MergeOptions): Snapshot {
   const localHistory = options.localIsOwn ? local.history : { ...local.history, resetAt: null }
 
   // Everything was erased on another device after this copy last synced: what
   // this device holds from before then is gone too.
   if (isLater(cloud.history.resetAt, localHistory.resetAt)) {
-    return {
-      ...cloud,
-      history: mergeHistoryStates(cloud.history, localHistory),
-    }
+    const history = mergeHistoryStates(cloud.history, localHistory)
+    return { ...cloud, history, gamification: progressAfterErase(cloud.gamification, local.gamification, history) }
   }
 
   // The mirror image: everything was erased here after the cloud's last erase.
   if (options.localIsOwn && isLater(options.erasedAt, cloud.history.resetAt)) {
-    return {
-      ...local,
-      history: mergeHistoryStates(localHistory, cloud.history),
-    }
+    const history = mergeHistoryStates(localHistory, cloud.history)
+    return { ...local, history, gamification: progressAfterErase(local.gamification, cloud.gamification, history) }
   }
 
   const [primary, secondary] = options.prefer === 'local' ? [localHistory, cloud.history] : [cloud.history, localHistory]

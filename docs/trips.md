@@ -196,9 +196,16 @@ edit. Saves are serialised and never aborted; each PATCH carries
 comes back into view, the editor replays the traveller's unsaved changes onto
 the newer copy (`rebaseTrip`: per day, items merged by id, the traveller's
 edit to an item wins; a stop one side moved to another day is on that day once, with the edit that wins; a move is not an
-edit, so a stop one side deleted while the other only moved it stays deleted (saving it for later counts as a move, and the edit that wins goes with the stop, to its day or the wishlist: `shelvedContent`); `party`, `expenses` and `checklist` merge by id the same way, and a budget both sides changed is a conflict) and asks "Keep mine / Use theirs" only when two sides
+edit, so a stop one side deleted while the other only moved it stays deleted (saving it for later and putting an idea on a day count as moves, and the edit that wins goes with the stop, to its day or the wishlist: `shelvedContent`; a stop whose day went with the other side's list of days goes back where that side has it, a day or the wishlist; a day both sides added, as the same longer trip does, merges like any day both changed); `party`, `expenses` and `checklist` merge by id the same way, and a budget both sides changed is a conflict) and asks "Keep mine / Use theirs" only when two sides
 changed the same field; the chosen side wins only the parts that truly clash
-(`resolveTrip`). A save whose answer never came may have landed: the editor
+(`resolveTrip`). A day's date is part of the list of days, so two different
+changes of dates clash even when they keep every day's id (a shifted start
+re-dates the days it keeps), and the list the merge takes brings every day's
+date and the trip's start and end with it (`mergePlan`). Keep mine on a clash of days drops the other side's days, and
+a stop of theirs on one of them goes back to the traveller's day; the merges
+that follow start from their copy with that stop already there
+(`settledBase`), so it never reads as the traveller's move and a later move of
+theirs still wins. A save whose answer never came may have landed: the editor
 remembers it (`unanswered`), and before merging a newer copy takes that save
 back out of it, field by field, wherever the copy still holds what was sent
 (`withoutOwnSave`; a field someone changed since keeps their change). So the
@@ -209,8 +216,12 @@ it takes the one the copy differs least from, and none when the copy is nearer
 the base. The concierge's `saveDays` sends `baseUpdatedAt` too
 and, on 409, re-reads and re-applies its change once. Undo keeps the last 30
 plan snapshots (`days`, dates and the wishlist; Cmd/Ctrl+Z, Shift for Redo,
-outside text fields) and replays them the same way, so Undo never erases a
-newer change on another day; it puts dates back only for a step that changed them. Before a save, `offline/sanitize.ts` cuts text to
+outside text fields) and replays them the same way (`replayTrip`), so Undo
+never erases a newer change on another day; it puts dates back only for a step
+that changed them. The step wins a field that clashes with a newer change, but
+not the list of days: when the step and a newer change disagree about which
+days the trip has, the trip keeps its days and their dates, so an undo never
+drops a day someone else has put a stop on, nor brings back one they removed. Before a save, `offline/sanitize.ts` cuts text to
 the schema's limits (a 400 shows the server's reason, and the same document
 is not sent again). One save line (`offline/SaveIndicator`: Saved / Saving /
 Offline · will save when back online / Not saved · reason · Retry) sits in the
@@ -229,7 +240,7 @@ copies read-only, but only while Clerk's cookies (`__client_uat` > 0 and a
 `__session` whose `sub` matches the stored owner) still name their owner; the
 banner says it is a copy and from when, and nothing that needs the server
 (create, share, duplicate, chat) is offered. On the next open unsaved edits
-are replayed, dropped if the server already has them, or shown as a conflict.
+are replayed, dropped if the server already has them, or shown as a conflict; a draft made against the version the server still holds goes as it is, with no merge.
 A sign-out forgets the copies and list but keeps unsaved edits for the same
 account; another account signing in clears everything. `/api/*` is never
 cached by the service worker. AI runs take an `AbortSignal`: Stop (or leaving) stops following

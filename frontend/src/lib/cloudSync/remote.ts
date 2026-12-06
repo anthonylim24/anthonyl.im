@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { CompletedSession } from '@/stores/sessionRecord'
 import { emptySnapshot, type Snapshot } from './snapshot'
-import { parseCloudSnapshot, sessionToRow, snapshotToStateRow } from './rows'
+import { parseCloudSnapshot, rowLacksXp, sessionToRow, snapshotToStateRow } from './rows'
 
 /**
  * The Supabase calls, and nothing else. Promise-based on purpose: BreathFlow's
@@ -42,9 +42,15 @@ async function run<T>(step: string, request: PromiseLike<Result<T>>): Promise<T 
   }
 }
 
+/** The session rows the cloud holds, by id, and those of them that carry XP. Updated as pushes land. */
+export interface CloudRows {
+  ids: Set<string>
+  idsWithXp: Set<string>
+}
+
 export interface CloudCopy {
   snapshot: Snapshot
-  sessionIds: Set<string>
+  rows: CloudRows
 }
 
 /**
@@ -71,13 +77,23 @@ export async function pullCloud(supabase: SupabaseClient, userId: string): Promi
     run('read your progress', supabase.from('user_state').select('*').eq('user_id', userId).maybeSingle()),
     readSessions(supabase, userId),
   ])
-  const snapshot = parseCloudSnapshot(stateRow, sessionRows)
-  return { snapshot, sessionIds: new Set(snapshot.history.sessions.map((session) => session.id)) }
+  const { snapshot, idsWithXp } = parseCloudSnapshot(stateRow, sessionRows)
+  return { snapshot, rows: { ids: new Set(snapshot.history.sessions.map((session) => session.id)), idsWithXp } }
 }
 
-/** The sessions a push sends: any the cloud does not have yet, plus the most recent few. */
-export function sessionsToPush(sessions: readonly CompletedSession[], cloudIds: ReadonlySet<string>): CompletedSession[] {
-  return sessions.filter((session, index) => index < RECENT_SESSIONS_RESENT || !cloudIds.has(session.id))
+/** The sessions a push sends: any the cloud does not have yet or holds without their XP, plus the most recent few. */
+export function sessionsToPush(snapshot: Snapshot, rows: CloudRows): CompletedSession[] {
+  const { sessionXp } = snapshot.gamification
+  return snapshot.history.sessions.filter((session, index) =>
+    index < RECENT_SESSIONS_RESENT || !rows.ids.has(session.id) || rowLacksXp(session, sessionXp, rows.idsWithXp))
+}
+
+/** Records the sessions a push landed. */
+export function markPushed(rows: CloudRows, sessions: readonly CompletedSession[], sessionXp: Readonly<Record<string, number>>): void {
+  for (const session of sessions) {
+    if (rowLacksXp(session, sessionXp, rows.idsWithXp)) rows.idsWithXp.add(session.id)
+    rows.ids.add(session.id)
+  }
 }
 
 export interface PushRequest {
@@ -85,18 +101,20 @@ export interface PushRequest {
   sessions: readonly CompletedSession[]
   /** History was erased here at this instant and the cloud has not yet dropped its older rows. */
   eraseSessionsUpTo: string | null
+  /** The cloud legacy XP this device last agreed with (`SyncMeta.xpBase`), or null when it has none. Legacy XP equal to it is not sent. */
+  legacyXpBase: number | null
 }
 
 export async function pushCloud(supabase: SupabaseClient, userId: string, request: PushRequest): Promise<void> {
   if (request.eraseSessionsUpTo !== null) {
     await deleteSessionsUpTo(supabase, userId, request.eraseSessionsUpTo)
   }
-  await run('save your progress', supabase.from('user_state').upsert(snapshotToStateRow(request.snapshot, userId), { onConflict: 'user_id' }))
-  if (request.sessions.length > 0) {
-    await run('save your sessions', supabase.from('sessions').upsert(
-      request.sessions.map((session) => sessionToRow(session, userId)),
-      { onConflict: 'id' },
-    ))
+  const withLegacyXp = request.snapshot.gamification.legacyXp !== request.legacyXpBase
+  await run('save your progress', supabase.from('user_state').upsert(snapshotToStateRow(request.snapshot, userId, { withLegacyXp }), { onConflict: 'user_id' }))
+  // A batch's columns are the union of its rows' keys, and a row missing one sends null: rows without XP go on their own.
+  const rows = request.sessions.map((session) => sessionToRow(session, userId, request.snapshot.gamification.sessionXp[session.id]))
+  for (const batch of [rows.filter((row) => 'xp' in row), rows.filter((row) => !('xp' in row))]) {
+    if (batch.length > 0) await run('save your sessions', supabase.from('sessions').upsert(batch, { onConflict: 'id' }))
   }
 }
 

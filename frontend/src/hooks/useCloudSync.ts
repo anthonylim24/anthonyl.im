@@ -5,7 +5,7 @@ import { createClerkSupabaseClient } from '@/lib/supabase'
 import { reportClientEvent } from '@/lib/telemetry'
 import { mergeSnapshots } from '@/lib/cloudSync/merge'
 import { adoptSyncMeta, agreedXp, isDisplaced, markSyncMetaDirty, onOwnerChange, readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
-import { pullCloud, pushCloud, sessionsToPush, upsertProfile } from '@/lib/cloudSync/remote'
+import { markPushed, pullCloud, pushCloud, sessionsToPush, upsertProfile, type CloudRows } from '@/lib/cloudSync/remote'
 import { applySnapshot, readLocalSnapshot, resetLocalStores, subscribeToStores } from '@/lib/cloudSync/snapshot'
 import { dispatchSync, setSyncClient, useSyncStore } from '@/lib/cloudSync/store'
 
@@ -39,7 +39,7 @@ function claimDevice(userId: string) {
  * The local copy is read after the network answers and written back in the
  * same tick, so a change made while the request was out is merged, not lost.
  */
-async function pull(client: SupabaseClient, userId: string, seq: number): Promise<Set<string> | null> {
+async function pull(client: SupabaseClient, userId: string, seq: number): Promise<CloudRows | null> {
   try {
     const cloud = await pullCloud(client, userId)
     if (!isStill(userId, seq)) return null
@@ -66,7 +66,7 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
     })
     applySnapshot(merged)
     dispatchSync({ type: 'PULL_OK', seq })
-    return cloud.sessionIds
+    return cloud.rows
   } catch (error) {
     report('pull', error)
     if (isStill(userId, seq)) dispatchSync({ type: 'PULL_FAIL', seq, now: Date.now() })
@@ -74,7 +74,7 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
   }
 }
 
-async function push(client: SupabaseClient, userId: string, seq: number, cloudIds: Set<string>): Promise<void> {
+async function push(client: SupabaseClient, userId: string, seq: number, cloudRows: CloudRows): Promise<void> {
   const before = useSyncStore.getState().state
   // Left dirty, so it shows unsynced until this tab signs in as the device's owner, or the device is this account's again (`OWNER_RETURNED`).
   if (before.tag !== 'ready' || !before.dirty || before.pushing || isDisplaced(userId)) return
@@ -83,16 +83,17 @@ async function push(client: SupabaseClient, userId: string, seq: number, cloudId
   const snapshot = readLocalSnapshot()
   const meta = readSyncMeta()
   const resetAt = snapshot.history.resetAt
-  const sessions = sessionsToPush(snapshot.history.sessions, cloudIds)
+  const sessions = sessionsToPush(snapshot, cloudRows)
   try {
     if (meta?.ownerId === userId) writeSyncMeta({ ...meta, pushingXp: snapshot.gamification.legacyXp })
     await pushCloud(client, userId, {
       snapshot,
       sessions,
       eraseSessionsUpTo: resetAt !== null && resetAt !== meta?.pushedResetAt ? resetAt : null,
+      legacyXpBase: meta?.ownerId === userId ? meta.xpBase : null,
     })
     if (!isStill(userId, seq)) return
-    for (const session of sessions) cloudIds.add(session.id)
+    markPushed(cloudRows, sessions, snapshot.gamification.sessionXp)
     const after = dispatchSync({ type: 'PUSH_OK' })
     if (isDisplaced(userId)) return
     writeSyncMeta({
@@ -121,7 +122,7 @@ export function useCloudSync() {
   const { session } = useSession()
   const sync = useSyncStore((store) => store.state)
   const client = useSyncStore((store) => store.client)
-  const cloudIdsRef = useRef<Set<string>>(new Set())
+  const cloudRowsRef = useRef<CloudRows>({ ids: new Set(), idsWithXp: new Set() })
   const pulledSeqRef = useRef(-1)
 
   useEffect(() => {
@@ -159,15 +160,15 @@ export function useCloudSync() {
   useEffect(() => {
     if (sync.tag !== 'pulling' || !client || pulledSeqRef.current === sync.seq) return
     pulledSeqRef.current = sync.seq
-    void pull(client, sync.userId, sync.seq).then((ids) => {
-      if (ids) cloudIdsRef.current = ids
+    void pull(client, sync.userId, sync.seq).then((rows) => {
+      if (rows) cloudRowsRef.current = rows
     })
   }, [sync, client])
 
   const pushNow = useEffectEvent(() => {
     const state = useSyncStore.getState().state
     if (state.tag !== 'ready' || !state.dirty || state.pushing || !client) return
-    void push(client, state.userId, state.seq, cloudIdsRef.current)
+    void push(client, state.userId, state.seq, cloudRowsRef.current)
   })
 
   // Push once the stores have unsynced changes and nothing else is in flight.

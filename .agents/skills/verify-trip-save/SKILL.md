@@ -15,30 +15,31 @@ A traveller edits a trip while other writers (a second device, a shared editor, 
 4. A stop moved on either side ends on one day, and no one's edit is lost, including a move back after a save whose answer was lost, with or without another writer's save on top.
 5. Undo and redo never take back someone else's change.
 
-Promises 4 and 5 are checked twice: on short runs with longer trips, and on long runs with the dates unchanged. Long runs with longer trips break both through the open defects with dates in Findings.
+Promises 4 and 5 are checked twice, on short runs and on long runs, both with longer trips.
 
-Every run also checks that each stop is on one day, once, and that the trip's dates are its first and last day's.
+Every run also checks that each stop is on one day, once, that the trip's dates are its first and last day's, and that the days follow one another from the start.
 
 The harm when one breaks: a traveller's plan silently loses a stop or a rename, shows a stop twice, or they are asked "Keep mine / Use theirs" about a clash that never happened.
 
 ## How it checks
 
-`frontend/src/pages/Trips/__tests__/saveProtocol.property.test.ts` drives the real `editorReducer` with fast-check. Each run is a list of random steps against a modelled server and a modelled save shell: up to 40 on a long run (`long: true`, fast-check `size: "max"`), up to 10 otherwise (fast-check's default size, whatever `maxLength` says). Promises 1 to 3 run long, and 4 and 5 also run long with the dates unchanged. The long run of promise 4 is what finds a lost answer under another writer's save: about six steps in a row, which 10-step runs did not find in 20,000 tries. The steps:
+`frontend/src/pages/Trips/__tests__/saveProtocol.property.test.ts` drives the real `editorReducer` with fast-check. Each run is a list of random steps against a modelled server and a modelled save shell: up to 40 on a long run (`long: true`, fast-check `size: "max"`), up to 10 otherwise (fast-check's default size, whatever `maxLength` says). Promises 1 to 3 run long, and 4 and 5 run both short and long. The long run of promise 4 is what finds a lost answer under another writer's save: about six steps in a row, which 10-step runs did not find in 20,000 tries. The steps:
 
 | Step | Real code it stands for |
 |------|------------------------|
 | `mineNotes`, `mineDayTitle`, `mineAdd` | the traveller's `EDIT` events (typing coalesces by key) |
-| `mineMove`, `mineExtend` | the stop editor's move to another day (`moveItemToDay`) and one more day from trip details (`applyDetailsPatch`), each its own undo step |
+| `mineMove`, `mineExtend`, `mineEarlier`, `minePlace` | the stop editor's move to another day (`moveItemToDay`), one more day at the end or the start a day earlier from trip details (`applyDetailsPatch`; an earlier start keeps the end or, with `shift`, moves it too), and the wishlist's "Add to a day" (`ideaToDay`), each its own undo step |
+| `mineIdeaNotes` | the traveller's notes on a wishlist idea, on the wishlist or on the day it went to |
 | `debounce` | the editor's save timer firing (`DEBOUNCE_ELAPSED`) |
 | `undo`, `redo` | `UNDO` / `REDO` |
-| `theirsTitle`, `theirsDayTitle`, `theirsAdd`, `theirsMove`, `theirsExtend` | another writer's PATCH landing on the server |
+| `theirsTitle`, `theirsDayTitle`, `theirsAdd`, `theirsMove`, `theirsExtend`, `theirsEarlier`, `theirsPlace`, `theirsIdeaNotes` | another writer's PATCH landing on the server |
 | `hear` | a `trip-changed` event (`EXTERNAL_CHANGE`) or a refetch (`LOADED`) |
 | `network {pick, fate}` | one in-flight PATCH: `answered`, `handled` (answer arrives later, so answers overtake each other), `requestLost`, `answerLost`; answers come back as `SAVE_OK`, `SAVE_CONFLICT` or `SAVE_FAILED` |
 | `retry`, `resolve` | `RETRY` after a failed save, and `RESOLVE` from the conflict sheet's Keep mine / Use theirs |
 
-The `Server` class is `PATCH /api/trips/:id` in `server/src/routes/trips.ts` reduced to compare-and-set on `baseUpdatedAt`: 409 with its copy on a stale base, otherwise merge the defined fields and stamp `updatedAt`. The `World` shell sends a request whenever `sync.sent` is a new object, as `useTripEditor`'s save effect does. Each step is one reducer event, which is one React dispatch in the app.
+The `Server` class is `PATCH /api/trips/:id` in `server/src/routes/trips.ts` reduced to compare-and-set on `baseUpdatedAt`: 409 with its copy on a stale base, otherwise merge the defined fields, drop any idea whose id is on a day (`withoutScheduledIdeas`) and stamp `updatedAt`. The trip starts with 2 ideas on the wishlist. The `World` shell sends a request whenever `sync.sent` is a new object, as `useTripEditor`'s save effect does. Each step is one reducer event, which is one React dispatch in the app.
 
-After the steps, `drain()` brings the network back: it answers every request, fires the timer, retries, resolves conflicts as "mine", and refetches when the server is newer. Then the checks run: `settles` (clean, nothing in flight, page equals server, each stop once, dates match the days), `keepsTheirs`, `keepsMine`. A move's ledger slot is `<stop>.day`; their move is excused only when the traveller moved the same stop, or changed the dates and their day is gone (Keep mine on a clash of days keeps the traveller's list).
+After the steps, `drain()` brings the network back: it answers every request, fires the timer, retries, resolves conflicts as "mine", and refetches when the server is newer. Then the checks run: `settles` (clean, nothing in flight, page equals server, each stop once, each idea on a day or the wishlist once, the trip's dates match its first and last day, the days are consecutive), `keepsTheirs`, `keepsMine`. A move's ledger slot is `<stop>.day` (putting an idea on a day is one); their move is excused only when the traveller moved the same stop, or Keep mine on a clash of days dropped the day they moved it to (`keptMyDays`, noted when the traveller resolves, and cleared by their next move or a Use theirs that brings the day back; a later longer trip can make a new day with the same id, so the day being gone at the end is not the test).
 
 ## Run it
 
@@ -46,7 +47,7 @@ After the steps, `drain()` brings the network back: it answers every request, fi
 cd frontend && bunx vitest run src/pages/Trips/__tests__/saveProtocol.property.test.ts
 ```
 
-Expect `8 passed | 3 expected fail`, in about 7 s. Before merging a change to the covered code, run the deeper pass too (about 25 to 40 s; both measured 2026-12-06 on a loaded laptop):
+Expect `8 passed`, in about 8 s. Before merging a change to the covered code, run the deeper pass too (about 30 s; both measured 2026-12-06):
 
 ```bash
 cd frontend && SAVE_PROTOCOL_RUNS=20000 bunx vitest run src/pages/Trips/__tests__/saveProtocol.property.test.ts
@@ -78,17 +79,21 @@ Never raise the run count, drop a pinned example or loosen an assertion to make 
 - **Fixed.** A save that landed but whose answer was lost came back as someone else's copy (a 409 on the retry, or a refetch): newer typing on the same field clashed with it, so a traveller alone saw "Keep mine / Use theirs", and a stop moved back to its day lost to the landed move without a prompt. The machine remembers every save that failed without a refusal (`unanswered`, uncapped: the one that landed can be the oldest), and property 4 runs on the lossy network. Pinned examples `answerLostThenTyped`, `answerLostThenManyLost`, `answerLostThenMovedBack`, `answerLostThenMovedBackThenRefetched`.
 - **Fixed.** The fix above recognised a landed save only when the copy that came back equalled it. Another writer's save on top (a title on another stop) made it unrecognisable, and the move back was lost again. Now any copy from the server has the traveller's own landed save taken back out, field by field, before the merge (`withoutOwnSave`), so the merge sees only the other writer's changes. The client cannot see which unanswered save landed: it takes the one the copy differs least from (`differences`), and none when the copy is nearer the base. The save in flight counts too. Found by the long runs; 10-step runs never reached it. Pinned examples `answerLostThenMovedBackUnderTheirs`, `handledThenTheirsThenAnswerLost`, `answerLostThenTheirsOnTheSameStop`, `answerLostThenRetryLost`.
 - **Fixed.** A redo after a merge brought back an undo step still open for typing, so the next typing joined a step from before the merge, and undoing it took the other writer's change back. `merged()` now closes the steps waiting in Redo too. Pinned example `redoThenTypedAcrossTheirCopy`.
-- **Open, dates.** After Keep mine on a clash of days, the other writer's stop on a day that is gone goes back to the traveller's day, and the next merge reads that as the traveller's move: their later move is lost. Pinned as `it.fails` with `keptMyDaysThenTheirMove`.
-- **Open, dates.** Undoing a longer trip drops the new day even when someone else has since put a stop on it. Pinned as `it.fails` with `undoMyDatesUnderTheirMove`.
-- **Open, dates.** After Use theirs on a clash of days, undoing the traveller's longer trip leaves the end date off the last day. Pinned as `it.fails` with `useTheirsThenUndoDates`.
-
-All three open defects predate the lost-answer fixes (they fail the same way on the code before them) and need a longer trip on both sides or an undo of one; why promises 4 and 5 run long only with the dates unchanged.
+- **Fixed.** After Keep mine on a clash of days, the other writer's stop on a day that is gone goes back to the traveller's day, and the next merge read that as the traveller's move: their later move was lost. The merges after a resolution now start from their copy with that stop already where the resolution put it (`settledBase`). Pinned example `keptMyDaysThenTheirMove`. Cost: until that save lands, any newer copy that still has their stop on the dropped day asks "Keep mine / Use theirs" again, even when their new change is elsewhere; one base cannot tell their stop staying there from their stop arriving there. A draft from that moment, restored against the same version of the server's copy, is not merged at all (`sameVersion`), so it does not ask.
+- **Fixed.** Undoing a longer trip dropped the new day even when someone else had since put a stop on it, and after Use theirs on a clash of days, undoing the traveller's longer trip left the end date off the last day. `replayPlan` merged days without the rule that a list of days wins with its dates, and the step's list won a clash. Undo is now the trip merge (`replayTrip`), and on a clash over the list of days the document keeps its list and dates; the step still wins a clashing field. Pinned examples `undoMyDatesUnderTheirMove`, `useTheirsThenUndoDates`.
+- **Fixed.** A wishlist idea one person put on a day while another edited its notes lost the notes: the wishlist merged as delete against edit, and `shelvedContent` only looked at stops that started on a day. It now takes stops from the wishlist too, and any stop that went between the days and the wishlist on either side (both putting the same idea on a day included), and settles their content by the item rule. Pinned examples `placedThenTheirNotes`, `theirNotesThenPlacedByBoth`, `undoPlacedUnderTheirNotes`.
+- **Fixed.** A day both sides added (the same longer trip makes the same `day-N`) was taken whole from one side, so a stop the other side put on it vanished. It now merges from an empty day. Pinned example `answerLostThenPlacedOnOurNewDay`.
+- **Fixed.** Keep mine on a clash of days dropped their day with an idea they had put on it, and the idea vanished: `onePlacePerStop` sends a stop back to the other side's day, but had nowhere to send one the other side has on the wishlist. Such a stop now goes back to the wishlist (`strays`). Pinned example `keptMyDaysOverTheirPlacedIdea`.
+- **Fixed.** Two changes of dates merged into days that were not one after another, or under a start and end that were not theirs: a start moved a day earlier with `shift` re-dates the days it keeps, ids unchanged, so the merge saw no change to the list of days and merged each day's date as a field, from either side. Keep mine, Use theirs, a rebase and an undo all could end with, say, a first day on the 10th under a start of the 11th. A day's date is now part of the list of days (`mergePlan` compares `id@date`), and the list the merge takes brings every day's date and the trip's start and end. Found once `settles` checked that the days are consecutive and the generator could move a start (`mineEarlier`, `theirsEarlier`). Pinned examples `bothEarlier`, `longerUnderTheirEarlierStart`, `earlierKeptUnderTheirsShifted`, `undoEarlierStartUnderTheirLongerTrip`.
+- **Model.** Keep mine on a clash of days drops their day and their move with it, and a later longer trip of the traveller's can make a new day with the same id (`freshIds`), which the old "their day is gone at the end" excuse misread as their move lost. The excuse is now noted when the traveller chooses. Pinned example `keptMyDaysThenMadeLonger`.
 
 ## Bounds and what it does not cover
 
 - 2 days × 2 stops (more as the trip grows), 5,000 runs by default. Short runs are up to 10 steps, long runs up to 40. A pass means no counterexample was found in that space. It is a property check, not an exhaustive proof.
-- The short runs of promises 4 and 5 include longer trips, and the open defects above have 6-step counterexamples, so those two can fail on an unlucky seed. Four passes at 20,000 found none; if one fails, check it against the three pinned stories before calling it new. `keepsMine` also lacks the "their day is gone" excuse `keepsTheirs` has, so a Keep mine on a clash of days that leaves the stop on their earlier day fails it too (a 9-step example: the end state is their earlier move, which the ledger no longer holds).
-- Edits covered: stop notes, day titles, new stops, moves between days, one more day at the end. Not covered: deletes (a delete against a move is unit-tested in `tripMerge.test.ts`), shorter trips, the wishlist (a stop saved for later on one side and moved or edited on the other is unit-tested in `tripMerge.test.ts`), budget, checklist, invites, layout fields.
+- Four passes at 20,000 with longer trips and wishlist ideas in every property found no counterexample (2026-12-06). Two more with earlier starts found none either (2026-12-06). Before the fixes above, `keepsMine` had a 9-step failure after a Keep mine on a clash of days (the end state was their earlier move, which the ledger no longer held); it was never pinned, and those runs did not find it again.
+- Edits covered: stop notes, day titles, new stops, moves between days, one more day at the end, the start a day earlier (keeping the end, or the whole trip with `shift`), wishlist ideas put on a day and their notes. Not covered: deletes (a delete against a move is unit-tested in `tripMerge.test.ts`), shorter trips (an undo of one under a longer trip is unit-tested in `editorMachine.test.ts`), a reservation's `endDate` that a `shift` moved on a day whose list of days lost a clash (not checked; by the item rule the stop likely keeps the shifted date), saving for later and moving an idea once it is on a day (unit-tested in `tripMerge.test.ts`), budget, checklist, invites, layout fields.
+- After Keep mine, a newer copy that still has their stop on the day Keep mine dropped asks "Keep mine / Use theirs" again (`settledBase`'s cost). The check resolves it as Keep mine and does not count prompts when another writer is present, so it cannot see this. Until the save lands, the copy kept on the device for offline use (`keepTrip`, from `state.base`) is that settled base.
+- `settledBase` moves only a stop the resolution put back on a day. A stop it sent back to the wishlist (`strays`) stays on their dropped day in the base; no failure of this was found, but the generator cannot move an idea once it is on a day.
 - Which unanswered save landed is a guess. When another writer's save on top changed most of what the landed save changed, the base can look nearer, and the landed save then merges as theirs. No counterexample of this was found; an exact answer needs the server to say which save it stored.
 - AI runs (`AI_START` / `AI_DONE`) are not generated; their merge goes through the same `merged()` seal but is unchecked here.
 - The offline draft store (`tripDrafts`), IndexedDB and the service worker are outside the model.
@@ -96,20 +101,20 @@ All three open defects predate the lost-answer fixes (they fail the same way on 
 
 ## Coverage record
 
-Last confirmed against the code at **2026-12-06T01:30Z**. A time, not a commit, because squash merges drop branch commits.
+Last confirmed against the code at **2026-12-06T21:53Z**. A time, not a commit, because squash merges drop branch commits.
 
 | File | What the check depends on |
 |------|---------------------------|
-| `frontend/src/pages/Trips/editorMachine.ts` | `editorReducer`, `send`, `rebaseOnto`, `replayPlan`, `merged`, `savePatch`, `sameContent`, `unanswered`, `withoutOwnSave` |
-| `frontend/src/pages/Trips/tripMerge.ts` | `rebaseTrip`, `resolveTrip`, `mergeDays`, `mergeItems`, `mergePlan`, `onePlacePerStop`, `shelvedContent`, `differences` |
-| `frontend/src/pages/Trips/tripEdits.ts`, `workspace/tripDetails.ts` | `moveItemToDay`, `applyDetailsPatch` (the model's moves and longer trips) |
+| `frontend/src/pages/Trips/editorMachine.ts` | `editorReducer`, `send`, `rebaseOnto`, `replayPlan`, `merged`, `savePatch`, `sameContent`, `sameVersion`, `draftOutcome`, `unanswered`, `withoutOwnSave`, the base `RESOLVE` keeps |
+| `frontend/src/pages/Trips/tripMerge.ts` | `rebaseTrip`, `resolveTrip`, `replayTrip`, `settledBase`, `mergeItems`, `mergePlan`, `onePlacePerStop`, `strays`, `shelvedContent`, `scheduledOnce`, `differences` |
+| `frontend/src/pages/Trips/tripEdits.ts`, `workspace/tripDetails.ts` | `moveItemToDay`, `ideaToDay`, `applyDetailsPatch` (the model's moves, ideas put on a day, longer trips) |
 | `frontend/src/pages/Trips/useTripEditor.ts` | the save effect: one request per new `sync.sent` (`inflightRef`) |
-| `server/src/routes/trips.ts` | `PATCH /api/trips/:id`: compare-and-set on `baseUpdatedAt`, 409 with the server copy |
+| `server/src/routes/trips.ts`, `server/src/trips/types.ts` | `PATCH /api/trips/:id`: compare-and-set on `baseUpdatedAt`, 409 with the server copy, `withoutScheduledIdeas` |
 
 To see whether the check needs another look after a change:
 
 ```bash
-git log --oneline --since=2026-12-06T01:30Z -- frontend/src/pages/Trips/editorMachine.ts frontend/src/pages/Trips/tripMerge.ts frontend/src/pages/Trips/useTripEditor.ts server/src/routes/trips.ts
+git log --oneline --since=2026-12-06T21:53Z -- frontend/src/pages/Trips/editorMachine.ts frontend/src/pages/Trips/tripMerge.ts frontend/src/pages/Trips/useTripEditor.ts server/src/routes/trips.ts
 ```
 
 For each commit listed, confirm the model still matches the code (a new event, a new field in `savePatch`, a different 409 rule, a second request path in the hook) and update the test if not. The first commit listed may be the one that recorded this time. Move the time above forward only after that confirmation.

@@ -1,5 +1,5 @@
 import { describeSanitized, sanitizeForSave } from "./offline/sanitize"
-import { differences, mergeDays, mergeItems, rebaseTrip, resolveTrip, sameJson, scheduledOnce, shelvedContent, shelvedIn } from "./tripMerge"
+import { differences, rebaseTrip, replayTrip, resolveTrip, sameJson, settledBase } from "./tripMerge"
 import type { UpdateTripPatch } from "./tripsApi"
 import type { EnhancementRun, Trip, TripAccess } from "./types"
 
@@ -194,19 +194,13 @@ const samePlanRefs = (a: Trip, b: Trip) =>
 export const sameContent = (a: Trip, b: Trip) => sameJson({ ...a, updatedAt: "" }, { ...b, updatedAt: "" })
 
 /**
- * Turn `doc` from one plan to another, keeping anything that changed since.
- * Where a newer change clashes with the step, the step wins that field only.
+ * The same version of the trip on the server. A base after Keep mine is that
+ * version with a stop where the resolution put it (`settledBase`): its
+ * content may differ, and the server has nothing newer to merge.
  */
-function replayPlan(doc: Trip, from: Plan, to: Plan): Trip {
-  const days = mergeDays(from.days, to.days, doc.days, "mine", shelvedIn(to, doc))
-  // The wishlist: a stop moved onto a day comes back to it on undo.
-  const ideas = from.ideas === to.ideas ? doc.ideas : mergeItems(from.ideas ?? [], to.ideas ?? [], doc.ideas ?? [])
-  // Dates come from the step only when it changed them: a newer change of dates kept its days.
-  const startDate = from.startDate === to.startDate ? doc.startDate : to.startDate
-  const endDate = from.endDate === to.endDate ? doc.endDate : to.endDate
-  // An idea scheduled since (by a review) stays on its day, the undone edit with it.
-  return scheduledOnce(from, to, shelvedContent(from, to, doc, { ...doc, days, startDate, endDate, ideas }, "mine"))
-}
+const sameVersion = (a: Trip, b: Trip) => a.id === b.id && a.updatedAt === b.updatedAt
+
+const replayPlan = (doc: Trip, from: Plan, to: Plan): Trip => replayTrip(doc, { ...doc, ...from }, { ...doc, ...to })
 
 function record(history: History, prev: Trip, next: Trip, undo: UndoMark | undefined): History {
   if (samePlanRefs(prev, next)) return history
@@ -296,6 +290,7 @@ function flush(state: Ready): Ready {
  */
 export function draftOutcome(server: Trip, draft: { doc: Trip; base: Trip }): "nothing" | "replay" | "conflict" {
   if (draft.doc.id !== server.id || sameContent(draft.doc, draft.base)) return "nothing"
+  if (sameVersion(draft.base, server)) return sameContent(draft.doc, server) ? "nothing" : "replay"
   const rebased = rebaseTrip(draft.base, draft.doc, server)
   if (!rebased) return "conflict"
   return sameContent(rebased, server) ? "nothing" : "replay"
@@ -453,15 +448,16 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       // both sides did is kept. The next PATCH is made against their copy.
       const resolved = resolveTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered), event.keep)
       if (sameContent(resolved, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })
-      const next = merged({ ...state, doc: resolved, base: theirs })
+      const next = merged({ ...state, doc: resolved, base: settledBase(theirs, resolved) })
       return { ...next, sync: send(next) }
     }
 
     case "RESTORE_DRAFT": {
       if (!canEdit(state) || state.sync.k !== "clean" || draftOutcome(state.base, event) === "nothing") return state
+      const restored: Ready = { ...state, doc: event.doc, base: event.base, sync: { k: "dirty" } }
       // The draft's edits, made against its own base, meet the server's copy
       // like any newer copy would: replayed, or asked about.
-      return rebaseOnto({ ...state, doc: event.doc, base: event.base, sync: { k: "dirty" } }, state.base)
+      return sameVersion(event.base, state.base) ? restored : rebaseOnto(restored, state.base)
     }
 
     case "EXTERNAL_CHANGE":
