@@ -23,7 +23,7 @@ The harm when one breaks: a traveller's plan silently loses a stop or a rename, 
 
 ## How it checks
 
-`frontend/src/pages/Trips/__tests__/saveProtocol.property.test.ts` drives the real `editorReducer` with fast-check. Each run is a list of random steps against a modelled server and a modelled save shell: up to 40 on a long run (`long: true`, fast-check `size: "max"`), up to 10 otherwise (fast-check's default size, whatever `maxLength` says). Promises 1 to 3 run long; a lost answer under another writer's save needs about six steps in a row, which 10-step runs did not find in 20,000 tries:
+`frontend/src/pages/Trips/__tests__/saveProtocol.property.test.ts` drives the real `editorReducer` with fast-check. Each run is a list of random steps against a modelled server and a modelled save shell: up to 40 on a long run (`long: true`, fast-check `size: "max"`), up to 10 otherwise (fast-check's default size, whatever `maxLength` says). Promises 1 to 3 run long, and 4 and 5 also run long with the dates unchanged. The long run of promise 4 is what finds a lost answer under another writer's save: about six steps in a row, which 10-step runs did not find in 20,000 tries. The steps:
 
 | Step | Real code it stands for |
 |------|------------------------|
@@ -87,7 +87,7 @@ All three open defects predate the lost-answer fixes (they fail the same way on 
 ## Bounds and what it does not cover
 
 - 2 days × 2 stops (more as the trip grows), 5,000 runs by default. Short runs are up to 10 steps, long runs up to 40. A pass means no counterexample was found in that space. It is a property check, not an exhaustive proof.
-- The short runs of promises 4 and 5 include longer trips, and the open defects above have 6-step counterexamples, so those two can fail on an unlucky seed. Four passes at 20,000 found none; if one fails, check it against the three pinned stories before calling it new.
+- The short runs of promises 4 and 5 include longer trips, and the open defects above have 6-step counterexamples, so those two can fail on an unlucky seed. Four passes at 20,000 found none; if one fails, check it against the three pinned stories before calling it new. `keepsMine` also lacks the "their day is gone" excuse `keepsTheirs` has, so a Keep mine on a clash of days that leaves the stop on their earlier day fails it too (a 9-step example: the end state is their earlier move, which the ledger no longer holds).
 - Edits covered: stop notes, day titles, new stops, moves between days, one more day at the end. Not covered: deletes (a delete against a move is unit-tested in `tripMerge.test.ts`), shorter trips, the wishlist (a stop saved for later on one side and moved or edited on the other is unit-tested in `tripMerge.test.ts`), budget, checklist, invites, layout fields.
 - Which unanswered save landed is a guess. When another writer's save on top changed most of what the landed save changed, the base can look nearer, and the landed save then merges as theirs. No counterexample of this was found; an exact answer needs the server to say which save it stored.
 - AI runs (`AI_START` / `AI_DONE`) are not generated; their merge goes through the same `merged()` seal but is unchecked here.

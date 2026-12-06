@@ -801,6 +801,20 @@ describe("a save whose answer was lost", () => {
     expect(heard.doc.collaborators).toEqual(stored.collaborators)
     expect(heard.sync).toEqual({ k: "clean" })
   })
+
+  it("landed a save-for-later that was then undone, under their save: the stop stays on its day", () => {
+    const shelved = editorReducer(loaded(), { type: "EDIT", fn: (doc) => saveForLater(doc, "day-1", "market"), undo: { label: "Saved for later" } })
+    const { state, sent } = saving(shelved)
+    const lost = editorReducer(state, { type: "SAVE_FAILED", sent, message: "Failed to fetch", failure: "network" })
+    const undone = editorReducer(lost, { type: "UNDO" })
+    const retitled = { ...sent.days[1]!, items: [{ ...museum, title: "Theirs" }] }
+    const stored = { ...sent, updatedAt: T2, days: [sent.days[0]!, retitled] }
+    const heard = editorReducer(undone, { type: "LOADED", trip: stored, access: "owner" }) as Ready
+    expect([itemIds(heard, 0), heard.doc.ideas ?? [], heard.doc.days[1]!.items[0]!.title]).toEqual([["market"], [], "Theirs"])
+    const { state: resending, sent: again } = saving(heard)
+    const done = editorReducer(resending, { type: "SAVE_OK", sent: again, saved: { ...again, updatedAt: "2026-01-01T00:03:00Z" } }) as Ready
+    expect(done.sync).toEqual({ k: "clean" })
+  })
 })
 
 describe("undo and redo across someone else's copy", () => {
