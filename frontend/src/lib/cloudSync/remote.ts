@@ -101,13 +101,16 @@ export interface PushRequest {
   sessions: readonly CompletedSession[]
   /** History was erased here at this instant and the cloud has not yet dropped its older rows. */
   eraseSessionsUpTo: string | null
+  /** The cloud legacy XP this device last agreed with (`SyncMeta.xpBase`), or null when it has none. Legacy XP equal to it is not sent. */
+  legacyXpBase: number | null
 }
 
 export async function pushCloud(supabase: SupabaseClient, userId: string, request: PushRequest): Promise<void> {
   if (request.eraseSessionsUpTo !== null) {
     await deleteSessionsUpTo(supabase, userId, request.eraseSessionsUpTo)
   }
-  await run('save your progress', supabase.from('user_state').upsert(snapshotToStateRow(request.snapshot, userId), { onConflict: 'user_id' }))
+  const withLegacyXp = request.snapshot.gamification.legacyXp !== request.legacyXpBase
+  await run('save your progress', supabase.from('user_state').upsert(snapshotToStateRow(request.snapshot, userId, { withLegacyXp }), { onConflict: 'user_id' }))
   // A batch's columns are the union of its rows' keys, and a row missing one sends null: rows without XP go on their own.
   const rows = request.sessions.map((session) => sessionToRow(session, userId, request.snapshot.gamification.sessionXp[session.id]))
   for (const batch of [rows.filter((row) => 'xp' in row), rows.filter((row) => !('xp' in row))]) {

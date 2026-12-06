@@ -73,10 +73,15 @@ export function rowToSession(row: unknown): CompletedSession | null {
   })
 }
 
-export function snapshotToStateRow(snapshot: Snapshot, userId: string) {
+/**
+ * The progress row. `withLegacyXp: false` leaves the stored `xp` as it is:
+ * a device with no legacy XP of its own to add must not write back an older
+ * total over what a version from before per-session XP has added since.
+ */
+export function snapshotToStateRow(snapshot: Snapshot, userId: string, { withLegacyXp = true } = {}) {
   return {
     user_id: userId,
-    xp: snapshot.gamification.legacyXp,
+    ...(withLegacyXp ? { xp: snapshot.gamification.legacyXp } : {}),
     earned_badges: snapshot.gamification.earnedBadges,
     selected_theme: snapshot.gamification.selectedTheme,
     personal_bests: snapshot.history.personalBests,

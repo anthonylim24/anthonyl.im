@@ -90,6 +90,7 @@ async function push(client: SupabaseClient, userId: string, seq: number, cloudRo
       snapshot,
       sessions,
       eraseSessionsUpTo: resetAt !== null && resetAt !== meta?.pushedResetAt ? resetAt : null,
+      legacyXpBase: meta?.ownerId === userId ? meta.xpBase : null,
     })
     if (!isStill(userId, seq)) return
     markPushed(cloudRows, sessions, snapshot.gamification.sessionXp)

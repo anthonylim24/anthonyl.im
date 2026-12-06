@@ -64,7 +64,7 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}, opt
   const stateUpserts = vi.fn(async (row: Row) => {
     const refused = await pass('push')
     if (refused) return refused
-    tables.state = { ...row }
+    tables.state = { ...tables.state, ...row }
     return { error: null }
   })
   /**
@@ -815,11 +815,41 @@ describe('useCloudSync XP on session rows', () => {
     await advance(3_000)
     hook.unmount()
 
-    // That version earned 20 for its own session, added them to `xp`, and wrote back the row it knows, without `sessionXp`.
-    await cloud.sessionUpserts([sessionRow('old-version-session', { date: '2026-05-05T08:00:00.000Z' })])
+    // That version earned 20 for its own session, added them to `xp`, and wrote back the rows it knows, all without XP.
+    const resent = cloud.tables.sessions.map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => column !== 'xp')))
+    await cloud.sessionUpserts([...resent, sessionRow('old-version-session', { date: '2026-05-05T08:00:00.000Z' })])
     cloud.tables.state = { ...cloud.tables.state, xp: 120, settings: {} }
 
     expect(await totalOnNewDevice()).toBe(120 + earned)
+  })
+
+  it('what a tab from before per-session XP adds to the progress row survives a push from a device that had not heard of it', async () => {
+    const cloud = createCloud({ state: { xp: 100, settings: {} } })
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+
+    cloud.tables.state = { ...cloud.tables.state, xp: 120, settings: {} }
+    const earned = finishSession('2026-05-04')
+    await advance(3_000)
+    hook.unmount()
+
+    expect(await totalOnNewDevice()).toBe(120 + earned)
+  })
+
+  it('Clear history keeps the XP of the sessions it removes', async () => {
+    const cloud = createCloud({ state: { xp: 100, settings: {} } })
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    const earned = finishSession('2026-05-04')
+    await advance(3_000)
+    act(() => useHistoryStore.getState().clearHistory('2026-05-10T00:00:00.000Z'))
+    await advance(3_000)
+    hook.unmount()
+    expect(cloud.tables.sessions).toEqual([])
+
+    expect(await totalOnNewDevice()).toBe(100 + earned)
   })
 
   it('a resent session this device holds no XP for never blanks the XP another device put on its row', async () => {
