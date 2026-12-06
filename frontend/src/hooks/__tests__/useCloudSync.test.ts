@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BREATH_PHASES, STORAGE_KEYS } from '@/lib/constants'
 import { INITIAL_SYNC_STATE } from '@/lib/cloudSync/machine'
-import { readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
+import { adoptSyncMeta, readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
 import { eraseAllData, useSyncStore } from '@/lib/cloudSync/store'
 import { reportClientEvent } from '@/lib/telemetry'
 import { completeSession } from '@/breathflow/session/completeSession'
@@ -521,7 +521,7 @@ describe('useCloudSync merging', () => {
   })
 
   it('a full storage costs only the copy on disk: a change made signed out still lands', async () => {
-    writeSyncMeta({ ownerId: 'user_1', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
+    adoptSyncMeta({ ownerId: 'user_1', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
     renderHook(() => useCloudSync())
     await advance(0)
     vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
@@ -631,6 +631,24 @@ describe('useCloudSync across devices and tabs', () => {
     expect(cloud.tables.state).toMatchObject({ xp: 120, settings: expect.objectContaining({ sessionXp: { 'earned-here': 30 } }) })
   })
 
+  it("a tab from before per-session XP that hands the device on after a first sign-in leaves none of that account's session XP", async () => {
+    useGamificationStore.setState({ legacyXp: 0, earnedBadges: ['first_session'], sessionXp: { 'anonymous-session': 30 } })
+    const cloud = createCloud({ state: { xp: 0, settings: {} } })
+    signInAs('user_a')
+    supabaseMock.createClerkSupabaseClient.mockReturnValue(cloud.client)
+    const hook = renderHook(() => useCloudSync())
+    await advance(3_000)
+    hook.unmount()
+
+    // That tab signed in as user_b: it emptied the stores, named user_b, then pulled user_b's progress.
+    localStorage.setItem(STORAGE_KEYS.SYNC_META, JSON.stringify({ ownerId: 'user_b', xpBase: 500, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null }))
+    localStorage.setItem(STORAGE_KEYS.GAMIFICATION, JSON.stringify({ state: { xp: 500, earnedBadges: ['first_session'], selectedTheme: 'default' }, version: 1 }))
+    await loadDevice(saveDevice(), { reload: true })
+
+    expect(useGamificationStore.getState().legacyXp).toBe(500)
+    expect(useGamificationStore.getState().sessionXp).toEqual({})
+  })
+
   it("a tab whose device another tab hands to a different account keeps none of the first account's data", async () => {
     const cloudA = createCloud({ state: { xp: 0, settings: {} }, sessions: [sessionRow('a-private')] })
     const cloudB = createCloud({ state: { xp: 0, settings: {} } })
@@ -661,6 +679,69 @@ describe('useCloudSync across devices and tabs', () => {
     expect(useHistoryStore.getState().sessions).toEqual([])
     expect(cloudB.tables.sessions).toEqual([])
     expect(localStorage.getItem(STORAGE_KEYS.SESSION_HISTORY)).not.toContain('a-private')
+  })
+
+  it("a change made here after another tab names a new owner, but before this tab hears of it, does not adopt that owner's name for the first account's data", async () => {
+    const cloudA = createCloud({ state: { xp: 0, settings: {} }, sessions: [sessionRow('a-private')] })
+    signInAs('user_a')
+    supabaseMock.createClerkSupabaseClient.mockReturnValue(cloudA.client)
+    renderHook(() => useCloudSync())
+    await advance(3_000)
+
+    // The other tab has written user_b as the owner; its storage event has not arrived yet.
+    localStorage.setItem(STORAGE_KEYS.SYNC_META, JSON.stringify({ ownerId: 'user_b', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null }))
+    act(() => useSettingsStore.getState().setTheme('dark'))
+    act(() => writeFromOtherTab(STORAGE_KEYS.SESSION_HISTORY, JSON.stringify({ state: getEmptyHistoryState(), version: 1 })))
+    await advance(0)
+
+    expect(useHistoryStore.getState().sessions).toEqual([])
+  })
+
+  it('a push held while another tab owned the device goes up once the device is this account\'s again', async () => {
+    const cloudA = createCloud({ state: { xp: 0, settings: {} } })
+    signInAs('user_a')
+    supabaseMock.createClerkSupabaseClient.mockReturnValue(cloudA.client)
+    renderHook(() => useCloudSync())
+    await advance(3_000)
+
+    const metaFor = (ownerId: string) => JSON.stringify({ ownerId, xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
+    act(() => writeFromOtherTab(STORAGE_KEYS.SYNC_META, metaFor('user_b')))
+    act(() => useSettingsStore.getState().setTheme('dark'))
+    await advance(5_000)
+    cloudA.stateUpserts.mockClear()
+
+    act(() => writeFromOtherTab(STORAGE_KEYS.SYNC_META, metaFor('user_a')))
+    act(() => useSettingsStore.getState().setTheme('light'))
+    await advance(5_000)
+
+    expect(cloudA.stateUpserts).toHaveBeenCalled()
+    expect(cloudA.tables.state).toMatchObject({ user_id: 'user_a', settings: expect.objectContaining({ theme: 'light' }) })
+  })
+
+  it('a full storage that still names the previous account does not stop the new one syncing', async () => {
+    writeSyncMeta({ ownerId: 'user_a', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+    })
+    const cloudB = createCloud({ state: { xp: 0, settings: {} } })
+    cloudB.hold('pull')
+    signInAs('user_b')
+    supabaseMock.createClerkSupabaseClient.mockReturnValue(cloudB.client)
+    renderHook(() => useCloudSync())
+    await advance(100)
+
+    act(() => {
+      useHistoryStore.setState({ sessions: [session('b-before-pull')] })
+    })
+    cloudB.release('pull')
+    await advance(3_000)
+
+    expect(useHistoryStore.getState().sessions.map((s) => s.id)).toEqual(['b-before-pull'])
+    expect(cloudB.tables.sessions.map((row) => row.id)).toEqual(['b-before-pull'])
+
+    act(() => useSettingsStore.getState().setTheme('dark'))
+    await advance(3_000)
+    expect(cloudB.tables.state).toMatchObject({ user_id: 'user_b', settings: expect.objectContaining({ theme: 'dark' }) })
   })
 })
 

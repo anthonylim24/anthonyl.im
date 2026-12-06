@@ -15,9 +15,11 @@ import type { Snapshot } from './snapshot'
  * no column for them: `updatedAt` (which copy of the preferences is newer),
  * `resetAt` (when history was last erased) and `sessionXp` (the XP each
  * session earned). The `xp` column holds the legacy XP only, as localStorage
- * does (`StoredGamification`): older versions read it as their total, and a
- * row they write drops `sessionXp`, which the merge then takes from the
- * devices that still hold it.
+ * does (`StoredGamification`): older versions read it as their total. A row
+ * they write drops `sessionXp`; every device pushes its whole copy after each
+ * pull, so it comes back from the next device that holds it to sync. Only an
+ * entry no device holds any more is lost, which the schema cannot prevent
+ * without a server-side merge.
  */
 
 export function sessionToRow(session: CompletedSession, userId: string) {

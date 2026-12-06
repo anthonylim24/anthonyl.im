@@ -10,7 +10,7 @@ import {
   getLocalDayStart,
   getSessionDayKey,
 } from '@/lib/localDates'
-import { followOwnerChange, mergeWithinOwner } from '@/lib/cloudSync/meta'
+import { mergeWithinOwner, onOwnerChange } from '@/lib/cloudSync/meta'
 import { createBrowserJSONStorage, followOtherTabs } from '@/lib/persistStorage'
 import { mergeHistoryStates, type PersistedHistoryState } from './historyMerge'
 import {
@@ -194,4 +194,5 @@ export const useHistoryStore = create<HistoryState>()(
 )
 
 followOtherTabs(useHistoryStore, STORAGE_KEYS.SESSION_HISTORY)
-followOwnerChange(useHistoryStore)
+// For when another tab's store writes reach this one before its change of owner does.
+onOwnerChange(() => void useHistoryStore.persist.rehydrate())

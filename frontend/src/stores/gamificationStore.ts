@@ -1,7 +1,8 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { persist, type PersistStorage } from 'zustand/middleware'
+import { storedOwner } from '@/lib/cloudSync/meta'
 import { STORAGE_KEYS } from '@/lib/constants'
-import { createBrowserJSONStorage, followOtherTabs } from '@/lib/persistStorage'
+import { followOtherTabs, writeLocal } from '@/lib/persistStorage'
 import { DEFAULT_ORB_THEME_ID } from '@/breathflow/gamify/orbThemes'
 import { isNonNegativeNumber, isRecord } from './sessionRecord'
 
@@ -30,16 +31,26 @@ interface GamificationState {
 export type PersistedGamificationState = Pick<GamificationState, 'legacyXp' | 'sessionXp' | 'earnedBadges' | 'selectedTheme'>
 
 /**
- * How progress is written to localStorage and export files. Older versions
- * read and write `xp` as their running total, so it holds the legacy XP only:
- * what such a version adds to it is legacy too, and the per-session XP rides
- * beside it where that version neither reads nor keeps it.
+ * The progress record under `breathwork-gamification`, in the shape versions
+ * from before per-session XP read and rewrite whole. They take `xp` as their
+ * running total, so it holds the legacy XP only, and what they add to it is
+ * legacy too.
  */
 export interface StoredGamification {
   xp: number
-  sessionXp: Record<string, number>
   earnedBadges: string[]
   selectedTheme: string
+}
+
+/**
+ * The XP each session earned, under `breathwork-session-xp`, a key those
+ * versions never write: kept inside the record, their next write would drop
+ * it. `ownerId` is the account the device's data belonged to when it was
+ * written, or null before any had signed in.
+ */
+export interface StoredSessionXp {
+  sessionXp: Record<string, number>
+  ownerId: string | null
 }
 
 export const GAMIFICATION_STORAGE_VERSION = 1
@@ -63,7 +74,7 @@ function parseSessionXp(value: unknown): Record<string, number> {
   return sessionXp
 }
 
-/** Reads a `StoredGamification`, or a copy an older version wrote (no `sessionXp`). */
+/** Reads a progress copy with the legacy XP in `xp`: a `StoredGamification`, an older version's, or the cloud's (with `sessionXp`). */
 export function migratePersistedGamificationState(
   persistedState: unknown
 ): PersistedGamificationState {
@@ -89,7 +100,76 @@ export function pickPersistedGamification(state: PersistedGamificationState): Pe
 }
 
 export function toStoredGamification(state: PersistedGamificationState): StoredGamification {
-  return { xp: state.legacyXp, sessionXp: state.sessionXp, earnedBadges: state.earnedBadges, selectedTheme: state.selectedTheme }
+  return { xp: state.legacyXp, earnedBadges: state.earnedBadges, selectedTheme: state.selectedTheme }
+}
+
+export function toStoredSessionXp(state: PersistedGamificationState, ownerId: string | null): StoredSessionXp {
+  return { sessionXp: state.sessionXp, ownerId }
+}
+
+/**
+ * A record as an erase or a switch of account leaves it. Older versions do
+ * both by rewriting the record whole and leave this key alone; it cannot be
+ * the record a ledger with entries was written beside, because the session
+ * that earns the first entry also earns `first_session`.
+ */
+function isFirstRun(progress: PersistedGamificationState): boolean {
+  return progress.legacyXp === 0 && progress.earnedBadges.length === 0
+}
+
+/**
+ * The progress the two stored values describe (each the untrusted `state` of
+ * its key), on a device whose data now belongs to `ownerId`. The XP each
+ * session earned counts for the account it was written for, or for the first
+ * to sign in when it was written before any had, and not after an erase.
+ */
+export function readStoredProgress(record: unknown, ledger: unknown, ownerId: string | null): PersistedGamificationState {
+  const progress = { ...migratePersistedGamificationState(record), sessionXp: {} }
+  if (!isRecord(ledger) || isFirstRun(progress)) return progress
+  return ledger.ownerId === null || ledger.ownerId === ownerId ? { ...progress, sessionXp: parseSessionXp(ledger.sessionXp) } : progress
+}
+
+function browserLocalStorage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage
+  } catch {
+    return null
+  }
+}
+
+function readStoredState(storage: Storage, key: string): { state: unknown } | null {
+  const raw = storage.getItem(key)
+  if (raw === null) return null
+  try {
+    const value: unknown = JSON.parse(raw)
+    return isRecord(value) ? { state: value.state } : null
+  } catch {
+    return null
+  }
+}
+
+/** One store over two keys: `StoredGamification` and `StoredSessionXp`. Reads any version's record into the current shape. */
+function progressStorage(): PersistStorage<PersistedGamificationState> | undefined {
+  const storage = browserLocalStorage()
+  if (!storage) return undefined
+  return {
+    getItem: (name) => {
+      const record = readStoredState(storage, name)
+      if (!record) return null
+      const progress = readStoredProgress(record.state, readStoredState(storage, STORAGE_KEYS.SESSION_XP)?.state, storedOwner())
+      // An older version's erase, forgotten for good: once that version earns again the record no longer shows it.
+      if (isFirstRun(progress)) storage.removeItem(STORAGE_KEYS.SESSION_XP)
+      return { state: progress, version: GAMIFICATION_STORAGE_VERSION }
+    },
+    setItem: (name, { state }) => {
+      writeLocal(storage, name, JSON.stringify({ state: toStoredGamification(state), version: GAMIFICATION_STORAGE_VERSION }))
+      writeLocal(storage, STORAGE_KEYS.SESSION_XP, JSON.stringify({ state: toStoredSessionXp(state, storedOwner()), version: GAMIFICATION_STORAGE_VERSION }))
+    },
+    removeItem: (name) => {
+      storage.removeItem(name)
+      storage.removeItem(STORAGE_KEYS.SESSION_XP)
+    },
+  }
 }
 
 export const useGamificationStore = create<GamificationState>()(
@@ -117,19 +197,14 @@ export const useGamificationStore = create<GamificationState>()(
     }),
     {
       name: STORAGE_KEYS.GAMIFICATION,
-      storage: createBrowserJSONStorage<StoredGamification>(),
+      storage: progressStorage(),
       version: GAMIFICATION_STORAGE_VERSION,
-      partialize: (state) => toStoredGamification(state),
-      migrate: (persistedState) => toStoredGamification(migratePersistedGamificationState(persistedState)),
-      // zustand calls `migrate` only on a version change; same-version data is cleaned here.
-      // A tab on an older version writes no `sessionXp`; it never saw the per-session XP, so this tab's stands.
-      merge: (persisted, current) => {
-        if (persisted === undefined) return current
-        const stored = migratePersistedGamificationState(persisted)
-        return { ...current, ...stored, sessionXp: isRecord(persisted) && 'sessionXp' in persisted ? stored.sessionXp : current.sessionXp }
-      },
+      partialize: (state) => pickPersistedGamification(state),
+      // `progressStorage` has already cleaned it. Another tab's copy replaces this one's, as their erase must win.
+      merge: (persisted, current) => persisted === undefined ? current : { ...current, ...pickPersistedGamification(persisted as PersistedGamificationState) },
     },
   ),
 )
 
 followOtherTabs(useGamificationStore, STORAGE_KEYS.GAMIFICATION)
+followOtherTabs(useGamificationStore, STORAGE_KEYS.SESSION_XP)

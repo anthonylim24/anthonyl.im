@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClerkSupabaseClient } from '@/lib/supabase'
 import { reportClientEvent } from '@/lib/telemetry'
 import { mergeSnapshots } from '@/lib/cloudSync/merge'
-import { agreedXp, isDisplaced, markSyncMetaDirty, readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
+import { adoptSyncMeta, agreedXp, isDisplaced, markSyncMetaDirty, onOwnerChange, readSyncMeta, writeSyncMeta } from '@/lib/cloudSync/meta'
 import { pullCloud, pushCloud, sessionsToPush, upsertProfile } from '@/lib/cloudSync/remote'
 import { applySnapshot, readLocalSnapshot, resetLocalStores, subscribeToStores } from '@/lib/cloudSync/snapshot'
 import { dispatchSync, setSyncClient, useSyncStore } from '@/lib/cloudSync/store'
@@ -31,7 +31,7 @@ function claimDevice(userId: string) {
   const meta = readSyncMeta()
   if (!meta || meta.ownerId === userId) return
   resetLocalStores(null)
-  writeSyncMeta({ ownerId: userId, xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
+  adoptSyncMeta({ ownerId: userId, xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null })
 }
 
 /**
@@ -54,8 +54,8 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
       localIsOwn: own,
       erasedAt: own ? meta.erasedAt : null,
     })
-    applySnapshot(merged)
-    writeSyncMeta({
+    // Named first, so what the stores write is stamped with this account (`StoredSessionXp`).
+    adoptSyncMeta({
       ownerId: userId,
       xpBase: cloud.snapshot.gamification.legacyXp,
       pushingXp: null,
@@ -64,6 +64,7 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
       // Kept until a push has carried the erase up, in case this one fails.
       erasedAt: own ? meta.erasedAt : null,
     })
+    applySnapshot(merged)
     dispatchSync({ type: 'PULL_OK', seq })
     return cloud.sessionIds
   } catch (error) {
@@ -75,7 +76,7 @@ async function pull(client: SupabaseClient, userId: string, seq: number): Promis
 
 async function push(client: SupabaseClient, userId: string, seq: number, cloudIds: Set<string>): Promise<void> {
   const before = useSyncStore.getState().state
-  // Left dirty, so it shows unsynced until this tab signs in as the device's owner.
+  // Left dirty, so it shows unsynced until this tab signs in as the device's owner, or the device is this account's again (`OWNER_RETURNED`).
   if (before.tag !== 'ready' || !before.dirty || before.pushing || isDisplaced(userId)) return
   dispatchSync({ type: 'PUSH_START' })
 
@@ -132,6 +133,13 @@ export function useCloudSync() {
   useEffect(() => {
     if (userId) claimDevice(userId)
     dispatchSync(userId ? { type: 'SIGNED_IN', userId } : { type: 'SIGNED_OUT' })
+  }, [userId])
+
+  useEffect(() => {
+    if (!userId) return
+    return onOwnerChange((owner) => {
+      if (owner === userId) dispatchSync({ type: 'OWNER_RETURNED' })
+    })
   }, [userId])
 
   const saveProfile = useEffectEvent(() => {

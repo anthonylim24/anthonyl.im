@@ -21,6 +21,15 @@ function persist(key: string, state: unknown, version = 1) {
   localStorage.setItem(key, JSON.stringify({ state, version }))
 }
 
+/** A new page load: nothing in memory, everything read from storage. */
+async function reload() {
+  const stored = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).map((key) => [key, localStorage.getItem(key)!] as const)
+  resetAll()
+  localStorage.clear()
+  for (const [key, value] of stored) localStorage.setItem(key, value)
+  await useGamificationStore.persist.rehydrate()
+}
+
 function resetAll() {
   useHistoryStore.setState(getEmptyHistoryState())
   useGamificationStore.setState({ sessionXp: {}, legacyXp: 0, earnedBadges: [], selectedTheme: 'default' })
@@ -110,15 +119,78 @@ describe('two tabs', () => {
     await expect.poll(() => usePracticeStore.getState().dailyGoalMinutes).toBe(10)
   })
 
-  it('a tab still on a version from before per-session XP adds to the legacy XP and keeps the XP each session earned', async () => {
-    useGamificationStore.setState({ legacyXp: 100, sessionXp: { s1: 30 } })
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.GAMIFICATION)!).state).toMatchObject({ xp: 100 })
+  it('a tab still on a version from before per-session XP adds to the legacy XP and the XP each session earned survives it', async () => {
+    persist(STORAGE_KEYS.GAMIFICATION, { xp: 100, earnedBadges: ['first_session'], selectedTheme: 'default' })
+    await useGamificationStore.persist.rehydrate()
+    useGamificationStore.getState().awardSessionXP('s1', 30)
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.GAMIFICATION)!).state).toEqual({ xp: 100, earnedBadges: ['first_session'], selectedTheme: 'default' })
 
-    // That version read `xp` as its total, earned 20 and wrote back only the fields it knows.
-    writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 120, earnedBadges: [], selectedTheme: 'default' })
-
+    // That version read `xp` as its total, earned 20 and wrote back the record it knows.
+    writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 120, earnedBadges: ['first_session'], selectedTheme: 'default' })
     await expect.poll(() => totalXP(useGamificationStore.getState())).toBe(150)
-    expect(useGamificationStore.getState().sessionXp).toEqual({ s1: 30 })
+
+    await reload()
+    expect(totalXP(useGamificationStore.getState())).toBe(150)
+  })
+
+  it('"Clear all data" in a tab from before per-session XP takes the XP each session earned with it', async () => {
+    useGamificationStore.setState({ legacyXp: 100, earnedBadges: ['first_session'] })
+    useGamificationStore.getState().awardSessionXP('s1', 30)
+
+    writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 0, earnedBadges: [], selectedTheme: 'default' })
+    await expect.poll(() => totalXP(useGamificationStore.getState())).toBe(0)
+
+    await reload()
+    expect(useGamificationStore.getState().legacyXp).toBe(0)
+    expect(useGamificationStore.getState().sessionXp).toEqual({})
+  })
+
+  it('a tab from before per-session XP that hands the device to another account leaves none of the XP each session earned here', async () => {
+    localStorage.setItem(STORAGE_KEYS.SYNC_META, JSON.stringify({ ownerId: 'user_a', xpBase: 0, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null }))
+    useGamificationStore.setState({ legacyXp: 0, earnedBadges: ['first_session'] })
+    useGamificationStore.getState().awardSessionXP('a-session', 30)
+
+    // Its sign-in as user_b emptied the stores, named user_b, and pulled user_b's progress.
+    localStorage.setItem(STORAGE_KEYS.SYNC_META, JSON.stringify({ ownerId: 'user_b', xpBase: 500, pushingXp: null, dirty: false, pushedResetAt: null, erasedAt: null }))
+    writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 500, earnedBadges: ['first_session', 'streak_7'], selectedTheme: 'default' })
+
+    await reload()
+    expect(useGamificationStore.getState().legacyXp).toBe(500)
+    expect(useGamificationStore.getState().sessionXp).toEqual({})
+  })
+
+  it('an older tab that writes before it has caught up with a badge earned here keeps the XP each session earned', async () => {
+    persist(STORAGE_KEYS.GAMIFICATION, { xp: 100, earnedBadges: ['first_session'], selectedTheme: 'default' })
+    await useGamificationStore.persist.rehydrate()
+    useGamificationStore.getState().awardSessionXP('s1', 30)
+    useGamificationStore.getState().unlockBadges(['streak_7'])
+
+    writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 100, earnedBadges: ['first_session'], selectedTheme: 'aurora' })
+
+    await reload()
+    expect(totalXP(useGamificationStore.getState())).toBe(130)
+  })
+
+  it('an erase in an older tab stays erased once this tab has seen it, even after that tab earns again', async () => {
+    useGamificationStore.setState({ legacyXp: 100, earnedBadges: ['first_session'] })
+    useGamificationStore.getState().awardSessionXP('s1', 30)
+
+    writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 0, earnedBadges: [], selectedTheme: 'default' })
+    await expect.poll(() => useGamificationStore.getState().sessionXp).toEqual({})
+    writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 20, earnedBadges: ['first_session'], selectedTheme: 'default' })
+
+    await reload()
+    expect(totalXP(useGamificationStore.getState())).toBe(20)
+  })
+
+  it('"Clear all data" in another tab empties the XP each session earned here', async () => {
+    useGamificationStore.setState({ legacyXp: 100, earnedBadges: ['first_session'] })
+    useGamificationStore.getState().awardSessionXP('s1', 30)
+
+    writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 0, earnedBadges: [], selectedTheme: 'default' })
+    writeFromOtherTab(STORAGE_KEYS.SESSION_XP, { sessionXp: {}, ownerId: null })
+
+    await expect.poll(() => useGamificationStore.getState().sessionXp).toEqual({})
   })
 
   it('ignores keys that are not its own', async () => {

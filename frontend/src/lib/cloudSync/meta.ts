@@ -70,11 +70,22 @@ export function agreedXp(meta: SyncMeta, cloudXp: number): number {
   return meta.pushingXp === cloudXp ? cloudXp : meta.xpBase
 }
 
+/**
+ * A record storage refused (full, or blocked), and what storage held instead.
+ * This tab goes by the refused record while storage still holds that, so its
+ * own failed write is never taken for another tab's claim on the device.
+ */
+let unstored: { meta: SyncMeta; stored: string | null } | null = null
+
 export function readSyncMeta(storage: MetaStorage | null = browserStorage()): SyncMeta | null {
-  return parseSyncMeta(storage?.getItem(STORAGE_KEYS.SYNC_META) ?? null)
+  const stored = storage?.getItem(STORAGE_KEYS.SYNC_META) ?? null
+  if (unstored?.stored === stored) return unstored.meta
+  unstored = null
+  return parseSyncMeta(stored)
 }
 
-function storedOwner(): string | null {
+/** The account this device's data belongs to, or null before any has signed in. */
+export function storedOwner(): string | null {
   return readSyncMeta()?.ownerId ?? null
 }
 
@@ -84,18 +95,29 @@ export function isDisplaced(userId: string): boolean {
   return owner !== null && owner !== userId
 }
 
-/** The account the stores in this tab hold data for: the stored owner when they loaded, or when this tab last named one. */
+/** The account the stores in this tab hold data for: the stored owner when they loaded, or since this tab loaded another's. */
 let ownerInThisTab = storedOwner()
 
+/** Records `meta`. Whose data this tab holds is unchanged: see `adoptSyncMeta`. */
 export function writeSyncMeta(meta: SyncMeta, storage: MetaStorage | null = browserStorage()): void {
+  const value = JSON.stringify(meta)
+  if (storage) writeLocal(storage, STORAGE_KEYS.SYNC_META, value)
+  const stored = storage?.getItem(STORAGE_KEYS.SYNC_META) ?? null
+  unstored = stored === value ? null : { meta, stored }
+}
+
+/** Records `meta` once this tab's stores hold its owner's data: emptied for that account, or merged with its cloud copy. */
+export function adoptSyncMeta(meta: SyncMeta): void {
+  writeSyncMeta(meta)
   ownerInThisTab = meta.ownerId
-  if (storage) writeLocal(storage, STORAGE_KEYS.SYNC_META, JSON.stringify(meta))
 }
 
 /**
  * A persisted store's `merge` for following other tabs. Two copies of one
- * account's data are merged; once another tab has handed this device to a
- * different account (`claimDevice` there), this tab's copy is the previous
+ * account's data are merged, and so is this tab's data from before any
+ * account once another tab names the first one, as that tab's own pull
+ * merged its copy. Once another tab has handed this device from one account
+ * to another (`claimDevice` there), this tab's copy is the previous
  * account's and is replaced by the stored one, never merged into it. That
  * other tab empties the stores before naming the new owner, so what is
  * stored by then is the new owner's.
@@ -106,27 +128,26 @@ export function mergeWithinOwner<T>(
 ): (persisted: unknown, current: T) => T {
   return (persisted, current) => {
     const owner = storedOwner()
-    if (owner === ownerInThisTab) return merge(persisted, current)
+    const previous = ownerInThisTab
     ownerInThisTab = owner
-    return replace(persisted, current)
+    return previous === owner || previous === null ? merge(persisted, current) : replace(persisted, current)
   }
 }
 
-/**
- * Re-reads `store` when another tab hands this device to a different
- * account, for when that tab's store writes reached this one before its
- * ownership change did.
- */
-export function followOwnerChange(store: { persist: { rehydrate: () => Promise<void> | void } }): void {
-  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
-  window.addEventListener('storage', (event) => {
+/** Calls `listener` with the new owner when another tab changes whose device this is. Returns the unsubscribe. */
+export function onOwnerChange(listener: (owner: string | null) => void): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return () => {}
+  const onStorage = (event: StorageEvent) => {
     if (event.key !== STORAGE_KEYS.SYNC_META) return
-    if (parseSyncMeta(event.oldValue)?.ownerId !== parseSyncMeta(event.newValue)?.ownerId) void store.persist.rehydrate()
-  })
+    const owner = parseSyncMeta(event.newValue)?.ownerId ?? null
+    if ((parseSyncMeta(event.oldValue)?.ownerId ?? null) !== owner) listener(owner)
+  }
+  window.addEventListener('storage', onStorage)
+  return () => window.removeEventListener('storage', onStorage)
 }
 
-/** Records an unsynced local change for the account that owns this device's data. */
+/** Records an unsynced local change for the account that owns this device's data, when the change was to that account's data. */
 export function markSyncMetaDirty(storage: MetaStorage | null = browserStorage()): void {
   const meta = readSyncMeta(storage)
-  if (meta && !meta.dirty) writeSyncMeta({ ...meta, dirty: true }, storage)
+  if (meta && !meta.dirty && meta.ownerId === ownerInThisTab) writeSyncMeta({ ...meta, dirty: true }, storage)
 }
