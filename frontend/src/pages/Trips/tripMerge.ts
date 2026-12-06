@@ -13,7 +13,8 @@ import type { ItineraryItem, Trip, TripDay } from "./types"
 //
 // Rules, per day:
 // - a day only one side touched takes that side's version;
-// - for a day both touched, items merge by id: the traveller's edit to an
+// - for a day both touched (or both added: the same longer trip makes the
+//   same day), items merge by id: the traveller's edit to an
 //   item wins, items they added and items the other side added are both
 //   kept, an item the other side deleted goes unless the traveller edited it,
 //   an item the traveller deleted stays deleted (with "Use theirs", their
@@ -22,11 +23,13 @@ import type { ItineraryItem, Trip, TripDay } from "./types"
 //   (moved by both, the traveller's day, or the chosen side's), carrying the
 //   edit the item rule picks. A move is not an edit: a stop one side deleted
 //   while the other moved it follows the delete rule above. Saving it for
-//   later is a move (to the wishlist), and the edit that wins goes with it;
+//   later, and putting an idea on a day, are moves (off or onto the days),
+//   and the edit that wins goes with it;
 // - a day field (title, city, notes, …) both sides changed differently, or a
 //   change to the list of days on both sides, is a real conflict. Resolved,
 //   the chosen side's list of days wins together with its dates, so the days
-//   always match the trip's start and end;
+//   always match the trip's start and end. A stop on a day that list dropped
+//   goes back where the other side has it, a day or the wishlist;
 // - a stop is on a day or on the wishlist, never both: when the other side
 //   scheduled a wishlist idea the traveller was editing (an AI review that
 //   finished after they pressed Stop), the stop stays on its day and their
@@ -222,11 +225,12 @@ function mergePlan(
     const bd = b.get(id)
     const md = m.get(id)
     const td = t.get(id)
-    if (!md || !td || !bd) {
+    if (!md || !td) {
       days.push((side === "theirs" ? (td ?? md) : (md ?? td))!)
       continue
     }
-    const merged = mergeDay(bd, md, td, side)
+    // A day both sides added (the same longer trip makes the same day) merges from an empty one.
+    const merged = mergeDay(bd ?? ({ id, items: [] } as unknown as TripDay), md, td, side)
     if (merged === NO_MERGE) return NO_MERGE
     days.push(merged)
   }
@@ -347,7 +351,26 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
     if (sameJson(ml, bl)) continue // theirs already
     out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
   }
+  const stray = strays(mine, theirs, out as unknown as Trip)
+  if (stray.length > 0) out.ideas = [...((out.ideas as ItineraryItem[] | undefined) ?? []), ...stray]
   return scheduledOnce(base, mine, shelvedContent(base, mine, theirs, out as unknown as Trip, side ?? "mine"))
+}
+
+const everyStop = (trip: Pick<Trip, "days" | "ideas">) => [...trip.days.flatMap((d) => d.items), ...(trip.ideas ?? [])]
+
+/**
+ * Stops both sides kept that the merge left nowhere: one side put an idea on
+ * a day the other side's list of days dropped. Like a stop on a dropped day
+ * (`onePlacePerStop`), it goes back where the other side has it: the wishlist.
+ */
+function strays(mine: Trip, theirs: Trip, out: Pick<Trip, "days" | "ideas">): ItineraryItem[] {
+  const here = new Set(everyStop(out).map((i) => i.id))
+  const theirsHas = new Map(everyStop(theirs).map((i) => [i.id, i]))
+  const wished = new Map([...(theirs.ideas ?? []), ...(mine.ideas ?? [])].map((i) => [i.id, i]))
+  return everyStop(mine).flatMap((item) => {
+    if (here.has(item.id) || !theirsHas.has(item.id)) return []
+    return [wished.get(item.id) ?? (split(item).content as unknown as ItineraryItem)]
+  })
 }
 
 /** Fields that putting a stop on a day or the wishlist sets or clears (`asIdea`, a move): never an edit. */
@@ -361,29 +384,36 @@ const split = (item: ItineraryItem) => {
 }
 
 /**
- * A stop one side saved for later while the other kept it on a day (moved,
- * edited, or both). `onePlacePerStop` settled where it goes; its content is
- * settled here by the item rule, the same wherever it went, so an edit made on
- * the day reaches the wishlist and an edit to the idea reaches the day.
+ * A stop that went between the days and the wishlist on either side: saved
+ * for later, or an idea put on a day, while the other side kept it where it
+ * was or did the same (and maybe edited it). Where it goes is settled by the
+ * moves; its content is settled here by the item rule, the same wherever it
+ * went, so an edit made on the day reaches the wishlist and an edit to the
+ * idea reaches the day. Measured by the whole item, the move itself
+ * (`fromWishlist`, a time dropped) would read as an edit, and with both sides
+ * moving it, the stop would look new to both and one side's would win whole.
  */
-export function shelvedContent<T extends Pick<Trip, "days" | "ideas">>(
-  base: Pick<Trip, "days">,
+function shelvedContent<T extends Pick<Trip, "days" | "ideas">>(
+  base: Pick<Trip, "days" | "ideas">,
   mine: Pick<Trip, "days" | "ideas">,
   theirs: Pick<Trip, "days" | "ideas">,
   out: T,
   side: Side,
 ): T {
   const [m, t] = [placesOf(mine.days), placesOf(theirs.days)]
-  const [mIdeas, tIdeas] = [mine, theirs].map((s) => new Map((s.ideas ?? []).map((i) => [i.id, i])))
+  const [bIdeas, mIdeas, tIdeas] = [base, mine, theirs].map((s) => new Map((s.ideas ?? []).map((i) => [i.id, i])))
+  const onDays = placesOf(base.days)
+  const b = new Map([...bIdeas!, ...[...onDays].map(([id, p]) => [id, p.item] as const)])
   const content = new Map<string, Record<string, unknown>>()
-  for (const [id, bs] of placesOf(base.days)) {
+  for (const [id, bi] of b) {
     const ms = m.get(id)?.item
     const ts = t.get(id)?.item
     const mc = ms ?? mIdeas!.get(id)
     const tc = ts ?? tIdeas!.get(id)
-    if (!mc || !tc || !ms === !ts) continue
-    const [b, mineSide, theirsSide] = [bs.item, mc, tc].map((i) => split(i).content)
-    content.set(id, pickEntry(b!, mineSide!, theirsSide!, side))
+    const wasOnDay = onDays.has(id)
+    if (!mc || !tc || (!!ms === wasOnDay && !!ts === wasOnDay)) continue
+    const [before, mineSide, theirsSide] = [bi, mc, tc].map((i) => split(i).content)
+    content.set(id, pickEntry(before!, mineSide!, theirsSide!, side))
   }
   if (content.size === 0) return out
   const withContent = (item: ItineraryItem) => {
@@ -404,7 +434,7 @@ const DAY_ONLY = new Set(["id", "time", "endTime", "highlight"])
  * comes back as soon as the traveller touches it (or undoes an edit to it),
  * and the trip lists it twice.
  */
-export function scheduledOnce<T extends Pick<Trip, "days" | "ideas">>(base: Pick<Trip, "ideas">, mine: Pick<Trip, "ideas">, trip: T): T {
+function scheduledOnce<T extends Pick<Trip, "days" | "ideas">>(base: Pick<Trip, "ideas">, mine: Pick<Trip, "ideas">, trip: T): T {
   const ideas = trip.ideas ?? []
   if (ideas.length === 0) return trip
   const onDays = new Set(trip.days.flatMap((d) => d.items.map((i) => i.id)))

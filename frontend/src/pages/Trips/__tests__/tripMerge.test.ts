@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { saveForLater } from "../tripEdits"
+import { ideaToDay, saveForLater } from "../tripEdits"
 import { mergeItems, rebaseTrip, resolveTrip, sameJson } from "../tripMerge"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 import { makeItem, makeTrip } from "./tripFixtures"
@@ -327,6 +327,57 @@ describe("a stop moved to another day", () => {
       const useTheirs = resolveTrip(start, mine, theirs, "theirs")
       expect([placesOfX(useTheirs), idea(useTheirs)]).toEqual([[{ day: "day-2", notes: "Theirs" }], []])
     })
+  })
+})
+
+describe("a wishlist idea placed on a day on one side and edited on the other", () => {
+  const w = item("w", "Pastéis de Belém")
+  const start = makeTrip({ days: [day("day-1", [item("y")]), day("day-2", [])], ideas: [w] })
+  const newer = (trip: Trip): Trip => ({ ...trip, updatedAt: "2026-01-02T00:00:00Z" })
+  const placed = (trip: Trip) => ideaToDay(trip, "w", "day-2")
+  const noted = (trip: Trip, notes: string): Trip => ({ ...trip, ideas: trip.ideas!.map((i) => (i.id === "w" ? { ...i, notes } : i)) })
+  const where = (trip: Trip) => ({
+    days: trip.days.flatMap((d) => d.items.filter((i) => i.id === "w").map((i) => ({ day: d.id, notes: i.notes ?? null }))),
+    ideas: (trip.ideas ?? []).filter((i) => i.id === "w").length,
+  })
+  const onDay2 = (notes: string) => ({ days: [{ day: "day-2", notes }], ideas: 0 })
+
+  it("is on the day with the notes, whichever side placed it and whichever side wins", () => {
+    for (const [mine, theirs, notes] of [
+      [placed(start), newer(noted(start, "Theirs")), "Theirs"],
+      [noted(start, "Mine"), newer(placed(start)), "Mine"],
+    ] as const) {
+      expect(where(rebaseTrip(start, mine, theirs)!)).toEqual(onDay2(notes))
+      expect(where(resolveTrip(start, mine, theirs, "mine"))).toEqual(onDay2(notes))
+      expect(where(resolveTrip(start, mine, theirs, "theirs"))).toEqual(onDay2(notes))
+    }
+  })
+
+  it("both edited: the side that wins the clash wins the notes", () => {
+    const mine = placed(noted(start, "Mine"))
+    const theirs = newer(noted(start, "Theirs"))
+    expect(where(rebaseTrip(start, mine, theirs)!)).toEqual(onDay2("Mine"))
+    expect(where(resolveTrip(start, mine, theirs, "theirs"))).toEqual(onDay2("Theirs"))
+  })
+
+  it("placed by both, edited by one: the edit stays", () => {
+    const theirs = newer(placed(noted(start, "Theirs")))
+    expect(where(rebaseTrip(start, placed(start), theirs)!)).toEqual(onDay2("Theirs"))
+  })
+
+  it("on a day both sides added, stays with the day", () => {
+    const longer = (trip: Trip): Trip => ({ ...trip, days: [...trip.days, day("day-3", [])] })
+    const out = rebaseTrip(start, longer(start), newer(ideaToDay(longer(start), "w", "day-3")))!
+    expect(where(out)).toEqual({ days: [{ day: "day-3", notes: null }], ideas: 0 })
+  })
+
+  it("on a day of theirs that Keep mine drops, goes back to the wishlist with their edit", () => {
+    const mine = { ...start, days: [...start.days, day("day-3", [], { title: "Mine" })] }
+    const theirs = newer(ideaToDay(noted({ ...start, days: [...start.days, day("day-3", []), day("day-4", [])] }, "Theirs"), "w", "day-4"))
+    expect(rebaseTrip(start, mine, theirs)).toBeNull()
+    const kept = resolveTrip(start, mine, theirs, "mine")
+    expect(where(kept)).toEqual({ days: [], ideas: 1 })
+    expect(kept.ideas!.find((i) => i.id === "w")!.notes).toBe("Theirs")
   })
 })
 

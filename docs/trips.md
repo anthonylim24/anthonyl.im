@@ -196,7 +196,7 @@ edit. Saves are serialised and never aborted; each PATCH carries
 comes back into view, the editor replays the traveller's unsaved changes onto
 the newer copy (`rebaseTrip`: per day, items merged by id, the traveller's
 edit to an item wins; a stop one side moved to another day is on that day once, with the edit that wins; a move is not an
-edit, so a stop one side deleted while the other only moved it stays deleted (saving it for later counts as a move, and the edit that wins goes with the stop, to its day or the wishlist: `shelvedContent`); `party`, `expenses` and `checklist` merge by id the same way, and a budget both sides changed is a conflict) and asks "Keep mine / Use theirs" only when two sides
+edit, so a stop one side deleted while the other only moved it stays deleted (saving it for later and putting an idea on a day count as moves, and the edit that wins goes with the stop, to its day or the wishlist: `shelvedContent`; a stop whose day went with the other side's list of days goes back where that side has it, a day or the wishlist; a day both sides added, as the same longer trip does, merges like any day both changed); `party`, `expenses` and `checklist` merge by id the same way, and a budget both sides changed is a conflict) and asks "Keep mine / Use theirs" only when two sides
 changed the same field; the chosen side wins only the parts that truly clash
 (`resolveTrip`). Keep mine on a clash of days drops the other side's days, and
 a stop of theirs on one of them goes back to the traveller's day; the merges
