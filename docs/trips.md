@@ -237,7 +237,7 @@ copies read-only, but only while Clerk's cookies (`__client_uat` > 0 and a
 `__session` whose `sub` matches the stored owner) still name their owner; the
 banner says it is a copy and from when, and nothing that needs the server
 (create, share, duplicate, chat) is offered. On the next open unsaved edits
-are replayed, dropped if the server already has them, or shown as a conflict.
+are replayed, dropped if the server already has them, or shown as a conflict; a draft made against the version the server still holds goes as it is, with no merge.
 A sign-out forgets the copies and list but keeps unsaved edits for the same
 account; another account signing in clears everything. `/api/*` is never
 cached by the service worker. AI runs take an `AbortSignal`: Stop (or leaving) stops following

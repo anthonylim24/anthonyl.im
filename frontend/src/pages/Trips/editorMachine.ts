@@ -193,6 +193,13 @@ const samePlanRefs = (a: Trip, b: Trip) =>
 /** Same content as far as a save is concerned (the server stamps `updatedAt`). */
 export const sameContent = (a: Trip, b: Trip) => sameJson({ ...a, updatedAt: "" }, { ...b, updatedAt: "" })
 
+/**
+ * The same version of the trip on the server. A base after Keep mine is that
+ * version with a stop where the resolution put it (`settledBase`): its
+ * content may differ, and the server has nothing newer to merge.
+ */
+const sameVersion = (a: Trip, b: Trip) => a.id === b.id && a.updatedAt === b.updatedAt
+
 const replayPlan = (doc: Trip, from: Plan, to: Plan): Trip => replayTrip(doc, { ...doc, ...from }, { ...doc, ...to })
 
 function record(history: History, prev: Trip, next: Trip, undo: UndoMark | undefined): History {
@@ -283,6 +290,7 @@ function flush(state: Ready): Ready {
  */
 export function draftOutcome(server: Trip, draft: { doc: Trip; base: Trip }): "nothing" | "replay" | "conflict" {
   if (draft.doc.id !== server.id || sameContent(draft.doc, draft.base)) return "nothing"
+  if (sameVersion(draft.base, server)) return sameContent(draft.doc, server) ? "nothing" : "replay"
   const rebased = rebaseTrip(draft.base, draft.doc, server)
   if (!rebased) return "conflict"
   return sameContent(rebased, server) ? "nothing" : "replay"
@@ -446,9 +454,10 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
 
     case "RESTORE_DRAFT": {
       if (!canEdit(state) || state.sync.k !== "clean" || draftOutcome(state.base, event) === "nothing") return state
+      const restored: Ready = { ...state, doc: event.doc, base: event.base, sync: { k: "dirty" } }
       // The draft's edits, made against its own base, meet the server's copy
       // like any newer copy would: replayed, or asked about.
-      return rebaseOnto({ ...state, doc: event.doc, base: event.base, sync: { k: "dirty" } }, state.base)
+      return sameVersion(event.base, state.base) ? restored : rebaseOnto(restored, state.base)
     }
 
     case "EXTERNAL_CHANGE":

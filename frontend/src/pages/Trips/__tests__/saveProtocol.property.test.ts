@@ -251,7 +251,7 @@ class World {
   dispatch(event: EditorEvent) {
     const asked = this.ready?.sync.k === "conflict" ? this.ready.sync.theirs : null
     this.editor = editorReducer(this.editor, event)
-    if (asked && event.type === "RESOLVE" && event.keep === "mine") this.noteDroppedDays(asked)
+    if (asked && event.type === "RESOLVE") this.noteDroppedDays(asked, event.keep)
     const sync = this.ready?.sync
     // useTripEditor's save effect: every request the machine asks for goes out once.
     if (sync?.k === "saving" && sync.sent !== this.lastSent) {
@@ -261,12 +261,18 @@ class World {
     if (sync?.k === "conflict") this.ledger.asked = true
   }
 
-  /** Keep mine on a clash of days keeps the traveller's list: a move of theirs onto a day it dropped is gone with that day. */
-  private noteDroppedDays(theirs: Trip) {
+  /**
+   * Keep mine on a clash of days keeps the traveller's list: a move of theirs
+   * onto a day it dropped is gone with that day. Use theirs that brings the
+   * day back owes their move again.
+   */
+  private noteDroppedDays(theirs: Trip, keep: "mine" | "theirs") {
     const kept = new Set(this.ready!.doc.days.map((d) => d.id))
     for (const [slot, day] of this.ledger.theirs) {
       const [id, field] = slot.split(".") as [string, string]
-      if (field === "day" && !kept.has(day) && dayOfStop(theirs, id) === day) this.ledger.keptMyDays.add(slot)
+      if (field !== "day") continue
+      if (keep === "theirs" && kept.has(day)) this.ledger.keptMyDays.delete(slot)
+      if (keep === "mine" && !kept.has(day) && dayOfStop(theirs, id) === day) this.ledger.keptMyDays.add(slot)
     }
   }
 

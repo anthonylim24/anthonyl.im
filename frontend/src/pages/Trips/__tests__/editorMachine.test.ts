@@ -807,6 +807,46 @@ describe("undo and redo", () => {
   })
 })
 
+describe("Keep mine on a clash of days", () => {
+  const longer = (doc: Trip, endDate: string) => applyDetailsPatch(doc, { dates: { startDate: doc.startDate, endDate, plan: "keep", outside: "ideas" } })
+  const marketOn = (doc: Trip, dayId: string): Trip => ({
+    ...doc,
+    days: doc.days.map((d) => ({ ...d, items: d.id === dayId ? [...d.items.filter((i) => i.id !== "market"), market] : d.items.filter((i) => i.id !== "market") })),
+  })
+  const theirs = { ...marketOn(longer(trip(), "2026-07-13"), "day-4"), updatedAt: T1 }
+  const mineLonger: EditorEvent = { type: "EDIT", fn: (doc) => longer(doc, "2026-07-12"), undo: { label: "Changed the trip dates" } }
+  const keptMine = () => {
+    const asked = run([mineLonger, { type: "EXTERNAL_CHANGE", trip: theirs }], loaded()) as Ready
+    expect(asked.sync.k).toBe("conflict")
+    const kept = editorReducer(asked, { type: "RESOLVE", keep: "mine" }) as Ready
+    expect(kept.doc.days.map((d) => d.id)).toEqual(["day-1", "day-2", "day-3"])
+    expect(itemIds(kept, 0)).toEqual(["market"])
+    return kept
+  }
+
+  it("a save that never left comes back from the device as the traveller left it, without asking again", () => {
+    const kept = keptMine()
+    if (kept.sync.k !== "saving") throw new Error("expected saving")
+    const offline = editorReducer(kept, { type: "SAVE_FAILED", sent: kept.sync.sent, message: "Failed to fetch", failure: "network" }) as Ready
+    const draft = { doc: offline.doc, base: offline.base }
+    expect(draftOutcome(theirs, draft)).toBe("replay")
+    const restored = editorReducer(loaded(theirs), { type: "RESTORE_DRAFT", ...draft }) as Ready
+    expect(restored.sync.k).toBe("dirty")
+    expect(restored.doc.days.map((d) => d.id)).toEqual(["day-1", "day-2", "day-3"])
+    expect(itemIds(restored, 0)).toEqual(["market"])
+  })
+
+  it("their later move of the stop wins over where Keep mine put it back", () => {
+    const kept = keptMine()
+    if (kept.sync.k !== "saving") throw new Error("expected saving")
+    const moved = { ...marketOn(theirs, "day-2"), updatedAt: T2 }
+    const state = editorReducer(kept, { type: "SAVE_CONFLICT", sent: kept.sync.sent, theirs: moved }) as Ready
+    expect(state.sync.k).toBe("saving")
+    expect(state.doc.days.map((d) => d.id)).toEqual(["day-1", "day-2", "day-3"])
+    expect(itemIds(state, 1)).toEqual(["museum", "market"])
+  })
+})
+
 describe("a save whose answer was lost", () => {
   it("landed under a change of people: the page shows the people as stored, and is saved", () => {
     const { state, sent } = saving(run([rename("One")], loaded()))
