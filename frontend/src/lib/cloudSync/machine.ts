@@ -46,8 +46,11 @@ export type SyncEvent =
   | { type: 'PUSH_CONFLICT'; now: number }
   /** An erase of the cloud copy begins (it runs where a push would). */
   | { type: 'ERASE_START' }
-  /** `version`: the progress row's version once the erase wrote it, or the one held before when it did not. */
-  | { type: 'ERASE_DONE'; version: number | null }
+  /**
+   * `version`: the progress row's version once the erase wrote it, or the one held before when it did not.
+   * `seq`: the pull the erase started under, so one that outlives its account or its merge is dropped.
+   */
+  | { type: 'ERASE_DONE'; seq: number; version: number | null }
   /** The backoff timer fired. */
   | { type: 'RETRY'; now: number }
   /** The browser came back online. */
@@ -107,7 +110,7 @@ export function syncReducer(state: SyncState, event: SyncEvent): SyncState {
       return { ...state, pushing: false, attempt: 0, conflicts: 0, version: event.version }
 
     case 'ERASE_DONE':
-      if (state.tag !== 'ready' || !state.pushing) return state
+      if (state.tag !== 'ready' || !state.pushing || state.seq !== event.seq) return state
       return { ...state, pushing: false, version: event.version }
 
     case 'PUSH_FAIL':

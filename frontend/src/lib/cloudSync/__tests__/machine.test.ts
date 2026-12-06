@@ -34,7 +34,7 @@ const ALL_EVENTS: SyncEvent[] = [
   { type: 'PUSH_FAIL', now: 0 },
   { type: 'PUSH_CONFLICT', now: 0 },
   { type: 'ERASE_START' },
-  { type: 'ERASE_DONE', version: 7 },
+  { type: 'ERASE_DONE', seq: 5, version: 7 },
   { type: 'RETRY', now: 20_000 },
   { type: 'ONLINE' },
 ]
@@ -157,7 +157,15 @@ describe('syncReducer', () => {
       expect(erasing).toEqual({ ...dirty, pushing: true })
       expect(syncReducer(erasing, { type: 'PUSH_START' })).toBe(erasing)
       expect(syncReducer(pushing, { type: 'ERASE_START' })).toBe(pushing)
-      expect(syncReducer(erasing, { type: 'ERASE_DONE', version: 8 })).toEqual({ ...dirty, version: 8 })
+      expect(syncReducer(erasing, { type: 'ERASE_DONE', seq: erasing.seq, version: 8 })).toEqual({ ...dirty, version: 8 })
+    })
+
+    it('an erase that finishes after another account signed in leaves that account\'s push alone', () => {
+      const erasing = syncReducer(dirty, { type: 'ERASE_START' })
+      const other = syncReducer(erasing, { type: 'SIGNED_IN', userId: 'b' })
+      const merged = syncReducer(other, { type: 'PULL_OK', seq: other.seq, version: 3 })
+      const theirPush = syncReducer(merged, { type: 'PUSH_START' })
+      expect(syncReducer(theirPush, { type: 'ERASE_DONE', seq: erasing.seq, version: 8 })).toBe(theirPush)
     })
   })
 

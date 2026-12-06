@@ -80,6 +80,6 @@ export async function eraseAllData(now: Date = new Date()): Promise<void> {
   } catch (error) {
     throw new EraseUnavailableError(error)
   } finally {
-    dispatchSync({ type: 'ERASE_DONE', version })
+    dispatchSync({ type: 'ERASE_DONE', seq, version })
   }
 }
