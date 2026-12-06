@@ -1432,6 +1432,28 @@ describe("invites and joining", () => {
     expect(((await changed.json()) as { trip: { collaborators: unknown[] } }).trip.collaborators).toEqual([{ userId: "user-3", role: "editor" }])
   })
 
+  test("every change to who is on a trip or to its links is a new version", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    const versions = [(await store.get(trip.id))!.updatedAt]
+    const changes: Array<[string, () => Promise<Response>]> = [
+      ["create a link", () => createInvite(app, trip.id, "editor")],
+      ["join", async () => join(app, (await store.get(trip.id))!.invites![0].token)],
+      ["rename on joining", async () => join(app, (await store.get(trip.id))!.invites![0].token, { name: "Ana" })],
+      ["change a role", () => setRole(app, trip.id, "user-2", "viewer")],
+      ["remove someone", () => remove(app, trip.id, "user-2")],
+      ["join again", async () => join(app, (await store.get(trip.id))!.invites![0].token)],
+      ["leave", () => app.request(`/api/trips/${trip.id}/leave`, { method: "POST", headers: OTHER })],
+      ["delete a link", async () => app.request(`/api/trips/${trip.id}/invites/${(await store.get(trip.id))!.invites![0].token}`, { method: "DELETE", headers: AUTH })],
+    ]
+    for (const [change, run] of changes) {
+      expect([change, (await run()).status]).toEqual([change, 200])
+      const updatedAt = (await store.get(trip.id))!.updatedAt
+      expect([change, versions.includes(updatedAt)]).toEqual([change, false])
+      versions.push(updatedAt)
+    }
+  })
+
   test("removing someone leaves everyone else, and removing them again changes nothing", async () => {
     const { app, store } = makeApp()
     const trip = await createSharedTrip(app, [{ userId: "user-2", role: "viewer" }, { userId: "user-3", role: "editor" }])
