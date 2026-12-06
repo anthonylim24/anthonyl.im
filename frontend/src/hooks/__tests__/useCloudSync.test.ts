@@ -73,7 +73,11 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}, opt
     tables.state = { version: 0, ...tables.state, ...row }
     return { error: null }
   }
-  /** Like PostgREST's PATCH with `return=representation`: the rows every filter matched, after the change; none is an empty array. */
+  /**
+   * Like PostgREST's PATCH with `return=representation`: the rows every filter
+   * matched, after the change; none is an empty array. The table holds only the
+   * signed-in person's row, as row-level security shows it, so `user_id` always matches.
+   */
   const stateUpdate = (row: Row) => {
     const filters: Row = {}
     const query = {
@@ -86,7 +90,7 @@ function createCloud(initial: { state?: Row | null; sessions?: Row[] } = {}, opt
         const refused = await pass('push')
         if (refused) return refused
         const current = tables.state
-        if (!current || Object.entries(filters).some(([column, value]) => current[column] !== value)) return { data: [], error: null }
+        if (!current || Object.entries(filters).some(([column, value]) => column !== 'user_id' && current[column] !== value)) return { data: [], error: null }
         tables.state = { ...current, ...row }
         return { data: [{ version: tables.state.version }], error: null }
       },
@@ -875,6 +879,22 @@ describe('useCloudSync progress row written only over the copy it merged', () =>
     expect(await totalOnNewDevice()).toBe(180)
   })
 
+  it('legacy XP another device added is not taken for this push landing when the totals happen to match', async () => {
+    writeSyncMeta({ ownerId: 'user_1', xpBase: 100, pushingXp: null, dirty: true, pushedResetAt: null, erasedAt: null })
+    useGamificationStore.setState({ sessionXp: {}, legacyXp: 130 })
+    const cloud = createCloud({ state: { xp: 100, settings: {} } })
+    signInTo(cloud)
+    const hook = renderHook(() => useCloudSync())
+    await advance(100)
+
+    // Another device merged 30 XP an older version earned there: the same total this one is about to send.
+    cloud.tables.state = { ...cloud.tables.state, xp: 130, version: (cloud.tables.state?.version as number) + 1 }
+    await advance(10_000)
+    hook.unmount()
+
+    expect(await totalOnNewDevice()).toBe(160)
+  })
+
   it('a device open since before Clear all data elsewhere leaves the erase standing, and writes no session rows', async () => {
     const cloud = createCloud({ state: { xp: 0, settings: {} } })
     signInTo(cloud)
@@ -908,22 +928,20 @@ describe('useCloudSync progress row written only over the copy it merged', () =>
   it('two devices that push over the same copy both land their changes', async () => {
     const cloud = createCloud({ state: { xp: 0, settings: {} } })
     signInTo(cloud)
-    let phone = await deviceThatSynced()
-    let laptop = await deviceThatSynced()
+    const phone = await deviceThatSynced()
+    const laptop = await deviceThatSynced()
 
     await loadDevice(phone)
     let hook = renderHook(() => useCloudSync())
     act(() => useSettingsStore.getState().setTheme('dark'))
     await advance(3_000)
     hook.unmount()
-    phone = saveDevice()
 
     await loadDevice(laptop)
     hook = renderHook(() => useCloudSync())
     act(() => usePracticeStore.getState().setDailyGoalMinutes(15))
     await advance(10_000)
     hook.unmount()
-    laptop = saveDevice()
 
     await loadDevice(FRESH_DEVICE)
     hook = renderHook(() => useCloudSync())

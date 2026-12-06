@@ -60,9 +60,11 @@ export async function eraseAllData(now: Date = new Date()): Promise<void> {
   if (state.tag !== 'ready' || state.pushing || !client) throw new EraseUnavailableError()
 
   const { userId, seq } = state
+  let version = state.version
   dispatchSync({ type: 'ERASE_START' })
   try {
-    const { sessionsErased } = await eraseCloud(client, userId, resetAt)
+    const erased = await eraseCloud(client, userId, resetAt, version)
+    version = erased.version
     const current = useSyncStore.getState().state
     // Signed out, switched account or handed to another one by another tab mid-erase: the cloud copy is gone, this device's data is someone else's business now.
     if (current.tag !== 'ready' || current.userId !== userId || current.seq !== seq || isDisplaced(userId)) return
@@ -71,13 +73,13 @@ export async function eraseAllData(now: Date = new Date()): Promise<void> {
       xpBase: 0,
       pushingXp: null,
       dirty: readSyncMeta()?.dirty ?? false,
-      pushedResetAt: sessionsErased ? resetAt : null,
+      pushedResetAt: erased.sessionsErased ? resetAt : null,
       erasedAt: null,
     })
     resetLocalStores(resetAt)
   } catch (error) {
     throw new EraseUnavailableError(error)
   } finally {
-    dispatchSync({ type: 'ERASE_DONE' })
+    dispatchSync({ type: 'ERASE_DONE', version })
   }
 }

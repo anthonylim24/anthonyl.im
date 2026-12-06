@@ -19,17 +19,17 @@ import { getEmptyHistoryState, useHistoryStore } from '@/stores/historyStore'
 import { SettingsAccount } from '../SettingsAccount'
 import { SettingsPage } from '../SettingsPage'
 
-const ready: SyncState = { tag: 'ready', userId: 'user_1', seq: 1, dirty: false, pushing: false, attempt: 0 }
+const ready: SyncState = { tag: 'ready', userId: 'user_1', seq: 1, dirty: false, pushing: false, attempt: 0, conflicts: 0, version: 0 }
 
 function cloudClient(stateError: unknown = null) {
-  const stateUpsert = vi.fn(async () => ({ error: stateError }))
+  const stateWrite = vi.fn(async () => (stateError ? { data: null, error: stateError } : { data: [{ version: 1 }], error: null }))
   const deleteRows = vi.fn(async () => ({ error: null }))
   const client = {
     from: (table: string) => (table === 'user_state'
-      ? { upsert: stateUpsert }
+      ? { update: () => ({ eq: () => ({ eq: () => ({ select: stateWrite }) }) }) }
       : { delete: () => ({ eq: () => ({ lte: deleteRows }) }) }),
   }
-  return { client: client as unknown as SupabaseClient, stateUpsert, deleteRows }
+  return { client: client as unknown as SupabaseClient, stateWrite, deleteRows }
 }
 
 beforeEach(() => {
@@ -58,7 +58,7 @@ describe('Clear all data, signed in', () => {
     fireEvent.click(screen.getByRole('button', { name: /erase everything/i }))
 
     expect(await screen.findByRole('button', { name: /clear all data/i })).toBeInTheDocument()
-    expect(cloud.stateUpsert).toHaveBeenCalled()
+    expect(cloud.stateWrite).toHaveBeenCalled()
     expect(cloud.deleteRows).toHaveBeenCalled()
     expect(useHistoryStore.getState().sessions).toHaveLength(0)
     expect(totalXP(useGamificationStore.getState())).toBe(0)
@@ -85,7 +85,7 @@ describe('Clear all data, signed in', () => {
 
 describe('Account sync status', () => {
   it.each([
-    [{ tag: 'pulling', userId: 'u', seq: 1, attempt: 0 }, 'Syncing…'],
+    [{ tag: 'pulling', userId: 'u', seq: 1, attempt: 0, conflicts: 0 }, 'Syncing…'],
     [{ ...ready, dirty: true }, 'Syncing…'],
     [ready, 'Synced across your devices'],
     [{ tag: 'error', userId: 'u', seq: 1, attempt: 1, retryAt: 0 }, 'Offline. Saved on this device; will sync when it can.'],

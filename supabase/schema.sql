@@ -75,6 +75,10 @@ create table if not exists public.user_state (
 alter table if exists public.user_state
   add column if not exists practice jsonb default '{}'::jsonb;
 
+-- Bumped by every write from the client, which writes only over the version it last merged.
+alter table if exists public.user_state
+  add column if not exists version integer not null default 0;
+
 alter table public.user_state enable row level security;
 
 create policy "Users manage own state"
