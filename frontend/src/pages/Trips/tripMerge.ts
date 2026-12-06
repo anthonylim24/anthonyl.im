@@ -177,7 +177,7 @@ function mergeDay(base: TripDay, mine: TripDay, theirs: TripDay, side?: Side): M
 
 interface MergedPlan {
   days: TripDay[]
-  /** The side whose list of days (and so whose dates) won a clash; null when the lists merged. */
+  /** The side whose list of days the merge took, and so whose dates: the one that changed it, or the winner of a clash. Null when neither changed it. */
   layoutFrom: Side | null
 }
 
@@ -200,10 +200,11 @@ function mergePlan(
   side?: Side,
   layoutSide: Side | undefined = side,
 ): Merged<MergedPlan> {
-  const ids = (days: readonly TripDay[]) => days.map((d) => d.id)
-  const baseIds = ids(base)
-  const mineChanged = !sameOrder(ids(mine), baseIds)
-  const theirsChanged = !sameOrder(ids(theirs), baseIds)
+  // A day's date is part of the list: new dates re-date days without changing their ids.
+  const calendar = (days: readonly TripDay[]) => days.map((d) => `${d.id}@${d.date}`)
+  const baseCalendar = calendar(base)
+  const mineChanged = !sameOrder(calendar(mine), baseCalendar)
+  const theirsChanged = !sameOrder(calendar(theirs), baseCalendar)
   const b = new Map(base.map((d) => [d.id, d]))
   const m = new Map(mine.map((d) => [d.id, d]))
   const t = new Map(theirs.map((d) => [d.id, d]))
@@ -211,17 +212,17 @@ function mergePlan(
   // (shorter dates) that the other changed: keeping either list loses the
   // other's work.
   const clash =
-    (mineChanged && theirsChanged && !sameOrder(ids(mine), ids(theirs))) ||
+    (mineChanged && theirsChanged && !sameOrder(calendar(mine), calendar(theirs))) ||
     [...b].some(([id, day]) => {
       const mi = m.get(id)
       const ti = t.get(id)
       return (!mi && ti !== undefined && !sameJson(ti, day)) || (!ti && mi !== undefined && !sameJson(mi, day))
     })
   if (clash && !layoutSide) return NO_MERGE
-  const layoutFrom = clash && layoutSide ? layoutSide : null
-  const layout = layoutFrom ? (layoutFrom === "mine" ? mine : theirs) : mineChanged ? mine : theirs
+  const layoutFrom = clash ? layoutSide! : mineChanged ? "mine" : theirsChanged ? "theirs" : null
+  const layout = layoutFrom === "mine" ? mine : theirs
   const days: TripDay[] = []
-  for (const { id } of layout) {
+  for (const { id, date } of layout) {
     const bd = b.get(id)
     const md = m.get(id)
     const td = t.get(id)
@@ -232,7 +233,7 @@ function mergePlan(
     // A day both sides added (the same longer trip makes the same day) merges from an empty one.
     const merged = mergeDay(bd ?? ({ id, items: [] } as unknown as TripDay), md, td, side)
     if (merged === NO_MERGE) return NO_MERGE
-    days.push(merged)
+    days.push(merged.date === date ? merged : { ...merged, date })
   }
   return { days: onePlacePerStop(base, mine, theirs, days, side ?? "mine", shelved), layoutFrom }
 }
@@ -335,7 +336,7 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
   const out: Record<string, unknown> = { ...theirs, days: plan.days }
   const [b, m, t] = [base, mine, theirs] as unknown as Record<string, unknown>[]
   for (const field of TRIP_FIELDS) {
-    // Days that won as a whole bring their dates with them.
+    // The list of days brings its dates with it.
     const value =
       plan.layoutFrom && (field === "startDate" || field === "endDate")
         ? (plan.layoutFrom === "mine" ? mine : theirs)[field]

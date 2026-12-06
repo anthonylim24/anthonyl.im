@@ -17,7 +17,7 @@ A traveller edits a trip while other writers (a second device, a shared editor, 
 
 Promises 4 and 5 are checked twice, on short runs and on long runs, both with longer trips.
 
-Every run also checks that each stop is on one day, once, and that the trip's dates are its first and last day's.
+Every run also checks that each stop is on one day, once, that the trip's dates are its first and last day's, and that the days follow one another from the start.
 
 The harm when one breaks: a traveller's plan silently loses a stop or a rename, shows a stop twice, or they are asked "Keep mine / Use theirs" about a clash that never happened.
 
@@ -28,18 +28,18 @@ The harm when one breaks: a traveller's plan silently loses a stop or a rename, 
 | Step | Real code it stands for |
 |------|------------------------|
 | `mineNotes`, `mineDayTitle`, `mineAdd` | the traveller's `EDIT` events (typing coalesces by key) |
-| `mineMove`, `mineExtend`, `minePlace` | the stop editor's move to another day (`moveItemToDay`), one more day from trip details (`applyDetailsPatch`), and the wishlist's "Add to a day" (`ideaToDay`), each its own undo step |
+| `mineMove`, `mineExtend`, `mineEarlier`, `minePlace` | the stop editor's move to another day (`moveItemToDay`), one more day at the end or the start a day earlier from trip details (`applyDetailsPatch`; an earlier start keeps the end or, with `shift`, moves it too), and the wishlist's "Add to a day" (`ideaToDay`), each its own undo step |
 | `mineIdeaNotes` | the traveller's notes on a wishlist idea, on the wishlist or on the day it went to |
 | `debounce` | the editor's save timer firing (`DEBOUNCE_ELAPSED`) |
 | `undo`, `redo` | `UNDO` / `REDO` |
-| `theirsTitle`, `theirsDayTitle`, `theirsAdd`, `theirsMove`, `theirsExtend`, `theirsPlace`, `theirsIdeaNotes` | another writer's PATCH landing on the server |
+| `theirsTitle`, `theirsDayTitle`, `theirsAdd`, `theirsMove`, `theirsExtend`, `theirsEarlier`, `theirsPlace`, `theirsIdeaNotes` | another writer's PATCH landing on the server |
 | `hear` | a `trip-changed` event (`EXTERNAL_CHANGE`) or a refetch (`LOADED`) |
 | `network {pick, fate}` | one in-flight PATCH: `answered`, `handled` (answer arrives later, so answers overtake each other), `requestLost`, `answerLost`; answers come back as `SAVE_OK`, `SAVE_CONFLICT` or `SAVE_FAILED` |
 | `retry`, `resolve` | `RETRY` after a failed save, and `RESOLVE` from the conflict sheet's Keep mine / Use theirs |
 
 The `Server` class is `PATCH /api/trips/:id` in `server/src/routes/trips.ts` reduced to compare-and-set on `baseUpdatedAt`: 409 with its copy on a stale base, otherwise merge the defined fields, drop any idea whose id is on a day (`withoutScheduledIdeas`) and stamp `updatedAt`. The trip starts with 2 ideas on the wishlist. The `World` shell sends a request whenever `sync.sent` is a new object, as `useTripEditor`'s save effect does. Each step is one reducer event, which is one React dispatch in the app.
 
-After the steps, `drain()` brings the network back: it answers every request, fires the timer, retries, resolves conflicts as "mine", and refetches when the server is newer. Then the checks run: `settles` (clean, nothing in flight, page equals server, each stop once, each idea on a day or the wishlist once, dates match the days), `keepsTheirs`, `keepsMine`. A move's ledger slot is `<stop>.day` (putting an idea on a day is one); their move is excused only when the traveller moved the same stop, or Keep mine on a clash of days dropped the day they moved it to (`keptMyDays`, noted when the traveller resolves, and cleared by their next move or a Use theirs that brings the day back; a later longer trip can make a new day with the same id, so the day being gone at the end is not the test).
+After the steps, `drain()` brings the network back: it answers every request, fires the timer, retries, resolves conflicts as "mine", and refetches when the server is newer. Then the checks run: `settles` (clean, nothing in flight, page equals server, each stop once, each idea on a day or the wishlist once, the trip's dates match its first and last day, the days are consecutive), `keepsTheirs`, `keepsMine`. A move's ledger slot is `<stop>.day` (putting an idea on a day is one); their move is excused only when the traveller moved the same stop, or Keep mine on a clash of days dropped the day they moved it to (`keptMyDays`, noted when the traveller resolves, and cleared by their next move or a Use theirs that brings the day back; a later longer trip can make a new day with the same id, so the day being gone at the end is not the test).
 
 ## Run it
 
@@ -84,13 +84,14 @@ Never raise the run count, drop a pinned example or loosen an assertion to make 
 - **Fixed.** A wishlist idea one person put on a day while another edited its notes lost the notes: the wishlist merged as delete against edit, and `shelvedContent` only looked at stops that started on a day. It now takes stops from the wishlist too, and any stop that went between the days and the wishlist on either side (both putting the same idea on a day included), and settles their content by the item rule. Pinned examples `placedThenTheirNotes`, `theirNotesThenPlacedByBoth`, `undoPlacedUnderTheirNotes`.
 - **Fixed.** A day both sides added (the same longer trip makes the same `day-N`) was taken whole from one side, so a stop the other side put on it vanished. It now merges from an empty day. Pinned example `answerLostThenPlacedOnOurNewDay`.
 - **Fixed.** Keep mine on a clash of days dropped their day with an idea they had put on it, and the idea vanished: `onePlacePerStop` sends a stop back to the other side's day, but had nowhere to send one the other side has on the wishlist. Such a stop now goes back to the wishlist (`strays`). Pinned example `keptMyDaysOverTheirPlacedIdea`.
+- **Fixed.** Two changes of dates merged into days that were not one after another, or under a start and end that were not theirs: a start moved a day earlier with `shift` re-dates the days it keeps, ids unchanged, so the merge saw no change to the list of days and merged each day's date as a field, from either side. Keep mine, Use theirs, a rebase and an undo all could end with, say, a first day on the 10th under a start of the 11th. A day's date is now part of the list of days (`mergePlan` compares `id@date`), and the list the merge takes brings every day's date and the trip's start and end. Found once `settles` checked that the days are consecutive and the generator could move a start (`mineEarlier`, `theirsEarlier`). Pinned examples `bothEarlier`, `longerUnderTheirEarlierStart`, `earlierKeptUnderTheirsShifted`, `undoEarlierStartUnderTheirLongerTrip`.
 - **Model.** Keep mine on a clash of days drops their day and their move with it, and a later longer trip of the traveller's can make a new day with the same id (`freshIds`), which the old "their day is gone at the end" excuse misread as their move lost. The excuse is now noted when the traveller chooses. Pinned example `keptMyDaysThenMadeLonger`.
 
 ## Bounds and what it does not cover
 
 - 2 days × 2 stops (more as the trip grows), 5,000 runs by default. Short runs are up to 10 steps, long runs up to 40. A pass means no counterexample was found in that space. It is a property check, not an exhaustive proof.
-- Four passes at 20,000 with longer trips and wishlist ideas in every property found no counterexample (2026-12-06). Before the fixes above, `keepsMine` had a 9-step failure after a Keep mine on a clash of days (the end state was their earlier move, which the ledger no longer held); it was never pinned, and those runs did not find it again.
-- Edits covered: stop notes, day titles, new stops, moves between days, one more day at the end, wishlist ideas put on a day and their notes. Not covered: deletes (a delete against a move is unit-tested in `tripMerge.test.ts`), shorter trips (an undo of one under a longer trip is unit-tested in `editorMachine.test.ts`), saving for later and moving an idea once it is on a day (unit-tested in `tripMerge.test.ts`), budget, checklist, invites, layout fields.
+- Four passes at 20,000 with longer trips and wishlist ideas in every property found no counterexample (2026-12-06). Two more with earlier starts found none either (2026-12-06). Before the fixes above, `keepsMine` had a 9-step failure after a Keep mine on a clash of days (the end state was their earlier move, which the ledger no longer held); it was never pinned, and those runs did not find it again.
+- Edits covered: stop notes, day titles, new stops, moves between days, one more day at the end, the start a day earlier (keeping the end, or the whole trip with `shift`), wishlist ideas put on a day and their notes. Not covered: deletes (a delete against a move is unit-tested in `tripMerge.test.ts`), shorter trips (an undo of one under a longer trip is unit-tested in `editorMachine.test.ts`), a reservation's `endDate` that a `shift` moved on a day whose list of days lost a clash (not checked; by the item rule the stop likely keeps the shifted date), saving for later and moving an idea once it is on a day (unit-tested in `tripMerge.test.ts`), budget, checklist, invites, layout fields.
 - After Keep mine, a newer copy that still has their stop on the day Keep mine dropped asks "Keep mine / Use theirs" again (`settledBase`'s cost). The check resolves it as Keep mine and does not count prompts when another writer is present, so it cannot see this. Until the save lands, the copy kept on the device for offline use (`keepTrip`, from `state.base`) is that settled base.
 - `settledBase` moves only a stop the resolution put back on a day. A stop it sent back to the wishlist (`strays`) stays on their dropped day in the base; no failure of this was found, but the generator cannot move an idea once it is on a day.
 - Which unanswered save landed is a guess. When another writer's save on top changed most of what the landed save changed, the base can look nearer, and the landed save then merges as theirs. No counterexample of this was found; an exact answer needs the server to say which save it stored.
@@ -100,7 +101,7 @@ Never raise the run count, drop a pinned example or loosen an assertion to make 
 
 ## Coverage record
 
-Last confirmed against the code at **2026-12-06T21:02Z**. A time, not a commit, because squash merges drop branch commits.
+Last confirmed against the code at **2026-12-06T21:53Z**. A time, not a commit, because squash merges drop branch commits.
 
 | File | What the check depends on |
 |------|---------------------------|
@@ -113,7 +114,7 @@ Last confirmed against the code at **2026-12-06T21:02Z**. A time, not a commit, 
 To see whether the check needs another look after a change:
 
 ```bash
-git log --oneline --since=2026-12-06T21:02Z -- frontend/src/pages/Trips/editorMachine.ts frontend/src/pages/Trips/tripMerge.ts frontend/src/pages/Trips/useTripEditor.ts server/src/routes/trips.ts
+git log --oneline --since=2026-12-06T21:53Z -- frontend/src/pages/Trips/editorMachine.ts frontend/src/pages/Trips/tripMerge.ts frontend/src/pages/Trips/useTripEditor.ts server/src/routes/trips.ts
 ```
 
 For each commit listed, confirm the model still matches the code (a new event, a new field in `savePatch`, a different 409 rule, a second request path in the hook) and update the test if not. The first commit listed may be the one that recorded this time. Move the time above forward only after that confirmation.
