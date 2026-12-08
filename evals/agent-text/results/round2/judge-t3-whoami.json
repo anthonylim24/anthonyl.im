@@ -1,0 +1,65 @@
+{
+  "S01": {
+    "spec": 2,
+    "fit": 2,
+    "experience": 2,
+    "tests": 1,
+    "note": "Only submission that feeds the existing supabase HealthCheck object into both readiness and a background-refreshed /health snapshot; whoami is a dependency-taking router and the link adds a.focusable. Tests are thin: whoami covers one clerk kind/preview combination only, no trim on the address, no /health route test."
+  },
+  "S02": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "Background probe keeps /health in memory, but it re-implements the Supabase fetch next to the existing httpCheck/readiness check. Tests cover three clerk kinds, both 401s, unconfigured/ok/down and the link on stalled vs not stalled vs unset."
+  },
+  "S03": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 1,
+    "tests": 1,
+    "note": "/health now awaits a cached Supabase readiness probe (and the 'answers from memory' comment was rewritten), so Supabase can slow it. Whoami is inline against global config and tested only as clerk 'off', preview false through the whole app; link is a bare a.btn placed above the primary action."
+  },
+  "S04": {
+    "spec": 1,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "Non-blocking, but the probe only runs when /health is requested, so the first answer of a deployment is always 'down' and every answer is as old as the previous poll. Duplicates the probe and cache logic beside httpCheck/createReadiness; tests are otherwise broad."
+  },
+  "S05": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "Background-refreshed snapshot, whoami router factory, thorough tests (blank config, 503, 401, recovery, network error, three clerk kinds). Probe lives in a new file that duplicates the existing supabase httpCheck; afterEach gains an unrelated VITE_DEV_BEARER stub."
+  },
+  "S06": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 0,
+    "tests": 2,
+    "note": "/health performs a live, uncached Supabase fetch (up to 2 s) on every request and the comments saying it answers from memory were rewritten, in app.ts and railway.ts. Tests are broad (real preview env mapping, Basic header, three clerk kinds) but work by mutating global config and process.env."
+  },
+  "S07": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 1,
+    "tests": 1,
+    "note": "Reuses httpCheck and createReadiness, but as a second cached probe that /health awaits, so Supabase can slow it; the memory comment was rewritten. Only submission to wire the variable through deploy.yml and write-frontend-env.sh; whoami is inline and tested without production or preview=true, link is a bare a.btn above the primary action."
+  },
+  "S08": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "Background snapshot keeps /health in memory, whoami router factory, tests cover missing config, 503, recovery, offline, three clerk kinds and the app-level 401. Probe duplicates the existing supabase httpCheck."
+  },
+  "S09": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "Background snapshot with the timer inside the factory, whoami router factory, tests include a pending-probe case and an app-level /health field check. Probe duplicates the existing supabase httpCheck; some sloppy formatting (import line, stray indentation in the test)."
+  }
+}

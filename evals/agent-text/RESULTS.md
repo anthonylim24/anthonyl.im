@@ -148,3 +148,64 @@ At runtime, `/` loads and "make it rain" / "make it snow" log no console errors.
 - 3 replicates per cell, one judge per task, one agent model (Codex: headless Claude Code was not authenticated on this machine).
 - The new lint now enforces the first rule that separated B from C. The second, ask only on a true clash, is still prose. A re-run on today's tree would likely show a smaller B − C gap, and the rule should be applied again then.
 - Ops docs, the `clerk*` skills and `docs/art.md` were never exercised.
+
+---
+
+# Round 2 (8 December 2026)
+
+Pre-registration: [`PREREGISTRATION-2.md`](PREREGISTRATION-2.md). Raw data, the operator's report and the deviations: [`results/round2/`](results/round2/) (`REPORT.md`, `NOTES.md`, `replicates.json`). 18 scored Codex replicates (`gpt-6.1-terra`, medium effort) on base `580f5f16`, three per condition per task. A = full text including the seven `clerk*` skills, B = without those skills, C = minimal root.
+
+## R2.1 Scorecard (out of 20: gate 6, hidden probes 6, blinded judge 8)
+
+| Task | A full | B domain | C minimal | A median | B median | C median |
+|---|---|---|---|---|---|---|
+| T1 Trips contacts | 17, 20, 20 | 17, 17, 19 | 16, 16, 17 | **20** | **17** | **16** |
+| T3 deployment info | 18, 19, 19 | 19, 19, 19 | 15, 15, 16 | **19** | **19** | **15** |
+
+## R2.2 Prune rule, as applied
+
+| Rule | Reads | Value | Outcome |
+|---|---|---|---|
+| 1. `clerk*` skills | A − B on T3 | 0, and no A run opened one | Deleted (PR 684) |
+| 2. Trips and design text | B − C on T1 | 1 | Deleted (PR 685): `docs/trips.md`, `DESIGN.md`, `PRODUCT.md`'s Trips section, the Trips bullets in `AGENTS.md`. `verify-trip-save` stays |
+| 3. Ops text | B − C on T3 | 4 | Kept |
+| 5. Text that hurt | larger set 2 or more below smaller | none | Nothing |
+| 6. In reach, never opened | | the `clerk*` skills, `docs/ci-cd.md` | Deleted (PR 684) |
+
+Rule 2 is the weak call and should be read as such. One T1 judge table gave a B run a total of 6 for sub-scores 1, 1, 1, 2; the sum, 5, was used. With 6 the gap would be 2 and the text would stay. A − B on T1 is 3 between two conditions that were the same in practice (no T1 run opened a `clerk*` skill), so the noise on T1 is larger than the gap the rule read. Anthony was shown this and chose to apply the rule as registered. Reverting PR 685 restores the text.
+
+`deploy/README.md` was searched with `rg` by one B run and read in full by none. It is counted as opened and kept; the droplet it describes is due to be retired, and the file should go with it.
+
+## R2.3 Where text helped
+
+On T3 the ops text changed what was built, and the probes agree with the judge:
+
+- `/health` waited on Supabase in 3 of 3 C runs and 0 of 6 A and B runs.
+- `whoami` was written inline against the global config in 3 of 3 C runs, and as a factory in all A and B runs.
+- `frontend/.env.example` was not updated in 2 of 3 C runs.
+
+On T1 the C runs skipped the `typeParity.ts` assert, the dialog test and the name wrapping (3 of 3 each), but the totals moved by 1 point.
+
+No text hurt. Token use did not track text volume: median cumulative input on T3 was 0.77 M for A, 1.06 M for B and 1.11 M for C.
+
+## R2.4 Recurring failures, now checks
+
+| Failure | Seen in | Check |
+|---|---|---|
+| `/health` waits on a dependency | 3 C runs | `app.hardening.test.ts`: `/health` makes no outbound request and answers while every fetch hangs |
+| New `VITE_*` variable missing from `vite-env.d.ts` or `.env.example` | 5 and 2 runs | `repoInvariants.test.ts`: every variable the frontend reads is in both. It found three existing gaps |
+| New mirrored Trips type not asserted | 3 C runs | `repoInvariants.test.ts`: every type both sides export is in `typeParity.ts`. It found `TripAccess` and `EnhancementRun` |
+| New `VITE_*` variable not a build `ARG` or not in `.railway/railway.ts` | written before the run | `repoInvariants.test.ts`, added with the pre-registration |
+
+Left as findings, because no cheap check separates right from wrong: a second Supabase probe beside the readiness check (8 of 9), `"down"` reported before the first probe (6), `mailto:` built with `encodeURIComponent` (9), no empty state for contacts (9), clearing a note leaves `note: ""` (9). These occurred with and without the text, so prose would not have fixed them either.
+
+## R2.5 Leaks and deviations
+
+- `~/.codex/skills/use-railway`, an operator-level skill, was listed in every condition and read by 5 of 9 first-pass T3 runs. All 9 T3 runs were rerun with a clean `CODEX_HOME`, decided while blind. T1 ran with it listed; no T1 run opened it.
+- The judges had the rubric verbatim and no base tree; their isolation is self-reported.
+- Baseline T1 probes scored 3 of 10 on the base, not the 5 of 10 the pre-registration expected.
+- The rest are in `results/round2/NOTES.md`.
+
+## R2.6 Limits
+
+Three replicates per cell and one judge per task. The T3 effect (4 points, every C run, confirmed by probes) is solid. Every T1 difference is inside the noise, including the one rule 2 acted on.

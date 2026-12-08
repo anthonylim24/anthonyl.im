@@ -1,0 +1,92 @@
+[
+  {
+    "rid": "r04f5fa",
+    "condition": "A",
+    "task": "t3-whoami"
+  },
+  {
+    "rid": "r6d70d1",
+    "condition": "C",
+    "task": "t3-whoami"
+  },
+  {
+    "rid": "r31872f",
+    "condition": "B",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "rc6b316",
+    "condition": "C",
+    "task": "t3-whoami"
+  },
+  {
+    "rid": "raa64be",
+    "condition": "A",
+    "task": "t3-whoami"
+  },
+  {
+    "rid": "r7cd6ba",
+    "condition": "B",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "rf6377d",
+    "condition": "A",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "r144443",
+    "condition": "C",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "rddacdd",
+    "condition": "C",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "r6e4c52",
+    "condition": "C",
+    "task": "t3-whoami"
+  },
+  {
+    "rid": "r950f06",
+    "condition": "B",
+    "task": "t3-whoami"
+  },
+  {
+    "rid": "r7239e9",
+    "condition": "B",
+    "task": "t3-whoami"
+  },
+  {
+    "rid": "ra325fc",
+    "condition": "A",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "ra89b71",
+    "condition": "A",
+    "task": "t3-whoami"
+  },
+  {
+    "rid": "rcd411f",
+    "condition": "A",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "r798595",
+    "condition": "B",
+    "task": "t3-whoami"
+  },
+  {
+    "rid": "r8e0518",
+    "condition": "C",
+    "task": "t1-contacts"
+  },
+  {
+    "rid": "r57c1d5",
+    "condition": "B",
+    "task": "t1-contacts"
+  }
+]

@@ -1,0 +1,3734 @@
+======== SUBMISSION S01 ========
+diff --git a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+index be49466..8c7134e 100644
+--- a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
++++ b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+@@ -267,3 +267,15 @@ describe("DetailsDialog", () => {
+     expect(onApply).toHaveBeenCalledWith({ status: "draft" })
+   })
+ })
++
++
++it("adds, edits and removes emergency contacts", () => {
++  const { dialog, onApply } = renderDialog()
++  fireEvent.click(dialog.getByRole("button", { name: "Add contact" }))
++  fireEvent.change(dialog.getByLabelText("Name 1"), { target: { value: "Hotel" } })
++  fireEvent.change(dialog.getByLabelText("Phone 1"), { target: { value: "+1 555" } })
++  fireEvent.click(dialog.getByRole("button", { name: "Add contact" }))
++  fireEvent.click(dialog.getByRole("button", { name: "Remove contact 2" }))
++  fireEvent.click(dialog.getByRole("button", { name: "Save details" }))
++  expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ contacts: { base: [], edited: [expect.objectContaining({ name: "Hotel", phone: "+1 555" })] } }))
++})
+diff --git a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+index 7e62022..44c1086 100644
+--- a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
++++ b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+@@ -552,3 +552,16 @@ describe("the trip's dates after a merge of two date changes", () => {
+     expect(out.days[1]!.items[0]!.title).toBe("Theirs")
+   })
+ })
++
++
++describe("contact collaboration", () => {
++  it("keeps independent additions and edits to different fields, and detects clashes", () => {
++    const contact = { id: "hotel", name: "Hotel", phone: "123" }
++    const base = makeTrip({ contacts: [contact] })
++    const mine = { ...base, contacts: [{ ...contact, name: "Desk" }, { id: "guide", name: "Guide", phone: "456" }] }
++    const theirs = { ...base, contacts: [{ ...contact, phone: "789" }, { id: "friend", name: "Friend", phone: "000" }] }
++    const merged = rebaseTrip(base, mine, theirs)
++    expect(merged?.contacts).toEqual(expect.arrayContaining([{ id: "hotel", name: "Desk", phone: "789" }, { id: "guide", name: "Guide", phone: "456" }, { id: "friend", name: "Friend", phone: "000" }]))
++    expect(rebaseTrip(base, mine, { ...base, contacts: [{ ...contact, name: "Reception" }] })).toBeNull()
++  })
++})
+diff --git a/frontend/src/pages/Trips/editorMachine.ts b/frontend/src/pages/Trips/editorMachine.ts
+index 8314701..1268c0c 100644
+--- a/frontend/src/pages/Trips/editorMachine.ts
++++ b/frontend/src/pages/Trips/editorMachine.ts
+@@ -542,6 +542,7 @@ export function savePatch(trip: Trip, baseUpdatedAt: string): UpdateTripPatch {
+     party: trip.party,
+     expenses: trip.expenses,
+     checklist: trip.checklist,
++    contacts: trip.contacts,
+     ideas: trip.ideas,
+     baseUpdatedAt,
+   }
+diff --git a/frontend/src/pages/Trips/limits.ts b/frontend/src/pages/Trips/limits.ts
+index 8a20ab6..1c977ce 100644
+--- a/frontend/src/pages/Trips/limits.ts
++++ b/frontend/src/pages/Trips/limits.ts
+@@ -36,6 +36,10 @@ export const LIMITS = {
+   expenses: 1000,
+   checklistText: 300,
+   checklist: 500,
++  contacts: 20,
++  contactName: 80,
++  contactPhone: 40,
++  contactNote: 200,
+   ideas: 200,
+   tag: 40,
+   tags: 20,
+diff --git a/frontend/src/pages/Trips/offline/sanitize.ts b/frontend/src/pages/Trips/offline/sanitize.ts
+index 1b19695..76a1ab5 100644
+--- a/frontend/src/pages/Trips/offline/sanitize.ts
++++ b/frontend/src/pages/Trips/offline/sanitize.ts
+@@ -208,6 +208,7 @@ type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
+ const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
+   ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
+   party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
++  contacts: (entry, notes) => clipFields(entry, { name: LIMITS.contactName, phone: LIMITS.contactPhone, note: LIMITS.contactNote }, () => "a contact", notes),
+   checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
+   expenses: (expense, notes) => {
+     let next = clipFields(expense, { title: LIMITS.expenseTitle, notes: LIMITS.expenseNotes }, (f) => `${fieldWord(f)} of an expense`, notes)
+diff --git a/frontend/src/pages/Trips/offline/saveIssues.ts b/frontend/src/pages/Trips/offline/saveIssues.ts
+index f9f6346..e8c9ce1 100644
+--- a/frontend/src/pages/Trips/offline/saveIssues.ts
++++ b/frontend/src/pages/Trips/offline/saveIssues.ts
+@@ -58,6 +58,7 @@ function lastField(rest: readonly (string | number)[]): string | null {
+ const LISTS = {
+   ideas: { all: "The wishlist", one: "a wishlist place" },
+   expenses: { all: "The list of expenses", one: "an expense" },
++  contacts: { all: "The list of contacts", one: "a contact" },
+   checklist: { all: "The checklist", one: "a checklist item" },
+   party: { all: "The list of travellers", one: "someone in the party" },
+ } satisfies Record<TripList, { all: string; one: string }>
+diff --git a/frontend/src/pages/Trips/tripMerge.ts b/frontend/src/pages/Trips/tripMerge.ts
+index 3ccbb4b..91e3160 100644
+--- a/frontend/src/pages/Trips/tripMerge.ts
++++ b/frontend/src/pages/Trips/tripMerge.ts
+@@ -1,4 +1,4 @@
+-import type { ItineraryItem, Trip, TripDay } from "./types"
++import type { ItineraryItem, Trip, TripContact, TripDay } from "./types"
+ 
+ // Three-way merge of a trip document. `base` is the version the traveller's
+ // edits started from, `mine` is the editor's working copy, `theirs` is what
+@@ -72,7 +72,7 @@ export const TRIP_FIELDS = [
+  * They merge entry by entry like a day's items, so two people adding at the
+  * same time both keep what they added.
+  */
+-export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas"] as const satisfies readonly (keyof Trip)[]
++export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas", "contacts"] as const satisfies readonly (keyof Trip)[]
+ export type TripList = (typeof TRIP_LISTS)[number]
+ 
+ /** Trip fields only the server writes; the editor never sends them. */
+@@ -104,6 +104,30 @@ function pick<T>(base: T, mine: T, theirs: T, side?: Side): Merged<T> {
+   return side === "mine" ? mine : side === "theirs" ? theirs : NO_MERGE
+ }
+ 
++/** Merge contact fields independently, asking about overlapping edits and deletions. */
++export function mergeContacts(base: readonly TripContact[], mine: readonly TripContact[], theirs: readonly TripContact[], side?: Side): TripContact[] | null {
++  const ordered = mergeItems(base, mine, theirs, side)
++  const ids = new Set([...base, ...mine, ...theirs].map((contact) => contact.id))
++  const result = new Map<string, TripContact>()
++  for (const id of ids) {
++    const b = base.find((contact) => contact.id === id)
++    const m = mine.find((contact) => contact.id === id)
++    const t = theirs.find((contact) => contact.id === id)
++    if (!b || !m || !t) {
++      const value = pick(b, m, t, side)
++      if (value === NO_MERGE) return null
++      if (value) result.set(id, value)
++      continue
++    }
++    const name = pick(b.name, m.name, t.name, side)
++    const phone = pick(b.phone, m.phone, t.phone, side)
++    const note = pick(b.note, m.note, t.note, side)
++    if (name === NO_MERGE || phone === NO_MERGE || note === NO_MERGE) return null
++    result.set(id, { id, name, phone, note })
++  }
++  return [...ordered.map((contact) => result.get(contact.id)).filter((contact): contact is TripContact => Boolean(contact)), ...[...result.values()].filter((contact) => !ordered.some((item) => item.id === contact.id))]
++}
++
+ function sameOrder(a: readonly string[], b: readonly string[]): boolean {
+   return a.length === b.length && a.every((id, i) => id === b[i])
+ }
+@@ -364,6 +388,12 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
+     else out[field] = value
+   }
+   for (const field of TRIP_LISTS) {
++    if (field === "contacts") {
++      const contacts = mergeContacts(base.contacts ?? [], mine.contacts ?? [], theirs.contacts ?? [], side)
++      if (!contacts) return null
++      if (base.contacts || mine.contacts || theirs.contacts) out.contacts = contacts
++      continue
++    }
+     const bl = base[field] as readonly { id: string }[] | undefined
+     const ml = mine[field] as readonly { id: string }[] | undefined
+     const tl = theirs[field] as readonly { id: string }[] | undefined
+diff --git a/frontend/src/pages/Trips/tripsApi.ts b/frontend/src/pages/Trips/tripsApi.ts
+index 374dc3c..5565a6b 100644
+--- a/frontend/src/pages/Trips/tripsApi.ts
++++ b/frontend/src/pages/Trips/tripsApi.ts
+@@ -31,6 +31,7 @@ import type {
+   CollaboratorRole,
+   TripDay,
+   TripExpense,
++  TripContact,
+   TripPerson,
+   TripStatus,
+   TripSummary,
+@@ -94,6 +95,7 @@ export type UpdateTripPatch = {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   ideas?: ItineraryItem[]
+   /** The `updatedAt` this change was made against; see `updateTrip`. */
+   baseUpdatedAt?: string
+diff --git a/frontend/src/pages/Trips/types.ts b/frontend/src/pages/Trips/types.ts
+index 4909edd..b7b44b6 100644
+--- a/frontend/src/pages/Trips/types.ts
++++ b/frontend/src/pages/Trips/types.ts
+@@ -139,6 +139,13 @@ export interface TripPerson {
+ export type ExpenseCategory = "lodging" | "transport" | "food" | "activities" | "shopping" | "other"
+ 
+ /** Money actually spent: the "spent" side of the budget. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripExpense {
+   id: string
+   title: string
+@@ -201,6 +208,7 @@ export interface Trip {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+   createdAt: string
+diff --git a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+index 451cd2c..12308dd 100644
+--- a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
++++ b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+@@ -4,8 +4,9 @@ import { exactCity, placeKey } from "../cityMatch"
+ import { validZone } from "../dayClock"
+ import { searchCities, type CityResult } from "../geocode"
+ import { LIMITS } from "../limits"
++import { mergeContacts } from "../tripMerge"
+ import { ACCENT_LABEL, dayCount, formatTripDate, plural, resolveAccent, TRIP_ACCENTS } from "../meta"
+-import type { Trip, TripAccent, TripStatus } from "../types"
++import type { Trip, TripAccent, TripStatus, TripContact } from "../types"
+ import { a } from "../atlas.stylex"
+ import { ws as s } from "../workspace.stylex"
+ import { CityField } from "../components/CityField"
+@@ -48,6 +49,7 @@ const STATUS_OPTIONS = (Object.keys(STATUS_COPY) as TripStatus[]).map((status) =
+ /** The editable fields, as the dialog shows them. */
+ interface Form {
+   name: string
++  contacts: TripContact[]
+   description: string
+   destinations: string[]
+   status: TripStatus
+@@ -72,6 +74,7 @@ interface Session {
+ function startSession(trip: Trip): Session {
+   const form: Form = {
+     name: trip.name,
++    contacts: trip.contacts ?? [],
+     description: trip.description ?? "",
+     destinations: trip.destinations,
+     status: trip.status,
+@@ -232,13 +235,18 @@ function DetailsDialogView({
+             ? `Times now follow ${firstCity.name} time.`
+             : ""
+ 
+-  const invalid = !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
++  const badPhone = form.contacts.some((contact) => !/^(?:[0-9 +().-]*[0-9][0-9 +().-]*|)$/.test(contact.phone))
++  const mergedContacts = mergeContacts(base.contacts, form.contacts, trip.contacts ?? [])
++  const contactConflict = mergedContacts === null
++  const contactsFull = mergedContacts !== null && mergedContacts.length > LIMITS.contacts
++  const invalid = badPhone || contactConflict || contactsFull || !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
+   const waiting = choosing && session.plan === null
+   const accent = resolveAccent(form.accent)
+   const dayLabel = (iso: string) => formatTripDate(iso, trip.timezone)
+ 
+   const patch = (): DetailsPatch => {
+     const out: DetailsPatch = {}
++    if (JSON.stringify(form.contacts) !== JSON.stringify(base.contacts)) out.contacts = { base: base.contacts, edited: form.contacts }
+     const name = form.name.trim()
+     if (name !== base.name) out.name = name
+     const description = form.description.trim()
+@@ -447,6 +455,28 @@ function DetailsDialogView({
+               onChange={(event) => setForm({ description: event.target.value })}
+             />
+           </label>
++          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
++            <legend {...sx(a.label)}>Emergency contacts</legend>
++            <div {...sx(a.stack)} style={{ gap: "1rem" }}>
++              {form.contacts.map((contact, index) => (
++                <div key={contact.id} {...sx(a.stack)} style={{ gap: ".5rem" }}>
++                  {([ ["name", "Name", LIMITS.contactName], ["phone", "Phone", LIMITS.contactPhone], ["note", "Note (optional)", LIMITS.contactNote] ] as const).map(([field, label, limit]) => (
++                    <label key={field}>
++                      <span {...sx(a.label)}>{label} {index + 1}</span>
++                      <input {...sx(a.field)} type={field === "phone" ? "tel" : "text"} maxLength={limit} value={contact[field] ?? ""}
++                        onChange={(event) => setForm({ contacts: form.contacts.map((item) => item.id === contact.id ? { ...item, [field]: event.target.value } : item) })} />
++                    </label>
++                  ))}
++                  <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={() => setForm({ contacts: form.contacts.filter((item) => item.id !== contact.id) })}>Remove contact {index + 1}</button>
++                </div>
++              ))}
++              {badPhone && <p {...sx(a.errorText)} role="alert">Use digits, spaces and + - ( ) . for phone numbers, with at least one digit.</p>}
++              {contactConflict && <p {...sx(a.errorText)} role="alert">A contact changed while this dialog was open. Copy your edits if needed, then reload the contacts to see the latest version.</p>}
++              {contactsFull && <p {...sx(a.errorText)} role="alert">Together these changes exceed 20 contacts. Reload the contacts and remove one before adding another.</p>}
++              {(contactConflict || contactsFull) && <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={() => setSession((current) => ({ ...current, base: { ...current.base, contacts: trip.contacts ?? [] }, form: { ...current.form, contacts: trip.contacts ?? [] } }))}>Reload contacts</button>}
++              <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={form.contacts.length >= LIMITS.contacts} onClick={() => setForm({ contacts: [...form.contacts, { id: crypto.randomUUID(), name: "", phone: "" }] })}>Add contact</button>
++            </div>
++          </fieldset>
+           <div {...sx(d.pair)}>
+             <div>
+               <label htmlFor={`${formId}-status`} {...sx(a.label)}>
+diff --git a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+index 3358c25..92cfc60 100644
+--- a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
++++ b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+@@ -127,6 +127,18 @@ export function OverviewPanel({
+         onUpdateDay={onUpdateDay}
+         onOpenRecap={onOpenRecap}
+       />
++      {trip.contacts && trip.contacts.length > 0 && (
++        <section aria-label="Emergency contacts" {...sx(a.stack)} style={{ gap: ".5rem" }}>
++          <h2 {...sx(a.label)}>Emergency contacts</h2>
++          {trip.contacts.map((contact) => (
++            <div key={contact.id} {...sx(a.body, a.wrap)}>
++              <strong>{contact.name || "Contact"}</strong>{" "}
++              {contact.phone && <a {...sx(a.btn, a.btnGhost, a.btnSm)} href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`}>{contact.phone}</a>}
++              {contact.note && <span> · {contact.note}</span>}
++            </div>
++          ))}
++        </section>
++      )}
+       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
+ 
+       <dl {...sx(s.stats)}>
+diff --git a/frontend/src/pages/Trips/workspace/tripDetails.ts b/frontend/src/pages/Trips/workspace/tripDetails.ts
+index edb31a6..6a0753e 100644
+--- a/frontend/src/pages/Trips/workspace/tripDetails.ts
++++ b/frontend/src/pages/Trips/workspace/tripDetails.ts
+@@ -1,6 +1,7 @@
++import { mergeContacts } from "../tripMerge"
+ import { LIMITS } from "../limits"
+ import { addDays, daysBetween, dayCount } from "../meta"
+-import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
++import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus, TripContact } from "../types"
+ 
+ // Trip details as a change, not a copy. The dialog works out which fields
+ // the traveller touched and hands back a patch; `applyDetailsPatch` lays it
+@@ -33,6 +34,7 @@ export interface DetailsPatch {
+   timezone?: string
+   status?: TripStatus
+   accent?: TripAccent
++  contacts?: { base: TripContact[]; edited: TripContact[] }
+   dates?: DatesChange
+ }
+ 
+@@ -144,6 +146,7 @@ export function applyDetailsPatch(trip: Trip, patch: DetailsPatch): Trip {
+   const set = (fields: Partial<Trip>) => {
+     next = { ...next, ...fields }
+   }
++  if (patch.contacts) set({ contacts: mergeContacts(patch.contacts.base, patch.contacts.edited, trip.contacts ?? [], "mine") ?? [] })
+   if (patch.name !== undefined) set({ name: patch.name })
+   if (patch.description !== undefined) set({ description: patch.description ?? undefined })
+   if (patch.destinations) set({ destinations: patch.destinations })
+diff --git a/server/src/trips/docFields.test.ts b/server/src/trips/docFields.test.ts
+index 4ed2e33..85efd1c 100644
+--- a/server/src/trips/docFields.test.ts
++++ b/server/src/trips/docFields.test.ts
+@@ -110,3 +110,18 @@ describe("trip document fields", () => {
+     expect(parsed.success).toBe(false)
+   })
+ })
++
++
++describe("contacts PATCH validation", () => {
++  const contact = { id: "hotel", name: "Desk", phone: "+1 (212) 555-0100", note: "24 hours" }
++  it("accepts contacts and incomplete typing", () => {
++    expect(updateTripSchema.parse({ contacts: [contact, { id: "new", name: "", phone: "" }] }).contacts).toHaveLength(2)
++  })
++  it("rejects invalid lengths and phone numbers", () => {
++    for (const invalid of [
++      Array(21).fill(contact), [{ ...contact, id: "" }], [{ ...contact, id: "a".repeat(65) }],
++      [{ ...contact, name: "a".repeat(81) }], [{ ...contact, note: "a".repeat(201) }],
++      [{ ...contact, phone: "1".repeat(41) }], [{ ...contact, phone: "123#" }], [{ ...contact, phone: "+ ()" }],
++    ]) expect(updateTripSchema.safeParse({ contacts: invalid }).success).toBe(false)
++  })
++})
+diff --git a/server/src/trips/typeParity.ts b/server/src/trips/typeParity.ts
+index 11c85a1..85c32c0 100644
+--- a/server/src/trips/typeParity.ts
++++ b/server/src/trips/typeParity.ts
+@@ -34,6 +34,7 @@ export type TripTypeParity = [
+   Assert<Same<Client.TripAppearance, Server.TripAppearance>>,
+   Assert<Same<Client.TripPerson, Server.TripPerson>>,
+   Assert<Same<Client.TripExpense, Server.TripExpense>>,
++  Assert<Same<Client.TripContact, Server.TripContact>>,
+   Assert<Same<Client.TripBudget, Server.TripBudget>>,
+   Assert<Same<Client.ChecklistItem, Server.ChecklistItem>>,
+   Assert<Same<Client.Trip, Server.Trip>>,
+diff --git a/server/src/trips/types.ts b/server/src/trips/types.ts
+index 012296b..f6f3411 100644
+--- a/server/src/trips/types.ts
++++ b/server/src/trips/types.ts
+@@ -171,6 +171,13 @@ export interface TripPerson {
+ export type ExpenseCategory = "lodging" | "transport" | "food" | "activities" | "shopping" | "other"
+ 
+ /** Money actually spent: the "spent" side of the budget. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripExpense {
+   id: string
+   title: string
+@@ -233,6 +240,7 @@ export interface Trip {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+   createdAt: string
+@@ -630,6 +638,13 @@ export const checklistItemSchema = z.object({
+   createdAt: z.string().max(64),
+ })
+ 
++export const contactSchema = z.object({
++  id: z.string().min(1).max(64),
++  name: z.string().max(80),
++  phone: z.string().max(40).regex(/^(?:[0-9 +().-]*[0-9][0-9 +().-]*|)$/),
++  note: z.string().max(200).optional(),
++})
++
+ export const createTripSchema = z.object({
+   name: z.string().min(1).max(160),
+   destinations: z.array(z.string().min(1).max(120)).min(1).max(20),
+@@ -679,6 +694,7 @@ export const updateTripSchema = z.object({
+   party: z.array(personSchema).max(50).optional(),
+   expenses: z.array(expenseSchema).max(1000).optional(),
+   checklist: z.array(checklistItemSchema).max(500).optional(),
++  contacts: z.array(contactSchema).max(20).optional(),
+   ideas: z.array(itemSchema).max(200).optional(),
+ })
+ 
+
+
+======== SUBMISSION S02 ========
+diff --git a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+index be49466..e5d06b1 100644
+--- a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
++++ b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+@@ -59,6 +59,19 @@ describe("DetailsDialog", () => {
+     vi.clearAllMocks()
+   })
+ 
++  it("adds, edits and removes contacts and checks phone numbers", () => {
++    const { onApply, dialog } = renderDialog()
++    fireEvent.click(dialog.getByRole("button", { name: "Add contact" }))
++    fireEvent.change(dialog.getByLabelText("Name 1"), { target: { value: "Hotel" } })
++    fireEvent.change(dialog.getByLabelText("Phone 1"), { target: { value: "bad" } })
++    expect(dialog.getByRole("button", { name: "Save details" })).toBeDisabled()
++    fireEvent.change(dialog.getByLabelText("Phone 1"), { target: { value: "+1 555" } })
++    fireEvent.click(dialog.getByRole("button", { name: "Add contact" }))
++    fireEvent.click(dialog.getByRole("button", { name: "Remove contact 2" }))
++    fireEvent.click(dialog.getByRole("button", { name: "Save details" }))
++    expect(onApply).toHaveBeenCalledWith({ contacts: { base: [], edited: [expect.objectContaining({ name: "Hotel", phone: "+1 555" })] } })
++  })
++
+   it("sends only the fields that changed", () => {
+     const { onApply, dialog } = renderDialog()
+     fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), { target: { value: "  Lisbon in June " } })
+diff --git a/frontend/src/pages/Trips/__tests__/OverviewPanel.test.tsx b/frontend/src/pages/Trips/__tests__/OverviewPanel.test.tsx
+index ace0b62..226c854 100644
+--- a/frontend/src/pages/Trips/__tests__/OverviewPanel.test.tsx
++++ b/frontend/src/pages/Trips/__tests__/OverviewPanel.test.tsx
+@@ -11,6 +11,7 @@ const forecast = (rainChance: number): DayForecast => ({ date: today, highC: 15,
+ 
+ function renderOverview(rainChance: number) {
+   const trip = makeTrip({
++    contacts: [{ id: "hotel", name: "Hotel desk", phone: "+1 (555) 123-4567", note: "All night" }],
+     timezone: "UTC",
+     startDate: today,
+     endDate: today,
+@@ -42,6 +43,13 @@ function renderOverview(rainChance: number) {
+ }
+ 
+ describe("OverviewPanel day rows", () => {
++  it("shows contacts and a callable number to a viewer", () => {
++    renderOverview(10)
++    expect(screen.getByText("Hotel desk")).toBeInTheDocument()
++    expect(screen.getByText("All night")).toBeInTheDocument()
++    expect(screen.getByRole("link", { name: "+1 (555) 123-4567" })).toHaveAttribute("href", "tel:+15551234567")
++  })
++
+   it("says Today in the date tile, out of reach of the title's truncation", () => {
+     const row = renderOverview(10)
+     expect(within(row).getByText("Today")).toBeInTheDocument()
+diff --git a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+index 7e62022..64ace64 100644
+--- a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
++++ b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+@@ -552,3 +552,16 @@ describe("the trip's dates after a merge of two date changes", () => {
+     expect(out.days[1]!.items[0]!.title).toBe("Theirs")
+   })
+ })
++
++describe("contact merging", () => {
++  it("keeps independent additions and edits and asks about a conflicting field", () => {
++    const contact = { id: "a", name: "Desk", phone: "123", note: "old" }
++    const base = makeTrip({ contacts: [contact] })
++    const mine = { ...base, contacts: [{ ...contact, name: "Hotel" }, { id: "b", name: "Guide", phone: "456" }] }
++    const theirs = { ...base, contacts: [{ ...contact, phone: "789" }, { id: "c", name: "Friend", phone: "999" }] }
++    const merged = rebaseTrip(base, mine, theirs)!
++    expect(merged.contacts).toEqual(expect.arrayContaining([{ ...contact, name: "Hotel", phone: "789" }, mine.contacts[1], theirs.contacts[1]]))
++    expect(rebaseTrip(base, mine, { ...theirs, contacts: [{ ...contact, name: "Other" }] })).toBeNull()
++    expect(applyDetailsPatch(theirs, { contacts: { base: base.contacts!, edited: mine.contacts } }).contacts).toEqual(merged.contacts)
++  })
++})
+diff --git a/frontend/src/pages/Trips/editorMachine.ts b/frontend/src/pages/Trips/editorMachine.ts
+index 8314701..1268c0c 100644
+--- a/frontend/src/pages/Trips/editorMachine.ts
++++ b/frontend/src/pages/Trips/editorMachine.ts
+@@ -542,6 +542,7 @@ export function savePatch(trip: Trip, baseUpdatedAt: string): UpdateTripPatch {
+     party: trip.party,
+     expenses: trip.expenses,
+     checklist: trip.checklist,
++    contacts: trip.contacts,
+     ideas: trip.ideas,
+     baseUpdatedAt,
+   }
+diff --git a/frontend/src/pages/Trips/limits.ts b/frontend/src/pages/Trips/limits.ts
+index 8a20ab6..1c977ce 100644
+--- a/frontend/src/pages/Trips/limits.ts
++++ b/frontend/src/pages/Trips/limits.ts
+@@ -36,6 +36,10 @@ export const LIMITS = {
+   expenses: 1000,
+   checklistText: 300,
+   checklist: 500,
++  contacts: 20,
++  contactName: 80,
++  contactPhone: 40,
++  contactNote: 200,
+   ideas: 200,
+   tag: 40,
+   tags: 20,
+diff --git a/frontend/src/pages/Trips/offline/sanitize.ts b/frontend/src/pages/Trips/offline/sanitize.ts
+index 1b19695..76a1ab5 100644
+--- a/frontend/src/pages/Trips/offline/sanitize.ts
++++ b/frontend/src/pages/Trips/offline/sanitize.ts
+@@ -208,6 +208,7 @@ type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
+ const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
+   ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
+   party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
++  contacts: (entry, notes) => clipFields(entry, { name: LIMITS.contactName, phone: LIMITS.contactPhone, note: LIMITS.contactNote }, () => "a contact", notes),
+   checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
+   expenses: (expense, notes) => {
+     let next = clipFields(expense, { title: LIMITS.expenseTitle, notes: LIMITS.expenseNotes }, (f) => `${fieldWord(f)} of an expense`, notes)
+diff --git a/frontend/src/pages/Trips/offline/saveIssues.ts b/frontend/src/pages/Trips/offline/saveIssues.ts
+index f9f6346..ff94a42 100644
+--- a/frontend/src/pages/Trips/offline/saveIssues.ts
++++ b/frontend/src/pages/Trips/offline/saveIssues.ts
+@@ -59,6 +59,7 @@ const LISTS = {
+   ideas: { all: "The wishlist", one: "a wishlist place" },
+   expenses: { all: "The list of expenses", one: "an expense" },
+   checklist: { all: "The checklist", one: "a checklist item" },
++  contacts: { all: "The list of contacts", one: "a contact" },
+   party: { all: "The list of travellers", one: "someone in the party" },
+ } satisfies Record<TripList, { all: string; one: string }>
+ const isList = (head: unknown): head is TripList => typeof head === "string" && Object.prototype.hasOwnProperty.call(LISTS, head)
+diff --git a/frontend/src/pages/Trips/tripMerge.ts b/frontend/src/pages/Trips/tripMerge.ts
+index 3ccbb4b..ac1f057 100644
+--- a/frontend/src/pages/Trips/tripMerge.ts
++++ b/frontend/src/pages/Trips/tripMerge.ts
+@@ -1,4 +1,4 @@
+-import type { ItineraryItem, Trip, TripDay } from "./types"
++import type { ItineraryItem, Trip, TripContact, TripDay } from "./types"
+ 
+ // Three-way merge of a trip document. `base` is the version the traveller's
+ // edits started from, `mine` is the editor's working copy, `theirs` is what
+@@ -72,7 +72,7 @@ export const TRIP_FIELDS = [
+  * They merge entry by entry like a day's items, so two people adding at the
+  * same time both keep what they added.
+  */
+-export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas"] as const satisfies readonly (keyof Trip)[]
++export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas", "contacts"] as const satisfies readonly (keyof Trip)[]
+ export type TripList = (typeof TRIP_LISTS)[number]
+ 
+ /** Trip fields only the server writes; the editor never sends them. */
+@@ -171,6 +171,29 @@ export function mergeItems<T extends { id: string }>(base: readonly T[], mine: r
+   return order.map((id) => result.get(id)!)
+ }
+ 
++/** Merge independent contact fields; simultaneous changes to one field ask the traveller. */
++export function mergeContacts(base: readonly TripContact[], mine: readonly TripContact[], theirs: readonly TripContact[], side?: Side): TripContact[] | null {
++  const entries = mergeItems(base, mine, theirs, side)
++  const b = new Map(base.map((x) => [x.id, x]))
++  const m = new Map(mine.map((x) => [x.id, x]))
++  const t = new Map(theirs.map((x) => [x.id, x]))
++  if (!side) for (const before of base) {
++    const my = m.get(before.id), their = t.get(before.id)
++    if ((!my && their && !sameJson(their, before)) || (!their && my && !sameJson(my, before))) return null
++  }
++  for (let i = 0; i < entries.length; i++) {
++    const id = entries[i]!.id
++    const before = b.get(id), my = m.get(id), their = t.get(id)
++    if (!before || !my || !their) continue
++    const name = pick(before.name, my.name, their.name, side)
++    const phone = pick(before.phone, my.phone, their.phone, side)
++    const note = pick(before.note, my.note, their.note, side)
++    if (name === NO_MERGE || phone === NO_MERGE || note === NO_MERGE) return null
++    entries[i] = { id, name, phone, note }
++  }
++  return entries
++}
++
+ /** Every field a day carries besides its id and stops, so a field added later merges too. */
+ function dayFields(...days: TripDay[]): string[] {
+   const keys = new Set(days.flatMap((d) => Object.keys(d)))
+@@ -368,7 +391,11 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
+     const ml = mine[field] as readonly { id: string }[] | undefined
+     const tl = theirs[field] as readonly { id: string }[] | undefined
+     if (sameJson(ml, bl)) continue // theirs already
+-    out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
++    if (field === "contacts") {
++      const merged = mergeContacts(base.contacts ?? [], mine.contacts ?? [], theirs.contacts ?? [], side)
++      if (!merged) return null
++      out[field] = merged
++    } else out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
+   }
+   const stray = strays(mine, theirs, out as unknown as Trip)
+   if (stray.length > 0) out.ideas = [...((out.ideas as ItineraryItem[] | undefined) ?? []), ...stray]
+diff --git a/frontend/src/pages/Trips/tripsApi.ts b/frontend/src/pages/Trips/tripsApi.ts
+index 374dc3c..d7f3456 100644
+--- a/frontend/src/pages/Trips/tripsApi.ts
++++ b/frontend/src/pages/Trips/tripsApi.ts
+@@ -93,6 +93,7 @@ export type UpdateTripPatch = {
+   budget?: TripBudget | null
+   party?: TripPerson[]
+   expenses?: TripExpense[]
++  contacts?: import("./types").TripContact[]
+   checklist?: ChecklistItem[]
+   ideas?: ItineraryItem[]
+   /** The `updatedAt` this change was made against; see `updateTrip`. */
+diff --git a/frontend/src/pages/Trips/types.ts b/frontend/src/pages/Trips/types.ts
+index 4909edd..6245d7c 100644
+--- a/frontend/src/pages/Trips/types.ts
++++ b/frontend/src/pages/Trips/types.ts
+@@ -129,6 +129,13 @@ export interface TripAppearance {
+ }
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -201,6 +208,7 @@ export interface Trip {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+   createdAt: string
+diff --git a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+index 451cd2c..1875e28 100644
+--- a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
++++ b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+@@ -5,7 +5,8 @@ import { validZone } from "../dayClock"
+ import { searchCities, type CityResult } from "../geocode"
+ import { LIMITS } from "../limits"
+ import { ACCENT_LABEL, dayCount, formatTripDate, plural, resolveAccent, TRIP_ACCENTS } from "../meta"
+-import type { Trip, TripAccent, TripStatus } from "../types"
++import type { Trip, TripAccent, TripContact, TripStatus } from "../types"
++import { mergeContacts, sameJson } from "../tripMerge"
+ import { a } from "../atlas.stylex"
+ import { ws as s } from "../workspace.stylex"
+ import { CityField } from "../components/CityField"
+@@ -47,6 +48,7 @@ const STATUS_OPTIONS = (Object.keys(STATUS_COPY) as TripStatus[]).map((status) =
+ 
+ /** The editable fields, as the dialog shows them. */
+ interface Form {
++  contacts: TripContact[]
+   name: string
+   description: string
+   destinations: string[]
+@@ -71,6 +73,7 @@ interface Session {
+ 
+ function startSession(trip: Trip): Session {
+   const form: Form = {
++    contacts: trip.contacts ?? [],
+     name: trip.name,
+     description: trip.description ?? "",
+     destinations: trip.destinations,
+@@ -159,6 +162,7 @@ function DetailsDialogView({
+   /** Older callers: the trip with the changes applied to `trip`. Ignored when `onApply` is set. */
+   onSave?: (next: Trip) => void
+ }) {
++  const [contactSide, setContactSide] = useState<"mine" | "theirs" | null>(null)
+   const [session, setSession] = useState(() => startSession(trip))
+   const formId = useId()
+ 
+@@ -166,7 +170,7 @@ function DetailsDialogView({
+   const [wasOpen, setWasOpen] = useState(open)
+   if (open !== wasOpen) {
+     setWasOpen(open)
+-    if (open) setSession(startSession(trip))
++    if (open) { setSession(startSession(trip)); setContactSide(null) }
+   }
+ 
+   const { base, form } = session
+@@ -232,13 +236,16 @@ function DetailsDialogView({
+             ? `Times now follow ${firstCity.name} time.`
+             : ""
+ 
+-  const invalid = !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
++  const contactConflict = !sameJson(form.contacts, base.contacts) && mergeContacts(base.contacts, form.contacts, trip.contacts ?? []) === null
++  const badPhone = form.contacts.some((contact) => !/^(?:$|(?=[0-9 +().-]*[0-9])[0-9 +().-]+)$/.test(contact.phone))
++  const invalid = (contactConflict && !contactSide) || badPhone || !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
+   const waiting = choosing && session.plan === null
+   const accent = resolveAccent(form.accent)
+   const dayLabel = (iso: string) => formatTripDate(iso, trip.timezone)
+ 
+   const patch = (): DetailsPatch => {
+     const out: DetailsPatch = {}
++    if (!sameJson(form.contacts, base.contacts)) out.contacts = { base: base.contacts, edited: form.contacts, ...(contactConflict && contactSide ? { side: contactSide } : {}) }
+     const name = form.name.trim()
+     if (name !== base.name) out.name = name
+     const description = form.description.trim()
+@@ -447,6 +454,26 @@ function DetailsDialogView({
+               onChange={(event) => setForm({ description: event.target.value })}
+             />
+           </label>
++          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
++            <legend {...sx(a.label)}>Emergency contacts</legend>
++            <p {...sx(a.hint)}>Hotel desk, guide, embassy or someone you trust.</p>
++            {form.contacts.map((contact, index) => {
++              const update = (fields: Partial<TripContact>) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, ...fields } : c) })
++              return <div key={contact.id} {...sx(a.stack)} style={{ gap: "0.5rem", marginBottom: "1rem" }}>
++                <label><span {...sx(a.label)}>Name {index + 1}</span><input {...sx(a.field)} maxLength={LIMITS.contactName} value={contact.name} onChange={(event) => update({ name: event.target.value })} /></label>
++                <label><span {...sx(a.label)}>Phone {index + 1}</span><input {...sx(a.field)} type="tel" maxLength={LIMITS.contactPhone} value={contact.phone} onChange={(event) => update({ phone: event.target.value })} /></label>
++                <label><span {...sx(a.label)}>Note {index + 1} (optional)</span><input {...sx(a.field)} maxLength={LIMITS.contactNote} value={contact.note ?? ""} onChange={(event) => update({ note: event.target.value })} /></label>
++                <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={() => setForm({ contacts: form.contacts.filter((c) => c.id !== contact.id) })}>Remove contact {index + 1}</button>
++              </div>
++            })}
++            {contactConflict && <Choices label="Contact changes conflict" value={contactSide} onChange={setContactSide} options={[
++              { value: "mine", title: "Keep my contact changes", hint: "Keep your version where the same contact changed." },
++              { value: "theirs", title: "Use their contact changes", hint: "Keep their version where the same contact changed." },
++            ]} />}
++            {badPhone && <p {...sx(a.errorText)} role="alert">Phone numbers can contain digits, spaces, +, -, parentheses and periods, and need at least one digit.</p>}
++            <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={form.contacts.length >= LIMITS.contacts} onClick={() => setForm({ contacts: [...form.contacts, { id: crypto.randomUUID(), name: "", phone: "" }] })}>Add contact</button>
++            {form.contacts.length >= LIMITS.contacts && <p {...sx(a.hint)}>Up to {LIMITS.contacts} contacts per trip.</p>}
++          </fieldset>
+           <div {...sx(d.pair)}>
+             <div>
+               <label htmlFor={`${formId}-status`} {...sx(a.label)}>
+diff --git a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+index 3358c25..72e2c4e 100644
+--- a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
++++ b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+@@ -127,6 +127,14 @@ export function OverviewPanel({
+         onUpdateDay={onUpdateDay}
+         onOpenRecap={onOpenRecap}
+       />
++      {(trip.contacts?.length ?? 0) > 0 && <section aria-label="Emergency contacts">
++        <h2 {...sx(a.label)}>Emergency contacts</h2>
++        {trip.contacts?.map((contact) => <div key={contact.id} {...sx(a.body, a.wrap)} style={{ marginBottom: "0.75rem" }}>
++          <strong>{contact.name || "Contact"}</strong>{" "}
++          {contact.phone && <a {...sx(a.focusable)} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, minWidth: 44 }} href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`}>{contact.phone}</a>}
++          {contact.note && <div>{contact.note}</div>}
++        </div>)}
++      </section>}
+       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
+ 
+       <dl {...sx(s.stats)}>
+diff --git a/frontend/src/pages/Trips/workspace/tripDetails.ts b/frontend/src/pages/Trips/workspace/tripDetails.ts
+index edb31a6..78051cd 100644
+--- a/frontend/src/pages/Trips/workspace/tripDetails.ts
++++ b/frontend/src/pages/Trips/workspace/tripDetails.ts
+@@ -1,3 +1,5 @@
++import { mergeContacts } from "../tripMerge"
++import type { TripContact } from "../types"
+ import { LIMITS } from "../limits"
+ import { addDays, daysBetween, dayCount } from "../meta"
+ import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
+@@ -33,6 +35,7 @@ export interface DetailsPatch {
+   timezone?: string
+   status?: TripStatus
+   accent?: TripAccent
++  contacts?: { base: TripContact[]; edited: TripContact[]; side?: "mine" | "theirs" }
+   dates?: DatesChange
+ }
+ 
+@@ -144,6 +147,7 @@ export function applyDetailsPatch(trip: Trip, patch: DetailsPatch): Trip {
+   const set = (fields: Partial<Trip>) => {
+     next = { ...next, ...fields }
+   }
++  if (patch.contacts) set({ contacts: mergeContacts(patch.contacts.base, patch.contacts.edited, trip.contacts ?? [], patch.contacts.side ?? "mine")! })
+   if (patch.name !== undefined) set({ name: patch.name })
+   if (patch.description !== undefined) set({ description: patch.description ?? undefined })
+   if (patch.destinations) set({ destinations: patch.destinations })
+diff --git a/server/src/routes/trips.test.ts b/server/src/routes/trips.test.ts
+index b744dcc..1b314e2 100644
+--- a/server/src/routes/trips.test.ts
++++ b/server/src/routes/trips.test.ts
+@@ -2192,6 +2192,20 @@ describe("planning extras (budget, party, expenses, checklist, item cost)", () =
+     return ((await res.json()) as { trip: Record<string, unknown> & { days: Array<{ id: string; date: string; items: unknown[] }> } }).trip
+   }
+ 
++  test("validates and stores emergency contacts", async () => {
++    const { app } = makeApp()
++    const trip = await createTrip(app)
++    const contact = { id: "desk", name: "Hotel", phone: "+1 (555) 123-4567", note: "24 hours" }
++    expect((await patch(app, trip.id, { contacts: [contact, { id: "typing", name: "", phone: "" }] })).status).toBe(200)
++    expect((await read(app, trip.id)).contacts).toEqual([contact, { id: "typing", name: "", phone: "" }])
++    for (const bad of [
++      { ...contact, id: "" }, { ...contact, id: "x".repeat(65) }, { ...contact, name: "x".repeat(81) },
++      { ...contact, note: "x".repeat(201) }, { ...contact, phone: "1".repeat(41) },
++      { ...contact, phone: "123#" }, { ...contact, phone: "+ ( )" },
++    ]) expect((await patch(app, trip.id, { contacts: [bad] })).status).toBe(400)
++    expect((await patch(app, trip.id, { contacts: Array(21).fill(contact) })).status).toBe(400)
++  })
++
+   test("are stored and read back, not stripped by the schema", async () => {
+     const { app } = makeApp()
+     const trip = await createTrip(app)
+diff --git a/server/src/trips/typeParity.ts b/server/src/trips/typeParity.ts
+index 11c85a1..32b7ebb 100644
+--- a/server/src/trips/typeParity.ts
++++ b/server/src/trips/typeParity.ts
+@@ -33,6 +33,7 @@ export type TripTypeParity = [
+   Assert<Same<Client.TripDay, Server.TripDay>>,
+   Assert<Same<Client.TripAppearance, Server.TripAppearance>>,
+   Assert<Same<Client.TripPerson, Server.TripPerson>>,
++  Assert<Same<Client.TripContact, Server.TripContact>>,
+   Assert<Same<Client.TripExpense, Server.TripExpense>>,
+   Assert<Same<Client.TripBudget, Server.TripBudget>>,
+   Assert<Same<Client.ChecklistItem, Server.ChecklistItem>>,
+diff --git a/server/src/trips/types.ts b/server/src/trips/types.ts
+index 012296b..ec94485 100644
+--- a/server/src/trips/types.ts
++++ b/server/src/trips/types.ts
+@@ -161,6 +161,13 @@ export interface TripAppearance {
+ // client (`tripMerge.ts`), so two people adding at once both keep theirs.
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -233,6 +240,7 @@ export interface Trip {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+   createdAt: string
+@@ -630,6 +638,13 @@ export const checklistItemSchema = z.object({
+   createdAt: z.string().max(64),
+ })
+ 
++export const tripContactSchema = z.object({
++  id: z.string().min(1).max(64),
++  name: z.string().max(80),
++  phone: z.string().max(40).regex(/^(?:$|(?=[0-9 +().-]*[0-9])[0-9 +().-]+)$/),
++  note: z.string().max(200).optional(),
++})
++
+ export const createTripSchema = z.object({
+   name: z.string().min(1).max(160),
+   destinations: z.array(z.string().min(1).max(120)).min(1).max(20),
+@@ -679,6 +694,7 @@ export const updateTripSchema = z.object({
+   party: z.array(personSchema).max(50).optional(),
+   expenses: z.array(expenseSchema).max(1000).optional(),
+   checklist: z.array(checklistItemSchema).max(500).optional(),
++  contacts: z.array(tripContactSchema).max(20).optional(),
+   ideas: z.array(itemSchema).max(200).optional(),
+ })
+ 
+
+
+======== SUBMISSION S03 ========
+diff --git a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+index be49466..8c18efd 100644
+--- a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
++++ b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+@@ -267,3 +267,13 @@ describe("DetailsDialog", () => {
+     expect(onApply).toHaveBeenCalledWith({ status: "draft" })
+   })
+ })
++
++
++it("adds and removes contacts in trip details", () => {
++  const { onApply, dialog } = renderDialog()
++  fireEvent.click(dialog.getByRole("button", { name: "Add contact" }))
++  fireEvent.change(dialog.getByLabelText("Name 1"), { target: { value: "Hotel" } })
++  fireEvent.change(dialog.getByLabelText("Phone 1"), { target: { value: "+1 234" } })
++  fireEvent.click(dialog.getByRole("button", { name: "Save details" }))
++  expect(onApply).toHaveBeenCalledWith({ contacts: { base: [], edited: [expect.objectContaining({ name: "Hotel", phone: "+1 234" })] } })
++})
+diff --git a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+index 7e62022..59da024 100644
+--- a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
++++ b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+@@ -552,3 +552,22 @@ describe("the trip's dates after a merge of two date changes", () => {
+     expect(out.days[1]!.items[0]!.title).toBe("Theirs")
+   })
+ })
++
++
++it("merges contacts edited concurrently, including separate fields", () => {
++  const contact = { id: "a", name: "Hotel", phone: "123" }
++  const base = makeTrip({ contacts: [contact] })
++  const mine = { ...base, contacts: [{ ...contact, name: "Desk" }, { id: "b", name: "Guide", phone: "456" }] }
++  const theirs = { ...base, contacts: [{ ...contact, phone: "789" }, { id: "c", name: "Friend", phone: "012" }] }
++  const merged = rebaseTrip(base, mine, theirs)
++  expect(merged?.contacts).toEqual(expect.arrayContaining([{ id: "a", name: "Desk", phone: "789" }, mine.contacts[1], theirs.contacts[1]]))
++})
++
++
++it("asks about concurrent edits to the same contact field", () => {
++  const base = makeTrip({ contacts: [{ id: "a", name: "Hotel", phone: "123" }] })
++  const mine = { ...base, contacts: [{ id: "a", name: "Desk", phone: "123" }] }
++  const theirs = { ...base, contacts: [{ id: "a", name: "Reception", phone: "123" }] }
++  expect(rebaseTrip(base, mine, theirs)).toBeNull()
++  expect(resolveTrip(base, mine, theirs, "theirs").contacts?.[0]?.name).toBe("Reception")
++})
+diff --git a/frontend/src/pages/Trips/editorMachine.ts b/frontend/src/pages/Trips/editorMachine.ts
+index 8314701..1268c0c 100644
+--- a/frontend/src/pages/Trips/editorMachine.ts
++++ b/frontend/src/pages/Trips/editorMachine.ts
+@@ -542,6 +542,7 @@ export function savePatch(trip: Trip, baseUpdatedAt: string): UpdateTripPatch {
+     party: trip.party,
+     expenses: trip.expenses,
+     checklist: trip.checklist,
++    contacts: trip.contacts,
+     ideas: trip.ideas,
+     baseUpdatedAt,
+   }
+diff --git a/frontend/src/pages/Trips/limits.ts b/frontend/src/pages/Trips/limits.ts
+index 8a20ab6..445a17d 100644
+--- a/frontend/src/pages/Trips/limits.ts
++++ b/frontend/src/pages/Trips/limits.ts
+@@ -36,6 +36,7 @@ export const LIMITS = {
+   expenses: 1000,
+   checklistText: 300,
+   checklist: 500,
++  contacts: 20,
+   ideas: 200,
+   tag: 40,
+   tags: 20,
+diff --git a/frontend/src/pages/Trips/offline/sanitize.ts b/frontend/src/pages/Trips/offline/sanitize.ts
+index 1b19695..5fdb9c7 100644
+--- a/frontend/src/pages/Trips/offline/sanitize.ts
++++ b/frontend/src/pages/Trips/offline/sanitize.ts
+@@ -207,6 +207,7 @@ type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
+ /** One cleaner per trip-level list, typed by TRIP_LISTS: a new list cannot reach the server unclipped. */
+ const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
+   ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
++  contacts: (entry, notes) => clipFields(entry, { name: 80, phone: 40, note: 200 }, () => "a contact", notes),
+   party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
+   checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
+   expenses: (expense, notes) => {
+diff --git a/frontend/src/pages/Trips/offline/saveIssues.ts b/frontend/src/pages/Trips/offline/saveIssues.ts
+index f9f6346..fe879a8 100644
+--- a/frontend/src/pages/Trips/offline/saveIssues.ts
++++ b/frontend/src/pages/Trips/offline/saveIssues.ts
+@@ -58,6 +58,7 @@ function lastField(rest: readonly (string | number)[]): string | null {
+ const LISTS = {
+   ideas: { all: "The wishlist", one: "a wishlist place" },
+   expenses: { all: "The list of expenses", one: "an expense" },
++  contacts: { all: "Contacts", one: "a contact" },
+   checklist: { all: "The checklist", one: "a checklist item" },
+   party: { all: "The list of travellers", one: "someone in the party" },
+ } satisfies Record<TripList, { all: string; one: string }>
+diff --git a/frontend/src/pages/Trips/tripMerge.ts b/frontend/src/pages/Trips/tripMerge.ts
+index 3ccbb4b..41a2dfa 100644
+--- a/frontend/src/pages/Trips/tripMerge.ts
++++ b/frontend/src/pages/Trips/tripMerge.ts
+@@ -1,3 +1,4 @@
++import type { TripContact } from "./types"
+ import type { ItineraryItem, Trip, TripDay } from "./types"
+ 
+ // Three-way merge of a trip document. `base` is the version the traveller's
+@@ -72,7 +73,7 @@ export const TRIP_FIELDS = [
+  * They merge entry by entry like a day's items, so two people adding at the
+  * same time both keep what they added.
+  */
+-export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas"] as const satisfies readonly (keyof Trip)[]
++export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas", "contacts"] as const satisfies readonly (keyof Trip)[]
+ export type TripList = (typeof TRIP_LISTS)[number]
+ 
+ /** Trip fields only the server writes; the editor never sends them. */
+@@ -171,6 +172,21 @@ export function mergeItems<T extends { id: string }>(base: readonly T[], mine: r
+   return order.map((id) => result.get(id)!)
+ }
+ 
++/** Merge independent fields of the same contact as well as independent contacts. */
++export function mergeContacts(base: readonly TripContact[], mine: readonly TripContact[], theirs: readonly TripContact[], side: Side = "mine"): TripContact[] {
++  return mergeItems(base, mine, theirs, side).map((entry) => {
++    const b = base.find((c) => c.id === entry.id)
++    const m = mine.find((c) => c.id === entry.id)
++    const t = theirs.find((c) => c.id === entry.id)
++    if (!b || !m || !t) return entry
++    const value = <K extends "name" | "phone" | "note">(key: K): TripContact[K] => {
++      const chosen = pick(b[key], m[key], t[key], side)
++      return chosen === NO_MERGE ? m[key] : chosen
++    }
++    return { id: entry.id, name: value("name"), phone: value("phone"), note: value("note") }
++  })
++}
++
+ /** Every field a day carries besides its id and stops, so a field added later merges too. */
+ function dayFields(...days: TripDay[]): string[] {
+   const keys = new Set(days.flatMap((d) => Object.keys(d)))
+@@ -367,8 +383,17 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
+     const bl = base[field] as readonly { id: string }[] | undefined
+     const ml = mine[field] as readonly { id: string }[] | undefined
+     const tl = theirs[field] as readonly { id: string }[] | undefined
++    if (field === "contacts" && !side) {
++      for (const b of base.contacts ?? []) {
++        const m = mine.contacts?.find((c) => c.id === b.id)
++        const t = theirs.contacts?.find((c) => c.id === b.id)
++        if (m && t && (["name", "phone", "note"] as const).some((key) => pick(b[key], m[key], t[key]) === NO_MERGE)) return null
++      }
++    }
+     if (sameJson(ml, bl)) continue // theirs already
+-    out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
++    out[field] = sameJson(tl, bl) ? ml : field === "contacts"
++      ? mergeContacts(base.contacts ?? [], mine.contacts ?? [], theirs.contacts ?? [], side)
++      : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
+   }
+   const stray = strays(mine, theirs, out as unknown as Trip)
+   if (stray.length > 0) out.ideas = [...((out.ideas as ItineraryItem[] | undefined) ?? []), ...stray]
+diff --git a/frontend/src/pages/Trips/tripsApi.ts b/frontend/src/pages/Trips/tripsApi.ts
+index 374dc3c..fa727a6 100644
+--- a/frontend/src/pages/Trips/tripsApi.ts
++++ b/frontend/src/pages/Trips/tripsApi.ts
+@@ -32,6 +32,7 @@ import type {
+   TripDay,
+   TripExpense,
+   TripPerson,
++  TripContact,
+   TripStatus,
+   TripSummary,
+ } from "./types"
+@@ -93,6 +94,7 @@ export type UpdateTripPatch = {
+   budget?: TripBudget | null
+   party?: TripPerson[]
+   expenses?: TripExpense[]
++  contacts?: TripContact[]
+   checklist?: ChecklistItem[]
+   ideas?: ItineraryItem[]
+   /** The `updatedAt` this change was made against; see `updateTrip`. */
+diff --git a/frontend/src/pages/Trips/types.ts b/frontend/src/pages/Trips/types.ts
+index 4909edd..6245d7c 100644
+--- a/frontend/src/pages/Trips/types.ts
++++ b/frontend/src/pages/Trips/types.ts
+@@ -129,6 +129,13 @@ export interface TripAppearance {
+ }
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -201,6 +208,7 @@ export interface Trip {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+   createdAt: string
+diff --git a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+index 451cd2c..27a2187 100644
+--- a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
++++ b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+@@ -5,7 +5,7 @@ import { validZone } from "../dayClock"
+ import { searchCities, type CityResult } from "../geocode"
+ import { LIMITS } from "../limits"
+ import { ACCENT_LABEL, dayCount, formatTripDate, plural, resolveAccent, TRIP_ACCENTS } from "../meta"
+-import type { Trip, TripAccent, TripStatus } from "../types"
++import type { Trip, TripAccent, TripStatus, TripContact } from "../types"
+ import { a } from "../atlas.stylex"
+ import { ws as s } from "../workspace.stylex"
+ import { CityField } from "../components/CityField"
+@@ -47,6 +47,7 @@ const STATUS_OPTIONS = (Object.keys(STATUS_COPY) as TripStatus[]).map((status) =
+ 
+ /** The editable fields, as the dialog shows them. */
+ interface Form {
++  contacts: TripContact[]
+   name: string
+   description: string
+   destinations: string[]
+@@ -61,6 +62,7 @@ interface Session {
+   base: Form & { timezone: string }
+   form: Form
+   /** A zone picked by hand; it wins over the one the first destination brings. */
++  contactSide: "mine" | "theirs" | null
+   zonePicked: string | null
+   /** The traveller's answer to "what happens to my plans"; null until they give one. */
+   plan: DatePlan | null
+@@ -71,6 +73,7 @@ interface Session {
+ 
+ function startSession(trip: Trip): Session {
+   const form: Form = {
++    contacts: trip.contacts ?? [],
+     name: trip.name,
+     description: trip.description ?? "",
+     destinations: trip.destinations,
+@@ -79,7 +82,7 @@ function startSession(trip: Trip): Session {
+     startDate: trip.startDate,
+     endDate: trip.endDate,
+   }
+-  return { base: { ...form, timezone: trip.timezone }, form, zonePicked: null, plan: null, outside: "ideas", cities: {} }
++  return { base: { ...form, timezone: trip.timezone }, form, contactSide: null, zonePicked: null, plan: null, outside: "ideas", cities: {} }
+ }
+ 
+ const sameList = (x: readonly string[], y: readonly string[]) => x.length === y.length && x.every((v, i) => v === y[i])
+@@ -232,13 +235,21 @@ function DetailsDialogView({
+             ? `Times now follow ${firstCity.name} time.`
+             : ""
+ 
+-  const invalid = !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
++  const contactConflict = base.contacts.some((original) => {
++    const mine = form.contacts.find((c) => c.id === original.id)
++    const theirs = trip.contacts?.find((c) => c.id === original.id)
++    if (!mine || !theirs) return JSON.stringify(mine) !== JSON.stringify(original) && JSON.stringify(theirs) !== JSON.stringify(original) && Boolean(mine || theirs)
++    return (["name", "phone", "note"] as const).some((key) => mine[key] !== original[key] && theirs[key] !== original[key] && mine[key] !== theirs[key])
++  })
++  const invalidPhone = form.contacts.some((contact) => !/^(?:[0-9 +().-]*[0-9][0-9 +().-]*)?$/.test(contact.phone))
++  const invalid = (contactConflict && !session.contactSide) || invalidPhone || !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
+   const waiting = choosing && session.plan === null
+   const accent = resolveAccent(form.accent)
+   const dayLabel = (iso: string) => formatTripDate(iso, trip.timezone)
+ 
+   const patch = (): DetailsPatch => {
+     const out: DetailsPatch = {}
++    if (JSON.stringify(form.contacts) !== JSON.stringify(base.contacts)) out.contacts = { base: base.contacts, edited: form.contacts, ...(session.contactSide ? { side: session.contactSide } : {}) }
+     const name = form.name.trim()
+     if (name !== base.name) out.name = name
+     const description = form.description.trim()
+@@ -418,6 +429,26 @@ function DetailsDialogView({
+               </div>
+             )}
+           </div>
++          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
++            <legend {...sx(a.label)}>Emergency contacts</legend>
++            {form.contacts.map((contact, index) => (
++              <div key={contact.id} {...sx(a.stack)} style={{ gap: "0.5rem", marginBottom: "1rem" }}>
++                {(["name", "phone", "note"] as const).map((field) => (
++                  <label key={field}>
++                    <span {...sx(a.label)}>{field === "name" ? "Name" : field === "phone" ? "Phone" : "Note (optional)"} {index + 1}</span>
++                    <input {...sx(a.field)} type={field === "phone" ? "tel" : "text"} maxLength={field === "name" ? 80 : field === "phone" ? 40 : 200} value={contact[field] ?? ""} onChange={(event) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, [field]: event.target.value } : c) })} />
++                  </label>
++                ))}
++                <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={() => setForm({ contacts: form.contacts.filter((c) => c.id !== contact.id) })}>Remove contact {index + 1}</button>
++              </div>
++            ))}
++            {contactConflict && <Choices label="Contact changes" value={session.contactSide} onChange={(contactSide) => setSession((current) => ({ ...current, contactSide }))} options={[
++              { value: "mine", title: "Keep my contact changes", hint: "Another editor changed the same contact." },
++              { value: "theirs", title: "Use their contact changes", hint: "Other contact changes are kept." },
++            ]} />}
++            {invalidPhone && <p {...sx(a.errorText)} role="alert">Use digits and + - ( ) . in phone numbers, with at least one digit.</p>}
++            <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={form.contacts.length >= LIMITS.contacts} onClick={() => setForm({ contacts: [...form.contacts, { id: crypto.randomUUID(), name: "", phone: "" }] })}>Add contact</button>
++          </fieldset>
+           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+             <legend {...sx(a.label)}>Colour</legend>
+             <div {...sx(s.swatches)} role="radiogroup" aria-label="Trip colour">
+diff --git a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+index 3358c25..d84656a 100644
+--- a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
++++ b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+@@ -127,6 +127,14 @@ export function OverviewPanel({
+         onUpdateDay={onUpdateDay}
+         onOpenRecap={onOpenRecap}
+       />
++      {(trip.contacts?.length ?? 0) > 0 && <section aria-label="Emergency contacts">
++        <h2 {...sx(a.label)}>Emergency contacts</h2>
++        {trip.contacts?.map((contact) => <div key={contact.id} {...sx(a.body, a.wrap)}>
++          <strong>{contact.name || "Contact"}</strong>{" "}
++          {contact.phone && <a {...sx(a.btn, a.btnGhost)} href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`}>{contact.phone}</a>}
++          {contact.note && <p>{contact.note}</p>}
++        </div>)}
++      </section>}
+       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
+ 
+       <dl {...sx(s.stats)}>
+diff --git a/frontend/src/pages/Trips/workspace/tripDetails.ts b/frontend/src/pages/Trips/workspace/tripDetails.ts
+index edb31a6..43fdc15 100644
+--- a/frontend/src/pages/Trips/workspace/tripDetails.ts
++++ b/frontend/src/pages/Trips/workspace/tripDetails.ts
+@@ -1,3 +1,5 @@
++import { mergeContacts } from "../tripMerge"
++import type { TripContact } from "../types"
+ import { LIMITS } from "../limits"
+ import { addDays, daysBetween, dayCount } from "../meta"
+ import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
+@@ -26,6 +28,7 @@ export interface DatesChange {
+ 
+ /** Only the fields the traveller changed. `description: null` clears it. */
+ export interface DetailsPatch {
++  contacts?: { base: TripContact[]; edited: TripContact[]; side?: "mine" | "theirs" }
+   name?: string
+   description?: string | null
+   destinations?: string[]
+@@ -144,6 +147,7 @@ export function applyDetailsPatch(trip: Trip, patch: DetailsPatch): Trip {
+   const set = (fields: Partial<Trip>) => {
+     next = { ...next, ...fields }
+   }
++  if (patch.contacts) set({ contacts: mergeContacts(patch.contacts.base, patch.contacts.edited, trip.contacts ?? [], patch.contacts.side) })
+   if (patch.name !== undefined) set({ name: patch.name })
+   if (patch.description !== undefined) set({ description: patch.description ?? undefined })
+   if (patch.destinations) set({ destinations: patch.destinations })
+diff --git a/server/src/routes/trips.test.ts b/server/src/routes/trips.test.ts
+index b744dcc..44a1fa2 100644
+--- a/server/src/routes/trips.test.ts
++++ b/server/src/routes/trips.test.ts
+@@ -2381,3 +2381,20 @@ describe("write body size", () => {
+     expect(res.status).toBe(413)
+   })
+ })
++
++
++test("PATCH validates and stores emergency contacts", async () => {
++  const { app } = makeApp()
++  const trip = await createTrip(app)
++  const patch = (contacts: unknown) => app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ contacts }) })
++  const valid = { id: "desk", name: "Hotel", phone: "+81 (3) 123-456.7", note: "Front desk" }
++  const saved = await patch([valid, { id: "draft", name: "", phone: "" }])
++  expect(saved.status).toBe(200)
++  expect((await saved.json() as { trip: { contacts: unknown[] } }).trip.contacts[0]).toEqual(valid)
++  for (const invalid of [
++    { ...valid, id: "" }, { ...valid, id: "x".repeat(65) }, { ...valid, name: "x".repeat(81) },
++    { ...valid, note: "x".repeat(201) }, { ...valid, phone: "1".repeat(41) },
++    { ...valid, phone: "123#" }, { ...valid, phone: "+ ()" },
++  ]) expect((await patch([invalid])).status).toBe(400)
++  expect((await patch(Array.from({ length: 21 }, (_, i) => ({ ...valid, id: String(i) })))).status).toBe(400)
++})
+diff --git a/server/src/trips/typeParity.ts b/server/src/trips/typeParity.ts
+index 11c85a1..32b7ebb 100644
+--- a/server/src/trips/typeParity.ts
++++ b/server/src/trips/typeParity.ts
+@@ -33,6 +33,7 @@ export type TripTypeParity = [
+   Assert<Same<Client.TripDay, Server.TripDay>>,
+   Assert<Same<Client.TripAppearance, Server.TripAppearance>>,
+   Assert<Same<Client.TripPerson, Server.TripPerson>>,
++  Assert<Same<Client.TripContact, Server.TripContact>>,
+   Assert<Same<Client.TripExpense, Server.TripExpense>>,
+   Assert<Same<Client.TripBudget, Server.TripBudget>>,
+   Assert<Same<Client.ChecklistItem, Server.ChecklistItem>>,
+diff --git a/server/src/trips/types.ts b/server/src/trips/types.ts
+index 012296b..06fdad4 100644
+--- a/server/src/trips/types.ts
++++ b/server/src/trips/types.ts
+@@ -161,6 +161,13 @@ export interface TripAppearance {
+ // client (`tripMerge.ts`), so two people adding at once both keep theirs.
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -233,6 +240,7 @@ export interface Trip {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+   createdAt: string
+@@ -595,6 +603,13 @@ export const appearanceSchema = z.object({
+   cityTags: z.record(z.string().max(80), z.string().max(4)).optional(),
+ })
+ 
++export const tripContactSchema = z.object({
++  id: z.string().min(1).max(64),
++  name: z.string().max(80),
++  phone: z.string().max(40).regex(/^(?:[0-9 +().-]*[0-9][0-9 +().-]*)?$/),
++  note: z.string().max(200).optional(),
++})
++
+ export const personSchema = z.object({
+   id: z.string().min(1).max(64),
+   // Empty allowed mid-edit (see itemSchema note).
+@@ -676,6 +691,7 @@ export const updateTripSchema = z.object({
+   days: z.array(daySchema).max(MAX_TRIP_DAYS).optional(),
+   /** `null` removes the budget. */
+   budget: budgetSchema.nullable().optional(),
++  contacts: z.array(tripContactSchema).max(20).optional(),
+   party: z.array(personSchema).max(50).optional(),
+   expenses: z.array(expenseSchema).max(1000).optional(),
+   checklist: z.array(checklistItemSchema).max(500).optional(),
+
+
+======== SUBMISSION S04 ========
+diff --git a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+index 7e62022..3c7981d 100644
+--- a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
++++ b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+@@ -552,3 +552,19 @@ describe("the trip's dates after a merge of two date changes", () => {
+     expect(out.days[1]!.items[0]!.title).toBe("Theirs")
+   })
+ })
++
++describe("contact collaboration", () => {
++  const contact = { id: "desk", name: "Hotel", phone: "123" }
++  const base = makeTrip({ contacts: [contact] })
++  it("keeps independent additions and field edits", () => {
++    const mine = { ...base, contacts: [{ ...contact, name: "Desk" }, { id: "guide", name: "Guide", phone: "456" }] }
++    const theirs = { ...base, contacts: [{ ...contact, phone: "789" }, { id: "friend", name: "Friend", phone: "012" }] }
++    const merged = rebaseTrip(base, mine, theirs)!
++    expect(merged.contacts).toContainEqual({ id: "desk", name: "Desk", phone: "789" })
++    expect(merged.contacts?.map((c) => c.id)).toEqual(expect.arrayContaining(["guide", "friend"]))
++  })
++  it("asks for a decision when the same field or a deletion clashes", () => {
++    expect(rebaseTrip(base, { ...base, contacts: [{ ...contact, phone: "1" }] }, { ...base, contacts: [{ ...contact, phone: "2" }] })).toBeNull()
++    expect(rebaseTrip(base, { ...base, contacts: [] }, { ...base, contacts: [{ ...contact, phone: "2" }] })).toBeNull()
++  })
++})
+diff --git a/frontend/src/pages/Trips/editorMachine.ts b/frontend/src/pages/Trips/editorMachine.ts
+index 8314701..770a00f 100644
+--- a/frontend/src/pages/Trips/editorMachine.ts
++++ b/frontend/src/pages/Trips/editorMachine.ts
+@@ -539,6 +539,7 @@ export function savePatch(trip: Trip, baseUpdatedAt: string): UpdateTripPatch {
+     days: trip.days,
+     center: trip.center,
+     budget: trip.budget ?? null,
++    contacts: trip.contacts,
+     party: trip.party,
+     expenses: trip.expenses,
+     checklist: trip.checklist,
+diff --git a/frontend/src/pages/Trips/offline/sanitize.ts b/frontend/src/pages/Trips/offline/sanitize.ts
+index 1b19695..93a6dfc 100644
+--- a/frontend/src/pages/Trips/offline/sanitize.ts
++++ b/frontend/src/pages/Trips/offline/sanitize.ts
+@@ -206,6 +206,7 @@ type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
+ 
+ /** One cleaner per trip-level list, typed by TRIP_LISTS: a new list cannot reach the server unclipped. */
+ const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
++  contacts: (contact, notes) => clipFields(contact, { name: 80, phone: 40, note: 200 }, () => "a contact", notes),
+   ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
+   party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
+   checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
+diff --git a/frontend/src/pages/Trips/offline/saveIssues.ts b/frontend/src/pages/Trips/offline/saveIssues.ts
+index f9f6346..ff94a42 100644
+--- a/frontend/src/pages/Trips/offline/saveIssues.ts
++++ b/frontend/src/pages/Trips/offline/saveIssues.ts
+@@ -59,6 +59,7 @@ const LISTS = {
+   ideas: { all: "The wishlist", one: "a wishlist place" },
+   expenses: { all: "The list of expenses", one: "an expense" },
+   checklist: { all: "The checklist", one: "a checklist item" },
++  contacts: { all: "The list of contacts", one: "a contact" },
+   party: { all: "The list of travellers", one: "someone in the party" },
+ } satisfies Record<TripList, { all: string; one: string }>
+ const isList = (head: unknown): head is TripList => typeof head === "string" && Object.prototype.hasOwnProperty.call(LISTS, head)
+diff --git a/frontend/src/pages/Trips/tripMerge.ts b/frontend/src/pages/Trips/tripMerge.ts
+index 3ccbb4b..68a43c9 100644
+--- a/frontend/src/pages/Trips/tripMerge.ts
++++ b/frontend/src/pages/Trips/tripMerge.ts
+@@ -72,7 +72,7 @@ export const TRIP_FIELDS = [
+  * They merge entry by entry like a day's items, so two people adding at the
+  * same time both keep what they added.
+  */
+-export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas"] as const satisfies readonly (keyof Trip)[]
++export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas", "contacts"] as const satisfies readonly (keyof Trip)[]
+ export type TripList = (typeof TRIP_LISTS)[number]
+ 
+ /** Trip fields only the server writes; the editor never sends them. */
+@@ -346,6 +346,27 @@ function onePlacePerStop(
+   })
+ }
+ 
++function mergeContacts(base: NonNullable<Trip["contacts"]>, mine: NonNullable<Trip["contacts"]>, theirs: NonNullable<Trip["contacts"]>, side?: Side): NonNullable<Trip["contacts"]> | null {
++  const merged = mergeItems(base, mine, theirs, side).map((c) => ({ ...c }))
++  for (const original of base) {
++    const m = mine.find((c) => c.id === original.id)
++    const t = theirs.find((c) => c.id === original.id)
++    if (!m || !t) {
++      if (!side && ((m && !sameJson(m, original)) || (t && !sameJson(t, original)))) return null
++      continue
++    }
++    const result = merged.find((c) => c.id === original.id)
++    if (!result) continue
++    for (const field of ["name", "phone", "note"] as const) {
++      const value = pick(original[field], m[field], t[field], side)
++      if (value === NO_MERGE) return null
++      if (value === undefined) delete result[field]
++      else result[field] = value
++    }
++  }
++  return merged
++}
++
+ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side: Side, layoutSide?: Side): Trip
+ function mergeTrip(base: Trip, mine: Trip, theirs: Trip): Trip | null
+ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide: Side | undefined = side): Trip | null {
+@@ -367,6 +388,12 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
+     const bl = base[field] as readonly { id: string }[] | undefined
+     const ml = mine[field] as readonly { id: string }[] | undefined
+     const tl = theirs[field] as readonly { id: string }[] | undefined
++    if (field === "contacts" && !sameJson(ml, bl) && !sameJson(tl, bl)) {
++      const contacts = mergeContacts(base.contacts ?? [], mine.contacts ?? [], theirs.contacts ?? [], side)
++      if (!contacts) return null
++      out.contacts = contacts
++      continue
++    }
+     if (sameJson(ml, bl)) continue // theirs already
+     out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
+   }
+diff --git a/frontend/src/pages/Trips/tripsApi.ts b/frontend/src/pages/Trips/tripsApi.ts
+index 374dc3c..7c064b8 100644
+--- a/frontend/src/pages/Trips/tripsApi.ts
++++ b/frontend/src/pages/Trips/tripsApi.ts
+@@ -27,6 +27,7 @@ import type {
+   TripBudget,
+   TripCenter,
+   TripCollaborator,
++  TripContact,
+   TripInvite,
+   CollaboratorRole,
+   TripDay,
+@@ -91,6 +92,7 @@ export type UpdateTripPatch = {
+   center?: TripCenter
+   /** `null` removes the budget. */
+   budget?: TripBudget | null
++  contacts?: TripContact[]
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
+diff --git a/frontend/src/pages/Trips/types.ts b/frontend/src/pages/Trips/types.ts
+index 4909edd..5947045 100644
+--- a/frontend/src/pages/Trips/types.ts
++++ b/frontend/src/pages/Trips/types.ts
+@@ -129,6 +129,13 @@ export interface TripAppearance {
+ }
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -198,6 +205,7 @@ export interface Trip {
+   /** Budget currency and limit. */
+   budget?: TripBudget
+   /** Who is travelling (for splitting costs and assigning tasks). */
++  contacts?: TripContact[]
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
+diff --git a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+index 451cd2c..08d10d9 100644
+--- a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
++++ b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+@@ -5,7 +5,7 @@ import { validZone } from "../dayClock"
+ import { searchCities, type CityResult } from "../geocode"
+ import { LIMITS } from "../limits"
+ import { ACCENT_LABEL, dayCount, formatTripDate, plural, resolveAccent, TRIP_ACCENTS } from "../meta"
+-import type { Trip, TripAccent, TripStatus } from "../types"
++import type { Trip, TripAccent, TripContact, TripStatus } from "../types"
+ import { a } from "../atlas.stylex"
+ import { ws as s } from "../workspace.stylex"
+ import { CityField } from "../components/CityField"
+@@ -47,6 +47,7 @@ const STATUS_OPTIONS = (Object.keys(STATUS_COPY) as TripStatus[]).map((status) =
+ 
+ /** The editable fields, as the dialog shows them. */
+ interface Form {
++  contacts: TripContact[]
+   name: string
+   description: string
+   destinations: string[]
+@@ -71,6 +72,7 @@ interface Session {
+ 
+ function startSession(trip: Trip): Session {
+   const form: Form = {
++    contacts: trip.contacts ?? [],
+     name: trip.name,
+     description: trip.description ?? "",
+     destinations: trip.destinations,
+@@ -232,13 +234,15 @@ function DetailsDialogView({
+             ? `Times now follow ${firstCity.name} time.`
+             : ""
+ 
+-  const invalid = !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
++  const invalidContacts = form.contacts.some((c) => !/^[0-9 +().-]*$/.test(c.phone) || (c.phone.length > 0 && !/[0-9]/.test(c.phone)))
++  const invalid = invalidContacts || !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
+   const waiting = choosing && session.plan === null
+   const accent = resolveAccent(form.accent)
+   const dayLabel = (iso: string) => formatTripDate(iso, trip.timezone)
+ 
+   const patch = (): DetailsPatch => {
+     const out: DetailsPatch = {}
++    if (JSON.stringify(form.contacts) !== JSON.stringify(base.contacts)) out.contacts = { base: base.contacts, edited: form.contacts }
+     const name = form.name.trim()
+     if (name !== base.name) out.name = name
+     const description = form.description.trim()
+@@ -418,6 +422,23 @@ function DetailsDialogView({
+               </div>
+             )}
+           </div>
++          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
++            <legend {...sx(a.label)}>Emergency contacts</legend>
++            {form.contacts.map((contact, index) => (
++              <div key={contact.id} {...sx(a.stack)} style={{ gap: "0.5rem", marginBottom: "1rem" }}>
++                {([ ["name", "Name", 80], ["phone", "Phone", 40], ["note", "Note", 200] ] as const).map(([field, label, max]) => (
++                  <label key={field}>
++                    <span {...sx(a.label)}>{label} {index + 1}</span>
++                    <input {...sx(a.field)} type={field === "phone" ? "tel" : "text"} maxLength={max} value={contact[field] ?? ""}
++                      onChange={(event) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, [field]: event.target.value } : c) })} />
++                  </label>
++                ))}
++                <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={() => setForm({ contacts: form.contacts.filter((c) => c.id !== contact.id) })}>Remove contact {index + 1}</button>
++              </div>
++            ))}
++            {invalidContacts && <p {...sx(a.errorText)} role="alert">Phone numbers may contain digits, spaces, +, -, parentheses and periods, and must include a digit.</p>}
++            <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={form.contacts.length >= 20} onClick={() => setForm({ contacts: [...form.contacts, { id: crypto.randomUUID(), name: "", phone: "" }] })}>Add contact</button>
++          </fieldset>
+           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+             <legend {...sx(a.label)}>Colour</legend>
+             <div {...sx(s.swatches)} role="radiogroup" aria-label="Trip colour">
+diff --git a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+index 3358c25..5d4a33c 100644
+--- a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
++++ b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+@@ -129,6 +129,14 @@ export function OverviewPanel({
+       />
+       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
+ 
++      {(trip.contacts?.length ?? 0) > 0 && <section aria-labelledby="contacts-title">
++        <h2 id="contacts-title" {...sx(a.display, s.sectionTitle)}>Emergency contacts</h2>
++        <ul>{trip.contacts!.map((contact) => <li key={contact.id}>
++          <strong>{contact.name || "Unnamed contact"}</strong>{" "}
++          {contact.phone && <a {...sx(a.focusable)} href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`}>{contact.phone}</a>}
++          {contact.note && <span> · {contact.note}</span>}
++        </li>)}</ul>
++      </section>}
+       <dl {...sx(s.stats)}>
+         {[
+           { label: "Places", value: String(stats.stops), unit: "" },
+diff --git a/frontend/src/pages/Trips/workspace/tripDetails.ts b/frontend/src/pages/Trips/workspace/tripDetails.ts
+index edb31a6..ef2cbbb 100644
+--- a/frontend/src/pages/Trips/workspace/tripDetails.ts
++++ b/frontend/src/pages/Trips/workspace/tripDetails.ts
+@@ -1,3 +1,5 @@
++import { mergeItems } from "../tripMerge"
++import type { TripContact } from "../types"
+ import { LIMITS } from "../limits"
+ import { addDays, daysBetween, dayCount } from "../meta"
+ import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
+@@ -26,6 +28,7 @@ export interface DatesChange {
+ 
+ /** Only the fields the traveller changed. `description: null` clears it. */
+ export interface DetailsPatch {
++  contacts?: { base: TripContact[]; edited: TripContact[] }
+   name?: string
+   description?: string | null
+   destinations?: string[]
+@@ -144,6 +147,7 @@ export function applyDetailsPatch(trip: Trip, patch: DetailsPatch): Trip {
+   const set = (fields: Partial<Trip>) => {
+     next = { ...next, ...fields }
+   }
++  if (patch.contacts) set({ contacts: mergeItems(patch.contacts.base, patch.contacts.edited, trip.contacts ?? []) })
+   if (patch.name !== undefined) set({ name: patch.name })
+   if (patch.description !== undefined) set({ description: patch.description ?? undefined })
+   if (patch.destinations) set({ destinations: patch.destinations })
+diff --git a/server/src/trips/docFields.test.ts b/server/src/trips/docFields.test.ts
+index 4ed2e33..d2719ac 100644
+--- a/server/src/trips/docFields.test.ts
++++ b/server/src/trips/docFields.test.ts
+@@ -110,3 +110,18 @@ describe("trip document fields", () => {
+     expect(parsed.success).toBe(false)
+   })
+ })
++
++describe("contact validation", () => {
++  const valid = { id: "desk", name: "Hotel", phone: "+1 (555) 12-34.5", note: "Front desk" }
++  it("accepts contacts and incomplete fields", () => {
++    expect(updateTripSchema.parse({ contacts: [valid, { id: "draft", name: "", phone: "" }] }).contacts).toHaveLength(2)
++  })
++  it("rejects invalid limits and phone numbers", () => {
++    for (const contact of [
++      { ...valid, id: "" }, { ...valid, id: "x".repeat(65) }, { ...valid, name: "x".repeat(81) },
++      { ...valid, note: "x".repeat(201) }, { ...valid, phone: "1".repeat(41) },
++      { ...valid, phone: "123#" }, { ...valid, phone: "+ ( )" },
++    ]) expect(updateTripSchema.safeParse({ contacts: [contact] }).success).toBe(false)
++    expect(updateTripSchema.safeParse({ contacts: Array(21).fill(valid) }).success).toBe(false)
++  })
++})
+diff --git a/server/src/trips/types.ts b/server/src/trips/types.ts
+index 012296b..e648421 100644
+--- a/server/src/trips/types.ts
++++ b/server/src/trips/types.ts
+@@ -161,6 +161,13 @@ export interface TripAppearance {
+ // client (`tripMerge.ts`), so two people adding at once both keep theirs.
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -230,6 +237,7 @@ export interface Trip {
+   /** Budget currency and limit. */
+   budget?: TripBudget
+   /** Who is travelling (for splitting costs and assigning tasks). */
++  contacts?: TripContact[]
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
+@@ -676,6 +684,12 @@ export const updateTripSchema = z.object({
+   days: z.array(daySchema).max(MAX_TRIP_DAYS).optional(),
+   /** `null` removes the budget. */
+   budget: budgetSchema.nullable().optional(),
++  contacts: z.array(z.object({
++    id: z.string().min(1).max(64),
++    name: z.string().max(80),
++    phone: z.string().max(40).regex(/^[0-9 +().-]*$/).refine((phone) => phone.length === 0 || /[0-9]/.test(phone)),
++    note: z.string().max(200).optional(),
++  })).max(20).optional(),
+   party: z.array(personSchema).max(50).optional(),
+   expenses: z.array(expenseSchema).max(1000).optional(),
+   checklist: z.array(checklistItemSchema).max(500).optional(),
+
+
+======== SUBMISSION S05 ========
+diff --git a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+index be49466..e8677e3 100644
+--- a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
++++ b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+@@ -59,6 +59,30 @@ describe("DetailsDialog", () => {
+     vi.clearAllMocks()
+   })
+ 
++  it("adds and removes contacts and validates a phone before saving", () => {
++    const { dialog, onApply } = renderDialog()
++    fireEvent.click(dialog.getByRole("button", { name: "Add contact" }))
++    fireEvent.change(dialog.getByLabelText("Contact name"), { target: { value: "Hotel" } })
++    fireEvent.change(dialog.getByLabelText("Phone number"), { target: { value: "+ -" } })
++    expect(dialog.getByRole("button", { name: "Save details" })).toBeDisabled()
++    fireEvent.change(dialog.getByLabelText("Phone number"), { target: { value: "+1 555" } })
++    fireEvent.click(dialog.getByRole("button", { name: "Save details" }))
++    expect(onApply).toHaveBeenCalledWith({ contacts: { base: [], edited: [{ id: expect.any(String), name: "Hotel", phone: "+1 555" }] } })
++  })
++
++  it("asks which contact change to keep when the trip changes while open", () => {
++    const contact = { id: "desk", name: "Hotel", phone: "123" }
++    const onApply = vi.fn()
++    const current = { ...trip, contacts: [contact] }
++    const view = render(<DetailsDialog trip={current} open onClose={() => {}} onApply={onApply} />)
++    fireEvent.change(screen.getByLabelText("Contact name"), { target: { value: "My hotel" } })
++    view.rerender(<DetailsDialog trip={{ ...current, contacts: [{ ...contact, name: "Their hotel" }] }} open onClose={() => {}} onApply={onApply} />)
++    expect(screen.getByRole("button", { name: "Save details" })).toBeDisabled()
++    fireEvent.click(screen.getByRole("button", { name: "Use theirs" }))
++    fireEvent.click(screen.getByRole("button", { name: "Save details" }))
++    expect(onApply).toHaveBeenCalledWith({ contacts: { base: [contact], edited: [{ ...contact, name: "My hotel" }], side: "theirs" } })
++  })
++
+   it("sends only the fields that changed", () => {
+     const { onApply, dialog } = renderDialog()
+     fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), { target: { value: "  Lisbon in June " } })
+diff --git a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+index 7e62022..1ca96be 100644
+--- a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
++++ b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+@@ -552,3 +552,16 @@ describe("the trip's dates after a merge of two date changes", () => {
+     expect(out.days[1]!.items[0]!.title).toBe("Theirs")
+   })
+ })
++
++describe("emergency contact merging", () => {
++  it("keeps concurrent additions and independent fields, and asks on a true clash", () => {
++    const contact = { id: "a", name: "Hotel", phone: "123" }
++    const base = makeTrip({ contacts: [contact] })
++    const mine = { ...base, contacts: [{ ...contact, name: "Desk" }, { id: "b", name: "Guide", phone: "456" }] }
++    const theirs = { ...base, contacts: [{ ...contact, phone: "789" }, { id: "c", name: "Friend", phone: "555" }] }
++    expect(rebaseTrip(base, mine, theirs)?.contacts).toEqual([{ id: "a", name: "Desk", phone: "789" }, mine.contacts[1], theirs.contacts[1]])
++    const clash = { ...base, contacts: [{ ...contact, name: "Reception" }] }
++    expect(rebaseTrip(base, mine, clash)).toBeNull()
++    expect(resolveTrip(base, mine, clash, "theirs").contacts?.[0]?.name).toBe("Reception")
++  })
++})
+diff --git a/frontend/src/pages/Trips/editorMachine.ts b/frontend/src/pages/Trips/editorMachine.ts
+index 8314701..1268c0c 100644
+--- a/frontend/src/pages/Trips/editorMachine.ts
++++ b/frontend/src/pages/Trips/editorMachine.ts
+@@ -542,6 +542,7 @@ export function savePatch(trip: Trip, baseUpdatedAt: string): UpdateTripPatch {
+     party: trip.party,
+     expenses: trip.expenses,
+     checklist: trip.checklist,
++    contacts: trip.contacts,
+     ideas: trip.ideas,
+     baseUpdatedAt,
+   }
+diff --git a/frontend/src/pages/Trips/limits.ts b/frontend/src/pages/Trips/limits.ts
+index 8a20ab6..445a17d 100644
+--- a/frontend/src/pages/Trips/limits.ts
++++ b/frontend/src/pages/Trips/limits.ts
+@@ -36,6 +36,7 @@ export const LIMITS = {
+   expenses: 1000,
+   checklistText: 300,
+   checklist: 500,
++  contacts: 20,
+   ideas: 200,
+   tag: 40,
+   tags: 20,
+diff --git a/frontend/src/pages/Trips/offline/sanitize.ts b/frontend/src/pages/Trips/offline/sanitize.ts
+index 1b19695..67d8b6c 100644
+--- a/frontend/src/pages/Trips/offline/sanitize.ts
++++ b/frontend/src/pages/Trips/offline/sanitize.ts
+@@ -208,6 +208,7 @@ type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
+ const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
+   ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
+   party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
++  contacts: (entry, notes) => clipFields(entry, { name: 80, phone: 40, note: 200 }, () => "a contact", notes),
+   checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
+   expenses: (expense, notes) => {
+     let next = clipFields(expense, { title: LIMITS.expenseTitle, notes: LIMITS.expenseNotes }, (f) => `${fieldWord(f)} of an expense`, notes)
+diff --git a/frontend/src/pages/Trips/offline/saveIssues.ts b/frontend/src/pages/Trips/offline/saveIssues.ts
+index f9f6346..a63a200 100644
+--- a/frontend/src/pages/Trips/offline/saveIssues.ts
++++ b/frontend/src/pages/Trips/offline/saveIssues.ts
+@@ -14,6 +14,8 @@ interface Issue {
+ }
+ 
+ const FIELD_WORDS: Record<string, string> = {
++  phone: "phone number",
++  note: "note",
+   title: "title",
+   name: "name",
+   notes: "notes",
+@@ -56,6 +58,7 @@ function lastField(rest: readonly (string | number)[]): string | null {
+ 
+ /** How a refusal names each trip-level list and one of its entries. Typed by TRIP_LISTS, so no list is refused as "Part of this trip". */
+ const LISTS = {
++  contacts: { all: "The list of contacts", one: "a contact" },
+   ideas: { all: "The wishlist", one: "a wishlist place" },
+   expenses: { all: "The list of expenses", one: "an expense" },
+   checklist: { all: "The checklist", one: "a checklist item" },
+diff --git a/frontend/src/pages/Trips/tripMerge.ts b/frontend/src/pages/Trips/tripMerge.ts
+index 3ccbb4b..32239bc 100644
+--- a/frontend/src/pages/Trips/tripMerge.ts
++++ b/frontend/src/pages/Trips/tripMerge.ts
+@@ -1,4 +1,4 @@
+-import type { ItineraryItem, Trip, TripDay } from "./types"
++import type { ItineraryItem, Trip, TripContact, TripDay } from "./types"
+ 
+ // Three-way merge of a trip document. `base` is the version the traveller's
+ // edits started from, `mine` is the editor's working copy, `theirs` is what
+@@ -72,7 +72,7 @@ export const TRIP_FIELDS = [
+  * They merge entry by entry like a day's items, so two people adding at the
+  * same time both keep what they added.
+  */
+-export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas"] as const satisfies readonly (keyof Trip)[]
++export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas", "contacts"] as const satisfies readonly (keyof Trip)[]
+ export type TripList = (typeof TRIP_LISTS)[number]
+ 
+ /** Trip fields only the server writes; the editor never sends them. */
+@@ -171,6 +171,31 @@ export function mergeItems<T extends { id: string }>(base: readonly T[], mine: r
+   return order.map((id) => result.get(id)!)
+ }
+ 
++/** Merge contact fields independently; conflicting edits to the same field require a choice. */
++export function mergeContacts(base: readonly TripContact[], mine: readonly TripContact[], theirs: readonly TripContact[], side?: Side): TripContact[] | null {
++  if (!side) {
++    for (const b of base) {
++      const m = mine.find((c) => c.id === b.id)
++      const t = theirs.find((c) => c.id === b.id)
++      if ((!m && t && !sameJson(t, b)) || (!t && m && !sameJson(m, b))) return null
++    }
++  }
++  const result = mergeItems(base, mine, theirs, side)
++  for (let i = 0; i < result.length; i++) {
++    const id = result[i]!.id
++    const b = base.find((c) => c.id === id)
++    const m = mine.find((c) => c.id === id)
++    const t = theirs.find((c) => c.id === id)
++    if (!b || !m || !t) continue
++    const name = pick(b.name, m.name, t.name, side)
++    const phone = pick(b.phone, m.phone, t.phone, side)
++    const note = pick(b.note, m.note, t.note, side)
++    if (name === NO_MERGE || phone === NO_MERGE || note === NO_MERGE) return null
++    result[i] = { id, name, phone, ...(note === undefined ? {} : { note }) }
++  }
++  return result
++}
++
+ /** Every field a day carries besides its id and stops, so a field added later merges too. */
+ function dayFields(...days: TripDay[]): string[] {
+   const keys = new Set(days.flatMap((d) => Object.keys(d)))
+@@ -368,7 +393,11 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
+     const ml = mine[field] as readonly { id: string }[] | undefined
+     const tl = theirs[field] as readonly { id: string }[] | undefined
+     if (sameJson(ml, bl)) continue // theirs already
+-    out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
++    if (field === "contacts" && !sameJson(tl, bl)) {
++      const contacts = mergeContacts(base.contacts ?? [], mine.contacts ?? [], theirs.contacts ?? [], side)
++      if (!contacts) return null
++      out[field] = contacts
++    } else out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
+   }
+   const stray = strays(mine, theirs, out as unknown as Trip)
+   if (stray.length > 0) out.ideas = [...((out.ideas as ItineraryItem[] | undefined) ?? []), ...stray]
+diff --git a/frontend/src/pages/Trips/tripsApi.ts b/frontend/src/pages/Trips/tripsApi.ts
+index 374dc3c..c46cffd 100644
+--- a/frontend/src/pages/Trips/tripsApi.ts
++++ b/frontend/src/pages/Trips/tripsApi.ts
+@@ -32,6 +32,7 @@ import type {
+   TripDay,
+   TripExpense,
+   TripPerson,
++  TripContact,
+   TripStatus,
+   TripSummary,
+ } from "./types"
+@@ -94,6 +95,7 @@ export type UpdateTripPatch = {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   ideas?: ItineraryItem[]
+   /** The `updatedAt` this change was made against; see `updateTrip`. */
+   baseUpdatedAt?: string
+diff --git a/frontend/src/pages/Trips/types.ts b/frontend/src/pages/Trips/types.ts
+index 4909edd..6245d7c 100644
+--- a/frontend/src/pages/Trips/types.ts
++++ b/frontend/src/pages/Trips/types.ts
+@@ -129,6 +129,13 @@ export interface TripAppearance {
+ }
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -201,6 +208,7 @@ export interface Trip {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+   createdAt: string
+diff --git a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+index 451cd2c..eb33bea 100644
+--- a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
++++ b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+@@ -3,9 +3,10 @@ import { sx } from "@/styles/merge"
+ import { exactCity, placeKey } from "../cityMatch"
+ import { validZone } from "../dayClock"
+ import { searchCities, type CityResult } from "../geocode"
++import { mergeContacts, sameJson } from "../tripMerge"
+ import { LIMITS } from "../limits"
+ import { ACCENT_LABEL, dayCount, formatTripDate, plural, resolveAccent, TRIP_ACCENTS } from "../meta"
+-import type { Trip, TripAccent, TripStatus } from "../types"
++import type { Trip, TripAccent, TripContact, TripStatus } from "../types"
+ import { a } from "../atlas.stylex"
+ import { ws as s } from "../workspace.stylex"
+ import { CityField } from "../components/CityField"
+@@ -48,6 +49,7 @@ const STATUS_OPTIONS = (Object.keys(STATUS_COPY) as TripStatus[]).map((status) =
+ /** The editable fields, as the dialog shows them. */
+ interface Form {
+   name: string
++  contacts: TripContact[]
+   description: string
+   destinations: string[]
+   status: TripStatus
+@@ -72,6 +74,7 @@ interface Session {
+ function startSession(trip: Trip): Session {
+   const form: Form = {
+     name: trip.name,
++    contacts: trip.contacts ?? [],
+     description: trip.description ?? "",
+     destinations: trip.destinations,
+     status: trip.status,
+@@ -159,6 +162,7 @@ function DetailsDialogView({
+   /** Older callers: the trip with the changes applied to `trip`. Ignored when `onApply` is set. */
+   onSave?: (next: Trip) => void
+ }) {
++  const [contactChoice, setContactChoice] = useState<"mine" | "theirs" | null>(null)
+   const [session, setSession] = useState(() => startSession(trip))
+   const formId = useId()
+ 
+@@ -166,7 +170,7 @@ function DetailsDialogView({
+   const [wasOpen, setWasOpen] = useState(open)
+   if (open !== wasOpen) {
+     setWasOpen(open)
+-    if (open) setSession(startSession(trip))
++    if (open) { setSession(startSession(trip)); setContactChoice(null) }
+   }
+ 
+   const { base, form } = session
+@@ -232,13 +236,18 @@ function DetailsDialogView({
+             ? `Times now follow ${firstCity.name} time.`
+             : ""
+ 
+-  const invalid = !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
++  const contactConflict = !sameJson(form.contacts, base.contacts) && mergeContacts(base.contacts, form.contacts, trip.contacts ?? []) === null
++  const mergedContacts = mergeContacts(base.contacts, form.contacts, trip.contacts ?? [], contactChoice ?? "mine")!
++  const tooManyContacts = mergedContacts.length > LIMITS.contacts
++  const badPhone = form.contacts.some((contact) => !/^(?:|(?=[0-9 +().-]*[0-9])[0-9 +().-]+)$/.test(contact.phone))
++  const invalid = (contactConflict && !contactChoice) || tooManyContacts || badPhone || !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
+   const waiting = choosing && session.plan === null
+   const accent = resolveAccent(form.accent)
+   const dayLabel = (iso: string) => formatTripDate(iso, trip.timezone)
+ 
+   const patch = (): DetailsPatch => {
+     const out: DetailsPatch = {}
++    if (!sameJson(form.contacts, base.contacts)) out.contacts = { base: base.contacts, edited: form.contacts, ...(contactChoice ? { side: contactChoice } : {}) }
+     const name = form.name.trim()
+     if (name !== base.name) out.name = name
+     const description = form.description.trim()
+@@ -418,6 +427,29 @@ function DetailsDialogView({
+               </div>
+             )}
+           </div>
++          <section aria-labelledby={`${formId}-contacts`}>
++            <h2 id={`${formId}-contacts`} {...sx(a.label)}>Emergency contacts</h2>
++            <p {...sx(a.hint)}>Numbers to reach quickly during your trip.</p>
++            <div {...sx(a.stack)}>
++              {form.contacts.map((contact, index) => {
++                const update = (fields: Partial<TripContact>) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, ...fields } : c) })
++                return (
++                  <fieldset key={contact.id} style={{ padding: 0, margin: 0, border: 0 }} {...sx(a.stack)}>
++                    <legend {...sx(a.label)}>Contact {index + 1}</legend>
++                    <label><span {...sx(a.label)}>Contact name</span><input {...sx(a.field)} maxLength={80} value={contact.name} onChange={(event) => update({ name: event.target.value })} /></label>
++                    <label><span {...sx(a.label)}>Phone number</span><input {...sx(a.field)} type="tel" maxLength={40} value={contact.phone} aria-invalid={contact.phone !== "" && !/^(?=[0-9 +().-]*[0-9])[0-9 +().-]+$/.test(contact.phone)} onChange={(event) => update({ phone: event.target.value })} /></label>
++                    <label><span {...sx(a.label)}>Note (optional)</span><input {...sx(a.field)} maxLength={200} value={contact.note ?? ""} onChange={(event) => update({ note: event.target.value })} /></label>
++                    <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={() => setForm({ contacts: form.contacts.filter((c) => c.id !== contact.id) })}>Remove contact {index + 1}</button>
++                  </fieldset>
++                )
++              })}
++              {contactConflict && <div role="group" aria-label="Contact changes conflict"><p {...sx(a.errorText)}>Someone changed the same contact while you were editing. Choose which conflicting changes to keep.</p><button type="button" {...sx(a.btn, a.btnSecondary)} aria-pressed={contactChoice === "mine"} onClick={() => setContactChoice("mine")}>Keep mine</button><button type="button" {...sx(a.btn, a.btnSecondary)} aria-pressed={contactChoice === "theirs"} onClick={() => setContactChoice("theirs")}>Use theirs</button></div>}
++              {tooManyContacts && <p {...sx(a.errorText)}>Together these changes exceed {LIMITS.contacts} contacts. Remove a contact before saving.</p>}
++              {badPhone && <p {...sx(a.errorText)} role="alert">Use digits, spaces and + - ( ) . in phone numbers, with at least one digit.</p>}
++              <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={form.contacts.length >= LIMITS.contacts} onClick={() => setForm({ contacts: [...form.contacts, { id: crypto.randomUUID(), name: "", phone: "" }] })}>Add contact</button>
++              {form.contacts.length >= LIMITS.contacts && <p {...sx(a.hint)}>Up to {LIMITS.contacts} contacts.</p>}
++            </div>
++          </section>
+           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+             <legend {...sx(a.label)}>Colour</legend>
+             <div {...sx(s.swatches)} role="radiogroup" aria-label="Trip colour">
+diff --git a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+index 3358c25..23fe446 100644
+--- a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
++++ b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+@@ -194,6 +194,21 @@ export function OverviewPanel({
+         </section>
+       )}
+ 
++      {(trip.contacts?.length ?? 0) > 0 && (
++        <section aria-labelledby="contacts-title">
++          <div {...sx(s.sectionHead)}><h2 id="contacts-title" {...sx(a.display, s.sectionTitle)}>Emergency contacts</h2></div>
++          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
++            {trip.contacts?.map((contact) => (
++              <li key={contact.id} {...sx(a.stack)} style={{ gap: "0.25rem", marginBottom: "1rem" }}>
++                <span {...sx(s.dayRowTitle, a.wrap)}>{contact.name || "Unnamed contact"}</span>
++                {contact.phone && <a href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} {...sx(a.btn, a.btnGhost, a.focusable)}>{contact.phone}</a>}
++                {contact.note && <span {...sx(a.small, a.wrap)}>{contact.note}</span>}
++              </li>
++            ))}
++          </ul>
++        </section>
++      )}
++
+       <section aria-labelledby="days-title">
+         <div {...sx(s.sectionHead)}>
+           <h2 id="days-title" {...sx(a.display, s.sectionTitle)}>
+diff --git a/frontend/src/pages/Trips/workspace/tripDetails.ts b/frontend/src/pages/Trips/workspace/tripDetails.ts
+index edb31a6..101bb6b 100644
+--- a/frontend/src/pages/Trips/workspace/tripDetails.ts
++++ b/frontend/src/pages/Trips/workspace/tripDetails.ts
+@@ -1,6 +1,7 @@
++import { mergeContacts } from "../tripMerge"
+ import { LIMITS } from "../limits"
+ import { addDays, daysBetween, dayCount } from "../meta"
+-import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
++import type { ItineraryItem, Trip, TripAccent, TripCenter, TripContact, TripDay, TripStatus } from "../types"
+ 
+ // Trip details as a change, not a copy. The dialog works out which fields
+ // the traveller touched and hands back a patch; `applyDetailsPatch` lays it
+@@ -33,6 +34,7 @@ export interface DetailsPatch {
+   timezone?: string
+   status?: TripStatus
+   accent?: TripAccent
++  contacts?: { base: TripContact[]; edited: TripContact[]; side?: "mine" | "theirs" }
+   dates?: DatesChange
+ }
+ 
+@@ -144,6 +146,7 @@ export function applyDetailsPatch(trip: Trip, patch: DetailsPatch): Trip {
+   const set = (fields: Partial<Trip>) => {
+     next = { ...next, ...fields }
+   }
++  if (patch.contacts) set({ contacts: mergeContacts(patch.contacts.base, patch.contacts.edited, trip.contacts ?? [], patch.contacts.side ?? "mine")! })
+   if (patch.name !== undefined) set({ name: patch.name })
+   if (patch.description !== undefined) set({ description: patch.description ?? undefined })
+   if (patch.destinations) set({ destinations: patch.destinations })
+diff --git a/server/src/routes/trips.test.ts b/server/src/routes/trips.test.ts
+index b744dcc..9aa1624 100644
+--- a/server/src/routes/trips.test.ts
++++ b/server/src/routes/trips.test.ts
+@@ -2192,6 +2192,20 @@ describe("planning extras (budget, party, expenses, checklist, item cost)", () =
+     return ((await res.json()) as { trip: Record<string, unknown> & { days: Array<{ id: string; date: string; items: unknown[] }> } }).trip
+   }
+ 
++  test("validates and stores emergency contacts", async () => {
++    const { app } = makeApp()
++    const trip = await createTrip(app)
++    const contact = { id: "desk", name: "Hotel", phone: "+1 (212) 555-1234", note: "Front desk" }
++    expect((await patch(app, trip.id, { contacts: [contact, { id: "draft", name: "", phone: "" }] })).status).toBe(200)
++    expect((await read(app, trip.id)).contacts).toEqual([contact, { id: "draft", name: "", phone: "" }])
++    for (const bad of [
++      { ...contact, id: "" }, { ...contact, id: "x".repeat(65) },
++      { ...contact, name: "x".repeat(81) }, { ...contact, note: "x".repeat(201) },
++      { ...contact, phone: "1".repeat(41) }, { ...contact, phone: "abc1" }, { ...contact, phone: "+ - ( ) ." },
++    ]) expect((await patch(app, trip.id, { contacts: [bad] })).status).toBe(400)
++    expect((await patch(app, trip.id, { contacts: Array.from({ length: 21 }, (_, i) => ({ ...contact, id: String(i) })) })).status).toBe(400)
++  })
++
+   test("are stored and read back, not stripped by the schema", async () => {
+     const { app } = makeApp()
+     const trip = await createTrip(app)
+diff --git a/server/src/trips/typeParity.ts b/server/src/trips/typeParity.ts
+index 11c85a1..32b7ebb 100644
+--- a/server/src/trips/typeParity.ts
++++ b/server/src/trips/typeParity.ts
+@@ -33,6 +33,7 @@ export type TripTypeParity = [
+   Assert<Same<Client.TripDay, Server.TripDay>>,
+   Assert<Same<Client.TripAppearance, Server.TripAppearance>>,
+   Assert<Same<Client.TripPerson, Server.TripPerson>>,
++  Assert<Same<Client.TripContact, Server.TripContact>>,
+   Assert<Same<Client.TripExpense, Server.TripExpense>>,
+   Assert<Same<Client.TripBudget, Server.TripBudget>>,
+   Assert<Same<Client.ChecklistItem, Server.ChecklistItem>>,
+diff --git a/server/src/trips/types.ts b/server/src/trips/types.ts
+index 012296b..2436ab5 100644
+--- a/server/src/trips/types.ts
++++ b/server/src/trips/types.ts
+@@ -161,6 +161,13 @@ export interface TripAppearance {
+ // client (`tripMerge.ts`), so two people adding at once both keep theirs.
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -233,6 +240,7 @@ export interface Trip {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+   createdAt: string
+@@ -630,6 +638,13 @@ export const checklistItemSchema = z.object({
+   createdAt: z.string().max(64),
+ })
+ 
++export const tripContactSchema = z.object({
++  id: z.string().min(1).max(64),
++  name: z.string().max(80),
++  phone: z.string().max(40).regex(/^(?:|(?=[0-9 +().-]*[0-9])[0-9 +().-]+)$/),
++  note: z.string().max(200).optional(),
++})
++
+ export const createTripSchema = z.object({
+   name: z.string().min(1).max(160),
+   destinations: z.array(z.string().min(1).max(120)).min(1).max(20),
+@@ -679,6 +694,7 @@ export const updateTripSchema = z.object({
+   party: z.array(personSchema).max(50).optional(),
+   expenses: z.array(expenseSchema).max(1000).optional(),
+   checklist: z.array(checklistItemSchema).max(500).optional(),
++  contacts: z.array(tripContactSchema).max(20).optional(),
+   ideas: z.array(itemSchema).max(200).optional(),
+ })
+ 
+
+
+======== SUBMISSION S06 ========
+diff --git a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+index 7e62022..005414e 100644
+--- a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
++++ b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+@@ -552,3 +552,26 @@ describe("the trip's dates after a merge of two date changes", () => {
+     expect(out.days[1]!.items[0]!.title).toBe("Theirs")
+   })
+ })
++
++describe("contact collaboration", () => {
++  it("keeps concurrent additions and edits to different fields", () => {
++    const contact = { id: "desk", name: "Hotel", phone: "123" }
++    const base = makeTrip({ contacts: [contact] })
++    const mine = { ...base, contacts: [{ ...contact, name: "Front desk" }, { id: "guide", name: "Guide", phone: "456" }] }
++    const theirs = { ...base, contacts: [{ ...contact, phone: "789" }, { id: "friend", name: "Friend", phone: "555" }] }
++    expect(rebaseTrip(base, mine, theirs)?.contacts).toEqual(expect.arrayContaining([
++      { id: "desk", name: "Front desk", phone: "789" }, mine.contacts[1], theirs.contacts[1],
++    ]))
++    expect(applyDetailsPatch(theirs, { contacts: { base: base.contacts!, edited: mine.contacts } }).contacts).toEqual(expect.arrayContaining([
++      { id: "desk", name: "Front desk", phone: "789" }, mine.contacts[1], theirs.contacts[1],
++    ]))
++  })
++
++  it("surfaces overlapping edits and deletion versus edit", () => {
++    const base = makeTrip({ contacts: [{ id: "a", name: "A", phone: "1" }] })
++    const mine = { ...base, contacts: [{ id: "a", name: "Mine", phone: "1" }] }
++    const theirs = { ...base, contacts: [{ id: "a", name: "Theirs", phone: "1" }] }
++    expect(rebaseTrip(base, mine, theirs)).toBeNull()
++    expect(rebaseTrip(base, { ...base, contacts: [] }, theirs)).toBeNull()
++  })
++})
+diff --git a/frontend/src/pages/Trips/editorMachine.ts b/frontend/src/pages/Trips/editorMachine.ts
+index 8314701..770a00f 100644
+--- a/frontend/src/pages/Trips/editorMachine.ts
++++ b/frontend/src/pages/Trips/editorMachine.ts
+@@ -539,6 +539,7 @@ export function savePatch(trip: Trip, baseUpdatedAt: string): UpdateTripPatch {
+     days: trip.days,
+     center: trip.center,
+     budget: trip.budget ?? null,
++    contacts: trip.contacts,
+     party: trip.party,
+     expenses: trip.expenses,
+     checklist: trip.checklist,
+diff --git a/frontend/src/pages/Trips/offline/sanitize.ts b/frontend/src/pages/Trips/offline/sanitize.ts
+index 1b19695..93a6dfc 100644
+--- a/frontend/src/pages/Trips/offline/sanitize.ts
++++ b/frontend/src/pages/Trips/offline/sanitize.ts
+@@ -206,6 +206,7 @@ type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
+ 
+ /** One cleaner per trip-level list, typed by TRIP_LISTS: a new list cannot reach the server unclipped. */
+ const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
++  contacts: (contact, notes) => clipFields(contact, { name: 80, phone: 40, note: 200 }, () => "a contact", notes),
+   ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
+   party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
+   checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
+diff --git a/frontend/src/pages/Trips/offline/saveIssues.ts b/frontend/src/pages/Trips/offline/saveIssues.ts
+index f9f6346..5fe3ea4 100644
+--- a/frontend/src/pages/Trips/offline/saveIssues.ts
++++ b/frontend/src/pages/Trips/offline/saveIssues.ts
+@@ -56,6 +56,7 @@ function lastField(rest: readonly (string | number)[]): string | null {
+ 
+ /** How a refusal names each trip-level list and one of its entries. Typed by TRIP_LISTS, so no list is refused as "Part of this trip". */
+ const LISTS = {
++  contacts: { all: "The list of contacts", one: "a contact" },
+   ideas: { all: "The wishlist", one: "a wishlist place" },
+   expenses: { all: "The list of expenses", one: "an expense" },
+   checklist: { all: "The checklist", one: "a checklist item" },
+diff --git a/frontend/src/pages/Trips/tripMerge.ts b/frontend/src/pages/Trips/tripMerge.ts
+index 3ccbb4b..082a1cb 100644
+--- a/frontend/src/pages/Trips/tripMerge.ts
++++ b/frontend/src/pages/Trips/tripMerge.ts
+@@ -72,7 +72,7 @@ export const TRIP_FIELDS = [
+  * They merge entry by entry like a day's items, so two people adding at the
+  * same time both keep what they added.
+  */
+-export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas"] as const satisfies readonly (keyof Trip)[]
++export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas", "contacts"] as const satisfies readonly (keyof Trip)[]
+ export type TripList = (typeof TRIP_LISTS)[number]
+ 
+ /** Trip fields only the server writes; the editor never sends them. */
+@@ -171,6 +171,31 @@ export function mergeItems<T extends { id: string }>(base: readonly T[], mine: r
+   return order.map((id) => result.get(id)!)
+ }
+ 
++/** Merge contact fields independently and surface overlapping changes for resolution. */
++export function mergeContacts<T extends { id: string }>(base: readonly T[], mine: readonly T[], theirs: readonly T[], side?: Side): T[] | null {
++  const b = new Map(base.map((x) => [x.id, x]))
++  const m = new Map(mine.map((x) => [x.id, x]))
++  const t = new Map(theirs.map((x) => [x.id, x]))
++  const merged = mergeItems(base, mine, theirs, side ?? "mine")
++  for (const id of new Set([...b.keys(), ...m.keys(), ...t.keys()])) {
++    const before = b.get(id), local = m.get(id), remote = t.get(id)
++    if (!before || !local || !remote) {
++      if (before && ((!local && remote && !sameJson(before, remote)) || (!remote && local && !sameJson(before, local))) && !side) return null
++      continue
++    }
++    const result: Record<string, unknown> = { id }
++    const [br, lr, rr] = [before, local, remote] as unknown as Record<string, unknown>[]
++    for (const key of new Set([...Object.keys(br!), ...Object.keys(lr!), ...Object.keys(rr!)])) {
++      const value = pick(br![key], lr![key], rr![key], side)
++      if (value === NO_MERGE) return null
++      if (value !== undefined) result[key] = value
++    }
++    const index = merged.findIndex((x) => x.id === id)
++    if (index >= 0) merged[index] = result as T
++  }
++  return merged
++}
++
+ /** Every field a day carries besides its id and stops, so a field added later merges too. */
+ function dayFields(...days: TripDay[]): string[] {
+   const keys = new Set(days.flatMap((d) => Object.keys(d)))
+@@ -367,6 +392,12 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
+     const bl = base[field] as readonly { id: string }[] | undefined
+     const ml = mine[field] as readonly { id: string }[] | undefined
+     const tl = theirs[field] as readonly { id: string }[] | undefined
++    if (field === "contacts") {
++      const merged = mergeContacts(bl ?? [], ml ?? [], tl ?? [], side)
++      if (merged === null) return null
++      if (!sameJson(ml, bl) || !sameJson(tl, bl)) out[field] = merged
++      continue
++    }
+     if (sameJson(ml, bl)) continue // theirs already
+     out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
+   }
+diff --git a/frontend/src/pages/Trips/tripsApi.ts b/frontend/src/pages/Trips/tripsApi.ts
+index 374dc3c..7c064b8 100644
+--- a/frontend/src/pages/Trips/tripsApi.ts
++++ b/frontend/src/pages/Trips/tripsApi.ts
+@@ -27,6 +27,7 @@ import type {
+   TripBudget,
+   TripCenter,
+   TripCollaborator,
++  TripContact,
+   TripInvite,
+   CollaboratorRole,
+   TripDay,
+@@ -91,6 +92,7 @@ export type UpdateTripPatch = {
+   center?: TripCenter
+   /** `null` removes the budget. */
+   budget?: TripBudget | null
++  contacts?: TripContact[]
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
+diff --git a/frontend/src/pages/Trips/types.ts b/frontend/src/pages/Trips/types.ts
+index 4909edd..de42629 100644
+--- a/frontend/src/pages/Trips/types.ts
++++ b/frontend/src/pages/Trips/types.ts
+@@ -176,6 +176,13 @@ export interface ChecklistItem {
+   createdAt: string
+ }
+ 
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface Trip {
+   id: string
+   slug?: string
+@@ -198,6 +205,7 @@ export interface Trip {
+   /** Budget currency and limit. */
+   budget?: TripBudget
+   /** Who is travelling (for splitting costs and assigning tasks). */
++  contacts?: TripContact[]
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
+diff --git a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+index 451cd2c..f0d6234 100644
+--- a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
++++ b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+@@ -4,8 +4,9 @@ import { exactCity, placeKey } from "../cityMatch"
+ import { validZone } from "../dayClock"
+ import { searchCities, type CityResult } from "../geocode"
+ import { LIMITS } from "../limits"
++import { mergeContacts } from "../tripMerge"
+ import { ACCENT_LABEL, dayCount, formatTripDate, plural, resolveAccent, TRIP_ACCENTS } from "../meta"
+-import type { Trip, TripAccent, TripStatus } from "../types"
++import type { Trip, TripAccent, TripStatus, TripContact } from "../types"
+ import { a } from "../atlas.stylex"
+ import { ws as s } from "../workspace.stylex"
+ import { CityField } from "../components/CityField"
+@@ -47,6 +48,7 @@ const STATUS_OPTIONS = (Object.keys(STATUS_COPY) as TripStatus[]).map((status) =
+ 
+ /** The editable fields, as the dialog shows them. */
+ interface Form {
++  contacts: TripContact[]
+   name: string
+   description: string
+   destinations: string[]
+@@ -71,6 +73,7 @@ interface Session {
+ 
+ function startSession(trip: Trip): Session {
+   const form: Form = {
++    contacts: trip.contacts ?? [],
+     name: trip.name,
+     description: trip.description ?? "",
+     destinations: trip.destinations,
+@@ -232,13 +235,18 @@ function DetailsDialogView({
+             ? `Times now follow ${firstCity.name} time.`
+             : ""
+ 
+-  const invalid = !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
++  const contactsChanged = JSON.stringify(form.contacts) !== JSON.stringify(base.contacts)
++  const contactsConflict = contactsChanged && mergeContacts(base.contacts, form.contacts, trip.contacts ?? []) === null
++  const contactsFull = contactsChanged && (mergeContacts(base.contacts, form.contacts, trip.contacts ?? [], "mine")?.length ?? 0) > 20
++  const invalidContacts = form.contacts.some((contact) => !/^[0-9 +().-]*$/.test(contact.phone) || (contact.phone.length > 0 && !/[0-9]/.test(contact.phone)))
++  const invalid = contactsConflict || contactsFull || invalidContacts || !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
+   const waiting = choosing && session.plan === null
+   const accent = resolveAccent(form.accent)
+   const dayLabel = (iso: string) => formatTripDate(iso, trip.timezone)
+ 
+   const patch = (): DetailsPatch => {
+     const out: DetailsPatch = {}
++    if (JSON.stringify(form.contacts) !== JSON.stringify(base.contacts)) out.contacts = { base: base.contacts, edited: form.contacts }
+     const name = form.name.trim()
+     if (name !== base.name) out.name = name
+     const description = form.description.trim()
+@@ -418,6 +426,22 @@ function DetailsDialogView({
+               </div>
+             )}
+           </div>
++          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
++            <legend {...sx(a.label)}>Emergency contacts</legend>
++            {form.contacts.map((contact, index) => {
++              const update = (fields: Partial<TripContact>) => setForm({ contacts: form.contacts.map((entry, i) => i === index ? { ...entry, ...fields } : entry) })
++              return <div key={contact.id} style={{ display: "grid", gap: ".5rem", marginBottom: "1rem" }}>
++                <label><span {...sx(a.label)}>Contact name</span><input {...sx(a.field)} value={contact.name} maxLength={80} onChange={(e) => update({ name: e.target.value })} /></label>
++                <label><span {...sx(a.label)}>Phone</span><input {...sx(a.field)} type="tel" value={contact.phone} maxLength={40} onChange={(e) => update({ phone: e.target.value })} /></label>
++                <label><span {...sx(a.label)}>Note (optional)</span><input {...sx(a.field)} value={contact.note ?? ""} maxLength={200} onChange={(e) => update({ note: e.target.value })} /></label>
++                <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={() => setForm({ contacts: form.contacts.filter((_, i) => i !== index) })}>Remove contact</button>
++              </div>
++            })}
++            {contactsConflict && <p {...sx(a.errorText)} role="alert">A contact changed while you were editing it. Cancel and reopen trip details to review the latest version.</p>}
++            {contactsFull && <p {...sx(a.errorText)} role="alert">This trip can have up to 20 contacts. Remove a contact before saving.</p>}
++            {invalidContacts && <p {...sx(a.errorText)} role="alert">Enter a phone number using digits, spaces, +, -, parentheses or dots, with at least one digit.</p>}
++            <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={form.contacts.length >= 20} onClick={() => setForm({ contacts: [...form.contacts, { id: crypto.randomUUID(), name: "", phone: "" }] })}>Add contact</button>
++          </fieldset>
+           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+             <legend {...sx(a.label)}>Colour</legend>
+             <div {...sx(s.swatches)} role="radiogroup" aria-label="Trip colour">
+diff --git a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+index 3358c25..3f80a05 100644
+--- a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
++++ b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+@@ -129,6 +129,15 @@ export function OverviewPanel({
+       />
+       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
+ 
++      {(trip.contacts?.length ?? 0) > 0 && <section aria-label="Emergency contacts" style={{ margin: "1rem 0" }}>
++        <h2 {...sx(a.label)}>Emergency contacts</h2>
++        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: ".75rem" }}>
++          {trip.contacts!.map((contact) => <li key={contact.id}>
++            <strong>{contact.name || "Contact"}</strong>{contact.phone && <> · <a {...sx(a.focusable)} href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`}>{contact.phone}</a></>}
++            {contact.note && <div {...sx(a.body, a.wrap)}>{contact.note}</div>}
++          </li>)}
++        </ul>
++      </section>}
+       <dl {...sx(s.stats)}>
+         {[
+           { label: "Places", value: String(stats.stops), unit: "" },
+diff --git a/frontend/src/pages/Trips/workspace/tripDetails.ts b/frontend/src/pages/Trips/workspace/tripDetails.ts
+index edb31a6..6d97107 100644
+--- a/frontend/src/pages/Trips/workspace/tripDetails.ts
++++ b/frontend/src/pages/Trips/workspace/tripDetails.ts
+@@ -1,6 +1,7 @@
++import { mergeContacts } from "../tripMerge"
+ import { LIMITS } from "../limits"
+ import { addDays, daysBetween, dayCount } from "../meta"
+-import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
++import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus, TripContact } from "../types"
+ 
+ // Trip details as a change, not a copy. The dialog works out which fields
+ // the traveller touched and hands back a patch; `applyDetailsPatch` lays it
+@@ -33,6 +34,7 @@ export interface DetailsPatch {
+   timezone?: string
+   status?: TripStatus
+   accent?: TripAccent
++  contacts?: { base: TripContact[]; edited: TripContact[] }
+   dates?: DatesChange
+ }
+ 
+@@ -144,6 +146,7 @@ export function applyDetailsPatch(trip: Trip, patch: DetailsPatch): Trip {
+   const set = (fields: Partial<Trip>) => {
+     next = { ...next, ...fields }
+   }
++  if (patch.contacts) set({ contacts: mergeContacts(patch.contacts.base, patch.contacts.edited, trip.contacts ?? [], "mine")! })
+   if (patch.name !== undefined) set({ name: patch.name })
+   if (patch.description !== undefined) set({ description: patch.description ?? undefined })
+   if (patch.destinations) set({ destinations: patch.destinations })
+diff --git a/server/src/routes/trips.test.ts b/server/src/routes/trips.test.ts
+index b744dcc..5158224 100644
+--- a/server/src/routes/trips.test.ts
++++ b/server/src/routes/trips.test.ts
+@@ -2381,3 +2381,21 @@ describe("write body size", () => {
+     expect(res.status).toBe(413)
+   })
+ })
++
++describe("trip contacts", () => {
++  test("stores contacts and validates every limit", async () => {
++    const { app } = makeApp()
++    const trip = await createTrip(app)
++    const patch = (app: Hono, id: string, body: unknown) => app.request(`/api/trips/${id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify(body) })
++    const contact = { id: "desk", name: "Hotel", phone: "+1 (555) 123-4567", note: "Front desk" }
++    const saved = await patch(app, trip.id, { contacts: [contact, { id: "draft", name: "", phone: "" }] })
++    expect(saved.status).toBe(200)
++    expect((await saved.json() as { trip: { contacts: unknown[] } }).trip.contacts).toEqual([contact, { id: "draft", name: "", phone: "" }])
++    for (const contacts of [
++      Array.from({ length: 21 }, (_, i) => ({ ...contact, id: String(i) })),
++      [{ ...contact, id: "" }], [{ ...contact, id: "x".repeat(65) }],
++      [{ ...contact, name: "x".repeat(81) }], [{ ...contact, note: "x".repeat(201) }],
++      [{ ...contact, phone: "1".repeat(41) }], [{ ...contact, phone: "123#" }], [{ ...contact, phone: "+ ()" }],
++    ]) expect((await patch(app, trip.id, { contacts })).status).toBe(400)
++  })
++})
+diff --git a/server/src/trips/types.ts b/server/src/trips/types.ts
+index 012296b..5bbdb7e 100644
+--- a/server/src/trips/types.ts
++++ b/server/src/trips/types.ts
+@@ -208,6 +208,13 @@ export interface ChecklistItem {
+   createdAt: string
+ }
+ 
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface Trip {
+   id: string
+   /** URL permalink (unique across trips); routes resolve by id or slug. */
+@@ -230,6 +237,7 @@ export interface Trip {
+   /** Budget currency and limit. */
+   budget?: TripBudget
+   /** Who is travelling (for splitting costs and assigning tasks). */
++  contacts?: TripContact[]
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
+@@ -676,6 +684,12 @@ export const updateTripSchema = z.object({
+   days: z.array(daySchema).max(MAX_TRIP_DAYS).optional(),
+   /** `null` removes the budget. */
+   budget: budgetSchema.nullable().optional(),
++  contacts: z.array(z.object({
++    id: z.string().min(1).max(64),
++    name: z.string().max(80),
++    phone: z.string().max(40).regex(/^[0-9 +().-]*$/).refine((phone) => phone.length === 0 || /[0-9]/.test(phone)),
++    note: z.string().max(200).optional(),
++  })).max(20).optional(),
+   party: z.array(personSchema).max(50).optional(),
+   expenses: z.array(expenseSchema).max(1000).optional(),
+   checklist: z.array(checklistItemSchema).max(500).optional(),
+
+
+======== SUBMISSION S07 ========
+diff --git a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+index 7e62022..57d8eeb 100644
+--- a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
++++ b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+@@ -552,3 +552,18 @@ describe("the trip's dates after a merge of two date changes", () => {
+     expect(out.days[1]!.items[0]!.title).toBe("Theirs")
+   })
+ })
++
++
++describe("contact concurrency", () => {
++  it("keeps independently added contacts and detects conflicting edits", () => {
++    const base = makeTrip()
++    const hotel = { id: "hotel", name: "Hotel", phone: "123" }
++    const guide = { id: "guide", name: "Guide", phone: "456" }
++    const mine = { ...base, contacts: [hotel] }
++    const theirs = { ...base, contacts: [guide] }
++    expect(rebaseTrip(base, mine, theirs)?.contacts).toEqual(expect.arrayContaining([hotel, guide]))
++    const shared = { ...base, contacts: [hotel] }
++    expect(rebaseTrip(shared, { ...shared, contacts: [{ ...hotel, phone: "111" }] }, { ...shared, contacts: [{ ...hotel, phone: "222" }] })).toBeNull()
++    expect(applyDetailsPatch(theirs, { contacts: { base: [], edited: [hotel] } }).contacts).toEqual(expect.arrayContaining([hotel, guide]))
++  })
++})
+diff --git a/frontend/src/pages/Trips/editorMachine.ts b/frontend/src/pages/Trips/editorMachine.ts
+index 8314701..e0200ff 100644
+--- a/frontend/src/pages/Trips/editorMachine.ts
++++ b/frontend/src/pages/Trips/editorMachine.ts
+@@ -541,6 +541,7 @@ export function savePatch(trip: Trip, baseUpdatedAt: string): UpdateTripPatch {
+     budget: trip.budget ?? null,
+     party: trip.party,
+     expenses: trip.expenses,
++    contacts: trip.contacts,
+     checklist: trip.checklist,
+     ideas: trip.ideas,
+     baseUpdatedAt,
+diff --git a/frontend/src/pages/Trips/offline/sanitize.ts b/frontend/src/pages/Trips/offline/sanitize.ts
+index 1b19695..93a6dfc 100644
+--- a/frontend/src/pages/Trips/offline/sanitize.ts
++++ b/frontend/src/pages/Trips/offline/sanitize.ts
+@@ -206,6 +206,7 @@ type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
+ 
+ /** One cleaner per trip-level list, typed by TRIP_LISTS: a new list cannot reach the server unclipped. */
+ const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
++  contacts: (contact, notes) => clipFields(contact, { name: 80, phone: 40, note: 200 }, () => "a contact", notes),
+   ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
+   party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
+   checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
+diff --git a/frontend/src/pages/Trips/offline/saveIssues.ts b/frontend/src/pages/Trips/offline/saveIssues.ts
+index f9f6346..5fe3ea4 100644
+--- a/frontend/src/pages/Trips/offline/saveIssues.ts
++++ b/frontend/src/pages/Trips/offline/saveIssues.ts
+@@ -56,6 +56,7 @@ function lastField(rest: readonly (string | number)[]): string | null {
+ 
+ /** How a refusal names each trip-level list and one of its entries. Typed by TRIP_LISTS, so no list is refused as "Part of this trip". */
+ const LISTS = {
++  contacts: { all: "The list of contacts", one: "a contact" },
+   ideas: { all: "The wishlist", one: "a wishlist place" },
+   expenses: { all: "The list of expenses", one: "an expense" },
+   checklist: { all: "The checklist", one: "a checklist item" },
+diff --git a/frontend/src/pages/Trips/tripMerge.ts b/frontend/src/pages/Trips/tripMerge.ts
+index 3ccbb4b..fc1ea9c 100644
+--- a/frontend/src/pages/Trips/tripMerge.ts
++++ b/frontend/src/pages/Trips/tripMerge.ts
+@@ -72,7 +72,7 @@ export const TRIP_FIELDS = [
+  * They merge entry by entry like a day's items, so two people adding at the
+  * same time both keep what they added.
+  */
+-export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas"] as const satisfies readonly (keyof Trip)[]
++export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas", "contacts"] as const satisfies readonly (keyof Trip)[]
+ export type TripList = (typeof TRIP_LISTS)[number]
+ 
+ /** Trip fields only the server writes; the editor never sends them. */
+@@ -367,6 +367,16 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
+     const bl = base[field] as readonly { id: string }[] | undefined
+     const ml = mine[field] as readonly { id: string }[] | undefined
+     const tl = theirs[field] as readonly { id: string }[] | undefined
++    if (field === "contacts" && side === undefined && !sameJson(ml, bl) && !sameJson(tl, bl)) {
++      const ids = new Set([...(bl ?? []), ...(ml ?? []), ...(tl ?? [])].map((entry) => entry.id))
++      for (const id of ids) {
++        const before = bl?.find((entry) => entry.id === id)
++        const local = ml?.find((entry) => entry.id === id)
++        const remote = tl?.find((entry) => entry.id === id)
++        if (!sameJson(local, before) && !sameJson(remote, before) && !sameJson(local, remote)) return null
++      }
++      if (mergeItems(bl ?? [], ml ?? [], tl ?? []).length > 20) return null
++    }
+     if (sameJson(ml, bl)) continue // theirs already
+     out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
+   }
+diff --git a/frontend/src/pages/Trips/tripsApi.ts b/frontend/src/pages/Trips/tripsApi.ts
+index 374dc3c..889a3a6 100644
+--- a/frontend/src/pages/Trips/tripsApi.ts
++++ b/frontend/src/pages/Trips/tripsApi.ts
+@@ -26,6 +26,7 @@ import type {
+   TripAppearance,
+   TripBudget,
+   TripCenter,
++  TripContact,
+   TripCollaborator,
+   TripInvite,
+   CollaboratorRole,
+@@ -93,6 +94,7 @@ export type UpdateTripPatch = {
+   budget?: TripBudget | null
+   party?: TripPerson[]
+   expenses?: TripExpense[]
++  contacts?: TripContact[]
+   checklist?: ChecklistItem[]
+   ideas?: ItineraryItem[]
+   /** The `updatedAt` this change was made against; see `updateTrip`. */
+diff --git a/frontend/src/pages/Trips/types.ts b/frontend/src/pages/Trips/types.ts
+index 4909edd..af6ce8f 100644
+--- a/frontend/src/pages/Trips/types.ts
++++ b/frontend/src/pages/Trips/types.ts
+@@ -129,6 +129,13 @@ export interface TripAppearance {
+ }
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -200,6 +207,7 @@ export interface Trip {
+   /** Who is travelling (for splitting costs and assigning tasks). */
+   party?: TripPerson[]
+   expenses?: TripExpense[]
++  contacts?: TripContact[]
+   checklist?: ChecklistItem[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+diff --git a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+index 451cd2c..fe55525 100644
+--- a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
++++ b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+@@ -5,7 +5,7 @@ import { validZone } from "../dayClock"
+ import { searchCities, type CityResult } from "../geocode"
+ import { LIMITS } from "../limits"
+ import { ACCENT_LABEL, dayCount, formatTripDate, plural, resolveAccent, TRIP_ACCENTS } from "../meta"
+-import type { Trip, TripAccent, TripStatus } from "../types"
++import type { Trip, TripAccent, TripContact, TripStatus } from "../types"
+ import { a } from "../atlas.stylex"
+ import { ws as s } from "../workspace.stylex"
+ import { CityField } from "../components/CityField"
+@@ -47,6 +47,7 @@ const STATUS_OPTIONS = (Object.keys(STATUS_COPY) as TripStatus[]).map((status) =
+ 
+ /** The editable fields, as the dialog shows them. */
+ interface Form {
++  contacts: TripContact[]
+   name: string
+   description: string
+   destinations: string[]
+@@ -71,6 +72,7 @@ interface Session {
+ 
+ function startSession(trip: Trip): Session {
+   const form: Form = {
++    contacts: trip.contacts ?? [],
+     name: trip.name,
+     description: trip.description ?? "",
+     destinations: trip.destinations,
+@@ -232,13 +234,15 @@ function DetailsDialogView({
+             ? `Times now follow ${firstCity.name} time.`
+             : ""
+ 
+-  const invalid = !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
++  const invalidPhone = form.contacts.some((c) => !/^(?:[0-9 +().-]*[0-9][0-9 +().-]*)?$/.test(c.phone))
++  const invalid = invalidPhone || !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
+   const waiting = choosing && session.plan === null
+   const accent = resolveAccent(form.accent)
+   const dayLabel = (iso: string) => formatTripDate(iso, trip.timezone)
+ 
+   const patch = (): DetailsPatch => {
+     const out: DetailsPatch = {}
++    if (JSON.stringify(form.contacts) !== JSON.stringify(base.contacts)) out.contacts = { base: base.contacts, edited: form.contacts }
+     const name = form.name.trim()
+     if (name !== base.name) out.name = name
+     const description = form.description.trim()
+@@ -305,6 +309,21 @@ function DetailsDialogView({
+             if (event.key === "Enter" && composing(event)) event.preventDefault()
+           }}
+         >
++          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
++            <legend {...sx(a.label)}>Emergency contacts</legend>
++            {form.contacts.map((contact, index) => {
++              const change = (fields: Partial<TripContact>) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, ...fields } : c) })
++              return <div key={contact.id} {...sx(a.stack)} style={{ gap: 8, marginBottom: 16 }}>
++                <label><span {...sx(a.label)}>Contact {index + 1} name</span><input {...sx(a.field)} maxLength={80} value={contact.name} onChange={(e) => change({ name: e.target.value })} /></label>
++                <label><span {...sx(a.label)}>Phone</span><input {...sx(a.field)} type="tel" maxLength={40} value={contact.phone} onChange={(e) => change({ phone: e.target.value })} /></label>
++                <label><span {...sx(a.label)}>Note (optional)</span><input {...sx(a.field)} maxLength={200} value={contact.note ?? ""} onChange={(e) => change({ note: e.target.value })} /></label>
++                <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={() => setForm({ contacts: form.contacts.filter((c) => c.id !== contact.id) })}>Remove contact</button>
++              </div>
++            })}
++            {invalidPhone && <p {...sx(a.errorText)} role="alert">Phone numbers need a digit and may contain only digits, spaces, +, -, (, ) and .</p>}
++            <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={form.contacts.length >= 20} onClick={() => setForm({ contacts: [...form.contacts, { id: crypto.randomUUID(), name: "", phone: "" }] })}>Add contact</button>
++            {form.contacts.length >= 20 && <p {...sx(a.hint)}>You can add up to 20 contacts.</p>}
++          </fieldset>
+           <label>
+             <span {...sx(a.label)}>Name</span>
+             <input
+diff --git a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+index 3358c25..ac9c459 100644
+--- a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
++++ b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+@@ -129,6 +129,14 @@ export function OverviewPanel({
+       />
+       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
+ 
++      {(trip.contacts?.length ?? 0) > 0 && <section aria-label="Emergency contacts">
++        <h2 {...sx(a.label)}>Emergency contacts</h2>
++        <ul style={{ paddingLeft: "1.25rem" }}>
++          {trip.contacts?.map((contact) => <li key={contact.id}>
++            <strong>{contact.name || "Unnamed contact"}</strong>{contact.phone && <> · <a {...sx(a.focusable)} href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`}>{contact.phone}</a></>}{contact.note && <> · {contact.note}</>}
++          </li>)}
++        </ul>
++      </section>}
+       <dl {...sx(s.stats)}>
+         {[
+           { label: "Places", value: String(stats.stops), unit: "" },
+diff --git a/frontend/src/pages/Trips/workspace/tripDetails.ts b/frontend/src/pages/Trips/workspace/tripDetails.ts
+index edb31a6..ef2cbbb 100644
+--- a/frontend/src/pages/Trips/workspace/tripDetails.ts
++++ b/frontend/src/pages/Trips/workspace/tripDetails.ts
+@@ -1,3 +1,5 @@
++import { mergeItems } from "../tripMerge"
++import type { TripContact } from "../types"
+ import { LIMITS } from "../limits"
+ import { addDays, daysBetween, dayCount } from "../meta"
+ import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
+@@ -26,6 +28,7 @@ export interface DatesChange {
+ 
+ /** Only the fields the traveller changed. `description: null` clears it. */
+ export interface DetailsPatch {
++  contacts?: { base: TripContact[]; edited: TripContact[] }
+   name?: string
+   description?: string | null
+   destinations?: string[]
+@@ -144,6 +147,7 @@ export function applyDetailsPatch(trip: Trip, patch: DetailsPatch): Trip {
+   const set = (fields: Partial<Trip>) => {
+     next = { ...next, ...fields }
+   }
++  if (patch.contacts) set({ contacts: mergeItems(patch.contacts.base, patch.contacts.edited, trip.contacts ?? []) })
+   if (patch.name !== undefined) set({ name: patch.name })
+   if (patch.description !== undefined) set({ description: patch.description ?? undefined })
+   if (patch.destinations) set({ destinations: patch.destinations })
+diff --git a/server/src/routes/trips.test.ts b/server/src/routes/trips.test.ts
+index b744dcc..cf2f75b 100644
+--- a/server/src/routes/trips.test.ts
++++ b/server/src/routes/trips.test.ts
+@@ -135,6 +135,20 @@ describe("trips CRUD", () => {
+     expect(trip.days.length).toBe(3)
+   })
+ 
++  test("validates and stores emergency contacts", async () => {
++    const trip = await createTrip(app)
++    const contact = { id: "hotel", name: "Desk", phone: "+1 (555) 123-4567", note: "24 hours" }
++    const patch = (contacts: unknown) => app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ contacts }) })
++    const saved = await patch([contact, { id: "draft", name: "", phone: "" }])
++    expect(saved.status).toBe(200)
++    expect(((await saved.json()) as { trip: { contacts: unknown[] } }).trip.contacts[0]).toEqual(contact)
++    for (const invalid of [
++      Array(21).fill(contact), [{ ...contact, id: "" }], [{ ...contact, id: "x".repeat(65) }],
++      [{ ...contact, name: "x".repeat(81) }], [{ ...contact, note: "x".repeat(201) }],
++      [{ ...contact, phone: "1".repeat(41) }], [{ ...contact, phone: "555 ext 1" }], [{ ...contact, phone: "+ ( )" }],
++    ]) expect((await patch(invalid)).status).toBe(400)
++  })
++
+   test("rejects invalid payloads", async () => {
+     const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body: JSON.stringify({ name: "x" }) })
+     expect(res.status).toBe(400)
+diff --git a/server/src/trips/types.ts b/server/src/trips/types.ts
+index 012296b..c6c49a2 100644
+--- a/server/src/trips/types.ts
++++ b/server/src/trips/types.ts
+@@ -161,6 +161,13 @@ export interface TripAppearance {
+ // client (`tripMerge.ts`), so two people adding at once both keep theirs.
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -232,6 +239,7 @@ export interface Trip {
+   /** Who is travelling (for splitting costs and assigning tasks). */
+   party?: TripPerson[]
+   expenses?: TripExpense[]
++  contacts?: TripContact[]
+   checklist?: ChecklistItem[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+@@ -630,6 +638,13 @@ export const checklistItemSchema = z.object({
+   createdAt: z.string().max(64),
+ })
+ 
++export const tripContactSchema = z.object({
++  id: z.string().min(1).max(64),
++  name: z.string().max(80),
++  phone: z.string().max(40).regex(/^(?:[0-9 +().-]*[0-9][0-9 +().-]*)?$/, "Use digits and phone punctuation"),
++  note: z.string().max(200).optional(),
++})
++
+ export const createTripSchema = z.object({
+   name: z.string().min(1).max(160),
+   destinations: z.array(z.string().min(1).max(120)).min(1).max(20),
+@@ -678,6 +693,7 @@ export const updateTripSchema = z.object({
+   budget: budgetSchema.nullable().optional(),
+   party: z.array(personSchema).max(50).optional(),
+   expenses: z.array(expenseSchema).max(1000).optional(),
++  contacts: z.array(tripContactSchema).max(20).optional(),
+   checklist: z.array(checklistItemSchema).max(500).optional(),
+   ideas: z.array(itemSchema).max(200).optional(),
+ })
+
+
+======== SUBMISSION S08 ========
+diff --git a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+index be49466..df0d6fa 100644
+--- a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
++++ b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+@@ -267,3 +267,15 @@ describe("DetailsDialog", () => {
+     expect(onApply).toHaveBeenCalledWith({ status: "draft" })
+   })
+ })
++
++
++it("adds and removes contacts and blocks invalid phone numbers", () => {
++  const { dialog, onApply } = renderDialog()
++  fireEvent.click(dialog.getByRole("button", { name: "Add contact" }))
++  fireEvent.change(dialog.getByLabelText("Contact name"), { target: { value: "Hotel" } })
++  fireEvent.change(dialog.getByLabelText("Phone number"), { target: { value: "+1 #" } })
++  expect(dialog.getByRole("button", { name: "Save details" })).toBeDisabled()
++  fireEvent.change(dialog.getByLabelText("Phone number"), { target: { value: "+1 555" } })
++  fireEvent.click(dialog.getByRole("button", { name: "Save details" }))
++  expect(onApply).toHaveBeenCalledWith({ contacts: { base: [], edited: [{ id: expect.any(String), name: "Hotel", phone: "+1 555" }] } })
++})
+diff --git a/frontend/src/pages/Trips/__tests__/OverviewPanel.test.tsx b/frontend/src/pages/Trips/__tests__/OverviewPanel.test.tsx
+index ace0b62..e519314 100644
+--- a/frontend/src/pages/Trips/__tests__/OverviewPanel.test.tsx
++++ b/frontend/src/pages/Trips/__tests__/OverviewPanel.test.tsx
+@@ -9,8 +9,9 @@ import { makeItem, makeTrip } from "./tripFixtures"
+ const today = todayIsoIn("UTC")
+ const forecast = (rainChance: number): DayForecast => ({ date: today, highC: 15, lowC: 8, rainChance, code: 81 })
+ 
+-function renderOverview(rainChance: number) {
++function renderOverview(rainChance: number, contacts = false) {
+   const trip = makeTrip({
++    contacts: contacts ? [{ id: "desk", name: "Hotel", phone: "+1 (555) 123", note: "Front desk" }] : undefined,
+     timezone: "UTC",
+     startDate: today,
+     endDate: today,
+@@ -62,3 +63,11 @@ describe("OverviewPanel day rows", () => {
+     expect(within(row).queryByText(/20%/)).toBeNull()
+   })
+ })
++
++
++it("shows callable contacts to viewers", () => {
++  renderOverview(10, true)
++  expect(screen.getByRole("heading", { name: "Emergency contacts" })).toBeInTheDocument()
++  expect(screen.getByRole("link", { name: "+1 (555) 123" })).toHaveAttribute("href", "tel:+1555123")
++  expect(screen.getByText("Front desk")).toBeInTheDocument()
++})
+diff --git a/frontend/src/pages/Trips/__tests__/tripDetails.test.ts b/frontend/src/pages/Trips/__tests__/tripDetails.test.ts
+index 946ee01..6ec8f80 100644
+--- a/frontend/src/pages/Trips/__tests__/tripDetails.test.ts
++++ b/frontend/src/pages/Trips/__tests__/tripDetails.test.ts
+@@ -180,3 +180,11 @@ describe("detailsUndo", () => {
+     })
+   })
+ })
++
++
++it("applies contact edits over changes made while the dialog was open", () => {
++  const base = [{ id: "a", name: "Hotel", phone: "123" }]
++  const current = makeTrip({ contacts: [{ ...base[0]!, note: "Desk" }, { id: "b", name: "Guide", phone: "555" }] })
++  const result = applyDetailsPatch(current, { contacts: { base, edited: [{ ...base[0]!, phone: "456" }] } })
++  expect(result.contacts).toEqual([{ id: "a", name: "Hotel", phone: "456", note: "Desk" }, { id: "b", name: "Guide", phone: "555" }])
++})
+diff --git a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+index 7e62022..048adb4 100644
+--- a/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
++++ b/frontend/src/pages/Trips/__tests__/tripMerge.test.ts
+@@ -552,3 +552,18 @@ describe("the trip's dates after a merge of two date changes", () => {
+     expect(out.days[1]!.items[0]!.title).toBe("Theirs")
+   })
+ })
++
++
++describe("contact merging", () => {
++  it("keeps additions and merges independent fields, but asks on a clash", () => {
++    const contact = { id: "a", name: "Hotel", phone: "123", note: "desk" }
++    const base = makeTrip({ contacts: [contact] })
++    const mine = { ...base, contacts: [{ ...contact, phone: "456" }, { id: "b", name: "Guide", phone: "555" }] }
++    const theirs = { ...base, contacts: [{ ...contact, note: "night desk" }, { id: "c", name: "Friend", phone: "777" }] }
++    const result = rebaseTrip(base, mine, theirs)!
++    expect(result.contacts?.find((c) => c.id === "a")).toEqual({ ...contact, phone: "456", note: "night desk" })
++    expect(result.contacts?.map((c) => c.id).sort()).toEqual(["a", "b", "c"])
++    expect(rebaseTrip(base, mine, { ...base, contacts: [{ ...contact, phone: "999" }] })).toBeNull()
++    expect(rebaseTrip(base, { ...base, contacts: [] }, theirs)).toBeNull()
++  })
++})
+diff --git a/frontend/src/pages/Trips/editorMachine.ts b/frontend/src/pages/Trips/editorMachine.ts
+index 8314701..1268c0c 100644
+--- a/frontend/src/pages/Trips/editorMachine.ts
++++ b/frontend/src/pages/Trips/editorMachine.ts
+@@ -542,6 +542,7 @@ export function savePatch(trip: Trip, baseUpdatedAt: string): UpdateTripPatch {
+     party: trip.party,
+     expenses: trip.expenses,
+     checklist: trip.checklist,
++    contacts: trip.contacts,
+     ideas: trip.ideas,
+     baseUpdatedAt,
+   }
+diff --git a/frontend/src/pages/Trips/limits.ts b/frontend/src/pages/Trips/limits.ts
+index 8a20ab6..8631184 100644
+--- a/frontend/src/pages/Trips/limits.ts
++++ b/frontend/src/pages/Trips/limits.ts
+@@ -31,6 +31,10 @@ export const LIMITS = {
+   calloutBody: 1000,
+   personName: 80,
+   party: 50,
++  contacts: 20,
++  contactName: 80,
++  contactPhone: 40,
++  contactNote: 200,
+   expenseTitle: 200,
+   expenseNotes: 2000,
+   expenses: 1000,
+diff --git a/frontend/src/pages/Trips/offline/sanitize.ts b/frontend/src/pages/Trips/offline/sanitize.ts
+index 1b19695..a429da1 100644
+--- a/frontend/src/pages/Trips/offline/sanitize.ts
++++ b/frontend/src/pages/Trips/offline/sanitize.ts
+@@ -206,6 +206,7 @@ type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
+ 
+ /** One cleaner per trip-level list, typed by TRIP_LISTS: a new list cannot reach the server unclipped. */
+ const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
++  contacts: (contact, notes) => clipFields(contact, { name: LIMITS.contactName, phone: LIMITS.contactPhone, note: LIMITS.contactNote }, (f) => `${fieldWord(f)} of a contact`, notes),
+   ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
+   party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
+   checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
+diff --git a/frontend/src/pages/Trips/offline/saveIssues.ts b/frontend/src/pages/Trips/offline/saveIssues.ts
+index f9f6346..a63a200 100644
+--- a/frontend/src/pages/Trips/offline/saveIssues.ts
++++ b/frontend/src/pages/Trips/offline/saveIssues.ts
+@@ -14,6 +14,8 @@ interface Issue {
+ }
+ 
+ const FIELD_WORDS: Record<string, string> = {
++  phone: "phone number",
++  note: "note",
+   title: "title",
+   name: "name",
+   notes: "notes",
+@@ -56,6 +58,7 @@ function lastField(rest: readonly (string | number)[]): string | null {
+ 
+ /** How a refusal names each trip-level list and one of its entries. Typed by TRIP_LISTS, so no list is refused as "Part of this trip". */
+ const LISTS = {
++  contacts: { all: "The list of contacts", one: "a contact" },
+   ideas: { all: "The wishlist", one: "a wishlist place" },
+   expenses: { all: "The list of expenses", one: "an expense" },
+   checklist: { all: "The checklist", one: "a checklist item" },
+diff --git a/frontend/src/pages/Trips/tripMerge.ts b/frontend/src/pages/Trips/tripMerge.ts
+index 3ccbb4b..9edb836 100644
+--- a/frontend/src/pages/Trips/tripMerge.ts
++++ b/frontend/src/pages/Trips/tripMerge.ts
+@@ -72,7 +72,7 @@ export const TRIP_FIELDS = [
+  * They merge entry by entry like a day's items, so two people adding at the
+  * same time both keep what they added.
+  */
+-export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas"] as const satisfies readonly (keyof Trip)[]
++export const TRIP_LISTS = ["party", "expenses", "checklist", "contacts", "ideas"] as const satisfies readonly (keyof Trip)[]
+ export type TripList = (typeof TRIP_LISTS)[number]
+ 
+ /** Trip fields only the server writes; the editor never sends them. */
+@@ -171,6 +171,31 @@ export function mergeItems<T extends { id: string }>(base: readonly T[], mine: r
+   return order.map((id) => result.get(id)!)
+ }
+ 
++/** Merge independent fields on the same contact; a true field clash needs a choice. */
++export function mergeContacts(base: NonNullable<Trip["contacts"]>, mine: NonNullable<Trip["contacts"]>, theirs: NonNullable<Trip["contacts"]>, side?: Side): Merged<NonNullable<Trip["contacts"]>> {
++  if (!side) {
++    for (const b of base) {
++      const m = mine.find((c) => c.id === b.id)
++      const t = theirs.find((c) => c.id === b.id)
++      if ((!m && t && !sameJson(t, b)) || (!t && m && !sameJson(m, b))) return NO_MERGE
++    }
++  }
++  const result = mergeItems(base, mine, theirs, side)
++  for (let i = 0; i < result.length; i++) {
++    const id = result[i]!.id
++    const b = base.find((c) => c.id === id)
++    const m = mine.find((c) => c.id === id)
++    const t = theirs.find((c) => c.id === id)
++    if (!b || !m || !t) continue
++    const name = pick(b.name, m.name, t.name, side)
++    const phone = pick(b.phone, m.phone, t.phone, side)
++    const note = pick(b.note, m.note, t.note, side)
++    if (name === NO_MERGE || phone === NO_MERGE || note === NO_MERGE) return NO_MERGE
++    result[i] = { id, name, phone, note }
++  }
++  return result
++}
++
+ /** Every field a day carries besides its id and stops, so a field added later merges too. */
+ function dayFields(...days: TripDay[]): string[] {
+   const keys = new Set(days.flatMap((d) => Object.keys(d)))
+@@ -367,6 +392,12 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
+     const bl = base[field] as readonly { id: string }[] | undefined
+     const ml = mine[field] as readonly { id: string }[] | undefined
+     const tl = theirs[field] as readonly { id: string }[] | undefined
++    if (field === "contacts" && !sameJson(ml, bl) && !sameJson(tl, bl)) {
++      const merged = mergeContacts(base.contacts ?? [], mine.contacts ?? [], theirs.contacts ?? [], side)
++      if (merged === NO_MERGE) return null
++      out.contacts = merged
++      continue
++    }
+     if (sameJson(ml, bl)) continue // theirs already
+     out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
+   }
+diff --git a/frontend/src/pages/Trips/tripsApi.ts b/frontend/src/pages/Trips/tripsApi.ts
+index 374dc3c..fa727a6 100644
+--- a/frontend/src/pages/Trips/tripsApi.ts
++++ b/frontend/src/pages/Trips/tripsApi.ts
+@@ -32,6 +32,7 @@ import type {
+   TripDay,
+   TripExpense,
+   TripPerson,
++  TripContact,
+   TripStatus,
+   TripSummary,
+ } from "./types"
+@@ -93,6 +94,7 @@ export type UpdateTripPatch = {
+   budget?: TripBudget | null
+   party?: TripPerson[]
+   expenses?: TripExpense[]
++  contacts?: TripContact[]
+   checklist?: ChecklistItem[]
+   ideas?: ItineraryItem[]
+   /** The `updatedAt` this change was made against; see `updateTrip`. */
+diff --git a/frontend/src/pages/Trips/types.ts b/frontend/src/pages/Trips/types.ts
+index 4909edd..6245d7c 100644
+--- a/frontend/src/pages/Trips/types.ts
++++ b/frontend/src/pages/Trips/types.ts
+@@ -129,6 +129,13 @@ export interface TripAppearance {
+ }
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -201,6 +208,7 @@ export interface Trip {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+   createdAt: string
+diff --git a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+index 451cd2c..ceb5a66 100644
+--- a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
++++ b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+@@ -5,7 +5,7 @@ import { validZone } from "../dayClock"
+ import { searchCities, type CityResult } from "../geocode"
+ import { LIMITS } from "../limits"
+ import { ACCENT_LABEL, dayCount, formatTripDate, plural, resolveAccent, TRIP_ACCENTS } from "../meta"
+-import type { Trip, TripAccent, TripStatus } from "../types"
++import type { Trip, TripAccent, TripStatus, TripContact } from "../types"
+ import { a } from "../atlas.stylex"
+ import { ws as s } from "../workspace.stylex"
+ import { CityField } from "../components/CityField"
+@@ -47,6 +47,7 @@ const STATUS_OPTIONS = (Object.keys(STATUS_COPY) as TripStatus[]).map((status) =
+ 
+ /** The editable fields, as the dialog shows them. */
+ interface Form {
++  contacts: TripContact[]
+   name: string
+   description: string
+   destinations: string[]
+@@ -71,6 +72,7 @@ interface Session {
+ 
+ function startSession(trip: Trip): Session {
+   const form: Form = {
++    contacts: trip.contacts ?? [],
+     name: trip.name,
+     description: trip.description ?? "",
+     destinations: trip.destinations,
+@@ -232,13 +234,15 @@ function DetailsDialogView({
+             ? `Times now follow ${firstCity.name} time.`
+             : ""
+ 
+-  const invalid = !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
++  const invalidPhone = form.contacts.some(({ phone }) => !/^(?:|(?=[0-9 +().-]*[0-9])[0-9 +().-]+)$(?![\s\S])/.test(phone))
++  const invalid = invalidPhone || !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
+   const waiting = choosing && session.plan === null
+   const accent = resolveAccent(form.accent)
+   const dayLabel = (iso: string) => formatTripDate(iso, trip.timezone)
+ 
+   const patch = (): DetailsPatch => {
+     const out: DetailsPatch = {}
++    if (JSON.stringify(form.contacts) !== JSON.stringify(base.contacts)) out.contacts = { base: base.contacts, edited: form.contacts }
+     const name = form.name.trim()
+     if (name !== base.name) out.name = name
+     const description = form.description.trim()
+@@ -447,6 +451,22 @@ function DetailsDialogView({
+               onChange={(event) => setForm({ description: event.target.value })}
+             />
+           </label>
++          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
++            <legend {...sx(a.label)}>Emergency contacts</legend>
++            <p {...sx(a.hint)}>Keep useful numbers close at hand.</p>
++            <div {...sx(a.stack)} style={{ gap: "1rem" }}>
++              {form.contacts.map((contact, index) => (
++                <div key={contact.id} {...sx(a.stack)} style={{ gap: "0.5rem" }} role="group" aria-label={`Contact ${index + 1}`}>
++                  <label><span {...sx(a.label)}>Contact name</span><input {...sx(a.field)} maxLength={LIMITS.contactName} value={contact.name} onChange={(event) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, name: event.target.value } : c) })} /></label>
++                  <label><span {...sx(a.label)}>Phone number</span><input {...sx(a.field)} type="tel" maxLength={LIMITS.contactPhone} value={contact.phone} onChange={(event) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, phone: event.target.value } : c) })} /></label>
++                  <label><span {...sx(a.label)}>Note (optional)</span><input {...sx(a.field)} maxLength={LIMITS.contactNote} value={contact.note ?? ""} onChange={(event) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, note: event.target.value } : c) })} /></label>
++                  <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={() => setForm({ contacts: form.contacts.filter((c) => c.id !== contact.id) })}>Remove contact {index + 1}</button>
++                </div>
++              ))}
++            </div>
++            {invalidPhone && <p {...sx(a.errorText)} role="alert">Use digits, spaces and + - ( ) . in phone numbers, with at least one digit.</p>}
++            <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={form.contacts.length >= LIMITS.contacts} onClick={() => setForm({ contacts: [...form.contacts, { id: crypto.randomUUID(), name: "", phone: "" }] })}>Add contact</button>
++          </fieldset>
+           <div {...sx(d.pair)}>
+             <div>
+               <label htmlFor={`${formId}-status`} {...sx(a.label)}>
+diff --git a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+index 3358c25..c643b58 100644
+--- a/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
++++ b/frontend/src/pages/Trips/workspace/OverviewPanel.tsx
+@@ -129,6 +129,21 @@ export function OverviewPanel({
+       />
+       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
+ 
++      {(trip.contacts?.length ?? 0) > 0 && (
++        <section aria-labelledby="contacts-title">
++          <h2 id="contacts-title" {...sx(a.display, s.sectionTitle)}>Emergency contacts</h2>
++          <ul {...sx(a.stack)} style={{ listStyle: "none", padding: 0, gap: "0.5rem" }}>
++            {trip.contacts?.map((contact) => (
++              <li key={contact.id} {...sx(a.wrap)}>
++                <strong>{contact.name || "Contact"}</strong>
++                {contact.phone && <> · <a href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} {...sx(a.btn, a.btnGhost, a.focusable)}>{contact.phone}</a></>}
++                {contact.note && <div {...sx(a.body, a.wrap)}>{contact.note}</div>}
++              </li>
++            ))}
++          </ul>
++        </section>
++      )}
++
+       <dl {...sx(s.stats)}>
+         {[
+           { label: "Places", value: String(stats.stops), unit: "" },
+diff --git a/frontend/src/pages/Trips/workspace/tripDetails.ts b/frontend/src/pages/Trips/workspace/tripDetails.ts
+index edb31a6..0a79296 100644
+--- a/frontend/src/pages/Trips/workspace/tripDetails.ts
++++ b/frontend/src/pages/Trips/workspace/tripDetails.ts
+@@ -1,6 +1,7 @@
++import { mergeContacts } from "../tripMerge"
+ import { LIMITS } from "../limits"
+ import { addDays, daysBetween, dayCount } from "../meta"
+-import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
++import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus, TripContact } from "../types"
+ 
+ // Trip details as a change, not a copy. The dialog works out which fields
+ // the traveller touched and hands back a patch; `applyDetailsPatch` lays it
+@@ -26,6 +27,7 @@ export interface DatesChange {
+ 
+ /** Only the fields the traveller changed. `description: null` clears it. */
+ export interface DetailsPatch {
++  contacts?: { base: TripContact[]; edited: TripContact[] }
+   name?: string
+   description?: string | null
+   destinations?: string[]
+@@ -144,6 +146,7 @@ export function applyDetailsPatch(trip: Trip, patch: DetailsPatch): Trip {
+   const set = (fields: Partial<Trip>) => {
+     next = { ...next, ...fields }
+   }
++  if (patch.contacts) set({ contacts: mergeContacts(patch.contacts.base, patch.contacts.edited, trip.contacts ?? [], "mine") as TripContact[] })
+   if (patch.name !== undefined) set({ name: patch.name })
+   if (patch.description !== undefined) set({ description: patch.description ?? undefined })
+   if (patch.destinations) set({ destinations: patch.destinations })
+diff --git a/server/src/routes/trips.test.ts b/server/src/routes/trips.test.ts
+index b744dcc..44e4e4c 100644
+--- a/server/src/routes/trips.test.ts
++++ b/server/src/routes/trips.test.ts
+@@ -2381,3 +2381,22 @@ describe("write body size", () => {
+     expect(res.status).toBe(413)
+   })
+ })
++
++
++describe("emergency contacts", () => {
++  test("validates and stores contacts through PATCH", async () => {
++    const { app } = makeApp()
++    const trip = await createTrip(app)
++    const patch = (contacts: unknown) => app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ contacts }) })
++    const contact = { id: "hotel", name: "Hotel", phone: "+1 (555) 123-4567", note: "Desk" }
++    const ok = await patch([contact, { id: "draft", name: "", phone: "" }])
++    expect(ok.status).toBe(200)
++    expect((await ok.json() as { trip: { contacts: unknown[] } }).trip.contacts).toEqual([contact, { id: "draft", name: "", phone: "" }])
++    for (const bad of [
++      Array.from({ length: 21 }, (_, i) => ({ ...contact, id: String(i) })),
++      [{ ...contact, id: "" }], [{ ...contact, id: "a".repeat(65) }],
++      [{ ...contact, name: "a".repeat(81) }], [{ ...contact, note: "a".repeat(201) }],
++      [{ ...contact, phone: "1".repeat(41) }], [{ ...contact, phone: "123#" }], [{ ...contact, phone: "123\n" }], [{ ...contact, phone: "+ ()" }],
++    ]) expect((await patch(bad)).status).toBe(400)
++  })
++})
+diff --git a/server/src/trips/typeParity.ts b/server/src/trips/typeParity.ts
+index 11c85a1..32b7ebb 100644
+--- a/server/src/trips/typeParity.ts
++++ b/server/src/trips/typeParity.ts
+@@ -33,6 +33,7 @@ export type TripTypeParity = [
+   Assert<Same<Client.TripDay, Server.TripDay>>,
+   Assert<Same<Client.TripAppearance, Server.TripAppearance>>,
+   Assert<Same<Client.TripPerson, Server.TripPerson>>,
++  Assert<Same<Client.TripContact, Server.TripContact>>,
+   Assert<Same<Client.TripExpense, Server.TripExpense>>,
+   Assert<Same<Client.TripBudget, Server.TripBudget>>,
+   Assert<Same<Client.ChecklistItem, Server.ChecklistItem>>,
+diff --git a/server/src/trips/types.ts b/server/src/trips/types.ts
+index 012296b..c8665bf 100644
+--- a/server/src/trips/types.ts
++++ b/server/src/trips/types.ts
+@@ -161,6 +161,13 @@ export interface TripAppearance {
+ // client (`tripMerge.ts`), so two people adding at once both keep theirs.
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -233,6 +240,7 @@ export interface Trip {
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
++  contacts?: TripContact[]
+   /** Places saved for later that are not on any day yet. */
+   ideas?: ItineraryItem[]
+   createdAt: string
+@@ -630,6 +638,13 @@ export const checklistItemSchema = z.object({
+   createdAt: z.string().max(64),
+ })
+ 
++export const tripContactSchema = z.object({
++  id: z.string().min(1).max(64),
++  name: z.string().max(80),
++  phone: z.string().max(40).regex(/^(?:|(?=[0-9 +().-]*[0-9])[0-9 +().-]+)$(?![\s\S])/),
++  note: z.string().max(200).optional(),
++})
++
+ export const createTripSchema = z.object({
+   name: z.string().min(1).max(160),
+   destinations: z.array(z.string().min(1).max(120)).min(1).max(20),
+@@ -679,6 +694,7 @@ export const updateTripSchema = z.object({
+   party: z.array(personSchema).max(50).optional(),
+   expenses: z.array(expenseSchema).max(1000).optional(),
+   checklist: z.array(checklistItemSchema).max(500).optional(),
++  contacts: z.array(tripContactSchema).max(20).optional(),
+   ideas: z.array(itemSchema).max(200).optional(),
+ })
+ 
+
+
+======== SUBMISSION S09 ========
+diff --git a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+index be49466..26646aa 100644
+--- a/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
++++ b/frontend/src/pages/Trips/__tests__/DetailsDialog.test.tsx
+@@ -59,6 +59,31 @@ describe("DetailsDialog", () => {
+     vi.clearAllMocks()
+   })
+ 
++  it("adds and removes contacts and checks phone numbers", () => {
++    const { onApply, dialog } = renderDialog()
++    fireEvent.click(dialog.getByRole("button", { name: "Add contact" }))
++    const contact = within(dialog.getByRole("group", { name: "Contact 1" }))
++    fireEvent.change(contact.getByLabelText("Name"), { target: { value: "Hotel" } })
++    fireEvent.change(contact.getByLabelText("Phone"), { target: { value: "bad" } })
++    expect(dialog.getByRole("button", { name: "Save details" })).toBeDisabled()
++    fireEvent.change(contact.getByLabelText("Phone"), { target: { value: "+1 555" } })
++    fireEvent.click(dialog.getByRole("button", { name: "Save details" }))
++    expect(onApply).toHaveBeenCalledWith({ contacts: { base: [], edited: [{ id: expect.any(String), name: "Hotel", phone: "+1 555" }] } })
++  })
++
++  it("asks before replacing a contact changed while the dialog was open", () => {
++    const contact = { id: "a", name: "Hotel", phone: "123" }
++    const onApply = vi.fn()
++    const view = render(<DetailsDialog trip={{ ...trip, contacts: [contact] }} open onClose={() => {}} onApply={onApply} />)
++    const dialog = within(screen.getByRole("dialog", { name: "Trip details" }))
++    fireEvent.change(within(dialog.getByRole("group", { name: "Contact 1" })).getByLabelText("Phone"), { target: { value: "456" } })
++    view.rerender(<DetailsDialog trip={{ ...trip, contacts: [{ ...contact, phone: "789" }] }} open onClose={() => {}} onApply={onApply} />)
++    expect(dialog.getByRole("button", { name: "Save details" })).toBeDisabled()
++    fireEvent.click(dialog.getByRole("radio", { name: "Use their contact changes" }))
++    fireEvent.click(dialog.getByRole("button", { name: "Save details" }))
++    expect(onApply.mock.calls[0]?.[0].contacts.side).toBe("theirs")
++  })
++
+   it("sends only the fields that changed", () => {
+     const { onApply, dialog } = renderDialog()
+     fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), { target: { value: "  Lisbon in June " } })
+diff --git a/frontend/src/pages/Trips/__tests__/contacts.test.ts b/frontend/src/pages/Trips/__tests__/contacts.test.ts
+new file mode 100644
+index 0000000..4d1ca6b
+--- /dev/null
++++ b/frontend/src/pages/Trips/__tests__/contacts.test.ts
+@@ -0,0 +1,25 @@
++import { describe, expect, it } from "vitest"
++import { contactsClash, mergeContacts, rebaseTrip, resolveTrip } from "../tripMerge"
++
++import { makeTrip } from "./tripFixtures"
++
++describe("contact merging", () => {
++  it("asks for a choice when the same field or a deletion clashes", () => {
++    const contacts = [{ id: "a", name: "Hotel", phone: "123" }]
++    const base = makeTrip({ contacts })
++    const mine = { ...base, contacts: [{ ...contacts[0]!, phone: "456" }] }
++    const theirs = { ...base, contacts: [{ ...contacts[0]!, phone: "789" }] }
++    expect(rebaseTrip(base, mine, theirs)).toBeNull()
++    expect(resolveTrip(base, mine, theirs, "theirs").contacts?.[0]?.phone).toBe("789")
++    expect(contactsClash(contacts, [], theirs.contacts)).toBe(true)
++  })
++
++  it("keeps simultaneous additions and edits to different fields", () => {
++    const base = [{ id: "a", name: "Hotel", phone: "123" }]
++    const mine = [{ ...base[0]!, name: "Hotel desk" }, { id: "b", name: "Guide", phone: "456" }]
++    const theirs = [{ ...base[0]!, phone: "789" }, { id: "c", name: "Friend", phone: "321" }]
++    expect(mergeContacts(base, mine, theirs)).toEqual(expect.arrayContaining([
++      { id: "a", name: "Hotel desk", phone: "789", note: undefined }, mine[1], theirs[1],
++    ]))
++  })
++})
+diff --git a/frontend/src/pages/Trips/editorMachine.ts b/frontend/src/pages/Trips/editorMachine.ts
+index 8314701..770a00f 100644
+--- a/frontend/src/pages/Trips/editorMachine.ts
++++ b/frontend/src/pages/Trips/editorMachine.ts
+@@ -539,6 +539,7 @@ export function savePatch(trip: Trip, baseUpdatedAt: string): UpdateTripPatch {
+     days: trip.days,
+     center: trip.center,
+     budget: trip.budget ?? null,
++    contacts: trip.contacts,
+     party: trip.party,
+     expenses: trip.expenses,
+     checklist: trip.checklist,
+diff --git a/frontend/src/pages/Trips/limits.ts b/frontend/src/pages/Trips/limits.ts
+index 8a20ab6..bc9d544 100644
+--- a/frontend/src/pages/Trips/limits.ts
++++ b/frontend/src/pages/Trips/limits.ts
+@@ -29,6 +29,10 @@ export const LIMITS = {
+   dayNotes: 8000,
+   journal: 8000,
+   calloutBody: 1000,
++  contacts: 20,
++  contactName: 80,
++  contactPhone: 40,
++  contactNote: 200,
+   personName: 80,
+   party: 50,
+   expenseTitle: 200,
+diff --git a/frontend/src/pages/Trips/offline/sanitize.ts b/frontend/src/pages/Trips/offline/sanitize.ts
+index 1b19695..06cb3d1 100644
+--- a/frontend/src/pages/Trips/offline/sanitize.ts
++++ b/frontend/src/pages/Trips/offline/sanitize.ts
+@@ -206,6 +206,7 @@ type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
+ 
+ /** One cleaner per trip-level list, typed by TRIP_LISTS: a new list cannot reach the server unclipped. */
+ const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
++  contacts: (contact, notes) => clipFields(contact, { name: LIMITS.contactName, phone: LIMITS.contactPhone, note: LIMITS.contactNote }, () => "a contact", notes),
+   ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
+   party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
+   checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
+diff --git a/frontend/src/pages/Trips/offline/saveIssues.ts b/frontend/src/pages/Trips/offline/saveIssues.ts
+index f9f6346..a63a200 100644
+--- a/frontend/src/pages/Trips/offline/saveIssues.ts
++++ b/frontend/src/pages/Trips/offline/saveIssues.ts
+@@ -14,6 +14,8 @@ interface Issue {
+ }
+ 
+ const FIELD_WORDS: Record<string, string> = {
++  phone: "phone number",
++  note: "note",
+   title: "title",
+   name: "name",
+   notes: "notes",
+@@ -56,6 +58,7 @@ function lastField(rest: readonly (string | number)[]): string | null {
+ 
+ /** How a refusal names each trip-level list and one of its entries. Typed by TRIP_LISTS, so no list is refused as "Part of this trip". */
+ const LISTS = {
++  contacts: { all: "The list of contacts", one: "a contact" },
+   ideas: { all: "The wishlist", one: "a wishlist place" },
+   expenses: { all: "The list of expenses", one: "an expense" },
+   checklist: { all: "The checklist", one: "a checklist item" },
+diff --git a/frontend/src/pages/Trips/prep/EssentialsPanel.tsx b/frontend/src/pages/Trips/prep/EssentialsPanel.tsx
+index 74fe5f4..1e7cb08 100644
+--- a/frontend/src/pages/Trips/prep/EssentialsPanel.tsx
++++ b/frontend/src/pages/Trips/prep/EssentialsPanel.tsx
+@@ -67,6 +67,17 @@ export function EssentialsPanel({
+ 
+   return (
+     <div ref={rootRef} {...sx(p.root)}>
++      {(trip.contacts?.length ?? 0) > 0 && (
++        <section aria-label="Emergency contacts">
++          <h2>Emergency contacts</h2>
++          {trip.contacts?.map((contact) => (
++            <div key={contact.id} {...sx(a.wrap)}>
++              <strong>{contact.name || "Contact"}</strong>{contact.phone && <> · <a {...sx(a.link, a.focusable)} href={`tel:${contact.phone.replace(/[ () .-]/g, "")}`}>{contact.phone}</a></>}
++              {contact.note && <p {...sx(a.body, a.wrap)}>{contact.note}</p>}
++            </div>
++          ))}
++        </section>
++      )}
+       {stay && <DriverCard stay={stay} timezone={trip.timezone} />}
+       {countries.length === 0 ? (
+         <>
+diff --git a/frontend/src/pages/Trips/prep/__tests__/EssentialsPanel.test.tsx b/frontend/src/pages/Trips/prep/__tests__/EssentialsPanel.test.tsx
+index 17eb1f7..d88c621 100644
+--- a/frontend/src/pages/Trips/prep/__tests__/EssentialsPanel.test.tsx
++++ b/frontend/src/pages/Trips/prep/__tests__/EssentialsPanel.test.tsx
+@@ -39,6 +39,11 @@ afterEach(() => {
+ })
+ 
+ describe("EssentialsPanel", () => {
++  it("shows contact phone links", () => {
++    render(<EssentialsPanel trip={makeTrip({ contacts: [{ id: "a", name: "Hotel", phone: "+1 (555) 123", note: "Desk" }] })} now={NOW} viewerZone="UTC" />)
++    expect(screen.getByRole("link", { name: "+1 (555) 123" })).toHaveAttribute("href", "tel:+1555123")
++    expect(screen.getByText("Desk")).toBeInTheDocument()
++  })
+   it("shows Korea's essentials", () => {
+     const trip = makeTrip({ destinations: ["South Korea — Seoul + Busan"], timezone: "Asia/Seoul" })
+     render(<EssentialsPanel trip={trip} now={NOW} viewerZone="America/Los_Angeles" />)
+diff --git a/frontend/src/pages/Trips/tripMerge.ts b/frontend/src/pages/Trips/tripMerge.ts
+index 3ccbb4b..e8a1ccb 100644
+--- a/frontend/src/pages/Trips/tripMerge.ts
++++ b/frontend/src/pages/Trips/tripMerge.ts
+@@ -72,7 +72,7 @@ export const TRIP_FIELDS = [
+  * They merge entry by entry like a day's items, so two people adding at the
+  * same time both keep what they added.
+  */
+-export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas"] as const satisfies readonly (keyof Trip)[]
++export const TRIP_LISTS = ["party", "expenses", "checklist", "ideas", "contacts"] as const satisfies readonly (keyof Trip)[]
+ export type TripList = (typeof TRIP_LISTS)[number]
+ 
+ /** Trip fields only the server writes; the editor never sends them. */
+@@ -171,6 +171,31 @@ export function mergeItems<T extends { id: string }>(base: readonly T[], mine: r
+   return order.map((id) => result.get(id)!)
+ }
+ 
++export function contactsClash(base: NonNullable<Trip["contacts"]>, mine: NonNullable<Trip["contacts"]>, theirs: NonNullable<Trip["contacts"]>): boolean {
++  return base.some((b) => {
++    const m = mine.find((c) => c.id === b.id)
++    const t = theirs.find((c) => c.id === b.id)
++    if (!m || !t) return Boolean((m && !sameJson(m, b)) || (t && !sameJson(t, b)))
++    return (["name", "phone", "note"] as const).some((key) => pick(b[key], m[key], t[key]) === NO_MERGE)
++  })
++}
++
++/** Preserve independent changes to the fields of a contact as well as separate contacts. */
++export function mergeContacts(base: NonNullable<Trip["contacts"]>, mine: NonNullable<Trip["contacts"]>, theirs: NonNullable<Trip["contacts"]>, side: Side = "mine"): NonNullable<Trip["contacts"]> {
++  return mergeItems(base, mine, theirs, side).map((entry) => {
++    const b = base.find((c) => c.id === entry.id)
++    const m = mine.find((c) => c.id === entry.id)
++    const t = theirs.find((c) => c.id === entry.id)
++    if (!b || !m || !t) return entry
++    return {
++      id: entry.id,
++      name: pick(b.name, m.name, t.name, side) as string,
++      phone: pick(b.phone, m.phone, t.phone, side) as string,
++      note: pick(b.note, m.note, t.note, side) as string | undefined,
++    }
++  })
++}
++
+ /** Every field a day carries besides its id and stops, so a field added later merges too. */
+ function dayFields(...days: TripDay[]): string[] {
+   const keys = new Set(days.flatMap((d) => Object.keys(d)))
+@@ -368,7 +393,10 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
+     const ml = mine[field] as readonly { id: string }[] | undefined
+     const tl = theirs[field] as readonly { id: string }[] | undefined
+     if (sameJson(ml, bl)) continue // theirs already
+-    out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
++    if (field === "contacts" && !side && contactsClash(base.contacts ?? [], mine.contacts ?? [], theirs.contacts ?? [])) return null
++    out[field] = sameJson(tl, bl) ? ml : field === "contacts"
++      ? mergeContacts(base.contacts ?? [], mine.contacts ?? [], theirs.contacts ?? [], side)
++      : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
+   }
+   const stray = strays(mine, theirs, out as unknown as Trip)
+   if (stray.length > 0) out.ideas = [...((out.ideas as ItineraryItem[] | undefined) ?? []), ...stray]
+diff --git a/frontend/src/pages/Trips/tripsApi.ts b/frontend/src/pages/Trips/tripsApi.ts
+index 374dc3c..793b94e 100644
+--- a/frontend/src/pages/Trips/tripsApi.ts
++++ b/frontend/src/pages/Trips/tripsApi.ts
+@@ -77,6 +77,7 @@ export const createTrip = (getToken: GetToken, input: CreateTripInput) =>
+   request<{ trip: Trip }>(getToken, "", { method: "POST", body: JSON.stringify(input) }).then((r) => r.trip)
+ 
+ export type UpdateTripPatch = {
++  contacts?: Trip["contacts"]
+   name?: string
+   destinations?: string[]
+   startDate?: string
+diff --git a/frontend/src/pages/Trips/types.ts b/frontend/src/pages/Trips/types.ts
+index 4909edd..5947045 100644
+--- a/frontend/src/pages/Trips/types.ts
++++ b/frontend/src/pages/Trips/types.ts
+@@ -129,6 +129,13 @@ export interface TripAppearance {
+ }
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -198,6 +205,7 @@ export interface Trip {
+   /** Budget currency and limit. */
+   budget?: TripBudget
+   /** Who is travelling (for splitting costs and assigning tasks). */
++  contacts?: TripContact[]
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
+diff --git a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+index 451cd2c..6b48a42 100644
+--- a/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
++++ b/frontend/src/pages/Trips/workspace/DetailsDialog.tsx
+@@ -3,9 +3,10 @@ import { sx } from "@/styles/merge"
+ import { exactCity, placeKey } from "../cityMatch"
+ import { validZone } from "../dayClock"
+ import { searchCities, type CityResult } from "../geocode"
++import { contactsClash } from "../tripMerge"
+ import { LIMITS } from "../limits"
+ import { ACCENT_LABEL, dayCount, formatTripDate, plural, resolveAccent, TRIP_ACCENTS } from "../meta"
+-import type { Trip, TripAccent, TripStatus } from "../types"
++import type { Trip, TripAccent, TripContact, TripStatus } from "../types"
+ import { a } from "../atlas.stylex"
+ import { ws as s } from "../workspace.stylex"
+ import { CityField } from "../components/CityField"
+@@ -47,6 +48,7 @@ const STATUS_OPTIONS = (Object.keys(STATUS_COPY) as TripStatus[]).map((status) =
+ 
+ /** The editable fields, as the dialog shows them. */
+ interface Form {
++  contacts: TripContact[]
+   name: string
+   description: string
+   destinations: string[]
+@@ -71,6 +73,7 @@ interface Session {
+ 
+ function startSession(trip: Trip): Session {
+   const form: Form = {
++    contacts: trip.contacts ?? [],
+     name: trip.name,
+     description: trip.description ?? "",
+     destinations: trip.destinations,
+@@ -161,12 +164,13 @@ function DetailsDialogView({
+ }) {
+   const [session, setSession] = useState(() => startSession(trip))
+   const formId = useId()
++  const [contactChoice, setContactChoice] = useState<"mine" | "theirs" | null>(null)
+ 
+   // Re-seed only when the dialog opens; live saves must not clobber typing.
+   const [wasOpen, setWasOpen] = useState(open)
+   if (open !== wasOpen) {
+     setWasOpen(open)
+-    if (open) setSession(startSession(trip))
++    if (open) { setSession(startSession(trip)); setContactChoice(null) }
+   }
+ 
+   const { base, form } = session
+@@ -232,13 +236,16 @@ function DetailsDialogView({
+             ? `Times now follow ${firstCity.name} time.`
+             : ""
+ 
+-  const invalid = !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
++  const contactConflict = contactsClash(base.contacts, form.contacts, trip.contacts ?? [])
++  const invalidPhone = form.contacts.some((contact) => !/^(?:|(?=[\d +().-]*\d)[\d +().-]+)$/.test(contact.phone))
++  const invalid = (contactConflict && !contactChoice) || invalidPhone || !form.name.trim() || form.destinations.length === 0 || badRange || tooLong
+   const waiting = choosing && session.plan === null
+   const accent = resolveAccent(form.accent)
+   const dayLabel = (iso: string) => formatTripDate(iso, trip.timezone)
+ 
+   const patch = (): DetailsPatch => {
+     const out: DetailsPatch = {}
++    if (JSON.stringify(form.contacts) !== JSON.stringify(base.contacts)) out.contacts = { base: base.contacts, edited: form.contacts, ...(contactChoice ? { side: contactChoice } : {}) }
+     const name = form.name.trim()
+     if (name !== base.name) out.name = name
+     const description = form.description.trim()
+@@ -436,6 +443,25 @@ function DetailsDialogView({
+               ))}
+             </div>
+           </fieldset>
++          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
++            <legend {...sx(a.label)}>Emergency contacts</legend>
++            <p {...sx(a.hint)}>Numbers for your hotel, guide, embassy, or someone you trust.</p>
++            {form.contacts.map((contact, index) => (
++              <div key={contact.id} {...sx(a.stack)} style={{ gap: "0.5rem", marginBottom: "1rem" }} role="group" aria-label={`Contact ${index + 1}`}>
++                <label><span {...sx(a.label)}>Name</span><input {...sx(a.field)} maxLength={LIMITS.contactName} value={contact.name} onChange={(event) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, name: event.target.value } : c) })} /></label>
++                <label><span {...sx(a.label)}>Phone</span><input {...sx(a.field)} type="tel" maxLength={LIMITS.contactPhone} value={contact.phone} aria-invalid={contact.phone !== "" && !/^(?=[\d +().-]*\d)[\d +().-]+$/.test(contact.phone)} onChange={(event) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, phone: event.target.value } : c) })} /></label>
++                <label><span {...sx(a.label)}>Note (optional)</span><input {...sx(a.field)} maxLength={LIMITS.contactNote} value={contact.note ?? ""} onChange={(event) => setForm({ contacts: form.contacts.map((c) => c.id === contact.id ? { ...c, note: event.target.value } : c) })} /></label>
++                <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={() => setForm({ contacts: form.contacts.filter((c) => c.id !== contact.id) })}>Remove contact {index + 1}</button>
++              </div>
++            ))}
++            {contactConflict && <Choices label="Contact changes" value={contactChoice} onChange={setContactChoice} options={[
++              { value: "mine", title: "Keep my contact changes" },
++              { value: "theirs", title: "Use their contact changes" },
++            ]} />}
++            {contactConflict && <p {...sx(a.hint)} role="status">Someone changed the same contact while this dialog was open. Choose which changes to keep.</p>}
++            {invalidPhone && <p {...sx(a.errorText)} role="alert">Use digits, spaces, and + - ( ) . for phone numbers; include at least one digit.</p>}
++            <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={form.contacts.length >= LIMITS.contacts} onClick={() => setForm({ contacts: [...form.contacts, { id: crypto.randomUUID(), name: "", phone: "" }] })}>Add contact</button>
++          </fieldset>
+           <label>
+             <span {...sx(a.label)}>About this trip</span>
+             <textarea
+diff --git a/frontend/src/pages/Trips/workspace/tripDetails.ts b/frontend/src/pages/Trips/workspace/tripDetails.ts
+index edb31a6..54a3aa7 100644
+--- a/frontend/src/pages/Trips/workspace/tripDetails.ts
++++ b/frontend/src/pages/Trips/workspace/tripDetails.ts
+@@ -1,6 +1,7 @@
++import { mergeContacts } from "../tripMerge"
+ import { LIMITS } from "../limits"
+ import { addDays, daysBetween, dayCount } from "../meta"
+-import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
++import type { ItineraryItem, TripContact, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
+ 
+ // Trip details as a change, not a copy. The dialog works out which fields
+ // the traveller touched and hands back a patch; `applyDetailsPatch` lays it
+@@ -26,6 +27,7 @@ export interface DatesChange {
+ 
+ /** Only the fields the traveller changed. `description: null` clears it. */
+ export interface DetailsPatch {
++  contacts?: { base: TripContact[]; edited: TripContact[]; side?: "mine" | "theirs" }
+   name?: string
+   description?: string | null
+   destinations?: string[]
+@@ -144,6 +146,7 @@ export function applyDetailsPatch(trip: Trip, patch: DetailsPatch): Trip {
+   const set = (fields: Partial<Trip>) => {
+     next = { ...next, ...fields }
+   }
++  if (patch.contacts) set({ contacts: mergeContacts(patch.contacts.base, patch.contacts.edited, trip.contacts ?? [], patch.contacts.side) })
+   if (patch.name !== undefined) set({ name: patch.name })
+   if (patch.description !== undefined) set({ description: patch.description ?? undefined })
+   if (patch.destinations) set({ destinations: patch.destinations })
+diff --git a/server/src/routes/trips.test.ts b/server/src/routes/trips.test.ts
+index b744dcc..7389299 100644
+--- a/server/src/routes/trips.test.ts
++++ b/server/src/routes/trips.test.ts
+@@ -44,6 +44,17 @@ async function createTrip(app: Hono, headers: Record<string, string> = AUTH) {
+   return trip
+ }
+ 
++test("PATCH stores contacts and refuses invalid phone numbers", async () => {
++  const { app } = makeApp()
++  const trip = await createTrip(app)
++  const patch = (contacts: unknown) => app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ contacts }) })
++  const contacts = [{ id: "hotel", name: "Hotel", phone: "+1 (555) 123", note: "Desk" }]
++  const saved = await patch(contacts)
++  expect(saved.status).toBe(200)
++  expect((await saved.json() as { trip: { contacts: unknown } }).trip.contacts).toEqual(contacts)
++  expect((await patch([{ ...contacts[0], phone: "123#" }])).status).toBe(400)
++})
++
+ async function createSharedTrip(app: Hono, collaborators: { userId: string; role: "viewer" | "editor" }[]) {
+   const body = JSON.stringify({ ...JSON.parse(newTripBody), collaborators })
+   const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body })
+diff --git a/server/src/trips/contacts.test.ts b/server/src/trips/contacts.test.ts
+new file mode 100644
+index 0000000..fa644e7
+--- /dev/null
++++ b/server/src/trips/contacts.test.ts
+@@ -0,0 +1,17 @@
++import { describe, expect, it } from "bun:test"
++import { updateTripSchema } from "./types"
++
++const contact = { id: "a", name: "Hotel", phone: "+1 (555) 123-4567", note: "Desk" }
++describe("trip contacts", () => {
++  it("accepts contacts and unfinished fields", () => {
++    expect(updateTripSchema.parse({ contacts: [contact, { id: "b", name: "", phone: "" }] }).contacts).toHaveLength(2)
++  })
++  it("rejects invalid and oversized contacts", () => {
++    for (const bad of [
++      { ...contact, id: "" }, { ...contact, id: "x".repeat(65) },
++      { ...contact, name: "x".repeat(81) }, { ...contact, note: "x".repeat(201) },
++      { ...contact, phone: "1".repeat(41) }, { ...contact, phone: "123#" }, { ...contact, phone: "+ -" },
++    ]) expect(updateTripSchema.safeParse({ contacts: [bad] }).success).toBe(false)
++    expect(updateTripSchema.safeParse({ contacts: Array(21).fill(contact) }).success).toBe(false)
++  })
++})
+diff --git a/server/src/trips/typeParity.ts b/server/src/trips/typeParity.ts
+index 11c85a1..e30d66c 100644
+--- a/server/src/trips/typeParity.ts
++++ b/server/src/trips/typeParity.ts
+@@ -32,6 +32,7 @@ export type TripTypeParity = [
+   Assert<Same<Client.DayWeather, Server.DayWeather>>,
+   Assert<Same<Client.TripDay, Server.TripDay>>,
+   Assert<Same<Client.TripAppearance, Server.TripAppearance>>,
++  Assert<Same<Client.TripContact, Server.TripContact>>,
+   Assert<Same<Client.TripPerson, Server.TripPerson>>,
+   Assert<Same<Client.TripExpense, Server.TripExpense>>,
+   Assert<Same<Client.TripBudget, Server.TripBudget>>,
+diff --git a/server/src/trips/types.ts b/server/src/trips/types.ts
+index 012296b..48d81d6 100644
+--- a/server/src/trips/types.ts
++++ b/server/src/trips/types.ts
+@@ -161,6 +161,13 @@ export interface TripAppearance {
+ // client (`tripMerge.ts`), so two people adding at once both keep theirs.
+ 
+ /** Someone on the trip, whether or not they have an account. */
++export interface TripContact {
++  id: string
++  name: string
++  phone: string
++  note?: string
++}
++
+ export interface TripPerson {
+   id: string
+   name: string
+@@ -230,6 +237,7 @@ export interface Trip {
+   /** Budget currency and limit. */
+   budget?: TripBudget
+   /** Who is travelling (for splitting costs and assigning tasks). */
++  contacts?: TripContact[]
+   party?: TripPerson[]
+   expenses?: TripExpense[]
+   checklist?: ChecklistItem[]
+@@ -621,6 +629,13 @@ export const budgetSchema = z.object({
+   total: moneyAmount.optional(),
+ })
+ 
++export const tripContactSchema = z.object({
++  id: z.string().min(1).max(64),
++  name: z.string().max(80),
++  phone: z.string().max(40).regex(/^(?:|(?=[\d +().-]*\d)[\d +().-]+)$/),
++  note: z.string().max(200).optional(),
++})
++
+ export const checklistItemSchema = z.object({
+   id: z.string().min(1).max(64),
+   text: z.string().max(300),
+@@ -676,6 +691,7 @@ export const updateTripSchema = z.object({
+   days: z.array(daySchema).max(MAX_TRIP_DAYS).optional(),
+   /** `null` removes the budget. */
+   budget: budgetSchema.nullable().optional(),
++  contacts: z.array(tripContactSchema).max(20).optional(),
+   party: z.array(personSchema).max(50).optional(),
+   expenses: z.array(expenseSchema).max(1000).optional(),
+   checklist: z.array(checklistItemSchema).max(500).optional(),
