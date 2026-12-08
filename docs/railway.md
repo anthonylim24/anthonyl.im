@@ -43,6 +43,8 @@ railway config apply       # the same plan; asks before changing anything
 
 It declares one service, `anthonyl-im`: built from this repo's `main` with the Dockerfile, healthcheck on `/health` (a deploy goes live only once it answers; until then the previous deployment serves), restart on any exit, and 15 s between SIGTERM and SIGKILL so the server can finish its requests and drain its workers. The file exports `partial = "site"`, so it manages only that service and leaves anything else in the Railway project alone.
 
+The file declares no domain, and a Railway service has no public address until it is given one. For the trial, generate one after the first apply: the service's Settings, Networking, Generate Domain.
+
 Read the plan before applying, every time. Two things in particular are not covered by Railway's documentation and the plan is the only place to see them: whether a variable set in the dashboard but not named in the file is removed, and what `preserve()` does for a variable that has not been set yet. If the plan lists a variable for removal that should stay, add its name to `SET_IN_RAILWAY` in the file.
 
 ## Variables

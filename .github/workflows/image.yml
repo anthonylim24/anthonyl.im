@@ -101,7 +101,7 @@ jobs:
           # The entrypoint decoded the cookie file, told the server where it
           # is, and did not hand the encoded copy on.
           docker exec site sh -c 'for p in /proc/[0-9]*; do if [ "$(cat "$p/comm" 2>/dev/null)" = bun ]; then tr "\0" "\n" < "$p/environ"; fi; done' > /tmp/server.env
-          ! grep -q '^YT_DLP_COOKIES_B64=' /tmp/server.env
+          if grep -q '^YT_DLP_COOKIES_B64=' /tmp/server.env; then echo "::error::the server still has YT_DLP_COOKIES_B64"; exit 1; fi
           cookies="$(sed -n 's/^YT_DLP_COOKIES_FILE=//p' /tmp/server.env | head -n 1)"
           [ -n "$cookies" ] || { echo "::error::YT_DLP_COOKIES_FILE is not set for the server"; exit 1; }
           docker exec site sh -c 'test -s "$1" && stat -c "%a %n" "$1"' sh "$cookies"
