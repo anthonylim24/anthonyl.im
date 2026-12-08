@@ -1483,6 +1483,7 @@ export const code = stylex.create({
     whiteSpace: 'pre',
     overflowX: 'auto',
     '@media (max-width: 539px)': { fontSize: '0.75rem' },
+    ':focus-visible': { ...focusRing, outlineColor: 'var(--lim-ultra-pale)', outlineOffset: '-2px' },
   },
   caret: {
     display: 'inline-block',
