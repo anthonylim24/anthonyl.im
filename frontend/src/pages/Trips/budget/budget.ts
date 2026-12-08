@@ -107,10 +107,16 @@ export function minorDigits(currency: string): number {
   return digits
 }
 
-/** Round to the currency's minor unit (cents, or whole yen). Never -0: a hair under zero is zero, not "-€0". */
+/**
+ * Round to the currency's minor unit (cents, or whole yen), half away from
+ * zero. Never -0: a hair under zero is zero, not "-€0". The scaled figure is
+ * cut to 15 significant digits first, so a tie stored a hair low (1.005 is
+ * 1.00499999…, ×100 = 100.49999999999999) still rounds up as written.
+ */
 export function roundMinor(amount: number, currency: string): number {
   const scale = 10 ** minorDigits(currency)
-  return Math.round(amount * scale) / scale || 0
+  const scaled = Number((Math.abs(amount) * scale).toPrecision(15))
+  return (Math.sign(amount) * Math.round(scaled)) / scale || 0
 }
 
 // ── Formatting ───────────────────────────────────────────────────────────
