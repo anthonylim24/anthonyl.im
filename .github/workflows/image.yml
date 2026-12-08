@@ -100,7 +100,7 @@ jobs:
           docker exec site dev-browser --version
           # The entrypoint decoded the cookie file, told the server where it
           # is, and did not hand the encoded copy on.
-          docker exec site sh -c 'for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = bun ] && tr "\0" "\n" < "$p/environ"; done' > /tmp/server.env
+          docker exec site sh -c 'for p in /proc/[0-9]*; do if [ "$(cat "$p/comm" 2>/dev/null)" = bun ]; then tr "\0" "\n" < "$p/environ"; fi; done' > /tmp/server.env
           ! grep -q '^YT_DLP_COOKIES_B64=' /tmp/server.env
           cookies="$(sed -n 's/^YT_DLP_COOKIES_FILE=//p' /tmp/server.env | head -n 1)"
           [ -n "$cookies" ] || { echo "::error::YT_DLP_COOKIES_FILE is not set for the server"; exit 1; }
