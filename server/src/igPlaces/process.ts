@@ -123,6 +123,8 @@ export function createProcessor(deps: ProcessorDeps) {
       const retryable = !(err instanceof NonRetryableError);
       console.warn(`[ig-worker] fail id=${job.id} retryable=${retryable} err=${e.message}`);
       log(lastStep, 'error', e.message);
+      // The job's lines, its error last, land before it reads as failed.
+      await logged;
       try {
         await deps.fail(job.id, e, retryable);
       } catch (failErr) {
