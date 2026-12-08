@@ -56,14 +56,39 @@ const SET_IN_RAILWAY = [
   "VITE_ENABLE_SERVICE_WORKER",
 ] as const;
 
+// What the Dockerfile reads (gitignore-style, from the repository root).
+const IMAGE_SOURCES = [
+  "/frontend/**",
+  "/server/**",
+  "/index.ts",
+  "/package.json",
+  "/bun.lock",
+  "/bunfig.toml",
+  "/.bun-version",
+  "/Dockerfile",
+  "/.dockerignore",
+  "/deploy/docker-entrypoint.sh",
+];
+
 export default defineRailway(() => {
   const jobs = BACKGROUND_JOBS ? "true" : "false";
 
   // The name is how Railway matches this to the live service: a different
   // name plans a second service instead of an update.
   const site = service("anthonyl.im", {
-    source: github("anthonylim24/anthonyl.im", { branch: "main" }),
-    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
+    // Every push to main deploys. `checkSuites` is the dashboard's "Wait for
+    // CI": the deployment waits until every GitHub Actions run on the commit
+    // has finished and is skipped when one failed, so main's own test run
+    // gates the deploy.
+    source: github("anthonylim24/anthonyl.im", { branch: "main", checkSuites: true }),
+    build: {
+      builder: "DOCKERFILE",
+      dockerfilePath: "Dockerfile",
+      // A push that changes none of these builds nothing: a docs-only merge
+      // does not restart production. This is the list of what the image is
+      // made from, so a new COPY in the Dockerfile needs a line here.
+      watchPatterns: IMAGE_SOURCES,
+    },
 
     // A deploy goes live only once /health answers 2xx; until then the
     // previous deployment keeps serving. /health answers from memory, so two
