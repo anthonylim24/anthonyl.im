@@ -107,10 +107,10 @@ export function minorDigits(currency: string): number {
   return digits
 }
 
-/** Round to the currency's minor unit (cents, or whole yen). */
+/** Round to the currency's minor unit (cents, or whole yen). Never -0: a hair under zero is zero, not "-€0". */
 export function roundMinor(amount: number, currency: string): number {
   const scale = 10 ** minorDigits(currency)
-  return Math.round(amount * scale) / scale
+  return Math.round(amount * scale) / scale || 0
 }
 
 // ── Formatting ───────────────────────────────────────────────────────────

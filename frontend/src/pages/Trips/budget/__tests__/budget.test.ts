@@ -204,6 +204,16 @@ describe("budgetSummary", () => {
     expect(summary.remaining).toBe(-110)
   })
 
+  it("reads a budget spent to the cent as nothing left, never as minus nothing", () => {
+    // ¥16,000 at ¥159.993 per euro is €100.0044: a fraction of a cent over, rounded to €0.
+    const spentOut = makeTrip({ budget: { currency: "EUR", total: 100 }, expenses: [expense({ amount: 16_000, currency: "JPY" })] })
+    const summary = budgetSummary(spentOut, { JPY: 159.993 })
+    expect(Object.is(summary.remaining, 0)).toBe(true)
+    // What the budget head shows: "€0 left", not "-€0 left".
+    expect(formatMoney(summary.remaining!, summary.currency)).toBe("€0")
+    expect(formatMoney(-0.004, "USD")).toBe("$0")
+  })
+
   it("has no total or remaining without a budget", () => {
     const summary = budgetSummary(makeTrip())
     expect(summary).toMatchObject({ currency: "EUR", planned: 0, spent: 0, outstanding: 0, byCategory: [] })
