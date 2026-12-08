@@ -1,179 +1,10 @@
 # Deploy
 
-How `anthonyl.im` ships from this repo to the DigitalOcean droplet.
-
-> Agent-oriented CI/CD memory (gates, lockfiles, failure modes): [`docs/ci-cd.md`](../docs/ci-cd.md).
-
-## Architecture
-
-```
-git push → GitHub Actions (.github/workflows/deploy.yml)
-              ├─ bun test server/src         # red tests block the deploy
-              ├─ frontend build              # uses FRONTEND_ENV GH secret
-              │  → frontend/dist             # CI-built artifact
-              ├─ SSH to droplet (stages the run's commit, github.sha, never main's tip):
-              │  ├─ fetch the run's commit → ~/anthonyl.im.next
-              │  ├─ copy ~/.env  →  staged root
-              │  ├─ bun install --frozen-lockfile
-              │  └─ apt/curl ↓ yt-dlp + ffmpeg + dev-browser (idempotent, non-fatal)
-              ├─ scp frontend/dist → ~/anthonyl.im.next/frontend/dist
-              ├─ atomic swap next → live (prev kept for rollback)
-              ├─ deploy/install-service.sh (unit + watchdog + sysctl from the release)
-              ├─ deploy/restart.sh (bridge on :3000, restart the unit), wait for loopback /health
-              └─ smoke: /health + SPA shells
-```
-
-CI builds the frontend on a GH Actions runner (zero OOM risk vs. building on the 1 GB droplet) and ships the pre-built `dist` directory. The droplet never runs `vite build`. Concurrent deploys queue (`concurrency: deploy-production`); in-flight deploys are never cancelled mid-flight.
+`anthonyl.im` runs on Railway. Railway builds the `Dockerfile` on every push to `main` and puts it live once `/health` answers; the gates, the check after each deploy and the rollback are in [`docs/railway.md`](../docs/railway.md#deploys). The workflows are in [`docs/ci-cd.md`](../docs/ci-cd.md). Variables (server and `VITE_*` build values) are set in Railway: [`docs/railway.md`](../docs/railway.md#variables).
 
 ## PR previews
 
-Same-repo PRs get a preview of the whole app as a Railway PR environment, on a generated `*.up.railway.app` address, so a phone or a cloud agent can review a change without a laptop. Railway builds and removes them; `.github/workflows/preview.yml` only checks the result (not a merge gate). Nothing about previews runs on the droplet. Guide: [`docs/pr-previews.md`](../docs/pr-previews.md).
-
-## GitHub Secrets
-
-Set these under **repo → Settings → Secrets and variables → Actions**:
-
-| Secret | What it contains |
-|---|---|
-| `SSH_HOST` | droplet's public IP or `anthonyl.im` |
-| `SSH_USERNAME` | linux user the bun process runs as (e.g. `root`) |
-| `SSH_KEY` | passphrase-free private SSH key authorized on the droplet |
-| `FRONTEND_ENV` | the entire body of what Vite expects in `frontend/.env`. **All build-time `VITE_*` vars live here**, one per line. The workflow passes it to the build step as an environment variable and `deploy/write-frontend-env.sh` writes it to `frontend/.env` (`printf '%s\n' "$FRONTEND_ENV"`, so `$`, quotes and backticks in values are kept literally), swapping in the `VITE_CLERK_PUBLISHABLE_KEY` secret and the `VITE_CLERK_PROXY_URL` / `VITE_SUPABASE_ANON_KEY` variables and dropping `VITE_DEV_BEARER`. PR previews use the same script. |
-
-### What `FRONTEND_ENV` must include
-
-These are all "publishable" / public-facing keys baked into the JS bundle. Apply HTTP-referrer / IP restrictions in their respective dashboards as the security boundary, not file-level secrecy.
-
-```
-VITE_CLERK_PUBLISHABLE_KEY=pk_live_...
-VITE_SUPABASE_URL=https://....supabase.co
-VITE_SUPABASE_ANON_KEY=eyJh...
-VITE_POSTHOG_KEY=phc_...
-VITE_POSTHOG_HOST=https://us.i.posthog.com
-VITE_GOOGLE_PLACES_API_KEY=...                # referrer-restricted to *.anthonyl.im
-VITE_GOOGLE_MAP_TILES_API_KEY=...             # referrer-restricted to *.anthonyl.im
-VITE_ENABLE_SERVICE_WORKER=true
-```
-
-If `VITE_CLERK_PUBLISHABLE_KEY` isn't in `FRONTEND_ENV`, the Trips sign-in gate will show the **"Frontend build is missing Clerk configuration"** banner and polling won't work. (Verified by `grep -c 'pk_live_' frontend/dist/assets/*.js` — expect ≥1 after a good build.)
-
-## On the droplet — one-time setup
-
-Things the workflow doesn't provision (it assumes they're already there):
-
-### 1. The runtime `.env`
-
-Lives at `~/.env` on the droplet. The workflow copies it to the release's root on every deploy (not to `frontend/`: the droplet never builds the frontend, and the server reads `frontend/.env` only outside production). **Server-side secrets only** — Clerk publishable key etc. don't belong here (they're build-time, not runtime).
-
-```
-# server runtime — required
-CLERK_SECRET_KEY=sk_live_...
-GROQ_API_KEY=gsk_...
-APIFY_TOKEN=apify_api_...              # IG post fetch via Apify's Instagram scraper (first choice; free plan covers personal use)
-BRIGHT_DATA_API_KEY=...                # optional paid fallback for IG post metadata + comments
-GOOGLE_MAPS_API_KEY=...                # IP-restricted to the droplet IP (NOT referrer-restricted)
-SUPABASE_URL=https://....supabase.co
-SUPABASE_SERVICE_ROLE_KEY=eyJh...
-
-# server runtime — optional
-KAKAO_REST_API_KEY=KakaoAK ...
-CEREBRAS_API_KEY=csk_...
-CLERK_AGENT_USER_ID=user_...           # Clerk Agent Tasks: who agents sign in as
-AGENT_LOGIN_SECRET=...                 # optional mint secret for POST /api/agent/session
-AGENT_GITHUB_REPO=anthonylim24/anthonyl.im
-
-# Gemini API key. One key powers four surfaces:
-#   1. Primary video analyzer (transcript + OCR + places in one call)
-#   2. Skip-video text extractor (caption-only primary)
-#   3. Groq Whisper 429 fallback (video transcription)
-#   4. Last-resort text extractor when the primary chain yields 0 places
-# Model is set app-wide in `server/src/igPlaces/gemini.ts` → GEMINI_MODEL.
-# Default: gemini-4-neon everywhere but Lim's chat; gemini-3.8-flash as the
-# automatic fallback. A GEMINI_MODEL line in this file overrides the default
-# and survives deploys (the deploy copies ~/.env). Remove it to use the default.
-GEMINI_API_KEY=AIza...
-# TypeSafe key for Jev, which routes each Lim chat message: regular chat to
-# Gemini 4 Hydrogen, playing with the jelly to Gemini 4 Neon
-# (server/src/lim/jev.ts). Optional; without it Lim uses Hydrogen.
-JEV_API_KEY=...
-IG_DEV_BEARER=...                       # alt auth path for curl testing
-```
-
-Permissions: `chmod 600 ~/.env`.
-
-### 2. SSH access
-
-```bash
-# from the droplet's authorized_keys, allow the GH Actions deploy key
-ssh-copy-id <your-gh-actions-key>@<droplet>
-
-# verify the workflow user can run sudo without password for apt-get + curl
-# (or run the workflow as root if that matches your setup)
-```
-
-### 3. bun and the server unit
-
-The deploy installs the Bun version in `.bun-version` when the droplet's differs, and installs or refreshes the server's systemd unit on every run (`deploy/install-service.sh`). Nothing to pre-install beyond root SSH; see [The server process](#the-server-process).
-
-### 4. yt-dlp + ffmpeg + dev-browser
-
-Auto-installed by the deploy step. Each installer is idempotent + **non-fatal** — if apt sources are broken or a mirror is down, the workflow falls back to a static binary, and if everything fails it logs a WARN but continues so the site still goes live (the worker degrades to caption-only extraction).
-
-The IG video download chain is **three-tier**:
-
-1. **yt-dlp** (primary, ~3-5s when working) — `--socket-timeout 30 --extractor-retries 5 --retry-sleep extractor:exp=1:16:2 --sleep-requests 1 --throttled-rate 50K`. Optional Netscape-format cookies file (single biggest reliability bump for VPS IPs) via `YT_DLP_COOKIES_FILE` env var.
-2. **Direct CDN fetch** (~2-5s) — uses the videoUrl returned by the initial Bright Data metadata call. Works while the signed URL is fresh (~10-30 min).
-3. **Headless dev-browser** (~10-30s) — drives Chromium at `https://www.instagram.com/p/SHORTCODE/embed/` and extracts the `<video src>`. Bypasses datacenter-IP login walls.
-
-After all three fail the bundle degrades to caption-only (`renderBundle` still produces a useful prompt).
-
-### Optional: yt-dlp cookies for higher VPS reliability
-
-yt-dlp gets aggressively rate-limited from datacenter IPs (DigitalOcean's ASN). The single biggest reliability bump (~40% → ~85% success rate) is supplying a session cookie from a desktop IG login:
-
-```bash
-# 1. On your desktop, install a Chrome/Firefox extension like
-#    "Get cookies.txt LOCALLY", visit instagram.com (logged in),
-#    and export cookies.txt.
-# 2. SCP to the droplet:
-scp ~/Downloads/instagram.cookies.txt root@droplet:/etc/yt-dlp/instagram.cookies
-sudo chmod 600 /etc/yt-dlp/instagram.cookies
-
-# 3. Add to ~/.env:
-YT_DLP_COOKIES_FILE=/etc/yt-dlp/instagram.cookies
-```
-
-Trade-off: technically against IG ToS (§3, no automated access). At our 1-50 fetches/day this is below the threshold that triggers enforcement, but accept that the account may get a checkpoint/2FA challenge eventually — when that happens, re-export the cookies. Use a personal account (aged accounts are less suspicious than burners).
-
-If you want to pre-install or repair manually:
-
-```bash
-sudo apt-get install -y ffmpeg
-sudo curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp
-sudo chmod a+rx /usr/local/bin/yt-dlp
-```
-
-If `apt-get` itself is broken with messages like `The repository 'http://ubuntu.com plucky Release' does not have a Release file`, your `/etc/apt/sources.list` is pointing at a non-existent mirror (the hostname `ubuntu.com` is a website, not an APT mirror). Fix:
-
-```bash
-# Inspect what's there
-cat /etc/apt/sources.list
-
-# Replace ubuntu.com with the canonical archive mirror
-sudo sed -i 's|http://ubuntu.com|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list
-
-# Or use the DigitalOcean mirror (faster):
-sudo sed -i 's|http://ubuntu.com|http://mirrors.digitalocean.com/ubuntu|g' /etc/apt/sources.list
-
-# Then refresh
-sudo apt-get update
-```
-
-For Ubuntu 24.04+ the apt sources may live in `/etc/apt/sources.list.d/ubuntu.sources` instead. Use the equivalent edit there.
-
-### 5. Reverse proxy / TLS
-
-Out of scope for this README — the droplet should already have nginx or caddy fronting `https://anthonyl.im` and forwarding to `localhost:3000` where the bun server listens.
+Same-repo PRs get a preview of the whole app as a Railway PR environment, on a generated `*.up.railway.app` address, so a phone or a cloud agent can review a change without a laptop. Railway builds and removes them; `.github/workflows/preview.yml` only checks the result (not a merge gate). Guide: [`docs/pr-previews.md`](../docs/pr-previews.md).
 
 ## Local dev / automated testing without Clerk
 
@@ -199,7 +30,7 @@ The IG-places routes and the Trips auth gate normally require a Clerk session. F
    # Open http://localhost:3000/trips — no sign-in required
    ```
 
-**Production safety:** the deploy workflow's `FRONTEND_ENV` secret must NOT include `VITE_DEV_BEARER`. The droplet's `.env` SHOULD NOT include `IG_DEV_BEARER` in production deploys — or if it does, the value must be cryptographically random and treated as a master credential. Playwright's hermetic e2e stack sets `VITE_DEV_BEARER=codex-dev-bearer` on the Vite server to match `IG_DEV_BEARER`.
+**Production safety:** never set `VITE_DEV_BEARER` or `IG_DEV_BEARER` on the Railway service. The server ignores `IG_DEV_BEARER` under `NODE_ENV=production`, which the image sets. Playwright's hermetic e2e stack sets `VITE_DEV_BEARER=codex-dev-bearer` on the Vite server to match `IG_DEV_BEARER`.
 
 ## Agent sign-in (Clerk Agent Tasks)
 
@@ -214,7 +45,7 @@ CLERK_SECRET_KEY=sk_test_... bun scripts/clerk-agent-login.ts --pr <n> --path /t
 
 The login helper defaults to this repo's screenshot user on the key's instance when the id is unset, and re-execs from `origin/main` before reading credentials. For a preview it uses the development key and nothing else ([`docs/pr-previews.md`](../docs/pr-previews.md)). The endpoint below is production's: Cursor cloud `gh` tokens have no `permissions.push`; production accepts them when the GitHub App installation includes `AGENT_GITHUB_REPO`.
 
-Enable Agent Tasks (Beta) on the Clerk instance, then set on the droplet (`~/.env`):
+Enable Agent Tasks (Beta) on the Clerk instance, then set on the Railway service:
 
 ```dotenv
 CLERK_AGENT_USER_ID=user_...          # or CLERK_AGENT_USER_EMAIL=you@example.com
@@ -225,7 +56,7 @@ AGENT_LOGIN_SECRET=<random-48-char>   # optional; `gh auth token` works with pus
 
 ## Verify a deploy
 
-After a successful workflow run:
+After Railway reports the deployment live (`railway-verify.yml` runs `deploy/smoke.sh` by itself):
 
 ```bash
 # Health
@@ -334,62 +165,11 @@ Effect: users can pin their IG-extracted places to specific trip days.
 Assigned places appear in the day page's "From your Instagram saves" section
 and in Map Mode as `priority: 'scheduled'` markers.
 
-## The server process
-
-systemd runs the server as `anthonyl.im.service` (`deploy/systemd/anthonyl.im.service`, installed to `/etc/systemd/system/`). It replaced PM2 in November 2026: systemd is already PID 1, so the supervisor costs no memory of its own, where PM2's Node daemon held about 36 MB.
-
-```bash
-systemctl status anthonyl.im                  # state, memory, last lines
-journalctl -u anthonyl.im -f                  # follow the log
-journalctl -u anthonyl.im --since "1 hour ago" | grep '\[client\]'
-bash ~/anthonyl.im/deploy/restart.sh          # restart, dropping nothing (what the deploy does)
-systemctl restart anthonyl.im                 # plain restart (what the watchdog does)
-```
-
-- **Working directory and env.** `/root/anthonyl.im`, the live release. Bun loads that release's `.env` (the deploy's copy of `~/.env`). The unit sets `NODE_ENV=production`, `HOME`, `LANG` and the `PATH` that finds yt-dlp and ffmpeg in `/usr/local/bin`. An edit to `~/.env` takes effect on the next deploy, or copy it to `~/anthonyl.im/.env` and restart.
-- **Restarts.** `Restart=always` (one second apart, never giving up), so any exit brings it back. A stop sends SIGTERM: the server stops listening at once, finishes the requests it has (up to 8 s; a chat stream still open then is cut) and drains the workers (`server/src/shutdown.ts`); anything still running after 10 s is killed.
-- **Restarts that drop nothing.** A plain `systemctl restart` leaves :3000 closed from SIGTERM until the new process listens, and nginx answers 502 to whatever arrives then: about a second, or up to 10 s while an Instagram import or a request finishes. The deploy runs `deploy/restart.sh` instead:
-  1. It points new connections at the newest listener on the port (`deploy/reuseport-newest.ts`, a one-instruction BPF program on the SO_REUSEPORT group).
-  2. It starts a **bridge**, a second copy of the live release in the transient unit `anthonyl.im-bridge`, with the unit's directory and environment and the background workers off (`IG_WORKER_ENABLED=false`, `TRIPS_REVIEW_WORKER=false`). The unit sets `REUSE_PORT=1`, so both can listen on :3000, and from the moment the bridge listens it takes every new connection.
-  3. It restarts the unit and waits until the new process listens, which takes the new connections from then on.
-  4. It stops the bridge, which finishes what it has.
-
-  Each listener closes only after traffic has moved off it, and `net.ipv4.tcp_migrate_req=1` (`deploy/sysctl/90-anthonyl.im.conf`) hands anything still queued on a closing listener to the other one. The bridge adds about 60 MB for a couple of seconds. Each step falls back: without the steering, the two listeners share connections; without a bridge (the running server predates `REUSE_PORT`, or the bridge fails to start), it is a plain restart. One run at a time (`flock` on `/run/anthonyl.im-restart.lock`): a manual restart during a deploy waits for the deploy's instead of stopping its bridge. The bridge has `RuntimeMaxSec=120`, so one left by an interrupted run stops by itself, and the next run stops any it finds. Logs: `journalctl -u anthonyl.im-bridge`.
-- **Memory ceiling.** `MemoryMax=700M`, the number PM2's `--max-memory-restart` used. It covers the whole unit (server, yt-dlp, ffmpeg, page cache), not the server's RSS alone; page cache is dropped first. Past the limit the kernel kills the largest process: a child alone leaves the server running (`OOMPolicy=continue`), the server itself is restarted. `MemorySwapMax=100M` keeps a runaway from living in swap instead.
-- **Logs.** journald, capped at 100 MB and a month for the whole droplet (`/etc/systemd/journald.conf.d/size.conf`). The old PM2 logs in `~/.pm2/logs` are no longer written.
-- **Back to PM2, if ever needed.** The hand-over left PM2 installed and its saved process list in place: `systemctl disable --now anthonyl.im anthonyl-watchdog.timer && systemctl enable --now pm2-root`. The watchdog goes off too, or three failed checks would start this unit again beside PM2. The next deploy hands the server back to systemd and turns the watchdog back on.
-
-
-## Rollback
-
-Deploy keeps the previous tree at `~/anthonyl.im.prev` until the next deploy replaces it (or, when the droplet is under 800 MB free, until the next deploy's disk preflight clears it).
-
-- **Loopback `/health` fails after the restart.** The workflow moves `prev` back to `~/anthonyl.im`, reinstalls that release's unit (when it has one) and restarts it (through that release's `deploy/restart.sh` when it has one), then checks that `/health` answers again.
-- **Only the public smoke fails** (`https://anthonyl.im/health` or a page, through Cloudflare and nginx). Nothing rolls back by itself, since the cause may not be the release. The failed run's annotations print the command that does, to run on the droplet as the deploy user:
-
-  ```bash
-  test -f ~/anthonyl.im.prev/frontend/dist/index.html && rm -rf ~/anthonyl.im && mv ~/anthonyl.im.prev ~/anthonyl.im && bash ~/anthonyl.im/deploy/install-service.sh && bash ~/anthonyl.im/deploy/restart.sh && curl -fsS --max-time 5 http://127.0.0.1:3000/health
-  ```
-
-  It stops before touching the live tree when there is no complete previous release, deletes the failed one, and ends with the loopback `/health` answer.
-
-To roll back a bad *merged* commit: revert on `main`, push, and the workflow re-runs. End-to-end takes a few minutes from `git push`.
-
-## Droplet setup outside the app
-
-`bash deploy/install-droplet.sh` (as root on the droplet, from a checkout; safe to run again) installs:
-
-- **nginx site** (`deploy/nginx/anthonyl.im.conf` → `/etc/nginx/sites-available/anthonyl.im`). Large proxy buffers for Clerk's cookies, a 5 s connect timeout, 300 s read timeout for streams, and `X-Forwarded-For` / `X-Real-IP` on every proxied request (the `/health/metrics` loopback gate and the rate limiter's fallback key depend on them). The previous file is copied to `/root/nginx-anthonyl.im.bak-<time>` and restored if `nginx -t` rejects the new one.
-- **Outage page** (`deploy/nginx/unavailable.html` → `/var/www/anthonyl.im/__unavailable.html`). nginx serves it for 502 / 503 / 504, so a restart shows "Back in a moment" and the page reloads itself once `/health` answers.
-- **Server unit, watchdog and sysctl**, through `deploy/install-service.sh`, which every deploy also runs: `anthonyl.im.service` (see [The server process](#the-server-process)), `net.ipv4.tcp_migrate_req=1` (`deploy/sysctl/90-anthonyl.im.conf` → `/etc/sysctl.d/`, for `deploy/restart.sh`) and `anthonyl-watchdog.timer` (`deploy/watchdog/*`). Every minute the watchdog asks `http://127.0.0.1:3000/health`; three failures in a row run a plain `systemctl restart anthonyl.im` (the server is not answering anyway). It covers a process that is up but hung; systemd already restarts one that exits. It stands down while `~/anthonyl.im.next` is fresh (a deploy in progress). Logs: `journalctl -u anthonyl-watchdog`. On a droplet still running PM2, the script stops and disables `pm2-root` (and stops a PM2 daemon running outside it) before the unit takes over :3000. The deploy then refuses to start the unit while anything other than the unit or its restart bridge listens on :3000.
-
-The deploy workflow does not run `install-droplet.sh`; run it by hand after changing the nginx files. Unit and watchdog changes ship with the next deploy.
-
 ## Monitoring
 
 - `.github/workflows/uptime.yml` probes `/health`, `/health/ready`, `/`, `/trips` and the sign-in API from GitHub. Its cron asks for every 15 minutes, but GitHub runs scheduled workflows when it has capacity: from 2026-11-14 to 2026-12-05 it ran 58 times (median gap 7.9 hours, longest 25.4 hours) instead of 96 a day. Treat it as a slow backstop, not an alert. A failure opens one issue labelled `uptime` (later failures comment on it); the next healthy run closes it.
 - `/health/ready` and `/health/metrics` are described in `docs/observability.md`.
-- Browser-side failures appear in the server log as `[client] <kind> …` lines: `journalctl -u anthonyl.im --since today | grep '\[client\]'`.
+- Browser-side failures appear in the server log as `[client] <kind> …` lines: filter the service's deploy log in Railway for `[client]`.
 
 ## Database migrations
 

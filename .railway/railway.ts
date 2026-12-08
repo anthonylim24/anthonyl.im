@@ -15,12 +15,8 @@ import { defineRailway, github, preserve, project, service } from "railway/iac";
 // the Railway project that is missing here would be planned for deletion.
 export const partial = "site";
 
-// Which server runs the background jobs. Exactly one of Railway and the
-// droplet may: the Instagram import worker and the sweep of the AI review
-// queue both claim rows from the shared Supabase database. Railway has run
-// them since the cutover, with the droplet's own flags turned off in the same
-// step. To go back, turn this off (and apply) in the step that turns the
-// droplet's jobs on again. Off, this service still serves the site and the
+// Whether this service runs the background jobs: the Instagram import worker
+// and the sweep of the AI review queue. Off, it still serves the site and the
 // whole API, and a review still starts when a request asks for one.
 const BACKGROUND_JOBS = true;
 
@@ -98,16 +94,14 @@ export default defineRailway(() => {
     healthcheckTimeout: 120,
 
     deploy: {
-      // What `Restart=always` did under systemd.
       restartPolicyType: "ALWAYS",
       // On SIGTERM the server stops listening, finishes its requests (8 s at
       // most) and drains the workers (server/src/shutdown.ts). 15 s lets that
-      // finish before SIGKILL; the systemd unit allowed 10.
+      // finish before SIGKILL.
       drainingSeconds: 15,
       // A ceiling for the server and everything it starts (Chromium, ffmpeg,
       // yt-dlp), so a runaway process is killed and restarted instead of
-      // billed: the plan allows 8 GB. The systemd unit allowed 700 MB on a
-      // 1 GB droplet; the server idles near 50 MB.
+      // billed: the plan allows 8 GB. The server idles near 50 MB.
       limitOverride: { containers: { memoryBytes: 2_000_000_000 } },
     },
 

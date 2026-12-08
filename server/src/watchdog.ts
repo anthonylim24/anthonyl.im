@@ -1,9 +1,7 @@
 // Ends a server that is running but no longer answering, so the platform
 // starts a fresh one. Railway restarts a process that exits (restart policy
 // ALWAYS) and asks /health only while a deployment starts; nothing there
-// notices a process that hangs afterwards. On the droplet this is the
-// anthonyl-watchdog timer (deploy/watchdog/), which restarts the unit after
-// three failed checks a minute apart. Same rule here, from inside:
+// notices a process that hangs afterwards. So, from inside:
 //
 // a worker thread asks this process's own /health over loopback. A worker
 // keeps running while the main thread is stuck, which is the failure this is
@@ -11,8 +9,7 @@
 // a SIGTERM handler would need the event loop that is not turning.
 //
 // On by default only on Railway (it sets RAILWAY_ENVIRONMENT_ID); WATCHDOG=1
-// or WATCHDOG=0 forces it either way. Never on the droplet, where killing
-// the process would race the timer and restart.sh's bridge.
+// or WATCHDOG=0 forces it either way.
 
 export const WATCHDOG_INTERVAL_MS = 60_000
 export const WATCHDOG_TIMEOUT_MS = 5_000

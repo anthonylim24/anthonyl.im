@@ -20,7 +20,7 @@ describe("isPreviewEnvironment", () => {
 });
 
 describe("clerkSecretFor", () => {
-  test("production and the droplet keep their key", () => {
+  test("production and a host that is not Railway keep their key", () => {
     expect(clerkSecretFor({ CLERK_SECRET_KEY: "sk_live_x" })).toBe("sk_live_x");
     expect(clerkSecretFor({ RAILWAY_ENVIRONMENT_NAME: "production", CLERK_SECRET_KEY: "sk_live_x" })).toBe("sk_live_x");
   });

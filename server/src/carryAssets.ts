@@ -3,7 +3,7 @@
 // A tab left open across a deploy still asks for the old `/assets/*` names
 // when it lazy-loads a sheet or the 3D view. An image holds one build, so
 // without this those requests are 404s the moment a deploy goes live. The
-// droplet deploy hard-links the live `dist/assets` into the next release;
+// droplet deploy used to hard-link the live `dist/assets` into the next release;
 // an image build cannot see the running container, so it asks the live site:
 //
 //   1. GET <site>/asset-manifest.json   what the live build has

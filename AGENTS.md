@@ -171,16 +171,14 @@ PR opened ─────► Railway PR environment ─► the PR's image on its
                  .github/workflows/preview.yml ─► waits for it, checks it is off production sign-in
                                               (not a merge gate; docs/pr-previews.md)
 
-merge to main ─► .github/workflows/deploy.yml ─► test → build → stage next → SCP dist
-                                              → atomic swap → deploy/restart.sh (rollback on fail)
-                                              → smoke (/health + SPA shells)
+push to main ──► .github/workflows/main.yml ─► server typecheck + tests (Railway waits for it)
 
 merge to main ─► Railway (waits for the commit's workflows, builds the Dockerfile, live once /health answers)
                                               → .github/workflows/railway-verify.yml
                                               → deploy/smoke.sh → rollback + `deploy` issue on failure
 ```
 
-Shared install/cache lives in `.github/actions/setup-ci`. Bun is pinned by `.bun-version` for CI and the droplet (the deploy installs that version when the droplet differs); bump it there. Docs-only merges (`*.md`, `docs/`, agent config) skip the deploy, and PRs that change nothing the image is built from skip the preview check. Dependabot minor/patch PRs auto-merge once `pr-gate` is green; majors wait for a human. Lockfiles are text `bun.lock` (Dependabot `package-ecosystem: bun`). Never reintroduce binary `bun.lockb`.
+Shared install/cache lives in `.github/actions/setup-ci`. Bun is pinned by `.bun-version` for CI and the image (the Dockerfile's `BUN_VERSION` must match; the build fails when they differ); bump both. Docs-only merges (`*.md`, `docs/`, agent config) skip the deploy, and PRs that change nothing the image is built from skip the preview check. Dependabot minor/patch PRs auto-merge once `pr-gate` is green; majors wait for a human. Lockfiles are text `bun.lock` (Dependabot `package-ecosystem: bun`). Never reintroduce binary `bun.lockb`.
 
 **Branch protection on `main` requires the `pr-gate` aggregate check.** This is enforced for admins too (`enforce_admins: true` in `.github/branch-protection.json`), so a red gate genuinely blocks merge — `gh pr merge --admin` will refuse. `pr-gate` starts immediately (it must not use `needs:`) so merge UIs wait instead of racing GitHub's required-check registration. To inspect or re-apply the protection:
 
@@ -304,23 +302,7 @@ Full list: [`docs/env.md`](docs/env.md). Schema: `server/src/config.ts`; fronten
 
 ## Deployment
 
-**Two hosts during the Railway cutover.** Railway deploys `main` by itself and is checked by `railway-verify.yml`: [`docs/railway.md`](docs/railway.md#deploys). The droplet pipeline below still runs as the fallback.
-
-**Trigger:** Push to `main` → GitHub Actions.
-
-**Pipeline:**
-1. Server tests run as gate (`bun test --parallel --bail server/src`) — all external calls are mocked — in parallel with step 2.
-2. Frontend builds on CI (`bun run build` in `frontend/`) with secrets injected as `.env`.
-3. Backend staged on Digital Ocean via SSH into `~/anthonyl.im.next` (a depth-1 fetch of the commit the run tested, `bun install --frozen-lockfile`), system tools checked (yt-dlp, ffmpeg, dev-browser).
-4. Frontend `dist/` uploaded via SCP into the staged tree.
-5. Atomic swap `next → live`, install the `anthonyl.im` systemd unit from the release (`deploy/install-service.sh`), restart it through `deploy/restart.sh` (a bridge process holds :3000 meanwhile, so no request is dropped), wait for loopback `/health`; auto-rollback to `prev` if it does not come up.
-6. Post-deploy smoke: `/health` JSON + `/home` and legal pages plus SPA shells on `/`, `/lab`, `/breathwork`, `/trips`. A failed smoke prints the rollback command; the previous release stays at `~/anthonyl.im.prev` until the next deploy.
-
-**Server:** Digital Ocean droplet (1 GB RAM). systemd runs the Bun process (`deploy/systemd/anthonyl.im.service`: restart on any exit, `MemoryMax=700M`, logs in journald, `journalctl -u anthonyl.im`). Frontend is static files served by Hono.
-
-**Never build the frontend on the droplet** — 1 GB RAM is not enough for Vite + StyleX production builds. CI always builds and SCPs the dist.
-
-Full CI/CD agent memory: [`docs/ci-cd.md`](docs/ci-cd.md).
+Railway deploys `main` by itself: it waits for the commit's workflows (`main.yml`), builds the `Dockerfile` when a file the image is made from changed, and goes live once `/health` answers. `railway-verify.yml` then runs `deploy/smoke.sh` and rolls back on failure. Details: [`docs/railway.md`](docs/railway.md#deploys), [`docs/ci-cd.md`](docs/ci-cd.md).
 
 ---
 
@@ -415,7 +397,7 @@ Design context (users, personality, look, tokens, anti-references) is in [`PRODU
 
 ## Observability
 
-`/health` answers from memory and must stay dependency-free (deploys, the uptime workflow and the droplet watchdog poll it). Every response carries `X-Request-Id`. Report browser failures with `reportClientEvent` (`frontend/src/lib/telemetry.ts`). Details, `/health/ready`, `/health/metrics`, the Clerk proxy and the stalled sign-in screen: [`docs/observability.md`](docs/observability.md).
+`/health` answers from memory and must stay dependency-free (deploys, the uptime workflow and the watchdog poll it). Every response carries `X-Request-Id`. Report browser failures with `reportClientEvent` (`frontend/src/lib/telemetry.ts`). Details, `/health/ready`, `/health/metrics`, the Clerk proxy and the stalled sign-in screen: [`docs/observability.md`](docs/observability.md).
 
 ## Service Worker / Caching Contract
 
@@ -427,7 +409,7 @@ Trips is the one installable app: every page links `trips.webmanifest` (scope `/
 - **Other public files** (favicons, `/og-*.jpg`, manifests, `/legal.css`) served with `public, max-age=3600`, since their names survive a deploy
 - **`CACHE_VERSION`** in `sw.js` MUST be bumped on every SW-behavior change
 - **A missing `/assets/*` file, or any missing file with a static extension (`shouldSpaFallback`), is a 404**, never the SPA shell (`mountSite` in `server/src/distFiles.ts`; HTML served as JavaScript breaks lazy imports, and the SW caches it as that file)
-- **Deploys keep earlier builds' hashed chunks for 14 days** (on Railway the image build downloads them from the live site, `server/src/carryAssets.ts`; `deploy.yml` copies the live `dist/assets` into the staged build on the droplet), so a tab left open across a deploy can still lazy-load
+- **Deploys keep earlier builds' hashed chunks for 14 days** (the image build downloads them from the live site, `server/src/carryAssets.ts`), so a tab left open across a deploy can still lazy-load
 - **Lazy components go through `lazyRetry`** (`lib/lazyRetry.ts`: one retry, and a 20 s deadline per import so a stalled download fails instead of spinning). A route chunk that is gone or stalled reloads the page once (`RouteErrorBoundary`); the Clerk provider import in `main.tsx` does the same; an optional overlay (3D view, Instagram sheet, concierge) sits in an `OverlayBoundary`, so its failure closes only the overlay and offers Reload
 - **Updates never interrupt someone.** `sw.js` does not call `skipWaiting()` on install and never navigates clients; a new worker waits. The client (`serviceWorker.ts`, a pure `updateStep` machine: `uncontrolled → controlled → updateReady → reloading`) posts `SKIP_WAITING` and reloads on the following `controllerchange` only when it is safe: on the next client-side route change, or when the tab is hidden or untouched for 60 s with no text field focused or filled. An app holds it off with `useReloadBlock(key, busy)` (`hooks/useReloadBlock.ts`, over `setReloadBlocked`): BreathFlow from the lead-in until the result is saved, Lim while a turn is not idle. A held block wins even over a route change. A `controllerchange` on a page that had no controller (first visit) never reloads
 - **Navigations are cached as one shell per app** (`/`, `/lab`, `/breathwork`, `/trips`), never under the requested URL: no query strings, and `/trips/join/*`, `/sign-in*`, `/sign-up*` are never stored. A path picks its shell the way the router and the boot script match it (case and a trailing slash ignored, prefixes only as whole segments: `/Breathwork/` is BreathFlow, `/tripsy` is Lim's 404). A navigation uses the navigation preload when there is one; one still unanswered after 4 s is served from its app's cached shell while the network answer finishes and refreshes that copy, and the HTML never waits for its own cache write
