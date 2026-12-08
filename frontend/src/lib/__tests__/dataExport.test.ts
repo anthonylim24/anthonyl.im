@@ -41,7 +41,7 @@ describe('buildBreathFlowExportData', () => {
     const history = JSON.parse(data[STORAGE_KEYS.SESSION_HISTORY])
     expect(history.version).toBe(HISTORY_STORAGE_VERSION)
     expect(history.state.sessions).toHaveLength(1)
-    expect(JSON.parse(data[STORAGE_KEYS.GAMIFICATION]).state).toEqual({ xp: 75, earnedBadges: ['first_session'], selectedTheme: 'default' })
+    expect(JSON.parse(data[STORAGE_KEYS.GAMIFICATION]).state).toEqual({ xp: 75, earnedBadges: ['first_session'], selectedTheme: 'default', ledger: true })
   })
 
   it('round-trips through the importer', () => {

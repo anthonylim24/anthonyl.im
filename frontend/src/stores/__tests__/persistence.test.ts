@@ -170,7 +170,7 @@ describe('two tabs', () => {
     persist(STORAGE_KEYS.GAMIFICATION, { xp: 100, earnedBadges: ['first_session'], selectedTheme: 'default' })
     await useGamificationStore.persist.rehydrate()
     useGamificationStore.getState().awardSessionXP('s1', 30)
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.GAMIFICATION)!).state).toEqual({ xp: 100, earnedBadges: ['first_session'], selectedTheme: 'default' })
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.GAMIFICATION)!).state).toEqual({ xp: 100, earnedBadges: ['first_session'], selectedTheme: 'default', ledger: true })
 
     // That version read `xp` as its total, earned 20 and wrote back the record it knows.
     writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 120, earnedBadges: ['first_session'], selectedTheme: 'default' })
@@ -178,6 +178,15 @@ describe('two tabs', () => {
 
     await reload()
     expect(totalXP(useGamificationStore.getState())).toBe(150)
+  })
+
+  it('the XP of a first session ended early, which earns no badge, is still there after a reload', async () => {
+    useGamificationStore.getState().awardSessionXP('ended-early', 5)
+    expect(useGamificationStore.getState().earnedBadges).toEqual([])
+
+    await reload()
+    expect(totalXP(useGamificationStore.getState())).toBe(5)
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.SESSION_XP)!).state.sessionXp).toEqual({ 'ended-early': 5 })
   })
 
   it('"Clear all data" in a tab from before per-session XP takes the XP each session earned with it', async () => {
