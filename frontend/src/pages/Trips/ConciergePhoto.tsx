@@ -196,11 +196,12 @@ export function ConciergePhotoViewer({
           <X {...sx(c.icon18)} strokeWidth={1.75} aria-hidden />
         </button>
       </header>
-      <div {...sx(c.viewerBody)}>
+      {/* "Looking up a photo…" gives way to the photo or to a note after the dialog opened: said when it does. */}
+      <div {...sx(c.viewerBody)} aria-live="polite">
         {status === "loading" ? (
           <p {...sx(c.viewerNote)}>Looking up a photo…</p>
         ) : url ? (
-          <img src={url} alt={name} decoding="async" {...sx(c.viewerImg)} />
+          <img src={url} alt={name} decoding="async" {...sx(c.viewerImg)} onError={() => setUrl(null)} />
         ) : (
           <p {...sx(c.viewerNote)}>
             No photo found for {name}. Try Maps for a street view.

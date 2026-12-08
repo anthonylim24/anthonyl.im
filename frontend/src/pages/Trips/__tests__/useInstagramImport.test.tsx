@@ -125,4 +125,26 @@ describe("useInstagramImport", () => {
     })
     expect(result.current.deepening.has(7)).toBe(false)
   })
+
+  it("still takes in a poll's answer when the network is slower than the poll", async () => {
+    // A post in flight from this sitting, so the sheet polls.
+    mockSubmit.mockResolvedValue({ jobs: [{ jobId: 7, status: "pending", reused: false }] })
+    mockJobs.mockResolvedValue([job({ status: "running", step: "extracting" })])
+    const { result, rerender } = renderHook(({ open }) => useInstagramImport(getToken, open), { initialProps: { open: true } })
+    await waitFor(() => expect(result.current.status).toBe("ready"))
+    await act(async () => {
+      await result.current.submit([A])
+    })
+    expect(result.current.session[0]?.status).toBe("running")
+    rerender({ open: false })
+
+    vi.useFakeTimers()
+    // Every list read now takes longer than the poll interval.
+    mockJobs.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve([job({ places: [] })]), 2500)))
+    rerender({ open: true })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12_000)
+    })
+    expect(result.current.session[0]?.status).toBe("done")
+  })
 })

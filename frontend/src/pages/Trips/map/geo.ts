@@ -67,13 +67,18 @@ export function spanMeters(points: readonly LngLat[]): number {
 
 export function centroid(points: readonly LngLat[]): LngLat | null {
   if (points.length === 0) return null
+  // Stops either side of the antimeridian, all in the Pacific half (Fiji,
+  // the Aleutians), average across it: a plain mean of 178° and -180° is the
+  // Gulf of Guinea. Anywhere else the plain mean stands.
+  const pacific = points.every((p) => Math.abs(p.lng) > 90) && points.some((p) => p.lng < 0) && points.some((p) => p.lng > 0)
   let lat = 0
   let lng = 0
   for (const p of points) {
     lat += p.lat
-    lng += p.lng
+    lng += pacific && p.lng < 0 ? p.lng + 360 : p.lng
   }
-  return { lat: lat / points.length, lng: lng / points.length }
+  const mean = lng / points.length
+  return { lat: lat / points.length, lng: mean > 180 ? mean - 360 : mean }
 }
 
 /** Points this close are one place to search around: a city and its day trips. */

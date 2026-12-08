@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import type { AtlasMapProps } from "../map/AtlasMap"
 import type { TripSummary } from "../types"
 import { makeSummary, makeTrip, stubMatchMedia } from "./tripFixtures"
+import { isReloadBlocked } from "@/lib/serviceWorker"
+import { READ_TIMEOUT_MS } from "../offline/network"
 
 const { mockGetToken } = vi.hoisted(() => ({
   mockGetToken: vi.fn().mockResolvedValue("test-token"),
@@ -444,6 +446,23 @@ describe("TripsIndex", () => {
     expect(mockDuplicateTrip.mock.calls[0]![1]).toEqual({ id: "oslo", name: "Oslo Winter" })
   })
 
+  it("holds app updates while a duplicate is being made", async () => {
+    // Create, then copy the plan in: a reload between the two leaves an empty "(copy)" behind.
+    let finish: (value: unknown) => void = () => {}
+    mockGetTrip.mockResolvedValue({ trip: { id: "oslo", name: "Oslo Winter" }, access: "owner" })
+    mockDuplicateTrip.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    renderIndex()
+    fireEvent.click(await screen.findByRole("button", { name: "Options for Oslo Winter" }))
+    expect(isReloadBlocked()).toBe(false)
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }))
+
+    await waitFor(() => expect(mockDuplicateTrip).toHaveBeenCalledTimes(1))
+    expect(isReloadBlocked()).toBe(true)
+    await act(async () => finish({ id: "oslo-copy" }))
+    expect(await screen.findByTestId("path")).toHaveTextContent("/trips/oslo-copy")
+    expect(isReloadBlocked()).toBe(false)
+  })
+
   it("focuses search on “/” and opens the new-trip page on “n”", async () => {
     renderIndex()
     const search = await screen.findByRole("searchbox")
@@ -596,6 +615,47 @@ describe("TripsIndex", () => {
     renderIndex()
     fireEvent.click(await screen.findByRole("link", { name: /Now: Seoul Now/ }))
     expect(await screen.findByTestId("path")).toHaveTextContent("/trips/seoul")
+  })
+
+  it("opens the trip itself when a tap's read stalls, at the read deadline", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      // The read stalls, failing only at the deadline it was given.
+      mockGetTrip.mockImplementation(
+        (_t: unknown, _id: string, options?: { timeoutMs?: number }) =>
+          new Promise((_, reject) => {
+            if (options?.timeoutMs !== undefined) setTimeout(() => reject(new Error("Couldn’t reach the server.")), options.timeoutMs)
+          }),
+      )
+      renderIndex()
+      fireEvent.click(await screen.findByRole("link", { name: /Now: Seoul Now/ }))
+      await act(() => vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS))
+      expect(await screen.findByTestId("path")).toHaveTextContent("/trips/seoul")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("gives up a duplicate whose read stalls at the read deadline, and lets app updates through again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      mockGetTrip.mockImplementation(
+        (_t: unknown, _id: string, options?: { timeoutMs?: number }) =>
+          new Promise((_, reject) => {
+            if (options?.timeoutMs !== undefined) setTimeout(() => reject(new Error("Couldn’t reach the server.")), options.timeoutMs)
+          }),
+      )
+      renderIndex()
+      fireEvent.click(await screen.findByRole("button", { name: "Options for Oslo Winter" }))
+      fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }))
+      expect(isReloadBlocked()).toBe(true)
+      await act(() => vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS))
+      expect((await screen.findAllByText("Couldn’t duplicate that trip. (Couldn’t reach the server.)")).length).toBeGreaterThan(0)
+      expect(mockDuplicateTrip).not.toHaveBeenCalled()
+      expect(isReloadBlocked()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("on a phone, mounts the globe only once it is on screen and the browser is idle", async () => {

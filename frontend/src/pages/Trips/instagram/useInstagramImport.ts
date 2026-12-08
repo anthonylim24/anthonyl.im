@@ -48,6 +48,9 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
   const accepted = useRef(new Set<number>())
   const limits = useRef(new Map<number, ReturnType<typeof setTimeout>>())
   const seq = useRef(0)
+  /** List reads not yet answered. A poll waits for them: one started on top
+   *  would supersede it, so on a network slower than `POLL_MS` none landed. */
+  const reading = useRef(0)
   /** Imports deleted here: a list read before the delete landed must not bring one back. */
   const gone = useRef(new Set<number>())
 
@@ -75,8 +78,9 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
   const refresh = useCallback(async () => {
     const mine = ++seq.current
     const answered = [...accepted.current]
+    reading.current += 1
     try {
-      const next = (await listJobs(getToken)).filter((job) => !gone.current.has(job.id))
+      const next = (await listJobs(getToken).finally(() => (reading.current -= 1))).filter((job) => !gone.current.has(job.id))
       if (mine !== seq.current) return
       setJobs(next)
       setStatus("ready")
@@ -114,7 +118,7 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
   useEffect(() => {
     if (!open || !live) return
     const tick = () => {
-      if (document.visibilityState === "visible") void refresh()
+      if (document.visibilityState === "visible" && reading.current === 0) void refresh()
     }
     const timer = setInterval(tick, POLL_MS)
     document.addEventListener("visibilitychange", tick)

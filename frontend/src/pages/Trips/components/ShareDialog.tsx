@@ -75,7 +75,8 @@ export function ShareDialog({
   useEffect(() => {
     if (!open) return
     let cancelled = false
-    getTrip(getToken, tripId).then(
+    // With a deadline, as every read here has: a stalled connection must not spin for ever.
+    getTrip(getToken, tripId, { timeoutMs: READ_TIMEOUT_MS }).then(
       ({ trip, access }) => !cancelled && setLoad({ status: "ready", trip, access }),
       (err: unknown) => !cancelled && setLoad({ status: "error", message: err instanceof Error ? err.message : String(err) }),
     )

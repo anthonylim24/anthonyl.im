@@ -21,6 +21,7 @@ import {
 import { sx } from "@/styles/merge"
 import { useTabTitle } from "@/hooks/useTabTitle"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
+import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { externalMapsLink } from "@/lib/externalMaps"
 import { useViewer } from "@/lib/safeAuth"
 import { deleteTrip, duplicateTrip } from "./tripsApi"
@@ -242,6 +243,8 @@ function Workspace() {
   }, [])
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, setBusy] = useState<string | null>(null)
+  // Duplicating is two requests (create, then copy the plan in): an app update between them leaves an empty copy.
+  useReloadBlock("trips-workspace-action", busy !== null)
   /** The 3D view is open. Opening and closing it redraws only the overlay, not the itinerary under it. */
   const [fly, setFly] = useState(() => liveValue(false))
   /** An overlay failed to open. `stale`: its code is gone because a newer build is live. */

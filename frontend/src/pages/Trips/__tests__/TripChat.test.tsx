@@ -806,6 +806,45 @@ describe("TripChat itinerary links", () => {
     )
     expect(loadConversation("tokyo")[0]!.added).toEqual({ k: { status: "added", dayId: "day-1", itemId: "i1" } })
   })
+
+  it("checks a saved reply's cards, change card and links again before showing them", () => {
+    localStorage.setItem(
+      "trips-concierge-v1:tokyo",
+      JSON.stringify([
+        {
+          id: "a1",
+          role: "assistant",
+          content: "Older reply.",
+          places: [{ name: "Ichiran", mapsUrl: "javascript:alert(1)" }, { nope: true }],
+          sources: [{ kind: "web", title: "x", uri: "javascript:alert(1)" }, { kind: "web", title: "ok", uri: "https://example.com/a" }],
+          proposal: { id: "p1", summary: "Broken", changes: "not a list" },
+          proposalState: "exploded",
+          followups: "Ask again",
+          appliedIds: [1, "c1"],
+        },
+      ]),
+    )
+    const [message] = loadConversation("tokyo")
+    expect(message!.places).toEqual([{ name: "Ichiran" }])
+    expect(message!.sources).toEqual([{ kind: "web", title: "ok", uri: "https://example.com/a" }])
+    expect(message!.proposal).toBeUndefined()
+    expect(message!.proposalState).toBeUndefined()
+    expect(message!.followups).toBeUndefined()
+    expect(message!.appliedIds).toEqual(["c1"])
+  })
+
+  it("opens on a saved conversation whose change card is malformed", async () => {
+    localStorage.setItem(
+      "trips-concierge-v1:tokyo",
+      JSON.stringify([
+        { id: "u1", role: "user", content: "Move dinner?" },
+        { id: "a1", role: "assistant", content: "Older reply.", proposal: { id: "p1", summary: "Broken" }, followups: "Ask again" },
+      ]),
+    )
+    renderChat("/trips/tokyo")
+    const dialog = await openChat()
+    expect(await within(dialog).findByText("Older reply.")).toBeInTheDocument()
+  })
 })
 
 describe("TripChat proposal undo", () => {

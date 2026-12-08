@@ -9,6 +9,7 @@ import { HttpStatusError, PollTimeoutError } from "@/effect/errors"
 import { makeItem, makeTrip, stubMatchMedia } from "./tripFixtures"
 import { DraftRefusedError, TripConflictError } from "../tripConflict"
 import { emitTripChanged } from "../tripsEvents"
+import { isReloadBlocked } from "@/lib/serviceWorker"
 
 const { mockGetToken } = vi.hoisted(() => ({
   mockGetToken: vi.fn().mockResolvedValue("test-token"),
@@ -1536,6 +1537,21 @@ describe("TripWorkspace", () => {
       await waitFor(() => expect(mockGetTrip.mock.calls[mockGetTrip.mock.calls.length - 1]![1]).toBe("copy"))
       expect(mockUpdateTrip).not.toHaveBeenCalled()
       expect(screen.queryByText(/didn’t go through/)).toBeNull()
+    })
+
+    it("holds app updates while the trip is being duplicated", async () => {
+      let finish: (value: unknown) => void = () => {}
+      mockDuplicateTrip.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      renderWorkspace("/trips/lisbon", planned(), "view")
+
+      fireEvent.click(await screen.findByRole("button", { name: "More trip options" }))
+      expect(isReloadBlocked()).toBe(false)
+      fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate trip" }))
+
+      await waitFor(() => expect(mockDuplicateTrip).toHaveBeenCalledTimes(1))
+      expect(isReloadBlocked()).toBe(true)
+      await act(async () => finish(planned({ id: "copy" })))
+      await waitFor(() => expect(isReloadBlocked()).toBe(false))
     })
 
     it("does not overwrite the server with an unedited copy before an AI run", async () => {
