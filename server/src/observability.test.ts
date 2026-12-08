@@ -52,6 +52,35 @@ test("a path cannot write a line of its own into the log", async () => {
   for (const line of [...lines, String(errors[0]?.[0])]) expect(line).not.toMatch(/[\r\n]/);
 });
 
+test("an invite token never reaches the access or error log", async () => {
+  const lines: string[] = [];
+  const errors: unknown[][] = [];
+  const app = new Hono();
+  app.use("*", requestLog((line) => lines.push(line)));
+  app.onError(onError);
+  app.get("/trips/*", (c) => c.text("shell"));
+  app.post("/api/trips/join/:token", () => {
+    throw new Error("x");
+  });
+  app.delete("/api/trips/:id/invites/:token", (c) => c.body(null, 404));
+  const token = "Zk3_q-9XcVbN1mPw2s7Lr4tYh6uJ0aEd";
+
+  await app.request(`/trips/join/${token}`);
+  await app.request(`/TRIPS/JOIN/${token}/`);
+  await app.request(`/api/trips/trip_1/invites/${token}`, { method: "DELETE" });
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => errors.push(args);
+  await app.request(`/api/trips/join/${token}`, { method: "POST" });
+  console.error = originalError;
+
+  const logged = [...lines, ...errors.map((args) => String(args[0]))];
+  expect(logged).toHaveLength(5);
+  for (const line of logged) expect(line).not.toContain(token);
+  expect(lines[0]).toMatch(/^GET \/trips\/join\/\[token\] 200 /);
+  expect(lines[2]).toMatch(/^DELETE \/api\/trips\/trip_1\/invites\/\[token\] 404 /);
+  expect(String(errors[0][0])).toContain("POST /api/trips/join/[token]");
+});
+
 test("onError answers JSON with the request id and hides 5xx detail", async () => {
   const app = new Hono();
   app.use("*", requestLog(() => {}));
@@ -154,6 +183,26 @@ test("telemetry logs a valid event and rejects junk", async () => {
   expect((await post("not json")).status).toBe(400);
   expect((await post(JSON.stringify({ kind: "Bad Kind", message: "x" }))).status).toBe(400);
   expect((await post(JSON.stringify({ kind: "x_y", message: "m".repeat(5000) }))).status).toBe(413);
+});
+
+test("telemetry from an invite page does not log its token", async () => {
+  const lines: string[] = [];
+  const app = new Hono().route("/api/telemetry", createTelemetryRouter((line) => lines.push(line)));
+  const token = "Zk3_q-9XcVbN1mPw2s7Lr4tYh6uJ0aEd";
+  const res = await app.fetch(
+    new Request("http://x/api/telemetry", {
+      method: "POST",
+      body: JSON.stringify({
+        kind: "route_error",
+        message: `failed at https://anthonyl.im/trips/join/${token}`,
+        route: `/trips/join/${token}`,
+        detail: { href: `/trips/join/${token}?from=share` },
+      }),
+    }),
+  );
+  expect(res.status).toBe(204);
+  expect(lines[0]).not.toContain(token);
+  expect(lines[0]).toContain("route=/trips/join/[token]");
 });
 
 test("telemetry refuses a huge body without reading it to the end", async () => {
