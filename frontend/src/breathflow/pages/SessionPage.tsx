@@ -78,13 +78,15 @@ import { wc } from '../styles/watercolor.stylex'
 import { formatClock, formatDuration } from '../components/format'
 import { Notice } from '../motion/Notice'
 import { chromeTransition, EASE_SETTLE, inkSpring, pressSpring } from '../motion/tokens'
-import { sessionPigment, techniquePigment, type Pigment } from '../pigments'
+import { sessionPigment, techniquePigment, TECHNIQUE_PIGMENTS, type Pigment } from '../pigments'
 import { getRoundSeconds } from '../protocols/cadence'
 import { PaintingLoader } from '../components/PaintingLoader'
 import { BloomAnchor } from '../scene/BloomAnchor'
 import { BloomCanvas, type BloomCanvasHandle } from '../scene/BloomCanvas'
 import { sampleBreath, useBreathReader, type BreathSample } from '../scene/breathDrive'
 import { useReloadBlock } from '@/hooks/useReloadBlock'
+
+const PIGMENT_NAMES = Object.values(TECHNIQUE_PIGMENTS).map((pigment) => pigment.name)
 
 const CONTROLS_HIDE_MS = 3000
 
@@ -473,9 +475,19 @@ function SessionSetup({
             </div>
           </div>
           <p {...sx(ss.setupCaption)}>
-            <span {...sx('bf-display', wc.italic)}>{pigment.name}</span>
-            <span aria-hidden="true"> · </span>
-            <span>{reducedMotion ? 'one breath, at rest' : 'previewing one breath'}</span>
+            <span {...sx('bf-display', wc.italic, ss.setupCaptionPart, ss.setupCaptionName)}>
+              <span {...sx(ss.setupCaptionCell)}>{pigment.name}</span>
+              {/* Every technique's pigment, unseen, in the same cell: the line
+                  is as tall as the longest name needs at any text size, so
+                  picking another technique never moves the grid below. */}
+              {PIGMENT_NAMES.map((name) => (
+                <span key={name} aria-hidden="true" {...sx(ss.setupCaptionCell, ss.setupCaptionSizer)}>
+                  {name}
+                </span>
+              ))}
+            </span>
+            <span aria-hidden="true" {...sx(ss.setupCaptionDot)}> · </span>
+            <span {...sx(ss.setupCaptionPart)}>{reducedMotion ? 'one breath, at rest' : 'previewing one breath'}</span>
           </p>
         </div>
 

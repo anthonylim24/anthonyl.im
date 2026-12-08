@@ -88,6 +88,10 @@ export const shell = stylex.create({
   },
   headerSide: { display: "flex", alignItems: "center", gap: "0.25rem", minWidth: 0 },
   newLabel: { [PHONE]: { display: "none" } },
+  // Clerk's account button is empty until Clerk has loaded and found a
+  // session. Its 28px are held from the first paint, so the header's other
+  // buttons do not slide left a second in, under a pointer on its way to them.
+  account: { display: "inline-flex", flexShrink: 0, width: "28px", height: "28px" },
   // The shared theme toggle, quietened to match the header's ghost buttons.
   themeToggle: {
     width: "2.25rem",

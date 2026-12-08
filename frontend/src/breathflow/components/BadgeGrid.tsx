@@ -57,7 +57,7 @@ const styles = stylex.create({
     height: '2.8rem',
   },
   monogram: {
-    fontFamily: '"Fraunces", ui-serif, Georgia, serif',
+    fontFamily: '"Fraunces", "Fraunces Fallback", ui-serif, Georgia, serif',
     fontStyle: 'italic',
     fontVariationSettings: '"SOFT" 100, "WONK" 1',
     fontSize: '1.15rem',

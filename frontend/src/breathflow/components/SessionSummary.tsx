@@ -59,7 +59,7 @@ const styles = stylex.create({
   },
   statValue: {
     marginTop: '0.15rem',
-    fontFamily: '"Fraunces", ui-serif, Georgia, serif',
+    fontFamily: '"Fraunces", "Fraunces Fallback", ui-serif, Georgia, serif',
     fontSize: '1.65rem',
     lineHeight: 1.1,
     fontVariantNumeric: 'lining-nums tabular-nums',

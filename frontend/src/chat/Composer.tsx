@@ -170,20 +170,27 @@ export function Composer({
           </span>
         )}
         {toyPanel}
+        {/* Both rows share one grid cell, so the row is as tall as the taller
+            of the two: the composer and its Stop button stay put when a reply
+            starts and ends. */}
         <p {...sx(chatbot.hint)}>
-          <span>
-            <kbd {...sx(chatbot.kbd)}>Enter</kbd> to send
-          </span>
-          <span>
-            <kbd {...sx(chatbot.kbd)}>Shift</kbd>+<kbd {...sx(chatbot.kbd)}>Enter</kbd> new line
-          </span>
-          {busy ? (
-            <span>
-              <kbd {...sx(chatbot.kbd)}>Esc</kbd> to stop
+          {[false, true].map((whileBusy) => (
+            <span key={String(whileBusy)} {...sx(chatbot.hintRow, whileBusy !== busy && chatbot.hintRowOff)} aria-hidden={whileBusy !== busy || undefined}>
+              <span>
+                <kbd {...sx(chatbot.kbd)}>Enter</kbd> to send
+              </span>
+              <span>
+                <kbd {...sx(chatbot.kbd)}>Shift</kbd>+<kbd {...sx(chatbot.kbd)}>Enter</kbd> new line
+              </span>
+              {whileBusy ? (
+                <span>
+                  <kbd {...sx(chatbot.kbd)}>Esc</kbd> to stop
+                </span>
+              ) : (
+                shortcuts
+              )}
             </span>
-          ) : (
-            shortcuts
-          )}
+          ))}
         </p>
       </div>
     </form>

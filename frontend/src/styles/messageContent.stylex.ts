@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 
-const DISPLAY = '"Fredoka", ui-rounded, "Nunito", system-ui, sans-serif'
+const DISPLAY = '"Fredoka", "Fredoka Fallback", ui-rounded, "Nunito", system-ui, sans-serif'
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
 const HOVER = '@media (hover: hover) and (pointer: fine)'
 

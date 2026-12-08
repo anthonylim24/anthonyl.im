@@ -260,6 +260,11 @@ function todayPath(trip: Pick<TripSummary, "id" | "slug">, doc: Pick<Trip, "time
   return day ? `${tripHref(trip)}/day/${encodeURIComponent(day.id)}` : tripHref(trip)
 }
 
+/** What a trip's card already shows, for the share sheet to lay itself out from. */
+function knownForShare(trip: TripSummary | undefined) {
+  return trip && { name: trip.name, access: trip.access, people: trip.collaborators.length }
+}
+
 export function TripsIndex() {
   useTabTitle("Trips")
   const navigate = useNavigate()
@@ -786,6 +791,7 @@ export function TripsIndex() {
             tripId={shareId}
             getToken={readToken}
             viewerId={viewer.id}
+            known={knownForShare(trips?.find((t) => t.id === shareId))}
             onClose={() => {
               setShareId(null)
               setReloadKey((k) => k + 1)
