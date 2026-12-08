@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { readdirSync, readFileSync, readlinkSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs"
 import { steerToNewest, SyscallError } from "../../deploy/reuseport-newest.ts"
 
 // Restarts that drop nothing (deploy/restart.sh, index.ts) rest on two things
@@ -98,6 +98,8 @@ function listeningFd(port: number): number {
   const hexPort = `:${port.toString(16).toUpperCase().padStart(4, "0")}`
   const inodes = new Set<string>()
   for (const table of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+    // A kernel or container without IPv6 has no tcp6 table.
+    if (!existsSync(table)) continue
     for (const line of readFileSync(table, "utf8").split("\n").slice(1)) {
       const fields = line.trim().split(/\s+/)
       // local_address is field 1, state 0A is LISTEN, inode is field 9.
