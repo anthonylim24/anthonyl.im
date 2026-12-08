@@ -21,7 +21,6 @@ import {
 import { join, resolve } from "path";
 import { BUN_IDLE_TIMEOUT_SEC } from "./src/httpIdleTimeout";
 import { securityHeaders } from "./src/securityHeaders";
-import { logProxyHeaderShapes } from "./src/clientAddress";
 import { clerkInstanceKind, isPreviewEnvironment, railwayPublicHost } from "./src/railwayEnv";
 import { mountApi } from "./src/mountApi";
 import { mountSite } from "./src/distFiles";
@@ -52,8 +51,6 @@ const commonMiddleware = [
 
 // Apply common middleware
 app.use("*", ...commonMiddleware);
-// Temporary: what Railway's proxy headers hold, before the rate limiter trusts them (clientAddress.ts).
-if (process.env.RAILWAY_ENVIRONMENT_NAME) app.use("*", logProxyHeaderShapes());
 // A preview is a copy of the site on another host: keep it out of search.
 if (preview) {
   app.use("*", async (c, next) => {
