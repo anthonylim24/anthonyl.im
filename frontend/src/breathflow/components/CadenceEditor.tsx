@@ -1,3 +1,4 @@
+import { useEffect, useRef, type MouseEvent } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { PHASE_LABELS } from '@/lib/constants'
 import { sx } from '@/styles/merge'
@@ -32,6 +33,23 @@ export function CadenceEditor({ protocol, rounds, customDurations, onChange }: C
     ? getHoldLadder(protocol, rounds, customDurations)
     : []
 
+  // A stepper that reaches its limit is disabled, and Reset unmounts: either
+  // would drop the focus on the page body. Hand it to a control that stays.
+  const buttons = useRef(new Map<string, HTMLButtonElement>())
+  const handOff = useRef<string | null>(null)
+  useEffect(() => {
+    if (handOff.current === null) return
+    buttons.current.get(handOff.current)?.focus()
+    handOff.current = null
+  }, [customDurations])
+  const keep = (key: string) => (button: HTMLButtonElement | null) => {
+    if (button) buttons.current.set(key, button)
+    else buttons.current.delete(key)
+  }
+  const handOffFrom = (event: MouseEvent<HTMLButtonElement>, key: string) => {
+    if (document.activeElement === event.currentTarget) handOff.current = key
+  }
+
   function setPhaseSeconds(phase: (typeof protocol.phases)[number]['phase'], seconds: number) {
     const next: CustomPhaseDurations = {}
     for (const entry of protocol.phases) {
@@ -52,11 +70,15 @@ export function CadenceEditor({ protocol, rounds, customDurations, onChange }: C
               <span {...sx(bf.textSm, bf.textBw)}>{PHASE_LABELS[phase]}</span>
               <div {...sx(bf.flexItemsCenterGap1)}>
                 <button
+                  ref={keep(`${index}-dec`)}
                   type="button"
                   {...sx(btn.icon)}
                   aria-label={`Decrease ${PHASE_LABELS[phase]} by one second`}
                   disabled={seconds <= min}
-                  onClick={() => setPhaseSeconds(phase, seconds - 1)}
+                  onClick={(event) => {
+                    if (seconds - 1 <= min) handOffFrom(event, `${index}-inc`)
+                    setPhaseSeconds(phase, seconds - 1)
+                  }}
                 >
                   <Minus size={16} strokeWidth={1.75} aria-hidden="true" />
                 </button>
@@ -70,11 +92,15 @@ export function CadenceEditor({ protocol, rounds, customDurations, onChange }: C
                   {seconds}s
                 </span>
                 <button
+                  ref={keep(`${index}-inc`)}
                   type="button"
                   {...sx(btn.icon)}
                   aria-label={`Increase ${PHASE_LABELS[phase]} by one second`}
                   disabled={seconds >= max}
-                  onClick={() => setPhaseSeconds(phase, seconds + 1)}
+                  onClick={(event) => {
+                    if (seconds + 1 >= max) handOffFrom(event, `${index}-dec`)
+                    setPhaseSeconds(phase, seconds + 1)
+                  }}
                 >
                   <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
                 </button>
@@ -104,7 +130,10 @@ export function CadenceEditor({ protocol, rounds, customDurations, onChange }: C
         <button
           type="button"
           {...sx(btn.base, btn.ghost, btn.mt2, btn.px3)}
-          onClick={() => onChange(undefined)}
+          onClick={(event) => {
+            handOffFrom(event, '0-dec')
+            onChange(undefined)
+          }}
         >
           Reset to default cadence
         </button>

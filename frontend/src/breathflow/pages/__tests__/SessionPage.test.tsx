@@ -296,6 +296,28 @@ describe('SessionPage', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Box Breathing' })).toHaveFocus()
   })
 
+  it('a stepper that reaches its limit hands focus to its partner, not the page body', () => {
+    renderSession('technique=box_breathing&rounds=2&phase_inhale=2')
+
+    const fewer = screen.getByRole('button', { name: 'One round fewer' })
+    fewer.focus()
+    fireEvent.click(fewer)
+    expect(fewer).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'One round more' })).toHaveFocus()
+
+    const shorter = screen.getByRole('button', { name: 'Decrease Breathe In by one second' })
+    shorter.focus()
+    fireEvent.click(shorter)
+    expect(shorter).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Increase Breathe In by one second' })).toHaveFocus()
+
+    const reset = screen.getByRole('button', { name: 'Reset to default cadence' })
+    reset.focus()
+    fireEvent.click(reset)
+    expect(screen.queryByRole('button', { name: 'Reset to default cadence' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Decrease Breathe In by one second' })).toHaveFocus()
+  })
+
   it('Cancel hands focus back to Start', () => {
     vi.useFakeTimers()
     renderSession(BOX_FAST)
