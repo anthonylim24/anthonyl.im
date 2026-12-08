@@ -1819,6 +1819,67 @@ describe("slow /generate body", () => {
     expect(stored.days[1]!.items.map((i) => i.title)).toEqual(["Meiji Shrine", "Dinner I booked myself", "Omoide Yokocho"])
   })
 
+  test("a day added to the trip while the draft ran keeps its stops, and the days still match the dates", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    const { app, store } = makeApp({
+      llm: async () => {
+        started()
+        await hold
+        return draft()
+      },
+    })
+    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: Array<{ id: string; date: string; items: unknown[] }> }
+    const pending = app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    await asked
+    // Someone else on the trip makes it a day longer and plans that day.
+    const extra = { id: "day-4", date: "2026-07-13", items: [{ id: "late-1", kind: "place", title: "Tsukiji breakfast", status: "none", createdBy: "user" }] }
+    const longer = await app.request(`/api/trips/${trip.id}`, {
+      method: "PATCH",
+      headers: AUTH,
+      body: JSON.stringify({ endDate: "2026-07-13", days: [...trip.days, extra], baseUpdatedAt: trip.updatedAt }),
+    })
+    expect(longer.status).toBe(200)
+    release()
+    expect((await pending).status).toBe(200)
+    const stored = (await store.get(trip.id))!
+    expect(stored.endDate).toBe("2026-07-13")
+    expect(stored.days.map((d) => d.date)).toEqual(["2026-07-10", "2026-07-11", "2026-07-12", "2026-07-13"])
+    expect(new Set(stored.days.map((d) => d.id)).size).toBe(4)
+    expect(stored.days[0]!.items[0]!.title).toBe("Senso-ji")
+    expect(stored.days[3]!.items.map((i) => i.title)).toEqual(["Tsukiji breakfast"])
+  })
+
+  test("a day taken off the trip while the draft ran does not come back with the draft", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    const { app, store } = makeApp({
+      llm: async () => {
+        started()
+        await hold
+        return draft()
+      },
+    })
+    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: unknown[] }
+    const pending = app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    await asked
+    const shorter = await app.request(`/api/trips/${trip.id}`, {
+      method: "PATCH",
+      headers: AUTH,
+      body: JSON.stringify({ endDate: "2026-07-11", days: trip.days.slice(0, 2), baseUpdatedAt: trip.updatedAt }),
+    })
+    expect(shorter.status).toBe(200)
+    release()
+    expect((await pending).status).toBe(200)
+    const stored = (await store.get(trip.id))!
+    expect(stored.days.map((d) => d.date)).toEqual(["2026-07-10", "2026-07-11"])
+    expect(stored.days[0]!.items[0]!.title).toBe("Senso-ji")
+  })
+
   test("a redraft still replaces the stops it was asked to replace", async () => {
     const { app, store } = makeApp({ llm: async () => draft() })
     const trip = (await createTrip(app)) as unknown as { id: string; days: Array<{ id: string; items: unknown[] }> }

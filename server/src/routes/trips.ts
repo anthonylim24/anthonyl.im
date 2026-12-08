@@ -192,6 +192,23 @@ export function keepDayNotes(drafted: TripDay[], before: TripDay[]): TripDay[] {
   })
 }
 
+/** The trip's days as they are now, each date the draft covers taking the
+ *  drafted day under the day's own id. Someone may have moved the trip's
+ *  dates while the model worked: a date the draft did not cover keeps its
+ *  day and stops, and a date outside the trip is not brought back. */
+function draftOntoDates(drafted: TripDay[], now: Pick<Trip, "days" | "startDate" | "endDate">): TripDay[] {
+  const byDate = new Map(drafted.map((day) => [day.date, day]))
+  const days = now.days.map((day) => {
+    const draft = byDate.get(day.date)
+    return draft ? { ...draft, id: day.id } : day
+  })
+  // A stored trip missing a day of its range still gets the draft's.
+  const dates = new Set(now.days.map((day) => day.date))
+  const ids = new Set(now.days.map((day) => day.id))
+  const missing = drafted.filter((day) => !dates.has(day.date) && !ids.has(day.id) && day.date >= now.startDate && day.date <= now.endDate)
+  return missing.length === 0 ? days : [...days, ...missing].sort((a, b) => a.date.localeCompare(b.date))
+}
+
 /** `drafted` with every stop the traveller added while the draft ran (an id
  *  `planned` did not hold) on the day of its date, in time order. */
 function keepAddedStops(drafted: TripDay[], now: TripDay[], planned: ReadonlySet<string>): TripDay[] {
@@ -617,12 +634,12 @@ export function createTripsRouter(deps: TripsRouterDeps) {
         })
         // Only the draft's own fields land, and on the trip as it is now:
         // sharing changes, a rename or a stop added while the model worked
-        // survive. The draft replaces only the stops it was shown. What the
-        // traveller wrote about a day, and the zone they set for it, belong
+        // survive. The draft replaces only the stops it was shown, on the
+        // dates the trip still has. What the traveller wrote about a day, and the zone they set for it, belong
         // to the date, not the draft: they carry over.
         const next = await mutate(tripId, (fresh) => ({
           ...fresh,
-          days: keepAddedStops(keepDayNotes(generated.days, fresh.days), fresh.days, planned),
+          days: draftOntoDates(keepAddedStops(keepDayNotes(generated.days, fresh.days), fresh.days, planned), fresh),
           // AI-proposed theming fills gaps but never overwrites user choices.
           appearance: { ...generated.appearance, ...fresh.appearance },
         }))
