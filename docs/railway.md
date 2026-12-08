@@ -41,7 +41,7 @@ railway config plan        # read-only: what would change
 railway config apply       # the same plan; asks before changing anything
 ```
 
-It declares one service, `anthonyl-im`: built from this repo's `main` with the Dockerfile, healthcheck on `/health` (a deploy goes live only once it answers; until then the previous deployment serves), restart on any exit, and 15 s between SIGTERM and SIGKILL so the server can finish its requests and drain its workers. The file exports `partial = "site"`, so it manages only that service and leaves anything else in the Railway project alone.
+It declares one service, `anthonyl.im` (the name must match the live service, or the plan creates a second one): built from this repo's `main` with the Dockerfile, healthcheck on `/health` (a deploy goes live only once it answers; until then the previous deployment serves), restart on any exit, and 15 s between SIGTERM and SIGKILL so the server can finish its requests and drain its workers. The file exports `partial = "site"`, so it manages only that service and leaves anything else in the Railway project alone.
 
 The file declares no domain, and a Railway service has no public address until it is given one. For the trial, generate one after the first apply: the service's Settings, Networking, Generate Domain.
 
