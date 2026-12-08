@@ -1,0 +1,37 @@
+# What `docker build` may read. The image takes frontend/, server/, the root
+# package files, index.ts and deploy/docker-entrypoint.sh; everything else
+# only slows the build down or must never be in a layer.
+
+# Secrets: Bun loads .env from the working directory, and an image is not the
+# place for one. Railway supplies variables at build and run time.
+.env
+.env.*
+**/.env
+**/.env.*
+!frontend/.env.example
+
+.git
+.github
+**/node_modules
+frontend/dist
+**/*.tsbuildinfo
+**/screenshots
+**/coverage
+**/*.log
+.DS_Store
+
+# Not part of the server or the frontend build.
+.agents
+.claude
+.codex
+.impeccable
+.railway
+docs
+supabase
+scripts
+frontend/art
+deploy/nginx
+deploy/systemd
+deploy/sysctl
+deploy/watchdog
+*.md

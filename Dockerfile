@@ -1,0 +1,129 @@
+# syntax=docker/dockerfile:1
+# check=skip=SecretsUsedInArgOrEnv
+#
+# (The skipped check flags the VITE_* build arguments below. They are the
+# publishable keys the browser bundle ships anyway, not secrets.)
+#
+# The anthonyl.im server as one image: the Bun + Hono server (site and API),
+# the built frontend it serves, and the tools the Instagram import shells out
+# to (yt-dlp, ffmpeg, dev-browser driving headless Chromium).
+#
+# Railway builds this file on every push to main (docs/railway.md). The
+# droplet deploy (.github/workflows/deploy.yml) does not use it.
+#
+#   docker build -t anthonyl.im .
+#   docker run --rm -p 3000:3000 -e IG_WORKER_ENABLED=false -e TRIPS_REVIEW_WORKER=false anthonyl.im
+#
+# Versions. BUN_VERSION must equal .bun-version (the build fails when they
+# differ, so bump both together). YT_DLP_VERSION and DEV_BROWSER_VERSION are
+# pinned so a rebuild cannot change the tools under an unchanged commit; bump
+# yt-dlp when Instagram downloads start failing.
+ARG BUN_VERSION=1.4.4
+ARG NODE_VERSION=26
+ARG YT_DLP_VERSION=2026.12.06
+ARG DEV_BROWSER_VERSION=1.0.0
+
+FROM oven/bun:${BUN_VERSION}-slim AS bun
+COPY .bun-version /tmp/.bun-version
+RUN want="$(tr -d '[:space:]' < /tmp/.bun-version)"; have="$(bun --version)"; \
+    if [ "$want" != "$have" ]; then \
+      echo "Dockerfile BUN_VERSION ($have) differs from .bun-version ($want): bump both" >&2; exit 1; \
+    fi
+
+# ── Frontend ─────────────────────────────────────────────────────────────
+# `bun run build` also runs node scripts, so this stage has Node as well.
+FROM node:${NODE_VERSION}-bookworm-slim AS frontend
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+WORKDIR /app/frontend
+COPY frontend/package.json frontend/bun.lock frontend/bunfig.toml ./
+RUN bun install --frozen-lockfile
+# The frontend imports pure modules from server/src (trip types, limits).
+COPY server /app/server
+COPY frontend ./
+
+# Build-time frontend configuration. These are the publishable keys Vite bakes
+# into the bundle; Railway passes a service variable to the build only when it
+# is declared as an ARG here. An ARG nobody sets stays unset, so the app's own
+# default applies. VITE_DEV_BEARER (the local Clerk bypass), VITE_API_BASE and
+# VITE_BASE (PR previews) are left out on purpose: this image is production.
+ARG VITE_CLERK_PUBLISHABLE_KEY
+ARG VITE_CLERK_PROXY_URL
+ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_ANON_KEY
+ARG VITE_POSTHOG_KEY
+ARG VITE_POSTHOG_HOST
+ARG VITE_GOOGLE_PLACES_API_KEY
+ARG VITE_GOOGLE_MAP_TILES_API_KEY
+ARG VITE_ENABLE_SERVICE_WORKER
+RUN bun run build
+
+# ── Server dependencies (production only) ────────────────────────────────
+FROM bun AS deps
+WORKDIR /app
+COPY package.json bun.lock bunfig.toml ./
+RUN bun install --frozen-lockfile --production
+
+# ── dev-browser ──────────────────────────────────────────────────────────
+# The npm package downloads a native binary in its postinstall and never
+# fails the install when that download does, so check for the binary here:
+# an image that is silently missing a tool is worse than a failed build.
+FROM node:${NODE_VERSION}-bookworm-slim AS devbrowser
+ARG DEV_BROWSER_VERSION
+RUN npm install -g "dev-browser@${DEV_BROWSER_VERSION}" \
+ && install -m 0755 "$(npm root -g)/dev-browser/bin/dev-browser-bin" /dev-browser \
+ && /dev-browser --version
+
+# ── Runtime ──────────────────────────────────────────────────────────────
+FROM bun AS runtime
+ARG YT_DLP_VERSION
+ARG TARGETARCH
+
+# ffmpeg: transcription audio and frame extraction. chromium: the browser
+# dev-browser drives. tini: PID 1, so the browser daemon's orphaned children
+# are reaped and SIGTERM reaches the server. yt-dlp is the standalone build
+# (no Python in the image).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg chromium tini \
+ && rm -rf /var/lib/apt/lists/* \
+ && case "${TARGETARCH}" in \
+      amd64) asset=yt-dlp_linux ;; \
+      arm64) asset=yt-dlp_linux_aarch64 ;; \
+      *) echo "no yt-dlp build for ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL --retry 3 -o /usr/local/bin/yt-dlp \
+      "https://github.com/yt-dlp/yt-dlp/releases/download/${YT_DLP_VERSION}/${asset}" \
+ && chmod 0755 /usr/local/bin/yt-dlp \
+ && yt-dlp --version \
+ && ffmpeg -version | head -n 1 \
+ && chromium --version
+
+COPY --from=devbrowser /dev-browser /usr/local/bin/dev-browser
+# dev-browser opens a visible window unless told otherwise, and there is no
+# display here. Its config also points it at the apt Chromium, instead of a
+# Chrome it would download on first use.
+RUN install -d -o bun -g bun /home/bun/.dev-browser /home/bun/.dev-browser/v1 \
+ && printf '{ "headless": true, "chrome": "/usr/bin/chromium" }\n' > /home/bun/.dev-browser/v1/config.json \
+ && chown bun:bun /home/bun/.dev-browser/v1/config.json
+
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json bun.lock bunfig.toml index.ts ./
+COPY server ./server
+COPY deploy/docker-entrypoint.sh ./deploy/docker-entrypoint.sh
+COPY --from=frontend /app/frontend/dist ./frontend/dist
+
+# NODE_ENV=production is what turns dev bearers off and rate limits on
+# (server/src/config.ts). Railway sets PORT itself; 3000 is for a plain
+# `docker run`.
+ENV NODE_ENV=production \
+    PORT=3000 \
+    LANG=C.UTF-8 \
+    HOME=/home/bun
+
+# The server downloads and decodes media from the internet; it does not need
+# root for any of it.
+USER bun
+EXPOSE 3000
+
+ENTRYPOINT ["tini", "--", "/app/deploy/docker-entrypoint.sh"]
+CMD ["bun", "run", "index.ts"]

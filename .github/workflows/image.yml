@@ -1,0 +1,142 @@
+name: Container image
+
+# Builds the Dockerfile Railway deploys from and runs the result: the server
+# must answer /health and serve the site, and the tools the Instagram import
+# shells out to (yt-dlp, ffmpeg, dev-browser + Chromium) must run as the
+# image's user. Not part of `pr-gate`: it runs only when a file the image is
+# made from changes (frontend and server source are already built and tested
+# by the gate), so most PRs never start it.
+#
+# Railway rebuilds the image itself on every push to main; this is the check
+# that a change to the packaging works before it gets there. docs/railway.md.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".bun-version"
+      - "deploy/docker-entrypoint.sh"
+      - "package.json"
+      - "bun.lock"
+      - "frontend/package.json"
+      - "frontend/bun.lock"
+      - ".github/workflows/image.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: image-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: image-build-and-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No VITE_* build arguments: the bundle builds without them (as
+      # pr-frontend-build does), and no key belongs in a PR's image.
+      - name: Build
+        run: docker build --progress=plain -t anthonyl-im:ci .
+
+      - name: Image size
+        run: docker image ls anthonyl-im:ci
+
+      # Background jobs off, as in the side-by-side trial. A cookie value is
+      # passed so the entrypoint's decoding is exercised too.
+      - name: Start
+        run: |
+          docker run -d --name site -p 3000:3000 \
+            -e IG_WORKER_ENABLED=false \
+            -e TRIPS_REVIEW_WORKER=false \
+            -e YT_DLP_COOKIES_B64="$(printf '# Netscape HTTP Cookie File\n' | base64 -w0)" \
+            anthonyl-im:ci
+
+      - name: Wait for /health
+        run: |
+          for i in $(seq 1 30); do
+            if body="$(curl -fsS --max-time 2 http://127.0.0.1:3000/health)"; then
+              echo "$body"
+              echo "$body" | grep -q '"status":"ok"'
+              echo "$body" | grep -q '"environment":"production"'
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::/health did not answer within 30 s"
+          docker logs site
+          exit 1
+
+      - name: Site and API answer
+        run: |
+          set -euo pipefail
+          # /health/ready fails when frontend/dist/index.html is not in the image.
+          curl -fsS --max-time 10 http://127.0.0.1:3000/health/ready
+          echo
+          for path in / /lab /breathwork /trips /home; do
+            curl -fsS --max-time 10 -o /tmp/page.html "http://127.0.0.1:3000$path"
+            grep -qi '<!doctype html' /tmp/page.html || { echo "::error::$path is not HTML"; exit 1; }
+          done
+          curl -fsS --max-time 10 -o /dev/null -D - http://127.0.0.1:3000/sw.js | grep -i 'service-worker-allowed'
+          # A Clerk-gated route answers 401 JSON, not the SPA shell: the API is mounted.
+          code="$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/trips)"
+          [ "$code" = "401" ] || { echo "::error::/api/trips answered $code, expected 401"; exit 1; }
+
+      - name: Tools run as the image's user
+        run: |
+          set -euo pipefail
+          [ "$(docker exec site id -u)" != "0" ] || { echo "::error::the server runs as root"; exit 1; }
+          docker exec site yt-dlp --version
+          docker exec site sh -c 'ffmpeg -version | head -n 1'
+          docker exec site chromium --version
+          docker exec site dev-browser --version
+          # The entrypoint decoded the cookie file, told the server where it
+          # is, and did not hand the encoded copy on.
+          docker exec site sh -c 'for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = bun ] && tr "\0" "\n" < "$p/environ"; done' > /tmp/server.env
+          ! grep -q '^YT_DLP_COOKIES_B64=' /tmp/server.env
+          cookies="$(sed -n 's/^YT_DLP_COOKIES_FILE=//p' /tmp/server.env | head -n 1)"
+          [ -n "$cookies" ] || { echo "::error::YT_DLP_COOKIES_FILE is not set for the server"; exit 1; }
+          docker exec site sh -c 'test -s "$1" && stat -c "%a %n" "$1"' sh "$cookies"
+
+      # The same shape of script server/src/igPlaces/wire.ts hands dev-browser
+      # (`dev-browser run FILE`, no flags): open a page, read the <video> src.
+      - name: Headless browser reads a page
+        run: |
+          set -euo pipefail
+          docker exec -i site sh -c 'cat > /tmp/smoke.js' <<'EOF'
+          const page = await browser.newPage()
+          try {
+            await page.goto('data:text/html,<video src="https://example.com/clip.mp4"></video>', { waitUntil: 'domcontentloaded', timeout: 25000 })
+            const src = await page.evaluate(() => document.querySelector('video').getAttribute('src'))
+            console.log(src)
+          } finally {
+            await page.close()
+          }
+          EOF
+          out="$(docker exec site dev-browser run /tmp/smoke.js)"
+          echo "$out"
+          [ "$(echo "$out" | tail -n 1)" = "https://example.com/clip.mp4" ]
+
+      # Railway stops a deployment with SIGTERM; the server must exit by
+      # itself well inside the draining window (.railway/railway.ts).
+      - name: SIGTERM stops the server cleanly
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          docker stop --time 15 site
+          took=$(( $(date +%s) - start ))
+          code="$(docker inspect -f '{{.State.ExitCode}}' site)"
+          echo "stopped in ${took}s, exit code $code"
+          [ "$code" = "0" ] || { echo "::error::exit code $code (137 means it was killed)"; exit 1; }
+
+      - name: Server log
+        if: always()
+        run: docker logs site 2>&1 | tail -n 80 || true

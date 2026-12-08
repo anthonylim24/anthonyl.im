@@ -1,0 +1,76 @@
+# Railway
+
+The server packaged to run on [Railway](https://railway.com): one container holding the Bun server (site and API), the built frontend and the tools the Instagram import shells out to. The DigitalOcean droplet is still the live server ([`deploy/README.md`](../deploy/README.md)); nothing here changes it. This is for running the two side by side before any cutover.
+
+| Piece | File |
+|-------|------|
+| Image | [`Dockerfile`](../Dockerfile), [`.dockerignore`](../.dockerignore) |
+| Entrypoint (yt-dlp cookies from a variable) | [`deploy/docker-entrypoint.sh`](../deploy/docker-entrypoint.sh) |
+| Service settings as code | [`.railway/railway.ts`](../.railway/railway.ts) |
+| Image build and smoke test on PRs | [`.github/workflows/image.yml`](../.github/workflows/image.yml) |
+
+## The image
+
+Four build stages, one runtime:
+
+- **Frontend.** `bun run build` in `frontend/`, with the `VITE_*` values Railway passes as build arguments. Railway hands a service variable to the build only when the Dockerfile declares it as an `ARG`, so a new `VITE_*` variable needs a line there. `VITE_DEV_BEARER`, `VITE_API_BASE` and `VITE_BASE` are deliberately not declared.
+- **Server dependencies.** `bun install --frozen-lockfile --production` at the root.
+- **Tools.** `ffmpeg`, `chromium` and `tini` from Debian; `yt-dlp` (standalone build, no Python) and `dev-browser` at the versions pinned at the top of the Dockerfile. A tool that fails to download fails the build, and Railway keeps the previous deployment. On the droplet the same failure is a warning and the import degrades.
+- **Runtime.** Runs as the `bun` user, not root, with `NODE_ENV=production`. `tini` is PID 1. dev-browser is configured headless and pointed at the apt Chromium (`~/.dev-browser/v1/config.json`).
+
+Versions: `BUN_VERSION` in the Dockerfile must equal `.bun-version`; the build fails when they differ, so bump both. Bump `YT_DLP_VERSION` when Instagram downloads start failing.
+
+Run it locally:
+
+```bash
+docker build -t anthonyl.im .
+docker run --rm -p 3000:3000 -e IG_WORKER_ENABLED=false -e TRIPS_REVIEW_WORKER=false anthonyl.im
+curl -s http://localhost:3000/health
+```
+
+No `.env` is ever in the image (`.dockerignore`), so every key comes from the platform.
+
+## Service settings
+
+`.railway/railway.ts` is Railway's Infrastructure as Code. (`railway.json` is deprecated: new services cannot use it and Railway stops reading it on 2027-01-01.) Railway does **not** read the file on a deploy. It takes effect when someone runs the CLI from a checkout linked to the project:
+
+```bash
+bun install                # the `railway` package the file imports
+railway link               # once: pick the project and environment
+railway config plan        # read-only: what would change
+railway config apply       # the same plan; asks before changing anything
+```
+
+It declares one service, `anthonyl-im`: built from this repo's `main` with the Dockerfile, healthcheck on `/health` (a deploy goes live only once it answers; until then the previous deployment serves), restart on any exit, and 15 s between SIGTERM and SIGKILL so the server can finish its requests and drain its workers. The file exports `partial = "site"`, so it manages only that service and leaves anything else in the Railway project alone.
+
+Read the plan before applying, every time. Two things in particular are not covered by Railway's documentation and the plan is the only place to see them: whether a variable set in the dashboard but not named in the file is removed, and what `preserve()` does for a variable that has not been set yet. If the plan lists a variable for removal that should stay, add its name to `SET_IN_RAILWAY` in the file.
+
+## Variables
+
+Set these on the service in the Railway dashboard. The file lists them with `preserve()`, which keeps whatever value Railway holds, so no secret is ever written in the repo.
+
+| Variable | Notes |
+|----------|-------|
+| `CLERK_SECRET_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `APIFY_TOKEN` | Copy from the droplet's `~/.env`, the only copy of the server secrets |
+| `GOOGLE_MAPS_API_KEY` | The droplet's key is IP-restricted to the droplet. It answers from Railway only once the key allows Railway's outbound address (Static Outbound IPs) or the restriction changes |
+| `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`, `VITE_GOOGLE_PLACES_API_KEY`, `VITE_GOOGLE_MAP_TILES_API_KEY` | Build-time, from the `FRONTEND_ENV` GitHub secret and the `VITE_*` repository secret and variables. Changing one needs a redeploy, since it is baked into the bundle |
+| Optional keys in `~/.env` (`JEV_API_KEY`, `CEREBRAS_API_KEY`, `KAKAO_REST_API_KEY`, `BRIGHT_DATA_API_KEY`, `METRICS_TOKEN`, the agent sign-in variables) | Same meaning as in [`env.md`](env.md). Add each one's name to `SET_IN_RAILWAY` if the plan would remove it |
+| `YT_DLP_COOKIES_B64` | Replaces the droplet's `/etc/yt-dlp/instagram.cookies`: `base64 < instagram.cookies \| tr -d '\n'`. The entrypoint decodes it to a file and sets `YT_DLP_COOKIES_FILE` |
+
+Never set `IG_DEV_BEARER` or `VITE_DEV_BEARER` there. `PORT` is Railway's to set.
+
+## Background jobs
+
+`BACKGROUND_JOBS` at the top of `.railway/railway.ts` sets `IG_WORKER_ENABLED` and `TRIPS_REVIEW_WORKER` together. It is `false`: while the droplet is live, only one of the two servers may run the Instagram import worker and the AI review sweep, because both claim rows from the same Supabase database. With the jobs off, the Railway service still serves the site and the whole API. An import or review requested through it is queued in the database and the droplet's workers pick it up within a minute; a review asked for through `/enhance` still starts in the process that received it.
+
+At cutover, set it to `true` and apply in the same step that stops the droplet's jobs.
+
+## What differs from the droplet
+
+- **Sign-in on the trial address.** The frontend is built with the production Clerk key, which only works on `anthonyl.im`. On a `*.up.railway.app` address the public apps work (Lim, the lab page, BreathFlow, the static pages) but Trips cannot sign in. Checking Trips before cutover needs a hostname under `anthonyl.im` pointed at Railway.
+- **Rate limiting on the trial address.** The limiter trusts `CF-Connecting-IP`, which is only trustworthy behind Cloudflare. Reached directly at its Railway address, a caller can set that header and get a fresh bucket per request. Fine for a private trial, not for a public one.
+- **Old bundles.** The droplet deploy copies the previous builds' hashed chunks forward for 14 days. An image holds one build, so a tab left open across a deploy that then lazy-loads a chunk gets a 404 and reloads once (`lazyRetry`, `RouteErrorBoundary`).
+- **PR previews.** `/preview/pr/<n>/` is published onto the droplet's disk and has no equivalent here yet; on Railway those paths answer 404.
+- **No restart bridge, watchdog or nginx.** Railway's healthcheck and deployment overlap replace `deploy/restart.sh`; its restart policy replaces systemd and the watchdog. `REUSE_PORT` stays unset.
+- **Memory.** The systemd unit caps the server and its children at 700 MB. No limit is declared here; set one in the service's settings if the bill needs a ceiling.
+- **Healthcheck.** Railway asks `/health` only while deploying, not afterwards. `.github/workflows/uptime.yml` still probes whatever `anthonyl.im` points at.
