@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /** Largest video the worker will hold on disk. Instagram reels are a few
- *  MB to a few tens of MB; anything bigger is not worth a 1 GB droplet. */
+ *  MB to a few tens of MB; anything bigger is not worth the disk and memory. */
 export const MAX_VIDEO_BYTES = 80 * 1024 * 1024;
 /** Same, for a single carousel image. */
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;

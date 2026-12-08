@@ -42,8 +42,8 @@ describe("clientAddress on Railway", () => {
   });
 });
 
-// Header shapes nginx on the droplet produces (deploy/nginx/anthonyl.im.conf):
-// X-Forwarded-For ends with, and X-Real-IP is, the peer nginx saw.
+// Off Railway, behind a proxy that appends to X-Forwarded-For (nginx's
+// default): the header ends with, and X-Real-IP is, the peer that proxy saw.
 describe("clientAddress behind our own proxy", () => {
   const none = {};
   test("through Cloudflare, the visitor is the one Cloudflare names", () => {

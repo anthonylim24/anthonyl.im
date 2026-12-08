@@ -50,7 +50,7 @@ jobs:
       - name: Image size
         run: docker image ls anthonyl-im:ci
 
-      # Background jobs off, as in the side-by-side trial. A cookie value is
+      # Background jobs off: nothing here should claim real work. A cookie value is
       # passed so the entrypoint's decoding is exercised too.
       - name: Start
         run: |

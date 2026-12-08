@@ -73,13 +73,13 @@ test("/health stays public; /health/metrics needs a local shell or the token", a
   expect(
     (await app.request("/health/metrics", { headers: { "cf-connecting-ip": "203.0.113.1" } }, peer("127.0.0.1"))).status,
   ).toBe(403)
-  // nginx connects from loopback too, but carries Cloudflare's headers.
+  // A local proxy connects from loopback too, but carries forwarding headers.
   expect(
     (await app.request("/health/metrics", { headers: { "x-forwarded-for": "203.0.113.1" } }, peer("127.0.0.1"))).status,
   ).toBe(403)
   expect((await app.request("/health/metrics", {}, peer("203.0.113.9"))).status).toBe(403)
 
-  // curl on the droplet.
+  // curl inside the container.
   const local = await app.request("/health/metrics", {}, peer("127.0.0.1"))
   expect(local.status).toBe(200)
   expect(local.headers.get("cache-control")).toBe("no-store")
