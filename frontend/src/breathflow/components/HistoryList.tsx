@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { LayoutGroup } from 'motion/react'
 import { Link } from 'react-router-dom'
 import { sx } from '@/styles/merge'
@@ -38,6 +38,17 @@ export function HistoryList({ sessions }: HistoryListProps) {
     : sessions.filter((session) => session.techniqueId === filter)
   const visible = filtered.slice(0, visibleCount)
 
+  // "Show more" goes away under the focus once the last page is out; the focus
+  // moves to the first row it revealed, which is where reading continues.
+  const listRef = useRef<HTMLUListElement>(null)
+  const revealFrom = useRef<number | null>(null)
+  useEffect(() => {
+    if (revealFrom.current === null) return
+    const link = listRef.current?.children[revealFrom.current]?.querySelector('a')
+    revealFrom.current = null
+    link?.focus()
+  }, [visibleCount])
+
   return (
     <div>
       {techniquesInHistory.length > 1 && (
@@ -64,7 +75,7 @@ export function HistoryList({ sessions }: HistoryListProps) {
         </LayoutGroup>
       )}
 
-      <ul>
+      <ul ref={listRef}>
         {visible.map((session) => {
           const protocol = getProtocol(session.techniqueId)
           const moodShift = formatMoodShift(session.moodBefore, session.moodAfter)
@@ -108,7 +119,10 @@ export function HistoryList({ sessions }: HistoryListProps) {
         <button
           type="button"
           {...sx(bf.showMoreBtn)}
-          onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+          onClick={(event) => {
+            if (document.activeElement === event.currentTarget) revealFrom.current = visibleCount
+            setVisibleCount(visibleCount + PAGE_SIZE)
+          }}
         >
           Show more
         </button>
