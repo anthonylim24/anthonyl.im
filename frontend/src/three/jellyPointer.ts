@@ -139,7 +139,8 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
   }
 
   const onDown = (e: PointerEvent) => {
-    if (reducedMotion || isControl(e.target) || e.button > 0) return
+    // One grab at a time: a second finger would take over the drag and strand the first body pinned.
+    if (drag || reducedMotion || isControl(e.target) || e.button > 0) return
     setPointer(e)
     const found = pick()
     if (!found) return
