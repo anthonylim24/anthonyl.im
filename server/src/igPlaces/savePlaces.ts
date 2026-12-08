@@ -1,5 +1,5 @@
 // server/src/igPlaces/savePlaces.ts
-import type { EnrichedPlace, PostPayload } from './types';
+import type { EnrichedPlace, PostPayload, StoredMedia } from './types';
 import type { SupabaseClient } from './supabase';
 
 export function upsertPostFactory(sb: SupabaseClient) {
@@ -9,6 +9,7 @@ export function upsertPostFactory(sb: SupabaseClient) {
     payload: PostPayload,
     transcript: string | undefined,
     ocrText: string | undefined,
+    media?: StoredMedia[],
   ): Promise<number> {
     const rows = await sb.insert<{ id: number }>(
       'instagram_posts',
@@ -25,6 +26,9 @@ export function upsertPostFactory(sb: SupabaseClient) {
         raw: payload.raw,
         source: payload.source,
         fetched_at: new Date().toISOString(),
+        // Left out when nothing new was kept, so pictures kept by an earlier
+        // read survive a read whose copies failed.
+        ...(media?.length ? { media } : {}),
       },
       { onConflict: 'dedupe_key', returning: 'representation' },
     );

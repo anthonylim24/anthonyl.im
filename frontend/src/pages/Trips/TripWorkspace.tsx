@@ -176,7 +176,7 @@ function PlacePhoto({ item, city }: { item: ItineraryItem; city: string }) {
   const lat = item.location?.lat
   const lng = item.location?.lng
   const category = item.reservation?.type ?? item.location?.category
-  const stop = typeof lat === "number" && typeof lng === "number" ? { id: item.id, title: item.location?.name || item.title, lat, lng, category } : null
+  const stop = typeof lat === "number" && typeof lng === "number" ? { id: item.id, title: item.location?.name || item.title, lat, lng, category, links: item.links } : null
   const photo = useStopPhoto(stop, city, 720)
   const [failed, setFailed] = useState<string | null>(null)
   if (photo.status !== "ready" || failed === photo.url) return null

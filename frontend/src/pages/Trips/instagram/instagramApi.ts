@@ -33,6 +33,12 @@ export interface IgPlace {
   geocode_disagree?: boolean
 }
 
+/** A picture kept from the post, served from this site. `video`: the cover frame of a video. */
+export interface IgMedia {
+  type: "image" | "video"
+  url: string
+}
+
 export interface IgJob {
   id: number
   url: string
@@ -51,12 +57,13 @@ export interface IgJob {
     owner_username?: string | null
     shortcode?: string | null
     location_tag?: { name?: string } | null
+    media?: IgMedia[]
   } | null
 }
 
 export interface SavedPlace extends IgPlace {
   created_at: string
-  post: { id: number; url: string; shortcode: string | null; owner_username: string | null; caption: string | null } | null
+  post: { id: number; url: string; shortcode: string | null; owner_username: string | null; caption: string | null; media?: IgMedia[] } | null
 }
 
 export interface SubmitResult {
@@ -89,15 +96,32 @@ const check = (res: Response) =>
 // shapes the sheet iterates are made safe here, at the boundary.
 const asArray = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
 
+/** Only pictures this site serves are ever put in an `<img>`. */
+const MEDIA_URL = /^\/api\/ig-media\/[A-Za-z0-9_-]{4,64}\/\d\.jpg$/
+
+export function cleanMedia(value: unknown): IgMedia[] {
+  return asArray<Partial<IgMedia> | null>(value).flatMap((item) =>
+    item != null && typeof item.url === "string" && MEDIA_URL.test(item.url)
+      ? [{ type: item.type === "video" ? ("video" as const) : ("image" as const), url: item.url }]
+      : [],
+  )
+}
+
 export function normalizeJobs(body: unknown): IgJob[] {
   return asArray<IgJob | null>(body)
     .filter((job): job is IgJob => job != null && typeof job === "object")
-    .map((job) => (Array.isArray(job.places) ? job : { ...job, places: [] }))
+    .map((job) => ({
+      ...job,
+      places: Array.isArray(job.places) ? job.places : [],
+      post_preview: job.post_preview ? { ...job.post_preview, media: cleanMedia(job.post_preview.media) } : job.post_preview,
+    }))
 }
 
 export function normalizeSaved(body: unknown): { places: SavedPlace[]; total: number; hasMore: boolean } {
   const raw = (body != null && typeof body === "object" ? body : {}) as { places?: unknown; total?: unknown; hasMore?: unknown }
-  const places = asArray<SavedPlace | null>(raw.places).filter((place): place is SavedPlace => place != null && typeof place === "object")
+  const places = asArray<SavedPlace | null>(raw.places)
+    .filter((place): place is SavedPlace => place != null && typeof place === "object")
+    .map((place) => (place.post ? { ...place, post: { ...place.post, media: cleanMedia(place.post.media) } } : place))
   return { places, total: typeof raw.total === "number" ? raw.total : places.length, hasMore: raw.hasMore === true }
 }
 
@@ -126,6 +150,14 @@ const jobActionEffect = Effect.fn("Instagram.jobAction")(function* (
 ) {
   const token = yield* readAuthToken(getToken)
   const res = yield* fetchApi(`${BASE}/jobs/${jobId}/${action}`, { method: "POST", headers: bearerHeaders(token) })
+  yield* check(res)
+})
+
+const deleteJobEffect = Effect.fn("Instagram.deleteJob")(function* (getToken: GetToken, jobId: number) {
+  const token = yield* readAuthToken(getToken)
+  const res = yield* fetchApi(`${BASE}/jobs/${jobId}`, { method: "DELETE", headers: bearerHeaders(token) })
+  // Already gone (deleted from another tab) is the outcome that was asked for.
+  if (res.status === 404 && (res.headers.get("content-type") ?? "").includes("application/json")) return
   yield* check(res)
 })
 
@@ -164,6 +196,11 @@ export function retryJob(getToken: GetToken, jobId: number): Promise<void> {
 /** Read a post again from scratch (its places are replaced). */
 export function reextractJob(getToken: GetToken, jobId: number): Promise<void> {
   return runPromise(jobActionEffect(getToken, jobId, "reextract"))
+}
+
+/** Delete an import: the post leaves the list and its places leave Saved. Stops already on a trip stay. */
+export function deleteJob(getToken: GetToken, jobId: number): Promise<void> {
+  return runPromise(deleteJobEffect(getToken, jobId))
 }
 
 export function listSaved(

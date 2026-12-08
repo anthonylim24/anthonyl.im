@@ -39,6 +39,8 @@ export interface AtlasMapProps {
   onSelectIdea?: (ideaId: string) => void
   /** What a wishlist pin's preview card says while it is hovered or focused; no card without it. */
   ideaPreview?: (ideaId: string, via: IdeaHover["via"]) => ReactNode
+  /** What a pin's preview card says while it is hovered or focused; no card without it (the Instagram sheet's places). */
+  pinPreview?: (pinId: string, via: IdeaHover["via"]) => ReactNode
   /** One neighborhood drawn under the pins, framed top-down while it is. Keep the object stable: a new one redraws it. */
   area?: AreaShape | null
   /** Hero globe: slow spin, page scroll passes through, no controls. */
@@ -143,6 +145,7 @@ export function AtlasMap({
   ideaPins = NO_PINS,
   onSelectIdea,
   ideaPreview,
+  pinPreview,
   area = null,
   ambient = false,
   padding,
@@ -167,7 +170,12 @@ export function AtlasMap({
   const ideas = ideasShown && !ambient ? ideaPins : NO_PINS
   const [ideaHover, reportIdeaHover, holdIdeaHover] = useIdeaHover()
   // A pin hidden from the key or taken off the wishlist sends no leave event: its preview goes with it.
-  const previewed = ideaHover && ideaPreview && ideas.some((pin) => pin.id === ideaHover.id) ? ideaHover : null
+  const previewsIdea = ideaHover !== null && ideaPreview !== undefined && ideas.some((pin) => pin.id === ideaHover.id)
+  const previewsPin = ideaHover !== null && !previewsIdea && pinPreview !== undefined && pins.some((pin) => pin.id === ideaHover.id)
+  const previewed = previewsIdea || previewsPin ? ideaHover : null
+  const reportPinHover = useLatestCallback((next: IdeaHover | null, how?: "leave") => {
+    if (pinPreview) reportIdeaHover(next, how)
+  })
   const latest = useRef({ pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, area })
   useLayoutEffect(() => {
     latest.current = { pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, area }
@@ -227,6 +235,7 @@ export function AtlasMap({
           onHover: hover,
           onSelectIdea: selectIdea,
           onIdeaHover: reportIdeaHover,
+          onPinHover: reportPinHover,
           // A dead GL context: the chart takes over for good, and the map's context and listeners go.
           onError: () => {
             letGo()
@@ -366,7 +375,9 @@ export function AtlasMap({
         // The content may load lazily: no empty frame while it does, and no broken page if it cannot.
         <OverlayBoundary key={previewed.id} onError={() => reportIdeaHover(null)}>
           <Suspense fallback={null}>
-            <IdeaHoverCard hover={previewed} hold={holdIdeaHover}>{ideaPreview?.(previewed.id, previewed.via)}</IdeaHoverCard>
+            <IdeaHoverCard hover={previewed} hold={holdIdeaHover}>
+              {previewsIdea ? ideaPreview?.(previewed.id, previewed.via) : pinPreview?.(previewed.id, previewed.via)}
+            </IdeaHoverCard>
           </Suspense>
         </OverlayBoundary>
       )}

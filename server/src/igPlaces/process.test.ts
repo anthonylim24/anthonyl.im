@@ -21,6 +21,31 @@ const enriched: EnrichedPlace = {
 };
 
 describe('process', () => {
+  test('pictures are kept once per post and saved with it; a failed copy never fails the job', async () => {
+    const base = () => ({
+      buildBundle: mock(async () => ({ caption: 'cap', hashtags: [], mentions: [] })),
+      extract: mock(async () => [voted]), geocode: mock(async () => enriched),
+      savePlaces: mock(async () => undefined), complete: mock(async () => undefined),
+      fail: mock(async () => undefined), setStep: mock(async () => undefined), log: mock(async () => undefined),
+    });
+    const job = { id: 1, userId: 'u', url: 'https://i', dedupeKey: 'd' } as any;
+
+    const fresh = { ...base(), fetchPost: mock(async () => payload), upsertPost: mock(async () => 99), keepMedia: mock(async () => [{ n: 0, type: 'image' as const }]) };
+    await createProcessor(fresh)(job);
+    expect(fresh.keepMedia).toHaveBeenCalledTimes(1);
+    expect((fresh.upsertPost.mock.calls[0] as unknown[])[5]).toEqual([{ n: 0, type: 'image' }]);
+
+    const cached = { ...base(), fetchPost: mock(async () => ({ ...payload, storedMedia: [{ n: 0, type: 'image' as const }] })), upsertPost: mock(async () => 99), keepMedia: mock(async () => []) };
+    await createProcessor(cached)(job);
+    expect(cached.keepMedia).not.toHaveBeenCalled();
+    expect((cached.upsertPost.mock.calls[0] as unknown[])[5]).toBeUndefined();
+
+    const broken = { ...base(), fetchPost: mock(async () => payload), upsertPost: mock(async () => 99), keepMedia: mock(async () => { throw new Error('storage down'); }) };
+    await createProcessor(broken)(job);
+    expect(broken.complete).toHaveBeenCalled();
+    expect(broken.fail).not.toHaveBeenCalled();
+  });
+
   test('happy path: fetch → bundle → extract → enrich → save → complete', async () => {
     const stepLog: string[] = [];
     const fetchPost = mock(async () => payload);

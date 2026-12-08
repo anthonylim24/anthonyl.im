@@ -51,7 +51,7 @@ describe('createJobLister', () => {
   const tables: Record<string, unknown[]> = {
     instagram_jobs: jobs,
     instagram_places: [{ id: 10, post_id: 6, name: 'Onion' }],
-    instagram_posts: [{ id: 5, caption: 'cafe day', transcript: null, ocr_text: null, location_tag: null }],
+    instagram_posts: [{ id: 5, caption: 'cafe day', transcript: null, ocr_text: null, location_tag: null, shortcode: 'ABCD', media: [{ n: 0, type: 'video' }] }],
     instagram_job_logs: [{ id: 100, job_id: 1, step: 'done', level: 'info', message: 'ok' }],
   };
 
@@ -87,6 +87,7 @@ describe('createJobLister', () => {
     expect(listed.map((job) => job.places.length)).toEqual([0, 1]);
     expect(listed.map((job) => job.logs.length)).toEqual([1, 0]);
     expect(listed[0]!.post_preview.caption).toBe('cafe day');
+    expect(listed[0]!.post_preview.media).toEqual([{ type: 'video', url: '/api/ig-media/ABCD/0.jpg' }]);
     expect(listed[1]!.post_preview).toBeNull();
   });
 

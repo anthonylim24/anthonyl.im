@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest"
 import {
   bestDayFor,
+  coverFromLinks,
   dayWithPlace,
   describeProblem,
   extractInstagramUrls,
   isInstagramUrl,
   jobProgress,
   placeCategory,
+  placesElsewhere,
   postLabel,
+  postLink,
+  shortcodeOf,
   stopFromPlace,
+  tripGround,
 } from "../instagram/instagram"
 import { normalizeJobs, normalizeSaved, type IgJob, type IgPlace } from "../instagram/instagramApi"
 import { makeItem, makeTrip } from "./tripFixtures"
@@ -171,5 +176,70 @@ describe("API boundary", () => {
     expect(normalizeSaved(null)).toEqual({ places: [], total: 0, hasMore: false })
     expect(normalizeSaved({ places: "x", total: 3 })).toEqual({ places: [], total: 3, hasMore: false })
     expect(normalizeSaved({ places: [{ id: 1 }], hasMore: true })).toEqual({ places: [{ id: 1 }], total: 1, hasMore: true })
+  })
+})
+
+describe("where a trip is", () => {
+  const honolulu = { lat: 21.31, lng: -157.86 }
+  const spot = (id: number, post_id: number, lat: number | null, lng: number | null) => ({ id, post_id, lat, lng })
+
+  it("is its pinned stops, its wishlist and its centre", () => {
+    const trip = makeTrip({ center: honolulu })
+    trip.days[0]!.items = [makeItem({ location: { name: "Waikiki", lat: 21.28, lng: -157.83, source: "user" } }), makeItem({ title: "No pin" })]
+    trip.ideas = [makeItem({ location: { name: "Hanauma Bay", lat: 21.27, lng: -157.69, source: "user" } })]
+    expect(tripGround(trip)).toHaveLength(3)
+    expect(tripGround(makeTrip())).toEqual([])
+  })
+
+  it("puts Korea elsewhere on a Hawaii trip, keeps the next island, and says nothing for a trip with no place yet", () => {
+    const places = [spot(1, 1, 37.56, 126.97), spot(2, 2, 20.89, -156.47), spot(3, 3, 21.3, -157.85)]
+    expect([...placesElsewhere([honolulu], places)]).toEqual([1])
+    expect(placesElsewhere([], places).size).toBe(0)
+  })
+
+  it("measures from the nearest part of the trip, so two cities both count", () => {
+    const seoul = { lat: 37.56, lng: 126.97 }
+    const busan = { lat: 35.18, lng: 129.07 }
+    expect(placesElsewhere([seoul, busan], [spot(1, 1, 35.16, 129.16), spot(2, 1, 37.5, 127.03)]).size).toBe(0)
+    expect([...placesElsewhere([seoul], [spot(1, 1, 35.16, 129.16)])]).toEqual([1])
+  })
+
+  it("sends a place with no pin where the rest of its post goes", () => {
+    const away = [spot(1, 5, 37.56, 126.97), spot(2, 5, null, null)]
+    expect([...placesElsewhere([honolulu], away)].sort()).toEqual([1, 2])
+    const mixed = [spot(1, 5, 37.56, 126.97), spot(2, 5, 21.3, -157.85), spot(3, 5, null, null), spot(4, 6, null, null)]
+    expect([...placesElsewhere([honolulu], mixed)]).toEqual([1])
+  })
+})
+
+describe("a post's link and cover", () => {
+  it("reads the shortcode from a post link, never from a share link", () => {
+    expect(shortcodeOf("https://www.instagram.com/reel/Cabc123/?igsh=x")).toBe("Cabc123")
+    expect(shortcodeOf("https://www.instagram.com/someone/p/DEFG456")).toBe("DEFG456")
+    expect(shortcodeOf("https://www.instagram.com/share/reel/BAbcdEFgh")).toBe("")
+    expect(shortcodeOf("https://example.com/p/Cabc123/")).toBe("")
+  })
+
+  it("gives a stop the post's real address when it was pasted as a share link", () => {
+    const base = { url: "https://www.instagram.com/share/reel/BAbcdEFgh", post_preview: { caption: null, shortcode: "Cabc123" } }
+    expect(postLink(base)).toBe("https://www.instagram.com/reel/Cabc123/")
+    expect(postLink({ url: "https://www.instagram.com/p/Cabc123/?x=1", post_preview: { caption: null, shortcode: "Cabc123" } })).toBe("https://www.instagram.com/p/Cabc123/?x=1")
+    expect(postLink({ url: base.url, post_preview: null })).toBe(base.url)
+    expect(postLink({ url: base.url, post_preview: { caption: null, shortcode: "../etc" } })).toBe(base.url)
+  })
+
+  it("finds the kept cover behind a stop's Instagram link", () => {
+    expect(coverFromLinks(["https://tabelog.com/x", "https://www.instagram.com/p/Cabc123/"])).toBe("/api/ig-media/Cabc123/0.jpg")
+    expect(coverFromLinks(["https://www.instagram.com/share/reel/BAbcdEFgh"])).toBeNull()
+    expect(coverFromLinks(undefined)).toBeNull()
+  })
+
+  it("keeps only pictures this site serves", () => {
+    const [read] = normalizeJobs([
+      { id: 1, places: [], post_preview: { caption: null, media: [{ type: "video", url: "/api/ig-media/Cabc123/0.jpg" }, { type: "image", url: "https://evil.example/x.jpg" }, { url: "javascript:alert(1)" }, null] } },
+    ])
+    expect(read!.post_preview!.media).toEqual([{ type: "video", url: "/api/ig-media/Cabc123/0.jpg" }])
+    const saved = normalizeSaved({ places: [{ id: 2, post: { id: 1, media: "nope" } }] })
+    expect(saved.places[0]!.post!.media).toEqual([])
   })
 })

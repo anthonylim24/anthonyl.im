@@ -11,6 +11,8 @@ export interface InstagramPlacesDeps {
   listJobs: (userId: string, limit?: number, opts?: { logs?: boolean }) => Promise<unknown>;
   retryJob: (jobId: number, userId: string) => Promise<boolean>;
   reextractJob: (jobId: number, userId: string) => Promise<boolean>;
+  /** Remove an import and the places it gave the user. 'busy': it is being read right now. */
+  deleteJob?: (jobId: number, userId: string) => Promise<'deleted' | 'busy' | 'missing'>;
   listExtractedPlaces: (opts: ExtractedPlacesOpts) => Promise<{ places: unknown[]; total: number; hasMore: boolean }>;
   listIgPlaceDays: (opts: { userId: string; placeId: number }) => Promise<number[]>;
   setIgPlaceDays: (opts: { userId: string; placeId: number; days: number[] }) => Promise<void>;
@@ -98,6 +100,17 @@ export function createInstagramPlacesRouter(deps: InstagramPlacesDeps) {
     const ok = await deps.reextractJob(id, userId);
     if (!ok) return c.json({ error: 'job not found' }, 404);
     return c.json({ ok: true });
+  });
+
+  r.delete('/jobs/:id', async (c) => {
+    const userId = c.get('userId' as never) as string;
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'invalid job id' }, 400);
+    if (!deps.deleteJob) return c.json({ error: 'not supported' }, 501);
+    const result = await deps.deleteJob(id, userId);
+    if (result === 'missing') return c.json({ error: 'job not found' }, 404);
+    if (result === 'busy') return c.json({ error: 'job is being read' }, 409);
+    return new Response(null, { status: 204 });
   });
 
   r.get('/extracted', async (c) => {

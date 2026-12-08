@@ -21,6 +21,7 @@ import { createBusynessFetcher } from './fetchBusyness';
 import { inTempDir, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveBodyToFile, YT_DLP_MAX_FILESIZE } from './download';
 import type { LookupQuery } from './geocode';
 import { shortcodeOf } from './normalizeUrl';
+import { cleanStoredMedia, createMediaStore, mediaLinks, type MediaStore } from './media';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir, hostname } from 'node:os';
 import { join } from 'node:path';
@@ -327,6 +328,7 @@ export function buildWorld() {
   const fetchComments = createCommentsFetcher({ brightDataApiKey: config.brightDataApiKey, apifyToken: config.apifyToken });
 
   const findCachedPost = createCachedPostLookup(supabase);
+  const media = igMediaStore();
 
   const fetchBusyness = createBusynessFetcher({
     geminiApiKey: config.geminiApiKey,
@@ -341,6 +343,7 @@ export function buildWorld() {
     findCachedPost,
     fetchBusyness,
     prefetchVideo: downloadVideoYtDlp,
+    keepMedia: media ? (payload) => media.keep(payload) : undefined,
     complete: queue.complete, fail: queue.fail, setStep: queue.setStep, log: queue.log,
   });
 
@@ -440,6 +443,20 @@ export type ExtractedPlacesOpts = {
  * + headless both resolve a fresh URL from the canonical post URL, and
  * the direct-CDN attempt simply fails fast on expired tokens.
  */
+/** How long Instagram's signed media addresses can be counted on after a read. */
+const MEDIA_URLS_LIVE_MS = 60 * 60_000;
+
+let mediaStore: MediaStore | null | undefined;
+
+/** Where posts' pictures are kept; null without a database to keep them in. */
+export function igMediaStore(): MediaStore | null {
+  if (mediaStore !== undefined) return mediaStore;
+  mediaStore = config.supabaseUrl && config.supabaseServiceKey
+    ? createMediaStore({ supabaseUrl: config.supabaseUrl, serviceKey: config.supabaseServiceKey, cdnHeaders: CDN_FETCH_HEADERS })
+    : null;
+  return mediaStore;
+}
+
 function createCachedPostLookup(supabase: ReturnType<typeof createSupabaseClient>) {
   return async function findCachedPost(dedupeKey: string) {
     type Row = {
@@ -451,9 +468,11 @@ function createCachedPostLookup(supabase: ReturnType<typeof createSupabaseClient
       location_tag: unknown;
       raw: unknown;
       source: string;
+      media: unknown;
+      fetched_at: string;
     };
     const rows = await supabase.select<Row>('instagram_posts', {
-      select: 'shortcode,url,owner_username,caption,media_urls,location_tag,raw,source',
+      select: 'shortcode,url,owner_username,caption,media_urls,location_tag,raw,source,media,fetched_at',
       eq: { dedupe_key: dedupeKey },
       limit: 1,
     }).catch(() => [] as Row[]);
@@ -462,6 +481,11 @@ function createCachedPostLookup(supabase: ReturnType<typeof createSupabaseClient
     const mediaItems = Array.isArray(row.media_urls)
       ? row.media_urls as Array<{ type: 'video' | 'image'; url: string; thumbnail?: string }>
       : [];
+    const storedMedia = cleanStoredMedia(row.media);
+    // A post read before its pictures were kept: the stored addresses have
+    // expired, so only a fresh read can still fetch them.
+    const stale = Date.now() - Date.parse(row.fetched_at) > MEDIA_URLS_LIVE_MS;
+    if (storedMedia.length === 0 && mediaItems.length > 0 && stale) return null;
     return {
       shortcode: row.shortcode ?? '',
       url: row.url,
@@ -469,6 +493,7 @@ function createCachedPostLookup(supabase: ReturnType<typeof createSupabaseClient
       caption: row.caption ?? '',
       mediaItems,
       locationTag: (row.location_tag ?? undefined) as PostPayload['locationTag'],
+      storedMedia,
       // Tag the cached payload distinctly so logs make the cache hit
       // visible: "got payload via bright-data" vs "got payload via cached".
       source: 'bright-data' as const,
@@ -533,7 +558,7 @@ export async function listExtractedPlaces(opts: ExtractedPlacesOpts) {
   const { userId, limit = 50, offset = 0, category, band, busyness, q } = opts;
 
   const params = new URLSearchParams();
-  params.set('select', '*,post:instagram_posts(id,url,shortcode,owner_username,caption,fetched_at)');
+  params.set('select', '*,post:instagram_posts(id,url,shortcode,owner_username,caption,fetched_at,media)');
   params.set('user_id', `eq.${userId}`);
   params.set('status', 'neq.rejected');
   params.set('order', 'created_at.desc');
@@ -602,10 +627,25 @@ export async function listExtractedPlaces(opts: ExtractedPlacesOpts) {
   }
 
   return {
-    places: places.map((p) => ({ ...p, days: daysByPlaceId[p.id] ?? [] })),
+    places: places.map((p) => ({ ...p, post: withMediaLinks(p.post), days: daysByPlaceId[p.id] ?? [] })),
     total,
     hasMore: offset + places.length < total,
   };
+}
+
+/** A joined post with its `media` column turned into the addresses the browser loads. */
+function withMediaLinks(post: unknown): unknown {
+  if (post == null || typeof post !== 'object') return post ?? null;
+  const row = post as { shortcode?: string | null; media?: unknown };
+  return { ...row, media: mediaLinks(row.shortcode, row.media) };
+}
+
+/** Delete one of a user's imports and the places it gave them. */
+export async function deleteJobForUser(jobId: number, userId: string): Promise<'deleted' | 'busy' | 'missing'> {
+  if (!config.supabaseUrl || !config.supabaseServiceKey) return 'missing';
+  const supabase = createSupabaseClient({ url: config.supabaseUrl, serviceKey: config.supabaseServiceKey });
+  const result = await supabase.rpc<string>('ig_delete_job', { p_id: jobId, p_user_id: userId });
+  return result === 'deleted' || result === 'busy' ? result : 'missing';
 }
 
 /** Soft-delete: a removed place stops showing in the library and in jobs. */
@@ -636,6 +676,7 @@ interface PostPreviewRow {
   location_tag: unknown | null;
   owner_username?: string | null;
   shortcode?: string | null;
+  media?: unknown;
 }
 
 /** A follow-up read the list can do without: on failure its part is empty. */
@@ -680,7 +721,7 @@ export function createJobLister(supabase: SupabaseClient) {
       postIds.length
         ? orNothing(supabase.select<PostPreviewRow>('instagram_posts', {
           filters: { id: `in.(${postIds.join(',')})` },
-          select: 'id,caption,transcript,ocr_text,location_tag,owner_username,shortcode',
+          select: 'id,caption,transcript,ocr_text,location_tag,owner_username,shortcode,media',
         }), 'post previews')
         : [],
       jobIds.length && opts.logs !== false
@@ -718,6 +759,7 @@ export function createJobLister(supabase: SupabaseClient) {
           location_tag: post.location_tag,
           owner_username: post.owner_username ?? null,
           shortcode: post.shortcode ?? null,
+          media: mediaLinks(post.shortcode, post.media),
         } : null,
       };
     });

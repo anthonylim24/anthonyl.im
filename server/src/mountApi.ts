@@ -3,6 +3,7 @@ import { config } from "./config"
 import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
 import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
 import invokeRouter from "./routes/invoke"
+import { createIgMediaRouter } from "./routes/igMedia"
 import { createInstagramPlacesRouter } from "./routes/instagramPlaces"
 import { createPlaceSearchRouter } from "./routes/placeSearch"
 import { createTripsRouter } from "./routes/trips"
@@ -13,7 +14,9 @@ import { createTripReviewWorker, type ReviewWorker } from "./trips/reviewWorker"
 import { getTripStore } from "./trips/store"
 import { createTelemetryRouter } from "./observability"
 import {
+  deleteJobForUser,
   getQueue,
+  igMediaStore,
   listExtractedPlaces,
   listIgPlaceDays,
   listJobsForUser,
@@ -88,6 +91,13 @@ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } 
     }),
   )
 
+  // Pictures kept from imported posts: public, like any image on the site.
+  const igMedia = igMediaStore()
+  if (igMedia) {
+    app.use("/api/ig-media/*", createRateLimit({ windowMs: 60_000, max: 300, keyPrefix: "ig-media" }))
+    app.route("/api/ig-media", createIgMediaRouter({ read: igMedia.read }))
+  }
+
   if (config.clerkSecretKey || config.igDevBearer) {
     app.use(
       "/api/instagram/*",
@@ -100,6 +110,7 @@ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } 
         listJobs: listJobsForUser,
         retryJob: (jobId, userId) => getQueue().retryJob(jobId, userId),
         reextractJob: (jobId, userId) => getQueue().reextractJob(jobId, userId),
+        deleteJob: deleteJobForUser,
         listExtractedPlaces,
         listIgPlaceDays,
         setIgPlaceDays,
