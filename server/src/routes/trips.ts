@@ -72,6 +72,9 @@ export interface TripsRouterDeps {
   generateRateLimit?: MiddlewareHandler
   /** Each concierge message is a tool loop of paid calls: 30 per 10 min per user by default. */
   chatRateLimit?: MiddlewareHandler
+  /** A review is minutes of grounded model calls, one live per trip but any
+   *  number of trips: 20 per 10 min per user by default. */
+  enhanceRateLimit?: MiddlewareHandler
   /** Reads bookings out of a pasted confirmation. Undefined: built from the server's Gemini / Groq keys; null: not available (503). */
   parseBookings?: BookingParser | null
   /** Recommends days for a wishlist idea. Undefined: Gemini 4 Hydrogen from the server's Gemini key, or the distance ranking alone without one. */
@@ -263,6 +266,8 @@ export function createTripsRouter(deps: TripsRouterDeps) {
   const generateLimit =
     deps.generateRateLimit ?? createRateLimit({ windowMs: 10 * 60_000, max: 6, keyPrefix: "trips-generate", key: userOrClientKey })
   const chatLimit = deps.chatRateLimit ?? createRateLimit({ windowMs: 10 * 60_000, max: 30, keyPrefix: "trips-chat", key: userOrClientKey })
+  const enhanceLimit =
+    deps.enhanceRateLimit ?? createRateLimit({ windowMs: 10 * 60_000, max: 20, keyPrefix: "trips-enhance", key: userOrClientKey })
   /** Trips with a draft being written in this process. Two at once would pay
    *  for both and the later save would overwrite the earlier. */
   const drafting = new Set<string>()
@@ -727,7 +732,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
   // The run survives a restart: another worker claims it when the lease
   // lapses, and a failed attempt is retried (`run.queue` says where it is).
 
-  trips.post("/:id/enhance", async (c) => {
+  trips.post("/:id/enhance", enhanceLimit, async (c) => {
     const result = await loadTrip(c, c.req.param("id"), true)
     if ("error" in result) return result.error
     const body = enhanceRequestSchema.safeParse(await c.req.json().catch(() => null))

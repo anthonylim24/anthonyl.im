@@ -2068,6 +2068,31 @@ describe("enhancement run lifecycle", () => {
     expect(body.run).toMatchObject({ id: "run-live", status: "running" })
   })
 
+  test("twenty reviews per ten minutes per user, across all their trips, then 429 with Retry-After", async () => {
+    const idle: ReviewWorker = {
+      kick: () => {},
+      sweep: async () => {},
+      start: () => {},
+      stop: () => {},
+      drain: async () => {},
+      inflight: () => 0,
+      cancel: async () => null,
+    }
+    const { app } = makeApp({ llm: async () => "{}", reviewWorker: idle })
+    // One live review per trip, so a review per trip: each a fresh queue of paid model calls.
+    const trips = []
+    for (let i = 0; i < 21; i++) trips.push(await createTrip(app))
+    const enhance = (tripId: string, headers = AUTH) =>
+      app.request(`/api/trips/${tripId}/enhance`, { method: "POST", headers, body: JSON.stringify({ scope: "trip" }) })
+    const statuses: number[] = []
+    for (const trip of trips.slice(0, 20)) statuses.push((await enhance(trip.id)).status)
+    expect(statuses).toEqual(new Array(20).fill(202))
+    const refused = await enhance(trips[20]!.id)
+    expect(refused.status).toBe(429)
+    expect(((await refused.json()) as { error: string }).error).toBe("rate_limited")
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(500)
+  })
+
   test("queues the review with its request and kicks the worker with the new run", async () => {
     const kicked: Array<string | undefined> = []
     const reviewWorker: ReviewWorker = {
