@@ -36,7 +36,7 @@ export function Guarded({
   fallback,
   children,
 }: {
-  app: 'chatbot' | 'breathwork' | 'trips'
+  app: 'chatbot' | 'lab' | 'breathwork' | 'trips'
   fallback: ReactNode
   children: ReactNode
 }) {
@@ -102,7 +102,7 @@ export function AppRoutes() {
         <Route
           path="/lab"
           element={
-            <Guarded app="chatbot" fallback={<BootHold world="lab" step="code" />}>
+            <Guarded app="lab" fallback={<BootHold world="lab" step="code" />}>
               <Landing />
             </Guarded>
           }

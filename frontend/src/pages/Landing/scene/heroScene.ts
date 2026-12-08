@@ -141,6 +141,17 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: false })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, narrow() ? 1.5 : 1.75))
   renderer.toneMapping = THREE.NoToneMapping
+  // three loses a WebGL2 fallback's context only when it made the canvas
+  // itself; this one is ours, so hand the context back here. Browsers cap
+  // how many a tab may hold, and every orientation flip builds a new one.
+  const releaseRenderer = () => {
+    const backend = renderer.backend as { isWebGLBackend?: boolean; gl?: WebGL2RenderingContext | null }
+    const gl = backend.isWebGLBackend ? backend.gl : null
+    void renderer
+      .dispose()
+      .catch(() => {})
+      .then(() => gl?.getExtension('WEBGL_lose_context')?.loseContext())
+  }
   await renderer.init()
 
   const scene = new THREE.Scene()
@@ -326,6 +337,15 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     R = THREE.MathUtils.lerp(Math.min(halfW * 0.5, halfH * 0.25), Math.min(halfH * 0.46, halfW * 0.28), t)
   }
   layout()
+
+  // Before any input handler goes on the host: shaders a GPU cannot compile
+  // leave the painted still, with no drag handlers for a droplet never drawn.
+  try {
+    await renderer.compileAsync(scene, camera)
+  } catch (error) {
+    releaseRenderer()
+    throw error
+  }
 
   // ── Physics state ────────────────────────────────────────────────
   const pos = home.clone()
@@ -526,8 +546,6 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     }
   }
 
-  await renderer.compileAsync(scene, camera)
-
   // Only run while the hero is on screen and the tab is visible.
   let onScreen = true
   let running = false
@@ -579,7 +597,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
       for (const m of [backdropMat, glass, coreMat, satGlass]) m.dispose()
       for (const t of [colorTex, normalTex, env]) t.dispose()
       pipeline.dispose()
-      renderer.dispose()
+      releaseRenderer()
     },
   }
 }

@@ -77,13 +77,14 @@ function Wordmark({ onInk = false }: { onInk?: boolean }) {
   )
 }
 
-function Kicker({ children, onInk = false }: { children: ReactNode; onInk?: boolean }) {
-  return <p {...sx(sec.kicker, onInk && sec.kickerOnInk)}>{children}</p>
+function Kicker({ children, onInk = false, onUltra = false }: { children: ReactNode; onInk?: boolean; onUltra?: boolean }) {
+  return <p {...sx(sec.kicker, onInk && sec.kickerOnInk, onUltra && sec.kickerOnUltra)}>{children}</p>
 }
 
 function Nav() {
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
+  const menuBtnRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12)
@@ -94,7 +95,12 @@ function Nav() {
 
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      // The link that had focus goes with the menu; without this, focus falls to the page's start.
+      menuBtnRef.current?.focus()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
@@ -120,6 +126,7 @@ function Nav() {
             Talk to Lim
           </Link>
           <button
+            ref={menuBtnRef}
             type="button"
             {...sx(nav.menuBtn)}
             aria-expanded={open}
@@ -519,7 +526,9 @@ function Safety() {
   return (
     <section id="safety" {...sx(sec.ultra, sec.pad)} aria-labelledby="safety-title">
       <div {...sx(page.container)}>
-        <Kicker onInk>Safety</Kicker>
+        <Kicker onInk onUltra>
+          Safety
+        </Kicker>
         <h2 id="safety-title" {...sx(sec.h2, sec.h2OnInk, sec.h2Wide)}>
           Capability and control, shipped together.
         </h2>
