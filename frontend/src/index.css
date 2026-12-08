@@ -8,42 +8,63 @@
    @capsizecss/metrics); regenerate them rather than adjust by eye.
    Liberation is metric-compatible with the face it follows; Roboto's
    average width is Arial's to within a quarter of a percent.
+   `font-synthesis: none` (:root) rules out a faked bold or italic, so
+   the sans families carry a bold face and the serifs an italic one.
    ═══════════════════════════════════════════════════════ */
 @font-face {
   font-family: "Inter Fallback";
   src: local("Arial"), local("Liberation Sans"), local("Roboto");
-  size-adjust: 107.1194%;
-  ascent-override: 90.4365%;
-  descent-override: 22.518%;
+  size-adjust: 107.12%;
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-weight: 600 900;
+  size-adjust: 101.53%;
+  ascent-override: 95.42%;
+  descent-override: 23.76%;
   line-gap-override: 0%;
 }
 @font-face {
   font-family: "Geist Fallback";
   src: local("Arial"), local("Liberation Sans"), local("Roboto");
-  size-adjust: 104.7553%;
-  ascent-override: 95.9379%;
-  descent-override: 28.1609%;
+  size-adjust: 104.76%;
+  ascent-override: 95.94%;
+  descent-override: 28.16%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-weight: 600 900;
+  size-adjust: 101.88%;
+  ascent-override: 98.65%;
+  descent-override: 28.96%;
+  line-gap-override: 0%;
+}
+/* The width axis: a wider instance needs a larger scale. One pair of faces per
+   band of font-stretch, each scaled by the width the page's own text measured
+   in that band (rendered web width / fallback width). */
+@font-face {
+  font-family: "Fredoka Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 101.84%;
+  ascent-override: 95.64%;
+  descent-override: 23.17%;
   line-gap-override: 0%;
 }
 @font-face {
   font-family: "Fredoka Fallback";
-  src: local("Arial"), local("Liberation Sans"), local("Roboto");
-  size-adjust: 101.8392%;
-  ascent-override: 95.641%;
-  descent-override: 23.1738%;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-weight: 600 900;
+  size-adjust: 95.00%;
+  ascent-override: 102.52%;
+  descent-override: 24.84%;
   line-gap-override: 0%;
 }
-@font-face {
-  font-family: "Archivo Fallback";
-  src: local("Arial"), local("Liberation Sans"), local("Roboto");
-  size-adjust: 98.6988%;
-  ascent-override: 88.9575%;
-  descent-override: 21.2769%;
-  line-gap-override: 0%;
-}
-/* The width axis: a wider instance needs a larger scale. One face per band
-   of `font-stretch`, each scaled by the width the page's own text measured
-   in that band against the face above (rendered web width / fallback width). */
 @font-face {
   font-family: "Fredoka Fallback";
   src: local("Arial"), local("Liberation Sans"), local("Roboto");
@@ -51,6 +72,33 @@
   size-adjust: 114.40%;
   ascent-override: 85.14%;
   descent-override: 20.63%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Fredoka Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-stretch: 104% 125%;
+  font-weight: 600 900;
+  size-adjust: 106.25%;
+  ascent-override: 91.67%;
+  descent-override: 22.21%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 98.70%;
+  ascent-override: 88.96%;
+  descent-override: 21.28%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-weight: 600 900;
+  size-adjust: 95.00%;
+  ascent-override: 92.42%;
+  descent-override: 22.10%;
   line-gap-override: 0%;
 }
 @font-face {
@@ -64,11 +112,31 @@
 }
 @font-face {
   font-family: "Archivo Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-stretch: 103% 107%;
+  font-weight: 600 900;
+  size-adjust: 98.54%;
+  ascent-override: 89.10%;
+  descent-override: 21.31%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo Fallback";
   src: local("Arial"), local("Liberation Sans"), local("Roboto");
   font-stretch: 108% 113%;
   size-adjust: 114.80%;
   ascent-override: 76.48%;
   descent-override: 18.29%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-stretch: 108% 113%;
+  font-weight: 600 900;
+  size-adjust: 106.63%;
+  ascent-override: 82.34%;
+  descent-override: 19.70%;
   line-gap-override: 0%;
 }
 @font-face {
@@ -81,29 +149,59 @@
   line-gap-override: 0%;
 }
 @font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-stretch: 114% 125%;
+  font-weight: 600 900;
+  size-adjust: 113.22%;
+  ascent-override: 77.55%;
+  descent-override: 18.55%;
+  line-gap-override: 0%;
+}
+@font-face {
   font-family: "Fraunces Fallback";
   src: local("Times New Roman"), local("Liberation Serif");
-  size-adjust: 115.4462%;
-  ascent-override: 84.7148%;
-  descent-override: 22.0882%;
+  size-adjust: 115.45%;
+  ascent-override: 84.71%;
+  descent-override: 22.09%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Times New Roman Italic"), local("TimesNewRomanPS-ItalicMT"), local("Liberation Serif Italic");
+  font-style: italic;
+  size-adjust: 109.75%;
+  ascent-override: 89.11%;
+  descent-override: 23.23%;
   line-gap-override: 0%;
 }
 @font-face {
   font-family: "Instrument Serif Fallback";
   src: local("Times New Roman"), local("Liberation Serif");
-  size-adjust: 83.9385%;
-  ascent-override: 117.9435%;
-  descent-override: 36.9318%;
-  line-gap-override: 0%;
   /* Latin only: other scripts still fall through to Cormorant Garamond. */
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122;
+  size-adjust: 83.94%;
+  ascent-override: 117.94%;
+  descent-override: 36.93%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Instrument Serif Fallback";
+  src: local("Times New Roman Italic"), local("TimesNewRomanPS-ItalicMT"), local("Liberation Serif Italic");
+  font-style: italic;
+  /* Latin only: other scripts still fall through to Cormorant Garamond. */
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122;
+  size-adjust: 87.95%;
+  ascent-override: 112.57%;
+  descent-override: 35.25%;
+  line-gap-override: 0%;
 }
 @font-face {
   font-family: "Fragment Mono Fallback";
   src: local("Courier New"), local("Liberation Mono");
-  size-adjust: 102.9832%;
-  ascent-override: 92.248%;
-  descent-override: 24.2758%;
+  size-adjust: 102.98%;
+  ascent-override: 92.25%;
+  descent-override: 24.28%;
   line-gap-override: 0%;
 }
 
