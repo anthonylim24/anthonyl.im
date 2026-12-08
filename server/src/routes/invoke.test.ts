@@ -247,6 +247,21 @@ describe("POST /api/invoke", () => {
       expect(groqCalls).toBe(before);
     });
 
+    test("an error inside Gemini's stream is never passed off as a finished answer", async () => {
+      const overloaded = { error: { code: 503, message: "The model is overloaded.", status: "UNAVAILABLE" } };
+      const before = groqCalls;
+      // Before any text: Groq answers instead.
+      const early = await askWithGemini([overloaded]);
+      expect(early).toContain(`data: ${JSON.stringify("Hello")}`);
+      expect(groqCalls).toBe(before + 1);
+      // After some text: the visitor is told the answer broke off.
+      const late = await askWithGemini([said("Half an "), overloaded]);
+      expect(late).toContain(`data: ${JSON.stringify("Half an ")}`);
+      expect(late).toContain('data: {"error":');
+      expect(late).not.toContain("[DONE]");
+      expect(groqCalls).toBe(before + 1);
+    });
+
     test("when Groq has nothing to say either, the visitor gets the error event, not a blank reply", async () => {
       groqReply = [];
       try {
