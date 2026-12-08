@@ -16,9 +16,10 @@ import { AuthPage } from '../AuthPage'
 import { STALL_AFTER_MS } from '@/lib/authStall'
 import { resetClientEvents } from '@/lib/telemetry'
 
-// The telemetry sender is a lazy chunk: load it before fake timers start.
+// The telemetry sender and the stall watcher are lazy chunks: load them before fake timers start.
 beforeAll(async () => {
   await import('@/lib/telemetrySend')
+  await import('../StallWatch')
 })
 
 const page = () => (
