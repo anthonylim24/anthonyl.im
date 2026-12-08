@@ -88,7 +88,7 @@ Never set `IG_DEV_BEARER` or `VITE_DEV_BEARER` there. `PORT` is Railway's to set
 
 ## Background jobs
 
-`BACKGROUND_JOBS` at the top of `.railway/railway.ts` sets `IG_WORKER_ENABLED` and `TRIPS_REVIEW_WORKER` together. It is `false`: while the droplet is live, only one of the two servers may run the Instagram import worker and the AI review sweep, because both claim rows from the same Supabase database. With the jobs off, the Railway service still serves the site and the whole API. An import or review requested through it is queued in the database and the droplet's workers pick it up within a minute; a review asked for through `/enhance` still starts in the process that received it.
+`BACKGROUND_JOBS` at the top of `.railway/railway.ts` sets `IG_WORKER_ENABLED` and `TRIPS_REVIEW_WORKER` together. It is `true`: Railway runs the Instagram import worker and the AI review sweep. Only one of Railway and the droplet may run them, because both claim rows from the same Supabase database, so while the droplet is kept as a fallback its own two flags stay `false` in its `~/.env`. To move the jobs back, turn the droplet's flags on and this off (then `railway config apply`) in the same step. With the jobs off, a server still serves the site and the whole API; an import or review requested through it is queued in the database and the other server's workers pick it up within a minute, and a review asked for through `/enhance` still starts in the process that received it.
 
 At cutover, set it to `true` and apply in the same step that stops the droplet's jobs.
 
