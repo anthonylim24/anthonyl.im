@@ -29,4 +29,11 @@ describe('typed easter eggs', () => {
     expect(code('A')).toBe(true)
     expect(code('a')).toBe(false)
   })
+
+  it('still recognises the Konami code after an extra press of up', () => {
+    const code = konami()
+    const keys = ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b']
+    expect(keys.map(code).some(Boolean)).toBe(false)
+    expect(code('a')).toBe(true)
+  })
 })
