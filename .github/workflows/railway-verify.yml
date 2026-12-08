@@ -18,6 +18,9 @@ name: Railway deploy check
 #
 # Run it by hand to check whatever is live now; `rollback_dry_run` also
 # names the deployment a rollback would go to, and changes nothing.
+# `rollback_drill` proves the rollback for real: it puts the previous
+# deployment live, checks it, then puts the current one back (two short
+# deployments of images that already exist; the site stays up throughout).
 
 on:
   deployment_status:
@@ -25,6 +28,10 @@ on:
     inputs:
       rollback_dry_run:
         description: "Also name the deployment a rollback would pick (changes nothing)"
+        type: boolean
+        default: false
+      rollback_drill:
+        description: "Drill: roll production back one deployment, check it, then put the current one back"
         type: boolean
         default: false
 
@@ -106,14 +113,22 @@ jobs:
             echo "result=failed" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The rollback is a deployment of its own; give it time to go live,
-          # then check the site again.
-          TARGET="$(sed -n 's/^target_commit=//p' "$GITHUB_OUTPUT" | tail -n 1)"
-          if WAIT_SECONDS=420 GITHUB_OUTPUT=/dev/null bash deploy/smoke.sh "$BASE" "$TARGET"; then
+          # The rollback is a deployment of its own; wait for the bad commit
+          # to stop answering, then check the site again.
+          if LEAVING_COMMIT="$DEPLOYED_SHA" WAIT_SECONDS=420 GITHUB_OUTPUT=/dev/null bash deploy/smoke.sh "$BASE"; then
             echo "result=rolled-back" >> "$GITHUB_OUTPUT"
           else
             echo "result=rolled-back-unhealthy" >> "$GITHUB_OUTPUT"
           fi
+          # A rollback restores the old deployment's variables with its image.
+          # The two that decide whether any server runs the background jobs
+          # come from BACKGROUND_JOBS in .railway/railway.ts; say so when the
+          # site now disagrees with it.
+          WANT=false
+          grep -Eq '^const BACKGROUND_JOBS = true\b' .railway/railway.ts && WANT=true
+          HAVE="$(curl -fsS --max-time 10 "$BASE/health" 2>/dev/null | sed -n 's/.*"backgroundJobs":\(true\|false\).*/\1/p' || true)"
+          echo "jobs_want=$WANT" >> "$GITHUB_OUTPUT"
+          echo "jobs_have=${HAVE:-unknown}" >> "$GITHUB_OUTPUT"
 
       - name: Open or update the deploy issue
         if: failure() && steps.smoke.outcome == 'failure'
@@ -123,6 +138,8 @@ jobs:
           MATCHED: ${{ steps.smoke.outputs.commit_matched }}
           ROLLBACK: ${{ steps.rollback.outputs.result }}
           ROLLBACK_TARGET: ${{ steps.rollback.outputs.target_commit }}
+          JOBS_WANT: ${{ steps.rollback.outputs.jobs_want }}
+          JOBS_HAVE: ${{ steps.rollback.outputs.jobs_have }}
           RAILWAY_URL: ${{ github.event.deployment_status.log_url }}
         run: |
           set -euo pipefail
@@ -143,6 +160,15 @@ jobs:
                 BODY+="Nothing was rolled back."
               else
                 BODY+="Nothing was rolled back: the site was not serving this deployment when the check ran."
+              fi ;;
+          esac
+          case "$ROLLBACK" in
+            rolled-back*)
+              REAPPLY="Put them back from a checkout of \`main\`: \`railway config plan\`, then \`railway config apply\` ([docs/railway.md](https://github.com/${GH_REPO}/blob/main/docs/railway.md))."
+              if [ "$JOBS_WANT" = "true" ] && [ "$JOBS_HAVE" = "false" ]; then
+                BODY+=$'\n\n'"**The background jobs are now off.** The rollback restored the old deployment's variables, from before the jobs moved to Railway, so no server runs the Instagram worker or the review sweep. Nothing is lost (the queues are in Supabase). ${REAPPLY}"
+              elif [ "$JOBS_WANT" != "$JOBS_HAVE" ]; then
+                BODY+=$'\n\n'"The rollback also restored the old deployment's variables. \`.railway/railway.ts\` wants the background jobs \`${JOBS_WANT}\` and the site reports \`${JOBS_HAVE}\`; check \`IG_WORKER_ENABLED\` and \`TRIPS_REVIEW_WORKER\` in Railway. ${REAPPLY}"
               fi ;;
           esac
           gh label create deploy --color D93F0B --description "A production deploy failed or failed its check" 2>/dev/null || true
@@ -170,6 +196,78 @@ jobs:
           else
             echo "Issue #$OPEN stays open: the site serves ${SERVED:-an unknown commit}, main is at $MAIN."
           fi
+
+  # The rollback, exercised on a healthy site. It uses the same script and
+  # token as the real one, so a token that has expired or an API that has
+  # changed shows up here and not during an incident.
+  drill:
+    name: railway-rollback-drill
+    if: github.event_name == 'workflow_dispatch' && inputs.rollback_drill
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: railway-verify
+      cancel-in-progress: false
+    env:
+      BASE: https://anthonyl.im
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Roll back, check, and return
+        run: |
+          set -euo pipefail
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::The RAILWAY_TOKEN secret is not set."
+            exit 1
+          fi
+          # Waits for <commit> to stop answering and the site to pass the
+          # check; prints the seconds taken. (An image from before images
+          # carried their commit reports none after a rollback, so "another
+          # commit than the one left" is what can be waited for.)
+          left() {
+            local out=/tmp/smoke.out started=$SECONDS
+            : > "$out"
+            LEAVING_COMMIT="$1" WAIT_SECONDS=600 GITHUB_OUTPUT="$out" bash deploy/smoke.sh "$BASE" >&2 || return 1
+            grep -q '^commit_matched=true$' "$out" || { echo "::error::$1 is still live" >&2; return 1; }
+            echo $(( SECONDS - started ))
+          }
+          served() { curl -fsS --max-time 10 "$BASE/health" | sed -n 's/.*"commit":"\([0-9a-f]\{7,40\}\)".*/\1/p'; }
+          target() { sed -n 's/^target_commit=//p' "$1" | tail -n 1; }
+
+          CURRENT="$(served)"
+          [ -n "$CURRENT" ] || { echo "::error::The site reports no commit; it is not served by Railway."; exit 1; }
+          echo "Live now: $CURRENT"
+
+          : > /tmp/back.out
+          GITHUB_OUTPUT=/tmp/back.out bash deploy/railway-rollback.sh "$CURRENT"
+          PREVIOUS="$(target /tmp/back.out)"
+          BACK_SECONDS="$(left "$CURRENT")"
+          echo "Rolled back to $PREVIOUS: live and passing after ${BACK_SECONDS}s."
+
+          # The way back is a rollback too, to the deployment the drill left.
+          # Look before asking: it must be the commit that was live.
+          : > /tmp/return.out
+          DRY_RUN=1 GITHUB_OUTPUT=/tmp/return.out bash deploy/railway-rollback.sh "$PREVIOUS"
+          if [ "$(target /tmp/return.out)" != "$CURRENT" ]; then
+            echo "::error::Production is on $PREVIOUS and the way back would not be $CURRENT. Redeploy $CURRENT in Railway."
+            exit 1
+          fi
+          GITHUB_OUTPUT=/dev/null bash deploy/railway-rollback.sh "$PREVIOUS"
+          # Back on an image that reports its commit: wait for exactly that.
+          started=$SECONDS
+          WAIT_SECONDS=600 GITHUB_OUTPUT=/dev/null bash deploy/smoke.sh "$BASE" "$CURRENT"
+          [ "$(served)" = "$CURRENT" ] || { echo "::error::Production did not return to $CURRENT. Redeploy it in Railway."; exit 1; }
+          RETURN_SECONDS=$(( SECONDS - started ))
+          echo "Back on $CURRENT after ${RETURN_SECONDS}s."
+          {
+            echo "### Rollback drill passed"
+            echo "- Rolled back \`${CURRENT:0:7}\` to \`${PREVIOUS:0:7}\`: live and passing the smoke check after ${BACK_SECONDS}s"
+            echo "- Returned to \`${CURRENT:0:7}\` after ${RETURN_SECONDS}s"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # A deployment Railway gave up on: the image did not build, or the server
   # never answered /health. The previous deployment is still serving, so

@@ -5,12 +5,19 @@
 #
 #   bash deploy/smoke.sh https://anthonyl.im            # whatever is live
 #   bash deploy/smoke.sh https://anthonyl.im <commit>   # wait for that commit
+#   LEAVING_COMMIT=<commit> bash deploy/smoke.sh https://anthonyl.im
+#                                    # wait until that commit is no longer live
 #
 # With a commit, it first waits (WAIT_SECONDS, default 180) for /health to
 # report it: Railway calls a deployment done a little before every edge
 # sends requests to it. If another commit stays live (a newer deploy, a
 # rollback, or a host that is not Railway and reports none), the checks
 # still run against what is live and `commit_matched` says so.
+#
+# LEAVING_COMMIT is for the check after a rollback: an image built before
+# images carried their commit reports none once rolled back to, so the only
+# thing to wait for is the bad commit going away. `commit_matched` is then
+# true once another deployment answers.
 #
 # Exit 0 when every check passes, 1 otherwise. Under GitHub Actions it also
 # writes `served_commit`, `commit_matched` (true | false) and `failed` (one
@@ -20,6 +27,7 @@ set -uo pipefail
 BASE="${1:?usage: smoke.sh <base-url> [expected-commit]}"
 BASE="${BASE%/}"
 EXPECT_COMMIT="${2:-}"
+LEAVING_COMMIT="${LEAVING_COMMIT:-}"
 WAIT_SECONDS="${WAIT_SECONDS:-180}"
 
 FAILED=""
@@ -58,7 +66,11 @@ while :; do
   if body="$(curl -fsS --max-time 10 "$BASE/health" 2>/dev/null)" && grep -q '"status":"ok"' <<<"$body"; then
     HEALTHY=1
     SERVED="$(sed -n 's/.*"commit":"\([0-9a-f]\{7,40\}\)".*/\1/p' <<<"$body")"
-    if [ -z "$EXPECT_COMMIT" ] || [ "$SERVED" = "$EXPECT_COMMIT" ]; then
+    if [ -n "$EXPECT_COMMIT" ]; then
+      [ "$SERVED" = "$EXPECT_COMMIT" ] && break
+    elif [ -n "$LEAVING_COMMIT" ]; then
+      [ "$SERVED" != "$LEAVING_COMMIT" ] && break
+    else
       break
     fi
   else
@@ -75,6 +87,10 @@ fi
 pass "/health (commit ${SERVED:-not reported})"
 if [ -n "$EXPECT_COMMIT" ] && [ "$SERVED" = "$EXPECT_COMMIT" ]; then
   MATCHED=true
+elif [ -z "$EXPECT_COMMIT" ] && [ -n "$LEAVING_COMMIT" ] && [ "$SERVED" != "$LEAVING_COMMIT" ]; then
+  MATCHED=true
+elif [ -n "$LEAVING_COMMIT" ] && [ -z "$EXPECT_COMMIT" ]; then
+  echo "note  $LEAVING_COMMIT is still live after ${WAIT_SECONDS}s; checking it"
 elif [ -n "$EXPECT_COMMIT" ]; then
   echo "note  expected commit $EXPECT_COMMIT, but ${SERVED:-a host that reports no commit} is live; checking that instead"
 fi
