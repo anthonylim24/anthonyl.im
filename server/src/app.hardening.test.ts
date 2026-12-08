@@ -94,3 +94,28 @@ test.skipIf(!built)("$-patterns in the path are not expanded into the shell", as
   expect(html.match(/<\/head>/g)?.length).toBe(1)
   expect(html).toContain("/trips/$&amp;$&#39;x")
 })
+
+// Deploys poll /health; a version that waits on Supabase, Clerk or any other
+// service takes the site down with that service. Dependencies belong in
+// /health/ready.
+test("/health answers from memory: no outbound request, even while every fetch hangs", async () => {
+  const app = await loadApp()
+  const realFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = (() => {
+    calls++
+    return new Promise<Response>(() => {})
+  }) as unknown as typeof fetch
+  try {
+    for (let i = 0; i < 5; i++) {
+      const res = await Promise.race([
+        app.request("/health"),
+        new Promise<null>((done) => setTimeout(() => done(null), 1000)),
+      ])
+      expect(res?.status).toBe(200)
+    }
+    expect(calls).toBe(0)
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})

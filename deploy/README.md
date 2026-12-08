@@ -1,6 +1,6 @@
 # Deploy
 
-How `anthonyl.im` ships from this repo to the DigitalOcean droplet. The pipeline and its invariants: `.github/workflows/deploy.yml`. Agent-oriented CI/CD memory: [`docs/ci-cd.md`](../docs/ci-cd.md). PR previews: [`docs/pr-previews.md`](../docs/pr-previews.md).
+How `anthonyl.im` ships from this repo to the DigitalOcean droplet. The pipeline and its invariants: `.github/workflows/deploy.yml`. PR previews: [`docs/pr-previews.md`](../docs/pr-previews.md).
 
 ## GitHub Secrets
 

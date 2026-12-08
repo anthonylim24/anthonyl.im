@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string
   readonly VITE_API_BASE?: string
   readonly VITE_ENABLE_SERVICE_WORKER?: string
+  readonly VITE_GOOGLE_MAP_TILES_API_KEY?: string
+  readonly VITE_GOOGLE_PLACES_API_KEY?: string
 }
 
 interface ImportMeta {

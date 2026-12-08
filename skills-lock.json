@@ -1,47 +1,4 @@
 {
   "version": 1,
-  "skills": {
-    "clerk": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/core/clerk/SKILL.md",
-      "computedHash": "dcf5e2a542e4ba1b22908f6968dfa31275149471f02956aff4485cc2d49c1fc0"
-    },
-    "clerk-backend-api": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/core/clerk-backend-api/SKILL.md",
-      "computedHash": "723ee35b2727923bbc9050c103369985d3d2ced00c9d25d79ff6383a23d8fea9"
-    },
-    "clerk-cli": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/core/clerk-cli/SKILL.md",
-      "computedHash": "e51979abfc95eed17f6610a0774607fe91ae4a8162ed5dbf9da709277c800d22"
-    },
-    "clerk-custom-ui": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/core/clerk-custom-ui/SKILL.md",
-      "computedHash": "740425d06e9acba4444df49c51fc0dd39125ae520450a080e743dcdaf35254cc"
-    },
-    "clerk-react-patterns": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/frameworks/clerk-react-patterns/SKILL.md",
-      "computedHash": "9bbc28d1825bda0f31a33660b3e339719bc0ad2a30696dfde14ef6b9493371b0"
-    },
-    "clerk-setup": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/core/clerk-setup/SKILL.md",
-      "computedHash": "2142fbbf99008c3152e7044730e57d6063b26a9f2523da1fd21a83f6207a2b81"
-    },
-    "clerk-testing": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/features/clerk-testing/SKILL.md",
-      "computedHash": "3655e0e561d99e41ec06fea0ca39736c3ecbce8e6fb703f0a09373297e56bc82"
-    }
-  }
+  "skills": {}
 }

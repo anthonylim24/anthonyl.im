@@ -8,6 +8,9 @@ import type * as Server from "./types"
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 type Assert<T extends true> = T
+// The server models a run as a union by status; the client keeps one loose
+// shape. Every server run must still fit what the client reads.
+type Fits<A, B> = [A] extends [B] ? true : false
 
 export type TripTypeParity = [
   Assert<Same<Client.TripStatus, Server.TripStatus>>,
@@ -39,4 +42,6 @@ export type TripTypeParity = [
   Assert<Same<Client.Trip, Server.Trip>>,
   Assert<Same<Client.EnhancementSuggestion, Server.EnhancementSuggestion>>,
   Assert<Same<Client.RunQueueInfo, Server.RunQueueInfo>>,
+  Assert<Same<Client.TripAccess, Server.TripAccess>>,
+  Assert<Fits<Server.EnhancementRun, Client.EnhancementRun>>,
 ]

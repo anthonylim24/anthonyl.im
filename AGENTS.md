@@ -15,7 +15,7 @@ Mechanical rules live in checks, not here: `frontend/eslint-rules/repo.js` (I/O,
 | Chunks, `vite.config.ts` | [`docs/bundles.md`](docs/bundles.md) |
 | Pre-rendered art, Blender | [`docs/art.md`](docs/art.md) |
 | Health, telemetry, logs | [`docs/observability.md`](docs/observability.md) |
-| Workflows, deploy, branch protection | [`docs/ci-cd.md`](docs/ci-cd.md), [`deploy/README.md`](deploy/README.md) |
+| Deploy, the droplet fallback | [`deploy/README.md`](deploy/README.md) |
 | The container image, Railway (`Dockerfile`, `.railway/`) | [`docs/railway.md`](docs/railway.md) |
 | PR previews, screenshot login | [`docs/pr-previews.md`](docs/pr-previews.md) |
 
