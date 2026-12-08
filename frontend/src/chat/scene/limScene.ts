@@ -436,7 +436,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const scenery = new SceneryStage(u, pu, { reducedMotion })
   scene.add(scenery.group)
   stage.onStruggle(() => scenery.thin())
-  stage.onLost((reason) => opts.onLost?.(reason))
+  /** Why the GPU went away, if it did: a scene still loading is never handed over (see `bringUp`). */
+  let lostReason: string | null = null
+  stage.onLost((reason) => {
+    lostReason = reason
+    opts.onLost?.(reason)
+  })
 
   const flat = new THREE.PlaneGeometry(1, 1)
   /** The toys' contact shadows share one material; each sets its own strength. */
@@ -2870,26 +2875,64 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
   }
 
-  // Starter toys (or whatever was here last visit) drop in one after another, as their models if those come quickly.
-  await Promise.race([models, new Promise((done) => setTimeout(done, 1500))])
-  opts.onProgress?.('toys', 0.35)
-  for (const spec of startWith) if (fixtureKind(spec) && !fixtures.some((f) => f.kind === fixtureKind(spec))) addFixture(spec)
-  startWith.filter((spec) => !fixtureKind(spec)).slice(0, MAX_ITEMS).forEach((spec, i) => {
-    // Jelly beans grow back, so there is always something to feed Lim.
-    addToy(spec, spec.name === 'jelly bean', reducedMotion ? 0 : 1.2 + i * 0.45)
-  })
-  scenery.set(site)
-  for (const toy of toys) {
-    skinJelly(toy.geo, toy.jelly, 0.045, 0)
-    toy.look.update(toy.geo, toy.jelly)
+  /** Let go of everything: the host's listeners, the passes, the stage and its GPU, every mesh. */
+  const teardown = () => {
+    gone = true
+    clearTimeout(cheerTimer)
+    host.removeEventListener('pointerdown', onTap)
+    pointer.dispose()
+    scenery.dispose()
+    post?.dispose()
+    lighting?.dispose()
+    stage.dispose()
+    scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose()
+        const m = o.material as THREE.Material | THREE.Material[]
+        for (const mat of Array.isArray(m) ? m : [m]) mat.dispose()
+      }
+    })
+    if (import.meta.env.DEV) delete (window as { __lim?: LimScene }).__lim
   }
-  applyPlace()
-  await Promise.race([lighting?.ready.catch(() => {}), new Promise((done) => setTimeout(done, 1500))])
-  opts.onProgress?.('light', 0.5)
-  await warm((k) => opts.onProgress?.('warm', 0.5 + 0.5 * k))
-  opts.onTier?.(tier)
-  // One still frame, so the page can show the stage the moment it is revealed.
-  frame(0)
+  /**
+   * The waits before the scene is handed over. If one fails, or the GPU goes away meanwhile, the scene
+   * tears itself down and the promise rejects: the page shows the drawing, and nothing is left bound to
+   * the host (a grab cursor, touches that never scroll) or running on a dead context.
+   */
+  const bringUp = async () => {
+    const alive = () => {
+      if (lostReason !== null) throw new Error(`Lim's GPU context was lost while the scene loaded (${lostReason})`)
+    }
+    // Starter toys (or whatever was here last visit) drop in one after another, as their models if those come quickly.
+    await Promise.race([models, new Promise((done) => setTimeout(done, 1500))])
+    alive()
+    opts.onProgress?.('toys', 0.35)
+    for (const spec of startWith) if (fixtureKind(spec) && !fixtures.some((f) => f.kind === fixtureKind(spec))) addFixture(spec)
+    startWith.filter((spec) => !fixtureKind(spec)).slice(0, MAX_ITEMS).forEach((spec, i) => {
+      // Jelly beans grow back, so there is always something to feed Lim.
+      addToy(spec, spec.name === 'jelly bean', reducedMotion ? 0 : 1.2 + i * 0.45)
+    })
+    scenery.set(site)
+    for (const toy of toys) {
+      skinJelly(toy.geo, toy.jelly, 0.045, 0)
+      toy.look.update(toy.geo, toy.jelly)
+    }
+    applyPlace()
+    await Promise.race([lighting?.ready.catch(() => {}), new Promise((done) => setTimeout(done, 1500))])
+    alive()
+    opts.onProgress?.('light', 0.5)
+    await warm((k) => opts.onProgress?.('warm', 0.5 + 0.5 * k))
+    alive()
+    opts.onTier?.(tier)
+    // One still frame, so the page can show the stage the moment it is revealed.
+    frame(0)
+  }
+  try {
+    await bringUp()
+  } catch (error) {
+    teardown()
+    throw error
+  }
   /**
    * Every catalog model, fetched and shaped one at a time while the page is idle, so a toy arrives as
    * itself instead of as a jelly that turns into it. Skipped when the visitor asked to save data.
@@ -3257,24 +3300,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       sound.sparkle()
     },
     enter,
-    dispose() {
-      gone = true
-      clearTimeout(cheerTimer)
-      host.removeEventListener('pointerdown', onTap)
-      pointer.dispose()
-      scenery.dispose()
-      post?.dispose()
-      lighting?.dispose()
-      stage.dispose()
-      scene.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.geometry.dispose()
-          const m = o.material as THREE.Material | THREE.Material[]
-          for (const mat of Array.isArray(m) ? m : [m]) mat.dispose()
-        }
-      })
-      if (import.meta.env.DEV) delete (window as { __lim?: LimScene }).__lim
-    },
+    dispose: teardown,
   }
   // Dev handle for driving beats from the console.
   if (import.meta.env.DEV) (window as { __lim?: LimScene }).__lim = api
