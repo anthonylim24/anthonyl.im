@@ -18,6 +18,9 @@ name: Railway deploy check
 #
 # Run it by hand to check whatever is live now; `rollback_dry_run` also
 # names the deployment a rollback would go to, and changes nothing.
+# `rollback_drill` proves the rollback for real: it puts the previous
+# deployment live, checks it, then puts the current one back (two short
+# deployments of images that already exist; the site stays up throughout).
 
 on:
   deployment_status:
@@ -25,6 +28,10 @@ on:
     inputs:
       rollback_dry_run:
         description: "Also name the deployment a rollback would pick (changes nothing)"
+        type: boolean
+        default: false
+      rollback_drill:
+        description: "Drill: roll production back one deployment, check it, then put the current one back"
         type: boolean
         default: false
 
@@ -170,6 +177,70 @@ jobs:
           else
             echo "Issue #$OPEN stays open: the site serves ${SERVED:-an unknown commit}, main is at $MAIN."
           fi
+
+  # The rollback, exercised on a healthy site. It uses the same script and
+  # token as the real one, so a token that has expired or an API that has
+  # changed shows up here and not during an incident.
+  drill:
+    name: railway-rollback-drill
+    if: github.event_name == 'workflow_dispatch' && inputs.rollback_drill
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: railway-verify
+      cancel-in-progress: false
+    env:
+      BASE: https://anthonyl.im
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Roll back, check, and return
+        run: |
+          set -euo pipefail
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::The RAILWAY_TOKEN secret is not set."
+            exit 1
+          fi
+          # Waits for <commit> to be live and passing; prints the seconds taken.
+          live() {
+            local out=/tmp/smoke.out started=$SECONDS
+            : > "$out"
+            WAIT_SECONDS=600 GITHUB_OUTPUT="$out" bash deploy/smoke.sh "$BASE" "$1" >&2 || return 1
+            grep -q '^commit_matched=true$' "$out" || { echo "::error::$1 never went live" >&2; return 1; }
+            echo $(( SECONDS - started ))
+          }
+          target() { sed -n 's/^target_commit=//p' "$1" | tail -n 1; }
+
+          CURRENT="$(curl -fsS --max-time 10 "$BASE/health" | sed -n 's/.*"commit":"\([0-9a-f]\{7,40\}\)".*/\1/p')"
+          [ -n "$CURRENT" ] || { echo "::error::The site reports no commit; it is not served by Railway."; exit 1; }
+          echo "Live now: $CURRENT"
+
+          : > /tmp/back.out
+          GITHUB_OUTPUT=/tmp/back.out bash deploy/railway-rollback.sh "$CURRENT"
+          PREVIOUS="$(target /tmp/back.out)"
+          BACK_SECONDS="$(live "$PREVIOUS")"
+          echo "Rolled back to $PREVIOUS: live and passing after ${BACK_SECONDS}s."
+
+          # The way back is a rollback too, to the deployment the drill left.
+          # Look before asking: it must be the commit that was live.
+          : > /tmp/return.out
+          DRY_RUN=1 GITHUB_OUTPUT=/tmp/return.out bash deploy/railway-rollback.sh "$PREVIOUS"
+          if [ "$(target /tmp/return.out)" != "$CURRENT" ]; then
+            echo "::error::Production is on $PREVIOUS and the way back would not be $CURRENT. Redeploy $CURRENT in Railway."
+            exit 1
+          fi
+          GITHUB_OUTPUT=/dev/null bash deploy/railway-rollback.sh "$PREVIOUS"
+          RETURN_SECONDS="$(live "$CURRENT")"
+          echo "Back on $CURRENT after ${RETURN_SECONDS}s."
+          {
+            echo "### Rollback drill passed"
+            echo "- Rolled back \`${CURRENT:0:7}\` to \`${PREVIOUS:0:7}\`: live and passing the smoke check after ${BACK_SECONDS}s"
+            echo "- Returned to \`${CURRENT:0:7}\` after ${RETURN_SECONDS}s"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # A deployment Railway gave up on: the image did not build, or the server
   # never answered /health. The previous deployment is still serving, so
