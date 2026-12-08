@@ -89,6 +89,19 @@ describe("searchCities", () => {
     expect(await searchCities("Lisbon")).toEqual([])
   })
 
+  it("gives up on a geocoder that never answers, so the field can offer Retry instead of searching for ever", async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}))
+      const search = searchCities("Lisbon")
+      const settled = expect(search).rejects.toMatchObject({ _tag: "TimeoutError" })
+      await vi.advanceTimersByTimeAsync(10_000)
+      await settled
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("passes the abort signal through", async () => {
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ results: [] }))
     const controller = new AbortController()
@@ -335,6 +348,27 @@ describe("searchPlaces with Google", () => {
       throw new TypeError("Failed to fetch")
     })
     expect((await searchPlaces("Gohan", honolulu, undefined, async () => "token")).places.map((p) => p.name)).toEqual(["GOHAN"])
+  })
+
+  it("keeps Google's results when Photon never answers, and fails when no source answers", async () => {
+    vi.useFakeTimers()
+    try {
+      const stall = () => new Promise<Response>(() => {})
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+        String(input).includes("/api/places/search") ? Promise.resolve(json({ places: [gohan] })) : stall(),
+      )
+      const some = searchPlaces("Gohan", honolulu, undefined, async () => "token")
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect((await some).places.map((p) => p.name)).toEqual(["GOHAN"])
+
+      vi.spyOn(globalThis, "fetch").mockImplementation(stall)
+      const none = searchPlaces("Gohan", honolulu, undefined, async () => "token")
+      const settled = expect(none).rejects.toMatchObject({ _tag: "TimeoutError" })
+      await vi.advanceTimersByTimeAsync(10_000)
+      await settled
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("fails only when every source failed", async () => {

@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import type { AtlasMapProps } from "../map/AtlasMap"
 import type { TripSummary } from "../types"
 import { makeSummary, makeTrip, stubMatchMedia } from "./tripFixtures"
+import { isReloadBlocked } from "@/lib/serviceWorker"
+import { READ_TIMEOUT_MS } from "../offline/network"
 
 const { mockGetToken } = vi.hoisted(() => ({
   mockGetToken: vi.fn().mockResolvedValue("test-token"),
@@ -110,7 +112,8 @@ function bucket(label: RegExp) {
   return within(list)
 }
 
-const cardTitles = () => screen.queryAllByRole("heading", { level: 4 }).map((h) => h.textContent)
+/** Each trip card's title, in order (an h4 under a timing heading, an h3 without one). */
+const cardTitles = () => screen.queryAllByRole("article").map((card) => within(card).getByRole("heading").textContent)
 
 describe("TripsIndex", () => {
   beforeEach(() => {
@@ -149,7 +152,8 @@ describe("TripsIndex", () => {
     expect(cardTitles()).toEqual([])
 
     resolve([done, later, soon, live])
-    expect(await screen.findByRole("heading", { level: 3, name: "Happening now · 1" })).toBeInTheDocument()
+    // The file's first render: on a busy CI shard it has taken over the default 1 s to commit.
+    expect(await screen.findByRole("heading", { level: 3, name: "Happening now · 1" }, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.queryByRole("status", { name: "Loading trips" })).toBeNull()
 
     expect(bucket(/^Happening now/).getByRole("heading", { level: 4, name: "Seoul Now" })).toBeInTheDocument()
@@ -172,12 +176,13 @@ describe("TripsIndex", () => {
     mockListTrips.mockResolvedValue([done, soon, live])
     renderIndex()
 
-    expect(await screen.findByRole("heading", { level: 4, name: "Seoul Now" })).toBeInTheDocument()
-    expect(screen.queryAllByRole("heading", { level: 3 })).toEqual([])
+    // No timing heading, so each title is an h3 straight under the h2 (axe heading-order).
+    expect(await screen.findByRole("heading", { level: 3, name: "Seoul Now" })).toBeInTheDocument()
+    expect(screen.queryAllByRole("heading", { level: 4 })).toEqual([])
     expect(screen.queryByText(/Happening now|Upcoming ·|Past ·/)).toBeNull()
     // Still ordered now → upcoming → past, and each card keeps its timing badge.
     expect(cardTitles()).toEqual(["Seoul Now", "Lisbon Later", "Oslo Winter"])
-    const list = screen.getByRole("heading", { level: 4, name: "Seoul Now" }).closest("ul")!
+    const list = screen.getByRole("heading", { name: "Seoul Now" }).closest("ul")!
     expect(within(list).getAllByRole("listitem")).toHaveLength(4) // three trips + the "Plan another trip" cell
     expect(within(list).getByText("Day 3 of 8")).toBeInTheDocument()
     expect(within(list).getByText("Jan 2026")).toBeInTheDocument()
@@ -191,8 +196,8 @@ describe("TripsIndex", () => {
     ])
     renderIndex()
 
-    const card = (name: string) => screen.getByRole("heading", { level: 4, name }).closest("article")!
-    await screen.findByRole("heading", { level: 4, name: "Rome Soon" })
+    const card = (name: string) => screen.getByRole("heading", { name }).closest("article")!
+    await screen.findByRole("heading", { name: "Rome Soon" })
     // Days, not "3 weeks": in the last month people count the days.
     expect(within(card("Rome Soon")).getByText("In 23 days")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /Next: Rome Soon/ })).toHaveTextContent("In 23 days")
@@ -208,8 +213,8 @@ describe("TripsIndex", () => {
       makeSummary({ id: "hnl", name: "Honolulu", startDate: "2026-06-16", endDate: "2026-06-20", timezone: "Pacific/Honolulu" }),
     ])
     renderIndex()
-    await screen.findByRole("heading", { level: 4, name: "Auckland" })
-    const card = (name: string) => screen.getByRole("heading", { level: 4, name }).closest("article")!
+    await screen.findByRole("heading", { name: "Auckland" })
+    const card = (name: string) => screen.getByRole("heading", { name }).closest("article")!
     expect(within(card("Auckland")).getByText("Day 1 of 5")).toBeInTheDocument()
     expect(within(card("Honolulu")).getByText("Tomorrow")).toBeInTheDocument()
   })
@@ -222,7 +227,7 @@ describe("TripsIndex", () => {
       { ...live, placeCount: 7, destinations: ["Seoul", " lisbon "] },
     ])
     renderIndex()
-    await screen.findByRole("heading", { level: 4, name: "Seoul Now" })
+    await screen.findByRole("heading", { name: "Seoul Now" })
 
     const figure = (term: string) => screen.getByText(term, { selector: "dt" }).nextElementSibling?.textContent
     expect(figure("Trips")).toBe("4")
@@ -241,7 +246,7 @@ describe("TripsIndex", () => {
   it("names a single figure in the singular, and shows none without trips", async () => {
     mockListTrips.mockResolvedValue([makeSummary({ id: "one", name: "One Day", startDate: "2026-07-01", endDate: "2026-07-01", placeCount: 1 })])
     const { unmount } = renderIndex()
-    await screen.findByRole("heading", { level: 4, name: "One Day" })
+    await screen.findByRole("heading", { name: "One Day" })
     for (const term of ["Trip", "Day", "Place", "Destination"]) {
       expect(screen.getByText(term, { selector: "dt" }).nextElementSibling).toHaveTextContent("1")
     }
@@ -266,7 +271,9 @@ describe("TripsIndex", () => {
 
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "later" } })
     await waitFor(() => expect(cardTitles()).toEqual(["Lisbon Later", "Busan Later"]))
-    expect(screen.queryAllByRole("heading", { level: 3 })).toEqual([])
+    expect(screen.queryByRole("heading", { name: /^(Happening now|Upcoming|Past) · / })).toBeNull()
+    // The cards step up to h3 with the timing headings gone.
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Lisbon Later", "Busan Later"])
   })
 
   it("offers “Plan another trip” under the list, but not while searching", async () => {
@@ -281,7 +288,7 @@ describe("TripsIndex", () => {
 
   it("draws the cover chart when no map still is available", async () => {
     renderIndex()
-    await screen.findByRole("heading", { level: 4, name: "Seoul Now" })
+    await screen.findByRole("heading", { name: "Seoul Now" })
     // Stills need WebGL; without it no card shows a picture.
     expect(document.querySelectorAll("article img")).toHaveLength(0)
   })
@@ -355,7 +362,7 @@ describe("TripsIndex", () => {
     expect(mockListTrips).toHaveBeenCalledTimes(1)
 
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }))
-    expect(await screen.findByRole("heading", { level: 4, name: "Seoul Now" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Seoul Now" })).toBeInTheDocument()
     expect(mockListTrips).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole("alert")).toBeNull()
   })
@@ -425,7 +432,7 @@ describe("TripsIndex", () => {
       return labels
     }
 
-    await screen.findByRole("heading", { level: 4, name: "Mine" })
+    await screen.findByRole("heading", { name: "Mine" })
     expect(labelsFor("Mine")).toEqual(["Share…", "Duplicate", "Delete trip…"])
     expect(labelsFor("Guest Trip")).toEqual(["Share…", "Duplicate"])
     expect(screen.queryByRole("menu")).toBeNull()
@@ -441,6 +448,23 @@ describe("TripsIndex", () => {
     expect(await screen.findByTestId("path")).toHaveTextContent("/trips/oslo-copy")
     expect(mockGetTrip.mock.calls[0]![1]).toBe("oslo")
     expect(mockDuplicateTrip.mock.calls[0]![1]).toEqual({ id: "oslo", name: "Oslo Winter" })
+  })
+
+  it("holds app updates while a duplicate is being made", async () => {
+    // Create, then copy the plan in: a reload between the two leaves an empty "(copy)" behind.
+    let finish: (value: unknown) => void = () => {}
+    mockGetTrip.mockResolvedValue({ trip: { id: "oslo", name: "Oslo Winter" }, access: "owner" })
+    mockDuplicateTrip.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    renderIndex()
+    fireEvent.click(await screen.findByRole("button", { name: "Options for Oslo Winter" }))
+    expect(isReloadBlocked()).toBe(false)
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }))
+
+    await waitFor(() => expect(mockDuplicateTrip).toHaveBeenCalledTimes(1))
+    expect(isReloadBlocked()).toBe(true)
+    await act(async () => finish({ id: "oslo-copy" }))
+    expect(await screen.findByTestId("path")).toHaveTextContent("/trips/oslo-copy")
+    expect(isReloadBlocked()).toBe(false)
   })
 
   it("focuses search on “/” and opens the new-trip page on “n”", async () => {
@@ -484,7 +508,7 @@ describe("TripsIndex", () => {
     expect(screen.getByRole("status", { name: "Loading trips" })).toBeInTheDocument()
     expect(screen.queryByRole("alert")).toBeNull()
     finish([live])
-    expect(await screen.findByRole("heading", { level: 4, name: "Seoul Now" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Seoul Now" })).toBeInTheDocument()
   })
 
   it("a duplicate in flight does not lock another trip's delete confirmation", async () => {
@@ -597,6 +621,47 @@ describe("TripsIndex", () => {
     expect(await screen.findByTestId("path")).toHaveTextContent("/trips/seoul")
   })
 
+  it("opens the trip itself when a tap's read stalls, at the read deadline", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      // The read stalls, failing only at the deadline it was given.
+      mockGetTrip.mockImplementation(
+        (_t: unknown, _id: string, options?: { timeoutMs?: number }) =>
+          new Promise((_, reject) => {
+            if (options?.timeoutMs !== undefined) setTimeout(() => reject(new Error("Couldn’t reach the server.")), options.timeoutMs)
+          }),
+      )
+      renderIndex()
+      fireEvent.click(await screen.findByRole("link", { name: /Now: Seoul Now/ }))
+      await act(() => vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS))
+      expect(await screen.findByTestId("path")).toHaveTextContent("/trips/seoul")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("gives up a duplicate whose read stalls at the read deadline, and lets app updates through again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      mockGetTrip.mockImplementation(
+        (_t: unknown, _id: string, options?: { timeoutMs?: number }) =>
+          new Promise((_, reject) => {
+            if (options?.timeoutMs !== undefined) setTimeout(() => reject(new Error("Couldn’t reach the server.")), options.timeoutMs)
+          }),
+      )
+      renderIndex()
+      fireEvent.click(await screen.findByRole("button", { name: "Options for Oslo Winter" }))
+      fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }))
+      expect(isReloadBlocked()).toBe(true)
+      await act(() => vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS))
+      expect((await screen.findAllByText("Couldn’t duplicate that trip. (Couldn’t reach the server.)")).length).toBeGreaterThan(0)
+      expect(mockDuplicateTrip).not.toHaveBeenCalled()
+      expect(isReloadBlocked()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("on a phone, mounts the globe only once it is on screen and the browser is idle", async () => {
     const realMatchMedia = window.matchMedia
     const realObserver = window.IntersectionObserver
@@ -627,7 +692,7 @@ describe("TripsIndex", () => {
     Object.defineProperty(window, "cancelIdleCallback", { configurable: true, writable: true, value: () => {} })
     try {
       renderIndex()
-      await screen.findByRole("heading", { level: 4, name: "Seoul Now" })
+      await screen.findByRole("heading", { name: "Seoul Now" })
       expect(screen.queryByRole("region", { name: /^Globe/ })).toBeNull()
 
       act(() => seen([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))

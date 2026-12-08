@@ -385,6 +385,16 @@ describe('useChat', () => {
     expect(stored()[1]).toMatchObject({ content: 'Once upon', status: 'done' })
   })
 
+  it('keeps what had arrived when the page is left mid-reply without a reload (another route)', () => {
+    const reply = deferredReply()
+    const { result, unmount } = renderHook(() => useChat())
+    act(() => void result.current.send('Tell me a long story'))
+    reply.chunk('Once upon a time')
+    unmount()
+    expect(reply.signal()?.aborted).toBe(true)
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')[1]).toMatchObject({ content: 'Once upon a time', status: 'stopped' })
+  })
+
   it('also saves when the tab is hidden (mobile browsers may skip pagehide)', () => {
     const reply = deferredReply()
     const { result } = renderHook(() => useChat())

@@ -1,5 +1,5 @@
 import { Effect, Either } from "effect"
-import { HttpStatusError } from "../../effect/errors"
+import { HttpStatusError, TimeoutError } from "../../effect/errors"
 import { bearerHeaders, fetchApi, fetchExternal, parseJson, readAuthToken, type GetToken } from "../../effect/http"
 import { runPromise } from "../../effect/runtime"
 import { atSameSpot, distanceMeters, type LngLat } from "./map/geo"
@@ -66,9 +66,14 @@ interface PhotonFeature {
   }
 }
 
+/** A search still unanswered after this has failed: the field offers Retry, not a spinner for ever. */
+const DEADLINE = "8 seconds"
+
 const searchCitiesEffect = Effect.fn("Geocode.searchCities")(function* (query: string, signal?: AbortSignal) {
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=6&language=en&format=json`
-  const res = yield* fetchExternal(url, { signal })
+  const res = yield* fetchExternal(url, { signal }).pipe(
+    Effect.timeoutFail({ duration: DEADLINE, onTimeout: () => new TimeoutError({ message: "The place search took too long" }) }),
+  )
   // A failed search is not "no such place": the field offers Retry for one.
   if (!res.ok) return yield* Effect.fail(new HttpStatusError({ status: res.status, message: "Couldn’t search for places." }))
   const body = yield* parseJson<{ results?: OpenMeteoRow[] }>(res)
@@ -404,7 +409,11 @@ const searchPlacesEffect = Effect.fn("Geocode.searchPlaces")(function* (
     near ? photonEffect(`${PHOTON}?q=${q}&limit=10&lang=en&bbox=${localBox(near)}`, signal) : null,
     photonEffect(`${PHOTON}?q=${q}&limit=15&lang=en${bias}`, signal),
   ].filter((leg) => leg !== null)
-  const answers = yield* Effect.all(legs.map((leg) => Effect.either(leg)), { concurrency: "unbounded" })
+  // A source that never answers is a source that is down, not a search that never ends.
+  const timed = legs.map((leg) =>
+    leg.pipe(Effect.timeoutFail({ duration: DEADLINE, onTimeout: () => new TimeoutError({ message: "The place search took too long" }) })),
+  )
+  const answers = yield* Effect.all(timed.map((leg) => Effect.either(leg)), { concurrency: "unbounded" })
   const found = answers.filter(Either.isRight).map((answer) => answer.right)
   // One source down is fewer results; every source down is a failed search.
   if (found.length === 0) {

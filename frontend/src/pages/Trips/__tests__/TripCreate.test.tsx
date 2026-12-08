@@ -5,6 +5,7 @@ import type { CityResult } from "../geocode"
 import type { AtlasMapProps } from "../map/AtlasMap"
 import { makeItem, makeTrip, stubMatchMedia } from "./tripFixtures"
 import { DraftRefusedError } from "../tripConflict"
+import { isReloadBlocked } from "@/lib/serviceWorker"
 
 const { mockGetToken } = vi.hoisted(() => ({
   mockGetToken: vi.fn().mockResolvedValue("test-token"),
@@ -349,6 +350,24 @@ describe("TripCreate", () => {
     expect(signal.aborted).toBe(true)
     expect(await screen.findByTestId("path")).toHaveTextContent("/trips/lisbon-9")
     expect(screen.getByTestId("notice")).toHaveTextContent(/You stopped waiting for the AI draft\. It may still finish/)
+  })
+
+  it("holds app updates while the trip is being created and drafted", async () => {
+    let finish: (value: unknown) => void = () => {}
+    mockGenerateItinerary.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    renderCreate()
+    await pickCity("Lis", /Lisbon/)
+    expect(isReloadBlocked()).toBe(false)
+
+    fireEvent.click(screen.getByRole("button", { name: "Create and draft itinerary" }))
+    await waitFor(() => expect(mockGenerateItinerary).toHaveBeenCalledTimes(1))
+    // Every field is disabled while the draft runs, so nothing else tells an
+    // update that reloading now would drop the traveller on an empty form.
+    expect(isReloadBlocked()).toBe(true)
+
+    finish({ trip: makeTrip({ id: "trip-9", days: [] }), summary: "", incompleteDays: [] })
+    expect(await screen.findByTestId("path")).toHaveTextContent("/trips/lisbon-9")
+    expect(isReloadBlocked()).toBe(false)
   })
 
   it("carries a shared Instagram post onto the new trip", async () => {

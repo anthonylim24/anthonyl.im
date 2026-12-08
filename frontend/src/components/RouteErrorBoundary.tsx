@@ -1,12 +1,13 @@
 import { Component, createRef, type ErrorInfo, type ReactNode } from 'react'
 import { isChunkLoadError, reloadForNewBuild } from '@/lib/lazyRetry'
 import { reportClientEvent } from '@/lib/telemetry'
-import { sx } from '@/lib/utils'
+import { loadErrorFont } from '@/lib/webFonts'
+import { sx } from '@/styles/merge'
 import { routeError } from '@/styles/chatbot.stylex'
 
 interface Props {
   /** Which app this boundary protects — drives accent color + copy. */
-  app: 'chatbot' | 'breathwork' | 'trips'
+  app: 'chatbot' | 'lab' | 'breathwork' | 'trips'
   /** A caught error is cleared when this changes (the router's location key),
    *  so navigating away from a crashed route renders the new route. */
   resetKey?: unknown
@@ -21,6 +22,9 @@ const appCopy: Record<Props['app'], { heading: string }> = {
   chatbot: {
     heading: 'The chat did not load.',
   },
+  lab: {
+    heading: 'The lab did not load.',
+  },
   breathwork: {
     heading: 'Couldn\'t load BreathFlow.',
   },
@@ -31,6 +35,8 @@ const appCopy: Record<Props['app'], { heading: string }> = {
 
 const headingStyles: Record<Props['app'], Parameters<typeof sx>[0]> = {
   chatbot: routeError.headingChatbot,
+  // Ink on paper, as the chat's: neither world's accent.
+  lab: routeError.headingChatbot,
   breathwork: routeError.headingBreathwork,
   trips: routeError.headingTrips,
 }
@@ -58,6 +64,7 @@ export class RouteErrorBoundary extends Component<Props, State> {
     // Surface to the browser console so the user (and any attached devtools)
     // can see the original stack instead of just the boundary's fallback UI.
     console.error('[RouteErrorBoundary]', this.props.app, error, info.componentStack)
+    loadErrorFont()
     reportClientEvent(isChunkLoadError(error) ? 'chunk_load_failed' : 'route_crashed', `${error.name}: ${error.message}`, {
       app: this.props.app,
     })

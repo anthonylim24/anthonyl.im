@@ -14,19 +14,26 @@ export async function lookupConciergePhoto(args: {
   size?: number
 }): Promise<string | null> {
   const size = args.size ?? 800
+  let googleFailed = false
   if (typeof args.lat === "number" && typeof args.lng === "number") {
+    // Google not answering still leaves Wikipedia to ask.
     const google = await lookupGooglePlacePhoto({
       name: args.name,
       city: args.city ?? "",
       lat: args.lat,
       lng: args.lng,
       maxWidth: size,
+    }).catch(() => {
+      googleFailed = true
+      return null
     })
     if (google) return google
   }
   const queries = [args.name]
   if (args.city) queries.push(`${args.name} ${args.city}`)
-  return lookupPhoto(queries, { size })
+  const wiki = await lookupPhoto(queries, { size })
+  if (wiki || !googleFailed) return wiki
+  throw new Error("A photo source gave no answer.")
 }
 
 export function ConciergePhotoThumb({
@@ -196,11 +203,12 @@ export function ConciergePhotoViewer({
           <X {...sx(c.icon18)} strokeWidth={1.75} aria-hidden />
         </button>
       </header>
-      <div {...sx(c.viewerBody)}>
+      {/* "Looking up a photo…" gives way to the photo or to a note after the dialog opened: said when it does. */}
+      <div {...sx(c.viewerBody)} aria-live="polite">
         {status === "loading" ? (
           <p {...sx(c.viewerNote)}>Looking up a photo…</p>
         ) : url ? (
-          <img src={url} alt={name} decoding="async" {...sx(c.viewerImg)} />
+          <img src={url} alt={name} decoding="async" {...sx(c.viewerImg)} onError={() => setUrl(null)} />
         ) : (
           <p {...sx(c.viewerNote)}>
             No photo found for {name}. Try Maps for a street view.

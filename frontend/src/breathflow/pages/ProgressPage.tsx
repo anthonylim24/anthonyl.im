@@ -4,7 +4,6 @@ import { sx } from '@/styles/merge'
 import { getAverageMoodShift } from '@/lib/mood'
 import { totalXP, useGamificationStore } from '@/stores/gamificationStore'
 import { useHistoryStore } from '@/stores/historyStore'
-import { useSettingsStore } from '@/stores/settingsStore'
 import { ActivityHeatmap } from '../components/ActivityHeatmap'
 import { BadgeGrid } from '../components/BadgeGrid'
 import { HistoryList } from '../components/HistoryList'
@@ -12,10 +11,12 @@ import { HoldChart } from '../components/HoldChart'
 import { LevelRing } from '../components/LevelRing'
 import { CalmByTechnique, DayParts, LifetimeFigures, WeeklyTrend } from '../components/PracticePatterns'
 import { btn } from '../components/buttonStyles.stylex'
+import { formatPracticeTime } from '../components/format'
 import { getLevelTitle, levelForXP } from '../gamify/levels'
 import { getCalmByTechnique, getDayParts, getLastSevenDays, getLifetime, getWeeklyMinutes } from '../gamify/patterns'
 import { getWeekSummary } from '../gamify/practiceWeek'
 import { techniquePigment } from '../pigments'
+import { useResolvedBreathflowTheme } from '../platform/useBreathflowTheme'
 import { getProtocol, PROTOCOLS } from '../protocols/catalog'
 import { bf } from '../styles/breathflow.stylex'
 import { pg } from '../styles/progress.stylex'
@@ -47,15 +48,29 @@ export function ProgressPage() {
   const xp = useGamificationStore(totalXP)
   const earnedBadges = useGamificationStore((state) => state.earnedBadges)
   const streak = useHistoryStore((state) => state.getStreak())
-  const night = useSettingsStore((state) => state.theme === 'dark')
+  const night = useResolvedBreathflowTheme() === 'dark'
   const [shareNote, setShareNote] = useState<ShareOutcome | 'working' | null>(null)
 
   const [confirmingClear, setConfirmingClear] = useState(false)
   const confirmClearRef = useRef<HTMLButtonElement>(null)
+  const clearRef = useRef<HTMLButtonElement>(null)
+  const startRef = useRef<HTMLAnchorElement>(null)
+  /** The confirmation is closing under the focus: hand it to what replaces it, never to the body. */
+  const returnFocus = useRef(false)
 
   useEffect(() => {
-    if (confirmingClear) confirmClearRef.current?.focus()
+    if (confirmingClear) {
+      confirmClearRef.current?.focus()
+    } else if (returnFocus.current) {
+      returnFocus.current = false
+      ;(clearRef.current ?? startRef.current)?.focus()
+    }
   }, [confirmingClear])
+
+  const closeConfirm = () => {
+    returnFocus.current = true
+    setConfirmingClear(false)
+  }
 
   const week = useMemo(() => getWeekSummary(sessions), [sessions])
   const moodTrend = useMemo(() => getAverageMoodShift(sessions), [sessions])
@@ -85,6 +100,7 @@ export function ProgressPage() {
           will build up here, one dab at a time.
         </p>
         <Link
+          ref={startRef}
           to={buildSessionPath({ techniqueId: 'box_breathing', rounds: getProtocol('box_breathing').defaultRounds })}
           {...sx(btn.base, btn.primary)}
         >
@@ -102,7 +118,7 @@ export function ProgressPage() {
     const level = levelForXP(xp)
     setShareNote(
       await shareWeekCard({
-        minutes: week.minutes,
+        seconds: week.seconds,
         activeDays: week.activeDays,
         streak,
         level,
@@ -123,7 +139,7 @@ export function ProgressPage() {
         <p {...sx(pg.stat)}>
           {week.activeDays === 0
             ? 'Nothing logged in the last seven days.'
-            : `${week.activeDays} active ${week.activeDays === 1 ? 'day' : 'days'} this week: ${week.minutes} ${week.minutes === 1 ? 'minute' : 'minutes'} across ${week.sessionCount} ${week.sessionCount === 1 ? 'session' : 'sessions'}${weekTopProtocol ? `, mostly ${weekTopProtocol.name}` : ''}.`}
+            : `${week.activeDays} active ${week.activeDays === 1 ? 'day' : 'days'} this week: ${formatPracticeTime(week.seconds)} across ${week.sessionCount} ${week.sessionCount === 1 ? 'session' : 'sessions'}${weekTopProtocol ? `, mostly ${weekTopProtocol.name}` : ''}.`}
         </p>
         <p {...sx(pg.next)}>
           {week.nextStep}
@@ -223,18 +239,18 @@ export function ProgressPage() {
                 {...sx(btn.base, btn.destructive)}
                 onClick={() => {
                   clearHistory()
-                  setConfirmingClear(false)
+                  closeConfirm()
                 }}
               >
                 Delete history
               </button>
-              <button type="button" {...sx(btn.base, btn.secondary)} onClick={() => setConfirmingClear(false)}>
+              <button type="button" {...sx(btn.base, btn.secondary)} onClick={closeConfirm}>
                 Keep it
               </button>
             </div>
           </div>
         ) : (
-          <button type="button" {...sx(btn.base, btn.secondary)} onClick={() => setConfirmingClear(true)}>
+          <button ref={clearRef} type="button" {...sx(btn.base, btn.secondary)} onClick={() => setConfirmingClear(true)}>
             Clear history
           </button>
         )}

@@ -288,8 +288,10 @@ export function CodeWindow() {
           <Braces size={15} strokeWidth={1.6} aria-hidden="true" {...sx(code.barIcon)} />
         </div>
         {LANGS.map((l) => (
-          <Tabs.Content key={l.id} value={l.id} {...sx(code.content)}>
-            <pre {...sx(code.pre)}>
+          // The sample scrolls sideways on a phone, so it takes the focus (and
+          // the arrow keys) itself; the panel around it then needs no tab stop.
+          <Tabs.Content key={l.id} value={l.id} tabIndex={-1} {...sx(code.content)}>
+            <pre tabIndex={0} role="region" aria-label={`${l.label} example`} {...sx(code.pre)}>
               <code>{highlight(l.id === lang ? visible : CODE[l.id])}</code>
               {l.id === lang && !finished && <span {...sx(code.caret)} aria-hidden="true" />}
             </pre>

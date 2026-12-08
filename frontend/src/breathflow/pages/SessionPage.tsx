@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from 'react'
 import { LayoutGroup, motion } from 'motion/react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -434,6 +434,22 @@ function SessionSetup({
   const [ready, setReady] = useState(false)
   // The preview bloom breathes this technique's actual cadence.
   const preview = useMemo(() => cadencePreview(protocol, customDurations, reducedMotion), [protocol, customDurations, reducedMotion])
+  // A round stepper that reaches its limit is disabled under the focus; its partner takes it.
+  const fewerRef = useRef<HTMLButtonElement>(null)
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const roundsHandOff = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    roundsHandOff.current?.focus()
+    roundsHandOff.current = null
+  }, [rounds])
+  function stepRounds(event: MouseEvent<HTMLButtonElement>, by: 1 | -1) {
+    const next = clampRounds(protocol, rounds + by)
+    const atLimit = by < 0 ? next <= 1 : next >= maxRounds
+    if (atLimit && document.activeElement === event.currentTarget) {
+      roundsHandOff.current = by < 0 ? moreRef.current : fewerRef.current
+    }
+    onUpdate({ rounds: next })
+  }
   const vars = { '--bf-ink': pigment.mass, '--bf-mass': pigment.mass, '--bf-glaze': pigment.glaze } as CSSProperties
 
   return (
@@ -533,21 +549,23 @@ function SessionSetup({
             <span {...sx(bf.textSm, bf.textBw)}>Rounds</span>
             <div {...sx(bf.flexItemsCenterGap1)}>
               <button
+                ref={fewerRef}
                 type="button"
                 {...sx(btn.icon)}
                 aria-label="One round fewer"
                 disabled={rounds <= 1}
-                onClick={() => onUpdate({ rounds: clampRounds(protocol, rounds - 1) })}
+                onClick={(event) => stepRounds(event, -1)}
               >
                 <Minus size={16} strokeWidth={1.75} aria-hidden="true" />
               </button>
               <span {...sx(bf.w10, bf.textCenter, bf.textSm, bf.fontMedium, bf.tabularNums, bf.textBw)}>{rounds}</span>
               <button
+                ref={moreRef}
                 type="button"
                 {...sx(btn.icon)}
                 aria-label="One round more"
                 disabled={rounds >= maxRounds}
-                onClick={() => onUpdate({ rounds: clampRounds(protocol, rounds + 1) })}
+                onClick={(event) => stepRounds(event, 1)}
               >
                 <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
               </button>

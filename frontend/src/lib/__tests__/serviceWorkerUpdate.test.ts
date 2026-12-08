@@ -6,6 +6,7 @@ import {
   hasDraft,
   isReloadBlocked,
   isSafeToReload,
+  notifyRouteChange,
   registerServiceWorker,
   setReloadBlocked,
   updateStep,
@@ -184,5 +185,61 @@ describe('registerServiceWorker update flow', () => {
     const { fire, reload } = setup({})
     fire()
     expect(reload).not.toHaveBeenCalled()
+  })
+})
+
+describe('registerServiceWorker, an update already installing when it registers', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // The browser checks for a new worker on every navigation, long before the
+  // page's `load` (when it registers). By then `updatefound` has fired on no
+  // one, and the new worker is only visible as `registration.installing`.
+  it('still takes the update once that worker has installed', async () => {
+    vi.useFakeTimers()
+    const workerListeners: Record<string, EventListener[]> = {}
+    const worker = {
+      state: 'installing',
+      postMessage: vi.fn(),
+      addEventListener: vi.fn((type: string, fn: EventListener) => {
+        ;(workerListeners[type] ??= []).push(fn)
+      }),
+    }
+    const reg = {
+      waiting: null as typeof worker | null,
+      installing: worker as typeof worker | null,
+      addEventListener: vi.fn(),
+      update: vi.fn().mockResolvedValue(undefined),
+    }
+    const windowListeners: Record<string, EventListener> = {}
+    const container = {
+      controller: {},
+      register: vi.fn().mockResolvedValue(reg),
+      addEventListener: vi.fn(),
+    } as unknown as ServiceWorkerContainer
+    registerServiceWorker(
+      { PROD: true },
+      { serviceWorker: container },
+      {
+        addEventListener: vi.fn((type: string, fn: EventListener) => {
+          windowListeners[type] = fn
+        }) as unknown as Window['addEventListener'],
+        location: { reload: vi.fn() },
+      },
+    )
+    windowListeners.load(new Event('load'))
+    await vi.waitFor(() => expect(container.register).toHaveBeenCalled())
+    await Promise.resolve()
+
+    worker.state = 'installed'
+    reg.installing = null
+    reg.waiting = worker
+    for (const fn of workerListeners.statechange ?? []) fn(new Event('statechange'))
+
+    // A route change is a safe moment: the waiting worker is asked to take over, once.
+    notifyRouteChange()
+    expect(worker.postMessage).toHaveBeenCalledTimes(1)
+    expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' })
   })
 })

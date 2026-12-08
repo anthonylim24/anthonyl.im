@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist, type PersistStorage } from 'zustand/middleware'
 import { storedOwner } from '@/lib/cloudSync/meta'
 import { STORAGE_KEYS } from '@/lib/constants'
-import { followOtherTabs, writeLocal } from '@/lib/persistStorage'
+import { followOtherTabs, isReplacingFromOtherTab, writeLocal } from '@/lib/persistStorage'
 import { DEFAULT_ORB_THEME_ID } from '@/breathflow/gamify/orbThemes'
 import { isNonNegativeNumber, isRecord } from './sessionRecord'
 
@@ -40,6 +40,8 @@ export interface StoredGamification {
   xp: number
   earnedBadges: string[]
   selectedTheme: string
+  /** Written by every version that keeps the ledger; one from before it rewrites the record without this. */
+  ledger: true
 }
 
 /**
@@ -100,7 +102,7 @@ export function pickPersistedGamification(state: PersistedGamificationState): Pe
 }
 
 export function toStoredGamification(state: PersistedGamificationState): StoredGamification {
-  return { xp: state.legacyXp, earnedBadges: state.earnedBadges, selectedTheme: state.selectedTheme }
+  return { xp: state.legacyXp, earnedBadges: state.earnedBadges, selectedTheme: state.selectedTheme, ledger: true }
 }
 
 export function toStoredSessionXp(state: PersistedGamificationState, ownerId: string | null): StoredSessionXp {
@@ -108,12 +110,14 @@ export function toStoredSessionXp(state: PersistedGamificationState, ownerId: st
 }
 
 /**
- * A record as an erase or a switch of account leaves it. Older versions do
- * both by rewriting the record whole and leave this key alone; it cannot be
- * the record a ledger with entries was written beside, because the session
- * that earns the first entry also earns `first_session`.
+ * A record as an older version's erase or switch of account leaves it: they
+ * rewrite the record whole, without `ledger`, and leave the ledger's key
+ * alone. A record this version wrote is never one, however empty: a first
+ * session ended early earns XP and no badge. A record from before `ledger`
+ * was written is told by its badges, as its first entry came with `first_session`.
  */
-function isFirstRun(progress: PersistedGamificationState): boolean {
+function isErasedByOlderVersion(record: unknown, progress: PersistedGamificationState): boolean {
+  if (isRecord(record) && record.ledger === true) return false
   return progress.legacyXp === 0 && progress.earnedBadges.length === 0
 }
 
@@ -125,7 +129,7 @@ function isFirstRun(progress: PersistedGamificationState): boolean {
  */
 export function readStoredProgress(record: unknown, ledger: unknown, ownerId: string | null): PersistedGamificationState {
   const progress = { ...migratePersistedGamificationState(record), sessionXp: {} }
-  if (!isRecord(ledger) || isFirstRun(progress)) return progress
+  if (!isRecord(ledger) || isErasedByOlderVersion(record, progress)) return progress
   return ledger.ownerId === null || ledger.ownerId === ownerId ? { ...progress, sessionXp: parseSessionXp(ledger.sessionXp) } : progress
 }
 
@@ -158,7 +162,7 @@ function progressStorage(): PersistStorage<PersistedGamificationState> | undefin
       if (!record) return null
       const progress = readStoredProgress(record.state, readStoredState(storage, STORAGE_KEYS.SESSION_XP)?.state, storedOwner())
       // An older version's erase, forgotten for good: once that version earns again the record no longer shows it.
-      if (isFirstRun(progress)) storage.removeItem(STORAGE_KEYS.SESSION_XP)
+      if (isErasedByOlderVersion(record.state, progress)) storage.removeItem(STORAGE_KEYS.SESSION_XP)
       return { state: progress, version: GAMIFICATION_STORAGE_VERSION }
     },
     setItem: (name, { state }) => {
@@ -201,7 +205,10 @@ export const useGamificationStore = create<GamificationState>()(
       version: GAMIFICATION_STORAGE_VERSION,
       partialize: (state) => pickPersistedGamification(state),
       // `progressStorage` has already cleaned it. Another tab's copy replaces this one's, as their erase must win.
-      merge: (persisted, current) => persisted === undefined ? current : { ...current, ...pickPersistedGamification(persisted as PersistedGamificationState) },
+      // A key another tab's import removed is a first run.
+      merge: (persisted, current) => persisted === undefined
+        ? (isReplacingFromOtherTab() ? { ...current, ...getInitialProgressState() } : current)
+        : { ...current, ...pickPersistedGamification(persisted as PersistedGamificationState) },
     },
   ),
 )

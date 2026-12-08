@@ -30,6 +30,8 @@ export interface AtlasMapOptions {
   onSelectIdea?: (ideaId: string) => void
   /** A wishlist pin was hovered or focused (null: no longer, or the camera moved). */
   onIdeaHover?: ReportIdeaHover
+  /** A stop or dot pin was hovered or focused, for a map that previews its pins (`AtlasMapProps.pinPreview`). */
+  onPinHover?: ReportIdeaHover
   onReady?: () => void
   /** Fires when the camera settles, with whether it is tilted into 3D. */
   onTilt?: (tilted: boolean) => void
@@ -201,7 +203,10 @@ function foldElement(): HTMLButtonElement {
 }
 
 function watchIdeaHover(el: HTMLButtonElement, id: string, options: AtlasMapOptions, names?: readonly string[]) {
-  const report = options.onIdeaHover
+  watchHover(el, id, options.onIdeaHover, names)
+}
+
+function watchHover(el: HTMLButtonElement, id: string, report: ReportIdeaHover | undefined, names?: readonly string[]) {
   if (!report) return
   const on = ideaHoverHandlers(id, report, names)
   el.addEventListener("pointerenter", on.onPointerEnter)
@@ -877,6 +882,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
         el.addEventListener("mouseleave", () => options.onHover?.(null))
         el.addEventListener("focus", () => options.onHover?.(pin.id))
         el.addEventListener("blur", () => options.onHover?.(null))
+        watchHover(el, pin.id, options.onPinHover)
         const marker = new Marker({
           element: el,
           anchor: pin.variant === "stop" ? "bottom" : "center",

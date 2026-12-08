@@ -39,6 +39,20 @@ describe("SupabaseTripStore lookups", () => {
     expect(urls).toEqual(["https://h.supabase.co/rest/v1/trips?doc->>slug=eq.tokyo-2026&select=doc&limit=1"])
   })
 
+  test("slugsNumberedFrom asks for the slugs alone, by prefix, and keeps only base and base-<n>", async () => {
+    const urls: string[] = []
+    const fetch = (async (url: string) => {
+      urls.push(decodeURIComponent(String(url)))
+      return Response.json([{ slug: "tokyo-2026" }, { slug: "tokyo-2026-2" }, { slug: "tokyo-2026-food" }, { slug: "tokyo-2026-2b" }])
+    }) as unknown as typeof globalThis.fetch
+    const store = new SupabaseTripStore(createSupabaseClient({ url: "https://h.supabase.co", serviceKey: "k", fetch }))
+    expect(await store.slugsNumberedFrom("tokyo-2026")).toEqual(["tokyo-2026", "tokyo-2026-2"])
+    expect(urls).toEqual(["https://h.supabase.co/rest/v1/trips?doc->>slug=like.tokyo-2026*&select=slug:doc->>slug"])
+    // Nothing that is not a slug reaches the filter.
+    expect(await store.slugsNumberedFrom("a*b,c")).toEqual([])
+    expect(urls).toHaveLength(1)
+  })
+
   test("findByInviteToken asks for the trip whose invites contain the token", async () => {
     const { store, urls } = storeRecording()
     await store.findByInviteToken("tok_123-abc")
@@ -179,5 +193,13 @@ describe("MemoryTripStore lookups", () => {
     expect(await store.getBySlug("nope")).toBeNull()
     expect((await store.findByInviteToken("tok"))?.id).toBe("t1")
     expect(await store.findByInviteToken("other")).toBeNull()
+  })
+
+  test("lists the numbered slugs from a base", async () => {
+    const store = new MemoryTripStore()
+    for (const [id, slug] of [["t1", "tokyo-2026"], ["t2", "tokyo-2026-3"], ["t3", "tokyo-2026-food"], ["t4", "kyoto-2026"]]) {
+      await store.create(trip(id, { slug }))
+    }
+    expect((await store.slugsNumberedFrom("tokyo-2026")).sort()).toEqual(["tokyo-2026", "tokyo-2026-3"])
   })
 })

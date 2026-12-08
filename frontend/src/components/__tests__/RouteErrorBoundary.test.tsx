@@ -51,6 +51,18 @@ describe('RouteErrorBoundary', () => {
     expect(screen.getByRole('button', { name: /reload/i })).toBeTruthy()
   })
 
+  it("adds its heading's serif, which only Trips' font sheet carries", () => {
+    const loadFonts = vi.fn()
+    window.__loadFonts = loadFonts
+    render(
+      <RouteErrorBoundary app="chatbot">
+        <Bomb />
+      </RouteErrorBoundary>,
+    )
+    expect(loadFonts).toHaveBeenCalledWith('serif')
+    delete window.__loadFonts
+  })
+
   it('picks the right heading per app variant', () => {
     render(
       <RouteErrorBoundary app="breathwork">

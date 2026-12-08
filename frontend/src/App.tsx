@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowDown, Moon, Plus, Sparkles, Sun, ToyBrick, Volume2, VolumeX } from "lucide-react";
-import { sx } from "./lib/utils";
+import { sx } from "@/styles/merge";
 import { useFavicon } from "./hooks/useFavicon";
 import { useLatestCallback } from "./hooks/useLatestCallback";
 import { useReducedMotion } from "./hooks/useReducedMotion";
@@ -18,11 +18,12 @@ import { Transcript } from "./chat/Transcript";
 import { SUGGESTIONS, followUps, prefillFrom } from "./chat/suggestions";
 import { LimStage, canRender3D, type LimStageHandle, type StageLoad } from "./chat/LimStage";
 import { LimLoader, LoadPill } from "./chat/LimLoader";
-import { LOAD_DEADLINE_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed } from "./chat/loader";
+import { LOAD_DEADLINE_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed, slowDetail, startTrace, traceLoad, traceVisibility, type LoadTrace } from "./chat/loader";
 import { ToyCard, useThumbs } from "./chat/ToyCard";
 import { TOY_ART } from "./chat/toyArt";
 import { LimArt } from "./chat/LimArt";
 import { caretPoint } from "./chat/caret";
+import { composing } from "./lib/ime";
 import { konami, stuntFor, type Stunt } from "./chat/eggs";
 import { sound } from "./chat/sound";
 import type { LimWorld, ScoreEvent } from "./chat/scene/limScene";
@@ -145,6 +146,7 @@ function App() {
   // Where a press on the grip began, and whether it has turned into a drag.
   const grip = useRef<{ from: number; moved: boolean } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const logInnerRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<ComposerHandle>(null);
   const stick = useRef(true);
   const pendingStunt = useRef<Stunt | null>(null);
@@ -312,8 +314,14 @@ function App() {
     }
   }, [stageShare]);
 
+  // Where the load's time goes while the screen is up, for the report if it misses the deadline.
+  const loadTrace = useRef<LoadTrace | null>(null);
   const onLoad = useLatestCallback((load: StageLoad) => {
     if (load.kind === "ready" && loader.phase !== "gone") setNotice("Lim's playground is ready.");
+    if (loader.phase === "loading") {
+      const now = performance.now();
+      loadTrace.current = traceLoad(loadTrace.current ?? startTrace(loader.since, document.visibilityState === "hidden"), load, now);
+    }
     sendLoader(loaderEvent(load, performance.now()));
   });
   const skipLoader = useCallback(() => sendLoader({ type: "skip" }), []);
@@ -321,14 +329,23 @@ function App() {
 
   const loaderOverdue = useLatestCallback(() => {
     if (loader.phase !== "loading") return;
-    reportClientEvent("lim_stage_slow", "Lim's stage missed the loading deadline", { step: loader.step, done: Number(loader.done.toFixed(2)) });
+    const trace = loadTrace.current ?? startTrace(loader.since, document.visibilityState === "hidden");
+    reportClientEvent("lim_stage_slow", "Lim's stage missed the loading deadline", slowDetail(loader, trace, performance.now()));
     sendLoader({ type: "skip" });
   });
   const loadingSince = loader.phase === "loading" ? loader.since : null;
   useEffect(() => {
     if (loadingSince === null) return;
     const timer = setTimeout(loaderOverdue, Math.max(0, LOAD_DEADLINE_MS - (performance.now() - loadingSince)));
-    return () => clearTimeout(timer);
+    const onVisibility = () => {
+      const hidden = document.visibilityState === "hidden";
+      loadTrace.current = traceVisibility(loadTrace.current ?? startTrace(loadingSince, !hidden), hidden, performance.now());
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [loadingSince, loaderOverdue]);
 
   // The loading screen let go of the page: focus comes out of it (unless the visitor already moved it),
@@ -386,6 +403,8 @@ function App() {
       if (e.pointerType === "mouse") stageRef.current?.lookAt(e.clientX, e.clientY);
     };
     const onKey = (e: KeyboardEvent) => {
+      // An input method cancels the word being composed with Escape; that is not a Stop.
+      if (composing(e)) return;
       if (e.key === "Escape" && toyOpen) {
         setToyOpen(false);
         // Focus goes back to the button that opened it, not into the void.
@@ -444,11 +463,25 @@ function App() {
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [messages, nextQuestions]);
 
+  // The transcript also grows with no new message: the markdown renderer arrives after the plain
+  // text it replaces, a code block highlights, the keyboard shrinks the log. Stay at the bottom then too.
+  useEffect(() => {
+    const el = logRef.current;
+    const inner = logInnerRef.current;
+    if (!el || !inner || typeof ResizeObserver === "undefined") return;
+    const pin = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    pin.observe(inner);
+    pin.observe(el);
+    return () => pin.disconnect();
+  }, []);
+
   const jumpToLatest = () => {
     const el = logRef.current;
     if (!el) return;
     stick.current = true;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion ? "auto" : "smooth" });
   };
 
   /* ── Composer ── */
@@ -498,13 +531,18 @@ function App() {
   const copy = useLatestCallback((id: string) => {
     const m = messages.find((x) => x.id === id);
     if (!m) return;
-    void navigator.clipboard?.writeText(m.content).then(() => {
-      setCopiedId(id);
-      setNotice("Copied to clipboard.");
-      stageRef.current?.react("wink");
-      window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => setCopiedId(null), 1600);
-    });
+    // No clipboard outside a secure context, and the browser may refuse (permission, an unfocused page).
+    const writing = navigator.clipboard?.writeText(m.content) ?? Promise.reject(new Error("no clipboard"));
+    writing.then(
+      () => {
+        setCopiedId(id);
+        setNotice("Copied to clipboard.");
+        stageRef.current?.react("wink");
+        window.clearTimeout(copyTimer.current);
+        copyTimer.current = window.setTimeout(() => setCopiedId(null), 1600);
+      },
+      () => setNotice("Couldn't copy that. Select the text to copy it instead."),
+    );
   });
 
   const ask = useLatestCallback((text: string) => {
@@ -709,7 +747,7 @@ function App() {
           aria-relevant="additions"
           aria-busy={busy}
         >
-          <div {...sx(chatbot.logInner)}>
+          <div ref={logInnerRef} {...sx(chatbot.logInner)}>
             {empty ? (
               <div {...sx(chatbot.empty)}>
                 <span {...sx(chatbot.kicker)}>
@@ -730,7 +768,6 @@ function App() {
                     <button
                       key={text}
                       type="button"
-                      aria-label={text}
                       onClick={() => ask(text)}
                       onPointerEnter={(e) => look(e.currentTarget)}
                       onFocus={(e) => look(e.currentTarget)}

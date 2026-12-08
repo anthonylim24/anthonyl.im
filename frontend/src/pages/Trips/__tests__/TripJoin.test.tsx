@@ -76,6 +76,18 @@ describe("TripJoin", () => {
     expect(screen.queryByTestId("path")).toBeNull()
   })
 
+  it("announces why joining failed: the answer replaces the spoken status, so it must land in a live region", async () => {
+    mockJoinTrip.mockRejectedValue(new Error("Failed to fetch"))
+    renderJoin()
+    const region = screen.getByRole("status").closest("[aria-live]")
+    expect(region).not.toBeNull()
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "Couldn’t join just now." })
+    // The same region, still on the page, now holds the reason.
+    expect(heading.closest("[aria-live]")).toBe(region)
+    expect(region).toHaveTextContent(/Check your connection and try again/)
+  })
+
   it("calls a 404 from the server an expired link, whatever the body says", async () => {
     mockJoinTrip.mockRejectedValue(new HttpStatusError({ status: 404, message: "HTTP 404" }))
     renderJoin("dead")

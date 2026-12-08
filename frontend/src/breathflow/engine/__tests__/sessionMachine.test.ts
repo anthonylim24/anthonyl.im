@@ -204,6 +204,19 @@ describe('session machine: pause keeps the fraction of a second', () => {
     expect(sessionClock(resumed.session)?.secondStartMs).toBe(9400)
   })
 
+  it('applies the seconds already due before pausing, so a late timer loses no breath', () => {
+    // The timer last ran at 2 s; the pause arrives at 4.6 s with two seconds overdue.
+    const paused = run(running(2), { type: 'PAUSE', now: 4600 })
+    expect(paused.session).toEqual({ tag: 'paused', cursor: cursorAfter(4), carryMs: 600, reason: 'user' })
+    expect(types(paused.effects)).toEqual(['hush', 'vibrate', 'announce'])
+  })
+
+  it('a pause after the last second was due completes the session instead', () => {
+    const { session, effects } = run(running(30), { type: 'PAUSE', now: 32_400 })
+    expect(session).toMatchObject({ tag: 'saving', completion: { roundsCompleted: 2, plannedRounds: 2 } })
+    expect(types(effects)).toEqual(['persist'])
+  })
+
   it('pausing many times never stretches the phase', () => {
     let state = running(0)
     let now = 0

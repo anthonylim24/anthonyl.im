@@ -72,6 +72,9 @@ export interface TripsRouterDeps {
   generateRateLimit?: MiddlewareHandler
   /** Each concierge message is a tool loop of paid calls: 30 per 10 min per user by default. */
   chatRateLimit?: MiddlewareHandler
+  /** A review is minutes of grounded model calls, one live per trip but any
+   *  number of trips: 20 per 10 min per user by default. */
+  enhanceRateLimit?: MiddlewareHandler
   /** Reads bookings out of a pasted confirmation. Undefined: built from the server's Gemini / Groq keys; null: not available (503). */
   parseBookings?: BookingParser | null
   /** Recommends days for a wishlist idea. Undefined: Gemini 4 Hydrogen from the server's Gemini key, or the distance ranking alone without one. */
@@ -192,6 +195,23 @@ export function keepDayNotes(drafted: TripDay[], before: TripDay[]): TripDay[] {
   })
 }
 
+/** The trip's days as they are now, each date the draft covers taking the
+ *  drafted day under the day's own id. Someone may have moved the trip's
+ *  dates while the model worked: a date the draft did not cover keeps its
+ *  day and stops, and a date outside the trip is not brought back. */
+function draftOntoDates(drafted: TripDay[], now: Pick<Trip, "days" | "startDate" | "endDate">): TripDay[] {
+  const byDate = new Map(drafted.map((day) => [day.date, day]))
+  const days = now.days.map((day) => {
+    const draft = byDate.get(day.date)
+    return draft ? { ...draft, id: day.id } : day
+  })
+  // A stored trip missing a day of its range still gets the draft's.
+  const dates = new Set(now.days.map((day) => day.date))
+  const ids = new Set(now.days.map((day) => day.id))
+  const missing = drafted.filter((day) => !dates.has(day.date) && !ids.has(day.id) && day.date >= now.startDate && day.date <= now.endDate)
+  return missing.length === 0 ? days : [...days, ...missing].sort((a, b) => a.date.localeCompare(b.date))
+}
+
 /** `drafted` with every stop the traveller added while the draft ran (an id
  *  `planned` did not hold) on the day of its date, in time order. */
 function keepAddedStops(drafted: TripDay[], now: TripDay[], planned: ReadonlySet<string>): TripDay[] {
@@ -246,6 +266,8 @@ export function createTripsRouter(deps: TripsRouterDeps) {
   const generateLimit =
     deps.generateRateLimit ?? createRateLimit({ windowMs: 10 * 60_000, max: 6, keyPrefix: "trips-generate", key: userOrClientKey })
   const chatLimit = deps.chatRateLimit ?? createRateLimit({ windowMs: 10 * 60_000, max: 30, keyPrefix: "trips-chat", key: userOrClientKey })
+  const enhanceLimit =
+    deps.enhanceRateLimit ?? createRateLimit({ windowMs: 10 * 60_000, max: 20, keyPrefix: "trips-enhance", key: userOrClientKey })
   /** Trips with a draft being written in this process. Two at once would pay
    *  for both and the later save would overwrite the earlier. */
   const drafting = new Set<string>()
@@ -288,13 +310,17 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     return [byId, bySlug].some((t) => t !== null && t.id !== excludeId)
   }
 
-  /** Unique permalink: base, base-2, base-3, … (excluding the trip itself). */
-  async function uniqueSlug(base: string, excludeId?: string): Promise<string> {
+  /** Unique permalink for a new trip: base, base-2, base-3, …
+   *  The numbered slugs in use come back in one read, so the hundredth
+   *  "Tokyo 2026" costs no more than the second; the pick is still checked
+   *  (a trip id can look like a slug). */
+  async function uniqueSlug(base: string): Promise<string> {
     const fallback = base || "trip"
-    if (!(await slugTaken(fallback, excludeId))) return fallback
-    for (let n = 2; n < 100; n++) {
-      const candidate = `${fallback}-${n}`
-      if (!(await slugTaken(candidate, excludeId))) return candidate
+    const used = new Set(await deps.store.slugsNumberedFrom(fallback))
+    for (let n = 1; n < 100; n++) {
+      const candidate = n === 1 ? fallback : `${fallback}-${n}`
+      if (used.has(candidate) || RESERVED_SLUGS.has(candidate)) continue
+      if (!(await slugTaken(candidate))) return candidate
     }
     return `${fallback}-${newId("x").slice(2)}`
   }
@@ -617,22 +643,25 @@ export function createTripsRouter(deps: TripsRouterDeps) {
         })
         // Only the draft's own fields land, and on the trip as it is now:
         // sharing changes, a rename or a stop added while the model worked
-        // survive. The draft replaces only the stops it was shown. What the
-        // traveller wrote about a day, and the zone they set for it, belong
+        // survive. The draft replaces only the stops it was shown, on the
+        // dates the trip still has. What the traveller wrote about a day, and the zone they set for it, belong
         // to the date, not the draft: they carry over.
         const next = await mutate(tripId, (fresh) => ({
           ...fresh,
-          days: keepAddedStops(keepDayNotes(generated.days, fresh.days), fresh.days, planned),
+          days: draftOntoDates(keepAddedStops(keepDayNotes(generated.days, fresh.days), fresh.days, planned), fresh),
           // AI-proposed theming fills gaps but never overwrites user choices.
           appearance: { ...generated.appearance, ...fresh.appearance },
         }))
         if (!next) return { status: 404 as const, body: { error: "trip not found" } }
+        // The draft numbers its days by its own dates; the traveller reads
+        // "Day 3" on the trip as it is now, whose dates may have moved.
+        const thinDates = new Set(generated.incompleteDays.map((n) => generated.days[n - 1]?.date))
         return {
           status: 200 as const,
           body: {
             trip: present(next, accessFor(next, userId)),
             summary: generated.summary,
-            incompleteDays: generated.incompleteDays,
+            incompleteDays: next.days.flatMap((day, i) => (thinDates.has(day.date) ? [i + 1] : [])),
           },
         }
       } catch (err) {
@@ -710,13 +739,17 @@ export function createTripsRouter(deps: TripsRouterDeps) {
   // The run survives a restart: another worker claims it when the lease
   // lapses, and a failed attempt is retried (`run.queue` says where it is).
 
-  trips.post("/:id/enhance", async (c) => {
+  trips.post("/:id/enhance", enhanceLimit, async (c) => {
     const result = await loadTrip(c, c.req.param("id"), true)
     if ("error" in result) return result.error
     const body = enhanceRequestSchema.safeParse(await c.req.json().catch(() => null))
     if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400)
     if (body.data.scope === "day" && !body.data.dayId) {
       return c.json({ error: "dayId required for day scope" }, 400)
+    }
+    // Queued, it would hold the trip's one review slot only to fail.
+    if (body.data.scope === "day" && !result.trip.days.some((d) => d.id === body.data.dayId)) {
+      return c.json({ error: "day not found", message: "That day is no longer on the trip, so there is nothing to review." }, 404)
     }
     if (!deps.llm || !reviews) {
       return c.json({ error: "ai_not_configured", message: "GEMINI_API_KEY or GROQ_API_KEY missing" }, 503)

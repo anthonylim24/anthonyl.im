@@ -41,7 +41,7 @@ describe('buildBreathFlowExportData', () => {
     const history = JSON.parse(data[STORAGE_KEYS.SESSION_HISTORY])
     expect(history.version).toBe(HISTORY_STORAGE_VERSION)
     expect(history.state.sessions).toHaveLength(1)
-    expect(JSON.parse(data[STORAGE_KEYS.GAMIFICATION]).state).toEqual({ xp: 75, earnedBadges: ['first_session'], selectedTheme: 'default' })
+    expect(JSON.parse(data[STORAGE_KEYS.GAMIFICATION]).state).toEqual({ xp: 75, earnedBadges: ['first_session'], selectedTheme: 'default', ledger: true })
   })
 
   it('round-trips through the importer', () => {
@@ -142,6 +142,12 @@ describe('parseBreathFlowImportData', () => {
         [STORAGE_KEYS.SETTINGS]: '{"state":{"theme":"neon","soundVolume":"loud"}}',
       })
     ).toThrow(/invalid theme/i)
+  })
+
+  it('accepts every theme a saved settings store can hold, following the system included', () => {
+    for (const theme of ['light', 'dark', 'system']) {
+      expect(() => parseBreathFlowImportData({ [STORAGE_KEYS.SETTINGS]: JSON.stringify({ state: { theme } }) })).not.toThrow()
+    }
   })
 
   it('rejects invalid persisted session history values', () => {

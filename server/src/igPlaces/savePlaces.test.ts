@@ -31,6 +31,20 @@ describe('upsertPost', () => {
   });
 });
 
+describe('upsertPost media', () => {
+  test('kept pictures are written; none kept leaves the column alone', async () => {
+    const insert = mock(async () => [{ id: 42 }]);
+    const upsert = upsertPostFactory({ insert } as any);
+    await upsert('d', 'https://i', payload, undefined, undefined, [{ n: 0, type: 'image' }]);
+    await upsert('d', 'https://i', payload, undefined, undefined, []);
+    await upsert('d', 'https://i', payload, undefined, undefined);
+    const rows = insert.mock.calls.map((call) => (call as any[])[1]);
+    expect(rows[0].media).toEqual([{ n: 0, type: 'image' }]);
+    expect('media' in rows[1]).toBe(false);
+    expect('media' in rows[2]).toBe(false);
+  });
+});
+
 describe('savePlaces', () => {
   test('inserts each place row scoped to user_id + post_id', async () => {
     const insert = mock(async () => [{ id: 1 }]);

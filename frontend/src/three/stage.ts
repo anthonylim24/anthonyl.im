@@ -52,6 +52,16 @@ export type Stage = {
   dispose(): void
 }
 
+/**
+ * Dispose a renderer that was handed its canvas. The WebGL2 fallback keeps the context of a canvas it
+ * did not make: give it back once the renderer is done, or every rebuild holds one more until the page
+ * is collected and the browser starts dropping the oldest.
+ */
+export function disposeRenderer(renderer: THREE.WebGPURenderer) {
+  const gl = (renderer.backend as { gl?: WebGL2RenderingContext | null }).gl
+  void renderer.dispose().then(() => gl?.getExtension('WEBGL_lose_context')?.loseContext())
+}
+
 export async function createStage({ canvas, host: initialHost, reducedMotion, maxDpr = 1.75, alpha = false, shed }: StageOptions): Promise<Stage> {
   let host: HTMLElement | null = initialHost
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha })
@@ -65,10 +75,11 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
   const strugglers: (() => void)[] = []
   const losers: ((reason: string) => void)[] = []
   let disposed = false
-  let lost = false
+  /** Why the context went away, once it has: a listener that arrives later still hears it. */
+  let lost: string | null = null
   const loseContext = (reason: string) => {
-    if (disposed || lost) return
-    lost = true
+    if (disposed || lost !== null) return
+    lost = reason
     renderer.setAnimationLoop(null)
     for (const fn of losers.splice(0)) fn(reason)
   }
@@ -133,7 +144,7 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
   let onScreen = true
   let running = false
   const sync = () => {
-    const want = Boolean(frame) && onScreen && document.visibilityState === 'visible' && !reducedMotion
+    const want = Boolean(frame) && onScreen && document.visibilityState === 'visible' && !reducedMotion && lost === null
     if (want === running) return
     running = want
     last = performance.now()
@@ -173,7 +184,9 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
       strugglers.push(fn)
     },
     onLost(fn) {
-      losers.push(fn)
+      // The device can be lost before the scene has had a chance to listen (it settles as a microtask).
+      if (lost !== null) fn(lost)
+      else losers.push(fn)
     },
     setHost(next) {
       if (next === host) return
@@ -196,7 +209,7 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
       io.disconnect()
       ro.disconnect()
       document.removeEventListener('visibilitychange', sync)
-      renderer.dispose()
+      disposeRenderer(renderer)
     },
   }
 }

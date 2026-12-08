@@ -1,9 +1,9 @@
-import { isValidElement, memo, useRef, useState } from "react";
+import { isValidElement, memo, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { Check, Copy, ImageIcon } from "lucide-react";
-import { sx } from "@/lib/utils";
+import { sx } from "@/styles/merge";
 import { messageContent } from "@/styles/messageContent.stylex";
 import { chatbot } from "@/styles/chatbot.stylex";
 
@@ -22,16 +22,26 @@ const CODE_DOTS = ["#FF7E6B", "#FFD978", "#9EE6C8"];
 /** Fenced code: candy-coloured card with a language tab and a copy button. */
 function CodeBlock({ children }: { children?: React.ReactNode }) {
   const preRef = useRef<HTMLPreElement>(null);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const resetTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(resetTimer.current), []);
   const className = isValidElement<{ className?: string }>(children) ? (children.props.className ?? "") : "";
   const lang = /language-([\w+-]+)/.exec(className)?.[1] ?? "code";
+  const show = (next: "copied" | "failed") => {
+    setCopyState(next);
+    window.clearTimeout(resetTimer.current);
+    resetTimer.current = window.setTimeout(() => setCopyState("idle"), 1600);
+  };
   const copy = () => {
     const text = preRef.current?.textContent ?? "";
-    void navigator.clipboard?.writeText(text).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    });
+    // No clipboard outside a secure context, and the browser may refuse (permission, an unfocused page).
+    const writing = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("no clipboard"));
+    writing.then(
+      () => show("copied"),
+      () => show("failed"),
+    );
   };
+  const copied = copyState === "copied";
   return (
     <div {...sx(messageContent.codeWrap, "lim-code")}>
       <div {...sx(messageContent.codeBar)}>
@@ -39,9 +49,14 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
           <span key={c} {...sx(messageContent.codeDot)} style={{ backgroundColor: c }} aria-hidden="true" />
         ))}
         <span {...sx(messageContent.codeLang)}>{lang}</span>
-        <button type="button" onClick={copy} {...sx(messageContent.codeCopy)} aria-label={copied ? "Code copied" : "Copy code"}>
+        <button
+          type="button"
+          onClick={copy}
+          {...sx(messageContent.codeCopy)}
+          aria-label={copied ? "Code copied" : copyState === "failed" ? "Couldn't copy code" : "Copy code"}
+        >
           {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-          {copied ? "Copied" : "Copy"}
+          {copied ? "Copied" : copyState === "failed" ? "Couldn't copy" : "Copy"}
         </button>
       </div>
       <pre ref={preRef} {...sx(messageContent.pre)}>

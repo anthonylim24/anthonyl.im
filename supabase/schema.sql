@@ -17,8 +17,8 @@ alter table public.profiles enable row level security;
 
 create policy "Users manage own profile"
   on public.profiles for all to authenticated
-  using ((select auth.jwt()->>'sub') = user_id)
-  with check ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id)
+  with check (((select auth.jwt()) ->> 'sub') = user_id);
 
 -- Sessions: one row per completed breathing session
 create table if not exists public.sessions (
@@ -51,8 +51,8 @@ alter table public.sessions enable row level security;
 
 create policy "Users manage own sessions"
   on public.sessions for all to authenticated
-  using ((select auth.jwt()->>'sub') = user_id)
-  with check ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id)
+  with check (((select auth.jwt()) ->> 'sub') = user_id);
 
 -- User state: single row per user combining gamification + settings
 create table if not exists public.user_state (
@@ -83,8 +83,8 @@ alter table public.user_state enable row level security;
 
 create policy "Users manage own state"
   on public.user_state for all to authenticated
-  using ((select auth.jwt()->>'sub') = user_id)
-  with check ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id)
+  with check (((select auth.jwt()) ->> 'sub') = user_id);
 
 -- ============================================================
 -- Korea entity-about cache
@@ -203,10 +203,10 @@ alter table public.instagram_places enable row level security;
 
 create policy "Users read own jobs"
   on public.instagram_jobs for select to authenticated
-  using ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id);
 create policy "Users read own places"
   on public.instagram_places for select to authenticated
-  using ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id);
 create policy "Any authed read posts"
   on public.instagram_posts for select to authenticated
   using (true);
@@ -355,7 +355,7 @@ create policy "Users read logs of their jobs"
   on public.instagram_job_logs for select to authenticated
   using (exists (
     select 1 from public.instagram_jobs j
-     where j.id = job_id and j.user_id = (select auth.jwt()->>'sub')
+     where j.id = job_id and j.user_id = ((select auth.jwt()) ->> 'sub')
   ));
 
 create or replace function public.ig_log_job(
@@ -520,7 +520,6 @@ end $$;
 -- NOTE: `alter type … add value` cannot run inside a transaction block
 -- alongside data DML. Run this statement in the Supabase SQL editor as a
 -- standalone one-time step BEFORE deploying the matching server code.
--- See deploy/README.md § "One-time SQL: enable 'comment' signal source".
 -- Safe to re-run (the `if not exists` guard is a no-op on subsequent runs).
 do $$ begin
   alter type ig_signal_source add value if not exists 'comment';
@@ -596,7 +595,7 @@ alter table public.instagram_place_day_assignments enable row level security;
 
 create policy "Users read own ig day assignments"
   on public.instagram_place_day_assignments for select to authenticated
-  using ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id);
 
 -- Replace the day set for a place. Empty array = unassign all.
 create or replace function public.ig_set_place_days(
@@ -963,3 +962,45 @@ grant execute on function public.trip_review_heartbeat(text, text, int, int) to 
 grant execute on function public.trip_review_release(text, text, int) to service_role;
 grant execute on function public.trip_review_fail(text, text, int, text, int, jsonb) to service_role;
 grant execute on function public.trip_review_complete(text, text, int, jsonb, text, jsonb, timestamptz, timestamptz) to service_role;
+
+
+-- ============================================================
+-- Instagram import: kept media and deleting an import
+-- (supabase/migrations/20261208_ig_media_and_delete.sql)
+-- instagram_posts.media lists the pictures copied into the private
+-- `ig-media` bucket, each { n, type } at `<shortcode>/<n>.jpg`.
+-- ig_delete_job removes one import and the places it gave its user;
+-- a running job is refused.
+-- ============================================================
+
+alter table public.instagram_posts
+  add column if not exists media jsonb not null default '[]'::jsonb;
+
+insert into storage.buckets (id, name, public)
+values ('ig-media', 'ig-media', false)
+on conflict (id) do nothing;
+
+create or replace function public.ig_delete_job(p_id bigint, p_user_id text)
+returns text
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare
+  job public.instagram_jobs;
+begin
+  select * into job
+    from public.instagram_jobs
+   where id = p_id and user_id = p_user_id
+   for update;
+  if not found then return 'missing'; end if;
+  if job.status = 'running'::ig_job_status then return 'busy'; end if;
+
+  if job.post_id is not null then
+    delete from public.instagram_places
+     where user_id = p_user_id and post_id = job.post_id;
+  end if;
+  -- The job's log lines go with it (on delete cascade).
+  delete from public.instagram_jobs where id = p_id;
+  return 'deleted';
+end $$;
+
+revoke execute on function public.ig_delete_job(bigint, text) from public, anon, authenticated;
+grant execute on function public.ig_delete_job(bigint, text) to service_role;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { errorMessage } from "../../../effect/errors"
 import { isLive, jobProgress } from "./instagram"
 import {
+  deleteJob,
   IgNotConfiguredError,
   listJobs,
   reextractJob,
@@ -12,7 +13,6 @@ import {
 } from "./instagramApi"
 
 const POLL_MS = 1600
-const RECENT = 4
 /** Longest a card may say "Watching the video" on our word alone, whatever the server says. */
 export const DEEPEN_LIMIT_MS = 45_000
 
@@ -48,6 +48,11 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
   const accepted = useRef(new Set<number>())
   const limits = useRef(new Map<number, ReturnType<typeof setTimeout>>())
   const seq = useRef(0)
+  /** List reads not yet answered. A poll waits for them: one started on top
+   *  would supersede it, so on a network slower than `POLL_MS` none landed. */
+  const reading = useRef(0)
+  /** Imports deleted here: a list read before the delete landed must not bring one back. */
+  const gone = useRef(new Set<number>())
 
   const settle = useCallback((ids: readonly number[]) => {
     if (ids.length === 0) return
@@ -73,8 +78,9 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
   const refresh = useCallback(async () => {
     const mine = ++seq.current
     const answered = [...accepted.current]
+    reading.current += 1
     try {
-      const next = await listJobs(getToken)
+      const next = (await listJobs(getToken).finally(() => (reading.current -= 1))).filter((job) => !gone.current.has(job.id))
       if (mine !== seq.current) return
       setJobs(next)
       setStatus("ready")
@@ -95,7 +101,6 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
   }, [refresh])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetches the job list on open; every set lands after the network await
     if (open) void refresh()
   }, [open, refresh])
 
@@ -103,8 +108,9 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
     () => sessionIds.flatMap((id) => jobs.find((job) => job.id === id) ?? []),
     [jobs, sessionIds],
   )
+  /** Finished posts from before this sitting, newest first. The sheet decides how many to show. */
   const recent = useMemo(
-    () => jobs.filter((job) => !sessionIds.includes(job.id) && jobProgress(job).phase === "done").slice(0, RECENT),
+    () => jobs.filter((job) => !sessionIds.includes(job.id) && jobProgress(job).phase === "done"),
     [jobs, sessionIds],
   )
   const live = session.some(isLive) || deepening.size > 0
@@ -112,7 +118,7 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
   useEffect(() => {
     if (!open || !live) return
     const tick = () => {
-      if (document.visibilityState === "visible") void refresh()
+      if (document.visibilityState === "visible" && reading.current === 0) void refresh()
     }
     const timer = setInterval(tick, POLL_MS)
     document.addEventListener("visibilitychange", tick)
@@ -190,5 +196,23 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
     [getToken, refresh],
   )
 
-  return { status, session, recent, submitting, pendingUrls, problem, setProblem, deepening, submit, retry, deepen, reload }
+  /** Delete an import for good. The sheet has already taken it out of view (and offered Undo). */
+  const remove = useCallback(
+    async (job: IgJob) => {
+      settle([job.id])
+      gone.current.add(job.id)
+      setJobs((current) => current.filter((other) => other.id !== job.id))
+      setSessionIds((ids) => ids.filter((id) => id !== job.id))
+      try {
+        await deleteJob(getToken, job.id)
+      } catch (err) {
+        gone.current.delete(job.id)
+        setProblem(`Couldn’t delete that post. (${errorMessage(err)})`)
+        await refresh()
+      }
+    },
+    [getToken, refresh, settle],
+  )
+
+  return { status, session, recent, remove, submitting, pendingUrls, problem, setProblem, deepening, submit, retry, deepen, reload }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import {
   applySuggestions,
   autoApplyAddSuggestions,
@@ -12,6 +12,7 @@ import {
   modeTimeoutMs,
   LlmAbortError,
   ReviewAttemptError,
+  ReviewStopped,
   reviewReplyIsUsable,
   salvageSuggestions,
   withLlmFallback,
@@ -898,6 +899,40 @@ describe("deadline: the caller's signal", () => {
     expect(err).toBeInstanceOf(ReviewAttemptError)
     expect(isRetryableReviewError(err)).toBe(true)
     expect((err as Error).message).toMatch(/took too long/i)
+  })
+
+  // Railway shows stderr (console.warn) as an error. A drain happens on
+  // every deploy; only a deadline is the review's own failure.
+  test("an attempt a drain, a lost lease or a cancel stopped is logged as info; a deadline warns", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {})
+    const log = spyOn(console, "log").mockImplementation(() => {})
+    try {
+      for (const why of ["drain", "lost", "cancel", "deadline"] as const) {
+        warn.mockClear()
+        log.mockClear()
+        const controller = new AbortController()
+        await enhanceTrip({
+          trip: makeTrip(),
+          scope: "trip",
+          signal: controller.signal,
+          llm: async () => {
+            controller.abort(new ReviewStopped(why, `review stopped: ${why}`))
+            return JSON.stringify({ summary: "ok", suggestions: [] })
+          },
+        }).catch(() => {})
+        const said = (spy: typeof warn) => spy.mock.calls.map((args) => String(args[0])).filter((l) => l.startsWith("[trips/ai]"))
+        if (why === "deadline") {
+          expect(said(warn)).toEqual(["[trips/ai] review attempt failed (retryable): review stopped: deadline"])
+          expect(said(log)).toEqual([])
+        } else {
+          expect(said(warn)).toEqual([])
+          expect(said(log)).toEqual([`[trips/ai] review attempt stopped (retryable): review stopped: ${why}`])
+        }
+      }
+    } finally {
+      warn.mockRestore()
+      log.mockRestore()
+    }
   })
 
   test("fillMissingCoordinates stops on abort, and a late answer changes nothing", async () => {

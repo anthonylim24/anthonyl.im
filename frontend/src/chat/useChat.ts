@@ -46,7 +46,8 @@ const partialOf = (err: unknown): string | null => {
  * reports it as events, and fires `events` on the transitions that matter to
  * the mascot (hop on send, mouth flaps per chunk, squish when done, droop on
  * error). The conversation is saved whenever a turn starts or settles, and on
- * `pagehide`, so a reload mid-reply keeps the question and what had arrived.
+ * `pagehide` or unmount, so a reload or another route mid-reply keeps the
+ * question and what had arrived.
  */
 export function useChat(events: ChatEvents = {}) {
   const [state, setState] = useState<ChatState>(() => initialChat(loadChat()))
@@ -83,6 +84,8 @@ export function useChat(events: ChatEvents = {}) {
     return () => {
       window.removeEventListener("pagehide", flush)
       document.removeEventListener("visibilitychange", onHidden)
+      // Leaving for another route mid-reply is no pagehide: keep what had arrived.
+      if (stateRef.current.turn.phase !== "idle") flush()
       abortRef.current?.abort()
     }
   }, [])

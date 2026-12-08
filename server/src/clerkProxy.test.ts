@@ -24,7 +24,7 @@ test("forwards to Clerk's Frontend API with the proxy headers", async () => {
   const res = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client?_clerk_js_version=5", {
     headers: {
       "cf-connecting-ip": "203.0.113.7", "cf-ray": "a669-SJC", "cf-visitor": '{"scheme":"https"}', "cf-worker": "anthonyl.im",
-      "x-forwarded-for": "6.6.6.6", host: "anthonyl.im", cookie: "__client=abc", "user-agent": "test",
+      "x-forwarded-for": "172.71.1.1", host: "anthonyl.im", cookie: "__client=abc", "user-agent": "test",
     },
   }));
 
@@ -131,6 +131,19 @@ test("answers 502 in Clerk's error shape when the upstream stays down", async ()
   expect(((await res.json()) as { errors: { code: string }[] }).errors[0].code).toBe("proxy_upstream_unreachable");
 });
 
+test("a path cannot write a line of its own into the unreachable log", async () => {
+  const logged: unknown[][] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => logged.push(args);
+  const { app } = flakyApp([new Error("timeout")]);
+  const res = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/a%0A[error]%20forged%0D"));
+  console.error = originalError;
+  expect(res.status).toBe(502);
+  expect(logged).toHaveLength(1);
+  expect(String(logged[0][0])).toStartWith("[clerk-proxy] GET /__clerk/v1/a [error] forged");
+  expect(String(logged[0][0])).not.toMatch(/[\r\n]/);
+});
+
 test("never repeats a write", async () => {
   const originalError = console.error;
   console.error = () => {};
@@ -227,4 +240,29 @@ test("still never repeats a sign-in or any other write", async () => {
     expect(res.status).toBe(502);
     expect(bodies.length).toBe(1);
   }
+});
+
+test("a token request's body is capped before it is held to be sent again", async () => {
+  const { app, calls } = proxiedApp();
+  const chunk = new Uint8Array(256 * 1024).fill(0x61);
+  let pulled = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulled >= 64 * 1024 * 1024) return controller.close();
+      pulled += chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  });
+  const res = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client/sessions/sess_1/tokens", {
+    method: "POST", body, duplex: "half",
+  } as RequestInit));
+  expect(res.status).toBe(413);
+  expect(pulled).toBeLessThan(1024 * 1024);
+  expect(calls).toHaveLength(0);
+  // A real one (a few form fields) still goes through.
+  const ok = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client/sessions/sess_1/tokens", {
+    method: "POST", body: "organization_id=", headers: { "content-type": "application/x-www-form-urlencoded" },
+  }));
+  expect(ok.status).toBe(200);
+  expect(new TextDecoder().decode(calls[0]!.init.body as ArrayBuffer)).toBe("organization_id=");
 });

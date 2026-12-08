@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { installErrorReporting, reportClientEvent, resetClientEvents, sendUnsentEvents } from "../telemetry"
+import { installErrorReporting, reportClientEvent, resetClientEvents, sendUnsentEvents, stackOf } from "../telemetry"
 
 function stubFetch() {
   const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
@@ -33,6 +33,14 @@ describe("reportClientEvent", () => {
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     expect(String(fetchMock.mock.calls[0][0])).toContain("/api/telemetry")
     expect(bodies(fetchMock)[0]).toMatchObject({ kind: "auth_stalled", detail: { cause: "auth" } })
+  })
+
+  it("cuts detail keys and strings to what the intake accepts, rather than have the whole report refused", async () => {
+    const fetchMock = stubFetch()
+    reportClientEvent("cloud_sync", "pull failed", { message: "x".repeat(400), ["k".repeat(50)]: 1, ok: true })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    const { detail } = bodies(fetchMock)[0] as unknown as { detail: Record<string, unknown> }
+    expect(detail).toEqual({ message: "x".repeat(300), ["k".repeat(40)]: 1, ok: true })
   })
 
   it("drops repeats and stops at ten events a page", async () => {
@@ -115,5 +123,39 @@ describe("installErrorReporting", () => {
     window.dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop limit exceeded" }))
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     expect(bodies(fetchMock)[0]).toMatchObject({ kind: "js_error", message: "TypeError: ours" })
+  })
+
+  it("says where an unhandled rejection came from: its first three frames, within the intake's limit", async () => {
+    const fetchMock = stubFetch()
+    const target = Object.assign(new EventTarget(), { location: { origin: "https://anthonyl.im" } }) as unknown as Window
+    installErrorReporting(target)
+    const reason = new TypeError("Failed to fetch")
+    reason.stack = [
+      "TypeError: Failed to fetch",
+      "    at track (https://www.useinflect.ai/inflect-tracking.js:1:240)",
+      "    at send (https://anthonyl.im/assets/index-abc.js:2:10)",
+      "    at flush (https://anthonyl.im/assets/index-abc.js:3:20)",
+      "    at loop (https://anthonyl.im/assets/index-abc.js:4:30)",
+    ].join("\n")
+    target.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason }))
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(bodies(fetchMock)[0]).toMatchObject({
+      kind: "unhandled_rejection",
+      message: "TypeError: Failed to fetch",
+      detail: {
+        stack: "at track (https://www.useinflect.ai/inflect-tracking.js:1:240) | at send (/assets/index-abc.js:2:10) | at flush (/assets/index-abc.js:3:20)",
+      },
+    })
+  })
+})
+
+describe("stackOf", () => {
+  it("reads Firefox and Safari stacks, bounds the length, and gives nothing without frames", () => {
+    expect(stackOf({ stack: "track@https://x.test/a.js:1:2\n@https://x.test/b.js:3:4\n" }, "https://x.test")).toBe("track@/a.js:1:2 | @/b.js:3:4")
+    expect(stackOf({ stack: `at ${"f".repeat(400)} (a.js:1:1)` }, "")).toHaveLength(300)
+    expect(stackOf(new TypeError("Failed to fetch"), "")).toEqual(expect.any(String))
+    expect(stackOf({ stack: "TypeError: Failed to fetch" }, "")).toBeNull()
+    expect(stackOf("plain string", "")).toBeNull()
+    expect(stackOf(null, "")).toBeNull()
   })
 })

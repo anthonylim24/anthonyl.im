@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { Context, Hono } from "hono";
 import { serveStatic } from "hono/bun";
+import { isClientRoute, isProbePath } from "./clientRoutes";
 import { injectPreviewMeta, stripExistingPreviewMeta } from "./shellMeta";
 import { STATIC_PAGES } from "./staticPages";
 
@@ -97,13 +98,18 @@ export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string;
   // change on every build, so a stale index.html would point at deleted bundles.
   // Each request renders its own (og:url and canonical carry the path): a
   // render is a few string replaces, cheaper to redo than to hold per path.
-  const spaShell = async (c: Context) => {
+  // An address no page lives at still gets the shell, so the client's
+  // SiteNotFound renders, but as a 404 kept out of search, with no canonical
+  // naming the junk path (and the service worker does not store it).
+  const spaShell = async (c: Context, { found = true }: { found?: boolean } = {}) => {
     const template = await readDist("index.html", stripExistingPreviewMeta);
-    const html = injectPreviewMeta(template, c.req.path, siteUrl);
+    const html = injectPreviewMeta(template, c.req.path, siteUrl, { canonical: found });
     c.header("Cache-Control", "no-cache, no-store, must-revalidate");
     c.header("Pragma", "no-cache");
     c.header("Expires", "0");
-    return c.html(html);
+    if (found) return c.html(html);
+    c.header("X-Robots-Tag", "noindex");
+    return c.html(html, 404);
   };
   // Plain HTML, readable without JavaScript, because Google's OAuth branding
   // review fetches these URLs and does not run the SPA. (/sms-consent has its
@@ -117,7 +123,7 @@ export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string;
   }
   // "/" is Lim. Registered ahead of serveStatic, which would otherwise answer
   // it with the raw index.html (no preview meta, no no-store).
-  app.get("/", spaShell);
+  app.get("/", (c) => spaShell(c));
   // Favicons, cards, manifests, legal.css and the decoders keep their names
   // across deploys, so an hour bounds how long a changed one stays stale. With
   // no header, a browser guesses from Last-Modified and can keep it for days.
@@ -144,9 +150,16 @@ export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string;
 
   // Serve index.html for all other routes (SPA fallback), but a missing file
   // with a static extension is a 404: an old favicon or card answered with
-  // HTML gets cached as that file. No app route ends in one of these.
+  // HTML gets cached as that file. No app route ends in one of these. A
+  // scanner's probe (`/.env`, `/wp-login.php`, `/@fs/…`) outside every app
+  // route gets the same small 404, and any other unknown address the shell
+  // as a 404 (clientRoutes.ts).
   app.get("*", async (c) => {
-    if (shouldSpaFallback(c.req.path.slice(1))) return spaShell(c);
+    const path = c.req.path;
+    if (shouldSpaFallback(path.slice(1))) {
+      if (isClientRoute(path)) return spaShell(c);
+      if (!isProbePath(path)) return spaShell(c, { found: false });
+    }
     c.header("Cache-Control", "no-cache, no-store, must-revalidate");
     return c.text("Not found", 404);
   });

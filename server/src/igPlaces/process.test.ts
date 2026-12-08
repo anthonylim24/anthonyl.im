@@ -2,7 +2,7 @@
 import { test, expect, describe, mock } from 'bun:test';
 import { createProcessor } from './process';
 import { createGeminiExtractor } from './gemini';
-import type { PostPayload, VotedPlace, EnrichedPlace } from './types';
+import { WorkerDraining, type PostPayload, type VotedPlace, type EnrichedPlace } from './types';
 import type { IgComment } from './fetchComments';
 
 const payload: PostPayload = {
@@ -21,6 +21,31 @@ const enriched: EnrichedPlace = {
 };
 
 describe('process', () => {
+  test('pictures are kept once per post and saved with it; a failed copy never fails the job', async () => {
+    const base = () => ({
+      buildBundle: mock(async () => ({ caption: 'cap', hashtags: [], mentions: [] })),
+      extract: mock(async () => [voted]), geocode: mock(async () => enriched),
+      savePlaces: mock(async () => undefined), complete: mock(async () => undefined),
+      fail: mock(async () => undefined), setStep: mock(async () => undefined), log: mock(async () => undefined),
+    });
+    const job = { id: 1, userId: 'u', url: 'https://i', dedupeKey: 'd' } as any;
+
+    const fresh = { ...base(), fetchPost: mock(async () => payload), upsertPost: mock(async () => 99), keepMedia: mock(async () => [{ n: 0, type: 'image' as const }]) };
+    await createProcessor(fresh)(job);
+    expect(fresh.keepMedia).toHaveBeenCalledTimes(1);
+    expect((fresh.upsertPost.mock.calls[0] as unknown[])[5]).toEqual([{ n: 0, type: 'image' }]);
+
+    const cached = { ...base(), fetchPost: mock(async () => ({ ...payload, storedMedia: [{ n: 0, type: 'image' as const }] })), upsertPost: mock(async () => 99), keepMedia: mock(async () => []) };
+    await createProcessor(cached)(job);
+    expect(cached.keepMedia).not.toHaveBeenCalled();
+    expect((cached.upsertPost.mock.calls[0] as unknown[])[5]).toBeUndefined();
+
+    const broken = { ...base(), fetchPost: mock(async () => payload), upsertPost: mock(async () => 99), keepMedia: mock(async () => { throw new Error('storage down'); }) };
+    await createProcessor(broken)(job);
+    expect(broken.complete).toHaveBeenCalled();
+    expect(broken.fail).not.toHaveBeenCalled();
+  });
+
   test('happy path: fetch → bundle → extract → enrich → save → complete', async () => {
     const stepLog: string[] = [];
     const fetchPost = mock(async () => payload);
@@ -408,6 +433,25 @@ describe('process: deadlines and failures', () => {
     expect(d.complete).not.toHaveBeenCalled();
   });
 
+  test('a job stopped for a shutdown is handed back, not failed, and never completes', async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const handBack = mock(async () => undefined);
+    const d = deps({ extract: mock(async () => { await hold; return [voted]; }), release: handBack });
+    const ctrl = new AbortController();
+    const job = { id: 8, userId: 'u', url: 'x', dedupeKey: 'd' } as any;
+    const running = createProcessor(d as any)(job, ctrl.signal);
+    await Bun.sleep(5);
+    ctrl.abort(new WorkerDraining());
+    await running;
+    expect(handBack).toHaveBeenCalledWith(job);
+    expect(d.fail).not.toHaveBeenCalled();
+    release();
+    await Bun.sleep(5);
+    expect(d.savePlaces).not.toHaveBeenCalled();
+    expect(d.complete).not.toHaveBeenCalled();
+  });
+
   test('a failing fail() is logged, not thrown', async () => {
     const d = deps({
       fetchPost: mock(async () => { throw new Error('fetch down'); }),
@@ -531,5 +575,19 @@ describe('process: deadlines and failures', () => {
     expect(written[0]).toBe('starting fetch');
     expect(written.at(-1)).toBe('done');
     expect(written.indexOf('<complete>')).toBe(written.length - 2);
+  });
+
+  test('a failed job writes its log lines, the error last, before it is recorded as failed', async () => {
+    const written: string[] = [];
+    const d = deps({
+      log: mock(async (_id: number, _step: string, _level: string, message: string) => {
+        await Bun.sleep(1);
+        written.push(message);
+      }),
+      fetchPost: mock(async () => { throw new Error('scrape failed'); }),
+      fail: mock(async () => { written.push('<fail>'); }),
+    });
+    await createProcessor(d as any)({ id: 13, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    expect(written).toEqual(['starting fetch', 'scrape failed', '<fail>']);
   });
 });

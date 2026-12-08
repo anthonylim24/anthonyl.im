@@ -40,12 +40,13 @@ const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'Ar
 
 /** Feed it keydown keys; true on the keystroke that completes ↑↑↓↓←→←→BA. */
 export function konami(): (key: string) => boolean {
-  let at = 0
+  // The last few keys, so a stray extra ↑ before the rest still counts.
+  const recent: string[] = []
   return (key) => {
-    const k = key.length === 1 ? key.toLowerCase() : key
-    at = k === KONAMI[at] ? at + 1 : k === KONAMI[0] ? 1 : 0
-    if (at < KONAMI.length) return false
-    at = 0
+    recent.push(key.length === 1 ? key.toLowerCase() : key)
+    if (recent.length > KONAMI.length) recent.shift()
+    if (recent.length < KONAMI.length || recent.some((k, i) => k !== KONAMI[i])) return false
+    recent.length = 0
     return true
   }
 }

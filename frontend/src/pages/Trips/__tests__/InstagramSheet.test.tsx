@@ -9,6 +9,7 @@ const mockRetry = vi.fn()
 const mockReextract = vi.fn()
 const mockSaved = vi.fn()
 const mockRemove = vi.fn()
+const mockDelete = vi.fn()
 
 vi.mock("../instagram/instagramApi", () => {
   class IgNotConfiguredError extends Error {}
@@ -20,6 +21,7 @@ vi.mock("../instagram/instagramApi", () => {
     reextractJob: (...args: unknown[]) => mockReextract(...args),
     listSaved: (...args: unknown[]) => mockSaved(...args),
     removeSaved: (...args: unknown[]) => mockRemove(...args),
+    deleteJob: (...args: unknown[]) => mockDelete(...args),
   }
 })
 
@@ -79,6 +81,7 @@ describe("InstagramSheet", () => {
     mockReextract.mockResolvedValue(undefined)
     mockRetry.mockResolvedValue(undefined)
     mockRemove.mockResolvedValue(undefined)
+    mockDelete.mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -205,6 +208,111 @@ describe("InstagramSheet", () => {
     expect(mockRemove).not.toHaveBeenCalled()
     view.rerender(<InstagramSheet open={false} trip={makeTrip()} getToken={getToken} onAdd={onAdd} onClose={onClose} />)
     expect(mockRemove).toHaveBeenCalledWith(getToken, 5)
+  })
+
+  it("deletes a post after the Undo has had its time, with the places it gave", async () => {
+    const done = job({ status: "done", step: "done", places: [place(1, "Manteigaria")] })
+    mockJobs.mockResolvedValue([done])
+    const saved = { ...place(1, "Manteigaria"), created_at: "", post: null }
+    mockSaved.mockResolvedValue({ places: [saved], total: 1, hasMore: false })
+    renderSheet()
+    const del = await screen.findByRole("button", { name: "Delete the post from @lisboa" })
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Saved/ })).toHaveTextContent("Saved1"))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await act(async () => {
+      fireEvent.click(del)
+    })
+    expect(screen.queryByText("Manteigaria")).not.toBeInTheDocument()
+    expect(screen.getByRole("status")).toHaveTextContent("Deleted the post from @lisboa and its 1 place.")
+    expect(screen.getByRole("button", { name: "Undo deleting the post from @lisboa" })).toHaveFocus()
+    expect(mockDelete).not.toHaveBeenCalled()
+    await act(async () => {
+      vi.advanceTimersByTime(REMOVE_UNDO_MS)
+    })
+    expect(mockDelete).toHaveBeenCalledWith(getToken, 7)
+    expect(screen.queryByText("Manteigaria")).not.toBeInTheDocument()
+    // Its place has left Saved too: the tab no longer counts it.
+    expect(screen.getByRole("tab", { name: /Saved/ })).toHaveTextContent(/^Saved$/)
+  })
+
+  it("brings a deleted post back on Undo, and deletes nothing", async () => {
+    mockJobs.mockResolvedValue([job({ status: "done", step: "done", places: [place(1, "Manteigaria")] })])
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderSheet()
+    fireEvent.click(await screen.findByRole("button", { name: "Delete the post from @lisboa" }))
+    fireEvent.click(screen.getByRole("button", { name: "Undo deleting the post from @lisboa" }))
+    expect(screen.getByText("Manteigaria")).toBeInTheDocument()
+    await act(async () => {
+      vi.advanceTimersByTime(REMOVE_UNDO_MS * 2)
+    })
+    expect(mockDelete).not.toHaveBeenCalled()
+  })
+
+  it("hides posts and saved places that are not where the trip is, from the list and the map, until asked", async () => {
+    const lisbon = makeTrip({ center: { lat: 38.72, lng: -9.14 } })
+    const seoul: IgPlace = { ...place(40, "Onion Anguk"), post_id: 2, city: "Seoul", lat: 37.58, lng: 126.99 }
+    // No pin of its own: it goes with the rest of its post.
+    const unpinned: IgPlace = { ...place(41, "Somewhere in Seongsu"), post_id: 2, lat: null, lng: null }
+    mockJobs.mockResolvedValue([
+      job({ id: 7, status: "done", step: "done", places: [place(1, "Manteigaria")] }),
+      job({ id: 8, post_id: 2, status: "done", step: "done", places: [seoul, unpinned], post_preview: { caption: "Seoul cafes", owner_username: "seouleats" } }),
+    ])
+    mockSaved.mockResolvedValue({
+      places: [
+        { ...place(1, "Manteigaria"), created_at: "", post: null },
+        { ...seoul, created_at: "", post: null },
+      ],
+      total: 2,
+      hasMore: false,
+    })
+    renderSheet({ trip: lisbon })
+    expect(await screen.findByText("Manteigaria")).toBeInTheDocument()
+    expect(screen.queryByText("Onion Anguk")).not.toBeInTheDocument()
+    expect(screen.queryByText("Somewhere in Seongsu")).not.toBeInTheDocument()
+    expect(screen.getByText(/Hiding 2 places that aren’t near this trip/)).toBeInTheDocument()
+    expect(screen.getByRole("region", { name: /Map of 1 place/ })).toHaveAttribute("data-pins", "1")
+
+    fireEvent.click(screen.getByRole("button", { name: "Show them" }))
+    expect(screen.getByText("Onion Anguk")).toBeInTheDocument()
+    expect(screen.getByText("Somewhere in Seongsu")).toBeInTheDocument()
+    expect(screen.getByRole("region", { name: /Map of 2 places/ })).toHaveAttribute("data-pins", "2")
+    fireEvent.click(screen.getByRole("button", { name: "Hide them" }))
+    expect(screen.queryByText("Onion Anguk")).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("tab", { name: /Saved/ }))
+    expect(await screen.findByText("Manteigaria")).toBeInTheDocument()
+    expect(screen.queryByText("Onion Anguk")).not.toBeInTheDocument()
+    expect(screen.getByText(/Hiding 1 place that isn’t near this trip/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Show them" }))
+    expect(screen.getByText("Onion Anguk")).toBeInTheDocument()
+  })
+
+  it("never hides a post read in this sitting, wherever it is", async () => {
+    const seoul: IgPlace = { ...place(40, "Onion Anguk"), city: "Seoul", lat: 37.58, lng: 126.99 }
+    mockJobs.mockResolvedValue([job({ status: "done", step: "done", places: [seoul] })])
+    renderSheet({ trip: makeTrip({ center: { lat: 38.72, lng: -9.14 } }), initialUrls: [LINK] })
+    expect(await screen.findByText("Onion Anguk")).toBeInTheDocument()
+    expect(screen.queryByText(/near this trip/)).toBeNull()
+  })
+
+  it("shows the pictures kept from a post: its cover, and a strip when there are several", async () => {
+    const media = [
+      { type: "video" as const, url: "/api/ig-media/Cabc1/0.jpg" },
+      { type: "image" as const, url: "/api/ig-media/Cabc1/1.jpg" },
+    ]
+    mockJobs.mockResolvedValue([
+      job({ status: "done", step: "done", places: [place(1, "Manteigaria")], post_preview: { caption: "Five places", owner_username: "lisboa", shortcode: "Cabc1", media } }),
+    ])
+    const view = renderSheet()
+    await screen.findByText("Manteigaria")
+    const strip = screen.getByRole("list", { name: "2 pictures from the post" })
+    expect(strip.querySelectorAll("img")).toHaveLength(2)
+    expect(screen.getByRole("link", { name: "Open @lisboa on Instagram: video 1" })).toHaveAttribute("href", LINK)
+    // Cover in the head, then the strip.
+    expect([...view.baseElement.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([media[0]!.url, media[0]!.url, media[1]!.url])
+    // A picture that will not load gives way to the glyph, never a broken image.
+    fireEvent.error(view.baseElement.querySelector("img")!)
+    expect(view.baseElement.querySelectorAll("img")).toHaveLength(2)
   })
 
   it("says the posts list failed to load instead of showing the how-to, and retries", async () => {

@@ -92,7 +92,8 @@ export default defineConfig({
             },
             { name: 'radix', test: /[\\/]node_modules[\\/]@radix-ui[\\/]/, priority: 60 },
             { name: 'state', test: /[\\/]node_modules[\\/]zustand[\\/]/, priority: 50 },
-            { name: 'icons', test: /[\\/]node_modules[\\/]lucide-react[\\/]/, priority: 40 },
+            // No group for lucide-react: as one chunk, every route downloaded
+            // every app's icons (docs/bundles.md).
             // Shared by the homepage chatbot and the trip concierge.
             { name: 'markdown', test: /[\\/]node_modules[\\/](react-markdown|remark-gfm|remark-parse|remark-rehype|unified)[\\/]/, priority: 38 },
             // The photoreal 3D view ("Fly the day"). `available.ts` is left

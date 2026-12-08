@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { Effect } from "effect"
 import { fetchApi, fetchExternal } from "@/effect/http"
 import { runPromise } from "@/effect/runtime"
+import { clerkScriptFailed, onClerkScriptFailed } from "./authShell"
 import { CLERK_PROXY_URL } from "./clerk"
 import { reloadOnce } from "./lazyRetry"
 import { reportClientEvent } from "./telemetry"
@@ -88,12 +89,15 @@ export interface AuthStall {
 const WAITING: AuthStall = { stalled: false, cause: null }
 
 /**
- * Watches a Clerk load. `failed` is Clerk reporting that it gave up; without
- * it the load counts as stalled after `STALL_AFTER_MS`.
+ * Watches a Clerk load. `failed` is Clerk reporting that it gave up; its script
+ * failing to download (`claimClerkLoadFailures`) counts the same. Without
+ * either the load counts as stalled after `STALL_AFTER_MS`.
  */
-export function useAuthStall(isLoaded: boolean, failed: boolean): AuthStall {
+export function useAuthStall(isLoaded: boolean, clerkFailed: boolean): AuthStall {
   const [timedOut, setTimedOut] = useState(false)
   const [cause, setCause] = useState<StallCause | null>(null)
+  const scriptFailed = useSyncExternalStore(onClerkScriptFailed, clerkScriptFailed)
+  const failed = clerkFailed || scriptFailed
   const stalled = !isLoaded && (failed || timedOut)
 
   useEffect(() => {

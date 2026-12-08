@@ -4,6 +4,20 @@ import { clerkSecretFor, isPreviewEnvironment } from './railwayEnv';
 
 const isTruthy = (v: string | undefined) => v !== undefined && v !== 'false' && v !== '0';
 
+/**
+ * A positive number from the environment, or `fallback` (with a warning)
+ * when the value is blank or not one. `Number()` alone read a blank
+ * IG_WORKER_STALE_SEC as 0 (every job reaped and timed out at once) and
+ * "1m" as NaN (a timer that fires every millisecond).
+ */
+export function positiveNumber(name: string, raw: string | undefined, fallback: number): number {
+  if (raw === undefined) return fallback;
+  const n = Number(raw.trim());
+  if (raw.trim() !== '' && Number.isFinite(n) && n > 0) return n;
+  console.warn(`[config] ${name}=${JSON.stringify(raw)} is not a positive number; using ${fallback}`);
+  return fallback;
+}
+
 /** Extract VITE_DEV_BEARER from a frontend .env file's text. Exported for tests. */
 export function parseDevBearer(envText: string): string | undefined {
   const m = envText.match(/^\s*VITE_DEV_BEARER\s*=\s*(.+)\s*$/m);
@@ -18,9 +32,8 @@ export function parseDevBearer(envText: string): string | undefined {
  * value so a bare `bun --watch server/app.ts` + `bun run dev` stack
  * authenticates out of the box instead of 401ing on every gated route.
  *
- * Inert in production: guarded on NODE_ENV, and the deployed frontend/.env
- * is generated from the FRONTEND_ENV CI secret, which must never contain
- * VITE_DEV_BEARER.
+ * Inert in production: guarded on NODE_ENV, and the image's frontend build takes no
+ * VITE_DEV_BEARER (the Dockerfile declares no such build argument).
  */
 function readFrontendDevBearer(): string | undefined {
   if (process.env.NODE_ENV === 'production') return undefined;
@@ -37,19 +50,23 @@ function readFrontendDevBearer(): string | undefined {
  *  token only in the environment, with no frontend/.env file; both must work
  *  even when the values differ.
  *
- *  Production accepts none. A dev bearer there is a master key to every
- *  Clerk-gated route, so a stray variable is ignored with a loud warning
- *  instead of throwing: it must not take the site down either. */
+ *  Production accepts none, and neither does any Railway environment (a
+ *  preview runs beside the live database) whatever NODE_ENV says. A dev
+ *  bearer there is a master key to every Clerk-gated route, so a stray
+ *  variable is ignored with a loud warning instead of throwing: it must not
+ *  take the site down either. */
 export function resolveDevBearers(
   env: NodeJS.ProcessEnv = process.env,
   fileBearer: string | undefined = readFrontendDevBearer(),
 ): string | string[] | undefined {
-  if (env.NODE_ENV === "production") {
+  const railway = env.RAILWAY_ENVIRONMENT_NAME?.trim();
+  if (env.NODE_ENV === "production" || railway) {
     const stray = (["IG_DEV_BEARER", "VITE_DEV_BEARER"] as const).filter((k) => env[k]?.trim());
     if (stray.length) {
+      const where = env.NODE_ENV === "production" ? "with NODE_ENV=production" : `in Railway environment ${railway}`;
       console.warn(
-        `[config] !!! ${stray.join(" and ")} set with NODE_ENV=production — IGNORED. ` +
-          "Dev bearers never authenticate in production; remove them from the environment.",
+        `[config] !!! ${stray.join(" and ")} set ${where} — IGNORED. ` +
+          "Dev bearers never authenticate in production or on Railway; remove them from the environment.",
       );
     }
     return undefined;
@@ -82,7 +99,7 @@ export const config = {
   // (transcript + OCR + place extraction with Maps grounding in one call),
   // (b) the skip-video text extractor, (c) the Groq-Whisper 429 fallback,
   // and (d) the last-resort text extractor when the primary chain yields
-  // 0 places. Model is set app-wide in gemini.ts → GEMINI_MODEL.
+  // 0 places. Model: gemini.ts → IG_GEMINI_MODEL.
   geminiApiKey: process.env.GEMINI_API_KEY,
   // Bright Data Web Scraper API — initial Instagram post metadata fetch
   // (caption + videoUrl + locationTag) + comments fallback. Synchronous
@@ -102,13 +119,13 @@ export const config = {
   agentLoginSecret: process.env.AGENT_LOGIN_SECRET,
   agentGithubRepo: process.env.AGENT_GITHUB_REPO ?? "anthonylim24/anthonyl.im",
   agentRedirectHosts: process.env.AGENT_REDIRECT_HOSTS,
-  // Bearer for GET /health/metrics from off the droplet. Unset → local requests only.
+  // Bearer for GET /health/metrics from outside the container. Unset → local requests only.
   metricsToken: process.env.METRICS_TOKEN?.trim() || undefined,
 
   igWorkerEnabled: !preview && isTruthy(process.env.IG_WORKER_ENABLED ?? 'true'),
-  igWorkerConcurrency: Number(process.env.IG_WORKER_CONCURRENCY ?? 3),
-  igWorkerPollMs: Number(process.env.IG_WORKER_POLL_MS ?? 60_000),
-  igWorkerStaleSec: Number(process.env.IG_WORKER_STALE_SEC ?? 600),
+  igWorkerConcurrency: positiveNumber('IG_WORKER_CONCURRENCY', process.env.IG_WORKER_CONCURRENCY, 3),
+  igWorkerPollMs: positiveNumber('IG_WORKER_POLL_MS', process.env.IG_WORKER_POLL_MS, 60_000),
+  igWorkerStaleSec: positiveNumber('IG_WORKER_STALE_SEC', process.env.IG_WORKER_STALE_SEC, 600),
   igDevBearer: resolveDevBearers(),
   igDevUserId: process.env.IG_DEV_USER_ID ?? 'dev-user',
 

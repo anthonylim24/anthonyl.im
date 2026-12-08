@@ -102,6 +102,28 @@ describe("POST /api/agent/session", () => {
     expect(json.error).toBe("agent_task_failed");
   });
 
+  test("a huge body is refused before the bearer is checked, without being read to the end", async () => {
+    const { app: hono, verifyGithub } = app();
+    const chunk = new Uint8Array(256 * 1024).fill(0x20);
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulled >= 64 * 1024 * 1024) return controller.close();
+        pulled += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+    });
+    const res = await hono.request("/api/agent/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer gh-token" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(res.status).toBe(413);
+    expect(pulled).toBeLessThan(1024 * 1024);
+    expect(verifyGithub).not.toHaveBeenCalled();
+  });
+
   test("GET is 405 when configured", async () => {
     const { app: hono } = app();
     const res = await hono.request("/api/agent/session");

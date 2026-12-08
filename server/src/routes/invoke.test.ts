@@ -40,6 +40,20 @@ mock.module("groq-sdk", () => {
 // Import invoke AFTER mock is set up
 const { default: invoke } = await import("./invoke");
 
+/** A request body that never says how long it is, 64 MB of spaces handed out as asked for. */
+function hugeBody() {
+  const chunk = new Uint8Array(256 * 1024).fill(0x20);
+  let pulled = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulled >= 64 * 1024 * 1024) return controller.close();
+      pulled += chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  });
+  return { stream, pulled: () => pulled };
+}
+
 function makeApp() {
   return new Hono().route("/api/invoke", invoke);
 }
@@ -95,6 +109,37 @@ describe("POST /api/invoke", () => {
       body: JSON.stringify({ prompt: "hello", messages }),
     });
     expect(res.status).toBe(400);
+  });
+
+  test("a body past what the schema allows is refused without being read to the end", async () => {
+    const body = hugeBody();
+    const res = await makeApp().request("/api/invoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body.stream,
+      duplex: "half",
+    } as RequestInit);
+    expect(res.status).toBe(413);
+    expect(body.pulled()).toBeLessThan(4 * 1024 * 1024);
+    const declared = await makeApp().request("/api/invoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Content-Length": String(64 * 1024 * 1024) },
+      body: "{}",
+    });
+    expect(declared.status).toBe(413);
+  });
+
+  test("the largest request the schema allows still gets through", async () => {
+    // Every turn at the cap, in characters JSON spells with six bytes each.
+    const long = "\u0001".repeat(8_000);
+    const messages = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 === 0 ? "user" : "assistant", content: long }));
+    const res = await makeApp().request("/api/invoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: long, messages, world: { items: Array(8).fill("\u0001".repeat(32)), place: "\u0001".repeat(32), weather: "\u0001".repeat(16) } }),
+    });
+    expect(res.status).toBe(200);
+    await res.text();
   });
 
   test("happy path streams data: chunks ending with [DONE]", async () => {
@@ -200,6 +245,21 @@ describe("POST /api/invoke", () => {
       expect(text).toContain(`data: ${JSON.stringify("Hi ")}`);
       expect(text).toContain(`data: ${JSON.stringify("there")}`);
       expect(groqCalls).toBe(before);
+    });
+
+    test("an error inside Gemini's stream is never passed off as a finished answer", async () => {
+      const overloaded = { error: { code: 503, message: "The model is overloaded.", status: "UNAVAILABLE" } };
+      const before = groqCalls;
+      // Before any text: Groq answers instead.
+      const early = await askWithGemini([overloaded]);
+      expect(early).toContain(`data: ${JSON.stringify("Hello")}`);
+      expect(groqCalls).toBe(before + 1);
+      // After some text: the visitor is told the answer broke off.
+      const late = await askWithGemini([said("Half an "), overloaded]);
+      expect(late).toContain(`data: ${JSON.stringify("Half an ")}`);
+      expect(late).toContain('data: {"error":');
+      expect(late).not.toContain("[DONE]");
+      expect(groqCalls).toBe(before + 1);
     });
 
     test("when Groq has nothing to say either, the visitor gets the error event, not a blank reply", async () => {

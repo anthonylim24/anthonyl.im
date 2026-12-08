@@ -1,9 +1,10 @@
-import { useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react"
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react"
 import { ArrowUp, Square } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { chatbot } from "@/styles/chatbot.stylex"
 import { layout } from "@/styles/common.stylex"
 import { MAX_MESSAGE } from "./conversation"
+import { composing } from '@/lib/ime'
 
 export type ComposerHandle = {
   clear(): void
@@ -15,6 +16,12 @@ export type ComposerHandle = {
 /** Show what is left once a message gets this close to the cap. */
 const COUNT_FROM = MAX_MESSAGE - 1_000
 const fmt = new Intl.NumberFormat("en")
+
+/** Grow the box with its text, up to a cap where it scrolls. */
+const fitBox = (el: HTMLTextAreaElement) => {
+  el.style.height = "auto"
+  el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+}
 
 /**
  * The message box. It owns what is being typed, so a keystroke re-renders
@@ -67,11 +74,12 @@ export function Composer({
   }
 
   const fit = () => {
-    const el = inputRef.current
-    if (!el) return
-    el.style.height = "auto"
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+    if (inputRef.current) fitBox(inputRef.current)
   }
+  // A question from `/?q=` can run to several lines: show them, not just the first.
+  useLayoutEffect(() => {
+    if (inputRef.current?.value) fitBox(inputRef.current)
+  }, [])
 
   useImperativeHandle(ref, () => ({
     clear: () => {
@@ -96,7 +104,7 @@ export function Composer({
   }
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
       e.preventDefault()
       if (!busy) submit()
     }

@@ -161,7 +161,7 @@ export const btn = stylex.create({
     ':focus-visible': focusRing,
     ':active': { transform: 'translateY(1px)' },
   },
-  small: { minHeight: '40px', paddingLeft: '16px', paddingRight: '16px', fontSize: '0.875rem' },
+  small: { minHeight: '44px', paddingLeft: '16px', paddingRight: '16px', fontSize: '0.875rem' },
   primary: {
     backgroundColor: 'var(--lim-ultra)',
     color: '#F7F4EE',
@@ -369,7 +369,7 @@ export const hero = stylex.create({
     display: 'inline-flex',
     alignItems: 'center',
     gap: '10px',
-    minHeight: '40px',
+    minHeight: '44px',
     paddingLeft: '6px',
     paddingRight: '14px',
     marginBottom: '28px',
@@ -505,6 +505,8 @@ export const sec = stylex.create({
     color: 'var(--lim-on-ink-2)',
     '::before': { content: '""', width: '7px', height: '7px', backgroundColor: 'var(--lim-ultra-pale)' },
   },
+  // On the ultramarine field on-ink-2 is 3.95:1; this is 6.3:1, as the safety labels.
+  kickerOnUltra: { color: '#E0E3FF' },
   h2: {
     margin: 0,
     maxWidth: '14em',
@@ -583,6 +585,10 @@ export const sec = stylex.create({
     textTransform: 'uppercase',
     color: 'var(--lim-on-ink-2)',
   },
+  // Unmasked, so its focus ring shows end to end.
+  marqueeFrame: {
+    ':focus-visible': { ...focusRing, outlineColor: 'var(--lim-ultra-pale)', outlineOffset: '-2px' },
+  },
   marquee: {
     overflow: 'hidden',
     maskImage: 'linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent)',
@@ -601,6 +607,7 @@ export const sec = stylex.create({
     ':hover': { animationPlayState: 'paused' },
     '@media (prefers-reduced-motion: reduce)': { animationName: 'none', flexWrap: 'wrap', width: 'auto' },
   },
+  marqueeHeld: { animationPlayState: 'paused' },
   logo: {
     flexShrink: 0,
     fontSize: '1.375rem',
@@ -1191,7 +1198,8 @@ export const foot = stylex.create({
   link: {
     display: 'inline-flex',
     alignItems: 'center',
-    minHeight: '36px',
+    minHeight: '44px',
+    minWidth: '44px',
     fontSize: '0.9375rem',
     color: 'var(--lim-on-ink)',
     textDecoration: 'none',
@@ -1393,7 +1401,7 @@ export const trace = stylex.create({
   diffLine: { display: 'block', paddingLeft: '8px', borderRadius: '4px' },
   diffAdd: { backgroundColor: 'rgba(44, 148, 102, 0.16)', color: '#A8EBCB' },
   diffDel: { backgroundColor: 'rgba(224, 82, 82, 0.14)', color: '#F2B1B1', textDecorationLine: 'line-through', textDecorationColor: 'rgba(242, 177, 177, 0.4)' },
-  diffEmpty: { color: 'rgba(179, 181, 202, 0.6)' },
+  diffEmpty: { color: 'rgba(179, 181, 202, 0.7)' },
   stats: {
     display: 'grid',
     gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
@@ -1451,7 +1459,7 @@ export const code = stylex.create({
   },
   tabs: { display: 'flex', gap: '2px' },
   tab: {
-    minHeight: '40px',
+    minHeight: '44px',
     paddingLeft: '14px',
     paddingRight: '14px',
     borderRadius: '10px',
@@ -1480,6 +1488,7 @@ export const code = stylex.create({
     whiteSpace: 'pre',
     overflowX: 'auto',
     '@media (max-width: 539px)': { fontSize: '0.75rem' },
+    ':focus-visible': { ...focusRing, outlineColor: 'var(--lim-ultra-pale)', outlineOffset: '-2px' },
   },
   caret: {
     display: 'inline-block',
@@ -1521,7 +1530,7 @@ export const code = stylex.create({
   outDone: { color: '#A8EBCB' },
   tStr: { color: '#B9C0FF' },
   tNum: { color: '#F2C48D' },
-  tCom: { color: '#6E7190' },
+  tCom: { color: '#787B9A' },
   tKey: { color: '#8C97FF' },
 })
 

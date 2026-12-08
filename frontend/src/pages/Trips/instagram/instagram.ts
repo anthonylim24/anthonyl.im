@@ -1,7 +1,7 @@
 import { centroid, distanceMeters, isLocated, type LngLat } from "../map/geo"
 import { makeItem } from "../tripEdits"
 import type { ItineraryItem, Trip, TripDay, TripLocation } from "../types"
-import type { IgJob, IgPlace } from "./instagramApi"
+import type { IgJob, IgMedia, IgPlace } from "./instagramApi"
 
 // Pure rules for the Instagram import: recognising links, reading a job's
 // progress, choosing a day for a place, and turning a place into a stop.
@@ -233,3 +233,77 @@ export function placeWhere(place: Pick<IgPlace, "address" | "city">): string {
   if (address) return address
   return place.city?.trim() ?? ""
 }
+
+/** How far from the trip a place may be and still be shown with it. */
+export const NEAR_TRIP_M = 200_000
+
+/**
+ * Where a trip is: every pinned stop and wishlist place, and the trip's own
+ * centre. Empty for a trip with nowhere on the map yet, and then nothing
+ * can be said to be elsewhere.
+ */
+export function tripGround(trip: Pick<Trip, "days" | "ideas" | "center">): LngLat[] {
+  const items = [...trip.days.flatMap((day) => day.items), ...(trip.ideas ?? [])]
+  const points: LngLat[] = items.filter(isLocated).map((item) => ({ lat: item.location.lat, lng: item.location.lng }))
+  if (trip.center) points.push({ lat: trip.center.lat, lng: trip.center.lng })
+  return points
+}
+
+type Spot = Pick<IgPlace, "id" | "post_id" | "lat" | "lng">
+
+/**
+ * The places that are not where this trip is (a Seoul café on a Hawaii
+ * trip), by id. A place with no pin goes with the rest of its post: hidden
+ * only when the post's pinned places are all elsewhere. Distance is to the
+ * nearest point of the trip, so a trip across two cities keeps both.
+ */
+export function placesElsewhere(ground: readonly LngLat[], places: readonly Spot[]): Set<number> {
+  const elsewhere = new Set<number>()
+  if (ground.length === 0) return elsewhere
+  const far = (place: Spot) =>
+    place.lat != null && place.lng != null && !ground.some((point) => distanceMeters(point, { lat: place.lat!, lng: place.lng! }) < NEAR_TRIP_M)
+  const pinned = (place: Spot) => place.lat != null && place.lng != null
+  for (const place of places) {
+    if (pinned(place)) {
+      if (far(place)) elsewhere.add(place.id)
+      continue
+    }
+    const siblings = places.filter((other) => other.post_id != null && other.post_id === place.post_id && pinned(other))
+    if (siblings.length > 0 && siblings.every(far)) elsewhere.add(place.id)
+  }
+  return elsewhere
+}
+
+/** The post's own id from its link ("/reel/Cabc123/" → "Cabc123"); "" for a share link, which carries another code. */
+export function shortcodeOf(url: string): string {
+  try {
+    const parsed = new URL(url)
+    if (!IG_HOSTS.has(parsed.hostname.toLowerCase()) || /^\/share\//.test(parsed.pathname)) return ""
+    return /\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]{4,64})(?:\/|$)/.exec(parsed.pathname)?.[1] ?? ""
+  } catch {
+    return ""
+  }
+}
+
+/**
+ * The link a stop keeps for its post. The post's real address when the
+ * server knows its shortcode, so a share link (whose code is not the
+ * post's) still leads the stop to the post's picture.
+ */
+export function postLink(job: Pick<IgJob, "url" | "post_preview">): string {
+  const shortcode = job.post_preview?.shortcode?.trim()
+  if (!shortcode || !/^[A-Za-z0-9_-]{4,64}$/.test(shortcode) || shortcodeOf(job.url) === shortcode) return job.url
+  return `https://www.instagram.com/${/\/reels?\//i.test(job.url) ? "reel" : "p"}/${shortcode}/`
+}
+
+/** Where the cover picture of the post behind one of a stop's links would be, if it was kept. */
+export function coverFromLinks(links: readonly string[] | undefined): string | null {
+  for (const link of links ?? []) {
+    const shortcode = isInstagramUrl(link) ? shortcodeOf(link) : ""
+    if (shortcode) return `/api/ig-media/${shortcode}/0.jpg`
+  }
+  return null
+}
+
+/** The first kept picture of a post. */
+export const coverOf = (media: readonly IgMedia[] | undefined): IgMedia | null => media?.[0] ?? null

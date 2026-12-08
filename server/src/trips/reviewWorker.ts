@@ -5,6 +5,7 @@ import {
   fetchOpenMeteoWeather,
   isRetryableReviewError,
   ReviewAttemptError,
+  ReviewStopped,
   travelerFacingLlmError,
   type Geocoder,
   type LlmCall,
@@ -173,9 +174,9 @@ export function createTripReviewWorker(
 
 /** Why an attempt's signal aborted. Only a deadline is the review's fault;
  *  a lost claim or a drain means the run is not this attempt's to write. */
-class AttemptStopped extends Error {
-  constructor(readonly why: "deadline" | "lost" | "drain" | "cancel") {
-    super(why === "deadline" ? TIMED_OUT : `review stopped: ${why}`)
+class AttemptStopped extends ReviewStopped {
+  constructor(why: ReviewStopped["why"]) {
+    super(why, why === "deadline" ? TIMED_OUT : `review stopped: ${why}`)
   }
 }
 

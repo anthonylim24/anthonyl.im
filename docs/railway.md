@@ -85,16 +85,16 @@ Set these on the service in the Railway dashboard. The file lists them with `pre
 | `METRICS_TOKEN`, the agent sign-in variables | Not listed in the file. Add a name to `SET_IN_RAILWAY` before setting it, or the plan may remove it |
 | `YT_DLP_COOKIES_B64` | The yt-dlp cookie file: `base64 < instagram.cookies \| tr -d '\n'`. The entrypoint decodes it to a file and sets `YT_DLP_COOKIES_FILE` |
 
-Never set `IG_DEV_BEARER` or `VITE_DEV_BEARER` there. `PORT` is Railway's to set.
+Never set `IG_DEV_BEARER` or `VITE_DEV_BEARER` there; the server ignores them in any Railway environment, whatever `NODE_ENV` says. `PORT` is Railway's to set.
 
 ## Background jobs
 
-`BACKGROUND_JOBS` at the top of `.railway/railway.ts` sets `IG_WORKER_ENABLED` and `TRIPS_REVIEW_WORKER` together. It is `true`: this service runs the Instagram import worker and the AI review sweep. Both claim rows with leases, so a second server running them would not double-process.
+`BACKGROUND_JOBS` at the top of `.railway/railway.ts` sets `IG_WORKER_ENABLED` and `TRIPS_REVIEW_WORKER` together. It is `true`: this service runs the Instagram import worker and the AI review sweep.
 
 ## Things to know
 
 - **Sign-in on the trial address.** The frontend is built with the production Clerk key, which only works on `anthonyl.im`. On a `*.up.railway.app` address the public apps work (Lim, the lab page, BreathFlow, the static pages) but Trips cannot sign in. Checking Trips before cutover needs a hostname under `anthonyl.im` pointed at Railway.
-- **Rate limiting on the trial address.** The limiter trusts `CF-Connecting-IP`, which is only trustworthy behind Cloudflare. Reached directly at its Railway address, a caller can set that header and get a fresh bucket per request. Fine for a private trial, not for a public one.
+- **Who the caller is.** The service also answers on its own `*.up.railway.app` address, without Cloudflare. Railway's edge writes `X-Forwarded-For` itself, with the peer that connected to it first, so `CF-Connecting-IP` is believed only when that peer is a Cloudflare address (`server/src/clientAddress.ts`); a direct caller who types the header is counted by their real address. If Cloudflare adds ranges, add them to that file's list: a missing range makes its visitors share one rate-limit bucket per Cloudflare address.
 - **Old bundles.** An image holds one build, so the production build fetches the earlier builds' hashed chunks from the live site and keeps them for 14 days (`server/src/carryAssets.ts`, run by the Dockerfile after the frontend build). Each image serves `/asset-manifest.json`, the list the next build reads: the files it built and the older ones it carries, with the time each stopped being current. Only Railway's production build downloads (`RAILWAY_ENVIRONMENT_NAME` is `production`); a preview or CI build writes the manifest alone. It never fails a build: if the site cannot be read the build log says `[carry-assets] ... no manifest` and a tab open across that deploy gets a 404 on an old chunk and reloads once (`lazyRetry`, `RouteErrorBoundary`). One build carries at most 3000 files or 300 MB.
 - **PR previews.** Each pull request gets a Railway PR environment of its own, forked from the `preview` environment: [`pr-previews.md`](pr-previews.md). Any environment not named `production` runs with the background jobs off and refuses a production Clerk key.
 - **A hung server.** The server watches itself: a worker thread asks its own `/health` every minute and, after three failures in a row, kills the process, which Railway then restarts (`server/src/watchdog.ts`; on by default on Railway only, `WATCHDOG=0` turns it off).

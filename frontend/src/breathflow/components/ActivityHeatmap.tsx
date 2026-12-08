@@ -26,7 +26,7 @@ function intensityStyle(count: number) {
  * sessions load the brush heavier.
  */
 export function ActivityHeatmap({ sessions, weeks = 12 }: ActivityHeatmapProps) {
-  const { rows, monthLabels } = useMemo(() => {
+  const { rows, monthLabels, summary } = useMemo(() => {
     const days = new Map<string, Map<TechniqueId, number>>()
     for (const session of sessions) {
       const key = getSessionDayKey(session)
@@ -78,12 +78,25 @@ export function ActivityHeatmap({ sessions, weeks = 12 }: ActivityHeatmapProps) 
       }
     }
 
-    return { rows: weekRows, monthLabels: labels }
+    // The grid is one image to assistive tech, so its name carries what it shows.
+    let total = 0
+    let activeDays = 0
+    for (const cell of weekRows.flat()) {
+      if (cell.inFuture) continue
+      total += cell.count
+      if (cell.count > 0) activeDays += 1
+    }
+    const span = `last ${weeks} weeks`
+    const text = total === 0
+      ? `${span}: no sessions`
+      : `${span}: ${total} ${total === 1 ? 'session' : 'sessions'} on ${activeDays} ${activeDays === 1 ? 'day' : 'days'}`
+
+    return { rows: weekRows, monthLabels: labels, summary: text }
   }, [sessions, weeks])
 
   return (
     <div {...sx(pg.heat)}>
-      <div aria-label="Practice activity by day" role="img">
+      <div aria-label={`Practice activity by day, ${summary}`} role="img">
         <div {...sx(pg.heatGrid, pg.heatLabel)}>
           <span />
           {WEEKDAYS.map((day, index) => (

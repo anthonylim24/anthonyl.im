@@ -74,6 +74,65 @@ describe("mountSite", () => {
     }
   })
 
+  test("every app route keeps the shell, 200, indexable, with its own canonical", async () => {
+    const app = await site()
+    for (const path of [
+      "/lab",
+      "/Lab/",
+      "/breathwork",
+      "/breathwork/session",
+      "/breathwork/nope",
+      "/trips",
+      "/trips/new",
+      "/trips/join/AbC_123-xyz",
+      "/trips/tokyo/day/2",
+      "/trips/tokyo/places",
+      "/trips/anything/else/here",
+      "/sign-in",
+      "/sign-up",
+    ]) {
+      const res = await app.request(path)
+      expect(`${path} ${res.status}`).toBe(`${path} 200`)
+      expect(res.headers.get("x-robots-tag")).toBeNull()
+      expect(await res.text()).toContain(`<link rel="canonical" href="https://example.test${path}" />`)
+    }
+  })
+
+  test("an address no app route has is the shell as a noindex 404, naming no canonical", async () => {
+    const app = await site()
+    for (const path of ["/foo/bar", "/error_log", "/lab/specimen", "/tripsfoo", "/sign-in/x"]) {
+      const res = await app.request(path)
+      expect(`${path} ${res.status}`).toBe(`${path} 404`)
+      expect(res.headers.get("x-robots-tag")).toBe("noindex")
+      expect(res.headers.get("cache-control")).toBe("no-cache, no-store, must-revalidate")
+      expect(res.headers.get("content-type")).toContain("text/html")
+      const html = await res.text()
+      expect(html).toContain("<title>Lim — Ask Anthony Lim&#39;s AI</title>")
+      expect(html).not.toContain('rel="canonical"')
+      expect(html).not.toContain("og:url")
+    }
+  })
+
+  test("a scanner's probe is a small plain 404, not the shell", async () => {
+    const app = await site()
+    for (const path of [
+      "/.env",
+      "/.git/config",
+      "/wp-login.php",
+      "/xmlrpc.php",
+      "/error.log",
+      "/logs/error.log",
+      "/@id/__vite-browser-external:node:fs",
+      "/@fs/etc/passwd",
+      "/wp-admin/",
+    ]) {
+      const res = await app.request(path)
+      expect(`${path} ${res.status}`).toBe(`${path} 404`)
+      expect(res.headers.get("content-type")).toContain("text/plain")
+      expect(await res.text()).toBe("Not found")
+    }
+  })
+
   test("the service worker is never cached and may control the whole site", async () => {
     const res = await (await site()).request("/sw.js")
     expect(await res.text()).toBe("self.version = 1")

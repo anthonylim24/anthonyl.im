@@ -296,6 +296,28 @@ describe('SessionPage', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Box Breathing' })).toHaveFocus()
   })
 
+  it('a stepper that reaches its limit hands focus to its partner, not the page body', () => {
+    renderSession('technique=box_breathing&rounds=2&phase_inhale=2')
+
+    const fewer = screen.getByRole('button', { name: 'One round fewer' })
+    fewer.focus()
+    fireEvent.click(fewer)
+    expect(fewer).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'One round more' })).toHaveFocus()
+
+    const shorter = screen.getByRole('button', { name: 'Decrease Breathe In by one second' })
+    shorter.focus()
+    fireEvent.click(shorter)
+    expect(shorter).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Increase Breathe In by one second' })).toHaveFocus()
+
+    const reset = screen.getByRole('button', { name: 'Reset to default cadence' })
+    reset.focus()
+    fireEvent.click(reset)
+    expect(screen.queryByRole('button', { name: 'Reset to default cadence' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Decrease Breathe In by one second' })).toHaveFocus()
+  })
+
   it('Cancel hands focus back to Start', () => {
     vi.useFakeTimers()
     renderSession(BOX_FAST)
@@ -312,6 +334,19 @@ describe('SessionPage', () => {
     expect(screen.getByText('Session complete')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: 'Breathe' }))
+    expect(screen.queryByText('Session complete')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /start/i })).toBeInTheDocument()
+  })
+
+  it('an autostart link opened in a background tab does not breathe unseen', () => {
+    vi.useFakeTimers()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    renderSession(`${BOX_FAST}&autostart=1`)
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(useHistoryStore.getState().sessions).toHaveLength(0)
+    expect(totalXP(useGamificationStore.getState())).toBe(0)
     expect(screen.queryByText('Session complete')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /start/i })).toBeInTheDocument()
   })

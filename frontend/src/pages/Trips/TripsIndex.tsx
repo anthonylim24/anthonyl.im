@@ -14,6 +14,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowRight, Copy, MoreHorizontal, Plus, RotateCcw, Search, Share2, Sparkles, Trash2, Users, X } from "lucide-react"
 import { stylex, sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
+import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { useTabTitle } from "@/hooks/useTabTitle"
 import { useAuthReady, useGetToken, useViewer } from "@/lib/safeAuth"
 import { deleteTrip, duplicateTrip, getTrip } from "./tripsApi"
@@ -31,6 +32,7 @@ import { useNow } from "./live/useNow"
 import { todayDay } from "./today"
 import { useShowCopy, useTripsDevice } from "./offline/tripsDevice"
 import { canLoadTripList, loadTripList } from "./offline/tripList"
+import { READ_TIMEOUT_MS } from "./offline/network"
 import type { Trip, TripSummary } from "./types"
 import { a } from "./atlas.stylex"
 import { foldText } from "./command/commands"
@@ -144,6 +146,7 @@ const TripCard = memo(function TripCard({
   still,
   actions,
   onHot,
+  grouped,
 }: {
   trip: TripSummary
   /** The trip is under way. */
@@ -156,7 +159,10 @@ const TripCard = memo(function TripCard({
   /** The card's menu; "working" while a duplicate or delete runs; null on the device copy. */
   actions: CardActions | "working" | null
   onHot: Dispatch<SetStateAction<string | null>>
+  /** Under a Now / Upcoming / Past h3: the card's title is one level below it. */
+  grouped: boolean
 }) {
+  const Title = grouped ? "h4" : "h3"
   const tags = visibleTags(trip.tags)
   const points = useMemo(() => (trip.points ?? []).map(([lng, lat]) => ({ lat, lng })), [trip.points])
   const coverPoints = useMemo(() => (points.length > 0 ? points : trip.center ? [trip.center] : []), [points, trip.center])
@@ -210,7 +216,7 @@ const TripCard = memo(function TripCard({
         </div>
       </div>
       <div {...sx(s.cardBody)}>
-        <h4 {...sx(a.display, s.cardTitle, a.wrapName)}>{trip.name}</h4>
+        <Title {...sx(a.display, s.cardTitle, a.wrapName)}>{trip.name}</Title>
         <p {...sx(a.small)}>
           {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
         </p>
@@ -277,6 +283,8 @@ export function TripsIndex() {
   const [confirm, setConfirm] = useState<TripSummary | null>(null)
   /** The delete or duplicate in flight, and the trip it is for. */
   const [action, setAction] = useState<{ kind: "delete" | "duplicate"; id: string } | null>(null)
+  // A duplicate is two requests (create, then copy the plan in): an app update between them leaves an empty copy.
+  useReloadBlock("trips-index-action", action !== null)
   const mounted = useRef(true)
   const [toast, setToast] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -457,7 +465,7 @@ export function TripsIndex() {
   const liveTrip = nextUp?.timing.phase === "now" ? nextUp.trip : null
   const loadLive = (trip: TripSummary) => {
     if (liveFetch.current?.id === trip.id) return liveFetch.current.promise
-    const promise = getTrip(readToken, trip.id).then(
+    const promise = getTrip(readToken, trip.id, { timeoutMs: READ_TIMEOUT_MS }).then(
       ({ trip: full }) => {
         const doc = { timezone: full.timezone, days: full.days }
         if (mounted.current) setLiveDoc({ id: trip.id, doc })
@@ -499,7 +507,7 @@ export function TripsIndex() {
     const mine = { kind: "duplicate" as const, id: trip.id }
     setAction(mine)
     try {
-      const { trip: full } = await getTrip(readToken, trip.id)
+      const { trip: full } = await getTrip(readToken, trip.id, { timeoutMs: READ_TIMEOUT_MS })
       const copy = await duplicateTrip(readToken, full)
       // Only open the copy if the index is still on screen.
       if (mounted.current) navigate(tripHref(copy))
@@ -745,6 +753,7 @@ export function TripsIndex() {
                         still={stills[stillKey(trip)]}
                         actions={onDevice ? null : action?.id === trip.id ? "working" : cardActions}
                         onHot={setHot}
+                        grouped={label !== null}
                       />
                     </li>
                   ))}

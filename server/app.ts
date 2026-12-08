@@ -170,7 +170,7 @@ app.get("/health/ready", async (c) => {
   c.header("Cache-Control", "no-store");
   return c.json(report, report.status === "ok" ? 200 : 503);
 });
-// Request counts and memory are not for the public: a shell on the droplet,
+// Request counts and memory are not for the public: a shell in the container,
 // or a bearer matching METRICS_TOKEN.
 app.get("/health/metrics", (c) => {
   c.header("Cache-Control", "no-store");

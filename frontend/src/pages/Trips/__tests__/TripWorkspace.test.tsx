@@ -9,6 +9,7 @@ import { HttpStatusError, PollTimeoutError } from "@/effect/errors"
 import { makeItem, makeTrip, stubMatchMedia } from "./tripFixtures"
 import { DraftRefusedError, TripConflictError } from "../tripConflict"
 import { emitTripChanged } from "../tripsEvents"
+import { isReloadBlocked } from "@/lib/serviceWorker"
 
 const { mockGetToken } = vi.hoisted(() => ({
   mockGetToken: vi.fn().mockResolvedValue("test-token"),
@@ -215,7 +216,8 @@ describe("TripWorkspace", () => {
     it("shows stats, a row per day, and the bookings", async () => {
       renderWorkspace("/trips/lisbon")
 
-      expect(await screen.findByRole("textbox", { name: "Trip name" })).toHaveValue("Lisbon Long Weekend")
+      // The file's first render also pays for the cold module graph, which a busy runner cannot do in a second.
+      expect(await screen.findByRole("textbox", { name: "Trip name" }, { timeout: 5000 })).toHaveValue("Lisbon Long Weekend")
       expect(mockGetTrip.mock.calls[0]![1]).toBe("lisbon")
       expect(screen.getByText("Trams, tiles and pastries.")).toBeInTheDocument()
       expect(screen.getByRole("button", { name: /Jul 10 – 11, 2026 · 2 days/ })).toBeInTheDocument()
@@ -433,6 +435,35 @@ describe("TripWorkspace", () => {
       await screen.findByRole("region", { name: "Day by day" })
       expect(screen.queryByRole("button", { name: "Draft itinerary" })).toBeNull()
       expect(screen.queryByRole("button", { name: "Draft with AI" })).toBeNull()
+    })
+  })
+
+  describe("page heading", () => {
+    // axe `page-has-heading-one`: the name is a field while editing, so the page names itself in a hidden h1.
+    it("names an editable overview, on every tab, after the trip, and follows a rename", async () => {
+      renderWorkspace("/trips/lisbon?tab=budget")
+      const name = await screen.findByRole("textbox", { name: "Trip name" })
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Lisbon Long Weekend"])
+      fireEvent.change(name, { target: { value: "Porto and Lisbon" } })
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Porto and Lisbon"])
+    })
+
+    it("names a day page after the day and the trip", async () => {
+      renderWorkspace("/trips/lisbon/day/day-2")
+      await screen.findByRole("textbox", { name: "Day title" })
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Day 2 · Lisbon Long Weekend"])
+    })
+
+    it("names a day page a viewer opens too", async () => {
+      renderWorkspace("/trips/lisbon/day/day-1", planned(), "view")
+      await screen.findByRole("navigation", { name: "Days" })
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Day 1 · Lisbon Long Weekend"])
+    })
+
+    it("keeps a read-only overview's visible h1 as its only one", async () => {
+      renderWorkspace("/trips/lisbon", planned(), "view")
+      await screen.findByText("View only")
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Lisbon Long Weekend"])
     })
   })
 
@@ -1536,6 +1567,21 @@ describe("TripWorkspace", () => {
       await waitFor(() => expect(mockGetTrip.mock.calls[mockGetTrip.mock.calls.length - 1]![1]).toBe("copy"))
       expect(mockUpdateTrip).not.toHaveBeenCalled()
       expect(screen.queryByText(/didn’t go through/)).toBeNull()
+    })
+
+    it("holds app updates while the trip is being duplicated", async () => {
+      let finish: (value: unknown) => void = () => {}
+      mockDuplicateTrip.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      renderWorkspace("/trips/lisbon", planned(), "view")
+
+      fireEvent.click(await screen.findByRole("button", { name: "More trip options" }))
+      expect(isReloadBlocked()).toBe(false)
+      fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate trip" }))
+
+      await waitFor(() => expect(mockDuplicateTrip).toHaveBeenCalledTimes(1))
+      expect(isReloadBlocked()).toBe(true)
+      await act(async () => finish(planned({ id: "copy" })))
+      await waitFor(() => expect(isReloadBlocked()).toBe(false))
     })
 
     it("does not overwrite the server with an unedited copy before an AI run", async () => {

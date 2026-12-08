@@ -8,6 +8,8 @@ export interface WeekSummary {
   /** Distinct local days practiced in the last 7 days (including today). */
   activeDays: number
   minutes: number
+  /** The week's practice in seconds, so a week shorter than a minute still shows. */
+  seconds: number
   sessionCount: number
   topTechniqueId: TechniqueId | null
   dominantCategory: ProtocolCategory | null
@@ -74,6 +76,7 @@ export function getWeekSummary(
   return {
     activeDays,
     minutes: Math.round(totalSeconds / 60),
+    seconds: totalSeconds,
     sessionCount: weekSessions.length,
     topTechniqueId,
     dominantCategory,

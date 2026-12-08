@@ -19,8 +19,10 @@ import {
   X,
 } from "lucide-react"
 import { sx } from "@/styles/merge"
+import { layout } from "@/styles/common.stylex"
 import { useTabTitle } from "@/hooks/useTabTitle"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
+import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { externalMapsLink } from "@/lib/externalMaps"
 import { useViewer } from "@/lib/safeAuth"
 import { deleteTrip, duplicateTrip } from "./tripsApi"
@@ -176,7 +178,7 @@ function PlacePhoto({ item, city }: { item: ItineraryItem; city: string }) {
   const lat = item.location?.lat
   const lng = item.location?.lng
   const category = item.reservation?.type ?? item.location?.category
-  const stop = typeof lat === "number" && typeof lng === "number" ? { id: item.id, title: item.location?.name || item.title, lat, lng, category } : null
+  const stop = typeof lat === "number" && typeof lng === "number" ? { id: item.id, title: item.location?.name || item.title, lat, lng, category, links: item.links } : null
   const photo = useStopPhoto(stop, city, 720)
   const [failed, setFailed] = useState<string | null>(null)
   if (photo.status !== "ready" || failed === photo.url) return null
@@ -242,6 +244,8 @@ function Workspace() {
   }, [])
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, setBusy] = useState<string | null>(null)
+  // Duplicating is two requests (create, then copy the plan in): an app update between them leaves an empty copy.
+  useReloadBlock("trips-workspace-action", busy !== null)
   /** The 3D view is open. Opening and closing it redraws only the overlay, not the itinerary under it. */
   const [fly, setFly] = useState(() => liveValue(false))
   /** An overlay failed to open. `stale`: its code is gone because a newer build is live. */
@@ -945,6 +949,10 @@ function Workspace() {
     <div {...sx(s.root)} data-trip-accent={accent}>
       {/* On a phone the map covers the list: what it covers leaves the Tab order too. */}
       <div {...sx(s.pane)} ref={paneRef} inert={!wide && view === "map"}>
+        {/* The page's heading. The name is a field while editing and the
+            compact header hides on a phone, so this one is for screen readers;
+            a read-only overview shows its own below. */}
+        {(dayId || editable) && <h1 {...sx(layout.srOnly)}>{day ? `Day ${dayIndex + 1} · ${trip.name || "Trip"}` : trip.name || "Trip"}</h1>}
         {dayId ? (
           <header {...sx(s.headCompact, s.headCompactHide)}>
             <Link to={basePath} {...sx(s.compactTitle, a.truncate)} title="Back to the trip overview">

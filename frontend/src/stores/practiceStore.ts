@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { STORAGE_KEYS } from '@/lib/constants'
-import { createBrowserJSONStorage, followOtherTabs } from '@/lib/persistStorage'
+import { createBrowserJSONStorage, followOtherTabs, isReplacingFromOtherTab } from '@/lib/persistStorage'
 import { getJourney, isJourneyId, type JourneyId } from '@/breathflow/journeys/catalog'
 
 /** Minutes a day a person can aim for. The first is the default. */
@@ -141,8 +141,11 @@ export const usePracticeStore = create<PracticeState>()(
       partialize: (state): PersistedPracticeState => pickPersistedPractice(state),
       migrate: (persisted) => migratePersistedPracticeState(persisted),
       // zustand calls `migrate` only on a version change; same-version data is cleaned here.
+      // A key another tab's import removed is that import's defaults.
       merge: (persisted, current) =>
-        persisted === undefined ? current : { ...current, ...migratePersistedPracticeState(persisted) },
+        persisted === undefined
+          ? (isReplacingFromOtherTab() ? { ...current, ...getDefaultPracticeState() } : current)
+          : { ...current, ...migratePersistedPracticeState(persisted) },
     },
   ),
 )

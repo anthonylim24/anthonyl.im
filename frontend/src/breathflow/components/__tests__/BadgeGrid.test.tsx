@@ -5,7 +5,10 @@ import { SEAL_ART, WaxSeal } from '../BadgeGrid'
 
 describe('wax seals', () => {
   it('has a rendered seal for every badge', () => {
-    expect(BADGES.map((badge) => badge.id).filter((id) => !SEAL_ART[id])).toEqual([])
+    expect(
+      BADGES.map((badge) => badge.id).filter((id) => !SEAL_ART[id]),
+      'A badge needs only a wax-seal render from frontend/art/seals.py; commands in the header of frontend/art/render.ts',
+    ).toEqual([])
   })
 
   it('shows the pressed wax once earned and the pencilled ring until then', () => {

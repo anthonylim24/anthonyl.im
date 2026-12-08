@@ -7,6 +7,7 @@ import { plural } from "../meta"
 import { cmd } from "./command.stylex"
 import { searchCommands, type Command } from "./commands"
 import { KeyCaps } from "./KeyCaps"
+import { composing } from "@/lib/ime"
 
 interface CommandPaletteProps {
   open: boolean
@@ -103,8 +104,7 @@ function PaletteBody({
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     // An IME is composing (Korean, Japanese): its Enter and arrows are its own.
-    // Safari reports the committing Enter with keyCode 229 instead.
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (composing(event)) return
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
       step(event.key === "ArrowDown" ? 1 : -1)

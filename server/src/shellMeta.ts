@@ -123,19 +123,29 @@ const TOUCH_ICON = /(<link\s+rel="apple-touch-icon"[^>]*\bhref=")[^"]*("[^>]*>)/
  * `template` is index.html already through `stripExistingPreviewMeta`. The
  * tags go straight after `<meta charset>`: ahead of the inline route-metadata
  * scripts, which then update them in place instead of racing a later copy.
+ * With `canonical: false` (an address no page lives at) there is no
+ * `og:url` or canonical link: neither may name a junk path as a page.
  */
-export const injectPreviewMeta = (template: string, pathname: string, siteUrl: string): string => {
+export const injectPreviewMeta = (
+  template: string,
+  pathname: string,
+  siteUrl: string,
+  { canonical = true }: { canonical?: boolean } = {},
+): string => {
   const preview = getPreviewMetaForPath(pathname);
   const pageUrl = `${siteUrl}${pathname || "/"}`;
   const imageUrl = resolveImageUrl(preview.imagePathOrUrl, siteUrl);
+  const ogUrl = canonical ? `
+    <meta property="og:url" content="${escapeHtml(pageUrl)}" />` : "";
+  const canonicalLink = canonical ? `
+    <link rel="canonical" href="${escapeHtml(pageUrl)}" />` : "";
   const metaTags = `
     <title>${escapeHtml(preview.title)}</title>
     <meta name="description" content="${escapeHtml(preview.description)}" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Anthony Lim" />
     <meta property="og:title" content="${escapeHtml(preview.title)}" />
-    <meta property="og:description" content="${escapeHtml(preview.description)}" />
-    <meta property="og:url" content="${escapeHtml(pageUrl)}" />
+    <meta property="og:description" content="${escapeHtml(preview.description)}" />${ogUrl}
     <meta property="og:image" content="${escapeHtml(imageUrl)}" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
@@ -147,8 +157,7 @@ export const injectPreviewMeta = (template: string, pathname: string, siteUrl: s
     <meta name="twitter:image" content="${escapeHtml(imageUrl)}" />
     <meta name="twitter:image:alt" content="${escapeHtml(preview.imageAlt)}" />
     <meta name="apple-mobile-web-app-title" content="${escapeHtml(preview.installName)}" />
-    <meta name="application-name" content="${escapeHtml(preview.installName)}" />
-    <link rel="canonical" href="${escapeHtml(pageUrl)}" />`;
+    <meta name="application-name" content="${escapeHtml(preview.installName)}" />${canonicalLink}`;
 
   const page = template.replace(TOUCH_ICON, (_link, open: string, close: string) => `${open}${preview.touchIcon}${close}`);
   // Replacer functions: a string replacement would expand `$&` / `$'` that

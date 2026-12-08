@@ -24,6 +24,7 @@ import { DEFAULT_ORB_THEME_ID, ORB_THEMES, resolveOrbTheme } from '../gamify/orb
 import { TECHNIQUE_PIGMENTS } from '../pigments'
 import { SAFETY_DISCLOSURE } from '../safety/disclosure'
 import { toggleSpring } from '../motion/tokens'
+import { useResolvedBreathflowTheme } from '../platform/useBreathflowTheme'
 import { useReducedMotion } from '../platform/useReducedMotion'
 import { bf } from '../styles/breathflow.stylex'
 import { st } from '../styles/settings.stylex'
@@ -119,7 +120,7 @@ function useSoundscapePreview() {
 }
 
 export function SettingsPage() {
-  const theme = useSettingsStore((s) => s.theme)
+  const theme = useResolvedBreathflowTheme()
   const setTheme = useSettingsStore((s) => s.setTheme)
   const soundEnabled = useSettingsStore((s) => s.soundEnabled)
   const setSoundEnabled = useSettingsStore((s) => s.setSoundEnabled)
@@ -147,10 +148,23 @@ export function SettingsPage() {
   const syncedCopy = useSyncStore((store) => store.state.tag !== 'signedOut')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const confirmClearRef = useRef<HTMLButtonElement>(null)
+  const clearRef = useRef<HTMLButtonElement>(null)
+  /** The confirmation is closing under the focus: hand it back to Clear all data, never to the body. */
+  const returnFocus = useRef(false)
 
   useEffect(() => {
-    if (confirmingClear) confirmClearRef.current?.focus()
+    if (confirmingClear) {
+      confirmClearRef.current?.focus()
+    } else if (returnFocus.current) {
+      returnFocus.current = false
+      clearRef.current?.focus()
+    }
   }, [confirmingClear])
+
+  function closeConfirm() {
+    returnFocus.current = true
+    setConfirmingClear(false)
+  }
 
   function handleExport() {
     const data = buildBreathFlowExportData()
@@ -159,8 +173,11 @@ export function SettingsPage() {
     const anchor = document.createElement('a')
     anchor.href = url
     anchor.download = `breathflow-export-${new Date().toISOString().slice(0, 10)}.json`
+    document.body.appendChild(anchor)
     anchor.click()
-    URL.revokeObjectURL(url)
+    anchor.remove()
+    // Revoked in the same task, the URL can be gone before the download reads it.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
 
   async function handleImport(file: File) {
@@ -180,7 +197,7 @@ export function SettingsPage() {
     try {
       await eraseAllData()
       setClearState('idle')
-      setConfirmingClear(false)
+      closeConfirm()
     } catch (error) {
       console.error('[Settings] Clear all data failed:', error)
       setClearState('failed')
@@ -408,7 +425,7 @@ export function SettingsPage() {
                   disabled={clearState === 'erasing'}
                   {...sx(btn.base, btn.secondary)}
                   onClick={() => {
-                    setConfirmingClear(false)
+                    closeConfirm()
                     setClearState('idle')
                   }}
                 >
@@ -417,7 +434,7 @@ export function SettingsPage() {
               </div>
             </div>
           ) : (
-            <button type="button" {...sx(btn.base, btn.destructive)} onClick={() => setConfirmingClear(true)}>
+            <button ref={clearRef} type="button" {...sx(btn.base, btn.destructive)} onClick={() => setConfirmingClear(true)}>
               Clear all data
             </button>
           )}

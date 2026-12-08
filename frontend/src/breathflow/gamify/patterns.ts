@@ -9,6 +9,8 @@ export interface WeekTotal {
   /** Local date key of the week's Monday. */
   startKey: string
   minutes: number
+  /** Unrounded, so a week of short sessions is not drawn as empty. */
+  seconds: number
   sessions: number
 }
 
@@ -29,7 +31,8 @@ export function getWeeklyMinutes(sessions: readonly CompletedSession[], weeks = 
   for (let i = weeks - 1; i >= 0; i--) {
     const startKey = formatLocalDateKey(addLocalDays(thisMonday, -7 * i))
     const entry = seconds.get(startKey)
-    totals.push({ startKey, minutes: entry ? Math.round(entry.seconds / 60) : 0, sessions: entry?.sessions ?? 0 })
+    const weekSeconds = entry?.seconds ?? 0
+    totals.push({ startKey, minutes: Math.round(weekSeconds / 60), seconds: weekSeconds, sessions: entry?.sessions ?? 0 })
   }
   return totals
 }
@@ -52,6 +55,9 @@ export function getDayPart(date: Date): DayPart {
   if (hour >= 17 && hour < 22) return 'evening'
   return 'night'
 }
+
+/** Sessions needed before the page names a time of day as yours: one morning is not a habit. */
+export const DAY_PART_MIN_SESSIONS = 5
 
 export interface DayPartSummary {
   counts: Record<DayPart, number>
@@ -107,6 +113,8 @@ export function getCalmByTechnique(sessions: readonly CompletedSession[], minCou
 export interface Lifetime {
   sessions: number
   minutes: number
+  /** Unrounded, so practice shorter than a minute still shows. */
+  seconds: number
   /** Distinct local days with a session. */
   days: number
   /** Longest run of consecutive practice days. */
@@ -130,7 +138,7 @@ export function getLifetime(sessions: readonly CompletedSession[]): Lifetime {
     while (dayKeys.has(formatLocalDateKey(addLocalDays(day, run)))) run += 1
     longestStreak = Math.max(longestStreak, run)
   }
-  return { sessions: sessions.length, minutes: Math.round(seconds / 60), days: dayKeys.size, longestStreak }
+  return { sessions: sessions.length, minutes: Math.round(seconds / 60), seconds, days: dayKeys.size, longestStreak }
 }
 
 export interface WeekDay {
@@ -138,6 +146,8 @@ export interface WeekDay {
   /** One-letter weekday in the viewer's locale. */
   label: string
   minutes: number
+  /** Unrounded, so a day with only a short session is still marked. */
+  seconds: number
 }
 
 /** The last seven local days, oldest first, ending today. */
@@ -152,7 +162,8 @@ export function getLastSevenDays(sessions: readonly CompletedSession[], now: Dat
   for (let offset = -6; offset <= 0; offset++) {
     const date = addLocalDays(today, offset)
     const key = formatLocalDateKey(date)
-    days.push({ key, label: date.toLocaleDateString(undefined, { weekday: 'narrow' }), minutes: Math.round((seconds.get(key) ?? 0) / 60) })
+    const daySeconds = seconds.get(key) ?? 0
+    days.push({ key, label: date.toLocaleDateString(undefined, { weekday: 'narrow' }), minutes: Math.round(daySeconds / 60), seconds: daySeconds })
   }
   return days
 }

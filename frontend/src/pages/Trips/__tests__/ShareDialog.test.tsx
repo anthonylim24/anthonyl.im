@@ -71,7 +71,7 @@ describe("ShareDialog", () => {
 
     resolve({ trip: makeTrip(), access: "owner" })
     expect(await within(dialog).findByText("Invite people to Lisbon Long Weekend.")).toBeInTheDocument()
-    expect(mockGetTrip).toHaveBeenCalledWith(getToken, "lisbon")
+    expect(mockGetTrip).toHaveBeenCalledWith(getToken, "lisbon", { timeoutMs: READ_TIMEOUT_MS })
     expect(within(dialog).getByText("Only you so far. Copy the link above to invite someone.")).toBeInTheDocument()
   })
 
@@ -264,6 +264,26 @@ describe("ShareDialog", () => {
     expect(mockSetRole).toHaveBeenCalledWith(getToken, "lisbon", "u2", "editor")
     await waitFor(() => expect(screen.queryByText("Mina")).toBeNull())
     expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it("a first read that never answers gives up at the read deadline instead of loading for ever", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      // The read stalls, failing only at the deadline it was given.
+      mockGetTrip.mockImplementation(
+        (_t: unknown, _id: string, options?: { timeoutMs?: number }) =>
+          new Promise((_, reject) => {
+            if (options?.timeoutMs !== undefined) setTimeout(() => reject(new Error("Couldn’t reach the server.")), options.timeoutMs)
+          }),
+      )
+      render(<ShareDialog tripId="lisbon" open onClose={vi.fn()} getToken={getToken} viewerId="u1" />)
+      expect(screen.getByRole("status")).toHaveTextContent("Loading sharing…")
+
+      await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS)
+      expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load sharing for this trip. (Couldn’t reach the server.)")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("owner: a re-read that never answers gives up at the read deadline, then shows what went wrong", async () => {

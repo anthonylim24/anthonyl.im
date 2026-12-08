@@ -88,7 +88,7 @@ describe("the wallpaper band", () => {
   })
 
   it("is needed: the atlas text tones fail on the wallpaper, which is why glass deepens them", () => {
-    expect(contrast(L("#b8400f"), WALL_LIGHT_MIN)).toBeLessThan(4.5)
+    expect(contrast(L("#b33e0e"), WALL_LIGHT_MIN)).toBeLessThan(4.5)
     expect(contrast(L("#8f5a00"), WALL_LIGHT_MIN)).toBeLessThan(4.5)
   })
 })

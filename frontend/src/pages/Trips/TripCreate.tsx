@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowRight, Sparkles, Square } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
+import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { useTabTitle } from "@/hooks/useTabTitle"
 import { useGetToken } from "@/lib/safeAuth"
 import { createTrip, generateItinerary, updateTrip } from "./tripsApi"
@@ -17,7 +18,7 @@ import { draftNotice, elapsedText } from "./draftCopy"
 import { extractInstagramUrls } from "./instagram/instagram"
 import { LIMITS } from "./limits"
 import { CityField } from "./components/CityField"
-import { composing } from "./ime"
+import { composing } from "@/lib/ime"
 import { DateRange } from "./components/DateRange"
 import { Spinner } from "./components/kit"
 import { TimeZoneField } from "./components/TimeZoneField"
@@ -139,6 +140,9 @@ export function TripCreate() {
   const sharedPost = extractInstagramUrls(params.get("instagram") ?? "")[0] ?? null
 
   const busy = phase.k !== "idle"
+  // The fields are disabled meanwhile, so an app update would otherwise
+  // reload a page that looks idle: mid-draft, onto an empty form.
+  useReloadBlock("trips-create", busy)
   const badRange = endDate < startDate
   const days = badRange ? 0 : dayCount(startDate, endDate)
   const tooLong = days > LIMITS.days
@@ -285,7 +289,7 @@ export function TripCreate() {
   }
 
   // The trip exists by now: Stop stops waiting and opens it. The server keeps
-  // going once a draft has started (docs/trips.md), so the days may still fill.
+  // going once a draft has started, so the days may still fill.
   const stopDraft = (path: string) => {
     draftRun.current?.abort()
     navigate(path, {

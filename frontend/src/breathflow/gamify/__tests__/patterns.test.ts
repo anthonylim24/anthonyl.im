@@ -42,10 +42,15 @@ describe('getWeeklyMinutes', () => {
     const travelled = session(at(2026, 11, 8, 12), { localDay: '2026-11-09' })
     const weeks = getWeeklyMinutes([travelled], 2, NOW)
     expect(weeks).toEqual([
-      { startKey: '2026-11-02', minutes: 0, sessions: 0 },
-      { startKey: '2026-11-09', minutes: 5, sessions: 1 },
+      { startKey: '2026-11-02', minutes: 0, seconds: 0, sessions: 0 },
+      { startKey: '2026-11-09', minutes: 5, seconds: 300, sessions: 1 },
     ])
     expect(getLastSevenDays([travelled], NOW).find((d) => d.minutes > 0)?.key).toBe('2026-11-09')
+  })
+
+  it('keeps the seconds of a week shorter than a minute', () => {
+    const weeks = getWeeklyMinutes([session(NOW, { durationSeconds: 20 })], 2, NOW)
+    expect(weeks[1]).toMatchObject({ minutes: 0, seconds: 20, sessions: 1 })
   })
 })
 
@@ -87,8 +92,12 @@ describe('getLifetime', () => {
       session(at(2026, 11, 1)), session(at(2026, 11, 2)), session(at(2026, 11, 2, 20)), session(at(2026, 11, 3)),
       session(at(2026, 11, 10)), session(at(2026, 11, 11)),
     ])
-    expect(life).toEqual({ sessions: 6, minutes: 30, days: 5, longestStreak: 3 })
-    expect(getLifetime([])).toEqual({ sessions: 0, minutes: 0, days: 0, longestStreak: 0 })
+    expect(life).toEqual({ sessions: 6, minutes: 30, seconds: 1800, days: 5, longestStreak: 3 })
+    expect(getLifetime([])).toEqual({ sessions: 0, minutes: 0, seconds: 0, days: 0, longestStreak: 0 })
+  })
+
+  it('keeps the seconds of a practice shorter than a minute', () => {
+    expect(getLifetime([session(NOW, { durationSeconds: 20 })])).toMatchObject({ minutes: 0, seconds: 20 })
   })
 })
 
@@ -98,15 +107,24 @@ describe('getLastSevenDays', () => {
     expect(days.map((d) => d.key)).toEqual(['2026-11-08', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14'])
     expect(days.map((d) => d.minutes)).toEqual([5, 0, 0, 0, 0, 0, 10])
   })
+
+  it('marks a day whose only session was shorter than a minute', () => {
+    const days = getLastSevenDays([session(NOW, { durationSeconds: 20 })], NOW)
+    expect(days[6]).toMatchObject({ minutes: 0, seconds: 20 })
+  })
 })
 
 describe('weekCardLines', () => {
   const card = {
-    minutes: 27, activeDays: 4, streak: 2, level: 2, levelTitle: 'Regular', days: [], technique: null,
+    seconds: 27 * 60, activeDays: 4, streak: 2, level: 2, levelTitle: 'Regular', days: [], technique: null,
     pigment: { name: '', mass: '#000000', glaze: '#ffffff' }, night: false,
   }
   it('says the week in two lines and drops a zero streak', () => {
     expect(weekCardLines(card)).toEqual({ headline: '27 minutes of breathing', detail: '4 of 7 days   ·   2-day streak   ·   Level 2 · Regular' })
-    expect(weekCardLines({ ...card, minutes: 1, streak: 0 })).toEqual({ headline: '1 minute of breathing', detail: '4 of 7 days   ·   Level 2 · Regular' })
+    expect(weekCardLines({ ...card, seconds: 60, streak: 0 })).toEqual({ headline: '1 minute of breathing', detail: '4 of 7 days   ·   Level 2 · Regular' })
+  })
+
+  it('says seconds for a week shorter than a minute', () => {
+    expect(weekCardLines({ ...card, seconds: 20 }).headline).toBe('20 seconds of breathing')
   })
 })

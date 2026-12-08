@@ -36,7 +36,8 @@ export interface SessionEngineHandle {
  *   It is re-armed inside `send`, not in an effect, so the next second never
  *   waits on React committing the last one.
  * - `visibilitychange` becomes HIDDEN / VISIBLE, so a page left in the
- *   background pauses instead of breathing on unseen.
+ *   background pauses instead of breathing on unseen. A page mounted hidden
+ *   counts as hidden from the start.
  */
 export function useSessionEngine(
   config: EngineConfig,
@@ -103,6 +104,10 @@ export function useSessionEngine(
       send(document.visibilityState === 'hidden' ? { type: 'HIDDEN', now } : { type: 'VISIBLE', now })
     }
     document.addEventListener('visibilitychange', onVisibility)
+    // A page that starts out hidden (an autostart link opened in a background
+    // tab) fires no change until it is shown: tell the machine now, or the
+    // lead-in would run into a session nobody sees.
+    if (document.visibilityState === 'hidden') onVisibility()
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [send])
 

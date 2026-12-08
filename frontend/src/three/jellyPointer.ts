@@ -139,7 +139,8 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
   }
 
   const onDown = (e: PointerEvent) => {
-    if (reducedMotion || isControl(e.target) || e.button > 0) return
+    // One grab at a time: a second finger would take over the drag and strand the first body pinned.
+    if (drag || reducedMotion || isControl(e.target) || e.button > 0) return
     setPointer(e)
     const found = pick()
     if (!found) return
@@ -175,7 +176,8 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
     if (!drag || e.pointerId !== drag.id) return
     const { body, start, moved } = drag
     body.unpinAll()
-    if (moved < 6) poke(body, start)
+    // A cancelled pointer (the browser or the system took it) was never a tap.
+    if (moved < 6 && e.type === 'pointerup') poke(body, start)
     opts.onRelease?.(body)
     drag = null
     host.style.cursor = ''

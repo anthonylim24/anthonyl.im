@@ -44,11 +44,13 @@ async function createTrip(app: Hono, headers: Record<string, string> = AUTH) {
   return trip
 }
 
-async function createSharedTrip(app: Hono, collaborators: { userId: string; role: "viewer" | "editor" }[]) {
-  const body = JSON.stringify({ ...JSON.parse(newTripBody), collaborators })
-  const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body })
-  expect(res.status).toBe(201)
-  return ((await res.json()) as { trip: { id: string; updatedAt: string } }).trip
+/** A trip with people already on it, as joining by invite link leaves them. */
+async function createSharedTrip(app: Hono, store: MemoryTripStore, collaborators: { userId: string; role: "viewer" | "editor" }[]) {
+  const { id } = await createTrip(app)
+  const stored = (await store.get(id))!
+  const shared = { ...stored, collaborators, updatedAt: new Date(Date.parse(stored.updatedAt) + 1).toISOString() }
+  expect(await store.updateIfUnchanged(shared, stored.updatedAt)).toBe(true)
+  return { id, updatedAt: shared.updatedAt }
 }
 
 async function startEnhance(app: Hono, tripId: string, body: unknown = { scope: "trip" }) {
@@ -126,8 +128,9 @@ describe("trips auth", () => {
 
 describe("trips CRUD", () => {
   let app: Hono
+  let store: MemoryTripStore
   beforeEach(() => {
-    app = makeApp().app
+    ;({ app, store } = makeApp())
   })
 
   test("creates a blank trip with one empty day per date", async () => {
@@ -283,7 +286,7 @@ describe("trips CRUD", () => {
   })
 
   test("viewer collaborators can view but not edit", async () => {
-    const trip = await createSharedTrip(app, [{ userId: "user-2", role: "viewer" }])
+    const trip = await createSharedTrip(app, store, [{ userId: "user-2", role: "viewer" }])
     const other = { Authorization: "Bearer other-token", "Content-Type": "application/json" }
     expect((await app.request(`/api/trips/${trip.id}`, { headers: other })).status).toBe(200)
     expect(
@@ -293,7 +296,7 @@ describe("trips CRUD", () => {
   })
 
   test("editor collaborators can edit but not change collaborators or delete", async () => {
-    const trip = await createSharedTrip(app, [{ userId: "user-2", role: "editor" }, { userId: "user-3", role: "viewer" }])
+    const trip = await createSharedTrip(app, store, [{ userId: "user-2", role: "editor" }, { userId: "user-3", role: "viewer" }])
     const other = { Authorization: "Bearer other-token", "Content-Type": "application/json" }
     expect(
       (await app.request(`/api/trips/${trip.id}`, { method: "PATCH", headers: other, body: JSON.stringify({ name: "Shared" }) }))
@@ -305,6 +308,19 @@ describe("trips CRUD", () => {
       (await app.request(`${people}/user-3`, { method: "PATCH", headers: other, body: JSON.stringify({ role: "editor" }) })).status,
     ).toBe(403)
     expect((await app.request(`/api/trips/${trip.id}`, { method: "DELETE", headers: other })).status).toBe(403)
+  })
+
+  test("a new trip cannot put anyone else on it: people join by invite link", async () => {
+    const body = JSON.stringify({ ...JSON.parse(newTripBody), collaborators: [{ userId: "user-2", role: "editor" }] })
+    const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body })
+    expect(res.status).toBe(201)
+    const { trip } = (await res.json()) as { trip: { id: string; collaborators: unknown[] } }
+    expect(trip.collaborators).toEqual([])
+    expect((await store.get(trip.id))!.collaborators).toEqual([])
+    const other = { Authorization: "Bearer other-token" }
+    expect((await app.request(`/api/trips/${trip.id}`, { headers: other })).status).toBe(404)
+    const listed = (await (await app.request("/api/trips", { headers: other })).json()) as { trips: Array<{ id: string }> }
+    expect(listed.trips.map((t) => t.id)).not.toContain(trip.id)
   })
 
   test("owner can delete", async () => {
@@ -776,6 +792,29 @@ describe("enhancement endpoints", () => {
     })
     expect(res.status).toBe(400)
   })
+
+  test("a day that is not on the trip is a 404, and no review is queued for it", async () => {
+    let calls = 0
+    const { app, store } = makeApp({
+      llm: async () => {
+        calls++
+        return llmSuggest()
+      },
+    })
+    const trip = await createTrip(app)
+    const res = await app.request(`/api/trips/${trip.id}/enhance`, {
+      method: "POST",
+      headers: AUTH,
+      body: JSON.stringify({ scope: "day", dayId: "day-99" }),
+    })
+    expect(res.status).toBe(404)
+    expect(((await res.json()) as { error: string }).error).toBe("day not found")
+    expect(await store.listRuns(trip.id)).toEqual([])
+    // The trip is free for a review of a real day straight away.
+    const run = await startEnhance(app, trip.id, { scope: "day", dayId: "day-1" })
+    expect((await waitForEnhance(app, trip.id, run.id)).run.status).toBe("complete")
+    expect(calls).toBe(1)
+  })
 })
 
 describe("live-document saves (empty drafts)", () => {
@@ -859,6 +898,31 @@ describe("permalinks", () => {
     const { trip: t2 } = (await r2.json()) as { trip: { slug: string } }
     expect((t1 as { slug?: string }).slug).toBe("tokyo-long-weekend-2026")
     expect(t2.slug).toBe("tokyo-long-weekend-2026-2")
+  })
+
+  test("the next free number comes from one read, fills a gap, and skips a trip id shaped like a slug", async () => {
+    let reads = 0
+    class CountingStore extends MemoryTripStore {
+      override async get(id: string) { reads++; return super.get(id) }
+      override async getBySlug(slug: string) { reads++; return super.getBySlug(slug) }
+      override async slugsNumberedFrom(base: string) { reads++; return super.slugsNumberedFrom(base) }
+    }
+    const store = new CountingStore()
+    const { app } = makeApp({ store })
+    const slugs: string[] = []
+    for (let i = 0; i < 12; i++) slugs.push(((await createTrip(app)) as { slug?: string }).slug!)
+    expect(slugs.at(-1)).toBe("tokyo-long-weekend-2026-12")
+    // Twelve of one name: the twelfth slug took one list and one check, not twelve.
+    reads = 0
+    await createTrip(app)
+    expect(reads).toBeLessThanOrEqual(3)
+    // A gap left by a renamed trip is taken again; a trip whose id is the next number is not.
+    const third = (await store.getBySlug("tokyo-long-weekend-2026-3"))!
+    expect((await app.request(`/api/trips/${third.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ slug: "renamed" }) })).status).toBe(200)
+    expect(((await createTrip(app)) as { slug?: string }).slug).toBe("tokyo-long-weekend-2026-3")
+    const seeded = (await store.get(third.id))!
+    await store.create({ ...seeded, id: "tokyo-long-weekend-2026-14", slug: "elsewhere" })
+    expect(((await createTrip(app)) as { slug?: string }).slug).toBe("tokyo-long-weekend-2026-15")
   })
 
   test("custom slug can be set; duplicates are rejected with 409", async () => {
@@ -1456,7 +1520,7 @@ describe("invites and joining", () => {
 
   test("removing someone leaves everyone else, and removing them again changes nothing", async () => {
     const { app, store } = makeApp()
-    const trip = await createSharedTrip(app, [{ userId: "user-2", role: "viewer" }, { userId: "user-3", role: "editor" }])
+    const trip = await createSharedTrip(app, store, [{ userId: "user-2", role: "viewer" }, { userId: "user-3", role: "editor" }])
     await inviteFor(app, trip.id, "viewer")
     expect((await remove(app, trip.id, "user-2")).status).toBe(200)
     const after = (await store.get(trip.id))!
@@ -1803,6 +1867,101 @@ describe("slow /generate body", () => {
     expect(stored.days[1]!.items.map((i) => i.title)).toEqual(["Meiji Shrine", "Dinner I booked myself", "Omoide Yokocho"])
   })
 
+  test("a day added to the trip while the draft ran keeps its stops, and the days still match the dates", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    const { app, store } = makeApp({
+      llm: async () => {
+        started()
+        await hold
+        return draft()
+      },
+    })
+    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: Array<{ id: string; date: string; items: unknown[] }> }
+    const pending = app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    await asked
+    // Someone else on the trip makes it a day longer and plans that day.
+    const extra = { id: "day-4", date: "2026-07-13", items: [{ id: "late-1", kind: "place", title: "Tsukiji breakfast", status: "none", createdBy: "user" }] }
+    const longer = await app.request(`/api/trips/${trip.id}`, {
+      method: "PATCH",
+      headers: AUTH,
+      body: JSON.stringify({ endDate: "2026-07-13", days: [...trip.days, extra], baseUpdatedAt: trip.updatedAt }),
+    })
+    expect(longer.status).toBe(200)
+    release()
+    expect((await pending).status).toBe(200)
+    const stored = (await store.get(trip.id))!
+    expect(stored.endDate).toBe("2026-07-13")
+    expect(stored.days.map((d) => d.date)).toEqual(["2026-07-10", "2026-07-11", "2026-07-12", "2026-07-13"])
+    expect(new Set(stored.days.map((d) => d.id)).size).toBe(4)
+    expect(stored.days[0]!.items[0]!.title).toBe("Senso-ji")
+    expect(stored.days[3]!.items.map((i) => i.title)).toEqual(["Tsukiji breakfast"])
+  })
+
+  test("a day taken off the trip while the draft ran does not come back with the draft", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    const { app, store } = makeApp({
+      llm: async () => {
+        started()
+        await hold
+        return draft()
+      },
+    })
+    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: unknown[] }
+    const pending = app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    await asked
+    const shorter = await app.request(`/api/trips/${trip.id}`, {
+      method: "PATCH",
+      headers: AUTH,
+      body: JSON.stringify({ endDate: "2026-07-11", days: trip.days.slice(0, 2), baseUpdatedAt: trip.updatedAt }),
+    })
+    expect(shorter.status).toBe(200)
+    release()
+    expect((await pending).status).toBe(200)
+    const stored = (await store.get(trip.id))!
+    expect(stored.days.map((d) => d.date)).toEqual(["2026-07-10", "2026-07-11"])
+    expect(stored.days[0]!.items[0]!.title).toBe("Senso-ji")
+  })
+
+  test("the days named as thin are counted on the trip as it is now, not on the draft's dates", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    const { app } = makeApp({
+      llm: async () => {
+        started()
+        await hold
+        return draft()
+      },
+    })
+    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: Array<{ id: string; date: string; items: unknown[] }> }
+    const pending = app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    await asked
+    // The trip starts a day earlier now: the draft's day 1 (07-10) is the trip's day 2.
+    const earlier = await app.request(`/api/trips/${trip.id}`, {
+      method: "PATCH",
+      headers: AUTH,
+      body: JSON.stringify({ startDate: "2026-07-09", days: [{ id: "day-0", date: "2026-07-09", items: [] }, ...trip.days], baseUpdatedAt: trip.updatedAt }),
+    })
+    expect(earlier.status).toBe(200)
+    release()
+    const res = await pending
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { trip: { days: Array<{ date: string; items: Array<{ title: string }> }> }; incompleteDays: number[] }
+    expect(body.trip.days.map((d) => d.date)).toEqual(["2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12"])
+    expect(body.trip.days[1]!.items[0]!.title).toBe("Senso-ji")
+    // Every drafted day is thin (one stop or none). Day 1 is the traveller's
+    // new day, which the draft never touched; by the draft's own count it
+    // would be named, and Day 4 would not.
+    expect(body.incompleteDays).toEqual([2, 3, 4])
+  })
+
   test("a redraft still replaces the stops it was asked to replace", async () => {
     const { app, store } = makeApp({ llm: async () => draft() })
     const trip = (await createTrip(app)) as unknown as { id: string; days: Array<{ id: string; items: unknown[] }> }
@@ -1875,8 +2034,8 @@ describe("PATCH with baseUpdatedAt", () => {
   })
 
   test("the conflict body is the trip as that user may see it (no invites for an editor)", async () => {
-    const { app } = makeApp()
-    const trip = await createSharedTrip(app, [{ userId: "user-2", role: "editor" }])
+    const { app, store } = makeApp()
+    const trip = await createSharedTrip(app, store, [{ userId: "user-2", role: "editor" }])
     await app.request(`/api/trips/${trip.id}/invites`, { method: "POST", headers: AUTH, body: JSON.stringify({ role: "viewer" }) })
     const res = await patch(app, trip.id, { name: "Stale", baseUpdatedAt: trip.updatedAt }, OTHER)
     expect(res.status).toBe(409)
@@ -1909,7 +2068,7 @@ describe("PATCH with baseUpdatedAt", () => {
 
   test("a save that loses the compare-and-set three times is a conflict with the trip as it is now", async () => {
     const { app, store } = makeApp()
-    const trip = await createSharedTrip(app, [{ userId: "user-2", role: "editor" }])
+    const trip = await createSharedTrip(app, store, [{ userId: "user-2", role: "editor" }])
     await app.request(`/api/trips/${trip.id}/invites`, { method: "POST", headers: AUTH, body: JSON.stringify({ role: "viewer" }) })
     let tries = 0
     store.updateIfUnchanged = async () => {
@@ -1966,6 +2125,31 @@ describe("enhancement run lifecycle", () => {
     const body = (await res.json()) as { error: string; run: { id: string; status: string } }
     expect(body.error).toBe("enhancement_running")
     expect(body.run).toMatchObject({ id: "run-live", status: "running" })
+  })
+
+  test("twenty reviews per ten minutes per user, across all their trips, then 429 with Retry-After", async () => {
+    const idle: ReviewWorker = {
+      kick: () => {},
+      sweep: async () => {},
+      start: () => {},
+      stop: () => {},
+      drain: async () => {},
+      inflight: () => 0,
+      cancel: async () => null,
+    }
+    const { app } = makeApp({ llm: async () => "{}", reviewWorker: idle })
+    // One live review per trip, so a review per trip: each a fresh queue of paid model calls.
+    const trips = []
+    for (let i = 0; i < 21; i++) trips.push(await createTrip(app))
+    const enhance = (tripId: string, headers = AUTH) =>
+      app.request(`/api/trips/${tripId}/enhance`, { method: "POST", headers, body: JSON.stringify({ scope: "trip" }) })
+    const statuses: number[] = []
+    for (const trip of trips.slice(0, 20)) statuses.push((await enhance(trip.id)).status)
+    expect(statuses).toEqual(new Array(20).fill(202))
+    const refused = await enhance(trips[20]!.id)
+    expect(refused.status).toBe(429)
+    expect(((await refused.json()) as { error: string }).error).toBe("rate_limited")
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(500)
   })
 
   test("queues the review with its request and kicks the worker with the new run", async () => {

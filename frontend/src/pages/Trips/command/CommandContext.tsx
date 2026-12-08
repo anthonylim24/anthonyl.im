@@ -21,6 +21,7 @@ import { commandsSignature, createCommandRegistry, type CommandRegistry } from "
 import { ShortcutsDialog } from "./ShortcutsDialog"
 import { chooseTheme, followSystemTheme } from "./theme"
 import { chooseLook, useLook } from "../glass/look"
+import { composing } from "@/lib/ime"
 
 // The palette's home: a registry screens add their commands to, the two
 // overlays (palette, shortcuts sheet), and the keys that open them from
@@ -122,7 +123,7 @@ export function CommandProvider({ children }: { children: ReactNode }) {
   // Capture phase, so a field that stops its keys cannot swallow ⌘K.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.isComposing) return
+      if (composing(event)) return
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
         event.preventDefault()
         if (event.repeat) return

@@ -1,6 +1,6 @@
 // server/src/igPlaces/process.ts
-import type { IgJob, IgJobStep, PostPayload, ExtractionBundle, VotedPlace, EnrichedPlace, LocationTag } from './types';
-import { NonRetryableError, RetryableError } from './types';
+import type { IgJob, IgJobStep, PostPayload, ExtractionBundle, VotedPlace, EnrichedPlace, LocationTag, StoredMedia } from './types';
+import { NonRetryableError, RetryableError, WorkerDraining } from './types';
 import type { BundleOpts } from './buildBundle';
 import type { Geocoder } from './geocode';
 import type { Queue } from './queue';
@@ -13,13 +13,16 @@ import { dirname, sep } from 'node:path';
 
 export interface ProcessorDeps {
   fetchPost:   (url: string, cached: PostPayload | null) => Promise<PostPayload>;
-  upsertPost:  (dedupeKey: string, url: string, p: PostPayload, transcript: string | undefined, ocr: string | undefined) => Promise<number>;
+  upsertPost:  (dedupeKey: string, url: string, p: PostPayload, transcript: string | undefined, ocr: string | undefined, media?: StoredMedia[]) => Promise<number>;
   buildBundle: (p: PostPayload, opts?: BundleOpts) => Promise<ExtractionBundle>;
   extract:     (b: ExtractionBundle, opts?: { log?: (level: 'info'|'warn'|'error', message: string) => Promise<void> | void }) => Promise<VotedPlace[]>;
   geocode:     Geocoder;
   savePlaces:  (postId: number, userId: string, places: EnrichedPlace[]) => Promise<void>;
   complete:    (job: IgJob, postId: number) => Promise<void>;
   fail:        (jobId: number, error: Error, retryable: boolean) => Promise<void>;
+  /** Hands a job back when the worker shuts down (`WorkerDraining`). Without
+   *  it such a job is failed like one that timed out. */
+  release?:    (job: IgJob) => Promise<void>;
   setStep:     (jobId: number, step: IgJobStep) => Promise<void>;
   log:         Queue['log'];
   /** Optional: fetches top-liked comments for a post URL. When present and
@@ -34,7 +37,7 @@ export interface ProcessorDeps {
    *  When a job has `skipVideo: true` the bundle never gets a video
    *  signal — Gemini handles the caption-only extraction directly with
    *  grounding, before the gpt-oss-120b 3-vote backup. Model in use:
-   *  see gemini.ts → GEMINI_MODEL. */
+   *  see gemini.ts → IG_GEMINI_MODEL. */
   geminiPrimaryExtract?: (b: ExtractionBundle) => Promise<VotedPlace[]>;
   /** Optional cache hook: if a previous job already fetched + stored this
    *  URL's PostPayload in instagram_posts, return it here so we skip the
@@ -51,6 +54,9 @@ export interface ProcessorDeps {
    *  says it is a video, so its download starts with the scrape (about 5 s)
    *  instead of after it. */
   prefetchVideo?: (igUrl: string, signal?: AbortSignal) => Promise<string>;
+  /** Optional: copies the post's pictures into storage while Instagram's
+   *  addresses for them still work. Best-effort; resolves with what it kept. */
+  keepMedia?: (p: PostPayload) => Promise<StoredMedia[]>;
 }
 
 /** Addresses that can only be a video. A `/p/` post may be photos. */
@@ -98,10 +104,27 @@ export function createProcessor(deps: ProcessorDeps) {
     try {
       await Promise.race([pipeline(), aborted]);
     } catch (err) {
+      if (deps.release && signal?.reason instanceof WorkerDraining) {
+        // A restart is no fault of the job's: the next worker starts it over at once.
+        console.warn(`[ig-worker] release id=${job.id}: ${signal.reason.message}`);
+        log(lastStep, 'warn', `${signal.reason.message}; the import starts over`);
+        try {
+          // First, ahead of the log: the process may be killed any moment.
+          await deps.release(job);
+        } catch (releaseErr) {
+          // The row stays `running`; the stale reaper re-queues it.
+          console.warn(`[ig-worker] could not hand back id=${job.id}:`,
+            releaseErr instanceof Error ? releaseErr.message : releaseErr);
+        }
+        await logged;
+        return;
+      }
       const e = err instanceof Error ? err : new Error(String(err));
       const retryable = !(err instanceof NonRetryableError);
       console.warn(`[ig-worker] fail id=${job.id} retryable=${retryable} err=${e.message}`);
       log(lastStep, 'error', e.message);
+      // The job's lines, its error last, land before it reads as failed.
+      await logged;
       try {
         await deps.fail(job.id, e, retryable);
       } catch (failErr) {
@@ -130,6 +153,13 @@ export function createProcessor(deps: ProcessorDeps) {
         `got payload via ${payload.source}; ${payload.mediaItems.length} media item(s)` +
         (payload.locationTag ? `; location_tag="${payload.locationTag.name}"` : ''));
 
+      // Copied alongside the read of the post: a few small pictures, done
+      // long before the places are. A cached post that has its pictures
+      // keeps them.
+      const keptMedia: Promise<StoredMedia[] | undefined> = deps.keepMedia && !payload.storedMedia?.length
+        ? deps.keepMedia(payload).catch(() => [])
+        : Promise.resolve(undefined);
+
       await step('bundling');
       log('bundling', 'info', 'building extraction bundle');
       const bundle = await deps.buildBundle(payload, {
@@ -145,7 +175,10 @@ export function createProcessor(deps: ProcessorDeps) {
       // Kick off the post upsert in parallel with extraction — the postId
       // isn't needed until savePlaces (5 phases later). This overlaps a
       // Supabase round-trip (~200-500ms) with the extract LLM call.
-      const postIdPromise = deps.upsertPost(job.dedupeKey, job.url, payload, bundle.transcript, bundle.ocr);
+      const postIdPromise = keptMedia.then((media) => {
+        if (media) log('bundling', 'info', `kept ${media.length} picture(s) of the post`);
+        return deps.upsertPost(job.dedupeKey, job.url, payload, bundle.transcript, bundle.ocr, media);
+      });
       // A later stage may fail first, and then nothing awaits this promise.
       // Its failure still reaches the job through the await before saving.
       postIdPromise.catch(() => {});

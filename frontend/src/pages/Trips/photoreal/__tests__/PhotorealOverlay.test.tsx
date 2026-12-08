@@ -110,4 +110,28 @@ describe("PhotorealOverlay", () => {
     fireEvent.click(play)
     expect(screen.getByRole("button", { name: "Pause tour" })).toBeInTheDocument()
   })
+
+  it("keeps the stop pins out of reach until the view is revealed", async () => {
+    vi.useFakeTimers()
+    try {
+      render(view([stop("a", 38.71), stop("b", 38.72)]))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50)
+      })
+      expect(created).toHaveLength(1)
+      const pin = document.createElement("button")
+      pin.setAttribute("aria-label", "Stop 1: Stop a")
+      created[0]!.opts.pinLayer.appendChild(pin)
+      // Behind the loading veil the pins are transparent: not a Tab stop, not read out.
+      expect(pin.closest("[inert]")).not.toBeNull()
+
+      act(() => created[0]!.opts.onReady())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000)
+      })
+      expect(pin.closest("[inert]")).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

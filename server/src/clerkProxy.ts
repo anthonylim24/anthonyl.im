@@ -1,5 +1,6 @@
 import type { Context } from "hono";
-import { count } from "./observability";
+import { clientAddress } from "./clientAddress";
+import { count, logPath } from "./observability";
 
 export const CLERK_PROXY_PATH = "/__clerk";
 export const CLERK_FRONTEND_API = "https://frontend-api.clerk.dev";
@@ -9,6 +10,36 @@ export const CLERK_FRONTEND_API = "https://frontend-api.clerk.dev";
 const DROPPED_RESPONSE_HEADERS = ["content-encoding", "content-length", "transfer-encoding"];
 
 const RETRY_PAUSE_MS = 150;
+
+/** A token or touch request carries a few form fields. Its body is held in
+ *  memory (to send it twice), so anything past this is refused unread. */
+const REPEATABLE_BODY_MAX_BYTES = 64 * 1024;
+
+/** The whole body, or null as soon as it runs past `max` bytes. */
+async function readCapped(request: Request, max: number): Promise<ArrayBuffer | null> {
+  if (Number(request.headers.get("content-length") ?? 0) > max) return null;
+  if (!request.body) return new ArrayBuffer(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out.buffer;
+}
 
 // Hop-by-hop headers describe the connection a request arrived on (RFC 9110
 // §7.6.1), not the request. nginx sends Bun `Connection: close`; passed on,
@@ -70,7 +101,7 @@ export function createClerkProxy({
     const target = `${CLERK_FRONTEND_API}${path}${url.search}`;
 
     const headers = clerkProxyHeaders(c.req.raw.headers, { secretKey, proxyUrl });
-    const clientIp = c.req.header("cf-connecting-ip") ?? c.req.header("x-real-ip");
+    const clientIp = clientAddress(c.req.raw.headers);
     if (clientIp) headers.set("X-Forwarded-For", clientIp);
     else headers.delete("X-Forwarded-For");
 
@@ -80,7 +111,11 @@ export function createClerkProxy({
     const repeatable = !hasBody || REPEATABLE_WRITE.test(path);
     // A repeatable write's body (a few bytes) is read first so it can be sent
     // again; any other body streams straight through.
-    const body = !hasBody ? undefined : repeatable ? await c.req.arrayBuffer() : c.req.raw.body;
+    const body = !hasBody ? undefined : repeatable ? await readCapped(c.req.raw, REPEATABLE_BODY_MAX_BYTES) : c.req.raw.body;
+    if (body === null) {
+      c.header("Cache-Control", "no-store");
+      return c.json({ errors: [{ code: "request_body_too_large", message: "Request body too large." }] }, 413);
+    }
     const deadline = hasBody && repeatable ? repeatableWriteTimeoutMs : timeoutMs;
     const attempt = () =>
       doFetch(target, {
@@ -129,7 +164,7 @@ export function createClerkProxy({
 // Clerk's own error shape, so clerk-js reports it instead of failing to parse.
 function unreachable(c: Context, error: unknown) {
   count("clerk_proxy.failures");
-  console.error(`[clerk-proxy] ${c.req.method} ${c.req.path} failed:`, error instanceof Error ? error.message : error);
+  console.error(`[clerk-proxy] ${c.req.method} ${logPath(c.req.path)} failed:`, error instanceof Error ? error.message : error);
   c.header("Cache-Control", "no-store");
   c.header("Retry-After", "2");
   return c.json(

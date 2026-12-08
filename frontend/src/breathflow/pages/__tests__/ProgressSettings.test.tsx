@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -56,6 +56,33 @@ describe('ProgressPage', () => {
     )
   })
 
+  it('counts a session shorter than a minute everywhere it is summed', () => {
+    seedSession({ durationSeconds: 20, rounds: 2 })
+    render(<MemoryRouter><ProgressPage /></MemoryRouter>)
+
+    expect(screen.getByText(/1 active day this week: 20 seconds across 1 session/)).toBeInTheDocument()
+    expect(screen.queryByText(/\b0 minutes\b/)).not.toBeInTheDocument()
+    expect(screen.getByText('breathing').previousElementSibling).toHaveTextContent('20s')
+    expect(screen.queryByText('0m')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Nothing in the last two weeks/)).not.toBeInTheDocument()
+    expect(screen.getByText(/20 sec this week/)).toBeInTheDocument()
+    expect(screen.getByRole('listitem', { name: /: 20 seconds$/ })).toBeInTheDocument()
+  })
+
+  it('holds the time-of-day insight until there are five sessions', () => {
+    const morning = new Date()
+    morning.setHours(8, 0, 0, 0)
+    seedSession({ date: morning.toISOString() })
+    const { unmount } = render(<MemoryRouter><ProgressPage /></MemoryRouter>)
+    expect(screen.queryByText(/is your time/)).not.toBeInTheDocument()
+    expect(screen.getByText(/after five sessions/)).toBeInTheDocument()
+    unmount()
+
+    for (let i = 0; i < 4; i++) seedSession({ date: morning.toISOString() })
+    render(<MemoryRouter><ProgressPage /></MemoryRouter>)
+    expect(screen.getByText(/Morning is your time: 100% of your sessions/)).toBeInTheDocument()
+  })
+
   it('requires confirmation before clearing history', () => {
     seedSession()
     render(<MemoryRouter><ProgressPage /></MemoryRouter>)
@@ -66,6 +93,19 @@ describe('ProgressPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /delete history/i }))
     expect(useHistoryStore.getState().sessions).toHaveLength(0)
+  })
+
+  it('keeps keyboard focus on the page when the clear confirmation closes', () => {
+    seedSession()
+    render(<MemoryRouter><ProgressPage /></MemoryRouter>)
+
+    fireEvent.click(screen.getByRole('button', { name: /clear history/i }))
+    fireEvent.click(screen.getByRole('button', { name: /keep it/i }))
+    expect(screen.getByRole('button', { name: /clear history/i })).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('button', { name: /clear history/i }))
+    fireEvent.click(screen.getByRole('button', { name: /delete history/i }))
+    expect(screen.getByRole('link', { name: /start box breathing/i })).toHaveFocus()
   })
 })
 
@@ -84,6 +124,28 @@ describe('BadgeGrid secrets', () => {
 })
 
 describe('SettingsPage', () => {
+  it('keeps the export file URL alive until the download has had time to start', () => {
+    vi.useFakeTimers()
+    const createObjectURL = vi.fn(() => 'blob:export')
+    const revokeObjectURL = vi.fn()
+    const original = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL }
+    Object.assign(URL, { createObjectURL, revokeObjectURL })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    try {
+      render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+      fireEvent.click(screen.getByRole('button', { name: /export data/i }))
+      expect(click).toHaveBeenCalledTimes(1)
+      // Revoking in the same task can cancel the download (Safari, Firefox).
+      expect(revokeObjectURL).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(10_000)
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:export')
+    } finally {
+      click.mockRestore()
+      Object.assign(URL, original)
+      vi.useRealTimers()
+    }
+  })
+
   it('locks orb colors above the current level and falls back to Default', () => {
     // Level 1 user with a saved high-level theme.
     useGamificationStore.getState().setSelectedTheme('transcend')
@@ -131,7 +193,20 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /erase everything/i }))
     expect(useHistoryStore.getState().sessions).toHaveLength(0)
     expect(totalXP(useGamificationStore.getState())).toBe(0)
-    expect(useSettingsStore.getState().theme).toBe('light')
+    expect(useSettingsStore.getState().theme).toBe(DEFAULT_SETTINGS_STATE.theme)
+  })
+
+  it('returns focus to Clear all data when the confirmation closes', async () => {
+    seedSession()
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+
+    fireEvent.click(screen.getByRole('button', { name: /clear all data/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
+    expect(screen.getByRole('button', { name: /clear all data/i })).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('button', { name: /clear all data/i }))
+    fireEvent.click(screen.getByRole('button', { name: /erase everything/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /clear all data/i })).toHaveFocus())
   })
 
   it('shows the wellness disclosure', () => {

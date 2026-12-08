@@ -351,6 +351,16 @@ export function registerServiceWorker(
   updater.dispatch({ type: "REGISTERED", hadController: Boolean(swContainer.controller) })
   swContainer.addEventListener("controllerchange", () => updater.dispatch({ type: "CONTROLLER_CHANGED" }))
 
+  // Each installing worker is watched once, however it was found.
+  const watched = new WeakSet<ServiceWorker>()
+  const watchInstall = (next: ServiceWorker | null) => {
+    if (!next || watched.has(next)) return
+    watched.add(next)
+    next.addEventListener("statechange", () => {
+      if (next.state === "installed") updater.dispatch({ type: "UPDATE_INSTALLED" })
+    })
+  }
+
   windowRef.addEventListener(
     "load",
     () => {
@@ -359,13 +369,11 @@ export function registerServiceWorker(
         .then((reg) => {
           registration = reg
           if (reg.waiting) updater.dispatch({ type: "UPDATE_INSTALLED" })
-          reg.addEventListener("updatefound", () => {
-            const next = reg.installing
-            if (!next) return
-            next.addEventListener("statechange", () => {
-              if (next.state === "installed") updater.dispatch({ type: "UPDATE_INSTALLED" })
-            })
-          })
+          // The browser looks for a new worker on every navigation, well
+          // before `load`: its `updatefound` has fired already, and the worker
+          // is only to be seen here, still installing.
+          watchInstall(reg.installing)
+          reg.addEventListener("updatefound", () => watchInstall(reg.installing))
           // Periodic update check so long-lived tabs eventually update.
           setInterval(() => {
             reg.update().catch(() => {

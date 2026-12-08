@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import { bodyLimit } from "hono/body-limit";
 
 import Groq from "groq-sdk";
 import { zValidator } from "@hono/zod-validator";
@@ -33,7 +34,16 @@ const invokeSchema = z.object({
     .optional(),
 });
 
-invoke.post("/", zValidator("json", invokeSchema), async (c) => {
+/**
+ * The largest body the schema can accept: 41 turns of 8,000 characters, each
+ * character spelled in at most six bytes of JSON (`\u0001`), plus the world.
+ * Without a cap the validator read whatever arrived (Bun allows 128 MB)
+ * before refusing it.
+ */
+const MAX_BODY_BYTES = 41 * 8_000 * 6 + 16 * 1024;
+const sized = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: "too_large" }, 413) });
+
+invoke.post("/", sized, zValidator("json", invokeSchema), async (c) => {
   const { prompt, messages = [], world } = c.req.valid("json");
   const system = world ? SYSTEM_PROMPT + worldPrompt(world) : SYSTEM_PROMPT;
   const signal = c.req.raw.signal;

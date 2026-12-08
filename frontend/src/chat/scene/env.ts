@@ -188,6 +188,15 @@ export function backdropMaterial(u: PlaceUniforms) {
 /* ── Weather ─────────────────────────────────────────────────────── */
 
 type Kind = PlaceSpec['weather']
+
+/**
+ * The z-rotation that lays a vertical streak along a particle moving at
+ * (vx, vy), its tail trailing: a streak drawn at any other angle reads as
+ * rain blowing against its own wind.
+ */
+export function streakTilt(vx: number, vy: number): number {
+  return Math.atan2(vx, Math.abs(vy))
+}
 const STYLE: Record<Exclude<Kind, 'none'>, { count: number; size: [number, number]; fall: number; drift: number; sway: number; spin: number; ring?: boolean; pulse?: boolean; alpha: number }> = {
   snow: { count: 70, size: [0.05, 0.05], fall: -0.75, drift: 0.15, sway: 0.5, spin: 0, alpha: 0.95 },
   rain: { count: 90, size: [0.014, 0.2], fall: -9, drift: -0.8, sway: 0, spin: 0, alpha: 0.5 },
@@ -245,6 +254,8 @@ export class Weather {
         this.p[i * 3 + 1] = Math.random() * (box.h + 0.6)
         this.p[i * 3 + 2] = -2.6 + Math.random() * 4
       }
+      // A still frame has no fade to come: the new weather is there at once.
+      if (dt <= 0) this.shown = 1
     }
     if (this.kind === 'none') {
       this.mesh.visible = false
@@ -255,6 +266,8 @@ export class Weather {
     this.mesh.count = s.count
     this.ring.value = s.ring ? 1 : 0
     this.alpha.value = s.alpha * this.shown
+    // Rain does not sway, so every drop moves at the same angle.
+    const tilt = this.kind === 'rain' ? streakTilt(s.drift + wind, s.fall) : 0
     for (let i = 0; i < s.count; i++) {
       const j = i * 3
       const k = this.seed[i]
@@ -268,7 +281,7 @@ export class Weather {
       dummy.position.set(this.p[j], this.p[j + 1], this.p[j + 2])
       dummy.quaternion.copy(camera.quaternion)
       if (s.spin) dummy.rotateZ(t * s.spin * (k - 0.5) * 2 + k * 6)
-      else if (this.kind === 'rain') dummy.rotateZ(-0.09)
+      else if (tilt) dummy.rotateZ(tilt)
       const size = (0.6 + k * 0.8) * (s.pulse ? 0.55 + 0.45 * Math.sin(t * (2 + k * 3) + k * 30) : 1)
       dummy.scale.set(s.size[0] * size, s.size[1] * size, 1)
       dummy.updateMatrix()

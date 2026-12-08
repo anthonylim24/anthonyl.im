@@ -59,7 +59,7 @@ describe('eraseAllData', () => {
     expect(useHistoryStore.getState().sessions).toEqual([])
     expect(useHistoryStore.getState().resetAt).toBe(NOW.toISOString())
     expect(totalXP(useGamificationStore.getState())).toBe(0)
-    expect(useSettingsStore.getState().theme).toBe('light')
+    expect(useSettingsStore.getState().theme).toBe(DEFAULT_SETTINGS_STATE.theme)
   })
 
   it("signed in, deletes the account's session rows and resets its progress, then this device", async () => {
