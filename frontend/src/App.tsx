@@ -753,7 +753,6 @@ function App() {
                     <button
                       key={text}
                       type="button"
-                      aria-label={text}
                       onClick={() => ask(text)}
                       onPointerEnter={(e) => look(e.currentTarget)}
                       onFocus={(e) => look(e.currentTarget)}

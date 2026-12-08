@@ -5,6 +5,7 @@ import App from '../App'
 import MessageContent from '../components/message-content'
 import { HttpStatusError } from '../effect/errors'
 import { LIM_ERRORS } from '../effect/chatErrors'
+import { SUGGESTIONS } from '../chat/suggestions'
 
 vi.mock('../lib/analytics', () => ({ getPostHogConfig: () => null }))
 
@@ -72,19 +73,40 @@ describe('Lim page', () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
   })
 
+  it("names each suggestion by what it shows, on a phone's short label as on a desk's question (WCAG 2.5.3)", async () => {
+    invoke.mockImplementationOnce(async (_p, _h, onUpdate) => {
+      onUpdate?.('He builds things.')
+      return { content: 'He builds things.' }
+    })
+    renderAt()
+    // Below 1024 px only the short label shows, so it has to be in the name (speech input says what it sees).
+    for (const { text, short } of SUGGESTIONS) {
+      const chip = screen.getByText(short).closest('button')!
+      expect(chip).toHaveAccessibleName(expect.stringContaining(short))
+      expect(chip).toHaveAccessibleName(expect.stringContaining(text))
+    }
+    fireEvent.click(screen.getByText(SUGGESTIONS[0].short))
+    const next = await screen.findByRole('group', { name: 'Ask next' })
+    for (const chip of next.querySelectorAll('button')) {
+      const { text, short } = SUGGESTIONS.find((s) => chip.textContent?.startsWith(s.text))!
+      expect(chip).toHaveAccessibleName(expect.stringContaining(short))
+      expect(chip).toHaveAccessibleName(expect.stringContaining(text))
+    }
+  })
+
   it('labels who said what for screen readers, and offers follow-ups once a reply settles', async () => {
     invoke.mockImplementationOnce(async (_p, _h, onUpdate) => {
       onUpdate?.('He builds things.')
       return { content: 'He builds things.' }
     })
     renderAt()
-    fireEvent.click(screen.getByRole('button', { name: "What is Anthony's background?" }))
+    fireEvent.click(screen.getByRole('button', { name: /^What is Anthony's background\?/ }))
     await screen.findByText('He builds things.')
     expect(screen.getByText('You:')).toBeInTheDocument()
     expect(screen.getByText('Lim:')).toBeInTheDocument()
     const next = await screen.findByRole('group', { name: 'Ask next' })
     expect(next.querySelectorAll('button')).toHaveLength(3)
-    expect(screen.queryByRole('button', { name: "What is Anthony's background?" })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^What is Anthony's background\?/ })).toBeNull()
   })
 
   it('leaves a reply running when Escape only cancels an input method composition', () => {
@@ -110,7 +132,7 @@ describe('Lim page', () => {
     const writeText = vi.fn(() => Promise.reject(new DOMException('Document is not focused.', 'NotAllowedError')))
     vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue({ writeText } as unknown as Clipboard)
     renderAt()
-    fireEvent.click(screen.getByRole('button', { name: "What is Anthony's background?" }))
+    fireEvent.click(screen.getByRole('button', { name: /^What is Anthony's background\?/ }))
     await screen.findByText('He builds things.')
     fireEvent.click(screen.getByRole('button', { name: 'Copy reply' }))
     expect(await screen.findByText("Couldn't copy that. Select the text to copy it instead.")).toHaveAttribute('role', 'status')
