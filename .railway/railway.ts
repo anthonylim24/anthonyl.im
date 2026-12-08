@@ -15,13 +15,14 @@ import { defineRailway, github, preserve, project, service } from "railway/iac";
 // the Railway project that is missing here would be planned for deletion.
 export const partial = "site";
 
-// The switch for the side-by-side trial. While the droplet is still the live
-// server, exactly one of the two may run the background jobs: the Instagram
-// import worker and the sweep of the AI review queue both claim rows from the
-// shared Supabase database. Off, this service still serves the site and the
-// whole API, and a review still starts when a request asks for one. Turn it
-// on (and apply) in the same step that turns the droplet's jobs off.
-const BACKGROUND_JOBS = false;
+// Which server runs the background jobs. Exactly one of Railway and the
+// droplet may: the Instagram import worker and the sweep of the AI review
+// queue both claim rows from the shared Supabase database. Railway has run
+// them since the cutover, with the droplet's own flags turned off in the same
+// step. To go back, turn this off (and apply) in the step that turns the
+// droplet's jobs on again. Off, this service still serves the site and the
+// whole API, and a review still starts when a request asks for one.
+const BACKGROUND_JOBS = true;
 
 // Variables whose values live only in Railway. `preserve()` keeps whatever is
 // set there, so applying this file never writes or clears a secret; set them
