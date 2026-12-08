@@ -1,3 +1,5 @@
+import { getLocalDayStart } from '@/lib/localDates'
+
 /** "4:05" style countdown / duration. */
 export function formatClock(totalSeconds: number): string {
   const seconds = Math.max(0, Math.round(totalSeconds))
@@ -13,8 +15,12 @@ export function formatDuration(totalSeconds: number): string {
   return `${minutes} min`
 }
 
+/**
+ * "Mar 2". Takes an ISO timestamp or a local day key ("2026-03-02"); a bare
+ * key is that local day, not UTC midnight (which west of UTC is the day before).
+ */
 export function formatLocalDate(iso: string): string {
-  const date = new Date(iso)
+  const date = getLocalDayStart(iso)
   if (Number.isNaN(date.getTime())) return ''
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }

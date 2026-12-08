@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getProtocol } from '../../protocols/catalog'
 import type { CompletionResult } from '../../session/completeSession'
-import type { Completion, Saved, SessionEvent } from '../sessionMachine'
+import { freshLeadIn, type Completion, type Saved, type SessionEvent } from '../sessionMachine'
 import { useSessionEngine, type OutputEffect } from '../useSessionEngine'
 
 const config = { protocol: getProtocol('box_breathing'), rounds: 1 }
@@ -40,6 +40,15 @@ describe('useSessionEngine', () => {
   afterEach(() => {
     setVisibility('visible')
     vi.useRealTimers()
+  })
+
+  it('a lead-in mounted in a hidden page is cancelled, not breathed unseen', () => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    const persist = vi.fn()
+    const hook = renderHook(() => useSessionEngine(config, { perform: () => {}, persist }, freshLeadIn()))
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(hook.result.current.session.tag).toBe('setup')
+    expect(persist).not.toHaveBeenCalled()
   })
 
   it('starts in setup and breathes after a three-second lead-in', () => {

@@ -147,10 +147,23 @@ export function SettingsPage() {
   const syncedCopy = useSyncStore((store) => store.state.tag !== 'signedOut')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const confirmClearRef = useRef<HTMLButtonElement>(null)
+  const clearRef = useRef<HTMLButtonElement>(null)
+  /** The confirmation is closing under the focus: hand it back to Clear all data, never to the body. */
+  const returnFocus = useRef(false)
 
   useEffect(() => {
-    if (confirmingClear) confirmClearRef.current?.focus()
+    if (confirmingClear) {
+      confirmClearRef.current?.focus()
+    } else if (returnFocus.current) {
+      returnFocus.current = false
+      clearRef.current?.focus()
+    }
   }, [confirmingClear])
+
+  function closeConfirm() {
+    returnFocus.current = true
+    setConfirmingClear(false)
+  }
 
   function handleExport() {
     const data = buildBreathFlowExportData()
@@ -180,7 +193,7 @@ export function SettingsPage() {
     try {
       await eraseAllData()
       setClearState('idle')
-      setConfirmingClear(false)
+      closeConfirm()
     } catch (error) {
       console.error('[Settings] Clear all data failed:', error)
       setClearState('failed')
@@ -408,7 +421,7 @@ export function SettingsPage() {
                   disabled={clearState === 'erasing'}
                   {...sx(btn.base, btn.secondary)}
                   onClick={() => {
-                    setConfirmingClear(false)
+                    closeConfirm()
                     setClearState('idle')
                   }}
                 >
@@ -417,7 +430,7 @@ export function SettingsPage() {
               </div>
             </div>
           ) : (
-            <button type="button" {...sx(btn.base, btn.destructive)} onClick={() => setConfirmingClear(true)}>
+            <button ref={clearRef} type="button" {...sx(btn.base, btn.destructive)} onClick={() => setConfirmingClear(true)}>
               Clear all data
             </button>
           )}

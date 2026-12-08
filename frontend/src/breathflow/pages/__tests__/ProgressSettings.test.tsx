@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -67,6 +67,19 @@ describe('ProgressPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /delete history/i }))
     expect(useHistoryStore.getState().sessions).toHaveLength(0)
   })
+
+  it('keeps keyboard focus on the page when the clear confirmation closes', () => {
+    seedSession()
+    render(<MemoryRouter><ProgressPage /></MemoryRouter>)
+
+    fireEvent.click(screen.getByRole('button', { name: /clear history/i }))
+    fireEvent.click(screen.getByRole('button', { name: /keep it/i }))
+    expect(screen.getByRole('button', { name: /clear history/i })).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('button', { name: /clear history/i }))
+    fireEvent.click(screen.getByRole('button', { name: /delete history/i }))
+    expect(screen.getByRole('link', { name: /start box breathing/i })).toHaveFocus()
+  })
 })
 
 describe('BadgeGrid secrets', () => {
@@ -132,6 +145,19 @@ describe('SettingsPage', () => {
     expect(useHistoryStore.getState().sessions).toHaveLength(0)
     expect(totalXP(useGamificationStore.getState())).toBe(0)
     expect(useSettingsStore.getState().theme).toBe('light')
+  })
+
+  it('returns focus to Clear all data when the confirmation closes', async () => {
+    seedSession()
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+
+    fireEvent.click(screen.getByRole('button', { name: /clear all data/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
+    expect(screen.getByRole('button', { name: /clear all data/i })).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('button', { name: /clear all data/i }))
+    fireEvent.click(screen.getByRole('button', { name: /erase everything/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /clear all data/i })).toHaveFocus())
   })
 
   it('shows the wellness disclosure', () => {

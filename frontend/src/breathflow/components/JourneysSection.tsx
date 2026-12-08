@@ -1,9 +1,9 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties, type Ref } from 'react'
 import { ArrowRight, Check } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { usePracticeStore } from '@/stores/practiceStore'
 import { sx, stylex } from '@/styles/merge'
-import { getJourney, JOURNEYS, nextStepIndex, stepSession, type Journey } from '../journeys/catalog'
+import { getJourney, JOURNEYS, nextStepIndex, stepSession, type Journey, type JourneyId } from '../journeys/catalog'
 import { techniquePigment } from '../pigments'
 import { getProtocol } from '../protocols/catalog'
 import { buildSessionPath } from '../session/urlParams'
@@ -194,6 +194,27 @@ export function JourneysSection() {
   const nextIndex = active ? nextStepIndex(active, activeDone) : null
   const others = JOURNEYS.filter((journey) => journey.id !== active?.id)
 
+  // Starting, restarting or leaving a journey moves it between the list and
+  // the active card, unmounting the button under the focus. Hand the focus to
+  // where the journey went instead of letting it fall to the page body.
+  const pendingFocus = useRef<'active' | JourneyId | null>(null)
+  const activeActionRef = useRef<HTMLAnchorElement>(null)
+  const cardButtons = useRef(new Map<JourneyId, HTMLButtonElement>())
+  useEffect(() => {
+    const target = pendingFocus.current
+    if (target === null) return
+    pendingFocus.current = null
+    ;(target === 'active' ? activeActionRef.current : cardButtons.current.get(target))?.focus()
+  })
+  const start = (id: JourneyId) => {
+    pendingFocus.current = 'active'
+    startJourney(id)
+  }
+  const leave = () => {
+    pendingFocus.current = activeId
+    leaveJourney()
+  }
+
   return (
     <section {...sx(wc.section)} aria-labelledby="bf-journeys">
       <div {...sx(wc.sectionHead)}>
@@ -212,16 +233,16 @@ export function JourneysSection() {
               <p {...sx(styles.note)}>Start it again whenever you like, or pick another below.</p>
               <StepDabs journey={active} done={activeDone} next={null} />
               <div {...sx(styles.actions)}>
-                <button type="button" {...sx(btn.base, btn.secondary)} onClick={() => startJourney(active.id)}>
+                <button type="button" {...sx(btn.base, btn.secondary)} onClick={() => start(active.id)}>
                   Start again
                 </button>
-                <button type="button" {...sx(styles.textBtn)} onClick={leaveJourney}>
+                <button type="button" {...sx(styles.textBtn)} onClick={leave}>
                   Put it away
                 </button>
               </div>
             </>
           ) : (
-            <ActiveStep journey={active} done={activeDone} index={nextIndex} onLeave={leaveJourney} />
+            <ActiveStep journey={active} done={activeDone} index={nextIndex} onLeave={leave} actionRef={activeActionRef} />
           )}
         </div>
       )}
@@ -245,10 +266,14 @@ export function JourneysSection() {
                 </p>
                 <p {...sx(styles.cardBlurb)}>{journey.blurb}</p>
                 <button
+                  ref={(button) => {
+                    if (button) cardButtons.current.set(journey.id, button)
+                    else cardButtons.current.delete(journey.id)
+                  }}
                   type="button"
                   {...sx(btn.base, btn.secondary)}
                   aria-label={`${finished ? 'Start again' : done.length > 0 ? 'Resume' : 'Begin'}: ${journey.name}`}
-                  onClick={() => startJourney(journey.id)}
+                  onClick={() => start(journey.id)}
                 >
                   {finished ? 'Start again' : done.length > 0 ? 'Resume' : 'Begin'}
                 </button>
@@ -288,7 +313,13 @@ export function JourneyNudge() {
   )
 }
 
-function ActiveStep({ journey, done, index, onLeave }: { journey: Journey; done: readonly number[]; index: number; onLeave: () => void }) {
+function ActiveStep({ journey, done, index, onLeave, actionRef }: {
+  journey: Journey
+  done: readonly number[]
+  index: number
+  onLeave: () => void
+  actionRef: Ref<HTMLAnchorElement>
+}) {
   const step = journey.steps[index]
   const session = stepSession(step)
   const path = `${buildSessionPath({ ...session, journey: { id: journey.id, step: index } })}&autostart=1`
@@ -305,7 +336,7 @@ function ActiveStep({ journey, done, index, onLeave }: { journey: Journey; done:
       <p {...sx(styles.note)}>{step.note}</p>
       <StepDabs journey={journey} done={done} next={index} />
       <div {...sx(styles.actions)}>
-        <Link to={path} {...sx(btn.base, btn.primary)}>
+        <Link ref={actionRef} to={path} {...sx(btn.base, btn.primary)}>
           {done.length === 0 ? 'Begin day 1' : `Continue · day ${index + 1}`}
         </Link>
         <button type="button" {...sx(styles.textBtn)} onClick={onLeave}>
