@@ -112,6 +112,28 @@ describe('Lim page', () => {
     expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull()
   })
 
+  it('jumps to the latest message without a smooth scroll when motion is reduced', () => {
+    const real = window.matchMedia.bind(window)
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+      const list = real(query)
+      if (!query.includes('prefers-reduced-motion')) return list
+      return { matches: true, media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }
+    })
+    localStorage.setItem('lim-chat-v1', JSON.stringify([
+      { id: 'q', role: 'user', content: 'Tell me a story', timestamp: 1 },
+      { id: 'a', role: 'assistant', content: 'Once upon a time.', timestamp: 2, status: 'done' },
+    ]))
+    renderAt()
+    const log = screen.getByRole('log', { name: 'Conversation' })
+    Object.defineProperties(log, { scrollHeight: { value: 2_000 }, clientHeight: { value: 400 } })
+    log.scrollTop = 0
+    fireEvent.scroll(log)
+    const scrollTo = vi.fn()
+    log.scrollTo = scrollTo as typeof log.scrollTo
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to latest' }))
+    expect(scrollTo).toHaveBeenCalledWith({ top: 2_000, behavior: 'auto' })
+  })
+
   it('needs Alt+Shift for the lights and sound shortcuts', () => {
     renderAt()
     const night = screen.getByRole('button', { name: 'Night mode' })

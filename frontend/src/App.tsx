@@ -451,7 +451,7 @@ function App() {
     const el = logRef.current;
     if (!el) return;
     stick.current = true;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion ? "auto" : "smooth" });
   };
 
   /* ── Composer ── */
