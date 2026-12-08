@@ -191,6 +191,50 @@ export function delay(ms: number, signal?: AbortSignal | null): Promise<void> {
 }
 
 /**
+ * The Instagram importer's model: every Gemini read of a post (video and
+ * carousel analysis, text extraction, transcription, geocode disputes,
+ * busyness). Hydrogen costs half of what Neon does per token. Override with
+ * `IG_GEMINI_MODEL`; the rest of the app stays on `GEMINI_MODEL`.
+ */
+export const IG_GEMINI_MODEL = process.env.IG_GEMINI_MODEL?.trim() || 'gemini-4-hydrogen'
+
+/** Importer models that refused a request shape for good (no such model, or no such tool on it). */
+const importerModelRefused = new Set<string>()
+/** Test seam. */
+export const resetImporterModelFallback = (): void => importerModelRefused.clear()
+
+const REFUSED_FOR_GOOD = /not (?:supported|enabled|available)|unsupported|unknown (?:model|tool|field)/i
+
+/**
+ * `generateContent` on the importer's model, with the app model behind it.
+ * The importer sends video with Maps grounding, which a cheaper model may
+ * refuse where the app model accepts it. A request the importer's model
+ * rejects (400, 403, 404) is sent again to `GEMINI_MODEL`, so a job is never
+ * worse off than before the switch; when the rejection says the model or the
+ * tool is not there, later calls skip the first try. Each step-down is logged
+ * with the reason. 429s and 5xx are the caller's, as before.
+ */
+export async function fetchImporterModel(
+  f: typeof fetch,
+  model: string,
+  init: RequestInit,
+  what = 'call',
+): Promise<Response> {
+  const url = (m: string) => `${GEMINI_BASE}/models/${m}:generateContent`
+  if (model === GEMINI_MODEL || importerModelRefused.has(model)) return fetchGeminiWithTransientRetry(url(GEMINI_MODEL), init, f)
+  const res = await fetchGeminiWithTransientRetry(url(model), init, f)
+  if (res.status !== 400 && res.status !== 403 && res.status !== 404) return res
+  const body = await res.text().catch(() => '')
+  const forGood = res.status === 404 || REFUSED_FOR_GOOD.test(body)
+  if (forGood) importerModelRefused.add(model)
+  console.warn(
+    `[ig:gemini] ${model} refused the ${what} request (${res.status}: ${body.replace(/\s+/g, ' ').slice(0, 160)}); ` +
+      `using ${GEMINI_MODEL}${forGood ? ' from now on' : ' for this one'}`,
+  )
+  return fetchGeminiWithTransientRetry(url(GEMINI_MODEL), init, f)
+}
+
+/**
  * One generateContent request and the visible text of its answer. A 429 is
  * a RetryableError (the worker requeues the job after Retry-After); any other
  * failure is an Error naming the call (`what`), e.g. "gemini extract 500: …".
@@ -203,12 +247,12 @@ async function generateText(opts: {
   signal: AbortSignal;
   fetch: typeof fetch;
 }): Promise<string> {
-  const r = await fetchGeminiWithTransientRetry(`${GEMINI_BASE}/models/${opts.model}:generateContent`, {
+  const r = await fetchImporterModel(opts.fetch, opts.model, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': opts.apiKey },
     body: JSON.stringify(opts.body),
     signal: opts.signal,
-  }, opts.fetch);
+  }, opts.what);
   if (r.status === 429) {
     const retryAfter = Number(r.headers.get('retry-after')) * 1000 || 60_000;
     throw new RetryableError(`gemini ${opts.what} rate-limited`, retryAfter);
@@ -238,7 +282,7 @@ export type GeminiExtractor = (bundle: ExtractionBundle) => Promise<VotedPlace[]
  */
 export function createGeminiExtractor(deps: GeminiExtractorDeps): GeminiExtractor {
   const f = deps.fetch ?? fetch;
-  const model = deps.model ?? GEMINI_MODEL;
+  const model = deps.model ?? IG_GEMINI_MODEL;
   return async (bundle) => {
     const text = await generateText({
       apiKey: deps.apiKey, model, fetch: f, what: 'extract',
@@ -313,7 +357,7 @@ export type GeminiPlaceResolver = (input: GeminiResolveInput) => Promise<GeminiR
 
 export function createGeminiPlaceResolver(deps: GeminiResolverDeps): GeminiPlaceResolver {
   const f = deps.fetch ?? fetch;
-  const model = deps.model ?? GEMINI_MODEL;
+  const model = deps.model ?? IG_GEMINI_MODEL;
   return async (input) => {
     const korea = expectsKorea({ ...input, address: input.addressHint });
     const text = await generateText({
@@ -493,7 +537,7 @@ export type GeminiVideoTranscriber = (videoPath: string, signal?: AbortSignal) =
  */
 export function createGeminiVideoTranscriber(deps: GeminiVideoTranscriberDeps): GeminiVideoTranscriber {
   const f = deps.fetch ?? fetch;
-  const model = deps.model ?? GEMINI_MODEL;
+  const model = deps.model ?? IG_GEMINI_MODEL;
 
   return async (videoPath, signal) => {
     const fileUri = await uploadFile(deps.apiKey, videoPath, 'video/mp4', f, signal);
@@ -626,7 +670,7 @@ export type GeminiVideoAnalyzer = (
  */
 export function createGeminiVideoAnalyzer(deps: GeminiVideoAnalyzerDeps): GeminiVideoAnalyzer {
   const f = deps.fetch ?? fetch;
-  const model = deps.model ?? GEMINI_MODEL;
+  const model = deps.model ?? IG_GEMINI_MODEL;
   return async (post, videoPath, signal) => {
     const fileUri = await uploadFile(deps.apiKey, videoPath, 'video/mp4', f, signal);
     const text = await generateText({
@@ -698,7 +742,7 @@ export type GeminiCarouselAnalyzer = (
  */
 export function createGeminiCarouselAnalyzer(deps: GeminiCarouselAnalyzerDeps): GeminiCarouselAnalyzer {
   const f = deps.fetch ?? fetch;
-  const model = deps.model ?? GEMINI_MODEL;
+  const model = deps.model ?? IG_GEMINI_MODEL;
   const maxImages = deps.maxImages ?? 12;
   return async (post, imagePaths, signal) => {
     const capped = imagePaths.slice(0, maxImages);

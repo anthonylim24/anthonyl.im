@@ -34,7 +34,7 @@ export interface ProcessorDeps {
    *  When a job has `skipVideo: true` the bundle never gets a video
    *  signal — Gemini handles the caption-only extraction directly with
    *  grounding, before the gpt-oss-120b 3-vote backup. Model in use:
-   *  see gemini.ts → GEMINI_MODEL. */
+   *  see gemini.ts → IG_GEMINI_MODEL. */
   geminiPrimaryExtract?: (b: ExtractionBundle) => Promise<VotedPlace[]>;
   /** Optional cache hook: if a previous job already fetched + stored this
    *  URL's PostPayload in instagram_posts, return it here so we skip the

@@ -475,3 +475,55 @@ describe('Gemini answer text', () => {
     expect(out.map((p) => p.name)).toEqual(['Real Cafe']);
   });
 });
+
+describe('the importer model', () => {
+  const { fetchImporterModel, resetImporterModelFallback, IG_GEMINI_MODEL: IMPORTER, GEMINI_MODEL: APP } = require('./gemini') as typeof import('./gemini');
+  const ok = () => Response.json({ candidates: [{ content: { parts: [{ text: 'fine' }] } }] });
+  const modelOf = (url: unknown) => /models\/([\w.-]+):/.exec(String(url))?.[1];
+
+  /** Answers the importer model with `refusal()` and the app model with 200; records who was asked. */
+  function fake(refusal: () => Response) {
+    const asked: Array<string | undefined> = [];
+    const f = (async (url: unknown) => {
+      asked.push(modelOf(url));
+      return modelOf(url) === IMPORTER ? refusal() : ok();
+    }) as unknown as typeof fetch;
+    return { asked, f };
+  }
+
+  test('is Gemini 4 Hydrogen, and the app model is not', () => {
+    expect(IMPORTER).toBe('gemini-4-hydrogen');
+    expect(APP).not.toBe(IMPORTER);
+  });
+
+  test('every importer reader asks it first', async () => {
+    resetImporterModelFallback();
+    const { asked, f } = fake(ok);
+    await createGeminiExtractor({ apiKey: 'k', fetch: f })({ caption: 'c', hashtags: [], mentions: [] });
+    expect(asked).toEqual([IMPORTER]);
+  });
+
+  test('a tool it does not have sends this call and later ones to the app model', async () => {
+    resetImporterModelFallback();
+    const { asked, f } = fake(() => new Response('{"error":{"message":"Google Maps tool is not supported for this model"}}', { status: 400 }));
+    expect((await fetchImporterModel(f, IMPORTER, { method: 'POST' })).status).toBe(200);
+    expect((await fetchImporterModel(f, IMPORTER, { method: 'POST' })).status).toBe(200);
+    expect(asked).toEqual([IMPORTER, APP, APP]);
+    resetImporterModelFallback();
+  });
+
+  test('a request it rejects for another reason is retried on the app model once, and it is asked again next time', async () => {
+    resetImporterModelFallback();
+    const { asked, f } = fake(() => new Response('{"error":{"message":"The video is too long"}}', { status: 400 }));
+    await fetchImporterModel(f, IMPORTER, { method: 'POST' });
+    await fetchImporterModel(f, IMPORTER, { method: 'POST' });
+    expect(asked).toEqual([IMPORTER, APP, IMPORTER, APP]);
+  });
+
+  test('a rate limit is the caller’s to handle, not a reason to pay for the app model', async () => {
+    resetImporterModelFallback();
+    const { asked, f } = fake(() => new Response('', { status: 429 }));
+    expect((await fetchImporterModel(f, IMPORTER, { method: 'POST' })).status).toBe(429);
+    expect(asked).toEqual([IMPORTER]);
+  });
+});
