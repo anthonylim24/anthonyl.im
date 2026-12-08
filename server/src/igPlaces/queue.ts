@@ -17,6 +17,9 @@ export interface Queue {
    *  retried) is left alone: a late worker must not finish someone else's run. */
   complete(job: IgJob, postId: number): Promise<void>;
   fail(jobId: number, error: Error, retryable: boolean): Promise<void>;
+  /** Hand a running job back because this worker is shutting down: pending
+   *  at once, its attempt not counted. Only while this worker still holds it. */
+  release(job: IgJob): Promise<void>;
   reapStale(thresholdSec: number): Promise<number>;
   setStep(jobId: number, step: IgJobStep): Promise<void>;
   log(jobId: number, step: IgJobStep, level: 'info' | 'warn' | 'error', message: string): Promise<void>;
@@ -123,6 +126,16 @@ export function createQueue(sb: SupabaseClient, deps: QueueDeps = {}): Queue {
         { status: done.status, step: done.step, post_id: done.postId, locked_at: done.lockedAt,
           locked_by: done.lockedBy, last_error: done.lastError, updated_at: new Date().toISOString() },
         { id: job.id, status: 'running' });
+    },
+
+    async release(job) {
+      const now = new Date().toISOString();
+      const back = transition(job, { type: 'release', now });
+      if (!back) return;
+      await sb.update('instagram_jobs',
+        { status: back.status, step: back.step, step_started_at: back.stepStartedAt, attempts: back.attempts,
+          locked_at: back.lockedAt, locked_by: back.lockedBy, scheduled_for: back.scheduledFor, updated_at: now },
+        { id: job.id, status: 'running', locked_by: job.lockedBy });
     },
 
     async setStep(jobId, step) {

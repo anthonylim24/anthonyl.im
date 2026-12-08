@@ -344,7 +344,7 @@ export function buildWorld() {
     fetchBusyness,
     prefetchVideo: downloadVideoYtDlp,
     keepMedia: media ? (payload) => media.keep(payload) : undefined,
-    complete: queue.complete, fail: queue.fail, setStep: queue.setStep, log: queue.log,
+    complete: queue.complete, fail: queue.fail, release: queue.release, setStep: queue.setStep, log: queue.log,
   });
 
   const workerId = `${process.pid}@${hostname()}`;
@@ -377,6 +377,8 @@ export function buildWorld() {
 }
 
 let booted: ReturnType<typeof buildWorld> | null = null;
+/** How long shutdown waits for the jobs in progress to be handed back. */
+const SHUTDOWN_DRAIN_MS = 5_000;
 
 export function bootIgWorker() {
   if (!config.igWorkerEnabled) {
@@ -394,14 +396,13 @@ export function bootIgWorker() {
     console.log(`[ig-worker] started concurrency=${config.igWorkerConcurrency} sweep=${config.igWorkerPollMs}ms`);
 
     // The shared handler exits once every worker has wound down; exiting
-    // here would cut the others short.
+    // here would cut the others short. A job takes about half a minute and
+    // the process is killed 10 s (systemd) or 15 s (Railway) after SIGTERM,
+    // so the jobs in progress are handed back at once for the next process
+    // to start over, instead of staying locked until the stale reaper.
     onShutdown('ig-worker', async () => {
       if (!booted) return;
-      booted.loop.stop();
-      const start = Date.now();
-      while (booted.loop.inflight() > 0 && Date.now() - start < 30_000) {
-        await new Promise(r => setTimeout(r, 250));
-      }
+      await booted.loop.drain(SHUTDOWN_DRAIN_MS);
       console.log('[ig-worker] shutdown complete');
     });
     return booted;
