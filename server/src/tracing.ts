@@ -396,7 +396,8 @@ export function startTracing(opts: { env?: Env; exporter?: SpanExporter } = {}):
   const quiet = (work: Promise<void>) =>
     work.catch((error) => console.warn("[tracing] export failed:", error instanceof Error ? error.message : error));
   active = {
-    flush: () => quiet(provider.forceFlush().then(() => exporter.settled())),
+    // A failed flush of the queue must not skip the wait for a batch under way.
+    flush: () => quiet(provider.forceFlush().finally(() => exporter.settled())),
     async stop() {
       active = null;
       globalThis.fetch = originalFetch;
