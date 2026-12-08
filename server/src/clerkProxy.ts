@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { clientAddress } from "./clientAddress";
 import { count } from "./observability";
 
 export const CLERK_PROXY_PATH = "/__clerk";
@@ -70,7 +71,7 @@ export function createClerkProxy({
     const target = `${CLERK_FRONTEND_API}${path}${url.search}`;
 
     const headers = clerkProxyHeaders(c.req.raw.headers, { secretKey, proxyUrl });
-    const clientIp = c.req.header("cf-connecting-ip") ?? c.req.header("x-real-ip");
+    const clientIp = clientAddress(c.req.raw.headers);
     if (clientIp) headers.set("X-Forwarded-For", clientIp);
     else headers.delete("X-Forwarded-For");
 
