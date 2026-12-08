@@ -9,35 +9,8 @@ afterEach(() => {
   vi.doUnmock('@clerk/clerk-react')
 })
 
-describe('createOptionalClerkTree', () => {
-  it('does not import Clerk when no publishable key is configured', async () => {
-    const clerkImport = vi.fn()
-
-    vi.doMock('@/lib/clerk', () => ({
-      CLERK_ENABLED: false,
-      CLERK_PUBLISHABLE_KEY: '',
-    }))
-    vi.doMock('@clerk/clerk-react', () => {
-      clerkImport()
-
-      return {
-        ClerkProvider: ({ children }: { children: ReactNode }) => (
-          <div data-testid="clerk-provider">{children}</div>
-        ),
-      }
-    })
-
-    const { createOptionalClerkTree } = await import('../clerkProvider')
-    const tree = await createOptionalClerkTree(<main>BreathFlow</main>)
-
-    render(tree)
-
-    expect(screen.getByText('BreathFlow')).toBeInTheDocument()
-    expect(screen.queryByTestId('clerk-provider')).not.toBeInTheDocument()
-    expect(clerkImport).not.toHaveBeenCalled()
-  })
-
-  it('wraps the app in ClerkProvider when a publishable key is configured', async () => {
+describe('ClerkShell', () => {
+  it('wraps its pages in ClerkProvider with the site\'s sign-in settings', async () => {
     vi.doMock('@/lib/clerk', () => ({
       CLERK_ENABLED: true,
       CLERK_PUBLISHABLE_KEY: 'pk_test_123',
@@ -69,10 +42,12 @@ describe('createOptionalClerkTree', () => {
       ),
     }))
 
-    const { createOptionalClerkTree } = await import('../clerkProvider')
-    const tree = await createOptionalClerkTree(<main>BreathFlow</main>)
-
-    render(tree)
+    const { ClerkShell } = await import('../clerkProvider')
+    render(
+      <ClerkShell>
+        <main>BreathFlow</main>
+      </ClerkShell>,
+    )
 
     const provider = screen.getByTestId('clerk-provider')
     expect(provider).toHaveAttribute('data-after-sign-out-url', '/breathwork')

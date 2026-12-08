@@ -1,9 +1,13 @@
-import { Suspense, useEffect, useRef, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
+import { CLERK_ENABLED } from './lib/clerk'
+import { ClerkShell } from './lib/authShell'
+import { isChunkLoadError, reloadForNewBuild } from './lib/lazyRetry'
 import { routerBasename } from './lib/routerBasename'
 import { notifyRouteChange } from './lib/serviceWorker'
-import { BootHold, BootReady } from './lib/bootScreen'
+import { reportClientEvent } from './lib/telemetry'
+import { BootHold, BootReady, type BootWorld } from './lib/bootScreen'
 import {
   App,
   AuthPage,
@@ -72,6 +76,52 @@ function TripsPagePreload() {
   return null
 }
 
+function authWorldAt(pathname: string): BootWorld {
+  const at = pathname.toLowerCase()
+  if (at === '/breathwork' || at.startsWith('/breathwork/')) return 'breathwork'
+  if (at === '/trips' || at.startsWith('/trips/')) return 'trips'
+  return 'auth'
+}
+
+/**
+ * Clerk's chunk failing (or its provider throwing) leaves the pages without
+ * it, as they were before the provider moved here: BreathFlow keeps working
+ * without sync, and a page that needs sign-in fails inside its own boundary.
+ */
+class AuthProviderBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('[auth] Failed to load Clerk. Rendering without auth provider.', error)
+    reportClientEvent('auth_provider_failed', `${error.name}: ${error.message}`)
+    // The chunk did not arrive (a stalled download, an old build): a fresh
+    // load usually gets it, and signed-in pages cannot work without it.
+    if (isChunkLoadError(error)) reloadForNewBuild()
+  }
+
+  render() {
+    return this.state.failed ? <Outlet /> : this.props.children
+  }
+}
+
+function AuthRoutes() {
+  const { pathname } = useLocation()
+  if (!CLERK_ENABLED) return <Outlet />
+  return (
+    <AuthProviderBoundary>
+      <Suspense fallback={<BootHold world={authWorldAt(pathname)} step="code" />}>
+        <ClerkShell>
+          <Outlet />
+        </ClerkShell>
+      </Suspense>
+    </AuthProviderBoundary>
+  )
+}
+
 // A route change is a page change already, so a waiting app update reloads
 // into the new route then (lib/serviceWorker.ts) instead of interrupting one.
 function RouteChangeSignal() {
@@ -109,62 +159,64 @@ export function AppRoutes() {
         />
         <Route path="/chatbot" element={<Navigate to="/" replace />} />
 
-        <Route
-          path="/breathwork"
-          element={
-            <Guarded app="breathwork" fallback={<BootHold world="breathwork" step="code" />}>
-              <BreathworkLayout />
-            </Guarded>
-          }
-        >
-          <Route index element={<Home />} />
-          <Route path="session" element={<Session />} />
-          <Route path="progress" element={<Progress />} />
-          <Route path="settings" element={<Settings />} />
-          <Route path="*" element={<BreathworkNotFound />} />
-        </Route>
-
         {RETIRED_ADDRESSES.map((path) => (
           <Route key={path} path={path} element={<Navigate to="/trips" replace />} />
         ))}
 
-        <Route
-          path="/trips"
-          element={
-            <>
-              <TripsPagePreload />
-              <Guarded app="trips" fallback={<BootHold world="trips" step="code" />}>
-                <TripsLayout />
+        <Route element={<AuthRoutes />}>
+          <Route
+            path="/breathwork"
+            element={
+              <Guarded app="breathwork" fallback={<BootHold world="breathwork" step="code" />}>
+                <BreathworkLayout />
               </Guarded>
-            </>
-          }
-        >
-          <Route index element={<TripsIndex />} />
-          <Route path="new" element={<TripCreate />} />
-          <Route path="join/:token" element={<TripJoin />} />
-          <Route path=":tripId" element={<TripWorkspace />} />
-          <Route path=":tripId/day/:dayId" element={<TripWorkspace />} />
-          <Route path=":tripId/edit" element={<TripEditRedirect />} />
-          <Route path=":tripId/places" element={<TripEditRedirect />} />
-          <Route path="*" element={<TripsNotFound />} />
-        </Route>
+            }
+          >
+            <Route index element={<Home />} />
+            <Route path="session" element={<Session />} />
+            <Route path="progress" element={<Progress />} />
+            <Route path="settings" element={<Settings />} />
+            <Route path="*" element={<BreathworkNotFound />} />
+          </Route>
 
-        <Route
-          path="/sign-in"
-          element={
-            <Guarded app="trips" fallback={<BootHold world="auth" step="code" />}>
-              <AuthPage mode="sign-in" />
-            </Guarded>
-          }
-        />
-        <Route
-          path="/sign-up"
-          element={
-            <Guarded app="trips" fallback={<BootHold world="auth" step="code" />}>
-              <AuthPage mode="sign-up" />
-            </Guarded>
-          }
-        />
+          <Route
+            path="/trips"
+            element={
+              <>
+                <TripsPagePreload />
+                <Guarded app="trips" fallback={<BootHold world="trips" step="code" />}>
+                  <TripsLayout />
+                </Guarded>
+              </>
+            }
+          >
+            <Route index element={<TripsIndex />} />
+            <Route path="new" element={<TripCreate />} />
+            <Route path="join/:token" element={<TripJoin />} />
+            <Route path=":tripId" element={<TripWorkspace />} />
+            <Route path=":tripId/day/:dayId" element={<TripWorkspace />} />
+            <Route path=":tripId/edit" element={<TripEditRedirect />} />
+            <Route path=":tripId/places" element={<TripEditRedirect />} />
+            <Route path="*" element={<TripsNotFound />} />
+          </Route>
+
+          <Route
+            path="/sign-in"
+            element={
+              <Guarded app="trips" fallback={<BootHold world="auth" step="code" />}>
+                <AuthPage mode="sign-in" />
+              </Guarded>
+            }
+          />
+          <Route
+            path="/sign-up"
+            element={
+              <Guarded app="trips" fallback={<BootHold world="auth" step="code" />}>
+                <AuthPage mode="sign-up" />
+              </Guarded>
+            }
+          />
+        </Route>
 
         <Route
           path="*"

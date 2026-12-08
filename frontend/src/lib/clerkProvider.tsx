@@ -1,16 +1,12 @@
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { ClerkProvider } from '@clerk/clerk-react'
 import { CLERK_PROXY_URL, CLERK_PUBLISHABLE_KEY } from './clerk'
-import { importWithRetry } from './lazyRetry'
 
-export async function createOptionalClerkTree(children: ReactNode): Promise<ReactElement> {
-  if (!CLERK_PUBLISHABLE_KEY) {
-    return <>{children}</>
-  }
-
-  // Every route renders inside this provider, so a stalled download here
-  // would hold the whole page blank: the import gets the chunk deadline.
-  const { ClerkProvider } = await importWithRetry(() => import('@clerk/clerk-react'))
-
+/**
+ * Clerk's provider, for the routes that sign in (AppRoutes' `AuthRoutes`).
+ * Its own chunk: Lim, the lab and the 404 never download Clerk or its script.
+ */
+export function ClerkShell({ children }: { children: ReactNode }) {
   return (
     <ClerkProvider
       publishableKey={CLERK_PUBLISHABLE_KEY}

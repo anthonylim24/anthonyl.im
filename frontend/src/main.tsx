@@ -1,13 +1,11 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AppRoutes } from './AppRoutes'
+import { ClerkShell, claimClerkLoadFailures, routeUsesAuth } from './lib/authShell'
 import { loadInflectTracking } from './lib/analytics'
-import { claimClerkLoadFailures } from './lib/authShell'
-import { createOptionalClerkTree } from './lib/clerkProvider'
-import { isChunkLoadError, reloadForNewBuild } from './lib/lazyRetry'
 import { FIRST_ROUTE_GRACE_MS, preloadFirstRoute } from './lib/routeChunks'
 import { registerServiceWorker } from './lib/serviceWorker'
-import { installErrorReporting, reportClientEvent, sendUnsentEvents } from './lib/telemetry'
+import { installErrorReporting, sendUnsentEvents } from './lib/telemetry'
 import './index.css'
 
 registerServiceWorker()
@@ -31,18 +29,14 @@ const root = createRoot(document.getElementById('root')!)
 
 const firstRoute = preloadFirstRoute(window.location.pathname)
 const grace = () => new Promise<void>((resolve) => setTimeout(resolve, FIRST_ROUTE_GRACE_MS))
+// A page that signs in renders under Clerk's provider, whose chunk starts
+// beside the route's; the first render waits for it, as it did when the
+// provider wrapped every page. Neither wait rejects: a failure shows in the render.
+const authProvider = routeUsesAuth(window.location.pathname) ? ClerkShell.prime() : Promise.resolve()
 
-void createOptionalClerkTree(<AppRoutes />)
-  .then((app) => Promise.race([firstRoute, grace()]).then(() => app))
-  .then((app) => {
-    root.render(<StrictMode>{app}</StrictMode>)
-  })
-  .catch((error: unknown) => {
-    console.error('[auth] Failed to load Clerk. Rendering without auth provider.', error)
-    reportClientEvent('auth_provider_failed', error instanceof Error ? error.message : String(error))
-    // The auth chunk did not arrive (a stalled download, an old build): a
-    // fresh load usually gets it, and signed-in pages cannot work without it.
-    if (isChunkLoadError(error) && reloadForNewBuild()) return
+void authProvider
+  .then(() => Promise.race([firstRoute, grace()]))
+  .then(() => {
     root.render(
       <StrictMode>
         <AppRoutes />
