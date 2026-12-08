@@ -8,8 +8,8 @@ Mechanical rules live in checks, not here: `frontend/eslint-rules/repo.js` (I/O,
 
 | Area | Read |
 |------|------|
-| Any UI | [`PRODUCT.md`](PRODUCT.md), the app's section. Trips also [`DESIGN.md`](DESIGN.md) |
-| Trips | [`docs/trips.md`](docs/trips.md); the save path also the `verify-trip-save` skill |
+| Any UI | [`PRODUCT.md`](PRODUCT.md), the app's section |
+| The Trips save path | the `verify-trip-save` skill |
 | Lim, `/api/invoke` | [`docs/lim.md`](docs/lim.md) |
 | Env vars | [`docs/env.md`](docs/env.md) |
 | Chunks, `vite.config.ts` | [`docs/bundles.md`](docs/bundles.md) |
@@ -41,13 +41,6 @@ cd frontend && bun run typecheck && bun run lint && bun run build && bun run tes
 **Each app is its own world** (material, type pair, one accent, motion character; `PRODUCT.md`). Never restyle one app as another. Accessibility: WCAG AA, 44 × 44 px targets, a visible focus ring on every control, every animation honours `prefers-reduced-motion`, live regions on dynamic surfaces, layouts survive long Korean strings.
 
 **3D is progressive.** Every WebGPU/WebGL scene is a lazy chunk with a painted or SVG fallback, runs only while visible and freezes under reduced motion. The photoreal view unmounts when closed and disposes with `forceContextLoss()`.
-
-**Trips.**
-- A destination is a trip document: no destination-specific routes or logic; extend `server/src/trips/` and `frontend/src/pages/Trips/`.
-- AI-added places carry a structured `TripLocation`, never prose only.
-- `--brand*` paints chrome (focus rings, AI actions, switches, links); `--ta*` is trip identity only (pins, route, covers).
-- `.trips :focus-visible { outline: none }`: every new control draws its own `--brand-ring` ring (`a.focusable`; the `a.*` primitives in `atlas.stylex.ts` already do).
-- Editable titles take `'trips-title-input'` / `'trips-day-title-input'`, or phones pin them to 16 px.
 
 **Styling.** Compose `{...sx(styles.x, 'semantic-class')}` when a rule lives in `index.css`. Unlayered CSS beats layered StyleX for the same property: promote the rule to a class instead of fighting it. Preflight sets `border: 0 solid`, so a `borderColor` needs a `borderWidth` somewhere in the composed styles. Visually hidden labels use `layout.srOnly`.
 

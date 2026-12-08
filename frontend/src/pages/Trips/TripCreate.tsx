@@ -285,7 +285,7 @@ export function TripCreate() {
   }
 
   // The trip exists by now: Stop stops waiting and opens it. The server keeps
-  // going once a draft has started (docs/trips.md), so the days may still fill.
+  // going once a draft has started, so the days may still fill.
   const stopDraft = (path: string) => {
     draftRun.current?.abort()
     navigate(path, {
