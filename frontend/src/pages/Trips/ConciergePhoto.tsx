@@ -14,19 +14,26 @@ export async function lookupConciergePhoto(args: {
   size?: number
 }): Promise<string | null> {
   const size = args.size ?? 800
+  let googleFailed = false
   if (typeof args.lat === "number" && typeof args.lng === "number") {
+    // Google not answering still leaves Wikipedia to ask.
     const google = await lookupGooglePlacePhoto({
       name: args.name,
       city: args.city ?? "",
       lat: args.lat,
       lng: args.lng,
       maxWidth: size,
+    }).catch(() => {
+      googleFailed = true
+      return null
     })
     if (google) return google
   }
   const queries = [args.name]
   if (args.city) queries.push(`${args.name} ${args.city}`)
-  return lookupPhoto(queries, { size })
+  const wiki = await lookupPhoto(queries, { size })
+  if (wiki || !googleFailed) return wiki
+  throw new Error("A photo source gave no answer.")
 }
 
 export function ConciergePhotoThumb({
