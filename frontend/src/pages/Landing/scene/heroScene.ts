@@ -579,7 +579,12 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
       for (const m of [backdropMat, glass, coreMat, satGlass]) m.dispose()
       for (const t of [colorTex, normalTex, env]) t.dispose()
       pipeline.dispose()
-      renderer.dispose()
+      // three loses a WebGL2 fallback's context only when it made the canvas
+      // itself; this one is ours, so hand the context back here. Browsers cap
+      // how many a tab may hold, and every orientation flip builds a new one.
+      const backend = renderer.backend as { isWebGLBackend?: boolean; gl?: WebGL2RenderingContext | null }
+      const gl = backend.isWebGLBackend ? backend.gl : null
+      void renderer.dispose().finally(() => gl?.getExtension('WEBGL_lose_context')?.loseContext())
     },
   }
 }
