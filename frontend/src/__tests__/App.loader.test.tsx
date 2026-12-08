@@ -70,7 +70,11 @@ describe('Lim page loading screen', () => {
     )
     act(() => vi.advanceTimersByTime(2000))
     report({ kind: 'loading', step: 'warm', done: 1 })
+    // The warm-up is over, but until the stage says ready the bar does not claim it.
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '97')
+    expect(screen.getByRole('dialog', { name: 'Setting the jelly' })).not.toHaveTextContent("Lim's ready")
     report({ kind: 'ready' })
+    expect(screen.getByRole('progressbar', { hidden: true })).toHaveAttribute('aria-valuenow', '100')
     expect(document.getElementById('chat-main')).not.toHaveAttribute('inert')
     expect(document.getElementById('chat-main')).toHaveFocus()
     expect(stage.revealed).toBe(true)
@@ -101,7 +105,7 @@ describe('Lim page loading screen', () => {
         <App />
       </MemoryRouter>,
     )
-    report({ kind: 'loading', step: 'gpu', done: 0.2 })
+    report({ kind: 'loading', step: 'gpu', done: 0.2, renderer: { backend: 'webgpu', tier: 'gi' } })
     act(() => vi.advanceTimersByTime(LOAD_DEADLINE_MS - 100))
     expect(screen.getByRole('dialog', { name: 'Setting the jelly' })).toBeInTheDocument()
 
@@ -109,7 +113,15 @@ describe('Lim page loading screen', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.getElementById('chat-main')).not.toHaveAttribute('inert')
     expect(screen.getByLabelText('Ask about Anthony')).toHaveFocus()
-    expect(reported).toHaveBeenCalledWith('lim_stage_slow', expect.any(String), { step: 'gpu', done: 0.2 })
+    expect(reported).toHaveBeenCalledWith('lim_stage_slow', expect.any(String), {
+      step: 'gpu',
+      done: 0.2,
+      codeMs: 0,
+      gpuMs: LOAD_DEADLINE_MS,
+      backend: 'webgpu',
+      tier: 'gi',
+      hiddenMs: 0,
+    })
 
     // The stage still arrives, late, behind the chat.
     report({ kind: 'ready' })

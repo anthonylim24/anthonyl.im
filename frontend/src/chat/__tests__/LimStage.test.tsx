@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/react'
 import type { LimSceneOptions } from '../scene/limScene'
+import type { StageLoad } from '../LimStage'
 
 const scene = {
   enter: vi.fn(),
@@ -15,6 +16,9 @@ let firstFrame: 'before' | 'after' = 'before'
 
 vi.mock('../scene/limScene', () => ({
   createLimScene: async (opts: LimSceneOptions) => {
+    opts.onProgress?.('gpu', 0.2)
+    opts.onRenderer?.('webgl2', { look: 'lit', rung: 'lit' })
+    opts.onProgress?.('toys', 0.35)
     if (firstFrame === 'before') opts.onFirstFrame?.()
     else setTimeout(() => opts.onFirstFrame?.(), 0)
     return scene
@@ -44,5 +48,20 @@ describe('LimStage', () => {
     firstFrame = 'after'
     const { container } = render(<LimStage mood="idle" night={false} graphics="auto" />)
     await waitFor(() => expect(stageKind(container)).toBe('live'))
+  })
+
+  it('says what it draws with as soon as the GPU is up, for a report on a slow load', async () => {
+    firstFrame = 'before'
+    const loads: StageLoad[] = []
+    render(<LimStage mood="idle" night={false} graphics="auto" onLoad={(load) => loads.push(load)} />)
+    await waitFor(() => expect(loads[loads.length - 1]).toEqual({ kind: 'ready' }))
+    const renderer = { backend: 'webgl2', tier: 'lit' }
+    expect(loads.filter((load) => load.kind === 'loading')).toEqual([
+      { kind: 'loading', step: 'code', done: 0 },
+      { kind: 'loading', step: 'gpu', done: expect.any(Number) },
+      { kind: 'loading', step: 'gpu', done: expect.any(Number) },
+      { kind: 'loading', step: 'gpu', done: expect.any(Number), renderer },
+      { kind: 'loading', step: 'toys', done: expect.any(Number), renderer },
+    ])
   })
 })

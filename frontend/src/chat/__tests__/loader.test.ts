@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { QUICK_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed, type LoaderEvent, type LoaderState } from '../loader'
+import { LOADING_CAP, QUICK_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed, slowDetail, startTrace, traceLoad, traceVisibility, type LoaderEvent, type LoaderState } from '../loader'
 
 const run = (events: LoaderEvent[], from: LoaderState = initialLoader(1000, false)) => events.reduce(loaderReducer, from)
 const progress = (step: Extract<LoaderEvent, { type: 'progress' }>['step'], done: number): LoaderEvent => ({ type: 'progress', step, done })
@@ -18,6 +18,14 @@ describe('Lim loading screen', () => {
     expect(later).toMatchObject({ phase: 'loading', step: 'light', done: 0.57 })
     // A rebuild starts its count again from the code.
     expect(run([progress('code', 0)], later)).toMatchObject({ step: 'code', done: 0.57 })
+  })
+
+  it('keeps the bar short of 100% until the stage is ready', () => {
+    const warmed = run([progress('warm', 0.9), progress('warm', 1)])
+    expect(warmed).toMatchObject({ phase: 'loading', step: 'warm', done: LOADING_CAP })
+    expect(LOADING_CAP).toBeLessThan(1)
+    expect(Math.round(LOADING_CAP * 100)).toBeLessThan(100)
+    expect(run([progress('warm', 1)], { phase: 'chat-first', step: 'warm', done: 0.9 })).toMatchObject({ done: LOADING_CAP })
   })
 
   it('plays the whole exit after a long load, with Lim entering as it goes', () => {
@@ -78,5 +86,49 @@ describe('Lim loading screen', () => {
     expect(loaderEvent({ kind: 'loading', step: 'light', done: 0.6 }, 5)).toEqual({ type: 'progress', step: 'light', done: 0.6 })
     expect(loaderEvent({ kind: 'ready' }, 5)).toEqual({ type: 'ready', at: 5 })
     expect(loaderEvent({ kind: 'failed' }, 5)).toEqual({ type: 'failed' })
+  })
+})
+
+describe('the report on a load that missed its deadline', () => {
+  const webgl = { backend: 'webgl2', tier: 'lit' } as const
+
+  it('says how long each step took, what the stage draws with, and where the bar stood', () => {
+    let trace = startTrace(1000, false)
+    trace = traceLoad(trace, { kind: 'loading', step: 'code', done: 0 }, 1010)
+    trace = traceLoad(trace, { kind: 'loading', step: 'gpu', done: 0.15 }, 2200)
+    trace = traceLoad(trace, { kind: 'loading', step: 'gpu', done: 0.32, renderer: webgl }, 2500)
+    trace = traceLoad(trace, { kind: 'loading', step: 'toys', done: 0.45, renderer: webgl }, 2600)
+    trace = traceLoad(trace, { kind: 'loading', step: 'light', done: 0.57, renderer: webgl }, 4100)
+    trace = traceLoad(trace, { kind: 'loading', step: 'warm', done: 0.7, renderer: webgl }, 4300)
+    trace = traceLoad(trace, { kind: 'ready' }, 12_900)
+    expect(slowDetail({ step: 'warm', done: LOADING_CAP }, trace, 13_000)).toEqual({
+      step: 'warm',
+      done: 0.97,
+      codeMs: 1200,
+      gpuMs: 400,
+      toysMs: 1500,
+      lightMs: 200,
+      warmMs: 8700,
+      backend: 'webgl2',
+      tier: 'lit',
+      hiddenMs: 0,
+    })
+  })
+
+  it('adds up a step run twice by a rebuild, and leaves out a renderer it never heard of', () => {
+    let trace = startTrace(0, false)
+    trace = traceLoad(trace, { kind: 'loading', step: 'gpu', done: 0.15 }, 100)
+    trace = traceLoad(trace, { kind: 'loading', step: 'code', done: 0 }, 300)
+    trace = traceLoad(trace, { kind: 'loading', step: 'gpu', done: 0.15 }, 400)
+    expect(slowDetail({ step: 'gpu', done: 0.2 }, trace, 1000)).toEqual({ step: 'gpu', done: 0.2, codeMs: 200, gpuMs: 800, hiddenMs: 0 })
+  })
+
+  it('counts the time the page was hidden, which holds the warm-up still', () => {
+    let trace = startTrace(0, true)
+    trace = traceVisibility(trace, false, 3000)
+    trace = traceVisibility(trace, true, 5000)
+    trace = traceVisibility(trace, true, 6000)
+    expect(slowDetail({ step: 'light', done: 0.57 }, trace, 12_000).hiddenMs).toBe(10_000)
+    expect(slowDetail({ step: 'light', done: 0.57 }, traceVisibility(trace, false, 9000), 12_000).hiddenMs).toBe(7000)
   })
 })

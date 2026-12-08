@@ -9,6 +9,9 @@ const fake = vi.hoisted(() => ({
   stage: null as null | { dispose: () => void; start: () => void },
   /** The scene the stage last drew. */
   drawn: null as null | { traverse(fn: (o: unknown) => void): void },
+  /** Pictures the stage has drawn. */
+  draws: 0,
+  backend: {} as object,
   lose: [] as ((reason: string) => void)[],
 }))
 
@@ -18,8 +21,9 @@ vi.mock('../../three/stage', async () => {
     createStage: async () => {
       fake.lose = []
       fake.stage = {
-        renderer: { backend: {}, setClearColor: vi.fn(), compileAsync: () => fake.compile(), render: (scene: never) => {
+        renderer: { backend: fake.backend, setClearColor: vi.fn(), compileAsync: () => fake.compile(), render: (scene: never) => {
           fake.drawn = scene
+          fake.draws++
         }, info: { render: {} } },
         time: 0,
         size: { w: 800, h: 600 },
@@ -61,7 +65,25 @@ const options = (host: HTMLElement) => ({ canvas: document.createElement('canvas
 
 afterEach(() => {
   fake.compile = async () => {}
+  fake.backend = {}
 })
+
+/** A WebGL2 context's fences: the GPU has finished the work queued so far on the `after`th look. */
+function fences(after: number, onPoll: () => void = () => {}) {
+  let polls = 0
+  return {
+    SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
+    SYNC_STATUS: 0x9114,
+    SIGNALED: 0x9119,
+    fenceSync: vi.fn(() => ({})),
+    flush: vi.fn(),
+    getSyncParameter: vi.fn(() => {
+      onPoll()
+      return ++polls >= after ? 0x9119 : 0x9118
+    }),
+    deleteSync: vi.fn(),
+  }
+}
 
 describe('createLimScene bring-up', () => {
   it('builds, and lets go of the host and the stage when disposed', async () => {
@@ -94,6 +116,40 @@ describe('createLimScene bring-up', () => {
     expect(live.size).toBe(0)
     expect(fake.stage!.dispose).toHaveBeenCalledOnce()
     expect(fake.stage!.start).not.toHaveBeenCalled()
+  })
+})
+
+describe('createLimScene warm-up', () => {
+  it('rehearses the simulation without drawing its frames: only the warm-up batches and the still frame are drawn', async () => {
+    const { host } = watchedHost()
+    fake.draws = 0
+    const scene = await createLimScene(options(host))
+    // One draw after the first compile, one per probe batch (3), one still frame. Each rehearsal
+    // (six frames after every draw) used to draw too: 29 whole frames for the GPU to work through.
+    expect(fake.draws).toBe(5)
+    scene.dispose()
+  })
+
+  it('hands the scene over only once the GPU has carried out the warm-up, keeping the page live meanwhile', async () => {
+    const { host } = watchedHost()
+    const gl = fences(3)
+    fake.backend = { gl }
+    const scene = await createLimScene(options(host))
+    expect(gl.flush).toHaveBeenCalled()
+    expect(gl.getSyncParameter).toHaveBeenCalledTimes(3)
+    expect(gl.deleteSync).toHaveBeenCalledOnce()
+    scene.dispose()
+  })
+
+  it('stops waiting on the GPU when it goes away, and hands nothing over', async () => {
+    const { host, live } = watchedHost()
+    const gl = fences(Infinity, () => {
+      for (const fn of fake.lose) fn('webgl: context lost')
+    })
+    fake.backend = { gl }
+    await expect(createLimScene(options(host))).rejects.toThrow(/lost/)
+    expect(gl.deleteSync).toHaveBeenCalledOnce()
+    expect(live.size).toBe(0)
   })
 })
 

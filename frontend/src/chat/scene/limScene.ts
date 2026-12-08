@@ -91,6 +91,8 @@ export type LimSceneOptions = {
   graphics?: Graphics
   /** The tier the stage runs at, once it starts and whenever Auto moves it. */
   onTier?: (tier: Tier) => void
+  /** What the stage draws with and the tier it starts at, as soon as the GPU is up: for a report on a slow load. */
+  onRenderer?: (backend: 'webgpu' | 'webgl2', tier: Tier) => void
   /** Auto gave up the lit look: build the scene again (it will start on the toon look). */
   onRebuild?: () => void
 }
@@ -195,6 +197,9 @@ const FACE_RATE: Record<(typeof FACE_KEYS)[number], number> = {
   brow: 10, sad: 4, pupil: 11, heart: 12, dizzy: 10,
 }
 
+/** The longest the scene waits for the GPU to catch up with its warm-up before it is handed over anyway. */
+const GPU_WAIT_MS = 5000
+
 const smooth = (k: number) => {
   const x = Math.min(1, Math.max(0, k))
   return x * x * (3 - 2 * x)
@@ -246,6 +251,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true
   const gpuQueue = (renderer.backend as { device?: GPUDevice }).device?.queue
   tier = startTier(graphics, { webgpu, mobile, still: reducedMotion }, readFit())
+  opts.onRenderer?.(webgpu ? 'webgpu' : 'webgl2', tier)
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 80)
@@ -2853,8 +2859,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     weather.step(dt, t, { w: reach, h: topY }, camera, 0)
     lighting?.update(u.night.value)
     const drawn = performance.now()
-    if (post) post.render()
-    else renderer.render(scene, camera)
+    // A rehearsal is for the simulation: nobody sees its pictures, and each one is a whole frame the
+    // GPU has to work through before the stage can be shown (the warm-up's own draws cover the shaders).
+    if (!rehearsing) {
+      if (post) post.render()
+      else renderer.render(scene, camera)
+    }
     const sent = performance.now()
     note(cpuMs, sent - began)
     void gpuQueue?.onSubmittedWorkDone().then(() => note(gpuMs, performance.now() - sent))
@@ -2895,6 +2905,30 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (import.meta.env.DEV) delete (window as { __lim?: LimScene }).__lim
   }
   /**
+   * Waits, without holding the page, until the GPU has carried out what the warm-up sent it. Those
+   * calls only queue the work: a GPU still working through it when the canvas is first shown makes
+   * that paint wait, with the page frozen and the loading screen stuck at its end. Waiting here keeps
+   * the page live meanwhile (Chat first still answers). Hands over anyway after `GPU_WAIT_MS`.
+   */
+  const drawn = async () => {
+    if (gpuQueue) {
+      await Promise.race([gpuQueue.onSubmittedWorkDone().catch(() => {}), new Promise((done) => setTimeout(done, GPU_WAIT_MS))])
+      return
+    }
+    const gl = (renderer.backend as { gl?: WebGL2RenderingContext }).gl
+    const fence = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (!gl || !fence) return
+    gl.flush()
+    const until = performance.now() + GPU_WAIT_MS
+    try {
+      while (lostReason === null && performance.now() < until && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
+        await new Promise((done) => setTimeout(done, 16))
+      }
+    } finally {
+      gl.deleteSync(fence)
+    }
+  }
+  /**
    * The waits before the scene is handed over. If one fails, or the GPU goes away meanwhile, the scene
    * tears itself down and the promise rejects: the page shows the drawing, and nothing is left bound to
    * the host (a grab cursor, touches that never scroll) or running on a dead context.
@@ -2926,6 +2960,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     opts.onTier?.(tier)
     // One still frame, so the page can show the stage the moment it is revealed.
     frame(0)
+    await drawn()
+    alive()
   }
   try {
     await bringUp()
