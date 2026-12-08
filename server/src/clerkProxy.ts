@@ -42,6 +42,12 @@ export function clerkProxyHeaders(base: Headers, { secretKey, proxyUrl }: Pick<C
   const headers = new Headers(base);
   const named = (base.get("connection") ?? "").split(",").map((name) => name.trim()).filter(Boolean);
   for (const name of [...HOP_BY_HOP, ...named]) headers.delete(name);
+  // Cloudflare's own request headers describe the visitor's hop to us, and
+  // Clerk sits behind Cloudflare too: it answers 403 "DNS points to
+  // prohibited IP" to a request that carries cf-connecting-ip without the
+  // cdn-loop header nginx happened to pass along and Railway's edge drops.
+  // The visitor's address travels as X-Forwarded-For, set by the caller.
+  for (const name of [...headers.keys()]) if (name.startsWith("cf-")) headers.delete(name);
   headers.delete("host");
   headers.set("Clerk-Proxy-Url", proxyUrl);
   headers.set("Clerk-Secret-Key", secretKey);
