@@ -1304,10 +1304,6 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   stroke-width: 2.25;
 }
 
-.atlas-pin--hotel:focus-visible .atlas-pin__body {
-  box-shadow: 0 0 0 3px var(--trips-raised), 0 0 0 5px var(--brand-ring);
-}
-
 /* Wishlist hearts stand over the stops: a heart is small and a stop's body
    reaches above its point, so a stop under a heart is still mostly in view,
    while a heart under a stop could not be reached at all. Stops and hearts
@@ -1409,12 +1405,10 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   z-index: 2;
 }
 
+/* Focus is chrome's to ring, not the trip's: a pale accent fill (amber, the
+   default orange) is under 3:1 on the map paper, and an idea's colour is
+   already its own. --brand-ring clears 3:1 on the paper in both themes. */
 .atlas-pin:focus-visible .atlas-pin__body {
-  box-shadow: 0 0 0 3px var(--trips-raised), 0 0 0 5px var(--ta-fill);
-}
-
-/* An idea is chrome's to ring, not the trip's: its own colour is already the ring. */
-.atlas-pin--idea:focus-visible .atlas-pin__body {
   box-shadow: 0 0 0 3px var(--trips-raised), 0 0 0 5px var(--brand-ring);
 }
 
