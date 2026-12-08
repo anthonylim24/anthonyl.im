@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { act, renderHook } from "@testing-library/react"
 import { runPromise } from "@/effect/runtime"
 import { PROBE_DEADLINE_MS, STALL_AFTER_MS, diagnose, probeDelay, reloadToRecover, useAuthStall } from "../authStall"
+import { claimClerkLoadFailures } from "../authShell"
 import { reloadOnce } from "../lazyRetry"
 import { resetClientEvents } from "../telemetry"
 
@@ -173,5 +174,22 @@ describe("useAuthStall", () => {
     await act(() => vi.advanceTimersByTimeAsync(50))
     expect(reloadOnce).not.toHaveBeenCalled()
     expect(result.current.cause).toBe("auth")
+  })
+
+  // Last: a failed script stays failed for the rest of the page (and this file).
+  it("does not wait for the timeout when Clerk's script failed to download", async () => {
+    stubFetch({ health: new TypeError("Failed to fetch") })
+    claimClerkLoadFailures(window)
+    const { result } = renderHook(() => useAuthStall(false, false))
+    await act(() => vi.advanceTimersByTimeAsync(50))
+    expect(result.current.stalled).toBe(false)
+
+    const event = new Event("unhandledrejection", { cancelable: true })
+    Object.defineProperty(event, "reason", { value: Object.assign(new Error("Clerk: Failed to load Clerk"), { code: "failed_to_load_clerk_js" }) })
+    act(() => {
+      window.dispatchEvent(event)
+    })
+    await act(() => vi.advanceTimersByTimeAsync(50))
+    expect(result.current).toEqual({ stalled: true, cause: "network" })
   })
 })

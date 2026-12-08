@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AppRoutes } from './AppRoutes'
 import { loadInflectTracking } from './lib/analytics'
+import { claimClerkLoadFailures } from './lib/authShell'
 import { createOptionalClerkTree } from './lib/clerkProvider'
 import { isChunkLoadError, reloadForNewBuild } from './lib/lazyRetry'
 import { FIRST_ROUTE_GRACE_MS, preloadFirstRoute } from './lib/routeChunks'
@@ -10,6 +11,8 @@ import { installErrorReporting, reportClientEvent, sendUnsentEvents } from './li
 import './index.css'
 
 registerServiceWorker()
+// Before the error reporter: a Clerk script that did not load is its own event.
+claimClerkLoadFailures()
 if (import.meta.env.PROD) {
   installErrorReporting()
   // Third-party analytics waits for the page; it never delays first paint.
