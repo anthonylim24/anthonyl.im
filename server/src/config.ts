@@ -37,19 +37,23 @@ function readFrontendDevBearer(): string | undefined {
  *  token only in the environment, with no frontend/.env file; both must work
  *  even when the values differ.
  *
- *  Production accepts none. A dev bearer there is a master key to every
- *  Clerk-gated route, so a stray variable is ignored with a loud warning
- *  instead of throwing: it must not take the site down either. */
+ *  Production accepts none, and neither does any Railway environment (a
+ *  preview runs beside the live database) whatever NODE_ENV says. A dev
+ *  bearer there is a master key to every Clerk-gated route, so a stray
+ *  variable is ignored with a loud warning instead of throwing: it must not
+ *  take the site down either. */
 export function resolveDevBearers(
   env: NodeJS.ProcessEnv = process.env,
   fileBearer: string | undefined = readFrontendDevBearer(),
 ): string | string[] | undefined {
-  if (env.NODE_ENV === "production") {
+  const railway = env.RAILWAY_ENVIRONMENT_NAME?.trim();
+  if (env.NODE_ENV === "production" || railway) {
     const stray = (["IG_DEV_BEARER", "VITE_DEV_BEARER"] as const).filter((k) => env[k]?.trim());
     if (stray.length) {
+      const where = env.NODE_ENV === "production" ? "with NODE_ENV=production" : `in Railway environment ${railway}`;
       console.warn(
-        `[config] !!! ${stray.join(" and ")} set with NODE_ENV=production — IGNORED. ` +
-          "Dev bearers never authenticate in production; remove them from the environment.",
+        `[config] !!! ${stray.join(" and ")} set ${where} — IGNORED. ` +
+          "Dev bearers never authenticate in production or on Railway; remove them from the environment.",
       );
     }
     return undefined;

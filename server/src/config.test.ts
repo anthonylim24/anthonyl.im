@@ -60,6 +60,22 @@ describe("resolveDevBearers", () => {
   })
 })
 
+describe("resolveDevBearers on Railway", () => {
+  test("accepts none in any Railway environment, whatever NODE_ENV says", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      for (const name of ["production", "pr-123", "preview"]) {
+        expect(
+          resolveDevBearers({ NODE_ENV: "development", RAILWAY_ENVIRONMENT_NAME: name, IG_DEV_BEARER: "ig-token" }, "file-token"),
+        ).toBeUndefined()
+      }
+      expect(warn).toHaveBeenCalledTimes(3)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
 describe("dev bearer arrays", () => {
   test("verifyClerkOptional accepts any bearer in the array", async () => {
     const deps = { devBearer: ["long-token", "dev"], devUserId: "dev-user" }
