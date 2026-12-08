@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "railway": "^3.20.3",
     "typescript": "~7.0.2"
   },
   "dependencies": {

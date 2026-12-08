@@ -14,6 +14,7 @@ This file is the always-loaded agent guide (`CLAUDE.md` imports it). It holds th
 | Pre-rendered art (toy box, wax seals, Trips engravings), `frontend/art/`, Blender MCP | [`docs/art.md`](docs/art.md) |
 | Health checks, request log, telemetry, stalled sign-in | [`docs/observability.md`](docs/observability.md) |
 | Workflows, deploy, branch protection | [`docs/ci-cd.md`](docs/ci-cd.md), [`deploy/README.md`](deploy/README.md) |
+| The container image, Railway (`Dockerfile`, `.railway/`) | [`docs/railway.md`](docs/railway.md) |
 | PR previews and screenshot login | [`docs/pr-previews.md`](docs/pr-previews.md) |
 | Which skills apply here | [`.agents/skills/README.md`](.agents/skills/README.md) |
 
