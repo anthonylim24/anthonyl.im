@@ -161,10 +161,9 @@ The wrong-stack Clerk skills (Next.js, React Router SSR, Vue, Expo, mobile, bill
 
 ```
 PR opened ─────► .github/workflows/pr.yml ─┬─► pr-server-tests (server typecheck + tests)
-                                           ├─► pr-frontend-typecheck
                                            ├─► pr-frontend-lint
-                                           ├─► pr-frontend-build
-                                           ├─► pr-frontend-tests-1, pr-frontend-tests-2 (vitest shards)
+                                           ├─► pr-frontend-build (typecheck + bundle)
+                                           ├─► pr-frontend-tests-1 … -4 (vitest shards)
                                            ├─► pr-cloud-setup
                                            └─► pr-gate (aggregate; starts immediately; required by branch protection)
 
@@ -224,7 +223,7 @@ When you add a field to a TypeScript type that is used as `T | null` (not `T | n
 
 ### Frontend unit tests in CI
 
-`pr-frontend-tests-1` and `pr-frontend-tests-2` (vitest, one shard each) **are** part of `pr-gate` since PR #397 cleaned the stale BreathFlow-PWA assertions. It is still intentionally **not** part of `.codex/check.sh` (keeps cloud verify fast). If you see failing tests referencing `/site.webmanifest` or `breathflow-offline-v*`, update them to match the current Trips PWA — don't roll back behavior to match the tests.
+`pr-frontend-tests-1` to `-4` (vitest, one shard each) **are** part of `pr-gate` since PR #397 cleaned the stale BreathFlow-PWA assertions. It is still intentionally **not** part of `.codex/check.sh` (keeps cloud verify fast). If you see failing tests referencing `/site.webmanifest` or `breathflow-offline-v*`, update them to match the current Trips PWA — don't roll back behavior to match the tests.
 
 ### Playwright vs. vitest separation
 
