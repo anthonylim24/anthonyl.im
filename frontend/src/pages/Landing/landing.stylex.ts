@@ -585,6 +585,10 @@ export const sec = stylex.create({
     textTransform: 'uppercase',
     color: 'var(--lim-on-ink-2)',
   },
+  // Unmasked, so its focus ring shows end to end.
+  marqueeFrame: {
+    ':focus-visible': { ...focusRing, outlineColor: 'var(--lim-ultra-pale)', outlineOffset: '-2px' },
+  },
   marquee: {
     overflow: 'hidden',
     maskImage: 'linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent)',
@@ -603,6 +607,7 @@ export const sec = stylex.create({
     ':hover': { animationPlayState: 'paused' },
     '@media (prefers-reduced-motion: reduce)': { animationName: 'none', flexWrap: 'wrap', width: 'auto' },
   },
+  marqueeHeld: { animationPlayState: 'paused' },
   logo: {
     flexShrink: 0,
     fontSize: '1.375rem',
@@ -1483,6 +1488,7 @@ export const code = stylex.create({
     whiteSpace: 'pre',
     overflowX: 'auto',
     '@media (max-width: 539px)': { fontSize: '0.75rem' },
+    ':focus-visible': { ...focusRing, outlineColor: 'var(--lim-ultra-pale)', outlineOffset: '-2px' },
   },
   caret: {
     display: 'inline-block',

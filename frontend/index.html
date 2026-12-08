@@ -30,7 +30,53 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400&family=Fragment+Mono:ital@0;1&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,100..900,0..100,0..1;1,9..144,100..900,0..100,0..1&family=Fredoka:wdth,wght@75..125,300..700&family=Geist:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+    <!-- Web fonts: one stylesheet per world, with that world's type pair
+         (PRODUCT.md) and Inter, the body face index.css sets everywhere.
+         Added from script, so it never holds back first paint; the SPA adds
+         another world's sheet when it moves there (lib/webFonts.ts), and the
+         error screen's serif when it shows. Each family keeps the axes it
+         had in the one shared sheet this replaced. -->
+    <script data-web-fonts>
+      (() => {
+        const ARCHIVO = 'Archivo:wdth,wght@62..125,100..900';
+        const CORMORANT = 'Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400';
+        const FRAGMENT_MONO = 'Fragment+Mono:ital@0;1';
+        const FRAUNCES = 'Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,100..900,0..100,0..1;1,9..144,100..900,0..100,0..1';
+        const FREDOKA = 'Fredoka:wdth,wght@75..125,300..700';
+        const GEIST = 'Geist:wght@400;500;600';
+        const INSTRUMENT_SERIF = 'Instrument+Serif:ital@0;1';
+        const INTER = 'Inter:wght@400;500;600';
+        const sheets = {
+          lim: [FREDOKA, INTER],
+          lab: [ARCHIVO, FRAGMENT_MONO, INTER],
+          breathwork: [FRAUNCES, GEIST, INTER],
+          // Cormorant Garamond is the display face's fallback (Vietnamese, Cyrillic); sign-in wears Trips' type.
+          trips: [CORMORANT, FRAGMENT_MONO, INSTRUMENT_SERIF, INTER],
+          // RouteErrorBoundary's heading, in any world.
+          serif: [CORMORANT],
+        };
+        // The router's own matching, case and all; anything else is Lim's (the 404 too).
+        window.__fontsWorldAt = (pathname) => {
+          const appPath = pathname.replace(/^\/preview\/pr\/\d+(?=\/|$)/, '') || '/';
+          const at = (appPath.length > 1 ? appPath.replace(/\/$/, '') : appPath).toLowerCase();
+          const under = (base) => at === base || at.startsWith(base + '/');
+          return at === '/lab' ? 'lab'
+            : under('/breathwork') ? 'breathwork'
+            : under('/trips') || under('/korea') || at === '/sign-in' || at === '/sign-up' ? 'trips'
+            : 'lim';
+        };
+        window.__loadFonts = (sheet) => {
+          const families = sheets[sheet];
+          if (!families || document.head.querySelector('link[data-fonts="' + sheet + '"]')) return;
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = 'https://fonts.googleapis.com/css2?' + families.map((family) => 'family=' + family).join('&') + '&display=swap';
+          link.dataset.fonts = sheet;
+          document.head.appendChild(link);
+        };
+        window.__loadFonts(window.__fontsWorldAt(location.pathname));
+      })();
+    </script>
 
     <title>Lim — Ask Anthony Lim's AI</title>
 
@@ -157,8 +203,26 @@
   <body>
     <!-- Inflect's bot-traffic pixel. Its tracking script loads from the SPA
          (lib/analytics.ts); this counts visitors that run no JavaScript. It
-         sends the origin only, never the path (invite tokens live there). -->
-    <img src="https://www.useinflect.ai/api/bot-traffic/pixel?tk=inf_g1QPFf_RBSCCmqq81XE4FLcr7GQdGCMu&iv=2026-08-12.1" alt="" width="1" height="1" style="display:none" referrerpolicy="origin" />
+         sends the origin only, never the path (invite tokens live there).
+         With JavaScript it obeys what the script obeys (shouldLoadInflect):
+         no pixel under Do Not Track or Global Privacy Control, nor on Trips
+         or sign-in. Without it, the <noscript> copy is the only one. -->
+    <script data-inflect-pixel>
+      (() => {
+        if (navigator.globalPrivacyControl === true || navigator.doNotTrack === '1') return;
+        const appPath = location.pathname.replace(/^\/preview\/pr\/\d+(?=\/|$)/, '') || '/';
+        if (/^\/(trips|korea|sign-in|sign-up)(\/|$)/.test(appPath)) return;
+        const pixel = document.createElement('img');
+        pixel.alt = '';
+        pixel.width = 1;
+        pixel.height = 1;
+        pixel.style.display = 'none';
+        pixel.referrerPolicy = 'origin';
+        pixel.src = 'https://www.useinflect.ai/api/bot-traffic/pixel?tk=inf_g1QPFf_RBSCCmqq81XE4FLcr7GQdGCMu&iv=2026-08-12.1';
+        document.currentScript.after(pixel);
+      })();
+    </script>
+    <noscript><img src="https://www.useinflect.ai/api/bot-traffic/pixel?tk=inf_g1QPFf_RBSCCmqq81XE4FLcr7GQdGCMu&iv=2026-08-12.1" alt="" width="1" height="1" style="display:none" referrerpolicy="origin" /></noscript>
     <div id="root"></div>
     <noscript>
       <main style="max-width:42rem;margin:3rem auto;padding:0 1rem;font-family:system-ui,sans-serif;line-height:1.6">
@@ -567,7 +631,10 @@
             return theme === 'dark' || ((theme === null || theme === 'system') && systemDark());
           }
           if (world === 'breathwork') {
-            try { return JSON.parse(read('breathwork-settings') || '{}').state.theme === 'dark'; } catch { return false; }
+            // No saved choice (or 'system') follows the system, as settingsStore does.
+            let theme;
+            try { theme = JSON.parse(read('breathwork-settings') || '{}')?.state?.theme; } catch { /* unreadable: no choice */ }
+            return theme === 'dark' || (theme !== 'light' && systemDark());
           }
           return false;
         };

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { MotionConfig, motion } from 'motion/react'
+import { MotionConfig, motion, useReducedMotion } from 'motion/react'
 import { ArrowRight, ArrowUpRight, Menu, X } from 'lucide-react'
 import { sx } from '@/styles/merge'
 import { useFavicon } from '@/hooks/useFavicon'
@@ -231,23 +231,37 @@ const LOGO_STYLE = {
 
 function Customers() {
   const row = [...CUSTOMERS, ...CUSTOMERS]
+  // The names move for ever (WCAG 2.2.2): hovering holds them, and so does
+  // focus, which a keyboard or a tap can give. Under reduced motion they stand
+  // still and wrap, and need no tab stop.
+  const still = useReducedMotion()
+  const [held, setHeld] = useState(false)
   return (
     <section id="customers" {...sx(sec.ink, sec.customers)} aria-label="Customers">
       <div {...sx(page.container)}>
         <p {...sx(sec.customersLabel)}>Deployed in production at teams like</p>
       </div>
-      <div {...sx(sec.marquee)}>
-        <ul {...sx(sec.marqueeTrack)}>
-          {row.map((c, i) => (
-            <li
-              key={`${c.name}-${i}`}
-              {...sx(sec.logo, LOGO_STYLE[c.style])}
-              aria-hidden={i >= CUSTOMERS.length ? true : undefined}
-            >
-              {c.name}
-            </li>
-          ))}
-        </ul>
+      <div
+        role="group"
+        aria-label="Customer names"
+        tabIndex={still ? undefined : 0}
+        onFocus={() => setHeld(true)}
+        onBlur={() => setHeld(false)}
+        {...sx(sec.marqueeFrame)}
+      >
+        <div {...sx(sec.marquee)}>
+          <ul {...sx(sec.marqueeTrack, held && sec.marqueeHeld)}>
+            {row.map((c, i) => (
+              <li
+                key={`${c.name}-${i}`}
+                {...sx(sec.logo, LOGO_STYLE[c.style])}
+                aria-hidden={i >= CUSTOMERS.length ? true : undefined}
+              >
+                {c.name}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </section>
   )

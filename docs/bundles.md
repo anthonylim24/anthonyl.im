@@ -13,8 +13,13 @@ lucide-react has no group on purpose. As one `icons` chunk (45 kB, 15 kB gzip) e
 | Before (Landing static in the route table) | 9 | 1003.5 kB | 309.2 kB |
 | Landing lazy, `tslib` group | 5 | 460.6 kB | 146.4 kB |
 | Telemetry's sender lazy (`effect` leaves the entry) | 4 | 299.8 kB | 96.2 kB |
+| Clerk's provider only under the sign-in pages (`lib/authShell.ts`; `lazyRetry` and Vite's preload helper become shared files) | 6 | 304.0 kB | 98.2 kB |
 
 Before, `/` preloaded `motion` (59 kB gz), `supabase` (54 kB gz), `radix` (17 kB gz) and `icons` (10.5 kB gz) through the landing page's static import.
+
+## Clerk
+
+`@clerk/clerk-react` (the `dist` chunk, 30.6 kB gzip) and the `clerk.browser.js` it loads through the proxy come only with the pages that sign in: BreathFlow, Trips, `/sign-in`, `/sign-up` (`AuthRoutes` in `AppRoutes.tsx`). Measured on a production build with a Clerk key, Playwright loading each route cold with the proxy refusing the script, JS requested (gzip -9 of the files): `/` 556.1 → 526.2 kB and `/lab` 565.0 → 480.5 kB, neither asking for `clerk.browser.js` any more (six tries each before). `/lab`'s extra 53.5 kB was `effect`, pulled in to report Clerk's failure. BreathFlow and Trips pay 1.9 kB more (the provider's own chunk and the two shared files above).
 
 ## The entry stylesheet
 
