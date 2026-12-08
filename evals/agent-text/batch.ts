@@ -31,7 +31,7 @@ const [command, ...rest] = process.argv.slice(2)
 if (command === "plan") {
   if (existsSync(PLAN)) throw new Error(`${PLAN} exists`)
   const items: Item[] = []
-  for (const task of ["t1-contacts", "t2-wind"])
+  for (const task of (process.env.ABLATION_TASKS ?? "t1-contacts,t2-wind").split(","))
     for (const condition of ["A", "B", "C"])
       for (let i = 0; i < 3; i++) items.push({ rid: `r${rand().toString(16).padStart(8, "0").slice(0, 6)}`, condition, task })
   // Random order, but the first three (the pilot) cover A, B and C once each.

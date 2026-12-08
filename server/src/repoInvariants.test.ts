@@ -169,3 +169,38 @@ describe("agent docs", () => {
     for (const name of vendored) expect(existsSync(join(ROOT, ".agents/skills", name, "SKILL.md"))).toBe(true)
   })
 })
+
+describe("the container image", () => {
+  // Railway hands a service variable to the build only when the Dockerfile
+  // declares it as an ARG, and `railway config apply` may remove a variable
+  // .railway/railway.ts does not name.
+  const LOCAL_ONLY = new Set(["VITE_DEV_BEARER", "VITE_API_BASE", "VITE_BASE"])
+  const usedByFrontend = (): string[] => {
+    const names = new Set<string>()
+    for (const f of tracked()) {
+      if (!/^frontend\/(src\/|index\.html$|vite\.config\.ts$)/.test(f) || /__tests__|\.test\.|\/test\//.test(f)) continue
+      for (const [, name] of read(f).matchAll(/\b(?:import\.meta\.env|env)\.(VITE_[A-Z0-9_]+)/g)) names.add(name)
+    }
+    return [...names].filter((n) => !LOCAL_ONLY.has(n)).sort()
+  }
+
+  test("every VITE_* variable the frontend reads is a build ARG and is named in .railway/railway.ts", () => {
+    const dockerfile = read("Dockerfile")
+    const railway = read(".railway/railway.ts")
+    const used = usedByFrontend()
+    expect(used.length).toBeGreaterThan(5)
+    // Fix: add `ARG <name>` beside the other VITE_ ARGs in the Dockerfile.
+    expect(used.filter((n) => !new RegExp(`^ARG ${n}$`, "m").test(dockerfile))).toEqual([])
+    // Fix: add the name to SET_IN_RAILWAY in .railway/railway.ts.
+    expect(used.filter((n) => !railway.includes(`"${n}"`))).toEqual([])
+  })
+
+  test("the local Clerk bypass and preview-base variables never reach the image", () => {
+    const dockerfile = read("Dockerfile")
+    expect([...LOCAL_ONLY].filter((n) => new RegExp(`^(ARG|ENV) ${n}\\b`, "m").test(dockerfile))).toEqual([])
+  })
+
+  test("the Dockerfile's Bun is the one .bun-version pins", () => {
+    expect(read("Dockerfile")).toMatch(new RegExp(`^ARG BUN_VERSION=${read(".bun-version").trim().replace(/\./g, "\\.")}$`, "m"))
+  })
+})
