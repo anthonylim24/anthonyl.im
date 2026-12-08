@@ -127,6 +127,28 @@ const NOISE = /ResizeObserver loop|^Script error\.?$/
 const messageOf = (value: unknown): string =>
   value instanceof Error ? `${value.name}: ${value.message}` : String(value)
 
+const STACK_FRAMES = 3
+/** The intake takes detail strings up to 300 characters. */
+const MAX_STACK = 300
+
+/**
+ * The first few frames of an error's stack on one line, with our own origin left off to save room:
+ * where a rejection came from, which its message alone ("Failed to fetch") does not say. Chromium
+ * writes `at fn (url:1:2)` under a header line; Firefox and Safari write `fn@url:1:2`.
+ */
+export function stackOf(value: unknown, origin: string): string | null {
+  const stack = typeof value === "object" && value !== null ? (value as { stack?: unknown }).stack : undefined
+  if (typeof stack !== "string") return null
+  const lines = stack.split("\n").map((line) => line.trim())
+  const v8 = lines.filter((line) => line.startsWith("at "))
+  const frames = (v8.length ? v8 : lines.filter((line) => /@.*:\d+(:\d+)?$/.test(line))).slice(0, STACK_FRAMES)
+  if (!frames.length) return null
+  return frames
+    .map((frame) => (origin ? frame.split(origin).join("") : frame))
+    .join(" | ")
+    .slice(0, MAX_STACK)
+}
+
 /** Report uncaught errors and unhandled rejections from our own code. */
 export function installErrorReporting(target: Window = window): void {
   target.addEventListener("error", (event) => {
@@ -139,6 +161,7 @@ export function installErrorReporting(target: Window = window): void {
   target.addEventListener("unhandledrejection", (event) => {
     const message = messageOf(event.reason)
     if (NOISE.test(message)) return
-    reportClientEvent("unhandled_rejection", message)
+    const stack = stackOf(event.reason, target.location.origin)
+    reportClientEvent("unhandled_rejection", message, stack ? { stack } : undefined)
   })
 }
