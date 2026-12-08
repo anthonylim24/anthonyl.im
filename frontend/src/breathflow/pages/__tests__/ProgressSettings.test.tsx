@@ -171,7 +171,7 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /erase everything/i }))
     expect(useHistoryStore.getState().sessions).toHaveLength(0)
     expect(totalXP(useGamificationStore.getState())).toBe(0)
-    expect(useSettingsStore.getState().theme).toBe('light')
+    expect(useSettingsStore.getState().theme).toBe(DEFAULT_SETTINGS_STATE.theme)
   })
 
   it('returns focus to Clear all data when the confirmation closes', async () => {

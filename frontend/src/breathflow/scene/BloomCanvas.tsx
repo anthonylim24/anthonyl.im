@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react'
 import { sx } from '@/styles/merge'
-import { useSettingsStore } from '@/stores/settingsStore'
+import { useResolvedBreathflowTheme } from '../platform/useBreathflowTheme'
 import type { Pigment } from '../pigments'
 import { useReducedMotion } from '../platform/useReducedMotion'
 import { wc } from '../styles/watercolor.stylex'
@@ -110,7 +110,7 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
   const sceneRef = useRef<BloomScene | null>(null)
   const [live, setLive] = useState(false)
   const reducedMotion = useReducedMotion()
-  const night = useSettingsStore((s) => s.theme === 'dark')
+  const night = useResolvedBreathflowTheme() === 'dark'
   const latest = useRef({ pigment, night, read, onLive, onReady })
   latest.current.read = read
   latest.current.onLive = onLive

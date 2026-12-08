@@ -11,7 +11,7 @@ import {
   parseSession,
   parseVO2Entry,
 } from '@/stores/sessionRecord'
-import { SETTINGS_STORAGE_VERSION } from '@/stores/settingsStore'
+import { isThemePreference, SETTINGS_STORAGE_VERSION } from '@/stores/settingsStore'
 import { BREATHFLOW_STORAGE_KEYS, STORAGE_KEYS } from './constants'
 
 type ImportStorage = Pick<Storage, 'removeItem' | 'setItem'>
@@ -106,7 +106,7 @@ function validateSessionXpState(state: Record<string, unknown>, key: BreathFlowS
 }
 
 function validateSettingsState(state: Record<string, unknown>, key: BreathFlowStorageKey) {
-  if (state.theme !== undefined && state.theme !== 'light' && state.theme !== 'dark') {
+  if (state.theme !== undefined && !isThemePreference(state.theme)) {
     throw new Error(`Import value for ${key} has invalid theme.`)
   }
   for (const field of ['soundEnabled', 'hapticsEnabled', 'voiceGuidance'] as const) {

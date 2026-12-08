@@ -110,6 +110,15 @@ describe('two tabs', () => {
     await expect.poll(() => useHistoryStore.getState().sessions).toEqual([])
   })
 
+  it('a theme saved before the system default loads as it was saved', async () => {
+    for (const theme of ['light', 'dark'] as const) {
+      useSettingsStore.setState({ ...DEFAULT_SETTINGS_STATE })
+      persist(STORAGE_KEYS.SETTINGS, { theme, soundEnabled: true, soundVolume: 0.3, hapticsEnabled: true, updatedAt: 0 })
+      await useSettingsStore.persist.rehydrate()
+      expect(useSettingsStore.getState().theme).toBe(theme)
+    }
+  })
+
   it('settings, progress and practice follow the other tab', async () => {
     writeFromOtherTab(STORAGE_KEYS.SETTINGS, { ...DEFAULT_SETTINGS_STATE, theme: 'dark', updatedAt: 5 })
     writeFromOtherTab(STORAGE_KEYS.GAMIFICATION, { xp: 90, earnedBadges: ['first_session'], selectedTheme: 'default' })

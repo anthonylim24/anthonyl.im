@@ -24,6 +24,7 @@ import { DEFAULT_ORB_THEME_ID, ORB_THEMES, resolveOrbTheme } from '../gamify/orb
 import { TECHNIQUE_PIGMENTS } from '../pigments'
 import { SAFETY_DISCLOSURE } from '../safety/disclosure'
 import { toggleSpring } from '../motion/tokens'
+import { useResolvedBreathflowTheme } from '../platform/useBreathflowTheme'
 import { useReducedMotion } from '../platform/useReducedMotion'
 import { bf } from '../styles/breathflow.stylex'
 import { st } from '../styles/settings.stylex'
@@ -119,7 +120,7 @@ function useSoundscapePreview() {
 }
 
 export function SettingsPage() {
-  const theme = useSettingsStore((s) => s.theme)
+  const theme = useResolvedBreathflowTheme()
   const setTheme = useSettingsStore((s) => s.setTheme)
   const soundEnabled = useSettingsStore((s) => s.soundEnabled)
   const setSoundEnabled = useSettingsStore((s) => s.setSoundEnabled)
