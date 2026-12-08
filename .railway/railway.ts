@@ -59,7 +59,9 @@ const SET_IN_RAILWAY = [
 export default defineRailway(() => {
   const jobs = BACKGROUND_JOBS ? "true" : "false";
 
-  const site = service("anthonyl-im", {
+  // The name is how Railway matches this to the live service: a different
+  // name plans a second service instead of an update.
+  const site = service("anthonyl.im", {
     source: github("anthonylim24/anthonyl.im", { branch: "main" }),
     build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
 
