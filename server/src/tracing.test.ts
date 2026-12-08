@@ -2,7 +2,15 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace";
 import { Hono } from "hono";
-import { describeFetch, inSpan, startTracing, traceRequests, tracingConfigured, type TracingHandle } from "./tracing";
+import {
+  describeFetch,
+  inSpan,
+  startTracing,
+  traceRequests,
+  tracingConfigured,
+  trackExports,
+  type TracingHandle,
+} from "./tracing";
 
 const SUPABASE = "https://abc.supabase.co";
 
@@ -52,8 +60,33 @@ describe("describeFetch", () => {
     const rpc = describeFetch("POST", new URL(`${SUPABASE}/rest/v1/rpc/ig_claim_job`), SUPABASE);
     expect(rpc.name).toBe("CALL ig_claim_job");
     expect(rpc.attributes["db.stored_procedure.name"]).toBe("ig_claim_job");
+    // The setting is matched the way a URL is parsed, and a path that does
+    // not decode still describes (and so still sends) the request.
+    expect(describeFetch("GET", new URL(`${SUPABASE}/rest/v1/trips`), "https://ABC.supabase.co:443/").name).toBe("SELECT trips");
+    expect(describeFetch("GET", new URL(`${SUPABASE}/rest/v1/a%`), SUPABASE).name).toBe("SELECT a%");
+    expect(describeFetch("GET", new URL(`${SUPABASE}/rest/v1/trips`), "not a url").name).toBe("GET abc.supabase.co");
     // Storage and auth are plain HTTP, not the database.
     expect(describeFetch("GET", new URL(`${SUPABASE}/storage/v1/object/x`), SUPABASE).attributes["db.system"]).toBeUndefined();
+  });
+});
+
+describe("trackExports", () => {
+  test("settled waits for an export that has started and not finished", async () => {
+    let finish: (() => void) | undefined;
+    const tracked = trackExports({
+      export: (_spans, done) => void (finish = () => done({ code: 0 })),
+      shutdown: async () => {},
+    });
+    let reported = false;
+    tracked.export([], () => void (reported = true));
+    let settled = false;
+    const waiting = tracked.settled().then(() => void (settled = true));
+    await Bun.sleep(5);
+    expect(settled).toBe(false);
+    finish!();
+    await waiting;
+    expect(reported).toBe(true);
+    await tracked.settled();
   });
 });
 

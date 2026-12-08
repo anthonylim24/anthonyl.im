@@ -32,6 +32,7 @@ import {
   ParentBasedSampler,
   SimpleSpanProcessor,
   TracerProvider,
+  type ReadableSpan,
   type SpanExporter,
 } from "@opentelemetry/sdk-trace";
 import type { MiddlewareHandler } from "hono";
@@ -75,21 +76,21 @@ export function describeFetch(
   url: URL,
   supabaseUrl?: string,
 ): { name: string; attributes: Attributes } {
+  const full = `${url.origin}${url.pathname}`;
   const attributes: Attributes = {
     "http.request.method": method,
-    "url.full": `${url.origin}${url.pathname}`,
+    "url.full": full,
     "url.scheme": url.protocol.replace(":", ""),
     "server.address": url.hostname,
   };
   if (url.port) attributes["server.port"] = Number(url.port);
 
-  const rest = supabaseUrl ? `${supabaseUrl.replace(/\/+$/, "")}/rest/v1/` : null;
-  const full = `${url.origin}${url.pathname}`;
+  const rest = restPrefix(supabaseUrl);
   if (rest && full.startsWith(rest)) {
     const target = full.slice(rest.length);
     const rpc = target.startsWith("rpc/");
     const operation = rpc ? "CALL" : (DB_OPERATION[method] ?? method);
-    const object = decodeURIComponent(rpc ? target.slice("rpc/".length) : target).split("/")[0];
+    const object = decoded((rpc ? target.slice("rpc/".length) : target).split("/")[0]);
     attributes["db.system.name"] = "postgresql";
     attributes["db.system"] = "postgresql";
     attributes["db.namespace"] = "postgres";
@@ -98,6 +99,27 @@ export function describeFetch(
     return { name: object ? `${operation} ${object}` : operation, attributes };
   }
   return { name: `${method} ${url.hostname}`, attributes };
+}
+
+/** `<supabase>/rest/v1/`, spelled the way a parsed request URL is (lowercase
+ *  host, no default port), or null when the setting is missing or not a URL. */
+function restPrefix(supabaseUrl: string | undefined): string | null {
+  if (!supabaseUrl) return null;
+  try {
+    const base = new URL(supabaseUrl);
+    return `${base.origin}${base.pathname.replace(/\/+$/, "")}/rest/v1/`;
+  } catch {
+    return null;
+  }
+}
+
+/** Describing a request must never be what stops it. */
+function decoded(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }
 
 const headerSetter: TextMapSetter<Headers> = {
@@ -290,6 +312,37 @@ export interface TracingHandle {
   stop(): Promise<void>;
 }
 
+/**
+ * The batch processor's `forceFlush()` waits only for spans still queued: a
+ * batch already handed to the exporter is forgotten. This remembers those, so
+ * a flush on SIGTERM also waits for an export that is under way.
+ */
+export function trackExports(exporter: SpanExporter): SpanExporter & { settled(): Promise<void> } {
+  const pending = new Set<Promise<void>>();
+  return {
+    export(spans: ReadableSpan[], done: Parameters<SpanExporter["export"]>[1]) {
+      let finish!: () => void;
+      const sent = new Promise<void>((resolve) => (finish = resolve));
+      pending.add(sent);
+      const settle: typeof done = (result) => {
+        pending.delete(sent);
+        finish();
+        done(result);
+      };
+      try {
+        exporter.export(spans, settle);
+      } catch (error) {
+        pending.delete(sent);
+        finish();
+        throw error;
+      }
+    },
+    shutdown: () => exporter.shutdown(),
+    forceFlush: () => exporter.forceFlush?.() ?? Promise.resolve(),
+    settled: () => Promise.all([...pending]).then(() => {}),
+  };
+}
+
 let active: TracingHandle | null = null;
 
 /**
@@ -316,15 +369,14 @@ export function startTracing(opts: { env?: Env; exporter?: SpanExporter } = {}):
     resource = resource.merge(resourceFromAttributes({ "service.version": env.OTEL_SERVICE_VERSION }));
   }
 
+  const exporter = trackExports(opts.exporter ?? new OTLPTraceExporter());
   const provider = new TracerProvider({
     resource,
     // The edge decides whether a request is sampled; work with no parent
     // (the background jobs) always is.
     sampler: new ParentBasedSampler({ root: new AlwaysOnSampler() }),
     spanProcessors: [
-      opts.exporter
-        ? new SimpleSpanProcessor({ exporter: opts.exporter })
-        : new BatchSpanProcessor({ exporter: new OTLPTraceExporter() }),
+      opts.exporter ? new SimpleSpanProcessor({ exporter }) : new BatchSpanProcessor({ exporter }),
     ],
   });
   context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
@@ -339,7 +391,7 @@ export function startTracing(opts: { env?: Env; exporter?: SpanExporter } = {}):
   const quiet = (work: Promise<void>) =>
     work.catch((error) => console.warn("[tracing] export failed:", error instanceof Error ? error.message : error));
   active = {
-    flush: () => quiet(provider.forceFlush()),
+    flush: () => quiet(provider.forceFlush().then(() => exporter.settled())),
     async stop() {
       active = null;
       globalThis.fetch = originalFetch;
