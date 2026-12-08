@@ -65,10 +65,11 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
   const strugglers: (() => void)[] = []
   const losers: ((reason: string) => void)[] = []
   let disposed = false
-  let lost = false
+  /** Why the context went away, once it has: a listener that arrives later still hears it. */
+  let lost: string | null = null
   const loseContext = (reason: string) => {
-    if (disposed || lost) return
-    lost = true
+    if (disposed || lost !== null) return
+    lost = reason
     renderer.setAnimationLoop(null)
     for (const fn of losers.splice(0)) fn(reason)
   }
@@ -133,7 +134,7 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
   let onScreen = true
   let running = false
   const sync = () => {
-    const want = Boolean(frame) && onScreen && document.visibilityState === 'visible' && !reducedMotion
+    const want = Boolean(frame) && onScreen && document.visibilityState === 'visible' && !reducedMotion && lost === null
     if (want === running) return
     running = want
     last = performance.now()
@@ -173,7 +174,9 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
       strugglers.push(fn)
     },
     onLost(fn) {
-      losers.push(fn)
+      // The device can be lost before the scene has had a chance to listen (it settles as a microtask).
+      if (lost !== null) fn(lost)
+      else losers.push(fn)
     },
     setHost(next) {
       if (next === host) return
