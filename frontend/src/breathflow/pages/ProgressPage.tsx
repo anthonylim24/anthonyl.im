@@ -52,10 +52,24 @@ export function ProgressPage() {
 
   const [confirmingClear, setConfirmingClear] = useState(false)
   const confirmClearRef = useRef<HTMLButtonElement>(null)
+  const clearRef = useRef<HTMLButtonElement>(null)
+  const startRef = useRef<HTMLAnchorElement>(null)
+  /** The confirmation is closing under the focus: hand it to what replaces it, never to the body. */
+  const returnFocus = useRef(false)
 
   useEffect(() => {
-    if (confirmingClear) confirmClearRef.current?.focus()
+    if (confirmingClear) {
+      confirmClearRef.current?.focus()
+    } else if (returnFocus.current) {
+      returnFocus.current = false
+      ;(clearRef.current ?? startRef.current)?.focus()
+    }
   }, [confirmingClear])
+
+  const closeConfirm = () => {
+    returnFocus.current = true
+    setConfirmingClear(false)
+  }
 
   const week = useMemo(() => getWeekSummary(sessions), [sessions])
   const moodTrend = useMemo(() => getAverageMoodShift(sessions), [sessions])
@@ -85,6 +99,7 @@ export function ProgressPage() {
           will build up here, one dab at a time.
         </p>
         <Link
+          ref={startRef}
           to={buildSessionPath({ techniqueId: 'box_breathing', rounds: getProtocol('box_breathing').defaultRounds })}
           {...sx(btn.base, btn.primary)}
         >
@@ -223,18 +238,18 @@ export function ProgressPage() {
                 {...sx(btn.base, btn.destructive)}
                 onClick={() => {
                   clearHistory()
-                  setConfirmingClear(false)
+                  closeConfirm()
                 }}
               >
                 Delete history
               </button>
-              <button type="button" {...sx(btn.base, btn.secondary)} onClick={() => setConfirmingClear(false)}>
+              <button type="button" {...sx(btn.base, btn.secondary)} onClick={closeConfirm}>
                 Keep it
               </button>
             </div>
           </div>
         ) : (
-          <button type="button" {...sx(btn.base, btn.secondary)} onClick={() => setConfirmingClear(true)}>
+          <button ref={clearRef} type="button" {...sx(btn.base, btn.secondary)} onClick={() => setConfirmingClear(true)}>
             Clear history
           </button>
         )}
