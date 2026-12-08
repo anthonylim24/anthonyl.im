@@ -128,8 +128,9 @@ describe("licences", () => {
 describe("agent docs", () => {
   const vendored = existsSync(join(ROOT, "skills-lock.json")) ? Object.keys(JSON.parse(read("skills-lock.json")).skills) : []
   const isVendored = (f: string) => vendored.some((name) => f.startsWith(`.agents/skills/${name}/`))
-  // Snapshots of the past keep the paths they had.
-  const historical = (f: string) => f.startsWith("docs/audits/") || f.startsWith(".impeccable/")
+  // Snapshots of the past keep the paths they had; the ablation's records
+  // name the text its prune rule went on to delete.
+  const historical = (f: string) => f.startsWith("docs/audits/") || f.startsWith(".impeccable/") || f.startsWith("evals/")
   const docs = tracked().filter((f) => f.endsWith(".md") && !isVendored(f) && !historical(f))
   const prose = (doc: string) => read(doc).replace(/```[\s\S]*?```/g, "")
 
@@ -195,6 +196,16 @@ describe("the container image", () => {
     expect(used.filter((n) => !railway.includes(`"${n}"`))).toEqual([])
   })
 
+  test("every VITE_* variable the frontend reads is in frontend/.env.example and typed in vite-env.d.ts", () => {
+    const example = read("frontend/.env.example")
+    const typed = read("frontend/src/vite-env.d.ts")
+    const used = usedByFrontend()
+    // Fix: add a commented `<name>=` line to frontend/.env.example.
+    expect(used.filter((n) => !new RegExp(`^#? ?${n}=`, "m").test(example))).toEqual([])
+    // Fix: add `readonly <name>?: string` to ImportMetaEnv in frontend/src/vite-env.d.ts.
+    expect(used.filter((n) => !typed.includes(`readonly ${n}?: string`))).toEqual([])
+  })
+
   test("the local Clerk bypass and preview-base variables never reach the image", () => {
     const dockerfile = read("Dockerfile")
     expect([...LOCAL_ONLY].filter((n) => new RegExp(`^(ARG|ENV) ${n}\\b`, "m").test(dockerfile))).toEqual([])
@@ -202,5 +213,26 @@ describe("the container image", () => {
 
   test("the Dockerfile's Bun is the one .bun-version pins", () => {
     expect(read("Dockerfile")).toMatch(new RegExp(`^ARG BUN_VERSION=${read(".bun-version").trim().replace(/\./g, "\\.")}$`, "m"))
+  })
+})
+
+describe("Trips types", () => {
+  // A type both sides export under one name is a mirrored type; the compiler
+  // only compares the ones server/src/trips/typeParity.ts lists.
+  test("every type the client and the server both export is asserted in typeParity.ts", () => {
+    const exported = (path: string) =>
+      new Set([...read(path).matchAll(/^export (?:type|interface) (\w+)/gm)].map(([, name]) => name))
+    const server = exported("server/src/trips/types.ts")
+    const parity = read("server/src/trips/typeParity.ts")
+    const shared = [...exported("frontend/src/pages/Trips/types.ts")].filter((name) => server.has(name))
+    expect(shared.length).toBeGreaterThan(20)
+    // Fix: add `Assert<Same<Client.<name>, Server.<name>>>,` to TripTypeParity.
+    expect(
+      shared.filter(
+        (name) =>
+          !parity.includes(`Same<Client.${name}, Server.${name}>`) &&
+          !parity.includes(`Fits<Server.${name}, Client.${name}>`),
+      ),
+    ).toEqual([])
   })
 })

@@ -28,6 +28,5 @@ E2E (`e2e.sh`) is opt-in: heavyweight, downloads a browser, runs a live stack. N
 - Frontend lint and unit tests (`bun run lint`, `bun run test:run`). `pr-gate` runs them, but they stay out of the cloud loop for speed: run them locally before merging frontend changes.
 - Runtime errors visible only in the browser: use `e2e.sh`.
 
-Full CI/CD agent memory: [`docs/ci-cd.md`](../../docs/ci-cd.md).
 
 **Before merging from the cloud sandbox, re-run `verify.sh` after every non-trivial edit.** A red gate means the PR is not safe to merge. PR #396 added required fields to a shared type without updating a test fixture, merged anyway, and broke main's typecheck.

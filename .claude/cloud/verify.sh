@@ -4,7 +4,7 @@
 # Delegates to .codex/check.sh — the local/cloud verify gate (server
 # typecheck + server tests + frontend typecheck + TS pre-flight). GitHub
 # `pr-gate` is stricter: it also runs frontend lint, build, vitest, and the
-# cloud-setup smoke job. See docs/ci-cd.md.
+# cloud-setup smoke job.
 #
 # E2E lives separately in .claude/cloud/e2e.sh because it needs a
 # browser and a live server.

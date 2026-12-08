@@ -4,7 +4,6 @@ Personal site: AI chatbot (`/`), BreathFlow (`/breathwork`), and a trip planner 
 
 - Engineering + routing: [`AGENTS.md`](AGENTS.md)
 - Design context: [`PRODUCT.md`](PRODUCT.md)
-- CI/CD: [`docs/ci-cd.md`](docs/ci-cd.md)
 - PR previews: [`docs/pr-previews.md`](docs/pr-previews.md)
 
 ## Codex Cloud
