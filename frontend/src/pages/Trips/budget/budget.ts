@@ -175,11 +175,13 @@ export function formatAmountInput(amount: number, currency: string): string {
  * is the decimal point; a lone "," or (for whole-unit currencies such as KRW)
  * a lone "." followed by exactly three digits groups thousands. Returns the
  * amount rounded to the currency's minor unit, or null when it isn't one
- * (empty, negative, malformed, or over the limit).
+ * (empty, negative, malformed, a letter inside the figure, or over the limit).
  */
 export function parseAmount(text: string, currency = "USD"): number | null {
   const raw = text.replace(/[\s\u00a0\u202f'’]/g, "")
   if (!raw || raw.includes("-")) return null
+  // A symbol or code goes before or after the figure; anything inside it ("1o5") is a typo.
+  if (/\d[^\d.,]+\d/.test(raw)) return null
   const cleaned = raw.replace(/[^\d.,]/g, "")
   if (!/\d/.test(cleaned)) return null
   const commas = cleaned.split(",").length - 1

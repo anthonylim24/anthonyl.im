@@ -89,11 +89,16 @@ describe("parseAmount", () => {
     ["42000", "KRW", 42000],
     ["12.345", "USD", 12.35],
     ["0", "USD", 0],
+    ["US$12", "USD", 12],
+    ["CHF 1'234.50", "CHF", 1234.5],
+    ["¥1,234円", "JPY", 1234],
+    ["500 Rs.", "INR", 500],
   ])("reads %s (%s) as %s", (text, currency, expected) => {
     expect(parseAmount(text, currency)).toBe(expected)
   })
 
-  it.each(["", "   ", "abc", "-5", "1.2.3", "1,2,3", "1,2.3,4", "2000000000"])("rejects %j", (text) => {
+  // A letter between digits is a typo ("1o5"), not money: never read as 15.
+  it.each(["", "   ", "abc", "-5", "1.2.3", "1,2,3", "1,2.3,4", "2000000000", "1o5", "1e3", "12a34", "1,2x5"])("rejects %j", (text) => {
     expect(parseAmount(text, "USD")).toBeNull()
   })
 })
