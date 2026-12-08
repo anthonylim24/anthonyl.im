@@ -89,6 +89,49 @@ describe('keeping a post’s pictures', () => {
   });
 });
 
+describe('a source that is refused', () => {
+  // A stream that counts what was read from it and whether it was let go.
+  function source(total: number, headers: Record<string, string>, status = 200) {
+    const chunk = new Uint8Array(256 * 1024).fill(0xff);
+    const seen = { pulled: 0, cancelled: false };
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (seen.pulled >= total) return controller.close();
+        seen.pulled += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        seen.cancelled = true;
+      },
+    });
+    return { response: new Response(body, { status, headers }), seen };
+  }
+  const one = [{ type: 'image' as const, url: 'https://scontent.cdninstagram.com/a.jpg' }];
+
+  test('an answer that is not OK, not a picture or declared too big is let go unread', async () => {
+    for (const [headers, status] of [
+      [{ 'content-type': 'image/jpeg' }, 403],
+      [{ 'content-type': 'text/html' }, 200],
+      [{ 'content-type': 'image/jpeg', 'content-length': String(9 * 1024 * 1024) }, 200],
+    ] as const) {
+      const { response, seen } = source(1024 * 1024, headers, status);
+      const { store, puts } = world({ cdn: () => response });
+      expect(await store.keep({ shortcode: 'ABCD', mediaItems: one })).toEqual([]);
+      expect(puts).toEqual([]);
+      expect(seen.cancelled).toBe(true);
+    }
+  });
+
+  test('a picture with no Content-Length is cut off at 8 MB, not read whole', async () => {
+    const { response, seen } = source(64 * 1024 * 1024, { 'content-type': 'image/jpeg' });
+    const { store, puts } = world({ cdn: () => response });
+    expect(await store.keep({ shortcode: 'ABCD', mediaItems: one })).toEqual([]);
+    expect(puts).toEqual([]);
+    expect(seen.cancelled).toBe(true);
+    expect(seen.pulled).toBeLessThan(9 * 1024 * 1024);
+  });
+});
+
 describe('reading a kept picture', () => {
   test('answers the picture, and null for one that is not there or not a valid name', async () => {
     const { store } = world();
