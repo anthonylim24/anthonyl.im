@@ -84,6 +84,7 @@ function Kicker({ children, onInk = false, onUltra = false }: { children: ReactN
 function Nav() {
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
+  const menuBtnRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12)
@@ -94,7 +95,12 @@ function Nav() {
 
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      // The link that had focus goes with the menu; without this, focus falls to the page's start.
+      menuBtnRef.current?.focus()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
@@ -120,6 +126,7 @@ function Nav() {
             Talk to Lim
           </Link>
           <button
+            ref={menuBtnRef}
             type="button"
             {...sx(nav.menuBtn)}
             aria-expanded={open}
