@@ -161,7 +161,7 @@ export const btn = stylex.create({
     ':focus-visible': focusRing,
     ':active': { transform: 'translateY(1px)' },
   },
-  small: { minHeight: '40px', paddingLeft: '16px', paddingRight: '16px', fontSize: '0.875rem' },
+  small: { minHeight: '44px', paddingLeft: '16px', paddingRight: '16px', fontSize: '0.875rem' },
   primary: {
     backgroundColor: 'var(--lim-ultra)',
     color: '#F7F4EE',
@@ -369,7 +369,7 @@ export const hero = stylex.create({
     display: 'inline-flex',
     alignItems: 'center',
     gap: '10px',
-    minHeight: '40px',
+    minHeight: '44px',
     paddingLeft: '6px',
     paddingRight: '14px',
     marginBottom: '28px',
@@ -1193,7 +1193,8 @@ export const foot = stylex.create({
   link: {
     display: 'inline-flex',
     alignItems: 'center',
-    minHeight: '36px',
+    minHeight: '44px',
+    minWidth: '44px',
     fontSize: '0.9375rem',
     color: 'var(--lim-on-ink)',
     textDecoration: 'none',
@@ -1453,7 +1454,7 @@ export const code = stylex.create({
   },
   tabs: { display: 'flex', gap: '2px' },
   tab: {
-    minHeight: '40px',
+    minHeight: '44px',
     paddingLeft: '14px',
     paddingRight: '14px',
     borderRadius: '10px',
