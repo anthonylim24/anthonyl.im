@@ -33,6 +33,7 @@ on:
       - ".github/workflows/pr.yml"
       - ".github/workflows/preview.yml"
       - ".github/workflows/uptime.yml"
+      - ".github/workflows/railway-verify.yml"
       - ".github/workflows/dependabot-auto-merge.yml"
   workflow_dispatch:
 

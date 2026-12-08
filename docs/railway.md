@@ -8,6 +8,7 @@ The server packaged to run on [Railway](https://railway.com): one container hold
 | Entrypoint (yt-dlp cookies from a variable) | [`deploy/docker-entrypoint.sh`](../deploy/docker-entrypoint.sh) |
 | Service settings as code | [`.railway/railway.ts`](../.railway/railway.ts) |
 | Image build and smoke test on PRs | [`.github/workflows/image.yml`](../.github/workflows/image.yml) |
+| Check after each deployment, rollback, alert | [`.github/workflows/railway-verify.yml`](../.github/workflows/railway-verify.yml), [`deploy/smoke.sh`](../deploy/smoke.sh), [`deploy/railway-rollback.sh`](../deploy/railway-rollback.sh) |
 
 ## The image
 
@@ -30,6 +31,29 @@ curl -s http://localhost:3000/health
 
 No `.env` is ever in the image (`.dockerignore`), so every key comes from the platform.
 
+## Deploys
+
+A merge to `main` deploys by itself. Railway is connected to the repository and no workflow pushes to it.
+
+| Step | Who | What stops a bad build |
+|------|-----|------------------------|
+| 1. Gate | Railway's "Wait for CI" (`checkSuites` in `.railway/railway.ts`) | The deployment waits until every GitHub Actions run on the commit has finished. One failed run and the deployment is skipped. A run still going after two hours skips it too |
+| 2. Build | Railway, from the `Dockerfile` | A failed build (a tool that will not download, a type error in `bun run build`) deploys nothing |
+| 3. Go live | Railway's healthcheck on `/health` | The new deployment takes requests only once it answers. Until then, and if it never does, the previous deployment keeps serving |
+| 4. Check | `railway-verify.yml`, started by the deployment status Railway reports to GitHub | `deploy/smoke.sh` waits for `/health` to report the deployed commit, then checks the pages, the caching headers, a bundle, the API's 401 and the sign-in API on `https://anthonyl.im` |
+| 5. Roll back | `deploy/railway-rollback.sh`, when step 4 fails on the commit just deployed | Asks Railway to put back the newest earlier deployment it can roll back to (image and variables), then runs the check again |
+| 6. Alert | The same workflow | An issue labelled `deploy`, opened when step 4 fails or when Railway reports a deployment as failed. It closes by itself when a later check passes on `main`'s newest commit |
+
+Things to know:
+
+- **Which pushes deploy.** Only a push that changes something the image is made from (`IMAGE_SOURCES` in `.railway/railway.ts`, Railway's watch patterns). A docs-only or workflow-only merge deploys nothing. To deploy the current commit anyway: the Railway command palette, Deploy Latest Commit.
+- **Step 1 needs a workflow that runs on a push to `main`.** While the droplet is the fallback that is `deploy.yml`, which runs the server tests and then deploys the droplet, so a droplet deploy that fails also holds back Railway and the two hosts stay on the same commit.
+- **`/health` reports `commit`**, from `RAILWAY_GIT_COMMIT_SHA`, which Railway sets. It is `null` on any other host. When the check finds another commit live than the one it was started for (a newer deployment, a rollback, the droplet), it still checks the site and never rolls back.
+- **Rollback needs the `RAILWAY_TOKEN` repository secret**: a project token for the production environment (the Railway project's Settings, Tokens). It can act on that environment only. Without the secret a failed check opens the issue and changes nothing. The script's deployment list can be tried with no effect: run the workflow by hand with `rollback_dry_run`.
+- **By hand.** Roll back in the dashboard from the earlier deployment's menu, Rollback. Check the live site with `bash deploy/smoke.sh https://anthonyl.im`, or run the workflow from the Actions tab.
+- **A rollback does not change `main`.** The next push that deploys ships `main` again, including the commit that was rolled back, so revert or fix it first.
+- **Railway emails the project's members** when a deployment fails or crashes (account settings, Notifications). The `deploy` issue covers the same ground on GitHub and adds the failed check.
+
 ## Service settings
 
 `.railway/railway.ts` is Railway's Infrastructure as Code. (`railway.json` is deprecated: new services cannot use it and Railway stops reading it on 2027-01-01.) Railway does **not** read the file on a deploy. It takes effect when someone runs the CLI from a checkout linked to the project:
@@ -41,7 +65,7 @@ railway config plan        # read-only: what would change
 railway config apply       # the same plan; asks before changing anything
 ```
 
-It declares one service, `anthonyl.im` (the name must match the live service, or the plan creates a second one): built from this repo's `main` with the Dockerfile, healthcheck on `/health` (a deploy goes live only once it answers; until then the previous deployment serves), restart on any exit, and 15 s between SIGTERM and SIGKILL so the server can finish its requests and drain its workers. The file exports `partial = "site"`, so it manages only that service and leaves anything else in the Railway project alone.
+It declares one service, `anthonyl.im` (the name must match the live service, or the plan creates a second one): built from this repo's `main` with the Dockerfile once the commit's workflows pass, only for a push that touches the image's sources, healthcheck on `/health` (a deploy goes live only once it answers; until then the previous deployment serves), restart on any exit, and 15 s between SIGTERM and SIGKILL so the server can finish its requests and drain its workers. The file exports `partial = "site"`, so it manages only that service and leaves anything else in the Railway project alone.
 
 The file declares no domain, and a Railway service has no public address until it is given one. For the trial, generate one after the first apply: the service's Settings, Networking, Generate Domain.
 

@@ -112,12 +112,17 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
 // Health. `/health` answers from memory (deploys and the droplet watchdog poll
 // it); `/health/ready` also asks the services sign-in and trips depend on, and
 // `/health/metrics` reports request counts, latencies and memory.
+// `commit` is the commit Railway built this deployment from (it sets the
+// variable itself; null anywhere else). The deploy check waits for it to
+// read the commit it is checking (deploy/smoke.sh).
+const DEPLOYED_COMMIT = process.env.RAILWAY_GIT_COMMIT_SHA || null;
 app.get("/health", (c) =>
   c.json({
     status: "ok",
     timestamp: new Date().toISOString(),
     version: process.env.npm_package_version || "1.0.0",
     environment: process.env.NODE_ENV || "development",
+    commit: DEPLOYED_COMMIT,
   })
 );
 
