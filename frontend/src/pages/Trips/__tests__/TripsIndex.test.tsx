@@ -149,7 +149,8 @@ describe("TripsIndex", () => {
     expect(cardTitles()).toEqual([])
 
     resolve([done, later, soon, live])
-    expect(await screen.findByRole("heading", { level: 3, name: "Happening now · 1" })).toBeInTheDocument()
+    // The file's first render: on a busy CI shard it has taken over the default 1 s to commit.
+    expect(await screen.findByRole("heading", { level: 3, name: "Happening now · 1" }, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.queryByRole("status", { name: "Loading trips" })).toBeNull()
 
     expect(bucket(/^Happening now/).getByRole("heading", { level: 4, name: "Seoul Now" })).toBeInTheDocument()
