@@ -4,6 +4,20 @@ import { clerkSecretFor, isPreviewEnvironment } from './railwayEnv';
 
 const isTruthy = (v: string | undefined) => v !== undefined && v !== 'false' && v !== '0';
 
+/**
+ * A positive number from the environment, or `fallback` (with a warning)
+ * when the value is blank or not one. `Number()` alone read a blank
+ * IG_WORKER_STALE_SEC as 0 (every job reaped and timed out at once) and
+ * "1m" as NaN (a timer that fires every millisecond).
+ */
+export function positiveNumber(name: string, raw: string | undefined, fallback: number): number {
+  if (raw === undefined) return fallback;
+  const n = Number(raw.trim());
+  if (raw.trim() !== '' && Number.isFinite(n) && n > 0) return n;
+  console.warn(`[config] ${name}=${JSON.stringify(raw)} is not a positive number; using ${fallback}`);
+  return fallback;
+}
+
 /** Extract VITE_DEV_BEARER from a frontend .env file's text. Exported for tests. */
 export function parseDevBearer(envText: string): string | undefined {
   const m = envText.match(/^\s*VITE_DEV_BEARER\s*=\s*(.+)\s*$/m);
@@ -110,9 +124,9 @@ export const config = {
   metricsToken: process.env.METRICS_TOKEN?.trim() || undefined,
 
   igWorkerEnabled: !preview && isTruthy(process.env.IG_WORKER_ENABLED ?? 'true'),
-  igWorkerConcurrency: Number(process.env.IG_WORKER_CONCURRENCY ?? 3),
-  igWorkerPollMs: Number(process.env.IG_WORKER_POLL_MS ?? 60_000),
-  igWorkerStaleSec: Number(process.env.IG_WORKER_STALE_SEC ?? 600),
+  igWorkerConcurrency: positiveNumber('IG_WORKER_CONCURRENCY', process.env.IG_WORKER_CONCURRENCY, 3),
+  igWorkerPollMs: positiveNumber('IG_WORKER_POLL_MS', process.env.IG_WORKER_POLL_MS, 60_000),
+  igWorkerStaleSec: positiveNumber('IG_WORKER_STALE_SEC', process.env.IG_WORKER_STALE_SEC, 600),
   igDevBearer: resolveDevBearers(),
   igDevUserId: process.env.IG_DEV_USER_ID ?? 'dev-user',
 
