@@ -91,6 +91,8 @@ export type LimSceneOptions = {
   graphics?: Graphics
   /** The tier the stage runs at, once it starts and whenever Auto moves it. */
   onTier?: (tier: Tier) => void
+  /** What the stage draws with and the tier it starts at, as soon as the GPU is up: for a report on a slow load. */
+  onRenderer?: (backend: 'webgpu' | 'webgl2', tier: Tier) => void
   /** Auto gave up the lit look: build the scene again (it will start on the toon look). */
   onRebuild?: () => void
 }
@@ -246,6 +248,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true
   const gpuQueue = (renderer.backend as { device?: GPUDevice }).device?.queue
   tier = startTier(graphics, { webgpu, mobile, still: reducedMotion }, readFit())
+  opts.onRenderer?.(webgpu ? 'webgpu' : 'webgl2', tier)
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 80)

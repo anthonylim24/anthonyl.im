@@ -18,7 +18,7 @@ import { Transcript } from "./chat/Transcript";
 import { SUGGESTIONS, followUps, prefillFrom } from "./chat/suggestions";
 import { LimStage, canRender3D, type LimStageHandle, type StageLoad } from "./chat/LimStage";
 import { LimLoader, LoadPill } from "./chat/LimLoader";
-import { LOAD_DEADLINE_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed } from "./chat/loader";
+import { LOAD_DEADLINE_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed, slowDetail, startTrace, traceLoad, traceVisibility, type LoadTrace } from "./chat/loader";
 import { ToyCard, useThumbs } from "./chat/ToyCard";
 import { TOY_ART } from "./chat/toyArt";
 import { LimArt } from "./chat/LimArt";
@@ -314,8 +314,14 @@ function App() {
     }
   }, [stageShare]);
 
+  // Where the load's time goes while the screen is up, for the report if it misses the deadline.
+  const loadTrace = useRef<LoadTrace | null>(null);
   const onLoad = useLatestCallback((load: StageLoad) => {
     if (load.kind === "ready" && loader.phase !== "gone") setNotice("Lim's playground is ready.");
+    if (loader.phase === "loading") {
+      const now = performance.now();
+      loadTrace.current = traceLoad(loadTrace.current ?? startTrace(loader.since, document.visibilityState === "hidden"), load, now);
+    }
     sendLoader(loaderEvent(load, performance.now()));
   });
   const skipLoader = useCallback(() => sendLoader({ type: "skip" }), []);
@@ -323,14 +329,23 @@ function App() {
 
   const loaderOverdue = useLatestCallback(() => {
     if (loader.phase !== "loading") return;
-    reportClientEvent("lim_stage_slow", "Lim's stage missed the loading deadline", { step: loader.step, done: Number(loader.done.toFixed(2)) });
+    const trace = loadTrace.current ?? startTrace(loader.since, document.visibilityState === "hidden");
+    reportClientEvent("lim_stage_slow", "Lim's stage missed the loading deadline", slowDetail(loader, trace, performance.now()));
     sendLoader({ type: "skip" });
   });
   const loadingSince = loader.phase === "loading" ? loader.since : null;
   useEffect(() => {
     if (loadingSince === null) return;
     const timer = setTimeout(loaderOverdue, Math.max(0, LOAD_DEADLINE_MS - (performance.now() - loadingSince)));
-    return () => clearTimeout(timer);
+    const onVisibility = () => {
+      const hidden = document.visibilityState === "hidden";
+      loadTrace.current = traceVisibility(loadTrace.current ?? startTrace(loadingSince, !hidden), hidden, performance.now());
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [loadingSince, loaderOverdue]);
 
   // The loading screen let go of the page: focus comes out of it (unless the visitor already moved it),

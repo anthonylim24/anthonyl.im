@@ -3,7 +3,7 @@
  * scene has come (`StageLoad`), and the visitor may choose to chat first. The screen shows once per
  * page visit: nothing leaves `gone`, so a graphics change loading the scene again never brings it back.
  */
-import type { StageLoad } from './LimStage'
+import type { StageLoad, StageRenderer } from './LimStage'
 
 export type LoadStep = Extract<StageLoad, { kind: 'loading' }>['step']
 
@@ -77,4 +77,50 @@ export function loaderReducer(state: LoaderState, event: LoaderEvent): LoaderSta
     case 'gone':
       return state
   }
+}
+
+/**
+ * Where a load's time went, for the report when it misses the deadline: when each step began (a
+ * rebuild runs them again), what the stage draws with, and how long the page was hidden, which
+ * holds the warm-up still (it waits on animation frames, and so does WebGL2's shader compile).
+ */
+export type LoadTrace = {
+  steps: { step: LoadStep; at: number }[]
+  renderer?: StageRenderer
+  hiddenMs: number
+  /** When the page was hidden, while it is. */
+  hiddenSince: number | null
+}
+
+export const startTrace = (since: number, hidden: boolean): LoadTrace => ({
+  steps: [{ step: 'code', at: since }],
+  hiddenMs: 0,
+  hiddenSince: hidden ? since : null,
+})
+
+export function traceLoad(trace: LoadTrace, load: StageLoad, at: number): LoadTrace {
+  if (load.kind !== 'loading') return trace
+  const steps = trace.steps[trace.steps.length - 1]?.step === load.step ? trace.steps : [...trace.steps, { step: load.step, at }]
+  const renderer = load.renderer ?? trace.renderer
+  return steps === trace.steps && renderer === trace.renderer ? trace : { ...trace, steps, renderer }
+}
+
+export function traceVisibility(trace: LoadTrace, hidden: boolean, at: number): LoadTrace {
+  if (hidden) return trace.hiddenSince === null ? { ...trace, hiddenSince: at } : trace
+  return trace.hiddenSince === null ? trace : { ...trace, hiddenMs: trace.hiddenMs + (at - trace.hiddenSince), hiddenSince: null }
+}
+
+/** The `lim_stage_slow` detail: where the bar stood, ms spent in each step, the renderer and the time hidden. */
+export function slowDetail(state: { step: LoadStep; done: number }, trace: LoadTrace, now: number): Record<string, string | number> {
+  const detail: Record<string, string | number> = { step: state.step, done: Number(state.done.toFixed(2)) }
+  trace.steps.forEach(({ step, at }, i) => {
+    const key = `${step}Ms`
+    detail[key] = Math.round(((detail[key] as number | undefined) ?? 0) + (trace.steps[i + 1]?.at ?? now) - at)
+  })
+  if (trace.renderer) {
+    detail.backend = trace.renderer.backend
+    detail.tier = trace.renderer.tier
+  }
+  detail.hiddenMs = Math.round(trace.hiddenMs + (trace.hiddenSince === null ? 0 : now - trace.hiddenSince))
+  return detail
 }

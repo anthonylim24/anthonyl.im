@@ -5,7 +5,7 @@ import { stage as s, chatbot } from '@/styles/chatbot.stylex'
 import { LimArt } from './LimArt'
 import type { Stunt } from './eggs'
 import type { LimMood, LimReaction, LimScene, LimWorld, LoadStep, Score, ScoreEvent } from './scene/limScene'
-import type { Graphics, Tier } from './scene/quality'
+import type { Graphics, Rung, Tier } from './scene/quality'
 import type { WorldOp } from './world/spec'
 import { loadWorld, saveWorld } from './world/worldApi'
 
@@ -51,7 +51,13 @@ export type StageState =
  * scene's own steps. `done` runs from 0 to 1. `ready` once its first frame is drawn (it then waits
  * for `revealed`); `failed` when the drawing stays.
  */
-export type StageLoad = { kind: 'loading'; step: 'code' | LoadStep; done: number } | { kind: 'ready' } | { kind: 'failed' }
+export type StageLoad =
+  | { kind: 'loading'; step: 'code' | LoadStep; done: number; renderer?: StageRenderer }
+  | { kind: 'ready' }
+  | { kind: 'failed' }
+
+/** What the live stage draws with, once its GPU is up: the backend, and the look (`toon`) or lit rung it starts on. */
+export type StageRenderer = { backend: 'webgpu' | 'webgl2'; tier: 'toon' | Rung }
 
 /** The share of the load the code download stands for; the scene's steps fill the rest. */
 const CODE_SHARE = 0.15
@@ -199,8 +205,11 @@ export function LimStage({
       }
     }
 
+    let renderer: StageRenderer | undefined
+    let last: { step: 'code' | LoadStep; done: number } = { step: 'code', done: 0 }
     const progress = (step: 'code' | LoadStep, done: number) => {
-      if (!disposed) onLoadRef.current?.({ kind: 'loading', step, done })
+      last = { step, done }
+      if (!disposed) onLoadRef.current?.({ kind: 'loading', step, done, ...(renderer && { renderer }) })
     }
     progress('code', 0)
     void (async () => {
@@ -215,6 +224,10 @@ export function LimStage({
         graphics,
         onTier: (tier) => onTierRef.current?.(tier),
         onProgress: (step, done) => progress(step, CODE_SHARE + (1 - CODE_SHARE) * done),
+        onRenderer: (backend, tier) => {
+          renderer = { backend, tier: tier.look === 'toon' ? 'toon' : tier.rung }
+          progress(last.step, last.done)
+        },
         onRebuild: () => setRebuilds((n) => n + 1),
         night: initial.current.night,
         mood: initial.current.mood,
