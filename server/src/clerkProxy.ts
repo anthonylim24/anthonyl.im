@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { clientAddress } from "./clientAddress";
-import { count } from "./observability";
+import { count, logPath } from "./observability";
 
 export const CLERK_PROXY_PATH = "/__clerk";
 export const CLERK_FRONTEND_API = "https://frontend-api.clerk.dev";
@@ -164,7 +164,7 @@ export function createClerkProxy({
 // Clerk's own error shape, so clerk-js reports it instead of failing to parse.
 function unreachable(c: Context, error: unknown) {
   count("clerk_proxy.failures");
-  console.error(`[clerk-proxy] ${c.req.method} ${c.req.path} failed:`, error instanceof Error ? error.message : error);
+  console.error(`[clerk-proxy] ${c.req.method} ${logPath(c.req.path)} failed:`, error instanceof Error ? error.message : error);
   c.header("Cache-Control", "no-store");
   c.header("Retry-After", "2");
   return c.json(

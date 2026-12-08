@@ -125,7 +125,8 @@ const INVITE_TOKEN = /(\/trips\/join\/|\/trips\/[^/?#\s]+\/invites\/)[^/?#\s"'\\
  */
 export const redactInviteTokens = (value: string) => value.replace(INVITE_TOKEN, "$1[token]");
 
-const logPath = (path: string) => oneLine(redactInviteTokens(path));
+/** A request path as it may appear in a log line: one line, no invite token. */
+export const logPath = (path: string) => oneLine(redactInviteTokens(path));
 
 const QUIET = /^\/(assets\/|health$|favicon|icons\/|cf-fonts\/)/;
 
