@@ -356,6 +356,9 @@ input[type="reset"] {
    layered StyleX border colour; hand the landing back to its own layer. */
 .landing,
 .landing * { border-color: revert-layer; }
+/* The global :focus-visible outline below is unlayered too, and drew every lab
+   ring as faint ink, on the ink panels as well; hand the outline back. */
+.landing :focus-visible { outline: revert-layer; outline-offset: revert-layer; }
 
 html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
 
