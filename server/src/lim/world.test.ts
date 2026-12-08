@@ -54,14 +54,14 @@ describe("catalog parity with the frontend", () => {
   };
 
   test("enums match", () => {
-    expect(list("SHAPES")).toEqual([...SHAPES]);
-    expect(list("TRAITS")).toEqual([...TRAITS]);
-    expect(list("ACTIONS")).toEqual([...ACTIONS]);
+    expect(list("SHAPES"), "Mirror SHAPES from frontend/src/chat/world/spec.ts in server/src/lim/world.ts").toEqual([...SHAPES]);
+    expect(list("TRAITS"), "Mirror TRAITS from frontend/src/chat/world/spec.ts in server/src/lim/world.ts").toEqual([...TRAITS]);
+    expect(list("ACTIONS"), "Mirror ACTIONS from frontend/src/chat/world/spec.ts in server/src/lim/world.ts").toEqual([...ACTIONS]);
   });
 
   test("catalog ids match", () => {
-    expect(keys("ITEMS")).toEqual([...ITEM_IDS]);
-    expect(keys("PLACES")).toEqual([...PLACE_IDS]);
+    expect(keys("ITEMS"), "Mirror every catalog id from frontend/src/chat/world/spec.ts in server/src/lim/world.ts").toEqual([...ITEM_IDS]);
+    expect(keys("PLACES"), "Mirror every catalog id from frontend/src/chat/world/spec.ts in server/src/lim/world.ts").toEqual([...PLACE_IDS]);
   });
 
   test("the marker matches", () => {

@@ -51,13 +51,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The base branch, for the CACHE_VERSION check below.
+          fetch-depth: 0
       - uses: ./.github/actions/setup-ci
         with:
           install-root: "true"
       - name: Server typecheck (tsconfig.server.json)
         run: bun run typecheck:server
-      - name: Server tests (mocked, includes appLoad smoke)
+      - name: Server tests (mocked, includes appLoad smoke and repo invariants)
         run: bun test --parallel --bail server/src
+      - name: Service worker CACHE_VERSION bumped when sw.js changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bun scripts/check-sw-version.ts "origin/$BASE_REF"
 
   # ─── 2b. Frontend lint ──────────────────────────────────────────────
   # Zero ESLint errors (warnings pass). Fix the code; a one-off exception is

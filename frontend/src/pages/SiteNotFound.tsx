@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { sx } from "@/lib/utils"
+import { sx } from "@/styles/merge"
 import { siteNotFound } from "@/styles/chatbot.stylex"
 import "@/chat/chat.css"
 

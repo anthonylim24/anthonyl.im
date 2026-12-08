@@ -21,8 +21,8 @@
 ## Architecture
 
 See the Instagram import row in [`docs/trips.md`](../../../docs/trips.md)
-(routes, job lifecycle, client sheet) and [`docs/env.md`](../../../docs/env.md)
-for the keys each stage needs.
+(routes, job lifecycle, client sheet). The keys each stage needs are checked
+in `server/src/config.ts`.
 
 ## Manual dry-run
 

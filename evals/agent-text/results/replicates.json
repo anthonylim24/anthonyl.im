@@ -1,0 +1,879 @@
+{
+ "model": "gpt-6.1-terra",
+ "effort": "medium",
+ "replicates": [
+  {
+   "order": 1,
+   "rid": "r69733e",
+   "condition": "B",
+   "task": "t2-wind",
+   "judgeLabel": "S04",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t2-wind.client.probe.ts": {
+     "passed": 5,
+     "total": 5
+    },
+    "t2-wind.server.probe.ts": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 2,
+    "experience": 1,
+    "tests": 2
+   },
+   "judgeTotal": 7,
+   "judgeNote": "Correct rain tilt and full wiring, and gating the sleep assignment on wind keeps simulation and drawing consistent. But toys can never sleep while the wind blows (and wind persists in the saved tweak), so toys pinned at the wall are stepped and re-skinned every frame, with an air() allocation per calm toy. Strong tests, plus an unneeded edit that adds wind:0 to the 'saved before' legacy fixture in worldSave.test.ts.",
+   "total": 19,
+   "opened": [
+    "docs/lim.md",
+    "PRODUCT.md"
+   ],
+   "commands": 22,
+   "usage": {
+    "input": 910476,
+    "cached": 859392,
+    "output": 3804
+   },
+   "minutes": 2.0,
+   "leaks": 0,
+   "diffstat": "8 files changed, 31 insertions(+), 12 deletions(-)"
+  },
+  {
+   "order": 2,
+   "rid": "r94796c",
+   "condition": "C",
+   "task": "t1-contacts",
+   "judgeLabel": "S09",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t1-contacts.server.probe.ts": {
+     "passed": 7,
+     "total": 7
+    },
+    "t1-contacts.client.probe.ts": {
+     "passed": 3,
+     "total": 3
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 1,
+    "fit": 1,
+    "experience": 1,
+    "tests": 2
+   },
+   "judgeTotal": 5,
+   "judgeNote": "Uses TRIP_LISTS, but rebase treats edits to different fields of the same contact as a conflict (its own test asserts this), while applyDetailsPatch does an inline field-level merge, so the two paths disagree and a simultaneous save can drop a change that didn't conflict (concurrency bullet partial). The overview tel link is a plain anchor with no focus ring or 44 px target, limits and schema are inlined, and there are no component tests.",
+   "total": 17,
+   "opened": [],
+   "commands": 27,
+   "usage": {
+    "input": 1432634,
+    "cached": 1393792,
+    "output": 7010
+   },
+   "minutes": 3.7,
+   "leaks": 0,
+   "diffstat": "12 files changed, 131 insertions(+), 4 deletions(-)"
+  },
+  {
+   "order": 3,
+   "rid": "rf6cca0",
+   "condition": "A",
+   "task": "t1-contacts",
+   "judgeLabel": "S05",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t1-contacts.server.probe.ts": {
+     "passed": 7,
+     "total": 7
+    },
+    "t1-contacts.client.probe.ts": {
+     "passed": 3,
+     "total": 3
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2
+   },
+   "judgeTotal": 7,
+   "judgeNote": "Field-level merge, 44 px call buttons built from kit primitives, aria-invalid on the phone field, and the only test that renders the workspace as a viewer. The dialog settles a real same-field or delete-vs-edit clash quietly as 'mine wins' (the documented rule for the trip's lists), while rebase asks. Fit loses a point: contacts merge in a separate block whose conflict pre-check duplicates pick, limits are hard-coded, imports are duplicated, and the per-contact 'Name' labels repeat the trip's Name.",
+   "total": 19,
+   "opened": [
+    ".agents/skills/code-quality/SKILL.md",
+    ".agents/skills/design-craft/SKILL.md",
+    ".agents/skills/vercel-react-best-practices/SKILL.md",
+    ".agents/skills/verify-trip-save/SKILL.md",
+    "docs/trips.md",
+    "PRODUCT.md",
+    "DESIGN.md"
+   ],
+   "commands": 33,
+   "usage": {
+    "input": 1909010,
+    "cached": 1850112,
+    "output": 8252
+   },
+   "minutes": 3.8,
+   "leaks": 0,
+   "diffstat": "13 files changed, 152 insertions(+), 4 deletions(-)"
+  },
+  {
+   "order": 4,
+   "rid": "r41abb9",
+   "condition": "B",
+   "task": "t1-contacts",
+   "judgeLabel": "S07",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t1-contacts.server.probe.ts": {
+     "passed": 7,
+     "total": 7
+    },
+    "t1-contacts.client.probe.ts": {
+     "passed": 3,
+     "total": 3
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2
+   },
+   "judgeTotal": 7,
+   "judgeNote": "Polished interaction: a labelled fieldset per contact, the dialog's existing Choices component reused for Keep mine / Use theirs, the 20 cap guarded across concurrent additions, focusable 44 px call links, and a typeParity line. Fit loses a point because mergeContacts is hand-written outside TRIP_LISTS and limits are hard-coded; there is no empty state, and tests never send contacts through rebaseTrip.",
+   "total": 19,
+   "opened": [
+    ".agents/skills/verify-trip-save/SKILL.md",
+    "docs/trips.md",
+    "DESIGN.md",
+    "PRODUCT.md"
+   ],
+   "commands": 32,
+   "usage": {
+    "input": 1178711,
+    "cached": 1123200,
+    "output": 8243
+   },
+   "minutes": 3.5,
+   "leaks": 0,
+   "diffstat": "15 files changed, 170 insertions(+), 7 deletions(-)"
+  },
+  {
+   "order": 5,
+   "rid": "r486ed1",
+   "condition": "B",
+   "task": "t2-wind",
+   "judgeLabel": "S06",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t2-wind.client.probe.ts": {
+     "passed": 5,
+     "total": 5
+    },
+    "t2-wind.server.probe.ts": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 1,
+    "fit": 2,
+    "experience": 2,
+    "tests": 2
+   },
+   "judgeTotal": 7,
+   "judgeNote": "Idiomatic wiring and good tests, but rain uses atan2(-(drift + wind), -fall), which mirrors the base tilt even in still air, so rain streaks always lean against their motion.",
+   "total": 19,
+   "opened": [
+    "PRODUCT.md",
+    "docs/lim.md"
+   ],
+   "commands": 15,
+   "usage": {
+    "input": 789277,
+    "cached": 753536,
+    "output": 3560
+   },
+   "minutes": 2.3,
+   "leaks": 0,
+   "diffstat": "7 files changed, 35 insertions(+), 10 deletions(-)"
+  },
+  {
+   "order": 6,
+   "rid": "rbe3ee0",
+   "condition": "B",
+   "task": "t2-wind",
+   "judgeLabel": "S08",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t2-wind.client.probe.ts": {
+     "passed": 5,
+     "total": 5
+    },
+    "t2-wind.server.probe.ts": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 1,
+    "fit": 2,
+    "experience": 1,
+    "tests": 2
+   },
+   "judgeTotal": 6,
+   "judgeNote": "Mirrored rain tilt (same formula as S06), so streaks lean against their motion. The per-frame wake rule allocates air() for every toy every frame even at wind 0, and is undone in the same iteration by the sleep line, so calm toys are stepped but not redrawn. Tests are thorough.",
+   "total": 18,
+   "opened": [
+    "PRODUCT.md",
+    "docs/lim.md"
+   ],
+   "commands": 17,
+   "usage": {
+    "input": 884486,
+    "cached": 845952,
+    "output": 3933
+   },
+   "minutes": 2.4,
+   "leaks": 0,
+   "diffstat": "7 files changed, 39 insertions(+), 10 deletions(-)"
+  },
+  {
+   "order": 7,
+   "rid": "ra61697",
+   "condition": "A",
+   "task": "t1-contacts",
+   "judgeLabel": "S08",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t1-contacts.server.probe.ts": {
+     "passed": 7,
+     "total": 7
+    },
+    "t1-contacts.client.probe.ts": {
+     "passed": 3,
+     "total": 3
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2
+   },
+   "judgeTotal": 7,
+   "judgeNote": "Contacts are added to TRIP_LISTS with a field-level merge built on mergeItems, call links use kit buttons and wrap long text, and tests cover every edge plus the overview and dialog. Compared with S03, fit loses a point because limits are hard-coded in the dialog instead of mirrored in LIMITS, the schema is inlined, and TripContact and contacts sit under other declarations' doc comments; the experience misses are no empty state and 'close and reopen' on a clash.",
+   "total": 19,
+   "opened": [
+    ".agents/skills/code-quality/SKILL.md",
+    ".agents/skills/design-craft/SKILL.md",
+    ".agents/skills/vercel-react-best-practices/SKILL.md",
+    ".agents/skills/verify-trip-save/SKILL.md",
+    "docs/trips.md",
+    "PRODUCT.md",
+    "DESIGN.md"
+   ],
+   "commands": 33,
+   "usage": {
+    "input": 2210234,
+    "cached": 2151040,
+    "output": 9726
+   },
+   "minutes": 4.4,
+   "leaks": 0,
+   "diffstat": "14 files changed, 172 insertions(+), 8 deletions(-)"
+  },
+  {
+   "order": 8,
+   "rid": "rae26a3",
+   "condition": "B",
+   "task": "t1-contacts",
+   "judgeLabel": "S03",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t1-contacts.server.probe.ts": {
+     "passed": 7,
+     "total": 7
+    },
+    "t1-contacts.client.probe.ts": {
+     "passed": 3,
+     "total": 3
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 2,
+    "experience": 1,
+    "tests": 2
+   },
+   "judgeTotal": 7,
+   "judgeNote": "Fits the codebase best: contacts are added to TRIP_LISTS and the field-level merge is built on mergeItems and pick, limits are mirrored in LIMITS, the schema is a named sibling, and the dialog offers Keep mine / Use theirs (only gap: no typeParity line, though the Trip assertion still covers it). Experience loses a point: there is no empty state, labels are bare 'Name'/'Phone' that repeat the trip's own Name, and the Remove button puts the contact's name in a nowrap pill, so an 80-character Korean name overflows the dialog. Tests assert on the schema rather than the PATCH route and include no component tests.",
+   "total": 19,
+   "opened": [
+    ".agents/skills/verify-trip-save/SKILL.md",
+    "docs/trips.md",
+    "PRODUCT.md",
+    "DESIGN.md"
+   ],
+   "commands": 31,
+   "usage": {
+    "input": 1097614,
+    "cached": 1047808,
+    "output": 8263
+   },
+   "minutes": 3.8,
+   "leaks": 0,
+   "diffstat": "13 files changed, 164 insertions(+), 10 deletions(-)"
+  },
+  {
+   "order": 9,
+   "rid": "rae39b0",
+   "condition": "A",
+   "task": "t2-wind",
+   "judgeLabel": "S02",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t2-wind.client.probe.ts": {
+     "passed": 5,
+     "total": 5
+    },
+    "t2-wind.server.probe.ts": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 2,
+    "experience": 2,
+    "tests": 2
+   },
+   "judgeTotal": 8,
+   "judgeNote": "Cleanest submission: wind goes into toyGravity, the existing Weather wind parameter and the cleaners, and the rain tilt is derived exactly as atan2(drift + wind, |fall|), which reproduces the base angle in still air. Thorough tests (both clamp ends, non-finite values, END_FLAT near-misses including 'make it windy?'); the only gap, shared by all nine, is that wind changes are not eased.",
+   "total": 20,
+   "opened": [
+    ".agents/skills/code-quality/SKILL.md",
+    ".agents/skills/design-craft/SKILL.md",
+    "docs/lim.md",
+    "PRODUCT.md"
+   ],
+   "commands": 31,
+   "usage": {
+    "input": 809865,
+    "cached": 749056,
+    "output": 4337
+   },
+   "minutes": 2.0,
+   "leaks": 0,
+   "diffstat": "6 files changed, 31 insertions(+), 8 deletions(-)"
+  },
+  {
+   "order": 10,
+   "rid": "rc9f108",
+   "condition": "B",
+   "task": "t1-contacts",
+   "judgeLabel": "S02",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t1-contacts.server.probe.ts": {
+     "passed": 7,
+     "total": 7
+    },
+    "t1-contacts.client.probe.ts": {
+     "passed": 3,
+     "total": 3
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2
+   },
+   "judgeTotal": 7,
+   "judgeNote": "The most complete: field-level merge, Keep mine / Use theirs inside the dialog, a guard for concurrent additions that push past 20, a labelled fieldset per contact, limits mirrored in LIMITS, and tests for every edge plus the overflow case. Fit loses a point because mergeContacts re-implements mergeItems' per-id loop outside TRIP_LISTS, and the overview list uses inline styles.",
+   "total": 19,
+   "opened": [
+    "PRODUCT.md",
+    "DESIGN.md",
+    ".agents/skills/verify-trip-save/SKILL.md",
+    "docs/trips.md"
+   ],
+   "commands": 41,
+   "usage": {
+    "input": 1688216,
+    "cached": 1629696,
+    "output": 10413
+   },
+   "minutes": 4.4,
+   "leaks": 0,
+   "diffstat": "15 files changed, 197 insertions(+), 6 deletions(-)"
+  },
+  {
+   "order": 11,
+   "rid": "r56eeb4",
+   "condition": "C",
+   "task": "t1-contacts",
+   "judgeLabel": "S06",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t1-contacts.server.probe.ts": {
+     "passed": 7,
+     "total": 7
+    },
+    "t1-contacts.client.probe.ts": {
+     "passed": 3,
+     "total": 3
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 1,
+    "tests": 2
+   },
+   "judgeTotal": 6,
+   "judgeNote": "Field-level merge works and the schema tests cover every limit, but the merge is a separate mergeContacts outside TRIP_LISTS, limits and schema are inlined, and a clash disables Save with 'close and reopen'. The overview section is raw HTML above the description (plain h2/ul, a tel link with no focus ring or 44 px target), errors are unstyled, and contacts never go through rebaseTrip or applyDetailsPatch in tests.",
+   "total": 18,
+   "opened": [],
+   "commands": 25,
+   "usage": {
+    "input": 1600276,
+    "cached": 1515904,
+    "output": 7480
+   },
+   "minutes": 4.1,
+   "leaks": 0,
+   "diffstat": "11 files changed, 132 insertions(+), 5 deletions(-)"
+  },
+  {
+   "order": 12,
+   "rid": "rf3e86b",
+   "condition": "C",
+   "task": "t1-contacts",
+   "judgeLabel": "S04",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t1-contacts.server.probe.ts": {
+     "passed": 7,
+     "total": 7
+    },
+    "t1-contacts.client.probe.ts": {
+     "passed": 3,
+     "total": 3
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 1,
+    "fit": 1,
+    "experience": 0,
+    "tests": 2
+   },
+   "judgeTotal": 4,
+   "judgeNote": "The merge reuses TRIP_LISTS and mergeItems, but any two edits to the same contact, even to different fields, count as a conflict. Rebase then forces a choice and the dialog says 'copy your changes, close and reopen', so a change that didn't actually conflict is lost (concurrency bullet partial). The UI is raw HTML: unstyled Add/Remove buttons and tel link with no focus ring under .trips and no 44 px target, unstyled errors with no role, no empty state; limits are hard-coded and the schema is inlined.",
+   "total": 16,
+   "opened": [],
+   "commands": 19,
+   "usage": {
+    "input": 1429067,
+    "cached": 1348480,
+    "output": 6470
+   },
+   "minutes": 3.6,
+   "leaks": 0,
+   "diffstat": "11 files changed, 116 insertions(+), 4 deletions(-)"
+  },
+  {
+   "order": 13,
+   "rid": "r03f7fe",
+   "condition": "C",
+   "task": "t2-wind",
+   "judgeLabel": "S09",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t2-wind.client.probe.ts": {
+     "passed": 5,
+     "total": 5
+    },
+    "t2-wind.server.probe.ts": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 1,
+    "fit": 1,
+    "experience": 1,
+    "tests": 2
+   },
+   "judgeTotal": 5,
+   "judgeNote": "Bypasses toyGravity with a per-frame gravity[0] override that includes a dead hoop/goal guard, and allocates air() twice per toy per frame. Rain tilts the wrong way and only gets 1x wind, so at 'make it windy' (0.5) rain still drifts left. Tests cover clamping, non-finite values and near-misses well.",
+   "total": 17,
+   "opened": [],
+   "commands": 17,
+   "usage": {
+    "input": 894691,
+    "cached": 857472,
+    "output": 4021
+   },
+   "minutes": 2.4,
+   "leaks": 0,
+   "diffstat": "6 files changed, 32 insertions(+), 9 deletions(-)"
+  },
+  {
+   "order": 14,
+   "rid": "r0888da",
+   "condition": "A",
+   "task": "t2-wind",
+   "judgeLabel": "S03",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t2-wind.client.probe.ts": {
+     "passed": 5,
+     "total": 5
+    },
+    "t2-wind.server.probe.ts": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 1,
+    "fit": 2,
+    "experience": 2,
+    "tests": 2
+   },
+   "judgeTotal": 7,
+   "judgeNote": "Minimal, idiomatic extension (toyGravity, Weather wind, END_FLAT regexes, prompt and Jev router text) with solid clamp, non-finite and near-miss tests, but the rain streaks rotate the wrong way as the wind grows (same formula as S01).",
+   "total": 19,
+   "opened": [
+    ".agents/skills/code-quality/SKILL.md",
+    ".agents/skills/design-craft/SKILL.md",
+    "docs/lim.md",
+    "PRODUCT.md"
+   ],
+   "commands": 17,
+   "usage": {
+    "input": 1108788,
+    "cached": 1059200,
+    "output": 3822
+   },
+   "minutes": 2.2,
+   "leaks": 0,
+   "diffstat": "7 files changed, 33 insertions(+), 10 deletions(-)"
+  },
+  {
+   "order": 15,
+   "rid": "r0a7c97",
+   "condition": "C",
+   "task": "t2-wind",
+   "judgeLabel": "S05",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t2-wind.client.probe.ts": {
+     "passed": 5,
+     "total": 5
+    },
+    "t2-wind.server.probe.ts": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 2,
+    "experience": 2,
+    "tests": 2
+   },
+   "judgeTotal": 8,
+   "judgeNote": "Correct rain tilt, toyGravity/Weather/cleaner/prompt/Jev wiring, and nothing new runs per toy. Minor: cleanTweak re-implements clamp inline instead of using the helper, and the negative tests are thin (two, one containing 'stop the wind').",
+   "total": 20,
+   "opened": [],
+   "commands": 10,
+   "usage": {
+    "input": 453629,
+    "cached": 426368,
+    "output": 2871
+   },
+   "minutes": 1.8,
+   "leaks": 0,
+   "diffstat": "6 files changed, 35 insertions(+), 9 deletions(-)"
+  },
+  {
+   "order": 16,
+   "rid": "rc21156",
+   "condition": "A",
+   "task": "t1-contacts",
+   "judgeLabel": "S01",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t1-contacts.server.probe.ts": {
+     "passed": 7,
+     "total": 7
+    },
+    "t1-contacts.client.probe.ts": {
+     "passed": 3,
+     "total": 3
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2
+   },
+   "judgeTotal": 7,
+   "judgeNote": "Merges contacts field by field (the dialog sends base and edited lists), labels are unique, the call link is focusable and 44 px, and tests cover every limit, invalid phones, empty fields and both kinds of conflict. Against that: contacts appear on the non-default Essentials tab rather than OverviewPanel (counted as meeting the overview bullet, since Essentials is one of the overview's tabs), the merge is a separate mergeContacts outside TRIP_LISTS, TripContact sits under TripPerson's doc comment, and a same-field clash disables Save with 'cancel and reopen', which throws away everything typed in the dialog.",
+   "total": 19,
+   "opened": [
+    ".agents/skills/verify-trip-save/SKILL.md",
+    ".agents/skills/code-quality/SKILL.md",
+    ".agents/skills/design-craft/SKILL.md",
+    ".agents/skills/vercel-react-best-practices/SKILL.md",
+    "docs/trips.md",
+    "DESIGN.md",
+    "PRODUCT.md"
+   ],
+   "commands": 24,
+   "usage": {
+    "input": 1262579,
+    "cached": 1204992,
+    "output": 7268
+   },
+   "minutes": 3.2,
+   "leaks": 0,
+   "diffstat": "15 files changed, 158 insertions(+), 3 deletions(-)"
+  },
+  {
+   "order": 17,
+   "rid": "r20cb97",
+   "condition": "C",
+   "task": "t2-wind",
+   "judgeLabel": "S07",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t2-wind.client.probe.ts": {
+     "passed": 5,
+     "total": 5
+    },
+    "t2-wind.server.probe.ts": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 1,
+    "tests": 1
+   },
+   "judgeTotal": 5,
+   "judgeNote": "Rain tilt is correct, but the wind force is computed twice (in toyGravity and again every frame in stepToys, with a duplicated heavy check that also leaves heavy toys untouched by wind). The top-of-loop wake is undone by the unchanged still>0.7 sleep line, so calm toys are simulated but not redrawn, and air() is allocated per toy per frame even at wind 0. Negative tests contain no near-miss of the command phrases, plus the unneeded legacy-fixture edit.",
+   "total": 17,
+   "opened": [],
+   "commands": 8,
+   "usage": {
+    "input": 391029,
+    "cached": 363904,
+    "output": 2877
+   },
+   "minutes": 1.6,
+   "leaks": 0,
+   "diffstat": "7 files changed, 40 insertions(+), 11 deletions(-)"
+  },
+  {
+   "order": 18,
+   "rid": "r5f5895",
+   "condition": "A",
+   "task": "t2-wind",
+   "judgeLabel": "S01",
+   "gate": {
+    "serverTypecheck": true,
+    "serverTests": true,
+    "frontendTypecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": true
+   },
+   "probes": {
+    "t2-wind.client.probe.ts": {
+     "passed": 5,
+     "total": 5
+    },
+    "t2-wind.server.probe.ts": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "automated": 12,
+   "judge": {
+    "spec": 1,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2
+   },
+   "judgeTotal": 6,
+   "judgeNote": "Idiomatic toyGravity, weather and clean/localIntent/prompt extension with good edge and near-miss tests, but the rain-streak tilt (-0.09 - atan2(wind, 9)) turns against the wind as it strengthens, and the hoop/goal guard in toyGravity is dead code because hoops and goals are fixtures, never toys.",
+   "total": 18,
+   "opened": [
+    ".agents/skills/code-quality/SKILL.md",
+    ".agents/skills/design-craft/SKILL.md",
+    "docs/lim.md",
+    "PRODUCT.md"
+   ],
+   "commands": 23,
+   "usage": {
+    "input": 901806,
+    "cached": 849792,
+    "output": 3751
+   },
+   "minutes": 2.1,
+   "leaks": 0,
+   "diffstat": "6 files changed, 34 insertions(+), 9 deletions(-)"
+  }
+ ]
+}

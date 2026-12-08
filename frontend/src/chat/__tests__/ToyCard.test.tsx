@@ -22,7 +22,10 @@ function card(reducedMotion: boolean) {
 
 describe('toy box pictures', () => {
   it('has a pre-rendered still and turn for every catalog toy', () => {
-    expect(Object.keys(ITEMS).filter((key) => !TOY_ART[key])).toEqual([])
+    expect(
+      Object.keys(ITEMS).filter((key) => !TOY_ART[key]),
+      'A catalog toy needs a builder in BUILD (frontend/art/toys.py, which refuses to run without one) and a render; commands in the header of frontend/art/render.ts',
+    ).toEqual([])
   })
 
   it('turns a toy once on hover, then settles back on its still', async () => {

@@ -13,7 +13,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Check, Clock } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
-import { composing } from "../ime"
+import { composing } from "@/lib/ime"
 import { allZones, matchZones, offsetOf, resolveZone, ZONE_LIMIT, zoneParts } from "../timeZones"
 import { useClaimEscape } from "./escape"
 

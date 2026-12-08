@@ -1,6 +1,6 @@
 import { useId, useState } from "react"
 import { sx } from "@/styles/merge"
-import { composing } from "../ime"
+import { composing } from "@/lib/ime"
 import { formatClock, parseClock } from "../meta"
 import { a } from "../atlas.stylex"
 import { ws as s } from "../workspace.stylex"
