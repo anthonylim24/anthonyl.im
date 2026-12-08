@@ -7,6 +7,9 @@ import type { Queue } from './queue';
 import type { IgComment } from './fetchComments';
 import { renderCommentsForBundle } from './fetchComments';
 import type { BusynessFetcher } from './fetchBusyness';
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, sep } from 'node:path';
 
 export interface ProcessorDeps {
   fetchPost:   (url: string, cached: PostPayload | null) => Promise<PostPayload>;
@@ -44,6 +47,19 @@ export interface ProcessorDeps {
    *  annotate each place with a typical busyness level. Best-effort —
    *  failures are logged but never block the save step. */
   fetchBusyness?: BusynessFetcher;
+  /** Optional: yt-dlp against the post's address. A reel's address already
+   *  says it is a video, so its download starts with the scrape (about 5 s)
+   *  instead of after it. */
+  prefetchVideo?: (igUrl: string, signal?: AbortSignal) => Promise<string>;
+}
+
+/** Addresses that can only be a video. A `/p/` post may be photos. */
+const VIDEO_URL = /\/(?:reel|reels|tv)\/[A-Za-z0-9_-]+/;
+
+/** Remove a download made by `prefetchVideo` (a file in its own temp dir). */
+async function removeDownload(filePath: string): Promise<void> {
+  const dir = dirname(filePath);
+  if (dir.startsWith(tmpdir() + sep)) await rm(dir, { recursive: true, force: true });
 }
 
 export function createProcessor(deps: ProcessorDeps) {
@@ -52,6 +68,14 @@ export function createProcessor(deps: ProcessorDeps) {
     // Once the worker's deadline passes, the job is failed right away and the
     // pipeline stops at its next step instead of writing to a job it no
     // longer owns.
+    // Log lines are written in order behind the pipeline, never in front of
+    // it: each is a round trip to the database, a job writes about twenty,
+    // and none of them is worth making the job wait. They are flushed before
+    // the job's outcome is recorded.
+    let logged: Promise<void> = Promise.resolve();
+    const log = (at: IgJobStep, level: 'info' | 'warn' | 'error', message: string): void => {
+      logged = logged.then(() => deps.log(job.id, at, level, message)).catch(() => {});
+    };
     const step = async (next: IgJobStep) => {
       signal?.throwIfAborted();
       lastStep = next;
@@ -64,13 +88,20 @@ export function createProcessor(deps: ProcessorDeps) {
       else signal.addEventListener('abort', onAbort, { once: true });
     });
     aborted.catch(() => {});
+    // Stopped when the job ends, however it ends, so a failed scrape does
+    // not leave yt-dlp running or its file on disk.
+    const early = new AbortController();
+    const prefetchedVideo = deps.prefetchVideo && !job.skipVideo && !signal?.aborted && VIDEO_URL.test(job.url)
+      ? { url: job.url, path: deps.prefetchVideo(job.url, signal ? AbortSignal.any([early.signal, signal]) : early.signal) }
+      : undefined;
+    prefetchedVideo?.path.catch(() => {});
     try {
       await Promise.race([pipeline(), aborted]);
     } catch (err) {
       const e = err instanceof Error ? err : new Error(String(err));
       const retryable = !(err instanceof NonRetryableError);
       console.warn(`[ig-worker] fail id=${job.id} retryable=${retryable} err=${e.message}`);
-      await deps.log(job.id, lastStep, 'error', e.message).catch(() => {});
+      log(lastStep, 'error', e.message);
       try {
         await deps.fail(job.id, e, retryable);
       } catch (failErr) {
@@ -78,37 +109,39 @@ export function createProcessor(deps: ProcessorDeps) {
         console.warn(`[ig-worker] could not record failure for id=${job.id}:`,
           failErr instanceof Error ? failErr.message : failErr);
       }
+    } finally {
+      early.abort();
+      void prefetchedVideo?.path.then(removeDownload).catch(() => {});
     }
 
     async function pipeline(): Promise<void> {
       await step('fetching');
-      await deps.log(job.id, 'fetching', 'info', 'starting fetch').catch(() => {});
+      log('fetching', 'info', 'starting fetch');
       // Short-circuit when we've already scraped this URL: the
       // instagram_posts table is keyed on dedupe_key and already holds
       // caption + media_urls + location_tag from the first fetch. Saves
       // a 3-9s Bright Data round-trip on resubmits / cross-user shares.
       const cached = deps.findCachedPost ? await deps.findCachedPost(job.dedupeKey).catch(() => null) : null;
       if (cached) {
-        await deps.log(job.id, 'fetching', 'info', 'cache hit: reusing stored post payload').catch(() => {});
+        log('fetching', 'info', 'cache hit: reusing stored post payload');
       }
       const payload = await deps.fetchPost(job.url, cached);
-      await deps.log(job.id, 'fetching', 'info',
+      log('fetching', 'info',
         `got payload via ${payload.source}; ${payload.mediaItems.length} media item(s)` +
-        (payload.locationTag ? `; location_tag="${payload.locationTag.name}"` : ''))
-        .catch(() => {});
+        (payload.locationTag ? `; location_tag="${payload.locationTag.name}"` : ''));
 
       await step('bundling');
-      await deps.log(job.id, 'bundling', 'info', 'building extraction bundle').catch(() => {});
+      log('bundling', 'info', 'building extraction bundle');
       const bundle = await deps.buildBundle(payload, {
-        log: (level, message) => deps.log(job.id, 'bundling', level, message).catch(() => {}),
+        log: (level, message) => log('bundling', level, message),
         skipVideo: job.skipVideo,
         signal,
+        prefetchedVideo,
       });
-      await deps.log(job.id, 'bundling', 'info',
+      log('bundling', 'info',
         `caption=${bundle.caption.length} chars` +
         `; transcript=${bundle.transcript ? bundle.transcript.length + ' chars' : 'none'}` +
-        `; ocr=${bundle.ocr ? bundle.ocr.length + ' chars' : 'none'}`)
-        .catch(() => {});
+        `; ocr=${bundle.ocr ? bundle.ocr.length + ' chars' : 'none'}`);
       // Kick off the post upsert in parallel with extraction — the postId
       // isn't needed until savePlaces (5 phases later). This overlaps a
       // Supabase round-trip (~200-500ms) with the extract LLM call.
@@ -129,44 +162,44 @@ export function createProcessor(deps: ProcessorDeps) {
       let geminiFoundNothing = false;
       if (bundle.preExtractedPlaces && bundle.preExtractedPlaces.length > 0) {
         voted = bundle.preExtractedPlaces;
-        await deps.log(job.id, 'extracting', 'info',
+        log('extracting', 'info',
           `using Gemini primary extraction (${voted.length} place(s); bands: ` +
-          voted.map(p => p.confidence_band).join(', ') + ')').catch(() => {});
+          voted.map(p => p.confidence_band).join(', ') + ')');
       } else if (deps.geminiPrimaryExtract) {
         // Gemini with Maps grounding leads for every post: one call,
         // checked against the live Maps index, over whatever the bundle
         // holds (caption, comments, transcript, on-screen text). The
         // gpt-oss-120b three-way vote is the backup when Gemini fails or
         // finds nothing.
-        await deps.log(job.id, 'extracting', 'info',
+        log('extracting', 'info',
           'trying Gemini w/ Maps grounding (primary)'
-        ).catch(() => {});
+        );
         try {
           voted = await deps.geminiPrimaryExtract(bundle);
           geminiFoundNothing = voted.length === 0;
           if (voted.length > 0) {
-            await deps.log(job.id, 'extracting', 'info',
+            log('extracting', 'info',
               `Gemini primary returned ${voted.length} place(s); bands: ` +
               voted.map(p => p.confidence_band).join(', ')
-            ).catch(() => {});
+            );
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          await deps.log(job.id, 'extracting', 'warn',
+          log('extracting', 'warn',
             `Gemini primary failed: ${msg}; falling back to gpt-oss-120b`
-          ).catch(() => {});
+          );
           voted = [];
         }
         if (voted.length === 0) {
-          await deps.log(job.id, 'extracting', 'info', 'Gemini returned 0 places; calling gpt-oss-120b ×3 backup').catch(() => {});
+          log('extracting', 'info', 'Gemini returned 0 places; calling gpt-oss-120b ×3 backup');
           voted = await deps.extract(bundle, {
-            log: (level, message) => deps.log(job.id, 'extracting', level, message).catch(() => {}),
+            log: (level, message) => log('extracting', level, message),
           });
         }
       } else {
-        await deps.log(job.id, 'extracting', 'info', 'calling gpt-oss-120b ×3 in parallel').catch(() => {});
+        log('extracting', 'info', 'calling gpt-oss-120b ×3 in parallel');
         voted = await deps.extract(bundle, {
-          log: (level, message) => deps.log(job.id, 'extracting', level, message).catch(() => {}),
+          log: (level, message) => log('extracting', level, message),
         });
       }
 
@@ -176,31 +209,31 @@ export function createProcessor(deps: ProcessorDeps) {
       // the job has stopped.
       signal?.throwIfAborted();
       if (voted.length === 0 && deps.fetchComments && payload.url) {
-        await deps.log(job.id, 'extracting', 'info',
+        log('extracting', 'info',
           'no places from primary signals; fetching comments as fallback'
-        ).catch(() => {});
+        );
         try {
           const comments = await deps.fetchComments(payload.url, { limit: 50, signal });
           if (comments.length === 0) {
-            await deps.log(job.id, 'extracting', 'info',
+            log('extracting', 'info',
               'no comments available — staying at 0 places'
-            ).catch(() => {});
+            );
           } else {
             const rendered = renderCommentsForBundle(comments);
-            await deps.log(job.id, 'extracting', 'info',
+            log('extracting', 'info',
               `${comments.length} comments fetched, ${rendered.split('\n').length} after filter; re-extracting`
-            ).catch(() => {});
+            );
             bundle.comments = rendered;
             geminiFoundNothing = false;
             voted = await deps.extract(bundle, {
-              log: (l, m) => deps.log(job.id, 'extracting', l, m).catch(() => {}),
+              log: (l, m) => log('extracting', l, m),
             });
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          await deps.log(job.id, 'extracting', 'warn',
+          log('extracting', 'warn',
             `comments fetch failed: ${msg}`
-          ).catch(() => {});
+          );
         }
       }
 
@@ -210,27 +243,27 @@ export function createProcessor(deps: ProcessorDeps) {
       // ("the chicken place near Hannam") to a real venue.
       signal?.throwIfAborted();
       if (voted.length === 0 && deps.geminiExtract && !geminiFoundNothing) {
-        await deps.log(job.id, 'extracting', 'info',
+        log('extracting', 'info',
           'primary chain returned 0 places; trying Gemini with Maps grounding'
-        ).catch(() => {});
+        );
         try {
           const geminiPlaces = await deps.geminiExtract(bundle);
           if (geminiPlaces.length > 0) {
             voted = geminiPlaces;
-            await deps.log(job.id, 'extracting', 'info',
+            log('extracting', 'info',
               `gemini fallback found ${voted.length} place(s); bands: ` +
               voted.map(p => p.confidence_band).join(', ')
-            ).catch(() => {});
+            );
           } else {
-            await deps.log(job.id, 'extracting', 'info',
+            log('extracting', 'info',
               'gemini fallback also returned 0 places'
-            ).catch(() => {});
+            );
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          await deps.log(job.id, 'extracting', 'warn',
+          log('extracting', 'warn',
             `gemini fallback failed: ${msg}`
-          ).catch(() => {});
+          );
         }
       }
 
@@ -239,34 +272,32 @@ export function createProcessor(deps: ProcessorDeps) {
         // unnamed activity, a generic vibe, a person, etc.). Log a clear note
         // explaining the absence so the user doesn't think the worker broke.
         const why = explainEmptyExtraction(bundle);
-        await deps.log(job.id, 'extracting', 'info',
-          `extracted 0 places — ${why}`).catch(() => {});
+        log('extracting', 'info',
+          `extracted 0 places — ${why}`);
       } else {
-        await deps.log(job.id, 'extracting', 'info',
+        log('extracting', 'info',
           `voted ${voted.length} place(s); bands: ` +
-          voted.map(p => p.confidence_band).join(', '))
-          .catch(() => {});
+          voted.map(p => p.confidence_band).join(', '));
       }
 
       await step('geocoding');
-      await deps.log(job.id, 'geocoding', 'info', 'querying Google Places + Kakao in parallel').catch(() => {});
+      log('geocoding', 'info', 'querying Google Places + Kakao in parallel');
       const geocoded = await Promise.all(voted.map(v => deps.geocode(v, payload.locationTag, {
-        log: (level, message) => deps.log(job.id, 'geocoding', level, message).catch(() => {}),
+        log: (level, message) => log('geocoding', level, message),
       })));
       const srcCounts = geocoded.reduce((m, p) => {
         const k = p.geocode_source ?? 'none';
         m[k] = (m[k] ?? 0) + 1;
         return m;
       }, {} as Record<string, number>);
-      await deps.log(job.id, 'geocoding', 'info',
-        `geocode sources: ${Object.entries(srcCounts).map(([k, v]) => `${k}=${v}`).join(' ')}`)
-        .catch(() => {});
+      log('geocoding', 'info',
+        `geocode sources: ${Object.entries(srcCounts).map(([k, v]) => `${k}=${v}`).join(' ')}`);
 
       // Best-effort busyness enrichment — runs in parallel across places.
       // Failures are logged but never block saving.
       let enriched: EnrichedPlace[];
       if (deps.fetchBusyness && geocoded.length > 0) {
-        await deps.log(job.id, 'geocoding', 'info', 'fetching busyness data in parallel').catch(() => {});
+        log('geocoding', 'info', 'fetching busyness data in parallel');
         const busynessResults = await Promise.allSettled(
           geocoded.map((p) => deps.fetchBusyness!(p)),
         );
@@ -286,9 +317,8 @@ export function createProcessor(deps: ProcessorDeps) {
           if (p.busyness) m[p.busyness] = (m[p.busyness] ?? 0) + 1;
           return m;
         }, {} as Record<string, number>);
-        await deps.log(job.id, 'geocoding', 'info',
-          `busyness: ${Object.entries(bCounts).map(([k, v]) => `${k}=${v}`).join(' ') || 'none'}`)
-          .catch(() => {});
+        log('geocoding', 'info',
+          `busyness: ${Object.entries(bCounts).map(([k, v]) => `${k}=${v}`).join(' ') || 'none'}`);
       } else {
         enriched = geocoded.map((p) => ({
           ...p, busyness: null, busyness_source: null, busyness_confidence: null,
@@ -300,13 +330,15 @@ export function createProcessor(deps: ProcessorDeps) {
       // it here. If the extract phase took longer than the upsert (the
       // common case), this resolves instantly.
       const postId = await postIdPromise;
-      await deps.log(job.id, 'saving', 'info', `saving ${enriched.length} place(s) to post #${postId}`).catch(() => {});
+      log('saving', 'info', `saving ${enriched.length} place(s) to post #${postId}`);
       signal?.throwIfAborted();
       await deps.savePlaces(postId, job.userId, enriched);
 
       signal?.throwIfAborted();
+      await logged;
       await deps.complete(job, postId);
-      await deps.log(job.id, 'done', 'info', 'done').catch(() => {});
+      log('done', 'info', 'done');
+      await logged;
       console.log(`[ig-worker] complete id=${job.id} places=${enriched.length} source=${payload.source}`);
     }
   };

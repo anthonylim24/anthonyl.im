@@ -470,4 +470,66 @@ describe('process: deadlines and failures', () => {
     expect(d.savePlaces).not.toHaveBeenCalled();
     expect((d.fail as any).mock.calls[0][1].message).toMatch(/503/);
   });
+
+  describe('early video download', () => {
+    const reel = { id: 11, userId: 'u', url: 'https://www.instagram.com/reel/ABC', dedupeKey: 'd' } as any;
+
+    test("a reel's download starts before the scrape answers, and reaches the bundle builder", async () => {
+      const order: string[] = [];
+      const prefetchVideo = mock(async () => { order.push('download'); return '/nowhere/video.mp4'; });
+      const d = deps({
+        prefetchVideo,
+        fetchPost: mock(async () => { order.push('fetch'); return payload; }),
+      });
+      await createProcessor(d as any)(reel);
+      expect(order).toEqual(['download', 'fetch']);
+      const given = (d.buildBundle as any).mock.calls[0][1].prefetchedVideo;
+      expect(given.url).toBe(reel.url);
+      expect(await given.path).toBe('/nowhere/video.mp4');
+    });
+
+    test('a /p/ post, which may be photos, and a skip-video job start no download', async () => {
+      const prefetchVideo = mock(async () => '/nowhere/video.mp4');
+      const run = createProcessor(deps({ prefetchVideo }) as any);
+      await run({ ...reel, url: 'https://www.instagram.com/p/ABC' });
+      await run({ ...reel, skipVideo: true });
+      expect(prefetchVideo).not.toHaveBeenCalled();
+    });
+
+    test('a failed scrape stops the download', async () => {
+      let downloadSignal: AbortSignal | undefined;
+      const d = deps({
+        prefetchVideo: mock((_url: string, signal?: AbortSignal) => {
+          downloadSignal = signal;
+          return new Promise<string>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('yt-dlp aborted'))));
+        }),
+        fetchPost: mock(async () => { throw new Error('scrape failed'); }),
+      });
+      await createProcessor(d as any)(reel);
+      expect(downloadSignal?.aborted).toBe(true);
+      expect((d.fail as any).mock.calls[0][1].message).toBe('scrape failed');
+    });
+  });
+
+  test('log lines do not hold the pipeline up, keep their order, and are written before the job completes', async () => {
+    const written: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const d = deps({
+      log: mock(async (_id: number, _step: string, _level: string, message: string) => {
+        await gate;
+        written.push(message);
+      }),
+      complete: mock(async () => { written.push('<complete>'); }),
+    });
+    const running = createProcessor(d as any)({ id: 12, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    // Every log write is stuck, and the pipeline still reaches the save.
+    while ((d.savePlaces as any).mock.calls.length === 0) await Bun.sleep(1);
+    expect(written).toEqual([]);
+    release();
+    await running;
+    expect(written[0]).toBe('starting fetch');
+    expect(written.at(-1)).toBe('done');
+    expect(written.indexOf('<complete>')).toBe(written.length - 2);
+  });
 });

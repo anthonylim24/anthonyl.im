@@ -214,6 +214,57 @@ describe("POST /api/invoke", () => {
     });
   });
 
+  describe("routing with Jev", () => {
+    const world = { items: [], place: "studio" };
+    const sse = (text: string) =>
+      new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`, {
+        headers: { "content-type": "text/event-stream" },
+      });
+
+    /** Jev answers `route` only once `jevMayAnswer` resolves; every Gemini call is recorded. */
+    async function ask(route: "anthony" | "jelly") {
+      process.env.GEMINI_API_KEY = "test-key";
+      process.env.JEV_API_KEY = "test-jev";
+      const calls: { model: string; signal?: AbortSignal | null; beforeJev: boolean }[] = [];
+      let jevAnswered = false;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("typesafe.ai")) {
+          await Bun.sleep(5);
+          jevAnswered = true;
+          return Response.json({ answers: { intent: { choice: route, probabilities: { jelly: route === "jelly" ? 0.9 : 0.1 } } } });
+        }
+        const model = /models\/([\w.-]+):/.exec(url)?.[1];
+        if (model) {
+          calls.push({ model, signal: init?.signal, beforeJev: !jevAnswered });
+          return sse(`from ${model}`);
+        }
+        outbound.push(url);
+        throw new TypeError(`unexpected network call in invoke.test.ts: ${url}`);
+      }) as unknown as typeof fetch;
+      const res = await makeApp().request("/api/invoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "hello", world }),
+      });
+      return { text: await res.text(), calls };
+    }
+
+    test("regular chat is asked without waiting for Jev, once", async () => {
+      const { text, calls } = await ask("anthony");
+      expect(calls).toEqual([expect.objectContaining({ model: "gemini-4-hydrogen", beforeJev: true })]);
+      expect(text).toContain(`data: ${JSON.stringify("from gemini-4-hydrogen")}`);
+    });
+
+    test("a jelly order drops the regular request and is answered by Neon alone", async () => {
+      const { text, calls } = await ask("jelly");
+      expect(calls.map((c) => c.model)).toEqual(["gemini-4-hydrogen", "gemini-4-neon"]);
+      expect(calls[0].signal?.aborted).toBe(true);
+      expect(text).toContain(`data: ${JSON.stringify("from gemini-4-neon")}`);
+      expect(text).not.toContain("from gemini-4-hydrogen");
+    });
+  });
+
   test("does not fall back to Groq when the visitor already left", async () => {
     const before = groqCalls;
     const res = await makeApp().request("/api/invoke", {

@@ -6,7 +6,7 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { SYSTEM_PROMPT } from "./constants";
 import { geminiTextStream, type GeminiTurn } from "../geminiText";
-import { routeLimModel } from "../lim/jev";
+import { ANTHONY_MODEL, routeLimModel } from "../lim/jev";
 import { worldPrompt } from "../lim/world";
 
 const invoke = new Hono();
@@ -71,6 +71,9 @@ type LimRequest = {
 /**
  * Jev (lim/jev.ts) picks the Gemini model: Hydrogen for regular chat, Neon
  * for playing with the jelly (toy-world orders and the toys Lim invents).
+ * Hydrogen is asked at once, alongside Jev, so regular chat never waits for
+ * the routing answer; when Jev says "jelly", that request is dropped and
+ * Neon is asked instead.
  * If the Gemini stream cannot be opened (no key, quota, outage) or ends
  * before any text (a blocked or empty answer), the previous model on Groq
  * answers instead, unless the visitor already left, when opening a second
@@ -78,25 +81,41 @@ type LimRequest = {
  * Groq never starts: the visitor would get two half answers.
  */
 async function openLimStream({ prompt, messages, world, system, signal }: LimRequest): Promise<AsyncIterable<string>> {
+  const early = new AbortController();
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) throw new Error("GEMINI_API_KEY missing");
+    const started = performance.now();
+    /** The stream on `model`, once it has said something. */
+    const open = async (model: string, stop: AbortSignal): Promise<AsyncIterable<string>> => {
+      const reply = await geminiTextStream({
+        apiKey,
+        model,
+        system,
+        messages: [...messages, { role: "user", content: prompt }],
+        signal: AbortSignal.any([AbortSignal.timeout(120_000), stop]),
+      });
+      const first = await reply.next();
+      if (first.done) throw new Error("gemini sent no text");
+      return (async function* () {
+        yield first.value;
+        yield* reply;
+      })();
+    };
+    const regular = open(ANTHONY_MODEL, AbortSignal.any([early.signal, signal]));
+    // Awaited below only when Jev keeps the regular model.
+    regular.catch(() => {});
     const { model, route, via, pJelly } = await routeLimModel({ prompt, messages, world, signal });
-    console.info(`[invoke] ${model} (route=${route ?? "-"} via=${via}${pJelly === undefined ? "" : ` pJelly=${pJelly.toFixed(2)}`})`);
-    const reply = await geminiTextStream({
-      apiKey,
-      model,
-      system,
-      messages: [...messages, { role: "user", content: prompt }],
-      signal: AbortSignal.any([AbortSignal.timeout(120_000), signal]),
-    });
-    const first = await reply.next();
-    if (first.done) throw new Error("gemini sent no text");
-    return (async function* () {
-      yield first.value;
-      yield* reply;
-    })();
+    const routedMs = Math.round(performance.now() - started);
+    if (model !== ANTHONY_MODEL) early.abort();
+    const chunks = await (model === ANTHONY_MODEL ? regular : open(model, signal));
+    console.info(
+      `[invoke] ${model} (route=${route ?? "-"} via=${via}${pJelly === undefined ? "" : ` pJelly=${pJelly.toFixed(2)}`}` +
+        ` routed=${routedMs}ms first-text=${Math.round(performance.now() - started)}ms)`,
+    );
+    return chunks;
   } catch (err) {
+    early.abort();
     if (signal.aborted) throw err;
     console.warn("[invoke] gemini unavailable, using groq:", err instanceof Error ? err.message : String(err));
     return groqStream(prompt, messages, system, signal);
