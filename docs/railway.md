@@ -83,6 +83,7 @@ Set these on the service in the Railway dashboard. The file lists them with `pre
 | `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_CLERK_PROXY_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`, `VITE_GOOGLE_PLACES_API_KEY`, `VITE_GOOGLE_MAP_TILES_API_KEY`, `VITE_ENABLE_SERVICE_WORKER` | Build-time. Changing one needs a redeploy, since it is baked into the bundle |
 | `JEV_API_KEY`, `CEREBRAS_API_KEY`, `DEEPSEEK_API_KEY`, `DEEPSEEK_API_BASE_URL`, `KLUSTER_API_KEY`, `KLUSTER_API_BASE_URL`, `KAKAO_REST_API_KEY`, `BRIGHT_DATA_API_KEY` | Optional keys, listed in the file |
 | `METRICS_TOKEN`, the agent sign-in variables | Not listed in the file. Add a name to `SET_IN_RAILWAY` before setting it, or the plan may remove it |
+| `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | Both `none` (declared in the file): Railway's receiver takes traces only. Every other `OTEL_*` variable is Railway's to set: [`observability.md`](observability.md#traces) |
 | `YT_DLP_COOKIES_B64` | The yt-dlp cookie file: `base64 < instagram.cookies \| tr -d '\n'`. The entrypoint decodes it to a file and sets `YT_DLP_COOKIES_FILE` |
 
 Never set `IG_DEV_BEARER` or `VITE_DEV_BEARER` there; the server ignores them in any Railway environment, whatever `NODE_ENV` says. `PORT` is Railway's to set.

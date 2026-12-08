@@ -142,4 +142,5 @@ USER bun
 EXPOSE 3000
 
 ENTRYPOINT ["tini", "--", "/app/deploy/docker-entrypoint.sh"]
-CMD ["bun", "run", "index.ts"]
+# The preload turns tracing on before the app loads (server/src/tracing.ts).
+CMD ["bun", "--preload", "./server/src/tracingPreload.ts", "index.ts"]

@@ -1,4 +1,5 @@
 import { hostname } from "node:os"
+import { inSpan } from "../tracing"
 import {
   autoApplyAddSuggestions,
   enhanceTrip,
@@ -292,8 +293,9 @@ export function createReviewWorker(deps: ReviewWorkerDeps): ReviewWorker {
       track(store.releaseReview(held).catch((err) => log(`[trips/review] run=${held.run.id} release failed: ${messageOf(err)}`)))
       return false
     }
+    const claimed = claim
     track(
-      runAttempt(claim).finally(() => {
+      inSpan("trip review", { "run.id": String(claimed.run.id) }, () => runAttempt(claimed)).finally(() => {
         reserved--
         slotFreed()
       }),

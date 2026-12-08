@@ -1,4 +1,5 @@
 // server/src/igPlaces/worker.ts
+import { inSpan } from '../tracing';
 import { WorkerDraining, type IgJob } from './types';
 
 export interface WorkerDeps {
@@ -52,7 +53,7 @@ export function createWorkerLoop(deps: WorkerDeps): WorkerLoop {
     const timer = setTimeout(() => ctrl.abort(new Error(`job timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
     // Free the slot at the deadline even if the processor ignores the signal.
     const deadline = new Promise<void>((resolve) => ctrl.signal.addEventListener('abort', () => resolve(), { once: true }));
-    const work = deps.process(job, ctrl.signal);
+    const work = inSpan('instagram import', { 'job.id': String(job.id) }, () => deps.process(job, ctrl.signal));
     running.set(ctrl, work.catch(() => {}).finally(() => running.delete(ctrl)));
     return Promise.race([work, deadline])
       .catch((err) => {
