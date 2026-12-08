@@ -78,6 +78,16 @@ function deliver(event: ClientEvent, at: number): void {
   void send(event).catch(() => writeUnsent([...readUnsent(), { event, at }]))
 }
 
+/** The intake (`server/src/observability.ts`) refuses a whole event whose
+ *  detail has a key over 40 characters or a string over 300, and a refused
+ *  report is not kept: cut them to fit instead. */
+function fitDetail(detail: Detail | undefined): Detail | undefined {
+  if (!detail) return undefined
+  return Object.fromEntries(
+    Object.entries(detail).map(([key, value]) => [key.slice(0, 40), typeof value === "string" ? value.slice(0, 300) : value]),
+  )
+}
+
 /** Report one event. Repeats and anything past the per-page cap are dropped;
  *  one that cannot be sent is kept for `sendUnsentEvents` on a later load. */
 export function reportClientEvent(kind: string, message: string, detail?: Detail): void {
@@ -91,7 +101,7 @@ export function reportClientEvent(kind: string, message: string, detail?: Detail
         kind,
         message: message.slice(0, 500),
         route: String(window.location?.pathname ?? "").slice(0, 200),
-        detail,
+        detail: fitDetail(detail),
       },
       Date.now(),
     )

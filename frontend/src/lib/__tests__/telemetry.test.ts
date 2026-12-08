@@ -35,6 +35,14 @@ describe("reportClientEvent", () => {
     expect(bodies(fetchMock)[0]).toMatchObject({ kind: "auth_stalled", detail: { cause: "auth" } })
   })
 
+  it("cuts detail keys and strings to what the intake accepts, rather than have the whole report refused", async () => {
+    const fetchMock = stubFetch()
+    reportClientEvent("cloud_sync", "pull failed", { message: "x".repeat(400), ["k".repeat(50)]: 1, ok: true })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    const { detail } = bodies(fetchMock)[0] as unknown as { detail: Record<string, unknown> }
+    expect(detail).toEqual({ message: "x".repeat(300), ["k".repeat(40)]: 1, ok: true })
+  })
+
   it("drops repeats and stops at ten events a page", async () => {
     const fetchMock = stubFetch()
     reportClientEvent("js_error", "same")
