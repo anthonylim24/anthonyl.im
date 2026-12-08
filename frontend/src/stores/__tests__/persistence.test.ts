@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { STORAGE_KEYS } from '@/lib/constants'
+import { replaceBreathFlowStorageData } from '@/lib/dataExport'
 import { totalXP, useGamificationStore } from '../gamificationStore'
 import { getEmptyHistoryState, useHistoryStore } from '../historyStore'
 import { getDefaultPracticeState, usePracticeStore } from '../practiceStore'
@@ -15,6 +16,27 @@ function writeFromOtherTab(key: string, state: unknown, version = 1) {
   const value = JSON.stringify({ state, version })
   localStorage.setItem(key, value)
   window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }))
+}
+
+/**
+ * Another tab's import, as this tab sees it: the import's own writes to storage,
+ * each followed by the `storage` event the browser fires here, in order.
+ */
+function importInOtherTab(data: Parameters<typeof replaceBreathFlowStorageData>[1]) {
+  const otherTab = {
+    setItem(key: string, value: string) {
+      const oldValue = localStorage.getItem(key)
+      localStorage.setItem(key, value)
+      window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue: value }))
+    },
+    removeItem(key: string) {
+      const oldValue = localStorage.getItem(key)
+      if (oldValue === null) return
+      localStorage.removeItem(key)
+      window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue: null }))
+    },
+  }
+  replaceBreathFlowStorageData(otherTab, data)
 }
 
 function persist(key: string, state: unknown, version = 1) {
@@ -102,6 +124,22 @@ describe('two tabs', () => {
     writeFromOtherTab(STORAGE_KEYS.SESSION_HISTORY, { ...getEmptyHistoryState(), sessions: [session('theirs', '2026-05-03T10:00:00.000Z')] })
 
     await expect.poll(() => useHistoryStore.getState().sessions.map((s) => s.id)).toEqual(['theirs', mine.id])
+  })
+
+  it("an import in another tab replaces this tab's data instead of merging into it", async () => {
+    useHistoryStore.setState({ sessions: [session('mine', '2026-05-01T10:00:00.000Z')] })
+    usePracticeStore.setState({ dailyGoalMinutes: 10 })
+    const imported = { ...getEmptyHistoryState(), sessions: [session('imported', '2026-04-01T10:00:00.000Z')] }
+
+    // The backup holds history only, so the import removes the other keys.
+    importInOtherTab({ [STORAGE_KEYS.SESSION_HISTORY]: JSON.stringify({ state: imported, version: 1 }) })
+
+    await expect.poll(() => useHistoryStore.getState().sessions.map((s) => s.id)).toEqual(['imported'])
+    await expect.poll(() => usePracticeStore.getState().dailyGoalMinutes).toBe(getDefaultPracticeState().dailyGoalMinutes)
+
+    // Writes after the import merge as usual: a session saved in the other tab joins the imported log.
+    writeFromOtherTab(STORAGE_KEYS.SESSION_HISTORY, { ...imported, sessions: [session('later', '2026-05-03T10:00:00.000Z'), ...imported.sessions] })
+    await expect.poll(() => useHistoryStore.getState().sessions.map((s) => s.id)).toEqual(['later', 'imported'])
   })
 
   it('a clear in another tab clears this one too', async () => {

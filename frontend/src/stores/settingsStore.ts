@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { STORAGE_KEYS } from '@/lib/constants'
-import { createBrowserJSONStorage, followOtherTabs } from '@/lib/persistStorage'
+import { createBrowserJSONStorage, followOtherTabs, isReplacingFromOtherTab } from '@/lib/persistStorage'
 import { isSoundscapeId, type SoundscapeId } from '@/breathflow/engine/soundscape'
 
 /**
@@ -144,8 +144,11 @@ export const useSettingsStore = create<SettingsState>()(
       partialize: (state): PersistedSettingsState => pickPersistedSettings(state),
       migrate: (persistedState) => migratePersistedSettingsState(persistedState),
       // zustand calls `migrate` only on a version change; same-version data is cleaned here.
+      // A key another tab's import removed is that import's defaults.
       merge: (persisted, current) =>
-        persisted === undefined ? current : { ...current, ...migratePersistedSettingsState(persisted) },
+        persisted === undefined
+          ? (isReplacingFromOtherTab() ? { ...current, ...DEFAULT_SETTINGS_STATE } : current)
+          : { ...current, ...migratePersistedSettingsState(persisted) },
     },
   ),
 )
