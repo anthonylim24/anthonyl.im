@@ -103,6 +103,11 @@ export default defineRailway(() => {
       // most) and drains the workers (server/src/shutdown.ts). 15 s lets that
       // finish before SIGKILL; the systemd unit allowed 10.
       drainingSeconds: 15,
+      // A ceiling for the server and everything it starts (Chromium, ffmpeg,
+      // yt-dlp), so a runaway process is killed and restarted instead of
+      // billed: the plan allows 8 GB. The systemd unit allowed 700 MB on a
+      // 1 GB droplet; the server idles near 50 MB.
+      limitOverride: { containers: { memoryBytes: 2_000_000_000 } },
     },
 
     env: {

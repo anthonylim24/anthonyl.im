@@ -1,6 +1,7 @@
 import app from './server/app.ts'
 import { BUN_IDLE_TIMEOUT_SEC } from './server/src/httpIdleTimeout.ts'
 import { HTTP_DRAIN_MS, onShutdown } from './server/src/shutdown.ts'
+import { startWatchdog, watchdogEnabled } from './server/src/watchdog.ts'
 
 const server = Bun.serve({
   port: process.env.PORT || 3000,
@@ -13,6 +14,10 @@ const server = Bun.serve({
 })
 
 console.log(`Listening on http://localhost:${server.port} ...`)
+
+// Railway restarts a process that exits, not one that hangs; the watchdog
+// ends a server that stops answering its own /health (server/src/watchdog.ts).
+if (watchdogEnabled(process.env) && server.port) startWatchdog({ port: server.port })
 
 // On SIGTERM, stop listening at once (another process on the port takes new
 // connections) and let the requests already here finish, for a bounded time.
