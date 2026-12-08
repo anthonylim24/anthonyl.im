@@ -20,8 +20,8 @@ export type RateLimitConsume =
   | { ok: false; retryAfter: number };
 
 /**
- * Memory bound. One bucket is ~100 bytes, so the cap is about 1 MB on a 1 GB
- * droplet. Past it the oldest bucket is evicted, which forgets one caller's
+ * Memory bound. One bucket is ~100 bytes, so the cap is about 1 MB.
+ * Past it the oldest bucket is evicted, which forgets one caller's
  * count rather than letting a flood of fresh keys grow the map without limit.
  */
 export const MAX_BUCKETS = 10_000;

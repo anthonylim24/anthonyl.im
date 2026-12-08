@@ -38,7 +38,7 @@ const CDN_FETCH_HEADERS = {
 };
 
 // Media is streamed to disk under a hard size cap (see download.ts): reading
-// a whole video into memory, then copying it, took the 1 GB droplet down.
+// a whole video into memory, then copying it, took a 1 GB server down.
 export function downloadVideo(url: string, signal?: AbortSignal): Promise<string> {
   return inTempDir('ig-video-', async (dir) => {
     const out = join(dir, 'video.mp4');

@@ -7,7 +7,7 @@
 //   railway config plan     # read-only: what would change
 //   railway config apply    # the same plan, then asks before changing anything
 //
-// How the pieces fit, the variables to set by hand and the trial run:
+// How the pieces fit and the variables to set by hand:
 // docs/railway.md.
 import { defineRailway, github, preserve, project, service } from "railway/iac";
 
@@ -92,6 +92,13 @@ export default defineRailway(() => {
     // minutes is generous: a deploy that needs longer is broken.
     healthcheck: "/health",
     healthcheckTimeout: 120,
+
+    // US West (California): the Supabase project is in us-west-2 (Oregon),
+    // and through Cloudflare a West Coast visitor's request reached the
+    // server in 30 to 45 ms here against 115 to 135 ms from US East
+    // (measured 2026-12-08). One replica: the rate limiter, the caches and
+    // the trips lock live in the process.
+    regions: { "us-west2": 1 },
 
     deploy: {
       restartPolicyType: "ALWAYS",

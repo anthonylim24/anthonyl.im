@@ -86,10 +86,11 @@ export function resetMetrics(): void {
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
 /**
- * A request made on the droplet itself (`curl localhost:3000/...`). The
- * socket alone cannot tell: nginx also connects from 127.0.0.1. Anything
- * that came through Cloudflare carries `CF-Connecting-IP` and
- * `X-Forwarded-For`, so a loopback peer without either is local.
+ * A request made inside the container or on a dev machine
+ * (`curl localhost:3000/...`). The socket alone cannot tell: a proxy on the
+ * same host also connects from 127.0.0.1. Anything that came through
+ * Cloudflare or Railway's edge carries a forwarding header, so a loopback
+ * peer without one is local.
  */
 export function isLocalRequest(c: Context): boolean {
   if (c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for") || c.req.header("x-real-ip")) {

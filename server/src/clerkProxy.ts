@@ -42,9 +42,9 @@ async function readCapped(request: Request, max: number): Promise<ArrayBuffer | 
 }
 
 // Hop-by-hop headers describe the connection a request arrived on (RFC 9110
-// §7.6.1), not the request. nginx sends Bun `Connection: close`; passed on,
-// it made Bun open a new TLS connection to Clerk for every request, and each
-// new connection can lose its SYN and stall 1 s, then 3 s.
+// §7.6.1), not the request. A proxy in front can send Bun `Connection: close`
+// (nginx did); passed on, it made Bun open a new TLS connection to Clerk for
+// every request, and each new connection can lose its SYN and stall 1 s, then 3 s.
 const HOP_BY_HOP = ["connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"];
 
 // Writes that are safe to send twice: minting a session token and marking the
@@ -76,7 +76,7 @@ export function clerkProxyHeaders(base: Headers, { secretKey, proxyUrl }: Pick<C
   // Cloudflare's own request headers describe the visitor's hop to us, and
   // Clerk sits behind Cloudflare too: it answers 403 "DNS points to
   // prohibited IP" to a request that carries cf-connecting-ip without the
-  // cdn-loop header nginx happened to pass along and Railway's edge drops.
+  // cdn-loop header, which Railway's edge drops.
   // The visitor's address travels as X-Forwarded-For, set by the caller.
   for (const name of [...headers.keys()]) if (name.startsWith("cf-")) headers.delete(name);
   headers.delete("host");
