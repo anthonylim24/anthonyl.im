@@ -735,6 +735,10 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     if (body.data.scope === "day" && !body.data.dayId) {
       return c.json({ error: "dayId required for day scope" }, 400)
     }
+    // Queued, it would hold the trip's one review slot only to fail.
+    if (body.data.scope === "day" && !result.trip.days.some((d) => d.id === body.data.dayId)) {
+      return c.json({ error: "day not found", message: "That day is no longer on the trip, so there is nothing to review." }, 404)
+    }
     if (!deps.llm || !reviews) {
       return c.json({ error: "ai_not_configured", message: "GEMINI_API_KEY or GROQ_API_KEY missing" }, 503)
     }

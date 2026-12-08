@@ -792,6 +792,29 @@ describe("enhancement endpoints", () => {
     })
     expect(res.status).toBe(400)
   })
+
+  test("a day that is not on the trip is a 404, and no review is queued for it", async () => {
+    let calls = 0
+    const { app, store } = makeApp({
+      llm: async () => {
+        calls++
+        return llmSuggest()
+      },
+    })
+    const trip = await createTrip(app)
+    const res = await app.request(`/api/trips/${trip.id}/enhance`, {
+      method: "POST",
+      headers: AUTH,
+      body: JSON.stringify({ scope: "day", dayId: "day-99" }),
+    })
+    expect(res.status).toBe(404)
+    expect(((await res.json()) as { error: string }).error).toBe("day not found")
+    expect(await store.listRuns(trip.id)).toEqual([])
+    // The trip is free for a review of a real day straight away.
+    const run = await startEnhance(app, trip.id, { scope: "day", dayId: "day-1" })
+    expect((await waitForEnhance(app, trip.id, run.id)).run.status).toBe("complete")
+    expect(calls).toBe(1)
+  })
 })
 
 describe("live-document saves (empty drafts)", () => {
