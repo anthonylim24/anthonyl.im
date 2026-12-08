@@ -15,6 +15,19 @@ describe('not-found pages', () => {
     expect(screen.getByRole('link', { name: 'Ask Anthony' })).toHaveAttribute('href', '/')
   })
 
+  it('names itself in the tab and as the main content (WCAG 2.4.2)', () => {
+    document.title = "Lim — Ask Anthony Lim's AI"
+    const view = render(
+      <MemoryRouter>
+        <SiteNotFound />
+      </MemoryRouter>,
+    )
+    expect(document.title).toBe('Page not found · anthonyl.im')
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { name: 'This page is not here.' }))
+    view.unmount()
+    expect(document.title).toBe("Lim — Ask Anthony Lim's AI")
+  })
+
   it('keeps unknown trip routes inside the planner', () => {
     render(
       <MemoryRouter>
