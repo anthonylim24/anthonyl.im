@@ -332,6 +332,22 @@ describe('sw.js', () => {
     }
   })
 
+  it('hands a preloaded API or Clerk navigation to the page, so its request is sent once', async () => {
+    const sw = loadWorker(async () => basic('fetched'))
+    for (const path of ['/__clerk/v1/oauth_callback?code=once', '/api/trips']) {
+      const preloaded = basic('preloaded')
+      const { response } = sw.startNavigation(path, { preloadResponse: Promise.resolve(preloaded) })
+      expect(await response).toBe(preloaded)
+    }
+    expect(sw.fetch).not.toHaveBeenCalled()
+    expect(sw.cached(version)).toEqual([])
+
+    // A browser without navigation preload resolves it to undefined.
+    const { response } = sw.startNavigation('/__clerk/v1/oauth_callback?code=once', { preloadResponse: Promise.resolve(undefined) })
+    expect(await (await response!).text()).toBe('fetched')
+    expect(sw.fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('drops old caches, trims the runtime cache, and never navigates clients on activate', async () => {
     const sw = loadWorker(async () => basic('x', 'text/javascript'))
     sw.store.set('korea-offline-v1', new Map())
