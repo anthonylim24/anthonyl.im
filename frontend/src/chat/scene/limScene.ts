@@ -2856,8 +2856,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     weather.step(dt, t, { w: reach, h: topY }, camera, 0)
     lighting?.update(u.night.value)
     const drawn = performance.now()
-    if (post) post.render()
-    else renderer.render(scene, camera)
+    // A rehearsal is for the simulation: nobody sees its pictures, and each one is a whole frame the
+    // GPU has to work through before the stage can be shown (the warm-up's own draws cover the shaders).
+    if (!rehearsing) {
+      if (post) post.render()
+      else renderer.render(scene, camera)
+    }
     const sent = performance.now()
     note(cpuMs, sent - began)
     void gpuQueue?.onSubmittedWorkDone().then(() => note(gpuMs, performance.now() - sent))

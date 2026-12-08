@@ -9,6 +9,8 @@ const fake = vi.hoisted(() => ({
   stage: null as null | { dispose: () => void; start: () => void },
   /** The scene the stage last drew. */
   drawn: null as null | { traverse(fn: (o: unknown) => void): void },
+  /** Pictures the stage has drawn. */
+  draws: 0,
   lose: [] as ((reason: string) => void)[],
 }))
 
@@ -20,6 +22,7 @@ vi.mock('../../three/stage', async () => {
       fake.stage = {
         renderer: { backend: {}, setClearColor: vi.fn(), compileAsync: () => fake.compile(), render: (scene: never) => {
           fake.drawn = scene
+          fake.draws++
         }, info: { render: {} } },
         time: 0,
         size: { w: 800, h: 600 },
@@ -94,6 +97,18 @@ describe('createLimScene bring-up', () => {
     expect(live.size).toBe(0)
     expect(fake.stage!.dispose).toHaveBeenCalledOnce()
     expect(fake.stage!.start).not.toHaveBeenCalled()
+  })
+})
+
+describe('createLimScene warm-up', () => {
+  it('rehearses the simulation without drawing its frames: only the warm-up batches and the still frame are drawn', async () => {
+    const { host } = watchedHost()
+    fake.draws = 0
+    const scene = await createLimScene(options(host))
+    // One draw after the first compile, one per probe batch (3), one still frame. Each rehearsal
+    // (six frames after every draw) used to draw too: 29 whole frames for the GPU to work through.
+    expect(fake.draws).toBe(5)
+    scene.dispose()
   })
 })
 
