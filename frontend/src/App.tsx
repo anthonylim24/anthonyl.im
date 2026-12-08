@@ -146,6 +146,7 @@ function App() {
   // Where a press on the grip began, and whether it has turned into a drag.
   const grip = useRef<{ from: number; moved: boolean } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const logInnerRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<ComposerHandle>(null);
   const stick = useRef(true);
   const pendingStunt = useRef<Stunt | null>(null);
@@ -447,6 +448,20 @@ function App() {
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [messages, nextQuestions]);
 
+  // The transcript also grows with no new message: the markdown renderer arrives after the plain
+  // text it replaces, a code block highlights, the keyboard shrinks the log. Stay at the bottom then too.
+  useEffect(() => {
+    const el = logRef.current;
+    const inner = logInnerRef.current;
+    if (!el || !inner || typeof ResizeObserver === "undefined") return;
+    const pin = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    pin.observe(inner);
+    pin.observe(el);
+    return () => pin.disconnect();
+  }, []);
+
   const jumpToLatest = () => {
     const el = logRef.current;
     if (!el) return;
@@ -717,7 +732,7 @@ function App() {
           aria-relevant="additions"
           aria-busy={busy}
         >
-          <div {...sx(chatbot.logInner)}>
+          <div ref={logInnerRef} {...sx(chatbot.logInner)}>
             {empty ? (
               <div {...sx(chatbot.empty)}>
                 <span {...sx(chatbot.kicker)}>

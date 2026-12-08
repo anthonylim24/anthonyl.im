@@ -140,6 +140,34 @@ describe('Lim page', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 2_000, behavior: 'auto' })
   })
 
+  it('stays at the latest message when the transcript grows without a new message', () => {
+    const observers: (() => void)[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly cb: () => void) {
+        observers.push(() => this.cb())
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    })
+    localStorage.setItem('lim-chat-v1', JSON.stringify([
+      { id: 'q', role: 'user', content: 'Show me some code', timestamp: 1 },
+      { id: 'a', role: 'assistant', content: '```ts\nconst a = 1\n```', timestamp: 2, status: 'done' },
+    ]))
+    try {
+      renderAt()
+      const log = screen.getByRole('log', { name: 'Conversation' })
+      let height = 900
+      Object.defineProperties(log, { scrollHeight: { get: () => height }, clientHeight: { value: 400 } })
+      // The markdown renderer arrives and the reply is taller than its plain-text stand-in.
+      height = 1_600
+      act(() => observers.forEach((fire) => fire()))
+      expect(log.scrollTop).toBe(1_600)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('needs Alt+Shift for the lights and sound shortcuts', () => {
     renderAt()
     const night = screen.getByRole('button', { name: 'Night mode' })
