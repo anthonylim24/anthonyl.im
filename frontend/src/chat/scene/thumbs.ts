@@ -8,6 +8,7 @@
  * or with focus is animated: it turns once round and settles.
  */
 import * as THREE from 'three/webgpu'
+import { disposeRenderer } from '../../three/stage'
 import type { ItemSpec } from '../world/spec'
 import { Fixture, fixtureKind } from './fixtures'
 import { buildItemModel, createItemMaterials } from './items'
@@ -201,7 +202,7 @@ export async function createThumbs(opts: { night: boolean; reducedMotion: boolea
       models.clear()
       stills.clear()
       cards.clear()
-      renderer.dispose()
+      disposeRenderer(renderer)
     },
   }
 }

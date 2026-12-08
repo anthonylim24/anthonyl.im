@@ -52,6 +52,16 @@ export type Stage = {
   dispose(): void
 }
 
+/**
+ * Dispose a renderer that was handed its canvas. The WebGL2 fallback keeps the context of a canvas it
+ * did not make: give it back once the renderer is done, or every rebuild holds one more until the page
+ * is collected and the browser starts dropping the oldest.
+ */
+export function disposeRenderer(renderer: THREE.WebGPURenderer) {
+  const gl = (renderer.backend as { gl?: WebGL2RenderingContext | null }).gl
+  void renderer.dispose().then(() => gl?.getExtension('WEBGL_lose_context')?.loseContext())
+}
+
 export async function createStage({ canvas, host: initialHost, reducedMotion, maxDpr = 1.75, alpha = false, shed }: StageOptions): Promise<Stage> {
   let host: HTMLElement | null = initialHost
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha })
@@ -199,10 +209,7 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
       io.disconnect()
       ro.disconnect()
       document.removeEventListener('visibilitychange', sync)
-      // The WebGL2 fallback keeps a context it was handed a canvas for: give it back, or every rebuild
-      // holds one more until the page is collected and the browser starts dropping the oldest.
-      const gl = (renderer.backend as { isWebGLBackend?: boolean; gl?: WebGL2RenderingContext | null }).gl
-      void renderer.dispose().then(() => gl?.getExtension('WEBGL_lose_context')?.loseContext())
+      disposeRenderer(renderer)
     },
   }
 }
