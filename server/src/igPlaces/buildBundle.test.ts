@@ -302,4 +302,48 @@ describe('buildBundle: when the job stops', () => {
     await expect(build(imagePost, { signal: AbortSignal.abort(new Error('job timed out')) })).rejects.toThrow(/timed out/);
     expect(downloadImage).not.toHaveBeenCalled();
   });
+
+  describe('a video download started before the post was fetched', () => {
+    const analyzed = { transcript: 't', ocrText: '', places: [] };
+    const builder = (over: Record<string, unknown> = {}) => {
+      const d = {
+        transcribe: mock(async () => ''),
+        ocr: mock(async () => ''),
+        downloadVideo: mock(async () => '/nowhere/direct.mp4'),
+        downloadVideoFallback: mock(async () => '/nowhere/ytdlp.mp4'),
+        downloadImage: mock(async () => 'unused'),
+        extractFrames: mock(async () => []),
+        geminiVideoAnalyzer: mock(async () => analyzed),
+        ...over,
+      };
+      return { d, build: createBundleBuilder(d as any) };
+    };
+    const post = { ...videoPost, url: 'https://www.instagram.com/reel/A' };
+
+    test('is used as the video, and yt-dlp is not asked again', async () => {
+      const { d, build } = builder();
+      const b = await build(post, { prefetchedVideo: { url: post.url, path: Promise.resolve('/nowhere/early.mp4') } });
+      expect(d.downloadVideoFallback).not.toHaveBeenCalled();
+      expect(d.downloadVideo).not.toHaveBeenCalled();
+      expect((d.geminiVideoAnalyzer.mock.calls[0] as any[])[1]).toBe('/nowhere/early.mp4');
+      expect(b.transcript).toBe('t');
+    });
+
+    test('when it failed for the same address, the direct download is next', async () => {
+      const { d, build } = builder();
+      const path = Promise.reject(new Error('yt-dlp exit 1'));
+      path.catch(() => {});
+      await build(post, { prefetchedVideo: { url: post.url, path } });
+      expect(d.downloadVideoFallback).not.toHaveBeenCalled();
+      expect(d.downloadVideo).toHaveBeenCalledTimes(1);
+    });
+
+    test("when it failed for another address, yt-dlp tries the post's own", async () => {
+      const { d, build } = builder();
+      const path = Promise.reject(new Error('yt-dlp exit 1'));
+      path.catch(() => {});
+      await build(post, { prefetchedVideo: { url: 'https://www.instagram.com/share/reel/X', path } });
+      expect((d.downloadVideoFallback.mock.calls[0] as any[])[0]).toBe(post.url);
+    });
+  });
 });

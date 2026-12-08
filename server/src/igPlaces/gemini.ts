@@ -517,6 +517,9 @@ export function createGeminiVideoTranscriber(deps: GeminiVideoTranscriberDeps): 
   };
 }
 
+const FILE_POLL_FIRST_MS = 300;
+const FILE_POLL_MAX_MS = 1500;
+
 async function uploadFile(
   apiKey: string,
   filePath: string,
@@ -563,12 +566,16 @@ async function uploadFile(
   if (!meta.file?.uri || !meta.file.name) throw new Error('gemini upload: missing file uri/name');
 
   // Step 3: poll for ACTIVE. Files are usually ready in 2-10s; cap at 60s.
+  // The first checks come quickly and then ease off: at a fixed 1.5 s the
+  // job waited, on average, 750 ms past the moment the file was ready.
   let state = meta.file.state;
   const fileName = meta.file.name;
   const deadline = Date.now() + 60_000;
+  let wait = FILE_POLL_FIRST_MS;
   while (state === 'PROCESSING') {
     if (Date.now() > deadline) throw new Error('gemini upload: file PROCESSING > 60s');
-    await delay(1500, signal);
+    await delay(wait, signal);
+    wait = Math.min(FILE_POLL_MAX_MS, Math.round(wait * 1.5));
     const sR = await f(`${GEMINI_BASE}/${fileName}`, {
       headers: { 'x-goog-api-key': apiKey },
       signal,
