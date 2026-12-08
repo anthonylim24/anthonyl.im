@@ -888,14 +888,15 @@ body {
   --trips-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   /* Brand accent: chrome everywhere (focus rings, AI, switches, the mark).
      It never changes with the trip. */
-  --brand: #b8400f;
+  /* 4.56:1 on --brand-soft over the canvas (the "Improve with AI" pill), 5.1:1 on the canvas. */
+  --brand: #b33e0e;
   --brand-fill: #f0582b;
   --brand-soft: rgb(240 88 43 / 0.1);
   /* Solid, not a tint: a focus ring needs 3:1 against the paper it sits on,
      and the text tone has it in both themes (dark redefines --brand). */
   --brand-ring: var(--brand);
   /* Trip accent (pins, route, date tiles, covers). Defaults to the brand. */
-  --ta: #b8400f;
+  --ta: #b33e0e;
   --ta-strong: #96330b;
   --ta-fill: #f0582b;
   --ta-on: #ffffff;
