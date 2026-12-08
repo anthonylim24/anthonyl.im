@@ -772,8 +772,9 @@ export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, 
         )}
 
         {controls}
-        {/* After the chrome in the DOM so Tab reaches Close first; under it on screen (z-index). */}
-        <div ref={pinRef} {...sx(p.pins, status === "ready" && p.shown)} />
+        {/* After the chrome in the DOM so Tab reaches Close first; under it on screen (z-index).
+            Until the reveal the pins are transparent under the veil: out of Tab and the reading order too. */}
+        <div ref={pinRef} {...sx(p.pins, status === "ready" && p.shown)} inert={status !== "ready"} />
 
         {!failed && wide && (credit || sharpening) && (
           <div {...sx(p.creditRow)}>
