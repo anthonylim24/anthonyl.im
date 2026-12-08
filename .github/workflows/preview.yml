@@ -103,15 +103,25 @@ jobs:
               echo "::error::$PREVIEW_URL reports Clerk '$PREVIEW_CLERK'. A preview must never verify production sign-ins."
               exit 1 ;;
           esac
+          # Railway's edge can keep sending some requests to the deployment
+          # it is replacing for a few seconds after the new one reports the
+          # right commit, so one wrong answer is not a failure yet.
+          check() {
+            local what="$1" try
+            shift
+            for try in 1 2 3 4 5 6; do
+              if "$@"; then return 0; fi
+              [ "$try" = 6 ] || sleep 5
+            done
+            echo "::error::$what"
+            return 1
+          }
+          page_ok() { [ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$1" || true)" = "200" ]; }
+          noindex() { curl -sSI --max-time 20 "$1" | tr -d '\r' | grep -iq '^x-robots-tag:.*noindex'; }
           for path in / /lab /breathwork /trips; do
-            code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "${PREVIEW_URL}${path}")"
-            [ "$code" = "200" ] || { echo "::error::${PREVIEW_URL}${path} answered $code"; exit 1; }
+            check "${PREVIEW_URL}${path} did not answer 200" page_ok "${PREVIEW_URL}${path}"
           done
-          robots="$(curl -sSI --max-time 20 "$PREVIEW_URL/" | tr -d '\r' | grep -i '^x-robots-tag:' || true)"
-          case "$robots" in
-            *noindex*) ;;
-            *) echo "::error::$PREVIEW_URL is missing X-Robots-Tag: noindex"; exit 1 ;;
-          esac
+          check "$PREVIEW_URL is missing X-Robots-Tag: noindex" noindex "$PREVIEW_URL/"
           {
             echo "### Preview"
             echo ""
