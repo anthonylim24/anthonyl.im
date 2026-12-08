@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import {
@@ -60,7 +61,10 @@ export function createAgentSessionRouter(deps: AgentSessionDeps) {
     ),
   );
 
-  agent.post("/session", zValidator("json", bodySchema), async (c) => {
+  // The body is read before the bearer is checked; it is a few hundred bytes.
+  const sized = bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json({ error: "too_large" }, 413) });
+
+  agent.post("/session", sized, zValidator("json", bodySchema), async (c) => {
     if (!deps.clerkSecretKey || !deps.onBehalfOf) {
       return c.json({ error: "not_configured" }, 404);
     }

@@ -1,5 +1,6 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { getConnInfo } from "hono/bun";
+import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { secretsEqual } from "./agentTasks";
@@ -219,6 +220,8 @@ const ClientEvent = z.object({
   detail: z.record(z.string().max(40), z.union([z.string().max(300), z.number(), z.boolean(), z.null()])).optional(),
 });
 
+const MAX_EVENT_CHARS = 4_000;
+
 const printable = (value: string) => value.replace(/[^\x20-\x7e]+/g, " ");
 
 /** `POST /` takes one small event from the browser (an error, a stalled
@@ -226,9 +229,12 @@ const printable = (value: string) => value.replace(/[^\x20-\x7e]+/g, " ");
  *  third-party analytics are still visible. Nothing is stored. */
 export function createTelemetryRouter(log: (line: string) => void = console.warn) {
   const router = new Hono();
-  router.post("/", async (c) => {
+  const tooLarge = (c: Context) => c.json({ error: "too_large" }, 413);
+  // 4,000 characters are at most 12,000 bytes of UTF-8. Capped before the
+  // read, so a huge body is refused without being held in memory first.
+  router.post("/", bodyLimit({ maxSize: MAX_EVENT_CHARS * 3, onError: tooLarge }), async (c) => {
     const text = await c.req.text();
-    if (text.length > 4_000) return c.json({ error: "too_large" }, 413);
+    if (text.length > MAX_EVENT_CHARS) return tooLarge(c);
     let parsed;
     try {
       parsed = ClientEvent.safeParse(JSON.parse(text));

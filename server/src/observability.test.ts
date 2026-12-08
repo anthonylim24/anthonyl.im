@@ -138,6 +138,22 @@ test("telemetry logs a valid event and rejects junk", async () => {
   expect((await post(JSON.stringify({ kind: "x_y", message: "m".repeat(5000) }))).status).toBe(413);
 });
 
+test("telemetry refuses a huge body without reading it to the end", async () => {
+  const app = new Hono().route("/api/telemetry", createTelemetryRouter(() => {}));
+  const chunk = new Uint8Array(256 * 1024).fill(0x20);
+  let pulled = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulled >= 64 * 1024 * 1024) return controller.close();
+      pulled += chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  });
+  const res = await app.fetch(new Request("http://x/api/telemetry", { method: "POST", body, duplex: "half" } as RequestInit));
+  expect(res.status).toBe(413);
+  expect(pulled).toBeLessThan(1024 * 1024);
+});
+
 test("canReadMetrics: the token from anywhere, or a local request without it", async () => {
   const app = new Hono();
   app.get("/m", (c) => c.text(canReadMetrics(c, "metrics-secret") ? "yes" : "no"));
