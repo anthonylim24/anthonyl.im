@@ -88,6 +88,21 @@ describe('completeSession persistence bridge', () => {
     expect(second.newBadgeIds).not.toContain('first_session')
   })
 
+  it('awards First Breath ("Complete your first session") only for a session breathed to the end', () => {
+    const early = completeSession({ techniqueId: 'box_breathing', rounds: 2, plannedRounds: 6, holdTimes: [] })
+    expect(early.newBadgeIds).not.toContain('first_session')
+    expect(useGamificationStore.getState().earnedBadges).not.toContain('first_session')
+
+    const full = completeSession({ techniqueId: 'box_breathing', rounds: 6, plannedRounds: 6, holdTimes: [] })
+    expect(full.newBadgeIds).toContain('first_session')
+  })
+
+  it('never takes First Breath back from someone who holds it', () => {
+    useGamificationStore.getState().unlockBadges(['first_session'])
+    completeSession({ techniqueId: 'box_breathing', rounds: 2, plannedRounds: 6, holdTimes: [] })
+    expect(useGamificationStore.getState().earnedBadges).toContain('first_session')
+  })
+
   it('applies the streak multiplier from consecutive local days', () => {
     const now = new Date()
     const yesterday = new Date(now)
