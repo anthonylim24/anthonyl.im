@@ -20,8 +20,7 @@
 
 ## Architecture
 
-See the Instagram import row in [`docs/trips.md`](../../../docs/trips.md)
-(routes, job lifecycle, client sheet). The keys each stage needs are checked
+Routes are mounted in `server/src/mountApi.ts`. The keys each stage needs are checked
 in `server/src/config.ts`.
 
 ## Kept pictures

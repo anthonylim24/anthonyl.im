@@ -65,7 +65,7 @@ fast-check prints a shrunk counterexample: a short list of steps. Replay it as a
 
 - **Real bug.** The story is something a traveller can do, and the end state breaks the promise in the app. Reproduce it in the browser if you can (`save.spec.ts` shows how to hold a PATCH with `page.route`). Fix the code. Add the shrunk steps to the pinned examples at the bottom of the test so they run first every time.
 - **Modelling error.** The story needs something the app cannot do: two events in one dispatch that the app splits, a request the shell would never send, a 409 the server would never answer. Fix the model in the test, and say in the commit which code fact it now matches.
-- **Intended behaviour.** The promise is wrong for this case. Check `docs/trips.md` first. For example, when both sides edit the same stop, the traveller's version of that stop wins whole (`mergeItems`); `keepsTheirs` skips stops the traveller touched for that reason. Change the property only when the doc says so, and update the doc in the same change.
+- **Intended behaviour.** The promise is wrong for this case. For example, when both sides edit the same stop, the traveller's version of that stop wins whole (`mergeItems`); `keepsTheirs` skips stops the traveller touched for that reason. Change the property only when the person who owns the behaviour says so.
 
 Never raise the run count, drop a pinned example or loosen an assertion to make a failure go away.
 
