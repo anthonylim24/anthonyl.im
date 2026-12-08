@@ -1,5 +1,6 @@
 import { SignIn, SignUp, useAuth } from '@clerk/clerk-react'
 import { Navigate } from 'react-router-dom'
+import { useAuthStall } from '@/lib/authStall'
 import { BootHold } from '@/lib/bootScreen'
 import { CLERK_ENABLED } from '@/lib/clerk'
 import { sx } from '@/styles/merge'
@@ -26,6 +27,9 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
 
 function AuthForm({ mode }: { mode: AuthMode }) {
   const { isLoaded } = useAuth()
+  // A sign-in service the network blocks would hold the boot screen for ever:
+  // report what is in the way, and reload once everything answers again.
+  useAuthStall(isLoaded, false)
   const Form = modes[mode]
   return (
     <main {...sx(authPage.shell, 'trips')}>

@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { clearBoot, paintBoot } from '@/test/bootPage'
 
 const clerk = vi.hoisted(() => ({ isLoaded: false }))
@@ -13,6 +13,13 @@ vi.mock('@clerk/clerk-react', () => ({
 }))
 
 import { AuthPage } from '../AuthPage'
+import { STALL_AFTER_MS } from '@/lib/authStall'
+import { resetClientEvents } from '@/lib/telemetry'
+
+// The telemetry sender is a lazy chunk: load it before fake timers start.
+beforeAll(async () => {
+  await import('@/lib/telemetrySend')
+})
 
 const page = () => (
   <MemoryRouter initialEntries={['/sign-in']}>
@@ -23,6 +30,9 @@ const page = () => (
 afterEach(() => {
   clerk.isLoaded = false
   clearBoot()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  resetClientEvents()
 })
 
 describe('the sign-in page', () => {
@@ -37,5 +47,26 @@ describe('the sign-in page', () => {
     await act(async () => {})
     expect(view.getByRole('form', { name: 'Sign in' })).toBeInTheDocument()
     expect(boot).toHaveAttribute('data-state', 'leaving')
+  })
+
+  // A network that blocks the sign-in service is the case docs/observability.md
+  // names: the page must say so to the server log, as Trips' gate does.
+  it('reports a sign-in that never loads, with what is in the way', async () => {
+    vi.useFakeTimers()
+    const sent: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes('/api/telemetry')) sent.push(String(init?.body))
+        return new Response('{}', { status: 200 })
+      }),
+    )
+    paintBoot('/sign-in')
+    render(page())
+
+    await act(() => vi.advanceTimersByTimeAsync(STALL_AFTER_MS + 50))
+
+    const report = sent.map((body) => JSON.parse(body)).find((event) => event.kind === 'auth_stalled')
+    expect(report?.detail).toMatchObject({ cause: 'auth' })
   })
 })
