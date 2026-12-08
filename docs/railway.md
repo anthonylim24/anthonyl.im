@@ -52,7 +52,7 @@ Set these on the service in the Railway dashboard. The file lists them with `pre
 | Variable | Notes |
 |----------|-------|
 | `CLERK_SECRET_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `APIFY_TOKEN` | Copy from the droplet's `~/.env`, the only copy of the server secrets |
-| `GOOGLE_MAPS_API_KEY` | The droplet's key is IP-restricted to the droplet. It answers from Railway only once the key allows Railway's outbound address (Static Outbound IPs) or the restriction changes |
+| `GOOGLE_MAPS_API_KEY` | Not the droplet's key: that one is IP-restricted to the droplet and stays as it is for rollback. Railway gets a key of its own, restricted by API with quota caps and no IP restriction |
 | `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`, `VITE_GOOGLE_PLACES_API_KEY`, `VITE_GOOGLE_MAP_TILES_API_KEY` | Build-time, from the `FRONTEND_ENV` GitHub secret and the `VITE_*` repository secret and variables. Changing one needs a redeploy, since it is baked into the bundle |
 | Optional keys in `~/.env` (`JEV_API_KEY`, `CEREBRAS_API_KEY`, `KAKAO_REST_API_KEY`, `BRIGHT_DATA_API_KEY`, `METRICS_TOKEN`, the agent sign-in variables) | Same meaning as in [`env.md`](env.md). Add each one's name to `SET_IN_RAILWAY` if the plan would remove it |
 | `YT_DLP_COOKIES_B64` | Replaces the droplet's `/etc/yt-dlp/instagram.cookies`: `base64 < instagram.cookies \| tr -d '\n'`. The entrypoint decodes it to a file and sets `YT_DLP_COOKIES_FILE` |
