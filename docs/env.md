@@ -19,21 +19,22 @@ Optional / feature-gated:
 - `CEREBRAS_API_KEY` — Groq 429 fallback
 - `GOOGLE_VISION_API_KEY` — defaults to Maps key
 - `KAKAO_REST_API_KEY` — Korea geocode assist
-- `AGENT_LOGIN_SECRET`, `CLERK_AGENT_USER_ID` / `CLERK_AGENT_USER_EMAIL`, `AGENT_GITHUB_REPO` — preview screenshot login
+- `AGENT_LOGIN_SECRET`, `CLERK_AGENT_USER_ID` / `CLERK_AGENT_USER_EMAIL`, `AGENT_GITHUB_REPO` — screenshot login on production (`POST /api/agent/session`). A PR preview uses the development instance's `CLERK_SECRET_KEY` instead ([`pr-previews.md`](pr-previews.md))
+- `RAILWAY_ENVIRONMENT_NAME`, `RAILWAY_GIT_COMMIT_SHA`, `RAILWAY_PUBLIC_DOMAIN` — set by Railway, never by hand. Any environment name other than `production` marks a preview: workers off, a production `CLERK_SECRET_KEY` ignored, `X-Robots-Tag: noindex`, and `/health` reports `preview` and `clerk` (`server/src/railwayEnv.ts`). `/health` reports the commit everywhere on Railway
 - `METRICS_TOKEN` — optional. `Authorization: Bearer <METRICS_TOKEN>` reads `/health/metrics` from off the droplet; unset, only a local request can (see [`observability.md`](observability.md))
-- `IG_WORKER_*` — worker knobs. A job this process queues (or retries) starts at once; `IG_WORKER_POLL_MS` (default 60 s) is only the sweep for stale jobs, due retries and jobs a PR preview queued
+- `IG_WORKER_*` — worker knobs. A job this process queues (or retries) starts at once; `IG_WORKER_POLL_MS` (default 60 s) is only the sweep for stale jobs, due retries and jobs a PR preview queued. Forced off in a Railway environment not named `production`, as is `TRIPS_REVIEW_WORKER`
 - `TRIPS_REVIEW_WORKER` — the AI review queue's sweep (`server/src/trips/reviewWorker.ts`): every 60 s, and once at boot, it claims retries, runs whose worker died, and runs a restart left behind. Default on when `NODE_ENV=production`, off otherwise (so `bun test` starts no timers and a dev server holding real Supabase keys never claims production reviews). Off, a review still starts in this process the moment `/enhance` queues it, and retries its own failed attempts; set `TRIPS_REVIEW_WORKER=true` locally to exercise restarts
 - `YT_DLP_COOKIES_FILE` — optional path to a Netscape cookie file for yt-dlp (`deploy/README.md`). In the container image, `YT_DLP_COOKIES_B64` (the same file, base64) is decoded to a file at start and sets it ([`railway.md`](railway.md))
 - `REUSE_PORT=1` — listen with SO_REUSEPORT (`index.ts`), so `deploy/restart.sh` can keep a second copy of the server on :3000 while the unit restarts. The systemd unit sets it; leave it unset elsewhere, so a second server on the port fails instead of quietly sharing it
 - `RATE_LIMITS=off` — **non-production** only: every rate limiter lets requests through, for local and e2e stacks where one dev user drives many tests at once (`frontend/playwright.config.ts` sets it). Ignored with a `[config] !!!` warning when `NODE_ENV=production`
-- `IG_DEV_BEARER` / `VITE_DEV_BEARER` — **non-production** Clerk bypass only (compared in constant time). With `NODE_ENV=production` (the droplet and the PR-preview sidecar) both are ignored and the server logs one loud `[config] !!!` warning at boot if either is set; it does not refuse to start. **Never** set them in production or PR previews.
+- `IG_DEV_BEARER` / `VITE_DEV_BEARER` — **non-production** Clerk bypass only (compared in constant time). With `NODE_ENV=production` (the droplet, Railway and its PR previews) both are ignored and the server logs one loud `[config] !!!` warning at boot if either is set; it does not refuse to start. **Never** set them in production or PR previews.
 
 Frontend (`frontend/.env` from CI secret `FRONTEND_ENV`):
 - `VITE_CLERK_PUBLISHABLE_KEY`
 - `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`
 - `VITE_POSTHOG_KEY`
 - `VITE_GOOGLE_PLACES_API_KEY`, `VITE_GOOGLE_MAP_TILES_API_KEY` — the photoreal 3D view's tiles and place photos only. Trips maps (MapLibre + OpenFreeMap) and city search (Open-Meteo) need no key; place search adds Google results through the server's `GOOGLE_MAPS_API_KEY`
-- `VITE_ENABLE_SERVICE_WORKER` — preview builds disable registration
-- `VITE_API_BASE` / `VITE_BASE` — preview builds only
+- `VITE_ENABLE_SERVICE_WORKER` — `false` in Railway's `preview` environment, so PR previews register none
+- `VITE_API_BASE` / `VITE_BASE` — unused since previews moved to Railway PR environments
 
 See `frontend/.env.example` and `server/src/config.ts`.

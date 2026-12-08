@@ -68,10 +68,10 @@ anthonyl.im/
 │   ├── vite.config.ts           # codeSplitting: three, tiles3d, effect, markdown, …
 │   └── index.html               # Per-route OG / favicon swap
 ├── server/
-│   ├── app.ts                   # Hono: middleware, agent session, review sweep, preview mount
+│   ├── app.ts                   # Hono: middleware, agent session, review sweep, health
 │   └── src/
 │       ├── config.ts            # Env schema
-│       ├── mountApi.ts          # Every /api/* route production and the preview sidecar share
+│       ├── mountApi.ts          # Every /api/* route
 │       ├── distFiles.ts         # mountSite: static files, SPA fallback, OG tags
 │       ├── routes/
 │       │   ├── invoke.ts        # POST /api/invoke — chatbot SSE
@@ -81,7 +81,8 @@ anthonyl.im/
 │       ├── trips/               # Domain, store, AI, chat
 │       ├── igPlaces/            # Instagram pipeline: Apify fetch, Gemini extraction, worldwide geocoding
 │       ├── gemini*.ts           # Shared Gemini stream/tools/grounding
-│       ├── preview*.ts          # PR preview router + sidecar
+│       ├── railwayEnv.ts        # What Railway tells the process: preview environment, commit, host
+│       ├── railwayPreview.ts    # Find a PR's Railway preview through GitHub and wait for a commit
 │       └── middleware/          # clerkAuth, rateLimit
 ├── scripts/                     # wait-for-preview.ts, clerk-agent-login.ts (Trips screenshots: frontend/scripts/capture-trips.mjs)
 ├── docs/ci-cd.md
@@ -167,9 +168,9 @@ PR opened ─────► .github/workflows/pr.yml ─┬─► pr-server-tes
                                            ├─► pr-cloud-setup
                                            └─► pr-gate (aggregate; starts immediately; required by branch protection)
 
-PR opened ─────► .github/workflows/preview.yml ─► build + publish
-                                              → https://anthonyl.im/preview/pr/<n>/
-                                              (frontend + loopback API sidecar; not a merge gate)
+PR opened ─────► Railway PR environment ─► the PR's image on its own *.up.railway.app address
+                 .github/workflows/preview.yml ─► waits for it, checks it is off production sign-in
+                                              (not a merge gate; docs/pr-previews.md)
 
 merge to main ─► .github/workflows/deploy.yml ─► test → build → stage next → SCP dist
                                               → atomic swap → deploy/restart.sh (rollback on fail)
@@ -180,7 +181,7 @@ merge to main ─► Railway (waits for the commit's workflows, builds the Docke
                                               → deploy/smoke.sh → rollback + `deploy` issue on failure
 ```
 
-Shared install/cache lives in `.github/actions/setup-ci`. Bun is pinned by `.bun-version` for CI and the droplet (the deploy installs that version when the droplet differs); bump it there. Docs-only merges (`*.md`, `docs/`, agent config) skip the deploy, and PRs that touch neither `frontend/` nor `server/` skip the preview. Dependabot minor/patch PRs auto-merge once `pr-gate` is green; majors wait for a human. Lockfiles are text `bun.lock` (Dependabot `package-ecosystem: bun`). Never reintroduce binary `bun.lockb`.
+Shared install/cache lives in `.github/actions/setup-ci`. Bun is pinned by `.bun-version` for CI and the droplet (the deploy installs that version when the droplet differs); bump it there. Docs-only merges (`*.md`, `docs/`, agent config) skip the deploy, and PRs that change nothing the image is built from skip the preview check. Dependabot minor/patch PRs auto-merge once `pr-gate` is green; majors wait for a human. Lockfiles are text `bun.lock` (Dependabot `package-ecosystem: bun`). Never reintroduce binary `bun.lockb`.
 
 **Branch protection on `main` requires the `pr-gate` aggregate check.** This is enforced for admins too (`enforce_admins: true` in `.github/branch-protection.json`), so a red gate genuinely blocks merge — `gh pr merge --admin` will refuse. `pr-gate` starts immediately (it must not use `needs:`) so merge UIs wait instead of racing GitHub's required-check registration. To inspect or re-apply the protection:
 
@@ -298,6 +299,7 @@ Full list: [`docs/env.md`](docs/env.md). Schema: `server/src/config.ts`; fronten
 - `CLERK_SECRET_KEY` is required in production; without it every Clerk-gated route answers 401.
 - `GEMINI_API_KEY` is the primary model everywhere (Gemini 4 Neon, `gemini-4-neon`), except Lim's chat, where Jev (`JEV_API_KEY`) sends regular chat to Gemini 4 Hydrogen and toy generation to Neon; `GROQ_API_KEY` is the backup.
 - `IG_DEV_BEARER` / `VITE_DEV_BEARER` are a local-only Clerk bypass, ignored (with a loud warning) when `NODE_ENV=production`. **Never** set them in production or PR previews.
+- A Railway environment not named `production` is a preview: it never runs the background jobs and ignores a production `CLERK_SECRET_KEY` (`server/src/railwayEnv.ts`).
 
 ---
 
@@ -443,10 +445,10 @@ Trips is the one installable app: every page links `trips.webmanifest` (scope `/
 When creating a pull request that includes frontend changes (any modifications to files in `frontend/src/` that affect UI — components, pages, CSS, layout, styles), you **must** attempt to capture screenshots of the affected pages using the Chrome MCP tools before creating the PR. Include these screenshots in the PR description under a `## Screenshots` section.
 
 **Process:**
-1. Prefer the remote PR preview (`https://anthonyl.im/preview/pr/<n>/`). Wait with `bun scripts/wait-for-preview.ts --pr <n> --sha <head-sha>` (see [`docs/pr-previews.md`](docs/pr-previews.md)). No local Vite server required.
-2. For Clerk-gated preview routes (`/trips` and every trip under it), run `bun scripts/clerk-agent-login.ts --pr <n> --path /trips` once. The helper applies a screenshot-user session in the agent Chrome. **Do not paste the ticket URL** — that is how sign-in walls happen. The helper re-execs from `origin/main` before sending secrets. Cursor cloud `gh` tokens have no push — `CLERK_SECRET_KEY` is enough (screenshot-user default). Dedicated screenshot identity, not a personal production login — do not sign in to production `/trips`. Public routes only need `?hidePreviewChrome=1`.
+1. Prefer the PR's Railway preview. `bun scripts/wait-for-preview.ts --pr <n> --sha <head-sha>` waits for it and prints its address, a generated `*.up.railway.app` host (see [`docs/pr-previews.md`](docs/pr-previews.md)); paths there are the production paths. No local Vite server required.
+2. For Clerk-gated preview routes (`/trips` and every trip under it), run `bun scripts/clerk-agent-login.ts --pr <n> --path /trips` once per PR, with `CLERK_SECRET_KEY` set to the **development** Clerk instance's key (previews sign in with that instance, and it is the only credential the helper will use for one). The helper applies a screenshot-user session in the agent Chrome. **Do not paste the ticket URL** — that is how sign-in walls happen. The helper re-execs from `origin/main` before reading secrets. Dedicated screenshot identity, not a personal login — do not sign in to production `/trips`. Public routes need nothing.
 3. **Local fallback for Trips:** when preview/Chrome MCP is unavailable, run backend + `cd frontend && bun run dev` with matching `VITE_DEV_BEARER` / `IG_DEV_BEARER` (see `deploy/README.md`), then `node scripts/capture-trips.mjs <out-dir>` from `frontend/` for the desktop / phone, light / dark set. Confirm bypass with `bun run e2e -- e2e/smoke.spec.ts -g "trips skips"`. Note local screenshots in the PR.
 4. **Upload screenshots to GitHub** using `gh api` so they get permanent URLs visible in the PR. Local file paths and repo blob URLs do not render in PR descriptions. Use: `gh api --method POST repos/{owner}/{repo}/issues/{pr_number}/comments --field body="![screenshot](url)"` or upload via the GitHub upload endpoint.
 5. Add the uploaded screenshot URLs to the PR description body
 
-If the preview is not live yet (serving code not on production, droplet down) **or** Chrome MCP is unavailable, fall back to a local `cd frontend && bun run dev` with `VITE_DEV_BEARER` and note that in the PR. Do not block PR creation on screenshot availability.
+If there is no preview (a fork or Dependabot PR, a failed Railway build) **or** Chrome MCP is unavailable, fall back to a local `cd frontend && bun run dev` with `VITE_DEV_BEARER` and note that in the PR. Do not block PR creation on screenshot availability.

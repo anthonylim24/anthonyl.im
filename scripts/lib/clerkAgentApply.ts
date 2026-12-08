@@ -19,7 +19,7 @@ import {
   clerkSignedInCopyPresent,
   clerkSignInWallPresent,
   DEFAULT_CLERK_AGENT_CDP_URL,
-  isAnthonylImCookieHost,
+  isAppCookieHost,
   isClerkFrontendApiRequest,
   redactClerkUrl,
   siblingPreviewUrl,
@@ -78,7 +78,8 @@ function cookieDbPaths(profileDir: string): string[] {
   ].filter((path) => existsSync(path));
 }
 
-export function readChromeCookieNames(profileDir = chromeProfileDir()): string[] {
+/** Names of the unexpired cookies Chrome holds for the app at `appHost`. */
+export function readChromeCookieNames(appHost: string, profileDir = chromeProfileDir()): string[] {
   const names = new Set<string>();
   for (const dbPath of cookieDbPaths(profileDir)) {
     const tmp = mkdtempSync(join(tmpdir(), "clerk-cookies-"));
@@ -94,7 +95,7 @@ export function readChromeCookieNames(profileDir = chromeProfileDir()): string[]
           .query("SELECT name, host_key, expires_utc FROM cookies")
           .all() as Array<{ name: string; host_key: string; expires_utc: number }>;
         for (const row of rows) {
-          if (!isAnthonylImCookieHost(row.host_key)) continue;
+          if (!isAppCookieHost(row.host_key, appHost)) continue;
           if (!chromeCookieUnexpired(row.expires_utc)) continue;
           names.add(row.name);
         }
@@ -110,8 +111,9 @@ export function readChromeCookieNames(profileDir = chromeProfileDir()): string[]
   return [...names];
 }
 
-export function hasAppliedClerkSession(profileDir = chromeProfileDir()): boolean {
-  return clerkSessionCookiePresent(readChromeCookieNames(profileDir));
+/** Whether Chrome already holds a Clerk session for the app `url` is on. */
+export function hasAppliedClerkSession(url: string, profileDir = chromeProfileDir()): boolean {
+  return clerkSessionCookiePresent(readChromeCookieNames(new URL(url).hostname, profileDir));
 }
 
 function attachTestingToken(url: string, testingToken?: string): string {
@@ -139,13 +141,13 @@ async function openUrlInExistingChrome(url: string): Promise<void> {
   ]);
 }
 
-async function waitForSessionCookie(profileDir: string, timeoutMs: number): Promise<boolean> {
+async function waitForSessionCookie(appUrl: string, profileDir: string, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (hasAppliedClerkSession(profileDir)) return true;
+    if (hasAppliedClerkSession(appUrl, profileDir)) return true;
     await Bun.sleep(750);
   }
-  return hasAppliedClerkSession(profileDir);
+  return hasAppliedClerkSession(appUrl, profileDir);
 }
 
 async function loadPlaywright(): Promise<{
@@ -261,7 +263,7 @@ async function applyViaChromeTab(opts: {
 }): Promise<ApplyClerkAgentSessionResult> {
   const consumeUrl = attachTestingToken(opts.taskUrl, opts.testingToken);
   await openUrlInExistingChrome(consumeUrl);
-  const ok = await waitForSessionCookie(opts.chromeProfile, opts.timeoutMs);
+  const ok = await waitForSessionCookie(opts.redirectUrl, opts.chromeProfile, opts.timeoutMs);
   if (!ok) {
     throw new Error(
       "Chrome did not store a Clerk __session cookie. " +
@@ -286,7 +288,7 @@ export async function applyClerkAgentSession(
   const cdpUrl = opts.cdpUrl || process.env.CLERK_AGENT_CDP_URL || DEFAULT_CLERK_AGENT_CDP_URL;
   const profile = chromeProfileDir(opts.chromeProfile);
 
-  if (hasAppliedClerkSession(profile)) {
+  if (hasAppliedClerkSession(opts.redirectUrl, profile)) {
     console.error(`already signed in → ${opts.redirectUrl}`);
     return {
       redirectUrl: opts.redirectUrl,

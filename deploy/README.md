@@ -27,21 +27,7 @@ CI builds the frontend on a GH Actions runner (zero OOM risk vs. building on the
 
 ## PR previews
 
-Same-repo PRs also get a remote frontend preview at `https://anthonyl.im/preview/pr/<n>/` so a phone or a cloud agent can review UI without a laptop. That pipeline is `.github/workflows/preview.yml` (not a merge gate). Agent guide: [`docs/pr-previews.md`](../docs/pr-previews.md).
-
-Preview builds call `/preview/pr/<n>/api/*` only. Production Hono proxies
-that mount to a loopback `bun --smol` sidecar of the PR's server (IG
-worker off, cap 1). They must not fall back to production `/api` (would
-send same-origin Clerk cookies to live data). See
-`frontend/src/lib/apiBase.ts` and [`docs/pr-previews.md`](../docs/pr-previews.md).
-
-Optional droplet env (defaults are fine):
-
-```
-PREVIEW_ROOT=/root/previews    # where published trees live; default ~/previews
-SITE_URL=https://anthonyl.im   # used for preview index links
-PREVIEW_API_MAX=1              # live preview API processes (1 GB RAM)
-```
+Same-repo PRs get a preview of the whole app as a Railway PR environment, on a generated `*.up.railway.app` address, so a phone or a cloud agent can review a change without a laptop. Railway builds and removes them; `.github/workflows/preview.yml` only checks the result (not a merge gate). Nothing about previews runs on the droplet. Guide: [`docs/pr-previews.md`](../docs/pr-previews.md).
 
 ## GitHub Secrets
 
@@ -215,17 +201,18 @@ The IG-places routes and the Trips auth gate normally require a Clerk session. F
 
 **Production safety:** the deploy workflow's `FRONTEND_ENV` secret must NOT include `VITE_DEV_BEARER`. The droplet's `.env` SHOULD NOT include `IG_DEV_BEARER` in production deploys — or if it does, the value must be cryptographically random and treated as a master credential. Playwright's hermetic e2e stack sets `VITE_DEV_BEARER=codex-dev-bearer` on the Vite server to match `IG_DEV_BEARER`.
 
-## Agent sign-in for PR previews (Clerk Agent Tasks)
+## Agent sign-in (Clerk Agent Tasks)
 
-Do **not** bake `VITE_DEV_BEARER` into a preview. Apply a [Clerk Agent Task](https://clerk.com/docs/guides/development/testing/agent-tasks) from a trusted `origin/main` checkout (the helper can send secrets). One command covers `/trips` and `/trips/korea-2026`. **Do not paste the ticket URL.**
+Do **not** bake `VITE_DEV_BEARER` into a preview. Apply a [Clerk Agent Task](https://clerk.com/docs/guides/development/testing/agent-tasks) from a trusted `origin/main` checkout (the helper reads secrets). **Do not paste the ticket URL.**
 
 ```bash
-bun scripts/clerk-agent-login.ts --pr <n> --path /trips
+# A PR preview: the development Clerk instance, and only its key
+CLERK_SECRET_KEY=sk_test_... bun scripts/clerk-agent-login.ts --pr <n> --path /trips
 ```
 
-`CLERK_AGENT_USER_ID` / `CLERK_AGENT_USER_EMAIL` must be a **dedicated screenshot user**, not a personal production login. That user owns only the trips it creates. Do not mint a session for production `/trips`.
+`CLERK_AGENT_USER_ID` / `CLERK_AGENT_USER_EMAIL` must be a **dedicated screenshot user**, not a personal login. That user owns only the trips it creates. Do not mint a session for production `/trips`.
 
-The login helper defaults to this repo's screenshot user when the id is unset, then re-execs from `origin/main` before sending credentials. Cursor cloud `gh` tokens have no `permissions.push`; production accepts them when the GitHub App installation includes `AGENT_GITHUB_REPO`.
+The login helper defaults to this repo's screenshot user on the key's instance when the id is unset, and re-execs from `origin/main` before reading credentials. For a preview it uses the development key and nothing else ([`docs/pr-previews.md`](../docs/pr-previews.md)). The endpoint below is production's: Cursor cloud `gh` tokens have no `permissions.push`; production accepts them when the GitHub App installation includes `AGENT_GITHUB_REPO`.
 
 Enable Agent Tasks (Beta) on the Clerk instance, then set on the droplet (`~/.env`):
 
@@ -234,7 +221,7 @@ CLERK_AGENT_USER_ID=user_...          # or CLERK_AGENT_USER_EMAIL=you@example.co
 AGENT_LOGIN_SECRET=<random-48-char>   # optional; `gh auth token` works with push/admin or an installation on AGENT_GITHUB_REPO (default anthonylim24/anthonyl.im)
 ```
 
-`POST /api/agent/session` is 404 until `CLERK_SECRET_KEY` and the agent user (`CLERK_AGENT_USER_ID` or `CLERK_AGENT_USER_EMAIL`) are set. Redirects are allowlisted to `anthonyl.im` and localhost. Direct helper mints last 4 hours; the HTTP endpoint still returns `expiresInSeconds: 1800`.
+`POST /api/agent/session` is 404 until `CLERK_SECRET_KEY` and the agent user (`CLERK_AGENT_USER_ID` or `CLERK_AGENT_USER_EMAIL`) are set. Redirects are allowlisted to `anthonyl.im` and localhost (a preview adds its own host). Direct helper mints last 4 hours; the HTTP endpoint still returns `expiresInSeconds: 1800`.
 
 ## Verify a deploy
 
@@ -372,7 +359,6 @@ systemctl restart anthonyl.im                 # plain restart (what the watchdog
 - **Logs.** journald, capped at 100 MB and a month for the whole droplet (`/etc/systemd/journald.conf.d/size.conf`). The old PM2 logs in `~/.pm2/logs` are no longer written.
 - **Back to PM2, if ever needed.** The hand-over left PM2 installed and its saved process list in place: `systemctl disable --now anthonyl.im anthonyl-watchdog.timer && systemctl enable --now pm2-root`. The watchdog goes off too, or three failed checks would start this unit again beside PM2. The next deploy hands the server back to systemd and turns the watchdog back on.
 
-PR preview sidecars (`server/src/previewApi.ts`) are not part of this unit and never were under PM2: `publish-preview.sh` starts each one with `nohup` from the preview workflow's SSH session and tracks it by `api.pid`.
 
 ## Rollback
 

@@ -10,11 +10,10 @@ import {
   clerkSignedInCopyPresent,
   clerkSignInWallPresent,
   createClerkTestingToken,
-  isAnthonylImCookieHost,
+  isAppCookieHost,
   isClerkFrontendApiHost,
   isClerkFrontendApiRequest,
   parseClerkTestingTokenResponse,
-  previewBaseFromRedirect,
   redactClerkUrl,
   siblingPreviewUrl,
   withClerkTestingToken,
@@ -96,23 +95,11 @@ describe("withClerkTestingToken", () => {
 });
 
 describe("preview helpers", () => {
-  test("previewBaseFromRedirect keeps the PR mount", () => {
-    expect(
-      previewBaseFromRedirect("https://anthonyl.im/preview/pr/12/trips?hidePreviewChrome=1"),
-    ).toBe("https://anthonyl.im/preview/pr/12");
-  });
-
-  test("siblingPreviewUrl moves to another page of the same preview", () => {
-    expect(
-      siblingPreviewUrl("https://anthonyl.im/preview/pr/9/trips/tokyo-2026?hidePreviewChrome=1", "/trips"),
-    ).toBe("https://anthonyl.im/preview/pr/9/trips?hidePreviewChrome=1");
-    expect(
-      siblingPreviewUrl("https://anthonyl.im/preview/pr/9/trips?hidePreviewChrome=1", "/trips/new"),
-    ).toBe("https://anthonyl.im/preview/pr/9/trips/new?hidePreviewChrome=1");
-  });
-
-  test("agent sessions are longer than the 30-minute HTTP default", () => {
-    expect(AGENT_LOGIN_SESSION_SECONDS).toBe(14_400);
+  test("siblingPreviewUrl moves to another page of the same origin", () => {
+    expect(siblingPreviewUrl("https://site-pr-9.up.railway.app/trips/tokyo-2026?x=1", "/trips")).toBe(
+      "https://site-pr-9.up.railway.app/trips",
+    );
+    expect(siblingPreviewUrl("http://localhost:5173/trips", "/trips/new")).toBe("http://localhost:5173/trips/new");
   });
 });
 
@@ -153,11 +140,16 @@ describe("sign-in wall vs signed-in copy", () => {
     expect(clerkSessionCookiePresent(["__session_ERNhlnnx"])).toBe(true);
   });
 
-  test("scopes session cookies to anthonyl.im and drops expired Chrome rows", () => {
-    expect(isAnthonylImCookieHost(".anthonyl.im")).toBe(true);
-    expect(isAnthonylImCookieHost("anthonyl.im")).toBe(true);
-    expect(isAnthonylImCookieHost("notanthonyl.im")).toBe(false);
-    expect(isAnthonylImCookieHost(".natural-bee-70.clerk.accounts.dev")).toBe(false);
+  test("scopes session cookies to the app's host and drops expired Chrome rows", () => {
+    expect(isAppCookieHost(".anthonyl.im", "anthonyl.im")).toBe(true);
+    expect(isAppCookieHost("anthonyl.im", "anthonyl.im")).toBe(true);
+    expect(isAppCookieHost(".anthonyl.im", "www.anthonyl.im")).toBe(true);
+    expect(isAppCookieHost("notanthonyl.im", "anthonyl.im")).toBe(false);
+    expect(isAppCookieHost(".natural-bee-70.clerk.accounts.dev", "anthonyl.im")).toBe(false);
+    expect(isAppCookieHost("site-pr-9.up.railway.app", "site-pr-9.up.railway.app")).toBe(true);
+    // One preview's session is not another's, and Railway's shared suffix covers neither.
+    expect(isAppCookieHost("site-pr-8.up.railway.app", "site-pr-9.up.railway.app")).toBe(false);
+    expect(isAppCookieHost("anthonyl.im", "site-pr-9.up.railway.app")).toBe(false);
     expect(chromeCookieUnexpired(0)).toBe(true);
     const chromeEpochOffsetMs = 11_644_473_600_000;
     const expiredUtc = (Date.now() - 60_000 + chromeEpochOffsetMs) * 1000;

@@ -1,0 +1,145 @@
+import { describe, expect, test } from "bun:test";
+import {
+  findPreviewUrls,
+  isRailwayPrDeployment,
+  previewHostForPr,
+  railwayOrigin,
+  railwayOriginsIn,
+  shaMatches,
+  waitForPreview,
+} from "./railwayPreview";
+
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const URL_A = "https://anthonylim-anthonylim-pr-7.up.railway.app";
+const RAILWAY = { login: "railway-app[bot]", type: "Bot" };
+const PR_DEPLOYMENT = { id: 11, environment: "positive-expression / anthonyl.im-pr-7", creator: RAILWAY };
+
+/** A fetch that answers from a table of URL suffix → JSON body (or status). */
+function fakeFetch(routes: Record<string, unknown>) {
+  const calls: string[] = [];
+  const impl = (async (input: string | URL | Request) => {
+    const url = String(input);
+    calls.push(url);
+    const key = Object.keys(routes).find((suffix) => url.endsWith(suffix));
+    if (!key) return new Response("not found", { status: 404 });
+    const body = routes[key];
+    if (typeof body === "number") return new Response("", { status: body });
+    return Response.json(body);
+  }) as typeof fetch;
+  return { impl, calls };
+}
+
+describe("railwayOrigin", () => {
+  test("keeps only an https Railway-generated host", () => {
+    expect(railwayOrigin(`${URL_A}/trips?x=1`)).toBe(URL_A);
+    expect(railwayOrigin("http://anthonylim-pr-7.up.railway.app")).toBeNull();
+    expect(railwayOrigin("https://anthonyl.im")).toBeNull();
+    expect(railwayOrigin("https://up.railway.app")).toBeNull();
+    expect(railwayOrigin("https://x.up.railway.app.evil.example")).toBeNull();
+    expect(railwayOrigin("https://user:pw@x.up.railway.app")).toBeNull();
+    expect(railwayOrigin("https://x.up.railway.app:8443")).toBeNull();
+    expect(railwayOrigin("nonsense")).toBeNull();
+    expect(railwayOrigin(undefined)).toBeNull();
+  });
+
+  test("railwayOriginsIn pulls each address out of a comment once", () => {
+    expect(railwayOriginsIn(`Deployed to [site](${URL_A}) and ${URL_A}/health, not https://example.com`)).toEqual([URL_A]);
+    expect(railwayOriginsIn("nothing here")).toEqual([]);
+  });
+});
+
+test("shaMatches accepts a prefix of at least seven characters", () => {
+  expect(shaMatches(SHA, SHA.slice(0, 7))).toBe(true);
+  expect(shaMatches(SHA.slice(0, 12), SHA)).toBe(true);
+  expect(shaMatches(SHA, "0123")).toBe(false);
+  expect(shaMatches(SHA, "fffffff")).toBe(false);
+});
+
+test("previewHostForPr is the host Railway generates for the PR environment", () => {
+  expect(`https://${previewHostForPr(7)}`).toBe(URL_A);
+});
+
+test("isRailwayPrDeployment wants Railway's app and this pull request's environment", () => {
+  expect(isRailwayPrDeployment(PR_DEPLOYMENT, 7)).toBe(true);
+  expect(isRailwayPrDeployment(PR_DEPLOYMENT, 77)).toBe(false);
+  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, environment: "positive-expression / anthonyl.im-pr-77" }, 7)).toBe(false);
+  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, environment: "positive-expression / production" }, 7)).toBe(false);
+  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, creator: { login: "someone", type: "User" } }, 7)).toBe(false);
+  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, creator: { login: "github-actions[bot]", type: "Bot" } }, 7)).toBe(false);
+});
+
+describe("findPreviewUrls", () => {
+  test("the generated host once Railway deployed the PR environment, then the bot's comment", async () => {
+    const { impl } = fakeFetch({
+      [`/deployments?sha=${SHA}&per_page=30`]: [PR_DEPLOYMENT],
+      "/issues/7/comments?per_page=100": [
+        { body: "https://mine.up.railway.app", user: { login: "someone", type: "User" } },
+        { body: "see https://other-pr-7.up.railway.app", user: RAILWAY },
+      ],
+    });
+    expect(await findPreviewUrls({ pr: 7, sha: SHA, fetchImpl: impl })).toEqual([
+      URL_A,
+      "https://other-pr-7.up.railway.app",
+    ]);
+  });
+
+  test("a deployment of another environment is not this pull request's preview", async () => {
+    const { impl } = fakeFetch({
+      [`/deployments?sha=${SHA}&per_page=30`]: [{ ...PR_DEPLOYMENT, environment: "positive-expression / production" }],
+    });
+    expect(await findPreviewUrls({ pr: 7, sha: SHA, fetchImpl: impl })).toEqual([]);
+  });
+
+  test("nothing deployed yet is an empty list", async () => {
+    const { impl } = fakeFetch({});
+    expect(await findPreviewUrls({ pr: 7, sha: SHA, fetchImpl: impl })).toEqual([]);
+  });
+});
+
+describe("waitForPreview", () => {
+  const github = {
+    "/pulls/7": { head: { sha: SHA } },
+    [`/deployments?sha=${SHA}&per_page=30`]: [PR_DEPLOYMENT],
+  };
+
+  test("resolves once /health reports the head commit", async () => {
+    let polls = 0;
+    const { impl } = fakeFetch(github);
+    const fetchImpl = (async (input: string | URL | Request) => {
+      if (String(input) === `${URL_A}/health`) {
+        polls += 1;
+        return Response.json({ status: "ok", preview: true, commit: polls < 3 ? "fffffffffff" : SHA, clerk: "development" });
+      }
+      return impl(input);
+    }) as typeof fetch;
+    const ready = await waitForPreview({ pr: 7, fetchImpl, sleep: async () => {}, intervalMs: 1, timeoutMs: 1000 });
+    expect(ready).toEqual({ pr: 7, url: URL_A, commit: SHA, clerk: "development" });
+    expect(polls).toBe(3);
+  });
+
+  test("times out with the last reason", async () => {
+    const { impl } = fakeFetch({ ...github, "/health": { status: "ok", preview: true } });
+    let clock = 0;
+    await expect(
+      waitForPreview({
+        pr: 7,
+        fetchImpl: impl,
+        sleep: async (ms) => { clock += ms; },
+        now: () => clock,
+        intervalMs: 10,
+        timeoutMs: 30,
+      }),
+    ).rejects.toThrow(/reports no commit/);
+  });
+
+  test("production answering at the address is not a preview", async () => {
+    const { impl } = fakeFetch({ ...github, "/health": { status: "ok", commit: SHA } });
+    await expect(
+      waitForPreview({ pr: 7, fetchImpl: impl, sleep: async () => {}, intervalMs: 10, timeoutMs: 5 }),
+    ).rejects.toThrow(/does not say it is a preview/);
+  });
+
+  test("refuses an address that is not Railway's", async () => {
+    await expect(waitForPreview({ pr: 7, url: "https://anthonyl.im" })).rejects.toThrow(/not a Railway preview address/);
+  });
+});
