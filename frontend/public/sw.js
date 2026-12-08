@@ -1,7 +1,7 @@
 // Trips is the only installable PWA, but this worker serves every app's shell
 // offline. Bump CACHE_VERSION on every behaviour change (AGENTS.md, "Service
 // Worker / Caching Contract").
-const CACHE_VERSION = 'korea-offline-v20'
+const CACHE_VERSION = 'korea-offline-v21'
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`
 // Hashed bundles pile up across deploys, so each new one trims the oldest
 // beyond this. One build is about 300 files; a visitor who opens every app
@@ -241,6 +241,15 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/__clerk/')) {
+    // Navigation preload has already sent a navigation's request by the time
+    // this runs. Left unanswered, the browser drops that response and sends
+    // the request again, and Clerk's OAuth callback takes its one-time code
+    // once only: the repeat ended sign-in on authorization_invalid.
+    if (request.mode === 'navigate' && event.preloadResponse) {
+      event.respondWith(
+        Promise.resolve(event.preloadResponse).then((preloaded) => preloaded || fetch(request)),
+      )
+    }
     return
   }
 
