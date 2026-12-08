@@ -501,13 +501,18 @@ function App() {
   const copy = useLatestCallback((id: string) => {
     const m = messages.find((x) => x.id === id);
     if (!m) return;
-    void navigator.clipboard?.writeText(m.content).then(() => {
-      setCopiedId(id);
-      setNotice("Copied to clipboard.");
-      stageRef.current?.react("wink");
-      window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => setCopiedId(null), 1600);
-    });
+    // No clipboard outside a secure context, and the browser may refuse (permission, an unfocused page).
+    const writing = navigator.clipboard?.writeText(m.content) ?? Promise.reject(new Error("no clipboard"));
+    writing.then(
+      () => {
+        setCopiedId(id);
+        setNotice("Copied to clipboard.");
+        stageRef.current?.react("wink");
+        window.clearTimeout(copyTimer.current);
+        copyTimer.current = window.setTimeout(() => setCopiedId(null), 1600);
+      },
+      () => setNotice("Couldn't copy that. Select the text to copy it instead."),
+    );
   });
 
   const ask = useLatestCallback((text: string) => {

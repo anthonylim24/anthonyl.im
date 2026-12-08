@@ -96,6 +96,22 @@ describe('Lim page', () => {
     expect(screen.getByRole('button', { name: 'Send message' })).toBeInTheDocument()
   })
 
+  it('says so when the clipboard refuses a copy', async () => {
+    invoke.mockImplementationOnce(async (_p, _h, onUpdate) => {
+      onUpdate?.('He builds things.')
+      return { content: 'He builds things.' }
+    })
+    const writeText = vi.fn(() => Promise.reject(new DOMException('Document is not focused.', 'NotAllowedError')))
+    vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue({ writeText } as unknown as Clipboard)
+    renderAt()
+    fireEvent.click(screen.getByRole('button', { name: "What is Anthony's background?" }))
+    await screen.findByText('He builds things.')
+    fireEvent.click(screen.getByRole('button', { name: 'Copy reply' }))
+    expect(await screen.findByText("Couldn't copy that. Select the text to copy it instead.")).toHaveAttribute('role', 'status')
+    expect(writeText).toHaveBeenCalledWith('He builds things.')
+    expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull()
+  })
+
   it('needs Alt+Shift for the lights and sound shortcuts', () => {
     renderAt()
     const night = screen.getByRole('button', { name: 'Night mode' })
