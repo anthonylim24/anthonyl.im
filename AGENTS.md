@@ -175,6 +175,10 @@ PR opened ─────► Railway PR environment ─► the PR's image on its
 merge to main ─► .github/workflows/deploy.yml ─► test → build → stage next → SCP dist
                                               → atomic swap → deploy/restart.sh (rollback on fail)
                                               → smoke (/health + SPA shells)
+
+merge to main ─► Railway (waits for the commit's workflows, builds the Dockerfile, live once /health answers)
+                                              → .github/workflows/railway-verify.yml
+                                              → deploy/smoke.sh → rollback + `deploy` issue on failure
 ```
 
 Shared install/cache lives in `.github/actions/setup-ci`. Bun is pinned by `.bun-version` for CI and the droplet (the deploy installs that version when the droplet differs); bump it there. Docs-only merges (`*.md`, `docs/`, agent config) skip the deploy, and PRs that change nothing the image is built from skip the preview check. Dependabot minor/patch PRs auto-merge once `pr-gate` is green; majors wait for a human. Lockfiles are text `bun.lock` (Dependabot `package-ecosystem: bun`). Never reintroduce binary `bun.lockb`.
@@ -300,6 +304,8 @@ Full list: [`docs/env.md`](docs/env.md). Schema: `server/src/config.ts`; fronten
 ---
 
 ## Deployment
+
+**Two hosts during the Railway cutover.** Railway deploys `main` by itself and is checked by `railway-verify.yml`: [`docs/railway.md`](docs/railway.md#deploys). The droplet pipeline below still runs as the fallback.
 
 **Trigger:** Push to `main` → GitHub Actions.
 

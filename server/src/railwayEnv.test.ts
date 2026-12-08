@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   clerkInstanceKind,
   clerkSecretFor,
-  deployedCommit,
   isPreviewEnvironment,
   railwayPublicHost,
 } from "./railwayEnv";
@@ -40,9 +39,7 @@ test("clerkInstanceKind reads the key's prefix", () => {
   expect(clerkInstanceKind(undefined)).toBeUndefined();
 });
 
-test("deployedCommit and railwayPublicHost are unset off Railway", () => {
-  expect(deployedCommit({})).toBeUndefined();
-  expect(deployedCommit({ RAILWAY_GIT_COMMIT_SHA: "abc123" })).toBe("abc123");
+test("railwayPublicHost is unset off Railway", () => {
   expect(railwayPublicHost({})).toBeUndefined();
   expect(railwayPublicHost({ RAILWAY_PUBLIC_DOMAIN: "Site-PR-1.up.railway.app" })).toBe("site-pr-1.up.railway.app");
 });

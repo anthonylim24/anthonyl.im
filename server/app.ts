@@ -21,7 +21,7 @@ import {
 import { join, resolve } from "path";
 import { BUN_IDLE_TIMEOUT_SEC } from "./src/httpIdleTimeout";
 import { securityHeaders } from "./src/securityHeaders";
-import { clerkInstanceKind, deployedCommit, isPreviewEnvironment, railwayPublicHost } from "./src/railwayEnv";
+import { clerkInstanceKind, isPreviewEnvironment, railwayPublicHost } from "./src/railwayEnv";
 import { mountApi } from "./src/mountApi";
 import { mountSite } from "./src/distFiles";
 
@@ -121,16 +121,19 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
 // Health. `/health` answers from memory (deploys and the droplet watchdog poll
 // it); `/health/ready` also asks the services sign-in and trips depend on, and
 // `/health/metrics` reports request counts, latencies and memory.
+// `commit` is the commit Railway built this deployment from (it sets the
+// variable itself; null anywhere else). The deploy check waits for it to
+// read the commit it is checking (deploy/smoke.sh).
+const DEPLOYED_COMMIT = process.env.RAILWAY_GIT_COMMIT_SHA || null;
 app.get("/health", (c) =>
   c.json({
     status: "ok",
     timestamp: new Date().toISOString(),
     version: process.env.npm_package_version || "1.0.0",
     environment: process.env.NODE_ENV || "development",
-    // On Railway: the commit serving this answer (scripts/wait-for-preview.ts
-    // waits for a pull request's head), and in a preview which kind of Clerk
-    // instance it signs in with. Both absent on the droplet.
-    commit: deployedCommit(),
+    commit: DEPLOYED_COMMIT,
+    // In a preview (docs/pr-previews.md): that it is one, and which kind of
+    // Clerk instance it signs in with. scripts/wait-for-preview.ts reads both.
     ...(preview ? { preview: true, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off" } : {}),
   })
 );

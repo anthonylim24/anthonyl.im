@@ -22,11 +22,18 @@ function proxiedApp() {
 test("forwards to Clerk's Frontend API with the proxy headers", async () => {
   const { app, calls } = proxiedApp();
   const res = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client?_clerk_js_version=5", {
-    headers: { "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "6.6.6.6", host: "anthonyl.im" },
+    headers: {
+      "cf-connecting-ip": "203.0.113.7", "cf-ray": "a669-SJC", "cf-visitor": '{"scheme":"https"}', "cf-worker": "anthonyl.im",
+      "x-forwarded-for": "6.6.6.6", host: "anthonyl.im", cookie: "__client=abc", "user-agent": "test",
+    },
   }));
 
   expect(calls[0].url).toBe("https://frontend-api.clerk.dev/v1/client?_clerk_js_version=5");
   const sent = new Headers(calls[0].init.headers);
+  // Clerk's own Cloudflare refuses a request that carries another zone's cf-* headers.
+  expect([...sent.keys()].filter((name) => name.startsWith("cf-"))).toEqual([]);
+  expect(sent.get("cookie")).toBe("__client=abc");
+  expect(sent.get("user-agent")).toBe("test");
   expect(sent.get("Clerk-Proxy-Url")).toBe("https://anthonyl.im/__clerk");
   expect(sent.get("Clerk-Secret-Key")).toBe("sk_live_test");
   expect(sent.get("X-Forwarded-For")).toBe("203.0.113.7");

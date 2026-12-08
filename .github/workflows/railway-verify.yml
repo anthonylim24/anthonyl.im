@@ -1,0 +1,207 @@
+name: Railway deploy check
+
+# What happens after Railway deploys main. Railway builds the Dockerfile on
+# every push itself (docs/railway.md): it waits for this repository's
+# workflows on the commit to pass ("Wait for CI"), and puts the new
+# deployment live only once /health answers, so a build that fails or a
+# server that does not start never replaces the one that is serving.
+#
+# This workflow is the part Railway cannot do: once a deployment is live it
+# checks the public site from outside (deploy/smoke.sh), and when that fails
+# it rolls production back to the previous deployment and opens an issue
+# labelled `deploy`. Railway reports each deployment to GitHub as a
+# deployment status; that event starts this run. The issue is the alert: a
+# run started by an app notifies nobody by itself.
+#
+# Rolling back needs the RAILWAY_TOKEN secret (a project token for the
+# production environment). Without it a failed check only opens the issue.
+#
+# Run it by hand to check whatever is live now; `rollback_dry_run` also
+# names the deployment a rollback would go to, and changes nothing.
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      rollback_dry_run:
+        description: "Also name the deployment a rollback would pick (changes nothing)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  # A deployment Railway calls live. Other statuses (in_progress, queued)
+  # and other environments (PR environments) skip the job, and a skipped
+  # run never holds up "Wait for CI".
+  smoke:
+    name: railway-smoke
+    # The id is the project's production environment on Railway. Railway
+    # puts it in each deployment's payload; names can be changed in the
+    # dashboard, the id cannot.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.creator.login == 'railway-app[bot]' &&
+       github.event.deployment.payload.environmentId == 'ddcf6298-3365-4660-adbb-1c714e85c276')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One check at a time; a newer deployment's check never cancels one
+    # that may be rolling back. On the job, not the workflow: the skipped
+    # runs for other statuses must not take a place in the queue.
+    concurrency:
+      group: railway-verify
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    env:
+      BASE: https://anthonyl.im
+      # Empty on a run by hand: check whatever is live.
+      DEPLOYED_SHA: ${{ github.event.deployment.sha }}
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      # The scripts as of the deployed commit (a run by hand: the chosen ref).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Smoke check
+        id: smoke
+        run: bash deploy/smoke.sh "$BASE" "$DEPLOYED_SHA"
+
+      - name: Rollback dry run
+        if: github.event_name == 'workflow_dispatch' && inputs.rollback_dry_run
+        env:
+          SERVED: ${{ steps.smoke.outputs.served_commit }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::The RAILWAY_TOKEN secret is not set."
+            exit 1
+          fi
+          DRY_RUN=1 bash deploy/railway-rollback.sh "${SERVED:-none}"
+
+      # Only for a deployment's own check, and only when the failing site is
+      # that deployment: if another commit is live (a newer deploy, or a
+      # rollback already made), this one is not what is broken.
+      - name: Roll back
+        id: rollback
+        if: >
+          failure() && steps.smoke.outcome == 'failure' &&
+          github.event_name == 'deployment_status' &&
+          steps.smoke.outputs.commit_matched == 'true'
+        run: |
+          set -uo pipefail
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "result=no-token" >> "$GITHUB_OUTPUT"
+            echo "::warning::RAILWAY_TOKEN is not set, so nothing was rolled back."
+            exit 0
+          fi
+          if ! bash deploy/railway-rollback.sh "$DEPLOYED_SHA"; then
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The rollback is a deployment of its own; give it time to go live,
+          # then check the site again.
+          TARGET="$(sed -n 's/^target_commit=//p' "$GITHUB_OUTPUT" | tail -n 1)"
+          if WAIT_SECONDS=420 GITHUB_OUTPUT=/dev/null bash deploy/smoke.sh "$BASE" "$TARGET"; then
+            echo "result=rolled-back" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=rolled-back-unhealthy" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update the deploy issue
+        if: failure() && steps.smoke.outcome == 'failure'
+        env:
+          FAILED: ${{ steps.smoke.outputs.failed }}
+          SERVED: ${{ steps.smoke.outputs.served_commit }}
+          MATCHED: ${{ steps.smoke.outputs.commit_matched }}
+          ROLLBACK: ${{ steps.rollback.outputs.result }}
+          ROLLBACK_TARGET: ${{ steps.rollback.outputs.target_commit }}
+          RAILWAY_URL: ${{ github.event.deployment_status.log_url }}
+        run: |
+          set -euo pipefail
+          NOW="$(date -u '+%Y-%m-%d %H:%M UTC')"
+          WHAT="${DEPLOYED_SHA:+the deployment of ${DEPLOYED_SHA:0:7}}"
+          BODY="The smoke check failed at ${NOW} for ${WHAT:-a run by hand} ([run](${RUN_URL})${RAILWAY_URL:+, [Railway](${RAILWAY_URL})}). The site was serving \`${SERVED:-an unknown commit}\`."$'\n\n'"${FAILED}"$'\n'
+          case "$ROLLBACK" in
+            rolled-back)
+              BODY+="Production was rolled back to \`${ROLLBACK_TARGET:0:7}\` and passes the check again. The next push to main deploys as usual; fix forward or revert ${DEPLOYED_SHA:0:7} first." ;;
+            rolled-back-unhealthy)
+              BODY+="**Production was rolled back to \`${ROLLBACK_TARGET:0:7}\` and still fails the check.** The cause may not be the deploy." ;;
+            failed)
+              BODY+="**The automatic rollback failed** (see the run). Roll back by hand in Railway: the previous deployment's menu, Rollback." ;;
+            no-token)
+              BODY+="**Nothing was rolled back**: the \`RAILWAY_TOKEN\` secret is not set. Roll back by hand in Railway: the previous deployment's menu, Rollback." ;;
+            *)
+              if [ "$MATCHED" = "true" ] || [ -z "$DEPLOYED_SHA" ]; then
+                BODY+="Nothing was rolled back."
+              else
+                BODY+="Nothing was rolled back: the site was not serving this deployment when the check ran."
+              fi ;;
+          esac
+          gh label create deploy --color D93F0B --description "A production deploy failed or failed its check" 2>/dev/null || true
+          OPEN="$(gh issue list --label deploy --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$OPEN" ]; then
+            gh issue comment "$OPEN" --body "$BODY"
+          else
+            gh issue create --label deploy --title "Production deploy failed its check" --body "$BODY"
+          fi
+
+      # A healthy check closes the issue only when the site serves main's
+      # newest commit. After a rollback the site is healthy on an older one,
+      # and the issue must stay open until a fix is deployed.
+      - name: Close the deploy issue
+        if: success()
+        env:
+          SERVED: ${{ steps.smoke.outputs.served_commit }}
+        run: |
+          set -euo pipefail
+          OPEN="$(gh issue list --label deploy --state open --json number --jq '.[0].number // empty' 2>/dev/null || true)"
+          [ -n "$OPEN" ] || exit 0
+          MAIN="$(gh api "repos/$GH_REPO/commits/main" --jq .sha)"
+          if [ -n "$SERVED" ] && [ "$SERVED" = "$MAIN" ]; then
+            gh issue close "$OPEN" --comment "Production serves ${MAIN:0:7} and passed the check at $(date -u '+%Y-%m-%d %H:%M UTC') ([run](${RUN_URL}))."
+          else
+            echo "Issue #$OPEN stays open: the site serves ${SERVED:-an unknown commit}, main is at $MAIN."
+          fi
+
+  # A deployment Railway gave up on: the image did not build, or the server
+  # never answered /health. The previous deployment is still serving, so
+  # nothing needs rolling back; someone needs to know.
+  failed:
+    name: railway-deploy-failed
+    if: >
+      github.event_name == 'deployment_status' &&
+      (github.event.deployment_status.state == 'failure' || github.event.deployment_status.state == 'error') &&
+      github.event.deployment.creator.login == 'railway-app[bot]' &&
+      github.event.deployment.payload.environmentId == 'ddcf6298-3365-4660-adbb-1c714e85c276'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the deploy issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEPLOYED_SHA: ${{ github.event.deployment.sha }}
+          STATE: ${{ github.event.deployment_status.state }}
+          RAILWAY_URL: ${{ github.event.deployment_status.log_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          NOW="$(date -u '+%Y-%m-%d %H:%M UTC')"
+          BODY="Railway reported the deployment of ${DEPLOYED_SHA:0:7} as \`${STATE}\` at ${NOW} ([run](${RUN_URL})${RAILWAY_URL:+, [Railway](${RAILWAY_URL})}): the image did not build, or the server never answered \`/health\`. The previous deployment is still serving. The build and deploy logs are in Railway."
+          gh label create deploy --color D93F0B --description "A production deploy failed or failed its check" 2>/dev/null || true
+          OPEN="$(gh issue list --label deploy --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$OPEN" ]; then
+            gh issue comment "$OPEN" --body "$BODY"
+          else
+            gh issue create --label deploy --title "Production deploy failed its check" --body "$BODY"
+          fi

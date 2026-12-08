@@ -31,7 +31,18 @@ merge to main → .github/workflows/deploy.yml
         ├─ SCP dist → anthonyl.im.next/frontend/dist
         ├─ SSH: atomic swap next→live, install unit, deploy/restart.sh, rollback on failure
         └─ smoke: /health JSON, static pages (/home /privacy /terms) + SPA shells (/ /lab /breathwork /trips)
+
+merge to main → Railway (no workflow pushes to it; docs/railway.md#deploys)
+        ├─ waits for every Actions run on the commit ("Wait for CI"); one failure skips the deployment
+        ├─ builds the Dockerfile, only for a push that changes the image's sources (watch patterns)
+        ├─ goes live once /health answers; until then the previous deployment serves
+        └─ reports a deployment status → .github/workflows/railway-verify.yml
+              ├─ deploy/smoke.sh against https://anthonyl.im, once /health reports the deployed commit
+              ├─ on failure: deploy/railway-rollback.sh (needs the RAILWAY_TOKEN secret), then the check again
+              └─ a `deploy` issue for a failed check or a failed deployment; closed by the next good deploy of main
 ```
+
+Both deploys run while the droplet is the fallback for the Railway cutover. Railway's deploy, its gates and the rollback are described in [`railway.md`](railway.md#deploys); the rest of this file's deploy sections describe the droplet.
 
 `pr.yml` also triggers on `merge_group` (merge queue).
 

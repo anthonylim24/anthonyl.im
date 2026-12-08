@@ -17,11 +17,6 @@ export function isPreviewEnvironment(env: Env = process.env): boolean {
   return !!name && name !== RAILWAY_PRODUCTION_ENVIRONMENT;
 }
 
-/** The commit this deployment was built from, when Railway built it. */
-export function deployedCommit(env: Env = process.env): string | undefined {
-  return env.RAILWAY_GIT_COMMIT_SHA?.trim() || undefined;
-}
-
 /** The deployment's own `*.up.railway.app` host, when it has a public domain. */
 export function railwayPublicHost(env: Env = process.env): string | undefined {
   return env.RAILWAY_PUBLIC_DOMAIN?.trim().toLowerCase() || undefined;

@@ -8,8 +8,10 @@
 # the built frontend it serves, and the tools the Instagram import shells out
 # to (yt-dlp, ffmpeg, dev-browser driving headless Chromium).
 #
-# Railway builds this file on every push to main (docs/railway.md). The
-# droplet deploy (.github/workflows/deploy.yml) does not use it.
+# Railway builds this file on every push to main that changes something it
+# reads (docs/railway.md). A new COPY from the repository needs its path in
+# IMAGE_SOURCES in .railway/railway.ts, or a change there deploys nothing.
+# The droplet deploy (.github/workflows/deploy.yml) does not use it.
 #
 #   docker build -t anthonyl.im .
 #   docker run --rm -p 3000:3000 -e IG_WORKER_ENABLED=false -e TRIPS_REVIEW_WORKER=false anthonyl.im

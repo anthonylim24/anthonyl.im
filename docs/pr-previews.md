@@ -104,7 +104,7 @@ Project settings (Settings, Environments): **PR Environments on**, base environm
 | Path | Role |
 | --- | --- |
 | `.github/workflows/preview.yml` | Checks Railway's deployment of the PR; not a gate |
-| `server/src/railwayEnv.ts` | `isPreviewEnvironment`, `clerkSecretFor`, the commit and host Railway reports |
+| `server/src/railwayEnv.ts` | `isPreviewEnvironment`, `clerkSecretFor`, the host Railway reports |
 | `server/src/railwayPreview.ts` | Finds a PR's preview address through GitHub and waits for a commit |
 | `scripts/wait-for-preview.ts` | CLI over it |
 | `scripts/clerk-agent-login.ts` | Applies a Clerk screenshot-user session (do not paste tickets) |
