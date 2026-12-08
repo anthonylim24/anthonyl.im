@@ -146,6 +146,7 @@ const TripCard = memo(function TripCard({
   still,
   actions,
   onHot,
+  grouped,
 }: {
   trip: TripSummary
   /** The trip is under way. */
@@ -158,7 +159,10 @@ const TripCard = memo(function TripCard({
   /** The card's menu; "working" while a duplicate or delete runs; null on the device copy. */
   actions: CardActions | "working" | null
   onHot: Dispatch<SetStateAction<string | null>>
+  /** Under a Now / Upcoming / Past h3: the card's title is one level below it. */
+  grouped: boolean
 }) {
+  const Title = grouped ? "h4" : "h3"
   const tags = visibleTags(trip.tags)
   const points = useMemo(() => (trip.points ?? []).map(([lng, lat]) => ({ lat, lng })), [trip.points])
   const coverPoints = useMemo(() => (points.length > 0 ? points : trip.center ? [trip.center] : []), [points, trip.center])
@@ -212,7 +216,7 @@ const TripCard = memo(function TripCard({
         </div>
       </div>
       <div {...sx(s.cardBody)}>
-        <h4 {...sx(a.display, s.cardTitle, a.wrapName)}>{trip.name}</h4>
+        <Title {...sx(a.display, s.cardTitle, a.wrapName)}>{trip.name}</Title>
         <p {...sx(a.small)}>
           {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
         </p>
@@ -749,6 +753,7 @@ export function TripsIndex() {
                         still={stills[stillKey(trip)]}
                         actions={onDevice ? null : action?.id === trip.id ? "working" : cardActions}
                         onHot={setHot}
+                        grouped={label !== null}
                       />
                     </li>
                   ))}
