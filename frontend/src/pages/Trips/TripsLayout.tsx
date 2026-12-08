@@ -304,7 +304,11 @@ export function TripsLayout() {
           <span {...sx("trip-tap-44")}>
             <ThemeToggle style={s.themeToggle} />
           </span>
-          {CLERK_ENABLED && !DEV_BEARER && !copyMode ? <UserButton afterSignOutUrl="/" /> : null}
+          {CLERK_ENABLED && !DEV_BEARER && !copyMode ? (
+            <span {...sx(s.account)}>
+              <UserButton afterSignOutUrl="/" />
+            </span>
+          ) : null}
         </div>
       </header>
       <TripsAuthGate store={store}>

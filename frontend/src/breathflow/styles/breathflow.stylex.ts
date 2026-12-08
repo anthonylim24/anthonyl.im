@@ -97,7 +97,7 @@ export const bf = stylex.create({
     MozOsxFontSmoothing: 'grayscale',
   },
   fontSans: {
-    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontFamily: 'Inter, "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   minH100svh: { minHeight: '100svh' },
   textCenter: { textAlign: 'center' },

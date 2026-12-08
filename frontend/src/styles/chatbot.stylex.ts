@@ -8,8 +8,8 @@ import * as stylex from '@stylexjs/stylex'
 const DESK = '@media (min-width: 1024px)'
 const RM = '@media (prefers-reduced-motion: reduce)'
 const HOVER = '@media (hover: hover) and (pointer: fine)'
-const DISPLAY = '"Fredoka", ui-rounded, "Nunito", system-ui, sans-serif'
-const BODY = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+const DISPLAY = '"Fredoka", "Fredoka Fallback", ui-rounded, "Nunito", system-ui, sans-serif'
+const BODY = 'Inter, "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
 const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
 const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
@@ -1000,13 +1000,21 @@ export const chatbot = stylex.create({
     animationName: { default: popIn, [RM]: 'none' },
   },
   hint: {
-    display: { default: 'none', '@media (hover: hover) and (pointer: fine)': 'flex' },
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: '4px 12px',
+    display: { default: 'none', '@media (hover: hover) and (pointer: fine)': 'grid' },
     marginTop: '8px',
     fontSize: '12px',
     color: 'var(--chat-soft)',
+  },
+  hintRow: {
+    gridArea: '1 / 1',
+    display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignContent: 'start',
+    gap: '4px 12px',
+  },
+  hintRowOff: {
+    visibility: 'hidden',
   },
   kbd: {
     display: 'inline-block',

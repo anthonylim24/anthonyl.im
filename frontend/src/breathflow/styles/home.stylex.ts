@@ -128,7 +128,7 @@ export const home = stylex.create({
     display: { default: 'inline', '@media (hover: hover) and (pointer: fine)': 'none' },
   },
   hintPigment: {
-    fontFamily: '"Fraunces", ui-serif, Georgia, serif',
+    fontFamily: '"Fraunces", "Fraunces Fallback", ui-serif, Georgia, serif',
   },
 
   // ── Alternatives / recent ────────────────────────────────────────
@@ -265,7 +265,7 @@ export const home = stylex.create({
   },
   swatchPigment: {
     marginTop: '0.1rem',
-    fontFamily: '"Fraunces", ui-serif, Georgia, serif',
+    fontFamily: '"Fraunces", "Fraunces Fallback", ui-serif, Georgia, serif',
     fontSize: '0.85rem',
     color: 'var(--bw-text-tertiary)',
   },

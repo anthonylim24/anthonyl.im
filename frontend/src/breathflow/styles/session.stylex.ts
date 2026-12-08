@@ -48,6 +48,27 @@ export const ss = stylex.create({
     fontSize: '0.8rem',
     color: 'var(--bw-text-tertiary)',
   },
+  // Stacked (the stage sits above the technique grid): the pigment and the
+  // note each start a line, so the longest pigment name fits its own line
+  // instead of wrapping the caption and pushing the grid down while someone
+  // taps through techniques. Text still wraps if it has to (large text).
+  setupCaptionPart: {
+    display: { default: 'block', [WIDE]: 'inline' },
+  },
+  setupCaptionName: {
+    display: { default: 'grid', [WIDE]: 'inline' },
+    justifyItems: 'center',
+  },
+  setupCaptionCell: {
+    gridArea: '1 / 1',
+  },
+  setupCaptionSizer: {
+    visibility: 'hidden',
+    display: { default: 'block', [WIDE]: 'none' },
+  },
+  setupCaptionDot: {
+    display: { default: 'none', [WIDE]: 'inline' },
+  },
   setupPanel: {
     minWidth: 0,
     position: 'relative',
