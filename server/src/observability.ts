@@ -112,6 +112,9 @@ export function canReadMetrics(c: Context, token: string | undefined): boolean {
   return isLocalRequest(c);
 }
 
+/** The path arrives percent-decoded, so a %0A in it would start a log line of its own. */
+const oneLine = (value: string) => value.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ");
+
 const QUIET = /^\/(assets\/|health$|favicon|icons\/|cf-fonts\/)/;
 
 /** Tags each request with an id (Cloudflare's ray id when there is one),
@@ -127,7 +130,7 @@ export function requestLog(log: (line: string) => void = console.log): Middlewar
     c.header("X-Request-Id", id);
     recordRequest(c.req.path, status, ms);
     if (status < 400 && QUIET.test(c.req.path)) return;
-    log(`${c.req.method} ${c.req.path} ${status} ${Math.round(ms)}ms id=${id}`);
+    log(`${c.req.method} ${oneLine(c.req.path)} ${status} ${Math.round(ms)}ms id=${id}`);
   };
 }
 
@@ -143,7 +146,7 @@ export function onError(error: Error, c: Context): Response {
   const status = error instanceof HTTPException && error.status >= 400 && error.status < 500 ? error.status : 500;
   if (status === 500) {
     count("unhandled_errors");
-    console.error(`[error] ${c.req.method} ${c.req.path} id=${id ?? "-"}`, error);
+    console.error(`[error] ${c.req.method} ${oneLine(c.req.path)} id=${id ?? "-"}`, error);
     return c.json({ success: false, error: "Internal server error", requestId: id }, 500);
   }
   return c.json({ success: false, error: error.message, requestId: id }, status);
