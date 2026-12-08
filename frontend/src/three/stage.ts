@@ -199,7 +199,10 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
       io.disconnect()
       ro.disconnect()
       document.removeEventListener('visibilitychange', sync)
-      renderer.dispose()
+      // The WebGL2 fallback keeps a context it was handed a canvas for: give it back, or every rebuild
+      // holds one more until the page is collected and the browser starts dropping the oldest.
+      const gl = (renderer.backend as { isWebGLBackend?: boolean; gl?: WebGL2RenderingContext | null }).gl
+      void renderer.dispose().then(() => gl?.getExtension('WEBGL_lose_context')?.loseContext())
     },
   }
 }
