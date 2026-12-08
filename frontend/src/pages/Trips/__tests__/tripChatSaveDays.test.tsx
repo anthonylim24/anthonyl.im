@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { TripConflictError } from "../tripConflict"
@@ -32,6 +32,11 @@ vi.mock("../placePhoto", () => ({
 }))
 
 import { TripChatLauncher as TripChat } from "../TripChatLauncher"
+
+// The panel is its own lazy chunk; load the module once so each open is prompt.
+beforeAll(async () => {
+  await import("../TripChat")
+})
 
 type Handlers = { onText: (content: string) => void }
 
