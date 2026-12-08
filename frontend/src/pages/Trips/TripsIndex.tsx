@@ -14,6 +14,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowRight, Copy, MoreHorizontal, Plus, RotateCcw, Search, Share2, Sparkles, Trash2, Users, X } from "lucide-react"
 import { stylex, sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
+import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { useTabTitle } from "@/hooks/useTabTitle"
 import { useAuthReady, useGetToken, useViewer } from "@/lib/safeAuth"
 import { deleteTrip, duplicateTrip, getTrip } from "./tripsApi"
@@ -277,6 +278,8 @@ export function TripsIndex() {
   const [confirm, setConfirm] = useState<TripSummary | null>(null)
   /** The delete or duplicate in flight, and the trip it is for. */
   const [action, setAction] = useState<{ kind: "delete" | "duplicate"; id: string } | null>(null)
+  // A duplicate is two requests (create, then copy the plan in): an app update between them leaves an empty copy.
+  useReloadBlock("trips-index-action", action !== null)
   const mounted = useRef(true)
   const [toast, setToast] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)

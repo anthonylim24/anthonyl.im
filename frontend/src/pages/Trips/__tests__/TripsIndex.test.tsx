@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import type { AtlasMapProps } from "../map/AtlasMap"
 import type { TripSummary } from "../types"
 import { makeSummary, makeTrip, stubMatchMedia } from "./tripFixtures"
+import { isReloadBlocked } from "@/lib/serviceWorker"
 
 const { mockGetToken } = vi.hoisted(() => ({
   mockGetToken: vi.fn().mockResolvedValue("test-token"),
@@ -442,6 +443,23 @@ describe("TripsIndex", () => {
     expect(await screen.findByTestId("path")).toHaveTextContent("/trips/oslo-copy")
     expect(mockGetTrip.mock.calls[0]![1]).toBe("oslo")
     expect(mockDuplicateTrip.mock.calls[0]![1]).toEqual({ id: "oslo", name: "Oslo Winter" })
+  })
+
+  it("holds app updates while a duplicate is being made", async () => {
+    // Create, then copy the plan in: a reload between the two leaves an empty "(copy)" behind.
+    let finish: (value: unknown) => void = () => {}
+    mockGetTrip.mockResolvedValue({ trip: { id: "oslo", name: "Oslo Winter" }, access: "owner" })
+    mockDuplicateTrip.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    renderIndex()
+    fireEvent.click(await screen.findByRole("button", { name: "Options for Oslo Winter" }))
+    expect(isReloadBlocked()).toBe(false)
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }))
+
+    await waitFor(() => expect(mockDuplicateTrip).toHaveBeenCalledTimes(1))
+    expect(isReloadBlocked()).toBe(true)
+    await act(async () => finish({ id: "oslo-copy" }))
+    expect(await screen.findByTestId("path")).toHaveTextContent("/trips/oslo-copy")
+    expect(isReloadBlocked()).toBe(false)
   })
 
   it("focuses search on “/” and opens the new-trip page on “n”", async () => {
