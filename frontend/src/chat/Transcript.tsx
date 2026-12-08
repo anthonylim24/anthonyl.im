@@ -177,7 +177,6 @@ export const Transcript = memo(function Transcript({
             <button
               key={text}
               type="button"
-              aria-label={text}
               onClick={() => onAsk(text)}
               onPointerEnter={(e) => onLook(e.currentTarget)}
               onFocus={(e) => onLook(e.currentTarget)}

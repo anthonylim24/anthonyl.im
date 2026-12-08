@@ -254,6 +254,8 @@ export class Weather {
         this.p[i * 3 + 1] = Math.random() * (box.h + 0.6)
         this.p[i * 3 + 2] = -2.6 + Math.random() * 4
       }
+      // A still frame has no fade to come: the new weather is there at once.
+      if (dt <= 0) this.shown = 1
     }
     if (this.kind === 'none') {
       this.mesh.visible = false
