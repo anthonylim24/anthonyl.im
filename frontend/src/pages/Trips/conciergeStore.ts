@@ -1,7 +1,11 @@
-import type {
-  ConciergePlace,
-  ConciergeProposal,
-  ConciergeSource,
+import {
+  asConciergePlaces,
+  asConciergeProposal,
+  asConciergeSources,
+  asFollowups,
+  type ConciergePlace,
+  type ConciergeProposal,
+  type ConciergeSource,
 } from "../../lib/conciergeGrounding"
 import type { ProposalState } from "./tripChatApi"
 
@@ -68,6 +72,34 @@ function cleanAdded(added: unknown): Record<string, AddedPlace> | undefined {
   return out
 }
 
+const PROPOSAL_STATES: readonly ProposalState[] = ["pending", "applied", "dismissed", "undone"]
+
+/** A saved message as the panel may render it. Storage is not trusted: an
+ *  older build's shape (or a hand edit) goes through the same checks as the
+ *  stream, and what fails them is dropped rather than taking the panel down. */
+function cleanMessage(m: ChatMessage): ChatMessage {
+  const { places, sources, proposal, proposalState, appliedIds, added, followups, error, stopped, sharedLocation, ...rest } = m
+  const out: ChatMessage = rest
+  const cards = asConciergePlaces(places)
+  if (cards.length) out.places = cards
+  const links = asConciergeSources(sources)
+  if (links.length) out.sources = links
+  const change = proposal === undefined ? null : asConciergeProposal(proposal)
+  if (change) {
+    out.proposal = change
+    if (PROPOSAL_STATES.includes(proposalState as ProposalState)) out.proposalState = proposalState
+  }
+  if (Array.isArray(appliedIds)) out.appliedIds = appliedIds.filter((id): id is string => typeof id === "string")
+  const linked = cleanAdded(added)
+  if (linked) out.added = linked
+  const next = asFollowups(followups)
+  if (next.length) out.followups = next
+  if (typeof error === "string" && error) out.error = error
+  if (stopped === true) out.stopped = true
+  if (sharedLocation === true) out.sharedLocation = true
+  return out
+}
+
 export function loadConversation(tripId: string): ChatMessage[] {
   try {
     const raw = localStorage.getItem(keyFor(tripId))
@@ -77,7 +109,7 @@ export function loadConversation(tripId: string): ChatMessage[] {
     return parsed
       .filter(isMessage)
       .slice(-MAX_MESSAGES)
-      .map((m) => (m.added ? { ...m, added: cleanAdded(m.added) } : m))
+      .map(cleanMessage)
   } catch {
     return []
   }
