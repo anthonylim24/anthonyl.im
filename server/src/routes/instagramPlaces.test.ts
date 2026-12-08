@@ -61,6 +61,32 @@ describe('POST /api/instagram', () => {
     expect(body.jobs).toHaveLength(2);
   });
 
+  test('a full paste is queued a few posts at a time, answered in the order sent', async () => {
+    let active = 0;
+    let peak = 0;
+    const enqueue = mock(async (_userId: string, url: string) => {
+      active++;
+      peak = Math.max(peak, active);
+      // Each enqueue is two database round trips (the job, then the share check).
+      await Bun.sleep(20);
+      active--;
+      return { jobId: Number(url.split('/').pop()!.slice(1)), dedupeKey: url, status: 'pending' as const, reused: false };
+    });
+    const router = createInstagramPlacesRouter({ enqueue, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays });
+    const app = new Hono().use('*', withAuth('paste-user')).route('/', router);
+    const urls = Array.from({ length: 50 }, (_, i) => `https://www.instagram.com/p/P${i + 1}`);
+    const started = Date.now();
+    const res = await app.request('/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls }) });
+    const elapsed = Date.now() - started;
+    expect(res.status).toBe(202);
+    const body = await res.json() as { jobs: Array<{ jobId: number }> };
+    expect(body.jobs.map((j) => j.jobId)).toEqual(urls.map((_, i) => i + 1));
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(8);
+    // One at a time this took 50 × 20 ms.
+    expect(elapsed).toBeLessThan(500);
+  });
+
   test('202 with skipVideo:true passes {skipVideo:true} to enqueue', async () => {
     let capturedOpts: { skipVideo?: boolean } | undefined;
     const enqueue = mock(async (_userId: string, _url: string, opts?: { skipVideo?: boolean }) => {
@@ -501,6 +527,23 @@ describe('PUT /extracted/:id/days', () => {
       body: JSON.stringify({ days: [1] }),
     });
     expect(res.status).toBe(404);
+  });
+
+  test('a database failure is a plain 500 that does not echo the database error', async () => {
+    const setIgPlaceDays = mock(async () => {
+      throw new Error('supabase POST /rpc/ig_set_place_days → 500: {"code":"XX000","message":"relation instagram_place_day_assignments"}');
+    });
+    const router = createInstagramPlacesRouter(makeDepsWithDays(mock(async () => []), setIgPlaceDays));
+    const app = new Hono().use('*', withAuth('u')).route('/', router);
+    const res = await app.request('/extracted/1/days', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days: [1] }),
+    });
+    expect(res.status).toBe(500);
+    const text = await res.text();
+    expect(text).not.toContain('supabase');
+    expect(text).not.toContain('instagram_place_day_assignments');
   });
 
   test('deduplicates and sorts days before saving', async () => {

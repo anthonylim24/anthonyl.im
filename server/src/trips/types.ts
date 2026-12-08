@@ -639,7 +639,10 @@ export const createTripSchema = z.object({
   status: z.enum(["draft", "active", "archived", "completed"]).default("draft"),
   tags: z.array(z.string().max(40)).max(20).default([]),
   description: z.string().max(4000).optional(),
-  collaborators: z.array(collaboratorSchema).max(MAX_COLLABORATORS).default([]),
+  /** Always empty: people join by invite link, which they choose to open.
+   *  A list in the body is ignored, so no one can put a trip in someone
+   *  else's list or make them its editor. */
+  collaborators: z.unknown().optional().transform((): TripCollaborator[] => []),
   center: centerSchema.optional(),
 }).superRefine((trip, ctx) => {
   for (const issue of tripRangeIssues(trip.startDate, trip.endDate)) ctx.addIssue(issue)

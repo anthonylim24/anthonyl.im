@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test"
 import { Hono } from "hono"
-import { parseDevBearer, resolveDevBearers } from "./config"
+import { parseDevBearer, positiveNumber, resolveDevBearers } from "./config"
 import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
 
 describe("parseDevBearer", () => {
@@ -54,6 +54,36 @@ describe("resolveDevBearers", () => {
       warn.mockClear()
       expect(resolveDevBearers({ NODE_ENV: "production" }, undefined)).toBeUndefined()
       expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
+describe("positiveNumber", () => {
+  test("reads a number, and falls back on anything that would stall or spin the worker", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      expect(positiveNumber("X", undefined, 600)).toBe(600)
+      expect(positiveNumber("X", " 900 ", 600)).toBe(900)
+      for (const bad of ["", "  ", "0", "-5", "1m", "NaN", "Infinity"]) expect([bad, positiveNumber("X", bad, 600)]).toEqual([bad, 600])
+      expect(warn).toHaveBeenCalledTimes(7)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
+describe("resolveDevBearers on Railway", () => {
+  test("accepts none in any Railway environment, whatever NODE_ENV says", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      for (const name of ["production", "pr-123", "preview"]) {
+        expect(
+          resolveDevBearers({ NODE_ENV: "development", RAILWAY_ENVIRONMENT_NAME: name, IG_DEV_BEARER: "ig-token" }, "file-token"),
+        ).toBeUndefined()
+      }
+      expect(warn).toHaveBeenCalledTimes(3)
     } finally {
       warn.mockRestore()
     }

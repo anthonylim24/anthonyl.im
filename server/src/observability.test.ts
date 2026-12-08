@@ -34,6 +34,24 @@ test("requestLog tags the response, counts it and logs one line", async () => {
   expect(requests.asset.count).toBe(1);
 });
 
+test("a path cannot write a line of its own into the log", async () => {
+  const lines: string[] = [];
+  const errors: unknown[][] = [];
+  const app = new Hono();
+  app.use("*", requestLog((line) => lines.push(line)));
+  app.onError(onError);
+  app.get("/boom/*", () => {
+    throw new Error("x");
+  });
+  await app.request("/a%0AGET%20/api/trips%20200%201ms%20id=forged");
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => errors.push(args);
+  await app.request("/boom/%0D%0A[error]%20forged");
+  console.error = originalError;
+  expect(lines).toHaveLength(2);
+  for (const line of [...lines, String(errors[0]?.[0])]) expect(line).not.toMatch(/[\r\n]/);
+});
+
 test("onError answers JSON with the request id and hides 5xx detail", async () => {
   const app = new Hono();
   app.use("*", requestLog(() => {}));
@@ -136,6 +154,22 @@ test("telemetry logs a valid event and rejects junk", async () => {
   expect((await post("not json")).status).toBe(400);
   expect((await post(JSON.stringify({ kind: "Bad Kind", message: "x" }))).status).toBe(400);
   expect((await post(JSON.stringify({ kind: "x_y", message: "m".repeat(5000) }))).status).toBe(413);
+});
+
+test("telemetry refuses a huge body without reading it to the end", async () => {
+  const app = new Hono().route("/api/telemetry", createTelemetryRouter(() => {}));
+  const chunk = new Uint8Array(256 * 1024).fill(0x20);
+  let pulled = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulled >= 64 * 1024 * 1024) return controller.close();
+      pulled += chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  });
+  const res = await app.fetch(new Request("http://x/api/telemetry", { method: "POST", body, duplex: "half" } as RequestInit));
+  expect(res.status).toBe(413);
+  expect(pulled).toBeLessThan(1024 * 1024);
 });
 
 test("canReadMetrics: the token from anywhere, or a local request without it", async () => {

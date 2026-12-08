@@ -51,6 +51,18 @@ describe("geminiText", () => {
     expect(chunks.join("")).toBe("first last")
   })
 
+  test("an error sent inside the stream is an error, not the end of the answer", async () => {
+    const failing = (chunks: unknown[]) => (async () => sse(chunks)) as unknown as typeof fetch
+    const overloaded = { error: { code: 503, message: "The model is overloaded.", status: "UNAVAILABLE" } }
+    const chunks: string[] = []
+    const read = async (fetchImpl: typeof fetch) => {
+      for await (const text of await geminiTextStream({ apiKey: "K", system: "s", messages: [{ role: "user", content: "x" }], fetchImpl })) chunks.push(text)
+    }
+    await expect(read(failing([part("Half an "), overloaded]))).rejects.toThrow(/overloaded/)
+    expect(chunks).toEqual(["Half an "])
+    await expect(read(failing([overloaded]))).rejects.toThrow(/503/)
+  })
+
   test("the backup Gemini model is the newer Flash", async () => {
     resetGeminiModelFallback()
     const urls: string[] = []

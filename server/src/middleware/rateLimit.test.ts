@@ -11,6 +11,9 @@ import {
   userOrClientKey,
 } from "./rateLimit";
 
+/** A visitor's request as it arrives through Cloudflare, whose edge is the peer. */
+const viaCloudflare = (ip: string) => ({ "cf-connecting-ip": ip, "x-forwarded-for": "172.71.1.1" });
+
 function makeApp(max: number, windowMs = 60_000) {
   const app = new Hono();
   app.use("/*", createRateLimit({ windowMs, max, keyPrefix: "test" }));
@@ -95,9 +98,9 @@ describe("createRateLimit", () => {
 
   test("CF-Connecting-IP wins over X-Forwarded-For", async () => {
     const app = makeApp(1);
-    await app.request("/", { headers: { "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "10.9.9.1" } });
+    await app.request("/", { headers: { "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "172.71.1.1" } });
     const sameClient = await app.request("/", {
-      headers: { "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "10.9.9.2" },
+      headers: { "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "172.71.1.2" },
     });
     expect(sameClient.status).toBe(429);
   });
@@ -111,7 +114,7 @@ describe("createRateLimit", () => {
     });
     app.use("/*", createRateLimit({ windowMs: 60_000, max: 1, keyPrefix: "per-user", key: userOrClientKey }));
     app.get("/", (c) => c.json({ ok: true }));
-    const ip = { "cf-connecting-ip": "203.0.113.99" };
+    const ip = viaCloudflare("203.0.113.99");
     expect((await app.request("/", { headers: { ...ip, "x-test-user": "u1" } })).status).toBe(200);
     expect((await app.request("/", { headers: { ...ip, "x-test-user": "u1" } })).status).toBe(429);
     expect((await app.request("/", { headers: { ...ip, "x-test-user": "u2" } })).status).toBe(200);
@@ -126,12 +129,12 @@ describe("IPv6 callers", () => {
     const app = makeApp(20);
     let allowed = 0;
     for (let i = 0; i < 200; i++) {
-      const res = await app.request("/", { headers: { "cf-connecting-ip": `2001:db8:abcd:12::${i.toString(16)}` } });
+      const res = await app.request("/", { headers: viaCloudflare(`2001:db8:abcd:12::${i.toString(16)}`) });
       if (res.status === 200) allowed++;
     }
     expect(allowed).toBe(20);
     expect(rateLimitStore.size()).toBe(1);
-    const neighbour = await app.request("/", { headers: { "cf-connecting-ip": "2001:db8:abcd:13::1" } });
+    const neighbour = await app.request("/", { headers: viaCloudflare("2001:db8:abcd:13::1") });
     expect(neighbour.status).toBe(200);
   });
 
@@ -139,8 +142,8 @@ describe("IPv6 callers", () => {
     const app = new Hono();
     app.use("/*", createRateLimit({ windowMs: 60_000, max: 1, keyPrefix: "per-user-v6", key: userOrClientKey }));
     app.get("/", (c) => c.json({ ok: true }));
-    expect((await app.request("/", { headers: { "cf-connecting-ip": "2001:db8:1:2::a" } })).status).toBe(200);
-    expect((await app.request("/", { headers: { "cf-connecting-ip": "2001:db8:1:2:ffff::b" } })).status).toBe(429);
+    expect((await app.request("/", { headers: viaCloudflare("2001:db8:1:2::a") })).status).toBe(200);
+    expect((await app.request("/", { headers: viaCloudflare("2001:db8:1:2:ffff::b") })).status).toBe(429);
   });
 
   test("addressBucket reads every way of writing one address", () => {

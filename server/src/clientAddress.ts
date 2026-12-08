@@ -10,8 +10,9 @@
 // peer is Cloudflare; on a direct request it is whatever the caller typed,
 // and believing it gave every request its own rate-limit bucket.
 //
-// Elsewhere (behind our own nginx, local dev) nothing but our own proxy
-// reaches the process, and the header order is the one that chain produced.
+// Behind our own nginx (the droplet) the peer is the last X-Forwarded-For
+// hop nginx appended. The origin answers anyone who reaches it directly, so
+// there too `CF-Connecting-IP` is believed only from a Cloudflare peer.
 
 type Env = Record<string, string | undefined>;
 
@@ -82,11 +83,7 @@ export function clientAddress(headers: Headers, env: Env = process.env): string 
   const header = (name: string) => headers.get(name)?.trim() || undefined;
   const cf = header("cf-connecting-ip");
   const hops = header("x-forwarded-for")?.split(",").map((part) => part.trim()).filter(Boolean) ?? [];
-  if (env.RAILWAY_ENVIRONMENT_NAME) {
-    const peer = hops[0] ?? header("x-real-ip");
-    return cf && peer && isCloudflareAddress(peer) ? cf : peer;
-  }
-  if (cf) return cf;
-  // Never the first X-Forwarded-For value here: that hop is whatever the caller sent.
-  return hops.at(-1) ?? header("x-real-ip");
+  // Never the first X-Forwarded-For value behind nginx: that hop is whatever the caller sent.
+  const peer = env.RAILWAY_ENVIRONMENT_NAME ? (hops[0] ?? header("x-real-ip")) : (hops.at(-1) ?? header("x-real-ip"));
+  return cf && peer && isCloudflareAddress(peer) ? cf : peer;
 }

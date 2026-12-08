@@ -2,7 +2,7 @@
 import { test, expect, describe, mock } from 'bun:test';
 import { createProcessor } from './process';
 import { createGeminiExtractor } from './gemini';
-import type { PostPayload, VotedPlace, EnrichedPlace } from './types';
+import { WorkerDraining, type PostPayload, type VotedPlace, type EnrichedPlace } from './types';
 import type { IgComment } from './fetchComments';
 
 const payload: PostPayload = {
@@ -427,6 +427,25 @@ describe('process: deadlines and failures', () => {
     expect(err.message).toMatch(/timed out/);
     expect(retryable).toBe(true);
     // The pipeline wakes up later and must stop instead of writing.
+    release();
+    await Bun.sleep(5);
+    expect(d.savePlaces).not.toHaveBeenCalled();
+    expect(d.complete).not.toHaveBeenCalled();
+  });
+
+  test('a job stopped for a shutdown is handed back, not failed, and never completes', async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const handBack = mock(async () => undefined);
+    const d = deps({ extract: mock(async () => { await hold; return [voted]; }), release: handBack });
+    const ctrl = new AbortController();
+    const job = { id: 8, userId: 'u', url: 'x', dedupeKey: 'd' } as any;
+    const running = createProcessor(d as any)(job, ctrl.signal);
+    await Bun.sleep(5);
+    ctrl.abort(new WorkerDraining());
+    await running;
+    expect(handBack).toHaveBeenCalledWith(job);
+    expect(d.fail).not.toHaveBeenCalled();
     release();
     await Bun.sleep(5);
     expect(d.savePlaces).not.toHaveBeenCalled();

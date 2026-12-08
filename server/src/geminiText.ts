@@ -100,16 +100,31 @@ export async function geminiTextStream(args: GeminiTextArgs): Promise<AsyncGener
   })()
 }
 
-/** The visible text in one SSE line; "" for keep-alives, `[DONE]` and lines that are not JSON. */
+type StreamChunk = {
+  candidates?: Array<{ content?: { parts?: GeminiPart[] } }>
+  /** Sent in place of a chunk when the answer fails after the stream opened. */
+  error?: { code?: number; message?: string; status?: string }
+}
+
+/**
+ * The visible text in one SSE line; "" for keep-alives, `[DONE]` and lines
+ * that are not JSON. Throws on an error sent in the stream: read as nothing,
+ * it ended the answer early as if it were whole.
+ */
 function textOfLine(line: string): string {
   const trimmed = line.trim()
   if (!trimmed.startsWith("data:")) return ""
   const payload = trimmed.slice(5).trim()
   if (!payload || payload === "[DONE]") return ""
+  let chunk: StreamChunk
   try {
-    const chunk = JSON.parse(payload) as { candidates?: Array<{ content?: { parts?: GeminiPart[] } }> }
-    return textFromGeminiParts(chunk.candidates?.[0]?.content?.parts)
+    chunk = JSON.parse(payload) as StreamChunk
   } catch {
     return ""
   }
+  if (chunk?.error) {
+    const { code, status, message } = chunk.error
+    throw new Error(`gemini stream ${code ?? status ?? "error"}: ${String(message ?? "").slice(0, 200)}`)
+  }
+  return textFromGeminiParts(chunk?.candidates?.[0]?.content?.parts)
 }

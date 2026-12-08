@@ -44,6 +44,9 @@ export type IgJobEvent =
   | { type: 'fail'; error: string; retryable: boolean; retryAt: string }
   /** The worker holding the lock went quiet past the stale threshold. */
   | { type: 'reap' }
+  /** The worker holding the lock is shutting down: the job goes back to be
+   *  claimed at once, and the attempt it was on is not counted. */
+  | { type: 'release'; now: string }
   /** The traveller asks to try a dead job again. */
   | { type: 'retry'; now: string }
   /** The traveller asks to read a finished (or dead) post again from scratch. */
@@ -82,6 +85,12 @@ export function transition(job: IgJob, event: IgJobEvent): IgJob | null {
       return job.attempts >= job.maxAttempts
         ? { ...job, ...unlocked, status: 'dead', lastError: 'reaped: stale lock' }
         : { ...job, ...unlocked, status: 'pending', lastError: 'reaped: stale lock' };
+    case 'release':
+      if (job.status !== 'running') return null;
+      return {
+        ...job, ...unlocked, status: 'pending', step: 'queued', stepStartedAt: null,
+        attempts: Math.max(0, job.attempts - 1), scheduledFor: event.now,
+      };
     case 'retry':
       if (job.status !== 'dead') return null;
       return { ...job, ...fresh, status: 'pending', scheduledFor: event.now };
@@ -91,6 +100,15 @@ export function transition(job: IgJob, event: IgJobEvent): IgJob | null {
     case 'shared':
       if (job.status !== 'pending') return null;
       return { ...job, ...unlocked, status: 'done', step: 'done', postId: event.postId, lastError: null };
+  }
+}
+
+/** The abort reason when the worker is shutting down: the job is handed
+ *  back (`release`), not failed. */
+export class WorkerDraining extends Error {
+  constructor() {
+    super('the server is restarting');
+    this.name = 'WorkerDraining';
   }
 }
 

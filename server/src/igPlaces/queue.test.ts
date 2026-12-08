@@ -234,6 +234,19 @@ describe('queue.complete', () => {
   });
 });
 
+describe('queue.release', () => {
+  test('hands back only a row this worker still holds', async () => {
+    const update = mock(async () => []);
+    const q = createQueue(stubSupabase({ update }), { normalize: (u) => u });
+    await q.release(fromRow({ ...baseRow, status: 'running', attempts: 5, locked_at: 't', locked_by: 'w' }));
+    expect(update).toHaveBeenCalledWith('instagram_jobs',
+      expect.objectContaining({ status: 'pending', step: 'queued', attempts: 4, locked_at: null, locked_by: null }),
+      { id: 1, status: 'running', locked_by: 'w' });
+    await q.release(fromRow({ ...baseRow, status: 'pending' }));
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
 // The state machine the SQL functions implement too (see supabase/schema.sql).
 describe('transition', () => {
   const pending = fromRow({ ...baseRow, status: 'pending', attempts: 0 });
@@ -268,6 +281,13 @@ describe('transition', () => {
     expect(transition(running, { type: 'reap' })?.status).toBe('pending');
     expect(transition(spent, { type: 'reap' })?.status).toBe('dead');
     expect(transition(pending, { type: 'reap' })).toBeNull();
+  });
+  test('release: a running job goes back to be claimed at once, its attempt not counted', () => {
+    expect(transition(running, { type: 'release', now: 't6' })).toMatchObject({
+      status: 'pending', attempts: 1, step: 'queued', scheduledFor: 't6', lockedAt: null, lockedBy: null,
+    });
+    expect(transition(spent, { type: 'release', now: 't6' })).toMatchObject({ status: 'pending', attempts: 4 });
+    for (const job of [pending, done, dead]) expect(transition(job, { type: 'release', now: 't6' })).toBeNull();
   });
   test('retry: only a dead job, with attempts reset', () => {
     expect(transition(dead, { type: 'retry', now: 't4' })).toMatchObject({ status: 'pending', attempts: 0, lastError: null });

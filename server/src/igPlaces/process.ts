@@ -1,6 +1,6 @@
 // server/src/igPlaces/process.ts
 import type { IgJob, IgJobStep, PostPayload, ExtractionBundle, VotedPlace, EnrichedPlace, LocationTag, StoredMedia } from './types';
-import { NonRetryableError, RetryableError } from './types';
+import { NonRetryableError, RetryableError, WorkerDraining } from './types';
 import type { BundleOpts } from './buildBundle';
 import type { Geocoder } from './geocode';
 import type { Queue } from './queue';
@@ -20,6 +20,9 @@ export interface ProcessorDeps {
   savePlaces:  (postId: number, userId: string, places: EnrichedPlace[]) => Promise<void>;
   complete:    (job: IgJob, postId: number) => Promise<void>;
   fail:        (jobId: number, error: Error, retryable: boolean) => Promise<void>;
+  /** Hands a job back when the worker shuts down (`WorkerDraining`). Without
+   *  it such a job is failed like one that timed out. */
+  release?:    (job: IgJob) => Promise<void>;
   setStep:     (jobId: number, step: IgJobStep) => Promise<void>;
   log:         Queue['log'];
   /** Optional: fetches top-liked comments for a post URL. When present and
@@ -101,6 +104,21 @@ export function createProcessor(deps: ProcessorDeps) {
     try {
       await Promise.race([pipeline(), aborted]);
     } catch (err) {
+      if (deps.release && signal?.reason instanceof WorkerDraining) {
+        // A restart is no fault of the job's: the next worker starts it over at once.
+        console.warn(`[ig-worker] release id=${job.id}: ${signal.reason.message}`);
+        log(lastStep, 'warn', `${signal.reason.message}; the import starts over`);
+        try {
+          // First, ahead of the log: the process may be killed any moment.
+          await deps.release(job);
+        } catch (releaseErr) {
+          // The row stays `running`; the stale reaper re-queues it.
+          console.warn(`[ig-worker] could not hand back id=${job.id}:`,
+            releaseErr instanceof Error ? releaseErr.message : releaseErr);
+        }
+        await logged;
+        return;
+      }
       const e = err instanceof Error ? err : new Error(String(err));
       const retryable = !(err instanceof NonRetryableError);
       console.warn(`[ig-worker] fail id=${job.id} retryable=${retryable} err=${e.message}`);

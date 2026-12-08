@@ -39,6 +39,9 @@ const passThrough: MiddlewareHandler = (_c, next) => next();
  */
 const POSTS_PER_MINUTE = { windowMs: 60_000, max: 60 };
 
+/** Posts of one paste enqueued at once. */
+const ENQUEUE_LANES = 6;
+
 const igUrl = z.string().refine(isInstagramUrl, 'not an instagram url');
 
 const submitSchema = z.union([
@@ -64,11 +67,17 @@ export function createInstagramPlacesRouter(deps: InstagramPlacesDeps) {
         return c.json({ error: 'rate_limited' }, 429);
       }
     }
-    const jobs = [];
-    for (const url of urls) {
-      const result = await deps.enqueue(userId, url, { skipVideo });
-      jobs.push(result);
-    }
+    // Each enqueue is two database round trips; one at a time, a 50-post
+    // paste kept the sheet waiting for seconds. A few at a time, in order.
+    const jobs: EnqueueResult[] = new Array(urls.length);
+    let next = 0;
+    const lane = async () => {
+      while (next < urls.length) {
+        const i = next++;
+        jobs[i] = await deps.enqueue(userId, urls[i]!, { skipVideo });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(ENQUEUE_LANES, urls.length) }, lane));
     return c.json({ jobs }, 202);
   });
 
@@ -184,7 +193,9 @@ export function createInstagramPlacesRouter(deps: InstagramPlacesDeps) {
       if (msg.includes('not found or not owned')) {
         return c.json({ error: 'place not found' }, 404);
       }
-      return c.json({ error: msg }, 500);
+      // The message describes the database call (table names, the query), not the request.
+      console.error(`[ig-places] saving days for place ${id} failed:`, msg);
+      return c.json({ error: 'could not save the days' }, 500);
     }
     return new Response(null, { status: 204 });
   });

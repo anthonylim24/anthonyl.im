@@ -1,5 +1,6 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { getConnInfo } from "hono/bun";
+import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { secretsEqual } from "./agentTasks";
@@ -111,6 +112,9 @@ export function canReadMetrics(c: Context, token: string | undefined): boolean {
   return isLocalRequest(c);
 }
 
+/** The path arrives percent-decoded, so a %0A in it would start a log line of its own. */
+const oneLine = (value: string) => value.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ");
+
 const QUIET = /^\/(assets\/|health$|favicon|icons\/|cf-fonts\/)/;
 
 /** Tags each request with an id (Cloudflare's ray id when there is one),
@@ -126,7 +130,7 @@ export function requestLog(log: (line: string) => void = console.log): Middlewar
     c.header("X-Request-Id", id);
     recordRequest(c.req.path, status, ms);
     if (status < 400 && QUIET.test(c.req.path)) return;
-    log(`${c.req.method} ${c.req.path} ${status} ${Math.round(ms)}ms id=${id}`);
+    log(`${c.req.method} ${oneLine(c.req.path)} ${status} ${Math.round(ms)}ms id=${id}`);
   };
 }
 
@@ -142,7 +146,7 @@ export function onError(error: Error, c: Context): Response {
   const status = error instanceof HTTPException && error.status >= 400 && error.status < 500 ? error.status : 500;
   if (status === 500) {
     count("unhandled_errors");
-    console.error(`[error] ${c.req.method} ${c.req.path} id=${id ?? "-"}`, error);
+    console.error(`[error] ${c.req.method} ${oneLine(c.req.path)} id=${id ?? "-"}`, error);
     return c.json({ success: false, error: "Internal server error", requestId: id }, 500);
   }
   return c.json({ success: false, error: error.message, requestId: id }, status);
@@ -219,6 +223,8 @@ const ClientEvent = z.object({
   detail: z.record(z.string().max(40), z.union([z.string().max(300), z.number(), z.boolean(), z.null()])).optional(),
 });
 
+const MAX_EVENT_CHARS = 4_000;
+
 const printable = (value: string) => value.replace(/[^\x20-\x7e]+/g, " ");
 
 /** `POST /` takes one small event from the browser (an error, a stalled
@@ -226,9 +232,12 @@ const printable = (value: string) => value.replace(/[^\x20-\x7e]+/g, " ");
  *  third-party analytics are still visible. Nothing is stored. */
 export function createTelemetryRouter(log: (line: string) => void = console.warn) {
   const router = new Hono();
-  router.post("/", async (c) => {
+  const tooLarge = (c: Context) => c.json({ error: "too_large" }, 413);
+  // 4,000 characters are at most 12,000 bytes of UTF-8. Capped before the
+  // read, so a huge body is refused without being held in memory first.
+  router.post("/", bodyLimit({ maxSize: MAX_EVENT_CHARS * 3, onError: tooLarge }), async (c) => {
     const text = await c.req.text();
-    if (text.length > 4_000) return c.json({ error: "too_large" }, 413);
+    if (text.length > MAX_EVENT_CHARS) return tooLarge(c);
     let parsed;
     try {
       parsed = ClientEvent.safeParse(JSON.parse(text));

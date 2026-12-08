@@ -1,5 +1,5 @@
 // server/src/igPlaces/worker.ts
-import type { IgJob } from './types';
+import { WorkerDraining, type IgJob } from './types';
 
 export interface WorkerDeps {
   claim:     (workerId: string) => Promise<IgJob | null>;
@@ -21,6 +21,9 @@ export interface WorkerLoop {
   kick(): void;
   start(sweepMs: number): void;
   stop(): void;
+  /** Stop, abort the jobs in progress with `WorkerDraining` (the processor
+   *  hands them back) and wait for them to settle, for at most `timeoutMs`. */
+  drain(timeoutMs: number): Promise<void>;
   inflight(): number;
 }
 
@@ -40,13 +43,18 @@ export function createWorkerLoop(deps: WorkerDeps): WorkerLoop {
   let sweep: ReturnType<typeof setInterval> | undefined;
   let ticking = false;
   let tickAgain = false;
+  /** Each job in progress: how to stop it, and the processor's own promise,
+   *  which outlives the slot when the job is stopped. */
+  const running = new Map<AbortController, Promise<void>>();
 
   function run(job: IgJob): Promise<void> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(new Error(`job timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
     // Free the slot at the deadline even if the processor ignores the signal.
     const deadline = new Promise<void>((resolve) => ctrl.signal.addEventListener('abort', () => resolve(), { once: true }));
-    return Promise.race([deps.process(job, ctrl.signal), deadline])
+    const work = deps.process(job, ctrl.signal);
+    running.set(ctrl, work.catch(() => {}).finally(() => running.delete(ctrl)));
+    return Promise.race([work, deadline])
       .catch((err) => {
         // process() is meant to settle the job itself; reaching here means
         // even that failed (e.g. the fail RPC threw). The reaper will
@@ -99,6 +107,13 @@ export function createWorkerLoop(deps: WorkerDeps): WorkerLoop {
     stop() {
       state = 'stopped';
       clearInterval(sweep);
+    },
+    async drain(timeoutMs) {
+      state = 'stopped';
+      clearInterval(sweep);
+      // Every hand-back starts now, together: the process may be killed soon.
+      for (const ctrl of running.keys()) ctrl.abort(new WorkerDraining());
+      await Promise.race([Promise.allSettled([...running.values()]), Bun.sleep(timeoutMs)]);
     },
     inflight() { return slots.size; },
   };

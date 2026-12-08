@@ -85,7 +85,7 @@ Set these on the service in the Railway dashboard. The file lists them with `pre
 | `METRICS_TOKEN`, the agent sign-in variables | Not listed in the file. Add a name to `SET_IN_RAILWAY` before setting it, or the plan may remove it |
 | `YT_DLP_COOKIES_B64` | Replaces the droplet's `/etc/yt-dlp/instagram.cookies`: `base64 < instagram.cookies \| tr -d '\n'`. The entrypoint decodes it to a file and sets `YT_DLP_COOKIES_FILE` |
 
-Never set `IG_DEV_BEARER` or `VITE_DEV_BEARER` there. `PORT` is Railway's to set.
+Never set `IG_DEV_BEARER` or `VITE_DEV_BEARER` there; the server ignores them in any Railway environment, whatever `NODE_ENV` says. `PORT` is Railway's to set.
 
 ## Background jobs
 

@@ -1,6 +1,7 @@
 // server/src/igPlaces/worker.test.ts
 import { test, expect, describe, mock } from 'bun:test';
 import { createWorkerLoop, processTimeoutFor } from './worker';
+import { WorkerDraining } from './types';
 
 describe('createWorkerLoop', () => {
   test('claims up to concurrency jobs per tick', async () => {
@@ -71,6 +72,40 @@ describe('createWorkerLoop', () => {
     expect(seen?.aborted).toBe(true);
     expect(wl.inflight()).toBe(0);
     wl.stop();
+  });
+
+  test('drain stops the jobs in progress as a shutdown and waits for them to settle', async () => {
+    const reasons: unknown[] = [];
+    const settled: number[] = [];
+    let n = 0;
+    const process = mock((job: any, signal: AbortSignal) => new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => {
+        reasons.push(signal.reason);
+        // The hand-back is a database write: it settles a moment after the abort.
+        setTimeout(() => { settled.push(job.id); resolve(); }, 10);
+      }, { once: true });
+    }));
+    const claim = mock(async () => (n < 2 ? ({ id: ++n } as any) : null));
+    const wl = createWorkerLoop({ claim, process, reapStale: mock(async () => 0), concurrency: 2, workerId: 'w' });
+    await wl.tick();
+    expect(wl.inflight()).toBe(2);
+    await wl.drain(1_000);
+    expect(reasons.map((r) => r instanceof WorkerDraining)).toEqual([true, true]);
+    expect(settled.sort()).toEqual([1, 2]);
+    // A drained loop claims nothing more.
+    await wl.tick();
+    expect(claim).toHaveBeenCalledTimes(2);
+  });
+
+  test('drain gives up waiting after its timeout', async () => {
+    const wl = createWorkerLoop({
+      claim: mock(async () => ({ id: 1 } as any)), process: mock(() => new Promise<void>(() => {})),
+      reapStale: mock(async () => 0), concurrency: 1, workerId: 'w',
+    });
+    await wl.tick();
+    const started = Date.now();
+    await wl.drain(20);
+    expect(Date.now() - started).toBeLessThan(500);
   });
 
   test('a process that rejects does not become an unhandled rejection', async () => {
