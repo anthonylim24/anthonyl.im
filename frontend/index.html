@@ -203,8 +203,26 @@
   <body>
     <!-- Inflect's bot-traffic pixel. Its tracking script loads from the SPA
          (lib/analytics.ts); this counts visitors that run no JavaScript. It
-         sends the origin only, never the path (invite tokens live there). -->
-    <img src="https://www.useinflect.ai/api/bot-traffic/pixel?tk=inf_g1QPFf_RBSCCmqq81XE4FLcr7GQdGCMu&iv=2026-08-12.1" alt="" width="1" height="1" style="display:none" referrerpolicy="origin" />
+         sends the origin only, never the path (invite tokens live there).
+         With JavaScript it obeys what the script obeys (shouldLoadInflect):
+         no pixel under Do Not Track or Global Privacy Control, nor on Trips
+         or sign-in. Without it, the <noscript> copy is the only one. -->
+    <script data-inflect-pixel>
+      (() => {
+        if (navigator.globalPrivacyControl === true || navigator.doNotTrack === '1') return;
+        const appPath = location.pathname.replace(/^\/preview\/pr\/\d+(?=\/|$)/, '') || '/';
+        if (/^\/(trips|korea|sign-in|sign-up)(\/|$)/.test(appPath)) return;
+        const pixel = document.createElement('img');
+        pixel.alt = '';
+        pixel.width = 1;
+        pixel.height = 1;
+        pixel.style.display = 'none';
+        pixel.referrerPolicy = 'origin';
+        pixel.src = 'https://www.useinflect.ai/api/bot-traffic/pixel?tk=inf_g1QPFf_RBSCCmqq81XE4FLcr7GQdGCMu&iv=2026-08-12.1';
+        document.currentScript.after(pixel);
+      })();
+    </script>
+    <noscript><img src="https://www.useinflect.ai/api/bot-traffic/pixel?tk=inf_g1QPFf_RBSCCmqq81XE4FLcr7GQdGCMu&iv=2026-08-12.1" alt="" width="1" height="1" style="display:none" referrerpolicy="origin" /></noscript>
     <div id="root"></div>
     <noscript>
       <main style="max-width:42rem;margin:3rem auto;padding:0 1rem;font-family:system-ui,sans-serif;line-height:1.6">
