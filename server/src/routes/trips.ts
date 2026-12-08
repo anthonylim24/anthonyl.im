@@ -649,12 +649,15 @@ export function createTripsRouter(deps: TripsRouterDeps) {
           appearance: { ...generated.appearance, ...fresh.appearance },
         }))
         if (!next) return { status: 404 as const, body: { error: "trip not found" } }
+        // The draft numbers its days by its own dates; the traveller reads
+        // "Day 3" on the trip as it is now, whose dates may have moved.
+        const thinDates = new Set(generated.incompleteDays.map((n) => generated.days[n - 1]?.date))
         return {
           status: 200 as const,
           body: {
             trip: present(next, accessFor(next, userId)),
             summary: generated.summary,
-            incompleteDays: generated.incompleteDays,
+            incompleteDays: next.days.flatMap((day, i) => (thinDates.has(day.date) ? [i + 1] : [])),
           },
         }
       } catch (err) {

@@ -1903,6 +1903,40 @@ describe("slow /generate body", () => {
     expect(stored.days[0]!.items[0]!.title).toBe("Senso-ji")
   })
 
+  test("the days named as thin are counted on the trip as it is now, not on the draft's dates", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    const { app } = makeApp({
+      llm: async () => {
+        started()
+        await hold
+        return draft()
+      },
+    })
+    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: Array<{ id: string; date: string; items: unknown[] }> }
+    const pending = app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    await asked
+    // The trip starts a day earlier now: the draft's day 1 (07-10) is the trip's day 2.
+    const earlier = await app.request(`/api/trips/${trip.id}`, {
+      method: "PATCH",
+      headers: AUTH,
+      body: JSON.stringify({ startDate: "2026-07-09", days: [{ id: "day-0", date: "2026-07-09", items: [] }, ...trip.days], baseUpdatedAt: trip.updatedAt }),
+    })
+    expect(earlier.status).toBe(200)
+    release()
+    const res = await pending
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { trip: { days: Array<{ date: string; items: Array<{ title: string }> }> }; incompleteDays: number[] }
+    expect(body.trip.days.map((d) => d.date)).toEqual(["2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12"])
+    expect(body.trip.days[1]!.items[0]!.title).toBe("Senso-ji")
+    // Every drafted day is thin (one stop or none). Day 1 is the traveller's
+    // new day, which the draft never touched; by the draft's own count it
+    // would be named, and Day 4 would not.
+    expect(body.incompleteDays).toEqual([2, 3, 4])
+  })
+
   test("a redraft still replaces the stops it was asked to replace", async () => {
     const { app, store } = makeApp({ llm: async () => draft() })
     const trip = (await createTrip(app)) as unknown as { id: string; days: Array<{ id: string; items: unknown[] }> }
