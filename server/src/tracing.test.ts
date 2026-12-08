@@ -190,6 +190,19 @@ describe("with tracing on", () => {
     expect(spans).toHaveLength(3);
   });
 
+  test("background work claimed inside a request starts a trace of its own", async () => {
+    const app = new Hono();
+    app.use("*", traceRequests());
+    app.post("/enqueue", async (c) => {
+      await inSpan("instagram import", {}, async () => {});
+      return c.text("ok");
+    });
+    await app.request("/enqueue", { method: "POST", headers: { traceparent } });
+    const job = exporter.getFinishedSpans().find((s) => s.name === "instagram import")!;
+    expect(job.spanContext().traceId).not.toBe(TRACE);
+    expect(job.parentSpanContext).toBeUndefined();
+  });
+
   test("stop puts fetch and Bun.spawn back", async () => {
     const traced = globalThis.fetch;
     await handle.stop();

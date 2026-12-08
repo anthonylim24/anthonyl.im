@@ -288,10 +288,15 @@ export function traceRequests(): MiddlewareHandler {
   };
 }
 
-/** Runs background work (an import job, a review) inside a span of its own,
- *  so its outgoing calls hang together as one trace. */
+/**
+ * Runs background work (an import job, a review) as a trace of its own, so
+ * its outgoing calls hang together. Always a new root: the loop that claims
+ * a job is often kicked from inside a request, and the job it then picks up
+ * (maybe another user's) is no part of that request, nor bound by whether
+ * that request was sampled.
+ */
 export function inSpan<T>(name: string, attributes: Attributes, work: () => Promise<T>): Promise<T> {
-  return tracer().startActiveSpan(name, { kind: SpanKind.INTERNAL, attributes }, async (span) => {
+  return tracer().startActiveSpan(name, { kind: SpanKind.INTERNAL, attributes, root: true }, async (span) => {
     try {
       return await work();
     } catch (error) {
