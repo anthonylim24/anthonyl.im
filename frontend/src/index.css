@@ -1,4 +1,113 @@
 /* ═══════════════════════════════════════════════════════
+   WEB-FONT FALLBACKS
+   Each web face (index.html's sheets, display=swap) is followed in its
+   stack by a local face scaled to the same average glyph width and
+   line metrics, so the swap changes the letterforms and not the layout:
+   lines break in the same places and nothing below a heading moves.
+   The numbers come from the font files (capsize: createFontStack over
+   @capsizecss/metrics); regenerate them rather than adjust by eye.
+   Liberation is metric-compatible with the face it follows; Roboto's
+   average width is Arial's to within a quarter of a percent.
+   ═══════════════════════════════════════════════════════ */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 107.1194%;
+  ascent-override: 90.4365%;
+  descent-override: 22.518%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 104.7553%;
+  ascent-override: 95.9379%;
+  descent-override: 28.1609%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Fredoka Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 101.8392%;
+  ascent-override: 95.641%;
+  descent-override: 23.1738%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 98.6988%;
+  ascent-override: 88.9575%;
+  descent-override: 21.2769%;
+  line-gap-override: 0%;
+}
+/* The width axis: a wider instance needs a larger scale. One face per band
+   of `font-stretch`, each scaled by the width the page's own text measured
+   in that band against the face above (rendered web width / fallback width). */
+@font-face {
+  font-family: "Fredoka Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  font-stretch: 104% 125%;
+  size-adjust: 114.40%;
+  ascent-override: 85.14%;
+  descent-override: 20.63%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  font-stretch: 103% 107%;
+  size-adjust: 106.10%;
+  ascent-override: 82.75%;
+  descent-override: 19.79%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  font-stretch: 108% 113%;
+  size-adjust: 114.80%;
+  ascent-override: 76.48%;
+  descent-override: 18.29%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  font-stretch: 114% 125%;
+  size-adjust: 121.90%;
+  ascent-override: 72.03%;
+  descent-override: 17.23%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Times New Roman"), local("Liberation Serif");
+  size-adjust: 115.4462%;
+  ascent-override: 84.7148%;
+  descent-override: 22.0882%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Instrument Serif Fallback";
+  src: local("Times New Roman"), local("Liberation Serif");
+  size-adjust: 83.9385%;
+  ascent-override: 117.9435%;
+  descent-override: 36.9318%;
+  line-gap-override: 0%;
+  /* Latin only: other scripts still fall through to Cormorant Garamond. */
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122;
+}
+@font-face {
+  font-family: "Fragment Mono Fallback";
+  src: local("Courier New"), local("Liberation Mono");
+  size-adjust: 102.9832%;
+  ascent-override: 92.248%;
+  descent-override: 24.2758%;
+  line-gap-override: 0%;
+}
+
+/* ═══════════════════════════════════════════════════════
    BASE RESET — Tailwind Preflight equivalent
    Must live in @layer reset so StyleX (@layer stylex.*) can
    override borders/padding; unlayered * { border: 0 } would
@@ -220,7 +329,7 @@
      edge, hiding the page that should scroll under the glass. Floating it
      at most ~87% wide keeps the page visible there. */
   --edge-float-x: max(1.5rem, 6.5vw);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: Inter, "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   line-height: 1.5;
   font-weight: 400;
   color-scheme: light dark;
@@ -345,8 +454,8 @@ input[type="reset"] {
   --lim-ultra-pale: #A3ACFF;
   --lim-line: rgba(14, 16, 36, 0.13);
   --lim-ok: #2C9466;
-  --lim-display: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
-  --lim-mono: 'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --lim-display: 'Archivo', 'Archivo Fallback', 'Helvetica Neue', Arial, sans-serif;
+  --lim-mono: 'Fragment Mono', 'Fragment Mono Fallback', ui-monospace, SFMono-Regular, Menlo, monospace;
   --lim-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -654,7 +763,7 @@ body {
    Paper, washes and brush strokes live in breathflow/styles/watercolor.css. ── */
 .breathwork {
   background-color: var(--bw-canvas, #F7F1E6);
-  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-family: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.6;
 }
@@ -662,7 +771,7 @@ body {
   background-color: var(--bw-canvas, #15161C);
 }
 .breathwork .bf-display {
-  font-family: "Fraunces", ui-serif, Georgia, serif;
+  font-family: "Fraunces", "Fraunces Fallback", ui-serif, Georgia, serif;
   font-optical-sizing: auto;
   font-variation-settings: "SOFT" 100, "WONK" 0;
   font-weight: 400;
@@ -885,8 +994,8 @@ body {
   --trips-radius-lg: 1.375rem;
   --trips-field-radius: 0.75rem;
   --trips-chrome-h: 3.5rem;
-  --trips-display: "Instrument Serif", "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
-  --trips-mono: "Fragment Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --trips-display: "Instrument Serif", "Instrument Serif Fallback", "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  --trips-mono: "Fragment Mono", "Fragment Mono Fallback", ui-monospace, "SF Mono", Menlo, monospace;
   --trips-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --trips-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   /* Brand accent: chrome everywhere (focus rings, AI, switches, the mark).
@@ -918,7 +1027,7 @@ body {
   background-color: var(--trips-canvas);
   color: var(--trips-ink);
   caret-color: var(--brand-fill);
-  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Inter", "Inter Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
 }
@@ -1369,7 +1478,7 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   border-radius: 999px;
   background: var(--trips-raised);
   color: var(--trips-ink);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "Inter", "Inter Fallback", system-ui, sans-serif;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -1518,7 +1627,7 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
 
 /* MapLibre chrome, restyled to the atlas. */
 .trips .maplibregl-map {
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "Inter", "Inter Fallback", system-ui, sans-serif;
   background: transparent;
 }
 
@@ -1708,7 +1817,7 @@ html.dark .trips .maplibregl-ctrl-attrib-button {
   border-radius: 999px;
   background: var(--trips-raised);
   color: var(--trips-ink);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "Inter", "Inter Fallback", system-ui, sans-serif;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.2;

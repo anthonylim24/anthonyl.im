@@ -75,6 +75,30 @@ describe("ShareDialog", () => {
     expect(within(dialog).getByText("Only you so far. Copy the link above to invite someone.")).toBeInTheDocument()
   })
 
+  it("lays the sheet out from what the caller knows while the read is on its way", async () => {
+    let resolve: (value: { trip: Trip; access: TripAccess }) => void = () => {}
+    mockGetTrip.mockReturnValue(new Promise((r) => (resolve = r)))
+    render(
+      <ShareDialog
+        open
+        tripId="lisbon"
+        getToken={getToken}
+        viewerId="u1"
+        known={{ name: "Lisbon Long Weekend", access: "owner", people: 0 }}
+        onClose={onClose}
+      />,
+    )
+    const dialog = await screen.findByRole("dialog", { name: "Share this trip" })
+    // The owner's controls are in place, and off, before the trip answers.
+    expect(within(dialog).getByText("Loading sharing…")).toHaveAttribute("role", "status")
+    expect(within(dialog).getByText("Invite people to Lisbon Long Weekend.")).toBeInTheDocument()
+    expect(within(dialog).getByRole("button", { name: "Copy invite link" })).toBeDisabled()
+    expect(within(dialog).getByRole("radio", { name: "Can view" })).toBeDisabled()
+
+    resolve({ trip: makeTrip(), access: "owner" })
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Copy invite link" })).toBeEnabled())
+  })
+
   it("shows an error when sharing can't be loaded", async () => {
     mockGetTrip.mockRejectedValue(new Error("HTTP 500"))
     render(<ShareDialog open tripId="lisbon" getToken={getToken} viewerId="u1" onClose={onClose} />)

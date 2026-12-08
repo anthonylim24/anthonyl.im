@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { Check, Copy, LogOut, UserRound, X } from "lucide-react"
 import { sx } from "@/styles/merge"
+import { layout } from "@/styles/common.stylex"
 import { routerBasename } from "@/lib/routerBasename"
 import { createInvite, getTrip, leaveTrip, removeCollaborator, revokeInvite, setCollaboratorRole, type GetToken } from "../tripsApi"
 import { resolveAccent } from "../meta"
@@ -39,6 +40,7 @@ export function ShareDialog({
   onClose,
   getToken,
   viewerId,
+  known,
   onChanged,
   onLeft,
 }: {
@@ -47,6 +49,12 @@ export function ShareDialog({
   onClose: () => void
   getToken: GetToken
   viewerId: string | null
+  /**
+   * What the caller already shows of this trip. While the fresh read is on
+   * its way the sheet is laid out from it, controls off, so it opens at the
+   * size it keeps instead of growing under the Close button.
+   */
+  known?: { name: string; access: TripAccess; people: number }
   /** Called with the saved trip after collaborators change. */
   onChanged?: (trip: Trip) => void
   /** Called after the viewer leaves the trip. */
@@ -92,7 +100,10 @@ export function ShareDialog({
   }, [copied])
 
   const trip = load.status === "ready" ? load.trip : null
-  const owner = load.status === "ready" && load.access === "owner"
+  const pending = load.status === "loading" ? known : undefined
+  const owner = load.status === "ready" ? load.access === "owner" : pending?.access === "owner"
+  const people = trip?.collaborators.length ?? pending?.people ?? 0
+  const waiting = busy !== null || !trip
   const invite = trip?.invites?.find((i) => i.role === role)
   const linkCopied = invite !== undefined && copied === invite.token
 
@@ -179,12 +190,12 @@ export function ShareDialog({
       onClose={onClose}
       title="Share this trip"
       description={
-        trip && owner ? `Invite people to ${trip.name}.` : undefined
+        owner && (trip ?? pending) ? `Invite people to ${(trip ?? pending)?.name}.` : undefined
       }
       accent={trip ? resolveAccent(trip.appearance?.accent) : undefined}
     >
       {load.status === "loading" && (
-        <div {...sx(a.row, a.muted)} role="status">
+        <div {...sx(pending ? layout.srOnly : [a.row, a.muted])} role="status">
           <Spinner /> Loading sharing…
         </div>
       )}
@@ -193,7 +204,7 @@ export function ShareDialog({
           Couldn’t load sharing for this trip. ({load.message})
         </p>
       )}
-      {trip && (
+      {(trip || pending) && (
         <>
           {owner && (
             <section {...sx(a.stack)} aria-label="Invite link">
@@ -209,7 +220,7 @@ export function ShareDialog({
                     aria-checked={role === r}
                     // One tab stop for the group; arrows move the choice.
                     tabIndex={role === r ? 0 : -1}
-                    disabled={busy !== null}
+                    disabled={waiting}
                     {...sx(s.segmentBtn, role === r && s.segmentOn)}
                     onClick={() => setRole(r)}
                   >
@@ -228,7 +239,7 @@ export function ShareDialog({
                 />
               )}
               <div {...sx(a.rowWrap)}>
-                <button type="button" {...sx(a.btn, a.btnPrimary, a.grow)} disabled={busy !== null} onClick={() => void copyLink()}>
+                <button type="button" {...sx(a.btn, a.btnPrimary, a.grow)} disabled={waiting} onClick={() => void copyLink()}>
                   {busy === "copy" ? <Spinner /> : linkCopied ? <Check size={16} aria-hidden /> : <Copy size={16} strokeWidth={1.75} aria-hidden />}
                   {linkCopied ? "Link copied" : "Copy invite link"}
                 </button>
@@ -254,7 +265,14 @@ export function ShareDialog({
                 <span {...sx(a.grow, a.truncate, s.personName)}>{owner ? "You" : "Trip owner"}</span>
                 <span {...sx(a.chip)}>Owner</span>
               </li>
-              {trip.collaborators.map((person, index) => {
+              {!trip &&
+                Array.from({ length: people }, (_, index) => (
+                  <li key={index} {...sx(s.person)} aria-hidden>
+                    <span {...sx(s.avatar)} />
+                    <span {...sx(a.grow, s.personName)}>&nbsp;</span>
+                  </li>
+                ))}
+              {trip?.collaborators.map((person, index) => {
                 const self = viewerId !== null && person.userId === viewerId
                 return (
                   <li key={person.userId} {...sx(s.person)}>
@@ -294,13 +312,13 @@ export function ShareDialog({
                 )
               })}
             </ul>
-            {trip.collaborators.length === 0 && (
+            {people === 0 && (
               <p {...sx(a.small)}>Only you so far. Copy the link above to invite someone.</p>
             )}
           </section>
 
-          {!owner && viewerId !== null && trip.collaborators.some((c) => c.userId === viewerId) && (
-            <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={busy !== null} onClick={() => void leave()}>
+          {!owner && viewerId !== null && (trip ? trip.collaborators.some((c) => c.userId === viewerId) : pending?.access !== "owner") && (
+            <button type="button" {...sx(a.btn, a.btnSecondary)} disabled={waiting} onClick={() => void leave()}>
               {busy === "leave" ? <Spinner /> : <LogOut size={16} strokeWidth={1.75} aria-hidden />}
               Leave this trip
             </button>

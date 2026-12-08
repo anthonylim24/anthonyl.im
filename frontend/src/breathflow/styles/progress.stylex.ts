@@ -69,7 +69,7 @@ export const pg = stylex.create({
     overflowWrap: 'anywhere',
   },
   bestValue: {
-    fontFamily: '"Fraunces", ui-serif, Georgia, serif',
+    fontFamily: '"Fraunces", "Fraunces Fallback", ui-serif, Georgia, serif',
     fontSize: '1.35rem',
     fontVariantNumeric: 'lining-nums tabular-nums',
     color: 'var(--bw-text)',
@@ -88,7 +88,7 @@ export const pg = stylex.create({
     maxWidth: '40rem',
   },
   calmFigure: {
-    fontFamily: '"Fraunces", ui-serif, Georgia, serif',
+    fontFamily: '"Fraunces", "Fraunces Fallback", ui-serif, Georgia, serif',
     fontSize: '1.35em',
     fontVariantNumeric: 'lining-nums tabular-nums',
     color: 'var(--bw-text)',
@@ -222,7 +222,7 @@ export const pg = stylex.create({
   },
   figureValue: {
     display: 'block',
-    fontFamily: '"Fraunces", ui-serif, Georgia, serif',
+    fontFamily: '"Fraunces", "Fraunces Fallback", ui-serif, Georgia, serif',
     fontSize: '2rem',
     lineHeight: 1.05,
     letterSpacing: '-0.02em',

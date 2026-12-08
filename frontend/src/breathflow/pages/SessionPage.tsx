@@ -473,9 +473,9 @@ function SessionSetup({
             </div>
           </div>
           <p {...sx(ss.setupCaption)}>
-            <span {...sx('bf-display', wc.italic)}>{pigment.name}</span>
-            <span aria-hidden="true"> · </span>
-            <span>{reducedMotion ? 'one breath, at rest' : 'previewing one breath'}</span>
+            <span {...sx('bf-display', wc.italic, ss.setupCaptionPart)}>{pigment.name}</span>
+            <span aria-hidden="true" {...sx(ss.setupCaptionDot)}> · </span>
+            <span {...sx(ss.setupCaptionPart)}>{reducedMotion ? 'one breath, at rest' : 'previewing one breath'}</span>
           </p>
         </div>
 
