@@ -340,6 +340,7 @@ export function buildWorld() {
     geminiPrimaryExtract,
     findCachedPost,
     fetchBusyness,
+    prefetchVideo: downloadVideoYtDlp,
     complete: queue.complete, fail: queue.fail, setStep: queue.setStep, log: queue.log,
   });
 
