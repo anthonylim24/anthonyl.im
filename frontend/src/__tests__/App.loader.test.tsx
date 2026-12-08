@@ -70,7 +70,11 @@ describe('Lim page loading screen', () => {
     )
     act(() => vi.advanceTimersByTime(2000))
     report({ kind: 'loading', step: 'warm', done: 1 })
+    // The warm-up is over, but until the stage says ready the bar does not claim it.
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '97')
+    expect(screen.getByRole('dialog', { name: 'Setting the jelly' })).not.toHaveTextContent("Lim's ready")
     report({ kind: 'ready' })
+    expect(screen.getByRole('progressbar', { hidden: true })).toHaveAttribute('aria-valuenow', '100')
     expect(document.getElementById('chat-main')).not.toHaveAttribute('inert')
     expect(document.getElementById('chat-main')).toHaveFocus()
     expect(stage.revealed).toBe(true)

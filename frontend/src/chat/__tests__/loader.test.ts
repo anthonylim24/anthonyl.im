@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { QUICK_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed, type LoaderEvent, type LoaderState } from '../loader'
+import { LOADING_CAP, QUICK_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed, type LoaderEvent, type LoaderState } from '../loader'
 
 const run = (events: LoaderEvent[], from: LoaderState = initialLoader(1000, false)) => events.reduce(loaderReducer, from)
 const progress = (step: Extract<LoaderEvent, { type: 'progress' }>['step'], done: number): LoaderEvent => ({ type: 'progress', step, done })
@@ -18,6 +18,14 @@ describe('Lim loading screen', () => {
     expect(later).toMatchObject({ phase: 'loading', step: 'light', done: 0.57 })
     // A rebuild starts its count again from the code.
     expect(run([progress('code', 0)], later)).toMatchObject({ step: 'code', done: 0.57 })
+  })
+
+  it('keeps the bar short of 100% until the stage is ready', () => {
+    const warmed = run([progress('warm', 0.9), progress('warm', 1)])
+    expect(warmed).toMatchObject({ phase: 'loading', step: 'warm', done: LOADING_CAP })
+    expect(LOADING_CAP).toBeLessThan(1)
+    expect(Math.round(LOADING_CAP * 100)).toBeLessThan(100)
+    expect(run([progress('warm', 1)], { phase: 'chat-first', step: 'warm', done: 0.9 })).toMatchObject({ done: LOADING_CAP })
   })
 
   it('plays the whole exit after a long load, with Lim entering as it goes', () => {

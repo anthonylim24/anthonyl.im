@@ -35,6 +35,12 @@ export const QUICK_MS = 700
  */
 export const LOAD_DEADLINE_MS = 12_000
 
+/**
+ * The furthest the bar goes before the stage says it is ready. The scene's last step reports 1 when
+ * its warm-up ends, and the still frame and hand-off still follow: 100% is kept for `ready`.
+ */
+export const LOADING_CAP = 0.97
+
 /** `seen`: the screen has already been and gone during this visit. */
 export const initialLoader = (now: number, seen: boolean): LoaderState =>
   seen ? { phase: 'gone', late: false } : { phase: 'loading', step: 'code', done: 0, since: now }
@@ -57,7 +63,7 @@ export function loaderReducer(state: LoaderState, event: LoaderEvent): LoaderSta
     case 'chat-first': {
       if (event.type === 'progress') {
         // A rebuild starts its count again; the bar never runs backwards.
-        const done = Math.max(state.done, event.done)
+        const done = Math.max(state.done, Math.min(event.done, LOADING_CAP))
         return done === state.done && event.step === state.step ? state : { ...state, step: event.step, done }
       }
       if (event.type === 'failed') return { phase: 'gone', late: false }
