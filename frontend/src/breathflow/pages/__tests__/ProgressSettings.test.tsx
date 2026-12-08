@@ -124,6 +124,28 @@ describe('BadgeGrid secrets', () => {
 })
 
 describe('SettingsPage', () => {
+  it('keeps the export file URL alive until the download has had time to start', () => {
+    vi.useFakeTimers()
+    const createObjectURL = vi.fn(() => 'blob:export')
+    const revokeObjectURL = vi.fn()
+    const original = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL }
+    Object.assign(URL, { createObjectURL, revokeObjectURL })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    try {
+      render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+      fireEvent.click(screen.getByRole('button', { name: /export data/i }))
+      expect(click).toHaveBeenCalledTimes(1)
+      // Revoking in the same task can cancel the download (Safari, Firefox).
+      expect(revokeObjectURL).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(10_000)
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:export')
+    } finally {
+      click.mockRestore()
+      Object.assign(URL, original)
+      vi.useRealTimers()
+    }
+  })
+
   it('locks orb colors above the current level and falls back to Default', () => {
     // Level 1 user with a saved high-level theme.
     useGamificationStore.getState().setSelectedTheme('transcend')

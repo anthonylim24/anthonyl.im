@@ -173,8 +173,11 @@ export function SettingsPage() {
     const anchor = document.createElement('a')
     anchor.href = url
     anchor.download = `breathflow-export-${new Date().toISOString().slice(0, 10)}.json`
+    document.body.appendChild(anchor)
     anchor.click()
-    URL.revokeObjectURL(url)
+    anchor.remove()
+    // Revoked in the same task, the URL can be gone before the download reads it.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
 
   async function handleImport(file: File) {
