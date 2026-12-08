@@ -1,6 +1,7 @@
 import { Component, createRef, type ErrorInfo, type ReactNode } from 'react'
 import { isChunkLoadError, reloadForNewBuild } from '@/lib/lazyRetry'
 import { reportClientEvent } from '@/lib/telemetry'
+import { loadErrorFont } from '@/lib/webFonts'
 import { sx } from '@/styles/merge'
 import { routeError } from '@/styles/chatbot.stylex'
 
@@ -63,6 +64,7 @@ export class RouteErrorBoundary extends Component<Props, State> {
     // Surface to the browser console so the user (and any attached devtools)
     // can see the original stack instead of just the boundary's fallback UI.
     console.error('[RouteErrorBoundary]', this.props.app, error, info.componentStack)
+    loadErrorFont()
     reportClientEvent(isChunkLoadError(error) ? 'chunk_load_failed' : 'route_crashed', `${error.name}: ${error.message}`, {
       app: this.props.app,
     })

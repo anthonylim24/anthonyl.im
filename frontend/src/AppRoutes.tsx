@@ -6,6 +6,7 @@ import { ClerkShell } from './lib/authShell'
 import { isChunkLoadError, reloadForNewBuild } from './lib/lazyRetry'
 import { routerBasename } from './lib/routerBasename'
 import { notifyRouteChange } from './lib/serviceWorker'
+import { loadWorldFonts } from './lib/webFonts'
 import { reportClientEvent } from './lib/telemetry'
 import { BootHold, BootReady, type BootWorld } from './lib/bootScreen'
 import {
@@ -122,6 +123,13 @@ function AuthRoutes() {
   )
 }
 
+// index.html adds the first page's fonts; a move to another app adds that app's.
+function WorldFonts() {
+  const { pathname } = useLocation()
+  useEffect(() => loadWorldFonts(pathname), [pathname])
+  return null
+}
+
 // A route change is a page change already, so a waiting app update reloads
 // into the new route then (lib/serviceWorker.ts) instead of interrupting one.
 function RouteChangeSignal() {
@@ -140,6 +148,7 @@ export function AppRoutes() {
     <BrowserRouter basename={routerBasename()}>
       <BootReady />
       <RouteChangeSignal />
+      <WorldFonts />
       <Routes>
         <Route
           path="/"
