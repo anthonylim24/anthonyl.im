@@ -17,8 +17,8 @@ alter table public.profiles enable row level security;
 
 create policy "Users manage own profile"
   on public.profiles for all to authenticated
-  using ((select auth.jwt()->>'sub') = user_id)
-  with check ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id)
+  with check (((select auth.jwt()) ->> 'sub') = user_id);
 
 -- Sessions: one row per completed breathing session
 create table if not exists public.sessions (
@@ -51,8 +51,8 @@ alter table public.sessions enable row level security;
 
 create policy "Users manage own sessions"
   on public.sessions for all to authenticated
-  using ((select auth.jwt()->>'sub') = user_id)
-  with check ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id)
+  with check (((select auth.jwt()) ->> 'sub') = user_id);
 
 -- User state: single row per user combining gamification + settings
 create table if not exists public.user_state (
@@ -83,8 +83,8 @@ alter table public.user_state enable row level security;
 
 create policy "Users manage own state"
   on public.user_state for all to authenticated
-  using ((select auth.jwt()->>'sub') = user_id)
-  with check ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id)
+  with check (((select auth.jwt()) ->> 'sub') = user_id);
 
 -- ============================================================
 -- Korea entity-about cache
@@ -203,10 +203,10 @@ alter table public.instagram_places enable row level security;
 
 create policy "Users read own jobs"
   on public.instagram_jobs for select to authenticated
-  using ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id);
 create policy "Users read own places"
   on public.instagram_places for select to authenticated
-  using ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id);
 create policy "Any authed read posts"
   on public.instagram_posts for select to authenticated
   using (true);
@@ -355,7 +355,7 @@ create policy "Users read logs of their jobs"
   on public.instagram_job_logs for select to authenticated
   using (exists (
     select 1 from public.instagram_jobs j
-     where j.id = job_id and j.user_id = (select auth.jwt()->>'sub')
+     where j.id = job_id and j.user_id = ((select auth.jwt()) ->> 'sub')
   ));
 
 create or replace function public.ig_log_job(
@@ -595,7 +595,7 @@ alter table public.instagram_place_day_assignments enable row level security;
 
 create policy "Users read own ig day assignments"
   on public.instagram_place_day_assignments for select to authenticated
-  using ((select auth.jwt()->>'sub') = user_id);
+  using (((select auth.jwt()) ->> 'sub') = user_id);
 
 -- Replace the day set for a place. Empty array = unassign all.
 create or replace function public.ig_set_place_days(
