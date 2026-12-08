@@ -41,6 +41,7 @@ import type { Trip, TripAccess } from "./types"
 import { a } from "./atlas.stylex"
 import { c } from "./chat.stylex"
 import { sx } from "@/styles/merge"
+import { composing } from "@/lib/ime"
 const EASE = [0.16, 1, 0.3, 1] as const
 
 /** The panel settles into place rather than sliding to a stop. */
@@ -1011,7 +1012,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
                               autoGrow()
                             }}
                             onKeyDown={(e) => {
-                              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                              if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
                                 e.preventDefault()
                                 send(input)
                               }

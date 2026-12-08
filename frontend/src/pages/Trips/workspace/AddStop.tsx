@@ -17,7 +17,7 @@ import { Spinner } from "../components/kit"
 import { LIMITS } from "../limits"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useGetToken } from "@/lib/safeAuth"
-import { composing } from "../ime"
+import { composing } from "@/lib/ime"
 
 // One input adds anything to a day. Typing searches real places (pinned on
 // the map the moment you pick one); the same text can instead become a note,

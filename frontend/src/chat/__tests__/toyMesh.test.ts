@@ -69,7 +69,9 @@ describe('toy meshes', () => {
   })
 
   it('has a stage model for every catalog toy but the hoop and the goal', () => {
-    expect(MODELED.sort()).toEqual(Object.keys(ITEMS).filter((key) => !isFixture(key)).sort())
+    expect(MODELED.sort(), 'A catalog toy needs a stage mesh exported by frontend/art/toys.py; commands in the header of frontend/art/render.ts').toEqual(
+      Object.keys(ITEMS).filter((key) => !isFixture(key)).sort(),
+    )
   })
 
   it.each(MODELED)('ships a whole, light model for %s', (key) => {
