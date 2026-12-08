@@ -24,6 +24,7 @@ import { securityHeaders } from "./src/securityHeaders";
 import { clerkInstanceKind, isPreviewEnvironment, railwayPublicHost } from "./src/railwayEnv";
 import { mountApi } from "./src/mountApi";
 import { mountSite } from "./src/distFiles";
+import { traceRequests } from "./src/tracing";
 
 const app = new Hono();
 // A Railway PR environment (docs/pr-previews.md) answers on its own
@@ -36,6 +37,7 @@ const siteUrl = (
 
 // Group middleware by functionality
 const commonMiddleware = [
+  traceRequests(),
   requestLog(),
   ...securityHeaders,
   prettyJSON(),

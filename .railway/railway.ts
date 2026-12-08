@@ -112,9 +112,18 @@ export default defineRailway(() => {
       limitOverride: { containers: { memoryBytes: 2_000_000_000 } },
     },
 
+    // Railway's edge records a span per request and gives the next deploy the
+    // OTEL_EXPORTER_OTLP_* variables the server exports its own spans with
+    // (server/src/tracing.ts). Those variables are Railway's: never set an
+    // OTLP endpoint by hand, or the spans go elsewhere.
+    tracing: { enabled: true },
+
     env: {
       IG_WORKER_ENABLED: jobs,
       TRIPS_REVIEW_WORKER: jobs,
+      // Railway's receiver takes traces only.
+      OTEL_METRICS_EXPORTER: "none",
+      OTEL_LOGS_EXPORTER: "none",
       ...Object.fromEntries(SET_IN_RAILWAY.map((name) => [name, preserve()])),
     },
   });
