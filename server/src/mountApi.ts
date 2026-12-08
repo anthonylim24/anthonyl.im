@@ -41,10 +41,10 @@ const verifyAuth = (authHeader: string | undefined) =>
   })
 
 /**
- * Every `/api/*` route production and the PR preview sidecar share, ending in
- * the JSON 404, so the two cannot drift. Mount routes only one of them has
- * (the agent session) before this. Starting the review sweep and the
- * Instagram worker stays with the caller: the preview runs neither.
+ * Every `/api/*` route, ending in the JSON 404. Mount a route that must come
+ * ahead of that 404 (the agent session) before this. Starting the review
+ * sweep and the Instagram worker stays with the caller, which follows
+ * `config` (off in tests and in a Railway preview environment).
  */
 export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } {
   app.use("/api/invoke/*", streamHeaders)

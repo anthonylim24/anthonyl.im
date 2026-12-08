@@ -27,11 +27,13 @@ test("every response carries the security headers", async () => {
   expect(res.headers.get("cross-origin-resource-policy")).toBeNull()
 })
 
-test("a PR preview keeps its own no-referrer policy", async () => {
+test("off Railway nothing is a preview: no noindex header, no preview fields", async () => {
   const app = await loadApp()
-  const res = await app.request("/preview/nope")
-  expect(res.headers.get("referrer-policy")).toBe("no-referrer")
-  expect(res.headers.get("content-security-policy")).toBe("frame-ancestors 'self'")
+  const res = await app.request("/health")
+  expect(res.headers.get("x-robots-tag")).toBeNull()
+  const body = (await res.json()) as Record<string, unknown>
+  expect(body.preview).toBeUndefined()
+  expect(body.clerk).toBeUndefined()
 })
 
 test("the retired Korea and entity endpoints are JSON 404s, not the SPA shell", async () => {

@@ -58,14 +58,15 @@ assert_contains ".github/actions/setup-ci/action.yml" "Set up Bun (retry)"
   exit 1
 }
 
-# Remote PR previews: workflow exists, is not part of pr-gate, and the
-# droplet publish script is executable + syntactically valid.
+# PR previews are Railway PR environments (docs/pr-previews.md). The workflow
+# only checks Railway's deployment: it is not part of pr-gate, skips forks and
+# Dependabot, and runs the base branch's script, never the pull request's.
 [ -f "$ROOT_DIR/.github/workflows/preview.yml" ] || {
   echo "[codex-cloud-test] missing .github/workflows/preview.yml" >&2
   exit 1
 }
-assert_contains ".github/workflows/preview.yml" "/preview/pr/"
-assert_contains ".github/workflows/preview.yml" "write-frontend-env.sh .env --preview"
+assert_contains ".github/workflows/preview.yml" "scripts/wait-for-preview.ts"
+assert_contains ".github/workflows/preview.yml" "github.event.pull_request.base.sha"
 assert_contains ".github/workflows/deploy.yml" "write-frontend-env.sh frontend/.env"
 assert_contains ".github/workflows/preview.yml" "dependabot[bot]"
 assert_contains ".github/workflows/preview.yml" "head.repo.full_name"
@@ -73,8 +74,9 @@ if grep -A30 '^  pr-gate:' "$ROOT_DIR/.github/workflows/pr.yml" | grep -q 'previ
   echo "[codex-cloud-test] preview must not be a pr-gate dependency" >&2
   exit 1
 fi
-assert_executable "deploy/publish-preview.sh"
-bash -n "$ROOT_DIR/deploy/publish-preview.sh"
+# A preview never runs the background jobs or verifies production sign-ins.
+assert_contains "server/src/config.ts" "isPreviewEnvironment"
+assert_contains "server/src/config.ts" "clerkSecretFor"
 # Production runs as the anthonyl.im systemd unit, which every deploy
 # installs from the release it starts.
 assert_executable "deploy/install-service.sh"
@@ -87,28 +89,6 @@ assert_executable "deploy/restart.sh"
 bash -n "$ROOT_DIR/deploy/restart.sh"
 assert_contains ".github/workflows/deploy.yml" "deploy/restart.sh"
 assert_contains "deploy/systemd/anthonyl.im.service" "Environment=REUSE_PORT=1"
-# A preview .env carries the production Clerk key, never the dev bearer,
-# with the service worker off and the API on the PR's sidecar.
 assert_executable "deploy/write-frontend-env.sh"
-ENV_OUT="$(mktemp)"
-FRONTEND_ENV=$'VITE_DEV_BEARER=x\nVITE_CLERK_PUBLISHABLE_KEY=pk_test_x\nVITE_ENABLE_SERVICE_WORKER=true' \
-  IN_CLERK_PUBLISHABLE_KEY=pk_live_x \
-  bash "$ROOT_DIR/deploy/write-frontend-env.sh" "$ENV_OUT" --preview 7
-for line in VITE_CLERK_PUBLISHABLE_KEY=pk_live_x VITE_ENABLE_SERVICE_WORKER=false VITE_API_BASE=/preview/pr/7; do
-  grep -qxF "$line" "$ENV_OUT" || {
-    echo "[codex-cloud-test] preview .env is missing: $line" >&2
-    exit 1
-  }
-done
-if grep -qE 'VITE_DEV_BEARER|pk_test_|SERVICE_WORKER=true' "$ENV_OUT"; then
-  echo "[codex-cloud-test] preview .env kept a line it must replace or drop" >&2
-  exit 1
-fi
-rm -f "$ENV_OUT"
-assert_contains "deploy/publish-preview.sh" "preview.json"
-[ -f "$ROOT_DIR/server/src/preview.ts" ] || {
-  echo "[codex-cloud-test] missing server/src/preview.ts" >&2
-  exit 1
-}
 
 echo "[codex-cloud-test] setup script invariants passed"

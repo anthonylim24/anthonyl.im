@@ -6,7 +6,6 @@ import { REVIEW_SWEEP_MS } from "./src/trips/reviewWorker";
 import { onShutdown } from "./src/shutdown";
 import { clientKey, createRateLimit } from "./src/middleware/rateLimit";
 import { bootIgWorker } from "./src/igPlaces/wire";
-import { createPreviewRouter, getPreviewRoot, previewSiteUrl } from "./src/preview";
 import { createAgentSessionRouter } from "./src/routes/agentSession";
 import { parseAgentOnBehalfOf, parseAllowedRedirectHosts } from "./src/agentTasks";
 import { CLERK_FRONTEND_API, CLERK_PROXY_PATH, clerkProxyHeaders, createClerkProxy } from "./src/clerkProxy";
@@ -22,11 +21,18 @@ import {
 import { join, resolve } from "path";
 import { BUN_IDLE_TIMEOUT_SEC } from "./src/httpIdleTimeout";
 import { securityHeaders } from "./src/securityHeaders";
+import { clerkInstanceKind, isPreviewEnvironment, railwayPublicHost } from "./src/railwayEnv";
 import { mountApi } from "./src/mountApi";
 import { mountSite } from "./src/distFiles";
 
 const app = new Hono();
-const siteUrl = (process.env.SITE_URL || "https://anthonyl.im").replace(/\/+$/, "");
+// A Railway PR environment (docs/pr-previews.md) answers on its own
+// `*.up.railway.app` host. Its pages name that host, not anthonyl.im.
+const preview = isPreviewEnvironment();
+const publicHost = railwayPublicHost();
+const siteUrl = (
+  process.env.SITE_URL || (preview && publicHost ? `https://${publicHost}` : "https://anthonyl.im")
+).replace(/\/+$/, "");
 
 // Group middleware by functionality
 const commonMiddleware = [
@@ -45,10 +51,17 @@ const commonMiddleware = [
 
 // Apply common middleware
 app.use("*", ...commonMiddleware);
+// A preview is a copy of the site on another host: keep it out of search.
+if (preview) {
+  app.use("*", async (c, next) => {
+    await next();
+    c.res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  });
+}
 app.onError(onError);
 
 // Clerk Agent Tasks — mint a one-time sign-in URL for AI agents / Playwright
-// against production or PR previews. 404 until CLERK_SECRET_KEY and
+// against production or a PR preview. 404 until CLERK_SECRET_KEY and
 // CLERK_AGENT_USER_ID (or _EMAIL) are set. Never a public bypass. Production
 // only, so it goes ahead of the shared API and its JSON 404.
 const agentSessionRateLimit = createRateLimit({
@@ -64,7 +77,11 @@ app.route(
     clerkSecretKey: config.clerkSecretKey,
     loginSecret: config.agentLoginSecret,
     onBehalfOf: parseAgentOnBehalfOf(process.env),
-    allowedHosts: parseAllowedRedirectHosts(config.agentRedirectHosts),
+    // A preview may also send the screenshot user back to its own host.
+    allowedHosts: [
+      ...parseAllowedRedirectHosts(config.agentRedirectHosts),
+      ...(preview && publicHost ? [publicHost] : []),
+    ],
     githubRepo: config.agentGithubRepo,
   }),
 );
@@ -99,14 +116,6 @@ if (config.clerkSecretKey) {
   }));
 }
 
-// Remote PR previews — published by .github/workflows/preview.yml into
-// $PREVIEW_ROOT/<pr>/ (default ~/previews). Mounted before static/SPA so a
-// missing preview returns 404 rather than the production index.html.
-app.route("/", createPreviewRouter({
-    root: getPreviewRoot(),
-    siteUrl: previewSiteUrl(),
-  }));
-
 const distPath = resolve(import.meta.dir, "../frontend/dist");
 
 // Health. `/health` answers from memory (deploys and the droplet watchdog poll
@@ -123,6 +132,9 @@ app.get("/health", (c) =>
     version: process.env.npm_package_version || "1.0.0",
     environment: process.env.NODE_ENV || "development",
     commit: DEPLOYED_COMMIT,
+    // In a preview (docs/pr-previews.md): that it is one, and which kind of
+    // Clerk instance it signs in with. scripts/wait-for-preview.ts reads both.
+    ...(preview ? { preview: true, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off" } : {}),
   })
 );
 
