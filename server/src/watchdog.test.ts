@@ -49,13 +49,17 @@ else setTimeout(() => process.exit(0), 1500)
 async function run(mode: "hang" | "healthy") {
   const proc = Bun.spawn([process.execPath, "-e", FIXTURE], {
     env: { ...process.env, WATCHDOG_FIXTURE: mode },
-    stdout: "ignore",
+    stdout: "pipe",
     stderr: "pipe",
   })
   const deadline = setTimeout(() => proc.kill("SIGKILL"), 15_000)
-  const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
+  const [code, stdout, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+  ])
   clearTimeout(deadline)
-  return { code, signal: proc.signalCode, stderr }
+  return { code, signal: proc.signalCode, stdout, stderr }
 }
 
 test("a hung server is killed by its watchdog", async () => {
@@ -65,7 +69,8 @@ test("a hung server is killed by its watchdog", async () => {
 }, 20_000)
 
 test("a healthy server is left alone", async () => {
-  const { code, stderr } = await run("healthy")
+  const { code, stdout, stderr } = await run("healthy")
   expect(code).toBe(0)
   expect(stderr).not.toContain("[watchdog]")
+  expect(stdout).toContain("[watchdog] checking http://127.0.0.1:")
 }, 20_000)

@@ -63,6 +63,10 @@ export function startWatchdog(settings: WatchdogSettings): Bun.Worker {
   // The DOM lib's Worker type wins over Bun's here; Bun's is the one with unref().
   const worker = new Worker(new URL("./watchdogWorker.ts", import.meta.url).href) as unknown as Bun.Worker
   worker.unref()
+  // A watchdog that cannot start must not take the server down with it.
+  worker.addEventListener("error", (event) => {
+    console.error("[watchdog] worker failed; the server runs without it:", event.message)
+  })
   worker.postMessage(settings)
   return worker
 }

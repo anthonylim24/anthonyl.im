@@ -24,4 +24,6 @@ self.onmessage = (event: MessageEvent<WatchdogSettings>) => {
     kill: () => process.kill(process.pid, "SIGKILL"),
   })
   setInterval(() => void watchdog.tick(), intervalMs)
+  // Printed from the worker, so the line in the log means the worker runs.
+  console.log(`[watchdog] checking ${url} every ${Math.round(intervalMs / 1000)}s`)
 }
