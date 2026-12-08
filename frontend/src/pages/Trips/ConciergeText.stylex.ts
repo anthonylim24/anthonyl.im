@@ -123,11 +123,10 @@ export const conciergeText = stylex.create({
     ':hover': {
       textDecorationColor: 'var(--brand, currentColor)',
     },
+    // A box-shadow, not an outline: Trips' unlayered `.trips :focus-visible { outline: none }` would erase one.
+    borderRadius: '2px',
     ':focus-visible': {
-      outlineWidth: '2px',
-      outlineStyle: 'solid',
-      outlineOffset: '2px',
-      outlineColor: 'var(--brand-ring, currentColor)',
+      boxShadow: '0 0 0 2px var(--trips-canvas), 0 0 0 4px var(--brand-ring)',
     },
   },
   taskListItem: {

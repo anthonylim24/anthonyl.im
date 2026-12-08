@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react"
 import { sx } from "@/styles/merge"
+import { layout } from "@/styles/common.stylex"
 import { useTabTitle } from "@/hooks/useTabTitle"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
@@ -948,6 +949,10 @@ function Workspace() {
     <div {...sx(s.root)} data-trip-accent={accent}>
       {/* On a phone the map covers the list: what it covers leaves the Tab order too. */}
       <div {...sx(s.pane)} ref={paneRef} inert={!wide && view === "map"}>
+        {/* The page's heading. The name is a field while editing and the
+            compact header hides on a phone, so this one is for screen readers;
+            a read-only overview shows its own below. */}
+        {(dayId || editable) && <h1 {...sx(layout.srOnly)}>{day ? `Day ${dayIndex + 1} · ${trip.name || "Trip"}` : trip.name || "Trip"}</h1>}
         {dayId ? (
           <header {...sx(s.headCompact, s.headCompactHide)}>
             <Link to={basePath} {...sx(s.compactTitle, a.truncate)} title="Back to the trip overview">

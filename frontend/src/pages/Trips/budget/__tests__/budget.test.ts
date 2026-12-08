@@ -18,6 +18,7 @@ import {
   parseAmount,
   peopleFor,
   personLabel,
+  roundMinor,
   settleUp,
   type Balance,
 } from "../budget"
@@ -93,13 +94,39 @@ describe("parseAmount", () => {
     ["CHF 1'234.50", "CHF", 1234.5],
     ["¥1,234円", "JPY", 1234],
     ["500 Rs.", "INR", 500],
+    // Indian grouping: thousands, then pairs (lakh, crore).
+    ["1,23,456", "INR", 123456],
+    ["₹12,34,56,789.50", "INR", 123456789.5],
+    ["1,00,000", "INR", 100000],
   ])("reads %s (%s) as %s", (text, currency, expected) => {
     expect(parseAmount(text, currency)).toBe(expected)
   })
 
   // A letter between digits is a typo ("1o5"), not money: never read as 15.
-  it.each(["", "   ", "abc", "-5", "1.2.3", "1,2,3", "1,2.3,4", "2000000000", "1o5", "1e3", "12a34", "1,2x5"])("rejects %j", (text) => {
+  it.each(["", "   ", "abc", "-5", "1.2.3", "1,2,3", "1,2.3,4", "2000000000", "1o5", "1e3", "12a34", "1,2x5", "1,234,56", "123,45,678", "1.23.456"])("rejects %j", (text) => {
     expect(parseAmount(text, "USD")).toBeNull()
+  })
+})
+
+describe("roundMinor", () => {
+  // 1.005 is stored as 1.00499999999999989…; scaled, 100.49999999999999 rounded down to 1.00.
+  it.each([
+    [1.005, "USD", 1.01],
+    [1.045, "EUR", 1.05],
+    [8.575, "USD", 8.58],
+    [1.0005, "KWD", 1.001],
+    [2.5, "JPY", 3],
+    [-1.005, "USD", -1.01],
+    [12.345, "USD", 12.35],
+    [0.1 + 0.2, "USD", 0.3],
+    [-0.001, "USD", 0],
+  ])("rounds %s (%s) half away from zero to %s", (amount, currency, expected) => {
+    expect(roundMinor(amount, currency)).toBe(expected)
+  })
+
+  it("reads and shows a typed tie the way it was typed", () => {
+    expect(parseAmount("1.005", "USD")).toBe(1.01)
+    expect(formatMoney(1.005, "USD")).toBe("$1.01")
   })
 })
 

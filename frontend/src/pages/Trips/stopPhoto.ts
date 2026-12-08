@@ -7,6 +7,7 @@ import { lookupGooglePlacePhoto, lookupPhoto } from "./placePhoto"
 
 export type PhotoState = { status: "loading" } | { status: "ready"; url: string } | { status: "none" }
 
+/** Definite answers only: a photo, or none anywhere. A lookup that got no answer is asked again next time. */
 const settled = new Map<string, string | null>()
 
 /**
@@ -32,13 +33,22 @@ function loads(url: string): Promise<boolean> {
   })
 }
 
+/** The photo, or null when no source has one. Rejects when a source that might have had one gave no answer. */
 async function find(name: string, city: string, lat: number, lng: number, size: number, category?: string, cover?: string | null): Promise<string | null> {
   // The traveller saved this place from a post: its picture is the one they know it by.
   if (cover && (await loads(cover))) return cover
-  const google = await lookupGooglePlacePhoto({ name, city, lat, lng, maxWidth: size })
+  let googleFailed = false
+  const google = await lookupGooglePlacePhoto({ name, city, lat, lng, maxWidth: size }).catch(() => {
+    googleFailed = true
+    return null
+  })
   if (google) return google
-  if (category && BUSINESS.test(category)) return null
-  return lookupPhoto([name], { size })
+  if (!(category && BUSINESS.test(category))) {
+    const wiki = await lookupPhoto([name], { size })
+    if (wiki) return wiki
+  }
+  if (googleFailed) throw new Error("A photo source gave no answer.")
+  return null
 }
 
 export function useStopPhoto(
@@ -55,12 +65,16 @@ export function useStopPhoto(
     if (!stop || !key || settled.has(key)) return
     // Until this key's answer lands, the render below reads "loading".
     let cancelled = false
-    void find(stop.title, city, stop.lat, stop.lng, size, stop.category, cover)
-      .catch(() => null)
-      .then((url) => {
+    void find(stop.title, city, stop.lat, stop.lng, size, stop.category, cover).then(
+      (url) => {
         settled.set(key, url)
         if (!cancelled) setState({ key, photo: url ? { status: "ready", url } : { status: "none" } })
-      })
+      },
+      () => {
+        // No answer (offline, a timeout): no photo for now, but not remembered as none.
+        if (!cancelled) setState({ key, photo: { status: "none" } })
+      },
+    )
     return () => {
       cancelled = true
     }

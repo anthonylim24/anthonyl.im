@@ -33,6 +33,21 @@ import { runPromise } from "../../effect/runtime"
 // could come down as 12 MB. Asking only for `thumbnail` removes that
 // foot-gun entirely.
 
+// Only a definite answer is cached: a photo, or a search that found none. A
+// lookup that could not ask (offline, a timeout, a 5xx, a 429) rejects and
+// is tried again next time, rather than leaving the place photo-less all session.
+
+/** A lookup that got no answer, as opposed to one that found no photo. */
+class PhotoLookupFailed extends Error {
+  constructor(message = "The photo lookup got no answer.") {
+    super(message)
+    this.name = "PhotoLookupFailed"
+  }
+}
+
+/** A refusal that asking again won't change (a bad request, a refused key). */
+const definiteRefusal = (status: number) => status >= 400 && status < 500 && status !== 408 && status !== 429
+
 const cache = new Map<string, string | null>()
 const inflight = new Map<string, Promise<string | null>>()
 
@@ -75,8 +90,14 @@ async function searchOne(endpoint: string, query: string, size: number): Promise
   const r = await runPromise(
     fetchExternal(url).pipe(Effect.catchAll(() => Effect.succeed<Response | null>(null))),
   )
-  if (!r?.ok) return null
-  const j = (await r.json()) as PageImagesResponse
+  if (!r) throw new PhotoLookupFailed()
+  if (!r.ok) {
+    if (definiteRefusal(r.status)) return null
+    throw new PhotoLookupFailed()
+  }
+  const j = (await r.json().catch(() => {
+    throw new PhotoLookupFailed()
+  })) as PageImagesResponse
   const pages = j.query?.pages
   if (!pages) return null
   for (const key of Object.keys(pages)) {
@@ -97,6 +118,7 @@ async function fetchOne(query: string, size: number): Promise<string | null> {
   if (existing) return existing
 
   const promise = (async () => {
+    let failed = false
     for (const endpoint of ENDPOINTS) {
       try {
         const url = await searchOne(endpoint, query, size)
@@ -105,9 +127,11 @@ async function fetchOne(query: string, size: number): Promise<string | null> {
           return url
         }
       } catch {
-        /* try next endpoint */
+        failed = true // try the next endpoint
       }
     }
+    // A wiki that couldn't be asked might have had one.
+    if (failed) throw new PhotoLookupFailed()
     cache.set(cacheKey, null)
     return null
   })().finally(() => {
@@ -127,17 +151,24 @@ export interface PhotoLookupOptions {
   size?: number
 }
 
-// Try a series of search terms; return the first photo URL we find.
+// Try a series of search terms; return the first photo URL we find. Rejects
+// with `PhotoLookupFailed` when none was found and a search got no answer.
 export async function lookupPhoto(
   candidates: string[],
   options?: PhotoLookupOptions,
 ): Promise<string | null> {
   const size = options?.size ?? DEFAULT_PHOTO_SIZE
+  let failed = false
   for (const c of candidates) {
     if (!c) continue
-    const url = await fetchOne(c, size)
-    if (url) return url
+    try {
+      const url = await fetchOne(c, size)
+      if (url) return url
+    } catch {
+      failed = true
+    }
   }
+  if (failed) throw new PhotoLookupFailed()
   return null
 }
 
@@ -179,6 +210,7 @@ export interface GooglePlaceLookupArgs {
 
 const DEFAULT_GOOGLE_MAX_WIDTH = 800
 
+/** The place's first Google photo, or null when it has none. Rejects with `PhotoLookupFailed` when Google gave no answer. */
 export async function lookupGooglePlacePhoto(args: GooglePlaceLookupArgs): Promise<string | null> {
   const key = import.meta.env.VITE_GOOGLE_PLACES_API_KEY as string | undefined
   if (!key) return null
@@ -218,15 +250,22 @@ export async function lookupGooglePlacePhoto(args: GooglePlaceLookupArgs): Promi
           body: JSON.stringify(body),
         }).pipe(Effect.catchAll(() => Effect.succeed<Response | null>(null))),
       )
-      if (!r?.ok) return null
-      const j = (await r.json()) as GooglePlacesSearchResponse
+      if (!r) throw new PhotoLookupFailed()
+      if (!r.ok) {
+        if (definiteRefusal(r.status)) return null
+        throw new PhotoLookupFailed()
+      }
+      const j = (await r.json().catch(() => {
+        throw new PhotoLookupFailed()
+      })) as GooglePlacesSearchResponse
       const photoName = j.places?.[0]?.photos?.[0]?.name
       if (!photoName) return null
       // Photo media endpoint redirects to the actual image URL. The
       // browser follows the redirect transparently when this URL is set
       // as <img src=...>, so we can hand the string straight to the UI.
       return `https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=${maxWidth}&key=${encodeURIComponent(key)}`
-    } catch {
+    } catch (error) {
+      if (error instanceof PhotoLookupFailed) throw error
       return null
     }
   })()

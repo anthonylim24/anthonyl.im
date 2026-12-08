@@ -438,6 +438,35 @@ describe("TripWorkspace", () => {
     })
   })
 
+  describe("page heading", () => {
+    // axe `page-has-heading-one`: the name is a field while editing, so the page names itself in a hidden h1.
+    it("names an editable overview, on every tab, after the trip, and follows a rename", async () => {
+      renderWorkspace("/trips/lisbon?tab=budget")
+      const name = await screen.findByRole("textbox", { name: "Trip name" })
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Lisbon Long Weekend"])
+      fireEvent.change(name, { target: { value: "Porto and Lisbon" } })
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Porto and Lisbon"])
+    })
+
+    it("names a day page after the day and the trip", async () => {
+      renderWorkspace("/trips/lisbon/day/day-2")
+      await screen.findByRole("textbox", { name: "Day title" })
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Day 2 · Lisbon Long Weekend"])
+    })
+
+    it("names a day page a viewer opens too", async () => {
+      renderWorkspace("/trips/lisbon/day/day-1", planned(), "view")
+      await screen.findByRole("navigation", { name: "Days" })
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Day 1 · Lisbon Long Weekend"])
+    })
+
+    it("keeps a read-only overview's visible h1 as its only one", async () => {
+      renderWorkspace("/trips/lisbon", planned(), "view")
+      await screen.findByText("View only")
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Lisbon Long Weekend"])
+    })
+  })
+
   describe("day page", () => {
     it("lists the day's items and numbers only the located ones", async () => {
       renderWorkspace("/trips/lisbon/day/day-1")

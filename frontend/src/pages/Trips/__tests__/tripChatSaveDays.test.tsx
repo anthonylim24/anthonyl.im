@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { TripConflictError } from "../tripConflict"
+import { READ_TIMEOUT_MS } from "../offline/network"
 import type { Trip } from "../types"
 import { makeItem, makeTrip } from "./tripFixtures"
 
@@ -106,6 +107,46 @@ describe("TripChat saveDays", () => {
     expect(mockUpdateTrip.mock.calls[0]![2]).toMatchObject({ baseUpdatedAt: "2026-01-01T00:00:00Z" })
     expect(mockUpdateTrip.mock.calls[1]![2]).toMatchObject({ baseUpdatedAt: "2026-01-02T00:00:00Z" })
     expect(stored.days[0]!.items.map((i) => i.title)).toEqual(["Senso-ji", "Ichiran", "Added in the editor"])
+  })
+
+  it("gives every read of the trip the pages' deadline, and reports one that runs out on the reply", async () => {
+    render(
+      <MemoryRouter initialEntries={["/trips/tokyo/day/day-1"]}>
+        <TripChat />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole("button", { name: "Open trip concierge chat" }))
+    const dialog = await screen.findByLabelText("Trip Concierge")
+    const box = within(dialog).getByRole("textbox", { name: "Message the concierge" })
+    fireEvent.change(box, { target: { value: "ramen?" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    const cards = await within(dialog).findByRole("list", { name: "Suggested places" })
+    // The server stops answering: the write's fresh read gives up at the deadline.
+    mockGetTrip.mockRejectedValue(new Error("Couldn’t reach the server."))
+    fireEvent.click(within(cards).getByRole("button", { name: /^Add Ichiran to/ }))
+
+    expect(await within(dialog).findByText("Couldn’t reach the server.")).toBeInTheDocument()
+    expect(mockUpdateTrip).not.toHaveBeenCalled()
+    expect(mockGetTrip.mock.calls.length).toBeGreaterThanOrEqual(2)
+    for (const call of mockGetTrip.mock.calls) expect(call[2]).toEqual({ timeoutMs: READ_TIMEOUT_MS })
+  })
+
+  it("says when the trip can't be read, instead of quietly hiding its place cards, and reads again on Try again", async () => {
+    mockGetTrip.mockRejectedValue(new Error("Couldn’t reach the server."))
+    render(
+      <MemoryRouter initialEntries={["/trips/tokyo/day/day-1"]}>
+        <TripChat />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole("button", { name: "Open trip concierge chat" }))
+    const dialog = await screen.findByLabelText("Trip Concierge")
+    const alert = await within(dialog).findByRole("alert")
+    expect(alert).toHaveTextContent("Couldn’t open this trip")
+
+    mockGetTrip.mockImplementation(async () => ({ trip: stored, access: "owner" }))
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }))
+    await waitFor(() => expect(within(dialog).queryByRole("alert")).toBeNull())
+    expect(mockGetTrip).toHaveBeenCalledTimes(2)
   })
 
   it("gives up after a second conflict instead of looping", async () => {
