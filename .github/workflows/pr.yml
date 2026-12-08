@@ -14,9 +14,8 @@ name: PR Checks
 #   - Concurrency cancels stale runs on the same PR.
 #   - Frozen lockfiles everywhere — Dependabot must land a matching
 #     bun.lock (text format; see dependabot.yml package-ecosystem: bun).
-#   - Frontend build already runs `tsc -b` (`bun run build`); the dedicated
-#     typecheck job still exists for a faster --noEmit fail path and clearer
-#     failure attribution.
+#   - The frontend typecheck is `tsc -b` at the start of `bun run build`
+#     (pr-frontend-build); there is no second job for it.
 #   - `pr-gate` starts immediately (no `needs:`) so GitHub registers the
 #     required check as in_progress from the first seconds of the run.
 #     A `needs:` aggregate is invisible until siblings finish, which makes
@@ -66,23 +65,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: bun scripts/check-sw-version.ts "origin/$BASE_REF"
 
-  # ─── 2. Frontend typecheck ──────────────────────────────────────────
-  pr-frontend-typecheck:
-    name: pr-frontend-typecheck
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-ci
-        with:
-          install-root: "true"
-          install-frontend: "true"
-      - name: Frontend typecheck (tsc -b --noEmit)
-        working-directory: frontend
-        run: bun run typecheck
-
   # ─── 2b. Frontend lint ──────────────────────────────────────────────
   # Zero ESLint errors (warnings pass). Fix the code; a one-off exception is
   # a single-line `eslint-disable-next-line <rule> -- <reason>`.
@@ -97,9 +79,20 @@ jobs:
       - uses: ./.github/actions/setup-ci
         with:
           install-frontend: "true"
+      # ESLint's own cache, by file content: a file that has not changed
+      # since an earlier run of this PR (or of main) is not linted again.
+      # Every rule here reads one file at a time, so that is sound. The key
+      # ends in the commit so each run saves what it learned.
+      - name: Restore ESLint cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: frontend/.eslintcache
+          key: ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js') }}-
       - name: Frontend lint (eslint .)
         working-directory: frontend
-        run: bun run lint
+        run: bun run lint --cache --cache-strategy content
 
   # ─── 3. Frontend build ──────────────────────────────────────────────
   pr-frontend-build:
@@ -129,13 +122,16 @@ jobs:
           bun run build
 
   # ─── 4. Frontend unit tests ─────────────────────────────────────────
-  # Required since PR #397 cleaned the stale BreathFlow-PWA assertions.
-  # Two shards, two plain jobs rather than a matrix: pr-gate matches these
-  # exact names in REQUIRED_JOBS.
-  pr-frontend-tests-1:
-    name: pr-frontend-tests-1
+  # Four shards. The names are spelled out because pr-gate matches them
+  # exactly in REQUIRED_JOBS: change the shard list and that list together.
+  pr-frontend-tests:
+    name: pr-frontend-tests-${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,30 +139,20 @@ jobs:
       - uses: ./.github/actions/setup-ci
         with:
           install-frontend: "true"
-      - name: Vitest (shard 1 of 2)
+      - name: Vitest (shard ${{ matrix.shard }} of 4)
         working-directory: frontend
-        run: bun run test:run --shard=1/2
-
-  pr-frontend-tests-2:
-    name: pr-frontend-tests-2
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-ci
-        with:
-          install-frontend: "true"
-      - name: Vitest (shard 2 of 2)
-        working-directory: frontend
-        run: bun run test:run --shard=2/2
+        run: bun run test:run --shard=${{ matrix.shard }}/4
 
   # ─── 5. Cloud-agent setup smoke ─────────────────────────────────────
   # Verifies Codex/Claude bootstrap still works end-to-end. Intentionally
   # re-runs the local verify gate via setup.sh → check.sh so a broken
   # cloud path fails here even if other jobs are green via a different
   # install path.
+  #
+  # It proves the bootstrap scripts, not the source: what check.sh runs on the
+  # source (server typecheck and tests, frontend typecheck) the jobs above run
+  # too. So a PR that changes none of the bootstrap's own inputs skips the
+  # work and the job passes in a few seconds.
   pr-cloud-setup:
     name: pr-cloud-setup
     runs-on: ubuntu-latest
@@ -175,12 +161,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The PR's merge commit and its parents, to list what the PR changes.
+          fetch-depth: 2
+      - name: Does this PR touch the bootstrap?
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          run=true
+          if [ "$EVENT" = pull_request ] && changed="$(git diff --name-only HEAD^1 HEAD)"; then
+            if ! grep -qE '^(\.codex/|\.claude/|\.github/(workflows/pr\.yml|actions/)|\.bun-version$|\.nvmrc$|bunfig\.toml$|(frontend/)?(package\.json|bun\.lock|bunfig\.toml|tsconfig[^/]*\.json)$)' <<<"$changed"; then
+              run=false
+              echo "No bootstrap input changed; skipping the bootstrap run."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-ci
+        if: steps.scope.outputs.run == 'true'
       # Package tarballs only, restore-only (the other jobs save this key).
       # node_modules stays uncached on purpose: setup.sh must still link both
       # trees from scratch and pass its registry preflight, which is what this
       # job proves. The cache just spares re-downloading every tarball.
       - name: Restore Bun package cache
+        if: steps.scope.outputs.run == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
@@ -188,9 +192,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-bun-pkg-
       - name: Run codex setup (the cloud bootstrap path)
+        if: steps.scope.outputs.run == 'true'
         run: bash .codex/setup.sh
       - name: Run codex check (the cloud verify gate)
+        if: steps.scope.outputs.run == 'true'
         run: bash .codex/check.sh
+      # Greps over the repository, under a second: always.
       - name: Run setup-invariant lints
         run: |
           bash .codex/cloud-setup.test.sh
@@ -222,11 +229,12 @@ jobs:
 
           REQUIRED_JOBS=(
             pr-server-tests
-            pr-frontend-typecheck
             pr-frontend-lint
             pr-frontend-build
             pr-frontend-tests-1
             pr-frontend-tests-2
+            pr-frontend-tests-3
+            pr-frontend-tests-4
             pr-cloud-setup
           )
 

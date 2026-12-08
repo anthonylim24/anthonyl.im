@@ -14,6 +14,9 @@ export interface BundleOpts {
   /** The job's signal. When it aborts, the running stage is aborted with it
    *  and the build rejects before starting another. */
   signal?: AbortSignal;
+  /** A yt-dlp download of `url` the job started before it had the post, so
+   *  the download ran alongside the scrape. The caller removes the file. */
+  prefetchedVideo?: { url: string; path: Promise<string> };
 }
 
 export interface BundleDeps {
@@ -140,7 +143,22 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         const t0 = Date.now();
         let localPath: string | null = null;
 
-        if (deps.downloadVideoFallback && post.url) {
+        const early = opts.prefetchedVideo;
+        if (early) {
+          const yt = stage();
+          await log('info', `downloading video via yt-dlp from ${early.url} (started with the fetch)…`);
+          try {
+            localPath = await withTimeout(early.path, TIMEOUT_DOWNLOAD_MS, 'yt-dlp download', yt.ctrl);
+            trackTmpDir(localPath);
+            await log('info', `video saved via yt-dlp (${Date.now() - t0}ms after the fetch)`);
+          } catch (err) {
+            await log('warn', `early yt-dlp download failed: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
+
+        // The early download already asked yt-dlp for this address: asking
+        // again would only repeat the failure.
+        if (!localPath && deps.downloadVideoFallback && post.url && post.url !== early?.url) {
           const yt = stage();
           await log('info', `downloading video via yt-dlp from ${post.url}…`);
           try {
