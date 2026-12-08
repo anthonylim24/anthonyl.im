@@ -397,13 +397,20 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let site: PlaceSpec | null = opts.world?.place ?? null
   /** Tweaks on top of the place (or of the studio): weather, gravity, grip, light. */
   let mods: Tweak = { ...opts.world?.tweak }
-  const air = () => ({
+  // `mods` and `site` are only ever replaced, never mutated, so the air is
+  // rebuilt only when one of them changes: reading it every frame is free.
+  let airOf: { mods: Tweak; site: PlaceSpec | null; air: ReturnType<typeof readAir> } | null = null
+  const readAir = () => ({
     weather: mods.weather ?? site?.weather ?? 'none',
     weatherColor: mods.weatherColor ?? site?.weatherColor ?? '#FFFFFF',
     gravity: mods.gravity ?? site?.gravity ?? 1,
     slippery: mods.slippery ?? site?.slippery ?? false,
     dark: mods.dark ?? site?.dark ?? false,
   })
+  const air = () => {
+    if (airOf?.mods !== mods || airOf.site !== site) airOf = { mods, site, air: readAir() }
+    return airOf.air
+  }
   easePlace(pu, site, 1)
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(40, 30),

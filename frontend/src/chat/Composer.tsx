@@ -4,6 +4,7 @@ import { sx } from "@/styles/merge"
 import { chatbot } from "@/styles/chatbot.stylex"
 import { layout } from "@/styles/common.stylex"
 import { MAX_MESSAGE } from "./conversation"
+import { composing } from '@/lib/ime'
 
 export type ComposerHandle = {
   clear(): void
@@ -96,7 +97,7 @@ export function Composer({
   }
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
       e.preventDefault()
       if (!busy) submit()
     }

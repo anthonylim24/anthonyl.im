@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowDown, Moon, Plus, Sparkles, Sun, ToyBrick, Volume2, VolumeX } from "lucide-react";
-import { sx } from "./lib/utils";
+import { sx } from "@/styles/merge";
 import { useFavicon } from "./hooks/useFavicon";
 import { useLatestCallback } from "./hooks/useLatestCallback";
 import { useReducedMotion } from "./hooks/useReducedMotion";

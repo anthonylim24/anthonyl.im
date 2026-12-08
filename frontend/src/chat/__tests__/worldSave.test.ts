@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { catalogKey } from '../scene/toyMesh'
 import { ITEMS, PAINTS, PLACES, SHAPES, TRAITS, cleanItem, cleanName, cleanPlace, soften, type ItemSpec } from '../world/spec'
@@ -146,6 +147,13 @@ const SAVED_BEFORE = {
 
 describe('a saved world', () => {
   beforeEach(() => localStorage.clear())
+
+  it('tests against the old save exactly as it was written', () => {
+    // SAVED_BEFORE is what real visitors' storage holds. When a new field
+    // makes the test below fail, teach the loader to fill it in; editing the
+    // fixture only stops the test from covering old saves.
+    expect(createHash('sha256').update(JSON.stringify(SAVED_BEFORE)).digest('hex')).toBe('4dda85e83b37548cc19b8ae73ac83823ffb9c16d83de44ad5a0c095ca55a2145')
+  })
 
   it('reads its catalog toys and places back as the catalog has them', () => {
     saveWorld({ items: [ITEMS.gumball.spec, ITEMS.sunglasses.spec, ITEMS.hoop.spec], place: PLACES.beach.spec })

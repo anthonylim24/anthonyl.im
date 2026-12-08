@@ -1,4 +1,5 @@
 import { LIMITS } from "../limits"
+import { TRIP_LISTS, type TripList } from "../tripMerge"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 
 // The last check before a save leaves the device. The server's zod schema
@@ -201,6 +202,22 @@ function mapChanged<T>(list: T[] | undefined, fn: (entry: T, index: number) => T
   return changed ? out : list
 }
 
+type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
+
+/** One cleaner per trip-level list, typed by TRIP_LISTS: a new list cannot reach the server unclipped. */
+const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
+  ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
+  party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
+  checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
+  expenses: (expense, notes) => {
+    let next = clipFields(expense, { title: LIMITS.expenseTitle, notes: LIMITS.expenseNotes }, (f) => `${fieldWord(f)} of an expense`, notes)
+    if (!validMoney(next.amount)) next = { ...next, amount: Number.isFinite(next.amount) ? Math.min(Math.max(next.amount, 0), MORE.money) : 0 }
+    if (next.date !== undefined && !ISO_DATE.test(next.date)) next = { ...next, date: undefined }
+    if (next.splitWith && next.splitWith.length > MORE.splitWith) next = { ...next, splitWith: next.splitWith.slice(0, MORE.splitWith) }
+    return next
+  },
+}
+
 /**
  * `trip` brought inside what the server stores. `lastSaved` is the server's
  * copy the edits were made against: a blank name, time zone or list of
@@ -246,25 +263,9 @@ export function sanitizeForSave(trip: Trip, lastSaved: Trip): Sanitized {
   }
 
   set("days", mapChanged(trip.days, (day, i) => cleanDay(day, i + 1, notes))!)
-  set("ideas", mapChanged(trip.ideas, (idea) => cleanItem(idea, " (ideas)", notes)))
-  set(
-    "party",
-    mapChanged(trip.party, (person) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes)),
-  )
-  set(
-    "checklist",
-    mapChanged(trip.checklist, (entry) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes)),
-  )
-  set(
-    "expenses",
-    mapChanged(trip.expenses, (expense) => {
-      let next = clipFields(expense, { title: LIMITS.expenseTitle, notes: LIMITS.expenseNotes }, (f) => `${fieldWord(f)} of an expense`, notes)
-      if (!validMoney(next.amount)) next = { ...next, amount: Number.isFinite(next.amount) ? Math.min(Math.max(next.amount, 0), MORE.money) : 0 }
-      if (next.date !== undefined && !ISO_DATE.test(next.date)) next = { ...next, date: undefined }
-      if (next.splitWith && next.splitWith.length > MORE.splitWith) next = { ...next, splitWith: next.splitWith.slice(0, MORE.splitWith) }
-      return next
-    }),
-  )
+  const cleanList = <K extends TripList>(key: K) =>
+    set(key, mapChanged(trip[key] as Entry<K>[] | undefined, (entry) => CLEAN_LIST[key](entry, notes)) as Trip[K])
+  for (const key of TRIP_LISTS) cleanList(key)
   return { trip: out, shortened: notes, keptName }
 }
 
