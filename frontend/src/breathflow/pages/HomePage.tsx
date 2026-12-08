@@ -373,32 +373,32 @@ function AlternativeRow({ ranked }: { ranked: RankedProtocol }) {
   )
 }
 
+/** The card's lift and press ride on the link itself: a gesture on a wrapper makes the wrapper a second, unnamed tab stop. */
+const MotionLink = motion.create(Link)
+
 function TechniqueSwatch({ protocolId, reducedMotion }: { protocolId: Parameters<typeof getProtocol>[0]; reducedMotion: boolean }) {
   const protocol = getProtocol(protocolId)
   const paint = techniquePigment(protocol.id)
   return (
-    <motion.div
+    <MotionLink
       whileHover={reducedMotion ? undefined : { y: -3 }}
       whileTap={reducedMotion ? undefined : { scale: 0.985 }}
       transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+      to={buildSessionPath({ techniqueId: protocol.id, rounds: protocol.defaultRounds })}
+      {...sx(home.swatchCard)}
+      style={{ '--bf-mass': paint.mass, '--bf-glaze': paint.glaze } as CSSProperties}
     >
-      <Link
-        to={buildSessionPath({ techniqueId: protocol.id, rounds: protocol.defaultRounds })}
-        {...sx(home.swatchCard)}
-        style={{ '--bf-mass': paint.mass, '--bf-glaze': paint.glaze } as CSSProperties}
-      >
-        <span aria-hidden="true" {...sx('bf-swatch', home.swatchPaint)} />
-        <span {...sx(home.swatchTitleRow)}>
-          <span {...sx('bf-display', home.swatchName)}>{protocol.name}</span>
-          {isAdvancedProtocol(protocol) && <span {...sx(home.safetyFlag)}>Safety check</span>}
-        </span>
-        <span {...sx(wc.italic, home.swatchPigment)}>{paint.name}</span>
-        <span {...sx(home.swatchMeta)}>{protocol.description}</span>
-        <span {...sx(home.swatchEvidence)}>
-          {protocol.evidenceLevel} evidence · {protocol.intensity} · {protocol.breathsPerMinute} breaths/min
-        </span>
-      </Link>
-    </motion.div>
+      <span aria-hidden="true" {...sx('bf-swatch', home.swatchPaint)} />
+      <span {...sx(home.swatchTitleRow)}>
+        <span {...sx('bf-display', home.swatchName)}>{protocol.name}</span>
+        {isAdvancedProtocol(protocol) && <span {...sx(home.safetyFlag)}>Safety check</span>}
+      </span>
+      <span {...sx(wc.italic, home.swatchPigment)}>{paint.name}</span>
+      <span {...sx(home.swatchMeta)}>{protocol.description}</span>
+      <span {...sx(home.swatchEvidence)}>
+        {protocol.evidenceLevel} evidence · {protocol.intensity} · {protocol.breathsPerMinute} breaths/min
+      </span>
+    </MotionLink>
   )
 }
 
