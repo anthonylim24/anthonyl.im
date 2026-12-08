@@ -549,9 +549,23 @@ export async function setIgPlaceDays(opts: { userId: string; placeId: number; da
   });
 }
 
-export async function listExtractedPlaces(opts: ExtractedPlacesOpts) {
-  const supabaseUrl = config.supabaseUrl;
-  const supabaseServiceKey = config.supabaseServiceKey;
+const PLACES_READ_TIMEOUT_MS = 10_000;
+
+/** Where the saved places are read from; tests pass their own. */
+type PlacesDb = { url?: string; serviceKey?: string; fetch?: typeof fetch };
+
+/**
+ * The user's saved places, a page at a time. A database that fails or does
+ * not answer is an error (the sheet says the list could not load), never an
+ * empty library.
+ */
+export async function listExtractedPlaces(
+  opts: ExtractedPlacesOpts,
+  db: PlacesDb = { url: config.supabaseUrl, serviceKey: config.supabaseServiceKey },
+) {
+  const supabaseUrl = db.url;
+  const supabaseServiceKey = db.serviceKey;
+  const fetch = db.fetch ?? globalThis.fetch;
   if (!supabaseUrl || !supabaseServiceKey) {
     return { places: [], total: 0, hasMore: false };
   }
@@ -591,10 +605,12 @@ export async function listExtractedPlaces(opts: ExtractedPlacesOpts) {
       Range: `${offset}-${rangeEnd}`,
       Prefer: 'count=exact',
     },
+    signal: AbortSignal.timeout(PLACES_READ_TIMEOUT_MS),
   });
 
   if (!r.ok) {
-    return { places: [], total: 0, hasMore: false };
+    const body = await r.text().catch(() => '');
+    throw new Error(`saved places ${r.status}: ${body.slice(0, 200)}`);
   }
 
   const places = await r.json() as Array<{ id: number; [key: string]: unknown }>;
@@ -613,13 +629,15 @@ export async function listExtractedPlaces(opts: ExtractedPlacesOpts) {
       order: 'day_n.asc',
     });
     const assignUrl = `${supabaseUrl}/rest/v1/instagram_place_day_assignments?${assignParams.toString()}`;
+    // The days are a detail of the list: without them it still shows.
     const assignR = await fetch(assignUrl, {
       headers: {
         apikey: supabaseServiceKey,
         Authorization: `Bearer ${supabaseServiceKey}`,
       },
-    });
-    if (assignR.ok) {
+      signal: AbortSignal.timeout(PLACES_READ_TIMEOUT_MS),
+    }).catch(() => null);
+    if (assignR?.ok) {
       const rows = await assignR.json() as Array<{ place_id: number; day_n: number }>;
       for (const row of rows) {
         (daysByPlaceId[row.place_id] ??= []).push(row.day_n);

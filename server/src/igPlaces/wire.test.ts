@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createJobLister, downloadImage, downloadVideo } from './wire';
+import { createJobLister, downloadImage, downloadVideo, listExtractedPlaces } from './wire';
 import { createSupabaseClient } from './supabase';
 
 describe('media downloads', () => {
@@ -109,5 +109,24 @@ describe('createJobLister', () => {
     const sb = fakeSupabase();
     await createJobLister(sb.supabase)('user_1', 20, { logs: false });
     expect(sb.reads.some((read) => read.url.pathname.endsWith('/instagram_job_logs'))).toBe(false);
+  });
+});
+
+describe('listExtractedPlaces', () => {
+  const db = (respond: (url: string) => Response | Promise<Response>) =>
+    ({ url: 'https://db.example', serviceKey: 'k', fetch: (async (url: string) => respond(String(url))) as unknown as typeof fetch });
+
+  test('a database that fails is an error, not an empty library', async () => {
+    await expect(listExtractedPlaces({ userId: 'u' }, db(() => new Response('upstream timeout', { status: 503 })))).rejects.toThrow(/503/);
+  });
+
+  test('a page comes back with its days; days that cannot be read leave the page as it is', async () => {
+    const page = (days: () => Response) => db((url) => url.includes('instagram_places?')
+      ? new Response(JSON.stringify([{ id: 1, name: 'Onion', post: null }]), { headers: { 'Content-Range': '0-0/1' } })
+      : days());
+    expect(await listExtractedPlaces({ userId: 'u' }, page(() => Response.json([{ place_id: 1, day_n: 2 }]))))
+      .toEqual({ places: [{ id: 1, name: 'Onion', post: null, days: [2] }], total: 1, hasMore: false });
+    expect(await listExtractedPlaces({ userId: 'u' }, page(() => { throw new TypeError('connection reset'); })))
+      .toEqual({ places: [{ id: 1, name: 'Onion', post: null, days: [] }], total: 1, hasMore: false });
   });
 });
