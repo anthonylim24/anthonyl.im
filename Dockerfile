@@ -59,6 +59,15 @@ ARG VITE_GOOGLE_MAP_TILES_API_KEY
 ARG VITE_ENABLE_SERVICE_WORKER
 RUN bun run build
 
+# Earlier builds' hashed files, kept for two weeks so a tab open across a
+# deploy can still lazy-load (server/src/carryAssets.ts). It downloads them
+# from the live site only in Railway's production build, which is the one
+# build where RAILWAY_ENVIRONMENT_NAME is "production"; any other build just
+# writes dist/asset-manifest.json. It never fails the build.
+ARG RAILWAY_ENVIRONMENT_NAME
+ARG CARRY_ASSETS_FROM=https://anthonyl.im
+RUN bun /app/server/src/carryAssets.ts dist
+
 # ── Server dependencies (production only) ────────────────────────────────
 FROM bun AS deps
 WORKDIR /app
