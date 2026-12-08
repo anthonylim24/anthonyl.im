@@ -19,6 +19,11 @@
   mix-blend-mode: soft-light;
 }
 
+/* index.css's unlayered `* { border-color: hsl(var(--border)) }` beats every
+   layered StyleX border colour here, as it would on the landing page, Trips
+   and the chat, which opt out the same way. */
+.breathwork * { border-color: revert-layer; }
+
 /* The house :focus-visible ring in index.css is unlayered, so it beats every
    StyleX focus style (layered) in BreathFlow and paints a 30% grey that is
    1.9:1 on day paper and invisible on night paper. Ink it in the route's
