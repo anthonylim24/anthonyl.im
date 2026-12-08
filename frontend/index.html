@@ -631,7 +631,10 @@
             return theme === 'dark' || ((theme === null || theme === 'system') && systemDark());
           }
           if (world === 'breathwork') {
-            try { return JSON.parse(read('breathwork-settings') || '{}').state.theme === 'dark'; } catch { return false; }
+            // No saved choice (or 'system') follows the system, as settingsStore does.
+            let theme;
+            try { theme = JSON.parse(read('breathwork-settings') || '{}')?.state?.theme; } catch { /* unreadable: no choice */ }
+            return theme === 'dark' || (theme !== 'light' && systemDark());
           }
           return false;
         };
