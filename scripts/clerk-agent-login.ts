@@ -19,9 +19,19 @@
  * / `gh auth token`. Override with CLERK_AGENT_LOGIN_TRUSTED=1 or
  * `--skip-main-check` (tests / already-trusted trees only).
  *
- * Auth (first match):
+ * `--pr <n>` finds the pull request's Railway preview through GitHub (the
+ * address Railway reported for the head commit) and waits for nothing: run
+ * `bun scripts/wait-for-preview.ts --pr <n>` first.
+ *
+ * A preview signs in with the **development** Clerk instance, so for `--pr`
+ * CLERK_SECRET_KEY must be that instance's key (`sk_test_…`). It is the only
+ * way in: the helper never sends AGENT_LOGIN_SECRET or a GitHub token to a
+ * preview, which runs a pull request's code.
+ *
+ * Auth for `--redirect` to production or localhost (first match):
  *   1. CLERK_SECRET_KEY + screenshot user → call Clerk directly
- *      (CLERK_AGENT_USER_ID / _EMAIL, or the dedicated default user)
+ *      (CLERK_AGENT_USER_ID / _EMAIL, or the dedicated default user of the
+ *      key's instance)
  *   2. AGENT_LOGIN_SECRET → POST https://anthonyl.im/api/agent/session
  *   3. `gh auth token` with push/admin OR a GitHub App installation that
  *      includes this repo (Cursor cloud `ghs_` tokens) → same endpoint
@@ -37,7 +47,10 @@ import {
   AgentTaskError,
   createClerkAgentTask,
   DEFAULT_AGENT_PREVIEW_PATH,
+  DEFAULT_AGENT_REDIRECT_HOSTS,
   DEFAULT_CLERK_AGENT_USER_ID,
+  DEV_CLERK_AGENT_USER_ID,
+  defaultClerkAgentUserId,
   isAllowedAgentApiBase,
   isAllowedAgentRedirect,
   mintAgentSessionRemote,
@@ -48,6 +61,7 @@ import {
   AGENT_LOGIN_SESSION_SECONDS,
   createClerkTestingToken,
 } from "../server/src/agentLogin";
+import { findPreviewUrls, pullRequestHead } from "../server/src/railwayPreview";
 import { applyClerkAgentSession, hasAppliedClerkSession } from "./lib/clerkAgentApply";
 
 const TRUSTED_ENV = "CLERK_AGENT_LOGIN_TRUSTED";
@@ -199,7 +213,7 @@ function ensureOriginMainWorktree(): string {
 
 function applyDefaultScreenshotUser(): void {
   if (parseAgentOnBehalfOf(process.env)) return;
-  process.env.CLERK_AGENT_USER_ID = DEFAULT_CLERK_AGENT_USER_ID;
+  process.env.CLERK_AGENT_USER_ID = defaultClerkAgentUserId(process.env.CLERK_SECRET_KEY);
 }
 
 function reexecFromOriginMain(argv: string[]): never {
@@ -244,25 +258,52 @@ const prRaw = arg("pr", argv);
 const path = arg("path", argv) ?? DEFAULT_AGENT_PREVIEW_PATH;
 const apply = shouldApply(argv);
 
-let redirectUrl = redirectArg;
-if (!redirectUrl && prRaw) {
-  const pr = Number(prRaw);
-  if (!Number.isInteger(pr) || pr < 1) usage();
-  redirectUrl = previewAgentRedirectUrl({ siteUrl, pr, path });
-}
-if (!redirectUrl) usage();
-if (!isAllowedAgentRedirect(redirectUrl)) {
-  console.error(`Refusing disallowed redirectUrl: ${redirectUrl}`);
-  process.exit(1);
+function githubToken(): string | undefined {
+  return process.env.GH_TOKEN?.trim() || process.env.GITHUB_TOKEN?.trim() || ghAuthToken() || undefined;
 }
 
+/** The pull request's Railway preview, as Railway reported it to GitHub. */
+async function previewUrlForPr(pr: number): Promise<string> {
+  const deps = { token: githubToken(), repo: process.env.GITHUB_REPOSITORY || undefined };
+  const sha = await pullRequestHead(pr, deps);
+  const [url] = sha ? await findPreviewUrls({ pr, sha, ...deps }) : [];
+  if (!url) {
+    console.error(
+      `No Railway preview is reported for PR ${pr} yet. ` +
+        `Run \`bun scripts/wait-for-preview.ts --pr ${pr}\` first (docs/pr-previews.md).`,
+    );
+    process.exit(1);
+  }
+  return url;
+}
+
+if (!redirectArg && !prRaw) usage();
+const prNumber = prRaw ? Number(prRaw) : undefined;
+if (!redirectArg && (!Number.isInteger(prNumber) || prNumber! < 1)) usage();
+
+// Before anything reads a credential, GitHub's included.
 if (!isTrustedOriginMain(argv)) {
   reexecFromOriginMain(argv);
 }
 
+let redirectUrl = redirectArg;
+// Set when the target is a PR preview: its host, taken from GitHub, is then
+// the one extra place a sign-in may be sent.
+let previewHost: string | undefined;
+if (!redirectUrl) {
+  const explicit = arg("site-url", argv);
+  const previewUrl = explicit ?? (await previewUrlForPr(prNumber!));
+  redirectUrl = previewAgentRedirectUrl({ previewUrl, path });
+  if (!explicit) previewHost = new URL(previewUrl).hostname;
+}
+if (!isAllowedAgentRedirect(redirectUrl, [...DEFAULT_AGENT_REDIRECT_HOSTS, ...(previewHost ? [previewHost] : [])])) {
+  console.error(`Refusing disallowed redirectUrl: ${redirectUrl}`);
+  process.exit(1);
+}
+
 applyDefaultScreenshotUser();
 
-if (apply && hasAppliedClerkSession()) {
+if (apply && hasAppliedClerkSession(redirectUrl)) {
   console.error(`already signed in → ${redirectUrl}`);
   writeSessionMarker({
     redirectUrl,
@@ -292,9 +333,17 @@ try {
     });
     taskUrl = result.url;
     via =
-      "userId" in onBehalfOf && onBehalfOf.userId === DEFAULT_CLERK_AGENT_USER_ID
+      "userId" in onBehalfOf &&
+      (onBehalfOf.userId === DEFAULT_CLERK_AGENT_USER_ID || onBehalfOf.userId === DEV_CLERK_AGENT_USER_ID)
         ? "Clerk API (default screenshot user)"
         : "Clerk API";
+  } else if (previewHost) {
+    // The other two ways in hand a long-lived credential to the server that
+    // mints the session. For a preview that server runs a pull request's code.
+    console.error(
+      "A PR preview signs in with the development Clerk instance: set CLERK_SECRET_KEY to that instance's key (sk_test_…).",
+    );
+    process.exit(1);
   } else {
     const bearer = process.env.AGENT_LOGIN_SECRET?.trim() || ghAuthToken();
     if (!bearer) {

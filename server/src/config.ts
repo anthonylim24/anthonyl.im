@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { clerkSecretFor, isPreviewEnvironment } from './railwayEnv';
 
 const isTruthy = (v: string | undefined) => v !== undefined && v !== 'false' && v !== '0';
 
@@ -61,6 +62,11 @@ export function resolveDevBearers(
   return unique.length === 1 ? unique[0] : unique;
 }
 
+// A Railway PR environment runs a pull request's code beside the live
+// database (docs/pr-previews.md). Whatever its variables say, it never claims
+// rows from the shared queues and never verifies production sign-ins.
+const preview = isPreviewEnvironment();
+
 export const config = {
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
 
@@ -89,7 +95,7 @@ export const config = {
   googleVisionApiKey: process.env.GOOGLE_VISION_API_KEY ?? process.env.GOOGLE_MAPS_API_KEY,
   kakaoRestApiKey: process.env.KAKAO_REST_API_KEY,
 
-  clerkSecretKey: process.env.CLERK_SECRET_KEY,
+  clerkSecretKey: clerkSecretFor(),
   clerkProxyUrl: process.env.CLERK_PROXY_URL ?? "https://anthonyl.im/__clerk",
   // Clerk Agent Tasks (PR-preview screenshots / agent login). Unset →
   // POST /api/agent/session returns 404. Never bake a frontend bypass.
@@ -99,7 +105,7 @@ export const config = {
   // Bearer for GET /health/metrics from off the droplet. Unset → local requests only.
   metricsToken: process.env.METRICS_TOKEN?.trim() || undefined,
 
-  igWorkerEnabled: isTruthy(process.env.IG_WORKER_ENABLED ?? 'true'),
+  igWorkerEnabled: !preview && isTruthy(process.env.IG_WORKER_ENABLED ?? 'true'),
   igWorkerConcurrency: Number(process.env.IG_WORKER_CONCURRENCY ?? 3),
   igWorkerPollMs: Number(process.env.IG_WORKER_POLL_MS ?? 60_000),
   igWorkerStaleSec: Number(process.env.IG_WORKER_STALE_SEC ?? 600),
@@ -111,10 +117,14 @@ export const config = {
   // production, so a dev server holding real keys never claims production
   // reviews and `bun test` (NODE_ENV=test) starts no timers. Off, a review
   // still starts the moment it is asked for, in this process.
-  tripsReviewWorkerEnabled: isTruthy(
+  tripsReviewWorkerEnabled: !preview && isTruthy(
     process.env.TRIPS_REVIEW_WORKER ?? (process.env.NODE_ENV === 'production' ? 'true' : 'false'),
   ),
 } as const;
+
+if (preview && process.env.CLERK_SECRET_KEY && !config.clerkSecretKey) {
+  console.warn('[config] !!! production CLERK_SECRET_KEY in a preview environment: IGNORED. Sign-in is off until this environment has the development instance\'s key.');
+}
 
 if (process.env.NODE_ENV === 'production' && process.env.RATE_LIMITS === 'off') {
   console.warn('[config] !!! RATE_LIMITS=off set with NODE_ENV=production — IGNORED. Rate limits stay on in production.');

@@ -7,7 +7,7 @@ const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
  * Site-wide response headers. Deliberately narrow: the CSP is only
  * `frame-ancestors 'self'` (no clickjacking), because a script / connect /
  * img policy would have to track Clerk, MapLibre and OpenFreeMap tiles,
- * Google 3D Tiles, PostHog and PR previews, and one missed host breaks
+ * Google 3D Tiles and PostHog, and one missed host breaks
  * sign-in or a map. Hono's other defaults are off for the same reason
  * (`Cross-Origin-Opener-Policy: same-origin` would break Clerk's OAuth popup).
  */
@@ -28,7 +28,7 @@ const secure = secureHeaders({
   xXssProtection: false,
 });
 
-/** PR previews send `no-referrer` so preview URLs never leak; everything else gets the default. */
+/** A route that set its own policy keeps it; everything else gets the default. */
 const referrerPolicy: MiddlewareHandler = async (c, next) => {
   await next();
   if (!c.res.headers.has("Referrer-Policy")) c.res.headers.set("Referrer-Policy", DEFAULT_REFERRER_POLICY);

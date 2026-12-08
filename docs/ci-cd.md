@@ -15,14 +15,14 @@ PR → .github/workflows/pr.yml
         ├─ pr-cloud-setup           .codex/setup.sh → check.sh + invariant lints
         └─ pr-gate (aggregate)      ← starts immediately; ONLY required context
 
-PR → .github/workflows/preview.yml   (NOT a merge gate)
-        ├─ vite build with VITE_BASE + VITE_API_BASE=/preview/pr/<n>/ (production Clerk + Supabase values, SW off)
-        ├─ fail if the bundle holds a pk_test_ key or lacks the production one
-        ├─ stamp preview.json + HTML chrome
-        ├─ SCP frontend + server/src tarballs → droplet ~/previews/<n>/
-        ├─ optional loopback preview API (cap 1) proxied at /preview/pr/<n>/api/*
-        └─ sticky PR comment + GitHub deployment `pr-preview-<n>`
-           live URL: https://anthonyl.im/preview/pr/<n>/
+PR → Railway PR environment          (Railway builds and deploys it; nothing in Actions does)
+        ├─ temporary environment forked from `preview`, the PR's image, development Clerk instance
+        ├─ generated *.up.railway.app address, in Railway's PR comment and a GitHub deployment
+        └─ deleted on merge or close
+
+PR → .github/workflows/preview.yml   (NOT a merge gate; a check, not a deploy)
+        ├─ bun scripts/wait-for-preview.ts (the base branch's copy) until /health reports the head commit
+        └─ fail if the preview reports a production Clerk key, a page shell is not 200, or noindex is missing
 
 merge to main → .github/workflows/deploy.yml
         ├─ server tests (frozen lockfile)
@@ -95,7 +95,7 @@ cd frontend && bun run lint && bun run build && bun run test:run
 4. **Restarts drop nothing** — the deploy restarts through `deploy/restart.sh`, never a bare `systemctl restart`: a bridge (a second copy of the release in the transient unit `anthonyl.im-bridge`, workers off) holds :3000 through SO_REUSEPORT while the unit restarts, a BPF program sends new connections to the newest listener, and `net.ipv4.tcp_migrate_req=1` moves anything queued on a closing listener. It needs `REUSE_PORT=1` in the unit and a server that stops listening on SIGTERM and finishes its requests (`index.ts`); `server/src/reusePort.test.ts` guards the Bun behaviour it relies on. Details: [`deploy/README.md`](../deploy/README.md#the-server-process).
 5. **Smoke is mandatory** — `/health` must return `"status":"ok"`; SPA routes must contain `<div id="root">`.
 6. **No `VITE_DEV_BEARER` in `FRONTEND_ENV`** — production must not bypass Clerk.
-7. **PR previews are not a merge gate** — `.github/workflows/preview.yml` must stay out of `pr-gate`. Same-repo only; never bake `VITE_DEV_BEARER` into a preview. Agents screenshot Clerk-gated preview routes via `bun scripts/clerk-agent-login.ts` (applies a Clerk Agent Task + Testing Token in Chrome; do not paste tickets; helper re-execs from `origin/main`; Cursor cloud `gh` tokens are installation tokens, not push collaborators). Details: [`docs/pr-previews.md`](pr-previews.md).
+7. **PR previews are not a merge gate** — `.github/workflows/preview.yml` must stay out of `pr-gate`. Previews are Railway PR environments: project members' same-repo PRs only, Bot PR Environments off, no `VITE_DEV_BEARER`, development Clerk instance, background jobs forced off. Agents screenshot Clerk-gated preview routes via `bun scripts/clerk-agent-login.ts` with the development instance's `CLERK_SECRET_KEY` (applies a Clerk Agent Task + Testing Token in Chrome; do not paste tickets; helper re-execs from `origin/main`). Details: [`docs/pr-previews.md`](pr-previews.md).
 8. **Stage the run's commit** — the stage step fetches exactly `github.sha` (depth 1), never `main`'s tip, so the backend always matches the frontend that run tested and built; a later merge deploys in its own run.
 
 **Disk preflight.** The stage step prints free space on the droplet, clears only re-creatable caches (the previous `~/anthonyl.im.next`, the `~/anthonyl.im.prev` the swap is about to replace, Bun's install cache, day-old temp archives) when under 800 MB, and fails early with a `du` breakdown when under 300 MB. A full disk otherwise shows up as `No space left on device` while staging or an scp `exit status 1`. It never deletes logs or live data: if the breakdown points at old PM2 logs (`~/.pm2/logs`, unused since the move to systemd) or worker files, clear those on the droplet by hand. journald caps its own size (`/etc/systemd/journald.conf.d/size.conf`, 100 MB).
@@ -116,12 +116,9 @@ Secrets: `SSH_HOST`, `SSH_USERNAME`, `SSH_KEY`, `FRONTEND_ENV`, `VITE_CLERK_PUBL
 | Dependabot bumps `package.json` without lockfile | Fixed by `package-ecosystem: bun` + text `bun.lock` |
 | Unit active but app dead on first request | Post-deploy `/health` + SPA smoke |
 | Stale service worker after deploy | `sw.js` no-cache headers in `mountSite` (`server/src/distFiles.ts`); bump `CACHE_VERSION` on SW behavior changes |
-| Preview HTML served as production SPA | Preview router is mounted **before** the SPA fallback; missing trees 404 |
-| Stale `api.pid` naming an unrelated process (root `kill`) | `publish-preview.sh` and the cleanup job only signal a pid whose `/proc/<pid>/cmdline` contains `previewApi`; otherwise they drop the pid file |
-| Sidecar never healthy, proxy routes to a dead port | `publish-preview.sh` stops it and removes `api.json`, so `/api/*` answers 404 `preview_api_not_published` |
-| Preview API OOM on 1 GB droplet | One sidecar (`PREVIEW_API_MAX=1`), `bun --smol`, IG worker off, loopback only |
-| Preview publish stuck on `could not acquire preview lock` | Sidecar must not inherit flock (`9>&-`); lock released before API boot; lock file is `publish.lock` |
-| Production SW caching `/preview/` | `sw.js` bypasses `/preview/`; bump `CACHE_VERSION` when changing that |
+| A preview's code claiming rows from the production queues | `config.ts` turns both workers off in any Railway environment not named `production`, whatever its variables say |
+| A preview accepting production sign-ins | `clerkSecretFor` drops a production `CLERK_SECRET_KEY` there; `preview.yml` fails when `/health` does not report `development` or `off` |
+| Preview never builds, check times out | "Wait for CI" on the `preview` environment: Railway waits for the check, the check waits for Railway. Keep it off there |
 | `oven-sh/setup-bun` 503 / socket hang up | `.github/actions/setup-ci` retries Bun setup twice with pauses |
 | Merge UI green but squash blocked ("status checks have not completed") | `pr-gate` must start with no `needs:` so the required check is in_progress immediately; also posts a `pr-gate` commit status on the PR head SHA |
 
@@ -129,7 +126,7 @@ Secrets: `SSH_HOST`, `SSH_USERNAME`, `SSH_KEY`, `FRONTEND_ENV`, `VITE_CLERK_PUBL
 
 - ESLint (`bun run lint`) — kept out of check.sh for speed; it is a merge blocker through `pr-frontend-lint` in `pr-gate`
 - Playwright e2e — opt-in via `.claude/cloud/e2e.sh`
-- Remote PR preview publish — droplet SSH; tracked in `preview.yml`, not check.sh
+- PR previews — Railway builds them; `preview.yml` checks the result, not check.sh
 
 Frontend **unit** tests ARE in GitHub `pr-gate` (`pr-frontend-tests-1` and `pr-frontend-tests-2`, one vitest shard each). Older docs saying they are excluded are stale.
 

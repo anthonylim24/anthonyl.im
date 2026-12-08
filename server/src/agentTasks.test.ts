@@ -8,6 +8,8 @@ import {
   parseAgentOnBehalfOf,
   parseAllowedRedirectHosts,
   previewAgentRedirectUrl,
+  defaultClerkAgentUserId,
+  DEV_CLERK_AGENT_USER_ID,
   DEFAULT_AGENT_PREVIEW_PATH,
   secretsEqual,
   DEFAULT_CLERK_AGENT_USER_ID,
@@ -55,7 +57,7 @@ describe("isAllowedAgentRedirect", () => {
   test("allows production https paths including previews", () => {
     expect(isAllowedAgentRedirect("https://anthonyl.im/trips")).toBe(true);
     expect(
-      isAllowedAgentRedirect("https://anthonyl.im/preview/pr/12/trips?hidePreviewChrome=1"),
+      isAllowedAgentRedirect("https://anthonyl.im/trips/tokyo-2026?x=1"),
     ).toBe(true);
     expect(isAllowedAgentRedirect("https://www.anthonyl.im/trips")).toBe(true);
   });
@@ -113,17 +115,19 @@ describe("previewAgentRedirectUrl", () => {
     expect(DEFAULT_AGENT_PREVIEW_PATH).toBe("/trips");
   });
 
-  test("builds a chrome-hidden preview URL", () => {
-    expect(previewAgentRedirectUrl({ siteUrl: "https://anthonyl.im/", pr: 42 })).toBe(
-      "https://anthonyl.im/preview/pr/42/trips?hidePreviewChrome=1",
+  test("builds a page of the preview from its address", () => {
+    expect(previewAgentRedirectUrl({ previewUrl: "https://site-pr-42.up.railway.app/" })).toBe(
+      "https://site-pr-42.up.railway.app/trips",
     );
     expect(
-      previewAgentRedirectUrl({
-        siteUrl: "https://anthonyl.im",
-        pr: 7,
-        path: "trips",
-      }),
-    ).toBe("https://anthonyl.im/preview/pr/7/trips?hidePreviewChrome=1");
+      previewAgentRedirectUrl({ previewUrl: "https://site-pr-7.up.railway.app/health?x=1", path: "trips/tokyo" }),
+    ).toBe("https://site-pr-7.up.railway.app/trips/tokyo");
+  });
+
+  test("the default screenshot user follows the key's instance", () => {
+    expect(defaultClerkAgentUserId("sk_test_x")).toBe(DEV_CLERK_AGENT_USER_ID);
+    expect(defaultClerkAgentUserId("sk_live_x")).toBe(DEFAULT_CLERK_AGENT_USER_ID);
+    expect(defaultClerkAgentUserId(undefined)).toBe(DEFAULT_CLERK_AGENT_USER_ID);
   });
 });
 

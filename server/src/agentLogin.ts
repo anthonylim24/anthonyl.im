@@ -74,16 +74,9 @@ export function withClerkTestingToken(raw: string, token: string): string {
   return url.toString();
 }
 
-export function previewBaseFromRedirect(redirectUrl: string): string {
-  const url = new URL(redirectUrl);
-  const match = url.pathname.match(/^(\/preview\/pr\/\d+)/);
-  return match ? `${url.origin}${match[1]}` : url.origin;
-}
-
+/** Another page on the origin a sign-in was sent to (production, a preview, localhost). */
 export function siblingPreviewUrl(redirectUrl: string, path: `/${string}`): string {
-  const url = new URL(`${previewBaseFromRedirect(redirectUrl)}${path}`);
-  url.searchParams.set("hidePreviewChrome", "1");
-  return url.toString();
+  return new URL(path, new URL(redirectUrl).origin).toString();
 }
 
 export function clerkAgentTaskFailed(text: string): boolean {
@@ -115,10 +108,19 @@ export function clerkSessionCookiePresent(names: readonly string[]): boolean {
   return names.some((name) => name === "__session" || name.startsWith("__session_"));
 }
 
-/** App-origin hosts that carry the Clerk `__session` cookie. Preview and production share `anthonyl.im`. */
-export function isAnthonylImCookieHost(hostKey: string): boolean {
+/**
+ * Whether a Chrome cookie row belongs to the app at `appHost`: that host, or
+ * a parent domain that covers it (`.anthonyl.im` for `www.anthonyl.im`). Each
+ * PR preview has a host of its own, so a session on one says nothing about
+ * another.
+ */
+export function isAppCookieHost(hostKey: string, appHost: string): boolean {
   const host = hostKey.replace(/^\./, "").toLowerCase();
-  return host === "anthonyl.im" || host === "www.anthonyl.im";
+  const app = appHost.toLowerCase();
+  if (!host) return false;
+  if (host === app) return true;
+  // A domain cookie (leading dot) also covers subdomains.
+  return hostKey.startsWith(".") && app.endsWith(`.${host}`);
 }
 
 /** Chrome `expires_utc` is microseconds since 1601-01-01. `0` is a session cookie. */

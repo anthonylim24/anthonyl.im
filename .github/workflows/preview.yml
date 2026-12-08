@@ -1,35 +1,38 @@
 name: PR Preview
 
-# Publishes a remote frontend preview for each same-repo PR so a phone +
-# browser (or a cloud agent) can review UI without a local dev server.
+# Railway builds a preview for each same-repo pull request: a temporary
+# environment running the PR's whole image (site and API) on its own
+# `*.up.railway.app` address, deleted when the PR is merged or closed. Railway
+# does the building, the comment on the pull request and the cleanup; nothing
+# here deploys anything.
 #
-# URL: https://anthonyl.im/preview/pr/<n>/
+# This job only checks the result: it waits until the preview serves the PR's
+# head commit, then fails if the preview could accept production sign-ins.
 #
-# Intentionally NOT part of pr-gate. A droplet blip must not block merge.
-# The preview is the PR's frontend plus an optional loopback API sidecar
-# (IG worker off, cap 1) proxied at /preview/pr/<n>/api/*. Preview JS does
-# not fall back to production /api (same-origin Clerk cookies must not hit
-# live data). Service worker is disabled. Forks and Dependabot are skipped.
+# Intentionally NOT part of pr-gate. A slow or failed preview must not block
+# a merge. Forks and Dependabot get no preview (Railway deploys only project
+# members' pull requests, and "Bot PR Environments" stays off).
 #
 # Canonical agent guide: docs/pr-previews.md
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, closed]
-    # A preview is the PR's frontend plus its API source. PRs that touch
-    # neither (docs, CI, agent config) skip the build and the droplet upload.
+    types: [opened, synchronize, reopened, ready_for_review]
+    # What the image is built from. A PR that touches none of it still gets
+    # a Railway deployment of the unchanged app; there is nothing new to check.
     paths:
       - "frontend/**"
       - "server/**"
       - "index.ts"
       - "package.json"
       - "bun.lock"
+      - "bunfig.toml"
       - ".bun-version"
-      - "deploy/publish-preview.sh"
-      - "deploy/write-frontend-env.sh"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "deploy/docker-entrypoint.sh"
       - "scripts/wait-for-preview.ts"
-      - ".github/actions/setup-ci/**"
       - ".github/workflows/preview.yml"
 
 concurrency:
@@ -38,303 +41,79 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
-  deployments: write
+  deployments: read
+  pull-requests: read
 
 env:
-  IG_WORKER_ENABLED: "false"
-  PREVIEW_SITE_URL: https://anthonyl.im
   PR_NUMBER: ${{ github.event.pull_request.number }}
   PR_SHA: ${{ github.event.pull_request.head.sha }}
-  PR_URL: ${{ github.event.pull_request.html_url }}
-  PREVIEW_URL: https://anthonyl.im/preview/pr/${{ github.event.pull_request.number }}/
 
 jobs:
   preview:
     name: preview
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # The PR's author, not github.actor: a human re-running or pushing to a
-    # Dependabot branch would otherwise publish it with the deploy secrets.
+    timeout-minutes: 25
+    # The PR's author, not github.actor: Railway decides by the author too.
     if: >
-      github.event.action != 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'
     steps:
-      - name: Checkout
+      # The base branch's copy of the script: the job reads a token, so it
+      # does not run the pull request's code.
+      - name: Checkout (base)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
-      - name: Set up Bun + caches
+      - name: Set up Bun
         uses: ./.github/actions/setup-ci
-        with:
-          install-root: "true"
-          install-frontend: "true"
 
-      - name: Build preview frontend
-        working-directory: frontend
+      - name: Wait for the Railway preview
+        id: wait
         env:
-          VITE_BASE: /preview/pr/${{ github.event.pull_request.number }}/
-          VITE_API_BASE: /preview/pr/${{ github.event.pull_request.number }}
-          # Passed as env, never spliced into the script text. No VITE_
-          # prefix: see deploy/write-frontend-env.sh.
-          FRONTEND_ENV: ${{ secrets.FRONTEND_ENV }}
-          IN_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
-          IN_CLERK_PROXY_URL: ${{ vars.VITE_CLERK_PROXY_URL }}
-          IN_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          umask 077
-          # The production build's Clerk + Supabase values (the sidecar
-          # verifies tokens with the production secret), with the local-dev
-          # Clerk bypass stripped, the service worker off and the API on the
-          # PR's sidecar.
-          bash ../deploy/write-frontend-env.sh .env --preview "$PR_NUMBER"
-          bun run build
-          grep -F "/preview/pr/${PR_NUMBER}/assets/" dist/index.html \
-            || { echo "::error::built index.html is missing the preview asset base"; exit 1; }
-          if grep -E '^[[:space:]]*VITE_DEV_BEARER=' .env >/dev/null; then
-            echo "::error::VITE_DEV_BEARER leaked into the preview .env"
-            exit 1
+          if [ ! -f server/src/railwayPreview.ts ]; then
+            echo "::notice::The base branch predates Railway previews; nothing to check."
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          bun scripts/wait-for-preview.ts --pr "$PR_NUMBER" --sha "$PR_SHA" --timeout 1200 | tee preview.json
+          echo "url=$(jq -r .url preview.json)" >> "$GITHUB_OUTPUT"
+          echo "clerk=$(jq -r '.clerk // "unknown"' preview.json)" >> "$GITHUB_OUTPUT"
 
-      # A bundle on any other Clerk instance cannot sign in: the sidecar
-      # answers 401 to its tokens. Clerk's own code ships the bare `pk_test_`
-      # prefix, so look for a whole key. Never print the key.
-      - name: Check preview uses production Clerk
-        working-directory: frontend
+      # A preview runs a pull request's code. With the production Clerk key it
+      # would accept a real session's token; the server refuses that key in a
+      # preview environment (server/src/railwayEnv.ts) and reports what it uses.
+      - name: Check the preview is off production sign-in
+        if: steps.wait.outputs.skipped != 'true'
         env:
-          IN_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
+          PREVIEW_URL: ${{ steps.wait.outputs.url }}
+          PREVIEW_CLERK: ${{ steps.wait.outputs.clerk }}
         run: |
           set -euo pipefail
-          case "$IN_CLERK_PUBLISHABLE_KEY" in
-            pk_live_*) ;;
+          case "$PREVIEW_CLERK" in
+            development)
+              echo "[preview] $PREVIEW_URL signs in with the development Clerk instance" ;;
+            off)
+              echo "::warning::$PREVIEW_URL has no usable Clerk key, so Trips cannot sign in. Set the development instance's CLERK_SECRET_KEY on Railway's preview environment (docs/pr-previews.md)." ;;
             *)
-              echo "::error::VITE_CLERK_PUBLISHABLE_KEY secret is not a production (pk_live_) key."
-              exit 1
-              ;;
+              echo "::error::$PREVIEW_URL reports Clerk '$PREVIEW_CLERK'. A preview must never verify production sign-ins."
+              exit 1 ;;
           esac
-          if grep -rqE 'pk_test_[A-Za-z0-9+/=]{20,}' dist; then
-            echo "::error::preview bundle contains a development Clerk key (pk_test_)."
-            exit 1
-          fi
-          if ! grep -rqF -- "$IN_CLERK_PUBLISHABLE_KEY" dist; then
-            echo "::error::preview bundle is missing the production Clerk publishable key."
-            exit 1
-          fi
-          echo "[preview] bundle uses the production Clerk key"
-
-      - name: Stamp preview.json + chrome
-        run: |
-          bun server/src/previewStamp.ts \
-            --dir frontend/dist \
-            --pr "$PR_NUMBER" \
-            --sha "$PR_SHA" \
-            --html-url "$PR_URL" \
-            --site-url "$PREVIEW_SITE_URL"
-          test -f frontend/dist/preview.json
-          grep -q 'data-pr-preview=' frontend/dist/index.html
-
-      - name: Pack dist + preview API source
-        run: |
-          tar -C frontend/dist -czf preview-pr.tar.gz .
-          tar -czf preview-api.tar.gz server/src
-
-      - name: Upload preview tarball
-        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          key: ${{ secrets.SSH_KEY }}
-          username: ${{ secrets.SSH_USERNAME }}
-          overwrite: true
-          rm: true
-          source: "preview-pr.tar.gz,preview-api.tar.gz,deploy/publish-preview.sh"
-          target: "previews/.incoming/${{ github.event.pull_request.number }}"
-
-      - name: Publish on droplet
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          key: ${{ secrets.SSH_KEY }}
-          username: ${{ secrets.SSH_USERNAME }}
-          script: |
-            set -euo pipefail
-            PR="${{ github.event.pull_request.number }}"
-            INCOMING="$HOME/previews/.incoming/$PR"
-            SCRIPT="$INCOMING/deploy/publish-preview.sh"
-            TARBALL="$INCOMING/preview-pr.tar.gz"
-            API_TARBALL="$INCOMING/preview-api.tar.gz"
-            [ -f "$SCRIPT" ] || SCRIPT="$INCOMING/publish-preview.sh"
-            chmod +x "$SCRIPT"
-            if [ -f "$API_TARBALL" ]; then
-              bash "$SCRIPT" publish "$PR" "$TARBALL" "$API_TARBALL"
-            else
-              bash "$SCRIPT" publish "$PR" "$TARBALL"
-            fi
-            bash "$SCRIPT" prune || true
-            rm -rf "$INCOMING"
-
-            echo "[preview] local smoke against Hono ($HOME/previews → /preview/pr/${PR}/)"
-            for attempt in 1 2 3 4 5 6 7 8 9 10; do
-              if BODY="$(curl -fsS --max-time 5 "http://127.0.0.1:3000/preview/pr/${PR}/preview.json" 2>/dev/null)"; then
-                if echo "$BODY" | grep -q "\"pr\": ${PR}"; then
-                  echo "[preview] loopback live — $BODY"
-                  exit 0
-                fi
-                echo "[preview] unexpected body: $BODY"
-              else
-                echo "[preview] loopback not serving yet (attempt $attempt)"
-              fi
-              sleep 2
-            done
-            echo "::error::Hono is not serving this PR at http://127.0.0.1:3000/preview/pr/${PR}/preview.json. Files were extracted; PREVIEW_ROOT in ~/.env must match publish-preview.sh."
-            exit 1
-
-      - name: Verify public preview URL
-        run: |
-          set -euo pipefail
-          bun scripts/wait-for-preview.ts --pr "$PR_NUMBER" --sha "$PR_SHA" --timeout 180
-
-      - name: Sticky PR comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          SHORT_SHA="${PR_SHA:0:7}"
-          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          NOTE="Open on a phone or in any browser — no laptop dev server. \`GET ${PREVIEW_URL}preview.json\` is live."
-
-          BODY=$(cat <<EOF
-          <!-- pr-preview -->
-          ## Preview
-
-          **${PREVIEW_URL}**
-
-          | App | URL |
-          | --- | --- |
-          | Chatbot | [${PREVIEW_URL}](${PREVIEW_URL}) |
-          | BreathFlow | [${PREVIEW_URL}breathwork](${PREVIEW_URL}breathwork) |
-          | Trips | [${PREVIEW_URL}trips](${PREVIEW_URL}trips) |
-
-          Commit [\`${SHORT_SHA}\`](${{ github.server_url }}/${{ github.repository }}/commit/${PR_SHA}) · [workflow run](${RUN_URL})
-
-          ${NOTE}
-
-          **Agents:** \`bun scripts/wait-for-preview.ts --pr ${PR_NUMBER} --sha ${PR_SHA}\`. Then \`bun scripts/clerk-agent-login.ts --pr ${PR_NUMBER} --path /trips\` (applies a screenshot-user session for Korea + Trips; do not paste the ticket URL). The helper re-execs from \`origin/main\` before sending secrets. Cursor cloud \`gh\` tokens have no push — \`CLERK_SECRET_KEY\` is enough. Do not bake \`VITE_DEV_BEARER\`, do not sign in to production \`/trips\` or \`/trips/korea-2026\`. Screenshot with \`?hidePreviewChrome=1\`. Frontend calls \`/preview/pr/${PR_NUMBER}/api/*\` only (no production \`/api\` fallback). See \`docs/pr-previews.md\`.
-          EOF
-          )
-
-          EXISTING=$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
-            --jq '.[] | select(.body | contains("<!-- pr-preview -->")) | .id' | head -1)
-          if [ -n "$EXISTING" ]; then
-            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/${EXISTING}" -f body="$BODY"
-          else
-            gh api -X POST "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" -f body="$BODY"
-          fi
-
-      - name: Record GitHub deployment
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          DEPLOY_ID=$(gh api -X POST "repos/${{ github.repository }}/deployments" --input - <<EOF | jq -r .id
+          for path in / /lab /breathwork /trips; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "${PREVIEW_URL}${path}")"
+            [ "$code" = "200" ] || { echo "::error::${PREVIEW_URL}${path} answered $code"; exit 1; }
+          done
+          robots="$(curl -sSI --max-time 20 "$PREVIEW_URL/" | tr -d '\r' | grep -i '^x-robots-tag:' || true)"
+          case "$robots" in
+            *noindex*) ;;
+            *) echo "::error::$PREVIEW_URL is missing X-Robots-Tag: noindex"; exit 1 ;;
+          esac
           {
-            "ref": "${PR_SHA}",
-            "environment": "pr-preview-${PR_NUMBER}",
-            "auto_merge": false,
-            "required_contexts": [],
-            "production_environment": false,
-            "transient_environment": true,
-            "description": "PR #${PR_NUMBER} frontend preview"
-          }
-          EOF
-          )
-          gh api -X POST "repos/${{ github.repository }}/deployments/${DEPLOY_ID}/statuses" --input - <<EOF
-          {
-            "state": "success",
-            "environment": "pr-preview-${PR_NUMBER}",
-            "environment_url": "${PREVIEW_URL}",
-            "log_url": "${RUN_URL}",
-            "description": "Preview published"
-          }
-          EOF
-
-      - name: Comment on failure
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          BODY=$(cat <<EOF
-          <!-- pr-preview -->
-          ## Preview
-
-          Preview publish **failed** for commit \`${PR_SHA:0:7}\`. See the [workflow run](${RUN_URL}).
-          EOF
-          )
-          EXISTING=$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
-            --jq '.[] | select(.body | contains("<!-- pr-preview -->")) | .id' | head -1)
-          if [ -n "$EXISTING" ]; then
-            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/${EXISTING}" -f body="$BODY"
-          else
-            gh api -X POST "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" -f body="$BODY"
-          fi
-
-  cleanup:
-    name: preview-cleanup
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    if: >
-      github.event.action == 'closed' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login != 'dependabot[bot]'
-    steps:
-      - name: Remove preview tree
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          key: ${{ secrets.SSH_KEY }}
-          username: ${{ secrets.SSH_USERNAME }}
-          script: |
-            set -euo pipefail
-            PR="${{ github.event.pull_request.number }}"
-            # Signal the pid only if it is still the preview sidecar
-            # (server/src/previewApi.ts); a stale pid file may now name an
-            # unrelated process, and this runs as root.
-            PID_FILE="$HOME/previews/$PR/api.pid"
-            if [ -f "$PID_FILE" ]; then
-              PID="$(cat "$PID_FILE" 2>/dev/null || true)"
-              case "$PID" in
-                '' | *[!0-9]*) ;;
-                *)
-                  CMDLINE="$(tr '\0' ' ' 2>/dev/null <"/proc/$PID/cmdline" || true)"
-                  case "$CMDLINE" in
-                    *previewApi*) kill "$PID" 2>/dev/null || true ;;
-                    *) echo "[preview] stale api.pid ($PID is not the preview API); not signalling" ;;
-                  esac
-                  ;;
-              esac
-            fi
-            rm -rf "$HOME/previews/$PR" "$HOME/previews/.staging/$PR" "$HOME/previews/.incoming/$PR"
-            echo "[preview] removed PR $PR"
-
-      - name: Mark sticky comment removed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          BODY=$(cat <<EOF
-          <!-- pr-preview -->
-          ## Preview
-
-          This pull request is closed — the remote preview has been removed.
-          EOF
-          )
-          EXISTING=$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
-            --jq '.[] | select(.body | contains("<!-- pr-preview -->")) | .id' | head -1)
-          if [ -n "$EXISTING" ]; then
-            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/${EXISTING}" -f body="$BODY"
-          fi
+            echo "### Preview"
+            echo ""
+            echo "$PREVIEW_URL (commit \`${PR_SHA:0:7}\`, Clerk: $PREVIEW_CLERK)"
+          } >> "$GITHUB_STEP_SUMMARY"

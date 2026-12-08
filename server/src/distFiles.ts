@@ -1,9 +1,23 @@
 import { join } from "node:path";
 import type { Context, Hono } from "hono";
 import { serveStatic } from "hono/bun";
-import { shouldSpaFallback } from "./preview";
 import { injectPreviewMeta, stripExistingPreviewMeta } from "./shellMeta";
 import { STATIC_PAGES } from "./staticPages";
+
+const ASSET_EXT_RE =
+  /\.(?:css|gif|ico|jpe?g|js|json|map|mjs|png|svg|txt|wasm|webmanifest|webp|woff2?|xml)$/i;
+
+/**
+ * Whether a path with no file behind it gets the SPA shell. A missing bundle,
+ * API path or file with a static extension is a 404 instead: HTML served as
+ * JavaScript breaks lazy imports, and the service worker would cache it.
+ */
+export function shouldSpaFallback(rest: string): boolean {
+  if (!rest || rest.endsWith("/")) return true;
+  if (rest.startsWith("assets/")) return false;
+  if (rest === "api" || rest.startsWith("api/")) return false;
+  return !ASSET_EXT_RE.test(rest);
+}
 
 /**
  * Reads text files from the built frontend. With `memoise`, each file is read
@@ -26,7 +40,7 @@ export function createDistReader(dir: string, { memoise }: { memoise: boolean })
 /**
  * The built site under `dist`: the service worker, hashed bundles, the static
  * pages, public files and the SPA shell, with the legacy redirects. Mount it
- * after every API route and the preview router.
+ * after every API route.
  */
 export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string; siteUrl: string; memoise: boolean }) {
   // In production dist/ only changes on a deploy, which restarts the process,

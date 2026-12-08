@@ -39,15 +39,25 @@ export const DEFAULT_UPSTREAM_TIMEOUT_MS = 10_000;
 
 /**
  * Dedicated Clerk screenshot identity for this repo's login helper:
- * screenshots@anthonyl.im on the **production** instance, the one previews
- * sign in with (the old id was the development instance's user, which a
- * production secret cannot find). It has no password; sessions come from
- * agent-task sign-in tokens only.
- * Production still requires CLERK_AGENT_USER_ID / _EMAIL on the droplet.
+ * screenshots@anthonyl.im on the **production** instance. It has no
+ * password; sessions come from agent-task sign-in tokens only.
+ * Production still requires CLERK_AGENT_USER_ID / _EMAIL on the server.
  * Cloud agents often have CLERK_SECRET_KEY but not the user id — the helper
  * falls back to this user (not a personal production session).
  */
 export const DEFAULT_CLERK_AGENT_USER_ID = "user_3MSIwE8zb87eOCjaBd9WlyqO6A8";
+
+/**
+ * The same identity on the **development** instance, the one PR previews
+ * sign in with (docs/pr-previews.md). A user id belongs to one instance: a
+ * development secret cannot find the production user, or the reverse.
+ */
+export const DEV_CLERK_AGENT_USER_ID = "user_3HtDY4Oexea4W5jv3ZZDi0b3Grk";
+
+/** The screenshot user a secret key can act for, by the key's instance. */
+export function defaultClerkAgentUserId(secretKey: string | undefined): string {
+  return secretKey?.trim().startsWith("sk_test_") ? DEV_CLERK_AGENT_USER_ID : DEFAULT_CLERK_AGENT_USER_ID;
+}
 
 const GITHUB_API = "https://api.github.com";
 const GITHUB_API_VERSION = "2022-11-28";
@@ -177,19 +187,11 @@ function isAbortError(err: unknown): boolean {
 /** Default Clerk screenshot target: the trip index. */
 export const DEFAULT_AGENT_PREVIEW_PATH = "/trips";
 
-/** Convenience URL for screenshotting a published PR preview. */
-export function previewAgentRedirectUrl(opts: {
-  siteUrl: string;
-  pr: number;
-  path?: string;
-  hidePreviewChrome?: boolean;
-}): string {
-  const site = opts.siteUrl.replace(/\/+$/, "");
+/** A page of a PR preview, given the preview's own address. */
+export function previewAgentRedirectUrl(opts: { previewUrl: string; path?: string }): string {
   let path = opts.path ?? DEFAULT_AGENT_PREVIEW_PATH;
   if (!path.startsWith("/")) path = `/${path}`;
-  const url = new URL(`${site}/preview/pr/${opts.pr}${path}`);
-  if (opts.hidePreviewChrome !== false) url.searchParams.set("hidePreviewChrome", "1");
-  return url.toString();
+  return new URL(path, new URL(opts.previewUrl).origin).toString();
 }
 
 function clerkErrorMessage(json: unknown): string | null {

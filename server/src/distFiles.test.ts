@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Hono } from "hono"
-import { createDistReader, mountSite } from "./distFiles"
+import { createDistReader, mountSite, shouldSpaFallback } from "./distFiles"
 
 const dirs: string[] = []
 async function distWith(files: Record<string, string>) {
@@ -137,5 +137,16 @@ describe("mountSite", () => {
       expect(res.status).toBe(301)
       expect(res.headers.get("location")).toBe(to)
     }
+  })
+})
+
+describe("shouldSpaFallback", () => {
+  test("app routes get the shell; missing bundles, files and API paths do not", () => {
+    expect(shouldSpaFallback("")).toBe(true)
+    expect(shouldSpaFallback("trips/abc/day/1")).toBe(true)
+    expect(shouldSpaFallback("assets/index-hash.js")).toBe(false)
+    expect(shouldSpaFallback("favicon-chat.svg")).toBe(false)
+    expect(shouldSpaFallback("api/trips/x/chat")).toBe(false)
+    expect(shouldSpaFallback("api")).toBe(false)
   })
 })
