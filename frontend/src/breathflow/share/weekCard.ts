@@ -1,9 +1,11 @@
+import { formatPracticeTime } from '../components/format'
 import type { WeekDay } from '../gamify/patterns'
 import type { Pigment } from '../pigments'
 
 /** What the shareable card says about the last seven days. */
 export interface WeekCard {
-  minutes: number
+  /** The week's practice in seconds. */
+  seconds: number
   activeDays: number
   streak: number
   level: number
@@ -23,7 +25,7 @@ const TEXT = '"Geist", ui-sans-serif, system-ui, sans-serif'
 
 /** The card's lines, apart from the drawing (also its alt text). */
 export function weekCardLines(card: WeekCard): { headline: string; detail: string } {
-  const headline = `${card.minutes} ${card.minutes === 1 ? 'minute' : 'minutes'} of breathing`
+  const headline = `${formatPracticeTime(card.seconds)} of breathing`
   const parts = [
     `${card.activeDays} of 7 days`,
     card.streak > 0 ? `${card.streak}-day streak` : null,
@@ -68,10 +70,12 @@ export function drawWeekCard(ctx: CanvasRenderingContext2D, card: WeekCard) {
 
   ctx.fillStyle = ink
   ctx.font = `400 168px ${DISPLAY}`
-  ctx.fillText(String(card.minutes), 72, 300)
-  const numberWidth = ctx.measureText(String(card.minutes)).width
+  // The figure large, its unit and the rest of the line beside it.
+  const figure = headline.slice(0, headline.indexOf(' '))
+  ctx.fillText(figure, 72, 300)
+  const numberWidth = ctx.measureText(figure).width
   ctx.font = `400 56px ${DISPLAY}`
-  ctx.fillText(headline.slice(String(card.minutes).length + 1), 72 + numberWidth + 28, 300)
+  ctx.fillText(headline.slice(figure.length + 1), 72 + numberWidth + 28, 300)
 
   ctx.fillStyle = soft
   ctx.font = `400 30px ${TEXT}`
@@ -79,12 +83,12 @@ export function drawWeekCard(ctx: CanvasRenderingContext2D, card: WeekCard) {
   if (card.technique) ctx.fillText(`Mostly ${card.technique}`, 80, 418)
 
   // Seven days: a loaded dab for a day with practice, a pencil ring for a day without.
-  const top = Math.max(1, ...card.days.map((day) => day.minutes))
+  const top = Math.max(1, ...card.days.map((day) => day.seconds))
   card.days.forEach((day, i) => {
     const x = 112 + i * 92
     const y = 510
-    if (day.minutes > 0) {
-      ctx.globalAlpha = 0.5 + 0.45 * (day.minutes / top)
+    if (day.seconds > 0) {
+      ctx.globalAlpha = 0.5 + 0.45 * (day.seconds / top)
       ctx.fillStyle = card.night ? card.pigment.glaze : card.pigment.mass
       ctx.beginPath()
       ctx.ellipse(x, y, 31, 28, (i % 3) * 0.5, 0, Math.PI * 2)

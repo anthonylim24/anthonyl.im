@@ -11,8 +11,9 @@ import {
   parseSession,
   parseVO2Entry,
 } from '@/stores/sessionRecord'
-import { SETTINGS_STORAGE_VERSION } from '@/stores/settingsStore'
+import { isThemePreference, SETTINGS_STORAGE_VERSION } from '@/stores/settingsStore'
 import { BREATHFLOW_STORAGE_KEYS, STORAGE_KEYS } from './constants'
+import { replaceInStorage } from './persistStorage'
 
 type ImportStorage = Pick<Storage, 'removeItem' | 'setItem'>
 type BreathFlowStorageKey = typeof BREATHFLOW_STORAGE_KEYS[number]
@@ -106,7 +107,7 @@ function validateSessionXpState(state: Record<string, unknown>, key: BreathFlowS
 }
 
 function validateSettingsState(state: Record<string, unknown>, key: BreathFlowStorageKey) {
-  if (state.theme !== undefined && state.theme !== 'light' && state.theme !== 'dark') {
+  if (state.theme !== undefined && !isThemePreference(state.theme)) {
     throw new Error(`Import value for ${key} has invalid theme.`)
   }
   for (const field of ['soundEnabled', 'hapticsEnabled', 'voiceGuidance'] as const) {
@@ -185,16 +186,19 @@ export function replaceBreathFlowStorageData(
   storage: ImportStorage,
   data: Partial<Record<BreathFlowStorageKey, string>>,
 ) {
-  for (const key of BREATHFLOW_STORAGE_KEYS) {
-    const value = data[key]
-    if (value !== undefined) {
-      storage.setItem(key, value)
+  // Marked as a replacement, so a BreathFlow tab open elsewhere takes the backup instead of merging its own data into it.
+  replaceInStorage(storage, () => {
+    for (const key of BREATHFLOW_STORAGE_KEYS) {
+      const value = data[key]
+      if (value !== undefined) {
+        storage.setItem(key, value)
+      }
     }
-  }
 
-  for (const key of BREATHFLOW_STORAGE_KEYS) {
-    if (data[key] === undefined) {
-      storage.removeItem(key)
+    for (const key of BREATHFLOW_STORAGE_KEYS) {
+      if (data[key] === undefined) {
+        storage.removeItem(key)
+      }
     }
-  }
+  })
 }

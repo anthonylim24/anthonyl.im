@@ -570,8 +570,8 @@ describe('useCloudSync merging', () => {
     await advance(3_000)
 
     expect(useGamificationStore.getState()).toMatchObject({ legacyXp: 0, earnedBadges: [] })
-    expect(useSettingsStore.getState().theme).toBe('light')
-    expect(cloud.tables.state).toMatchObject({ xp: 0, earned_badges: [], settings: expect.objectContaining({ theme: 'light' }) })
+    expect(useSettingsStore.getState().theme).toBe(DEFAULT_SETTINGS_STATE.theme)
+    expect(cloud.tables.state).toMatchObject({ xp: 0, earned_badges: [], settings: expect.objectContaining({ theme: DEFAULT_SETTINGS_STATE.theme }) })
     expect(cloud.tables.sessions).toEqual([])
   })
 

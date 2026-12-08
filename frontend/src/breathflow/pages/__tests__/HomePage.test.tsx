@@ -34,6 +34,15 @@ describe('HomePage', () => {
     expect(begin).toHaveAttribute('href', expect.stringContaining('autostart=1'))
   })
 
+  it('gives each technique card one tab stop, its link', () => {
+    const { container } = renderHome()
+    const cards = screen.getAllByRole('link').filter((link) => link.getAttribute('href') === `/breathwork/session?technique=box_breathing&rounds=19`)
+    expect(cards.length).toBeGreaterThan(0)
+    // No wrapper may add an unnamed stop around the link (motion's press gesture does on a bare div).
+    const extraStops = [...container.querySelectorAll('[tabindex]')].filter((el) => el.getAttribute('tabindex') !== '-1' && !el.matches('a[href], button, input, select, textarea'))
+    expect(extraStops).toEqual([])
+  })
+
   it('returning user sees streak status instead of first-run copy', () => {
     useHistoryStore.getState().addSession({
       techniqueId: 'cyclic_sighing',

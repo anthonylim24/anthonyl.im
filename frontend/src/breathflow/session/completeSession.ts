@@ -87,6 +87,7 @@ export function completeSession(input: CompletionInput): CompletionResult {
     streak,
     earnedBadgeIds: useGamificationStore.getState().earnedBadges,
     journeyFinished: input.journeyFinished,
+    endedEarly: input.rounds < plannedRounds,
   })
   if (newBadgeIds.length > 0) {
     gamification.unlockBadges(newBadgeIds)

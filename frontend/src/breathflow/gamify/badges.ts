@@ -39,6 +39,8 @@ export interface BadgeCheckContext {
   earnedBadgeIds: readonly string[]
   /** This session was the last step of a journey. */
   journeyFinished?: boolean
+  /** The just-completed session stopped before its planned rounds. */
+  endedEarly?: boolean
 }
 
 function countByTechnique(sessions: readonly CompletedSession[], techniqueId: TechniqueId): number {
@@ -61,7 +63,8 @@ export function checkBadgeUnlocks(ctx: BadgeCheckContext): string[] {
   const hour = getLocalHour(completedSession.date)
 
   const checks: Record<string, boolean> = {
-    first_session: sessions.length >= 1,
+    // "Complete your first session": the first one breathed to the end, not one stopped partway.
+    first_session: sessions.length >= 1 && ctx.endedEarly !== true,
     streak_7: streak >= 7,
     streak_30: streak >= 30,
     sessions_100: sessions.length >= 100,

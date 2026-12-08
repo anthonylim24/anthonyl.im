@@ -33,6 +33,12 @@ export function HistoryList({ sessions }: HistoryListProps) {
     return PROTOCOLS.filter((protocol) => seen.has(protocol.id))
   }, [sessions])
 
+  // A new filter is a new list: it starts again at the first page.
+  const choose = (next: TechniqueId | 'all') => {
+    setFilter(next)
+    setVisibleCount(PAGE_SIZE)
+  }
+
   const filtered = filter === 'all'
     ? sessions
     : sessions.filter((session) => session.techniqueId === filter)
@@ -56,7 +62,7 @@ export function HistoryList({ sessions }: HistoryListProps) {
           <div {...sx(bf.mb3, bf.flexWrapGap15)} role="group" aria-label="Filter by technique">
             <InkChip
               active={filter === 'all'}
-              onClick={() => setFilter('all')}
+              onClick={() => choose('all')}
               label="All"
               layoutId="history-filter-ink"
               compact
@@ -65,7 +71,7 @@ export function HistoryList({ sessions }: HistoryListProps) {
               <InkChip
                 key={protocol.id}
                 active={filter === protocol.id}
-                onClick={() => setFilter(protocol.id)}
+                onClick={() => choose(protocol.id)}
                 label={protocol.name}
                 layoutId="history-filter-ink"
                 compact

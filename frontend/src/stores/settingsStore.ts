@@ -1,11 +1,18 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { STORAGE_KEYS } from '@/lib/constants'
-import { createBrowserJSONStorage, followOtherTabs } from '@/lib/persistStorage'
+import { createBrowserJSONStorage, followOtherTabs, isReplacingFromOtherTab } from '@/lib/persistStorage'
 import { isSoundscapeId, type SoundscapeId } from '@/breathflow/engine/soundscape'
 
+/**
+ * 'system' follows `prefers-color-scheme` and is what a first run starts on;
+ * 'light' and 'dark' are a choice made in Settings (or saved before 'system'
+ * existed) and are kept exactly as they are.
+ */
+export type ThemePreference = 'dark' | 'light' | 'system'
+
 export interface SettingsState {
-  theme: 'dark' | 'light'
+  theme: ThemePreference
   soundEnabled: boolean
   soundVolume: number
   hapticsEnabled: boolean
@@ -16,7 +23,7 @@ export interface SettingsState {
   /** When a preference was last changed here (ms since epoch), 0 for never. The newer copy wins a sync. */
   updatedAt: number
 
-  setTheme: (theme: 'dark' | 'light') => void
+  setTheme: (theme: ThemePreference) => void
   setSoundEnabled: (enabled: boolean) => void
   setSoundVolume: (volume: number) => void
   setHapticsEnabled: (enabled: boolean) => void
@@ -35,7 +42,7 @@ export const SETTINGS_PREFERENCE_KEYS = [
 ] as const satisfies readonly (keyof PersistedSettingsState)[]
 
 export const DEFAULT_SETTINGS_STATE: PersistedSettingsState = {
-  theme: 'light',
+  theme: 'system',
   soundEnabled: true,
   soundVolume: 0.3,
   hapticsEnabled: true,
@@ -50,8 +57,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isTheme(value: unknown): value is PersistedSettingsState['theme'] {
-  return value === 'light' || value === 'dark'
+export function isThemePreference(value: unknown): value is ThemePreference {
+  return value === 'light' || value === 'dark' || value === 'system'
 }
 
 function readBoolean(value: unknown, fallback: boolean): boolean {
@@ -72,7 +79,7 @@ export function migratePersistedSettingsState(persistedState: unknown): Persiste
   }
 
   return {
-    theme: isTheme(persistedState.theme) ? persistedState.theme : DEFAULT_SETTINGS_STATE.theme,
+    theme: isThemePreference(persistedState.theme) ? persistedState.theme : DEFAULT_SETTINGS_STATE.theme,
     soundEnabled: readBoolean(persistedState.soundEnabled, DEFAULT_SETTINGS_STATE.soundEnabled),
     soundVolume: readVolume(persistedState.soundVolume),
     hapticsEnabled: readBoolean(persistedState.hapticsEnabled, DEFAULT_SETTINGS_STATE.hapticsEnabled),
@@ -137,8 +144,11 @@ export const useSettingsStore = create<SettingsState>()(
       partialize: (state): PersistedSettingsState => pickPersistedSettings(state),
       migrate: (persistedState) => migratePersistedSettingsState(persistedState),
       // zustand calls `migrate` only on a version change; same-version data is cleaned here.
+      // A key another tab's import removed is that import's defaults.
       merge: (persisted, current) =>
-        persisted === undefined ? current : { ...current, ...migratePersistedSettingsState(persisted) },
+        persisted === undefined
+          ? (isReplacingFromOtherTab() ? { ...current, ...DEFAULT_SETTINGS_STATE } : current)
+          : { ...current, ...migratePersistedSettingsState(persisted) },
     },
   ),
 )

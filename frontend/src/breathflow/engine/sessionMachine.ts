@@ -111,12 +111,17 @@ export function reduceSession(config: EngineConfig, session: Session, event: Ses
         : [SETUP, [{ type: 'hush' }, { type: 'announce', text: 'Cancelled.' }]]
     case 'TICK':
       return session.tag === 'running' ? tick(config, session, event.now) : same
-    case 'PAUSE':
+    case 'PAUSE': {
       if (session.tag !== 'running') return same
+      // Seconds already due (a late timer) are breathed first; only the fraction of the current one carries.
+      const caughtUp = tick(config, session, event.now)
+      const [current] = caughtUp
+      if (current.tag !== 'running') return caughtUp
       return [
-        { tag: 'paused', cursor: session.cursor, carryMs: carryOf(session, event.now), reason: 'user' },
+        { tag: 'paused', cursor: current.cursor, carryMs: carryOf(current, event.now), reason: 'user' },
         [{ type: 'hush' }, { type: 'vibrate', kind: 'light' }, { type: 'announce', text: 'Paused.' }],
       ]
+    }
     case 'RESUME':
       if (session.tag !== 'paused') return same
       if (session.reason === 'background') return returnLeadIn(config, session.cursor)

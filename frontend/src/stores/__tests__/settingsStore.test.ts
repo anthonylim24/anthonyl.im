@@ -17,9 +17,18 @@ describe('settingsStore', () => {
     })
   })
 
-  it('defaults to light theme', () => {
-    const { theme } = useSettingsStore.getState()
-    expect(theme).toBe('light')
+  it('starts a first run following the system theme', () => {
+    expect(DEFAULT_SETTINGS_STATE.theme).toBe('system')
+    expect(migratePersistedSettingsState({}).theme).toBe('system')
+  })
+
+  it('keeps a theme saved before the system default exactly as it was', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const saved = { theme, soundEnabled: true, soundVolume: 0.3, hapticsEnabled: true, soundscape: 'off', voiceGuidance: false, updatedAt: 0 }
+      expect(migratePersistedSettingsState(saved)).toEqual(saved)
+    }
+    expect(migratePersistedSettingsState({ theme: 'system' }).theme).toBe('system')
+    expect(migratePersistedSettingsState({ theme: 'sepia' }).theme).toBe('system')
   })
 
   it('setTheme toggles between dark and light', () => {

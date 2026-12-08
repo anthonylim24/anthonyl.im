@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist, type PersistStorage } from 'zustand/middleware'
 import { storedOwner } from '@/lib/cloudSync/meta'
 import { STORAGE_KEYS } from '@/lib/constants'
-import { followOtherTabs, writeLocal } from '@/lib/persistStorage'
+import { followOtherTabs, isReplacingFromOtherTab, writeLocal } from '@/lib/persistStorage'
 import { DEFAULT_ORB_THEME_ID } from '@/breathflow/gamify/orbThemes'
 import { isNonNegativeNumber, isRecord } from './sessionRecord'
 
@@ -201,7 +201,10 @@ export const useGamificationStore = create<GamificationState>()(
       version: GAMIFICATION_STORAGE_VERSION,
       partialize: (state) => pickPersistedGamification(state),
       // `progressStorage` has already cleaned it. Another tab's copy replaces this one's, as their erase must win.
-      merge: (persisted, current) => persisted === undefined ? current : { ...current, ...pickPersistedGamification(persisted as PersistedGamificationState) },
+      // A key another tab's import removed is a first run.
+      merge: (persisted, current) => persisted === undefined
+        ? (isReplacingFromOtherTab() ? { ...current, ...getInitialProgressState() } : current)
+        : { ...current, ...pickPersistedGamification(persisted as PersistedGamificationState) },
     },
   ),
 )

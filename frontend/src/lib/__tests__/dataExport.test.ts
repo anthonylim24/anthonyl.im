@@ -144,6 +144,12 @@ describe('parseBreathFlowImportData', () => {
     ).toThrow(/invalid theme/i)
   })
 
+  it('accepts every theme a saved settings store can hold, following the system included', () => {
+    for (const theme of ['light', 'dark', 'system']) {
+      expect(() => parseBreathFlowImportData({ [STORAGE_KEYS.SETTINGS]: JSON.stringify({ state: { theme } }) })).not.toThrow()
+    }
+  })
+
   it('rejects invalid persisted session history values', () => {
     expect(() =>
       parseBreathFlowImportData({
