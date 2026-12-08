@@ -77,8 +77,8 @@ function Wordmark({ onInk = false }: { onInk?: boolean }) {
   )
 }
 
-function Kicker({ children, onInk = false }: { children: ReactNode; onInk?: boolean }) {
-  return <p {...sx(sec.kicker, onInk && sec.kickerOnInk)}>{children}</p>
+function Kicker({ children, onInk = false, onUltra = false }: { children: ReactNode; onInk?: boolean; onUltra?: boolean }) {
+  return <p {...sx(sec.kicker, onInk && sec.kickerOnInk, onUltra && sec.kickerOnUltra)}>{children}</p>
 }
 
 function Nav() {
@@ -519,7 +519,9 @@ function Safety() {
   return (
     <section id="safety" {...sx(sec.ultra, sec.pad)} aria-labelledby="safety-title">
       <div {...sx(page.container)}>
-        <Kicker onInk>Safety</Kicker>
+        <Kicker onInk onUltra>
+          Safety
+        </Kicker>
         <h2 id="safety-title" {...sx(sec.h2, sec.h2OnInk, sec.h2Wide)}>
           Capability and control, shipped together.
         </h2>

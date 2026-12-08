@@ -505,6 +505,8 @@ export const sec = stylex.create({
     color: 'var(--lim-on-ink-2)',
     '::before': { content: '""', width: '7px', height: '7px', backgroundColor: 'var(--lim-ultra-pale)' },
   },
+  // On the ultramarine field on-ink-2 is 3.95:1; this is 6.3:1, as the safety labels.
+  kickerOnUltra: { color: '#E0E3FF' },
   h2: {
     margin: 0,
     maxWidth: '14em',
@@ -1393,7 +1395,7 @@ export const trace = stylex.create({
   diffLine: { display: 'block', paddingLeft: '8px', borderRadius: '4px' },
   diffAdd: { backgroundColor: 'rgba(44, 148, 102, 0.16)', color: '#A8EBCB' },
   diffDel: { backgroundColor: 'rgba(224, 82, 82, 0.14)', color: '#F2B1B1', textDecorationLine: 'line-through', textDecorationColor: 'rgba(242, 177, 177, 0.4)' },
-  diffEmpty: { color: 'rgba(179, 181, 202, 0.6)' },
+  diffEmpty: { color: 'rgba(179, 181, 202, 0.7)' },
   stats: {
     display: 'grid',
     gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
@@ -1521,7 +1523,7 @@ export const code = stylex.create({
   outDone: { color: '#A8EBCB' },
   tStr: { color: '#B9C0FF' },
   tNum: { color: '#F2C48D' },
-  tCom: { color: '#6E7190' },
+  tCom: { color: '#787B9A' },
   tKey: { color: '#8C97FF' },
 })
 
