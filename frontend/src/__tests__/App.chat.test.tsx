@@ -81,6 +81,21 @@ describe('Lim page', () => {
     expect(screen.queryByRole('button', { name: "What is Anthony's background?" })).toBeNull()
   })
 
+  it('leaves a reply running when Escape only cancels an input method composition', () => {
+    invoke.mockImplementationOnce(() => new Promise(() => {}))
+    renderAt()
+    const box = screen.getByLabelText('Ask about Anthony')
+    fireEvent.change(box, { target: { value: 'hi' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    expect(screen.getByRole('button', { name: 'Stop generating' })).toBeInTheDocument()
+    // Japanese and Chinese input methods cancel the word being composed with Escape.
+    act(() => void fireEvent.keyDown(box, { key: 'Escape', isComposing: true }))
+    act(() => void fireEvent.keyDown(box, { key: 'Escape', keyCode: 229 }))
+    expect(screen.getByRole('button', { name: 'Stop generating' })).toBeInTheDocument()
+    act(() => void fireEvent.keyDown(box, { key: 'Escape' }))
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeInTheDocument()
+  })
+
   it('needs Alt+Shift for the lights and sound shortcuts', () => {
     renderAt()
     const night = screen.getByRole('button', { name: 'Night mode' })

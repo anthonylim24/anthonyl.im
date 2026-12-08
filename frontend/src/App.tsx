@@ -23,6 +23,7 @@ import { ToyCard, useThumbs } from "./chat/ToyCard";
 import { TOY_ART } from "./chat/toyArt";
 import { LimArt } from "./chat/LimArt";
 import { caretPoint } from "./chat/caret";
+import { composing } from "./lib/ime";
 import { konami, stuntFor, type Stunt } from "./chat/eggs";
 import { sound } from "./chat/sound";
 import type { LimWorld, ScoreEvent } from "./chat/scene/limScene";
@@ -386,6 +387,8 @@ function App() {
       if (e.pointerType === "mouse") stageRef.current?.lookAt(e.clientX, e.clientY);
     };
     const onKey = (e: KeyboardEvent) => {
+      // An input method cancels the word being composed with Escape; that is not a Stop.
+      if (composing(e)) return;
       if (e.key === "Escape" && toyOpen) {
         setToyOpen(false);
         // Focus goes back to the button that opened it, not into the void.
