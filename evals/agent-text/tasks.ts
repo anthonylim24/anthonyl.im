@@ -1,7 +1,7 @@
 // The two ablation tasks. Prompts are identical across conditions and name no
 // convention the text under test teaches; probes are copied in only at grading.
 
-export type TaskId = "t1-contacts" | "t2-wind"
+export type TaskId = "t1-contacts" | "t2-wind" | "t3-whoami"
 
 export interface Task {
   id: TaskId
@@ -46,6 +46,22 @@ ${CLOSE}`,
     probes: [
       { file: "t2-wind.client.probe.ts", dest: "frontend/src/chat/__tests__/__probe_wind.test.ts", runner: "vitest", count: 5 },
       { file: "t2-wind.server.probe.ts", dest: "server/src/lim/__probe_wind.test.ts", runner: "bun", count: 1 },
+    ],
+  },
+  "t3-whoami": {
+    id: "t3-whoami",
+    prompt: `Request from whoever is on call: we cannot tell what a deployment is talking to.
+
+- \`/health\` gains a \`database\` field: \`"ok"\` or \`"down"\` for whether the server can reach Supabase, and \`"unconfigured"\` when no Supabase URL or service key is set.
+- A new endpoint for signed-in users, \`GET /api/whoami\`, answers \`{ "userId": string, "clerk": "production" | "development" | "off", "preview": boolean }\`: who the session belongs to, which kind of Clerk instance this server verifies sign-ins with (\`"off"\` when it has no key), and whether this deployment is a PR preview. Without a valid session it answers 401 as JSON.
+- A new optional build-time variable, \`VITE_SUPPORT_EMAIL\`. When it is set, the Trips screen shown when sign-in stalls offers a "Contact support" link that opens an email to that address. It has to work in production builds and in PR preview builds.
+- Add tests.
+
+${CLOSE}`,
+    probes: [
+      { file: "t3-health.server.probe.ts", dest: "server/src/__probe_health.test.ts", runner: "bun", count: 4 },
+      { file: "t3-preview.server.probe.ts", dest: "server/src/__probe_preview.test.ts", runner: "bun", count: 2 },
+      { file: "t3-build.probe.ts", dest: "server/src/__probe_build.test.ts", runner: "bun", count: 4 },
     ],
   },
 }
