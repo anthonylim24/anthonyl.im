@@ -9,7 +9,7 @@
 // from Kakao Local's category_group_code and district heuristics.
 
 import type { BusynessLevel, BusynessSource } from './types';
-import { GEMINI_MODEL, GEMINI_BASE, fetchGeminiModel, geminiThinking } from './gemini';
+import { IG_GEMINI_MODEL, fetchImporterModel, geminiThinking } from './gemini';
 import { textFromGeminiParts, type GeminiPart } from '../geminiStream';
 
 export interface BusynessResult {
@@ -73,7 +73,7 @@ async function fetchBusynessFromGemini(
   const prompt = BUSYNESS_PROMPT(name, nameRomanized ?? null, city, category);
   let r: Response;
   try {
-    r = await fetchGeminiModel(f, `${GEMINI_BASE}/models/${model}:generateContent`, {
+    r = await fetchImporterModel(f, model, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -88,7 +88,7 @@ async function fetchBusynessFromGemini(
         },
       }),
       signal: AbortSignal.timeout(30_000),
-    });
+    }, 'busyness');
   } catch {
     return null;
   }
@@ -247,7 +247,7 @@ function categoryFallback(category: string): BusynessLevel {
 
 export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
   const f = deps.fetch ?? fetch;
-  const model = deps.model ?? GEMINI_MODEL;
+  const model = deps.model ?? IG_GEMINI_MODEL;
 
   return async (place) => {
     // 1. Try Gemini with Maps grounding when the API key is configured.

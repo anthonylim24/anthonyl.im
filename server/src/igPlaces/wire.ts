@@ -282,7 +282,7 @@ export function buildWorld() {
     : undefined;
   // Text extractor used as the PRIMARY when the user chose "skip video"
   // on the submit form. Gemini with Maps grounding outperforms gpt-oss-120b
-  // on caption-only inputs — see gemini.ts:GEMINI_MODEL for the model
+  // on caption-only inputs — see gemini.ts:IG_GEMINI_MODEL for the model
   // currently being used.
   const geminiPrimaryExtract = config.geminiApiKey
     ? createGeminiExtractor({ apiKey: config.geminiApiKey })
