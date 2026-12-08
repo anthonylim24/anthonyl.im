@@ -216,7 +216,8 @@ describe("TripWorkspace", () => {
     it("shows stats, a row per day, and the bookings", async () => {
       renderWorkspace("/trips/lisbon")
 
-      expect(await screen.findByRole("textbox", { name: "Trip name" })).toHaveValue("Lisbon Long Weekend")
+      // The file's first render also pays for the cold module graph, which a busy runner cannot do in a second.
+      expect(await screen.findByRole("textbox", { name: "Trip name" }, { timeout: 5000 })).toHaveValue("Lisbon Long Weekend")
       expect(mockGetTrip.mock.calls[0]![1]).toBe("lisbon")
       expect(screen.getByText("Trams, tiles and pastries.")).toBeInTheDocument()
       expect(screen.getByRole("button", { name: /Jul 10 – 11, 2026 · 2 days/ })).toBeInTheDocument()
