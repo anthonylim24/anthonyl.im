@@ -1,5 +1,6 @@
+import * as THREE from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
-import { streakTilt } from '../scene/env'
+import { Weather, streakTilt } from '../scene/env'
 
 // A streak is drawn vertical, then turned by streakTilt about z. Its top end
 // (0, 1) lands at (-sin θ, cos θ), which must point back along the motion.
@@ -29,3 +30,31 @@ describe('rain streaks', () => {
     expect(streakTilt(-0.8, -9)).toBeCloseTo(-0.09, 2)
   })
 })
+
+describe('weather in a still frame (reduced motion draws only on demand)', () => {
+  const box = { w: 3, h: 4 }
+  const camera = new THREE.PerspectiveCamera()
+  const alpha = (w: Weather) => (w as unknown as { alpha: { value: number } }).alpha.value
+
+  it('shows new weather in the very frame that asks for it', () => {
+    const weather = new Weather()
+    weather.set('snow', '#FFFFFF')
+    weather.step(0, 0, box, camera, 0)
+    expect(weather.mesh.visible).toBe(true)
+    expect(alpha(weather)).toBeGreaterThan(0.5)
+  })
+
+  it('swaps one weather for another in a single still frame', () => {
+    const weather = new Weather()
+    weather.set('snow', '#FFFFFF')
+    weather.step(0, 0, box, camera, 0)
+    weather.set('rain', '#9CC7EE')
+    weather.step(0, 0, box, camera, 0)
+    expect(weather.mesh.count).toBe(90)
+    expect(alpha(weather)).toBeGreaterThan(0.3)
+    weather.set('none', '#FFFFFF')
+    weather.step(0, 0, box, camera, 0)
+    expect(weather.mesh.visible).toBe(false)
+  })
+})
+
