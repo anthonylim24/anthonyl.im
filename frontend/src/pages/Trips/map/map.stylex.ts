@@ -1,5 +1,9 @@
 import * as stylex from "@stylexjs/stylex"
 
+// Trips' shared focus ring. A box-shadow, not an outline: the unlayered
+// `.trips :focus-visible { outline: none }` in index.css beats any outline set here.
+const ring = "0 0 0 2px var(--trips-canvas), 0 0 0 4px var(--brand-ring)"
+
 const pulse = stylex.keyframes({
   "0%": { opacity: 0.45 },
   "50%": { opacity: 0.9 },
@@ -122,8 +126,8 @@ export const mapStyles = stylex.create({
     position: "relative",
     transitionProperty: "background-color, color",
     transitionDuration: "140ms",
-    outline: { default: "none", ":focus-visible": "2px solid var(--brand-ring)" },
-    outlineOffset: "1px",
+    outline: "none",
+    boxShadow: { default: "none", ":focus-visible": ring },
     "::after": { content: '""', position: "absolute", inset: "-4px" },
   },
   controlOn: { color: "var(--brand)" },
@@ -161,8 +165,8 @@ export const mapStyles = stylex.create({
     cursor: "pointer",
     transitionProperty: "background-color, color",
     transitionDuration: "140ms",
-    outline: { default: "none", ":focus-visible": "2px solid var(--brand-ring)" },
-    outlineOffset: "2px",
+    outline: "none",
+    boxShadow: { default: "none", ":focus-visible": ring },
     // 36 px tall, 44 px to a finger.
     "::after": { content: '""', position: "absolute", inset: "-4px" },
   },
