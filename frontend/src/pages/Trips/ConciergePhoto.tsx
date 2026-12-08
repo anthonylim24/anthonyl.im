@@ -201,7 +201,7 @@ export function ConciergePhotoViewer({
         {status === "loading" ? (
           <p {...sx(c.viewerNote)}>Looking up a photo…</p>
         ) : url ? (
-          <img src={url} alt={name} decoding="async" {...sx(c.viewerImg)} />
+          <img src={url} alt={name} decoding="async" {...sx(c.viewerImg)} onError={() => setUrl(null)} />
         ) : (
           <p {...sx(c.viewerNote)}>
             No photo found for {name}. Try Maps for a street view.
