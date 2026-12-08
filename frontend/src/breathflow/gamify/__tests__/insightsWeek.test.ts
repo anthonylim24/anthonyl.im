@@ -137,5 +137,11 @@ describe('week summary', () => {
     expect(summary.sessionCount).toBe(3)
     expect(summary.topTechniqueId).toBe('box_breathing')
     expect(summary.minutes).toBe(Math.round((304 + 304 + 300) / 60))
+    expect(summary.seconds).toBe(304 + 304 + 300)
+  })
+
+  it('keeps the seconds of a week shorter than a minute', () => {
+    const summary = getWeekSummary([onDay(0, { durationSeconds: 20 })], now)
+    expect(summary).toMatchObject({ minutes: 0, seconds: 20, sessionCount: 1 })
   })
 })

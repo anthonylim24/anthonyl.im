@@ -5,14 +5,14 @@ import { DAY_PARTS, DAY_PART_LABELS, type DayPartSummary, type Lifetime, type Te
 import { techniquePigment } from '../pigments'
 import { getProtocol } from '../protocols/catalog'
 import { pg } from '../styles/progress.stylex'
-import { formatLocalDate, formatMinutes } from './format'
+import { formatLocalDate, formatMinutes, formatPracticeTime } from './format'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 export function LifetimeFigures({ lifetime, streak }: { lifetime: Lifetime; streak: number }) {
   const figures = [
     { value: String(lifetime.sessions), label: lifetime.sessions === 1 ? 'session' : 'sessions' },
-    { value: lifetime.minutes < 60 ? `${lifetime.minutes}m` : `${Math.floor(lifetime.minutes / 60)}h ${lifetime.minutes % 60}m`, label: 'breathing' },
+    { value: formatPracticeTime(lifetime.seconds, 'short'), label: 'breathing' },
     { value: String(streak), label: streak === 1 ? 'day streak' : 'day streak now' },
     { value: String(lifetime.longestStreak), label: lifetime.longestStreak === 1 ? 'day, longest streak' : 'days, longest streak' },
   ]
@@ -28,32 +28,44 @@ export function LifetimeFigures({ lifetime, streak }: { lifetime: Lifetime; stre
   )
 }
 
+/** "20 sec" under a minute, else `formatMinutes`; so a week of short sessions is never "0 min". */
+function weekTime(seconds: number): string {
+  const rounded = Math.round(seconds)
+  return rounded > 0 && rounded < 60 ? `${rounded} sec` : formatMinutes(Math.round(rounded / 60))
+}
+
 function trendNote(weeks: readonly WeekTotal[]): string {
-  const now = weeks[weeks.length - 1]?.minutes ?? 0
-  const last = weeks[weeks.length - 2]?.minutes ?? 0
+  const now = weeks[weeks.length - 1]?.seconds ?? 0
+  const last = weeks[weeks.length - 2]?.seconds ?? 0
   if (now === 0 && last === 0) return 'Nothing in the last two weeks. One short session restarts the line.'
-  if (now === 0) return `${formatMinutes(last)} last week, none yet this week.`
-  if (last === 0) return `${formatMinutes(now)} this week, after a week off.`
-  if (now > last) return `${formatMinutes(now)} this week, up from ${formatMinutes(last)} last week.`
-  if (now < last) return `${formatMinutes(now)} so far this week; last week was ${formatMinutes(last)}.`
-  return `${formatMinutes(now)} this week, level with last week.`
+  if (now === 0) return `${weekTime(last)} last week, none yet this week.`
+  if (last === 0) return `${weekTime(now)} this week, after a week off.`
+  const [nowText, lastText] = [weekTime(now), weekTime(last)]
+  if (nowText === lastText) return `${nowText} this week, level with last week.`
+  if (now > last) return `${nowText} this week, up from ${lastText} last week.`
+  return `${nowText} so far this week; last week was ${lastText}.`
 }
 
 /** Minutes per week as washes of the week's pigment; this week is painted at full strength. */
 export function WeeklyTrend({ weeks }: { weeks: readonly WeekTotal[] }) {
-  const max = Math.max(1, ...weeks.map((week) => week.minutes))
+  const max = Math.max(1, ...weeks.map((week) => week.seconds))
   return (
     <div>
       <ol {...sx(pg.trend)} aria-label="Minutes practised per week">
         {weeks.map((week, index) => {
           const current = index === weeks.length - 1
+          const empty = week.seconds <= 0
           return (
-            <li key={week.startKey} {...sx(pg.trendWeek)} aria-label={`Week of ${formatLocalDate(week.startKey)}: ${plural(week.minutes, 'minute')}`}>
-              {week.minutes > 0 && <span aria-hidden="true" {...sx(pg.trendValue, current && pg.trendValueNow)}>{week.minutes}</span>}
+            <li key={week.startKey} {...sx(pg.trendWeek)} aria-label={`Week of ${formatLocalDate(week.startKey)}: ${formatPracticeTime(week.seconds)}`}>
+              {!empty && (
+                <span aria-hidden="true" {...sx(pg.trendValue, current && pg.trendValueNow)}>
+                  {week.minutes > 0 ? week.minutes : formatPracticeTime(week.seconds, 'short')}
+                </span>
+              )}
               <span
                 aria-hidden="true"
-                {...sx(pg.trendBar, current && pg.trendBarNow, week.minutes === 0 && pg.trendBarEmpty)}
-                style={{ height: week.minutes === 0 ? '3px' : `${Math.max(6, (week.minutes / max) * 78)}%` }}
+                {...sx(pg.trendBar, current && pg.trendBarNow, empty && pg.trendBarEmpty)}
+                style={{ height: empty ? '3px' : `${Math.max(6, (week.seconds / max) * 78)}%` }}
               />
               <span aria-hidden="true" {...sx(pg.trendLabel)}>{current ? 'Now' : formatLocalDate(week.startKey)}</span>
             </li>

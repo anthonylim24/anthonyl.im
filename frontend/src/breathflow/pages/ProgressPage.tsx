@@ -12,6 +12,7 @@ import { HoldChart } from '../components/HoldChart'
 import { LevelRing } from '../components/LevelRing'
 import { CalmByTechnique, DayParts, LifetimeFigures, WeeklyTrend } from '../components/PracticePatterns'
 import { btn } from '../components/buttonStyles.stylex'
+import { formatPracticeTime } from '../components/format'
 import { getLevelTitle, levelForXP } from '../gamify/levels'
 import { getCalmByTechnique, getDayParts, getLastSevenDays, getLifetime, getWeeklyMinutes } from '../gamify/patterns'
 import { getWeekSummary } from '../gamify/practiceWeek'
@@ -117,7 +118,7 @@ export function ProgressPage() {
     const level = levelForXP(xp)
     setShareNote(
       await shareWeekCard({
-        minutes: week.minutes,
+        seconds: week.seconds,
         activeDays: week.activeDays,
         streak,
         level,
@@ -138,7 +139,7 @@ export function ProgressPage() {
         <p {...sx(pg.stat)}>
           {week.activeDays === 0
             ? 'Nothing logged in the last seven days.'
-            : `${week.activeDays} active ${week.activeDays === 1 ? 'day' : 'days'} this week: ${week.minutes} ${week.minutes === 1 ? 'minute' : 'minutes'} across ${week.sessionCount} ${week.sessionCount === 1 ? 'session' : 'sessions'}${weekTopProtocol ? `, mostly ${weekTopProtocol.name}` : ''}.`}
+            : `${week.activeDays} active ${week.activeDays === 1 ? 'day' : 'days'} this week: ${formatPracticeTime(week.seconds)} across ${week.sessionCount} ${week.sessionCount === 1 ? 'session' : 'sessions'}${weekTopProtocol ? `, mostly ${weekTopProtocol.name}` : ''}.`}
         </p>
         <p {...sx(pg.next)}>
           {week.nextStep}

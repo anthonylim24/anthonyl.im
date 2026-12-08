@@ -56,6 +56,19 @@ describe('ProgressPage', () => {
     )
   })
 
+  it('counts a session shorter than a minute everywhere it is summed', () => {
+    seedSession({ durationSeconds: 20, rounds: 2 })
+    render(<MemoryRouter><ProgressPage /></MemoryRouter>)
+
+    expect(screen.getByText(/1 active day this week: 20 seconds across 1 session/)).toBeInTheDocument()
+    expect(screen.queryByText(/\b0 minutes\b/)).not.toBeInTheDocument()
+    expect(screen.getByText('breathing').previousElementSibling).toHaveTextContent('20s')
+    expect(screen.queryByText('0m')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Nothing in the last two weeks/)).not.toBeInTheDocument()
+    expect(screen.getByText(/20 sec this week/)).toBeInTheDocument()
+    expect(screen.getByRole('listitem', { name: /: 20 seconds$/ })).toBeInTheDocument()
+  })
+
   it('requires confirmation before clearing history', () => {
     seedSession()
     render(<MemoryRouter><ProgressPage /></MemoryRouter>)
