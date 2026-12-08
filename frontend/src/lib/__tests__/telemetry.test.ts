@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { installErrorReporting, reportClientEvent, resetClientEvents, sendUnsentEvents } from "../telemetry"
 
 function stubFetch() {
@@ -11,6 +11,14 @@ function stubFetch() {
 
 const bodies = (fetchMock: ReturnType<typeof stubFetch>) =>
   fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as { kind: string; message: string })
+
+// The sender is a lazy chunk that brings the Effect runtime with it. On a
+// cold worker that first import can take longer than `vi.waitFor`'s second:
+// the first test then saw no request, and its late one landed in the next
+// test's count. Load it before any test starts the clock.
+beforeAll(async () => {
+  await import("../telemetrySend")
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
