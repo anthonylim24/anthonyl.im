@@ -310,13 +310,17 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     return [byId, bySlug].some((t) => t !== null && t.id !== excludeId)
   }
 
-  /** Unique permalink: base, base-2, base-3, … (excluding the trip itself). */
-  async function uniqueSlug(base: string, excludeId?: string): Promise<string> {
+  /** Unique permalink for a new trip: base, base-2, base-3, …
+   *  The numbered slugs in use come back in one read, so the hundredth
+   *  "Tokyo 2026" costs no more than the second; the pick is still checked
+   *  (a trip id can look like a slug). */
+  async function uniqueSlug(base: string): Promise<string> {
     const fallback = base || "trip"
-    if (!(await slugTaken(fallback, excludeId))) return fallback
-    for (let n = 2; n < 100; n++) {
-      const candidate = `${fallback}-${n}`
-      if (!(await slugTaken(candidate, excludeId))) return candidate
+    const used = new Set(await deps.store.slugsNumberedFrom(fallback))
+    for (let n = 1; n < 100; n++) {
+      const candidate = n === 1 ? fallback : `${fallback}-${n}`
+      if (used.has(candidate) || RESERVED_SLUGS.has(candidate)) continue
+      if (!(await slugTaken(candidate))) return candidate
     }
     return `${fallback}-${newId("x").slice(2)}`
   }

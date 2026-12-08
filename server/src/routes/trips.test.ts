@@ -900,6 +900,31 @@ describe("permalinks", () => {
     expect(t2.slug).toBe("tokyo-long-weekend-2026-2")
   })
 
+  test("the next free number comes from one read, fills a gap, and skips a trip id shaped like a slug", async () => {
+    let reads = 0
+    class CountingStore extends MemoryTripStore {
+      override async get(id: string) { reads++; return super.get(id) }
+      override async getBySlug(slug: string) { reads++; return super.getBySlug(slug) }
+      override async slugsNumberedFrom(base: string) { reads++; return super.slugsNumberedFrom(base) }
+    }
+    const store = new CountingStore()
+    const { app } = makeApp({ store })
+    const slugs: string[] = []
+    for (let i = 0; i < 12; i++) slugs.push(((await createTrip(app)) as { slug?: string }).slug!)
+    expect(slugs.at(-1)).toBe("tokyo-long-weekend-2026-12")
+    // Twelve of one name: the twelfth slug took one list and one check, not twelve.
+    reads = 0
+    await createTrip(app)
+    expect(reads).toBeLessThanOrEqual(3)
+    // A gap left by a renamed trip is taken again; a trip whose id is the next number is not.
+    const third = (await store.getBySlug("tokyo-long-weekend-2026-3"))!
+    expect((await app.request(`/api/trips/${third.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ slug: "renamed" }) })).status).toBe(200)
+    expect(((await createTrip(app)) as { slug?: string }).slug).toBe("tokyo-long-weekend-2026-3")
+    const seeded = (await store.get(third.id))!
+    await store.create({ ...seeded, id: "tokyo-long-weekend-2026-14", slug: "elsewhere" })
+    expect(((await createTrip(app)) as { slug?: string }).slug).toBe("tokyo-long-weekend-2026-15")
+  })
+
   test("custom slug can be set; duplicates are rejected with 409", async () => {
     const { app } = makeApp()
     const t1 = await createTrip(app)

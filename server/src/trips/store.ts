@@ -23,6 +23,8 @@ export interface TripStore {
   get(id: string): Promise<Trip | null>
   /** The trip whose permalink is `slug`, without loading every trip. */
   getBySlug(slug: string): Promise<Trip | null>
+  /** Every permalink in use that is `base` or `base-<n>`, in one read. */
+  slugsNumberedFrom(base: string): Promise<string[]>
   /** The trip holding an invite link with this token, if any. */
   findByInviteToken(token: string): Promise<Trip | null>
   create(trip: Trip): Promise<void>
@@ -99,6 +101,11 @@ interface MemoryQueueRow {
 /** A Clerk user id (`user_…`) or a dev id such as `dev-user`. */
 const USER_ID = /^[\w-]{1,128}$/
 
+/** `slug` is `base` or `base-<n>`. */
+function isNumberedFrom(slug: string, base: string): boolean {
+  return slug === base || (slug.startsWith(`${base}-`) && /^\d+$/.test(slug.slice(base.length + 1)))
+}
+
 export class MemoryTripStore implements TripStore {
   private trips = new Map<string, Trip>()
   private runs = new Map<string, EnhancementRun>()
@@ -117,6 +124,9 @@ export class MemoryTripStore implements TripStore {
   async getBySlug(slug: string) {
     for (const trip of this.trips.values()) if (trip.slug === slug) return trip
     return null
+  }
+  async slugsNumberedFrom(base: string) {
+    return [...this.trips.values()].flatMap((trip) => (trip.slug && isNumberedFrom(trip.slug, base) ? [trip.slug] : []))
   }
   async findByInviteToken(token: string) {
     for (const trip of this.trips.values()) if (trip.invites?.some((i) => i.token === token)) return trip
@@ -370,6 +380,16 @@ export class SupabaseTripStore implements TripStore {
     // A JSON path filter on the document: no column or index needed at this size.
     const rows = await this.sb.select<TripRow>("trips", { select: "doc", eq: { "doc->>slug": slug }, limit: 1 })
     return rows[0]?.doc ?? null
+  }
+  async slugsNumberedFrom(base: string) {
+    // Only the slugs come back, not the documents. A slug is [a-z0-9-], so
+    // the base holds no LIKE wildcard; `*` is PostgREST's `%`.
+    if (!/^[a-z0-9-]+$/.test(base)) return []
+    const rows = await this.sb.select<{ slug: string | null }>("trips", {
+      select: "slug:doc->>slug",
+      filters: { "doc->>slug": `like.${base}*` },
+    })
+    return rows.flatMap((row) => (row.slug && isNumberedFrom(row.slug, base) ? [row.slug] : []))
   }
   async findByInviteToken(token: string) {
     // jsonb containment: some element of doc.invites has this token.
