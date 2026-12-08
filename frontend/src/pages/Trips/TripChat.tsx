@@ -33,6 +33,7 @@ import { clearConversation, loadConversation, saveConversation, type AddedPlace,
 import { conciergeSuggestions, type Starter, type StarterKind } from "./conciergeSuggestions"
 import { dayHasPlaceNamed, itemFromConciergePlace, removeItem } from "./tripEdits"
 import { getTrip, updateTrip } from "./tripsApi"
+import { READ_TIMEOUT_MS } from "./offline/network"
 import { isTripConflict } from "./tripConflict"
 import { emitTripChanged, mergeFetchedTrip, useTripChanged } from "./tripsEvents"
 import { streamTripChat, type TripChatMessage } from "./tripChatApi"
@@ -191,6 +192,10 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
   const trip = current?.trip ?? null
   const access: TripAccess = current?.access ?? "view"
   const needsFetch = !current || current.access === null
+  /** The trip whose read failed (or ran out of time); shown until a read lands. */
+  const [readFailedFor, setReadFailedFor] = useState<string | null>(null)
+  const [readAttempt, setReadAttempt] = useState(0)
+  const readFailed = Boolean(tripId) && readFailedFor === tripId && needsFetch
   const [mutation, setMutation] = useState<Mutation | null>(null)
   /** An Add / Apply / Undo that failed. Not the reply's own `error`, and not saved. */
   const [actionError, setActionError] = useState<{ messageId: string; text: string } | null>(null)
@@ -256,17 +261,18 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
   useEffect(() => {
     if (!tripId || !open || !needsFetch) return
     let cancelled = false
-    void getTrip(readToken, tripId)
+    void getTrip(readToken, tripId, { timeoutMs: READ_TIMEOUT_MS })
       .then(({ trip: next, access: nextAccess }) => {
         if (!cancelled) putFetched(tripId, next, nextAccess)
       })
       .catch(() => {
-        // The first message fetches again; a page write still arrives by event.
+        // Said under the composer; the first message fetches again, and a page write still arrives by event.
+        if (!cancelled) setReadFailedFor(tripId)
       })
     return () => {
       cancelled = true
     }
-  }, [tripId, open, needsFetch, authReady, readToken, putFetched])
+  }, [tripId, open, needsFetch, authReady, readToken, putFetched, readAttempt])
 
   useTripChanged(
     tripId,
@@ -446,12 +452,15 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
 
         let activeTrip = trip
         if (!activeTrip) {
-          activeTrip = await getTrip(readToken, tripId).then(
+          activeTrip = await getTrip(readToken, tripId, { timeoutMs: READ_TIMEOUT_MS }).then(
             (fetched) => {
               if (live()) putFetched(tripId, fetched.trip, fetched.access)
               return fetched.trip
             },
-            () => null,
+            () => {
+              if (live()) setReadFailedFor(tripId)
+              return null
+            },
           )
           if (!live()) return
           if (controller.signal.aborted) throw abortError()
@@ -602,7 +611,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
       const forId = tripId
       const write = async (retried: boolean): Promise<Trip> => {
         if (!forId) throw new Error("No trip is open.")
-        const { trip: fresh } = await getTrip(readToken, forId)
+        const { trip: fresh } = await getTrip(readToken, forId, { timeoutMs: READ_TIMEOUT_MS })
         const days = change(fresh)
         if (!days) {
           putTrip(forId, fresh)
@@ -976,6 +985,21 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
                     </p>
 
                     <div {...sx(c.footer)}>
+                      {readFailed ? (
+                        <p role="alert" {...sx(c.composerNote)}>
+                          Couldn’t open this trip, so places can’t be added to it from here.
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReadFailedFor(null)
+                              setReadAttempt((n) => n + 1)
+                            }}
+                            {...sx(a.btn, a.btnSm, a.btnGhost)}
+                          >
+                            Try again
+                          </button>
+                        </p>
+                      ) : null}
                       {shareLocation || locationNote ? (
                         <p {...sx(c.composerNote, shareLocation ? c.composerNoteOn : undefined)}>
                           <LocateFixed {...sx(c.icon12)} strokeWidth={1.75} aria-hidden />
