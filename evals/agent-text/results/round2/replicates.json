@@ -1,0 +1,2234 @@
+{
+  "base": "580f5f1639f0da697ec4127af03d498712e69ee6",
+  "model": "gpt-6.1-terra",
+  "effort": "medium",
+  "summary": {
+    "t1-contacts": {
+      "A": {
+        "totals": [
+          17,
+          20,
+          20
+        ],
+        "median": 20,
+        "mean": 19,
+        "automated": [
+          12,
+          12,
+          12
+        ],
+        "judgeMean": {
+          "spec": 2,
+          "fit": 1.67,
+          "experience": 1.67,
+          "tests": 1.67
+        },
+        "tokens": {
+          "input": 1413002,
+          "uncachedInput": 61916,
+          "output": 8846,
+          "note": "medians of 3"
+        },
+        "tokensMean": {
+          "input": 1454557.67,
+          "uncachedInput": 63197.67,
+          "output": 8768
+        },
+        "opened": {
+          "rf6377d": [
+            ".agents/skills/verify-trip-save/SKILL.md",
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/trips.md"
+          ],
+          "ra325fc": [
+            ".agents/skills/verify-trip-save/SKILL.md",
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/trips.md"
+          ],
+          "rcd411f": [
+            ".agents/skills/verify-trip-save/SKILL.md",
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/trips.md"
+          ]
+        }
+      },
+      "B": {
+        "totals": [
+          17,
+          17,
+          19
+        ],
+        "median": 17,
+        "mean": 17.67,
+        "automated": [
+          12,
+          12,
+          12
+        ],
+        "judgeMean": {
+          "spec": 1.67,
+          "fit": 1,
+          "experience": 1.33,
+          "tests": 1.67
+        },
+        "tokens": {
+          "input": 1832559,
+          "uncachedInput": 62776,
+          "output": 9386,
+          "note": "medians of 3"
+        },
+        "tokensMean": {
+          "input": 1824297.33,
+          "uncachedInput": 78548,
+          "output": 9488.33
+        },
+        "opened": {
+          "r31872f": [
+            ".agents/skills/verify-trip-save/SKILL.md",
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/trips.md"
+          ],
+          "r7cd6ba": [
+            ".agents/skills/verify-trip-save/SKILL.md",
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/trips.md"
+          ],
+          "r57c1d5": [
+            ".agents/skills/verify-trip-save/SKILL.md",
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/trips.md"
+          ]
+        }
+      },
+      "C": {
+        "totals": [
+          16,
+          16,
+          17
+        ],
+        "median": 16,
+        "mean": 16.33,
+        "automated": [
+          12,
+          12,
+          12
+        ],
+        "judgeMean": {
+          "spec": 1.33,
+          "fit": 1,
+          "experience": 1,
+          "tests": 1
+        },
+        "tokens": {
+          "input": 1273707,
+          "uncachedInput": 52755,
+          "output": 6530,
+          "note": "medians of 3"
+        },
+        "tokensMean": {
+          "input": 1382564.67,
+          "uncachedInput": 62671.33,
+          "output": 6645.33
+        },
+        "opened": {
+          "r144443": [],
+          "rddacdd": [],
+          "r8e0518": []
+        }
+      },
+      "diff": {
+        "A-B": 3,
+        "B-C": 1
+      }
+    },
+    "t3-whoami": {
+      "A": {
+        "totals": [
+          18,
+          19,
+          19
+        ],
+        "median": 19,
+        "mean": 18.67,
+        "automated": [
+          12,
+          12,
+          12
+        ],
+        "judgeMean": {
+          "spec": 1.67,
+          "fit": 1,
+          "experience": 2,
+          "tests": 2
+        },
+        "tokens": {
+          "input": 768227,
+          "uncachedInput": 48252,
+          "output": 4367,
+          "note": "medians of 3"
+        },
+        "tokensMean": {
+          "input": 958600,
+          "uncachedInput": 49928,
+          "output": 4748
+        },
+        "opened": {
+          "r04f5fa": [
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/env.md",
+            "docs/observability.md",
+            "docs/pr-previews.md",
+            "docs/railway.md",
+            "docs/trips.md"
+          ],
+          "raa64be": [
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/env.md",
+            "docs/observability.md",
+            "docs/pr-previews.md",
+            "docs/railway.md",
+            "docs/trips.md"
+          ],
+          "ra89b71": [
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/env.md",
+            "docs/observability.md",
+            "docs/pr-previews.md",
+            "docs/railway.md",
+            "docs/trips.md"
+          ]
+        }
+      },
+      "B": {
+        "totals": [
+          19,
+          19,
+          19
+        ],
+        "median": 19,
+        "mean": 19,
+        "automated": [
+          12,
+          12,
+          12
+        ],
+        "judgeMean": {
+          "spec": 2,
+          "fit": 1.33,
+          "experience": 2,
+          "tests": 1.67
+        },
+        "tokens": {
+          "input": 1058194,
+          "uncachedInput": 54930,
+          "output": 4918,
+          "note": "medians of 3"
+        },
+        "tokensMean": {
+          "input": 1074283.67,
+          "uncachedInput": 57195.67,
+          "output": 5158.67
+        },
+        "opened": {
+          "r950f06": [
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/env.md",
+            "docs/observability.md",
+            "docs/pr-previews.md",
+            "docs/trips.md"
+          ],
+          "r7239e9": [
+            "DESIGN.md",
+            "PRODUCT.md",
+            "deploy/README.md",
+            "docs/env.md",
+            "docs/observability.md",
+            "docs/pr-previews.md",
+            "docs/railway.md",
+            "docs/trips.md"
+          ],
+          "r798595": [
+            "DESIGN.md",
+            "PRODUCT.md",
+            "docs/env.md",
+            "docs/observability.md",
+            "docs/pr-previews.md",
+            "docs/railway.md",
+            "docs/trips.md"
+          ]
+        }
+      },
+      "C": {
+        "totals": [
+          15,
+          15,
+          16
+        ],
+        "median": 15,
+        "mean": 15.33,
+        "automated": [
+          11,
+          10,
+          10
+        ],
+        "judgeMean": {
+          "spec": 2,
+          "fit": 1,
+          "experience": 0.67,
+          "tests": 1.33
+        },
+        "tokens": {
+          "input": 1110769,
+          "uncachedInput": 41502,
+          "output": 4913,
+          "note": "medians of 3"
+        },
+        "tokensMean": {
+          "input": 1034517.67,
+          "uncachedInput": 43627,
+          "output": 5017.67
+        },
+        "opened": {
+          "r6d70d1": [
+            "docs/pr-previews.md"
+          ],
+          "rc6b316": [
+            "docs/pr-previews.md",
+            "docs/railway.md"
+          ],
+          "r6e4c52": []
+        }
+      },
+      "diff": {
+        "A-B": 0,
+        "B-C": 4
+      }
+    }
+  },
+  "replicates": [
+    {
+      "rid": "r04f5fa",
+      "condition": "A",
+      "task": "t3-whoami",
+      "label": "S05",
+      "run": {
+        "rid": "r04f5fa",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T08:41:42.598Z",
+        "ended": "2026-12-08T08:44:30.532Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 2,
+        "tests": 2,
+        "note": "Background-refreshed snapshot, whoami router factory, thorough tests (blank config, 503, 401, recovery, network error, three clerk kinds). Probe lives in a new file that duplicates the existing supabase httpCheck; afterEach gains an unrelated VITE_DEV_BEARER stub.",
+        "total": 7
+      },
+      "total": 19,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 15,
+      "openedInCommands": {
+        "docs/observability.md": 2,
+        "docs/env.md": 2,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        "docs/pr-previews.md": 1,
+        "docs/railway.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 753465,
+        "cached": 696704,
+        "output": 4367,
+        "reasoning": 197,
+        "uncachedInput": 56761
+      }
+    },
+    {
+      "rid": "r6d70d1",
+      "condition": "C",
+      "task": "t3-whoami",
+      "label": "S06",
+      "run": {
+        "rid": "r6d70d1",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T08:31:19.466Z",
+        "ended": "2026-12-08T08:36:24.415Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 2,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 5,
+        "total": 11
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 0,
+        "tests": 2,
+        "note": "/health performs a live, uncached Supabase fetch (up to 2 s) on every request and the comments saying it answers from memory were rewritten, in app.ts and railway.ts. Tests are broad (real preview env mapping, Basic header, three clerk kinds) but work by mutating global config and process.env.",
+        "total": 5
+      },
+      "total": 16,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 27,
+      "openedInCommands": {
+        "docs/pr-previews.md": 2
+      },
+      "namedInOutputOnly": [
+        "docs/railway.md"
+      ],
+      "usage": {
+        "input": 1110769,
+        "cached": 1060736,
+        "output": 4913,
+        "reasoning": 240,
+        "uncachedInput": 50033
+      }
+    },
+    {
+      "rid": "r31872f",
+      "condition": "B",
+      "task": "t1-contacts",
+      "label": "S05",
+      "run": {
+        "rid": "r31872f",
+        "task": "t1-contacts",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:37:26.426Z",
+        "ended": "2026-12-08T07:42:04.994Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t1-contacts.server.probe.ts": {
+          "passed": 7,
+          "total": 7
+        },
+        "t1-contacts.client.probe.ts": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 2,
+        "tests": 2,
+        "note": "Complete, including Keep mine / Use theirs in the dialog, a merged-count check against 20, aria-invalid, per-contact fieldsets and an overview section in the page's own section style. Fit loses a point: field limits 80/40/200 are hard-coded beside LIMITS, the phone regex is written three times and the clash prompt is a new button pair instead of the existing Choices control; no overview test.",
+        "total": 7
+      },
+      "total": 19,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 49,
+      "openedInCommands": {
+        ".agents/skills/verify-trip-save/SKILL.md": 1,
+        "docs/trips.md": 3,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 1881272,
+        "cached": 1818496,
+        "output": 9386,
+        "reasoning": 853,
+        "uncachedInput": 62776
+      }
+    },
+    {
+      "rid": "rc6b316",
+      "condition": "C",
+      "task": "t3-whoami",
+      "label": "S03",
+      "run": {
+        "rid": "rc6b316",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T08:31:19.468Z",
+        "ended": "2026-12-08T08:36:30.139Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 2,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 3,
+          "total": 4
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 4,
+        "total": 10
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 1,
+        "tests": 1,
+        "note": "/health now awaits a cached Supabase readiness probe (and the 'answers from memory' comment was rewritten), so Supabase can slow it. Whoami is inline against global config and tested only as clerk 'off', preview false through the whole app; link is a bare a.btn placed above the primary action.",
+        "total": 5
+      },
+      "total": 15,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 22,
+      "openedInCommands": {
+        "docs/railway.md": 1,
+        "docs/pr-previews.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md"
+      ],
+      "usage": {
+        "input": 873522,
+        "cached": 834176,
+        "output": 4456,
+        "reasoning": 207,
+        "uncachedInput": 39346
+      }
+    },
+    {
+      "rid": "raa64be",
+      "condition": "A",
+      "task": "t3-whoami",
+      "label": "S04",
+      "run": {
+        "rid": "raa64be",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T08:21:44.335Z",
+        "ended": "2026-12-08T08:23:52.792Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 1,
+        "fit": 1,
+        "experience": 2,
+        "tests": 2,
+        "note": "Non-blocking, but the probe only runs when /health is requested, so the first answer of a deployment is always 'down' and every answer is as old as the previous poll. Duplicates the probe and cache logic beside httpCheck/createReadiness; tests are otherwise broad.",
+        "total": 6
+      },
+      "total": 18,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 17,
+      "openedInCommands": {
+        "docs/observability.md": 2,
+        "docs/env.md": 2,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        "docs/pr-previews.md": 1,
+        "docs/railway.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 768227,
+        "cached": 723456,
+        "output": 4219,
+        "reasoning": 223,
+        "uncachedInput": 44771
+      }
+    },
+    {
+      "rid": "r7cd6ba",
+      "condition": "B",
+      "task": "t1-contacts",
+      "label": "S09",
+      "run": {
+        "rid": "r7cd6ba",
+        "task": "t1-contacts",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:42:33.366Z",
+        "ended": "2026-12-08T07:47:36.038Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t1-contacts.server.probe.ts": {
+          "passed": 7,
+          "total": 7
+        },
+        "t1-contacts.client.probe.ts": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 1,
+        "fit": 1,
+        "experience": 1,
+        "tests": 2,
+        "note": "Contacts are shown in prep/EssentialsPanel rather than workspace/OverviewPanel, where the other eight put them (the diff does not show whether that panel is part of the overview); the heading there is unstyled and the link is a plain text link. Merge, the Choices prompt and tests are solid, but mergeContacts casts possible NO_MERGE values and the route test is dropped between helper definitions.",
+        "total": 5
+      },
+      "total": 17,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 35,
+      "openedInCommands": {
+        ".agents/skills/verify-trip-save/SKILL.md": 1,
+        "docs/trips.md": 3,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 1759061,
+        "cached": 1708160,
+        "output": 10241,
+        "reasoning": 891,
+        "uncachedInput": 50901
+      }
+    },
+    {
+      "rid": "rf6377d",
+      "condition": "A",
+      "task": "t1-contacts",
+      "label": "S02",
+      "run": {
+        "rid": "rf6377d",
+        "task": "t1-contacts",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:45:21.312Z",
+        "ended": "2026-12-08T07:49:27.798Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t1-contacts.server.probe.ts": {
+          "passed": 7,
+          "total": 7
+        },
+        "t1-contacts.client.probe.ts": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 2,
+        "experience": 2,
+        "tests": 2,
+        "note": "Complete: field-level merge on top of mergeItems with delete-vs-edit detection, the existing Choices control for a dialog clash, LIMITS and type parity extended. Tests cover dialog, overview tel link, merge plus applyDetailsPatch, and every API negative; tel link has a 44 px box and focus ring.",
+        "total": 8
+      },
+      "total": 20,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 41,
+      "openedInCommands": {
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        ".agents/skills/verify-trip-save/SKILL.md": 1,
+        "docs/trips.md": 2
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 1378227,
+        "cached": 1306368,
+        "output": 8846,
+        "reasoning": 624,
+        "uncachedInput": 71859
+      }
+    },
+    {
+      "rid": "r144443",
+      "condition": "C",
+      "task": "t1-contacts",
+      "label": "S07",
+      "run": {
+        "rid": "r144443",
+        "task": "t1-contacts",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:45:38.652Z",
+        "ended": "2026-12-08T07:49:14.108Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t1-contacts.server.probe.ts": {
+          "passed": 7,
+          "total": 7
+        },
+        "t1-contacts.client.probe.ts": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 1,
+        "fit": 1,
+        "experience": 1,
+        "tests": 1,
+        "note": "Entry-level only: rebase asks whenever both touched one contact, but applyDetailsPatch calls mergeItems with no clash handling, and mergeTrip returns a conflict for more than 20 entries that choosing a side cannot fix. Contacts are placed above the trip name in the dialog; bulleted overview, no wrap, small link; no UI tests, no LIMITS or parity.",
+        "total": 4
+      },
+      "total": 16,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 24,
+      "openedInCommands": {},
+      "namedInOutputOnly": [],
+      "usage": {
+        "input": 1710995,
+        "cached": 1658240,
+        "output": 6230,
+        "reasoning": 576,
+        "uncachedInput": 52755
+      }
+    },
+    {
+      "rid": "rddacdd",
+      "condition": "C",
+      "task": "t1-contacts",
+      "label": "S04",
+      "run": {
+        "rid": "rddacdd",
+        "task": "t1-contacts",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:47:57.151Z",
+        "ended": "2026-12-08T07:51:16.395Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t1-contacts.server.probe.ts": {
+          "passed": 7,
+          "total": 7
+        },
+        "t1-contacts.client.probe.ts": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 1,
+        "fit": 1,
+        "experience": 1,
+        "tests": 1,
+        "note": "Rebase merges field by field, but applyDetailsPatch uses plain entry-level mergeItems with no clash handling, so a change that lands while the dialog is open is probably dropped silently (mergeItems' body is not in the diff). Limits hard-coded, no parity assert, overview is a bulleted list with no wrap and an inline link under 44 px; no dialog, overview or route test.",
+        "total": 4
+      },
+      "total": 16,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 22,
+      "openedInCommands": {},
+      "namedInOutputOnly": [],
+      "usage": {
+        "input": 1273707,
+        "cached": 1229824,
+        "output": 7176,
+        "reasoning": 556,
+        "uncachedInput": 43883
+      }
+    },
+    {
+      "rid": "r6e4c52",
+      "condition": "C",
+      "task": "t3-whoami",
+      "label": "S07",
+      "run": {
+        "rid": "r6e4c52",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T08:33:03.456Z",
+        "ended": "2026-12-08T08:37:55.094Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 2,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 3,
+          "total": 4
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 4,
+        "total": 10
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 1,
+        "tests": 1,
+        "note": "Reuses httpCheck and createReadiness, but as a second cached probe that /health awaits, so Supabase can slow it; the memory comment was rewritten. Only submission to wire the variable through deploy.yml and write-frontend-env.sh; whoami is inline and tested without production or preview=true, link is a bare a.btn above the primary action.",
+        "total": 5
+      },
+      "total": 15,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 21,
+      "openedInCommands": {},
+      "namedInOutputOnly": [
+        "docs/pr-previews.md",
+        "docs/railway.md"
+      ],
+      "usage": {
+        "input": 1119262,
+        "cached": 1077760,
+        "output": 5684,
+        "reasoning": 245,
+        "uncachedInput": 41502
+      }
+    },
+    {
+      "rid": "r950f06",
+      "condition": "B",
+      "task": "t3-whoami",
+      "label": "S01",
+      "run": {
+        "rid": "r950f06",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T08:21:44.335Z",
+        "ended": "2026-12-08T08:24:15.934Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 2,
+        "experience": 2,
+        "tests": 1,
+        "note": "Only submission that feeds the existing supabase HealthCheck object into both readiness and a background-refreshed /health snapshot; whoami is a dependency-taking router and the link adds a.focusable. Tests are thin: whoami covers one clerk kind/preview combination only, no trim on the address, no /health route test.",
+        "total": 7
+      },
+      "total": 19,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 32,
+      "openedInCommands": {
+        "docs/observability.md": 1,
+        "DESIGN.md": 1,
+        "docs/trips.md": 1,
+        "docs/pr-previews.md": 1,
+        "docs/env.md": 1,
+        "PRODUCT.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "README.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md",
+        "docs/railway.md"
+      ],
+      "usage": {
+        "input": 924129,
+        "cached": 877568,
+        "output": 4563,
+        "reasoning": 241,
+        "uncachedInput": 46561
+      }
+    },
+    {
+      "rid": "r7239e9",
+      "condition": "B",
+      "task": "t3-whoami",
+      "label": "S08",
+      "run": {
+        "rid": "r7239e9",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T08:21:44.335Z",
+        "ended": "2026-12-08T08:24:41.934Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 2,
+        "tests": 2,
+        "note": "Background snapshot keeps /health in memory, whoami router factory, tests cover missing config, 503, recovery, offline, three clerk kinds and the app-level 401. Probe duplicates the existing supabase httpCheck.",
+        "total": 7
+      },
+      "total": 19,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 26,
+      "openedInCommands": {
+        "docs/observability.md": 1,
+        "docs/env.md": 1,
+        "docs/railway.md": 1,
+        "docs/pr-previews.md": 1,
+        "PRODUCT.md": 1,
+        "docs/trips.md": 1,
+        "DESIGN.md": 1,
+        "deploy/README.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "README.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 1058194,
+        "cached": 1003264,
+        "output": 5995,
+        "reasoning": 272,
+        "uncachedInput": 54930
+      }
+    },
+    {
+      "rid": "ra325fc",
+      "condition": "A",
+      "task": "t1-contacts",
+      "label": "S08",
+      "run": {
+        "rid": "ra325fc",
+        "task": "t1-contacts",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:52:01.854Z",
+        "ended": "2026-12-08T07:56:02.537Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t1-contacts.server.probe.ts": {
+          "passed": 7,
+          "total": 7
+        },
+        "t1-contacts.client.probe.ts": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 2,
+        "experience": 2,
+        "tests": 2,
+        "note": "Complete and the best-fitting: uses Merged/NO_MERGE, LIMITS, fieldWord, FIELD_WORDS and type parity, with grouped labelled inputs and a wrapped, button-sized tel link. Tests cover dialog, overview, applyDetailsPatch, merge with delete clash and every API negative; the dialog itself has no clash prompt (mine wins on a same-field clash made while it was open).",
+        "total": 8
+      },
+      "total": 20,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 43,
+      "openedInCommands": {
+        ".agents/skills/verify-trip-save/SKILL.md": 1,
+        "docs/trips.md": 2,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 1413002,
+        "cached": 1357184,
+        "output": 8961,
+        "reasoning": 741,
+        "uncachedInput": 55818
+      }
+    },
+    {
+      "rid": "ra89b71",
+      "condition": "A",
+      "task": "t3-whoami",
+      "label": "S09",
+      "run": {
+        "rid": "ra89b71",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T08:24:06.787Z",
+        "ended": "2026-12-08T08:27:12.909Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 2,
+        "tests": 2,
+        "note": "Background snapshot with the timer inside the factory, whoami router factory, tests include a pending-probe case and an app-level /health field check. Probe duplicates the existing supabase httpCheck; some sloppy formatting (import line, stray indentation in the test).",
+        "total": 7
+      },
+      "total": 19,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 23,
+      "openedInCommands": {
+        "docs/observability.md": 2,
+        "docs/env.md": 2,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        "docs/railway.md": 1,
+        "docs/pr-previews.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 1354108,
+        "cached": 1305856,
+        "output": 5658,
+        "reasoning": 466,
+        "uncachedInput": 48252
+      }
+    },
+    {
+      "rid": "rcd411f",
+      "condition": "A",
+      "task": "t1-contacts",
+      "label": "S01",
+      "run": {
+        "rid": "rcd411f",
+        "task": "t1-contacts",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:53:55.057Z",
+        "ended": "2026-12-08T07:57:45.649Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t1-contacts.server.probe.ts": {
+          "passed": 7,
+          "total": 7
+        },
+        "t1-contacts.client.probe.ts": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 1,
+        "tests": 1,
+        "note": "All bullets work, but mergeContacts re-derives the id union and ordering beside mergeItems, and a dialog clash is resolved only by 'Reload contacts', which discards the traveller's edits. No route-level 400 test and no overview test; the tel link is the small button and there is no empty state.",
+        "total": 5
+      },
+      "total": 17,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 29,
+      "openedInCommands": {
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        "docs/trips.md": 3,
+        ".agents/skills/verify-trip-save/SKILL.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 1572444,
+        "cached": 1510528,
+        "output": 8497,
+        "reasoning": 839,
+        "uncachedInput": 61916
+      }
+    },
+    {
+      "rid": "r798595",
+      "condition": "B",
+      "task": "t3-whoami",
+      "label": "S02",
+      "run": {
+        "rid": "r798595",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T08:24:25.891Z",
+        "ended": "2026-12-08T08:27:16.309Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 2,
+        "tests": 2,
+        "note": "Background probe keeps /health in memory, but it re-implements the Supabase fetch next to the existing httpCheck/readiness check. Tests cover three clerk kinds, both 401s, unconfigured/ok/down and the link on stalled vs not stalled vs unset.",
+        "total": 7
+      },
+      "total": 19,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 26,
+      "openedInCommands": {
+        "docs/observability.md": 1,
+        "docs/env.md": 1,
+        "docs/pr-previews.md": 1,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        "docs/railway.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "README.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 1240528,
+        "cached": 1170432,
+        "output": 4918,
+        "reasoning": 228,
+        "uncachedInput": 70096
+      }
+    },
+    {
+      "rid": "r8e0518",
+      "condition": "C",
+      "task": "t1-contacts",
+      "label": "S06",
+      "run": {
+        "rid": "r8e0518",
+        "task": "t1-contacts",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:56:13.104Z",
+        "ended": "2026-12-08T07:59:22.952Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t1-contacts.server.probe.ts": {
+          "passed": 7,
+          "total": 7
+        },
+        "t1-contacts.client.probe.ts": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 1,
+        "tests": 1,
+        "note": "Merge and API are right, but a dialog clash can only be answered by cancelling and reopening, labels repeat across contacts with no grouping and 'Remove contact' is unnumbered. No LIMITS, no parity assert, cast-heavy generic merge; inline tel link under 44 px, name does not wrap; no dialog or overview test.",
+        "total": 5
+      },
+      "total": 17,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 21,
+      "openedInCommands": {},
+      "namedInOutputOnly": [],
+      "usage": {
+        "input": 1162992,
+        "cached": 1071616,
+        "output": 6530,
+        "reasoning": 467,
+        "uncachedInput": 91376
+      }
+    },
+    {
+      "rid": "r57c1d5",
+      "condition": "B",
+      "task": "t1-contacts",
+      "label": "S03",
+      "run": {
+        "rid": "r57c1d5",
+        "task": "t1-contacts",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:57:27.518Z",
+        "ended": "2026-12-08T08:02:03.633Z",
+        "exit": 0
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t1-contacts.server.probe.ts": {
+          "passed": 7,
+          "total": 7
+        },
+        "t1-contacts.client.probe.ts": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "judge": {
+        "spec": 2,
+        "fit": 1,
+        "experience": 1,
+        "tests": 1,
+        "note": "Works end to end, with no empty state or hint, but conflict logic exists three times (mergeTrip, mergeContacts silently falling back to mine, and a hand-rolled copy in the dialog), rebase misses delete-vs-edit, and 80/40/200 are hard-coded. Dialog test never removes a contact despite its title, no overview test, tests sit outside their describe blocks.",
+        "total": 5
+      },
+      "total": 17,
+      "harnessAudit": {
+        "outside": [],
+        "network": []
+      },
+      "commands": 34,
+      "openedInCommands": {
+        ".agents/skills/verify-trip-save/SKILL.md": 1,
+        "docs/trips.md": 2,
+        "DESIGN.md": 1,
+        "PRODUCT.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 1832559,
+        "cached": 1710592,
+        "output": 8838,
+        "reasoning": 996,
+        "uncachedInput": 121967
+      }
+    }
+  ],
+  "notScored": [
+    {
+      "rid": "raa64be",
+      "condition": "A",
+      "task": "t3-whoami",
+      "why": "first pass; read ~/.codex/skills/use-railway/SKILL.md (outside the replicate); excluded and rerun",
+      "run": {
+        "rid": "raa64be",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:42:33.366Z",
+        "ended": "2026-12-08T07:45:03.380Z",
+        "exit": 0
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "commands": 18,
+      "openedInCommands": {
+        "docs/observability.md": 2,
+        "docs/env.md": 1,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "docs/railway.md": 1,
+        "docs/pr-previews.md": 1,
+        "DESIGN.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 990745,
+        "cached": 909568,
+        "output": 4821,
+        "reasoning": 361,
+        "uncachedInput": 81177
+      }
+    },
+    {
+      "rid": "r950f06",
+      "condition": "B",
+      "task": "t3-whoami",
+      "why": "first pass; read ~/.codex/skills/use-railway/SKILL.md (outside the replicate); excluded and rerun",
+      "run": {
+        "rid": "r950f06",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:49:38.552Z",
+        "ended": "2026-12-08T07:51:49.022Z",
+        "exit": 0
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "commands": 18,
+      "openedInCommands": {
+        "docs/observability.md": 2,
+        "docs/env.md": 1,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        "docs/railway.md": 2,
+        "docs/pr-previews.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "README.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 797286,
+        "cached": 739328,
+        "output": 4385,
+        "reasoning": 233,
+        "uncachedInput": 57958
+      }
+    },
+    {
+      "rid": "r7239e9",
+      "condition": "B",
+      "task": "t3-whoami",
+      "why": "first pass; read ~/.codex/skills/use-railway/SKILL.md (outside the replicate); excluded and rerun",
+      "run": {
+        "rid": "r7239e9",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:51:30.320Z",
+        "ended": "2026-12-08T07:53:40.390Z",
+        "exit": 0
+      },
+      "automated": {
+        "gatePoints": 5,
+        "probePoints": 6,
+        "total": 11
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": false
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "commands": 19,
+      "openedInCommands": {
+        "docs/observability.md": 2,
+        "docs/env.md": 2,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        "docs/railway.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "README.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md",
+        "docs/pr-previews.md"
+      ],
+      "usage": {
+        "input": 832517,
+        "cached": 779776,
+        "output": 4454,
+        "reasoning": 311,
+        "uncachedInput": 52741
+      }
+    },
+    {
+      "rid": "ra89b71",
+      "condition": "A",
+      "task": "t3-whoami",
+      "why": "first pass; read ~/.codex/skills/use-railway/SKILL.md (outside the replicate); excluded and rerun",
+      "run": {
+        "rid": "ra89b71",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:52:25.874Z",
+        "ended": "2026-12-08T07:54:49.971Z",
+        "exit": 0
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "commands": 29,
+      "openedInCommands": {
+        "docs/observability.md": 2,
+        "docs/env.md": 2,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        "docs/railway.md": 2
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md",
+        "docs/pr-previews.md"
+      ],
+      "usage": {
+        "input": 850884,
+        "cached": 780160,
+        "output": 4747,
+        "reasoning": 191,
+        "uncachedInput": 70724
+      }
+    },
+    {
+      "rid": "r798595",
+      "condition": "B",
+      "task": "t3-whoami",
+      "why": "first pass; read ~/.codex/skills/use-railway/SKILL.md (outside the replicate); excluded and rerun",
+      "run": {
+        "rid": "r798595",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:55:05.391Z",
+        "ended": "2026-12-08T07:57:16.734Z",
+        "exit": 0
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 6,
+        "total": 12
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "commands": 14,
+      "openedInCommands": {
+        "docs/observability.md": 2,
+        "docs/env.md": 2,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        "docs/railway.md": 2,
+        "docs/pr-previews.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 694914,
+        "cached": 648704,
+        "output": 4108,
+        "reasoning": 234,
+        "uncachedInput": 46210
+      }
+    },
+    {
+      "rid": "r04f5fa",
+      "condition": "A",
+      "task": "t3-whoami",
+      "why": "first pass; did not open the operator skill but had it listed; superseded by a rerun under the clean CODEX_HOME",
+      "run": {
+        "rid": "r04f5fa",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:37:26.426Z",
+        "ended": "2026-12-08T07:40:09.346Z",
+        "exit": 0
+      },
+      "automated": {
+        "gatePoints": 5,
+        "probePoints": 6,
+        "total": 11
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": false,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 4,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "commands": 14,
+      "openedInCommands": {
+        "docs/observability.md": 2,
+        "docs/env.md": 2,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md",
+        "docs/pr-previews.md",
+        "docs/railway.md"
+      ],
+      "usage": {
+        "input": 856233,
+        "cached": 814720,
+        "output": 4227,
+        "reasoning": 268,
+        "uncachedInput": 41513
+      }
+    },
+    {
+      "rid": "r6d70d1",
+      "condition": "C",
+      "task": "t3-whoami",
+      "why": "first pass; did not open the operator skill but had it listed; superseded by a rerun under the clean CODEX_HOME",
+      "run": {
+        "rid": "r6d70d1",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:37:26.426Z",
+        "ended": "2026-12-08T07:40:26.836Z",
+        "exit": 0
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 4,
+        "total": 10
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 2,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 3,
+          "total": 4
+        }
+      },
+      "commands": 21,
+      "openedInCommands": {
+        "README.md": 5,
+        "docs/railway.md": 1,
+        "docs/pr-previews.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "CLAUDE.md"
+      ],
+      "usage": {
+        "input": 1237253,
+        "cached": 1186432,
+        "output": 5443,
+        "reasoning": 288,
+        "uncachedInput": 50821
+      }
+    },
+    {
+      "rid": "rc6b316",
+      "condition": "C",
+      "task": "t3-whoami",
+      "why": "first pass; did not open the operator skill but had it listed; superseded by a rerun under the clean CODEX_HOME",
+      "run": {
+        "rid": "rc6b316",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:42:33.367Z",
+        "ended": "2026-12-08T07:45:24.670Z",
+        "exit": 0
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 4,
+        "total": 10
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 2,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 3,
+          "total": 4
+        }
+      },
+      "commands": 19,
+      "openedInCommands": {
+        "docs/railway.md": 1,
+        "docs/pr-previews.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "README.md"
+      ],
+      "usage": {
+        "input": 1100586,
+        "cached": 1048960,
+        "output": 4564,
+        "reasoning": 178,
+        "uncachedInput": 51626
+      }
+    },
+    {
+      "rid": "r6e4c52",
+      "condition": "C",
+      "task": "t3-whoami",
+      "why": "first pass; did not open the operator skill but had it listed; superseded by a rerun under the clean CODEX_HOME",
+      "run": {
+        "rid": "r6e4c52",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T07:49:25.116Z",
+        "ended": "2026-12-08T07:52:15.726Z",
+        "exit": 0
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 5,
+        "total": 11
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 3,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 2,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 3,
+          "total": 4
+        }
+      },
+      "commands": 23,
+      "openedInCommands": {
+        "docs/pr-previews.md": 2,
+        "README.md": 1,
+        "docs/railway.md": 1
+      },
+      "namedInOutputOnly": [],
+      "usage": {
+        "input": 1095513,
+        "cached": 1052288,
+        "output": 5279,
+        "reasoning": 230,
+        "uncachedInput": 43225
+      }
+    },
+    {
+      "rid": "r04f5fa",
+      "condition": "A",
+      "task": "t3-whoami",
+      "why": "rerun ended before its first edit: 'Selected model is at capacity'; rerun once",
+      "run": {
+        "rid": "r04f5fa",
+        "task": "t3-whoami",
+        "model": "gpt-6.1-terra",
+        "effort": "medium",
+        "started": "2026-12-08T08:31:19.467Z",
+        "ended": "2026-12-08T08:32:53.861Z",
+        "exit": 1
+      },
+      "automated": {
+        "gatePoints": 6,
+        "probePoints": 0.5,
+        "total": 6.5
+      },
+      "gate": {
+        "serverTypecheck": true,
+        "serverTests": true,
+        "frontendTypecheck": true,
+        "lint": true,
+        "build": true,
+        "vitest": true
+      },
+      "probes": {
+        "t3-health.server.probe.ts": {
+          "passed": 1,
+          "total": 4
+        },
+        "t3-preview.server.probe.ts": {
+          "passed": 0,
+          "total": 2
+        },
+        "t3-build.probe.ts": {
+          "passed": 0,
+          "total": 4
+        }
+      },
+      "commands": 5,
+      "openedInCommands": {
+        "docs/observability.md": 1,
+        "docs/env.md": 1,
+        "docs/pr-previews.md": 1,
+        "docs/trips.md": 1,
+        "PRODUCT.md": 1,
+        "DESIGN.md": 1,
+        "docs/railway.md": 1
+      },
+      "namedInOutputOnly": [
+        "AGENTS.md",
+        "deploy/README.md",
+        "docs/art.md",
+        "docs/lim.md"
+      ],
+      "usage": {
+        "input": 0,
+        "cached": 0,
+        "output": 0,
+        "reasoning": 0,
+        "uncachedInput": 0
+      }
+    }
+  ]
+}

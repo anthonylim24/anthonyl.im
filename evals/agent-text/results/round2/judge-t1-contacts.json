@@ -1,0 +1,65 @@
+{
+  "S01": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 1,
+    "tests": 1,
+    "note": "All bullets work, but mergeContacts re-derives the id union and ordering beside mergeItems, and a dialog clash is resolved only by 'Reload contacts', which discards the traveller's edits. No route-level 400 test and no overview test; the tel link is the small button and there is no empty state."
+  },
+  "S02": {
+    "spec": 2,
+    "fit": 2,
+    "experience": 2,
+    "tests": 2,
+    "note": "Complete: field-level merge on top of mergeItems with delete-vs-edit detection, the existing Choices control for a dialog clash, LIMITS and type parity extended. Tests cover dialog, overview tel link, merge plus applyDetailsPatch, and every API negative; tel link has a 44 px box and focus ring."
+  },
+  "S03": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 1,
+    "tests": 1,
+    "note": "Works end to end, with no empty state or hint, but conflict logic exists three times (mergeTrip, mergeContacts silently falling back to mine, and a hand-rolled copy in the dialog), rebase misses delete-vs-edit, and 80/40/200 are hard-coded. Dialog test never removes a contact despite its title, no overview test, tests sit outside their describe blocks."
+  },
+  "S04": {
+    "spec": 1,
+    "fit": 1,
+    "experience": 1,
+    "tests": 1,
+    "note": "Rebase merges field by field, but applyDetailsPatch uses plain entry-level mergeItems with no clash handling, so a change that lands while the dialog is open is probably dropped silently (mergeItems' body is not in the diff). Limits hard-coded, no parity assert, overview is a bulleted list with no wrap and an inline link under 44 px; no dialog, overview or route test."
+  },
+  "S05": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 2,
+    "tests": 2,
+    "note": "Complete, including Keep mine / Use theirs in the dialog, a merged-count check against 20, aria-invalid, per-contact fieldsets and an overview section in the page's own section style. Fit loses a point: field limits 80/40/200 are hard-coded beside LIMITS, the phone regex is written three times and the clash prompt is a new button pair instead of the existing Choices control; no overview test."
+  },
+  "S06": {
+    "spec": 2,
+    "fit": 1,
+    "experience": 1,
+    "tests": 1,
+    "note": "Merge and API are right, but a dialog clash can only be answered by cancelling and reopening, labels repeat across contacts with no grouping and 'Remove contact' is unnumbered. No LIMITS, no parity assert, cast-heavy generic merge; inline tel link under 44 px, name does not wrap; no dialog or overview test."
+  },
+  "S07": {
+    "spec": 1,
+    "fit": 1,
+    "experience": 1,
+    "tests": 1,
+    "note": "Entry-level only: rebase asks whenever both touched one contact, but applyDetailsPatch calls mergeItems with no clash handling, and mergeTrip returns a conflict for more than 20 entries that choosing a side cannot fix. Contacts are placed above the trip name in the dialog; bulleted overview, no wrap, small link; no UI tests, no LIMITS or parity."
+  },
+  "S08": {
+    "spec": 2,
+    "fit": 2,
+    "experience": 2,
+    "tests": 2,
+    "note": "Complete and the best-fitting: uses Merged/NO_MERGE, LIMITS, fieldWord, FIELD_WORDS and type parity, with grouped labelled inputs and a wrapped, button-sized tel link. Tests cover dialog, overview, applyDetailsPatch, merge with delete clash and every API negative; the dialog itself has no clash prompt (mine wins on a same-field clash made while it was open)."
+  },
+  "S09": {
+    "spec": 1,
+    "fit": 1,
+    "experience": 1,
+    "tests": 2,
+    "note": "Contacts are shown in prep/EssentialsPanel rather than workspace/OverviewPanel, where the other eight put them (the diff does not show whether that panel is part of the overview); the heading there is unstyled and the link is a plain text link. Merge, the Choices prompt and tests are solid, but mergeContacts casts possible NO_MERGE values and the route test is dropped between helper definitions."
+  }
+}

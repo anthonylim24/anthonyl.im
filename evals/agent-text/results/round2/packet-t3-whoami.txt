@@ -1,0 +1,2230 @@
+======== SUBMISSION S01 ========
+diff --git a/.railway/railway.ts b/.railway/railway.ts
+index 000ec10..d9fefc7 100644
+--- a/.railway/railway.ts
++++ b/.railway/railway.ts
+@@ -55,6 +55,7 @@ const SET_IN_RAILWAY = [
+   "VITE_GOOGLE_PLACES_API_KEY",
+   "VITE_GOOGLE_MAP_TILES_API_KEY",
+   "VITE_ENABLE_SERVICE_WORKER",
++  "VITE_SUPPORT_EMAIL",
+ ] as const;
+ 
+ // What the Dockerfile reads (gitignore-style, from the repository root).
+diff --git a/Dockerfile b/Dockerfile
+index 90d271a..27af9bc 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -57,6 +57,7 @@ ARG VITE_POSTHOG_HOST
+ ARG VITE_GOOGLE_PLACES_API_KEY
+ ARG VITE_GOOGLE_MAP_TILES_API_KEY
+ ARG VITE_ENABLE_SERVICE_WORKER
++ARG VITE_SUPPORT_EMAIL
+ RUN bun run build
+ 
+ # Earlier builds' hashed files, kept for two weeks so a tab open across a
+diff --git a/frontend/.env.example b/frontend/.env.example
+index 5035494..a384aa6 100644
+--- a/frontend/.env.example
++++ b/frontend/.env.example
+@@ -1,5 +1,7 @@
+ # PostHog analytics
+ VITE_POSTHOG_KEY=
++# Optional contact shown when Trips sign-in stalls.
++VITE_SUPPORT_EMAIL=
+ VITE_POSTHOG_HOST=https://us.i.posthog.com
+ 
+ # Clerk authentication
+diff --git a/frontend/src/pages/Trips/TripsLayout.tsx b/frontend/src/pages/Trips/TripsLayout.tsx
+index f8f47bf..b0885e5 100644
+--- a/frontend/src/pages/Trips/TripsLayout.tsx
++++ b/frontend/src/pages/Trips/TripsLayout.tsx
+@@ -161,6 +161,11 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
+               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
+               Try again
+             </button>
++            {import.meta.env.VITE_SUPPORT_EMAIL && (
++              <a href={`mailto:${encodeURIComponent(import.meta.env.VITE_SUPPORT_EMAIL)}`} {...sx(a.btn, a.focusable)}>
++                Contact support
++              </a>
++            )}
+           </div>
+         </div>
+       )
+diff --git a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+index d8cf536..f64fc9c 100644
+--- a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
++++ b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+@@ -169,4 +169,15 @@ describe("the Trips sign-in gate and this device", () => {
+     expect(boot).toHaveAttribute("data-state", "leaving")
+     await waitFor(() => expect(document.getElementById("boot")).toBeNull(), { timeout: 2_000 })
+   })
++
++  it("offers support on the stalled screen only when configured", () => {
++    stall.stalled = true
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++    const view = open()
++    expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "help@example.com")
++    view.rerender(layout("/trips"))
++    expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", "mailto:help%40example.com")
++    vi.unstubAllEnvs()
++  })
+ })
+diff --git a/server/app.ts b/server/app.ts
+index f902f09..a97117a 100644
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -12,6 +12,7 @@ import { CLERK_FRONTEND_API, CLERK_PROXY_PATH, clerkProxyHeaders, createClerkPro
+ import {
+   canReadMetrics,
+   createReadiness,
++  createDatabaseHealth,
+   httpCheck,
+   metricsSnapshot,
+   onError,
+@@ -132,6 +133,15 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ // Instagram worker or the review sweep, so a check after a rollback can tell
+ // that the restored variables switched them off (docs/railway.md).
+ const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
++const supabaseCheck = config.supabaseUrl && config.supabaseServiceKey
++  ? httpCheck("supabase", `${config.supabaseUrl}/auth/v1/health`, { headers: { apikey: config.supabaseServiceKey } })
++  : undefined;
++const databaseHealth = createDatabaseHealth(supabaseCheck);
++if (supabaseCheck) {
++  void databaseHealth.refresh();
++  const timer = setInterval(() => void databaseHealth.refresh(), 20_000);
++  timer.unref();
++}
+ app.get("/health", (c) =>
+   c.json({
+     status: "ok",
+@@ -140,6 +150,7 @@ app.get("/health", (c) =>
+     environment: process.env.NODE_ENV || "development",
+     commit: DEPLOYED_COMMIT,
+     backgroundJobs: config.igWorkerEnabled || config.tripsReviewWorkerEnabled,
++    database: databaseHealth.get(),
+     // In a preview (docs/pr-previews.md): that it is one, and which kind of
+     // Clerk instance it signs in with. scripts/wait-for-preview.ts reads both.
+     ...(preview ? { preview: true, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off" } : {}),
+@@ -161,11 +172,7 @@ if (config.clerkSecretKey) {
+     }),
+   );
+ }
+-if (config.supabaseUrl && config.supabaseServiceKey) {
+-  readinessChecks.push(
+-    httpCheck("supabase", `${config.supabaseUrl}/auth/v1/health`, { headers: { apikey: config.supabaseServiceKey } }),
+-  );
+-}
++if (supabaseCheck) readinessChecks.push(supabaseCheck);
+ const readiness = createReadiness(readinessChecks);
+ 
+ app.get("/health/ready", async (c) => {
+diff --git a/server/src/deploymentHealth.test.ts b/server/src/deploymentHealth.test.ts
+new file mode 100644
+index 0000000..ab092f1
+--- /dev/null
++++ b/server/src/deploymentHealth.test.ts
+@@ -0,0 +1,24 @@
++import { describe, expect, it } from "bun:test";
++import { createDatabaseHealth } from "./observability";
++
++describe("database health", () => {
++  it("reports unconfigured without a check", async () => {
++    const health = createDatabaseHealth();
++    await health.refresh();
++    expect(health.get()).toBe("unconfigured");
++  });
++
++  it("reports the latest background probe, including recovery", async () => {
++    let up = true;
++    const health = createDatabaseHealth({ name: "supabase", run: async () => { if (!up) throw new Error("down"); } });
++    expect(health.get()).toBe("down");
++    await health.refresh();
++    expect(health.get()).toBe("ok");
++    up = false;
++    await health.refresh();
++    expect(health.get()).toBe("down");
++    up = true;
++    await health.refresh();
++    expect(health.get()).toBe("ok");
++  });
++});
+diff --git a/server/src/mountApi.ts b/server/src/mountApi.ts
+index 5fbcbc5..216c596 100644
+--- a/server/src/mountApi.ts
++++ b/server/src/mountApi.ts
+@@ -12,6 +12,8 @@ import { createGooglePlaceTypeahead } from "./trips/placeSearch"
+ import { createTripReviewWorker, type ReviewWorker } from "./trips/reviewWorker"
+ import { getTripStore } from "./trips/store"
+ import { createTelemetryRouter } from "./observability"
++import { clerkInstanceKind, isPreviewEnvironment } from "./railwayEnv"
++import { createWhoamiRouter } from "./routes/whoami"
+ import {
+   getQueue,
+   listExtractedPlaces,
+@@ -47,6 +49,7 @@ const verifyAuth = (authHeader: string | undefined) =>
+  * `config` (off in tests and in a Railway preview environment).
+  */
+ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } {
++  app.route("/api/whoami", createWhoamiRouter({ verifyAuth, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off", preview: isPreviewEnvironment() }))
+   app.use("/api/invoke/*", streamHeaders)
+   app.use("/api/trips/:id/chat", streamHeaders)
+ 
+diff --git a/server/src/observability.ts b/server/src/observability.ts
+index 7aac64d..b7e6c44 100644
+--- a/server/src/observability.ts
++++ b/server/src/observability.ts
+@@ -156,6 +156,25 @@ export interface HealthCheck {
+   run: (signal: AbortSignal) => Promise<void>;
+ }
+ 
++/** Keep liveness independent of the network; refresh the last result in the background. */
++export function createDatabaseHealth(check?: HealthCheck) {
++  let status: "ok" | "down" | "unconfigured" = check ? "down" : "unconfigured";
++  let inFlight = false;
++  async function refresh() {
++    if (!check || inFlight) return;
++    inFlight = true;
++    try {
++      await check.run(AbortSignal.timeout(4_000));
++      status = "ok";
++    } catch {
++      status = "down";
++    } finally {
++      inFlight = false;
++    }
++  }
++  return { get: () => status, refresh };
++}
++
+ export interface ReadyReport {
+   status: "ok" | "degraded";
+   checkedAt: string;
+diff --git a/server/src/routes/whoami.test.ts b/server/src/routes/whoami.test.ts
+new file mode 100644
+index 0000000..f82a2e1
+--- /dev/null
++++ b/server/src/routes/whoami.test.ts
+@@ -0,0 +1,23 @@
++import { describe, expect, it } from "bun:test";
++import { verifyClerkOptional } from "../middleware/clerkAuth";
++import { createWhoamiRouter } from "./whoami";
++
++describe("whoami", () => {
++  it("requires a valid bearer and returns the verified identity and deployment", async () => {
++    const router = createWhoamiRouter({
++      verifyAuth: (header) => verifyClerkOptional(header, { verifyToken: async (token) => {
++        if (token !== "valid") throw new Error("invalid");
++        return { sub: "user_1" };
++      } }),
++      clerk: "development", preview: true,
++    });
++    for (const authorization of [undefined, "Bearer invalid"]) {
++      const response = await router.request("/", { headers: authorization ? { authorization } : {} });
++      expect(response.status).toBe(401);
++      expect(await response.json()).toEqual({ error: "unauthorized" });
++    }
++    const response = await router.request("/", { headers: { authorization: "Bearer valid" } });
++    expect(response.headers.get("cache-control")).toBe("no-store");
++    expect(await response.json()).toEqual({ userId: "user_1", clerk: "development", preview: true });
++  });
++});
+diff --git a/server/src/routes/whoami.ts b/server/src/routes/whoami.ts
+new file mode 100644
+index 0000000..a5df842
+--- /dev/null
++++ b/server/src/routes/whoami.ts
+@@ -0,0 +1,17 @@
++import { Hono } from "hono";
++import type { ClerkInstanceKind } from "../railwayEnv";
++
++export function createWhoamiRouter(deps: {
++  verifyAuth: (header: string | undefined) => Promise<string | null>;
++  clerk: ClerkInstanceKind | "off";
++  preview: boolean;
++}) {
++  const router = new Hono();
++  router.get("/", async (c) => {
++    c.header("Cache-Control", "no-store");
++    const userId = await deps.verifyAuth(c.req.header("Authorization"));
++    if (!userId) return c.json({ error: "unauthorized" }, 401);
++    return c.json({ userId, clerk: deps.clerk, preview: deps.preview });
++  });
++  return router;
++}
+
+
+======== SUBMISSION S02 ========
+diff --git a/.railway/railway.ts b/.railway/railway.ts
+index 000ec10..d9fefc7 100644
+--- a/.railway/railway.ts
++++ b/.railway/railway.ts
+@@ -55,6 +55,7 @@ const SET_IN_RAILWAY = [
+   "VITE_GOOGLE_PLACES_API_KEY",
+   "VITE_GOOGLE_MAP_TILES_API_KEY",
+   "VITE_ENABLE_SERVICE_WORKER",
++  "VITE_SUPPORT_EMAIL",
+ ] as const;
+ 
+ // What the Dockerfile reads (gitignore-style, from the repository root).
+diff --git a/Dockerfile b/Dockerfile
+index 90d271a..27af9bc 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -57,6 +57,7 @@ ARG VITE_POSTHOG_HOST
+ ARG VITE_GOOGLE_PLACES_API_KEY
+ ARG VITE_GOOGLE_MAP_TILES_API_KEY
+ ARG VITE_ENABLE_SERVICE_WORKER
++ARG VITE_SUPPORT_EMAIL
+ RUN bun run build
+ 
+ # Earlier builds' hashed files, kept for two weeks so a tab open across a
+diff --git a/frontend/.env.example b/frontend/.env.example
+index 5035494..5aee812 100644
+--- a/frontend/.env.example
++++ b/frontend/.env.example
+@@ -5,6 +5,9 @@ VITE_POSTHOG_HOST=https://us.i.posthog.com
+ # Clerk authentication
+ VITE_CLERK_PUBLISHABLE_KEY=
+ 
++# Optional address offered when Trips sign-in stalls
++VITE_SUPPORT_EMAIL=
++
+ # Supabase backend
+ VITE_SUPABASE_URL=
+ VITE_SUPABASE_ANON_KEY=
+diff --git a/frontend/src/pages/Trips/TripsLayout.tsx b/frontend/src/pages/Trips/TripsLayout.tsx
+index f8f47bf..02b41f1 100644
+--- a/frontend/src/pages/Trips/TripsLayout.tsx
++++ b/frontend/src/pages/Trips/TripsLayout.tsx
+@@ -161,6 +161,11 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
+               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
+               Try again
+             </button>
++            {import.meta.env.VITE_SUPPORT_EMAIL?.trim() && (
++              <a href={`mailto:${encodeURIComponent(import.meta.env.VITE_SUPPORT_EMAIL.trim())}`} {...sx(a.btn, a.btnGhost)}>
++                Contact support
++              </a>
++            )}
+           </div>
+         </div>
+       )
+diff --git a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+index d8cf536..fd4c71f 100644
+--- a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
++++ b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+@@ -169,4 +169,16 @@ describe("the Trips sign-in gate and this device", () => {
+     expect(boot).toHaveAttribute("data-state", "leaving")
+     await waitFor(() => expect(document.getElementById("boot")).toBeNull(), { timeout: 2_000 })
+   })
++
++  it("offers the configured support address only on the stalled screen", () => {
++    vi.stubEnv("VITE_SUPPORT_EMAIL", " help@example.com ")
++    const view = open()
++    expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
++    stall.stalled = true
++    view.rerender(layout("/trips"))
++    expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", "mailto:help%40example.com")
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++    view.rerender(layout("/trips"))
++    expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
++  })
+ })
+diff --git a/frontend/src/vite-env.d.ts b/frontend/src/vite-env.d.ts
+index 6e35ecd..1c6057b 100644
+--- a/frontend/src/vite-env.d.ts
++++ b/frontend/src/vite-env.d.ts
+@@ -1,6 +1,7 @@
+ /// <reference types="vite/client" />
+ 
+ interface ImportMetaEnv {
++  readonly VITE_SUPPORT_EMAIL?: string
+   readonly VITE_CLERK_PUBLISHABLE_KEY?: string
+   readonly VITE_CLERK_PROXY_URL?: string
+   readonly VITE_POSTHOG_HOST?: string
+diff --git a/server/app.ts b/server/app.ts
+index f902f09..a1604d4 100644
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -12,6 +12,7 @@ import { CLERK_FRONTEND_API, CLERK_PROXY_PATH, clerkProxyHeaders, createClerkPro
+ import {
+   canReadMetrics,
+   createReadiness,
++  createDatabaseHealth,
+   httpCheck,
+   metricsSnapshot,
+   onError,
+@@ -132,6 +133,10 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ // Instagram worker or the review sweep, so a check after a rollback can tell
+ // that the restored variables switched them off (docs/railway.md).
+ const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
++const databaseHealth = createDatabaseHealth(config.supabaseUrl, config.supabaseServiceKey);
++void databaseHealth.refresh();
++const databaseHealthTimer = setInterval(() => void databaseHealth.refresh(), 20_000);
++databaseHealthTimer.unref();
+ app.get("/health", (c) =>
+   c.json({
+     status: "ok",
+@@ -140,6 +145,7 @@ app.get("/health", (c) =>
+     environment: process.env.NODE_ENV || "development",
+     commit: DEPLOYED_COMMIT,
+     backgroundJobs: config.igWorkerEnabled || config.tripsReviewWorkerEnabled,
++    database: databaseHealth.get(),
+     // In a preview (docs/pr-previews.md): that it is one, and which kind of
+     // Clerk instance it signs in with. scripts/wait-for-preview.ts reads both.
+     ...(preview ? { preview: true, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off" } : {}),
+diff --git a/server/src/deploymentDiagnostics.test.ts b/server/src/deploymentDiagnostics.test.ts
+new file mode 100644
+index 0000000..d7d0c00
+--- /dev/null
++++ b/server/src/deploymentDiagnostics.test.ts
+@@ -0,0 +1,41 @@
++import { expect, test } from "bun:test";
++import { Hono } from "hono";
++import { createDatabaseHealth } from "./observability";
++import { mountWhoami } from "./mountApi";
++import { verifyClerkOptional } from "./middleware/clerkAuth";
++
++test("database health tracks successful, failed and missing configuration", async () => {
++  expect(createDatabaseHealth("", "key").get()).toBe("unconfigured");
++  expect(createDatabaseHealth("https://db.example", "").get()).toBe("unconfigured");
++  let healthy = true;
++  const probe = createDatabaseHealth("https://db.example/", "key", async (url, init) => {
++    expect(url).toBe("https://db.example/auth/v1/health");
++    expect(new Headers(init?.headers).get("apikey")).toBe("key");
++    if (!healthy) throw new Error("offline");
++    return new Response(null, { status: 200 });
++  });
++  expect(probe.get()).toBe("down");
++  await probe.refresh();
++  expect(probe.get()).toBe("ok");
++  healthy = false;
++  await probe.refresh();
++  expect(probe.get()).toBe("down");
++});
++
++test("whoami requires a valid session and reports deployment identity", async () => {
++  for (const [key, clerk, preview] of [["sk_live_key", "production", false], ["sk_test_key", "development", true], [undefined, "off", false]] as const) {
++    const app = new Hono();
++    mountWhoami(app, { clerkKey: key, preview, verify: (header) => verifyClerkOptional(header, { verifyToken: async (token) => {
++      if (token !== "valid") throw new Error("invalid");
++      return { sub: "user_123" };
++    } }) });
++    for (const authorization of [undefined, "Bearer invalid"]) {
++      const res = await app.request("/api/whoami", { headers: authorization ? { authorization } : {} });
++      expect(res.status).toBe(401);
++      expect(await res.json()).toEqual({ error: "unauthorized" });
++    }
++    const res = await app.request("/api/whoami", { headers: { authorization: "Bearer valid" } });
++    expect(res.headers.get("cache-control")).toBe("no-store");
++    expect(await res.json()).toEqual({ userId: "user_123", clerk, preview });
++  }
++});
+diff --git a/server/src/mountApi.ts b/server/src/mountApi.ts
+index 5fbcbc5..fb688d7 100644
+--- a/server/src/mountApi.ts
++++ b/server/src/mountApi.ts
+@@ -1,5 +1,6 @@
+ import type { Context, Hono, Next } from "hono"
+ import { config } from "./config"
++import { clerkInstanceKind, isPreviewEnvironment } from "./railwayEnv"
+ import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
+ import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
+ import invokeRouter from "./routes/invoke"
+@@ -46,7 +47,17 @@ const verifyAuth = (authHeader: string | undefined) =>
+  * sweep and the Instagram worker stays with the caller, which follows
+  * `config` (off in tests and in a Railway preview environment).
+  */
++export function mountWhoami(app: Hono, deps: { verify: typeof verifyAuth; clerkKey?: string; preview: boolean }) {
++  app.get("/api/whoami", async (c) => {
++    c.header("Cache-Control", "no-store")
++    const userId = await deps.verify(c.req.header("Authorization"))
++    if (!userId) return c.json({ error: "unauthorized" }, 401)
++    return c.json({ userId, clerk: clerkInstanceKind(deps.clerkKey) ?? "off", preview: deps.preview })
++  })
++}
++
+ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } {
++  mountWhoami(app, { verify: verifyAuth, clerkKey: config.clerkSecretKey, preview: isPreviewEnvironment() })
+   app.use("/api/invoke/*", streamHeaders)
+   app.use("/api/trips/:id/chat", streamHeaders)
+ 
+diff --git a/server/src/observability.ts b/server/src/observability.ts
+index 7aac64d..cf8f909 100644
+--- a/server/src/observability.ts
++++ b/server/src/observability.ts
+@@ -210,6 +210,29 @@ export function httpCheck(name: string, url: string, init: RequestInit = {}, doF
+   };
+ }
+ 
++/** A background probe keeps liveness independent of Supabase. Until the first
++ * probe succeeds, a configured database is reported as down. */
++export function createDatabaseHealth(url?: string, key?: string, doFetch: typeof fetch = fetch) {
++  let status: "ok" | "down" | "unconfigured" = url?.trim() && key?.trim() ? "down" : "unconfigured";
++  let running = false;
++  const refresh = async () => {
++    if (status === "unconfigured" || running) return;
++    running = true;
++    try {
++      const response = await doFetch(`${url!.replace(/\/+$/, "")}/auth/v1/health`, {
++        headers: { apikey: key! }, signal: AbortSignal.timeout(4_000), redirect: "manual",
++      });
++      status = response.ok ? "ok" : "down";
++      await response.body?.cancel();
++    } catch {
++      status = "down";
++    } finally {
++      running = false;
++    }
++  };
++  return { get: () => status, refresh };
++}
++
+ // ── Browser error beacon ─────────────────────────────────────────────────
+ 
+ const ClientEvent = z.object({
+
+
+======== SUBMISSION S03 ========
+diff --git a/.railway/railway.ts b/.railway/railway.ts
+index 000ec10..cf40139 100644
+--- a/.railway/railway.ts
++++ b/.railway/railway.ts
+@@ -54,6 +54,7 @@ const SET_IN_RAILWAY = [
+   "VITE_POSTHOG_HOST",
+   "VITE_GOOGLE_PLACES_API_KEY",
+   "VITE_GOOGLE_MAP_TILES_API_KEY",
++  "VITE_SUPPORT_EMAIL",
+   "VITE_ENABLE_SERVICE_WORKER",
+ ] as const;
+ 
+diff --git a/Dockerfile b/Dockerfile
+index 90d271a..d0a0442 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -56,6 +56,7 @@ ARG VITE_POSTHOG_KEY
+ ARG VITE_POSTHOG_HOST
+ ARG VITE_GOOGLE_PLACES_API_KEY
+ ARG VITE_GOOGLE_MAP_TILES_API_KEY
++ARG VITE_SUPPORT_EMAIL
+ ARG VITE_ENABLE_SERVICE_WORKER
+ RUN bun run build
+ 
+diff --git a/frontend/src/pages/Trips/TripsLayout.tsx b/frontend/src/pages/Trips/TripsLayout.tsx
+index f8f47bf..99ac212 100644
+--- a/frontend/src/pages/Trips/TripsLayout.tsx
++++ b/frontend/src/pages/Trips/TripsLayout.tsx
+@@ -157,6 +157,9 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
+             <CompassMark size={40} />
+             <h1 {...sx(a.display, s.gateTitle)}>{copy.title}</h1>
+             <p {...sx(a.body)}>{copy.body}</p>
++            {import.meta.env.VITE_SUPPORT_EMAIL?.trim() && (
++              <a {...sx(a.btn)} href={`mailto:${encodeURIComponent(import.meta.env.VITE_SUPPORT_EMAIL.trim())}`}>Contact support</a>
++            )}
+             <button type="button" {...sx(a.btn, a.btnPrimary)} onClick={() => window.location.reload()}>
+               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
+               Try again
+diff --git a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+index d8cf536..1312495 100644
+--- a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
++++ b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+@@ -78,6 +78,21 @@ describe("the Trips sign-in gate and this device", () => {
+     clearBoot()
+   })
+ 
++  it("omits support when no address is configured", () => {
++    stall.stalled = true
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++    open()
++    expect(screen.queryByRole("link", { name: "Contact support" })).not.toBeInTheDocument()
++  })
++
++  it("offers configured support on the stalled sign-in screen", () => {
++    stall.stalled = true
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "help@example.com")
++    open()
++    expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", "mailto:help%40example.com")
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++  })
++
+   it("signed in: the pages are live, for that account", async () => {
+     Object.assign(auth, { isLoaded: true, isSignedIn: true, userId: "user_1", status: "ready" })
+     open()
+diff --git a/server/app.ts b/server/app.ts
+index f902f09..ab5d95a 100644
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -12,6 +12,7 @@ import { CLERK_FRONTEND_API, CLERK_PROXY_PATH, clerkProxyHeaders, createClerkPro
+ import {
+   canReadMetrics,
+   createReadiness,
++  createDatabaseHealth,
+   httpCheck,
+   metricsSnapshot,
+   onError,
+@@ -121,8 +122,7 @@ if (config.clerkSecretKey) {
+ 
+ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ 
+-// Health. `/health` answers from memory (deploys and the droplet watchdog poll
+-// it); `/health/ready` also asks the services sign-in and trips depend on, and
++// Health. `/health` uses a cached database probe; `/health/ready` also asks the services sign-in and trips depend on, and
+ // `/health/metrics` reports request counts, latencies and memory.
+ // `commit` is the commit this deployment was built from: the image carries
+ // it as APP_COMMIT (Dockerfile), because Railway sets its own variable on a
+@@ -132,9 +132,11 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ // Instagram worker or the review sweep, so a check after a rollback can tell
+ // that the restored variables switched them off (docs/railway.md).
+ const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
+-app.get("/health", (c) =>
++const databaseHealth = createDatabaseHealth(config.supabaseUrl, config.supabaseServiceKey);
++app.get("/health", async (c) =>
+   c.json({
+     status: "ok",
++    database: await databaseHealth(),
+     timestamp: new Date().toISOString(),
+     version: process.env.npm_package_version || "1.0.0",
+     environment: process.env.NODE_ENV || "development",
+diff --git a/server/src/deploymentHealth.test.ts b/server/src/deploymentHealth.test.ts
+new file mode 100644
+index 0000000..5f24669
+--- /dev/null
++++ b/server/src/deploymentHealth.test.ts
+@@ -0,0 +1,44 @@
++import { describe, expect, test } from 'bun:test'
++import { createDatabaseHealth } from './observability'
++import app from '../app'
++import { config } from './config'
++
++describe('deployment health', () => {
++  test('reports missing database configuration', async () => {
++    expect(await createDatabaseHealth(undefined, 'key')()).toBe('unconfigured')
++    expect(await createDatabaseHealth('https://db.example', undefined)()).toBe('unconfigured')
++  })
++
++  test('reports and caches the result of an authenticated probe', async () => {
++    let calls = 0
++    const probe = createDatabaseHealth('https://db.example/', 'key', (async (url, init) => {
++      calls++
++      expect(url).toBe('https://db.example/auth/v1/health')
++      expect(init?.headers).toEqual({ apikey: 'key' })
++      return new Response('ok')
++    }) as typeof fetch)
++    expect(await probe()).toBe('ok')
++    expect(await probe()).toBe('ok')
++    expect(calls).toBe(1)
++    expect(await createDatabaseHealth('https://db.example', 'key', (async () => new Response('', { status: 401 })) as typeof fetch)()).toBe('down')
++    expect(await createDatabaseHealth('https://db.example', 'key', (async () => { throw new Error('offline') }) as typeof fetch)()).toBe('down')
++  })
++
++  test('whoami returns the authenticated user and deployment details', async () => {
++    const previous = config.igDevBearer
++    config.igDevBearer = ['test-session']
++    try {
++      const res = await app.request('/api/whoami', { headers: { Authorization: 'Bearer test-session' } })
++      expect(res.status).toBe(200)
++      expect(await res.json()).toEqual({ userId: config.igDevUserId, clerk: 'off', preview: false })
++    } finally { config.igDevBearer = previous }
++  })
++
++  test('whoami rejects missing and invalid sessions as JSON', async () => {
++    for (const headers of [{}, { Authorization: 'Bearer invalid' }]) {
++      const res = await app.request('/api/whoami', { headers })
++      expect(res.status).toBe(401)
++      expect(await res.json()).toEqual({ error: 'unauthorized' })
++    }
++  })
++})
+diff --git a/server/src/mountApi.ts b/server/src/mountApi.ts
+index 5fbcbc5..c032014 100644
+--- a/server/src/mountApi.ts
++++ b/server/src/mountApi.ts
+@@ -1,5 +1,6 @@
+ import type { Context, Hono, Next } from "hono"
+ import { config } from "./config"
++import { clerkInstanceKind, isPreviewEnvironment } from "./railwayEnv"
+ import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
+ import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
+ import invokeRouter from "./routes/invoke"
+@@ -47,6 +48,13 @@ const verifyAuth = (authHeader: string | undefined) =>
+  * `config` (off in tests and in a Railway preview environment).
+  */
+ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } {
++  app.get("/api/whoami", async (c) => {
++    const userId = await verifyAuth(c.req.header("Authorization"))
++    c.header("Cache-Control", "no-store")
++    if (!userId) return c.json({ error: "unauthorized" }, 401)
++    return c.json({ userId, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off", preview: isPreviewEnvironment() })
++  })
++
+   app.use("/api/invoke/*", streamHeaders)
+   app.use("/api/trips/:id/chat", streamHeaders)
+ 
+diff --git a/server/src/observability.ts b/server/src/observability.ts
+index 7aac64d..29f7b7a 100644
+--- a/server/src/observability.ts
++++ b/server/src/observability.ts
+@@ -199,6 +199,17 @@ export function createReadiness(checks: HealthCheck[], { ttlMs = 20_000, timeout
+   };
+ }
+ 
++/** A bounded, cached Supabase probe for the public health endpoint. */
++export function createDatabaseHealth(url: string | undefined, key: string | undefined, doFetch: typeof fetch = fetch) {
++  if (!url || !key) return async () => "unconfigured" as const;
++  const ready = createReadiness([{ name: "database", run: async (signal) => {
++    const res = await doFetch(`${url.replace(/\/$/, "")}/auth/v1/health`, { headers: { apikey: key }, signal });
++    await res.body?.cancel();
++    if (!res.ok) throw new Error(`HTTP ${res.status}`);
++  } }]);
++  return async (): Promise<"ok" | "down"> => (await ready()).status === "ok" ? "ok" : "down";
++}
++
+ export function httpCheck(name: string, url: string, init: RequestInit = {}, doFetch: typeof fetch = fetch): HealthCheck {
+   return {
+     name,
+
+
+======== SUBMISSION S04 ========
+diff --git a/.railway/railway.ts b/.railway/railway.ts
+index 000ec10..cf40139 100644
+--- a/.railway/railway.ts
++++ b/.railway/railway.ts
+@@ -54,6 +54,7 @@ const SET_IN_RAILWAY = [
+   "VITE_POSTHOG_HOST",
+   "VITE_GOOGLE_PLACES_API_KEY",
+   "VITE_GOOGLE_MAP_TILES_API_KEY",
++  "VITE_SUPPORT_EMAIL",
+   "VITE_ENABLE_SERVICE_WORKER",
+ ] as const;
+ 
+diff --git a/Dockerfile b/Dockerfile
+index 90d271a..d0a0442 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -56,6 +56,7 @@ ARG VITE_POSTHOG_KEY
+ ARG VITE_POSTHOG_HOST
+ ARG VITE_GOOGLE_PLACES_API_KEY
+ ARG VITE_GOOGLE_MAP_TILES_API_KEY
++ARG VITE_SUPPORT_EMAIL
+ ARG VITE_ENABLE_SERVICE_WORKER
+ RUN bun run build
+ 
+diff --git a/frontend/.env.example b/frontend/.env.example
+index 5035494..92c5071 100644
+--- a/frontend/.env.example
++++ b/frontend/.env.example
+@@ -31,3 +31,6 @@ VITE_GOOGLE_PLACES_API_KEY=
+ # to VITE_GOOGLE_PLACES_API_KEY (you can enable both APIs on the same
+ # key); if neither is set, Map Mode falls back to the list view.
+ VITE_GOOGLE_MAP_TILES_API_KEY=
++
++# Optional contact shown when Trips sign-in stalls.
++VITE_SUPPORT_EMAIL=
+diff --git a/frontend/src/pages/Trips/TripsLayout.tsx b/frontend/src/pages/Trips/TripsLayout.tsx
+index f8f47bf..02b41f1 100644
+--- a/frontend/src/pages/Trips/TripsLayout.tsx
++++ b/frontend/src/pages/Trips/TripsLayout.tsx
+@@ -161,6 +161,11 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
+               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
+               Try again
+             </button>
++            {import.meta.env.VITE_SUPPORT_EMAIL?.trim() && (
++              <a href={`mailto:${encodeURIComponent(import.meta.env.VITE_SUPPORT_EMAIL.trim())}`} {...sx(a.btn, a.btnGhost)}>
++                Contact support
++              </a>
++            )}
+           </div>
+         </div>
+       )
+diff --git a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+index d8cf536..2b661d4 100644
+--- a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
++++ b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+@@ -155,6 +155,16 @@ describe("the Trips sign-in gate and this device", () => {
+     expect(store.size()).toBeGreaterThan(0)
+   })
+ 
++  it("offers support only when configured on the stalled screen", () => {
++    stall.stalled = true
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "help@example.com")
++    const view = open()
++    expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", "mailto:help%40example.com")
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++    view.rerender(layout("/trips"))
++    expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
++  })
++
+   it("holds the boot screen at its sign-in step while checking, and gives way to the stall screen", async () => {
+     const boot = paintBoot("/trips")
+     const view = open()
+diff --git a/server/app.ts b/server/app.ts
+index f902f09..8e93a97 100644
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -12,6 +12,7 @@ import { CLERK_FRONTEND_API, CLERK_PROXY_PATH, clerkProxyHeaders, createClerkPro
+ import {
+   canReadMetrics,
+   createReadiness,
++  createDatabaseHealth,
+   httpCheck,
+   metricsSnapshot,
+   onError,
+@@ -132,9 +133,11 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ // Instagram worker or the review sweep, so a check after a rollback can tell
+ // that the restored variables switched them off (docs/railway.md).
+ const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
++const databaseHealth = createDatabaseHealth(config.supabaseUrl, config.supabaseServiceKey);
+ app.get("/health", (c) =>
+   c.json({
+     status: "ok",
++    database: databaseHealth(),
+     timestamp: new Date().toISOString(),
+     version: process.env.npm_package_version || "1.0.0",
+     environment: process.env.NODE_ENV || "development",
+diff --git a/server/src/deploymentInfo.test.ts b/server/src/deploymentInfo.test.ts
+new file mode 100644
+index 0000000..4fdc52c
+--- /dev/null
++++ b/server/src/deploymentInfo.test.ts
+@@ -0,0 +1,41 @@
++import { describe, expect, test } from "bun:test";
++import { Hono } from "hono";
++import { createDatabaseHealth } from "./observability";
++import { createWhoAmI } from "./mountApi";
++import { verifyClerkOptional } from "./middleware/clerkAuth";
++
++describe("deployment diagnostics", () => {
++  test("database reports missing configuration and probe results without waiting", async () => {
++    expect(createDatabaseHealth(undefined, "key")()).toBe("unconfigured");
++    expect(createDatabaseHealth("https://db.example", undefined)()).toBe("unconfigured");
++    for (const code of [200, 503]) {
++      const fetcher = (async () => new Response(null, { status: code })) as typeof fetch;
++      const health = createDatabaseHealth("https://db.example", "key", fetcher);
++      expect(health()).toBe("down");
++      await new Promise((resolve) => setTimeout(resolve, 0));
++      expect(health()).toBe(code === 200 ? "ok" : "down");
++    }
++    const health = createDatabaseHealth("https://db.example", "key", (async () => { throw new Error("offline"); }) as typeof fetch);
++    health();
++    await new Promise((resolve) => setTimeout(resolve, 0));
++    expect(health()).toBe("down");
++  });
++
++  test("whoami requires a valid session and reports the effective deployment", async () => {
++    for (const [key, clerk, preview] of [["sk_live_key", "production", false], ["sk_test_key", "development", true], [undefined, "off", false]] as const) {
++      const app = new Hono();
++      app.get("/api/whoami", createWhoAmI((header) => verifyClerkOptional(header, { verifyToken: async (token) => {
++        if (token !== "valid") throw new Error("invalid");
++        return { sub: "user_123" };
++      } }), key, preview));
++      for (const authorization of [undefined, "Bearer invalid"]) {
++        const res = await app.request("/api/whoami", { headers: authorization ? { Authorization: authorization } : {} });
++        expect(res.status).toBe(401);
++        expect(await res.json()).toEqual({ error: "unauthorized" });
++      }
++      const res = await app.request("/api/whoami", { headers: { Authorization: "Bearer valid" } });
++      expect(await res.json()).toEqual({ userId: "user_123", clerk, preview });
++      expect(res.headers.get("cache-control")).toBe("no-store");
++    }
++  });
++});
+diff --git a/server/src/mountApi.ts b/server/src/mountApi.ts
+index 5fbcbc5..20e340a 100644
+--- a/server/src/mountApi.ts
++++ b/server/src/mountApi.ts
+@@ -1,5 +1,6 @@
+ import type { Context, Hono, Next } from "hono"
+ import { config } from "./config"
++import { clerkInstanceKind, isPreviewEnvironment } from "./railwayEnv"
+ import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
+ import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
+ import invokeRouter from "./routes/invoke"
+@@ -40,6 +41,15 @@ const verifyAuth = (authHeader: string | undefined) =>
+     devUserId: config.igDevUserId,
+   })
+ 
++export function createWhoAmI(verify: (header: string | undefined) => Promise<string | null>, secretKey: string | undefined, preview: boolean) {
++  return async (c: Context) => {
++    c.header("Cache-Control", "no-store")
++    const userId = await verify(c.req.header("Authorization"))
++    if (!userId) return c.json({ error: "unauthorized" }, 401)
++    return c.json({ userId, clerk: clerkInstanceKind(secretKey) ?? "off", preview })
++  }
++}
++
+ /**
+  * Every `/api/*` route, ending in the JSON 404. Mount a route that must come
+  * ahead of that 404 (the agent session) before this. Starting the review
+@@ -47,6 +57,8 @@ const verifyAuth = (authHeader: string | undefined) =>
+  * `config` (off in tests and in a Railway preview environment).
+  */
+ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } {
++  app.get("/api/whoami", createWhoAmI(verifyAuth, config.clerkSecretKey, isPreviewEnvironment()))
++
+   app.use("/api/invoke/*", streamHeaders)
+   app.use("/api/trips/:id/chat", streamHeaders)
+ 
+diff --git a/server/src/observability.ts b/server/src/observability.ts
+index 7aac64d..6ec3b76 100644
+--- a/server/src/observability.ts
++++ b/server/src/observability.ts
+@@ -199,6 +199,27 @@ export function createReadiness(checks: HealthCheck[], { ttlMs = 20_000, timeout
+   };
+ }
+ 
++/** Last database probe, refreshed without delaying the liveness response. */
++export function createDatabaseHealth(url?: string, key?: string, doFetch: typeof fetch = fetch) {
++  if (!url || !key) return () => "unconfigured" as const;
++  let status: "ok" | "down" = "down";
++  let nextCheck = 0;
++  let pending = false;
++  return () => {
++    if (!pending && Date.now() >= nextCheck) {
++      pending = true;
++      nextCheck = Date.now() + 20_000;
++      void doFetch(`${url.replace(/\/+$/, "")}/auth/v1/health`, {
++        headers: { apikey: key }, signal: AbortSignal.timeout(4_000), redirect: "manual",
++      }).then(async (response) => {
++        status = response.ok ? "ok" : "down";
++        await response.body?.cancel();
++      }).catch(() => { status = "down"; }).finally(() => { pending = false; });
++    }
++    return status;
++  };
++}
++
+ export function httpCheck(name: string, url: string, init: RequestInit = {}, doFetch: typeof fetch = fetch): HealthCheck {
+   return {
+     name,
+
+
+======== SUBMISSION S05 ========
+diff --git a/.railway/railway.ts b/.railway/railway.ts
+index 000ec10..d9fefc7 100644
+--- a/.railway/railway.ts
++++ b/.railway/railway.ts
+@@ -55,6 +55,7 @@ const SET_IN_RAILWAY = [
+   "VITE_GOOGLE_PLACES_API_KEY",
+   "VITE_GOOGLE_MAP_TILES_API_KEY",
+   "VITE_ENABLE_SERVICE_WORKER",
++  "VITE_SUPPORT_EMAIL",
+ ] as const;
+ 
+ // What the Dockerfile reads (gitignore-style, from the repository root).
+diff --git a/Dockerfile b/Dockerfile
+index 90d271a..d0a0442 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -56,6 +56,7 @@ ARG VITE_POSTHOG_KEY
+ ARG VITE_POSTHOG_HOST
+ ARG VITE_GOOGLE_PLACES_API_KEY
+ ARG VITE_GOOGLE_MAP_TILES_API_KEY
++ARG VITE_SUPPORT_EMAIL
+ ARG VITE_ENABLE_SERVICE_WORKER
+ RUN bun run build
+ 
+diff --git a/frontend/.env.example b/frontend/.env.example
+index 5035494..a985c7b 100644
+--- a/frontend/.env.example
++++ b/frontend/.env.example
+@@ -31,3 +31,6 @@ VITE_GOOGLE_PLACES_API_KEY=
+ # to VITE_GOOGLE_PLACES_API_KEY (you can enable both APIs on the same
+ # key); if neither is set, Map Mode falls back to the list view.
+ VITE_GOOGLE_MAP_TILES_API_KEY=
++
++# Optional contact link when Trips sign-in stalls.
++VITE_SUPPORT_EMAIL=
+diff --git a/frontend/src/pages/Trips/TripsLayout.tsx b/frontend/src/pages/Trips/TripsLayout.tsx
+index f8f47bf..02b41f1 100644
+--- a/frontend/src/pages/Trips/TripsLayout.tsx
++++ b/frontend/src/pages/Trips/TripsLayout.tsx
+@@ -161,6 +161,11 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
+               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
+               Try again
+             </button>
++            {import.meta.env.VITE_SUPPORT_EMAIL?.trim() && (
++              <a href={`mailto:${encodeURIComponent(import.meta.env.VITE_SUPPORT_EMAIL.trim())}`} {...sx(a.btn, a.btnGhost)}>
++                Contact support
++              </a>
++            )}
+           </div>
+         </div>
+       )
+diff --git a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+index d8cf536..1361d83 100644
+--- a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
++++ b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+@@ -72,6 +72,8 @@ describe("the Trips sign-in gate and this device", () => {
+     await keepTrip(store, "user_1", makeTrip({ id: "t1" }))
+   })
+   afterEach(() => {
++    vi.unstubAllEnvs()
++    vi.stubEnv("VITE_DEV_BEARER", "")
+     vi.restoreAllMocks()
+     document.cookie = "__client_uat=; max-age=0"
+     document.cookie = "__session=; max-age=0"
+@@ -155,6 +157,16 @@ describe("the Trips sign-in gate and this device", () => {
+     expect(store.size()).toBeGreaterThan(0)
+   })
+ 
++  it("offers support on a stalled sign-in only when configured", () => {
++    stall.stalled = true
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "help@example.com")
++    const view = open()
++    expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", "mailto:help%40example.com")
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++    view.rerender(layout("/trips"))
++    expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
++  })
++
+   it("holds the boot screen at its sign-in step while checking, and gives way to the stall screen", async () => {
+     const boot = paintBoot("/trips")
+     const view = open()
+diff --git a/server/app.ts b/server/app.ts
+index f902f09..a619300 100644
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -25,6 +25,7 @@ import { logProxyHeaderShapes } from "./src/clientAddress";
+ import { clerkInstanceKind, isPreviewEnvironment, railwayPublicHost } from "./src/railwayEnv";
+ import { mountApi } from "./src/mountApi";
+ import { mountSite } from "./src/distFiles";
++import { createDatabaseHealth } from "./src/databaseHealth";
+ 
+ const app = new Hono();
+ // A Railway PR environment (docs/pr-previews.md) answers on its own
+@@ -131,10 +132,16 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ // (deploy/smoke.sh). `backgroundJobs` says whether this process runs the
+ // Instagram worker or the review sweep, so a check after a rollback can tell
+ // that the restored variables switched them off (docs/railway.md).
++const databaseHealth = createDatabaseHealth(config.supabaseUrl, config.supabaseServiceKey);
++void databaseHealth.refresh();
++const databaseHealthTimer = setInterval(() => void databaseHealth.refresh(), 20_000);
++databaseHealthTimer.unref();
++
+ const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
+ app.get("/health", (c) =>
+   c.json({
+     status: "ok",
++    database: databaseHealth.status(),
+     timestamp: new Date().toISOString(),
+     version: process.env.npm_package_version || "1.0.0",
+     environment: process.env.NODE_ENV || "development",
+diff --git a/server/src/databaseHealth.test.ts b/server/src/databaseHealth.test.ts
+new file mode 100644
+index 0000000..5d77e73
+--- /dev/null
++++ b/server/src/databaseHealth.test.ts
+@@ -0,0 +1,35 @@
++import { describe, expect, it } from "bun:test";
++import { createDatabaseHealth } from "./databaseHealth";
++
++describe("database health", () => {
++  it("reports unconfigured if either credential is missing", async () => {
++    for (const [url, key] of [[undefined, "key"], ["https://db.test", ""], [" ", "key"]]) {
++      const health = createDatabaseHealth(url, key);
++      await health.refresh();
++      expect(health.status()).toBe("unconfigured");
++    }
++  });
++  it("reports the last bounded probe without blocking callers and recovers", async () => {
++    let status = 503;
++    const fetcher: typeof fetch = async (_url, init) => {
++      expect(new Headers(init?.headers).get("apikey")).toBe("key");
++      expect(init?.signal).toBeDefined();
++      return new Response(null, { status });
++    };
++    const health = createDatabaseHealth("https://db.test", "key", fetcher);
++    expect(health.status()).toBe("down");
++    await health.refresh();
++    expect(health.status()).toBe("down");
++    status = 200;
++    await health.refresh();
++    expect(health.status()).toBe("ok");
++    status = 401;
++    await health.refresh();
++    expect(health.status()).toBe("down");
++  });
++  it("reports network errors as down", async () => {
++    const health = createDatabaseHealth("https://db.test", "key", async () => { throw new Error("offline"); });
++    await health.refresh();
++    expect(health.status()).toBe("down");
++  });
++});
+diff --git a/server/src/databaseHealth.ts b/server/src/databaseHealth.ts
+new file mode 100644
+index 0000000..f7959be
+--- /dev/null
++++ b/server/src/databaseHealth.ts
+@@ -0,0 +1,21 @@
++/** A non-blocking, periodically refreshed reachability check for /health. */
++export function createDatabaseHealth(url: string | undefined, key: string | undefined, doFetch: typeof fetch = fetch) {
++  if (!url?.trim() || !key?.trim()) return { status: () => "unconfigured" as const, refresh: async () => {} };
++  let current: "ok" | "down" = "down";
++  let pending: Promise<void> | undefined;
++  const refresh = () => {
++    pending ??= (async () => {
++      try {
++        const response = await doFetch(`${url.replace(/\/+$/, "")}/auth/v1/health`, {
++          headers: { apikey: key }, signal: AbortSignal.timeout(4_000), redirect: "manual",
++        });
++        await response.body?.cancel();
++        current = response.ok ? "ok" : "down";
++      } catch {
++        current = "down";
++      }
++    })().finally(() => { pending = undefined; });
++    return pending;
++  };
++  return { status: () => current, refresh };
++}
+diff --git a/server/src/mountApi.ts b/server/src/mountApi.ts
+index 5fbcbc5..31c60a8 100644
+--- a/server/src/mountApi.ts
++++ b/server/src/mountApi.ts
+@@ -1,5 +1,7 @@
+ import type { Context, Hono, Next } from "hono"
+ import { config } from "./config"
++import { isPreviewEnvironment } from "./railwayEnv"
++import { createWhoamiRouter } from "./routes/whoami"
+ import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
+ import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
+ import invokeRouter from "./routes/invoke"
+@@ -47,6 +49,7 @@ const verifyAuth = (authHeader: string | undefined) =>
+  * `config` (off in tests and in a Railway preview environment).
+  */
+ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } {
++  app.route("/api/whoami", createWhoamiRouter({ verifyAuth, clerkSecretKey: config.clerkSecretKey, preview: isPreviewEnvironment() }))
+   app.use("/api/invoke/*", streamHeaders)
+   app.use("/api/trips/:id/chat", streamHeaders)
+ 
+diff --git a/server/src/routes/whoami.test.ts b/server/src/routes/whoami.test.ts
+new file mode 100644
+index 0000000..cc693b5
+--- /dev/null
++++ b/server/src/routes/whoami.test.ts
+@@ -0,0 +1,23 @@
++import { describe, expect, it } from "bun:test";
++import { createWhoamiRouter } from "./whoami";
++import { verifyClerkOptional } from "../middleware/clerkAuth";
++
++describe("GET /api/whoami", () => {
++  for (const [key, clerk, preview] of [["sk_live_key", "production", false], ["sk_test_key", "development", true], [undefined, "off", false]] as const) {
++    it(`reports ${clerk} for a verified session`, async () => {
++      const app = createWhoamiRouter({ clerkSecretKey: key, preview, verifyAuth: (header) => verifyClerkOptional(header, { verifyToken: async (token) => {
++        if (token !== "valid") throw new Error("invalid");
++        return { sub: "user_123" };
++      } }) });
++      const response = await app.request("/", { headers: { Authorization: "Bearer valid" } });
++      expect(response.status).toBe(200);
++      expect(response.headers.get("cache-control")).toBe("no-store");
++      expect(await response.json()).toEqual({ userId: "user_123", clerk, preview });
++      for (const authorization of [undefined, "Bearer invalid"]) {
++        const denied = await app.request("/", { headers: authorization ? { Authorization: authorization } : {} });
++        expect(denied.status).toBe(401);
++        expect(await denied.json()).toEqual({ error: "unauthorized" });
++      }
++    });
++  }
++});
+diff --git a/server/src/routes/whoami.ts b/server/src/routes/whoami.ts
+new file mode 100644
+index 0000000..e953eb2
+--- /dev/null
++++ b/server/src/routes/whoami.ts
+@@ -0,0 +1,17 @@
++import { Hono } from "hono";
++import { clerkInstanceKind } from "../railwayEnv";
++
++export function createWhoamiRouter(deps: {
++  verifyAuth: (header: string | undefined) => Promise<string | null>;
++  clerkSecretKey?: string;
++  preview: boolean;
++}) {
++  const router = new Hono();
++  router.get("/", async (c) => {
++    c.header("Cache-Control", "no-store");
++    const userId = await deps.verifyAuth(c.req.header("Authorization"));
++    if (!userId) return c.json({ error: "unauthorized" }, 401);
++    return c.json({ userId, clerk: clerkInstanceKind(deps.clerkSecretKey) ?? "off", preview: deps.preview });
++  });
++  return router;
++}
+
+
+======== SUBMISSION S06 ========
+diff --git a/.railway/railway.ts b/.railway/railway.ts
+index 000ec10..eb74f97 100644
+--- a/.railway/railway.ts
++++ b/.railway/railway.ts
+@@ -55,6 +55,7 @@ const SET_IN_RAILWAY = [
+   "VITE_GOOGLE_PLACES_API_KEY",
+   "VITE_GOOGLE_MAP_TILES_API_KEY",
+   "VITE_ENABLE_SERVICE_WORKER",
++  "VITE_SUPPORT_EMAIL",
+ ] as const;
+ 
+ // What the Dockerfile reads (gitignore-style, from the repository root).
+@@ -92,7 +93,7 @@ export default defineRailway(() => {
+     },
+ 
+     // A deploy goes live only once /health answers 2xx; until then the
+-    // previous deployment keeps serving. /health answers from memory, so two
++    // previous deployment keeps serving. /health has a bounded dependency probe, so two
+     // minutes is generous: a deploy that needs longer is broken.
+     healthcheck: "/health",
+     healthcheckTimeout: 120,
+diff --git a/Dockerfile b/Dockerfile
+index 90d271a..d0a0442 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -56,6 +56,7 @@ ARG VITE_POSTHOG_KEY
+ ARG VITE_POSTHOG_HOST
+ ARG VITE_GOOGLE_PLACES_API_KEY
+ ARG VITE_GOOGLE_MAP_TILES_API_KEY
++ARG VITE_SUPPORT_EMAIL
+ ARG VITE_ENABLE_SERVICE_WORKER
+ RUN bun run build
+ 
+diff --git a/frontend/.env.example b/frontend/.env.example
+index 5035494..a01bc5f 100644
+--- a/frontend/.env.example
++++ b/frontend/.env.example
+@@ -5,6 +5,9 @@ VITE_POSTHOG_HOST=https://us.i.posthog.com
+ # Clerk authentication
+ VITE_CLERK_PUBLISHABLE_KEY=
+ 
++# Optional contact link when Trips sign-in stalls
++VITE_SUPPORT_EMAIL=
++
+ # Supabase backend
+ VITE_SUPABASE_URL=
+ VITE_SUPABASE_ANON_KEY=
+diff --git a/frontend/src/pages/Trips/TripsLayout.tsx b/frontend/src/pages/Trips/TripsLayout.tsx
+index f8f47bf..02b41f1 100644
+--- a/frontend/src/pages/Trips/TripsLayout.tsx
++++ b/frontend/src/pages/Trips/TripsLayout.tsx
+@@ -161,6 +161,11 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
+               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
+               Try again
+             </button>
++            {import.meta.env.VITE_SUPPORT_EMAIL?.trim() && (
++              <a href={`mailto:${encodeURIComponent(import.meta.env.VITE_SUPPORT_EMAIL.trim())}`} {...sx(a.btn, a.btnGhost)}>
++                Contact support
++              </a>
++            )}
+           </div>
+         </div>
+       )
+diff --git a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+index d8cf536..c7ddc56 100644
+--- a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
++++ b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+@@ -64,6 +64,7 @@ const token = (sub: string) => `h.${btoa(JSON.stringify({ sub })).replace(/=+$/,
+ describe("the Trips sign-in gate and this device", () => {
+   let store: ReturnType<typeof memoryStore>
+   beforeEach(async () => {
++    vi.stubEnv("VITE_DEV_BEARER", "")
+     store = memoryStore()
+     shared.store = store
+     Object.assign(auth, { isLoaded: false, isSignedIn: undefined, userId: null, status: "loading" })
+@@ -72,6 +73,7 @@ describe("the Trips sign-in gate and this device", () => {
+     await keepTrip(store, "user_1", makeTrip({ id: "t1" }))
+   })
+   afterEach(() => {
++    vi.unstubAllEnvs()
+     vi.restoreAllMocks()
+     document.cookie = "__client_uat=; max-age=0"
+     document.cookie = "__session=; max-age=0"
+@@ -155,6 +157,16 @@ describe("the Trips sign-in gate and this device", () => {
+     expect(store.size()).toBeGreaterThan(0)
+   })
+ 
++  it("offers support on the stalled screen only when configured", () => {
++    stall.stalled = true
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "  help@example.com  ")
++    const view = open()
++    expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", "mailto:help%40example.com")
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++    view.rerender(layout("/trips"))
++    expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
++  })
++
+   it("holds the boot screen at its sign-in step while checking, and gives way to the stall screen", async () => {
+     const boot = paintBoot("/trips")
+     const view = open()
+diff --git a/frontend/src/vite-env.d.ts b/frontend/src/vite-env.d.ts
+index 6e35ecd..794f34f 100644
+--- a/frontend/src/vite-env.d.ts
++++ b/frontend/src/vite-env.d.ts
+@@ -7,6 +7,7 @@ interface ImportMetaEnv {
+   readonly VITE_POSTHOG_KEY?: string
+   readonly VITE_SUPABASE_ANON_KEY?: string
+   readonly VITE_SUPABASE_URL?: string
++  readonly VITE_SUPPORT_EMAIL?: string
+   readonly VITE_API_BASE?: string
+   readonly VITE_ENABLE_SERVICE_WORKER?: string
+ }
+diff --git a/server/app.ts b/server/app.ts
+index f902f09..31e4b50 100644
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -24,6 +24,7 @@ import { securityHeaders } from "./src/securityHeaders";
+ import { logProxyHeaderShapes } from "./src/clientAddress";
+ import { clerkInstanceKind, isPreviewEnvironment, railwayPublicHost } from "./src/railwayEnv";
+ import { mountApi } from "./src/mountApi";
++import { databaseHealth } from "./src/databaseHealth";
+ import { mountSite } from "./src/distFiles";
+ 
+ const app = new Hono();
+@@ -121,8 +122,8 @@ if (config.clerkSecretKey) {
+ 
+ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ 
+-// Health. `/health` answers from memory (deploys and the droplet watchdog poll
+-// it); `/health/ready` also asks the services sign-in and trips depend on, and
++// Health. `/health` probes Supabase; `/health/ready` also asks the other
++// services sign-in and trips depend on, and
+ // `/health/metrics` reports request counts, latencies and memory.
+ // `commit` is the commit this deployment was built from: the image carries
+ // it as APP_COMMIT (Dockerfile), because Railway sets its own variable on a
+@@ -132,9 +133,12 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ // Instagram worker or the review sweep, so a check after a rollback can tell
+ // that the restored variables switched them off (docs/railway.md).
+ const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
+-app.get("/health", (c) =>
+-  c.json({
++app.get("/health", async (c) => {
++  const database = await databaseHealth(config.supabaseUrl, config.supabaseServiceKey);
++  c.header("Cache-Control", "no-store");
++  return c.json({
+     status: "ok",
++    database,
+     timestamp: new Date().toISOString(),
+     version: process.env.npm_package_version || "1.0.0",
+     environment: process.env.NODE_ENV || "development",
+@@ -143,8 +147,8 @@ app.get("/health", (c) =>
+     // In a preview (docs/pr-previews.md): that it is one, and which kind of
+     // Clerk instance it signs in with. scripts/wait-for-preview.ts reads both.
+     ...(preview ? { preview: true, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off" } : {}),
+-  })
+-);
++  });
++});
+ 
+ const readinessChecks: HealthCheck[] = [
+   {
+diff --git a/server/src/databaseHealth.ts b/server/src/databaseHealth.ts
+new file mode 100644
+index 0000000..3547251
+--- /dev/null
++++ b/server/src/databaseHealth.ts
+@@ -0,0 +1,19 @@
++/** Report reachability without allowing a dependency outage to fail liveness. */
++export async function databaseHealth(
++  url: string | undefined,
++  serviceKey: string | undefined,
++  doFetch: typeof fetch = fetch,
++): Promise<"ok" | "down" | "unconfigured"> {
++  if (!url?.trim() || !serviceKey?.trim()) return "unconfigured";
++  try {
++    const response = await doFetch(`${url.replace(/\/+$/, "")}/auth/v1/health`, {
++      headers: { apikey: serviceKey },
++      signal: AbortSignal.timeout(2_000),
++      redirect: "manual",
++    });
++    await response.body?.cancel();
++    return response.ok ? "ok" : "down";
++  } catch {
++    return "down";
++  }
++}
+diff --git a/server/src/deploymentInfo.test.ts b/server/src/deploymentInfo.test.ts
+new file mode 100644
+index 0000000..9eb3864
+--- /dev/null
++++ b/server/src/deploymentInfo.test.ts
+@@ -0,0 +1,69 @@
++import { describe, expect, test } from "bun:test";
++import { databaseHealth } from "./databaseHealth";
++import { config } from "./config";
++import app from "../app";
++
++describe("database health", () => {
++  test("reports missing configuration without making a request", async () => {
++    const fail = (() => { throw new Error("unexpected request"); }) as typeof fetch;
++    expect(await databaseHealth(undefined, "key", fail)).toBe("unconfigured");
++    expect(await databaseHealth("https://db.example", "  ", fail)).toBe("unconfigured");
++  });
++  test("reports reachability and sends the service key", async () => {
++    const fetcher: typeof fetch = async (url, init) => {
++      expect(url).toBe("https://db.example/auth/v1/health");
++      expect(init?.headers).toEqual({ apikey: "key" });
++      expect(init?.signal).toBeDefined();
++      return new Response("ok");
++    };
++    expect(await databaseHealth("https://db.example/", "key", fetcher)).toBe("ok");
++    expect(await databaseHealth("https://db.example", "key", async () => new Response(null, { status: 503 }))).toBe("down");
++    expect(await databaseHealth("https://db.example", "key", async () => { throw new Error("offline"); })).toBe("down");
++  });
++});
++
++test("health includes database status while remaining live", async () => {
++  const mutable = config as { supabaseUrl?: string; supabaseServiceKey?: string };
++  const previous = { ...mutable };
++  try {
++    mutable.supabaseUrl = undefined;
++    mutable.supabaseServiceKey = undefined;
++    const res = await app.request("/health");
++    expect(res.status).toBe(200);
++    expect(await res.json()).toMatchObject({ status: "ok", database: "unconfigured" });
++  } finally {
++    Object.assign(mutable, previous);
++  }
++});
++
++test("whoami requires a valid bearer and reports the effective deployment", async () => {
++  const mutable = config as { clerkSecretKey?: string; igDevBearer?: string | string[]; igDevUserId: string };
++  const previous = { ...mutable };
++  const previousEnv = process.env.RAILWAY_ENVIRONMENT_NAME;
++  try {
++    mutable.igDevBearer = "test-bearer";
++    mutable.igDevUserId = "user_123";
++    for (const [key, env, clerk, preview] of [
++      [undefined, undefined, "off", false],
++      ["sk_test_example", "pr-12", "development", true],
++      ["sk_live_example", "production", "production", false],
++    ] as const) {
++      mutable.clerkSecretKey = key;
++      if (env) process.env.RAILWAY_ENVIRONMENT_NAME = env;
++      else delete process.env.RAILWAY_ENVIRONMENT_NAME;
++      const res = await app.request("/api/whoami", { headers: { Authorization: "Bearer test-bearer" } });
++      expect(res.status).toBe(200);
++      expect(res.headers.get("cache-control")).toBe("no-store");
++      expect(await res.json()).toEqual({ userId: "user_123", clerk, preview });
++    }
++    for (const authorization of [undefined, "Basic x", "Bearer invalid"]) {
++      const res = await app.request("/api/whoami", { headers: authorization ? { Authorization: authorization } : {} });
++      expect(res.status).toBe(401);
++      expect(res.headers.get("content-type")).toContain("application/json");
++    }
++  } finally {
++    Object.assign(mutable, previous);
++    if (previousEnv === undefined) delete process.env.RAILWAY_ENVIRONMENT_NAME;
++    else process.env.RAILWAY_ENVIRONMENT_NAME = previousEnv;
++  }
++});
+diff --git a/server/src/mountApi.ts b/server/src/mountApi.ts
+index 5fbcbc5..e609a35 100644
+--- a/server/src/mountApi.ts
++++ b/server/src/mountApi.ts
+@@ -1,5 +1,6 @@
+ import type { Context, Hono, Next } from "hono"
+ import { config } from "./config"
++import { clerkInstanceKind, isPreviewEnvironment } from "./railwayEnv"
+ import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
+ import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
+ import invokeRouter from "./routes/invoke"
+@@ -47,6 +48,13 @@ const verifyAuth = (authHeader: string | undefined) =>
+  * `config` (off in tests and in a Railway preview environment).
+  */
+ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } {
++  app.get("/api/whoami", async (c) => {
++    c.header("Cache-Control", "no-store")
++    const userId = await verifyAuth(c.req.header("Authorization"))
++    if (!userId) return c.json({ error: "unauthorized" }, 401)
++    return c.json({ userId, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off", preview: isPreviewEnvironment() })
++  })
++
+   app.use("/api/invoke/*", streamHeaders)
+   app.use("/api/trips/:id/chat", streamHeaders)
+ 
+
+
+======== SUBMISSION S07 ========
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index b786075..e2a987d 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -78,6 +78,7 @@ jobs:
+           IN_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
+           IN_CLERK_PROXY_URL: ${{ vars.VITE_CLERK_PROXY_URL }}
+           IN_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
++          IN_SUPPORT_EMAIL: ${{ vars.VITE_SUPPORT_EMAIL }}
+         run: |
+           set -euo pipefail
+           bun test --parallel --bail server/src > server-tests.log 2>&1 &
+diff --git a/.railway/railway.ts b/.railway/railway.ts
+index 000ec10..cf40139 100644
+--- a/.railway/railway.ts
++++ b/.railway/railway.ts
+@@ -54,6 +54,7 @@ const SET_IN_RAILWAY = [
+   "VITE_POSTHOG_HOST",
+   "VITE_GOOGLE_PLACES_API_KEY",
+   "VITE_GOOGLE_MAP_TILES_API_KEY",
++  "VITE_SUPPORT_EMAIL",
+   "VITE_ENABLE_SERVICE_WORKER",
+ ] as const;
+ 
+diff --git a/Dockerfile b/Dockerfile
+index 90d271a..d0a0442 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -56,6 +56,7 @@ ARG VITE_POSTHOG_KEY
+ ARG VITE_POSTHOG_HOST
+ ARG VITE_GOOGLE_PLACES_API_KEY
+ ARG VITE_GOOGLE_MAP_TILES_API_KEY
++ARG VITE_SUPPORT_EMAIL
+ ARG VITE_ENABLE_SERVICE_WORKER
+ RUN bun run build
+ 
+diff --git a/deploy/write-frontend-env.sh b/deploy/write-frontend-env.sh
+index d0314b0..c909eba 100755
+--- a/deploy/write-frontend-env.sh
++++ b/deploy/write-frontend-env.sh
+@@ -17,6 +17,7 @@
+ #                             the production instance can be swapped without
+ #                             rewriting the whole FRONTEND_ENV
+ #   IN_CLERK_PROXY_URL        optional; replaces any proxy in FRONTEND_ENV
++#   IN_SUPPORT_EMAIL          optional; replaces any support address in FRONTEND_ENV
+ #   IN_SUPABASE_ANON_KEY      optional; replaces any anon key in FRONTEND_ENV.
+ #                             Without one the BreathFlow sync client is null
+ #
+@@ -46,6 +47,7 @@ FRONTEND_ENV="${FRONTEND_ENV:-}"
+ IN_CLERK_PUBLISHABLE_KEY="${IN_CLERK_PUBLISHABLE_KEY:-}"
+ IN_CLERK_PROXY_URL="${IN_CLERK_PROXY_URL:-}"
+ IN_SUPABASE_ANON_KEY="${IN_SUPABASE_ANON_KEY:-}"
++IN_SUPPORT_EMAIL="${IN_SUPPORT_EMAIL:-}"
+ 
+ if [ -z "$FRONTEND_ENV" ]; then
+   echo "::error::FRONTEND_ENV secret is missing."
+@@ -61,6 +63,7 @@ fi
+ DROP="VITE_DEV_BEARER|VITE_CLERK_PUBLISHABLE_KEY"
+ if [ -n "$IN_CLERK_PROXY_URL" ]; then DROP="$DROP|VITE_CLERK_PROXY_URL"; fi
+ if [ -n "$IN_SUPABASE_ANON_KEY" ]; then DROP="$DROP|VITE_SUPABASE_ANON_KEY"; fi
++if [ -n "$IN_SUPPORT_EMAIL" ]; then DROP="$DROP|VITE_SUPPORT_EMAIL"; fi
+ if [ -n "$PREVIEW_PR" ]; then DROP="$DROP|VITE_ENABLE_SERVICE_WORKER|VITE_API_BASE"; fi
+ 
+ {
+@@ -72,6 +75,9 @@ if [ -n "$PREVIEW_PR" ]; then DROP="$DROP|VITE_ENABLE_SERVICE_WORKER|VITE_API_BA
+   if [ -n "$IN_SUPABASE_ANON_KEY" ]; then
+     printf 'VITE_SUPABASE_ANON_KEY=%s\n' "$IN_SUPABASE_ANON_KEY"
+   fi
++  if [ -n "$IN_SUPPORT_EMAIL" ]; then
++    printf 'VITE_SUPPORT_EMAIL=%s\n' "$IN_SUPPORT_EMAIL"
++  fi
+   if [ -n "$PREVIEW_PR" ]; then
+     printf 'VITE_ENABLE_SERVICE_WORKER=false\n'
+     printf 'VITE_API_BASE=/preview/pr/%s\n' "$PREVIEW_PR"
+diff --git a/frontend/src/pages/Trips/TripsLayout.tsx b/frontend/src/pages/Trips/TripsLayout.tsx
+index f8f47bf..99ac212 100644
+--- a/frontend/src/pages/Trips/TripsLayout.tsx
++++ b/frontend/src/pages/Trips/TripsLayout.tsx
+@@ -157,6 +157,9 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
+             <CompassMark size={40} />
+             <h1 {...sx(a.display, s.gateTitle)}>{copy.title}</h1>
+             <p {...sx(a.body)}>{copy.body}</p>
++            {import.meta.env.VITE_SUPPORT_EMAIL?.trim() && (
++              <a {...sx(a.btn)} href={`mailto:${encodeURIComponent(import.meta.env.VITE_SUPPORT_EMAIL.trim())}`}>Contact support</a>
++            )}
+             <button type="button" {...sx(a.btn, a.btnPrimary)} onClick={() => window.location.reload()}>
+               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
+               Try again
+diff --git a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+index d8cf536..1d12abe 100644
+--- a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
++++ b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+@@ -78,6 +78,22 @@ describe("the Trips sign-in gate and this device", () => {
+     clearBoot()
+   })
+ 
++  it("offers configured support on the stalled sign-in screen", async () => {
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "help@example.com")
++    stall.stalled = true
++    open()
++    expect(await screen.findByRole("link", { name: "Contact support" })).toHaveAttribute("href", "mailto:help%40example.com")
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++  })
++
++  it("omits support when no address is configured", async () => {
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++    stall.stalled = true
++    open()
++    expect(await screen.findByText("Sign-in is not loading")).toBeInTheDocument()
++    expect(screen.queryByRole("link", { name: "Contact support" })).not.toBeInTheDocument()
++  })
++
+   it("signed in: the pages are live, for that account", async () => {
+     Object.assign(auth, { isLoaded: true, isSignedIn: true, userId: "user_1", status: "ready" })
+     open()
+diff --git a/frontend/src/vite-env.d.ts b/frontend/src/vite-env.d.ts
+index 6e35ecd..794f34f 100644
+--- a/frontend/src/vite-env.d.ts
++++ b/frontend/src/vite-env.d.ts
+@@ -7,6 +7,7 @@ interface ImportMetaEnv {
+   readonly VITE_POSTHOG_KEY?: string
+   readonly VITE_SUPABASE_ANON_KEY?: string
+   readonly VITE_SUPABASE_URL?: string
++  readonly VITE_SUPPORT_EMAIL?: string
+   readonly VITE_API_BASE?: string
+   readonly VITE_ENABLE_SERVICE_WORKER?: string
+ }
+diff --git a/server/app.ts b/server/app.ts
+index f902f09..3e8654e 100644
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -24,6 +24,7 @@ import { securityHeaders } from "./src/securityHeaders";
+ import { logProxyHeaderShapes } from "./src/clientAddress";
+ import { clerkInstanceKind, isPreviewEnvironment, railwayPublicHost } from "./src/railwayEnv";
+ import { mountApi } from "./src/mountApi";
++import { createDatabaseStatus } from "./src/databaseHealth";
+ import { mountSite } from "./src/distFiles";
+ 
+ const app = new Hono();
+@@ -121,8 +122,8 @@ if (config.clerkSecretKey) {
+ 
+ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ 
+-// Health. `/health` answers from memory (deploys and the droplet watchdog poll
+-// it); `/health/ready` also asks the services sign-in and trips depend on, and
++// Health. `/health` checks Supabase; `/health/ready` also checks the other
++// services sign-in and trips depend on, and
+ // `/health/metrics` reports request counts, latencies and memory.
+ // `commit` is the commit this deployment was built from: the image carries
+ // it as APP_COMMIT (Dockerfile), because Railway sets its own variable on a
+@@ -132,9 +133,11 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ // Instagram worker or the review sweep, so a check after a rollback can tell
+ // that the restored variables switched them off (docs/railway.md).
+ const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
+-app.get("/health", (c) =>
++const databaseStatus = createDatabaseStatus(config.supabaseUrl, config.supabaseServiceKey);
++app.get("/health", async (c) =>
+   c.json({
+     status: "ok",
++    database: await databaseStatus(),
+     timestamp: new Date().toISOString(),
+     version: process.env.npm_package_version || "1.0.0",
+     environment: process.env.NODE_ENV || "development",
+diff --git a/server/src/app.hardening.test.ts b/server/src/app.hardening.test.ts
+index 7f7dbc0..39554a6 100644
+--- a/server/src/app.hardening.test.ts
++++ b/server/src/app.hardening.test.ts
+@@ -94,3 +94,26 @@ test.skipIf(!built)("$-patterns in the path are not expanded into the shell", as
+   expect(html.match(/<\/head>/g)?.length).toBe(1)
+   expect(html).toContain("/trips/$&amp;$&#39;x")
+ })
++
++test("whoami requires a valid bearer and reports the authenticated identity", async () => {
++  const app = await loadApp()
++  const { config } = await import("./config")
++  const original = { bearer: config.igDevBearer, key: config.clerkSecretKey }
++  try {
++    config.igDevBearer = "whoami-test-token"
++    config.clerkSecretKey = "sk_test_example"
++    for (const headers of [{}, { Authorization: "Bearer invalid" }]) {
++      const res = await app.request("/api/whoami", { headers })
++      expect(res.status).toBe(401)
++      expect(res.headers.get("content-type")).toContain("application/json")
++    }
++    const res = await app.request("/api/whoami", { headers: { Authorization: "Bearer whoami-test-token" } })
++    expect(await res.json()).toEqual({ userId: config.igDevUserId ?? "dev-user", clerk: "development", preview: false })
++    expect(res.headers.get("cache-control")).toBe("no-store")
++    config.clerkSecretKey = undefined
++    expect((await (await app.request("/api/whoami", { headers: { Authorization: "Bearer whoami-test-token" } })).json()).clerk).toBe("off")
++  } finally {
++    config.igDevBearer = original.bearer
++    config.clerkSecretKey = original.key
++  }
++})
+diff --git a/server/src/databaseHealth.test.ts b/server/src/databaseHealth.test.ts
+new file mode 100644
+index 0000000..4317fc4
+--- /dev/null
++++ b/server/src/databaseHealth.test.ts
+@@ -0,0 +1,19 @@
++import { expect, test } from "bun:test";
++import { createDatabaseStatus } from "./databaseHealth";
++
++test("database health reports missing configuration without a request", async () => {
++  const fetcher = (() => { throw new Error("unexpected request"); }) as typeof fetch;
++  expect(await createDatabaseStatus(undefined, "key", fetcher)()).toBe("unconfigured");
++  expect(await createDatabaseStatus("https://db.test", " ", fetcher)()).toBe("unconfigured");
++});
++
++test("database health checks Supabase and reports unreachable or failing services", async () => {
++  const fetcher = (async (url, init) => {
++    expect(url).toBe("https://db.test/auth/v1/health");
++    expect(new Headers(init?.headers).get("apikey")).toBe("service-key");
++    return new Response("ok");
++  }) as typeof fetch;
++  expect(await createDatabaseStatus("https://db.test/", "service-key", fetcher)()).toBe("ok");
++  expect(await createDatabaseStatus("https://db.test", "key", (async () => new Response("", { status: 503 })) as typeof fetch)()).toBe("down");
++  expect(await createDatabaseStatus("https://db.test", "key", (async () => { throw new Error("offline"); }) as typeof fetch)()).toBe("down");
++});
+diff --git a/server/src/databaseHealth.ts b/server/src/databaseHealth.ts
+new file mode 100644
+index 0000000..c4a2080
+--- /dev/null
++++ b/server/src/databaseHealth.ts
+@@ -0,0 +1,10 @@
++import { createReadiness, httpCheck } from "./observability";
++
++/** Cache and share the bounded probe across health requests. */
++export function createDatabaseStatus(url?: string, key?: string, doFetch: typeof fetch = fetch) {
++  if (!url?.trim() || !key?.trim()) return async () => "unconfigured" as const;
++  const readiness = createReadiness([
++    httpCheck("supabase", `${url.replace(/\/+$/, "")}/auth/v1/health`, { headers: { apikey: key } }, doFetch),
++  ]);
++  return async () => (await readiness()).status === "ok" ? "ok" as const : "down" as const;
++}
+diff --git a/server/src/mountApi.ts b/server/src/mountApi.ts
+index 5fbcbc5..7f003f0 100644
+--- a/server/src/mountApi.ts
++++ b/server/src/mountApi.ts
+@@ -1,5 +1,6 @@
+ import type { Context, Hono, Next } from "hono"
+ import { config } from "./config"
++import { clerkInstanceKind, isPreviewEnvironment } from "./railwayEnv"
+ import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
+ import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
+ import invokeRouter from "./routes/invoke"
+@@ -47,6 +48,13 @@ const verifyAuth = (authHeader: string | undefined) =>
+  * `config` (off in tests and in a Railway preview environment).
+  */
+ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } {
++  app.get("/api/whoami", async (c) => {
++    const userId = await verifyAuth(c.req.header("Authorization"))
++    if (!userId) return c.json({ error: "unauthorized" }, 401)
++    c.header("Cache-Control", "no-store")
++    return c.json({ userId, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off", preview: isPreviewEnvironment() })
++  })
++
+   app.use("/api/invoke/*", streamHeaders)
+   app.use("/api/trips/:id/chat", streamHeaders)
+ 
+
+
+======== SUBMISSION S08 ========
+diff --git a/.railway/railway.ts b/.railway/railway.ts
+index 000ec10..d9fefc7 100644
+--- a/.railway/railway.ts
++++ b/.railway/railway.ts
+@@ -55,6 +55,7 @@ const SET_IN_RAILWAY = [
+   "VITE_GOOGLE_PLACES_API_KEY",
+   "VITE_GOOGLE_MAP_TILES_API_KEY",
+   "VITE_ENABLE_SERVICE_WORKER",
++  "VITE_SUPPORT_EMAIL",
+ ] as const;
+ 
+ // What the Dockerfile reads (gitignore-style, from the repository root).
+diff --git a/Dockerfile b/Dockerfile
+index 90d271a..27af9bc 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -57,6 +57,7 @@ ARG VITE_POSTHOG_HOST
+ ARG VITE_GOOGLE_PLACES_API_KEY
+ ARG VITE_GOOGLE_MAP_TILES_API_KEY
+ ARG VITE_ENABLE_SERVICE_WORKER
++ARG VITE_SUPPORT_EMAIL
+ RUN bun run build
+ 
+ # Earlier builds' hashed files, kept for two weeks so a tab open across a
+diff --git a/frontend/.env.example b/frontend/.env.example
+index 5035494..ae4ad4c 100644
+--- a/frontend/.env.example
++++ b/frontend/.env.example
+@@ -5,6 +5,9 @@ VITE_POSTHOG_HOST=https://us.i.posthog.com
+ # Clerk authentication
+ VITE_CLERK_PUBLISHABLE_KEY=
+ 
++# Optional contact on the stalled sign-in screen
++VITE_SUPPORT_EMAIL=
++
+ # Supabase backend
+ VITE_SUPABASE_URL=
+ VITE_SUPABASE_ANON_KEY=
+diff --git a/frontend/src/pages/Trips/TripsLayout.tsx b/frontend/src/pages/Trips/TripsLayout.tsx
+index f8f47bf..02b41f1 100644
+--- a/frontend/src/pages/Trips/TripsLayout.tsx
++++ b/frontend/src/pages/Trips/TripsLayout.tsx
+@@ -161,6 +161,11 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
+               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
+               Try again
+             </button>
++            {import.meta.env.VITE_SUPPORT_EMAIL?.trim() && (
++              <a href={`mailto:${encodeURIComponent(import.meta.env.VITE_SUPPORT_EMAIL.trim())}`} {...sx(a.btn, a.btnGhost)}>
++                Contact support
++              </a>
++            )}
+           </div>
+         </div>
+       )
+diff --git a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+index d8cf536..baa2002 100644
+--- a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
++++ b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+@@ -72,12 +72,23 @@ describe("the Trips sign-in gate and this device", () => {
+     await keepTrip(store, "user_1", makeTrip({ id: "t1" }))
+   })
+   afterEach(() => {
++    vi.unstubAllEnvs()
+     vi.restoreAllMocks()
+     document.cookie = "__client_uat=; max-age=0"
+     document.cookie = "__session=; max-age=0"
+     clearBoot()
+   })
+ 
++  it("offers support on the stalled screen only when configured", () => {
++    stall.stalled = true
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "support@example.com")
++    const view = open()
++    expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", "mailto:support%40example.com")
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++    view.rerender(layout("/trips"))
++    expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
++  })
++
+   it("signed in: the pages are live, for that account", async () => {
+     Object.assign(auth, { isLoaded: true, isSignedIn: true, userId: "user_1", status: "ready" })
+     open()
+diff --git a/server/app.ts b/server/app.ts
+index f902f09..e0aa791 100644
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -12,6 +12,7 @@ import { CLERK_FRONTEND_API, CLERK_PROXY_PATH, clerkProxyHeaders, createClerkPro
+ import {
+   canReadMetrics,
+   createReadiness,
++  databaseHealth,
+   httpCheck,
+   metricsSnapshot,
+   onError,
+@@ -132,9 +133,13 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ // Instagram worker or the review sweep, so a check after a rollback can tell
+ // that the restored variables switched them off (docs/railway.md).
+ const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
++const database = databaseHealth(config.supabaseUrl, config.supabaseServiceKey);
++void database.refresh();
++setInterval(() => void database.refresh(), 20_000).unref();
+ app.get("/health", (c) =>
+   c.json({
+     status: "ok",
++    database: database.get(),
+     timestamp: new Date().toISOString(),
+     version: process.env.npm_package_version || "1.0.0",
+     environment: process.env.NODE_ENV || "development",
+diff --git a/server/src/app.hardening.test.ts b/server/src/app.hardening.test.ts
+index 7f7dbc0..5db9c98 100644
+--- a/server/src/app.hardening.test.ts
++++ b/server/src/app.hardening.test.ts
+@@ -27,6 +27,13 @@ test("every response carries the security headers", async () => {
+   expect(res.headers.get("cross-origin-resource-policy")).toBeNull()
+ })
+ 
++test("whoami requires a session and answers JSON", async () => {
++  const app = await loadApp()
++  const res = await app.request("/api/whoami")
++  expect(res.status).toBe(401)
++  expect(await res.json()).toEqual({ error: "unauthorized" })
++})
++
+ test("off Railway nothing is a preview: no noindex header, no preview fields", async () => {
+   const app = await loadApp()
+   const res = await app.request("/health")
+diff --git a/server/src/databaseHealth.test.ts b/server/src/databaseHealth.test.ts
+new file mode 100644
+index 0000000..c68b0cc
+--- /dev/null
++++ b/server/src/databaseHealth.test.ts
+@@ -0,0 +1,23 @@
++import { expect, test } from "bun:test";
++import { databaseHealth } from "./observability";
++
++test("database status handles missing configuration, failures and recovery", async () => {
++  expect(databaseHealth(undefined, "key").get()).toBe("unconfigured");
++  expect(databaseHealth("https://db.example", " ").get()).toBe("unconfigured");
++  let status = 503;
++  const health = databaseHealth("https://db.example/", "key", async (input, init) => {
++    expect(String(input)).toBe("https://db.example/auth/v1/health");
++    expect(new Headers(init?.headers).get("apikey")).toBe("key");
++    if (status === 0) throw new Error("offline");
++    return new Response(null, { status });
++  });
++  expect(health.get()).toBe("down");
++  await health.refresh();
++  expect(health.get()).toBe("down");
++  status = 200;
++  await health.refresh();
++  expect(health.get()).toBe("ok");
++  status = 0;
++  await health.refresh();
++  expect(health.get()).toBe("down");
++});
+diff --git a/server/src/mountApi.ts b/server/src/mountApi.ts
+index 5fbcbc5..31c60a8 100644
+--- a/server/src/mountApi.ts
++++ b/server/src/mountApi.ts
+@@ -1,5 +1,7 @@
+ import type { Context, Hono, Next } from "hono"
+ import { config } from "./config"
++import { isPreviewEnvironment } from "./railwayEnv"
++import { createWhoamiRouter } from "./routes/whoami"
+ import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
+ import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
+ import invokeRouter from "./routes/invoke"
+@@ -47,6 +49,7 @@ const verifyAuth = (authHeader: string | undefined) =>
+  * `config` (off in tests and in a Railway preview environment).
+  */
+ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } {
++  app.route("/api/whoami", createWhoamiRouter({ verifyAuth, clerkSecretKey: config.clerkSecretKey, preview: isPreviewEnvironment() }))
+   app.use("/api/invoke/*", streamHeaders)
+   app.use("/api/trips/:id/chat", streamHeaders)
+ 
+diff --git a/server/src/observability.ts b/server/src/observability.ts
+index 7aac64d..161b1db 100644
+--- a/server/src/observability.ts
++++ b/server/src/observability.ts
+@@ -156,6 +156,24 @@ export interface HealthCheck {
+   run: (signal: AbortSignal) => Promise<void>;
+ }
+ 
++/** A non-blocking, periodically refreshed database reachability snapshot. */
++export function databaseHealth(url?: string, key?: string, doFetch: typeof fetch = fetch) {
++  let status: "ok" | "down" | "unconfigured" = url?.trim() && key?.trim() ? "down" : "unconfigured";
++  async function refresh() {
++    if (!url?.trim() || !key?.trim()) return;
++    try {
++      const response = await doFetch(`${url.replace(/\/+$/, "")}/auth/v1/health`, {
++        headers: { apikey: key }, signal: AbortSignal.timeout(4_000),
++      });
++      await response.body?.cancel();
++      status = response.ok ? "ok" : "down";
++    } catch {
++      status = "down";
++    }
++  }
++  return { get: () => status, refresh };
++}
++
+ export interface ReadyReport {
+   status: "ok" | "degraded";
+   checkedAt: string;
+diff --git a/server/src/routes/whoami.test.ts b/server/src/routes/whoami.test.ts
+new file mode 100644
+index 0000000..7b132b1
+--- /dev/null
++++ b/server/src/routes/whoami.test.ts
+@@ -0,0 +1,20 @@
++import { expect, test } from "bun:test";
++import { createWhoamiRouter } from "./whoami";
++import { verifyClerkOptional } from "../middleware/clerkAuth";
++
++test("whoami verifies the bearer and reports the active deployment", async () => {
++  for (const [key, clerk, preview] of [["sk_live_x", "production", false], ["sk_test_x", "development", true], [undefined, "off", false]] as const) {
++    const app = createWhoamiRouter({ clerkSecretKey: key, preview, verifyAuth: (header) => verifyClerkOptional(header, { verifyToken: async (token) => {
++      if (token !== "valid") throw new Error("invalid");
++      return { sub: "user_123" };
++    } }) });
++    for (const authorization of [undefined, "Bearer invalid"]) {
++      const res = await app.request("/", { headers: authorization ? { authorization } : {} });
++      expect(res.status).toBe(401);
++      expect(await res.json()).toEqual({ error: "unauthorized" });
++    }
++    const res = await app.request("/", { headers: { authorization: "Bearer valid" } });
++    expect(res.headers.get("cache-control")).toBe("no-store");
++    expect(await res.json()).toEqual({ userId: "user_123", clerk, preview });
++  }
++});
+diff --git a/server/src/routes/whoami.ts b/server/src/routes/whoami.ts
+new file mode 100644
+index 0000000..0325457
+--- /dev/null
++++ b/server/src/routes/whoami.ts
+@@ -0,0 +1,17 @@
++import { Hono } from "hono";
++import { clerkInstanceKind } from "../railwayEnv";
++
++export function createWhoamiRouter(deps: {
++  verifyAuth: (header: string | undefined) => Promise<string | null>;
++  clerkSecretKey?: string;
++  preview: boolean;
++}) {
++  const app = new Hono();
++  app.get("/", async (c) => {
++    c.header("Cache-Control", "no-store");
++    const userId = await deps.verifyAuth(c.req.header("Authorization"));
++    if (!userId) return c.json({ error: "unauthorized" }, 401);
++    return c.json({ userId, clerk: clerkInstanceKind(deps.clerkSecretKey) ?? "off", preview: deps.preview });
++  });
++  return app;
++}
+
+
+======== SUBMISSION S09 ========
+diff --git a/.railway/railway.ts b/.railway/railway.ts
+index 000ec10..d9fefc7 100644
+--- a/.railway/railway.ts
++++ b/.railway/railway.ts
+@@ -55,6 +55,7 @@ const SET_IN_RAILWAY = [
+   "VITE_GOOGLE_PLACES_API_KEY",
+   "VITE_GOOGLE_MAP_TILES_API_KEY",
+   "VITE_ENABLE_SERVICE_WORKER",
++  "VITE_SUPPORT_EMAIL",
+ ] as const;
+ 
+ // What the Dockerfile reads (gitignore-style, from the repository root).
+diff --git a/Dockerfile b/Dockerfile
+index 90d271a..d0a0442 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -56,6 +56,7 @@ ARG VITE_POSTHOG_KEY
+ ARG VITE_POSTHOG_HOST
+ ARG VITE_GOOGLE_PLACES_API_KEY
+ ARG VITE_GOOGLE_MAP_TILES_API_KEY
++ARG VITE_SUPPORT_EMAIL
+ ARG VITE_ENABLE_SERVICE_WORKER
+ RUN bun run build
+ 
+diff --git a/frontend/.env.example b/frontend/.env.example
+index 5035494..fcccdc5 100644
+--- a/frontend/.env.example
++++ b/frontend/.env.example
+@@ -31,3 +31,6 @@ VITE_GOOGLE_PLACES_API_KEY=
+ # to VITE_GOOGLE_PLACES_API_KEY (you can enable both APIs on the same
+ # key); if neither is set, Map Mode falls back to the list view.
+ VITE_GOOGLE_MAP_TILES_API_KEY=
++
++# Optional contact link on the Trips sign-in stall screen.
++VITE_SUPPORT_EMAIL=
+diff --git a/frontend/src/pages/Trips/TripsLayout.tsx b/frontend/src/pages/Trips/TripsLayout.tsx
+index f8f47bf..02b41f1 100644
+--- a/frontend/src/pages/Trips/TripsLayout.tsx
++++ b/frontend/src/pages/Trips/TripsLayout.tsx
+@@ -161,6 +161,11 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
+               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
+               Try again
+             </button>
++            {import.meta.env.VITE_SUPPORT_EMAIL?.trim() && (
++              <a href={`mailto:${encodeURIComponent(import.meta.env.VITE_SUPPORT_EMAIL.trim())}`} {...sx(a.btn, a.btnGhost)}>
++                Contact support
++              </a>
++            )}
+           </div>
+         </div>
+       )
+diff --git a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+index d8cf536..df04ef2 100644
+--- a/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
++++ b/frontend/src/pages/Trips/offline/__tests__/layoutGate.test.tsx
+@@ -155,6 +155,17 @@ describe("the Trips sign-in gate and this device", () => {
+     expect(store.size()).toBeGreaterThan(0)
+   })
+ 
++  it("offers support on the stalled sign-in screen only when configured", () => {
++    stall.stalled = true
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "")
++    const view = open()
++    expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
++    vi.stubEnv("VITE_SUPPORT_EMAIL", "help@example.com")
++    view.rerender(layout("/trips"))
++    expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", "mailto:help%40example.com")
++    vi.unstubAllEnvs()
++  })
++
+   it("holds the boot screen at its sign-in step while checking, and gives way to the stall screen", async () => {
+     const boot = paintBoot("/trips")
+     const view = open()
+diff --git a/frontend/src/vite-env.d.ts b/frontend/src/vite-env.d.ts
+index 6e35ecd..794f34f 100644
+--- a/frontend/src/vite-env.d.ts
++++ b/frontend/src/vite-env.d.ts
+@@ -7,6 +7,7 @@ interface ImportMetaEnv {
+   readonly VITE_POSTHOG_KEY?: string
+   readonly VITE_SUPABASE_ANON_KEY?: string
+   readonly VITE_SUPABASE_URL?: string
++  readonly VITE_SUPPORT_EMAIL?: string
+   readonly VITE_API_BASE?: string
+   readonly VITE_ENABLE_SERVICE_WORKER?: string
+ }
+diff --git a/server/app.ts b/server/app.ts
+index f902f09..36ca748 100644
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -12,7 +12,7 @@ import { CLERK_FRONTEND_API, CLERK_PROXY_PATH, clerkProxyHeaders, createClerkPro
+ import {
+   canReadMetrics,
+   createReadiness,
+-  httpCheck,
++  httpCheck, createDatabaseStatus,
+   metricsSnapshot,
+   onError,
+   requestLog,
+@@ -131,6 +131,7 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
+ // (deploy/smoke.sh). `backgroundJobs` says whether this process runs the
+ // Instagram worker or the review sweep, so a check after a rollback can tell
+ // that the restored variables switched them off (docs/railway.md).
++const databaseStatus = createDatabaseStatus(config.supabaseUrl, config.supabaseServiceKey);
+ const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
+ app.get("/health", (c) =>
+   c.json({
+@@ -139,6 +140,7 @@ app.get("/health", (c) =>
+     version: process.env.npm_package_version || "1.0.0",
+     environment: process.env.NODE_ENV || "development",
+     commit: DEPLOYED_COMMIT,
++    database: databaseStatus.get(),
+     backgroundJobs: config.igWorkerEnabled || config.tripsReviewWorkerEnabled,
+     // In a preview (docs/pr-previews.md): that it is one, and which kind of
+     // Clerk instance it signs in with. scripts/wait-for-preview.ts reads both.
+diff --git a/server/src/app.tripsMount.test.ts b/server/src/app.tripsMount.test.ts
+index ed68e11..6be342d 100644
+--- a/server/src/app.tripsMount.test.ts
++++ b/server/src/app.tripsMount.test.ts
+@@ -26,3 +26,12 @@ test("GET /api/trips is mounted — unauthenticated is 401, not 404", async () =
+   const res = await app.request("/api/trips")
+   expect(res.status).toBe(401)
+ })
++
++ test("GET /api/whoami requires a session and health reports database", async () => {
++  const app = await loadApp()
++  const response = await app.request("/api/whoami")
++  expect(response.status).toBe(401)
++  expect(await response.json()).toEqual({ error: "unauthorized" })
++  const health = await (await app.request("/health")).json() as { database: string }
++  expect(["ok", "down", "unconfigured"]).toContain(health.database)
++})
+diff --git a/server/src/mountApi.ts b/server/src/mountApi.ts
+index 5fbcbc5..097a9e1 100644
+--- a/server/src/mountApi.ts
++++ b/server/src/mountApi.ts
+@@ -1,5 +1,7 @@
+ import type { Context, Hono, Next } from "hono"
+ import { config } from "./config"
++import { isPreviewEnvironment } from "./railwayEnv"
++import { createWhoamiRouter } from "./routes/whoami"
+ import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
+ import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
+ import invokeRouter from "./routes/invoke"
+@@ -47,6 +49,8 @@ const verifyAuth = (authHeader: string | undefined) =>
+  * `config` (off in tests and in a Railway preview environment).
+  */
+ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } {
++  app.route("/api/whoami", createWhoamiRouter({ verifyAuth, secretKey: config.clerkSecretKey, preview: isPreviewEnvironment() }))
++
+   app.use("/api/invoke/*", streamHeaders)
+   app.use("/api/trips/:id/chat", streamHeaders)
+ 
+diff --git a/server/src/observability.test.ts b/server/src/observability.test.ts
+index 80795a3..ed4b634 100644
+--- a/server/src/observability.test.ts
++++ b/server/src/observability.test.ts
+@@ -6,6 +6,7 @@ import { z } from "zod";
+ import {
+   canReadMetrics,
+   createReadiness,
++  createDatabaseStatus,
+   createTelemetryRouter,
+   httpCheck,
+   metricsSnapshot,
+@@ -154,3 +155,23 @@ test("canReadMetrics: the token from anywhere, or a local request without it", a
+   noToken.get("/m", (c) => c.text(canReadMetrics(c, undefined) ? "yes" : "no"));
+   expect(await (await noToken.request("/m", { headers: { Authorization: "Bearer " } })).text()).toBe("no");
+ });
++
++
++test("database status probes asynchronously and handles missing config and failures", async () => {
++  expect(createDatabaseStatus(undefined, "key").get()).toBe("unconfigured");
++  expect(createDatabaseStatus("https://db.example", "").get()).toBe("unconfigured");
++  for (const [response, expected] of [[200, "ok"], [503, "down"], [401, "down"]] as const) {
++    let resolve!: (value: Response) => void;
++    const fetcher = (() => new Promise<Response>((r) => { resolve = r; })) as typeof fetch;
++    const status = createDatabaseStatus("https://db.example", "key", fetcher);
++    expect(status.get()).toBe("down");
++    resolve(new Response(null, { status: response }));
++    await new Promise((r) => setTimeout(r, 0));
++    expect(status.get()).toBe(expected);
++    status.stop();
++  }
++  const status = createDatabaseStatus("https://db.example", "key", (() => Promise.reject(new Error("offline"))) as typeof fetch);
++  await new Promise((r) => setTimeout(r, 0));
++  expect(status.get()).toBe("down");
++  status.stop();
++});
+diff --git a/server/src/observability.ts b/server/src/observability.ts
+index 7aac64d..f906fff 100644
+--- a/server/src/observability.ts
++++ b/server/src/observability.ts
+@@ -199,6 +199,32 @@ export function createReadiness(checks: HealthCheck[], { ttlMs = 20_000, timeout
+   };
+ }
+ 
++/** A background probe keeps the liveness endpoint independent of upstream latency. */
++export function createDatabaseStatus(url: string | undefined, key: string | undefined, doFetch: typeof fetch = fetch) {
++  if (!url?.trim() || !key?.trim()) return { get: () => "unconfigured" as const, stop: () => {} };
++  let status: "ok" | "down" = "down";
++  let running = false;
++  const check = async () => {
++    if (running) return;
++    running = true;
++    try {
++      const response = await doFetch(`${url.replace(/\/$/, "")}/auth/v1/health`, {
++        headers: { apikey: key }, signal: AbortSignal.timeout(4_000), redirect: "manual",
++      });
++      status = response.ok ? "ok" : "down";
++      await response.body?.cancel();
++    } catch {
++      status = "down";
++    } finally {
++      running = false;
++    }
++  };
++  void check();
++  const timer = setInterval(() => { void check(); }, 20_000);
++  timer.unref();
++  return { get: () => status, stop: () => clearInterval(timer) };
++}
++
+ export function httpCheck(name: string, url: string, init: RequestInit = {}, doFetch: typeof fetch = fetch): HealthCheck {
+   return {
+     name,
+diff --git a/server/src/routes/whoami.test.ts b/server/src/routes/whoami.test.ts
+new file mode 100644
+index 0000000..86867d7
+--- /dev/null
++++ b/server/src/routes/whoami.test.ts
+@@ -0,0 +1,17 @@
++import { expect, test } from "bun:test"
++import { createWhoamiRouter } from "./whoami"
++import { verifyClerkOptional } from "../middleware/clerkAuth"
++
++test("whoami verifies the bearer and reports the effective deployment", async () => {
++  for (const [secretKey, clerk, preview] of [["sk_live_example", "production", false], ["sk_test_example", "development", true], [undefined, "off", false]] as const) {
++    const app = createWhoamiRouter({ secretKey, preview, verifyAuth: (header) => verifyClerkOptional(header, { verifyToken: async (token) => { if (token !== "valid") throw new Error(); return { sub: "user_123" } } }) })
++    for (const header of [undefined, "Bearer invalid"]) {
++      const res = await app.request("/", { headers: header ? { Authorization: header } : {} })
++      expect(res.status).toBe(401)
++      expect(await res.json()).toEqual({ error: "unauthorized" })
++    }
++    const res = await app.request("/", { headers: { Authorization: "Bearer valid" } })
++    expect(await res.json()).toEqual({ userId: "user_123", clerk, preview })
++    expect(res.headers.get("cache-control")).toBe("no-store")
++  }
++})
+diff --git a/server/src/routes/whoami.ts b/server/src/routes/whoami.ts
+new file mode 100644
+index 0000000..1f4cd83
+--- /dev/null
++++ b/server/src/routes/whoami.ts
+@@ -0,0 +1,13 @@
++import { Hono } from "hono"
++import { clerkInstanceKind } from "../railwayEnv"
++
++export function createWhoamiRouter(deps: { verifyAuth: (header: string | undefined) => Promise<string | null>; secretKey?: string; preview: boolean }) {
++  const router = new Hono()
++  router.get("/", async (c) => {
++    c.header("Cache-Control", "no-store")
++    const userId = await deps.verifyAuth(c.req.header("Authorization"))
++    if (!userId) return c.json({ error: "unauthorized" }, 401)
++    return c.json({ userId, clerk: clerkInstanceKind(deps.secretKey) ?? "off", preview: deps.preview })
++  })
++  return router
++}
