@@ -228,3 +228,28 @@ test("still never repeats a sign-in or any other write", async () => {
     expect(bodies.length).toBe(1);
   }
 });
+
+test("a token request's body is capped before it is held to be sent again", async () => {
+  const { app, calls } = proxiedApp();
+  const chunk = new Uint8Array(256 * 1024).fill(0x61);
+  let pulled = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulled >= 64 * 1024 * 1024) return controller.close();
+      pulled += chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  });
+  const res = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client/sessions/sess_1/tokens", {
+    method: "POST", body, duplex: "half",
+  } as RequestInit));
+  expect(res.status).toBe(413);
+  expect(pulled).toBeLessThan(1024 * 1024);
+  expect(calls).toHaveLength(0);
+  // A real one (a few form fields) still goes through.
+  const ok = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client/sessions/sess_1/tokens", {
+    method: "POST", body: "organization_id=", headers: { "content-type": "application/x-www-form-urlencoded" },
+  }));
+  expect(ok.status).toBe(200);
+  expect(new TextDecoder().decode(calls[0]!.init.body as ArrayBuffer)).toBe("organization_id=");
+});

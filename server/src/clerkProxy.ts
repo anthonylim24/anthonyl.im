@@ -11,6 +11,36 @@ const DROPPED_RESPONSE_HEADERS = ["content-encoding", "content-length", "transfe
 
 const RETRY_PAUSE_MS = 150;
 
+/** A token or touch request carries a few form fields. Its body is held in
+ *  memory (to send it twice), so anything past this is refused unread. */
+const REPEATABLE_BODY_MAX_BYTES = 64 * 1024;
+
+/** The whole body, or null as soon as it runs past `max` bytes. */
+async function readCapped(request: Request, max: number): Promise<ArrayBuffer | null> {
+  if (Number(request.headers.get("content-length") ?? 0) > max) return null;
+  if (!request.body) return new ArrayBuffer(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
 // Hop-by-hop headers describe the connection a request arrived on (RFC 9110
 // §7.6.1), not the request. nginx sends Bun `Connection: close`; passed on,
 // it made Bun open a new TLS connection to Clerk for every request, and each
@@ -81,7 +111,11 @@ export function createClerkProxy({
     const repeatable = !hasBody || REPEATABLE_WRITE.test(path);
     // A repeatable write's body (a few bytes) is read first so it can be sent
     // again; any other body streams straight through.
-    const body = !hasBody ? undefined : repeatable ? await c.req.arrayBuffer() : c.req.raw.body;
+    const body = !hasBody ? undefined : repeatable ? await readCapped(c.req.raw, REPEATABLE_BODY_MAX_BYTES) : c.req.raw.body;
+    if (body === null) {
+      c.header("Cache-Control", "no-store");
+      return c.json({ errors: [{ code: "request_body_too_large", message: "Request body too large." }] }, 413);
+    }
     const deadline = hasBody && repeatable ? repeatableWriteTimeoutMs : timeoutMs;
     const attempt = () =>
       doFetch(target, {
