@@ -171,7 +171,7 @@ export function formatAmountInput(amount: number, currency: string): string {
 
 /**
  * Read a typed amount the way people write them: "1,200.50", "1.200,50",
- * "1200,5", "€12", "1 200". The last separator followed by one or two digits
+ * "1200,5", "€12", "1 200", "1,23,456" (lakh). The last separator followed by one or two digits
  * is the decimal point; a lone "," or (for whole-unit currencies such as KRW)
  * a lone "." followed by exactly three digits groups thousands. Returns the
  * amount rounded to the currency's minor unit, or null when it isn't one
@@ -201,7 +201,12 @@ export function parseAmount(text: string, currency = "USD"): number | null {
   const [intPart = "", fracPart = ""] = parts
   if (fracPart.includes(group)) return null
   const groups = intPart.split(group)
-  if (groups.length > 1 && (groups[0] === "" || groups.slice(1).some((g) => g.length !== 3))) return null
+  // Thousands ("123,456,789"), or Indian lakh and crore ("12,34,56,789"): three
+  // digits last, pairs before them, one or two leading.
+  const thousands = groups.slice(1).every((g) => g.length === 3)
+  const lakh =
+    group === "," && groups.length > 2 && groups[0]!.length <= 2 && groups[groups.length - 1]!.length === 3 && groups.slice(1, -1).every((g) => g.length === 2)
+  if (groups.length > 1 && (groups[0] === "" || !(thousands || lakh))) return null
   const value = Number(`${groups.join("") || "0"}.${fracPart}`)
   if (!Number.isFinite(value) || value > MAX_AMOUNT) return null
   return roundMinor(value, currency)
