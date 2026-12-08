@@ -69,6 +69,20 @@ describe('ProgressPage', () => {
     expect(screen.getByRole('listitem', { name: /: 20 seconds$/ })).toBeInTheDocument()
   })
 
+  it('holds the time-of-day insight until there are five sessions', () => {
+    const morning = new Date()
+    morning.setHours(8, 0, 0, 0)
+    seedSession({ date: morning.toISOString() })
+    const { unmount } = render(<MemoryRouter><ProgressPage /></MemoryRouter>)
+    expect(screen.queryByText(/is your time/)).not.toBeInTheDocument()
+    expect(screen.getByText(/after five sessions/)).toBeInTheDocument()
+    unmount()
+
+    for (let i = 0; i < 4; i++) seedSession({ date: morning.toISOString() })
+    render(<MemoryRouter><ProgressPage /></MemoryRouter>)
+    expect(screen.getByText(/Morning is your time: 100% of your sessions/)).toBeInTheDocument()
+  })
+
   it('requires confirmation before clearing history', () => {
     seedSession()
     render(<MemoryRouter><ProgressPage /></MemoryRouter>)

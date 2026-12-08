@@ -56,6 +56,9 @@ export function getDayPart(date: Date): DayPart {
   return 'night'
 }
 
+/** Sessions needed before the page names a time of day as yours: one morning is not a habit. */
+export const DAY_PART_MIN_SESSIONS = 5
+
 export interface DayPartSummary {
   counts: Record<DayPart, number>
   total: number

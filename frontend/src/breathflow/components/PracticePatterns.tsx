@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { layout } from '@/styles/common.stylex'
 import { sx } from '@/styles/merge'
-import { DAY_PARTS, DAY_PART_LABELS, type DayPartSummary, type Lifetime, type TechniqueCalm, type WeekTotal } from '../gamify/patterns'
+import { DAY_PARTS, DAY_PART_LABELS, DAY_PART_MIN_SESSIONS, type DayPartSummary, type Lifetime, type TechniqueCalm, type WeekTotal } from '../gamify/patterns'
 import { techniquePigment } from '../pigments'
 import { getProtocol } from '../protocols/catalog'
 import { pg } from '../styles/progress.stylex'
@@ -103,9 +103,11 @@ export function DayParts({ summary }: { summary: DayPartSummary }) {
         })}
       </ul>
       <p {...sx(pg.patternNote)}>
-        {share >= 50
-          ? `${DAY_PART_LABELS[summary.top]} is your time: ${share}% of your sessions. A fixed slot is what makes a habit stick.`
-          : `No fixed slot yet; ${DAY_PART_LABELS[summary.top].toLowerCase()} leads with ${share}%. Picking one time of day makes it easier to return.`}
+        {summary.total < DAY_PART_MIN_SESSIONS
+          ? 'Your time of day shows after five sessions.'
+          : share >= 50
+            ? `${DAY_PART_LABELS[summary.top]} is your time: ${share}% of your sessions. A fixed slot is what makes a habit stick.`
+            : `No fixed slot yet; ${DAY_PART_LABELS[summary.top].toLowerCase()} leads with ${share}%. Picking one time of day makes it easier to return.`}
       </p>
     </div>
   )
