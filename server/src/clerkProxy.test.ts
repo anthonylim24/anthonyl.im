@@ -24,7 +24,7 @@ test("forwards to Clerk's Frontend API with the proxy headers", async () => {
   const res = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client?_clerk_js_version=5", {
     headers: {
       "cf-connecting-ip": "203.0.113.7", "cf-ray": "a669-SJC", "cf-visitor": '{"scheme":"https"}', "cf-worker": "anthonyl.im",
-      "x-forwarded-for": "6.6.6.6", host: "anthonyl.im", cookie: "__client=abc", "user-agent": "test",
+      "x-forwarded-for": "172.71.1.1", host: "anthonyl.im", cookie: "__client=abc", "user-agent": "test",
     },
   }));
 

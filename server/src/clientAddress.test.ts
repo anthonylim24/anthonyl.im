@@ -42,10 +42,21 @@ describe("clientAddress on Railway", () => {
   });
 });
 
+// Header shapes nginx on the droplet produces (deploy/nginx/anthonyl.im.conf):
+// X-Forwarded-For ends with, and X-Real-IP is, the peer nginx saw.
 describe("clientAddress behind our own proxy", () => {
   const none = {};
+  test("through Cloudflare, the visitor is the one Cloudflare names", () => {
+    expect(from({ "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "198.51.100.7, 172.71.1.1", "x-real-ip": "172.71.1.1" }, none)).toBe("198.51.100.7");
+  });
+
+  test("on a request straight to the origin, a typed CF-Connecting-IP is ignored", () => {
+    expect(from({ "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "203.0.113.50", "x-real-ip": "203.0.113.50" }, none)).toBe("203.0.113.50");
+    expect(from({ "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "198.51.100.7, 203.0.113.50" }, none)).toBe("203.0.113.50");
+    expect(from({ "cf-connecting-ip": "198.51.100.7" }, none)).toBeUndefined();
+  });
+
   test("keeps the order that chain produced", () => {
-    expect(from({ "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "10.9.9.1" }, none)).toBe("198.51.100.7");
     expect(from({ "x-forwarded-for": "1.1.1.1, 203.0.113.9" }, none)).toBe("203.0.113.9");
     expect(from({ "x-real-ip": "203.0.113.9" }, none)).toBe("203.0.113.9");
     expect(from({}, none)).toBeUndefined();
