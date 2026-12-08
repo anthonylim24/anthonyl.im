@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowRight, Sparkles, Square } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
+import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { useTabTitle } from "@/hooks/useTabTitle"
 import { useGetToken } from "@/lib/safeAuth"
 import { createTrip, generateItinerary, updateTrip } from "./tripsApi"
@@ -139,6 +140,9 @@ export function TripCreate() {
   const sharedPost = extractInstagramUrls(params.get("instagram") ?? "")[0] ?? null
 
   const busy = phase.k !== "idle"
+  // The fields are disabled meanwhile, so an app update would otherwise
+  // reload a page that looks idle: mid-draft, onto an empty form.
+  useReloadBlock("trips-create", busy)
   const badRange = endDate < startDate
   const days = badRange ? 0 : dayCount(startDate, endDate)
   const tooLong = days > LIMITS.days
