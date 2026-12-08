@@ -122,6 +122,12 @@ ENV NODE_ENV=production \
     LANG=C.UTF-8 \
     HOME=/home/bun
 
+# The commit the image was built from, for /health. Railway passes its own
+# variable to a build that declares it; any other build leaves it empty. Last,
+# so a new commit rebuilds no layer above.
+ARG RAILWAY_GIT_COMMIT_SHA
+ENV APP_COMMIT=${RAILWAY_GIT_COMMIT_SHA}
+
 # The server downloads and decodes media from the internet; it does not need
 # root for any of it.
 USER bun

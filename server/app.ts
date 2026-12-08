@@ -121,10 +121,14 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
 // Health. `/health` answers from memory (deploys and the droplet watchdog poll
 // it); `/health/ready` also asks the services sign-in and trips depend on, and
 // `/health/metrics` reports request counts, latencies and memory.
-// `commit` is the commit Railway built this deployment from (it sets the
-// variable itself; null anywhere else). The deploy check waits for it to
-// read the commit it is checking (deploy/smoke.sh).
-const DEPLOYED_COMMIT = process.env.RAILWAY_GIT_COMMIT_SHA || null;
+// `commit` is the commit this deployment was built from: the image carries
+// it as APP_COMMIT (Dockerfile), because Railway sets its own variable on a
+// build's deployment but not on a rollback to it. Null on a host that is not
+// an image. The deploy check waits for it to read the commit it is checking
+// (deploy/smoke.sh). `backgroundJobs` says whether this process runs the
+// Instagram worker or the review sweep, so a check after a rollback can tell
+// that the restored variables switched them off (docs/railway.md).
+const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
 app.get("/health", (c) =>
   c.json({
     status: "ok",
@@ -132,6 +136,7 @@ app.get("/health", (c) =>
     version: process.env.npm_package_version || "1.0.0",
     environment: process.env.NODE_ENV || "development",
     commit: DEPLOYED_COMMIT,
+    backgroundJobs: config.igWorkerEnabled || config.tripsReviewWorkerEnabled,
     // In a preview (docs/pr-previews.md): that it is one, and which kind of
     // Clerk instance it signs in with. scripts/wait-for-preview.ts reads both.
     ...(preview ? { preview: true, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off" } : {}),
