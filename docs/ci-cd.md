@@ -8,10 +8,9 @@
 ```
 PR → .github/workflows/pr.yml
         ├─ pr-server-tests          bun run typecheck:server, then bun test --parallel --bail server/src  (incl. appLoad smoke)
-        ├─ pr-frontend-typecheck    tsc -b --noEmit
         ├─ pr-frontend-lint         eslint . (zero errors; warnings allowed)
         ├─ pr-frontend-build        tsc -b && vite build (stub .env)
-        ├─ pr-frontend-tests-1/-2   vitest run --shard=1/2 and --shard=2/2 (vitest was the slowest sibling)
+        ├─ pr-frontend-tests-1..4   vitest run --shard=N/4
         ├─ pr-cloud-setup           .codex/setup.sh → check.sh + invariant lints
         └─ pr-gate (aggregate)      ← starts immediately; ONLY required context
 
@@ -46,7 +45,7 @@ Both deploys run while the droplet is the fallback for the Railway cutover. Rail
 
 `pr.yml` also triggers on `merge_group` (merge queue).
 
-`pr-cloud-setup` runs both `.codex/cloud-setup.test.sh` and `.claude/cloud/cloud-setup.test.sh`. It restores only the Bun package tarball cache (restore-only, same key `setup-ci` saves); `node_modules` stays uncached so `.codex/setup.sh` still links both trees from scratch.
+`pr-cloud-setup` runs both `.codex/cloud-setup.test.sh` and `.claude/cloud/cloud-setup.test.sh`. It restores only the Bun package tarball cache (restore-only, same key `setup-ci` saves); `node_modules` stays uncached so `.codex/setup.sh` still links both trees from scratch. On a PR that changes none of the bootstrap's inputs (`.codex/`, `.claude/`, package manifests and lockfiles, tsconfigs, `.bun-version`, `.nvmrc`, `pr.yml`, `.github/actions/`) it runs only the invariant lints.
 
 Branch protection config: `.github/branch-protection.json` (`contexts` + GitHub Actions `checks`: `pr-gate`, `enforce_admins: true`).
 
@@ -120,7 +119,7 @@ Secrets: `SSH_HOST`, `SSH_USERNAME`, `SSH_KEY`, `FRONTEND_ENV`, `VITE_CLERK_PUBL
 | Failure | Catch |
 |---------|--------|
 | Missing/renamed server export (crash at start-up) | `server/src/appLoad.test.ts` via `bun test server/src` |
-| Frontend types green in vite/esbuild but red in `tsc` | `pr-frontend-typecheck` + `bun run typecheck` |
+| Frontend types green in vite/esbuild but red in `tsc` | `pr-frontend-build` (`tsc -b`) + `bun run typecheck` |
 | Server code that Bun runs but `tsc` rejects (a removed name, a wrong call) | `bun run typecheck:server` in `pr-server-tests` and `.codex/check.sh` |
 | React hook misuse (`set-state-in-effect`, refs read in render) | `pr-frontend-lint` |
 | Cloud agent builds before `frontend/node_modules` exists → TS 5.x fallback | `.codex/lib.sh` `verify_frontend_typescript` |
@@ -139,7 +138,7 @@ Secrets: `SSH_HOST`, `SSH_USERNAME`, `SSH_KEY`, `FRONTEND_ENV`, `VITE_CLERK_PUBL
 - Playwright e2e — opt-in via `.claude/cloud/e2e.sh`
 - PR previews — Railway builds them; `preview.yml` checks the result, not check.sh
 
-Frontend **unit** tests ARE in GitHub `pr-gate` (`pr-frontend-tests-1` and `pr-frontend-tests-2`, one vitest shard each). Older docs saying they are excluded are stale.
+Frontend **unit** tests ARE in GitHub `pr-gate` (`pr-frontend-tests-1` to `-4`, one vitest shard each). Older docs saying they are excluded are stale.
 
 ## Editing checklist
 

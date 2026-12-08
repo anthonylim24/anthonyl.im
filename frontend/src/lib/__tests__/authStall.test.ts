@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, renderHook } from "@testing-library/react"
 import { runPromise } from "@/effect/runtime"
 import { PROBE_DEADLINE_MS, STALL_AFTER_MS, diagnose, probeDelay, reloadToRecover, useAuthStall } from "../authStall"
@@ -12,6 +12,13 @@ vi.mock("../lazyRetry", async (original) => ({
 }))
 
 const PROXY = "https://anthonyl.im/__clerk"
+
+// The telemetry sender is a lazy chunk. On a cold worker its first import can
+// outlast the fake-timer window a test advances, so the report it asserts on
+// arrives late. Load it before any test starts.
+beforeAll(async () => {
+  await import("../telemetrySend")
+})
 
 function stubFetch(answers: { health?: number | Error; auth?: number | Error }) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {

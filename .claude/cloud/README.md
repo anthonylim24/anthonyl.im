@@ -74,7 +74,7 @@ It will **not** catch:
 
 - ESLint violations (`bun run lint`) — pre-existing failures on main.
 - Frontend unit test regressions (`bun run test:run`) — those run in GitHub
-  `pr-frontend-tests-1` and `-2` (part of `pr-gate`) but are kept out of the cloud
+  `pr-frontend-tests-1` to `-4` (part of `pr-gate`) but are kept out of the cloud
   verify loop for speed. Run them locally before merging frontend changes.
 - Runtime errors visible only in the browser (use `e2e.sh` for those).
 
