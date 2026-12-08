@@ -560,3 +560,26 @@ describe('trips import additions', () => {
     expect(enqueue).toHaveBeenCalledWith('u', 'https://www.instagram.com/reel/abc/', { skipVideo: false });
   });
 });
+
+describe('DELETE /api/instagram/jobs/:id', () => {
+  const app = (deleteJob?: (jobId: number, userId: string) => Promise<'deleted' | 'busy' | 'missing'>) =>
+    new Hono().use('*', withAuth('u1')).route('/', createInstagramPlacesRouter({
+      enqueue: mock(async () => ({} as any)), listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob,
+      listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays: noopSetIgPlaceDays,
+      deleteJob,
+    }));
+
+  test('204 once the caller’s own import is gone', async () => {
+    const deleteJob = mock(async () => 'deleted' as const);
+    const res = await app(deleteJob).request('/jobs/12', { method: 'DELETE' });
+    expect(res.status).toBe(204);
+    expect(deleteJob).toHaveBeenCalledWith(12, 'u1');
+  });
+
+  test('404 for someone else’s or a missing import, 409 while it is being read, 400 for a bad id', async () => {
+    expect((await app(async () => 'missing').request('/jobs/12', { method: 'DELETE' })).status).toBe(404);
+    expect((await app(async () => 'busy').request('/jobs/12', { method: 'DELETE' })).status).toBe(409);
+    expect((await app(async () => 'deleted').request('/jobs/abc', { method: 'DELETE' })).status).toBe(400);
+    expect((await app().request('/jobs/12', { method: 'DELETE' })).status).toBe(501);
+  });
+});

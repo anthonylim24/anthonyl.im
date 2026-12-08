@@ -962,3 +962,45 @@ grant execute on function public.trip_review_heartbeat(text, text, int, int) to 
 grant execute on function public.trip_review_release(text, text, int) to service_role;
 grant execute on function public.trip_review_fail(text, text, int, text, int, jsonb) to service_role;
 grant execute on function public.trip_review_complete(text, text, int, jsonb, text, jsonb, timestamptz, timestamptz) to service_role;
+
+
+-- ============================================================
+-- Instagram import: kept media and deleting an import
+-- (supabase/migrations/20261208_ig_media_and_delete.sql)
+-- instagram_posts.media lists the pictures copied into the private
+-- `ig-media` bucket, each { n, type } at `<shortcode>/<n>.jpg`.
+-- ig_delete_job removes one import and the places it gave its user;
+-- a running job is refused.
+-- ============================================================
+
+alter table public.instagram_posts
+  add column if not exists media jsonb not null default '[]'::jsonb;
+
+insert into storage.buckets (id, name, public)
+values ('ig-media', 'ig-media', false)
+on conflict (id) do nothing;
+
+create or replace function public.ig_delete_job(p_id bigint, p_user_id text)
+returns text
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare
+  job public.instagram_jobs;
+begin
+  select * into job
+    from public.instagram_jobs
+   where id = p_id and user_id = p_user_id
+   for update;
+  if not found then return 'missing'; end if;
+  if job.status = 'running'::ig_job_status then return 'busy'; end if;
+
+  if job.post_id is not null then
+    delete from public.instagram_places
+     where user_id = p_user_id and post_id = job.post_id;
+  end if;
+  -- The job's log lines go with it (on delete cascade).
+  delete from public.instagram_jobs where id = p_id;
+  return 'deleted';
+end $$;
+
+revoke execute on function public.ig_delete_job(bigint, text) from public, anon, authenticated;
+grant execute on function public.ig_delete_job(bigint, text) to service_role;

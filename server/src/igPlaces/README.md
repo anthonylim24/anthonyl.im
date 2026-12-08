@@ -24,6 +24,14 @@ See the Instagram import row in [`docs/trips.md`](../../../docs/trips.md)
 (routes, job lifecycle, client sheet). The keys each stage needs are checked
 in `server/src/config.ts`.
 
+## Kept pictures
+
+`media.ts` copies a post's first pictures into the private `ig-media` storage
+bucket (`supabase/migrations/20261208_ig_media_and_delete.sql`) and
+`routes/igMedia.ts` serves them. A post read before this existed gets its
+pictures the next time it is read again, once its stored addresses are over an
+hour old (`createCachedPostLookup` in `wire.ts` then asks for a fresh scrape).
+
 ## Manual dry-run
 
 ```bash

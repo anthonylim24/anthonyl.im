@@ -443,6 +443,7 @@ export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, 
             lat: selected.lat,
             lng: selected.lng,
             category: selected.item.reservation?.type ?? selected.item.location?.category,
+            links: selected.item.links,
           }
         : null,
     [selected],

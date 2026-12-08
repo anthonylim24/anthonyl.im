@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
-import { ArrowRight, Check, ClipboardPaste, ExternalLink, Film, Link2, Plus, RotateCw, Search, Trash2, X } from "lucide-react"
+import { ArrowRight, Check, ClipboardPaste, ExternalLink, Eye, EyeOff, Film, Link2, Play, Plus, RotateCw, Search, Trash2, X } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useReducedMotion } from "@/hooks/useReducedMotion"
@@ -10,14 +10,15 @@ import { DialogFrame, Spinner } from "../components/kit"
 import { Select } from "../components/Select"
 import { useClosing } from "../components/presence"
 import { AtlasMap } from "../map/AtlasMap"
-import { centroid, corePoints, distanceMeters, isLocated, type AtlasPin, type LngLat } from "../map/geo"
+import { corePoints, isLocated, type AtlasPin, type LngLat } from "../map/geo"
 import { plural, resolveAccent } from "../meta"
 import { ItemIcon } from "../ItemIcon"
 import type { ItineraryItem, Trip } from "../types"
-import { bestDayFor, dayWithPlace, extractInstagramUrls, jobProgress, placeCategory, placeWhere, postLabel, stopFromPlace } from "./instagram"
+import { bestDayFor, coverOf, dayWithPlace, extractInstagramUrls, jobProgress, placeCategory, placesElsewhere, placeWhere, postLabel, postLink, stopFromPlace, tripGround } from "./instagram"
 import { IgGlyph } from "./IgGlyph"
 import { ig as s } from "./instagram.stylex"
-import { listSaved, removeSaved, type GetToken, type IgJob, type IgPlace, type SavedPlace } from "./instagramApi"
+import { listSaved, removeSaved, type GetToken, type IgJob, type IgMedia, type IgPlace, type SavedPlace } from "./instagramApi"
+import { pv } from "../ideas/preview.stylex"
 import { useInstagramImport } from "./useInstagramImport"
 import { useMedia } from "../useMedia"
 
@@ -44,13 +45,16 @@ export interface InstagramSheetProps {
 const canReadClipboard =
   typeof navigator !== "undefined" && typeof (navigator as { clipboard?: Partial<Clipboard> }).clipboard?.readText === "function"
 
-/** Saved places within this distance of the trip are listed first. */
-const NEAR_M = 150_000
+/** Earlier posts listed before the traveller asks for more. */
+const RECENT = 4
 
 const pinId = (place: Pick<IgPlace, "id">) => `ig-${place.id}`
 
-/** How long a removed Saved place can be brought back before it is deleted. */
+/** How long a removed Saved place or a deleted post can be brought back before it is gone. */
 export const REMOVE_UNDO_MS = 6000
+
+/** Taken out of the list, not yet deleted on the server: Undo still works. */
+type Removal = { kind: "place"; place: SavedPlace } | { kind: "post"; job: IgJob }
 
 type Tab = "posts" | "saved"
 const TABS: readonly Tab[] = ["posts", "saved"]
@@ -76,9 +80,10 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
   const [saved, setSaved] = useState<SavedList>({ status: "loading" })
   const [query, setQuery] = useState("")
   const [savedBusy, setSavedBusy] = useState(false)
-  /** A Saved place taken out of the list but not yet deleted on the server. */
-  const [removing, setRemoving] = useState<SavedPlace | null>(null)
-  const removal = useRef<{ place: SavedPlace; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const [removing, setRemoving] = useState<Removal | null>(null)
+  const removal = useRef<{ what: Removal; timer: ReturnType<typeof setTimeout> } | null>(null)
+  /** Places that are not where this trip is stay out of the list and off the map until asked for. */
+  const [showElsewhere, setShowElsewhere] = useState(false)
   const undoRef = useRef<HTMLButtonElement>(null)
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
   const inputRef = useRef<HTMLInputElement>(null)
@@ -173,21 +178,28 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
     clearTimeout(pending.timer)
     removal.current = null
     setRemoving(null)
-    setSaved((current) =>
-      current.status === "ready"
-        ? { ...current, places: current.places.filter((p) => p.id !== pending.place.id), total: Math.max(0, current.total - 1) }
-        : current,
-    )
-    removeSaved(getToken, pending.place.id).catch((err: unknown) => {
-      imp.setProblem(`Couldn’t remove ${pending.place.name}. (${errorMessage(err)})`)
+    const { what } = pending
+    const leaves = (place: SavedPlace) => (what.kind === "place" ? place.id === what.place.id : place.post_id != null && place.post_id === what.job.post_id)
+    setSaved((current) => {
+      if (current.status !== "ready") return current
+      const places = current.places.filter((place) => !leaves(place))
+      return { ...current, places, total: Math.max(0, current.total - (current.places.length - places.length)) }
+    })
+    if (what.kind === "post") {
+      // The post's places leave Saved with it; the hook says so if the delete fails.
+      void imp.remove(what.job)
+      return
+    }
+    removeSaved(getToken, what.place.id).catch((err: unknown) => {
+      imp.setProblem(`Couldn’t remove ${what.place.name}. (${errorMessage(err)})`)
       void loadSaved(query)
     })
   })
 
-  const removeFromSaved = useLatestCallback((place: SavedPlace) => {
+  const startRemoval = useLatestCallback((what: Removal) => {
     commitRemoval()
-    removal.current = { place, timer: setTimeout(commitRemoval, REMOVE_UNDO_MS) }
-    setRemoving(place)
+    removal.current = { what, timer: setTimeout(commitRemoval, REMOVE_UNDO_MS) }
+    setRemoving(what)
   })
 
   const undoRemoval = () => {
@@ -260,21 +272,41 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
     }
   }
 
-  const jobs = useMemo(() => [...imp.session, ...imp.recent], [imp.session, imp.recent])
-  // Saved places are for every trip; the ones near this trip come first.
-  const tripCenter = useMemo<LngLat | null>(
-    () =>
-      centroid(trip.days.flatMap((d) => d.items.filter(isLocated).map((i) => ({ lat: i.location.lat, lng: i.location.lng })))) ??
-      trip.center ??
-      null,
-    [trip.days, trip.center],
-  )
-  const isNear = (place: IgPlace) =>
-    tripCenter != null && place.lat != null && place.lng != null && distanceMeters(tripCenter, { lat: place.lat, lng: place.lng }) < NEAR_M
-  const savedPlaces = saved.status === "ready" ? saved.places.filter((place) => place.id !== removing?.id) : []
-  const savedNear = savedPlaces.filter(isNear)
-  const savedFar = savedPlaces.filter((place) => !isNear(place))
-  const shown: IgPlace[] = tab === "posts" ? jobs.flatMap((job) => job.places) : savedNear.length > 0 ? savedNear : savedFar
+  // A post being deleted is out of view at once, with the places it gave.
+  const leaving = removing?.kind === "post" ? removing.job : null
+  const session = useMemo(() => imp.session.filter((job) => job.id !== leaving?.id), [imp.session, leaving])
+  const earlier = useMemo(() => imp.recent.filter((job) => job.id !== leaving?.id), [imp.recent, leaving])
+  // Imports are for every trip; this trip shows the ones that are where it is.
+  const ground = useMemo(() => tripGround(trip), [trip])
+  // Posts read in this sitting always show: the traveller just asked for them.
+  const elsewherePosts = useMemo(() => placesElsewhere(ground, earlier.flatMap((job) => job.places)), [ground, earlier])
+  const placesOf = (job: IgJob) => (showElsewhere ? job.places : job.places.filter((place) => !elsewherePosts.has(place.id)))
+  const recentHere = earlier.filter((job) => job.places.some((place) => !elsewherePosts.has(place.id))).slice(0, RECENT)
+  const recentAway = earlier.filter((job) => job.places.every((place) => elsewherePosts.has(place.id)))
+  const recent = showElsewhere ? [...recentHere, ...recentAway] : recentHere
+  const jobs = [...session, ...recent]
+  const hiddenInPosts = [...recentHere, ...recentAway].reduce((n, job) => n + job.places.filter((place) => elsewherePosts.has(place.id)).length, 0)
+  const savedPlaces =
+    saved.status === "ready"
+      ? saved.places.filter((place) => (removing?.kind === "place" ? place.id !== removing.place.id : leaving?.post_id == null || place.post_id !== leaving.post_id))
+      : []
+  const elsewhereSaved = placesElsewhere(ground, savedPlaces)
+  const savedNear = savedPlaces.filter((place) => !elsewhereSaved.has(place.id))
+  const savedFar = savedPlaces.filter((place) => elsewhereSaved.has(place.id))
+  const hiddenCount = tab === "posts" ? hiddenInPosts : savedFar.length
+  const shown: IgPlace[] =
+    tab === "posts"
+      ? [...session.flatMap((job) => job.places), ...recent.flatMap(placesOf)]
+      : showElsewhere
+        ? [...savedNear, ...savedFar]
+        : savedNear
+  /** What each place on the map came from, for its pin's card. */
+  const sourceOf = (place: IgPlace): { media: IgMedia[]; from: string | undefined } => {
+    const job = jobs.find((other) => other.places.some((p) => p.id === place.id))
+    if (job) return { media: job.post_preview?.media ?? [], from: postLabel(job) }
+    const post = (place as Partial<SavedPlace>).post
+    return { media: post?.media ?? [], from: post?.owner_username ? `@${post.owner_username}` : undefined }
+  }
   // Keyed on the ids: a poll that rebuilds the same places keeps the pins,
   // and so the map's framing, where they are.
   const shownIds = shown.map((p) => p.id).join(",")
@@ -322,6 +354,10 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
         bare={!wide}
         flat
         onHover={setHot}
+        pinPreview={(id) => {
+          const place = shown.find((other) => pinId(other) === id)
+          return place ? <PinCard place={place} {...sourceOf(place)} /> : null
+        }}
         onSelect={(id) => {
           setHot(id)
           listRef.current
@@ -333,17 +369,48 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
         {wide && (
           <p {...sx(s.mapNote)}>
             {plural(pins.length, "place")}
-            {tab === "saved" && savedNear.length > 0 ? " near this trip" : ""}
+            {hiddenCount > 0 && !showElsewhere ? " near this trip" : ""}
             {pins.some((pin) => pin.variant === "stop") ? " · ticked are on the trip" : ""}
           </p>
         )}
       </AtlasMap>
     ) : null
 
+  const postCard = (job: IgJob, places: IgPlace[]) => (
+    <PostCard
+      key={job.id}
+      job={job}
+      places={places}
+      trip={trip}
+      hot={hot}
+      deepening={imp.deepening.has(job.id)}
+      dayLabel={(place) => {
+        const day = dayFor(place)
+        return day ? `Day ${dayNumber(day.id)}` : ""
+      }}
+      onHover={setHot}
+      onAdd={(list) => add(list, postLink(job))}
+      onRetry={() => void imp.retry(job)}
+      onDeepen={() => void imp.deepen(job)}
+      onDelete={() => startRemoval({ kind: "post", job })}
+    />
+  )
+
   const hint =
     imp.problem ??
     (text.trim() !== "" && urls.length === 0 ? "That doesn’t look like an Instagram link. In Instagram: Share, then Copy link." : null)
-  const savedTotal = saved.status === "ready" ? Math.max(0, saved.total - (removing ? 1 : 0)) : 0
+  const savedTotal = saved.status === "ready" ? Math.max(0, saved.total - (saved.places.length - savedPlaces.length)) : 0
+  const elsewhereToggle = hiddenCount > 0 && (
+    <div {...sx(s.elsewhere)}>
+      <span {...sx(a.grow)}>
+        {showElsewhere ? "Showing" : "Hiding"} {plural(hiddenCount, "place")} that {hiddenCount === 1 ? "isn’t" : "aren’t"} near this trip.
+      </span>
+      <button type="button" {...sx(s.quiet)} aria-pressed={showElsewhere} onClick={() => setShowElsewhere(!showElsewhere)}>
+        {showElsewhere ? <EyeOff size={14} strokeWidth={1.75} aria-hidden /> : <Eye size={14} strokeWidth={1.75} aria-hidden />}
+        {showElsewhere ? "Hide them" : "Show them"}
+      </button>
+    </div>
+  )
 
   return (
     <DialogFrame
@@ -491,6 +558,11 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                           </>
                         ) : imp.status === "error" && jobs.length === 0 ? (
                           <LoadFailed what="your recent posts" onRetry={imp.reload} />
+                        ) : jobs.length === 0 && hiddenCount > 0 ? (
+                          <>
+                            <p {...sx(a.body)}>None of your earlier posts are near this trip. Paste a link above to read a new one.</p>
+                            {elsewhereToggle}
+                          </>
                         ) : jobs.length === 0 ? (
                           <ol {...sx(s.how)}>
                             {[
@@ -506,45 +578,14 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                           </ol>
                         ) : (
                           <>
-                            {imp.session.map((job) => (
-                              <PostCard
-                                key={job.id}
-                                job={job}
-                                trip={trip}
-                                hot={hot}
-                                deepening={imp.deepening.has(job.id)}
-                                dayLabel={(place) => {
-                                  const day = dayFor(place)
-                                  return day ? `Day ${dayNumber(day.id)}` : ""
-                                }}
-                                onHover={setHot}
-                                onAdd={(places) => add(places, job.url)}
-                                onRetry={() => void imp.retry(job)}
-                                onDeepen={() => void imp.deepen(job)}
-                              />
-                            ))}
-                            {imp.recent.length > 0 && (
+                            {session.map((job) => postCard(job, job.places))}
+                            {recent.length > 0 && (
                               <>
-                                <p {...sx(a.eyebrow, s.groupLabel)}>{imp.session.length > 0 ? "Earlier" : "Recent posts"}</p>
-                                {imp.recent.map((job) => (
-                                  <PostCard
-                                    key={job.id}
-                                    job={job}
-                                    trip={trip}
-                                    hot={hot}
-                                    deepening={imp.deepening.has(job.id)}
-                                    dayLabel={(place) => {
-                                      const day = dayFor(place)
-                                      return day ? `Day ${dayNumber(day.id)}` : ""
-                                    }}
-                                    onHover={setHot}
-                                    onAdd={(places) => add(places, job.url)}
-                                    onRetry={() => void imp.retry(job)}
-                                    onDeepen={() => void imp.deepen(job)}
-                                  />
-                                ))}
+                                <p {...sx(a.eyebrow, s.groupLabel)}>{session.length > 0 ? "Earlier" : "Recent posts"}</p>
+                                {recent.map((job) => postCard(job, placesOf(job)))}
                               </>
                             )}
+                            {elsewhereToggle}
                           </>
                         )
                       ) : (
@@ -583,12 +624,14 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                                 ? `Nothing saved matches “${query}”.`
                                 : "Nothing saved yet. Places found in posts are kept here for all your trips."}
                             </p>
+                          ) : savedNear.length === 0 && !showElsewhere ? (
+                            <p {...sx(a.body)}>{query ? `Nothing saved near this trip matches “${query}”.` : "Nothing saved near this trip yet."}</p>
                           ) : (
-                            [savedNear, savedFar].map(
+                            [savedNear, showElsewhere ? savedFar : []].map(
                               (group, g) =>
                                 group.length > 0 && (
                                   <div key={g} {...sx(a.stack)} style={{ gap: "0.625rem" }}>
-                                    {savedNear.length > 0 && savedFar.length > 0 && (
+                                    {savedNear.length > 0 && savedFar.length > 0 && showElsewhere && (
                                       <p {...sx(a.eyebrow)}>{g === 0 ? "Near this trip" : "Elsewhere"}</p>
                                     )}
                                     <div {...sx(s.post)}>
@@ -604,10 +647,11 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                                             return day ? `Day ${dayNumber(day.id)}` : ""
                                           })()}
                                           source={place.post?.owner_username ? `@${place.post.owner_username}` : undefined}
+                                          thumb={coverOf(place.post?.media)}
                                           hot={hot === pinId(place)}
                                           onHover={setHot}
                                           onAdd={() => add([place], place.post?.url)}
-                                          onRemove={() => removeFromSaved(place)}
+                                          onRemove={() => startRemoval({ kind: "place", place })}
                                         />
                                       ))}
                                     </div>
@@ -615,6 +659,7 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                                 ),
                             )
                           )}
+                          {saved.status === "ready" && elsewhereToggle}
                           {saved.status === "ready" && saved.hasMore && (
                             <button type="button" {...sx(a.btn, a.btnSecondary, a.btnSm)} style={{ alignSelf: "center" }} disabled={savedBusy} onClick={() => void loadSaved(query, saved.places.length)}>
                               Show more
@@ -626,13 +671,17 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
 
                     {removing && (
                       <div {...sx(s.undoBar)} role="status">
-                        <span {...sx(s.undoText)}>Removed {removing.name} from Saved.</span>
+                        <span {...sx(s.undoText)}>
+                          {removing.kind === "place"
+                            ? `Removed ${removing.place.name} from Saved.`
+                            : `Deleted the post from ${postLabel(removing.job)}${removing.job.places.length > 0 ? ` and its ${plural(removing.job.places.length, "place")}` : ""}.`}
+                        </span>
                         <button
                           ref={undoRef}
                           type="button"
                           {...sx(a.btn, a.btnSecondary)}
                           onClick={undoRemoval}
-                          aria-label={`Undo removing ${removing.name}`}
+                          aria-label={removing.kind === "place" ? `Undo removing ${removing.place.name}` : `Undo deleting the post from ${postLabel(removing.job)}`}
                         >
                           Undo
                         </button>
@@ -704,6 +753,7 @@ function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
 
 function PostCard({
   job,
+  places,
   trip,
   hot,
   deepening,
@@ -712,8 +762,11 @@ function PostCard({
   onAdd,
   onRetry,
   onDeepen,
+  onDelete,
 }: {
   job: IgJob
+  /** The post's places to list: all of them, or the ones near this trip. */
+  places: IgPlace[]
   trip: Trip
   hot: string | null
   deepening: boolean
@@ -722,20 +775,27 @@ function PostCard({
   onAdd: (places: IgPlace[]) => void
   onRetry: () => void
   onDeepen: () => void
+  onDelete: () => void
 }) {
   const progress = jobProgress(job)
   const busy = progress.phase === "working" || deepening
   const caption = job.post_preview?.caption?.replace(/\s+/g, " ").trim()
-  const open = job.places.filter((place) => dayWithPlace(trip, place) == null)
+  const open = places.filter((place) => dayWithPlace(trip, place) == null)
+  const media = job.post_preview?.media ?? []
   const at = PIPELINE.indexOf(job.step)
   const label = deepening && progress.phase !== "working" ? "Nothing in the caption. Watching the video" : progress.label
 
   return (
     <section {...sx(s.post)} aria-label={`${postLabel(job)}: ${label}`}>
       <div {...sx(s.postHead)}>
-        <span {...sx(s.glyph)}>
-          <IgGlyph />
-        </span>
+        <Thumb
+          media={coverOf(media)}
+          fallback={
+            <span {...sx(s.glyph)}>
+              <IgGlyph />
+            </span>
+          }
+        />
         <div {...sx(a.grow)} style={{ minWidth: 0 }}>
           <p {...sx(s.postName, a.truncate)}>{postLabel(job)}</p>
           <p {...sx(s.postCaption, a.truncate)}>{caption || job.url.replace(/^https?:\/\/(www\.)?/, "")}</p>
@@ -777,7 +837,18 @@ function PostCard({
 
       {!busy && progress.phase === "done" && (
         <>
-          {job.places.map((place, index) => (
+          {media.length > 1 && (
+            <ul {...sx(s.strip)} aria-label={`${plural(media.length, "picture")} from the post`}>
+              {media.map((item, index) => (
+                <li key={item.url}>
+                  <a href={job.url} target="_blank" rel="noreferrer" {...sx(s.stripLink)} aria-label={`Open ${postLabel(job)} on Instagram: ${item.type === "video" ? "video" : "picture"} ${index + 1}`}>
+                    <Thumb media={item} large />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {places.map((place, index) => (
             <PlaceRow
               key={place.id}
               place={place}
@@ -790,6 +861,7 @@ function PostCard({
             />
           ))}
           <div {...sx(s.postFoot)}>
+            <DeleteButton job={job} onDelete={onDelete} />
             <span {...sx(a.grow)} />
             {job.skip_video !== false && (
               <button type="button" {...sx(s.quiet)} onClick={onDeepen} title="Read the post again, this time with its video">
@@ -817,6 +889,7 @@ function PostCard({
               <RotateCw size={14} strokeWidth={1.75} aria-hidden />
               Read it again
             </button>
+            <DeleteButton job={job} onDelete={onDelete} />
           </span>
         </div>
       )}
@@ -835,10 +908,65 @@ function PostCard({
               <ExternalLink size={14} strokeWidth={1.75} aria-hidden />
               Open the post
             </a>
+            <DeleteButton job={job} onDelete={onDelete} />
           </span>
         </div>
       )}
     </section>
+  )
+}
+
+function DeleteButton({ job, onDelete }: { job: IgJob; onDelete: () => void }) {
+  return (
+    <button type="button" {...sx(s.quiet)} onClick={onDelete} aria-label={`Delete the post from ${postLabel(job)}`} title="Delete this post and the places it gave you">
+      <Trash2 size={14} strokeWidth={1.75} aria-hidden />
+      Delete
+    </button>
+  )
+}
+
+/** A picture kept from a post. Nothing but the fallback shows when there is none or it will not load. */
+function Thumb({ media, fallback, large }: { media: IgMedia | null; fallback?: ReactNode; large?: boolean }) {
+  const [broken, setBroken] = useState<string | null>(null)
+  if (!media || broken === media.url) return fallback ?? null
+  return (
+    <span {...sx(s.thumb, large && s.thumbLarge)} aria-hidden>
+      <img src={media.url} alt="" loading="lazy" decoding="async" {...sx(s.thumbImg)} onError={() => setBroken(media.url)} />
+      {/* Marked in the strip only: at the size of a row's tile the mark would hide the picture. */}
+      {large && media.type === "video" && (
+        <span {...sx(s.thumbPlay)}>
+          <Play size={10} strokeWidth={0} fill="currentColor" />
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** What a pin on the sheet's map says when it is hovered or focused: the post's picture, the place, where it is. */
+function PinCard({ place, media, from }: { place: IgPlace; media: IgMedia[]; from: string | undefined }) {
+  const [broken, setBroken] = useState(false)
+  const cover = coverOf(media)
+  const where = placeWhere(place)
+  const quote = place.supporting_quote?.replace(/\s+/g, " ").trim()
+  return (
+    <>
+      {cover && !broken && (
+        <div {...sx(pv.room)}>
+          <div {...sx(pv.frame)}>
+            <img src={cover.url} alt="" decoding="async" onError={() => setBroken(true)} {...sx(pv.img)} />
+            {from && <p {...sx(pv.credit)}>{from} on Instagram</p>}
+          </div>
+        </div>
+      )}
+      <div {...sx(pv.body)}>
+        <p {...sx(a.eyebrow, pv.eyebrow)}>
+          <span {...sx(pv.eyebrowText)}>{[placeCategory(place.category) ?? "Place", !cover || broken ? from : undefined].filter(Boolean).join(" · ")}</span>
+        </p>
+        <p {...sx(a.display, pv.name)}>{place.name}</p>
+        {where && <p {...sx(pv.street)}>{where}</p>}
+        {quote && <p {...sx(pv.note)}>“{quote}”</p>}
+      </div>
+    </>
   )
 }
 
@@ -849,6 +977,7 @@ function PlaceRow({
   onDay,
   dayLabel,
   source,
+  thumb,
   hot,
   onHover,
   onAdd,
@@ -861,6 +990,8 @@ function PlaceRow({
   onDay: number | null
   dayLabel: string
   source?: string
+  /** The cover of the post the place came from (Saved: the row stands alone, away from its post). */
+  thumb?: IgMedia | null
   hot: boolean
   onHover: (id: string | null) => void
   onAdd: () => void
@@ -880,9 +1011,14 @@ function PlaceRow({
       onMouseEnter={() => onHover(id)}
       onMouseLeave={() => onHover(null)}
     >
-      <span {...sx(s.tile)} aria-hidden>
-        <ItemIcon kind="place" category={placeCategory(place.category)} size={17} strokeWidth={1.75} />
-      </span>
+      <Thumb
+        media={thumb ?? null}
+        fallback={
+          <span {...sx(s.tile)} aria-hidden>
+            <ItemIcon kind="place" category={placeCategory(place.category)} size={17} strokeWidth={1.75} />
+          </span>
+        }
+      />
       <div {...sx(a.grow)} style={{ minWidth: 0 }}>
         <p {...sx(s.placeName, a.wrap)}>
           {place.name}

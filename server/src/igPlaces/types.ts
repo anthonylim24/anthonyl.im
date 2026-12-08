@@ -100,6 +100,13 @@ export interface MediaItem {
   thumbnail?: string;
 }
 
+/** A picture of the post kept in storage (see media.ts): object `<shortcode>/<n>.jpg`. */
+export interface StoredMedia {
+  n: number;
+  /** What the post holds at this position; a video is kept as its cover frame. */
+  type: 'image' | 'video';
+}
+
 export interface LocationTag {
   name: string;
   lat?: number;
@@ -114,6 +121,8 @@ export interface PostPayload {
   caption: string;
   mediaItems: MediaItem[];
   locationTag?: LocationTag;
+  /** Pictures already kept for this post, when it was read from the cache. */
+  storedMedia?: StoredMedia[];
   source: 'apify' | 'yt-dlp' | 'bright-data';
   raw: unknown;
 }
