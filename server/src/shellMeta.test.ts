@@ -101,6 +101,15 @@ describe("injectPreviewMeta", () => {
     expect(html.match(/<title>/g)).toHaveLength(1);
   });
 
+  test("without a canonical, names no address but keeps the rest of the card", () => {
+    const html = injectPreviewMeta(template, "/wp-admin/x", "https://anthonyl.im", { canonical: false });
+    expect(html).not.toContain("/wp-admin/x");
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).not.toContain("og:url");
+    expect(html).toContain("<title>Lim — Ask Anthony Lim&#39;s AI</title>");
+    expect(html).toContain('property="og:image"');
+  });
+
   test("falls back to just inside <head> when there is no charset tag", () => {
     const html = injectPreviewMeta("<html><head><script></script></head></html>", "/", "https://anthonyl.im");
     expect(html.indexOf("<title>")).toBeLessThan(html.indexOf("<script>"));
