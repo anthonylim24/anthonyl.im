@@ -576,4 +576,18 @@ describe('process: deadlines and failures', () => {
     expect(written.at(-1)).toBe('done');
     expect(written.indexOf('<complete>')).toBe(written.length - 2);
   });
+
+  test('a failed job writes its log lines, the error last, before it is recorded as failed', async () => {
+    const written: string[] = [];
+    const d = deps({
+      log: mock(async (_id: number, _step: string, _level: string, message: string) => {
+        await Bun.sleep(1);
+        written.push(message);
+      }),
+      fetchPost: mock(async () => { throw new Error('scrape failed'); }),
+      fail: mock(async () => { written.push('<fail>'); }),
+    });
+    await createProcessor(d as any)({ id: 13, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    expect(written).toEqual(['starting fetch', 'scrape failed', '<fail>']);
+  });
 });

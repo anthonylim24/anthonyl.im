@@ -236,6 +236,15 @@ export function isRetryableReviewError(err: unknown): boolean {
   return !isTerminalLlmError(err)
 }
 
+/** Why the review worker stopped an attempt (its signal's reason). Only a
+ *  deadline is the review's fault; a lost claim, a deploy's drain or the
+ *  traveler's cancel is routine. */
+export class ReviewStopped extends Error {
+  constructor(readonly why: "deadline" | "lost" | "drain" | "cancel", message: string) {
+    super(message)
+  }
+}
+
 function toReviewAttemptError(err: unknown, signal: AbortSignal | undefined): ReviewAttemptError {
   if (err instanceof ReviewAttemptError) return err
   // The deadline decides, whatever the error looks like by the time it got here.
@@ -1823,7 +1832,12 @@ export async function enhanceTrip(args: {
     // A stopped attempt says why (the worker's deadline, a lost lease, a
     // shutdown handing it back), not what the cut-off request looked like.
     const why = rawMessage(signal?.aborted ? signal.reason : (failure.cause ?? err))
-    console.warn(`[trips/ai] review attempt failed (${failure.retryable ? "retryable" : "final"}): ${why}`)
+    // A drain on every deploy (or a lost lease, a cancel) is info, so the
+    // warnings left are real failures.
+    const routine = signal?.aborted && signal.reason instanceof ReviewStopped && signal.reason.why !== "deadline"
+    const line = `[trips/ai] review attempt ${routine ? "stopped" : "failed"} (${failure.retryable ? "retryable" : "final"}): ${why}`
+    if (routine) console.log(line)
+    else console.warn(line)
     if (failure.retryable) throw failure
     return finishRun(run, { status: "error", error: failure.message })
   }

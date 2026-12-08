@@ -131,6 +131,19 @@ test("answers 502 in Clerk's error shape when the upstream stays down", async ()
   expect(((await res.json()) as { errors: { code: string }[] }).errors[0].code).toBe("proxy_upstream_unreachable");
 });
 
+test("a path cannot write a line of its own into the unreachable log", async () => {
+  const logged: unknown[][] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => logged.push(args);
+  const { app } = flakyApp([new Error("timeout")]);
+  const res = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/a%0A[error]%20forged%0D"));
+  console.error = originalError;
+  expect(res.status).toBe(502);
+  expect(logged).toHaveLength(1);
+  expect(String(logged[0][0])).toStartWith("[clerk-proxy] GET /__clerk/v1/a [error] forged");
+  expect(String(logged[0][0])).not.toMatch(/[\r\n]/);
+});
+
 test("never repeats a write", async () => {
   const originalError = console.error;
   console.error = () => {};

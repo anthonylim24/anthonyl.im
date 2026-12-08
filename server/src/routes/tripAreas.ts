@@ -85,12 +85,15 @@ export function registerAreaRoutes(trips: Hono, deps: AreaRoutesDeps): void {
     const areaId = c.req.param("areaId")
     if (!AREA_ID.test(areaId)) return c.json({ error: "invalid request", message: "That isn’t one of this trip’s neighborhoods." }, 400)
     if (!deps.areas) return c.json({ outline: null })
+    // A client that hung up gives up its place in Nominatim's one-a-second queue.
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(deps.outlineMs ?? OUTLINE_MS)])
     try {
-      return c.json({ outline: await deps.areas.outline(loaded.trip, areaId, AbortSignal.timeout(deps.outlineMs ?? OUTLINE_MS)) })
+      return c.json({ outline: await deps.areas.outline(loaded.trip, areaId, signal) })
     } catch (err) {
       // Not "no outline": the client must not keep a null for an area this server has only forgotten.
       if (err instanceof UnknownAreaError) return c.json({ error: "area_unknown", message: "This neighborhood needs grouping again." }, 409)
-      console.warn(`[trips/neighborhoods] outline lookup failed (${err instanceof Error ? err.message : "error"})`)
+      // Nobody is waiting for the answer of a client that hung up.
+      if (!c.req.raw.signal.aborted) console.warn(`[trips/neighborhoods] outline lookup failed (${err instanceof Error ? err.message : "error"})`)
       return c.json({ error: "outline_unavailable", message: "Couldn’t look up this neighborhood’s outline just now." }, 503)
     }
   })

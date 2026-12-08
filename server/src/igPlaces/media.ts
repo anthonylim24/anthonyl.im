@@ -72,6 +72,34 @@ export async function shrinkWithFfmpeg(bytes: Uint8Array): Promise<Uint8Array> {
   return out;
 }
 
+/**
+ * The whole body, or null once it runs past `maxBytes`: a body with no (or a
+ * lying) Content-Length is cut off at the cap, not read whole first.
+ */
+async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array | null> {
+  if (!res.body) return new Uint8Array(0);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
+}
+
 export interface MediaStoreDeps {
   supabaseUrl: string;
   serviceKey: string;
@@ -98,10 +126,12 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
   async function keepOne(shortcode: string, n: number, source: string): Promise<boolean> {
     const got = await f(source, { headers: deps.cdnHeaders, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     const type = got.headers.get('content-type') ?? '';
-    if (!got.ok || !type.startsWith('image/')) return false;
-    if (Number(got.headers.get('content-length') ?? 0) > MAX_SOURCE_BYTES) return false;
-    const original = new Uint8Array(await got.arrayBuffer());
-    if (original.byteLength === 0 || original.byteLength > MAX_SOURCE_BYTES) return false;
+    if (!got.ok || !type.startsWith('image/') || Number(got.headers.get('content-length') ?? 0) > MAX_SOURCE_BYTES) {
+      await got.body?.cancel().catch(() => {});
+      return false;
+    }
+    const original = await readCapped(got, MAX_SOURCE_BYTES);
+    if (!original || original.byteLength === 0) return false;
     // Without ffmpeg (a laptop), the original is kept as it came.
     const small = await shrink(original).catch(() => null);
     const put = await f(objectUrl(shortcode, n), {
@@ -110,6 +140,7 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
       body: (small ?? original) as BodyInit,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
+    await put.body?.cancel().catch(() => {});
     return put.ok;
   }
 

@@ -115,6 +115,19 @@ export function canReadMetrics(c: Context, token: string | undefined): boolean {
 /** The path arrives percent-decoded, so a %0A in it would start a log line of its own. */
 const oneLine = (value: string) => value.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ");
 
+const INVITE_TOKEN = /(\/trips\/join\/|\/trips\/[^/?#\s]+\/invites\/)[^/?#\s"'\\]+/gi;
+
+/**
+ * An invite token is a key to a trip: whoever holds one can join it. The page
+ * (`/trips/join/<token>`), the join call (`/api/trips/join/<token>`) and the
+ * owner's revoke (`/api/trips/<id>/invites/<token>`) carry it in the path, so
+ * every path that reaches a log line goes through this first.
+ */
+export const redactInviteTokens = (value: string) => value.replace(INVITE_TOKEN, "$1[token]");
+
+/** A request path as it may appear in a log line: one line, no invite token. */
+export const logPath = (path: string) => oneLine(redactInviteTokens(path));
+
 const QUIET = /^\/(assets\/|health$|favicon|icons\/|cf-fonts\/)/;
 
 /** Tags each request with an id (Cloudflare's ray id when there is one),
@@ -130,7 +143,7 @@ export function requestLog(log: (line: string) => void = console.log): Middlewar
     c.header("X-Request-Id", id);
     recordRequest(c.req.path, status, ms);
     if (status < 400 && QUIET.test(c.req.path)) return;
-    log(`${c.req.method} ${oneLine(c.req.path)} ${status} ${Math.round(ms)}ms id=${id}`);
+    log(`${c.req.method} ${logPath(c.req.path)} ${status} ${Math.round(ms)}ms id=${id}`);
   };
 }
 
@@ -146,7 +159,7 @@ export function onError(error: Error, c: Context): Response {
   const status = error instanceof HTTPException && error.status >= 400 && error.status < 500 ? error.status : 500;
   if (status === 500) {
     count("unhandled_errors");
-    console.error(`[error] ${c.req.method} ${oneLine(c.req.path)} id=${id ?? "-"}`, error);
+    console.error(`[error] ${c.req.method} ${logPath(c.req.path)} id=${id ?? "-"}`, error);
     return c.json({ success: false, error: "Internal server error", requestId: id }, 500);
   }
   return c.json({ success: false, error: error.message, requestId: id }, status);
@@ -225,7 +238,8 @@ const ClientEvent = z.object({
 
 const MAX_EVENT_CHARS = 4_000;
 
-const printable = (value: string) => value.replace(/[^\x20-\x7e]+/g, " ");
+// A page's own address (an invite link) can be in any field the browser sends.
+const printable = (value: string) => redactInviteTokens(value).replace(/[^\x20-\x7e]+/g, " ");
 
 /** `POST /` takes one small event from the browser (an error, a stalled
  *  sign-in) and writes it to the log, so failures on networks that block

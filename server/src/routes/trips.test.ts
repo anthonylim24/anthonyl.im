@@ -900,6 +900,31 @@ describe("permalinks", () => {
     expect(t2.slug).toBe("tokyo-long-weekend-2026-2")
   })
 
+  test("the next free number comes from one read, fills a gap, and skips a trip id shaped like a slug", async () => {
+    let reads = 0
+    class CountingStore extends MemoryTripStore {
+      override async get(id: string) { reads++; return super.get(id) }
+      override async getBySlug(slug: string) { reads++; return super.getBySlug(slug) }
+      override async slugsNumberedFrom(base: string) { reads++; return super.slugsNumberedFrom(base) }
+    }
+    const store = new CountingStore()
+    const { app } = makeApp({ store })
+    const slugs: string[] = []
+    for (let i = 0; i < 12; i++) slugs.push(((await createTrip(app)) as { slug?: string }).slug!)
+    expect(slugs.at(-1)).toBe("tokyo-long-weekend-2026-12")
+    // Twelve of one name: the twelfth slug took one list and one check, not twelve.
+    reads = 0
+    await createTrip(app)
+    expect(reads).toBeLessThanOrEqual(3)
+    // A gap left by a renamed trip is taken again; a trip whose id is the next number is not.
+    const third = (await store.getBySlug("tokyo-long-weekend-2026-3"))!
+    expect((await app.request(`/api/trips/${third.id}`, { method: "PATCH", headers: AUTH, body: JSON.stringify({ slug: "renamed" }) })).status).toBe(200)
+    expect(((await createTrip(app)) as { slug?: string }).slug).toBe("tokyo-long-weekend-2026-3")
+    const seeded = (await store.get(third.id))!
+    await store.create({ ...seeded, id: "tokyo-long-weekend-2026-14", slug: "elsewhere" })
+    expect(((await createTrip(app)) as { slug?: string }).slug).toBe("tokyo-long-weekend-2026-15")
+  })
+
   test("custom slug can be set; duplicates are rejected with 409", async () => {
     const { app } = makeApp()
     const t1 = await createTrip(app)
@@ -1901,6 +1926,40 @@ describe("slow /generate body", () => {
     const stored = (await store.get(trip.id))!
     expect(stored.days.map((d) => d.date)).toEqual(["2026-07-10", "2026-07-11"])
     expect(stored.days[0]!.items[0]!.title).toBe("Senso-ji")
+  })
+
+  test("the days named as thin are counted on the trip as it is now, not on the draft's dates", async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    const { app } = makeApp({
+      llm: async () => {
+        started()
+        await hold
+        return draft()
+      },
+    })
+    const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: Array<{ id: string; date: string; items: unknown[] }> }
+    const pending = app.request(`/api/trips/${trip.id}/generate`, { method: "POST", headers: AUTH, body: "{}" })
+    await asked
+    // The trip starts a day earlier now: the draft's day 1 (07-10) is the trip's day 2.
+    const earlier = await app.request(`/api/trips/${trip.id}`, {
+      method: "PATCH",
+      headers: AUTH,
+      body: JSON.stringify({ startDate: "2026-07-09", days: [{ id: "day-0", date: "2026-07-09", items: [] }, ...trip.days], baseUpdatedAt: trip.updatedAt }),
+    })
+    expect(earlier.status).toBe(200)
+    release()
+    const res = await pending
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { trip: { days: Array<{ date: string; items: Array<{ title: string }> }> }; incompleteDays: number[] }
+    expect(body.trip.days.map((d) => d.date)).toEqual(["2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12"])
+    expect(body.trip.days[1]!.items[0]!.title).toBe("Senso-ji")
+    // Every drafted day is thin (one stop or none). Day 1 is the traveller's
+    // new day, which the draft never touched; by the draft's own count it
+    // would be named, and Day 4 would not.
+    expect(body.incompleteDays).toEqual([2, 3, 4])
   })
 
   test("a redraft still replaces the stops it was asked to replace", async () => {
