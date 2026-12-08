@@ -27,22 +27,33 @@ const BACKGROUND_JOBS = false;
 // set there, so applying this file never writes or clears a secret; set them
 // in the dashboard first (docs/railway.md has what each one is for).
 const SET_IN_RAILWAY = [
-  // Server runtime.
+  // Server runtime. No SUPABASE_URL: the server falls back to
+  // VITE_SUPABASE_URL (server/src/config.ts), which is set for the build.
   "CLERK_SECRET_KEY",
-  "SUPABASE_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
   "GEMINI_API_KEY",
+  "JEV_API_KEY",
   "GROQ_API_KEY",
+  "CEREBRAS_API_KEY",
+  "DEEPSEEK_API_KEY",
+  "DEEPSEEK_API_BASE_URL",
+  "KLUSTER_API_KEY",
+  "KLUSTER_API_BASE_URL",
   "GOOGLE_MAPS_API_KEY",
+  "KAKAO_REST_API_KEY",
   "APIFY_TOKEN",
+  "BRIGHT_DATA_API_KEY",
+  "YT_DLP_COOKIES_B64",
   // Frontend build (the Dockerfile declares each as a build ARG).
   "VITE_CLERK_PUBLISHABLE_KEY",
+  "VITE_CLERK_PROXY_URL",
   "VITE_SUPABASE_URL",
   "VITE_SUPABASE_ANON_KEY",
   "VITE_POSTHOG_KEY",
   "VITE_POSTHOG_HOST",
   "VITE_GOOGLE_PLACES_API_KEY",
   "VITE_GOOGLE_MAP_TILES_API_KEY",
+  "VITE_ENABLE_SERVICE_WORKER",
 ] as const;
 
 export default defineRailway(() => {

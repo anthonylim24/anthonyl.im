@@ -53,10 +53,11 @@ Set these on the service in the Railway dashboard. The file lists them with `pre
 
 | Variable | Notes |
 |----------|-------|
-| `CLERK_SECRET_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `APIFY_TOKEN` | Copy from the droplet's `~/.env`, the only copy of the server secrets |
+| `CLERK_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `APIFY_TOKEN` | Copy from the droplet's `~/.env`, the only copy of the server secrets. `SUPABASE_URL` is not needed: the server falls back to `VITE_SUPABASE_URL` |
 | `GOOGLE_MAPS_API_KEY` | Not the droplet's key: that one is IP-restricted to the droplet and stays as it is for rollback. Railway gets a key of its own, restricted by API with quota caps and no IP restriction |
-| `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`, `VITE_GOOGLE_PLACES_API_KEY`, `VITE_GOOGLE_MAP_TILES_API_KEY` | Build-time, from the `FRONTEND_ENV` GitHub secret and the `VITE_*` repository secret and variables. Changing one needs a redeploy, since it is baked into the bundle |
-| Optional keys in `~/.env` (`JEV_API_KEY`, `CEREBRAS_API_KEY`, `KAKAO_REST_API_KEY`, `BRIGHT_DATA_API_KEY`, `METRICS_TOKEN`, the agent sign-in variables) | Same meaning as in [`env.md`](env.md). Add each one's name to `SET_IN_RAILWAY` if the plan would remove it |
+| `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_CLERK_PROXY_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`, `VITE_GOOGLE_PLACES_API_KEY`, `VITE_GOOGLE_MAP_TILES_API_KEY`, `VITE_ENABLE_SERVICE_WORKER` | Build-time, from the `FRONTEND_ENV` GitHub secret and the `VITE_*` repository secret and variables. Changing one needs a redeploy, since it is baked into the bundle |
+| `JEV_API_KEY`, `CEREBRAS_API_KEY`, `DEEPSEEK_API_KEY`, `DEEPSEEK_API_BASE_URL`, `KLUSTER_API_KEY`, `KLUSTER_API_BASE_URL`, `KAKAO_REST_API_KEY`, `BRIGHT_DATA_API_KEY` | Optional keys from `~/.env`, listed in the file |
+| `METRICS_TOKEN`, the agent sign-in variables | Not listed in the file. Add a name to `SET_IN_RAILWAY` before setting it, or the plan may remove it |
 | `YT_DLP_COOKIES_B64` | Replaces the droplet's `/etc/yt-dlp/instagram.cookies`: `base64 < instagram.cookies \| tr -d '\n'`. The entrypoint decodes it to a file and sets `YT_DLP_COOKIES_FILE` |
 
 Never set `IG_DEV_BEARER` or `VITE_DEV_BEARER` there. `PORT` is Railway's to set.
