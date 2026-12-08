@@ -184,7 +184,9 @@ export function createInstagramPlacesRouter(deps: InstagramPlacesDeps) {
       if (msg.includes('not found or not owned')) {
         return c.json({ error: 'place not found' }, 404);
       }
-      return c.json({ error: msg }, 500);
+      // The message describes the database call (table names, the query), not the request.
+      console.error(`[ig-places] saving days for place ${id} failed:`, msg);
+      return c.json({ error: 'could not save the days' }, 500);
     }
     return new Response(null, { status: 204 });
   });

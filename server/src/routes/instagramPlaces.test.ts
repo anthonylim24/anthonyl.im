@@ -503,6 +503,23 @@ describe('PUT /extracted/:id/days', () => {
     expect(res.status).toBe(404);
   });
 
+  test('a database failure is a plain 500 that does not echo the database error', async () => {
+    const setIgPlaceDays = mock(async () => {
+      throw new Error('supabase POST /rpc/ig_set_place_days → 500: {"code":"XX000","message":"relation instagram_place_day_assignments"}');
+    });
+    const router = createInstagramPlacesRouter(makeDepsWithDays(mock(async () => []), setIgPlaceDays));
+    const app = new Hono().use('*', withAuth('u')).route('/', router);
+    const res = await app.request('/extracted/1/days', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days: [1] }),
+    });
+    expect(res.status).toBe(500);
+    const text = await res.text();
+    expect(text).not.toContain('supabase');
+    expect(text).not.toContain('instagram_place_day_assignments');
+  });
+
   test('deduplicates and sorts days before saving', async () => {
     let capturedDays: number[] | undefined;
     const setIgPlaceDays = mock(async (opts: { userId: string; placeId: number; days: number[] }) => {
