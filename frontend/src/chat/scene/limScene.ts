@@ -3251,12 +3251,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
           u.tint.value.set(toy.hex)
           u.tintLevel.value = 3
           u.tintAmt.value = 0.56
-          if (toy.renew) {
-            toy.backAt = Infinity
-            toy.look.group.visible = toy.shadow.mesh.visible = false
-            const b = bodies.indexOf(toy.jelly)
-            if (b >= 0) bodies.splice(b, 1)
-          } else removeToy(toy, false)
+          // The clock is stopped, so nothing grows back: a starter bean is gone like anything else.
+          removeToy(toy, false)
         }
         // Anything else is a performance Lim is not giving; the item is still there (the page says so).
         stage.requestRender()

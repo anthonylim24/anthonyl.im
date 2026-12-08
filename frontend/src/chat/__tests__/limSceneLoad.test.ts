@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const fake = vi.hoisted(() => ({
   compile: (async () => {}) as () => Promise<void>,
   stage: null as null | { dispose: () => void; start: () => void },
+  /** The scene the stage last drew. */
+  drawn: null as null | { traverse(fn: (o: unknown) => void): void },
   lose: [] as ((reason: string) => void)[],
 }))
 
@@ -16,7 +18,9 @@ vi.mock('../../three/stage', async () => {
     createStage: async () => {
       fake.lose = []
       fake.stage = {
-        renderer: { backend: {}, setClearColor: vi.fn(), compileAsync: () => fake.compile(), render: vi.fn(), info: { render: {} } },
+        renderer: { backend: {}, setClearColor: vi.fn(), compileAsync: () => fake.compile(), render: (scene: never) => {
+          fake.drawn = scene
+        }, info: { render: {} } },
         time: 0,
         size: { w: 800, h: 600 },
         start: vi.fn(),
@@ -33,6 +37,7 @@ vi.mock('../../three/stage', async () => {
 })
 
 import { createLimScene } from '../scene/limScene'
+import { ITEMS } from '../world/spec'
 
 /** A host that keeps count of the listeners on it. */
 function watchedHost() {
@@ -91,3 +96,28 @@ describe('createLimScene bring-up', () => {
     expect(fake.stage!.start).not.toHaveBeenCalled()
   })
 })
+
+describe('createLimScene under reduced motion', () => {
+  it('keeps nothing of a jelly bean Lim has eaten, however many it is fed', async () => {
+    const { host } = watchedHost()
+    const scene = await createLimScene({ ...options(host), reducedMotion: true, world: { items: [], place: null } })
+    const meshes = () => {
+      let n = 0
+      fake.drawn!.traverse(() => n++)
+      return n
+    }
+    const bean = ITEMS.bean.spec
+    scene.addItem(bean)
+    scene.act('eat', bean.name)
+    const once = meshes()
+    for (let k = 0; k < 10; k++) {
+      scene.addItem(bean)
+      expect(scene.world().items.map((item) => item.name)).toEqual([bean.name])
+      scene.act('eat', bean.name)
+    }
+    expect(meshes()).toBe(once)
+    expect(scene.world().items).toEqual([])
+    scene.dispose()
+  })
+})
+
