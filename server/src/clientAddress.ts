@@ -1,16 +1,12 @@
-// Who sent a request, as the proxies in front of this process saw it.
-//
-// On Railway the chain is Cloudflare → Railway's edge → Bun for anthonyl.im,
-// and Railway's edge → Bun for the service's own `*.up.railway.app` address,
-// which anyone can reach without Cloudflare. Railway's edge sets `X-Real-IP`
-// to the peer that connected to it. `CF-Connecting-IP` is believed only when
-// that peer is Cloudflare: on a direct request it is whatever the caller
-// typed, and believing it gave every request its own rate-limit bucket.
-//
-// Elsewhere (the droplet behind nginx, local dev) nothing but our own proxy
-// reaches the process, and the header order is the one that chain produced.
+// Groundwork for telling who sent a request on Railway, where the service
+// also answers on its own `*.up.railway.app` address and `CF-Connecting-IP`
+// may be typed by the caller. Before the rate limiter leans on Railway's
+// `X-Real-IP`, this records what the headers actually hold in production:
+// Railway's request log shows the visitor's address for requests that came
+// through Cloudflare, so its "remote IP" may be read from a header, not from
+// the connection. Remove `logProxyHeaderShapes` once that is known.
 
-type Env = Record<string, string | undefined>;
+import type { MiddlewareHandler } from "hono";
 
 /**
  * Cloudflare's published ranges (https://www.cloudflare.com/ips/), last
@@ -74,16 +70,44 @@ export function isCloudflareAddress(address: string): boolean {
   });
 }
 
-/** The caller's address, or undefined when no proxy named one. */
-export function clientAddress(headers: Headers, env: Env = process.env): string | undefined {
+/** What kind of value an address header holds, without the address itself. */
+function kind(value: string | undefined, named: Record<string, string | undefined>): string {
+  if (!value) return "missing";
+  const family = value.includes(":") ? "v6" : "v4";
+  if (isCloudflareAddress(value)) return `cloudflare-${family}`;
+  for (const [name, other] of Object.entries(named)) if (other && other === value) return `same-as-${name}-${family}`;
+  return `other-${family}${/^(0\.0\.0\.0|::)$/.test(value) ? "-zero" : ""}`;
+}
+
+/** The shape of the proxy headers on one request: kinds and counts, no addresses. */
+export function proxyHeaderShape(headers: Headers): string {
   const header = (name: string) => headers.get(name)?.trim() || undefined;
   const cf = header("cf-connecting-ip");
-  if (env.RAILWAY_ENVIRONMENT_NAME) {
-    const peer = header("x-real-ip");
-    if (peer) return cf && isCloudflareAddress(peer) ? cf : peer;
-  }
-  if (cf) return cf;
-  // Never the first X-Forwarded-For value: that hop is whatever the caller sent.
-  const lastHop = header("x-forwarded-for")?.split(",").map((part) => part.trim()).filter(Boolean).at(-1);
-  return lastHop ?? header("x-real-ip");
+  const hops = header("x-forwarded-for")?.split(",").map((part) => part.trim()).filter(Boolean) ?? [];
+  const named = { cf, "xff-first": hops[0], "xff-last": hops.at(-1) };
+  return [
+    `real=${kind(header("x-real-ip"), named)}`,
+    `cf=${kind(cf, {})}`,
+    `xff=[${hops.map((hop) => kind(hop, { cf })).join(",")}]`,
+    `edge=${header("x-railway-edge") ? "yes" : "no"}`,
+    `ray=${header("cf-ray") ? "yes" : "no"}`,
+  ].join(" ");
+}
+
+/**
+ * Logs each distinct header shape once, for the first `limit` shapes after
+ * boot. A handful of lines per deployment, and never an address.
+ */
+export function logProxyHeaderShapes(limit = 24, log: (line: string) => void = console.info): MiddlewareHandler {
+  const seen = new Set<string>();
+  return async (c, next) => {
+    if (seen.size < limit) {
+      const shape = `${new URL(c.req.url).pathname.startsWith("/health") ? "health" : "page"} ${proxyHeaderShape(c.req.raw.headers)}`;
+      if (!seen.has(shape)) {
+        seen.add(shape);
+        log(`[proxy-headers] ${shape}`);
+      }
+    }
+    await next();
+  };
 }

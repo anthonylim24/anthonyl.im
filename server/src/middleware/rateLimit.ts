@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import type { Context, MiddlewareHandler } from "hono";
-import { clientAddress } from "../clientAddress";
 
 interface RateLimitOpts {
   windowMs: number;
@@ -82,9 +81,28 @@ export const rateLimitStore = {
   },
 };
 
-/** The caller's address as our own proxies saw it (`clientAddress`). */
+/**
+ * The caller's address as our own proxies saw it. Production is
+ * Cloudflare → nginx → Bun: Cloudflare sets `CF-Connecting-IP` (a client
+ * cannot override it) and appends the peer to `X-Forwarded-For`; nginx
+ * appends the peer it saw (`$proxy_add_x_forwarded_for`) and sets
+ * `X-Real-IP`. Never use the first X-Forwarded-For value — that hop is
+ * whatever the caller sent.
+ */
 export function trustedProxyClientAddress(c: Context): string {
-  return clientAddress(c.req.raw.headers) ?? "unknown";
+  const cf = c.req.header("cf-connecting-ip")?.trim();
+  if (cf) return cf;
+  const forwarded = c.req.header("x-forwarded-for");
+  if (forwarded) {
+    const hops = forwarded
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const last = hops[hops.length - 1];
+    if (last) return last;
+  }
+  const realIp = c.req.header("x-real-ip")?.trim();
+  return realIp || "unknown";
 }
 
 /**

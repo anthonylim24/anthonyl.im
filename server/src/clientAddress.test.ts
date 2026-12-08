@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { clientAddress, isCloudflareAddress } from "./clientAddress";
-
-const railway = { RAILWAY_ENVIRONMENT_NAME: "production" };
-const from = (headers: Record<string, string>, env = railway) => clientAddress(new Headers(headers), env);
+import { Hono } from "hono";
+import { isCloudflareAddress, logProxyHeaderShapes, proxyHeaderShape } from "./clientAddress";
 
 describe("isCloudflareAddress", () => {
   test("knows Cloudflare's ranges, IPv4 and IPv6, at their edges", () => {
@@ -20,28 +18,25 @@ describe("isCloudflareAddress", () => {
   });
 });
 
-describe("clientAddress on Railway", () => {
-  test("through Cloudflare, the visitor is the one Cloudflare names", () => {
-    expect(from({ "x-real-ip": "172.71.1.1", "cf-connecting-ip": "198.51.100.7" })).toBe("198.51.100.7");
-    expect(from({ "x-real-ip": "2606:4700::99", "cf-connecting-ip": "2001:db8::7" })).toBe("2001:db8::7");
+describe("proxyHeaderShape", () => {
+  const shape = (headers: Record<string, string>) => proxyHeaderShape(new Headers(headers));
+
+  test("names kinds, never addresses", () => {
+    const line = shape({ "x-real-ip": "172.71.1.1", "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "198.51.100.7, 172.71.1.1", "cf-ray": "a-SJC" });
+    expect(line).toBe("real=cloudflare-v4 cf=other-v4 xff=[same-as-cf-v4,cloudflare-v4] edge=no ray=yes");
+    expect(line).not.toContain("198.51");
   });
 
-  test("on a direct request, a typed CF-Connecting-IP is ignored", () => {
-    expect(from({ "x-real-ip": "203.0.113.50", "cf-connecting-ip": "198.51.100.7" })).toBe("203.0.113.50");
-    expect(from({ "x-real-ip": "203.0.113.50", "cf-connecting-ip": "1.2.3.4", "x-forwarded-for": "9.9.9.9" })).toBe("203.0.113.50");
-  });
-
-  test("Cloudflare without its header is still Cloudflare's address", () => {
-    expect(from({ "x-real-ip": "172.71.1.1" })).toBe("172.71.1.1");
+  test("tells a header-derived X-Real-IP from a connection's", () => {
+    expect(shape({ "x-real-ip": "198.51.100.7", "cf-connecting-ip": "198.51.100.7" })).toStartWith("real=same-as-cf-v4");
+    expect(shape({ "x-real-ip": "0.0.0.0", "cf-connecting-ip": "2001:db8::1" })).toStartWith("real=other-v4-zero cf=other-v6");
+    expect(shape({})).toBe("real=missing cf=missing xff=[] edge=no ray=no");
   });
 });
 
-describe("clientAddress behind our own proxy", () => {
-  const none = {};
-  test("keeps the order that chain produced", () => {
-    expect(from({ "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "10.9.9.1" }, none)).toBe("198.51.100.7");
-    expect(from({ "x-forwarded-for": "1.1.1.1, 203.0.113.9" }, none)).toBe("203.0.113.9");
-    expect(from({ "x-real-ip": "203.0.113.9" }, none)).toBe("203.0.113.9");
-    expect(from({}, none)).toBeUndefined();
-  });
+test("logProxyHeaderShapes logs each shape once", async () => {
+  const lines: string[] = [];
+  const app = new Hono().use("*", logProxyHeaderShapes(2, (line) => lines.push(line))).get("*", (c) => c.text("ok"));
+  for (const headers of [{}, {}, { "x-real-ip": "203.0.113.5" }, { "cf-connecting-ip": "203.0.113.5" }]) await app.request("/", { headers });
+  expect(lines).toEqual(["[proxy-headers] page real=missing cf=missing xff=[] edge=no ray=no", "[proxy-headers] page real=other-v4 cf=missing xff=[] edge=no ray=no"]);
 });
