@@ -9,10 +9,14 @@ here="$repo/evals/agent-text"
 work="$(mktemp -d)"
 trap 'git -C "$repo" worktree remove --force "$work" >/dev/null 2>&1 || true' EXIT
 
-git -C "$repo" branch -f ablation/A "$base"
 git -C "$repo" worktree add -q --detach "$work" "$base"
 cd "$work"
 commit() { git add -A && git -c user.name=ablation -c user.email=ablation@example.invalid commit -qm "$1"; }
+
+# A: the base without this harness (its probes and earlier results would be
+# the answers). Removed from every condition alike.
+if [ -d evals ]; then git rm -rq evals && commit "condition A: full text, no eval harness"; fi
+git -C "$repo" branch -f ablation/A "$(git rev-parse HEAD)"
 
 # B: drop the generic skills (method skills and vendored packs).
 generic=(code-quality design-craft vercel-react-best-practices clerk clerk-backend-api clerk-cli clerk-custom-ui clerk-react-patterns clerk-setup clerk-testing)
