@@ -40,6 +40,12 @@ describe('Lim page', () => {
     expect(screen.getByRole('button', { name: 'Send message' })).toHaveAttribute('aria-disabled', 'false')
   })
 
+  it('sizes the composer to fit a long question from ?q=', () => {
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockReturnValue(110)
+    renderAt(`/?q=${encodeURIComponent('A long question\nover\nfour lines')}`)
+    expect(screen.getByLabelText('Ask about Anthony')).toHaveStyle({ height: '110px' })
+  })
+
   it('caps the composer at the server limit', () => {
     renderAt()
     expect(screen.getByLabelText('Ask about Anthony')).toHaveAttribute('maxLength', '8000')
