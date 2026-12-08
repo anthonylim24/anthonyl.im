@@ -338,6 +338,19 @@ describe('SessionPage', () => {
     expect(screen.getByRole('button', { name: /start/i })).toBeInTheDocument()
   })
 
+  it('an autostart link opened in a background tab does not breathe unseen', () => {
+    vi.useFakeTimers()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    renderSession(`${BOX_FAST}&autostart=1`)
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(useHistoryStore.getState().sessions).toHaveLength(0)
+    expect(totalXP(useGamificationStore.getState())).toBe(0)
+    expect(screen.queryByText('Session complete')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /start/i })).toBeInTheDocument()
+  })
+
   it('pauses when the page is left in the background, then picks up at the start of the phase', () => {
     vi.useFakeTimers()
     renderSession(BOX_FAST.replace('rounds=1', 'rounds=3').replace('phase_exhale=1', 'phase_exhale=6'))
