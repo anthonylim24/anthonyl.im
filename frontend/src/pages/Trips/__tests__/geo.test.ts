@@ -91,6 +91,16 @@ describe("centroid", () => {
     expect(centroid([])).toBeNull()
     expect(centroid([{ lat: 0, lng: 10 }, { lat: 4, lng: 20 }])).toEqual({ lat: 2, lng: 15 })
   })
+
+  it("finds the middle of stops either side of the antimeridian there, not across the world", () => {
+    // Fiji: Viti Levu at 178° E, Taveuni across the line at 179.9° W.
+    const nadi = { lat: -17.7765, lng: 177.4356 }
+    const taveuni = { lat: -16.8186, lng: -179.9469 }
+    const mid = centroid([nadi, taveuni])!
+    expect(distanceMeters(mid, nadi)).toBeLessThan(200_000)
+    expect(distanceMeters(mid, taveuni)).toBeLessThan(200_000)
+    expect(mid.lng).toBeCloseTo(178.744, 3)
+  })
 })
 
 describe("pins and routes", () => {
