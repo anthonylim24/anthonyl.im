@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -23,5 +23,18 @@ describe('the lab page, by keyboard', () => {
     expect(sample).toHaveAttribute('tabindex', '0')
     // One tab stop: the panel around it no longer takes one of its own.
     expect(sample.closest('[role="tabpanel"]')).toHaveAttribute('tabindex', '-1')
+  })
+
+  // WCAG 2.2.2: the customer names move for ever; hover alone held them.
+  it('holds the moving customer names still while they have the focus', () => {
+    renderLanding()
+    const frame = screen.getByRole('group', { name: 'Customer names' })
+    const track = within(frame).getByRole('list')
+    expect(frame).toHaveAttribute('tabindex', '0')
+    const moving = track.className
+    fireEvent.focus(frame)
+    expect(track.className).not.toBe(moving)
+    fireEvent.blur(frame)
+    expect(track.className).toBe(moving)
   })
 })
