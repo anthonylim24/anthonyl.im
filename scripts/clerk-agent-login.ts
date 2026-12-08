@@ -19,8 +19,8 @@
  * / `gh auth token`. Override with CLERK_AGENT_LOGIN_TRUSTED=1 or
  * `--skip-main-check` (tests / already-trusted trees only).
  *
- * `--pr <n>` finds the pull request's Railway preview through GitHub (the
- * address Railway reported for the head commit) and waits for nothing: run
+ * `--pr <n>` targets the pull request's Railway preview, once GitHub shows
+ * Railway deployed its head commit, and waits for nothing: run
  * `bun scripts/wait-for-preview.ts --pr <n>` first.
  *
  * A preview signs in with the **development** Clerk instance, so for `--pr`
@@ -262,14 +262,14 @@ function githubToken(): string | undefined {
   return process.env.GH_TOKEN?.trim() || process.env.GITHUB_TOKEN?.trim() || ghAuthToken() || undefined;
 }
 
-/** The pull request's Railway preview, as Railway reported it to GitHub. */
+/** The pull request's Railway preview, once GitHub shows Railway deployed its head. */
 async function previewUrlForPr(pr: number): Promise<string> {
   const deps = { token: githubToken(), repo: process.env.GITHUB_REPOSITORY || undefined };
   const sha = await pullRequestHead(pr, deps);
   const [url] = sha ? await findPreviewUrls({ pr, sha, ...deps }) : [];
   if (!url) {
     console.error(
-      `No Railway preview is reported for PR ${pr} yet. ` +
+      `GitHub shows no Railway deployment of PR ${pr}'s head yet. ` +
         `Run \`bun scripts/wait-for-preview.ts --pr ${pr}\` first (docs/pr-previews.md).`,
     );
     process.exit(1);

@@ -6,9 +6,9 @@
  *   bun scripts/wait-for-preview.ts --pr 123
  *   bun scripts/wait-for-preview.ts --pr 123 --sha abcdef1 --timeout 900
  *
- * The address comes from GitHub (the deployment Railway records on the
- * commit, or its comment on the pull request), so `GH_TOKEN` / `GITHUB_TOKEN`
- * or a signed-in `gh` helps: without a token GitHub allows 60 requests an hour.
+ * It first waits for GitHub to show Railway's deployment of the commit, so
+ * `GH_TOKEN` / `GITHUB_TOKEN` or a signed-in `gh` helps: without a token
+ * GitHub allows 60 requests an hour.
  * Prints `{ pr, url, commit, clerk }` on success. Exit 1 on timeout; the
  * default is 15 minutes, since each push builds the whole image.
  * Clerk-gated `/trips` pages need `bun scripts/clerk-agent-login.ts`.

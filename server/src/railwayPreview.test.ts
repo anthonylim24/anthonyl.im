@@ -1,8 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { findPreviewUrls, railwayOrigin, railwayOriginsIn, shaMatches, waitForPreview } from "./railwayPreview";
+import {
+  findPreviewUrls,
+  isRailwayPrDeployment,
+  previewHostForPr,
+  railwayOrigin,
+  railwayOriginsIn,
+  shaMatches,
+  waitForPreview,
+} from "./railwayPreview";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
-const URL_A = "https://anthonylim-pr-7.up.railway.app";
+const URL_A = "https://anthonylim-anthonylim-pr-7.up.railway.app";
+const RAILWAY = { login: "railway-app[bot]", type: "Bot" };
+const PR_DEPLOYMENT = { id: 11, environment: "positive-expression / anthonyl.im-pr-7", creator: RAILWAY };
 
 /** A fetch that answers from a table of URL suffix → JSON body (or status). */
 function fakeFetch(routes: Record<string, unknown>) {
@@ -45,14 +55,26 @@ test("shaMatches accepts a prefix of at least seven characters", () => {
   expect(shaMatches(SHA, "fffffff")).toBe(false);
 });
 
+test("previewHostForPr is the host Railway generates for the PR environment", () => {
+  expect(`https://${previewHostForPr(7)}`).toBe(URL_A);
+});
+
+test("isRailwayPrDeployment wants Railway's app and this pull request's environment", () => {
+  expect(isRailwayPrDeployment(PR_DEPLOYMENT, 7)).toBe(true);
+  expect(isRailwayPrDeployment(PR_DEPLOYMENT, 77)).toBe(false);
+  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, environment: "positive-expression / anthonyl.im-pr-77" }, 7)).toBe(false);
+  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, environment: "positive-expression / production" }, 7)).toBe(false);
+  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, creator: { login: "someone", type: "User" } }, 7)).toBe(false);
+  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, creator: { login: "github-actions[bot]", type: "Bot" } }, 7)).toBe(false);
+});
+
 describe("findPreviewUrls", () => {
-  test("reads the deployment status first, then the Railway bot's comment", async () => {
+  test("the generated host once Railway deployed the PR environment, then the bot's comment", async () => {
     const { impl } = fakeFetch({
-      [`/deployments?sha=${SHA}&per_page=30`]: [{ id: 11 }],
-      "/deployments/11/statuses?per_page=10": [{ environment_url: URL_A }, { environment_url: "https://anthonyl.im" }],
+      [`/deployments?sha=${SHA}&per_page=30`]: [PR_DEPLOYMENT],
       "/issues/7/comments?per_page=100": [
         { body: "https://mine.up.railway.app", user: { login: "someone", type: "User" } },
-        { body: "see https://other-pr-7.up.railway.app", user: { login: "railway-app[bot]", type: "Bot" } },
+        { body: "see https://other-pr-7.up.railway.app", user: RAILWAY },
       ],
     });
     expect(await findPreviewUrls({ pr: 7, sha: SHA, fetchImpl: impl })).toEqual([
@@ -61,7 +83,14 @@ describe("findPreviewUrls", () => {
     ]);
   });
 
-  test("nothing reported yet is an empty list", async () => {
+  test("a deployment of another environment is not this pull request's preview", async () => {
+    const { impl } = fakeFetch({
+      [`/deployments?sha=${SHA}&per_page=30`]: [{ ...PR_DEPLOYMENT, environment: "positive-expression / production" }],
+    });
+    expect(await findPreviewUrls({ pr: 7, sha: SHA, fetchImpl: impl })).toEqual([]);
+  });
+
+  test("nothing deployed yet is an empty list", async () => {
     const { impl } = fakeFetch({});
     expect(await findPreviewUrls({ pr: 7, sha: SHA, fetchImpl: impl })).toEqual([]);
   });
@@ -70,8 +99,7 @@ describe("findPreviewUrls", () => {
 describe("waitForPreview", () => {
   const github = {
     "/pulls/7": { head: { sha: SHA } },
-    [`/deployments?sha=${SHA}&per_page=30`]: [{ id: 11 }],
-    "/deployments/11/statuses?per_page=10": [{ environment_url: URL_A }],
+    [`/deployments?sha=${SHA}&per_page=30`]: [PR_DEPLOYMENT],
   };
 
   test("resolves once /health reports the head commit", async () => {
@@ -80,7 +108,7 @@ describe("waitForPreview", () => {
     const fetchImpl = (async (input: string | URL | Request) => {
       if (String(input) === `${URL_A}/health`) {
         polls += 1;
-        return Response.json({ status: "ok", commit: polls < 3 ? "fffffffffff" : SHA, clerk: "development" });
+        return Response.json({ status: "ok", preview: true, commit: polls < 3 ? "fffffffffff" : SHA, clerk: "development" });
       }
       return impl(input);
     }) as typeof fetch;
@@ -90,7 +118,7 @@ describe("waitForPreview", () => {
   });
 
   test("times out with the last reason", async () => {
-    const { impl } = fakeFetch({ ...github, "/health": { status: "ok" } });
+    const { impl } = fakeFetch({ ...github, "/health": { status: "ok", preview: true } });
     let clock = 0;
     await expect(
       waitForPreview({
@@ -102,6 +130,13 @@ describe("waitForPreview", () => {
         timeoutMs: 30,
       }),
     ).rejects.toThrow(/reports no commit/);
+  });
+
+  test("production answering at the address is not a preview", async () => {
+    const { impl } = fakeFetch({ ...github, "/health": { status: "ok", commit: SHA } });
+    await expect(
+      waitForPreview({ pr: 7, fetchImpl: impl, sleep: async () => {}, intervalMs: 10, timeoutMs: 5 }),
+    ).rejects.toThrow(/does not say it is a preview/);
   });
 
   test("refuses an address that is not Railway's", async () => {

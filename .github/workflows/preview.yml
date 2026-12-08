@@ -3,7 +3,7 @@ name: PR Preview
 # Railway builds a preview for each same-repo pull request: a temporary
 # environment running the PR's whole image (site and API) on its own
 # `*.up.railway.app` address, deleted when the PR is merged or closed. Railway
-# does the building, the comment on the pull request and the cleanup; nothing
+# does the building, the GitHub deployment record and the cleanup; nothing
 # here deploys anything.
 #
 # This job only checks the result: it waits until the preview serves the PR's

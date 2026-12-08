@@ -1,15 +1,38 @@
 // Finding and waiting for a pull request's preview (docs/pr-previews.md).
 //
-// Railway deploys each same-repo pull request to an environment of its own on
-// a generated `*.up.railway.app` host, and reports that address to GitHub: as
-// a deployment status on the head commit, and in its comment on the pull
-// request. Nothing here guesses the host from the PR number.
+// Railway deploys each same-repo pull request to an environment of its own,
+// named `anthonyl.im-pr-<n>`, on a generated `*.up.railway.app` host. It
+// records a GitHub deployment for that environment on the head commit, but
+// the deployment's links point at Railway's dashboard, not at the app. The
+// host is built from the service and environment names
+// (`previewHostForPr`), so the address is that name once GitHub shows Railway
+// deployed the pull request's environment, and `/health` there must then say
+// it is a preview serving the pull request's commit.
 
 const GITHUB_API = "https://api.github.com";
 const RAILWAY_HOST_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.up\.railway\.app$/;
 const RAILWAY_URL_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.up\.railway\.app\b/gi;
 
 export const DEFAULT_PREVIEW_REPO = "anthonylim24/anthonyl.im";
+
+/**
+ * The host Railway generates for a pull request's environment:
+ * `<service>-<environment>`, each reduced to letters, digits and hyphens, so
+ * service `anthonyl.im` in environment `anthonyl.im-pr-7` is
+ * `anthonylim-anthonylim-pr-7`. Renaming the Railway service changes this.
+ */
+export function previewHostForPr(pr: number): string {
+  return `anthonylim-anthonylim-pr-${pr}.up.railway.app`;
+}
+
+/** Whether a GitHub deployment is Railway's, for this pull request's environment. */
+export function isRailwayPrDeployment(
+  deployment: { environment?: string; creator?: { login?: string; type?: string } },
+  pr: number,
+): boolean {
+  if (deployment.creator?.type !== "Bot" || !/^railway/i.test(deployment.creator.login ?? "")) return false;
+  return new RegExp(`(^|[^0-9a-z])pr-${pr}$`, "i").test(deployment.environment?.trim() ?? "");
+}
 
 export type PreviewHealth = {
   status?: string;
@@ -84,9 +107,10 @@ export async function pullRequestHead(pr: number, deps: Deps = {}): Promise<stri
 
 /**
  * Candidate addresses for a pull request's preview, most trustworthy first:
- * the deployment statuses GitHub holds for the head commit (written only by
- * an app that can deploy to the repository), then the comment Railway's bot
- * leaves on the pull request. A person's comment is never read.
+ * the generated host, once GitHub holds a deployment Railway's app recorded
+ * for the pull request's environment on this commit; then any address in the
+ * comment Railway's bot leaves on the pull request. A person's comment is
+ * never read. Empty until Railway has started deploying the commit.
  */
 export async function findPreviewUrls(opts: { pr: number; sha: string } & Deps): Promise<string[]> {
   const repo = opts.repo ?? DEFAULT_PREVIEW_REPO;
@@ -95,16 +119,11 @@ export async function findPreviewUrls(opts: { pr: number; sha: string } & Deps):
     if (origin && !found.includes(origin)) found.push(origin);
   };
 
-  const deployments = await github<Array<{ id: number }>>(
-    `/repos/${repo}/deployments?sha=${encodeURIComponent(opts.sha)}&per_page=30`,
-    opts,
-  );
-  for (const deployment of deployments ?? []) {
-    const statuses = await github<Array<{ environment_url?: string; target_url?: string }>>(
-      `/repos/${repo}/deployments/${deployment.id}/statuses?per_page=10`,
-      opts,
-    );
-    for (const status of statuses ?? []) add(railwayOrigin(status.environment_url));
+  const deployments = await github<
+    Array<{ id: number; environment?: string; creator?: { login?: string; type?: string } }>
+  >(`/repos/${repo}/deployments?sha=${encodeURIComponent(opts.sha)}&per_page=30`, opts);
+  if ((deployments ?? []).some((deployment) => isRailwayPrDeployment(deployment, opts.pr))) {
+    add(`https://${previewHostForPr(opts.pr)}`);
   }
 
   const comments = await github<Array<{ body?: string; user?: { login?: string; type?: string } }>>(
@@ -112,7 +131,7 @@ export async function findPreviewUrls(opts: { pr: number; sha: string } & Deps):
     opts,
   );
   for (const comment of comments ?? []) {
-    if (comment.user?.type !== "Bot" || !/railway/i.test(comment.user.login ?? "")) continue;
+    if (comment.user?.type !== "Bot" || !/^railway/i.test(comment.user.login ?? "")) continue;
     for (const origin of railwayOriginsIn(comment.body ?? "")) add(origin);
   }
   return found;
@@ -153,7 +172,7 @@ export async function waitForPreview(
         lastError = `could not read the head commit of PR ${opts.pr} from GitHub`;
       } else {
         const candidates = fixed ? [fixed] : await findPreviewUrls({ ...opts, sha });
-        if (candidates.length === 0) lastError = "Railway has not reported a preview address to GitHub yet";
+        if (candidates.length === 0) lastError = "GitHub shows no Railway deployment of this commit yet";
         for (const url of candidates) {
           const res = await fetchImpl(`${url}/health`, { cache: "no-store" });
           if (!res.ok) {
@@ -161,7 +180,9 @@ export async function waitForPreview(
             continue;
           }
           const health = (await res.json()) as PreviewHealth;
-          if (typeof health.commit !== "string") {
+          if (health.preview !== true) {
+            lastError = `${url}/health does not say it is a preview`;
+          } else if (typeof health.commit !== "string") {
             lastError = `${url}/health reports no commit`;
           } else if (!shaMatches(health.commit, sha)) {
             lastError = `${url} serves ${health.commit.slice(0, 7)}, want ${sha.slice(0, 7)}`;

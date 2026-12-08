@@ -17,7 +17,7 @@ PR → .github/workflows/pr.yml
 
 PR → Railway PR environment          (Railway builds and deploys it; nothing in Actions does)
         ├─ temporary environment forked from `preview`, the PR's image, development Clerk instance
-        ├─ generated *.up.railway.app address, in Railway's PR comment and a GitHub deployment
+        ├─ address anthonylim-anthonylim-pr-<n>.up.railway.app; Railway records a GitHub deployment on the head commit
         └─ deleted on merge or close
 
 PR → .github/workflows/preview.yml   (NOT a merge gate; a check, not a deploy)
