@@ -55,6 +55,17 @@ export const ss = stylex.create({
   setupCaptionPart: {
     display: { default: 'block', [WIDE]: 'inline' },
   },
+  setupCaptionName: {
+    display: { default: 'grid', [WIDE]: 'inline' },
+    justifyItems: 'center',
+  },
+  setupCaptionCell: {
+    gridArea: '1 / 1',
+  },
+  setupCaptionSizer: {
+    visibility: 'hidden',
+    display: { default: 'block', [WIDE]: 'none' },
+  },
   setupCaptionDot: {
     display: { default: 'none', [WIDE]: 'inline' },
   },
