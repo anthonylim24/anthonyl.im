@@ -176,7 +176,8 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
     if (!drag || e.pointerId !== drag.id) return
     const { body, start, moved } = drag
     body.unpinAll()
-    if (moved < 6) poke(body, start)
+    // A cancelled pointer (the browser or the system took it) was never a tap.
+    if (moved < 6 && e.type === 'pointerup') poke(body, start)
     opts.onRelease?.(body)
     drag = null
     host.style.cursor = ''
