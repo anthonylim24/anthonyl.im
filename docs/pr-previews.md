@@ -6,7 +6,7 @@ Every same-repo pull request gets a **preview of the whole app** (site and API) 
 https://anthonylim-anthonylim-pr-<n>.up.railway.app
 ```
 
-Railway names the environment `anthonyl.im-pr-<n>` and builds the host from the service and environment names (`previewHostForPr`, `server/src/railwayPreview.ts`; renaming the Railway service changes it). Railway records a GitHub deployment for that environment on the head commit, whose links go to Railway's dashboard, not to the app. `scripts/wait-for-preview.ts` waits for that deployment, then for `/health` at the address to say it is a preview serving the commit. Get the address from the script, not by typing it.
+Railway names the environment `anthonyl.im-pr-<n>` and builds the host from the service and environment names (`previewHostForPr`, `server/src/railwayPreview.ts`; renaming the Railway service changes it). Railway also puts the address in its comment on the pull request (the "Web" link), and records a GitHub deployment for that environment on the head commit, whose links go to Railway's dashboard, not to the app. `scripts/wait-for-preview.ts` waits for that deployment, then for `/health` at the address to say it is a preview serving the commit. Get the address from the script, not by typing it.
 
 | App | Path |
 | --- | --- |
@@ -68,7 +68,7 @@ PR opened / pushed (same repo, a project member)
       ├─ docker build of the PR's commit (Dockerfile; VITE_* from the environment's variables)
       ├─ deploy, healthcheck on /health
       ├─ generated *.up.railway.app domain
-      └─ GitHub deployment `positive-expression / anthonyl.im-pr-<n>` on the head commit
+      └─ comment on the PR with the address + GitHub deployment `positive-expression / anthonyl.im-pr-<n>`
   → .github/workflows/preview.yml (a check, not a deploy)
       ├─ bun scripts/wait-for-preview.ts (the base branch's copy)
       └─ fails if the preview reports a production Clerk key, a page shell is not 200, or noindex is missing

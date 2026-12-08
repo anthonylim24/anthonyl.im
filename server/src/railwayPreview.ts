@@ -3,7 +3,8 @@
 // Railway deploys each same-repo pull request to an environment of its own,
 // named `anthonyl.im-pr-<n>`, on a generated `*.up.railway.app` host. It
 // records a GitHub deployment for that environment on the head commit, but
-// the deployment's links point at Railway's dashboard, not at the app. The
+// the deployment's links point at Railway's dashboard, not at the app; its
+// bot's comment on the pull request does carry the address. The
 // host is built from the service and environment names
 // (`previewHostForPr`), so the address is that name once GitHub shows Railway
 // deployed the pull request's environment, and `/health` there must then say
