@@ -179,4 +179,30 @@ describe("GET /api/trips/:id/neighborhoods/:areaId/outline", () => {
     expect(res.status).toBe(503)
     expect(Date.now() - started).toBeLessThan(1_000)
   })
+
+  test("a client that hangs up stops its lookup, so it holds no place in Nominatim's queue", async () => {
+    let lookup: AbortSignal | undefined
+    const app = makeApp(
+      createNeighborhoods({
+        models: [async () => GROUPED],
+        outlines: (_query, signal) => {
+          lookup = signal
+          return new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason), { once: true }))
+        },
+      }),
+      { areaOutlineMs: 60_000 },
+    )
+    const id = await makeTrip(app)
+    await list(app, id)
+    const client = new AbortController()
+    const asked = app.request(
+      new Request(`http://x/api/trips/${id}/neighborhoods/${areaId("Jongno", "Seoul")}/outline`, { headers: OWNER, signal: client.signal }),
+    )
+    while (!lookup) await Bun.sleep(1)
+    expect(lookup.aborted).toBe(false)
+    client.abort()
+    expect(lookup.aborted).toBe(true)
+    expect((await asked).status).toBe(503)
+    expect(warn).not.toHaveBeenCalled()
+  })
 })
