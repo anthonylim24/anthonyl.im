@@ -32,6 +32,7 @@ import { useNow } from "./live/useNow"
 import { todayDay } from "./today"
 import { useShowCopy, useTripsDevice } from "./offline/tripsDevice"
 import { canLoadTripList, loadTripList } from "./offline/tripList"
+import { READ_TIMEOUT_MS } from "./offline/network"
 import type { Trip, TripSummary } from "./types"
 import { a } from "./atlas.stylex"
 import { foldText } from "./command/commands"
@@ -460,7 +461,7 @@ export function TripsIndex() {
   const liveTrip = nextUp?.timing.phase === "now" ? nextUp.trip : null
   const loadLive = (trip: TripSummary) => {
     if (liveFetch.current?.id === trip.id) return liveFetch.current.promise
-    const promise = getTrip(readToken, trip.id).then(
+    const promise = getTrip(readToken, trip.id, { timeoutMs: READ_TIMEOUT_MS }).then(
       ({ trip: full }) => {
         const doc = { timezone: full.timezone, days: full.days }
         if (mounted.current) setLiveDoc({ id: trip.id, doc })
@@ -502,7 +503,7 @@ export function TripsIndex() {
     const mine = { kind: "duplicate" as const, id: trip.id }
     setAction(mine)
     try {
-      const { trip: full } = await getTrip(readToken, trip.id)
+      const { trip: full } = await getTrip(readToken, trip.id, { timeoutMs: READ_TIMEOUT_MS })
       const copy = await duplicateTrip(readToken, full)
       // Only open the copy if the index is still on screen.
       if (mounted.current) navigate(tripHref(copy))
