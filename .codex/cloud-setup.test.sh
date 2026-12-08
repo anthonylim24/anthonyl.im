@@ -67,7 +67,6 @@ assert_contains ".github/actions/setup-ci/action.yml" "Set up Bun (retry)"
 }
 assert_contains ".github/workflows/preview.yml" "scripts/wait-for-preview.ts"
 assert_contains ".github/workflows/preview.yml" "github.event.pull_request.base.sha"
-assert_contains ".github/workflows/deploy.yml" "write-frontend-env.sh frontend/.env"
 assert_contains ".github/workflows/preview.yml" "dependabot[bot]"
 assert_contains ".github/workflows/preview.yml" "head.repo.full_name"
 if grep -A30 '^  pr-gate:' "$ROOT_DIR/.github/workflows/pr.yml" | grep -q 'preview'; then
@@ -77,18 +76,8 @@ fi
 # A preview never runs the background jobs or verifies production sign-ins.
 assert_contains "server/src/config.ts" "isPreviewEnvironment"
 assert_contains "server/src/config.ts" "clerkSecretFor"
-# Production runs as the anthonyl.im systemd unit, which every deploy
-# installs from the release it starts.
-assert_executable "deploy/install-service.sh"
-bash -n "$ROOT_DIR/deploy/install-service.sh"
-assert_contains ".github/workflows/deploy.yml" "deploy/install-service.sh"
-assert_contains "deploy/systemd/anthonyl.im.service" "ExecStart=/root/.bun/bin/bun run index.ts"
-# The deploy restarts it through restart.sh, which keeps a bridge on :3000
-# (SO_REUSEPORT, so the unit must set REUSE_PORT).
-assert_executable "deploy/restart.sh"
-bash -n "$ROOT_DIR/deploy/restart.sh"
-assert_contains ".github/workflows/deploy.yml" "deploy/restart.sh"
-assert_contains "deploy/systemd/anthonyl.im.service" "Environment=REUSE_PORT=1"
-assert_executable "deploy/write-frontend-env.sh"
+# Railway's "Wait for CI" needs a workflow that runs on every push to main.
+assert_contains ".github/workflows/main.yml" "branches: [main]"
+assert_contains ".railway/railway.ts" "checkSuites: true"
 
 echo "[codex-cloud-test] setup script invariants passed"

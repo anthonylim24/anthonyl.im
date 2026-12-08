@@ -3,17 +3,16 @@
 // has finished (each bounds its own wait). Two workers that each called
 // `process.exit` would cut the other short: the first to finish wins.
 //
-// systemd sends SIGTERM on a restart or deploy and kills whatever is left
-// 10 s later (TimeoutStopSec in deploy/systemd/anthonyl.im.service), so a
+// Railway sends SIGTERM when a newer deployment has taken over and kills
+// whatever is left 15 s later (drainingSeconds in .railway/railway.ts), so a
 // drain must start its important writes at once. The HTTP server is one of
-// the drains (index.ts): it stops listening at once, since deploy/restart.sh
-// keeps a second process on the port to take new connections, and finishes
-// the requests it already has.
+// the drains (index.ts): it stops listening and finishes the requests it
+// already has.
 
 type Drain = () => Promise<void>
 
 /** How long the HTTP server waits for requests in flight after SIGTERM:
- *  inside systemd's 10 s, so they finish before the kill. A chat stream
+ *  inside Railway's 15 s, so they finish before the kill. A chat stream
  *  still open then is cut. */
 export const HTTP_DRAIN_MS = 8_000
 

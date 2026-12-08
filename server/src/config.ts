@@ -32,9 +32,8 @@ export function parseDevBearer(envText: string): string | undefined {
  * value so a bare `bun --watch server/app.ts` + `bun run dev` stack
  * authenticates out of the box instead of 401ing on every gated route.
  *
- * Inert in production: guarded on NODE_ENV, and the deployed frontend/.env
- * is generated from the FRONTEND_ENV CI secret, which must never contain
- * VITE_DEV_BEARER.
+ * Inert in production: guarded on NODE_ENV, and the image's frontend build takes no
+ * VITE_DEV_BEARER (the Dockerfile declares no such build argument).
  */
 function readFrontendDevBearer(): string | undefined {
   if (process.env.NODE_ENV === 'production') return undefined;
@@ -120,7 +119,7 @@ export const config = {
   agentLoginSecret: process.env.AGENT_LOGIN_SECRET,
   agentGithubRepo: process.env.AGENT_GITHUB_REPO ?? "anthonylim24/anthonyl.im",
   agentRedirectHosts: process.env.AGENT_REDIRECT_HOSTS,
-  // Bearer for GET /health/metrics from off the droplet. Unset → local requests only.
+  // Bearer for GET /health/metrics from outside the container. Unset → local requests only.
   metricsToken: process.env.METRICS_TOKEN?.trim() || undefined,
 
   igWorkerEnabled: !preview && isTruthy(process.env.IG_WORKER_ENABLED ?? 'true'),

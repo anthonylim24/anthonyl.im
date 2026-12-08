@@ -109,7 +109,7 @@ jobs:
       - name: Build with CI env stubs
         working-directory: frontend
         # Stub frontend env so the build doesn't fail on missing secrets.
-        # Production deploy writes FRONTEND_ENV; this only needs any file
+        # Railway passes the real values to its own build; this only needs any file
         # Vite will load for import.meta.env shape checks.
         run: |
           if [ ! -f .env ]; then

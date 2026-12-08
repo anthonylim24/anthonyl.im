@@ -12,12 +12,12 @@ name: Dependabot Auto-merge
 # startup failures). On a Dependabot `pull_request` run the `permissions:`
 # blocks below still apply, and `secrets.*` are the Dependabot secrets.
 #
-# The `deploy` job is the second half. Auto-merge merges as whoever enabled
+# The `main-gate` job is the second half. Auto-merge merges as whoever enabled
 # it, here GITHUB_TOKEN, and a merge made with that token starts no push
-# workflow: deploy.yml never ran for #609, #633 or #648. `workflow_dispatch`
+# workflow: main's gate never ran for #609, #633 or #648. `workflow_dispatch`
 # is the one event that token may start, so once PR Checks finishes green on
-# a Dependabot PR, `deploy` waits for the bot's merge and dispatches
-# deploy.yml on main. No long-lived token is stored anywhere.
+# a Dependabot PR, `main-gate` waits for the bot's merge and dispatches
+# main.yml on main, the run Railway's Wait for CI looks for. No long-lived token is stored anywhere.
 on:
   pull_request:
   workflow_run:
@@ -75,7 +75,7 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  deploy:
+  main-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -89,7 +89,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     steps:
-      - name: Deploy main after the bot's merge
+      - name: Run main's gate after the bot's merge
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -118,13 +118,13 @@ jobs:
             fi
             if [ "$merged" = "true" ]; then
               if [ "$merged_by" != "github-actions[bot]" ]; then
-                echo "#$PR was merged by $merged_by. That push already started the deploy."
+                echo "#$PR was merged by $merged_by. That push already started the gate."
                 exit 0
               fi
-              gh workflow run deploy.yml --ref main
-              echo "#$PR merged by the bot. Dispatched deploy.yml on main."
+              gh workflow run main.yml --ref main
+              echo "#$PR merged by the bot. Dispatched main.yml on main."
               exit 0
             fi
             sleep 10
           done
-          echo "#$PR is not merged after 3 minutes (a major, or blocked). No deploy."
+          echo "#$PR is not merged after 3 minutes (a major, or blocked). Nothing to run."

@@ -67,7 +67,7 @@ describe("CI", () => {
     expect(leaks).toEqual([])
   })
 
-  test("every bun install in CI and on the droplet is --frozen-lockfile", () => {
+  test("every bun install in CI is --frozen-lockfile", () => {
     const files = tracked().filter((f) => /^(\.github\/|deploy\/|\.codex\/|\.claude\/cloud\/)/.test(f) && /\.(ya?ml|sh)$/.test(f))
     const loose = files.flatMap((f) =>
       read(f)
@@ -77,12 +77,6 @@ describe("CI", () => {
         .map(({ at }) => at),
     )
     expect(loose).toEqual([])
-  })
-
-  test("the systemd unit reads its env itself, never EnvironmentFile= (systemd parses quotes and $ differently)", () => {
-    for (const f of tracked().filter((f) => f.startsWith("deploy/systemd/"))) {
-      expect(read(f).split("\n").filter((l) => /^\s*EnvironmentFile=/.test(l))).toEqual([])
-    }
   })
 
   test("PR previews are not a merge gate", () => {
@@ -103,11 +97,6 @@ describe("CI", () => {
 
   test("vitest never collects Playwright's e2e/ specs", () => {
     expect(read("frontend/vitest.config.ts")).toMatch(/['"]e2e\/\*\*['"]/)
-  })
-
-  test("deploy scripts never build the frontend on the 1 GB droplet", () => {
-    const scripts = tracked().filter((f) => f.startsWith("deploy/") && f.endsWith(".sh"))
-    for (const file of scripts) expect(read(file)).not.toMatch(/vite build|bun run build/)
   })
 })
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Container entrypoint (Dockerfile). One job before the server starts: a
 # platform that only has environment variables (Railway) cannot hold the
-# yt-dlp cookie file the droplet keeps at /etc/yt-dlp/instagram.cookies, so
+# yt-dlp cookie file, so
 # YT_DLP_COOKIES_B64 carries it instead:
 #
 #   base64 < instagram.cookies | tr -d '\n'     # paste as YT_DLP_COOKIES_B64

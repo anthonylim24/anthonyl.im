@@ -397,7 +397,7 @@ export function bootIgWorker() {
 
     // The shared handler exits once every worker has wound down; exiting
     // here would cut the others short. A job takes about half a minute and
-    // the process is killed 10 s (systemd) or 15 s (Railway) after SIGTERM,
+    // the process is killed 15 s (Railway) after SIGTERM,
     // so the jobs in progress are handed back at once for the next process
     // to start over, instead of staying locked until the stale reaper.
     onShutdown('ig-worker', async () => {

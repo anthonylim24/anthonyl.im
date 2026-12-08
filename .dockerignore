@@ -30,8 +30,4 @@ docs
 supabase
 scripts
 frontend/art
-deploy/nginx
-deploy/systemd
-deploy/sysctl
-deploy/watchdog
 *.md

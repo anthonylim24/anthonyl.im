@@ -1,0 +1,46 @@
+name: Main gate
+
+# The server gate on main. Railway deploys main by itself and, with "Wait for
+# CI" on (checkSuites in .railway/railway.ts), holds each deployment until
+# every workflow on the commit has finished, and skips it when one failed. So
+# this run is what stands between a red main and production, and its length
+# is added to every deploy: keep it to what a deploy must not ship without.
+#
+# The PR gate already ran everything on the merge result (branch protection
+# is strict: a PR is tested on top of the main it merges into). This repeats
+# the server half in case that protection is ever off or bypassed; Railway's
+# own image build is the frontend half.
+
+on:
+  push:
+    branches: [main]
+  # dependabot-auto-merge.yml starts this after a merge made by the bot, which
+  # fires no push workflow.
+  workflow_dispatch:
+
+concurrency:
+  group: main-gate-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IG_WORKER_ENABLED: "false"
+
+jobs:
+  server:
+    name: main-server-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+        with:
+          install-root: "true"
+      - name: Server typecheck
+        run: bun run typecheck:server
+      - name: Server tests (mocked, includes appLoad smoke)
+        run: bun test --parallel --bail server/src

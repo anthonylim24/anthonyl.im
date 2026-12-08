@@ -1,5 +1,5 @@
 // What Railway tells the process about where it runs. Railway sets these on
-// every deployment; on the droplet and in local dev they are all unset.
+// every deployment; in local dev they are all unset.
 
 type Env = Record<string, string | undefined>;
 

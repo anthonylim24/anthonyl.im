@@ -91,9 +91,9 @@ const { reviewWorker } = mountApi(app);
 // The sweep picks up retries, runs whose worker died, and (with its first
 // pass, now) the runs this process's restart left behind. On shutdown the
 // runs in progress are handed back so the next process takes them at once
-// without spending an attempt; systemd kills the process 10 s after SIGTERM.
+// without spending an attempt; Railway kills the process 15 s after SIGTERM.
 // The hand-back runs with the sweep off too: `/enhance` still starts reviews
-// in this process (the restart bridge in deploy/restart.sh, say).
+// in this process.
 if (reviewWorker) {
   onShutdown("trips-review", async () => {
     reviewWorker.stop();
@@ -118,7 +118,7 @@ if (config.clerkSecretKey) {
 
 const distPath = resolve(import.meta.dir, "../frontend/dist");
 
-// Health. `/health` answers from memory (deploys and the droplet watchdog poll
+// Health. `/health` answers from memory (deploys and the watchdog poll
 // it); `/health/ready` also asks the services sign-in and trips depend on, and
 // `/health/metrics` reports request counts, latencies and memory.
 // `commit` is the commit this deployment was built from: the image carries
@@ -170,7 +170,7 @@ app.get("/health/ready", async (c) => {
   c.header("Cache-Control", "no-store");
   return c.json(report, report.status === "ok" ? 200 : 503);
 });
-// Request counts and memory are not for the public: a shell on the droplet,
+// Request counts and memory are not for the public: a shell in the container,
 // or a bearer matching METRICS_TOKEN.
 app.get("/health/metrics", (c) => {
   c.header("Cache-Control", "no-store");
