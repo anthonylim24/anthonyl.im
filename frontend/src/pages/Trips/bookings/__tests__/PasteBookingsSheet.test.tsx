@@ -4,6 +4,7 @@ import { makeTrip } from "../../__tests__/tripFixtures"
 import type { ParsedBooking } from "../bookingsApi"
 import { PasteBookingsSheet } from "../PasteBookingsSheet"
 import { pickOption } from "../../__tests__/pickOption"
+import { isReloadBlocked } from "@/lib/serviceWorker"
 
 // Trip days: 2026-07-10 (day-1) and 2026-07-11 (day-2).
 const trip = makeTrip()
@@ -119,6 +120,23 @@ describe("PasteBookingsSheet", () => {
     renderSheet()
     paste("Hello")
     expect(await screen.findByText(/No bookings found in that text/)).toBeInTheDocument()
+  })
+
+  it("holds app updates while it reads, and while the bookings it found wait to be added", async () => {
+    let answer: (res: Response) => void = () => {}
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)))
+    const { unmount } = render(<PasteBookingsSheet trip={trip} getToken={getToken} onAdd={vi.fn()} onClose={vi.fn()} />)
+    expect(isReloadBlocked()).toBe(false)
+    paste()
+    // The paste is disabled while it is read, and the review holds no text field:
+    // neither counts as a draft, so only the sheet can say a reload would lose them.
+    expect(await screen.findByText("Reading the confirmation…")).toBeInTheDocument()
+    expect(isReloadBlocked()).toBe(true)
+    answer(json({ bookings: [flight] }))
+    expect(await screen.findByText(/Found 1 booking\./)).toBeInTheDocument()
+    expect(isReloadBlocked()).toBe(true)
+    unmount()
+    expect(isReloadBlocked()).toBe(false)
   })
 
   it("closes without adding anything on Cancel", () => {

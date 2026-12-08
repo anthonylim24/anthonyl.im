@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { Check, ChevronDown, Sparkles } from "lucide-react"
 import { sx } from "@/styles/merge"
+import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { errorMessage } from "../../../effect/errors"
 import type { GetToken } from "../../../effect/http"
 import { a } from "../atlas.stylex"
@@ -44,6 +45,10 @@ export function PasteBookingsSheet({ trip, getToken, onClose, onAdd }: PasteBook
   const [step, setStep] = useState<Step>({ k: "paste", error: null })
   const reading = useRef<AbortController | null>(null)
   const fieldId = useId()
+
+  // Reading, the paste is disabled; in review there is no text field: an app
+  // update would see no draft and could reload away the read and the picks.
+  useReloadBlock("trips-paste-bookings", step.k !== "paste")
 
   // Closing mid-read drops the answer: its owner is gone.
   useEffect(() => () => reading.current?.abort(), [])
