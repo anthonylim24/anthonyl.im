@@ -177,7 +177,7 @@ export function loadToyMesh(key: string): Promise<ToyMesh | null> {
   if (!p) {
     const url = MESHES[key]
     p = url
-      ? runPromise(fetchMesh(url).pipe(Effect.catchAll((error) => Effect.sync(() => {
+      ? runPromise(fetchMesh(url).pipe(Effect.catch((error) => Effect.sync(() => {
           console.warn(`[chat] ${key} keeps its jelly look:`, error)
           return null
         }))))
