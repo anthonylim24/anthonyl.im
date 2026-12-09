@@ -197,11 +197,10 @@ jobs:
       - name: Run codex check (the cloud verify gate)
         if: steps.scope.outputs.run == 'true'
         run: bash .codex/check.sh
-      # Greps over the repository, under a second: always.
+      # Greps over the repository, under a second: always. The Claude kit's
+      # script ends by running the Codex kit's.
       - name: Run setup-invariant lints
-        run: |
-          bash .codex/cloud-setup.test.sh
-          bash .claude/cloud/cloud-setup.test.sh
+        run: bash .claude/cloud/cloud-setup.test.sh
 
   # ─── Aggregate status ───────────────────────────────────────────────
   # Single check branch protection depends on. Starts with no `needs:` so

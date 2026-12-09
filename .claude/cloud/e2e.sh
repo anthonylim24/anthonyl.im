@@ -15,26 +15,13 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
-export BUN_INSTALL
-export PATH="$BUN_INSTALL/bin:$PATH"
-
 # shellcheck source=../../.codex/lib.sh
 source "$ROOT_DIR/.codex/lib.sh"
 
-# Stubs match .codex/dev.sh so the spawned backend doesn't trip on missing env.
-export IG_WORKER_ENABLED="${IG_WORKER_ENABLED:-false}"
-export IG_DEV_BEARER="${IG_DEV_BEARER:-codex-dev-bearer}"
-export IG_DEV_USER_ID="${IG_DEV_USER_ID:-codex-dev}"
-export PORT="${PORT:-3000}"
-export CORS_ORIGIN="${CORS_ORIGIN:-http://localhost:5173}"
-export SITE_URL="${SITE_URL:-http://localhost:${PORT}}"
-
-if ! command -v bun >/dev/null 2>&1; then
-  echo "[claude-e2e] ERROR: bun is not on PATH. Run .claude/cloud/setup.sh first." >&2
-  exit 1
-fi
-
+# The same stub env as .codex/dev.sh, so the spawned backend doesn't trip on
+# missing variables.
+export_dev_env
+require_bun
 ensure_dependencies
 
 cd "$ROOT_DIR/frontend"

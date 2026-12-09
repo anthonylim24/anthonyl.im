@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Invariants for the Claude Code cloud setup kit.
-# Mirrors .codex/cloud-setup.test.sh — keeps the two cloud kits aligned.
+# Invariants for the Claude Code cloud setup kit, then the shared Codex ones
+# (.codex/cloud-setup.test.sh), so this one script checks both kits.
 
 set -Eeuo pipefail
 
@@ -51,16 +51,11 @@ assert_contains ".claude/cloud/dev.sh" ".codex/dev.sh"
   exit 1
 }
 
-# Module-load smoke test must exist — it's the only thing in the server
-# suite that evaluates the real route/worker dependency graph (catches
-# missing-export regressions like the GEMINI_BASE crash pre-PR-#398).
-[ -f "$ROOT_DIR/server/src/appLoad.test.ts" ] || {
-  echo "[claude-cloud-test] missing server/src/appLoad.test.ts (module-load smoke test)" >&2
-  exit 1
-}
+# The local stack's stub env comes from one place.
+assert_contains ".claude/cloud/e2e.sh" "export_dev_env"
 
-# The shared codex invariants must also pass — they assert the
-# frontend TypeScript pre-flight and the dep package list we depend on.
+# The shared codex invariants must also pass: the frontend TypeScript
+# pre-flight, the dependency lists, the appLoad smoke test, the workflows.
 bash "$ROOT_DIR/.codex/cloud-setup.test.sh"
 
 echo "[claude-cloud-test] setup script invariants passed"

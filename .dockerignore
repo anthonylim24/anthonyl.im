@@ -21,6 +21,8 @@ frontend/dist
 .DS_Store
 
 # Not part of the server or the frontend build.
+server/**/*.test.ts
+server/**/__fixtures__
 .agents
 .claude
 .codex

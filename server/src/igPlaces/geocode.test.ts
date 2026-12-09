@@ -1,6 +1,7 @@
 // server/src/igPlaces/geocode.test.ts
 import { test, expect, describe, mock } from 'bun:test';
-import { createGeocoder, expectsKorea, haversineMeters, withinKoreaBbox } from './geocode';
+import { createGeocoder, expectsKorea, withinKoreaBbox } from './geocode';
+import { haversineMeters } from '../trips/geo';
 import type { VotedPlace, LocationTag } from './types';
 
 const base: VotedPlace = {
@@ -11,11 +12,12 @@ const base: VotedPlace = {
 
 describe('helpers', () => {
   test('haversineMeters near zero for same point', () => {
-    expect(haversineMeters(37.5, 127, 37.5, 127)).toBeLessThan(0.001);
+    expect(haversineMeters({ lat: 37.5, lng: 127 }, { lat: 37.5, lng: 127 })).toBeLessThan(0.001);
   });
   test('haversineMeters ~111km for 1° lat', () => {
-    expect(haversineMeters(37, 127, 38, 127)).toBeGreaterThan(110_000);
-    expect(haversineMeters(37, 127, 38, 127)).toBeLessThan(112_000);
+    const d = haversineMeters({ lat: 37, lng: 127 }, { lat: 38, lng: 127 });
+    expect(d).toBeGreaterThan(110_000);
+    expect(d).toBeLessThan(112_000);
   });
   test('Korea bbox accepts Seoul, rejects Tokyo', () => {
     expect(withinKoreaBbox(37.5, 127)).toBe(true);

@@ -1,6 +1,7 @@
 // server/src/igPlaces/geocode.ts
 import type { EnrichedPlace, LocationTag, VotedPlace, IgConfidenceBand } from './types';
 import { canonicalize, levenshteinDistance, fuzzyEq } from './textMatch';
+import { haversineMeters } from '../trips/geo';
 
 export interface GoogleResult {
   place_id: string;
@@ -83,14 +84,6 @@ export function withinKoreaBbox(lat: number, lng: number): boolean {
   return lat >= 33 && lat <= 39 && lng >= 124 && lng <= 132;
 }
 
-export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6_371_000;
-  const φ1 = lat1 * Math.PI/180, φ2 = lat2 * Math.PI/180;
-  const dφ = (lat2 - lat1) * Math.PI/180, dλ = (lng2 - lng1) * Math.PI/180;
-  const a = Math.sin(dφ/2)**2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(dλ/2)**2;
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-}
-
 function bumpBand(b: IgConfidenceBand): IgConfidenceBand {
   return b === 'low' ? 'medium' : b === 'medium' ? 'high' : 'high';
 }
@@ -160,7 +153,7 @@ export function createGeocoder(deps: GeocoderDeps): Geocoder {
 
     if (google && kakao) {
       const sameName = fuzzyEq(google.name, kakao.name);
-      const close = haversineMeters(google.lat, google.lng, kakao.lat, kakao.lng) <= 200;
+      const close = haversineMeters(google, kakao) <= 200;
       const agree = sameName && close;
       if (agree) {
         return {
