@@ -235,7 +235,7 @@ const styles = stylex.create({
   },
   // A plain list head, smaller than every other section's name: this is the page's aside. Still the
   // largest words here: never under 28px, and an object's largest type is 1 unit (28px at most from
-  // 1100px, 23px two to a row, 16px one to a row), at most 0.85 of the head.
+  // 1100px, 23px two to a row, 16px on a phone), at most 0.85 of the head.
   title: {
     fontSize: 'clamp(28px, 2.6vw, 34px)',
     paddingBottom: { default: '16px', [WIDE]: '20px' },
@@ -244,23 +244,22 @@ const styles = stylex.create({
     borderBottomColor: 'var(--lb-ink)',
   },
   /*
-   * One fact to a row under 600px, two from 600px, four from 1100px: each object standing on the
+   * Two facts to a row, four from 1100px: each object standing on the
    * bottom of its box, so a row's objects share one baseline, and its line under it, so a line of two
    * sentences has the width to keep each whole. From 1100px the four stand on the page's grid,
    * columns 1, 4, 7 and 10, three columns each. An object is set from the list's width (`cqi`): 28px
-   * a unit at most, and 23px two to a row, where the head is smallest.
+   * a unit at most, 23px two to a row, and under 600px whatever fits the goals table in half a phone.
    */
   rows: {
     containerType: 'inline-size',
     '--obj-unit': {
-      default: '16px',
+      default: 'min(16px, calc((100cqi - var(--lb-gutter)) / 2 / 10.4))',
       [MID]: 'min(23px, calc((100cqi - var(--lb-gutter)) / 2 / 11.5))',
       [WIDE]: 'min(28px, calc((100cqi - 3 * 56px) / 40))',
     },
     display: 'grid',
     gridTemplateColumns: {
-      default: 'minmax(0, 1fr)',
-      [MID]: 'repeat(2, minmax(0, 1fr))',
+      default: 'repeat(2, minmax(0, 1fr))',
       [WIDE]: 'repeat(4, minmax(0, 1fr))',
     },
     columnGap: 'var(--lb-gutter)',
@@ -276,7 +275,7 @@ const styles = stylex.create({
     alignItems: 'start',
     rowGap: { default: '20px', [MID]: '28px' },
     minWidth: 0,
-    paddingBlock: { default: '32px 4px', [MID]: '36px 8px', [WIDE]: '48px 0' },
+    paddingBlock: { default: '24px 4px', [MID]: '36px 8px', [WIDE]: '48px 0' },
   },
   object: {
     position: 'relative',
@@ -284,9 +283,9 @@ const styles = stylex.create({
     alignItems: 'flex-end',
     justifyContent: 'flex-start',
     // Every length in an object is a share of its unit. Side by side, its box is 7.6 units tall, the
-    // tallest object's height, so the objects share a baseline; one to a row, it is the object's own.
+    // tallest object's height, so the objects share a baseline.
     fontSize: 'var(--obj-unit)',
-    height: { default: 'auto', [MID]: '7.6em' },
+    height: '7.6em',
     fontFamily: 'var(--lb-serif)',
     fontSynthesis: 'none',
   },
@@ -297,7 +296,7 @@ const styles = stylex.create({
     fontOpticalSizing: 'auto',
     fontStyle: 'normal',
     fontSynthesis: 'none',
-    fontSize: 'clamp(19px, 1.6vw, 23px)',
+    fontSize: { default: '17px', [MID]: 'clamp(19px, 1.6vw, 23px)' },
     fontWeight: 600,
     letterSpacing: '-0.01em',
     lineHeight: 1.25,
