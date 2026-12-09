@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { isInstagramUrl } from '../igPlaces/normalizeUrl';
 import { consumeRateLimit, rateLimitsOff } from '../middleware/rateLimit';
-import type { Queue, EnqueueResult } from '../igPlaces/queue';
+import type { EnqueueResult } from '../igPlaces/queue';
 import type { ExtractedPlacesOpts } from '../igPlaces/wire';
 
 export interface InstagramPlacesDeps {

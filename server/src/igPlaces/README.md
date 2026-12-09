@@ -43,9 +43,8 @@ output. Does NOT touch Supabase.
 ## Tests
 
 ```bash
-bun test                         # unit tests only
-INTEGRATION=1 bun test           # unit + integration tests
-bun run server/src/igPlaces/eval/run.ts   # accuracy eval against fixtures
+bun test server/src/igPlaces              # unit tests (all mocked)
+bun run test:eval                         # accuracy eval against fixtures (server/src/igPlaces/eval)
 ```
 
 ## Submitting a real URL through the queue

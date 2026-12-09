@@ -1,5 +1,5 @@
 // server/src/igPlaces/process.ts
-import type { IgJob, IgJobStep, PostPayload, ExtractionBundle, VotedPlace, EnrichedPlace, LocationTag, StoredMedia } from './types';
+import type { IgJob, IgJobStep, PostPayload, ExtractionBundle, VotedPlace, EnrichedPlace, StoredMedia } from './types';
 import { NonRetryableError, RetryableError, WorkerDraining } from './types';
 import type { BundleOpts } from './buildBundle';
 import type { Geocoder } from './geocode';
