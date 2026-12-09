@@ -9,7 +9,7 @@ import { Sticker, type StickerHandle } from '../../foundation/Sticker'
 import type { FoodId } from '../../foundation/stickers'
 import { frame } from '../../foundation/tokens.stylex'
 import { SectionHead } from '../../foundation/Type'
-import { text, tone } from '../../foundation/type.stylex'
+import { tone } from '../../foundation/type.stylex'
 import { useVisitorDay } from '../../foundation/visitorDay'
 import { CameraDisc } from './CameraDisc'
 import {
@@ -94,7 +94,6 @@ export function Widgets() {
       <div {...sx(frame.container, styles.layout)}>
         <div {...sx(styles.words)}>
           <SectionHead id={`${id}-title`} title={WIDGETS.title} />
-          <p {...sx(text.body, tone.ink)}>{WIDGETS.body}</p>
         </div>
         <div ref={measure} {...sx(styles.measure)}>
           <ul {...sx(styles.shelf)}>
@@ -279,21 +278,24 @@ const STREAK_NOTE = `${STREAK.days[STREAK.earned - 1]}-day streak`
 /** A share of `--u`, for a length the app gives in points on a 158pt widget. */
 const u = (points: number) => `calc(var(--u) * ${Math.round((points / 158) * 10000) / 10000})`
 
-/** From 600px the shelf has three columns; from 1100px the words stand beside it. */
+/** From 600px the shelf has three columns; from 900px the words stand beside it, as the page turn's do. */
 const THREE = '@media (min-width: 600px)'
-const BESIDE = '@media (min-width: 1100px)'
-/** Under 1100px the widgets stand at most this wide, and the words above them no wider than the block. */
-const MAX_UNIT = '260px'
+const BESIDE = '@media (min-width: 900px)'
 
 const styles = stylex.create({
   section: {
     boxSizing: 'border-box',
     // The streak follows close: two small rewards, read as one run of paper.
     paddingBottom: 'clamp(40px, 4.5vw, 64px)',
+    // From 900px the page turn above ends close too (pageTurn.stylex.ts `section`).
+    paddingTop: { default: null, [BESIDE]: 'clamp(40px, 4vw, 60px)' },
     // No `content-visibility: auto`: its size estimate is exact at one width only, and where it is
     // off, a browser without scroll anchoring (Safari) jumps when the section renders above the viewport.
   },
-  // Under 1100px the words, then the shelf. From 1100px the words take columns 1 to 4 and the shelf 6 to 12.
+  /* Under 900px the head, then the shelf. From 900px the shelf takes columns 1 to 7 and the head
+     8 to 12, standing on the shelf's foot: its rule on the line the widgets end on, and on the
+     container's right margin. (The page turn before it is the other way round, its head on the
+     sheet's top.) */
   layout: {
     display: { default: 'flex', [BESIDE]: 'grid' },
     flexDirection: 'column',
@@ -303,17 +305,17 @@ const styles = stylex.create({
     alignItems: 'start',
   },
   words: {
-    gridColumn: '1 / span 4',
+    gridColumn: '8 / -1',
+    gridRow: '1',
     display: 'flex',
     flexDirection: 'column',
-    gap: { default: '20px', '@media (min-width: 900px)': '28px' },
-    // Over the block, the head's rule ends where the widgets do.
-    alignSelf: 'stretch',
-    maxWidth: { default: 'none', [THREE]: `calc(3 * ${MAX_UNIT} + 40px)`, [BESIDE]: 'none' },
+    // Over the block, the head's rule ends where the widgets do; beside it, it ends on their foot.
+    alignSelf: { default: 'stretch', [BESIDE]: 'end' },
   },
   // The box the widgets are measured against (`cqi` below), so they scale as one.
   measure: {
-    gridColumn: '6 / -1',
+    gridColumn: '1 / span 7',
+    gridRow: '1',
     width: '100%',
     containerType: 'inline-size',
   },
@@ -321,14 +323,14 @@ const styles = stylex.create({
    * A Home Screen's grid, filled edge to edge. Two columns of small widgets on a phone (about the
    * 170pt of a real one): Today, then Last bite and Add food, then Seven days. From 600px three
    * columns: Today and Last bite, then Seven days and Add food, so no two fields of one colour
-   * touch. Beside the words it fills its columns exactly; under them it stops at `MAX_UNIT`.
+   * touch. From 600px it fills its box exactly: the container's width under the words, columns 1
+   * to 7 beside them.
    */
   shelf: {
     '--gap': { default: '16px', [THREE]: '20px', [BESIDE]: '24px' },
     '--u': {
       default: 'min(200px, calc((100cqi - var(--gap)) / 2))',
-      [THREE]: `min(${MAX_UNIT}, calc((100cqi - 2 * var(--gap)) / 3))`,
-      [BESIDE]: 'calc((100cqi - 2 * var(--gap)) / 3)',
+      [THREE]: 'calc((100cqi - 2 * var(--gap)) / 3)',
     },
     '--m': 'calc(var(--u) * 2 + var(--gap))',
     display: 'grid',

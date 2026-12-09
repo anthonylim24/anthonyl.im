@@ -232,12 +232,15 @@ describe('the sheet', () => {
     expect(sheetSize(390, 500).h).toBe(480)
   })
 
-  it('is 440 × 800 from 900px, held clear of the top bar in a shorter viewport', () => {
-    expect(sheetSize(1440, 1200)).toEqual({ w: 440, h: 800 })
-    expect(sheetSize(1440, 900)).toEqual({ w: 440, h: 800 })
+  it('is as wide as columns 9 to 12 from 900px, as Scan’s page is, and held clear of the top bar in a shorter viewport', () => {
+    // 1312px of content, 24px gutters: four columns and three gutters.
+    expect(sheetSize(1440, 900)).toEqual({ w: 421, h: 695 })
+    expect(sheetSize(1920, 1200)).toEqual({ w: 421, h: 695 })
     expect(sheetSize(1280, 720).h + WIDE_RESERVE).toBeLessThanOrEqual(720)
-    expect(sheetSize(1280, 720).w).toBeGreaterThan(330)
-    expect(sheetSize(1440, 400)).toEqual({ w: WIDE_LEAST, h: 520 })
+    expect(sheetSize(1280, 720).w).toBe(368)
+    expect(sheetSize(1440, 400)).toEqual({ w: 421, h: 520 })
+    // Four columns at 900px are narrower than a page can be.
+    expect(sheetSize(900, 800)).toEqual({ w: WIDE_LEAST, h: 561 })
   })
 
   it('knows where the resting corner shows the page under it and where its flap lies', () => {

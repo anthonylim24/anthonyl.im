@@ -8,8 +8,8 @@ import { APP_STORE_URL, CLOSING, HERO, SECTION_IDS } from '../../foundation/cont
 import { Field } from '../../foundation/Field'
 import { beats, springs, useLbMotion } from '../../foundation/motion'
 import { formatFigure } from '../../foundation/figures'
-import { Eyebrow, GiantWord } from '../../foundation/Type'
-import { text, tone } from '../../foundation/type.stylex'
+import { GiantWord } from '../../foundation/Type'
+import { text } from '../../foundation/type.stylex'
 import { dayKcal, useVisitorDay } from '../../foundation/visitorDay'
 import { Footer } from './Footer'
 import { Mark } from './Mark'
@@ -19,7 +19,7 @@ import { browserShareEnv, pageAddress, sharePage } from './share'
  * Coming soon, and the footer (direction 3.9). The honest call to action: the app is not on the
  * App Store, so the one thing to do here is pass the page on.
  *
- * Top to bottom: the tomato field (eyebrow, the giant word, one sentence, the button) with the
+ * Top to bottom: the tomato field (the giant word, then the button) with the
  * mark standing across its lower edge; the paper the mark's lower half stands on; then the
  * footer. A strip of screenshots, when there is one, goes between those last two (see STRIP).
  *
@@ -31,8 +31,11 @@ import { browserShareEnv, pageAddress, sharePage } from './share'
 /** How long the toast stays, in ms. */
 const TOAST_MS = 2600
 
-/** The field's least height: 72svh, but never so tall that the mark's lower half falls below the first screen. */
-const FIELD_MIN = 'min(72svh, calc(100svh - 222px * var(--mark-k) - 12px))'
+/** What of the mark (its 444px box) hangs below the field's edge: half, less its lift. */
+const HANG = '(222px - var(--mark-lift)) * var(--mark-k)'
+
+/** The field's least height: 72svh, but never so tall that the mark's lower part falls below the first screen. */
+const FIELD_MIN = `min(72svh, calc(100svh - ${HANG} - 12px))`
 
 /** Where a strip of phone-frame screenshots will stand, above the footer. Nothing yet. */
 const STRIP = null
@@ -86,13 +89,9 @@ export function Closing() {
         }
       >
         <div {...sx(styles.content)}>
-          <Eyebrow on="tomato">{CLOSING.eyebrow}</Eyebrow>
-          <div {...sx(styles.word)}>
-            <GiantWord as="h2" id={`${id}-title`}>
-              {APP_STORE_URL === null ? CLOSING.word : CLOSING.wordLive}
-            </GiantWord>
-          </div>
-          <p {...sx(text.body, tone.onTomato, styles.body)}>{CLOSING.body}</p>
+          <GiantWord as="h2" id={`${id}-title`}>
+            {APP_STORE_URL === null ? CLOSING.word : CLOSING.wordLive}
+          </GiantWord>
           <div {...sx(styles.action)}>
             {APP_STORE_URL === null ? (
               <>
@@ -140,8 +139,12 @@ function Copied({ stamp }: { stamp: number | null }) {
   )
 }
 
+/** The giant word's size (`text.giantWord`), and the room between its box and the button: a quarter of it. */
+const WORD_SIZE = 'clamp(96px, 15vw, 240px)'
+const WORD_GAP = `max(28px, ${WORD_SIZE} * 0.24)`
+
 /** Half the room the first screen leaves round the words from 900px; the top takes a little more, clear of the bar. */
-const DESK_ROOM = '50svh - 202px - 7.4vw'
+const DESK_ROOM = `50svh - (0.84 * ${WORD_SIZE} + ${WORD_GAP} + 44px) / 2 - (${HANG} + 12px) / 2`
 
 const styles = stylex.create({
   section: {
@@ -153,6 +156,10 @@ const styles = stylex.create({
       '@media (min-width: 900px)': 0.857,
       '@media (min-width: 1100px)': 1,
     },
+    // From 900px, beside the words, the mark stands higher on the field, so the paper under the field
+    // is no deeper than the mark needs. 108px puts the stamp under its corner wholly on the field
+    // (its foot is 97px under the disc's centre), never astride the edge.
+    '--mark-lift': { default: '0px', '@media (min-width: 900px)': '108px' },
   },
   content: {
     flexGrow: 1,
@@ -161,8 +168,8 @@ const styles = stylex.create({
     justifyContent: 'center',
     alignItems: 'flex-start',
     // From 900px the words and the whole mark share the first screen: in a short window the field
-    // gives up the room round the words (they stand about 170px + 14.8vw tall, the mark's lower half
-    // 222px under the field, 12px of paper under that).
+    // gives up the room round the words (the word's box, the gap, the 44px button; under the field,
+    // the mark's lower part and 12px of paper).
     paddingTop: { default: 'clamp(72px, 10vw, 160px)', '@media (min-width: 900px)': `clamp(72px, min(10vw, ${DESK_ROOM} + 8px), 160px)` },
     // Under 900px the mark stands under the words, so the field keeps the mark's upper half clear of them.
     paddingBottom: {
@@ -172,19 +179,12 @@ const styles = stylex.create({
     // Columns 1 to 7 of 12 from 900px; the mark has 8 to 12.
     maxWidth: { default: 'none', '@media (min-width: 900px)': '58%' },
   },
-  word: {
-    marginTop: { default: '16px', '@media (min-width: 900px)': '24px' },
-  },
-  body: {
-    marginTop: { default: '24px', '@media (min-width: 900px)': '32px' },
-    maxWidth: '26em',
-  },
   // The button, and the stamp's place beside it: the stamp takes no room, so nothing moves when it comes.
   action: {
     position: 'relative',
     display: 'inline-flex',
     alignItems: 'center',
-    marginTop: { default: '28px', '@media (min-width: 900px)': '32px' },
+    marginTop: WORD_GAP,
   },
   status: {
     position: 'absolute',
@@ -205,8 +205,9 @@ const styles = stylex.create({
     color: 'var(--lb-on-tomato)',
     whiteSpace: 'nowrap',
   },
-  // The paper the mark's lower half stands on.
+  // The paper the mark's lower part stands on: the footer's rule is 64px under the disc (which is
+  // 12px inside its box).
   hang: {
-    height: 'calc(222px * var(--mark-k) + 56px)',
+    height: `calc(${HANG} - 12px * var(--mark-k) + 64px)`,
   },
 })

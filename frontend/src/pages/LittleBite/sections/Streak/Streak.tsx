@@ -7,7 +7,7 @@ import { stagger, useInViewOnce, useLbMotion, wait } from '../../foundation/moti
 import { Sticker, type StickerHandle } from '../../foundation/Sticker'
 import { STICKERS, STREAK_IDS } from '../../foundation/stickers'
 import { frame } from '../../foundation/tokens.stylex'
-import { SectionHead } from '../../foundation/Type'
+import { Measure, SectionHead } from '../../foundation/Type'
 import { text, tone } from '../../foundation/type.stylex'
 import { cellGeometry } from './cells'
 
@@ -22,6 +22,9 @@ import { cellGeometry } from './cells'
  * never stops the page scrolling. That is play and says nothing new, so the badges stay out of the
  * tab order. Nothing moves until touched; under reduced motion they only sit there.
  */
+
+/** The streak today: the days of the last sticker earned. */
+const STREAK_DAY = STREAK.days[STREAK.earned - 1]
 
 const CELLS = STREAK_IDS.map((id, index) => ({
   id,
@@ -64,8 +67,7 @@ export function Streak() {
   return (
     <section id={id} aria-labelledby={`${id}-title`} {...sx(frame.paperSection, styles.section)}>
       <div {...sx(frame.container, styles.stack)}>
-        <SectionHead id={`${id}-title`} title={STREAK.title} figure={STREAK.figure} />
-        <p {...sx(text.body, tone.ink)}>{STREAK.body}</p>
+        <SectionHead id={`${id}-title`} title={STREAK.title} figure={<Measure unit={STREAK.figureWord} figure={String(STREAK_DAY)} unitFirst />} />
         <div {...sx(styles.measure)}>
           <ul ref={row} {...sx(styles.row)}>
             {CELLS.map((cell, index) => (

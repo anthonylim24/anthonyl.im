@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
 import { APP_STORE_URL, SECTION_IDS, TOP_BAR } from '../foundation/content'
-import { useLbMotion } from '../foundation/motion'
+import { beats, useLbMotion } from '../foundation/motion'
 import { frame } from '../foundation/tokens.stylex'
 import { text } from '../foundation/type.stylex'
 
@@ -15,30 +15,36 @@ import { text } from '../foundation/type.stylex'
  *
  * The pill is a 32px cream face inside a 44px link (direction 3.0): the link is the target, so the
  * box a finger, a pointer or an audit measures is the full 44px, and the focus ring sits 3px off
- * the face, inside the link's own edge.
+ * the face, inside the link's own edge. While the closing section (where the pill leads, and which
+ * says the same thing large) is in view, the pill fades out to `visibility: hidden`; its box stays,
+ * so nothing in the bar moves.
  */
 
 /** The hero's tomato field: the bar is hidden while any of it is in view. */
 const HERO_FIELD = `#${SECTION_IDS.hero} [data-field]`
+/** The closing section: the pill is hidden while any of it is in view. */
+const CLOSING = `#${SECTION_IDS.closing}`
 
-function useHeroFieldGone(): boolean {
-  const [gone, setGone] = useState(false)
+/** Whether the element `selector` finds is in the viewport; `initial` until the observer says. */
+function useInView(selector: string, initial: boolean): boolean {
+  const [inView, setInView] = useState(initial)
   useEffect(() => {
-    const field = document.querySelector(HERO_FIELD)
-    if (!field || typeof IntersectionObserver !== 'function') return
+    const el = document.querySelector(selector)
+    if (!el || typeof IntersectionObserver !== 'function') return
     const observer = new IntersectionObserver((entries) => {
       const entry = entries[entries.length - 1]
-      if (entry) setGone(!entry.isIntersecting)
+      if (entry) setInView(entry.isIntersecting)
     })
-    observer.observe(field)
+    observer.observe(el)
     return () => observer.disconnect()
-  }, [])
-  return gone
+  }, [selector])
+  return inView
 }
 
 export function TopBar() {
-  const shown = useHeroFieldGone()
-  const { spring } = useLbMotion()
+  const shown = !useInView(HERO_FIELD, true)
+  const atClosing = useInView(CLOSING, false)
+  const { reduced, spring } = useLbMotion()
   return (
     <motion.nav
       {...sx(styles.bar)}
@@ -51,13 +57,18 @@ export function TopBar() {
     >
       <div {...sx(frame.container, styles.row)}>
         <p {...sx(styles.name)}>{TOP_BAR.name}</p>
-        <a
+        <motion.a
           href={APP_STORE_URL ?? TOP_BAR.pillHref}
           {...(APP_STORE_URL === null ? {} : { target: '_blank', rel: 'noreferrer' })}
           {...sx(styles.pill)}
+          // A fade, or under reduced motion a swap.
+          initial={false}
+          animate={atClosing ? { opacity: 0, transitionEnd: { visibility: 'hidden' } } : { opacity: 1, visibility: 'visible' }}
+          transition={reduced ? { duration: 0 } : beats.fade}
+          data-hidden={atClosing}
         >
           <span {...sx(text.label, styles.face)}>{APP_STORE_URL === null ? TOP_BAR.pill : TOP_BAR.pillLive}</span>
-        </a>
+        </motion.a>
       </div>
     </motion.nav>
   )

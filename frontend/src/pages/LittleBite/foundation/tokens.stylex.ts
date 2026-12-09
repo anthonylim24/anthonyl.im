@@ -12,7 +12,8 @@ import * as stylex from '@stylexjs/stylex'
  *   --lb-card    --lb-ink          --lb-ink-muted    --lb-edge
  *   --lb-protein --lb-carbs        --lb-fat          (marks only)
  *   --lb-protein-text --lb-carbs-text --lb-fat-text
- *   --lb-camera  --lb-rule (1.5px) --lb-serif (the font stack)
+ *   --lb-camera  --lb-serif (the font stack)
+ *   --lb-rule (2px: under a head, round an object)   --lb-rule-thin (1px: between rows)
  *   --lb-margin (20 / 32 / 64px)   --lb-gutter (16 / 24px)   --lb-max (1312px)
  *
  * Breakpoints, written out where they are used (StyleX keys must be literals):
@@ -87,7 +88,9 @@ export const tokens = stylex.create({
     '--lb-carbs-text': { default: '#835A0E', [DARK]: '#BF9752' },
     '--lb-fat-text': { default: '#186974', [DARK]: '#61A6A9' },
     '--lb-camera': '#0E0D0C',
-    '--lb-rule': '1.5px',
+    // Two deliberate weights, both whole pixels so neither aliases at 1x.
+    '--lb-rule': '2px',
+    '--lb-rule-thin': '1px',
     '--lb-serif':
       '"Source Serif 4", "Source Serif 4 Fallback", "Source Serif 4 Fallback Android", "Source Serif 4 Fallback Linux", ui-serif, Georgia, serif',
     // The display cut (opsz 60) is narrower than the text cut, so it has its own metric-matched fallbacks (index.css).
@@ -146,7 +149,7 @@ export const frame = stylex.create({
   paperSection: {
     paddingBlock: 'clamp(56px, 7vw, 112px)',
   },
-  /** A 1.5px rule across its box, in the text colour of the ground it is on. */
+  /** A 2px rule across its box, in the text colour of the ground it is on. Under a head. */
   rule: {
     height: 'var(--lb-rule)',
     width: '100%',
@@ -154,6 +157,8 @@ export const frame = stylex.create({
     borderWidth: 0,
     margin: 0,
   },
+  /** Compose after `rule`: the 1px weight, between rows. */
+  ruleThin: { height: 'var(--lb-rule-thin)' },
   ruleOnField: { backgroundColor: 'var(--lb-cream)', opacity: 0.3 },
 })
 

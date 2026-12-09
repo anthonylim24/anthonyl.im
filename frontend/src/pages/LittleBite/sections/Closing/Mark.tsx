@@ -184,6 +184,8 @@ const styles = stylex.create({
     height: 'calc(var(--mark-box) * var(--mark-k))',
     marginInlineStart: 'auto',
     marginInlineEnd: 'calc(-1 * var(--mark-pad) * var(--mark-k))',
+    // Its centre is on the field's edge, or raised by `--mark-lift` (Closing sets it), so less of it hangs on the paper.
+    transform: 'translateY(calc(-1 * var(--mark-lift, 0px) * var(--mark-k)))',
     pointerEvents: 'none',
   },
   /*

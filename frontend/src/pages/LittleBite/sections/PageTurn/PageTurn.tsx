@@ -32,7 +32,6 @@ import { roundedRectMask } from '../../foundation/foldGeometry'
 import { beats, springs, useLbMotion } from '../../foundation/motion'
 import { frame } from '../../foundation/tokens.stylex'
 import { SectionHead } from '../../foundation/Type'
-import { text, tone } from '../../foundation/type.stylex'
 import { useVisitorDay } from '../../foundation/visitorDay'
 import { styles } from './pageTurn.stylex'
 import {
@@ -415,51 +414,50 @@ export function PageTurn() {
   const canLater = canTurn(index, -1)
 
   return (
-    <section id={id} aria-labelledby={`${id}-title`} {...sx(frame.paperSection)}>
+    <section id={id} aria-labelledby={`${id}-title`} {...sx(frame.paperSection, styles.section)}>
       <div {...sx(frame.container, styles.layout)}>
         <div {...sx(styles.intro)}>
           <SectionHead id={`${id}-title`} title={PAGE_TURN.title} />
-          <p {...sx(text.body, tone.muted, styles.body)}>{PAGE_TURN.body}</p>
         </div>
 
+        {/* The turned page's back swings out past the sheet into this room, and fades at its edges. */}
         <div {...sx(styles.stage)}>
-          <div
-            ref={sheetRef}
-            {...sx(styles.sheet, !reduced && styles.sheetMoves)}
-            role="group"
-            aria-label={`${shownDay.eyebrow}, ${shownDay.weekday}`}
-            data-turning={fold === null ? undefined : ''}
-            onKeyDown={onKeyDown}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={(event) => release(event, false)}
-            onPointerCancel={(event) => release(event, true)}
-            onLostPointerCapture={(event) => {
-              // A finger starts out captured by the element it landed on; taking the capture here
-              // fires this for that child. Only the sheet losing its own capture ends the drag.
-              if (event.target === event.currentTarget) release(event, true)
-            }}
-            onDragStart={(event) => event.preventDefault()}
-          >
-            {pages.map(({ day, sheet }, page) => (
-              <Leaf
-                key={day.key}
-                page={page}
-                size={size}
-                depth={depths[page]}
-                folding={fold?.page === page}
-                shown={reduced || isPageShown(page, index, fold)}
-                current={page === index}
-                opacity={reduced ? opacities[page] : 1}
-                fade={reduced}
-              >
-                {sheet}
-              </Leaf>
-            ))}
+          <div {...sx(styles.room)}>
+            <div
+              ref={sheetRef}
+              {...sx(styles.sheet, !reduced && styles.sheetMoves)}
+              role="group"
+              aria-label={`${shownDay.eyebrow}, ${shownDay.weekday}`}
+              data-turning={fold === null ? undefined : ''}
+              onKeyDown={onKeyDown}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={(event) => release(event, false)}
+              onPointerCancel={(event) => release(event, true)}
+              onLostPointerCapture={(event) => {
+                // A finger starts out captured by the element it landed on; taking the capture here
+                // fires this for that child. Only the sheet losing its own capture ends the drag.
+                if (event.target === event.currentTarget) release(event, true)
+              }}
+              onDragStart={(event) => event.preventDefault()}
+            >
+              {pages.map(({ day, sheet }, page) => (
+                <Leaf
+                  key={day.key}
+                  page={page}
+                  size={size}
+                  depth={depths[page]}
+                  folding={fold?.page === page}
+                  shown={reduced || isPageShown(page, index, fold)}
+                  current={page === index}
+                  opacity={reduced ? opacities[page] : 1}
+                  fade={reduced}
+                >
+                  {sheet}
+                </Leaf>
+              ))}
+            </div>
           </div>
-          {/* The turned page's back swings out past the sheet; it leaves through these, never over the words. */}
-          <div {...sx(styles.fade, styles.fadeTop)} aria-hidden="true" />
-          <div {...sx(styles.fade, styles.fadeSide)} aria-hidden="true" />
         </div>
 
         {/* The arrow keys are a shortcut for the two real buttons inside. */}
@@ -472,7 +470,6 @@ export function PageTurn() {
               {PAGE_TURN.later}
             </Stamp>
           </div>
-          <p {...sx(text.label, tone.muted, styles.hint)}>{reduced ? PAGE_TURN.hintStill : PAGE_TURN.hint}</p>
           <p {...sx(layout.srOnly)} role="status" aria-live="polite" aria-atomic="true">
             {announcement}
           </p>

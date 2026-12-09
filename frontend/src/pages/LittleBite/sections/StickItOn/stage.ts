@@ -33,7 +33,7 @@ export interface Box {
 
 /** The backing sheet's insides, relative to its own box. */
 export interface SheetLayout {
-  /** The sheet's line ("Tap a sticker to stick it on."). */
+  /** The sheet's line ("Tap to stick."). */
   line: Box
   /** The cells: `across` to a row, four over three or seven in one row. */
   cells: Box
@@ -43,7 +43,7 @@ export interface SheetLayout {
   rowGap: number
   /** The kilocalories under a cell: the gap above them, then their line. */
   caption: number
-  /** "Start the day over": in the eighth place beside the wall's foot, else at the end of the line's row. */
+  /** "Start over": in the eighth place beside the wall's foot, else at the end of the line's row. */
   reset: Box
   resetAlign: 'start' | 'end'
 }
@@ -76,7 +76,7 @@ const GOAL = 24
 const MACROS = 66
 /** A control's height, for the reset when it shares the line's row, and the width kept for it there. */
 const CONTROL = 44
-const RESET_WIDTH = 184
+const RESET_WIDTH = 128
 const CONTENT_MAX = 1312
 export const SIDE_FROM = 900
 

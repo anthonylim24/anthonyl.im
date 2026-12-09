@@ -1,22 +1,44 @@
 import * as stylex from '@stylexjs/stylex'
 
 /*
- * Scan (direction 3.2). A tall track holds a sticky stage one small viewport high. On the stage:
- * the steps, the photo print and the page sheet, with the flight layer over all three.
+ * Scan (direction 3.2). A tall track holds a sticky stage under the top bar. On the stage: the
+ * step (one display line in a fixed box, its folio at the right on the same baseline), the photo
+ * print and the page sheet, with the flight layer over all three.
  *
- * From 900px the stage is the 12-column grid. Columns 1 to 7 hold the lead: the photo as large as
- * the stage's height allows over the three steps. Columns 9 to 12 hold the page sheet, as tall as
- * the lead, with the note under it. Under 900px it is one column: the active step in a fixed box,
- * the photo, then the sheet running off the stage's foot.
+ * From 900px the stage is the 12-column grid. Columns 1 to 7 hold the lead: the step over the
+ * photo, as large as the stage's height allows. Columns 9 to 12 hold the page sheet, its top on
+ * the step's, at least as tall as the lead, with the note under it. The stage is as tall as what it
+ * holds and rests centred under the bar, so the step follows the hero closely and still stands in
+ * the middle once it is pinned.
+ * Under 900px it is one column filling the screen under the bar: the step, the photo, then the
+ * sheet running off the stage's foot.
  */
 
 const LARGE = '@media (min-width: 900px)'
-/** From 900px, a stage tall enough for the full step type; and one that is not. */
+/** From 900px, a stage with room to spare round the lead; and one without. */
 const TALL = '@media (min-width: 900px) and (min-height: 821px)'
 const SHORT = '@media (min-width: 900px) and (max-height: 820px)'
 
 /** The fixed top bar the stage must clear. */
 const BAR = 'calc(56px + env(safe-area-inset-top, 0px))'
+/** The step's line. Under 900px its box is two lines and 16px over the photo. */
+const STEP = 'clamp(36px, 4.2vw, 60px)'
+const HEAD = `calc(2 * ${STEP} + 16px)`
+/**
+ * From 900px every step is one line: STEP, or less where the lead (100cqw) is too narrow for the
+ * longest step (11.4em in the display cut's widest fallback) beside the folio and its gap (52px).
+ */
+const STEP_WIDE = `min(${STEP}, (100cqw - 52px) / 11.5)`
+/** From 900px, the most the one-line box can be. */
+const HEAD_WIDE = `(${STEP} + 16px)`
+/**
+ * From 900px: the bar, the stage's padding over the lead and under it (which holds the note under
+ * the sheet), and the step over the photo.
+ */
+const CHROME_TALL = `(56px + 24px + 56px + ${HEAD_WIDE})`
+const CHROME_SHORT = `(56px + 14px + 42px + ${HEAD_WIDE})`
+/** From 900px the page sheet is never narrower than the page turn's (WIDE_LEAST in PageTurn/turn.ts). */
+const SHEET_LEAST = '340px'
 
 export const scan = stylex.create({
   section: {
@@ -24,9 +46,13 @@ export const scan = stylex.create({
     paddingTop: 'clamp(72px, 10vw, 160px)',
     paddingBottom: 'clamp(56px, 7vw, 112px)',
   },
-  /** From 900px the note is on the stage, and the stage's own foot is the section's. */
+  /**
+   * With the stage. From 900px the step's line stands 72px under the hero's foot (the section's
+   * padding and the stage's), and the stage's own foot is the section's; the note is on the stage.
+   */
   sectionTrack: {
-    paddingBottom: { default: 'clamp(56px, 7vw, 112px)', [LARGE]: '8px' },
+    paddingTop: { default: '16px', [TALL]: '48px', [SHORT]: '58px' },
+    paddingBottom: { default: 'clamp(56px, 7vw, 112px)', [TALL]: '48px', [SHORT]: '58px' },
   },
   /** Measures 100svh, which no media query can ask for. */
   probe: {
@@ -43,114 +69,139 @@ export const scan = stylex.create({
     // svh, so a collapsing URL bar never resizes the stage mid-scroll.
     height: { default: '280svh', [LARGE]: '320svh' },
   },
+  // Pinned under the bar. Under 900px it fills the screen below it; from 900px it is as tall as
+  // what it holds and rests centred in that room (`--lb-scan-h`, its height, set by Scan.tsx).
   stage: {
     position: 'sticky',
-    top: 0,
+    top: {
+      default: BAR,
+      [LARGE]: `max(${BAR}, calc(${BAR} + (100svh - ${BAR} - var(--lb-scan-h, 100svh)) / 2))`,
+    },
     boxSizing: 'border-box',
-    height: '100svh',
-    paddingTop: BAR,
+    height: { default: `calc(100svh - ${BAR})`, [LARGE]: 'auto' },
     overflow: 'clip',
   },
   stageBox: {
-    height: '100%',
+    height: { default: '100%', [LARGE]: 'auto' },
   },
   inner: {
     position: 'relative',
     boxSizing: 'border-box',
-    height: '100%',
+    height: { default: '100%', [LARGE]: 'auto' },
     width: { default: 'min(100%, 460px)', [LARGE]: '100%' },
     marginInline: 'auto',
     paddingTop: { default: '8px', [TALL]: '24px', [SHORT]: '14px' },
-    paddingBottom: { default: 0, [TALL]: '24px', [SHORT]: '14px' },
+    paddingBottom: { default: 0, [TALL]: '56px', [SHORT]: '42px' },
     display: { default: 'flex', [LARGE]: 'grid' },
     flexDirection: 'column',
     gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
     gridTemplateRows: 'auto',
     columnGap: 'var(--lb-gutter)',
-    alignContent: 'center',
     alignItems: 'stretch',
-    // From 900px: the stage's height less the bar, this padding and the three steps under the photo.
-    '--lb-scan-chrome': { default: '0px', [TALL]: 'calc(56px + 48px + 280px)', [SHORT]: 'calc(56px + 28px + 230px)' },
+    // From 900px: the screen's height less the bar, this padding and the step over the photo.
+    '--lb-scan-chrome': { default: '0px', [TALL]: `calc${CHROME_TALL}`, [SHORT]: `calc${CHROME_SHORT}` },
+    // From 900px the lead keeps a gutter clear of the sheet, which may reach left of column 9 (`side`).
+    containerType: { default: null, [LARGE]: 'inline-size' },
   },
 
-  /** From 900px the photo over the steps, as wide as the height left for the photo allows. Under, no box. */
+  /**
+   * From 900px the step over the photo, as wide as the height left for the photo allows, its top on
+   * the sheet's. Under, no box.
+   */
   lead: {
     display: { default: 'contents', [LARGE]: 'flex' },
     flexDirection: 'column',
     gridColumn: '1 / span 7',
     gridRow: 1,
     justifySelf: 'start',
-    alignSelf: 'center',
-    width: { default: 'auto', [LARGE]: 'min(100%, calc((100svh - var(--lb-scan-chrome)) * 1024 / 771))' },
+    alignSelf: 'start',
+    width: {
+      default: 'auto',
+      [LARGE]: `min(100%, calc((100svh - var(--lb-scan-chrome)) * 1024 / 771), calc(100cqw - ${SHEET_LEAST} - var(--lb-gutter)))`,
+    },
+    // The step is fitted to it from 900px (`STEP_WIDE`).
+    containerType: { default: null, [LARGE]: 'inline-size' },
   },
-  /** From 900px the sheet, as tall as the lead, and the note under it. Under, no box. */
+  /**
+   * From 900px the sheet, at least as tall as the lead, and the note hung under it. Under, no box.
+   * Never under `SHEET_LEAST` wide: where columns 9 to 12 are narrower it reaches left, and the lead
+   * gives way to keep a gutter clear of it.
+   */
   side: {
+    position: 'relative',
     display: { default: 'contents', [LARGE]: 'flex' },
     flexDirection: 'column',
     gridColumn: '9 / span 4',
     gridRow: 1,
+    justifySelf: 'end',
+    width: { default: null, [LARGE]: `max(${SHEET_LEAST}, 100%)` },
     minHeight: 0,
   },
 
-  /* Steps */
+  /* The step */
+  // One fixed box, so swapping the step moves nothing: two lines under 900px, one from 900px.
   steps: {
     position: 'relative',
     zIndex: 2,
     flexShrink: 0,
+    '--lb-step': { default: STEP, [LARGE]: STEP_WIDE },
+    height: { default: HEAD, [LARGE]: 'calc(var(--lb-step) + 16px)' },
+    // From 900px the step's cap line, not its line box, is level with the sheet's top edge: at a line
+    // height of 1 the display cut's caps start 0.2em under the box.
+    marginTop: { default: null, [LARGE]: 'calc(-0.2 * var(--lb-step))' },
+    width: '100%',
     listStyleType: 'none',
     margin: 0,
     padding: 0,
-    // One fixed box under 900px, so swapping the step moves nothing.
-    height: { default: '112px', [LARGE]: 'auto' },
-    width: '100%',
-    marginTop: { default: 0, [TALL]: '12px', [SHORT]: '8px' },
   },
+  // Only the active step shows, faded in: its last line on the box's foot, and its folio at the
+  // right on that line's baseline, so the folio stands in one place whatever the step's length.
   step: {
-    position: { default: 'absolute', [LARGE]: 'static' },
-    inset: 0,
+    position: 'absolute',
+    insetInline: 0,
+    top: 0,
+    bottom: '16px',
     margin: 0,
     padding: 0,
-    // Under 900px only the active step shows; the others stay in the tree for screen readers.
-    opacity: { default: 0, [LARGE]: 1 },
-    color: 'var(--lb-ink-muted)',
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    columnGap: { default: '16px', [LARGE]: '24px' },
+    alignContent: 'end',
+    alignItems: 'last baseline',
+    opacity: 0,
+    transitionProperty: 'opacity',
+    transitionDuration: '0.3s',
+    transitionTimingFunction: 'ease-in-out',
   },
   stepActive: {
     opacity: 1,
-    color: 'var(--lb-ink)',
+  },
+  folio: {
+    margin: 0,
+    fontFamily: 'var(--lb-serif)',
+    fontOpticalSizing: 'auto',
+    fontSynthesis: 'none',
+    fontSize: '13px',
+    fontWeight: 700,
+    lineHeight: '16px',
+    letterSpacing: '0.02em',
+    fontVariantNumeric: 'lining-nums tabular-nums',
+    whiteSpace: 'nowrap',
+    color: 'var(--lb-tomato-text)',
   },
   stepTitle: {
-    boxSizing: 'border-box',
     margin: 0,
-    fontFamily: 'var(--lb-serif)',
+    fontFamily: 'var(--lb-serif-display)',
+    fontStyle: 'normal',
+    fontSynthesis: 'none',
+    fontOpticalSizing: 'none',
+    fontVariationSettings: '"opsz" 60',
     fontWeight: 700,
-    letterSpacing: '-0.015em',
-    fontSize: { default: 'clamp(17px, 5.2vw, 20px)', [TALL]: 'clamp(20px, 1.6vw, 23px)', [SHORT]: '19px' },
-    lineHeight: { default: '26px', [LARGE]: 1.15 },
-    height: { default: '34px', [LARGE]: 'auto' },
-    paddingBlock: { default: '4px', [LARGE]: 0 },
-    paddingTop: { default: '4px', [TALL]: '10px', [SHORT]: '7px' },
-    whiteSpace: { default: 'nowrap', [LARGE]: 'normal' },
-    color: 'inherit',
-    // Under 900px a short stage brings the photo up under this line: it is printed on the stock.
-    backgroundColor: { default: 'var(--lb-paper)', [LARGE]: 'transparent' },
-    backgroundImage: { default: 'var(--lb-paper-tile)', [LARGE]: 'none' },
-    backgroundSize: '512px 512px',
-  },
-  stepBody: {
-    margin: 0,
-    fontFamily: 'var(--lb-serif)',
-    fontWeight: 400,
-    fontSize: { default: '15.5px', [TALL]: '16px', [SHORT]: '14.5px' },
-    lineHeight: { default: 1.4, [TALL]: 1.42, [SHORT]: 1.36 },
-    paddingTop: { default: '2px', [LARGE]: '2px' },
-    paddingBottom: { default: 0, [TALL]: '10px', [SHORT]: '7px' },
-    maxWidth: '36em',
-    color: 'inherit',
-  },
-  stepRule: {
-    display: { default: 'none', [LARGE]: 'block' },
-    height: 'var(--lb-rule)',
-    backgroundColor: 'var(--lb-ink)',
+    fontSize: `var(--lb-step, ${STEP})`,
+    lineHeight: 1,
+    letterSpacing: '-0.025em',
+    textWrap: 'balance',
+    color: 'var(--lb-ink)',
   },
 
   /* The photo's place on the stage */
@@ -158,22 +209,26 @@ export const scan = stylex.create({
     position: 'relative',
     zIndex: 1,
     flexShrink: 0,
-    order: { default: 0, [LARGE]: -1 },
-    // Under 900px a short stage prints the photo smaller, so on the last step the whole print
-    // stands under the step's title with the page and its captions under it. Its height is the
-    // stage less the bar, the title, the gap and the page down to its captions (measured: 172px,
-    // three tenths of the page's width and nine tenths of its figure) and 8px of paper.
+    // From 900px, where the sheet is a little taller than the step and the photo, its foot is the
+    // photo's: Scan.tsx opens the gap over the photo by that much (`--lb-scan-gap`).
+    marginTop: { default: 0, [LARGE]: 'var(--lb-scan-gap, 0px)' },
+    // Under 900px a short stage prints the photo smaller, so on the last step, with the page come up
+    // over its foot (a quarter of it at most: `COVER` in Scan.tsx), the page and its captions stand
+    // under it. What it may take is the stage less the bar, its padding, the step, the gap and the
+    // page down to its captions (measured: 172px, three tenths of the page's width and nine tenths
+    // of its figure) and 8px of paper; three quarters of the photo's height.
     width: {
-      default: 'min(100%, calc((100svh - 296px - 0.3 * 100% - 0.9 * clamp(72px, (100svh - 520px) * 0.4, 104px)) * 1024 / 771))',
+      default: `min(100%, calc((100svh - 56px - 8px - ${HEAD} - 12px - 172px - 8px - 0.3 * 100% - 0.9 * clamp(72px, (100svh - 520px) * 0.4, 104px)) / 0.75 * 1024 / 771))`,
       [LARGE]: '100%',
     },
     alignSelf: 'center',
   },
 
   /* The sheet's place on the stage */
+  // Under 900px a short stage brings it up over the photo's foot.
   sheetSpot: {
     position: 'relative',
-    zIndex: 1,
+    zIndex: 2,
     flexShrink: 0,
     flexGrow: { default: 0, [LARGE]: 1 },
     containerType: 'inline-size',
@@ -239,7 +294,9 @@ export const scan = stylex.create({
   },
   noteOnStage: {
     display: { default: 'none', [LARGE]: 'block' },
-    flexShrink: 0,
+    position: 'absolute',
+    top: '100%',
+    insetInline: 0,
     margin: 0,
     paddingTop: { default: 0, [TALL]: '12px', [SHORT]: '8px' },
   },
@@ -262,11 +319,12 @@ export const scan = stylex.create({
     columnGap: 'var(--lb-gutter)',
     alignItems: { default: 'stretch', [LARGE]: 'center' },
   },
+  // The step under its folio, as on the stage.
   panelText: {
     gridColumn: '1 / span 5',
     display: 'flex',
     flexDirection: 'column',
-    rowGap: '8px',
+    rowGap: '6px',
   },
   panelPhoto: {
     gridColumn: '7 / span 6',

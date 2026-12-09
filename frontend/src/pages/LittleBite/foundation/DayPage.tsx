@@ -8,8 +8,8 @@ import { Sticker } from './Sticker'
 import { cellScale, dayTotals, goalLine, mealRows } from './dayMath'
 import { STICKERS, stickerAspect, type FoodId, type Meal } from './stickers'
 import { frame, ring } from './tokens.stylex'
-import { text } from './type.stylex'
-import { CountText, GiantFigure } from './Type'
+import { text, tone } from './type.stylex'
+import { CountText, GiantFigure, Measure } from './Type'
 import { formatFigure } from './figures'
 import { fitPage, type Heap, type Point } from './heap'
 import { layout } from '@/styles/common.stylex'
@@ -280,7 +280,7 @@ function MealHead({ name, kcal, onField, dense }: { name: Meal; kcal: number; on
           <CountText value={kcal} /> <span {...sx(styles.mealUnit)}>kcal</span>
         </p>
       </div>
-      {!onField && <div {...sx(frame.rule)} role="presentation" />}
+      {!onField && <div {...sx(frame.rule, frame.ruleThin)} role="presentation" />}
     </div>
   )
 }
@@ -333,7 +333,9 @@ function MealRows({
                     <span {...sx(text.label, styles.captionName, tall && styles.captionNameTall)}>
                       <span>{food.name}</span>
                     </span>
-                    <span {...sx(text.figureCaption, styles.captionKcal)}>{formatFigure(food.kcal)} kcal</span>
+                    <span {...sx(text.figureCaption, tone.ink, styles.captionKcal)}>
+                      <Measure figure={formatFigure(food.kcal)} unit="kcal" />
+                    </span>
                   </p>
                 </li>
               )
@@ -442,7 +444,9 @@ function HeapLayer({ laid, more }: { laid: Laid; more: HeapOptions['more'] }) {
         stickers.map((sticker) => (
           <p key={sticker.id} {...sx(styles.heapCaption)} style={{ left: sticker.x, top: sticker.captionY }} data-caption="">
             <span {...sx(text.label, styles.heapCaptionName)}>{FOODS[sticker.id].name}</span>
-            <span {...sx(text.figureCaption, styles.captionKcal)}>{formatFigure(FOODS[sticker.id].kcal)} kcal</span>
+            <span {...sx(text.figureCaption, tone.ink, styles.captionKcal)}>
+              <Measure figure={formatFigure(FOODS[sticker.id].kcal)} unit="kcal" />
+            </span>
           </p>
         ))}
       {rest.length > 0 && <p {...sx(text.figureCaption, styles.heapMore)}>{more(rest.length)}</p>}
@@ -882,8 +886,8 @@ const styles = stylex.create({
   },
   // Two lines for a long name, unless the page is wide enough to print every name on one.
   captionNameTall: { height: { default: '34px', '@container (min-width: 420px)': '17px' } },
+  // The figure in ink at 700, its unit muted at 600 (Measure), as on Stick it on's sheet.
   captionKcal: {
-    color: 'var(--lb-ink-muted)',
     fontSize: '12.5px',
     whiteSpace: 'nowrap',
   },

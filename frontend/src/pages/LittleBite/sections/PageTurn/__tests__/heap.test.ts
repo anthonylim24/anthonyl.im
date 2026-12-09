@@ -180,6 +180,32 @@ describe('the heap', () => {
     expect(lay(phone, FOOD_ORDER).heap.captioned).toBe(false)
   })
 
+  it('keeps the captions on one line well clear of each other, so two names never read as one', () => {
+    // Printed widths at most: a name 7.9px a character (13.5px semibold), its kilocalories 6.5px (12.5px bold).
+    const printed = (id: FoodId) => Math.max(FOODS[id].name.length * 7.9, `${FOODS[id].kcal} kcal`.length * 6.5)
+    let pairs = 0
+    for (const sheet of SHEETS) {
+      for (const [, foods, page] of DAYS) {
+        const { heap } = lay(sheet, foods, page)
+        if (!heap.captioned) continue
+        const lines = new Map<number, Heap['stickers']>()
+        for (const sticker of heap.stickers) {
+          const line = Math.round(sticker.captionY ?? 0)
+          lines.set(line, [...(lines.get(line) ?? []), sticker])
+        }
+        for (const row of lines.values()) {
+          const sorted = [...row].sort((a, b) => a.x - b.x)
+          sorted.slice(1).forEach((sticker, index) => {
+            const before = sorted[index]
+            pairs += 1
+            expect(sticker.x - printed(sticker.id) / 2 - (before.x + printed(before.id) / 2)).toBeGreaterThanOrEqual(16)
+          })
+        }
+      }
+    }
+    expect(pairs).toBeGreaterThan(0)
+  })
+
   it('shrinks the figure before the food on a short sheet, and gives a light day’s spare room to the figure', () => {
     const short = lay(phone, FOOD_ORDER)
     expect(short.figure).toBeLessThan(short.limits.base)

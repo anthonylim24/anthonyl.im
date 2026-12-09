@@ -5,7 +5,7 @@ import type { FoodId } from '../../foundation/stickers'
  * The whole of Stick it on as one small pure reducer. A sticker is on the backing sheet or on the
  * page; a move carries it from one to the other (or to another point of the page), and the page
  * (`landed`) changes only when a move touches down. Every move leaves at once, however many are in
- * the air already: a tap, a sticker let go of from the hand, and "Start the day over", which sends
+ * the air already: a tap, a sticker let go of from the hand, and "Start over", which sends
  * everything home as one wave. A sticker in the air or in the hand is spoken for: a tap on it does
  * nothing, so a double tap is one tap.
  *
@@ -40,7 +40,7 @@ interface MoveBase {
   id: FoodId
   /** Where it leaves from. `hand`: it was being dragged, so there is no peel. */
   from: Place | 'hand'
-  /** Part of "Start the day over": its place in the wave (0, 1, 2 …), 60 ms apart. */
+  /** Part of "Start over": its place in the wave (0, 1, 2 …), 60 ms apart. */
   wave?: number
   /** The day was started over while it flew: once down, it goes home. */
   thenHome?: true
@@ -52,7 +52,7 @@ export type Move = MoveBase & ({ to: 'wall'; at: Where } | { to: 'sheet' })
 export interface Said {
   /** Changes with every word, so the same words twice are still two announcements. */
   n: number
-  /** "Start the day over" was pressed since the last word; `added` then counts from the day's start. */
+  /** "Start over" was pressed since the last word; `added` then counts from the day's start. */
   reset: boolean
   /** Put on and taken off since then, in landing order. */
   added: readonly FoodId[]
@@ -68,7 +68,7 @@ export interface StickState {
   air: readonly Move[]
   /** Under a finger or the pointer. A sticker picked off the page is still on it until let go. */
   held: FoodId | null
-  /** "Start the day over" was pressed and not yet said. */
+  /** "Start over" was pressed and not yet said. */
   resetting: boolean
   said: Said | null
   serial: number
@@ -161,7 +161,7 @@ const restsAway = (state: StickState, stuck: Stuck) =>
 /** On its way to a place on the page away from home, and not yet bound home. */
 const fliesAway = (move: Move) => move.to === 'wall' && !move.thenHome && away(move.id, move.at)
 
-/** Whether "Start the day over" has anything to do. */
+/** Whether "Start over" has anything to do. */
 export function canReset(state: StickState): boolean {
   return state.landed.some((stuck) => restsAway(state, stuck)) || state.air.some(fliesAway)
 }

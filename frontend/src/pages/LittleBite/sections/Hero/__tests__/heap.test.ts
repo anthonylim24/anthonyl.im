@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FOODS } from '../../../foundation/content'
 import { FOOD_IDS, STICKERS, stickerAspect } from '../../../foundation/stickers'
 import { turnedHalf } from '../../../foundation/vinyl/geometry'
-import { CASCADE_WAVE_MS, HEAP_NARROW, HEAP_SHORT, HEAP_TABLET, HEAP_WIDE, cascade, type HeapPlace, type HeapTable } from '../heap'
+import { CASCADE_WAVE_MS, HEAP_NARROW, HEAP_SHORT, HEAP_TABLET, HEAP_TALL, HEAP_WIDE, cascade, type HeapPlace, type HeapTable } from '../heap'
 
 /** A place's box in the heap's frame, in px of a box `width` wide. */
 function rectOf(table: HeapTable, place: HeapPlace, width = 1000) {
@@ -41,7 +41,7 @@ function overlap(a: ReturnType<typeof rectOf>, b: ReturnType<typeof rectOf>) {
   return x > 0 && y > 0 ? x * y : 0
 }
 
-describe.each([HEAP_WIDE, HEAP_TABLET, HEAP_NARROW, HEAP_SHORT])('the $name heap', (table) => {
+describe.each([HEAP_WIDE, HEAP_TABLET, HEAP_NARROW, HEAP_TALL, HEAP_SHORT])('the $name heap', (table) => {
   const rects = table.places.map((place) => ({ place, rect: rectOf(table, place) }))
 
   it('puts each food in it once, with its own height in the heap', () => {
@@ -113,11 +113,13 @@ describe.each([HEAP_WIDE, HEAP_TABLET, HEAP_NARROW, HEAP_SHORT])('the $name heap
 })
 
 describe('the tables', () => {
-  it('show all nine foods from 600px, five on a tall phone and four in a row on a short one', () => {
+  it('show all nine foods from 600px, seven on a long phone, five on a phone and four in a row on a short one', () => {
     expect(HEAP_WIDE.places).toHaveLength(FOOD_IDS.length)
     expect(HEAP_TABLET.places).toEqual(HEAP_WIDE.places)
+    expect(HEAP_TALL.places).toHaveLength(7)
     expect(HEAP_NARROW.places).toHaveLength(5)
     expect(HEAP_SHORT.places).toHaveLength(4)
+    expect(HEAP_TALL.aspect).toBeLessThan(HEAP_NARROW.aspect)
     expect(HEAP_SHORT.aspect).toBeGreaterThan(HEAP_NARROW.aspect)
     for (const place of HEAP_WIDE.places) expect(STICKERS[place.id]).toBeDefined()
   })

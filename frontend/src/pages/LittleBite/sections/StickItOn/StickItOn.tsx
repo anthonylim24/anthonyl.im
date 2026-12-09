@@ -10,7 +10,7 @@ import { cellScale, dayTotals, goalLineText } from '../../foundation/dayMath'
 import { formatFigure } from '../../foundation/figures'
 import { stagger, useInViewOnce, useLbMotion, wait } from '../../foundation/motion'
 import { stickerAspect, stickerBleed, stickerFallbackSrc, type FoodId } from '../../foundation/stickers'
-import { GiantFigure } from '../../foundation/Type'
+import { GiantFigure, Measure } from '../../foundation/Type'
 import { text, tone } from '../../foundation/type.stylex'
 import { setVisitorDay } from '../../foundation/visitorDay'
 import { Piece, type Aim, type Letgo, type PieceHandle } from './Piece'
@@ -392,7 +392,7 @@ export function StickItOn() {
       </div>
 
       <div ref={trayRef} {...sx(styles.tray)} style={place(stage.tray)}>
-        <p key={empty ? 'empty' : 'hint'} {...sx(text.label, tone.muted, styles.line)} style={place(sheet.line)}>
+        <p key={empty ? 'empty' : 'hint'} {...sx(text.fine, tone.muted, styles.line)} style={place(sheet.line)}>
           {empty ? STICK_IT_ON.sheetEmpty : STICK_IT_ON.hint}
         </p>
         <ul
@@ -419,8 +419,8 @@ export function StickItOn() {
                   />
                 </span>
                 {sheet.caption > 0 && (
-                  <span {...sx(text.figureCaption, tone.muted, styles.kcal)} style={{ marginTop: sheet.caption - 16 }} aria-hidden="true">
-                    {formatFigure(FOODS[food].kcal)} kcal
+                  <span {...sx(text.figureCaption, tone.ink, styles.kcal)} style={{ marginTop: sheet.caption - 16 }} aria-hidden="true">
+                    <Measure figure={formatFigure(FOODS[food].kcal)} unit="kcal" />
                   </span>
                 )}
               </li>
@@ -447,6 +447,9 @@ const styles = stylex.create({
     // The stickers' own stacking stays inside the section.
     isolation: 'isolate',
     boxSizing: 'border-box',
+    // Under 900px the sheet's last row ends 12px over the stage's foot: this much more paper keeps it
+    // clear of the ink field that follows. The stage itself keeps its height.
+    marginBottom: { default: '12px', '@media (min-width: 900px)': 0 },
   },
   field: {
     position: 'absolute',
@@ -522,5 +525,6 @@ const styles = stylex.create({
     justifyContent: 'flex-start',
   },
   resetEnd: { justifyContent: 'flex-end' },
-  resetIdle: { opacity: 0.45 },
+  // Nothing to start over: not there, its box kept. Focused (it was just pressed), it stays, greyed.
+  resetIdle: { visibility: { default: 'hidden', ':focus-within': 'visible' }, opacity: 0.45 },
 })

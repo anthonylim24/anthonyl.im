@@ -421,10 +421,12 @@ const styles = stylex.create({
     flexShrink: 0,
     // Not on the absolute zone from 900px, where it would align the box itself.
     alignSelf: { default: 'flex-end', '@media (min-width: 900px)': 'auto' },
-    marginTop: { default: 'auto', '@media (min-width: 900px)': 0 },
+    // Under 900px the copy stands this far over the box (the 8px of `--heap-h`'s 32px that is not paper).
+    marginTop: { default: '8px', '@media (min-width: 900px)': 0 },
     width: 'var(--heap-w)',
     height: 'var(--heap-above)',
-    top: { default: null, '@media (min-width: 900px)': 'var(--heap-top)' },
+    // From 900px it hangs from the wordmark, or lower when it is held to its width (`--heap-drop`).
+    top: { default: null, '@media (min-width: 900px)': 'calc(var(--heap-top) + var(--heap-drop))' },
     right: { default: null, '@media (min-width: 900px)': 'var(--lb-margin)' },
     zIndex: 2,
     pointerEvents: 'none',

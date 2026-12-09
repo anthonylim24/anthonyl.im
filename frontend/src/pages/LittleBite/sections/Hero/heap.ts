@@ -5,8 +5,9 @@ import type { FoodId } from '../../foundation/stickers'
 /*
  * The hero's sticker heap, composed by hand (direction 3.1, 2.7): the whole meal from 600px (one
  * table hanging from the wordmark from 900px, the same heap under the copy on a tablet), five
- * stickers on a phone, four in a row on a phone too short for those five. Every renderer reads the same table, so
- * the ghosts, the DOM stickers and the vinyl canvas put each sticker in the same place.
+ * stickers on a phone, seven in three rows on a phone long enough to stand them under the copy,
+ * four in a row on a phone too short for five. Every renderer reads the same table, so the ghosts,
+ * the DOM stickers and the vinyl canvas put each sticker in the same place.
  *
  * A place is in fractions of the heap's box: `x`, `y` its centre (of the box's width and height),
  * `width` its die-cut width (of the box's width), `tilt` in degrees, `z` its height in the heap
@@ -26,7 +27,7 @@ export interface HeapPlace {
 }
 
 export interface HeapTable {
-  name: 'wide' | 'tablet' | 'narrow' | 'short'
+  name: 'wide' | 'tablet' | 'narrow' | 'tall' | 'short'
   /** Width over height of the box. */
   aspect: number
   /** Under 900px: where the field's lower edge crosses the box, from its top, as a fraction of its height. */
@@ -46,11 +47,14 @@ export interface HeapTable {
 
 export const WIDE_QUERY = '(min-width: 900px)'
 export const TABLET_QUERY = '(min-width: 600px)'
-/**
- * A phone too short for the two-row heap under its copy: a one-row heap. Above it, with the body
- * sentence hidden from 759px down (`Hero.tsx`), the five stand at least about 165px tall.
- */
+/** A phone too short for the two-row heap under its copy: a one-row heap. Above it, the five stand at least about 165px tall. */
 export const SHORT_QUERY = '(max-width: 599px) and (max-height: 619px)'
+/**
+ * A phone at least 1.9 times as tall as it is wide: under the copy there is room for a heap about
+ * as tall as it is wide, where the two-row heap would leave tomato standing empty over it. Also in
+ * index.html (`boot-littlebite`).
+ */
+export const TALL_QUERY = '(max-width: 599px) and (max-aspect-ratio: 10/19)'
 
 export const HEAP_WIDE: HeapTable = {
   name: 'wide',
@@ -94,6 +98,24 @@ export const HEAP_NARROW: HeapTable = {
   invite: { id: 'pancake', at: [-0.38, 0.32], reach: 0.2 },
 }
 
+/** The phone's heap with a row of bowls behind it: the croissant and the latte still across the field's edge. */
+export const HEAP_TALL: HeapTable = {
+  name: 'tall',
+  aspect: 1.05,
+  edge: 0.55,
+  boxSizes: 'min(100vw - 40px, 760px)',
+  places: [
+    { id: 'croissant', x: 0.36, y: 0.5, width: 0.56, tilt: -7, z: 4 },
+    { id: 'latte', x: 0.78, y: 0.47, width: 0.38, tilt: 6, z: 5 },
+    { id: 'beef-noodle-soup', x: 0.6, y: 0.21, width: 0.37, tilt: 5, z: 2 },
+    { id: 'rice', x: 0.28, y: 0.2, width: 0.28, tilt: -4, z: 1 },
+    { id: 'pancake', x: 0.15, y: 0.8, width: 0.27, tilt: -5, z: 6 },
+    { id: 'cupcake', x: 0.48, y: 0.8, width: 0.23, tilt: 4, z: 3 },
+    { id: 'bacon', x: 0.82, y: 0.78, width: 0.31, tilt: -3, z: 7 },
+  ],
+  invite: { id: 'pancake', at: [-0.38, 0.32], reach: 0.2 },
+}
+
 export const HEAP_SHORT: HeapTable = {
   name: 'short',
   aspect: 2.4,
@@ -115,15 +137,16 @@ function matches(query: string): boolean {
 function tableNow(): HeapTable {
   if (matches(WIDE_QUERY)) return HEAP_WIDE
   if (matches(TABLET_QUERY)) return HEAP_TABLET
-  return matches(SHORT_QUERY) ? HEAP_SHORT : HEAP_NARROW
+  if (matches(SHORT_QUERY)) return HEAP_SHORT
+  return matches(TALL_QUERY) ? HEAP_TALL : HEAP_NARROW
 }
 
-/** The table for the window as it is now; changes as it crosses 600px or 900px, or a phone turns short. */
+/** The table for the window as it is now; changes as it crosses 600px or 900px, or a phone turns short or tall. */
 export function useHeapTable(): HeapTable {
   const [table, setTable] = useState(tableNow)
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return
-    const queries = [WIDE_QUERY, TABLET_QUERY, SHORT_QUERY].map((query) => window.matchMedia(query))
+    const queries = [WIDE_QUERY, TABLET_QUERY, SHORT_QUERY, TALL_QUERY].map((query) => window.matchMedia(query))
     const changed = () => setTable(tableNow())
     for (const query of queries) query.addEventListener('change', changed)
     return () => {

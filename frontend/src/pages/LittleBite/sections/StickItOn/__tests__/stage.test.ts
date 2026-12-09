@@ -90,8 +90,8 @@ function expectOneStage(width: number, height: number) {
   expect(lastRow * sheet.cell + (lastRow - 1) * sheet.columnGap, at).toBeLessThanOrEqual(layout.tray.width + EPS)
   expect(sheet.cells.y + rows * (sheet.cell + sheet.caption) + (rows - 1) * sheet.rowGap, at).toBeLessThanOrEqual(layout.tray.height + EPS)
   expect(sheet.reset.height, at).toBeGreaterThanOrEqual(44)
-  // As wide as "Start the day over" on one line.
-  expect(sheet.reset.width, at).toBeGreaterThanOrEqual(184)
+  // As wide as "Start over" on one line.
+  expect(sheet.reset.width, at).toBeGreaterThanOrEqual(128)
   expect(right(sheet.reset), at).toBeLessThanOrEqual(layout.tray.width + EPS)
   expect(bottom(sheet.reset), at).toBeLessThanOrEqual(layout.tray.height + EPS)
   return layout

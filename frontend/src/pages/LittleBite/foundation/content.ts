@@ -248,28 +248,19 @@ export const HERO = {
   wordmark: 'little bite',
   wordmarkLabel: 'Little Bite',
   subtitle: 'Your meals, cut into stickers.',
-  body: 'Photograph a meal. Little Bite names each food and estimates its calories and macros. Scans run on your iPhone.',
   button: 'See it cut a meal',
   buttonHref: '#scan',
-  status: 'Coming soon to iPhone',
+  /** A stamp beside the button. */
+  status: 'Coming soon',
   /** With APP_STORE_URL set. */
   statusLive: 'Get Little Bite on the App Store',
 } as const
 
 export const SCAN = {
+  /** The section's name for assistive tech; on screen the step is the headline. */
   title: 'Snap a meal. It peels into stickers.',
-  steps: [
-    { title: 'Photograph a meal.', body: 'Take a photo, or pick one you already have.' },
-    {
-      title: 'Each food is cut out and named.',
-      body: 'Little Bite cuts each food into a sticker, names it, and estimates its calories, protein, carbs and fat from the USDA’s food tables.',
-    },
-    {
-      title: 'The stickers land on today’s page.',
-      body: 'Check the names and portions, tap Add, and the day adds up as one big number.',
-    },
-  ],
-  note: 'Numbers are estimates, not medical advice.',
+  steps: ['Photograph a meal.', 'Each food is cut and named.', 'They land on today’s page.'],
+  note: 'Estimated from USDA food tables.',
   labels: { croissant: 'Croissant', latte: 'Latte' },
   status: { looking: 'Looking', found: 'Found 2 foods' },
   srSummary:
@@ -278,12 +269,8 @@ export const SCAN = {
 
 export const FEATURES = {
   title: 'Also in the app.',
-  rows: [
-    { title: 'Type it instead.', detail: 'Type a food by name when there is no photo.' },
-    { title: 'Log it again.', detail: 'Log a favourite again in a tap.' },
-    { title: 'Daily goals.', detail: 'Set goals for calories, protein, carbs and fat.' },
-    { title: 'Take it with you.', detail: 'Export your journal to a file, and restore it on any iPhone.' },
-  ],
+  /** One line under each object. */
+  rows: ['Type a food by name.', 'Log a favourite again.', 'Set daily goals.', 'Export your journal. Restore it on any iPhone.'],
   /** The printed object over each row. */
   typed: 'Miso soup',
   again: 'Again',
@@ -295,9 +282,9 @@ export const STICK_IT_ON = {
   /** The section's name for assistive tech; on screen the figure is the heading. */
   title: 'One big number.',
   /** The backing sheet's line, and its line once every sticker is on the page. */
-  hint: 'Tap a sticker to stick it on.',
-  sheetEmpty: 'All on. Tap one you added to take it off.',
-  reset: 'Start the day over',
+  hint: 'Tap to stick.',
+  sheetEmpty: 'All on. Tap to peel.',
+  reset: 'Start over',
   /** Button labels: `Pancake, 243 kilocalories. Add to today.` */
   addLabel: (name: string, kcal: number) => `${name}, ${kcal.toLocaleString('en-US')} kilocalories. Add to today.`,
   removeLabel: (name: string, kcal: number) => `${name}, ${kcal.toLocaleString('en-US')} kilocalories. Remove from today.`,
@@ -320,40 +307,23 @@ export const STICK_IT_ON = {
 } as const
 
 export const PRIVACY = {
-  eyebrow: 'Private by design',
   figure: 0,
   line: 'accounts, ads or trackers.',
+  /** The ledger: what stays where, a name and its value. */
   rows: [
-    {
-      title: 'Scans run on your iPhone.',
-      detail:
-        'The sticker cutter comes with the app. Naming food needs a one-time 1.7 GB download of an on-device model, on Wi-Fi unless you say otherwise. After that, scanning works offline.',
-    },
-    {
-      title: 'Your journal stays on your iPhone.',
-      detail: 'We receive nothing from the app. We cannot see your photos or your journal.',
-    },
-    {
-      title: 'Cloud AI is optional, and off unless you turn it on.',
-      detail:
-        'Prefer Google’s Gemini to read your photos? Add your own Gemini API key in Settings. No photo is sent unless you turn it on. Not offered in the EEA, Switzerland or the UK.',
-    },
-    {
-      title: 'Apple Health is optional.',
-      detail:
-        'Turn it on to add the foods you log to Health as nutrition. Little Bite only writes to Health and never reads it.',
-    },
+    { name: 'Scans', value: 'On your iPhone' },
+    { name: 'Journal', value: 'On your iPhone' },
+    { name: 'Model download', value: '1.7 GB, once' },
+    { name: 'Cloud AI', value: 'Off by default' },
+    { name: 'Apple Health', value: 'Optional, write-only' },
   ],
+  note: 'We receive nothing from the app. Scanning works offline after the download. Cloud AI uses your own Gemini key and is not offered in the EEA, Switzerland or the UK.',
 } as const
 
 export const PAGE_TURN = {
   title: 'A page for every day.',
-  body: 'Today is tomato. A day gone by is ink. Turn the page to see what you ate.',
   earlier: 'Earlier',
   later: 'Later',
-  hint: 'Drag the page, or pick a day.',
-  /** Under reduced motion a swipe changes the page without carrying it. */
-  hintStill: 'Swipe the page, or pick a day.',
   /** The line that ends a page cut on a whole row: `and 4 more`. */
   more: (count: number) => `and ${count} more`,
   /** A day in the week strip: `Yesterday, Tuesday 8`. */
@@ -364,8 +334,8 @@ export const PAGE_TURN = {
 } as const
 
 export const WIDGETS = {
-  title: 'On your Home Screen.',
-  body: 'Four widgets: today, the last seven days, add food, and your last bite.',
+  /** `Home Screen` is one name: it never breaks. */
+  title: 'On your Home\u00a0Screen.',
   /** Each widget's name, as it prints it (and as assistive tech reads it). */
   names: { today: 'Today', week: 'Seven days', add: 'Add food', last: 'Last bite' },
   todayEyebrow: 'Today',
@@ -376,19 +346,17 @@ export const WIDGETS = {
 
 export const STREAK = {
   title: 'A sticker for showing up.',
-  figure: '14 days',
-  body: 'Keep a streak going and it earns a sticker at 3, 7, 14, 30, 100 and 365 days.',
+  /** The head's figure is the streak at the last sticker earned, after this word: `Day 14`. */
+  figureWord: 'Day',
   days: [3, 7, 14, 30, 100, 365],
   earned: 3,
   tilts: [-4, 3, -5],
 } as const
 
 export const CLOSING = {
-  eyebrow: 'Coming soon to iPhone',
   word: 'Soon.',
   /** With APP_STORE_URL set. */
   wordLive: 'Out now.',
-  body: 'Little Bite is not on the App Store yet. When it is, the link will be here.',
   button: 'Share this page',
   toast: 'Link copied.',
   /** The stamp under the mark's corner: the visitor's figure over this line. */
@@ -398,10 +366,10 @@ export const CLOSING = {
 } as const
 
 export const FOOTER = {
-  disclaimer: 'Calories and nutrients in Little Bite are estimates from photos. They are not medical or dietary advice.',
+  disclaimer: 'Calories and nutrients are estimates from photos, not medical or dietary advice.',
   madeBy: 'Made by Anthony Lim.',
   madeByHref: '/',
-  credits: 'The meal photo is by Andy Li (Wikimedia Commons, CC0), retouched for this page. The food stickers are images made for this page, not app output.',
+  credits: 'Meal photo by Andy Li (Wikimedia Commons, CC0), retouched. Stickers made for this page, not by the app.',
   /** Shown only once those pages are published. */
   privacyPolicy: 'Privacy policy',
   support: 'Support',

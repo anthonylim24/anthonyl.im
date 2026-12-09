@@ -94,12 +94,22 @@ export const text = stylex.create({
     lineHeight: 1.5,
     maxWidth: '34em',
   },
+  /** Controls and name tags. Reading matter at this size is `fine`. */
   label: {
     ...textCut,
     fontSize: '15px',
     fontWeight: 600,
     letterSpacing: 0,
     lineHeight: 1.3,
+  },
+  /** Fine print: notes, footnotes, credits. Set it in `tone.muted` (`tone.creamSoft` on ink). */
+  fine: {
+    ...textCut,
+    fontSize: '14px',
+    fontWeight: 400,
+    letterSpacing: 0,
+    lineHeight: 1.45,
+    maxWidth: '60ch',
   },
   figureCaption: {
     ...textCut,

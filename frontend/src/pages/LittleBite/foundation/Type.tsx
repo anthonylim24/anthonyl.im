@@ -101,8 +101,25 @@ export function GiantWord({ children, as = 'p', id, size }: { children: string; 
 }
 
 /**
+ * A figure and its unit as one setting (`243 kcal`, `Day 14`): the figure in the role and tone its
+ * parent sets, the unit muted at 600. Give the parent lining tabular digits.
+ */
+export function Measure({ figure, unit, unitFirst = false }: { figure: string; unit: string; unitFirst?: boolean }) {
+  const word = <span {...sx(tone.muted, styles.unit)}>{unit}</span>
+  return unitFirst ? (
+    <>
+      {word} {figure}
+    </>
+  ) : (
+    <>
+      {figure} {word}
+    </>
+  )
+}
+
+/**
  * A section's head: eyebrow (optional), its name at `display`, one figure at the trailing edge,
- * then a 1.5px rule across the content width. Nothing is boxed.
+ * then a 2px rule across the content width. Nothing is boxed.
  */
 export function SectionHead({
   id,
@@ -115,7 +132,7 @@ export function SectionHead({
   id?: string
   eyebrow?: string
   title: string
-  figure?: string
+  figure?: ReactNode
   on?: 'paper' | 'ink' | 'tomato'
 }) {
   const field = on !== 'paper'
@@ -126,40 +143,10 @@ export function SectionHead({
         <h2 id={id} {...sx(text.display, field ? tone.cream : tone.ink, styles.headTitle)}>
           {title}
         </h2>
-        {figure && <p {...sx(text.figureLarge, field ? tone.cream : tone.ink, styles.headFigure)}>{figure}</p>}
+        {figure != null && <p {...sx(text.figureLarge, field ? tone.cream : tone.ink, styles.headFigure)}>{figure}</p>}
       </div>
       <div {...sx(frame.rule, field && frame.ruleOnField)} role="presentation" />
     </div>
-  )
-}
-
-/** A row of type over a rule: a title, one line of detail, and an optional trailing mark. */
-export function RuleRow({
-  title,
-  detail,
-  trailing,
-  on = 'paper',
-  as = 'div',
-}: {
-  title: string
-  detail: string
-  trailing?: ReactNode
-  on?: 'paper' | 'ink'
-  as?: 'div' | 'li'
-}) {
-  const Tag = as
-  const field = on === 'ink'
-  return (
-    <Tag {...sx(styles.row)}>
-      <div {...sx(styles.rowBody)}>
-        <div {...sx(styles.rowText)}>
-          <h3 {...sx(text.title, field ? tone.cream : tone.ink)}>{title}</h3>
-          <p {...sx(text.body, field ? tone.creamSoft : tone.muted)}>{detail}</p>
-        </div>
-        {trailing != null && <div {...sx(styles.rowTrailing)}>{trailing}</div>}
-      </div>
-      <div {...sx(frame.rule, field && frame.ruleOnField)} role="presentation" />
-    </Tag>
   )
 }
 
@@ -198,39 +185,17 @@ const styles = stylex.create({
     flexWrap: 'wrap',
     paddingBottom: '8px',
   },
+  // A section may set --lb-head-measure to hold its name to fewer words a line than its column allows.
   headTitle: {
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: '12em',
-    maxWidth: '16em',
+    maxWidth: 'var(--lb-head-measure, 16em)',
   },
   headFigure: {
     flexShrink: 0,
     paddingBottom: '0.12em',
     whiteSpace: 'nowrap',
   },
-  row: {
-    display: 'flex',
-    flexDirection: 'column',
-    listStyleType: 'none',
-  },
-  rowBody: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: '16px 24px',
-    flexWrap: 'wrap',
-    paddingBlock: '24px',
-  },
-  rowText: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '8px',
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '16em',
-  },
-  rowTrailing: {
-    flexShrink: 0,
-  },
+  unit: { fontWeight: 600 },
 })

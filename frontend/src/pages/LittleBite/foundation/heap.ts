@@ -79,8 +79,11 @@ export const CLEAR = 10
 const CAPTION_MOST = 6
 /** Captions are printed when they cost the stickers at most this much of their size. */
 const CAPTION_KEEP = 0.8
-/** A caption: a name line, a kilocalories line, and the gap above them. */
-export const CAPTION = { gap: 4, height: 33, rowGap: 10, apart: 10 } as const
+/**
+ * A caption: a name line, a kilocalories line, and the gap above them. Neighbours stand `apart`
+ * px clear of each other (a caption's width is never under its print), so two names never read as one.
+ */
+export const CAPTION = { gap: 4, height: 33, rowGap: 10, apart: 20 } as const
 /** Px per character of a caption's name (13.5px semibold) and figure line (12.5px bold), a little generous. */
 const NAME_CHAR = 7.3
 const KCAL_CHAR = 7

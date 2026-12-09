@@ -1,27 +1,29 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef } from 'react'
 import { animate } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
 import { PRIVACY, SECTION_IDS } from '../../foundation/content'
 import { beats, pressOn, useInViewOnce, useLbMotion } from '../../foundation/motion'
 import { frame, ground } from '../../foundation/tokens.stylex'
-import { Eyebrow, GiantFigure } from '../../foundation/Type'
+import { GiantFigure } from '../../foundation/Type'
 import { text, tone } from '../../foundation/type.stylex'
 
 /*
  * Private by design (direction, storyboard 5): the quietest thing on the page, on purpose. An
- * ink field, which in the app is a head "that says nothing about time", one giant figure and
- * four rows of type over rules. No stickers: the absence is the point. The left column staying
- * put from 900px is layout.
+ * ink field, which in the app is a head "that says nothing about time", one giant figure, and a
+ * ledger set like a nutrition label: each thing and where it stays, between rules, a heavy rule
+ * at either end and a footnote under. No stickers: the absence is the point.
  *
  * One move, once: when the 0 is mostly in view it is pressed on like a stamp (the page's press-on,
- * on the figure, in the box it already has), and then each row's rule is drawn across, a beat
- * apart; a rule still below the fold is drawn when it comes up. Nothing answers the pointer, and
- * under reduced motion everything is simply there.
+ * on the figure, in the box it already has), and then the ledger's rules are drawn across, top to
+ * bottom, a beat apart. A ledger still below the fold is drawn when it comes up. Nothing answers
+ * the pointer, and under reduced motion everything is simply there.
  */
 
 /** 136px on a phone, 320px at 1440. */
 const FIGURE_SIZE = 'clamp(136px, 22.23vw, 320px)'
+/** The line under the 0: the display size, held here so the ledger can be measured from it. */
+const LINE_SIZE = 'clamp(40px, 5.6vw, 84px)'
 /** After the stamp starts, the first rule starts; then one more every `RULE_GAP`. Seconds. */
 const RULE_AFTER = 0.32
 const RULE_GAP = 0.09
@@ -30,9 +32,13 @@ export function Privacy() {
   const id = SECTION_IDS.privacy
   const { reduced } = useLbMotion()
   const stamp = useRef<HTMLSpanElement>(null)
+  const ledger = useRef<HTMLUListElement>(null)
+  const rules = useRef<(HTMLDivElement | null)[]>([])
   const seen = useInViewOnce(stamp, 0.6)
+  const ledgerSeen = useInViewOnce(ledger, 0.8)
   // When the 0 was pressed on (performance.now(), ms): the rules count their turns from it.
   const clock = useRef<number | null>(null)
+  const drawn = useRef(false)
   const stamped = seen && !reduced
 
   useEffect(() => {
@@ -41,74 +47,66 @@ export function Privacy() {
     void pressOn(stamp.current, null, { reduced: false })
   }, [stamped])
 
+  useEffect(() => {
+    if (!stamped || !ledgerSeen || drawn.current) return
+    drawn.current = true
+    // In turn after the stamp; a ledger that comes into view later starts as it arrives.
+    const now = performance.now()
+    const start = Math.max(0, ((clock.current ?? now) - now) / 1000 + RULE_AFTER)
+    rules.current.forEach((rule, index) => {
+      if (rule) animate(rule, { scaleX: [0, 1] }, { ...beats.trace, delay: start + index * RULE_GAP })
+    })
+  }, [stamped, ledgerSeen])
+
+  const last = PRIVACY.rows.length - 1
+  // A rule above each row and one under the last: heavy at either end, thin between.
+  const rule = (index: number) => (
+    <div
+      ref={(el) => {
+        rules.current[index] = el
+      }}
+      {...sx(
+        frame.rule,
+        index === 0 || index > last ? styles.ruleHeavy : [frame.ruleThin, frame.ruleOnField],
+        styles.rule,
+        index > last && styles.ruleUnder,
+        !reduced && styles.undrawn,
+      )}
+      role="presentation"
+    />
+  )
+
   return (
     <section id={id} aria-labelledby={`${id}-title`} {...sx(ground.ink, styles.field)} data-field="ink">
       <div {...sx(frame.container)}>
         <div {...sx(frame.grid, styles.grid)}>
-          <div {...sx(styles.lead)}>
-            <Eyebrow on="ink">{PRIVACY.eyebrow}</Eyebrow>
-            <h2 id={`${id}-title`} {...sx(styles.head)}>
-              <span ref={stamp} {...sx(styles.figure, !reduced && styles.unprinted)}>
-                <GiantFigure value={PRIVACY.figure} minCh={1} size={FIGURE_SIZE} />
-              </span>
-              <span {...sx(text.display, tone.cream, styles.line)}>{PRIVACY.line}</span>
-            </h2>
-          </div>
+          <h2 id={`${id}-title`} {...sx(styles.head)}>
+            <span ref={stamp} {...sx(styles.figure, !reduced && styles.unprinted)}>
+              <GiantFigure value={PRIVACY.figure} minCh={1} size={FIGURE_SIZE} />
+            </span>
+            <span {...sx(text.display, tone.cream, styles.line)}>{PRIVACY.line}</span>
+          </h2>
 
-          <ul {...sx(styles.rows)} role="list">
-            {PRIVACY.rows.map((row, index) => (
-              <Row key={row.title} row={row} index={index} stamped={stamped} clock={clock} reduced={reduced} />
-            ))}
-          </ul>
+          <div {...sx(styles.side)}>
+            <ul ref={ledger} {...sx(styles.ledger)} role="list">
+              {PRIVACY.rows.map((row, index) => (
+                <li key={row.name} {...sx(styles.row)}>
+                  {rule(index)}
+                  <span {...sx(styles.entry, styles.name)}>{row.name}</span>
+                  <span {...sx(styles.entry, styles.value)}>{row.value}</span>
+                  {index === last && rule(index + 1)}
+                </li>
+              ))}
+            </ul>
+            <p {...sx(text.fine, tone.creamSoft, styles.note)}>{PRIVACY.note}</p>
+          </div>
         </div>
       </div>
     </section>
   )
 }
 
-/** A row over its rule. The rule is drawn from the leading edge once the 0 is down and the row is in view. */
-function Row({
-  row,
-  index,
-  stamped,
-  clock,
-  reduced,
-}: {
-  row: { title: string; detail: string }
-  index: number
-  stamped: boolean
-  clock: RefObject<number | null>
-  reduced: boolean
-}) {
-  const item = useRef<HTMLLIElement>(null)
-  const rule = useRef<HTMLDivElement>(null)
-  // The whole row in view, so its rule is too (the rule itself has no area until it is drawn).
-  const seen = useInViewOnce(item, 1)
-  const drawn = useRef(false)
-
-  useEffect(() => {
-    const el = rule.current
-    if (!stamped || !seen || drawn.current || !el) return
-    drawn.current = true
-    // In turn after the stamp; a rule that comes into view later is drawn as it arrives.
-    const now = performance.now()
-    const start = (clock.current ??= now)
-    const delay = Math.max(0, (start - now) / 1000 + RULE_AFTER + index * RULE_GAP)
-    animate(el, { scaleX: [0, 1] }, { ...beats.trace, delay })
-  }, [stamped, seen, clock, index])
-
-  return (
-    <li ref={item} {...sx(styles.row)}>
-      <h3 {...sx(text.title, tone.cream, styles.rowTitle)}>{row.title}</h3>
-      <p {...sx(text.body, tone.creamSoft, styles.rowDetail)}>{row.detail}</p>
-      <div ref={rule} {...sx(frame.rule, frame.ruleOnField, styles.rowRule, !reduced && styles.undrawn)} role="presentation" />
-    </li>
-  )
-}
-
 const LARGE = '@media (min-width: 900px)'
-/** Sticky only where the whole lead fits under the bar. */
-const LARGE_AND_TALL = '@media (min-width: 900px) and (min-height: 720px)'
 
 const styles = stylex.create({
   /*
@@ -120,20 +118,15 @@ const styles = stylex.create({
     position: 'relative',
     boxSizing: 'border-box',
     width: '100%',
-    paddingBlock: 'clamp(80px, 9vw, 136px)',
+    paddingBlock: 'clamp(64px, 9vw, 136px)',
   },
   grid: {
-    rowGap: '56px',
+    rowGap: '40px',
     alignItems: 'start',
   },
-  lead: {
-    gridColumn: { default: '1 / -1', [LARGE]: '1 / span 5' },
-    position: { default: 'static', [LARGE_AND_TALL]: 'sticky' },
-    top: '120px',
-  },
   head: {
+    gridColumn: { default: '1 / -1', [LARGE]: '1 / span 5' },
     margin: 0,
-    marginTop: { default: '28px', [LARGE]: '40px' },
   },
   // As wide as the 0, so the stamp is pressed about the figure's own middle.
   figure: {
@@ -149,33 +142,71 @@ const styles = stylex.create({
     display: 'block',
     marginTop: { default: '20px', [LARGE]: '32px' },
     maxWidth: '9em',
+    fontSize: LINE_SIZE,
   },
-  rows: {
+  /*
+   * Side by side, the ledger runs from the top of the 0 to the baseline of `accounts, ads`, and the
+   * footnote stands beside `or trackers.`. The 0's bowl stands 0.11em under its box, which is
+   * 0.8em tall; the line's first baseline is 0.825em under its top, and the last rule's foot sits
+   * on it (the 1px over the 32px gap). Where the rows need more room than that (under about
+   * 1050px) they take it.
+   */
+  side: {
     gridColumn: { default: '1 / -1', [LARGE]: '7 / -1' },
+    marginTop: { default: 0, [LARGE]: `calc(${FIGURE_SIZE} * 0.11 - 1px)` },
+  },
+  ledger: {
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: { default: 'auto', [LARGE]: `calc(${FIGURE_SIZE} * 0.69 + 33px + ${LINE_SIZE} * 0.825)` },
     listStyleType: 'none',
     margin: 0,
     padding: 0,
-    display: 'flex',
-    flexDirection: 'column',
   },
+  /*
+   * A name and its value on one baseline, the value set to the trailing edge. When the pair does
+   * not fit one line the value drops under the name and keeps to that edge.
+   */
   row: {
+    position: 'relative',
+    flexGrow: 1,
     display: 'flex',
-    flexDirection: 'column',
-    paddingTop: { default: '28px', ':first-child': 0, [LARGE]: { default: '40px', ':first-child': 0 } },
+    flexWrap: 'wrap',
+    alignContent: 'center',
+    alignItems: 'baseline',
+    columnGap: '24px',
+    paddingBlock: { default: '11px 12px', [LARGE]: 'clamp(12px, 1.1vw, 16px)' },
   },
-  rowTitle: {
-    maxWidth: '18em',
-    textWrap: 'balance',
+  entry: {
+    fontFamily: 'var(--lb-serif)',
+    fontOpticalSizing: 'auto',
+    fontSynthesis: 'none',
+    fontSize: 'clamp(20px, 1.8vw, 26px)',
+    letterSpacing: '-0.005em',
+    lineHeight: 1.2,
+    color: 'var(--lb-cream)',
   },
-  rowDetail: {
-    marginTop: '12px',
-    maxWidth: '32em',
-    textWrap: 'pretty',
+  name: { fontWeight: 600 },
+  value: {
+    marginLeft: 'auto',
+    fontWeight: 700,
+    textAlign: 'end',
+    fontVariantNumeric: 'lining-nums tabular-nums',
   },
-  rowRule: {
-    marginTop: { default: '28px', [LARGE]: '40px' },
+  rule: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
     transformOrigin: '0 50%',
   },
-  // Likewise a rule until it is drawn.
+  // Either end of the ledger: the full cream, the heavier weight.
+  ruleHeavy: { backgroundColor: 'var(--lb-cream)' },
+  ruleUnder: { top: 'auto', bottom: 0 },
+  // A rule until it is drawn. The drawing's own frames, written on the element, take over.
   undrawn: { transform: 'scaleX(0)' },
+  note: {
+    marginTop: { default: '16px', [LARGE]: '20px' },
+    maxWidth: '46ch',
+    textWrap: 'pretty',
+  },
 })

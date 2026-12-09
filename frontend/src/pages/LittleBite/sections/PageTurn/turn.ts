@@ -80,27 +80,36 @@ const smooth = (t: number) => {
   return u * u * (3 - 2 * u)
 }
 
-/** Under 900px, the viewport height the sheet leaves for the top bar, its buttons, their hint and their gaps. */
-export const PHONE_RESERVE = 150
+/** Under 900px, the viewport height the sheet leaves for the top bar (56), its buttons (44) and a gap over and under them. */
+export const PHONE_RESERVE = 124
 /** Under 900px, the viewport width the sheet leaves for the page's margins. */
 export const PHONE_MARGINS = 30
 /** From 900px, the viewport height the sheet leaves for the top bar and a margin above and below. */
 export const WIDE_RESERVE = 100
-/** From 900px, the sheet is never narrower than this, however short. */
+/** From 900px, the sheet is never narrower than this, though four columns may be. */
 export const WIDE_LEAST = 340
+/** From 900px, the sheet's height over its width: Scan's page, at the same width. */
+export const WIDE_ASPECT = 33 / 20
+
+/** The page frame from 900px (tokens.stylex.ts): its margin, gutter and widest content box. */
+const wideMargin = (viewportWidth: number) => (viewportWidth >= 1100 ? 64 : 32)
+const WIDE_GUTTER = 24
+const WIDE_CONTENT = 1312
 
 /**
  * The sheet's box, as pageTurn.stylex.ts lays it out. Under 900px: up to 350 wide, 15px clear of
  * the screen's sides, and 480 to 620 tall, held short enough that the sheet and its buttons share
- * one screen. From 900px: 440 × 800, held clear of the top bar in a shorter viewport (its buttons
- * stand beside it), and at least `WIDE_LEAST` wide.
+ * one screen. From 900px: as wide as columns 9 to 12, as Scan's page is, and at least `WIDE_LEAST`;
+ * `WIDE_ASPECT` as tall, held clear of the top bar in a shorter viewport (its buttons stand beside it).
  */
 export function sheetSize(viewportWidth: number, viewportHeight: number): Size {
   if (viewportWidth < 900) {
     return { w: Math.min(350, viewportWidth - PHONE_MARGINS), h: clamp(viewportHeight - PHONE_RESERVE, 480, 620) }
   }
-  const h = clamp(viewportHeight - WIDE_RESERVE, 520, 800)
-  return { w: Math.max(Math.round((h * 440) / 800), WIDE_LEAST), h: Math.round(h) }
+  const content = Math.min(viewportWidth - 2 * wideMargin(viewportWidth), WIDE_CONTENT)
+  const w = Math.max((content - 11 * WIDE_GUTTER) / 3 + 3 * WIDE_GUTTER, WIDE_LEAST)
+  const h = Math.min(w * WIDE_ASPECT, clamp(viewportHeight - WIDE_RESERVE, 520, 800))
+  return { w: Math.round(w), h: Math.round(h) }
 }
 
 /**

@@ -83,10 +83,10 @@ export function Features() {
           {FEATURES.title}
         </h2>
         <ul ref={list} {...sx(styles.rows)}>
-          <Fact row={typed}>
+          <Fact line={typed}>
             <NameTag letters={reduced ? WORD.length : letters} />
           </Fact>
-          <Fact row={again}>
+          <Fact line={again}>
             <span {...sx(styles.pair)}>
               {LATTE_TILTS.map((tilt, index) => (
                 <span key={tilt} {...sx(styles.latte, index === 1 && styles.latteAgain)}>
@@ -106,10 +106,10 @@ export function Features() {
               <span {...sx(text.eyebrow, styles.stamp)}>{FEATURES.again}</span>
             </span>
           </Fact>
-          <Fact row={goals}>
+          <Fact line={goals}>
             <Goals marks={marks} still={reduced} />
           </Fact>
-          <Fact row={file}>
+          <Fact line={file}>
             <FileLabel label={label} still={reduced} />
           </Fact>
         </ul>
@@ -118,17 +118,26 @@ export function Features() {
   )
 }
 
-/** One fact: its object in a box of fixed height, then its title and detail over a rule. */
-function Fact({ row, children }: { row: { title: string; detail: string }; children: ReactNode }) {
+/** A line's sentences: `Export your journal.`, `Restore it on any iPhone.` */
+const sentences = (line: string) => line.split(/(?<=\.)\s+/)
+
+/**
+ * One fact: its object standing on the bottom of a box of fixed height, then its line. A line of
+ * two sentences breaks between them, and only there.
+ */
+function Fact({ line, children }: { line: string; children: ReactNode }) {
   return (
     <li {...sx(styles.row)}>
       <div {...sx(styles.object)} aria-hidden="true">
         {children}
       </div>
-      <div {...sx(styles.rowText)}>
-        <h3 {...sx(text.title, tone.ink, styles.rowTitle)}>{row.title}</h3>
-        <p {...sx(text.body, tone.muted)}>{row.detail}</p>
-      </div>
+      <p {...sx(styles.line)}>
+        {sentences(line).map((sentence) => (
+          <span key={sentence} {...sx(styles.sentence)}>
+            {sentence}
+          </span>
+        ))}
+      </p>
     </li>
   )
 }
@@ -171,7 +180,7 @@ function Goals({ marks, still }: { marks: RefObject<(HTMLSpanElement | null)[]>;
       </span>
       {macros.map((mark, index) => (
         <span key={mark.name} {...sx(styles.goalRow)}>
-          <span {...sx(text.label, tone.ink, styles.goalName)}>{mark.name}</span>
+          <span {...sx(text.label, tone.muted, styles.goalName)}>{mark.name}</span>
           <span {...sx(styles.goalLine)}>
             <span
               ref={(el) => {
@@ -224,25 +233,29 @@ const styles = stylex.create({
     // No `content-visibility: auto`: its size estimate is exact at one width only, and where it is
     // off, a browser without scroll anchoring (Safari) jumps when the section renders above the viewport.
   },
-  // A plain list head, smaller than every other section's name: this is the page's aside.
+  // A plain list head, smaller than every other section's name: this is the page's aside. Still the
+  // largest words here: never under 28px, and an object's largest type is 1 unit (28px at most from
+  // 1100px, 23px two to a row, 16px one to a row), at most 0.85 of the head.
   title: {
+    fontSize: 'clamp(28px, 2.6vw, 34px)',
     paddingBottom: { default: '16px', [WIDE]: '20px' },
     borderBottomWidth: 'var(--lb-rule)',
     borderBottomStyle: 'solid',
     borderBottomColor: 'var(--lb-ink)',
   },
   /*
-   * Under 600px one fact to a row, its object on the leading side. From 600px two columns, from
-   * 1100px four; the object stands over its words. Every object box is the same height, so the
-   * titles line up across the row. From 600px an object is set from its column's width (`cqi` of
-   * this list), so the four fill their row at any width: 27px a unit at 1440, at most 28px.
+   * One fact to a row under 600px, two from 600px, four from 1100px: each object standing on the
+   * bottom of its box, so a row's objects share one baseline, and its line under it, so a line of two
+   * sentences has the width to keep each whole. From 1100px the four stand on the page's grid,
+   * columns 1, 4, 7 and 10, three columns each. An object is set from the list's width (`cqi`): 28px
+   * a unit at most, and 23px two to a row, where the head is smallest.
    */
   rows: {
     containerType: 'inline-size',
     '--obj-unit': {
-      default: '14px',
-      [MID]: 'min(28px, calc((100cqi - var(--lb-gutter)) / 2 / 11.5))',
-      [WIDE]: 'min(28px, calc((100cqi - 3 * var(--lb-gutter)) / 4 / 11.5))',
+      default: '16px',
+      [MID]: 'min(23px, calc((100cqi - var(--lb-gutter)) / 2 / 11.5))',
+      [WIDE]: 'min(28px, calc((100cqi - 3 * 56px) / 40))',
     },
     display: 'grid',
     gridTemplateColumns: {
@@ -255,41 +268,44 @@ const styles = stylex.create({
     margin: 0,
     padding: 0,
   },
+  // 28px between an object and its line, so the line never reads as one more row of the object.
   row: {
     display: 'grid',
-    gridTemplateColumns: { default: '150px minmax(0, 1fr)', [MID]: 'minmax(0, 1fr)' },
+    gridTemplateColumns: 'minmax(0, 1fr)',
     alignContent: 'start',
     alignItems: 'start',
-    columnGap: '18px',
-    rowGap: { default: 0, [MID]: '24px' },
+    rowGap: { default: '20px', [MID]: '28px' },
     minWidth: 0,
-    paddingTop: { default: '24px', [MID]: '36px', [WIDE]: '44px' },
-    paddingBottom: { default: '24px', [MID]: '32px', [WIDE]: '8px' },
-    borderBottomWidth: { default: 'var(--lb-rule)', [WIDE]: 0 },
-    borderBottomStyle: 'solid',
-    borderBottomColor: 'var(--lb-ink)',
+    paddingBlock: { default: '32px 4px', [MID]: '36px 8px', [WIDE]: '48px 0' },
   },
   object: {
     position: 'relative',
     display: 'flex',
-    alignItems: 'center',
-    justifyContent: { default: 'center', [MID]: 'flex-start' },
-    // Every length in an object is a share of its unit: 8.6 units tall.
+    alignItems: 'flex-end',
+    justifyContent: 'flex-start',
+    // Every length in an object is a share of its unit. Side by side, its box is 7.6 units tall, the
+    // tallest object's height, so the objects share a baseline; one to a row, it is the object's own.
     fontSize: 'var(--obj-unit)',
-    height: '8.6em',
+    height: { default: 'auto', [MID]: '7.6em' },
     fontFamily: 'var(--lb-serif)',
     fontSynthesis: 'none',
   },
-  rowText: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: { default: '6px', [MID]: '10px' },
-    minWidth: 0,
-    maxWidth: '22em',
-  },
-  rowTitle: {
+  // One line a fact, a step under the list head (34px): ink, the text cut at 600.
+  line: {
+    margin: 0,
+    fontFamily: 'var(--lb-serif)',
+    fontOpticalSizing: 'auto',
+    fontStyle: 'normal',
+    fontSynthesis: 'none',
+    fontSize: 'clamp(19px, 1.6vw, 23px)',
+    fontWeight: 600,
+    letterSpacing: '-0.01em',
+    lineHeight: 1.25,
+    color: 'var(--lb-ink)',
+    maxWidth: { default: '16em', [WIDE]: '12em' },
     textWrap: 'balance',
   },
+  sentence: { display: 'block' },
 
   /* ── A name tag, on paper ── */
   tag: {
@@ -330,7 +346,7 @@ const styles = stylex.create({
     paddingBlock: '0.34em',
     paddingInline: '0.62em 0.5em',
     borderRadius: '0.4em',
-    fontSize: '1.15em',
+    fontSize: '1em',
     fontWeight: 600,
     lineHeight: 1.25,
     transform: 'rotate(-3deg)',
@@ -384,11 +400,12 @@ const styles = stylex.create({
   },
 
   /* ── The goals ── */
+  // Short of its column by more than a gutter, so it never crowds the label beside it.
   goals: {
     display: 'flex',
     flexDirection: 'column',
     gap: '0.42em',
-    width: { default: '100%', [MID]: '11em' },
+    width: '10.2em',
   },
   goalKcal: {
     display: 'flex',
@@ -396,8 +413,11 @@ const styles = stylex.create({
     gap: '0.35em',
     marginBottom: '0.2em',
   },
+  // As large as the typed name (1em), the largest type in any object, and at the head's weight, so
+  // the list head stays the largest words here at every width.
   goalFigure: {
-    fontSize: '2.2em',
+    fontSize: '1em',
+    fontWeight: 700,
   },
   goalUnit: {
     fontSize: '0.72em',
@@ -408,8 +428,10 @@ const styles = stylex.create({
     alignItems: 'center',
     columnGap: '0.6em',
   },
+  // The quiet half of a row (the grams lead), so the three never read as more lines of copy.
   goalName: {
     fontSize: '0.86em',
+    fontWeight: 400,
     whiteSpace: 'nowrap',
   },
   // The macro's ink, a data mark, ending on the tick at its goal. The tick is printed first.
@@ -448,27 +470,26 @@ const styles = stylex.create({
   fileSlot: {
     position: 'relative',
     display: 'inline-flex',
-    transform: { default: 'rotate(3deg)', [MID]: 'rotate(2deg)' },
+    transform: 'rotate(2deg)',
   },
   fileGhost: {
     position: 'absolute',
     inset: 0,
-    borderRadius: { default: '0.6em', [MID]: '0.53em' },
+    borderRadius: '0.5em',
     borderWidth: '1.5px',
     borderStyle: 'dashed',
     borderColor: 'color-mix(in srgb, var(--lb-ink) 22%, transparent)',
     backgroundColor: 'color-mix(in srgb, var(--lb-ink) 4%, transparent)',
   },
-  // Under 600px it stands upright, its hole at the top, so it fits the phone's narrow object column.
+  // Set a little smaller than its unit, so its name stays under the line beneath it.
   file: {
-    flexDirection: { default: 'column', [MID]: 'row' },
-    alignItems: { default: 'flex-start', [MID]: 'center' },
-    gap: { default: '0.6em', [MID]: '0.8em' },
-    paddingBlock: { default: '0.75em 0.9em', [MID]: '0.85em' },
-    paddingInline: { default: '0.9em', [MID]: '0.85em 1.2em' },
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: '0.8em',
+    paddingBlock: '0.85em',
+    paddingInline: '0.85em 1.2em',
     borderRadius: '0.6em',
-    // Beside the others from 600px it is set a little smaller, so it stands clear of its column's edge.
-    fontSize: { default: '1em', [MID]: '0.88em' },
+    fontSize: '0.82em',
   },
   // Until it is pressed on. The press-on's own frames, written on the element, print it.
   unprinted: { opacity: 0 },
@@ -485,13 +506,11 @@ const styles = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     gap: '0.2em',
-    paddingInlineStart: { default: 0, [MID]: '0.8em' },
-    paddingTop: { default: '0.6em', [MID]: 0 },
+    paddingInlineStart: '0.8em',
     borderColor: 'rgba(23, 19, 15, 0.3)',
     borderStyle: 'dashed',
     borderWidth: 0,
-    borderTopWidth: { default: 'var(--lb-rule)', [MID]: 0 },
-    borderInlineStartWidth: { default: 0, [MID]: 'var(--lb-rule)' },
+    borderInlineStartWidth: 'var(--lb-rule-thin)',
   },
   // The journal's name on two lines, a tag's proportions.
   fileName: {
