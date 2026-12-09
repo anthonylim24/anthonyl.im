@@ -40,6 +40,15 @@ export const appPreviews = {
     touchIcon: "/apple-touch-icon.png",
     imageAlt: "“Intelligence you can hold to account.” beside a glass droplet in ultramarine brush strokes",
   },
+  littlebite: {
+    title: "Little Bite: your meals, cut into stickers",
+    description:
+      "An iPhone food journal you fill with stickers. Photograph a meal and each food is cut out, named and counted. Coming soon.",
+    imagePathOrUrl: card("littlebite"),
+    installName: "Little Bite",
+    touchIcon: "/apple-touch-icon.png",
+    imageAlt: "The words “little bite” in cream on a tomato field, with a croissant sticker and a latte sticker",
+  },
   chatbot: {
     title: "Lim — Ask Anthony Lim's AI",
     description:
@@ -98,6 +107,7 @@ export const getPreviewMetaForPath = (pathname: string): AppPreviewMeta => {
   const path = (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname).toLowerCase();
   const under = (base: string) => path === base || path.startsWith(`${base}/`);
   if (path === "/lab") return appPreviews.landing;
+  if (path === "/littlebite") return appPreviews.littlebite;
   if (under("/breathwork")) {
     const page = breathworkPages[path];
     return page ? { ...appPreviews.breathwork, title: `${page} · BreathFlow` } : appPreviews.breathwork;

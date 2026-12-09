@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Little Bite OG card</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400..900&display=block">
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    position: relative;
+    font-family: "Source Serif 4", Georgia, serif;
+    background: #F2EBDD url(../../public/littlebite/paper-light.webp) 0 0 / 256px;
+  }
+  .field { position: absolute; inset: 0 0 auto 0; height: 470px; background: #D63817; }
+  h1 {
+    position: absolute; left: 50px; top: 18px;
+    font-size: 312px; line-height: 0.82; font-weight: 700; letter-spacing: -0.035em;
+    font-variation-settings: "opsz" 60; color: #FDF4E3; white-space: nowrap;
+  }
+  p {
+    position: absolute; left: 64px; top: 318px;
+    font-size: 40px; line-height: 1.1; font-weight: 600; color: #FFFFFF; letter-spacing: -0.01em;
+  }
+  /* A sticker's box is its die-cut; the padded file overflows it by pad / (1 - 2 pad) = 12.5%. */
+  .sticker { position: absolute; }
+  .sticker img { position: absolute; inset: -12.5%; width: 125%; height: 125%; }
+  .sticker .lift { opacity: 0.10; }
+  #croissant { left: 486px; top: 296px; width: 460px; aspect-ratio: 1040 / 739; transform: rotate(-7deg); }
+  #latte { left: 862px; top: 322px; width: 300px; aspect-ratio: 760 / 706; transform: rotate(6deg); }
+</style>
+<div class="field"></div>
+<h1>little bite</h1>
+<p>Your meals, cut into stickers.</p>
+<div class="sticker" id="croissant">
+  <img class="lift" src="../../public/littlebite/stickers/croissant/lift-520.webp" alt="">
+  <img src="../../public/littlebite/stickers/croissant/face-1040.webp" alt="">
+</div>
+<div class="sticker" id="latte">
+  <img class="lift" src="../../public/littlebite/stickers/latte/lift-380.webp" alt="">
+  <img src="../../public/littlebite/stickers/latte/face-760.webp" alt="">
+</div>
+</html>

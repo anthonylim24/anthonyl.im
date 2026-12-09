@@ -1,6 +1,6 @@
 # anthonyl.im
 
-One Vite SPA (React 19, React Router 7, StyleX) and one Hono/Bun server, hosting five apps: Lim, a chatbot with a 3D jelly companion (`/`), the lab landing page (`/lab`), BreathFlow (`/breathwork`), a map-first trip planner (`/trips`, Clerk-gated) and a static home page (`/home`). Routes: `frontend/src/AppRoutes.tsx`; API: `server/src/mountApi.ts`.
+One Vite SPA (React 19, React Router 7, StyleX) and one Hono/Bun server, hosting six apps: Lim, a chatbot with a 3D jelly companion (`/`), the lab landing page (`/lab`), the Little Bite landing page (`/littlebite`), BreathFlow (`/breathwork`), a map-first trip planner (`/trips`, Clerk-gated) and a static home page (`/home`). Routes: `frontend/src/AppRoutes.tsx`; API: `server/src/mountApi.ts`.
 
 Mechanical rules live in checks, not here: `frontend/eslint-rules/repo.js` (I/O, Effect, lazy loading, portals, StyleX), `server/src/repoInvariants.test.ts`, `server/src/trips/typeParity.ts`, `frontend/scripts/check-*.mjs`, `scripts/check-sw-version.ts`. A failing check's message says what to do; fix the code, never the rule. Lint stays at zero errors; a genuinely wrong spot gets one `// eslint-disable-next-line <rule> -- <reason>`.
 

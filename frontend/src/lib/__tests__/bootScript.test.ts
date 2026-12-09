@@ -17,6 +17,11 @@ describe('the boot screen index.html paints', () => {
   it.each([
     ['/', 'lim', 'Loading Lim'],
     ['/lab', 'lab', 'Loading the lab'],
+    ['/littlebite', 'littlebite', 'Loading Little Bite'],
+    ['/LittleBite/', 'littlebite', 'Loading Little Bite'],
+    ['/littlebite/extra', 'lim', 'Loading Lim'],
+    ['/littlebites', 'lim', 'Loading Lim'],
+    ['/preview/pr/12/littlebite', 'littlebite', 'Loading Little Bite'],
     ['/breathwork/session', 'breathwork', 'Loading BreathFlow'],
     ['/trips', 'trips', 'Loading Trips'],
     ['/korea', 'trips', 'Loading Trips'],
@@ -88,6 +93,9 @@ describe('the boot screen index.html paints', () => {
     ['/', 'lim-chat-night', '1', false, 'dark'],
     ['/', 'lim-chat-night', '0', true, 'light'],
     ['/lab', 'lim-chat-night', '1', true, 'light'],
+    ['/littlebite', null, null, true, 'dark'],
+    ['/littlebite', null, null, false, 'light'],
+    ['/littlebite', 'lim-chat-night', '1', false, 'light'],
   ])('at %s with %s=%s (system dark: %s) is %s', (path, key, value, systemDark, theme) => {
     prefersDark(systemDark)
     if (key && value) localStorage.setItem(key, value)
@@ -109,7 +117,7 @@ describe('the boot screen index.html paints', () => {
   })
 
   it('names web faces only under [data-fonts], and lists them on the template', () => {
-    const webFace = /Fragment Mono|Instrument Serif|Archivo|Fraunces|Geist|Inter\b/
+    const webFace = /Fragment Mono|Instrument Serif|Source Serif|Archivo|Fraunces|Geist|Inter\b/
     const page = new DOMParser().parseFromString(indexHtml.slice(indexHtml.indexOf('</head>')), 'text/html')
     const headCss = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).find((css) => css!.includes('.boot {'))!
     const sources = [

@@ -32,6 +32,7 @@ describe("injectPreviewMeta", () => {
       ["/", "Lim"],
       ["/breathwork/session", "BreathFlow"],
       ["/lab", "anthonyl.im"],
+      ["/littlebite", "Little Bite"],
     ] as const) {
       const html = render(path);
       expect(contentOf(html, "apple-mobile-web-app-title")).toEqual([name]);
@@ -40,7 +41,7 @@ describe("injectPreviewMeta", () => {
   });
 
   test("every page links the one Trips manifest, once", () => {
-    for (const path of ["/trips", "/trips/new", "/trips/tokyo/day/1", "/", "/lab", "/breathwork"]) {
+    for (const path of ["/trips", "/trips/new", "/trips/tokyo/day/1", "/", "/lab", "/littlebite", "/breathwork"]) {
       const links = [...render(path).matchAll(/<link rel="manifest" href="([^"]*)"/g)].map((m) => m[1]);
       expect(links).toEqual(["/trips.webmanifest"]);
     }
@@ -53,6 +54,7 @@ describe("injectPreviewMeta", () => {
       ["/", "/apple-touch-icon.png"],
       ["/breathwork/session", "/apple-touch-icon.png"],
       ["/lab", "/apple-touch-icon.png"],
+      ["/littlebite", "/apple-touch-icon.png"],
     ] as const) {
       const links = [...render(path).matchAll(/<link rel="apple-touch-icon"[^>]*href="([^"]*)"/g)].map((m) => m[1]);
       expect(links).toEqual([icon]);
@@ -68,6 +70,10 @@ describe("injectPreviewMeta", () => {
       "/Lab",
       "/lab/",
       "/lab/specimen",
+      "/littlebite",
+      "/LittleBite/",
+      "/littlebite/extra",
+      "/littlebites",
       "/breathwork",
       "/Breathwork/Session/",
       "/breathworks",

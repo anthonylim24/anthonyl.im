@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { BREATHFLOW_ROUTE_METADATA, DEFAULT_ROUTE_METADATA, TRIPS_ROUTE_METADATA } from '../routeMetadata'
+import { BREATHFLOW_ROUTE_METADATA, DEFAULT_ROUTE_METADATA, LITTLEBITE_ROUTE_METADATA, TRIPS_ROUTE_METADATA } from '../routeMetadata'
 
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -45,6 +45,17 @@ describe('metadata assets', () => {
     expect(html).toContain(`const title = '${BREATHFLOW_ROUTE_METADATA.title}';`)
     expect(html).toContain(`const description = '${BREATHFLOW_ROUTE_METADATA.description}';`)
     expect(html).toContain(`favicon.setAttribute('href', assetBase + '${BREATHFLOW_ROUTE_METADATA.favicon}');`)
+  })
+
+  it('bootstraps Little Bite metadata the same way, with its own favicon on disk', () => {
+    const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
+
+    expect(html).toContain('data-route-metadata="littlebite"')
+    expect(html).toContain("if (window.__routeApp !== 'littlebite') return;")
+    expect(html).toContain(`const title = '${LITTLEBITE_ROUTE_METADATA.title}';`)
+    expect(html).toContain(`const description = '${LITTLEBITE_ROUTE_METADATA.description}';`)
+    expect(html).toContain(`favicon.setAttribute('href', assetBase + '${LITTLEBITE_ROUTE_METADATA.favicon}');`)
+    expect(existsSync(resolve(process.cwd(), `public${LITTLEBITE_ROUTE_METADATA.favicon}`))).toBe(true)
   })
 
   it('defines an installable BreathFlow manifest', () => {

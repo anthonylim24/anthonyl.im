@@ -79,6 +79,8 @@ describe("mountSite", () => {
     for (const path of [
       "/lab",
       "/Lab/",
+      "/littlebite",
+      "/LittleBite/",
       "/breathwork",
       "/breathwork/session",
       "/breathwork/nope",
@@ -100,7 +102,7 @@ describe("mountSite", () => {
 
   test("an address no app route has is the shell as a noindex 404, naming no canonical", async () => {
     const app = await site()
-    for (const path of ["/foo/bar", "/error_log", "/lab/specimen", "/tripsfoo", "/sign-in/x"]) {
+    for (const path of ["/foo/bar", "/error_log", "/lab/specimen", "/littlebite/extra", "/tripsfoo", "/sign-in/x"]) {
       const res = await app.request(path)
       expect(`${path} ${res.status}`).toBe(`${path} 404`)
       expect(res.headers.get("x-robots-tag")).toBe("noindex")

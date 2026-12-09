@@ -10,7 +10,7 @@ Every same-repo pull request from a project member gets a preview of the whole a
    bun scripts/wait-for-preview.ts --pr <n> --sha <head-sha>
    ```
 
-2. Public routes (`/`, `/lab`, `/breathwork`) need nothing more.
+2. Public routes (`/`, `/lab`, `/littlebite`, `/breathwork`) need nothing more.
 
 3. For Clerk-gated routes (`/trips` and every trip under it), apply a screenshot-user session first. Read the helper's header: it lists what it will and will not send.
 

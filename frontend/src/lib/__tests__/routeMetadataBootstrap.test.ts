@@ -8,6 +8,7 @@ import {
   DEFAULT_ROUTE_METADATA,
   getRouteMetadata,
   LANDING_ROUTE_METADATA,
+  LITTLEBITE_ROUTE_METADATA,
   TRIPS_ROUTE_METADATA,
 } from '../routeMetadata'
 
@@ -40,8 +41,8 @@ afterEach(() => {
 })
 
 describe('route metadata bootstrap', () => {
-  it('ships three scripts, the shared helper first', () => {
-    expect(scripts).toHaveLength(3)
+  it('ships four scripts, the shared helper first', () => {
+    expect(scripts).toHaveLength(4)
     expect(scripts[0]).toContain('window.__setRouteMeta =')
   })
 
@@ -106,6 +107,11 @@ describe('route metadata bootstrap', () => {
     ['/Lab', LANDING_ROUTE_METADATA],
     ['/lab/', LANDING_ROUTE_METADATA],
     ['/lab/specimen', DEFAULT_ROUTE_METADATA],
+    ['/littlebite', LITTLEBITE_ROUTE_METADATA],
+    ['/LittleBite/', LITTLEBITE_ROUTE_METADATA],
+    ['/littlebite/extra', DEFAULT_ROUTE_METADATA],
+    ['/littlebites', DEFAULT_ROUTE_METADATA],
+    ['/preview/pr/12/littlebite', LITTLEBITE_ROUTE_METADATA],
     ['/breathwork', BREATHFLOW_ROUTE_METADATA],
     ['/Breathwork/Session/', BREATHFLOW_ROUTE_METADATA],
     ['/breathworks', DEFAULT_ROUTE_METADATA],
@@ -123,11 +129,13 @@ describe('route metadata bootstrap', () => {
     const apps = new Map<object, string>([
       [DEFAULT_ROUTE_METADATA, 'chatbot'],
       [LANDING_ROUTE_METADATA, 'lab'],
+      [LITTLEBITE_ROUTE_METADATA, 'littlebite'],
       [BREATHFLOW_ROUTE_METADATA, 'breathwork'],
       [TRIPS_ROUTE_METADATA, 'trips'],
     ])
     expect((window as { __routeApp?: string }).__routeApp).toBe(apps.get(expected))
-    const scripted = expected === TRIPS_ROUTE_METADATA || expected === BREATHFLOW_ROUTE_METADATA
+    const scripted =
+      expected === TRIPS_ROUTE_METADATA || expected === BREATHFLOW_ROUTE_METADATA || expected === LITTLEBITE_ROUTE_METADATA
     expect(document.title).toBe(scripted ? expected.title : '')
     expect(document.head.querySelector('link[rel="icon"][type="image/svg+xml"]')?.getAttribute('href')).toBe(
       scripted ? `${path.match(/^\/preview\/pr\/\d+/)?.[0] ?? ''}${expected.favicon}` : '/favicon-chat.svg',

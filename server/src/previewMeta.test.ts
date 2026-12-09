@@ -15,6 +15,7 @@ test.skipIf(!built)('each app shell gets its own preview metadata', async () => 
   const app = (await import('../app')).default;
   const cases: [string, string, string][] = [
     ['/lab', 'anthonyl.im — Applied intelligence lab', 'og-landing'],
+    ['/littlebite', 'Little Bite: your meals, cut into stickers', 'og-littlebite'],
     ['/', 'Lim — Ask Anthony Lim&#39;s AI', 'og-chatbot'],
     ['/breathwork', 'BreathFlow — Guided breathing with a watercolour cat', 'og-breathwork'],
     ['/breathwork/progress', 'Progress · BreathFlow', 'og-breathwork'],

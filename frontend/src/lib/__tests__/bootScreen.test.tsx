@@ -332,6 +332,7 @@ describe('the boot screen', () => {
     ['/', 'lim'],
     ['/chatbot', 'lim'],
     ['/lab', 'lab'],
+    ['/littlebite', 'littlebite'],
     ['/breathwork/session', 'breathwork'],
     ['/korea', 'trips'],
     ['/korea/day/day-3', 'trips'],

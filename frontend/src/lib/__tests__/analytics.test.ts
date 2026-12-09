@@ -7,7 +7,7 @@ describe('Inflect tracking', () => {
     for (const path of ['/trips', '/trips/join/abc', '/korea', '/sign-in', '/sign-up', '/preview/pr/4/trips/x']) {
       expect(shouldLoadInflect(path, {})).toBe(false)
     }
-    for (const path of ['/', '/lab', '/breathwork/session', '/tripsy']) {
+    for (const path of ['/', '/lab', '/littlebite', '/breathwork/session', '/tripsy']) {
       expect(shouldLoadInflect(path, {})).toBe(true)
     }
   })

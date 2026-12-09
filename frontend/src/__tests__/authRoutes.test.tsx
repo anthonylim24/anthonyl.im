@@ -42,6 +42,7 @@ vi.mock('@/lib/routeChunks', () => {
   return {
     App: page('Lim'),
     Landing: page('Lab'),
+    LittleBite: page('Little Bite'),
     AuthPage: page('Sign in'),
     BreathworkLayout: page('BreathFlow', true),
     Home: page('BreathFlow home'),
@@ -82,10 +83,11 @@ afterEach(() => {
 })
 
 describe('AuthRoutes', () => {
-  it('renders Lim, the lab and the 404 without Clerk', async () => {
+  it('renders Lim, the lab, Little Bite and the 404 without Clerk', async () => {
     for (const [path, text] of [
       ['/', 'Lim'],
       ['/lab', 'Lab'],
+      ['/littlebite', 'Little Bite'],
       ['/nowhere', 'Not found'],
     ] as const) {
       window.history.replaceState(null, '', path)
@@ -130,7 +132,7 @@ describe('routeUsesAuth', () => {
     for (const path of ['/breathwork', '/Breathwork/settings', '/trips', '/trips/abc/day/2', '/sign-in', '/sign-up/']) {
       expect(routeUsesAuth(path)).toBe(true)
     }
-    for (const path of ['/', '/lab', '/labs', '/tripsfoo', '/sign-in/x', '/privacy', '/chatbot']) {
+    for (const path of ['/', '/lab', '/littlebite', '/labs', '/tripsfoo', '/sign-in/x', '/privacy', '/chatbot']) {
       expect(routeUsesAuth(path)).toBe(false)
     }
   })

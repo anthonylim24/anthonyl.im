@@ -7,7 +7,7 @@ import { routeError } from '@/styles/chatbot.stylex'
 
 interface Props {
   /** Which app this boundary protects — drives accent color + copy. */
-  app: 'chatbot' | 'lab' | 'breathwork' | 'trips'
+  app: 'chatbot' | 'lab' | 'littlebite' | 'breathwork' | 'trips'
   /** A caught error is cleared when this changes (the router's location key),
    *  so navigating away from a crashed route renders the new route. */
   resetKey?: unknown
@@ -25,6 +25,9 @@ const appCopy: Record<Props['app'], { heading: string }> = {
   lab: {
     heading: 'The lab did not load.',
   },
+  littlebite: {
+    heading: 'Little Bite did not load.',
+  },
   breathwork: {
     heading: 'Couldn\'t load BreathFlow.',
   },
@@ -37,6 +40,7 @@ const headingStyles: Record<Props['app'], Parameters<typeof sx>[0]> = {
   chatbot: routeError.headingChatbot,
   // Ink on paper, as the chat's: neither world's accent.
   lab: routeError.headingChatbot,
+  littlebite: routeError.headingChatbot,
   breathwork: routeError.headingBreathwork,
   trips: routeError.headingTrips,
 }

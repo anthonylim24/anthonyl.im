@@ -17,12 +17,13 @@ const args = Object.fromEntries(rest.reduce((pairs, a, i, all) => (a.startsWith(
 const CACHED = 'cached' in args
 const BASE = args.base ?? 'http://localhost:5173'
 const AT = Number(args.at ?? 3000)
-const WORLDS = (args.worlds ?? 'lim,lab,breathwork,trips,trips-accent,auth').split(',')
+const WORLDS = (args.worlds ?? 'lim,lab,littlebite,breathwork,trips,trips-accent,auth').split(',')
 
-/** Where each world is mounted, and the stored preference that turns it dark. */
+/** Where each world is mounted, and the stored preference that turns it dark (`system`: the system's theme does). */
 const SETUPS = {
   lim: { path: '/', dark: ['lim-chat-night', '1'] },
   lab: { path: '/lab' },
+  littlebite: { path: '/littlebite', system: true },
   breathwork: { path: '/breathwork', dark: ['breathwork-settings', JSON.stringify({ state: { theme: 'dark' } })] },
   trips: { path: '/trips', dark: ['korea-theme', 'dark'], light: ['korea-theme', 'light'] },
   'trips-accent': { path: '/trips/seoul-2026', dark: ['korea-theme', 'dark'], light: ['korea-theme', 'light'], accent: { 'seoul-2026': 'rose' } },
@@ -34,10 +35,10 @@ await mkdir(out, { recursive: true })
 const browser = await chromium.launch()
 for (const name of WORLDS) {
   const setup = SETUPS[name]
-  for (const theme of setup.dark ? ['light', 'dark'] : ['light']) {
+  for (const theme of setup.dark || setup.system ? ['light', 'dark'] : ['light']) {
     for (const [device, viewport] of Object.entries(VIEWPORTS)) {
       for (const motion of ['moving', 'reduced']) {
-        const context = await browser.newContext({ viewport, deviceScaleFactor: 2, reducedMotion: motion === 'reduced' ? 'reduce' : 'no-preference' })
+        const context = await browser.newContext({ viewport, deviceScaleFactor: 2, colorScheme: setup.system ? theme : 'light', reducedMotion: motion === 'reduced' ? 'reduce' : 'no-preference' })
         const page = await context.newPage()
         await page.goto(BASE + '/home', { waitUntil: 'domcontentloaded' })
         await page.evaluate(({ setup, theme, cached }) => {
@@ -45,7 +46,7 @@ for (const name of WORLDS) {
           const pref = theme === 'dark' ? setup.dark : setup.light
           if (pref) localStorage.setItem(pref[0], pref[1])
           if (setup.accent) localStorage.setItem('trips-boot-accent', JSON.stringify(setup.accent))
-          if (cached) localStorage.setItem('boot-fonts', JSON.stringify(['lab', 'breathwork', 'trips', 'auth']))
+          if (cached) localStorage.setItem('boot-fonts', JSON.stringify(['lab', 'littlebite', 'breathwork', 'trips', 'auth']))
         }, { setup, theme, cached: CACHED })
         await page.route(/\/(assets|src)\//, (route) => {
           // A held stylesheet in a build's <head> would hold the boot script behind it too.

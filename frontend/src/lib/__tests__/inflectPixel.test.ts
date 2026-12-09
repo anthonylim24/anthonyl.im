@@ -38,7 +38,7 @@ describe('the Inflect pixel', () => {
   })
 
   it('fires exactly where the tracking script loads', () => {
-    const paths = ['/', '/lab', '/breathwork/settings', '/nowhere', '/trips', '/trips/abc/day/2', '/korea/x', '/sign-in', '/sign-up', '/preview/pr/3/trips', '/preview/pr/3/lab', '/tripsfoo']
+    const paths = ['/', '/lab', '/littlebite', '/breathwork/settings', '/nowhere', '/trips', '/trips/abc/day/2', '/korea/x', '/sign-in', '/sign-up', '/preview/pr/3/trips', '/preview/pr/3/lab', '/tripsfoo']
     const privacies: Privacy[] = [{}, { doNotTrack: '1' }, { globalPrivacyControl: true }, { doNotTrack: '0', globalPrivacyControl: false }]
     for (const path of paths) {
       for (const privacy of privacies) {
