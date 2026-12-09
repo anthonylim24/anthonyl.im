@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Shared by every .codex/ and .claude/cloud/ script. The caller sets ROOT_DIR
+# (the repository root) before sourcing this file.
+
+BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
+export BUN_INSTALL
+export PATH="$BUN_INSTALL/bin:$PATH"
 
 PUBLIC_NPM_REGISTRY="${PUBLIC_NPM_REGISTRY:-https://registry.npmjs.org/}"
 PUBLIC_NPM_REGISTRY_ARG="--registry=${PUBLIC_NPM_REGISTRY}"
@@ -157,4 +163,56 @@ EOF
 [codex-deps] resolving from the root tree. Fix: bash .codex/setup.sh
 EOF
   return 1
+}
+
+# Loads nvm and switches to the Node version .nvmrc pins. `install` installs it
+# first; without it a missing version is an error. No nvm: nothing to do (the
+# environment pins Node itself).
+use_pinned_node() {
+  if [ ! -f "$ROOT_DIR/.nvmrc" ] || [ ! -s "$HOME/.nvm/nvm.sh" ]; then
+    return 0
+  fi
+  local node_version
+  node_version="$(tr -d '[:space:]' < "$ROOT_DIR/.nvmrc")"
+  # shellcheck disable=SC1091
+  source "$HOME/.nvm/nvm.sh"
+  if [ "${1:-}" = "install" ]; then
+    nvm install "$node_version" >/dev/null
+  fi
+  if ! nvm use "$node_version" >/dev/null; then
+    echo "[codex] ERROR: Node $node_version is not installed. Run .codex/setup.sh first." >&2
+    return 1
+  fi
+}
+
+require_bun() {
+  if ! command -v bun >/dev/null 2>&1; then
+    echo "[codex] ERROR: bun is not on PATH. Run .codex/setup.sh first." >&2
+    return 1
+  fi
+}
+
+# Copies the safe stub env files into place when they are missing; never
+# overwrites a file that exists.
+seed_env_files() {
+  local pair example target
+  for pair in ".codex/root.env.example:.env" ".codex/frontend.env.local.example:frontend/.env.local"; do
+    example="${pair%%:*}"
+    target="${pair#*:}"
+    if [ ! -f "$ROOT_DIR/$target" ]; then
+      cp "$ROOT_DIR/$example" "$ROOT_DIR/$target"
+      echo "[codex] wrote $target (safe stub defaults)"
+    fi
+  done
+}
+
+# The environment a local stack runs with (dev.sh, and Playwright's servers in
+# .claude/cloud/e2e.sh): background jobs off and the local sign-in bypass on.
+export_dev_env() {
+  export IG_WORKER_ENABLED="${IG_WORKER_ENABLED:-false}"
+  export IG_DEV_BEARER="${IG_DEV_BEARER:-codex-dev-bearer}"
+  export IG_DEV_USER_ID="${IG_DEV_USER_ID:-codex-dev}"
+  export PORT="${PORT:-3000}"
+  export CORS_ORIGIN="${CORS_ORIGIN:-http://localhost:5173}"
+  export SITE_URL="${SITE_URL:-http://localhost:${PORT}}"
 }
