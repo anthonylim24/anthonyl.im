@@ -352,7 +352,7 @@ const passing = (status: number) => status >= 500 || status === 408 || status ==
 
 /** Wait while the browser says it is offline. An abort ends the wait (the caller checks `signal.aborted` next). */
 const untilOnline = (signal?: AbortSignal): Effect.Effect<void> =>
-  Effect.async<void>((resume) => {
+  Effect.callback<void>((resume) => {
     if (signal?.aborted || !isOffline()) return resume(Effect.void)
     const done = () => {
       window.removeEventListener("online", done)
@@ -451,7 +451,7 @@ const lookAtRun = (
     // No answer (a dropped connection, a look that hung, a token read that
     // failed): look again, unless the wait was stopped. Only the server
     // saying no ends the follow.
-    Effect.catchAll((err) =>
+    Effect.catch((err) =>
       err instanceof AuthError || err instanceof HttpStatusError
         ? Effect.fail(err)
         : signal?.aborted

@@ -107,7 +107,7 @@ const invokeDeepseekEffect = Effect.fn("ChatService.invokeDeepseek")(function* (
 
     return { content } satisfies ApiResponse
   }).pipe(
-    Effect.catchAll((err): Effect.Effect<never, InvokeFailure> => {
+    Effect.catch((err): Effect.Effect<never, InvokeFailure> => {
       if (err instanceof ReplyStreamError || err instanceof HttpStatusError) return Effect.fail(err)
       // The visitor's Stop: hand the abort back as it is, so the caller tells it from a failure.
       if (signal?.aborted) return Effect.fail(new DOMException("Aborted", "AbortError"))

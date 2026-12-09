@@ -56,7 +56,7 @@ export const PROBE_DEADLINE_MS = 6_000
 const probe = (request: Effect.Effect<Response, Error>) =>
   request.pipe(
     Effect.map((res): Probe => (res.status < 500 ? "up" : "down")),
-    Effect.catchAll(() => Effect.succeed<Probe>("unreached")),
+    Effect.catch(() => Effect.succeed<Probe>("unreached")),
   )
 
 /** `null` means everything answers, so a reload should bring sign-in back. */
