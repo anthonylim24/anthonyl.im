@@ -266,3 +266,12 @@ test("a token request's body is capped before it is held to be sent again", asyn
   expect(ok.status).toBe(200);
   expect(new TextDecoder().decode(calls[0]!.init.body as ArrayBuffer)).toBe("organization_id=");
 });
+
+test("a sign-out, a write with no body, goes through", async () => {
+  const { app, calls } = proxiedApp();
+  const res = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client/sessions?_method=DELETE", { method: "POST" }));
+  expect(res.status).toBe(200);
+  expect(calls).toHaveLength(1);
+  expect(calls[0].init.method).toBe("POST");
+  expect(calls[0].init.body).toBeUndefined();
+});
