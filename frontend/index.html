@@ -46,9 +46,11 @@
         const GEIST = 'Geist:wght@400;500;600';
         const INSTRUMENT_SERIF = 'Instrument+Serif:ital@0;1';
         const INTER = 'Inter:wght@400;500;600';
+        const SOURCE_SERIF_4 = 'Source+Serif+4:opsz,wght@8..60,400..900';
         const sheets = {
           lim: [FREDOKA, INTER],
           lab: [ARCHIVO, FRAGMENT_MONO, INTER],
+          littlebite: [SOURCE_SERIF_4, INTER],
           breathwork: [FRAUNCES, GEIST, INTER],
           // Cormorant Garamond is the display face's fallback (Vietnamese, Cyrillic); sign-in wears Trips' type.
           trips: [CORMORANT, FRAGMENT_MONO, INSTRUMENT_SERIF, INTER],
@@ -61,6 +63,7 @@
           const at = (appPath.length > 1 ? appPath.replace(/\/$/, '') : appPath).toLowerCase();
           const under = (base) => at === base || at.startsWith(base + '/');
           return at === '/lab' ? 'lab'
+            : at === '/littlebite' ? 'littlebite'
             : under('/breathwork') ? 'breathwork'
             : under('/trips') || under('/korea') || at === '/sign-in' || at === '/sign-up' ? 'trips'
             : 'lim';
@@ -102,6 +105,7 @@
         const path = (appPath.length > 1 ? appPath.replace(/\/$/, '') : appPath).toLowerCase();
         const under = (base) => path === base || path.startsWith(base + '/');
         window.__routeApp = path === '/lab' ? 'lab'
+          : path === '/littlebite' ? 'littlebite'
           : under('/breathwork') ? 'breathwork'
           : under('/trips') ? 'trips'
           : 'chatbot';
@@ -129,6 +133,26 @@
         // BreathFlow is not a PWA: the manifest stays the Trips one,
         // whose scope is /trips. Its Home Screen label ("BreathFlow") is
         // in the server's HTML, since iOS reads it before this runs.
+      })();
+    </script>
+
+    <script data-route-metadata="littlebite">
+      (() => {
+        if (window.__routeApp !== 'littlebite') return;
+        const assetBase = (location.pathname.match(/^\/preview\/pr\/\d+/) || [''])[0];
+        const title = 'Little Bite: your meals, cut into stickers';
+        const description = 'An iPhone food journal you fill with stickers. Photograph a meal and each food is cut out, named and counted. Coming soon.';
+        const setRouteMeta = window.__setRouteMeta;
+
+        const favicon = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
+        if (favicon) favicon.setAttribute('href', assetBase + '/favicon-littlebite.svg');
+
+        document.title = title;
+        setRouteMeta('name', 'description', description);
+        setRouteMeta('property', 'og:title', title);
+        setRouteMeta('property', 'og:description', description);
+        setRouteMeta('name', 'twitter:title', title);
+        setRouteMeta('name', 'twitter:description', description);
       })();
     </script>
 
@@ -331,6 +355,37 @@
         <span>Specimen Nº 0042</span>
         <span>Drop 00<span class="bl-count"><span>0<br>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>0</span></span> · 25 <span class="bl-unit">µL</span></span>
       </p>
+    </template>
+
+    <!-- Little Bite: the hero's tomato field at the hero's own height over the paper, the step text where the
+         hero prints its eyebrow and the wordmark where the hero sets it, so the page arrives without a seam.
+         Keep the field's heights, the margins and the wordmark's size in step with pages/LittleBite (Hero). -->
+    <template id="boot-littlebite" data-label="Loading Little Bite" data-exit-ms="200" data-fonts="Source Serif 4">
+      <style>
+        .boot[data-world="littlebite"] { display: block; background: #F2EBDD; color: #17130F; }
+        .boot[data-world="littlebite"][data-theme="dark"] { background: #161311; color: #F7F2EA; }
+        .bp-field { position: absolute; inset: 0 0 auto; height: max(78svh, 600px); padding: env(safe-area-inset-top) 20px 0; background: #D63817; color: #FFFFFF; }
+        .bp-box { max-width: 1312px; margin-inline: auto; container-type: inline-size; }
+        .bp-steps { height: 44px; align-items: center; font: 700 12px/1.2 ui-serif, Georgia, serif; letter-spacing: 0.14em; text-transform: uppercase; }
+        .bp-mark { display: none; height: 1.64em; font-size: 36vw; line-height: 0.82; letter-spacing: -0.035em; white-space: nowrap; color: #FDF4E3; }
+        .boot[data-fonts] .bp-steps { font-family: 'Source Serif 4', ui-serif, Georgia, serif; font-weight: 800; }
+        .boot[data-fonts] .bp-mark { display: block; font-family: 'Source Serif 4', ui-serif, Georgia, serif; font-weight: 700; font-variation-settings: 'opsz' 60; }
+        .boot[data-world="littlebite"][data-state="leaving"] { animation: boot-out 200ms ease both; }
+        @media (min-width: 600px) { .bp-field { padding-inline: 32px; } .bp-mark { height: 0.82em; font-size: calc(100cqw / 3.46); } .bp-mark br { display: none; } }
+        @media (min-width: 900px) {
+          .bp-field { height: clamp(640px, 84svh, 920px); }
+          .bp-mark { font-size: min(calc(100cqw / 3.46), calc((clamp(640px, 84svh, 920px) - 366px) / 0.82)); }
+        }
+        @media (min-width: 1100px) { .bp-field { padding-inline: 64px; } }
+        /* A window so short that the field reaches Reload: white, as the step text is. */
+        @media (max-height: 672px), (min-width: 900px) and (max-height: 712px) { .boot[data-world="littlebite"] .boot-retry { color: #FFFFFF; } }
+      </style>
+      <div class="bp-field">
+        <div class="bp-box">
+          <p class="boot-steps bp-steps"><span data-step="start">Printing the page</span><span data-step="code">Printing the page</span><span data-step="auth">Printing the page</span></p>
+          <p class="bp-mark" aria-hidden="true">little <br>bite</p>
+        </div>
+      </div>
     </template>
 
     <!-- BreathFlow: drops of pigment bloom wet-in-wet on cotton paper while a brush lays the wash; the wash
@@ -617,6 +672,7 @@
         const worldOf = (path) => {
           const at = (path.length > 1 ? path.replace(/\/$/, '') : path).toLowerCase();
           return at === '/lab' ? 'lab'
+            : at === '/littlebite' ? 'littlebite'
             : under(at, '/breathwork') ? 'breathwork'
             : at === '/sign-in' || at === '/sign-up' ? 'auth'
             : under(at, '/trips') || under(at, '/korea') ? 'trips'
@@ -636,6 +692,8 @@
             try { theme = JSON.parse(read('breathwork-settings') || '{}')?.state?.theme; } catch { /* unreadable: no choice */ }
             return theme === 'dark' || (theme !== 'light' && systemDark());
           }
+          // Little Bite has no switch of its own: its paper follows the system.
+          if (world === 'littlebite') return systemDark();
           return false;
         };
         // The trip's own accent, remembered by the workspace the last time it opened (trip id → accent name).

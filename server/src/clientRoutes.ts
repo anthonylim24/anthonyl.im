@@ -11,6 +11,7 @@
 export const CLIENT_ROUTES = [
   "/",
   "/lab",
+  "/littlebite",
   "/chatbot",
   "/breathwork/*",
   "/korea/*",

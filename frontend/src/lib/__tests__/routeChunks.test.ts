@@ -8,7 +8,7 @@ describe("firstRouteAt", () => {
   })
 
   it("leaves every other address to the router", () => {
-    for (const path of ["/", "/lab", "/trips/abc123", "/trips/abc123/day/2", "/trips/new", "/trips/join/token", "/breathwork/session", "/sign-in", "/labs", "/privacy"]) {
+    for (const path of ["/", "/lab", "/littlebite", "/trips/abc123", "/trips/abc123/day/2", "/trips/new", "/trips/join/token", "/breathwork/session", "/sign-in", "/labs", "/privacy"]) {
       expect(firstRouteAt(path)).toBeNull()
     }
   })

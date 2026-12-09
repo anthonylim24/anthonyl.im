@@ -32,6 +32,12 @@ describe('a route that fails to render', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The lab did not load.')
   })
 
+  it('on /littlebite, says Little Bite did not load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await crashAt('/littlebite')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Little Bite did not load.')
+  })
+
   it('on /, still says the chat did not load', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await crashAt('/')

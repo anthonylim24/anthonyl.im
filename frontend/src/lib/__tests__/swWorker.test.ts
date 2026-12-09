@@ -118,7 +118,7 @@ describe('sw.js', () => {
     const sw = loadWorker(async () => basic('<html>'))
     await sw.extend('install')
     expect(sw.self.skipWaiting).not.toHaveBeenCalled()
-    expect(sw.cached(version)).toEqual(expect.arrayContaining(['/', '/lab', '/breathwork', '/trips']))
+    expect(sw.cached(version)).toEqual(expect.arrayContaining(['/', '/lab', '/littlebite', '/breathwork', '/trips']))
     expect(sw.cached(version)).not.toContain('/trips/korea-2026')
 
     await sw.extend('message', { data: { type: 'SKIP_WAITING' } })
@@ -132,8 +132,9 @@ describe('sw.js', () => {
     await sw.navigate('/korea/day/day-2')
     await sw.navigate('/breathwork/session?technique=cyclic_sighing&rounds=30')
     await sw.navigate('/lab')
+    await sw.navigate('/littlebite')
     await sw.navigate('/some/unknown/page')
-    expect(sw.cached(version).sort()).toEqual(['/', '/breathwork', '/lab', '/trips'])
+    expect(sw.cached(version).sort()).toEqual(['/', '/breathwork', '/lab', '/littlebite', '/trips'])
   })
 
   it('files each page under the app the router sends it to, case and trailing slash ignored', async () => {
@@ -148,6 +149,8 @@ describe('sw.js', () => {
     expect(await storedUnder('/breathwork/')).toEqual(['/breathwork'])
     expect(await storedUnder('/LAB')).toEqual(['/lab'])
     expect(await storedUnder('/lab/')).toEqual(['/lab'])
+    expect(await storedUnder('/LittleBite/')).toEqual(['/littlebite'])
+    expect(await storedUnder('/littlebite/extra')).toEqual(['/'])
     expect(await storedUnder('/Trips/abc')).toEqual(['/trips'])
     expect(await storedUnder('/korea/day/2')).toEqual(['/trips'])
     expect(await storedUnder('/breathworkshop')).toEqual(['/'])

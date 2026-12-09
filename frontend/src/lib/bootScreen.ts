@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react'
 
-export type BootWorld = 'lim' | 'lab' | 'breathwork' | 'trips' | 'auth'
+export type BootWorld = 'lim' | 'lab' | 'littlebite' | 'breathwork' | 'trips' | 'auth'
 export type BootStep = 'start' | 'code' | 'auth'
 
 declare global {

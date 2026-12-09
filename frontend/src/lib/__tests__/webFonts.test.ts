@@ -51,6 +51,9 @@ describe('index.html web fonts', () => {
       ['/lab', 'lab', ['Archivo', 'Fragment Mono', 'Inter']],
       ['/LAB/', 'lab', ['Archivo', 'Fragment Mono', 'Inter']],
       ['/labs', 'lim', ['Fredoka', 'Inter']],
+      ['/littlebite', 'littlebite', ['Source Serif 4', 'Inter']],
+      ['/LittleBite/', 'littlebite', ['Source Serif 4', 'Inter']],
+      ['/littlebite/extra', 'lim', ['Fredoka', 'Inter']],
       ['/breathwork/session', 'breathwork', ['Fraunces', 'Geist', 'Inter']],
       ['/trips/abc/day/2', 'trips', ['Cormorant Garamond', 'Fragment Mono', 'Instrument Serif', 'Inter']],
       ['/sign-in', 'trips', ['Cormorant Garamond', 'Fragment Mono', 'Instrument Serif', 'Inter']],
@@ -72,7 +75,7 @@ describe('index.html web fonts', () => {
   })
 
   it("covers the faces each boot screen draws in with its world's sheet", () => {
-    const worldOfBoot: Record<string, string> = { lab: '/lab', breathwork: '/breathwork', trips: '/trips', auth: '/sign-in' }
+    const worldOfBoot: Record<string, string> = { lab: '/lab', littlebite: '/littlebite', breathwork: '/breathwork', trips: '/trips', auth: '/sign-in' }
     for (const [, world, faces] of html.matchAll(/<template id="boot-(\w+)"[^>]*data-fonts="([^"]+)"/g)) {
       boot(worldOfBoot[world!]!)
       const families = sheets()[0]!.families

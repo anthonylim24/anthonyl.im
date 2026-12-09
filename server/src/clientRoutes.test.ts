@@ -129,6 +129,8 @@ describe("isClientRoute walks AppRoutes.tsx", () => {
       "/foo/bar",
       "/error_log",
       "/lab/specimen",
+      "/littlebite/extra",
+      "/littlebites",
       "/tripsfoo",
       "/breathworks",
       "/sign-in/factor-one",

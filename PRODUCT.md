@@ -38,6 +38,7 @@ Each app's first paint is a small scene in its own world, drawn in `index.html` 
 |-------|----------|----------------|--------|--------|
 | `/` Lim | Sorbet studio: cream, night indigo | Fredoka / Inter | Coral | Squash, stretch and bounce |
 | `/lab` | Bone card, ink | Archivo / Fragment Mono | Ultramarine | Taut springs, ink dissolve |
+| `/littlebite` | Printed colour fields on warm paper | Source Serif 4 (display cut / text cut) | Tomato | Stickers pressed on, peeled and turned |
 | `/breathwork` | Cotton paper, ink-blue at night | Fraunces / Geist | The technique's pigment | Wet paint spreading at the pace of a breath |
 | `/trips` | Chart paper | Instrument Serif / Inter, Fragment Mono for data | Signal orange for chrome, the trip's own accent for identity | Camera flights, springy pins |
 
@@ -48,6 +49,21 @@ Each app's first paint is a small scene in its own world, drawn in `index.html` 
 Code: `frontend/src/pages/Landing/`.
 
 - **License:** commercial use needs a `three-blocks` license.
+
+---
+
+## Design Context: `/littlebite` — Little Bite landing page
+
+Code: `frontend/src/pages/LittleBite/`. The page advertises an iPhone food journal that is not out yet; it says "Coming soon" plainly and makes no claim the app's store listing does not.
+
+- **Material:** a day page from the app at browser size. Flat printed fields (tomato for today, ink for a day gone by) with hard edges, over warm paper with a fine tooth. No cards, borders around groups, gradients or imitation materials.
+- **Type:** Source Serif 4 alone, in two optical cuts: display (`opsz` 60, 700 and 900) for the wordmark, section names and the one giant figure; text (400 and 600) for reading. Figures are lining and tabular.
+- **Accent:** tomato (`#D63817`) means today and go. The macro inks are data marks, never surfaces. The page follows the system theme; fields print the same in both.
+- **Stickers:** real food cutouts with a baked white die-cut edge and a separate lift shadow, so lifting is opacity and transform only. Only stickers, name tags and small stamps lean; type, rules and fields sit level.
+- **Motion:** nothing on an idle page moves. A sticker is pressed on, peeled, carried, or a page is turned. Three set pieces, each alone in its viewport: the scroll-driven Scan, the playable Stick it on, and the page turn.
+- **Reduced motion:** every word, figure and sticker stays; travel, scale and scroll-pinning go. The only animation left is a 0.3 s fade.
+- **Layout shift:** every sticker's place is printed as a ghost before its image exists, and the giant settings sit in boxes of fixed height. The boot screen paints the hero's tomato field at its exact height.
+- **Anti-references:** no WebGL, no tape or torn edges, no hype words. Do not borrow BreathFlow's Fraunces or the Trips atlas.
 
 ---
 

@@ -19,7 +19,7 @@ const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, a, i, all) => (a.startsWith('--') ? [...pairs, [a.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1]]] : pairs), []),
 )
 const BASE = args.base ?? 'http://localhost:3230'
-const ROUTES = (args.routes ?? '/,/lab,/breathwork,/trips,/sign-in').split(',')
+const ROUTES = (args.routes ?? '/,/lab,/littlebite,/breathwork,/trips,/sign-in').split(',')
 const THROTTLE = Number(args.throttle ?? 4)
 const RUNS = Number(args.runs ?? 1)
 const NETS = {

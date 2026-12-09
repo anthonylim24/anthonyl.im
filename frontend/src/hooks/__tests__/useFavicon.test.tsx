@@ -85,5 +85,8 @@ describe('useFavicon', () => {
 
     await act(() => navigate('/trips/tokyo-2026'))
     expect(icons()).toEqual(['/favicon-trips.svg', '/icons/trips-192.png', '/apple-touch-icon-trips.png'])
+
+    await act(() => navigate('/littlebite'))
+    expect(icons()).toEqual(['/favicon-littlebite.svg', '/icons/breathflow-192.png', '/apple-touch-icon.png'])
   })
 })

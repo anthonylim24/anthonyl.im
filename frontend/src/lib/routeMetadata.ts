@@ -18,6 +18,14 @@ export const LANDING_ROUTE_METADATA = {
   ...SHARED_ICONS,
 } as const
 
+export const LITTLEBITE_ROUTE_METADATA = {
+  title: 'Little Bite: your meals, cut into stickers',
+  // Same text as appPreviews.littlebite in server/src/shellMeta.ts.
+  description: 'An iPhone food journal you fill with stickers. Photograph a meal and each food is cut out, named and counted. Coming soon.',
+  favicon: '/favicon-littlebite.svg',
+  ...SHARED_ICONS,
+} as const
+
 export const BREATHFLOW_ROUTE_METADATA = {
   title: 'BreathFlow — Guided breathing with a watercolour cat',
   // Same text as appPreviews.breathwork in server/src/shellMeta.ts (the injected preview tags).
@@ -65,6 +73,7 @@ export function breathflowTitle(pathname: string) {
 export function getRouteMetadata(pathname: string) {
   const path = routerPath(pathname)
   if (path === '/lab') return LANDING_ROUTE_METADATA
+  if (path === '/littlebite') return LITTLEBITE_ROUTE_METADATA
   if (under(path, '/breathwork')) return BREATHFLOW_ROUTE_METADATA
   if (under(path, '/trips')) return TRIPS_ROUTE_METADATA
   return DEFAULT_ROUTE_METADATA

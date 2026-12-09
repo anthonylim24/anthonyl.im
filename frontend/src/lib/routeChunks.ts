@@ -8,6 +8,9 @@ export const App = lazyRetry(() => import('../App'))
 export const Landing = lazyRetry(() =>
   import('../pages/Landing/Landing').then((module) => ({ default: module.Landing })),
 )
+export const LittleBite = lazyRetry(() =>
+  import('../pages/LittleBite/LittleBite').then((module) => ({ default: module.LittleBite })),
+)
 export const AuthPage = lazyRetry(() =>
   import('../pages/Auth/AuthPage').then((module) => ({ default: module.AuthPage })),
 )

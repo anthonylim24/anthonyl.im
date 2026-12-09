@@ -16,6 +16,7 @@ import {
   BreathworkNotFound,
   Home,
   Landing,
+  LittleBite,
   Progress,
   Session,
   Settings,
@@ -41,7 +42,7 @@ export function Guarded({
   fallback,
   children,
 }: {
-  app: 'chatbot' | 'lab' | 'breathwork' | 'trips'
+  app: 'chatbot' | 'lab' | 'littlebite' | 'breathwork' | 'trips'
   fallback: ReactNode
   children: ReactNode
 }) {
@@ -163,6 +164,14 @@ export function AppRoutes() {
           element={
             <Guarded app="lab" fallback={<BootHold world="lab" step="code" />}>
               <Landing />
+            </Guarded>
+          }
+        />
+        <Route
+          path="/littlebite"
+          element={
+            <Guarded app="littlebite" fallback={<BootHold world="littlebite" step="code" />}>
+              <LittleBite />
             </Guarded>
           }
         />
