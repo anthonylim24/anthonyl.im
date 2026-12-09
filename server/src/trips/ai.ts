@@ -1248,12 +1248,11 @@ const quote = (text: string, max: number) => JSON.stringify(clip(redactPrivate(t
 const hasPoint = (loc: TripLocation | undefined): loc is TripLocation & { lat: number; lng: number } =>
   loc?.lat != null && loc.lng != null
 const fmtPoint = (loc: TripLocation) => (hasPoint(loc) ? `(${loc.lat.toFixed(5)},${loc.lng.toFixed(5)})` : "(no coordinates)")
-const fmtMoney = (amount: number, currency: string) => `${Math.round(amount * 100) / 100} ${currency}`
+export const fmtMoney = (amount: number, currency: string) => `${Math.round(amount * 100) / 100} ${currency}`
 
 /** Sums by currency, largest first ("1200 KRW + 40 USD"). The server has no
- *  exchange rates, so different currencies are never added together.
- *  (chat.ts keeps its own copy for the concierge.) */
-function fmtTotals(rows: readonly { amount: number; currency: string }[]): string {
+ *  exchange rates, so different currencies are never added together. */
+export function fmtTotals(rows: readonly { amount: number; currency: string }[]): string {
   const sums = new Map<string, number>()
   for (const r of rows) sums.set(r.currency, (sums.get(r.currency) ?? 0) + r.amount)
   return [...sums.entries()]

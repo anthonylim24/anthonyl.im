@@ -48,6 +48,11 @@ export default defineConfig({
         // multiple groups match the same module.
         codeSplitting: {
           groups: [
+            // Vite wraps every import() in its preload helper. motion 15 ships
+            // import() calls of its own (motion-async feature loaders), so the
+            // `motion` group pulled the helper in as a dependency and the entry
+            // then static-imported all of motion to reach it.
+            { name: 'preload-helper', test: /vite[\\/]preload-helper/, priority: 110 },
             // three.core is shared; the WebGL build (photoreal 3D view) and the
             // WebGPU/TSL build + three-blocks (landing hero) never load together.
             { name: 'three-core', test: /[\\/]node_modules[\\/]three[\\/]build[\\/]three\.core/, priority: 102 },

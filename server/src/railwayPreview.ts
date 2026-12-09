@@ -157,7 +157,7 @@ export async function waitForPreview(
   const timeoutMs = opts.timeoutMs ?? 900_000;
   const intervalMs = opts.intervalMs ?? 5_000;
   const fetchImpl = opts.fetchImpl ?? fetch;
-  const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const sleep = opts.sleep ?? Bun.sleep;
   const now = opts.now ?? Date.now;
   const deadline = now() + timeoutMs;
   const fixed = opts.url ? railwayOrigin(opts.url) : null;

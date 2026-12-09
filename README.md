@@ -1,6 +1,6 @@
 # anthonyl.im
 
-Personal site: AI chatbot (`/`), BreathFlow (`/breathwork`), and a trip planner (`/trips`).
+Personal site: Lim, a chatbot (`/`), the lab page (`/lab`), BreathFlow (`/breathwork`), a trip planner (`/trips`) and a home page (`/home`).
 
 - Engineering + routing: [`AGENTS.md`](AGENTS.md)
 - Design context: [`PRODUCT.md`](PRODUCT.md)

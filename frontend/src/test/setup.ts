@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom'
+import '@testing-library/jest-dom/vitest'
 
 // happy-dom 20.14+ ships a Web Animations stub whose animations never advance
 // or commit their final keyframe. Motion prefers WAAPI when `animate` exists,

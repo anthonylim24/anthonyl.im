@@ -19,7 +19,7 @@
 # differ, so bump both together). YT_DLP_VERSION and DEV_BROWSER_VERSION are
 # pinned so a rebuild cannot change the tools under an unchanged commit; bump
 # yt-dlp when Instagram downloads start failing.
-ARG BUN_VERSION=1.4.4
+ARG BUN_VERSION=1.4.5
 ARG NODE_VERSION=26
 ARG YT_DLP_VERSION=2026.12.06
 ARG DEV_BROWSER_VERSION=1.0.0

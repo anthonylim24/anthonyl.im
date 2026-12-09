@@ -1,4 +1,4 @@
-import { Effect, Either } from "effect"
+import { Effect, Result } from "effect"
 import { HttpStatusError, TimeoutError } from "../../effect/errors"
 import { bearerHeaders, fetchApi, fetchExternal, parseJson, readAuthToken, type GetToken } from "../../effect/http"
 import { runPromise } from "../../effect/runtime"
@@ -72,7 +72,7 @@ const DEADLINE = "8 seconds"
 const searchCitiesEffect = Effect.fn("Geocode.searchCities")(function* (query: string, signal?: AbortSignal) {
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=6&language=en&format=json`
   const res = yield* fetchExternal(url, { signal }).pipe(
-    Effect.timeoutFail({ duration: DEADLINE, onTimeout: () => new TimeoutError({ message: "The place search took too long" }) }),
+    Effect.timeoutOrElse({ duration: DEADLINE, orElse: () => Effect.fail(new TimeoutError({ message: "The place search took too long" })) }),
   )
   // A failed search is not "no such place": the field offers Retry for one.
   if (!res.ok) return yield* Effect.fail(new HttpStatusError({ status: res.status, message: "Couldn’t search for places." }))
@@ -411,16 +411,16 @@ const searchPlacesEffect = Effect.fn("Geocode.searchPlaces")(function* (
   ].filter((leg) => leg !== null)
   // A source that never answers is a source that is down, not a search that never ends.
   const timed = legs.map((leg) =>
-    leg.pipe(Effect.timeoutFail({ duration: DEADLINE, onTimeout: () => new TimeoutError({ message: "The place search took too long" }) })),
+    leg.pipe(Effect.timeoutOrElse({ duration: DEADLINE, orElse: () => Effect.fail(new TimeoutError({ message: "The place search took too long" })) })),
   )
-  const answers = yield* Effect.all(timed.map((leg) => Effect.either(leg)), { concurrency: "unbounded" })
-  const found = answers.filter(Either.isRight).map((answer) => answer.right)
+  const answers = yield* Effect.all(timed.map((leg) => Effect.result(leg)), { concurrency: "unbounded" })
+  const found = answers.filter(Result.isSuccess).map((answer) => answer.success)
   // One source down is fewer results; every source down is a failed search.
   if (found.length === 0) {
-    const first = answers.find(Either.isLeft)
-    if (first) return yield* Effect.fail(first.left)
+    const first = answers.find(Result.isFailure)
+    if (first) return yield* Effect.fail(first.failure)
   }
-  const fromGoogle = google && answers[0] && Either.isRight(answers[0]) ? answers[0].right : []
+  const fromGoogle = google && answers[0] && Result.isSuccess(answers[0]) ? answers[0].success : []
   const best = fromGoogle[0] ? { id: fromGoogle[0].id, only: fromGoogle.length === 1 } : null
   return rankPlaces(found, withPoint(anchors, near), { query, best })
 })

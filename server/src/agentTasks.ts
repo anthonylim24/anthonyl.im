@@ -31,7 +31,6 @@ export const DEFAULT_AGENT_REDIRECT_HOSTS = [
 /** Origins that may receive AGENT_LOGIN_SECRET / gh tokens from the login helper. */
 export const DEFAULT_AGENT_SESSION_API_HOSTS = DEFAULT_AGENT_REDIRECT_HOSTS;
 
-export const DEFAULT_AGENT_GITHUB_REPO = "anthonylim24/anthonyl.im";
 export const DEFAULT_AGENT_NAME = "anthonyl-im-agent";
 export const DEFAULT_TASK_DESCRIPTION = "Automated test / PR preview screenshot";
 export const DEFAULT_SESSION_SECONDS = 1800;
@@ -395,9 +394,6 @@ export async function verifyGithubAgentAccess(
 
   return installationIncludesRepo(token, repo, fetchImpl, timeoutMs);
 }
-
-/** @deprecated Use {@link verifyGithubAgentAccess}. */
-export const verifyGithubPushAccess = verifyGithubAgentAccess;
 
 export async function mintAgentSessionRemote(opts: {
   apiBase: string;
