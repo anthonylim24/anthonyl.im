@@ -111,8 +111,10 @@ export function createClerkProxy({
     const repeatable = !hasBody || REPEATABLE_WRITE.test(path);
     // A repeatable write's body (a few bytes) is read first so it can be sent
     // again; any other body streams straight through.
-    const body = !hasBody ? undefined : repeatable ? await readCapped(c.req.raw, REPEATABLE_BODY_MAX_BYTES) : c.req.raw.body;
-    if (body === null) {
+    // A write with no body at all (sign-out is one) has a null stream.
+    const capped = hasBody && repeatable ? await readCapped(c.req.raw, REPEATABLE_BODY_MAX_BYTES) : undefined;
+    const body = !hasBody ? undefined : repeatable ? capped : c.req.raw.body ?? undefined;
+    if (capped === null) {
       c.header("Cache-Control", "no-store");
       return c.json({ errors: [{ code: "request_body_too_large", message: "Request body too large." }] }, 413);
     }
