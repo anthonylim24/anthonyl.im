@@ -15,9 +15,8 @@
     "claude:dev": "bash .claude/cloud/dev.sh",
     "claude:e2e": "bash .claude/cloud/e2e.sh",
     "claude:test": "bash .claude/cloud/cloud-setup.test.sh",
-    "test": "bun test --bail",
+    "test": "bun test --parallel --bail server/src",
     "typecheck:server": "tsc --noEmit -p tsconfig.server.json",
-    "test:int": "INTEGRATION=1 bun test --bail",
     "test:eval": "bun run server/src/igPlaces/eval/run.ts",
     "preview:wait": "bun scripts/wait-for-preview.ts",
     "agent:login": "bun scripts/clerk-agent-login.ts"
@@ -28,7 +27,8 @@
     "typescript": "~7.0.2"
   },
   "dependencies": {
-    "@clerk/backend": "^3.36.0",
+    "@clerk/backend": "^3.37.0",
+    "@hono/bun": "^1.0.1",
     "@hono/zod-validator": "^0.9.1",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/context-async-hooks": "^3.1.2",
@@ -37,7 +37,7 @@
     "@opentelemetry/resources": "^3.1.2",
     "@opentelemetry/sdk-trace": "^3.1.2",
     "groq-sdk": "^1.6.0",
-    "hono": "^4.13.23",
+    "hono": "^5.0.0",
     "zod": "^4.6.7"
   }
 }

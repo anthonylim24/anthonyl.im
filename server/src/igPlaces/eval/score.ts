@@ -1,6 +1,6 @@
 // server/src/igPlaces/eval/score.ts
 import { fuzzyEq as _fuzzyEq } from '../textMatch';
-import { haversineMeters } from '../geocode';
+import { haversineMeters } from '../../trips/geo';
 import type { IgPlaceCategory } from '../types';
 import type { GeocodedPlace } from '../geocode';
 
@@ -35,7 +35,7 @@ export function scoreFixture(got: GeocodedPlace[], expected: ExpectedPlace[]): F
     usedExpected.add(idx);
     const e = expected[idx];
     if (g.category === e.category) catHits++;
-    if (g.lat != null && g.lng != null && haversineMeters(g.lat, g.lng, e.lat, e.lng) <= 100) geoHits++;
+    if (g.lat != null && g.lng != null && haversineMeters({ lat: g.lat, lng: g.lng }, { lat: e.lat, lng: e.lng }) <= 100) geoHits++;
   }
   return {
     extPrecision: got.length ? matched / got.length : 0,

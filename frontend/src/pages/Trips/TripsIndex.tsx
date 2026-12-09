@@ -20,7 +20,8 @@ import { useAuthReady, useGetToken, useViewer } from "@/lib/safeAuth"
 import { deleteTrip, duplicateTrip, getTrip } from "./tripsApi"
 import { extractInstagramUrls } from "./instagram/instagram"
 import { ACCENT_FILL, dayCount, formatRange, plural, resolveAccent, tripTiming, visibleTags, type TripPhase } from "./meta"
-import { AtlasMap, canRenderMap, useIsDark } from "./map/AtlasMap"
+import { AtlasMap } from "./map/AtlasMap"
+import { canRenderMap, useIsDark } from "./map/mapSupport"
 import { formatCoord, type AtlasPin, type LngLat } from "./map/geo"
 import { Menu, Modal, Spinner, type MenuItem } from "./components/kit"
 import { ShareDialog } from "./components/ShareDialog"
@@ -37,7 +38,7 @@ import type { Trip, TripSummary } from "./types"
 import { a } from "./atlas.stylex"
 import { foldText } from "./command/commands"
 import { tripListCommands } from "./command/tripCommands"
-import { useRegisterCommands } from "./command/CommandContext"
+import { useRegisterCommands } from "./command/commandHooks"
 import { idx as s } from "./index.stylex"
 
 type LoadState =
@@ -65,7 +66,7 @@ function typing(target: EventTarget | null): boolean {
   return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable || Boolean(target.closest('[role="dialog"]'))
 }
 
-export function tripHref(trip: Pick<TripSummary, "id" | "slug">): string {
+function tripHref(trip: Pick<TripSummary, "id" | "slug">): string {
   return `/trips/${trip.slug ?? trip.id}`
 }
 

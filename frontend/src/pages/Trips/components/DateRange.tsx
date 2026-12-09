@@ -5,14 +5,14 @@ import { addDays, dayCount, plural } from "../meta"
 import { a } from "../atlas.stylex"
 import { range as r } from "../index.stylex"
 import { useClaimEscape } from "./escape"
-import { useLeaving } from "./presence"
+import { useLeaving } from "./presenceHooks"
+import { fmt, formatRangeLong } from "./dateRangeFormat"
 
 // One field for the whole date range. It opens a calendar in place: first
 // click picks the first day, second click the last, and it closes itself.
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
 
-const utc = (iso: string) => new Date(`${iso}T12:00:00Z`)
 const monthOf = (iso: string) => iso.slice(0, 7)
 const shiftMonth = (month: string, by: number) => {
   const date = new Date(`${month}-01T12:00:00Z`)
@@ -28,14 +28,6 @@ function monthDays(month: string): Array<string | null> {
     ...Array.from({ length: lead }, () => null),
     ...Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`),
   ]
-}
-
-const fmt = (iso: string, opts: Intl.DateTimeFormatOptions) =>
-  utc(iso).toLocaleDateString("en-US", { timeZone: "UTC", ...opts })
-
-export function formatRangeLong(start: string, end: string): string {
-  const day = (iso: string) => fmt(iso, { weekday: "short", month: "short", day: "numeric" })
-  return start === end ? day(start) : `${day(start)} → ${day(end)}`
 }
 
 export function DateRange({

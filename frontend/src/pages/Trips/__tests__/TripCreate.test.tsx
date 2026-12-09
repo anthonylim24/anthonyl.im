@@ -35,9 +35,11 @@ vi.mock("../geocode", () => ({
   cityLabel: (city: { name: string }) => city.name,
 }))
 
-vi.mock("../map/AtlasMap", () => ({
+vi.mock("../map/mapSupport", () => ({
   useIsDark: () => false,
   canRenderMap: () => false,
+}))
+vi.mock("../map/AtlasMap", () => ({
   AtlasMap: ({ pins, label, children }: AtlasMapProps) => (
     <div role="region" aria-label={label}>
       {pins.map((pin) => (

@@ -59,14 +59,10 @@ export function downloadImage(url: string, signal?: AbortSignal): Promise<string
   });
 }
 
-/**
- * Cached `which yt-dlp` result. Probed once at boot. If the binary isn't on
- * PATH (operator hasn't installed it on the VPS), every job would otherwise
- * waste a Bun.spawn attempt before falling back to direct fetch — and that
- * exception log noise made the real error invisible.
- */
 // Cache of `<cmd> --version` probes so we only spawn each binary once per
-// process. Concurrent first-callers may both race the spawn; the call is
+// process. The image installs yt-dlp and dev-browser; on a machine without
+// one, every job would otherwise waste a Bun.spawn attempt before falling
+// back, and that log noise hid the real error. Concurrent first-callers may both race the spawn; the call is
 // idempotent so the duplicate work is harmless.
 const binaryProbeCache: Record<string, boolean | undefined> = {};
 
@@ -115,10 +111,10 @@ async function downloadVideoYtDlp(igUrl: string, signal?: AbortSignal): Promise<
   }
   return inTempDir('ig-video-ytdlp-', async (dir) => {
     const out = join(dir, 'video.%(ext)s');
-    // Flags target IG rate-limiting from VPS IPs. throttled-rate 50K re-extracts
+    // Flags target IG rate-limiting from data-centre IPs. throttled-rate 50K re-extracts
     // if the CDN throttles us below 50 KB/s (otherwise returns a corrupt file).
-    // YT_DLP_COOKIES_FILE: optional Netscape cookies.txt — single biggest VPS
-    // reliability bump, but ToS-sensitive, so opt-in.
+    // YT_DLP_COOKIES_FILE: optional Netscape cookies.txt — single biggest
+    // reliability bump from a data-centre IP, but ToS-sensitive, so opt-in.
     const cookiesFile = process.env.YT_DLP_COOKIES_FILE;
     const args = [
       'yt-dlp',

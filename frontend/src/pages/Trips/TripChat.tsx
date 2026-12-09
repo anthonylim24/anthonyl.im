@@ -87,7 +87,7 @@ function useMinWidth(px: number): boolean {
 
 /** Earlier turns as the server wants them: text plus the cards and change
  *  cards the traveller saw, so "the second one" can be resolved. */
-export function toHistory(messages: ChatMessage[]): TripChatMessage[] {
+function toHistory(messages: ChatMessage[]): TripChatMessage[] {
   return messages
     .filter((m) => m.content.trim() || m.proposal)
     .map((m) => {

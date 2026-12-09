@@ -298,7 +298,7 @@ const fromWikipedia = Effect.fn("PlaceDetails.wikipedia")(function* (target: Det
           iiextmetadatafilter: "Artist",
         },
         signal,
-      ).pipe(Effect.catchAll(() => Effect.succeed<WikiImages>({}))),
+      ).pipe(Effect.catch(() => Effect.succeed<WikiImages>({}))),
     ],
     { concurrency: 2 },
   )
@@ -442,7 +442,7 @@ const loadEffect = Effect.fn("PlaceDetails.load")(function* (getToken: GetToken,
   // Wikipedia is a fallback: a failure there shows "nothing known" this time, and is asked again next time.
   return yield* fromWikipedia(target, signal).pipe(
     Effect.tap((details) => Effect.sync(() => keep(fromWiki, details, KEEP_MS))),
-    Effect.catchAll(() => Effect.succeed(null)),
+    Effect.catch(() => Effect.succeed(null)),
   )
 })
 

@@ -1,7 +1,6 @@
 import { describe, expect, test, mock } from "bun:test";
 import { AgentTaskError } from "./agentTasks";
 import {
-  AGENT_LOGIN_SESSION_SECONDS,
   CLERK_TESTING_TOKEN_PARAM,
   chromeCookieUnexpired,
   clerkAgentTaskFailed,

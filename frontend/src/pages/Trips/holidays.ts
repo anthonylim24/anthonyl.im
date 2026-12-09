@@ -97,7 +97,7 @@ export function holidayLine(holidays: readonly Holiday[]): { names: string; note
 const fetchListEffect = Effect.fn("Holidays.fetch")(function* (list: string) {
   const [country, year] = list.split(":")
   const res = yield* fetchExternal(`${ENDPOINT}/${encodeURIComponent(year ?? "")}/${encodeURIComponent(country ?? "")}`).pipe(
-    Effect.timeoutFail({ duration: DEADLINE, onTimeout: () => new TimeoutError({ message: "Public holidays took too long" }) }),
+    Effect.timeoutOrElse({ duration: DEADLINE, orElse: () => Effect.fail(new TimeoutError({ message: "Public holidays took too long" })) }),
   )
   // A country Nager.Date does not cover: a real answer, and an empty one.
   if (res.status === 404 || res.status === 204) return [] as Holiday[]

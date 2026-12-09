@@ -34,9 +34,11 @@ vi.mock("../tripsApi", () => ({
 }))
 
 // The real map needs WebGL; the stub lists the pins it was given.
-vi.mock("../map/AtlasMap", () => ({
+vi.mock("../map/mapSupport", () => ({
   useIsDark: () => false,
   canRenderMap: () => false,
+}))
+vi.mock("../map/AtlasMap", () => ({
   AtlasMap: ({ pins, label, onSelect }: AtlasMapProps) => (
     <div role="region" aria-label={label}>
       {pins.map((pin) => (

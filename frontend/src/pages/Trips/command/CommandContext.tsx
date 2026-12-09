@@ -1,9 +1,6 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,9 +12,10 @@ import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { getInitialTheme, type Theme } from "../themePreference"
 import { builtInCommands } from "./builtins"
 import { CommandPalette } from "./CommandPalette"
-import type { Command } from "./commands"
 import { isApplePlatform } from "./keys"
-import { commandsSignature, createCommandRegistry, type CommandRegistry } from "./registry"
+import type { Command } from "./commands"
+import { createCommandRegistry } from "./registry"
+import { ControlsContext, RegistryContext, type CommandPaletteControls } from "./commandHooks"
 import { ShortcutsDialog } from "./ShortcutsDialog"
 import { chooseTheme, followSystemTheme } from "./theme"
 import { chooseLook, useLook } from "../glass/look"
@@ -26,18 +24,6 @@ import { composing } from "@/lib/ime"
 // The palette's home: a registry screens add their commands to, the two
 // overlays (palette, shortcuts sheet), and the keys that open them from
 // anywhere under it. Mount once around the Trips layout.
-
-export interface CommandPaletteControls {
-  /** The palette is showing. */
-  open: boolean
-  setOpen: (open: boolean) => void
-  /** Show the keyboard shortcuts sheet (closing the palette if it is open). */
-  openShortcuts: () => void
-}
-
-const RegistryContext = createContext<CommandRegistry | null>(null)
-const ControlsContext = createContext<CommandPaletteControls | null>(null)
-const NO_PALETTE: CommandPaletteControls = { open: false, setOpen: () => {}, openShortcuts: () => {} }
 
 /** One overlay at a time. */
 type Overlay = null | "palette" | "shortcuts"
@@ -178,31 +164,4 @@ export function CommandProvider({ children }: { children: ReactNode }) {
       </ControlsContext.Provider>
     </RegistryContext.Provider>
   )
-}
-
-/**
- * Offer `commands` in the palette while the calling component is mounted.
- * `source` names the set ("trip", "trips"); a later set under the same name
- * replaces it. Pass a fresh array each render if that is easiest: the
- * palette re-renders only when a title, subtitle, group, shortcut, keyword or
- * disabled flag changes, and always runs the newest `run`. A no-op outside a
- * CommandProvider.
- */
-export function useRegisterCommands(source: string, commands: readonly Command[]): void {
-  const registry = useContext(RegistryContext)
-  const latest = useRef(commands)
-  // Callers that memoise their list (the workspace does) skip the string build too.
-  const signature = useMemo(() => commandsSignature(commands), [commands])
-  useLayoutEffect(() => {
-    latest.current = commands
-  })
-  useLayoutEffect(() => registry?.register(source, latest), [registry, source])
-  useLayoutEffect(() => {
-    registry?.changed()
-  }, [registry, signature])
-}
-
-/** Open or close the palette, or show the shortcuts sheet. Inert outside a CommandProvider. */
-export function useCommandPalette(): CommandPaletteControls {
-  return useContext(ControlsContext) ?? NO_PALETTE
 }

@@ -15,7 +15,6 @@ import {
   DEFAULT_CLERK_AGENT_USER_ID,
   nextGithubInstallationReposUrl,
   verifyGithubAgentAccess,
-  verifyGithubPushAccess,
 } from "./agentTasks";
 
 describe("secretsEqual", () => {
@@ -373,9 +372,5 @@ describe("verifyGithubAgentAccess", () => {
       throw new Error("ECONNRESET");
     }) as unknown as typeof fetch;
     expect(await verifyGithubAgentAccess("gho_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(false);
-  });
-
-  test("keeps verifyGithubPushAccess as an alias", async () => {
-    expect(verifyGithubPushAccess).toBe(verifyGithubAgentAccess);
   });
 });

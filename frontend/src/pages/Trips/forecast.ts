@@ -323,7 +323,7 @@ const fetchForecastEffect = Effect.fn("Forecast.fetch")(function* (reqs: readonl
     `&hourly=temperature_2m,precipitation_probability,weather_code` +
     `&timezone=auto`
   const res = yield* fetchExternal(url, { signal }).pipe(
-    Effect.timeoutFail({ duration: DEADLINE, onTimeout: () => new TimeoutError({ message: "The forecast took too long" }) }),
+    Effect.timeoutOrElse({ duration: DEADLINE, orElse: () => Effect.fail(new TimeoutError({ message: "The forecast took too long" })) }),
   )
   if (!res.ok) return reqs.map(() => [] as DayForecast[])
   type Place = { daily?: OpenMeteoDaily; hourly?: OpenMeteoHourly }

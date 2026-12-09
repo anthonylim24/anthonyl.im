@@ -190,7 +190,7 @@ export function loadAreaOutline(getToken: GetToken, tripId: string, fingerprint:
     outlineEffect(getToken, tripId, areaId, signal).pipe(
       Effect.tap((outline) => Effect.sync(() => !signal?.aborted && keep(outlines, key, outline))),
       Effect.tapError((err) => Effect.sync(() => err instanceof HttpStatusError && err.status === 409 && forgetGroupings(tripId))),
-      Effect.catchAll(() => Effect.succeed(null)),
+      Effect.catch(() => Effect.succeed(null)),
     ),
   )
 }

@@ -56,10 +56,10 @@ export const readErrorMessage = (
     const raw: unknown = yield* Effect.tryPromise({
       try: () => res.json() as Promise<unknown>,
       catch: () => fallback,
-    }).pipe(Effect.catchAll(() => Effect.succeed<unknown>(null)))
-    const decoded = Schema.decodeUnknownEither(ErrorEnvelope)(raw)
-    if (decoded._tag === "Left") return fallback
-    const { error, message } = decoded.right
+    }).pipe(Effect.catch(() => Effect.succeed<unknown>(null)))
+    const decoded = Schema.decodeUnknownResult(ErrorEnvelope)(raw)
+    if (decoded._tag === "Failure") return fallback
+    const { error, message } = decoded.success
     const errorStr = typeof error === "string" && error.length > 0 ? error : undefined
     const messageStr = typeof message === "string" && message.length > 0 ? message : undefined
     switch (mode) {
@@ -124,9 +124,9 @@ export const requestJson = <T>(
   })
   if (timeoutMs === undefined) return request
   return request.pipe(
-    Effect.timeoutFail({
+    Effect.timeoutOrElse({
       duration: timeoutMs,
-      onTimeout: () => new TimeoutError({ message: options.timeoutMessage ?? "The server didn’t answer in time." }),
+      orElse: () => Effect.fail(new TimeoutError({ message: options.timeoutMessage ?? "The server didn’t answer in time." })),
     }),
   )
 }
@@ -134,7 +134,7 @@ export const requestJson = <T>(
 /** Wait `ms`. With a `signal`, an abort ends the wait at once (the caller
  *  checks `signal.aborted` next), and an interrupted fiber clears the timer. */
 export const sleep = (ms: number, signal?: AbortSignal): Effect.Effect<void> =>
-  Effect.async<void>((resume) => {
+  Effect.callback<void>((resume) => {
     if (signal?.aborted) return resume(Effect.void)
     const done = () => {
       clearTimeout(timer)

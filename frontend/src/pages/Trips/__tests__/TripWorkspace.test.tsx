@@ -68,9 +68,11 @@ vi.mock("../geocode", async (importOriginal) => {
 // these tests describe a build without it.
 vi.mock("../photoreal/available", () => ({ photorealAvailable: () => false }))
 
-vi.mock("../map/AtlasMap", () => ({
+vi.mock("../map/mapSupport", () => ({
   useIsDark: () => false,
   canRenderMap: () => false,
+}))
+vi.mock("../map/AtlasMap", () => ({
   AtlasMap: ({ pins, dots, routes, label, onSelect, ideaPins, onSelectIdea, frameKey, framePoints, children }: AtlasMapProps) => (
     <div role="region" aria-label={label} data-frame-key={frameKey} data-frame-points={JSON.stringify(framePoints ?? null)}>
       <p>{`${dots?.length ?? 0} dots, ${routes?.length ?? 0} routes`}</p>
@@ -91,8 +93,8 @@ vi.mock("../map/AtlasMap", () => ({
 
 // The palette itself is tested elsewhere: keep what the workspace registers, to run it.
 const registered = vi.hoisted(() => new Map<string, readonly Command[]>())
-vi.mock("../command/CommandContext", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../command/CommandContext")>()),
+vi.mock("../command/commandHooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../command/commandHooks")>()),
   useRegisterCommands: (source: string, commands: readonly Command[]) => {
     registered.set(source, commands)
   },
@@ -196,6 +198,12 @@ const belem: PlaceResult = {
   lng: -9.2159,
   category: "palace",
 }
+
+/** Past useTripEditor's save debounce (900 ms) on fake timers, instead of waiting it out. */
+const passSaveDebounce = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(900)
+  })
 
 describe("TripWorkspace", () => {
   beforeEach(() => {
@@ -1091,6 +1099,7 @@ describe("TripWorkspace", () => {
       })
 
       it("commits a loosely typed time on blur and saves it as HH:MM", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
         renderWorkspace("/trips/lisbon/day/day-1")
         const row = await openMarket()
 
@@ -1104,7 +1113,8 @@ describe("TripWorkspace", () => {
         expect(row).not.toHaveTextContent("12:30 PM")
         expect(screen.queryByRole("alert")).toBeNull()
 
-        await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(1), { timeout: 3000 })
+        await passSaveDebounce()
+        await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(1))
         const patch = mockUpdateTrip.mock.calls[0]![2] as { days: TripDay[] }
         expect(patch.days[0]!.items[0]).toMatchObject({ id: "it-market", time: "14:00" })
       })
@@ -1693,6 +1703,7 @@ describe("TripWorkspace", () => {
 
     it("still saves pending edits when deleting the trip fails", async () => {
       mockDeleteTrip.mockRejectedValue(new Error("HTTP 500"))
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       renderWorkspace("/trips/lisbon")
 
       fireEvent.change(await screen.findByRole("textbox", { name: "Trip name" }), { target: { value: "Lisbon, renamed" } })
@@ -1701,7 +1712,8 @@ describe("TripWorkspace", () => {
       fireEvent.click(within(await screen.findByRole("dialog", { name: /^Delete/ })).getByRole("button", { name: "Delete trip" }))
 
       expect(await screen.findByText("That didn’t go through. (HTTP 500)")).toBeInTheDocument()
-      await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(1), { timeout: 3000 })
+      await passSaveDebounce()
+      await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(1))
       expect((mockUpdateTrip.mock.calls[0]![2] as { name: string }).name).toBe("Lisbon, renamed")
     })
   })
@@ -1778,11 +1790,13 @@ describe("TripWorkspace", () => {
     }
 
     it("keeps the concierge's stop when the traveller has unsaved edits", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       renderWorkspace("/trips/lisbon/day/day-1")
       fireEvent.change(await screen.findByRole("textbox", { name: "Day title" }), { target: { value: "Landing day" } })
       act(() => emitTripChanged(withConcierge()))
 
-      await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(1), { timeout: 3000 })
+      await passSaveDebounce()
+      await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(1))
       const patch = mockUpdateTrip.mock.calls[0]![2] as { days: TripDay[]; baseUpdatedAt: string }
       expect(patch.baseUpdatedAt).toBe(later)
       expect(patch.days[0]!.title).toBe("Landing day")
@@ -1793,10 +1807,12 @@ describe("TripWorkspace", () => {
       mockUpdateTrip
         .mockRejectedValueOnce(new TripConflictError({ message: "conflict", trip: withConcierge() }))
         .mockImplementation(async (_t: unknown, _id: string, patch: Partial<Trip>) => ({ ...planned(), ...patch, updatedAt: "2026-01-03T00:00:00Z" }))
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       renderWorkspace("/trips/lisbon/day/day-1")
       fireEvent.change(await screen.findByRole("textbox", { name: "Day title" }), { target: { value: "Landing day" } })
 
-      await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(2), { timeout: 3000 })
+      await passSaveDebounce()
+      await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(2))
       const [first, second] = mockUpdateTrip.mock.calls.map((call) => call[2] as { days: TripDay[]; baseUpdatedAt: string })
       expect(first!.baseUpdatedAt).toBe("2026-01-01T00:00:00Z")
       expect(second!.baseUpdatedAt).toBe(later)
@@ -1807,10 +1823,12 @@ describe("TripWorkspace", () => {
 
     it("asks whose version to keep when both changed the same thing", async () => {
       mockUpdateTrip.mockRejectedValueOnce(new TripConflictError({ message: "conflict", trip: planned({ updatedAt: later, name: "Their name" }) }))
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       renderWorkspace("/trips/lisbon")
       fireEvent.change(await screen.findByRole("textbox", { name: "Trip name" }), { target: { value: "My name" } })
 
-      const alert = await screen.findByText(/Someone else changed the same part of this trip/, {}, { timeout: 3000 })
+      await passSaveDebounce()
+      const alert = await screen.findByText(/Someone else changed the same part of this trip/)
       expect(screen.getByText("Not saved")).toBeInTheDocument()
       fireEvent.click(within(alert.closest('[role="alert"]') as HTMLElement).getByRole("button", { name: "Use theirs" }))
       expect(screen.getByRole("textbox", { name: "Trip name" })).toHaveValue("Their name")
@@ -1820,9 +1838,11 @@ describe("TripWorkspace", () => {
 
     it("writes the traveller's version over theirs on “Keep mine”", async () => {
       mockUpdateTrip.mockRejectedValueOnce(new TripConflictError({ message: "conflict", trip: planned({ updatedAt: later, name: "Their name" }) }))
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       renderWorkspace("/trips/lisbon")
       fireEvent.change(await screen.findByRole("textbox", { name: "Trip name" }), { target: { value: "My name" } })
-      fireEvent.click(await screen.findByRole("button", { name: "Keep mine" }, { timeout: 3000 }))
+      await passSaveDebounce()
+      fireEvent.click(await screen.findByRole("button", { name: "Keep mine" }))
 
       await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(2))
       expect(mockUpdateTrip.mock.calls[1]![2]).toMatchObject({ name: "My name", baseUpdatedAt: later })

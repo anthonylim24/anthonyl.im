@@ -261,7 +261,7 @@ const fetchArchiveEffect = Effect.fn("Climate.fetch")(function* (plans: readonly
     `https://archive-api.open-meteo.com/v1/archive?${placesQuery(places)}` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`
   const res = yield* fetchExternal(url, { signal }).pipe(
-    Effect.timeoutFail({ duration: DEADLINE, onTimeout: () => new TimeoutError({ message: "The weather history took too long" }) }),
+    Effect.timeoutOrElse({ duration: DEADLINE, orElse: () => Effect.fail(new TimeoutError({ message: "The weather history took too long" })) }),
   )
   yield* requireOk(res)
   const body = yield* parseJson<{ daily?: ArchiveDaily } | Array<{ daily?: ArchiveDaily }>>(res)

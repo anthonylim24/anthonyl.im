@@ -148,6 +148,7 @@ describe('the boot screen', () => {
   })
 
   it('gets out of the way of the error screen when a route’s code fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     reducedMotion(false)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { boot, BootReady, BootHold, Guarded } = await paintThenLoad('/trips')
@@ -163,7 +164,8 @@ describe('the boot screen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong loading the trip planner.')
     expect(boot).toHaveAttribute('data-state', 'leaving')
     expect(boot).toHaveAttribute('inert')
-    await waitFor(() => expect(document.getElementById('boot')).toBeNull(), { timeout: 2_000 })
+    await act(() => vi.advanceTimersByTimeAsync(Number(boot.dataset.exitMs)))
+    expect(document.getElementById('boot')).toBeNull()
     expect(screen.getByRole('button', { name: 'Reload' })).toBeVisible()
   })
 
@@ -312,6 +314,7 @@ describe('the boot screen', () => {
   })
 
   it('lets go when the app renders without a sign-in provider', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     reducedMotion(false)
     const { boot, AppRoutes } = await paintThenLoad('/some-404')
     render(
@@ -321,7 +324,8 @@ describe('the boot screen', () => {
     )
     expect(await screen.findByRole('heading', { name: 'This page is not here.' })).toBeInTheDocument()
     await waitFor(() => expect(boot).toHaveAttribute('data-state', 'leaving'))
-    await waitFor(() => expect(document.getElementById('boot')).toBeNull(), { timeout: 2_000 })
+    await act(() => vi.advanceTimersByTimeAsync(Number(boot.dataset.exitMs)))
+    expect(document.getElementById('boot')).toBeNull()
   })
 
   it.each([

@@ -26,7 +26,7 @@ import { stopTitle } from "../timeline/timeline"
 import { startReason, type StartSuggestion } from "../timeline/suggestStart"
 import { a } from "../atlas.stylex"
 import { ws as s } from "../workspace.stylex"
-import { usePlaceSearch } from "./AddStop"
+import { usePlaceSearch } from "./usePlaceSearch"
 import { streetFirst } from "../ideas/address"
 
 // A stop's editor: one body of fields, shown under its card in the day list

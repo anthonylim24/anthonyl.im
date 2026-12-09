@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { Context, Hono } from "hono";
-import { serveStatic } from "hono/bun";
+import { serveStatic } from "@hono/bun";
 import { isClientRoute, isProbePath } from "./clientRoutes";
 import { injectPreviewMeta, stripExistingPreviewMeta } from "./shellMeta";
 import { STATIC_PAGES } from "./staticPages";

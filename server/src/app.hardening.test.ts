@@ -9,7 +9,10 @@ async function loadApp() {
   return (await import("../app")).default
 }
 
+// The shell tests need a built frontend: skipped when dist is absent, except
+// where REQUIRE_FRONTEND_DIST is set (CI's build job, right after the build).
 const built = existsSync(resolve(import.meta.dir, "../../frontend/dist/index.html"))
+if (!built && process.env.REQUIRE_FRONTEND_DIST) throw new Error("frontend/dist/index.html is missing: run `bun run build` in frontend/ first")
 
 /** A stand-in for the Bun server `Bun.serve` passes as the env. */
 const peer = (address: string) => ({ requestIP: () => ({ address, family: "IPv4", port: 50000 }) })
@@ -117,5 +120,47 @@ test("/health answers from memory: no outbound request, even while every fetch h
     expect(calls).toBe(0)
   } finally {
     globalThis.fetch = realFetch
+  }
+})
+
+// Hono 5 rewrote wildcard matching (`*` at the end of a segment). The chat
+// page posts to the bare `/api/invoke`, which only `/api/invoke/*` covers:
+// it must still get the SSE headers and its own 20-a-minute bucket.
+test("the bare /api/invoke the chat page posts to gets the stream headers and its rate limit", async () => {
+  const app = await loadApp()
+  const post = () =>
+    app.request("/api/invoke", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+  const first = await post()
+  expect(first.status).toBe(400)
+  expect(first.headers.get("cache-control")).toBe("no-cache")
+  expect(first.headers.get("x-accel-buffering")).toBe("no")
+  for (let i = 1; i < 20; i++) expect((await post()).status).toBe(400)
+  const limited = await post()
+  expect(limited.status).toBe(429)
+  expect(limited.headers.get("retry-after")).toMatch(/^\d+$/)
+})
+
+test("the wildcard routes match what they did on Hono 4", async () => {
+  const app = await loadApp()
+  // The JSON 404 (`/api/*`) covers the bare prefix and any depth, never the SPA shell.
+  for (const path of ["/api", "/api/", "/api/nope", "/api/a/b/c"]) {
+    const res = await app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+    expect(`${path} ${res.status} ${res.headers.get("content-type")}`).toBe(`${path} 404 application/json`)
+  }
+  // The trips router's own `*` middleware answers its bare path (auth first).
+  expect((await app.request("/api/trips")).status).toBe(401)
+  expect((await app.request("/api/trips/abc")).status).toBe(401)
+  // A missing hashed asset under `/assets/*` is a plain 404, not the SPA shell.
+  const asset = await app.request("/assets/nope-123.js")
+  expect(asset.status).toBe(404)
+  expect(asset.headers.get("content-type")).not.toContain("text/html")
+})
+
+test.skipIf(!built)("the catch-all GET answers the root and any depth with the shell", async () => {
+  const app = await loadApp()
+  for (const path of ["/", "/trips", "/trips/abc/day/2", "/breathwork"]) {
+    const res = await app.request(path)
+    expect(`${path} ${res.status}`).toBe(`${path} 200`)
+    expect(res.headers.get("content-type")).toContain("text/html")
   }
 })

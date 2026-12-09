@@ -14,6 +14,10 @@ const STORAGE_KEYS = ['korea-theme', 'breathwork-settings', 'lim-chat-night', 't
 
 export function paintBoot(path: string): HTMLElement {
   if (!style || !templates || !script) throw new Error('index.html no longer ships the boot screen')
+  // A browser always has a FontFaceSet; happy-dom has none. Once the screen
+  // has gone, bootScreen.ts reads document.fonts.ready on a timer, which can
+  // fire in a later test: give it an empty set rather than a TypeError there.
+  if (!('fonts' in document)) Object.defineProperty(document, 'fonts', { configurable: true, value: Object.assign([], { ready: Promise.resolve() }) })
   window.history.replaceState(null, '', path)
   const css = document.createElement('style')
   css.dataset.bootTest = ''

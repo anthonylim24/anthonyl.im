@@ -23,7 +23,8 @@ import type { DayForecast } from "../forecast"
 import type { TypicalDay } from "../climate"
 import { ForecastChip } from "./ForecastChip"
 import { NowCard, type UpdateDay } from "../live/NowCard"
-import { AiBusy, BriefFields, EMPTY_BRIEF, LONG_DRAFT_HINT, SuggestionsReview, type DraftBrief, type ReviewProgress } from "./AiPanels"
+import { AiBusy, BriefFields, LONG_DRAFT_HINT, SuggestionsReview } from "./AiPanels"
+import { EMPTY_BRIEF, type DraftBrief, type ReviewProgress } from "./aiBrief"
 
 /** The longest leg counted as walked. */
 const WALKABLE_M = 1_600

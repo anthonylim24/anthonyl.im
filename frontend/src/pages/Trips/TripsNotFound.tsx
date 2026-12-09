@@ -5,11 +5,6 @@ import { shell as s } from "./index.stylex"
 import { Engraving } from "./components/kit"
 import serpent from "./art/serpent.webp"
 
-/** `/:tripId` matches first, so unknown ids never hit the splat 404. */
-export function isMissingTripError(message: string): boolean {
-  return /trip not found|forbidden|HTTP 40[34]/i.test(message)
-}
-
 /** Unknown /trips/* routes: stay inside the planner shell. */
 export function TripsNotFound() {
   return (
