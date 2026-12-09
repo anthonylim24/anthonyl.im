@@ -181,13 +181,21 @@ export interface Pose {
 export const BANK = 5
 
 /**
+ * The flight's ease: in and out, cut at this share and stretched over the whole flight, so a
+ * sticker comes down onto its slot with some speed left. It lands in the frame the figure starts
+ * to count instead of hanging over the slot first.
+ */
+const LAND = 0.8
+const easeLand = (u: number) => easeInOut(u * LAND) / easeInOut(LAND)
+
+/**
  * Where a sticker is `t` of the way from `from` to `to`: on the quadratic arc whose control point
  * is the middle of the straight line lifted `lift` px toward the top of the screen, its size going
  * from one box's to the other's, turning to `tilt` and leaning into its travel on the way.
  * Exactly `from` at 0 and exactly `to` (at `tilt`) at 1.
  */
 export function flightPose(from: Box, to: Box, tilt: number, lift: number, t: number): Pose {
-  const u = easeInOut(clamp01(t))
+  const u = easeLand(clamp01(t))
   const v = 1 - u
   const mx = (from.cx + to.cx) / 2
   const my = (from.cy + to.cy) / 2 - lift
@@ -205,12 +213,12 @@ export function flightPose(from: Box, to: Box, tilt: number, lift: number, t: nu
 
 /**
  * How wide each food's recorded bounds are beside its baked sticker's die-cut box, and where the
- * bounds' centre falls from the box's (as shares of the box's width). Fitted once against the
- * baked files: the recorded cutout already carries most of the white edge the bake finishes.
+ * bounds' centre falls from the box's (as shares of the box's width). Fitted against the baked
+ * files, so the sticker's food lies on the studio layer laid over the print (outlines.py).
  */
 export const REGISTER: Record<ScanFood, { fit: number; dx: number; dy: number }> = {
-  croissant: { fit: 0.97, dx: 0, dy: -0.003 },
-  latte: { fit: 0.96, dx: -0.003, dy: 0.006 },
+  croissant: { fit: 0.9668, dx: -0.0008, dy: -0.0005 },
+  latte: { fit: 0.9438, dx: 0, dy: 0.0076 },
 }
 
 /**

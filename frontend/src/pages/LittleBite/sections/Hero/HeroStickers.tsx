@@ -1,23 +1,43 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { animate, motion, useMotionValue, useSpring, useTransform, useVelocity } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
-import { springs, stagger, useLbMotion, wait } from '../../foundation/motion'
+import { OverlayBoundary } from '@/components/OverlayBoundary'
+import { lazyRetry } from '@/lib/lazyRetry'
+import { Fold } from '../../foundation/Fold'
+import type { Corner } from '../../foundation/foldGeometry'
+import { springs, useLbMotion, wait } from '../../foundation/motion'
 import { Sticker, type StickerHandle, type StickerState } from '../../foundation/Sticker'
-import { STICKERS, type FoodId } from '../../foundation/stickers'
+import { STICKERS, stickerBleed, stickerFallbackSrc, type FoodId } from '../../foundation/stickers'
+import { cascade, placeSizes, type HeapPlace, type HeapTable } from './heap'
 import { bootCover, leanFor, pageSeen } from './heroLogic'
+import type { VinylHeapHandle } from './VinylHeap'
 
 /*
- * The hero's two stickers, standing across the field's lower edge (direction 3.1).
+ * The hero's sticker heap (direction 3.1), standing across the field's lower edge.
  *
- * First frame: each place is printed as a ghost, the size the sticker will be. When both have
- * decoded and the eye has had a beat with the wordmark, the croissant is pressed on and the latte
- * a fifth of a second after it. That plays once per page load. Then nothing moves until a fine
- * pointer lifts one, carries it (it leans toward its travel) and lets it go, where it is pressed
- * on again; a double click sends it home. Under reduced motion the stickers are simply there,
- * and neither drag nor travel exists.
+ * First frame: every place in the table is printed as a ghost, the size its sticker will be. When
+ * every face has decoded and the eye has had a beat with the wordmark, the stickers are pressed on:
+ * the croissant, the latte a fifth of a second later, then the rest. That plays once per page load.
+ *
+ * Three renderers share the table, so a sticker is in the same place in each:
+ *
+ *   vinyl    The lazy WebGL2 canvas (`VinylHeap`): lit vinyl that peels, comes off in the hand
+ *            and is pressed on where it is dropped. It hides a DOM place in the frame it first
+ *            draws that sticker there.
+ *   pending  The canvas is on its way: the DOM prints the ghosts (or, coming back to the route,
+ *            the stickers at rest) and takes no input.
+ *   dom      No WebGL2, a lost context, a failed chunk, a canvas that came too late, or reduced
+ *            motion: `<Sticker>`s with the press-on and, on a fine pointer, today's drag. Under
+ *            reduced motion they are simply there (a 0.3 s fade) and nothing drags.
+ *
+ * The invitation (`table.invite`): once the heap is down, one sticker rests with a corner lifted
+ * until the visitor first touches a sticker. The canvas curls it in vinyl; the DOM folds it with
+ * `Fold`, a little, at the same corner, and under reduced motion it is simply there.
  */
+
+const VinylHeap = lazyRetry(() => import('./VinylHeap'))
 
 const FINE_POINTER = '(hover: hover) and (pointer: fine)'
 
@@ -35,90 +55,245 @@ function useFinePointer(): boolean {
   return fine
 }
 
+function hasWebGL2(): boolean {
+  return typeof window !== 'undefined' && typeof window.WebGL2RenderingContext === 'function'
+}
+
 /** Once per page load: coming back to the route finds the stickers already on the page. */
 let pressedOnce = false
+/** Once per page load: the first touch of a sticker answers the invitation, and it does not come back. */
+let answered = false
 
-const PAIR: readonly FoodId[] = ['croissant', 'latte']
+/** After the faces have decoded and the page has been seen, how long the press-on waits for a canvas still on its way. */
+const VINYL_GRACE_S = 1.2
+/** Coming back to the route, how long the stickers at rest wait for the canvas before the DOM keeps them. */
+const VINYL_TAKEOVER_MS = 3000
+/** `Fold` depth of the DOM invitation: the padded file's corner is clear of a round die-cut for the first 0.22 or so. */
+const INVITE_DEPTH = 0.3
 
-export function HeroStickers({ bounds }: { bounds: RefObject<HTMLElement | null> }) {
+type Gate = { promise: Promise<void>; open: () => void }
+function makeGate(): Gate {
+  let open: () => void = () => {}
+  const promise = new Promise<void>((done) => {
+    open = done
+  })
+  return { promise, open }
+}
+
+export function HeroStickers({
+  table,
+  bounds,
+  host,
+}: {
+  table: HeapTable
+  /** The hero: drag bounds and, for the canvas, the surface that takes the pointer. */
+  bounds: RefObject<HTMLElement | null>
+  /** Covers the hero; the canvas goes in here. */
+  host: RefObject<HTMLElement | null>
+}) {
   const { reduced } = useLbMotion()
   const fine = useFinePointer()
-  // How many of the pair have been pressed on.
-  const [arrived, setArrived] = useState(() => (pressedOnce ? PAIR.length : 0))
-  const count = reduced ? PAIR.length : arrived
-  const handles = useRef<(StickerHandle | null)[]>([null, null])
+  const count = table.places.length
+  // How many of the table have been pressed on (the DOM counts its own cascade; the canvas, all at once).
+  const [arrived, setArrived] = useState(() => (pressedOnce ? Number.POSITIVE_INFINITY : 0))
+  const [failed, setFailed] = useState(false)
+  const [readyFor, setReadyFor] = useState<string | null>(null)
+  const [settledGate] = useState(makeGate)
+  const [inviting, setInviting] = useState(() => !answered)
+  const touched = () => {
+    answered = true
+    setInviting(false)
+  }
 
-  const settled = useRef(arrived >= PAIR.length)
+  const vinylAllowed = !reduced && !failed && hasWebGL2()
+  const renderer: 'vinyl' | 'pending' | 'dom' = !vinylAllowed ? 'dom' : readyFor === table.name ? 'vinyl' : 'pending'
+  const shown = reduced ? count : arrived
+
+  const box = useRef<HTMLDivElement>(null)
+  const handles = useRef<Partial<Record<FoodId, StickerHandle>>>({})
+  const places = useRef<Partial<Record<FoodId, HTMLElement>>>({})
+  const vinyl = useRef<VinylHeapHandle | null>(null)
+  const latest = useRef(renderer)
+  useLayoutEffect(() => {
+    latest.current = renderer
+  })
 
   useEffect(() => {
-    // Under reduced motion there is no press-on to stage: both are on the page as they decode.
-    if (settled.current || reduced) return
+    if (pressedOnce || reduced) return
     let live = true
+    let started = false
     void (async () => {
-      const [first, second] = handles.current
-      if (!first || !second) return
-      await Promise.all([first.decoded, second.decoded, pageSeen(bootCover())])
+      const ids = table.places.map((place) => place.id)
+      await Promise.all([...ids.map((id) => handles.current[id]?.decoded), pageSeen(bootCover())])
+      if (!live) return
+      if (latest.current === 'pending') await Promise.race([settledGate.promise, wait(VINYL_GRACE_S)])
       if (!live) return
       pressedOnce = true
-      // The ghost leaves in the frame its sticker appears.
-      flushSync(() => setArrived(1))
-      void first.pressOn()
-      await wait(stagger.pair)
-      if (!live) return
-      settled.current = true
-      flushSync(() => setArrived(PAIR.length))
-      void second.pressOn()
+      const delays = cascade(table.places)
+      if (latest.current === 'vinyl' && vinyl.current) {
+        vinyl.current.arrive(delays)
+        setArrived(Number.POSITIVE_INFINITY)
+        return
+      }
+      // The canvas did not come in time: the DOM has the heap for this visit.
+      setFailed(true)
+      started = true
+      const start = performance.now()
+      for (let index = 0; index < ids.length; index++) {
+        const due = delays[index] - (performance.now() - start)
+        if (due > 0) await wait(due / 1000)
+        if (!live) return
+        // The ghost leaves in the frame its sticker appears.
+        flushSync(() => setArrived(index + 1))
+        void handles.current[ids[index]]?.pressOn()
+      }
+      setArrived(Number.POSITIVE_INFINITY)
     })()
     return () => {
       live = false
+      // Cut short (the table changed under it): what was still to come is simply there.
+      if (started) setArrived(Number.POSITIVE_INFINITY)
     }
-  }, [reduced])
+  }, [reduced, table, settledGate])
+
+  // Back on the route with the stickers already at rest: if the canvas never comes, the DOM keeps them.
+  const waiting = renderer === 'pending' && arrived >= count
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => setFailed(true), VINYL_TAKEOVER_MS)
+    return () => clearTimeout(timer)
+  }, [waiting])
+
+  const vinylReady = (name: string) => {
+    setReadyFor(name)
+    settledGate.open()
+  }
+  const vinylFailed = () => {
+    setFailed(true)
+    settledGate.open()
+  }
 
   return (
     <div {...sx(styles.zone)} aria-hidden="true">
-      {PAIR.map((id, index) => (
-        <HeroSticker
-          key={id}
-          id={id}
-          here={count > index}
-          bounds={bounds}
-          interactive={fine}
-          draggable={fine && !reduced}
-          handleRef={(handle) => {
-            handles.current[index] = handle
-          }}
-        />
-      ))}
+      <div ref={box} {...sx(styles.box)}>
+        {table.places.map((place, index) => (
+          <HeroSticker
+            key={`${table.name}:${place.id}`}
+            place={place}
+            sizes={placeSizes(table, place)}
+            state={renderer === 'vinyl' || index >= shown ? 'ghost' : 'down'}
+            bounds={bounds}
+            interactive={renderer === 'dom' && fine}
+            draggable={renderer === 'dom' && fine && !reduced}
+            fold={place.id === table.invite.id ? cornerOf(table.invite.at) : null}
+            invite={inviting && renderer === 'dom' && place.id === table.invite.id}
+            reduced={reduced}
+            onTouched={touched}
+            handleRef={(handle) => {
+              if (handle) handles.current[place.id] = handle
+              else delete handles.current[place.id]
+            }}
+            placeRef={(el) => {
+              if (el) places.current[place.id] = el
+              else delete places.current[place.id]
+            }}
+          />
+        ))}
+      </div>
+      {vinylAllowed && (
+        <OverlayBoundary onError={vinylFailed}>
+          <Suspense fallback={null}>
+            <VinylHeap
+            key={table.name}
+            ref={vinyl}
+            table={table}
+            arrived={arrived >= count}
+            inviting={inviting}
+            host={host}
+            bounds={bounds}
+            box={box}
+            handles={handles}
+            places={places}
+            onReady={vinylReady}
+            onFail={vinylFailed}
+            onTouched={touched}
+            />
+          </Suspense>
+        </OverlayBoundary>
+      )}
     </div>
   )
 }
 
+/** The box corner nearest a point of the die-cut box (fractions from its centre). */
+function cornerOf(at: readonly [number, number]): Corner {
+  return `${at[1] > 0 ? 'b' : 't'}${at[0] > 0 ? 'r' : 'l'}` as Corner
+}
+
 function HeroSticker({
-  id,
-  here,
+  place,
+  sizes,
+  state: wanted,
   bounds,
   interactive,
   draggable,
+  fold,
+  invite,
+  reduced,
+  onTouched,
   handleRef,
+  placeRef,
 }: {
-  id: FoodId
-  here: boolean
+  place: HeapPlace
+  sizes: string
+  state: 'ghost' | 'down'
   bounds: RefObject<HTMLElement | null>
   interactive: boolean
   draggable: boolean
+  /** The corner this place folds at when it carries the invitation; null for every other place. */
+  fold: Corner | null
+  /** Whether the DOM shows the invitation on this place now. */
+  invite: boolean
+  reduced: boolean
+  onTouched: () => void
   handleRef: (handle: StickerHandle | null) => void
+  placeRef: (el: HTMLElement | null) => void
 }) {
-  const tilt = STICKERS[id].tilt
   const handle = useRef<StickerHandle | null>(null)
   const carrier = useRef<HTMLDivElement>(null)
+  const placeEl = useRef<HTMLDivElement | null>(null)
   const [hover, setHover] = useState(false)
   const [held, setHeld] = useState(false)
+  const here = wanted === 'down'
+
+  // The fold needs the die-cut box in px: the place's width, read before the first paint and on every resize.
+  const [boxWidth, setBoxWidth] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const el = placeEl.current
+    if (!fold || !el) return
+    const read = () => setBoxWidth(el.getBoundingClientRect().width)
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [fold])
+  const depth = useMotionValue(0)
+  const folded = invite && here && !hover && !held
+  useEffect(() => {
+    const target = folded ? INVITE_DEPTH : 0
+    if (reduced) {
+      depth.set(target)
+      return
+    }
+    const controls = animate(depth, target, springs.gentle)
+    return () => controls.stop()
+  }, [folded, reduced, depth])
 
   const x = useMotionValue(0)
   const y = useMotionValue(0)
   // In the hand it rotates toward its travel, on top of its resting tilt, and returns on release.
   const lean = useSpring(useTransform(useVelocity(x), leanFor), springs.snappy)
-  const rotate = useTransform(lean, (degrees) => tilt + degrees)
+  const rotate = useTransform(lean, (degrees) => place.tilt + degrees)
 
   const promote = (on: boolean) => {
     if (carrier.current) carrier.current.style.willChange = on ? 'transform' : ''
@@ -133,6 +308,7 @@ function HeroSticker({
 
   const pickUp = () => {
     if (!here) return
+    onTouched()
     setHeld(true)
     promote(true)
     const done = () => {
@@ -152,8 +328,46 @@ function HeroSticker({
   const state: StickerState = !here ? 'ghost' : held ? 'held' : hover ? 'lifted' : 'down'
   const live = interactive && here
 
+  const placeStyle = {
+    left: `${place.x * 100}%`,
+    top: `${place.y * 100}%`,
+    width: `${place.width * 100}%`,
+    zIndex: held ? HELD_Z : place.z,
+  } as CSSProperties
+
+  const sticker = (
+    <Sticker
+      id={place.id}
+      width="100%"
+      tilt={0}
+      state={state}
+      priority={place.id === 'croissant' || place.id === 'latte'}
+      decorative
+      sizes={sizes}
+      ref={(next) => {
+        handle.current = next
+        handleRef(next)
+      }}
+    />
+  )
+  // The fold's box is the padded file's, so no shadow is clipped by it; it stands in the place as the die-cut box does.
+  // The tree is the same before the width is read (in the first render only, never painted), so the sticker is not remounted.
+  const bleed = stickerBleed(place.id)
+  const dieWidth = boxWidth ?? 0
+  const dieHeight = (dieWidth * STICKERS[place.id].h) / STICKERS[place.id].w
+  const padX = dieWidth * bleed
+  const padY = dieHeight * bleed
+
   return (
-    <div {...sx(styles.place, id === 'croissant' ? styles.croissant : styles.latte, held && styles.top)}>
+    <div
+      ref={(el) => {
+        placeEl.current = el
+        placeRef(el)
+      }}
+      {...sx(styles.place)}
+      style={placeStyle}
+      data-place={place.id}
+    >
       <motion.div
         ref={carrier}
         {...sx(styles.carrier, live ? styles.live : styles.inert, draggable && live && styles.grab, held && styles.grabbing)}
@@ -164,73 +378,82 @@ function HeroSticker({
         dragElastic={0.12}
         onPointerEnter={live ? () => setHover(true) : undefined}
         onPointerLeave={live ? () => setHover(false) : undefined}
-        onPointerDown={draggable && here ? pickUp : undefined}
+        onPointerDown={draggable && here ? pickUp : live ? onTouched : undefined}
         onDoubleClick={draggable && here ? goHome : undefined}
       >
-        <Sticker
-          id={id}
-          width="100%"
-          tilt={0}
-          state={state}
-          priority
-          decorative
-          sizes={SIZES[id as 'croissant' | 'latte']}
-          ref={(next) => {
-            handle.current = next
-            handleRef(next)
-          }}
-        />
+        {fold ? (
+          <span {...sx(styles.padded)} style={{ width: dieWidth + 2 * padX, height: dieHeight + 2 * padY, margin: `${-padY}px ${-padX}px` }}>
+            <Fold
+              width={dieWidth + 2 * padX}
+              height={dieHeight + 2 * padY}
+              depth={depth}
+              corner={fold}
+              mask={stickerFallbackSrc(place.id, 'face')}
+              back="var(--hero-back)"
+            >
+              <span {...sx(styles.inner)} style={{ left: padX, top: padY, width: dieWidth }}>
+                {sticker}
+              </span>
+            </Fold>
+          </span>
+        ) : (
+          sticker
+        )}
       </motion.div>
     </div>
   )
 }
 
-// The padded file is 1.25 times the die-cut box (see `stickerBleed`).
-const SIZES = {
-  croissant: '(min-width: 900px) min(650px, 46vw), (min-width: 600px) 54vw, 76vw',
-  latte: '(min-width: 900px) min(450px, 32vw), (min-width: 600px) 38vw, 52vw',
-} as const
+/** Above every place in a table while it is in the hand. */
+const HELD_Z = 20
 
 /*
- * `--hero-cw` is the croissant's width (set on the hero's root, with the latte's `--hero-lw`).
- * Each place is centred on the zone's lower line by its own height: 739 / 1040 of the croissant's
- * width, 706 / 760 of the latte's.
+ * The zone is the part of the heap's box above the field's edge. Under 900px it follows the copy,
+ * at the field's foot (pushed down across the edge when the copy needs the room); from 900px it
+ * hangs from the wordmark's baseline to the field's foot. The box hangs from its top; `--heap-*`
+ * are set on the hero (`Hero.tsx`).
  */
 const styles = stylex.create({
   zone: {
+    // The invitation's backing: the Closing mark's stock, a little lower on the night paper.
+    '--hero-back': { default: '#FBF8F2', '@media (prefers-color-scheme: dark)': '#E4DDD1' },
     position: { default: 'relative', '@media (min-width: 900px)': 'absolute' },
     flexShrink: 0,
-    // Under the copy when there is room; pushed below the field's edge by the copy when there is not.
+    // Not on the absolute zone from 900px, where it would align the box itself.
+    alignSelf: { default: 'flex-end', '@media (min-width: 900px)': 'auto' },
     marginTop: { default: 'auto', '@media (min-width: 900px)': 0 },
-    height: { default: 'calc(var(--hero-cw) * 0.4136 + 12px)', '@media (min-width: 900px)': 0 },
-    insetInline: { default: null, '@media (min-width: 900px)': 'var(--lb-margin)' },
-    bottom: { default: null, '@media (min-width: 900px)': 0 },
+    width: 'var(--heap-w)',
+    height: 'var(--heap-above)',
+    top: { default: null, '@media (min-width: 900px)': 'var(--heap-top)' },
+    right: { default: null, '@media (min-width: 900px)': 'var(--lb-margin)' },
     zIndex: 2,
+    pointerEvents: 'none',
+  },
+  box: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: 'var(--heap-h)',
     pointerEvents: 'none',
   },
   place: {
     position: 'absolute',
+    transform: 'translate(-50%, -50%)',
     pointerEvents: 'none',
-  },
-  top: { zIndex: 3 },
-  croissant: {
-    width: 'var(--hero-cw)',
-    bottom: 'calc(var(--hero-cw) * -0.3553)',
-    left: { default: 0, '@media (min-width: 600px)': 'auto' },
-    // From 600px the pair stands at the trailing edge, the latte lapping the croissant's end by a fifth of itself.
-    right: { default: 'auto', '@media (min-width: 600px)': 'calc(var(--hero-lw) * 0.8)' },
-    zIndex: 1,
-  },
-  latte: {
-    width: 'var(--hero-lw)',
-    bottom: 'calc(var(--hero-lw) * -0.4645)',
-    right: 0,
-    zIndex: 2,
   },
   carrier: {
     display: 'block',
     width: '100%',
     transformOrigin: '50% 50%',
+  },
+  padded: {
+    display: 'block',
+    position: 'relative',
+  },
+  inner: {
+    position: 'absolute',
+    display: 'block',
   },
   inert: { pointerEvents: 'none' },
   live: { pointerEvents: 'auto', touchAction: 'auto' },

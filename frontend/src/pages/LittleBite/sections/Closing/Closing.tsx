@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { motion } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
-import { FieldTag, Toast } from '../../foundation/Buttons'
+import { layout } from '@/styles/common.stylex'
+import { FieldTag } from '../../foundation/Buttons'
 import { APP_STORE_URL, CLOSING, HERO, SECTION_IDS } from '../../foundation/content'
 import { Field } from '../../foundation/Field'
+import { beats, springs, useLbMotion } from '../../foundation/motion'
+import { formatFigure } from '../../foundation/figures'
 import { Eyebrow, GiantWord } from '../../foundation/Type'
 import { text, tone } from '../../foundation/type.stylex'
+import { dayKcal, useVisitorDay } from '../../foundation/visitorDay'
 import { Footer } from './Footer'
 import { Mark } from './Mark'
 import { browserShareEnv, pageAddress, sharePage } from './share'
@@ -19,10 +24,15 @@ import { browserShareEnv, pageAddress, sharePage } from './share'
  * footer. A strip of screenshots, when there is one, goes between those last two (see STRIP).
  *
  * With `APP_STORE_URL` set, the word becomes `Out now.` and the button is the store link.
+ *
+ * A copied link is said where the eye already is: a small stamp, pressed on beside the button.
  */
 
 /** How long the toast stays, in ms. */
 const TOAST_MS = 2600
+
+/** The field's least height: 72svh, but never so tall that the mark's lower half falls below the first screen. */
+const FIELD_MIN = 'min(72svh, calc(100svh - 222px * var(--mark-k) - 12px))'
 
 /** Where a strip of phone-frame screenshots will stand, above the footer. Nothing yet. */
 const STRIP = null
@@ -30,9 +40,11 @@ const STRIP = null
 export function Closing() {
   const id = SECTION_IDS.closing
   const [hot, setHot] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  // Each copy is its own stamp (a new key), so copying twice presses it on twice.
+  const [toast, setToast] = useState<number | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const mounted = useRef(true)
+  const kcal = dayKcal(useVisitorDay())
 
   useEffect(() => {
     mounted.current = true
@@ -46,16 +58,33 @@ export function Closing() {
     const outcome = await sharePage(browserShareEnv(), { title: HERO.wordmarkLabel, url: pageAddress(window.location) })
     // A native sheet is its own feedback. Only a copy needs saying.
     if (outcome !== 'copied' || !mounted.current) return
-    setToast(CLOSING.toast)
+    setToast((count) => (count ?? 0) + 1)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setToast(null), TOAST_MS)
   }
 
-  const warm = { onPointerEnter: () => setHot(true), onPointerLeave: () => setHot(false), onFocus: () => setHot(true), onBlur: () => setHot(false) }
+  // Hover lifts the corner further, and so does focus from the keyboard; a click's focus does not,
+  // so the visitor's stickers are not left under the flap after they share.
+  const warm = {
+    onPointerEnter: () => setHot(true),
+    onPointerLeave: () => setHot(false),
+    onFocus: () => setHot(document.activeElement?.matches(':focus-visible') ?? false),
+    onBlur: () => setHot(false),
+  }
 
   return (
     <section id={id} aria-labelledby={`${id}-title`} {...sx(styles.section)}>
-      <Field tone="tomato" minHeight="72svh" edge={<Mark hot={hot} />}>
+      <Field
+        tone="tomato"
+        minHeight={FIELD_MIN}
+        edge={
+          <>
+            <Mark hot={hot} />
+            {/* What the stamp under the mark's corner says. */}
+            <span {...sx(layout.srOnly)}>{CLOSING.stampSpoken(formatFigure(kcal))}</span>
+          </>
+        }
+      >
         <div {...sx(styles.content)}>
           <Eyebrow on="tomato">{CLOSING.eyebrow}</Eyebrow>
           <div {...sx(styles.word)}>
@@ -66,9 +95,12 @@ export function Closing() {
           <p {...sx(text.body, tone.onTomato, styles.body)}>{CLOSING.body}</p>
           <div {...sx(styles.action)}>
             {APP_STORE_URL === null ? (
-              <FieldTag on="tomato" onClick={() => void share()} {...warm}>
-                {CLOSING.button}
-              </FieldTag>
+              <>
+                <FieldTag on="tomato" onClick={() => void share()} {...warm}>
+                  {CLOSING.button}
+                </FieldTag>
+                <Copied stamp={toast} />
+              </>
             ) : (
               <FieldTag on="tomato" href={APP_STORE_URL} {...warm}>
                 {HERO.statusLive}
@@ -80,17 +112,43 @@ export function Closing() {
       <div {...sx(styles.hang)} aria-hidden="true" />
       {STRIP}
       <Footer />
-      <Toast message={toast} />
     </section>
   )
 }
 
+/**
+ * "Link copied." as a small stamp beside the button: its words in one rule, leaning. It is pressed
+ * on (held a little large and turned further, then down on `snappy`), and under reduced motion it
+ * fades in level. The status region is always there, so the message is read when it arrives.
+ */
+function Copied({ stamp }: { stamp: number | null }) {
+  const { reduced } = useLbMotion()
+  return (
+    <span {...sx(styles.status)} role="status" aria-live="polite" aria-atomic="true">
+      {stamp !== null && (
+        <motion.span
+          key={stamp}
+          {...sx(text.label, styles.stamp)}
+          initial={reduced ? { opacity: 0, rotate: 0 } : { opacity: 1, rotate: -7, scale: 1.12 }}
+          animate={reduced ? { opacity: 1, rotate: 0 } : { opacity: 1, rotate: -3, scale: 1 }}
+          transition={reduced ? beats.fade : springs.snappy}
+        >
+          {CLOSING.toast}
+        </motion.span>
+      )}
+    </span>
+  )
+}
+
+/** Half the room the first screen leaves round the words from 900px; the top takes a little more, clear of the bar. */
+const DESK_ROOM = '50svh - 202px - 7.4vw'
+
 const styles = stylex.create({
   section: {
     position: 'relative',
-    // The mark's scale: 240px under 600px, 320px, 360px, then 420px from 1100px.
+    // The mark's scale: 280px under 600px, 320px, 360px, then 420px from 1100px.
     '--mark-k': {
-      default: 0.5714,
+      default: 0.6667,
       '@media (min-width: 600px)': 0.762,
       '@media (min-width: 900px)': 0.857,
       '@media (min-width: 1100px)': 1,
@@ -102,11 +160,14 @@ const styles = stylex.create({
     flexDirection: 'column',
     justifyContent: 'center',
     alignItems: 'flex-start',
-    paddingTop: 'clamp(72px, 10vw, 160px)',
+    // From 900px the words and the whole mark share the first screen: in a short window the field
+    // gives up the room round the words (they stand about 170px + 14.8vw tall, the mark's lower half
+    // 222px under the field, 12px of paper under that).
+    paddingTop: { default: 'clamp(72px, 10vw, 160px)', '@media (min-width: 900px)': `clamp(72px, min(10vw, ${DESK_ROOM} + 8px), 160px)` },
     // Under 900px the mark stands under the words, so the field keeps the mark's upper half clear of them.
     paddingBottom: {
       default: 'calc(222px * var(--mark-k) + 32px)',
-      '@media (min-width: 900px)': 'clamp(72px, 10vw, 160px)',
+      '@media (min-width: 900px)': `clamp(48px, min(10vw, ${DESK_ROOM} - 8px), 160px)`,
     },
     // Columns 1 to 7 of 12 from 900px; the mark has 8 to 12.
     maxWidth: { default: 'none', '@media (min-width: 900px)': '58%' },
@@ -118,8 +179,31 @@ const styles = stylex.create({
     marginTop: { default: '24px', '@media (min-width: 900px)': '32px' },
     maxWidth: '26em',
   },
+  // The button, and the stamp's place beside it: the stamp takes no room, so nothing moves when it comes.
   action: {
+    position: 'relative',
+    display: 'inline-flex',
+    alignItems: 'center',
     marginTop: { default: '28px', '@media (min-width: 900px)': '32px' },
+  },
+  status: {
+    position: 'absolute',
+    left: 'calc(100% + 16px)',
+    top: '50%',
+    transform: 'translateY(-50%)',
+    display: 'flex',
+    pointerEvents: 'none',
+  },
+  stamp: {
+    display: 'block',
+    paddingBlock: '7px',
+    paddingInline: '12px',
+    borderWidth: 'var(--lb-rule)',
+    borderStyle: 'solid',
+    borderColor: 'currentColor',
+    borderRadius: '10px',
+    color: 'var(--lb-on-tomato)',
+    whiteSpace: 'nowrap',
   },
   // The paper the mark's lower half stands on.
   hang: {

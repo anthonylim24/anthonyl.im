@@ -110,7 +110,7 @@ export const ground = stylex.create({
   paper: {
     backgroundColor: 'var(--lb-paper)',
     backgroundImage: 'var(--lb-paper-tile)',
-    backgroundSize: '256px 256px',
+    backgroundSize: '512px 512px',
     backgroundRepeat: 'repeat',
     color: 'var(--lb-ink)',
   },
@@ -139,9 +139,12 @@ export const frame = stylex.create({
     },
     columnGap: 'var(--lb-gutter)',
   },
-  /** A still paper section's vertical room. */
+  /**
+   * A paper section's vertical room: about 100px a side at 1440, 56px on a phone. Two paper
+   * sections meet across about a fifth of a viewport, a paper section and a field across half that.
+   */
   paperSection: {
-    paddingBlock: 'clamp(72px, 10vw, 160px)',
+    paddingBlock: 'clamp(56px, 7vw, 112px)',
   },
   /** A 1.5px rule across its box, in the text colour of the ground it is on. */
   rule: {

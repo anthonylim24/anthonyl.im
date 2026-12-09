@@ -2,16 +2,20 @@ import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
-import { FieldTag } from '../foundation/Buttons'
 import { APP_STORE_URL, SECTION_IDS, TOP_BAR } from '../foundation/content'
 import { useLbMotion } from '../foundation/motion'
 import { frame } from '../foundation/tokens.stylex'
+import { text } from '../foundation/type.stylex'
 
 /*
  * The app's own behaviour (direction 3.0): once a page's field has scrolled away, a bar of the
  * field's colour prints the name small. It is fixed, so it takes no room and moves nothing.
  * While the hero's field is in the viewport the bar is off the page and `visibility: hidden`,
  * which keeps its link out of the tab order and away from assistive tech.
+ *
+ * The pill is a 32px cream face inside a 44px link (direction 3.0): the link is the target, so the
+ * box a finger, a pointer or an audit measures is the full 44px, and the focus ring sits 3px off
+ * the face, inside the link's own edge.
  */
 
 /** The hero's tomato field: the bar is hidden while any of it is in view. */
@@ -47,9 +51,13 @@ export function TopBar() {
     >
       <div {...sx(frame.container, styles.row)}>
         <p {...sx(styles.name)}>{TOP_BAR.name}</p>
-        <FieldTag href={APP_STORE_URL ?? TOP_BAR.pillHref} on="tomato" small>
-          {APP_STORE_URL === null ? TOP_BAR.pill : TOP_BAR.pillLive}
-        </FieldTag>
+        <a
+          href={APP_STORE_URL ?? TOP_BAR.pillHref}
+          {...(APP_STORE_URL === null ? {} : { target: '_blank', rel: 'noreferrer' })}
+          {...sx(styles.pill)}
+        >
+          <span {...sx(text.label, styles.face)}>{APP_STORE_URL === null ? TOP_BAR.pill : TOP_BAR.pillLive}</span>
+        </a>
       </div>
     </motion.nav>
   )
@@ -88,5 +96,36 @@ const styles = stylex.create({
     lineHeight: 1,
     whiteSpace: 'nowrap',
     color: 'var(--lb-cream)',
+  },
+  // The target: 44px tall, 6px round the face on every side, and the ring drawn just inside it.
+  pill: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxSizing: 'border-box',
+    height: '44px',
+    minWidth: '44px',
+    padding: '6px',
+    marginInlineEnd: '-6px',
+    borderRadius: '999px',
+    textDecorationLine: 'none',
+    WebkitTapHighlightColor: 'transparent',
+    touchAction: 'manipulation',
+    outlineStyle: { default: 'none', ':focus-visible': 'solid' },
+    outlineWidth: '3px',
+    outlineOffset: '-3px',
+    outlineColor: 'var(--lb-cream)',
+  },
+  face: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    height: '32px',
+    paddingInline: '14px',
+    borderRadius: '999px',
+    backgroundColor: 'var(--lb-cream)',
+    color: '#17130F',
+    whiteSpace: 'nowrap',
+    // Pressed, it sinks a little. One frame, no travel to animate.
+    transform: { default: 'none', ':active': 'translateY(1px)' },
   },
 })

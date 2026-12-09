@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
-import { STICKERS, stickerBleed, type StickerId } from '../../foundation/stickers'
+import { FOODS } from '../../foundation/content'
+import { STICKERS, stickerBleed, type FoodId, type StickerId } from '../../foundation/stickers'
 
 /*
  * Where a food stands in a widget, as the app's `Place` (Widgets/WidgetStyle.swift): its centre as
@@ -13,22 +14,41 @@ export interface Place {
   side: number
 }
 
-/** The side of a small widget in px at full size; every length in a widget is a share of `--u`. */
-export const UNIT = 158
+/**
+ * The side of a small widget in px where the page draws it largest (it is 158pt on an iPhone; the
+ * page prints the widgets at about that on a phone and half as large again on a wide screen).
+ * Every length in a widget is a share of `--u`; this is only for asking for big enough files.
+ */
+export const LARGEST_UNIT = 240
 
-/** `TodayField.small` and `.medium`, the rows for two foods, the largest first. */
-export const TODAY_SMALL: readonly Place[] = [
-  { x: 0.26, y: 0.97, side: 0.58 },
-  { x: 0.78, y: 0.93, side: 0.62 },
-]
+/** `TodayField.medium`: the row for two foods, the largest first. (The small one is the number alone.) */
 export const TODAY_MEDIUM: readonly Place[] = [
   { x: 0.74, y: 0.32, side: 0.7 },
   { x: 0.93, y: 0.82, side: 0.66 },
 ]
 /** `LastBiteField`: one enormous sticker, cropped by the corner. */
 export const LAST_BITE: Place = { x: 0.62, y: 0.8, side: 0.98 }
-/** `DayColumn`: min(column width x 1.34, column height x 0.66) of a 338 x 158 widget, as a share of its height. */
-export const WEEK_SIDE = 0.385
+/**
+ * Seven days: one sticker to a day's column, inside it. A column is inset by `WEEK_INSET` of a
+ * small widget's side on each hand (today's tomato tab fills exactly that), and a sticker's longer
+ * edge is the inset column less `WEEK_CLEAR` px, so two neighbours never touch. It is never taller
+ * than `WEEK_SIDE` of the widget, the room between the day's letter and its numeral.
+ */
+export const WEEK_INSET = 2 / 158
+export const WEEK_CLEAR = 4
+export const WEEK_SIDE = 0.34
+
+/** A day's sticker's longer edge in px, for a day column `column` px wide in a widget whose small side is `unit` px. */
+export function weekSide(column: number, unit: number): number {
+  return Math.min(column - 2 * WEEK_INSET * unit - WEEK_CLEAR, WEEK_SIDE * unit)
+}
+
+/** Inline style of a day's sticker box: centred in the room between letter and numeral, `weekSide` on its longer edge. */
+export function weekStyle(id: StickerId): CSSProperties {
+  // `100%` is the day's column. The box's width is the longer edge, less for a sticker taller than wide.
+  const side = `min(100% - var(--u) * ${Math.round(2 * WEEK_INSET * 10000) / 10000} - ${WEEK_CLEAR}px, var(--u) * ${WEEK_SIDE})`
+  return { left: '50%', top: '47%', width: `calc(${side} * ${round(dieWidth(id, 1))})` }
+}
 
 /**
  * `PlateSticker.tilt`: up to six degrees either way, the same for a food every time it is drawn.
@@ -55,9 +75,21 @@ export function placeStyle(id: StickerId, place: Place): CSSProperties {
   }
 }
 
-/** `sizes` for a sticker whose longer edge is `side` of a full-size widget: the padded file's width in px. */
+/** `sizes` for a sticker whose longer edge is `side` of the widget: the padded file's width in px at the largest unit. */
 export function placeSizes(id: StickerId, side: number): string {
-  return `${Math.ceil(dieWidth(id, side) * UNIT * (1 + 2 * stickerBleed(id)))}px`
+  return `${Math.ceil(dieWidth(id, side) * LARGEST_UNIT * (1 + 2 * stickerBleed(id)))}px`
+}
+
+/** The two foods a Today widget shows: the day's latest two, the larger first (`StickerSpread`: it is drawn on top). */
+export function todayPair(day: readonly FoodId[]): FoodId[] {
+  return [...day.slice(-2)].sort((a, b) => FOODS[b].kcal - FOODS[a].kcal)
+}
+
+/** The food a week's day stands for: its largest. */
+export function largest(day: readonly FoodId[]): FoodId | undefined {
+  let top: FoodId | undefined
+  for (const id of day) if (top === undefined || FOODS[id].kcal > FOODS[top].kcal) top = id
+  return top
 }
 
 /** The narrow weekday letters of the seven days ending on `now`, oldest first. */

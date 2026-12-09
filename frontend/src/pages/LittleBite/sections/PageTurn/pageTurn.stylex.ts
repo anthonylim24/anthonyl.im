@@ -33,8 +33,17 @@ export const styles = stylex.create({
     marginTop: { default: 0, [LARGE]: '-72px' },
     paddingTop: { default: '56px', [LARGE]: '72px' },
     paddingBottom: '4px',
-    // A page's back. On dark paper the deep stock is lost against the ground, so the back is label stock there.
-    '--lb-page-back': { default: 'var(--lb-paper-deep)', '@media (prefers-color-scheme: dark)': 'var(--lb-card)' },
+    // The pages print a little tighter than the app, so a full day ends on more of its rows and
+    // the first one clears today's resting corner.
+    '--lb-sheet-eyebrow': '32px',
+    '--lb-sheet-row': '25cqi',
+    '--lb-sheet-cell': '20.5cqi',
+    // A page's back. On dark paper the deep stock is lost against the ground and the ink field, so
+    // the back there is label stock lit a little by the cream.
+    '--lb-page-back': {
+      default: 'var(--lb-paper-deep)',
+      '@media (prefers-color-scheme: dark)': 'color-mix(in oklab, var(--lb-card) 86%, var(--lb-cream))',
+    },
   },
   fade: {
     position: 'absolute',
@@ -55,20 +64,31 @@ export const styles = stylex.create({
     backgroundImage: 'linear-gradient(to right, var(--lb-paper) 8%, transparent)',
   },
 
-  /* 300 × 620 under 900px; from 900px, 380 × 780 held to 84 percent of the viewport's height. */
+  /* Under 900px: up to 350 wide, 15px clear of the screen's sides, 480 to 620 tall, held short
+     enough that the sheet and its buttons share one screen (PHONE_MARGINS, PHONE_RESERVE in
+     turn.ts). From 900px: 440 × 800, held clear of the top bar in a shorter viewport
+     (WIDE_RESERVE), and at least 340 wide (WIDE_LEAST). turn.ts `sheetSize` is the same arithmetic. */
   sheet: {
     position: 'relative',
     flexShrink: 0,
     boxSizing: 'border-box',
-    width: { default: 'clamp(240px, calc(100vw - 24px), 300px)', [LARGE]: 'auto' },
-    height: { default: 'auto', [LARGE]: 'clamp(520px, 84svh, 780px)' },
-    aspectRatio: { default: '300 / 620', [LARGE]: '380 / 780' },
+    width: { default: 'min(350px, calc(100vw - 30px))', [LARGE]: 'auto' },
+    minWidth: { default: null, [LARGE]: '340px' },
+    height: {
+      default: 'clamp(480px, calc(100svh - 150px), 620px)',
+      [LARGE]: 'clamp(520px, calc(100svh - 100px), 800px)',
+    },
+    aspectRatio: { default: 'auto', [LARGE]: '440 / 800' },
     // Vertical travel stays the page's scroll; only a sideways drag is ours.
     touchAction: 'pan-y',
     userSelect: 'none',
     WebkitUserSelect: 'none',
     WebkitTouchCallout: 'none',
     WebkitTapHighlightColor: 'transparent',
+  },
+  /** A page that can be dragged says so to a mouse. */
+  sheetMoves: {
+    cursor: { default: 'grab', ':active': 'grabbing' },
   },
   leaf: {
     position: 'absolute',
@@ -95,15 +115,6 @@ export const styles = stylex.create({
     borderColor: 'var(--lb-ink)',
     pointerEvents: 'none',
   },
-  grip: {
-    position: 'absolute',
-    insetBlock: 0,
-    width: '33.34%',
-    zIndex: 4,
-    cursor: 'grab',
-  },
-  gripEarlier: { right: 0 },
-  gripLater: { left: 0 },
 
   controls: {
     gridColumn: '1 / span 5',
@@ -111,7 +122,7 @@ export const styles = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     alignItems: { default: 'center', [LARGE]: 'flex-start' },
-    marginTop: { default: '24px', [LARGE]: '32px' },
+    marginTop: { default: '12px', [LARGE]: '32px' },
   },
   stamps: {
     display: 'grid',
@@ -119,7 +130,7 @@ export const styles = stylex.create({
     columnGap: '12px',
   },
   hint: {
-    marginTop: '14px',
+    marginTop: { default: '8px', [LARGE]: '14px' },
     textAlign: { default: 'center', [LARGE]: 'start' },
   },
 })

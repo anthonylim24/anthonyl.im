@@ -162,7 +162,9 @@ export async function pressOn(
   animate(face, { opacity: 1 }, INSTANT)
   // The push ends where the spring first comes to the page, so the bounce starts from there.
   await animate(face, { scale: [PRESS.from.scale, PRESS.push] }, { ...springs.snappy, restDelta: 0.004, restSpeed: 0.2 })
-  await animate(face, { scale: PRESS.rest.scale }, springs.bouncy)
+  // From rest: a face that was held larger before the press would otherwise carry the push's jump
+  // in as speed and dip far under 1.
+  await animate(face, { scale: PRESS.rest.scale }, { ...springs.bouncy, velocity: 0 })
   if (settle) await settle
 }
 

@@ -34,12 +34,10 @@ const MIN_STAGE = 620
 /** Arm anyway after this long, so a lost image never leaves the page at nought. */
 const ARM_TIMEOUT_MS = 6000
 
-/** Under 900px: the step title's line, which stays while the photo comes up under it. */
+/** Under 900px: the step title's line, which stays while the photo comes up to it. */
 const TITLE_LINE = 34
-/** Under 900px: how far the photo's top may go under that line. Its foods start lower. */
-const TUCK = 34
-/** Under 900px: room under a slot for its two caption lines. */
-const CAPTION = 44
+/** Under 900px: room under a slot for its two caption lines and a little paper. */
+const CAPTION = 56
 
 const WIDE = '(min-width: 900px)'
 
@@ -193,9 +191,9 @@ function ScanTrack({ load }: { load: boolean }) {
     let by = 0
     if (!wide && stepsRef.current) {
       // A stage too short to show the slots brings the photo and the page up, as far as the
-      // step's body and a little of the photo's top allow.
+      // step's body allows: the photo stops whole under the step's title.
       const foot = stageEl.getBoundingClientRect().bottom
-      const room = print.top + raised - (stepsRef.current.getBoundingClientRect().top + TITLE_LINE) + TUCK
+      const room = print.top + raised - (stepsRef.current.getBoundingClientRect().top + TITLE_LINE)
       by = Math.round(Math.max(0, Math.min(lowest + CAPTION - foot, room)))
     }
     geometry.current = { from, to, lift: wide ? 120 : 60, raise: by }
@@ -283,24 +281,29 @@ function ScanTrack({ load }: { load: boolean }) {
       <div ref={stageRef} {...sx(scan.stage)}>
         <div {...sx(frame.container, scan.stageBox)}>
           <div ref={innerRef} {...sx(scan.inner)}>
-            <Steps ref={stepsRef} active={stage.step} bodyOpacity={bodyOpacity} />
-            <motion.div {...sx(scan.photoSpot)} style={{ y: raise }}>
-              <PhotoPrint ref={photoRef} p={p} load={load} onReady={onPrintReady} />
-            </motion.div>
-            <motion.div {...sx(scan.sheetSpot)} style={{ y: raise }} aria-hidden="true">
-              <div {...sx(scan.sheetLift)}>
-                <DayPage
-                  key={epoch}
-                  day={days.today}
-                  landed={landed}
-                  layout="sheet"
-                  figureSize="var(--lb-scan-figure)"
-                  slotRef={setSlot}
-                  renderSticker={renderSlot}
-                />
-              </div>
-              <div {...sx(scan.sheetEdge)} />
-            </motion.div>
+            <div {...sx(scan.lead)}>
+              <Steps ref={stepsRef} active={stage.step} bodyOpacity={bodyOpacity} />
+              <motion.div {...sx(scan.photoSpot)} style={{ y: raise }}>
+                <PhotoPrint ref={photoRef} p={p} load={load} onReady={onPrintReady} />
+              </motion.div>
+            </div>
+            <div {...sx(scan.side)}>
+              <motion.div {...sx(scan.sheetSpot)} style={{ y: raise }} aria-hidden="true">
+                <div {...sx(scan.sheetLift)}>
+                  <DayPage
+                    key={epoch}
+                    day={days.today}
+                    landed={landed}
+                    figureSize="var(--lb-scan-figure)"
+                    slotRef={setSlot}
+                    renderSticker={renderSlot}
+                  />
+                </div>
+                <div {...sx(scan.sheetEdge)} />
+              </motion.div>
+              {/* From 900px the note is on the stage, under the numbers it is about. */}
+              <p {...sx(text.label, tone.muted, scan.noteOnStage)}>{SCAN.note}</p>
+            </div>
             {load && (
               <FlightLayer
                 p={p}
@@ -355,7 +358,7 @@ function ScanStill({ load }: { load: boolean }) {
         </StillPanel>
         <StillPanel step={2}>
           <div {...sx(scan.panelSheet)} aria-hidden="true">
-            <DayPage day={days.today} landed={SCAN_FOODS} layout="sheet" />
+            <DayPage day={days.today} landed={SCAN_FOODS} />
             <div {...sx(scan.sheetEdge)} />
           </div>
         </StillPanel>
@@ -374,7 +377,13 @@ export function Scan() {
   const still = reduced || short
 
   return (
-    <section ref={sectionRef} id={id} aria-labelledby={`${id}-title`} {...sx(scan.section)} data-scan={still ? 'still' : 'track'}>
+    <section
+      ref={sectionRef}
+      id={id}
+      aria-labelledby={`${id}-title`}
+      {...sx(scan.section, !still && scan.sectionTrack)}
+      data-scan={still ? 'still' : 'track'}
+    >
       <div ref={probeRef} {...sx(scan.probe)} aria-hidden="true" />
       <div {...sx(frame.container)}>
         <SectionHead id={`${id}-title`} title={SCAN.title} />
@@ -382,7 +391,7 @@ export function Scan() {
       </div>
       {still ? <ScanStill load={near} /> : <ScanTrack load={near} />}
       <div {...sx(frame.container)}>
-        <p {...sx(text.label, tone.muted, scan.note)}>{SCAN.note}</p>
+        <p {...sx(text.label, tone.muted, scan.note, !still && scan.noteBelowTrack)}>{SCAN.note}</p>
       </div>
     </section>
   )

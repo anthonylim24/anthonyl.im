@@ -9,6 +9,7 @@ import {
   flightPose,
   peelAt,
   raiseAt,
+  REGISTER,
   registeredBox,
   stageAt,
   stageIndexAt,
@@ -123,10 +124,15 @@ describe('flightPose', () => {
     expect(end.rotate).toBeCloseTo(-6, 9)
   })
 
-  it('bows toward the top of the screen and clamps t', () => {
-    const mid = flightPose(from, to, -6, 120, 0.5)
-    expect(mid.y).toBeCloseTo(360 - 60, 6)
-    expect(mid.x).toBeCloseTo(550, 6)
+  it('bows toward the top of the screen, comes down onto the slot still moving, and clamps t', () => {
+    for (const t of [0.25, 0.5, 0.75]) {
+      const at = flightPose(from, to, -6, 120, t)
+      const line = from.cy + ((at.x - from.cx) / (to.cx - from.cx)) * (to.cy - from.cy)
+      expect(at.y).toBeLessThan(line)
+    }
+    // A tenth of the flight from touchdown it is still well short of the slot: it lands, it does not hang.
+    const late = flightPose(from, to, -6, 120, 0.9)
+    expect(Math.hypot(late.x - to.cx, late.y - to.cy)).toBeGreaterThan(20)
     expect(flightPose(from, to, -6, 120, -3)).toEqual(flightPose(from, to, -6, 120, 0))
     expect(flightPose(from, to, -6, 120, 9)).toEqual(flightPose(from, to, -6, 120, 1))
   })
@@ -136,7 +142,8 @@ describe('registeredBox', () => {
   it('is the die-cut box about the food, a little larger than its bounds, in the sticker aspect', () => {
     const bounds = { x: 112, y: 221, w: 379, h: 261 }
     const box = registeredBox('croissant', bounds, 1040 / 739)
-    expect(box.w).toBeCloseTo(379 / 0.97, 6)
+    expect(box.w).toBeGreaterThan(379)
+    expect(box.w).toBeCloseTo(379 / REGISTER.croissant.fit, 6)
     expect(box.h).toBeCloseTo(box.w / (1040 / 739), 6)
     expect(Math.abs(box.cx - 301.5)).toBeLessThan(2)
     expect(Math.abs(box.cy - 351.5)).toBeLessThan(2)

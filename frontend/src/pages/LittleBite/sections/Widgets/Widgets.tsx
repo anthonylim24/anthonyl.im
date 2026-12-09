@@ -1,157 +1,156 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
-import { FOODS, GOALS, SECTION_IDS, STREAK, TODAY_START, WIDGETS, sampleWeek } from '../../foundation/content'
-import { dayTotals, goalLineText } from '../../foundation/dayMath'
-import { stagger, useInViewOnce, useLbMotion, wait } from '../../foundation/motion'
-import { Sticker, type StickerHandle, type StickerState } from '../../foundation/Sticker'
+import { FOODS, SECTION_IDS, STREAK, WIDGETS, sampleWeek } from '../../foundation/content'
+import { dayTotals } from '../../foundation/dayMath'
+import { formatFigure } from '../../foundation/figures'
+import { stagger, useLbMotion, wait } from '../../foundation/motion'
+import { Sticker, type StickerHandle } from '../../foundation/Sticker'
 import type { FoodId } from '../../foundation/stickers'
 import { frame } from '../../foundation/tokens.stylex'
 import { SectionHead } from '../../foundation/Type'
-import { formatFigure } from '../../foundation/figures'
 import { text, tone } from '../../foundation/type.stylex'
+import { useVisitorDay } from '../../foundation/visitorDay'
 import { CameraDisc } from './CameraDisc'
 import {
   LAST_BITE,
   TODAY_MEDIUM,
-  TODAY_SMALL,
   WEEK_SIDE,
   appTilt,
+  largest,
   monthName,
   placeSizes,
   placeStyle,
+  todayPair,
   weekLetters,
+  weekStyle,
   type Place,
 } from './places'
 
 /*
- * Home Screen (storyboard 7): the app's four widgets as what they are, the page's own fields.
- * Coded recreations of Widgets/*.swift: same places, same type sizes, same crops, every length a
- * share of `--u`, the side of a small widget (158px at full size). Small type on tomato is white
+ * Home Screen (storyboard 7): the app's four widgets as what they are, the page's own fields, at
+ * about their real size on a phone and half as large again on a wide screen, laid out as a Home
+ * Screen lays them out. Coded recreations of Widgets/*.swift: same places, same type sizes, same
+ * crops, every length a share of `--u`, the side of a small widget. Small type on tomato is white
  * where the app sets cream at 74 percent, so it passes AA here.
  *
+ * The four the body names, each once, as one block of a Home Screen with straight edges: two
+ * mediums and two smalls make three columns by two rows from 600px, two by three on a phone.
+ *
+ * They print the visitor's own day, the foods they stuck on in Stick it on: Today the number with
+ * the latest two stickers; Last bite the last one landed; Seven days one sticker to a day, today's
+ * its largest.
+ *
  * One beat: when 40 percent of the widgets are in view, the stickers inside them are pressed on
- * in a wave, 60 ms apart, left to right. The widgets themselves never move.
+ * in a wave, 60 ms apart. A sticker that arrives later (the day changed) is pressed on the next
+ * time the widgets are in view; a figure simply changes. The widgets themselves never move.
  */
 
-/** A sticker's turn in the wave, and how the widget that holds it reads its state. */
-interface Wave {
-  state(index: number): StickerState
-  ref(index: number): (handle: StickerHandle | null) => void
+/** The widgets' visibility: `seen` once 40 percent has been in view, `inView` while it is. */
+interface Shelf {
+  seen: boolean
+  inView: boolean
 }
 
-/** Stickers in the wave: two in each Today widget, the week's six, the last bite. */
-const TODAY_FOODS: readonly FoodId[] = TODAY_START
-const WAVE = { todaySmall: 0, todayMedium: 2, week: 4 } as const
-
-function usePressWave(start: boolean): Wave {
-  const { reduced } = useLbMotion()
-  const handles = useRef<(StickerHandle | null)[]>([])
-  const pressed = useRef(new Set<number>())
-  const [down, setDown] = useState<readonly number[]>([])
-
+function useShelf(ref: RefObject<Element | null>, amount: number): Shelf {
+  const [shelf, setShelf] = useState<Shelf>(() =>
+    typeof IntersectionObserver === 'function' ? { seen: false, inView: false } : { seen: true, inView: true },
+  )
   useEffect(() => {
-    if (!start || reduced) return
-    let live = true
-    handles.current.forEach((handle, index) => {
-      if (!handle || pressed.current.has(index)) return
-      // Its turn comes 60 ms after its neighbour's, or when its picture is ready, whichever is later.
-      void Promise.all([handle.decoded, wait(index * stagger.wave)]).then(() => {
-        if (!live || pressed.current.has(index)) return
-        pressed.current.add(index)
-        setDown((list) => [...list, index])
-        void handle.pressOn()
-      })
-    })
-    return () => {
-      live = false
-    }
-  }, [start, reduced])
-
-  return {
-    state: (index) => (reduced || down.includes(index) ? 'down' : 'ghost'),
-    ref: (index) => (handle) => {
-      handles.current[index] = handle
-    },
-  }
+    const el = ref.current
+    if (!el || typeof IntersectionObserver !== 'function') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[entries.length - 1]
+        if (!entry) return
+        const inView = entry.isIntersecting && entry.intersectionRatio >= amount
+        setShelf((was) => (was.inView === inView ? was : { seen: was.seen || inView, inView }))
+      },
+      { threshold: [0, amount] },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref, amount])
+  return shelf
 }
+
+/** Turns in the first wave, left to right and top to bottom: Today's two, the last bite, the week's six. */
+const TURN = { today: 0, last: 2, week: 3 } as const
 
 export function Widgets() {
   const id = SECTION_IDS.widgets
   const [now] = useState(() => new Date())
-  const shelf = useRef<HTMLUListElement>(null)
-  const wave = usePressWave(useInViewOnce(shelf, 0.4))
-  const totals = dayTotals(TODAY_FOODS)
+  const measure = useRef<HTMLDivElement>(null)
+  const shelf = useShelf(measure, 0.4)
+  const day = useVisitorDay()
+  const totals = dayTotals(day)
+  const pair = todayPair(day)
+  const last: FoodId | undefined = day[day.length - 1]
+  const figure = formatFigure(totals.kcal)
+  const long = figure.length > 3
 
   return (
     <section id={id} aria-labelledby={`${id}-title`} {...sx(frame.paperSection, styles.section)}>
-      <div {...sx(frame.container, styles.stack)}>
-        <SectionHead id={`${id}-title`} title={WIDGETS.title} />
-        <p {...sx(text.body, tone.ink)}>{WIDGETS.body}</p>
-        <div {...sx(styles.measure)}>
-          <ul ref={shelf} {...sx(styles.shelf)}>
-            <Cell caption={WIDGETS.captions.today} order={styles.orderTodaySmall}>
-              <div
-                {...sx(styles.widget, styles.small, styles.tomato)}
-                role="img"
-                aria-label={`Today, ${formatFigure(totals.kcal)} of ${formatFigure(GOALS.kcal)} kilocalories`}
-              >
-                <Spread places={TODAY_SMALL} first={WAVE.todaySmall} wave={wave} />
-                <div {...sx(styles.todayText)}>
-                  <p {...sx(styles.eyebrow, styles.onTomato)}>{WIDGETS.todayEyebrow}</p>
-                  <p {...sx(styles.figure, styles.figureSmall)}>{formatFigure(totals.kcal)}</p>
-                  <p {...sx(styles.line, styles.onTomato)}>of {formatFigure(GOALS.kcal)} kcal</p>
-                </div>
-              </div>
-            </Cell>
-
-            <Cell caption={WIDGETS.captions.today} order={styles.orderTodayMedium} wide>
+      <div {...sx(frame.container, styles.layout)}>
+        <div {...sx(styles.words)}>
+          <SectionHead id={`${id}-title`} title={WIDGETS.title} />
+          <p {...sx(text.body, tone.ink)}>{WIDGETS.body}</p>
+        </div>
+        <div ref={measure} {...sx(styles.measure)}>
+          <ul {...sx(styles.shelf)}>
+            <li {...sx(styles.cell, styles.cellWide)}>
               <div
                 {...sx(styles.widget, styles.medium, styles.tomato)}
                 role="img"
-                aria-label={`Today, ${formatFigure(totals.kcal)} of ${formatFigure(GOALS.kcal)} kilocalories. ${totals.protein} grams of protein, ${totals.carbs} of carbs, ${totals.fat} of fat`}
+                aria-label={`${WIDGETS.names.today}, ${monthName(now)}. ${figure} kilocalories${pair.length > 0 ? `: ${pair.map((food) => FOODS[food].name).join(', ')}` : ''}`}
               >
-                <Spread places={TODAY_MEDIUM} first={WAVE.todayMedium} wave={wave} />
+                <Spread foods={pair} places={TODAY_MEDIUM} first={TURN.today} shelf={shelf} />
                 <div {...sx(styles.todayText, styles.todayTextWide)}>
                   <p {...sx(styles.eyebrow, styles.onTomato)}>
                     {WIDGETS.todayEyebrow} · {monthName(now)}
                   </p>
-                  <p {...sx(styles.figure, styles.figureMedium)}>{formatFigure(totals.kcal)}</p>
-                  <p {...sx(styles.line, styles.onTomato)}>kcal · {goalLineText(totals.kcal, GOALS.kcal)}</p>
-                  <p {...sx(styles.macros, styles.onTomato)}>
-                    <b {...sx(styles.heavy)}>{totals.protein}g</b> protein / <b {...sx(styles.heavy)}>{totals.carbs}g</b> carbs /{' '}
-                    <b {...sx(styles.heavy)}>{totals.fat}g</b> fat
-                  </p>
+                  <p {...sx(styles.figure, styles.figureMedium, long && styles.figureMediumLong)}>{figure}</p>
+                  <p {...sx(styles.line, styles.onTomato)}>kcal</p>
                 </div>
               </div>
-            </Cell>
+            </li>
 
-            <Cell caption={WIDGETS.captions.week} order={styles.orderWeek} wide>
-              <WeekField now={now} wave={wave} />
-            </Cell>
+            <li {...sx(styles.cell)}>
+              <div
+                {...sx(styles.widget, styles.small, styles.paper)}
+                role="img"
+                aria-label={`${WIDGETS.names.last}, ${last ? FOODS[last].name : WIDGETS.lastNone}`}
+              >
+                {last && (
+                  <Placed
+                    key={last}
+                    id={last}
+                    box={placeStyle(last, LAST_BITE)}
+                    sizes={placeSizes(last, LAST_BITE.side)}
+                    tilt={appTilt(FOODS[last].name)}
+                    turn={TURN.last}
+                    shelf={shelf}
+                  />
+                )}
+                <div {...sx(styles.lastText)}>
+                  <p {...sx(styles.eyebrow, tone.tomato)}>{WIDGETS.names.last}</p>
+                  <p {...sx(styles.lastName)}>{last ? FOODS[last].name : WIDGETS.lastNone}</p>
+                </div>
+              </div>
+            </li>
 
-            <Cell caption={WIDGETS.captions.add} order={styles.orderAdd}>
-              <div {...sx(styles.widget, styles.small, styles.tomato)} role="img" aria-label={WIDGETS.addFood}>
+            <li {...sx(styles.cell, styles.orderAdd)}>
+              <div {...sx(styles.widget, styles.small, styles.tomato)} role="img" aria-label={WIDGETS.names.add}>
                 <span {...sx(styles.disc)}>
                   <CameraDisc />
                 </span>
                 <p {...sx(styles.addWords)}>{WIDGETS.addFood}</p>
               </div>
-            </Cell>
+            </li>
 
-            <Cell caption={WIDGETS.captions.last} order={styles.orderLast}>
-              <div
-                {...sx(styles.widget, styles.small, styles.paper)}
-                role="img"
-                aria-label={`${WIDGETS.captions.last}, ${WIDGETS.lastBite}`}
-              >
-                <Placed id="latte" place={LAST_BITE} tilt={appTilt(FOODS.latte.name)} index={LAST_INDEX} wave={wave} />
-                <div {...sx(styles.lastText)}>
-                  <p {...sx(styles.eyebrow, tone.tomato)}>{WIDGETS.captions.last}</p>
-                  <p {...sx(styles.lastName)}>{WIDGETS.lastBite}</p>
-                </div>
-              </div>
-            </Cell>
+            <li {...sx(styles.cell, styles.cellWide)}>
+              <WeekField now={now} today={largest(day)} shelf={shelf} />
+            </li>
           </ul>
         </div>
       </div>
@@ -159,61 +158,76 @@ export function Widgets() {
   )
 }
 
-/** A widget over its caption. */
-function Cell({ caption, order, wide = false, children }: { caption: string; order: stylex.StyleXStyles; wide?: boolean; children: ReactNode }) {
-  return (
-    <li {...sx(styles.cell, wide && styles.cellWide, order)}>
-      <figure {...sx(styles.figureBox)}>
-        {children}
-        <figcaption {...sx(text.label, tone.muted)}>{caption}</figcaption>
-      </figure>
-    </li>
-  )
-}
-
-/** One sticker at its place in a widget. The box is level; the sticker inside it carries the tilt. */
+/**
+ * One sticker at its place in a widget. The box is level; the sticker inside it carries the tilt.
+ * It is a ghost until its turn: its place in the first wave, or, if it arrived after that wave
+ * (the visitor's day changed), the next time the widgets are in view.
+ */
 function Placed({
   id,
-  place,
+  box,
+  sizes,
   tilt,
-  index,
-  wave,
+  turn,
+  shelf,
   style,
 }: {
   id: FoodId
-  place: Place
+  /** Where its level box stands and how wide it is; the stylesheet centres it there. */
+  box: CSSProperties
+  sizes: string
   tilt: number
-  index: number
-  wave: Wave
+  turn: number
+  shelf: Shelf
   style?: stylex.StyleXStyles
 }) {
+  const { reduced } = useLbMotion()
+  const handle = useRef<StickerHandle>(null)
+  const [late] = useState(() => shelf.seen)
+  const [down, setDown] = useState(false)
+
+  useEffect(() => {
+    const sticker = handle.current
+    if (down || reduced || !shelf.inView || !sticker) return
+    let live = true
+    void Promise.all([sticker.decoded, wait(late ? 0 : turn * stagger.wave)]).then(() => {
+      if (!live) return
+      setDown(true)
+      void sticker.pressOn()
+    })
+    return () => {
+      live = false
+    }
+  }, [down, reduced, shelf.inView, late, turn])
+
   return (
-    <span {...sx(styles.placed, style)} style={placeStyle(id, place)}>
+    <span {...sx(styles.placed, style)} style={box}>
       <Sticker
-        ref={wave.ref(index)}
+        ref={handle}
         id={id}
         width="100%"
-        sizes={placeSizes(id, place.side)}
+        sizes={sizes}
         tilt={tilt}
-        state={wave.state(index)}
+        state={reduced || down ? 'down' : 'ghost'}
         decorative
       />
     </span>
   )
 }
 
-/** Today's two foods, the largest first and on top (`StickerSpread`). */
-function Spread({ places, first, wave }: { places: readonly Place[]; first: number; wave: Wave }) {
+/** A Today widget's two foods at their places, the larger first and on top (`StickerSpread`). */
+function Spread({ foods, places, first, shelf }: { foods: readonly FoodId[]; places: readonly Place[]; first: number; shelf: Shelf }) {
   return (
     <>
-      {TODAY_FOODS.map((id, i) => (
+      {foods.map((id, i) => (
         <Placed
           key={id}
           id={id}
-          place={places[i]}
+          box={placeStyle(id, places[i])}
+          sizes={placeSizes(id, places[i].side)}
           tilt={appTilt(FOODS[id].name)}
-          index={first + i}
-          wave={wave}
+          turn={first + i}
+          shelf={shelf}
           style={i === 0 ? styles.onTop : undefined}
         />
       ))}
@@ -221,23 +235,14 @@ function Spread({ places, first, wave }: { places: readonly Place[]; first: numb
   )
 }
 
-const WEEK_PLACE: Place = { x: 0.5, y: 0.5, side: WEEK_SIDE }
-/** The last bite's turn: after the week's stickers (one day of the sample week has no food). */
-const LAST_INDEX = WAVE.week + 6
-
 /** Seven days on an ink field, ending on today, which stands on the one tomato mark (`WeekField`). */
-function WeekField({ now, wave }: { now: Date; wave: Wave }) {
-  const week = sampleWeek(now)
+function WeekField({ now, today, shelf }: { now: Date; today: FoodId | undefined; shelf: Shelf }) {
+  const week = sampleWeek(now).map((day) => (day.current ? { ...day, top: today } : day))
   const letters = weekLetters(now)
-  let turn = WAVE.week
   return (
-    <div
-      {...sx(styles.widget, styles.medium, styles.ink)}
-      role="img"
-      aria-label={`${WIDGETS.captions.week}. ${STREAK_NOTE}`}
-    >
+    <div {...sx(styles.widget, styles.medium, styles.ink)} role="img" aria-label={`${WIDGETS.names.week}. ${STREAK_NOTE}`}>
       <div {...sx(styles.weekHead)}>
-        <p {...sx(styles.weekTitle)}>{WIDGETS.captions.week}</p>
+        <p {...sx(styles.weekTitle)}>{WIDGETS.names.week}</p>
         <p {...sx(styles.weekNote)}>{STREAK_NOTE}</p>
       </div>
       <div {...sx(styles.weekDays)}>
@@ -249,7 +254,15 @@ function WeekField({ now, wave }: { now: Date; wave: Wave }) {
             </span>
             <span {...sx(styles.dayNumeral, !day.top && !day.current && styles.bare)}>{day.numeral}</span>
             {day.top ? (
-              <Placed id={day.top} place={WEEK_PLACE} tilt={0} index={turn++} wave={wave} />
+              <Placed
+                key={day.top}
+                id={day.top}
+                box={weekStyle(day.top)}
+                sizes={placeSizes(day.top, WEEK_SIDE)}
+                tilt={0}
+                turn={TURN.week + index}
+                shelf={shelf}
+              />
             ) : (
               <span {...sx(styles.dot)} />
             )}
@@ -266,50 +279,62 @@ const STREAK_NOTE = `${STREAK.days[STREAK.earned - 1]}-day streak`
 /** A share of `--u`, for a length the app gives in points on a 158pt widget. */
 const u = (points: number) => `calc(var(--u) * ${Math.round((points / 158) * 10000) / 10000})`
 
-const TODAY_ROW = '@media (min-width: 760px)'
-const ONE_ROW = '@media (min-width: 1280px)'
+/** From 600px the shelf has three columns; from 1100px the words stand beside it. */
+const THREE = '@media (min-width: 600px)'
+const BESIDE = '@media (min-width: 1100px)'
+/** Under 1100px the widgets stand at most this wide, and the words above them no wider than the block. */
+const MAX_UNIT = '260px'
 
 const styles = stylex.create({
   section: {
     boxSizing: 'border-box',
+    // The streak follows close: two small rewards, read as one run of paper.
+    paddingBottom: 'clamp(40px, 4.5vw, 64px)',
     // No `content-visibility: auto`: its size estimate is exact at one width only, and where it is
     // off, a browser without scroll anchoring (Safari) jumps when the section renders above the viewport.
   },
-  stack: {
+  // Under 1100px the words, then the shelf. From 1100px the words take columns 1 to 4 and the shelf 6 to 12.
+  layout: {
+    display: { default: 'flex', [BESIDE]: 'grid' },
+    flexDirection: 'column',
+    gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+    columnGap: 'var(--lb-gutter)',
+    rowGap: { default: '32px', [THREE]: '40px' },
+    alignItems: 'start',
+  },
+  words: {
+    gridColumn: '1 / span 4',
     display: 'flex',
     flexDirection: 'column',
     gap: { default: '20px', '@media (min-width: 900px)': '28px' },
+    // Over the block, the head's rule ends where the widgets do.
+    alignSelf: 'stretch',
+    maxWidth: { default: 'none', [THREE]: `calc(3 * ${MAX_UNIT} + 40px)`, [BESIDE]: 'none' },
   },
-  // The box the widgets are measured against (`cqi` below), so a narrow phone scales them down whole.
+  // The box the widgets are measured against (`cqi` below), so they scale as one.
   measure: {
+    gridColumn: '6 / -1',
+    width: '100%',
     containerType: 'inline-size',
-    paddingTop: { default: '20px', '@media (min-width: 900px)': '36px' },
   },
   /*
-   * Under 760px: two columns of small widgets, a medium across both. From 760px: four columns.
-   * From 1280px: all five in one row.
+   * A Home Screen's grid, filled edge to edge. Two columns of small widgets on a phone (about the
+   * 170pt of a real one): Today, then Last bite and Add food, then Seven days. From 600px three
+   * columns: Today and Last bite, then Seven days and Add food, so no two fields of one colour
+   * touch. Beside the words it fills its columns exactly; under them it stops at `MAX_UNIT`.
    */
   shelf: {
-    '--gap': { default: '16px', [ONE_ROW]: '24px' },
+    '--gap': { default: '16px', [THREE]: '20px', [BESIDE]: '24px' },
     '--u': {
-      default: 'min(158px, calc((100cqi - 16px) / 2))',
-      [TODAY_ROW]: '158px',
-      [ONE_ROW]: 'min(158px, calc((100cqi - 96px) / 7.2785))',
+      default: 'min(200px, calc((100cqi - var(--gap)) / 2))',
+      [THREE]: `min(${MAX_UNIT}, calc((100cqi - 2 * var(--gap)) / 3))`,
+      [BESIDE]: 'calc((100cqi - 2 * var(--gap)) / 3)',
     },
-    // A medium widget: two small ones and the gap between them (338pt beside 158pt on a phone).
-    '--m': {
-      default: 'calc(var(--u) * 2 + var(--gap))',
-      [ONE_ROW]: 'calc(var(--u) * 2.1392)',
-    },
+    '--m': 'calc(var(--u) * 2 + var(--gap))',
     display: 'grid',
-    gridTemplateColumns: {
-      default: 'repeat(2, var(--u))',
-      [TODAY_ROW]: 'repeat(4, var(--u))',
-      [ONE_ROW]: 'var(--u) var(--m) var(--m) var(--u) var(--u)',
-    },
-    columnGap: 'var(--gap)',
-    rowGap: { default: '20px', [TODAY_ROW]: '28px' },
-    justifyContent: { default: 'center', [ONE_ROW]: 'space-between' },
+    gridTemplateColumns: { default: 'repeat(2, var(--u))', [THREE]: 'repeat(3, var(--u))' },
+    gap: 'var(--gap)',
+    justifyContent: { default: 'center', [THREE]: 'start' },
     listStyleType: 'none',
     margin: 0,
     padding: 0,
@@ -318,20 +343,9 @@ const styles = stylex.create({
     minWidth: 0,
   },
   cellWide: {
-    gridColumn: { default: 'span 2', [ONE_ROW]: 'auto' },
+    gridColumn: 'span 2',
   },
-  // Phone: Today + Add food, Today medium, Seven days, Last bite. Wide: Today, Today medium, Seven days, Add food, Last bite.
-  orderTodaySmall: { order: 1 },
-  orderAdd: { order: { default: 2, [TODAY_ROW]: 3, [ONE_ROW]: 4 } },
-  orderTodayMedium: { order: { default: 3, [TODAY_ROW]: 2 } },
-  orderWeek: { order: { default: 4, [ONE_ROW]: 3 } },
-  orderLast: { order: 5 },
-  figureBox: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '10px',
-    margin: 0,
-  },
+  orderAdd: { order: { default: 0, [THREE]: 1 } },
 
   /* ── A widget: one flat field with the Home Screen's corners. Level, always. ── */
   widget: {
@@ -383,7 +397,7 @@ const styles = stylex.create({
     alignItems: 'flex-start',
     padding: u(16),
   },
-  todayTextWide: { width: '58%', boxSizing: 'border-box' },
+  todayTextWide: { width: '60%', boxSizing: 'border-box' },
   eyebrow: {
     margin: 0,
     fontSize: u(11),
@@ -393,19 +407,23 @@ const styles = stylex.create({
     textTransform: 'uppercase',
     whiteSpace: 'nowrap',
   },
+  // The figure's line keeps one height whatever it reads; a four-digit day is set smaller on its foot.
   figure: {
+    display: 'flex',
+    alignItems: 'flex-end',
     margin: 0,
     fontOpticalSizing: 'none',
     fontVariationSettings: '"opsz" 60',
     fontWeight: 900,
     fontVariantNumeric: 'lining-nums tabular-nums',
     letterSpacing: '-0.035em',
+    lineHeight: 0.98,
     whiteSpace: 'nowrap',
     color: 'var(--lb-cream)',
   },
-  // 36 percent of the height, and 50 percent in the medium.
-  figureSmall: { fontSize: 'calc(var(--u) * 0.36)', lineHeight: 0.98, marginTop: u(1), marginLeft: u(-2) },
-  figureMedium: { fontSize: 'calc(var(--u) * 0.5)', lineHeight: 0.98, marginTop: u(2), marginLeft: u(-3) },
+  // 50 percent of the height.
+  figureMedium: { height: 'calc(var(--u) * 0.49)', fontSize: 'calc(var(--u) * 0.5)', marginTop: u(2), marginLeft: u(-3) },
+  figureMediumLong: { fontSize: 'calc(var(--u) * 0.4)' },
   line: {
     margin: 0,
     fontSize: u(13),
@@ -413,15 +431,6 @@ const styles = stylex.create({
     lineHeight: 1.25,
     whiteSpace: 'nowrap',
   },
-  macros: {
-    margin: 0,
-    marginTop: u(8),
-    fontSize: u(11),
-    fontWeight: 600,
-    lineHeight: 1.25,
-    whiteSpace: 'nowrap',
-  },
-  heavy: { fontWeight: 800 },
 
   /* ── Seven days ── */
   weekHead: {

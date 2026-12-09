@@ -15,6 +15,12 @@ import { cellGeometry } from './cells'
  * Streak (storyboard 8): six cells in sticker order. The first three are earned: pressed on in
  * turn, 200 ms apart, once, when half the row is in view. The last three are still on the sheet:
  * each sticker's own silhouette as a dashed die line around its number of days.
+ *
+ * An earned badge answers the hand, a finger or a mouse alike: pressed, it is held up off the page,
+ * and let go, it is pressed on again. Under a mouse it also lifts a little on hover. A finger that
+ * goes on to scroll the page lets it down where it was (the browser cancels the press), so a badge
+ * never stops the page scrolling. That is play and says nothing new, so the badges stay out of the
+ * tab order. Nothing moves until touched; under reduced motion they only sit there.
  */
 
 const CELLS = STREAK_IDS.map((id, index) => ({
@@ -33,6 +39,10 @@ export function Streak() {
   const handles = useRef<(StickerHandle | null)[]>([])
   const pressed = useRef(new Set<number>())
   const [down, setDown] = useState<readonly number[]>([])
+  // The badge under the mouse, and the badge held by a press. A release presses it on and leaves it
+  // down until the mouse leaves and comes back.
+  const [hover, setHover] = useState<number | null>(null)
+  const [held, setHeld] = useState<number | null>(null)
 
   useEffect(() => {
     if (!inView || reduced) return
@@ -62,16 +72,37 @@ export function Streak() {
               <li key={cell.id} {...sx(styles.cell)}>
                 <span {...sx(styles.shape)} style={{ '--w': cell.width } as CSSProperties}>
                   {cell.earned ? (
-                    <Sticker
-                      ref={(handle) => {
-                        handles.current[index] = handle
+                    <span
+                      {...sx(styles.badge)}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === 'mouse' && !reduced && down.includes(index)) setHover(index)
                       }}
-                      id={cell.id}
-                      width="100%"
-                      sizes="(min-width: 900px) 210px, 150px"
-                      tilt={cell.tilt}
-                      state={reduced || down.includes(index) ? 'down' : 'ghost'}
-                    />
+                      onPointerLeave={() => setHover((was) => (was === index ? null : was))}
+                      onPointerDown={(event) => {
+                        if (reduced || !down.includes(index) || (event.pointerType === 'mouse' && event.button !== 0)) return
+                        // A mouse let go outside the badge still lets go of it.
+                        if (event.pointerType === 'mouse') event.currentTarget.setPointerCapture(event.pointerId)
+                        setHeld(index)
+                      }}
+                      onPointerUp={() => {
+                        if (held !== index) return
+                        setHeld(null)
+                        setHover(null)
+                        void handles.current[index]?.pressOn()
+                      }}
+                      onPointerCancel={() => setHeld((was) => (was === index ? null : was))}
+                    >
+                      <Sticker
+                        ref={(handle) => {
+                          handles.current[index] = handle
+                        }}
+                        id={cell.id}
+                        width="100%"
+                        sizes="(min-width: 900px) 210px, 150px"
+                        tilt={cell.tilt}
+                        state={reduced || down.includes(index) ? (held === index ? 'held' : hover === index ? 'lifted' : 'down') : 'ghost'}
+                      />
+                    </span>
                   ) : (
                     <>
                       <svg
@@ -150,6 +181,14 @@ const styles = stylex.create({
     position: 'relative',
     display: 'block',
     width: 'calc(var(--cell) * var(--w))',
+  },
+  // A press lands on the badge, a pan goes on to the page.
+  badge: {
+    display: 'block',
+    touchAction: 'manipulation',
+    userSelect: 'none',
+    WebkitUserSelect: 'none',
+    WebkitTapHighlightColor: 'transparent',
   },
   die: {
     position: 'absolute',
