@@ -27,7 +27,7 @@ import type { ItemKind, ItemStatus, TripAccent, TripSummary } from "./types"
 
 // Pure display helpers for trips: accents, dates, icons, labels.
 
-export const DEFAULT_ACCENT: TripAccent = "amber"
+const DEFAULT_ACCENT: TripAccent = "amber"
 export const TRIP_ACCENTS: readonly TripAccent[] = ["rose", "amber", "emerald", "sky", "violet"]
 export const ACCENT_LABEL: Record<TripAccent, string> = {
   rose: "Poppy",
@@ -69,7 +69,7 @@ const noonUtc = (iso: string) => new Date(`${iso}T12:00:00Z`)
 // options: these run hundreds of times a render).
 
 /** The parts of a trip date a caller can change. */
-export type TripDateParts = Pick<Intl.DateTimeFormatOptions, "weekday" | "month" | "day" | "year">
+type TripDateParts = Pick<Intl.DateTimeFormatOptions, "weekday" | "month" | "day" | "year">
 
 const TRIP_DATE: TripDateParts = { weekday: "short", month: "short", day: "numeric" }
 const tripDateFormats = new Map<string, Intl.DateTimeFormat>()
@@ -151,7 +151,7 @@ export function formatRange(startIso: string, endIso: string): string {
 
 export type TripPhase = "now" | "upcoming" | "past"
 
-export interface TripTiming {
+interface TripTiming {
   phase: TripPhase
   /** Short status: "Day 3 of 12", "In 23 days", "Tomorrow", "May 2026". */
   label: string
@@ -301,4 +301,25 @@ export const STATUS_LABEL: Record<ItemStatus, string> = {
 
 export function titleCase(text: string): string {
   return text.replace(/[_-]+/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase())
+}
+
+/** The text with its first letter in upper case. */
+export const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** "hawaiianairlines.com" for a link's label. */
+export function linkHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "")
+  } catch {
+    return url
+  }
+}
+
+/** localStorage, or null where it is missing or refused (private mode, tests). */
+export function localStore(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage
+  } catch {
+    return null
+  }
 }

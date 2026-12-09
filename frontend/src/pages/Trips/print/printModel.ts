@@ -1,4 +1,4 @@
-import { dayRoute, distanceMeters, isLocated, routeMeters, splitDay, tripDots, type LngLat } from "../map/geo"
+import { dayRoute, distanceMeters, isLocated, isStop, routeMeters, splitDay, tripDots, type LngLat } from "../map/geo"
 import { bookingTypeLabel } from "../bookings/kinds"
 import { dayCount, formatRange, formatTripDate, plural, resolveAccent, STATUS_LABEL, titleCase } from "../meta"
 import { formatDistance, formatWalkMinutes } from "../reservationView"
@@ -11,7 +11,7 @@ import type { ItineraryItem, Trip, TripAccent, TripDay } from "../types"
 // ── Stops ────────────────────────────────────────────────────────────────
 
 /** One stop, as a reader needs it: what it is, its booking, where it is. */
-export interface StopFacts {
+interface StopFacts {
   title: string
   /** The location's name, when it says more than the title. */
   place: string | null
@@ -51,11 +51,8 @@ export function stopFacts(item: ItineraryItem): StopFacts {
 /** A note with nothing written in it says nothing on paper either. */
 const isBlankNote = (item: ItineraryItem) => item.kind === "note" && !clean(item.title) && !clean(item.notes)
 
-/** Stops and bookings count; headings and notes do not (as on the day page). */
-const isStop = (item: ItineraryItem) => item.kind !== "section" && item.kind !== "note"
-
 /** "1.2 km · 15 min walk", or "14 km · ride" past a walk. Mirrors the day list. */
-export function legLabel(meters: number): string {
+function legLabel(meters: number): string {
   return meters < 2000 ? `${formatDistance(meters)} · ${formatWalkMinutes(meters)}` : `${formatDistance(meters)} · ride`
 }
 
@@ -64,7 +61,7 @@ const MIN_LEG_M = 40
 
 // ── Days ─────────────────────────────────────────────────────────────────
 
-export type PlanRow =
+type PlanRow =
   | { k: "section"; id: string; title: string; time: string | null }
   | {
       k: "stop"
@@ -131,14 +128,14 @@ export function dayCity(trip: Pick<Trip, "destinations">, day: Pick<TripDay, "ci
 }
 
 /** "18° / 9° Clear". */
-export function weatherLabel(day: Pick<TripDay, "weather">): string | null {
+function weatherLabel(day: Pick<TripDay, "weather">): string | null {
   const w = day.weather
   if (!w) return null
   return `${Math.round(w.highC)}° / ${Math.round(w.lowC)}° ${w.condition}`.trim()
 }
 
 /** "5 stops · 4.2 km · 2 to schedule", as the day page says it. */
-export function daySummary(plan: DayPlan): string {
+function daySummary(plan: DayPlan): string {
   return (
     plural(plan.stops, "stop") +
     (plan.meters > 100 ? ` · ${formatDistance(plan.meters)}` : "") +
@@ -164,7 +161,7 @@ export interface PrintBooking {
 }
 
 /** Every booking on the trip, parked ones included, in day order. */
-export function tripBookings(trip: Trip): PrintBooking[] {
+function tripBookings(trip: Trip): PrintBooking[] {
   return trip.days.flatMap((day, index) =>
     day.items
       .filter((item) => item.kind === "reservation")
@@ -189,14 +186,14 @@ export function tripBookings(trip: Trip): PrintBooking[] {
 // ── The printed document ─────────────────────────────────────────────────
 
 /** A map still to draw: the whole trip, or one day's route. */
-export interface PrintStill {
+interface PrintStill {
   key: string
   points: LngLat[]
   center?: LngLat
 }
 
 export const TRIP_STILL = "trip"
-export const dayStillKey = (day: Pick<TripDay, "id">) => `day:${day.id}`
+const dayStillKey = (day: Pick<TripDay, "id">) => `day:${day.id}`
 
 export interface PrintDay {
   id: string

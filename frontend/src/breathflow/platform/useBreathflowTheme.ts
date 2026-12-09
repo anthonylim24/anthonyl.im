@@ -19,7 +19,7 @@ function systemDarkSnapshot(): boolean {
   return window.matchMedia(DARK_QUERY).matches
 }
 
-export function resolveTheme(preference: ThemePreference, systemDark: boolean): 'light' | 'dark' {
+function resolveTheme(preference: ThemePreference, systemDark: boolean): 'light' | 'dark' {
   return preference === 'system' ? (systemDark ? 'dark' : 'light') : preference
 }
 

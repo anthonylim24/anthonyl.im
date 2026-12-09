@@ -5,10 +5,7 @@ import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { chatReducer, initialChat, isBusy, type ChatEvent, type ChatState } from "./chatMachine"
 import { FALLBACK_ERROR, loadChat, saveChat, toHistory, toPrompt } from "./conversation"
 
-export type { ChatMessage, ChatRole } from "./conversation"
-export { STORAGE_KEY } from "./conversation"
-
-export type ChatEvents = {
+type ChatEvents = {
   onSend?: () => void
   /** A chunk of the reply was shown. */
   onChunk?: () => void

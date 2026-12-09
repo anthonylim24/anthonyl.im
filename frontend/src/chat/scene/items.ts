@@ -12,10 +12,8 @@ import { PAINTS, type ItemSpec, type Paint, type Part, type Shape } from '../wor
 import { drawnOnTop, drawnWidth, glassFill, hullMaterial, nearDepth, netMaterial, toyFill, type Drawn, type F, type LimUniforms, type V3 } from './limLook'
 import { ITEM_R, boundsOf, carryMatrix, fitToyMesh, isInk, outlineWidths, type Box, type ToyMesh } from './toyMesh'
 
-export { ITEM_R }
-
 const pw = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e
-const smooth = (k: number) => {
+export const smooth = (k: number) => {
   const x = Math.min(1, Math.max(0, k))
   return x * x * (3 - 2 * x)
 }
@@ -129,7 +127,7 @@ export function bodyRest(spec: ItemSpec): Mesh & { radius: number; half: Vec3; l
 }
 
 /** Darker, slightly cooler version of a colour for the shadow side. */
-export function shadeOf(hex: string): string {
+function shadeOf(hex: string): string {
   const c = new THREE.Color(hex)
   const hsl = { h: 0, s: 0, l: 0 }
   c.getHSL(hsl)
@@ -169,7 +167,7 @@ function rigidGeometry(shape: Shape): THREE.BufferGeometry {
 }
 
 /** A part's colours: its own, and a painted pattern in a second colour. */
-export type Paintwork = Pick<Part, 'color' | 'paint' | 'ink'>
+type Paintwork = Pick<Part, 'color' | 'paint' | 'ink'>
 
 /**
  * Every material a toy, a hoop or a goal is drawn with, shared across the stage. There is one shader
@@ -306,7 +304,7 @@ const out: Vec3 = [0, 0, 0]
  * The parts that ride on an item's body (and its eyes). `update` glues them
  * to wherever the soft body is now, turned and stretched with it.
  */
-export class ItemExtras {
+class ItemExtras {
   readonly group = new THREE.Group()
   private readonly rides: { mesh: THREE.Object3D; rest: Vec3; tilt: number; size: THREE.Vector3 }[] = []
 

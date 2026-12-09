@@ -120,5 +120,4 @@ export const bk = stylex.create({
   rowText: { display: "flex", flexDirection: "column", gap: "0.1875rem", minWidth: 0 },
   rowWhen: { fontFamily: "var(--trips-mono)", fontSize: "0.75rem", letterSpacing: "0.02em", color: "var(--trips-ink-secondary)", fontVariantNumeric: "tabular-nums" },
   empty: { paddingBlock: "0.75rem", borderBottomWidth: "1px", borderBottomStyle: "solid", borderBottomColor: "var(--trips-line)" },
-  typePills: { display: "flex", flexWrap: "wrap", gap: "0.5rem" },
 })

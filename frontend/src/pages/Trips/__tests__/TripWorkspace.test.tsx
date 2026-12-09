@@ -19,7 +19,6 @@ vi.mock("@/lib/safeAuth", () => ({
   useGetToken: () => mockGetToken,
   useAuthReady: () => true,
   useViewer: () => ({ id: "u1", name: "Ant" }),
-  clerkEnabled: true,
 }))
 
 const mockGetTrip = vi.fn()

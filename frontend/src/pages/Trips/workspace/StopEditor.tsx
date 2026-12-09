@@ -73,7 +73,7 @@ export function StopDayPicker({
 
 const STATUSES: ItemStatus[] = ["none", "booked", "optional", "needs_review", "completed", "skipped"]
 
-export interface StopEditorProps {
+interface StopEditorProps {
   item: ItineraryItem
   /** The trip and day: a booking's fields need them. */
   trip?: Trip

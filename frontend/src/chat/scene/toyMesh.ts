@@ -16,7 +16,7 @@ import { cleanItem, ITEMS, type ItemSpec, type Part } from '../world/spec'
 export const ITEM_R = 0.3
 
 /** One colour of the model; `glass` parts let light through (the lit look draws them as glass). */
-export type ToyGroup = { start: number; count: number; color: string; glass: boolean }
+type ToyGroup = { start: number; count: number; color: string; glass: boolean }
 /** Positions (three.js axes, standing on y = 0), triangles, and one index range per colour. */
 export type ToyMesh = { positions: Float32Array; index: Uint16Array; groups: ToyGroup[] }
 export type Box = { lo: Vec3; hi: Vec3 }

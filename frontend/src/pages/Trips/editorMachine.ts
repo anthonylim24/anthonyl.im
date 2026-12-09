@@ -22,7 +22,7 @@ import type { EnhancementRun, Trip, TripAccess } from "./types"
 // until the document changes: the same content would only be refused again.
 
 /** The part of a trip that Undo restores. Dates travel with days: shortening a trip drops days. */
-export type Plan = Pick<Trip, "days" | "startDate" | "endDate" | "ideas">
+type Plan = Pick<Trip, "days" | "startDate" | "endDate" | "ideas">
 
 /**
  * Why a save didn't land, which decides what helps:
@@ -51,7 +51,7 @@ export type Sync =
 
 export type AiRun = "draft" | "trip" | { day: string }
 
-export type Ai =
+type Ai =
   | { k: "idle" }
   /**
    * `live`: a review as the server last described it (its place in the
@@ -79,7 +79,7 @@ export interface HistoryEntry {
   toast: boolean
 }
 
-export interface History {
+interface History {
   past: HistoryEntry[]
   future: HistoryEntry[]
   seq: number
@@ -113,7 +113,7 @@ export type Editor =
       unanswered: readonly Unanswered[]
     }
 
-export interface Unanswered {
+interface Unanswered {
   sent: Trip
   against: string
 }
@@ -184,7 +184,7 @@ export function canResume(state: Editor): state is Ready {
 }
 
 /** The part of the trip a review covers, as the editor names a run. */
-export const reviewOf = (run: EnhancementRun): AiRun => (run.scope === "day" && run.dayId ? { day: run.dayId } : "trip")
+const reviewOf = (run: EnhancementRun): AiRun => (run.scope === "day" && run.dayId ? { day: run.dayId } : "trip")
 
 const plan = (trip: Trip): Plan => ({ days: trip.days, startDate: trip.startDate, endDate: trip.endDate, ideas: trip.ideas })
 const samePlanRefs = (a: Trip, b: Trip) =>

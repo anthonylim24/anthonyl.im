@@ -22,6 +22,7 @@ import { a } from "../atlas.stylex"
 import { DialogFrame } from "../components/kit"
 import { ExitSignal } from "../components/presence"
 import { useClosing, useLeaving } from "../components/presenceHooks"
+import { linkHost } from "../meta"
 import type { ItineraryItem } from "../types"
 import { IDEA_ANCHOR_ATTR, ideaName, type IdeaDetailsProps, type PlaceDetails, type PlacePhoto } from "./contract"
 import { d } from "./details.stylex"
@@ -410,14 +411,6 @@ function Popover({
 const PRICE = ["Free", "Inexpensive", "Moderate", "Expensive", "Very expensive"] as const
 const count = new Intl.NumberFormat("en")
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "")
-  } catch {
-    return url
-  }
-}
-
 /** "Monday: 9:00 AM – 6:00 PM" → ["Monday", "9:00 AM – 6:00 PM"]. */
 function splitDay(line: string): [string, string] {
   const at = line.indexOf(": ")
@@ -551,7 +544,7 @@ function DetailsContent({
                     <li key={link}>
                       <a href={link} target="_blank" rel="noopener noreferrer" {...sx(d.linkRow)}>
                         <Link2 size={16} strokeWidth={1.75} aria-hidden />
-                        {hostOf(link)}
+                        {linkHost(link)}
                       </a>
                     </li>
                   ))}
@@ -663,7 +656,7 @@ function Facts({
         <li {...sx(d.fact)}>
           <a href={website} target="_blank" rel="noopener noreferrer" {...sx(d.factLink)}>
             <Globe {...sx(d.factIcon)} strokeWidth={1.75} aria-hidden />
-            <span {...sx(a.wrap)}>{hostOf(website)}</span>
+            <span {...sx(a.wrap)}>{linkHost(website)}</span>
           </a>
         </li>
       ) : null}

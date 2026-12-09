@@ -52,7 +52,7 @@ export function sameJson(x: unknown, y: unknown): boolean {
 }
 
 /** Fields the editor sends in a PATCH, besides `days`. Each merges on its own. */
-export const TRIP_FIELDS = [
+const TRIP_FIELDS = [
   "name",
   "status",
   "slug",
@@ -93,7 +93,7 @@ export type EveryTripFieldMerges = Assert<
 >
 
 /** Who wins a true conflict. Without one, a conflict makes the merge fail. */
-export type Side = "mine" | "theirs"
+type Side = "mine" | "theirs"
 
 const NO_MERGE = Symbol("conflict")
 type Merged<T> = T | typeof NO_MERGE

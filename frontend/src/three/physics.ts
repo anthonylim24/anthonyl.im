@@ -1,8 +1,8 @@
 /**
  * Static colliders and body-to-body contact for Jelly soft bodies.
  *
- * A collider is a signed distance field with a gradient: sphere, capsule
- * (posts, bars), rounded box turned about +y (a backboard, a net panel) or a
+ * A collider is a signed distance field with a gradient: capsule (posts,
+ * bars), rounded box turned about +y (a backboard, a net panel) or a
  * torus lying flat (a rim). `Jelly.step` projects particles out of them every
  * small step, with Coulomb-style friction and restitution, and keeps an inner
  * core sphere out as well so a fast body cannot tunnel through a thin one.
@@ -18,12 +18,12 @@
 import type { Jelly, Vec3 } from './jelly'
 
 export type Collider = {
-  kind: 'sphere' | 'capsule' | 'box' | 'torus'
-  /** Centre (sphere, box, torus) or one end (capsule). */
+  kind: 'capsule' | 'box' | 'torus'
+  /** Centre (box, torus) or one end (capsule). */
   a: Vec3
   /** The other end (capsule) or the half extents before rounding (box). */
   b: Vec3
-  /** Radius: of the sphere, the capsule, the box's rounded edge, the torus tube. */
+  /** Radius: of the capsule, the box's rounded edge, the torus tube. */
   r: number
   /** Torus ring radius. */
   R: number
@@ -52,7 +52,6 @@ const make = (kind: Collider['kind'], a: Vec3, b: Vec3, r: number, R: number, ya
     bounce: s.bounce ?? 1, friction: s.friction ?? 0.6, on: true, hit: 0, centre: [0, 0, 0], reach: 0, touch: false,
   })
 
-export const sphereCollider = (c: Vec3, r: number, s: Surface = {}) => make('sphere', c, c, r, 0, 0, s)
 export const capsuleCollider = (a: Vec3, b: Vec3, r: number, s: Surface = {}) => make('capsule', a, b, r, 0, 0, s)
 export const boxCollider = (c: Vec3, half: Vec3, yaw = 0, round = 0.02, s: Surface = {}) => make('box', c, half, round, 0, yaw, s)
 /** A ring lying flat (its axis is +y). */
@@ -69,25 +68,13 @@ export function bound(c: Collider): Collider {
     c.centre[0] = c.a[0]
     c.centre[1] = c.a[1]
     c.centre[2] = c.a[2]
-    c.reach = c.kind === 'sphere' ? c.r : c.kind === 'torus' ? c.R + c.r : Math.hypot(c.b[0], c.b[1], c.b[2]) + c.r
+    c.reach = c.kind === 'torus' ? c.R + c.r : Math.hypot(c.b[0], c.b[1], c.b[2]) + c.r
   }
   return c
 }
 
 /** Signed distance from a point to a collider's surface; `n` receives the outward unit normal there. */
 export function sdf(c: Collider, x: number, y: number, z: number, n: Vec3): number {
-  if (c.kind === 'sphere') {
-    const dx = x - c.a[0]
-    const dy = y - c.a[1]
-    const dz = z - c.a[2]
-    const l = Math.hypot(dx, dy, dz)
-    if (l < 1e-9) {
-      n[0] = 0; n[1] = 1; n[2] = 0
-    } else {
-      n[0] = dx / l; n[1] = dy / l; n[2] = dz / l
-    }
-    return l - c.r
-  }
   if (c.kind === 'capsule') {
     const ex = c.b[0] - c.a[0]
     const ey = c.b[1] - c.a[1]
@@ -161,7 +148,7 @@ const vb: Vec3 = [0, 0, 0]
 const oa: Vec3 = [0, 0, 0]
 const ob: Vec3 = [0, 0, 0]
 
-export type ContactOptions = {
+type ContactOptions = {
   /** Share of the correction each body takes (inverse-mass fractions; they sum to 1). */
   wa: number
   wb: number

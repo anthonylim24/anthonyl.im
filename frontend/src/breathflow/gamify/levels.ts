@@ -1,4 +1,4 @@
-export const MAX_LEVEL = 50
+const MAX_LEVEL = 50
 
 /** Total XP required to reach level L: sum of (80 + 20i) for i in 1..L-1. */
 export function xpForLevel(level: number): number {
@@ -37,7 +37,7 @@ export function getLevelTitle(level: number): string {
   return title
 }
 
-export interface LevelProgress {
+interface LevelProgress {
   level: number
   title: string
   /** XP accumulated inside the current level. */

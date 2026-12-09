@@ -63,9 +63,3 @@ const NO_VIEWER = { id: null, name: null }
 const noopGetToken = async (): Promise<string | null> => null
 const devGetToken = async (): Promise<string | null> => DEV_BEARER
 
-/**
- * Whether this build has SOME form of auth wired up. True when a dev
- * bearer is configured OR Clerk is enabled. Pages use this to decide
- * whether to fire authed network calls or render a config-issue banner.
- */
-export const clerkEnabled = DEV_BEARER !== null || CLERK_ENABLED

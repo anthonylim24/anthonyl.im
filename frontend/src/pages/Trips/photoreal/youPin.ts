@@ -30,9 +30,9 @@ import {
 import { damp, type TerrainHit } from "./terrainAnchor"
 
 const PIN_PROFILE_HEIGHT = 4.12
-export const YOU_PIN_SCALE = 5.2
+const YOU_PIN_SCALE = 5.2
 export const YOU_PIN_HEIGHT = PIN_PROFILE_HEIGHT * YOU_PIN_SCALE
-export const YOU_PUDDLE_RADIUS = 20
+const YOU_PUDDLE_RADIUS = 20
 const SURFACE_LIFT = 0.45
 const DROP_HEIGHT = 36
 const Y_LAMBDA = 5.8

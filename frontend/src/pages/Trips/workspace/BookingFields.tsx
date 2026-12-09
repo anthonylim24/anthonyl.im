@@ -21,7 +21,7 @@ import { ZoneField } from "../bookings/ZoneField"
 import { BOOKING_STATUS_LABEL, BOOKING_STATUSES, bookingStatus, bookingStatusPatch } from "../bookings/status"
 import { isBookingDetail } from "./stopFields"
 
-export interface BookingFieldsProps {
+interface BookingFieldsProps {
   item: ItineraryItem
   /** A patch for the item: `reservation` always arrives whole, `time` / `endTime` alone; the status moves `status` with it. */
   onChange: (patch: Partial<ItineraryItem>) => void

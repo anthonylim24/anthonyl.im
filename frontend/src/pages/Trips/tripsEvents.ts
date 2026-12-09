@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import type { Trip } from "./types"
 
-export const TRIP_CHANGED_EVENT = "anthonyl:trip-changed"
+const TRIP_CHANGED_EVENT = "anthonyl:trip-changed"
 
 export function emitTripChanged(trip: Trip) {
   window.dispatchEvent(new CustomEvent(TRIP_CHANGED_EVENT, { detail: { trip } }))

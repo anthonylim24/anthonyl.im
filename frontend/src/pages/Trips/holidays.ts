@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import { fetchExternal, parseJson, requireOk } from "../../effect/http"
 import { TimeoutError } from "../../effect/errors"
 import { runPromise } from "../../effect/runtime"
-import { todayIsoIn } from "./meta"
+import { localStore, todayIsoIn } from "./meta"
 import { dayCountryCodes } from "./prep/countryPlaces"
 import type { Trip } from "./types"
 
@@ -53,7 +53,7 @@ export function readHolidays(body: unknown, country: string): Holiday[] {
 }
 
 /** A day the trip has, the country it is spent in, and the Nager.Date list that covers it. */
-export interface HolidayDay {
+interface HolidayDay {
   dayId: string
   date: string
   country: string
@@ -109,20 +109,12 @@ const memory = new Map<string, { at: number; holidays: Holiday[] }>()
 /** Lists in flight, so the day header and Essentials asking at once share one request. */
 const inflight = new Map<string, Promise<Holiday[]>>()
 
-function storage(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage
-  } catch {
-    return null
-  }
-}
-
 function readCached(list: string): Holiday[] | null {
   const now = Date.now()
   const hit = memory.get(list)
   if (hit && now - hit.at < TTL_MS) return hit.holidays
   try {
-    const raw = storage()?.getItem(STORE_PREFIX + list)
+    const raw = localStore()?.getItem(STORE_PREFIX + list)
     if (!raw) return null
     const parsed = JSON.parse(raw) as { at?: unknown; holidays?: unknown }
     if (typeof parsed.at !== "number" || now - parsed.at >= TTL_MS) return null
@@ -143,7 +135,7 @@ function writeCached(list: string, holidays: Holiday[]) {
   const now = Date.now()
   memory.set(list, { at: now, holidays })
   try {
-    storage()?.setItem(STORE_PREFIX + list, JSON.stringify({ at: now, holidays }))
+    localStore()?.setItem(STORE_PREFIX + list, JSON.stringify({ at: now, holidays }))
   } catch {
     // Full or blocked storage: the memory copy still serves this visit.
   }

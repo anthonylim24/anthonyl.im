@@ -27,7 +27,7 @@ export interface LensSpec {
 }
 
 /** Index of refraction: crown glass. */
-export const IOR = 1.5
+const IOR = 1.5
 /** The ray reaches the backdrop this far below the glass, as a share of the bezel. */
 const STANDOFF = 0.35
 /** The steepest tilt the rim may take; a vertical wall would bend light without limit. */

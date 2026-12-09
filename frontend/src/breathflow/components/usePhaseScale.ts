@@ -12,7 +12,7 @@ const PHASE_AMPLITUDE: Record<BreathPhase, number> = {
   [BREATH_PHASES.REST]: 0.74,
 }
 
-export interface PhaseScaleTarget {
+interface PhaseScaleTarget {
   phase: BreathPhase
   /** Amplitude at the start of the current phase. */
   from: number

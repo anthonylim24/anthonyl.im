@@ -24,7 +24,7 @@ function sourceLabel(source: ConciergeSource): string {
   }
 }
 
-export function ConciergeSourceChips({ sources }: { sources: ConciergeSource[] }) {
+function ConciergeSourceChips({ sources }: { sources: ConciergeSource[] }) {
   if (sources.length === 0) return null
   return (
     <div {...sx(c.sources)} role="group" aria-label="Sources">
@@ -49,7 +49,7 @@ export function ConciergeSourceChips({ sources }: { sources: ConciergeSource[] }
 }
 
 /** One line saying what the concierge is doing, from real tool activity. */
-export function ConciergeStatusLine({ status, afterText }: { status: ConciergeStatus | null; afterText?: boolean }) {
+function ConciergeStatusLine({ status, afterText }: { status: ConciergeStatus | null; afterText?: boolean }) {
   const label = status?.label ?? "Thinking"
   return (
     <div {...sx(c.status, afterText ? c.statusAfterText : undefined)} data-concierge-status={status?.kind ?? "thinking"}>
@@ -92,7 +92,7 @@ export interface AssistantActions {
   dismissActionError: () => void
 }
 
-export interface AssistantMessageProps {
+interface AssistantMessageProps {
   message: ChatMessage
   trip: Trip | null
   dayId?: string

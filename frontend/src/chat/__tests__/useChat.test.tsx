@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { STORAGE_KEY, useChat } from '../useChat'
+import { STORAGE_KEY } from '../conversation'
+import { useChat } from '../useChat'
 import { HttpStatusError } from '../../effect/errors'
 import { isReloadBlocked } from '../../lib/serviceWorker'
 

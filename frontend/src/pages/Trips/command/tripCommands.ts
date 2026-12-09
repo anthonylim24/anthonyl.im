@@ -27,10 +27,10 @@ import type { Command } from "./commands"
 // Palette commands built from a trip document and the workspace's actions.
 // Pure: the workspace passes callbacks in and registers what comes out.
 
-export type TripTab = "itinerary" | "budget" | "checklist" | "essentials" | "neighborhoods"
+type TripTab = "itinerary" | "budget" | "checklist" | "essentials" | "neighborhoods"
 
 /** What the workspace can do. An action left out is not offered. */
-export interface TripCommandActions {
+interface TripCommandActions {
   share?: () => void
   improve?: () => void
   details?: () => void
@@ -41,7 +41,7 @@ export interface TripCommandActions {
   instagram?: () => void
 }
 
-export interface TripCommandsInput {
+interface TripCommandsInput {
   trip: Trip
   /** `/trips/<slug or id>`. */
   basePath: string

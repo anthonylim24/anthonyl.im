@@ -62,7 +62,7 @@ export function lodgingBrief(name: string): string {
 }
 
 /** The stay a night belongs to: night 2 of 4 at Halekulani. */
-export interface StayNight {
+interface StayNight {
   /** The day the stay starts on (check-in). */
   dayId: string
   itemId: string

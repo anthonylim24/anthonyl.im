@@ -8,7 +8,7 @@ import { zoneShortName } from "./lines"
 // The choices a booking's editor offers: which day it ends on, and which
 // time zone it lands in. Pure, so the lists are tested without a browser.
 
-export interface Choice {
+interface Choice {
   /** "" clears the field. */
   value: string
   label: string

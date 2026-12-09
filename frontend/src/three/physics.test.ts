@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Jelly, icosphere, type Vec3 } from './jelly'
-import { bodyImpulse, boxCollider, capsuleCollider, reachAlong, sdf, shapeCentre, sphereCollider, torusCollider, type BodyShape } from './physics'
+import { bodyImpulse, boxCollider, capsuleCollider, reachAlong, sdf, shapeCentre, torusCollider, type BodyShape } from './physics'
 
 /** A small ball of particles: an octahedron, subdivided once. */
 function ball(r: number, at: Vec3): number[] {
@@ -29,9 +29,7 @@ const n: Vec3 = [0, 0, 0]
 const v: Vec3 = [0, 0, 0]
 
 describe('sdf', () => {
-  it('measures a sphere and a capsule', () => {
-    expect(sdf(sphereCollider([1, 2, 3], 0.5), 1, 4, 3, n)).toBeCloseTo(1.5)
-    expect(n).toEqual([0, 1, 0])
+  it('measures a capsule', () => {
     const post = capsuleCollider([0, 0, 0], [0, 2, 0], 0.1)
     expect(sdf(post, 1, 1, 0, n)).toBeCloseTo(0.9)
     expect(n[0]).toBeCloseTo(1)

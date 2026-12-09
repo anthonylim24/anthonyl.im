@@ -7,6 +7,7 @@ import { dayCount, formatClock, formatRange, formatTripDate, plural } from "../m
 import { FAHRENHEIT, formatTemp, weatherKind, wetSpells, wetWord, type DayForecast } from "../forecast"
 import { clockLabel, clockRange } from "../timeline/timeline"
 import { formatMinutes } from "../timeline/travel"
+import { isStop } from "../map/geo"
 import { ItemIcon } from "../ItemIcon"
 import { Menu, type MenuItem } from "../components/kit"
 import { Parts } from "../workspace/Parts"
@@ -166,8 +167,6 @@ const LATE_STEPS = [
   { minutes: 30, label: "Running late · 30 min" },
   { minutes: 60, label: "Running late · 1 hour" },
 ] as const
-
-const isStop = (item: ItineraryItem) => item.kind !== "section" && item.kind !== "note"
 
 function During({
   trip,

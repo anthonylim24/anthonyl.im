@@ -58,7 +58,7 @@ function byNewest(a: CompletedSession, b: CompletedSession): number {
  * keeping the other side's `localDay` when the primary copy lacks one (cloud
  * rows do not carry it).
  */
-export function mergeSessionLogs(
+function mergeSessionLogs(
   primary: readonly CompletedSession[],
   secondary: readonly CompletedSession[],
 ): CompletedSession[] {

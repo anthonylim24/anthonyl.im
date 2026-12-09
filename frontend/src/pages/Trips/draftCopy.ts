@@ -4,7 +4,7 @@ import { plural } from "./meta"
 // workspace's "Draft with AI" so the two never describe one result in two ways.
 
 /** "Day 3 needs another go: open it and use “Ideas for this day”." Empty when every day came back full. */
-export function thinDaysText(incompleteDays: readonly number[]): string {
+function thinDaysText(incompleteDays: readonly number[]): string {
   if (incompleteDays.length === 0) return ""
   const days = [...incompleteDays].sort((x, y) => x - y)
   return days.length === 1

@@ -36,7 +36,7 @@ export type PersistedGamificationState = Pick<GamificationState, 'legacyXp' | 's
  * running total, so it holds the legacy XP only, and what they add to it is
  * legacy too.
  */
-export interface StoredGamification {
+interface StoredGamification {
   xp: number
   earnedBadges: string[]
   selectedTheme: string
@@ -50,7 +50,7 @@ export interface StoredGamification {
  * it. `ownerId` is the account the device's data belonged to when it was
  * written, or null before any had signed in.
  */
-export interface StoredSessionXp {
+interface StoredSessionXp {
   sessionXp: Record<string, number>
   ownerId: string | null
 }
@@ -127,7 +127,7 @@ function isErasedByOlderVersion(record: unknown, progress: PersistedGamification
  * session earned counts for the account it was written for, or for the first
  * to sign in when it was written before any had, and not after an erase.
  */
-export function readStoredProgress(record: unknown, ledger: unknown, ownerId: string | null): PersistedGamificationState {
+function readStoredProgress(record: unknown, ledger: unknown, ownerId: string | null): PersistedGamificationState {
   const progress = { ...migratePersistedGamificationState(record), sessionXp: {} }
   if (!isRecord(ledger) || isErasedByOlderVersion(record, progress)) return progress
   return ledger.ownerId === null || ledger.ownerId === ownerId ? { ...progress, sessionXp: parseSessionXp(ledger.sessionXp) } : progress

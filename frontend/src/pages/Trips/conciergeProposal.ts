@@ -34,10 +34,6 @@ export function dayWeekday(day: Pick<TripDay, "date">): string {
   return formatDate(weekday, day.date)
 }
 
-export function dayLabel(day: TripDay, index: number): string {
-  return day.title?.trim() || `Day ${index + 1}`
-}
-
 function withDay(days: TripDay[], dayId: string, fn: (day: TripDay) => TripDay): TripDay[] {
   return days.map((day) => (day.id === dayId ? fn(day) : day))
 }
@@ -50,7 +46,7 @@ function find(days: TripDay[], itemId: string): { day: TripDay; item: ItineraryI
   return null
 }
 
-export interface ApplyResult {
+interface ApplyResult {
   days: TripDay[]
   /** Change ids that took effect. */
   applied: string[]
@@ -177,7 +173,7 @@ export function restoreSnapshot(days: TripDay[], snapshot: DaySnapshot): TripDay
   })
 }
 
-export interface ChangeLine {
+interface ChangeLine {
   op: ProposalChange["op"]
   /** Mono column on the left: a time, or a short verb. */
   lead: string

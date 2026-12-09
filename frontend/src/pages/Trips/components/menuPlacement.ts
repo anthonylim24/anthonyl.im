@@ -10,7 +10,7 @@ export interface Box {
   left: number
 }
 
-export interface MenuPlacement {
+interface MenuPlacement {
   top: number
   left: number
   /** Opens upward (it sits above its button). */

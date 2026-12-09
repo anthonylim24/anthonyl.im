@@ -10,7 +10,7 @@ import { BREATH_PHASES, type BreathPhase } from '@/lib/constants'
 
 export type CueKind = 'start' | 'complete' | BreathPhase
 
-export interface AudioSettings {
+interface AudioSettings {
   enabled: boolean
   /** 0–1, default 0.3. */
   volume: number

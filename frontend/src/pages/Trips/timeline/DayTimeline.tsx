@@ -2,10 +2,11 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { Footprints, Pencil, Plane, Route, Sunrise, Sunset, TrainFront, TriangleAlert } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
+import { clockMinutes } from "../dayClock"
 import { ItemIcon } from "../ItemIcon"
 import { splitDay } from "../map/geo"
 import { FAHRENHEIT, formatTemp, soaking, weatherKind, wetDuring, wetSpells, wetWord, type DayForecast, type WetSpell } from "../forecast"
-import { plural, titleCase } from "../meta"
+import { capitalise, plural, titleCase } from "../meta"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 import { scrollBehavior } from "../workspace/scroll"
 import { rainLine } from "../workspace/stopAlerts"
@@ -13,7 +14,6 @@ import { DoneFold } from "./DoneFold"
 import { StopRef } from "./StopRef"
 import {
   clockLabel,
-  clockMinutes,
   clockRange,
   doneFold,
   FREE_LABEL_MIN,
@@ -98,7 +98,6 @@ const bareClock = (minutes: number) => clockLabel(minutes).replace(/ [AP]M$/, ""
 
 /** Screen readers say "tilde" for ~; "about" is what is meant. */
 const spoken = (text: string) => text.replace(/~(?=\d)/g, "about ")
-const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 function category(item: ItineraryItem): string | null {
   const raw = item.kind === "reservation" ? (item.reservation?.type ?? "booking") : item.location?.category
@@ -362,7 +361,7 @@ export function DayTimeline({ trip, day, activeId, hotId, onSelect, onEdit, onHo
         wet ? `${rainLine(wet, b.start, b.end).replace(" · ", ", ")} chance` : null,
       ]
         .filter((part): part is string => Boolean(part))
-        .map(sentence)
+        .map(capitalise)
         .join(". "),
     )
 

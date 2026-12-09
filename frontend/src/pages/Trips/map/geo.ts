@@ -133,6 +133,9 @@ export const TO_SCHEDULE = "To schedule"
 
 export const isToSchedule = (item: ItineraryItem) => item.kind === "section" && (item.title ?? "").trim() === TO_SCHEDULE
 
+/** Stops and bookings; headings and notes are not stops. */
+export const isStop = (item: ItineraryItem) => item.kind !== "section" && item.kind !== "note"
+
 /** The day's plan proper, and the places parked under "To schedule". */
 export function splitDay(day: Pick<TripDay, "items">): { planned: ItineraryItem[]; parked: ItineraryItem[] } {
   const at = day.items.findIndex(isToSchedule)
@@ -334,7 +337,7 @@ export function sliceView(
 }
 
 /** A pin where the camera puts it on screen, with its place in the day (its number). */
-export interface ScreenPin {
+interface ScreenPin {
   id: string
   x: number
   y: number

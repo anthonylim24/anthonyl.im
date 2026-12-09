@@ -14,7 +14,7 @@ export const GROUPS: ReadonlyArray<{ id: ChecklistGroup; label: string }> = [
   { id: "documents", label: "Documents" },
 ]
 
-export interface Progress {
+interface Progress {
   done: number
   total: number
 }
@@ -114,7 +114,7 @@ export function restoreItems(list: readonly ChecklistItem[], removed: readonly R
 
 // ── Suggestions ──────────────────────────────────────────────────────────
 
-export interface ChecklistSuggestion {
+interface ChecklistSuggestion {
   text: string
   group: ChecklistGroup
 }

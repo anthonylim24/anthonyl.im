@@ -7,7 +7,7 @@ import type { Trip } from "../types"
 // first time someone prints, not with the workspace.
 const PrintItinerary = lazyRetry(() => import("./PrintItinerary").then((m) => ({ default: m.PrintItinerary })))
 
-export interface PrintItineraryControls {
+interface PrintItineraryControls {
   /** True from `print()` until the dialog is over (or cancelled, or the printout failed to load). */
   printing: boolean
   /** Prepare the printout and open the print dialog. Ignored while printing or without a trip. */

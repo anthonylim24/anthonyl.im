@@ -35,7 +35,7 @@ function planEnd(items: readonly ItineraryItem[]): number {
 }
 
 /** Last on the route: above a "To schedule" heading, whose places stay parked. */
-export function insertBeforeParked(items: readonly ItineraryItem[], item: ItineraryItem): ItineraryItem[] {
+function insertBeforeParked(items: readonly ItineraryItem[], item: ItineraryItem): ItineraryItem[] {
   const at = planEnd(items)
   return [...items.slice(0, at), item, ...items.slice(at)]
 }

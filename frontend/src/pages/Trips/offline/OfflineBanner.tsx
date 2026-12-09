@@ -7,7 +7,7 @@ import { banner as s } from "./offline.stylex"
 // copy kept on this device, and when edits on a trip just left didn't
 // reach the server. Always in the page, so screen readers hear it appear.
 
-export interface OfflineBannerProps {
+interface OfflineBannerProps {
   /** From `copyBannerText`. */
   copy: string | null
   /** From `leftUnsavedText`. */

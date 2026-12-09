@@ -4,7 +4,7 @@ import type { CompletedSession } from '@/stores/historyStore'
 import { getProtocol } from '../protocols/catalog'
 import type { ProtocolCategory } from '../protocols/types'
 
-export interface WeekSummary {
+interface WeekSummary {
   /** Distinct local days practiced in the last 7 days (including today). */
   activeDays: number
   minutes: number

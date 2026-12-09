@@ -1,8 +1,8 @@
 import type { Sync } from "../editorMachine"
 
-export type Tone = "ok" | "busy" | "waiting" | "error"
+type Tone = "ok" | "busy" | "waiting" | "error"
 
-export interface SaveWords {
+interface SaveWords {
   word: "Saved" | "Saving" | "Offline" | "Not saved"
   detail: string | null
   tone: Tone

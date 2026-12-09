@@ -14,7 +14,7 @@ import { COUNTRY_NAMES, type CountryCode, type CountryName } from "./countryPlac
 // same codes; `prep/__tests__/countries.test.ts` checks every code, currency
 // and zone against `Intl`.
 
-export interface EmergencyNumber {
+interface EmergencyNumber {
   /** "Police", "Ambulance", "Emergency". */
   label: string
   number: string

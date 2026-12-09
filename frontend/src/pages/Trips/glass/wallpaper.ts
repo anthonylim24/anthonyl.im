@@ -6,7 +6,7 @@
 
 import type { Linear, WallPalette } from "./palette"
 
-export interface WallSpec {
+interface WallSpec {
   /** Pixels to paint: the viewport at a fraction of its size (it is soft). */
   width: number
   height: number

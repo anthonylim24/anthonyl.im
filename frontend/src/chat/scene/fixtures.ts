@@ -14,7 +14,7 @@ import type { Vec3 } from '../../three/jelly'
 import type { ItemSpec } from '../world/spec'
 import { solidGeometry, type ItemMaterials } from './items'
 
-export type FixtureKind = 'hoop' | 'goal'
+type FixtureKind = 'hoop' | 'goal'
 export const fixtureKind = (spec: ItemSpec): FixtureKind | null =>
   spec.traits.includes('hoop') ? 'hoop' : spec.traits.includes('goal') ? 'goal' : null
 

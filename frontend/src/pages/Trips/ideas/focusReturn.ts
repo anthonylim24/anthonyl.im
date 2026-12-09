@@ -9,7 +9,7 @@ import { IDEA_ANCHOR_ATTR, IDEA_ROW_ATTR } from "./contract"
 const shown = (el: HTMLElement) => el.getClientRects().length > 0
 
 /** In client pixels. */
-export interface Spot {
+interface Spot {
   x: number
   y: number
 }

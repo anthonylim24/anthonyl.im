@@ -6,7 +6,7 @@ import type { Box } from "../components/menuPlacement"
 
 export type PreviewSide = "above" | "below" | "right" | "left"
 
-export interface PreviewPlacement {
+interface PreviewPlacement {
   top: number
   left: number
   side: PreviewSide

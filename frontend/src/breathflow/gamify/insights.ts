@@ -1,8 +1,8 @@
 import { TECHNIQUE_IDS } from '@/lib/constants'
 import type { BreathingProtocol, ProtocolCategory } from '../protocols/types'
 
-export type InsightLabel = 'High' | 'Strong' | 'Steady' | 'Started'
-export type DoseLabel = 'Brief' | 'Short' | 'Full' | 'Long'
+type InsightLabel = 'High' | 'Strong' | 'Steady' | 'Started'
+type DoseLabel = 'Brief' | 'Short' | 'Full' | 'Long'
 
 export interface SessionInsight {
   /** What this session likely did, by category (CO2/Power override). */
@@ -15,7 +15,7 @@ export interface SessionInsight {
   nextStep: string
 }
 
-export interface InsightInput {
+interface InsightInput {
   protocol: BreathingProtocol
   rounds: number
   durationSeconds: number

@@ -17,7 +17,7 @@ export type DatePlan = "shift" | "keep"
 /** Stops on days that fall outside the new range: saved to the trip's Ideas, or removed. */
 export type OutsideStops = "ideas" | "delete"
 
-export interface DatesChange {
+interface DatesChange {
   startDate: string
   endDate: string
   plan: DatePlan
@@ -36,7 +36,7 @@ export interface DetailsPatch {
   dates?: DatesChange
 }
 
-export interface DayFit {
+interface DayFit {
   days: TripDay[]
   /** Days with no place in the new range, in trip order. */
   dropped: TripDay[]

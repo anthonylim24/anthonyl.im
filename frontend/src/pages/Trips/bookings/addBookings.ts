@@ -56,7 +56,7 @@ export interface BookingDraft {
 const same = (x: string | undefined, y: string | undefined) => !!x && !!y && x.trim().toLowerCase() === y.trim().toLowerCase()
 
 /** The day this booking is already on: the same confirmation code, or the same title at the same time, on its date. */
-export function alreadyOn(days: readonly TripDay[], date: string, item: Pick<ItineraryItem, "title" | "time" | "reservation">): TripDay | null {
+function alreadyOn(days: readonly TripDay[], date: string, item: Pick<ItineraryItem, "title" | "time" | "reservation">): TripDay | null {
   for (const day of days) {
     for (const existing of day.items) {
       if (existing.kind !== "reservation") continue

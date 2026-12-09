@@ -11,9 +11,9 @@ import { getAudioContext, holdAudio, releaseAudio } from './audio'
  * releases every node.
  */
 
-export const SOUNDSCAPE_IDS = ['off', 'tide', 'rain', 'drone'] as const
+const SOUNDSCAPE_IDS = ['off', 'tide', 'rain', 'drone'] as const
 export type SoundscapeId = typeof SOUNDSCAPE_IDS[number]
-export type ActiveSoundscapeId = Exclude<SoundscapeId, 'off'>
+type ActiveSoundscapeId = Exclude<SoundscapeId, 'off'>
 
 export const SOUNDSCAPES: readonly { id: SoundscapeId; name: string; blurb: string }[] = [
   { id: 'off', name: 'Quiet', blurb: 'Cues only' },
@@ -33,7 +33,7 @@ export interface Soundscape {
   stop: () => void
 }
 
-export interface BreathMix {
+interface BreathMix {
   /** Low-pass cutoff of the main layer, Hz. */
   cutoff: number
   /** Gain of the main layer, 0..1. */

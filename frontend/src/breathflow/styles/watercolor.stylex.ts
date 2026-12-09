@@ -130,12 +130,7 @@ export const wc = stylex.create({
     backgroundColor: 'color-mix(in srgb, var(--bw-accent) 15%, transparent)',
   },
 
-  // ── Page columns & type ──────────────────────────────────────────
-  column: {
-    marginInline: 'auto',
-    width: '100%',
-    maxWidth: '46rem',
-  },
+  // ── Type ─────────────────────────────────────────────────────────
   eyebrow: {
     fontSize: '0.75rem',
     letterSpacing: '0.14em',
@@ -178,11 +173,6 @@ export const wc = stylex.create({
     gap: '1rem',
     flexWrap: 'wrap',
     marginBottom: '1.25rem',
-  },
-  rule: {
-    height: '1px',
-    borderWidth: 0,
-    backgroundImage: 'linear-gradient(90deg, transparent, var(--bw-border) 12%, var(--bw-border) 88%, transparent)',
   },
 
   // ── Bloom stage ──────────────────────────────────────────────────

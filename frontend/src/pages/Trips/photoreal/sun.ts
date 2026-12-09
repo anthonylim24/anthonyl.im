@@ -5,7 +5,7 @@
 
 const DEG = Math.PI / 180
 
-export interface Sun {
+interface Sun {
   /** Unit vector pointing at the light (the moon's stand-in after dark). */
   dir: { x: number; y: number; z: number }
   azimuth: number

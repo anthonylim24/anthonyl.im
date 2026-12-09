@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu'
 
 /** Small deterministic PRNG (mulberry32). */
-export function rng(seed: number) {
+function rng(seed: number) {
   let a = seed >>> 0
   return () => {
     a = (a + 0x6d2b79f5) >>> 0

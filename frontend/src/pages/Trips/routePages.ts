@@ -2,7 +2,7 @@
 // The router decides what renders; this only lets the page's chunk start
 // downloading alongside the layout's instead of after the sign-in gate.
 
-export type TripsPage = "index" | "create" | "join" | "trip"
+type TripsPage = "index" | "create" | "join" | "trip"
 
 export function tripsPageAt(pathname: string): TripsPage | null {
   const path = pathname.replace(/\/+$/, "")

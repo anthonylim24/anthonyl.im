@@ -35,7 +35,7 @@ const CURRENCY = /^[A-Z]{3}$/
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,78}[a-z0-9])?$/
 const RESERVED_SLUGS = new Set(["new", "join", "korea-2026"])
 
-export interface Sanitized {
+interface Sanitized {
   trip: Trip
   /** What had to change, in words for a notice ("the notes of “Fado dinner” (day 3)"). Empty when nothing did. */
   shortened: string[]

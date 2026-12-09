@@ -7,7 +7,7 @@ import { getProtocol } from '../protocols/catalog'
 import { checkBadgeUnlocks } from '../gamify/badges'
 import { calculateXP, plannedLengthShare } from '../gamify/xp'
 
-export interface CompletionInput {
+interface CompletionInput {
   techniqueId: TechniqueId
   /** Rounds actually breathed. */
   rounds: number

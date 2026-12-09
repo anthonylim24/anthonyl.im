@@ -14,7 +14,7 @@ export type Rates = Readonly<Record<string, number>>
 
 // ── Limits (mirror server/src/trips/types.ts, so a save is never rejected) ──
 
-export const MAX_AMOUNT = 1_000_000_000
+const MAX_AMOUNT = 1_000_000_000
 export const TITLE_MAX = LIMITS.expenseTitle
 export const NAME_MAX = LIMITS.personName
 /** Characters an amount field takes: "1,000,000,000.00" with room for a symbol and spaces. */
@@ -29,13 +29,13 @@ export const isCurrencyCode = (code: string): boolean => CODE.test(code)
 
 // ── Currencies ───────────────────────────────────────────────────────────
 
-export interface CurrencyInfo {
+interface CurrencyInfo {
   code: string
   name: string
 }
 
 /** The currencies offered in pickers, roughly by how often travellers meet them. */
-export const CURRENCIES: readonly CurrencyInfo[] = [
+const CURRENCIES: readonly CurrencyInfo[] = [
   { code: "USD", name: "US dollar" },
   { code: "EUR", name: "Euro" },
   { code: "GBP", name: "British pound" },
@@ -121,7 +121,7 @@ export function roundMinor(amount: number, currency: string): number {
 
 // ── Formatting ───────────────────────────────────────────────────────────
 
-export interface MoneyFormat {
+interface MoneyFormat {
   /** Shorten large figures ("€12K", "₩1.2M"); amounts under 10,000 stay exact. */
   compact?: boolean
   locale?: string
@@ -391,13 +391,13 @@ export function foreignCurrencies(trip: Pick<Trip, "days" | "expenses">, base: s
   return [...found].sort()
 }
 
-export interface CategoryTotal {
+interface CategoryTotal {
   category: ExpenseCategory
   planned: number
   spent: number
 }
 
-export interface DayTotal {
+interface DayTotal {
   dayId: string
   planned: number
   spent: number
@@ -573,7 +573,7 @@ export function balances(trip: Trip, rates: Rates, people: readonly TripPerson[]
   return [...rows.values()].map((row) => ({ ...row, net: row.paid - row.share }))
 }
 
-export interface Transfer {
+interface Transfer {
   from: string
   to: string
   amount: number

@@ -84,7 +84,7 @@ export interface RankedProtocol {
   score: number
 }
 
-export interface Recommendation {
+interface Recommendation {
   top: RankedProtocol
   alternatives: [RankedProtocol, RankedProtocol]
 }
@@ -114,7 +114,7 @@ function isLateNight(hour: number): boolean {
   return hour >= 21 || hour < 5
 }
 
-export function scoreProtocol(
+function scoreProtocol(
   protocol: BreathingProtocol,
   plannedSeconds: number,
   input: RecommendationInput,

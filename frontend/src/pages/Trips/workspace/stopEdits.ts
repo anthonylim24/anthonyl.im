@@ -16,7 +16,7 @@ export const INLINE_EDITOR_QUERY = "(min-width: 640px)"
 
 type Edit = (fn: (days: TripDay[]) => TripDay[], undo?: UndoMark) => void
 
-export interface StopContext {
+interface StopContext {
   item: ItineraryItem
   dayId: string
   /** Its place in the day's items, and how many there are. */

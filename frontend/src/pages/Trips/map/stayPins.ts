@@ -8,9 +8,9 @@ import { distanceMeters, isLocated, type AtlasPin, type LngLat } from "./geo"
 // takes its numbers from it); this module only adds to what the map draws.
 
 /** How the stay sits around the day: woke up there, sleeps there tonight, or both. */
-export type StayRole = "last" | "tonight" | "both"
+type StayRole = "last" | "tonight" | "both"
 
-export interface DayStay {
+interface DayStay {
   item: ItineraryItem & { location: LngLat & { name: string } }
   role: StayRole
 }
@@ -22,7 +22,7 @@ const SAME_PLACE_M = 60
  * A hotel further than this from every stop is a day trip's base: drawn, but
  * left out of the frame, so a day in Busan is not zoomed out to show Seoul.
  */
-export const STAY_FRAME_M = 25_000
+const STAY_FRAME_M = 25_000
 
 const samePlace = (x: LngLat, y: LngLat) => distanceMeters(x, y) < SAME_PLACE_M
 
@@ -62,7 +62,7 @@ export const STAY_LEAD: Record<StayRole, string> = {
   tonight: "Tonight’s stay",
 }
 
-export const stayName = (item: DayStay["item"]) => (item.location.name || item.title).trim()
+const stayName = (item: DayStay["item"]) => (item.location.name || item.title).trim()
 
 /**
  * The day's pins with its stays on them. A stay booked on the day (the

@@ -7,13 +7,13 @@ import type { KeyCombo } from "./keys"
 export type CommandGroup = "Actions" | "Go to" | "Days" | "Stops" | "Trips" | "Settings"
 
 /** Groups always appear in this order, whatever matched best. */
-export const GROUP_ORDER: readonly CommandGroup[] = ["Actions", "Go to", "Days", "Stops", "Trips", "Settings"]
+const GROUP_ORDER: readonly CommandGroup[] = ["Actions", "Go to", "Days", "Stops", "Trips", "Settings"]
 
 /** What an empty query shows. Stops wait to be searched for: a long trip has hundreds. */
 const DEFAULT_GROUPS: readonly CommandGroup[] = ["Actions", "Go to", "Days", "Trips", "Settings"]
 
 /** A lucide icon, or any icon component that takes a size (e.g. `IgGlyph`). */
-export type CommandIcon = ComponentType<{ size?: number; strokeWidth?: number }>
+type CommandIcon = ComponentType<{ size?: number; strokeWidth?: number }>
 
 export interface Command {
   /** Unique across the palette; the first command registered with an id wins. */
@@ -33,7 +33,7 @@ export interface Command {
   run: () => void
 }
 
-export interface CommandResultGroup {
+interface CommandResultGroup {
   group: CommandGroup
   commands: Command[]
 }

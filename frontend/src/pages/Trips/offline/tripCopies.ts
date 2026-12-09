@@ -16,13 +16,13 @@ const OWNER_KEY = `${V}:owner`
 /** How many opened trips the device keeps. */
 export const KEEP_TRIPS = 10
 
-export interface TripCopy {
+interface TripCopy {
   trip: Trip
   /** When this copy was taken (ms since the epoch). */
   savedAt: number
 }
 
-export interface TripListCopy {
+interface TripListCopy {
   trips: TripSummary[]
   savedAt: number
 }

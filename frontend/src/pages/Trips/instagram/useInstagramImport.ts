@@ -17,7 +17,7 @@ const POLL_MS = 1600
 export const DEEPEN_LIMIT_MS = 45_000
 
 /** `error`: the first read of the jobs failed, so the list is unknown, not empty. */
-export type ImportStatus = "loading" | "ready" | "error" | "unconfigured"
+type ImportStatus = "loading" | "ready" | "error" | "unconfigured"
 
 /**
  * Jobs for the import sheet. Posts are read quickly first (caption and

@@ -35,7 +35,7 @@ export const MIN_DISTANCE = 90
 export const MAX_DISTANCE = 60_000
 
 /** Metres per degree at a latitude (WGS84 series), good to centimetres over a city. */
-export function metersPerDegree(latDeg: number): { lat: number; lng: number } {
+function metersPerDegree(latDeg: number): { lat: number; lng: number } {
   const p = latDeg * DEG
   return {
     lat: 111_132.92 - 559.82 * Math.cos(2 * p) + 1.175 * Math.cos(4 * p),

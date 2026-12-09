@@ -7,7 +7,7 @@ import { save as s } from "./offline.stylex"
 // when there is one, and Retry when trying again could help. The status
 // line is always in the page so screen readers hear each change.
 
-export interface SaveIndicatorProps {
+interface SaveIndicatorProps {
   sync: Sync
   /** From `useOnline()`. */
   online: boolean

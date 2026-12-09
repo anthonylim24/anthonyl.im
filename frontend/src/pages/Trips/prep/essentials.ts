@@ -65,7 +65,7 @@ export function zoneOffsetMinutes(zone: string, at: Date): number | null {
   }
 }
 
-export interface TimeDifference {
+interface TimeDifference {
   /** How far the trip's clock is ahead of the viewer's (negative: behind). 5.5 is 5 h 30 min. */
   hours: number
   /** "8 h ahead of you", "3 h 30 min behind you", "Same time as you". */

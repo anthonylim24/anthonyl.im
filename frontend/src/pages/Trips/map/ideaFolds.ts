@@ -1,7 +1,7 @@
 // A fold: wishlist hearts that would sit on each other at the map's zoom,
 // drawn as one counted heart that zooms in to them when picked.
 
-export interface ScreenIdea {
+interface ScreenIdea {
   id: string
   x: number
   y: number

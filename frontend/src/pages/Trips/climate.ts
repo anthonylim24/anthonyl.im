@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import { fetchExternal, parseJson, requireOk } from "../../effect/http"
 import { TimeoutError } from "../../effect/errors"
 import { runPromise } from "../../effect/runtime"
-import { addDays, daysBetween } from "./meta"
+import { addDays, daysBetween, localStore } from "./meta"
 import { perPlace, placesQuery, type OpenMeteoPlace } from "./openMeteo"
 import { SKY_ORDER, wmoSky, type SkyId } from "./wmo"
 // Types only: forecast.ts imports this module, so nothing runs across the pair.
@@ -43,9 +43,9 @@ export interface ClimateSample {
 }
 
 /** The years looked back over. */
-export const CLIMATE_YEARS = 3
+const CLIMATE_YEARS = 3
 /** Days either side of the date that count as "the same time of year". */
-export const WINDOW_DAYS = 3
+const WINDOW_DAYS = 3
 /** The archive trails today by about five days; a week is safe. */
 const ARCHIVE_LAG_DAYS = 7
 /** A day with this much or more is a wet day. */
@@ -219,7 +219,7 @@ export function readArchive(daily: ArchiveDaily | undefined): ClimateSample[] {
 // ── Requests ─────────────────────────────────────────────────────────────
 
 /** A place's stretch of the trip, with the years it is sampled over. */
-export interface ClimatePlan {
+interface ClimatePlan {
   /** Cache identity: the place, the stretch and the years. */
   id: string
   group: ForecastRequest
@@ -244,7 +244,7 @@ export function archivePlaces(plans: readonly ClimatePlan[]): OpenMeteoPlace[] {
 }
 
 /** date → typical weather, for every date in the plan's stretch (so a day moved within it is covered too). */
-export type TypicalByDate = ReadonlyMap<string, TypicalDay>
+type TypicalByDate = ReadonlyMap<string, TypicalDay>
 
 function typicalStretch(plan: ClimatePlan, years: readonly ClimateYear[]): TypicalByDate {
   const out = new Map<string, TypicalDay>()
@@ -275,14 +275,6 @@ const fetchArchiveEffect = Effect.fn("Climate.fetch")(function* (plans: readonly
 
 const memory = new Map<string, { at: number; byDate: TypicalByDate }>()
 
-function storage(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage
-  } catch {
-    return null
-  }
-}
-
 /** A typical day as stored: checked field by field, since storage is outside the program. */
 function cleanTypical(value: unknown): TypicalDay | null {
   if (typeof value !== "object" || value === null) return null
@@ -297,7 +289,7 @@ function readCached(id: string): TypicalByDate | null {
   const hit = memory.get(id)
   if (hit && now - hit.at < TTL_MS) return hit.byDate
   try {
-    const raw = storage()?.getItem(STORE_PREFIX + id)
+    const raw = localStore()?.getItem(STORE_PREFIX + id)
     if (!raw) return null
     const parsed = JSON.parse(raw) as { at?: unknown; days?: unknown }
     if (typeof parsed.at !== "number" || now - parsed.at >= TTL_MS || !Array.isArray(parsed.days)) return null
@@ -322,7 +314,7 @@ function storedAt(raw: string | null): number | null {
 function writeCached(id: string, byDate: TypicalByDate, now: number) {
   memory.set(id, { at: now, byDate })
   try {
-    const store = storage()
+    const store = localStore()
     if (!store) return
     // Drop what has gone stale first, so trips edited over months do not pile up.
     for (let i = store.length - 1; i >= 0; i--) {
@@ -347,7 +339,7 @@ async function loadClimate(plans: readonly ClimatePlan[], signal: AbortSignal): 
 
 // ── Hook ─────────────────────────────────────────────────────────────────
 
-export interface Climate {
+interface Climate {
   /** dayId → its date's typical weather. */
   typical: ReadonlyMap<string, TypicalDay>
   /** Days whose history has been asked for and has not answered yet. */

@@ -26,7 +26,7 @@ import { phasePhrase } from './voice'
  * Times (`now`, `originMs`) are `performance.now()` milliseconds.
  */
 
-export type LeadInSecond = 1 | 2 | 3
+type LeadInSecond = 1 | 2 | 3
 
 export interface Completion {
   roundsCompleted: number
@@ -79,7 +79,7 @@ export type SessionEffect =
   | { type: 'announce'; text: string }
   | { type: 'persist'; completion: Completion }
 
-export type Transition = readonly [Session, readonly SessionEffect[]]
+type Transition = readonly [Session, readonly SessionEffect[]]
 
 /**
  * A page hidden this long is treated as stepped away: the session pauses
@@ -315,7 +315,7 @@ export function nextTickAt(session: Extract<Session, { tag: 'running' }>): numbe
 }
 
 /** Where the breath is, for the visuals: the cursor plus the sub-second position. */
-export interface SessionClock {
+interface SessionClock {
   cursor: Cursor
   status: EngineStatus
   /** Running: when the current second began. */

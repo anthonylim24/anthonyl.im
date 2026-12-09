@@ -5,7 +5,7 @@ import { placeMenu, type Box } from "../components/menuPlacement"
 // its top level with the row's and pushed up to stay on screen. When neither
 // side has room it drops below or above the row, as a kit menu does.
 
-export interface PopoverPlacement {
+interface PopoverPlacement {
   top: number
   left: number
   /** Set only when the popover is taller than the viewport allows: it scrolls. */

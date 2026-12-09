@@ -2,7 +2,7 @@ import { Schema } from "effect"
 
 /** Shared remapping for the trip concierge's SSE. */
 
-export const CONCIERGE_CUTOFF_ERROR = "The concierge lost its connection. Try again."
+const CONCIERGE_CUTOFF_ERROR = "The concierge lost its connection. Try again."
 
 export function isLostConnection(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err)

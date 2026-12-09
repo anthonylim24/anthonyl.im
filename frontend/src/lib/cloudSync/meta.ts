@@ -27,7 +27,7 @@ import { isDateString, isNonNegativeNumber, isRecord } from '@/stores/sessionRec
  *
  * No record at all means data from before this existed: merged cautiously.
  */
-export interface SyncMeta {
+interface SyncMeta {
   ownerId: string
   xpBase: number
   pushingXp: number | null
@@ -47,7 +47,7 @@ function browserStorage(): MetaStorage | null {
   }
 }
 
-export function parseSyncMeta(raw: string | null): SyncMeta | null {
+function parseSyncMeta(raw: string | null): SyncMeta | null {
   if (raw === null) return null
   let value: unknown
   try {

@@ -1,6 +1,6 @@
 /** Build an Apple Maps or Google Maps URL from a place. */
 
-export type ExternalMapsApp = "apple" | "google"
+type ExternalMapsApp = "apple" | "google"
 
 export interface ExternalMapsTarget {
   name?: string | null
@@ -127,7 +127,7 @@ export function externalMapsLink(
 
 export type TravelMode = "walk" | "transit" | "drive" | "bike"
 
-export interface DirectionsRequest {
+interface DirectionsRequest {
   destination: ExternalMapsTarget
   /** Where to start; the phone's own location when absent. */
   origin?: ExternalMapsTarget

@@ -22,7 +22,7 @@ export function phasePhrase(phase: BreathPhase, phaseSeconds: number): string {
   return phaseSeconds < SHORT_PHASE_SECONDS ? words.short : words.full
 }
 
-export interface VoiceSettings {
+interface VoiceSettings {
   enabled: boolean
   /** 0–1. */
   volume: number

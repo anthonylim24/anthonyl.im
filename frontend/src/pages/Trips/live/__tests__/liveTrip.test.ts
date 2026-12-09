@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { makeItem, makeSummary } from "../../__tests__/tripFixtures"
 import type { Trip, TripDay } from "../../types"
+import { clockMinutes } from "../../dayClock"
 import {
-  clockMinutes,
   clockText,
   countdownLabel,
   dayNow,

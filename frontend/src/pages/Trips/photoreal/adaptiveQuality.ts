@@ -10,9 +10,9 @@
 
 import type { DeviceTier } from "./deviceTier"
 
-export type QualityLod = "full" | "balanced" | "lite"
+type QualityLod = "full" | "balanced" | "lite"
 
-export interface AdaptiveQualityOptions {
+interface AdaptiveQualityOptions {
   maxDpr: number
   minDpr?: number
   initialDpr?: number

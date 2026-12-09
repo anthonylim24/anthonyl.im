@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu'
 import type { Jelly, Vec3 } from './jelly'
 
-export type JellyPointerOptions = {
+type JellyPointerOptions = {
   host: HTMLElement
   camera: THREE.Camera
   bodies: Jelly[]

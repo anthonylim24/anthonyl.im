@@ -8,7 +8,7 @@ import type { Trip } from "./types"
 // two-city trip is as local as the first. TripWorkspace works these out once
 // per edit; every place field on the page reads them.
 
-export interface StopOnDay {
+interface StopOnDay {
   /** 1-based, as the trip names its days. */
   day: number
   /** `nameKey` of its place name. */

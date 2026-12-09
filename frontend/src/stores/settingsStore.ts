@@ -11,7 +11,7 @@ import { isSoundscapeId, type SoundscapeId } from '@/breathflow/engine/soundscap
  */
 export type ThemePreference = 'dark' | 'light' | 'system'
 
-export interface SettingsState {
+interface SettingsState {
   theme: ThemePreference
   soundEnabled: boolean
   soundVolume: number
@@ -37,7 +37,7 @@ export type PersistedSettingsState = Pick<
 >
 
 /** The preferences themselves, without bookkeeping. */
-export const SETTINGS_PREFERENCE_KEYS = [
+const SETTINGS_PREFERENCE_KEYS = [
   'theme', 'soundEnabled', 'soundVolume', 'hapticsEnabled', 'soundscape', 'voiceGuidance',
 ] as const satisfies readonly (keyof PersistedSettingsState)[]
 
