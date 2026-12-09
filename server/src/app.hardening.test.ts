@@ -9,7 +9,10 @@ async function loadApp() {
   return (await import("../app")).default
 }
 
+// The shell tests need a built frontend: skipped when dist is absent, except
+// where REQUIRE_FRONTEND_DIST is set (CI's build job, right after the build).
 const built = existsSync(resolve(import.meta.dir, "../../frontend/dist/index.html"))
+if (!built && process.env.REQUIRE_FRONTEND_DIST) throw new Error("frontend/dist/index.html is missing: run `bun run build` in frontend/ first")
 
 /** A stand-in for the Bun server `Bun.serve` passes as the env. */
 const peer = (address: string) => ({ requestIP: () => ({ address, family: "IPv4", port: 50000 }) })
