@@ -8,7 +8,7 @@ import { themeOf } from "./themes"
 // Reads only what this session already looked up: the card asks for the
 // photo itself (`lookup`), once the pointer or focus has rested on the pin.
 
-export interface IdeaPreview {
+interface IdeaPreview {
   name: string
   /** The category the Wishlist tab files it under. */
   theme: ItemTheme

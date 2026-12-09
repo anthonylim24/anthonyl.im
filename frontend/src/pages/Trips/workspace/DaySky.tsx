@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react"
 import { Lightbulb } from "lucide-react"
 import { sx } from "@/styles/merge"
-import { formatClock } from "../meta"
+import { capitalise, formatClock } from "../meta"
 import { FAHRENHEIT, SKIES, formatTemp, weatherKind, wetSpells, wetWord, type DaySky as Sky, type SkyId, type TypicalDay, type WetSpell } from "../forecast"
 import { timeOfYear, typicalWords } from "../climate"
 import { holidayLine, type Holiday } from "../holidays"
@@ -30,7 +30,6 @@ function Engraving({ sky, faint = false }: { sky: SkyId | "compass"; faint?: boo
 /** Skies whose word already says what falls ("Showers · 60% chance"). */
 const WET: ReadonlySet<SkyId> = new Set(["drizzle", "rain", "showers", "snow", "thunder"])
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 interface Hit {
   id: string
@@ -243,7 +242,7 @@ export function DaySky({
             {formatTemp(sky.lowC, FAHRENHEIT)}
           </span>
         </span>
-        <span {...sx(k.word)}>{capital(sky.word)}</span>
+        <span {...sx(k.word)}>{capitalise(sky.word)}</span>
         {holiday}
       </figure>
     )

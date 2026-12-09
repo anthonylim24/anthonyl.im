@@ -132,16 +132,5 @@ export const btn = stylex.create({
   wFull: { width: '100%' },
   mt2: { marginTop: '0.5rem' },
   mt3: { marginTop: '0.75rem' },
-  mt6: { marginTop: '1.5rem' },
   px3: { paddingLeft: '0.75rem', paddingRight: '0.75rem' },
-  smWAuto: {
-    '@media (min-width: 640px)': {
-      width: 'auto',
-    },
-  },
-  smMinW44: {
-    '@media (min-width: 640px)': {
-      minWidth: '11rem',
-    },
-  },
 })

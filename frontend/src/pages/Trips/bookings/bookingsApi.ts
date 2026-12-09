@@ -17,7 +17,7 @@ export interface ParsedBooking {
 }
 
 /** Reading a paste failed; `message` is the sentence to show. */
-export class PasteReadError extends Schema.TaggedError<PasteReadError>()("PasteReadError", {
+class PasteReadError extends Schema.TaggedError<PasteReadError>()("PasteReadError", {
   message: Schema.String,
 }) {}
 

@@ -9,7 +9,7 @@ import { dayCity, planDay, stopFacts, type DayPlan } from "./printModel"
 // Times stay 24-hour "HH:MM" here: fixed width, so they line up in a column
 // and read the same in every locale.
 
-export interface ItineraryTextOptions {
+interface ItineraryTextOptions {
   format: "plain" | "markdown"
   /** Trip description, day notes and stop notes. Off by default: messages stay short. */
   includeNotes?: boolean

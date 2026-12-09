@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest"
 import { dayPins, TO_SCHEDULE } from "../../map/geo"
 import type { ItineraryItem, TripDay } from "../../types"
 import { makeItem } from "../../__tests__/tripFixtures"
-import { clockLabel, clockMinutes, clockRange, doneFold, layoutDay, legEstimate, stopNumbers, stopTitle, timeScale, typicalMinutes, yAt } from "../timeline"
+import { clockMinutes } from "../../dayClock"
+import { clockLabel, clockRange, doneFold, layoutDay, legEstimate, stopNumbers, stopTitle, timeScale, typicalMinutes, yAt } from "../timeline"
 
 const at = (h: number, m = 0) => h * 60 + m
 

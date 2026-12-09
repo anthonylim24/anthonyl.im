@@ -129,15 +129,6 @@ export function httpsUrl(raw: string | undefined): string | null {
   }
 }
 
-/** "hawaiianairlines.com" for a link's label. */
-export function linkHost(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "")
-  } catch {
-    return url
-  }
-}
-
 /**
  * A typed link, tidied for saving: "example.com/b/123" gains https://; an
  * empty field clears it. Anything that is not https is refused rather than

@@ -5,7 +5,7 @@ import type { Command } from "./commands"
 
 // Commands the palette offers on every Trips page, after the page's own.
 
-export interface BuiltInDeps {
+interface BuiltInDeps {
   navigate: (to: string) => void
   showShortcuts: () => void
   /** The stored theme choice when the palette opened. */

@@ -28,8 +28,6 @@ export type StopChange =
   | { kind: "retimed"; item: ItineraryItem; before: Clock; fields: EditedField[] }
   | { kind: "edited"; item: ItineraryItem; fields: EditedField[] }
 
-export type ChangeKind = StopChange["kind"]
-
 /** How the stops that stayed on a day changed order, when that is news beyond their own changes. */
 export type DayOrder =
   /** The day was listed out of clock order and now reads in it: `earlier` was below `later`, now above. */
@@ -46,7 +44,7 @@ export interface DayDiff {
   swappedWith: string | null
 }
 
-export interface PlanDiff {
+interface PlanDiff {
   /** Only days with something to say, in the trip's day order. */
   days: DayDiff[]
 }

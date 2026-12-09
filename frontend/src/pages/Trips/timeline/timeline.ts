@@ -1,5 +1,5 @@
-import { clockMinutes, dayEnd, dayStarts } from "../dayClock"
-import { dayPins, distanceMeters, isLocated, splitDay } from "../map/geo"
+import { dayEnd, dayStarts } from "../dayClock"
+import { dayPins, distanceMeters, isLocated, isStop, splitDay } from "../map/geo"
 import { formatClock } from "../meta"
 import type { ItineraryItem, TripDay } from "../types"
 import { formatMinutes, MIN_LEG_METERS, travelEstimate, type TravelEstimate } from "./travel"
@@ -8,8 +8,6 @@ import { formatMinutes, MIN_LEG_METERS, travelEstimate, type TravelEstimate } fr
 // each one probably takes, where they collide, and what lies between them.
 // All times are minutes from the day's midnight on the day's own clock
 // (`dayClock.ts`): past midnight runs on, so a 01:30 bar after dinner is 1530.
-
-export { clockMinutes }
 
 /**
  * What became of a stop: still planned, marked done, or skipped. Done is
@@ -65,7 +63,7 @@ export interface TimelineConflict {
   detail: string
 }
 
-export interface DayLayout {
+interface DayLayout {
   /** The ruler's window: on whole hours, from the first stop's hour, at least three hours long. */
   start: number
   end: number
@@ -105,7 +103,7 @@ const TYPICAL_MINUTES: Record<string, number> = {
   shopping: 60,
   market: 60,
 }
-export const DEFAULT_STOP_MINUTES = 60
+const DEFAULT_STOP_MINUTES = 60
 
 /** Minutes from midnight → "9:30 AM". Past midnight wraps (1530 → "1:30 AM"). */
 export function clockLabel(minutes: number): string {
@@ -154,8 +152,6 @@ export function stopNumbers(day: TripDay): Map<string, number> {
 // Stored documents can arrive without a title (geo.ts guards the same way).
 export const stopTitle = (item: Pick<ItineraryItem, "title" | "location">) =>
   (item.title ?? "").trim() || item.location?.name?.trim() || "Untitled stop"
-
-const isStop = (item: ItineraryItem) => item.kind !== "section" && item.kind !== "note"
 
 /**
  * A flight or train booking is pinned where it leaves from, but it ends
@@ -318,13 +314,13 @@ export function layoutDay(day: TripDay): DayLayout {
 // ── Scale ────────────────────────────────────────────────────────────────
 
 /** A stretch of the day that needs at least `px` of height to stay legible. */
-export interface ScaleSpan {
+interface ScaleSpan {
   from: number
   to: number
   px: number
 }
 
-export interface TimeScale {
+interface TimeScale {
   /** Breakpoints, ascending in time, with their pixel offsets. */
   stops: Array<{ t: number; y: number }>
   height: number
@@ -402,7 +398,7 @@ export function legWords(gap: TimelineGap, since: number | null): { free: string
  * at `foldAt`: the hour of now, or of the stop under way if it began earlier.
  * Null when nothing is over, or the day is not today.
  */
-export interface DoneFold {
+interface DoneFold {
   ids: string[]
   /** How many of `ids` were skipped rather than done. */
   skipped: number

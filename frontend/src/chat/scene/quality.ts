@@ -15,16 +15,16 @@
 export type Graphics = 'auto' | 'high' | 'low'
 
 /** Post rungs of the lit look, cheapest first. */
-export const RUNGS = ['lit', 'ao', 'ssr', 'gi'] as const
+const RUNGS = ['lit', 'ao', 'ssr', 'gi'] as const
 export type Rung = (typeof RUNGS)[number]
 
 export type Tier = { look: 'toon' } | { look: 'lit'; rung: Rung }
 
 /** `still` is reduced motion: frames render on demand, so nothing that accumulates over frames runs. */
-export type Device = { webgpu: boolean; mobile: boolean; still: boolean }
+type Device = { webgpu: boolean; mobile: boolean; still: boolean }
 
 /** A window of frames the stage judged slow, and where its pixel ratio stands. */
-export type Slow = { median: number; dpr: number; floor: number }
+type Slow = { median: number; dpr: number; floor: number }
 
 const TOON: Tier = { look: 'toon' }
 const lit = (rung: Rung): Tier => ({ look: 'lit', rung })
@@ -38,7 +38,7 @@ const BUSY_MS = 16
 /** Seconds of a fresh scene that never count as slow, and how close two slow windows must be to count as a row. */
 export const GRACE_MS = 5000
 const ROW_MS = 3000
-export const GRAPHICS_KEY = 'lim-graphics'
+const GRAPHICS_KEY = 'lim-graphics'
 const FIT_KEY = 'lim-graphics-fit'
 
 export function startTier(graphics: Graphics, device: Device, fit: Tier | null): Tier {

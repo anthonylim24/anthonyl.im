@@ -20,11 +20,11 @@ import {
   positionViewDirection, positionWorld, pow, saturate, sin, smoothstep, step, uniform, uv, vec2, vec3,
 } from 'three/tsl'
 import type { PlaceSpec, Scenery, Shape } from '../world/spec'
-import type { PlaceUniforms } from './env'
+import { hash, type PlaceUniforms } from './env'
 import { shapeMesh } from './items'
 import { LIGHT, col, inkOf, type F, type LimUniforms, type V2, type V3 } from './limLook'
 
-export type SceneryView = {
+type SceneryView = {
   /** z where the floor meets the horizon line (negative). */
   groundZ: number
   /** How fast the horizon line falls with distance beyond it (tan of its angle). */
@@ -419,12 +419,11 @@ function rng(name: string) {
 
 /* ── Shaders ─────────────────────────────────────────────────────── */
 
-const h21 = (p: V2): F => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453))
 const vnoise = (p: V2): F => {
   const i = floor(p)
   const f = fract(p)
   const w = f.mul(f).mul(float(3).sub(f.mul(2)))
-  return mix(mix(h21(i), h21(i.add(vec2(1, 0))), w.x), mix(h21(i.add(vec2(0, 1))), h21(i.add(vec2(1, 1))), w.x), w.y)
+  return mix(mix(hash(i), hash(i.add(vec2(1, 0))), w.x), mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), w.x), w.y)
 }
 
 const num = () => uniform(0)
@@ -499,7 +498,7 @@ function fillMaterial(u: LimUniforms, pu: PlaceUniforms, slot: Slot, ridge: bool
   const grid = vec2(wp.x.add(wp.z), wp.y).mul(vec2(2.3, 1.9))
   const cell = floor(grid)
   const g = fract(grid)
-  const id = h21(cell)
+  const id = hash(cell)
   const pane = step(0.22, g.x).mul(step(g.x, 0.78)).mul(step(0.26, g.y)).mul(step(g.y, 0.8)).mul(step(abs(n.y), 0.6))
   const on = step(0.48, fract(id.mul(7.3).add(floor(time.mul(0.7).add(id.mul(5))).mul(0.37))))
   const lamp = mix(col('#FFE9A8'), cos(vec3(0, 0.33, 0.67).add(id).mul(6.2832)).mul(0.3).add(0.7) as unknown as V3, 0.55)

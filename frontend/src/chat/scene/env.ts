@@ -69,7 +69,7 @@ export function easePlace(u: PlaceUniforms, spec: PlaceSpec | null, k: number) {
   to(u.deep, spec.scenery?.some((kind) => kind === 'coral' || kind === 'seaweed' || kind === 'fish') ? 1 : 0)
 }
 
-const hash = (p: V2): F => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453))
+export const hash = (p: V2): F => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453))
 const tri = (x: F): F => abs(fract(x).sub(0.5)).mul(2)
 
 /** Where the ground meets the sky, as a fraction of the canvas height from the bottom. */

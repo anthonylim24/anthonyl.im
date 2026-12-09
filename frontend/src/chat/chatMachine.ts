@@ -22,7 +22,7 @@ export type Turn =
   | { phase: "ordering"; replyId: string; startedAt: number }
 
 /** How the last turn ended; drives Lim's mood once idle. */
-export type Outcome = "none" | "answered" | "local" | "failed" | "stopped"
+type Outcome = "none" | "answered" | "local" | "failed" | "stopped"
 
 export type ChatState = { messages: ChatMessage[]; turn: Turn; lastOutcome: Outcome }
 
@@ -45,7 +45,7 @@ export type ChatEvent =
 export const initialChat = (messages: ChatMessage[]): ChatState => ({ messages, turn: { phase: "idle" }, lastOutcome: "none" })
 
 /** The conversation a new question is asked on top of: all of it, or for a retry everything before the last question. */
-export function baseFor(messages: ChatMessage[], retry: boolean): { base: ChatMessage[]; text: string | null } {
+function baseFor(messages: ChatMessage[], retry: boolean): { base: ChatMessage[]; text: string | null } {
   if (!retry) return { base: messages, text: null }
   let i = messages.length - 1
   while (i >= 0 && messages[i].role !== "user") i--

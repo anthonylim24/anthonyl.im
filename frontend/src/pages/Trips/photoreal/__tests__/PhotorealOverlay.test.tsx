@@ -26,7 +26,6 @@ const mockCreate = vi.fn(async (opts: SceneOptions) => {
 })
 
 vi.mock("../scene", () => ({ PhotorealScene: { create: (opts: SceneOptions) => mockCreate(opts) } }))
-vi.mock("../photo", () => ({ useStopPhoto: () => ({ status: "none" }) }))
 
 import PhotorealOverlay from "../PhotorealOverlay"
 

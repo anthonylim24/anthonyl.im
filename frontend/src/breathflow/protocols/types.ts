@@ -1,10 +1,10 @@
 import type { BreathPhase, TechniqueId } from '@/lib/constants'
 
 export type ProtocolCategory = 'calm' | 'focus' | 'sleep' | 'performance' | 'recovery'
-export type ProtocolIntensity = 'gentle' | 'moderate' | 'advanced'
-export type EvidenceLevel = 'strong' | 'promising' | 'traditional'
+type ProtocolIntensity = 'gentle' | 'moderate' | 'advanced'
+type EvidenceLevel = 'strong' | 'promising' | 'traditional'
 
-export interface Citation {
+interface Citation {
   authors: string
   title: string
   source: string

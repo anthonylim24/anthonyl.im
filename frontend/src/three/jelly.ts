@@ -23,7 +23,7 @@ import { sdf, type Collider } from './physics'
 
 export type Vec3 = [number, number, number]
 
-export type JellyOptions = {
+type JellyOptions = {
   /** Pull toward the goal shape, as a fraction per 1/60 s (0..1). */
   stiffness?: number
   /** 0 = rotation only (firm), 1 = full linear deformation (gooey). */

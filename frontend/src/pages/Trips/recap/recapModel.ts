@@ -1,6 +1,6 @@
 import { budgetSummary, CATEGORY_LABEL, type Rates } from "../budget/budget"
 import { dayZone, wallClock } from "../dayClock"
-import { distanceMeters, isLocated, splitDay, type LngLat } from "../map/geo"
+import { distanceMeters, isLocated, isStop, splitDay, type LngLat } from "../map/geo"
 import { formatRange, resolveAccent } from "../meta"
 import { dayCity } from "../print/printModel"
 import type { ExpenseCategory, ItineraryItem, Trip, TripAccent, TripDay } from "../types"
@@ -13,7 +13,7 @@ import type { ExpenseCategory, ItineraryItem, Trip, TripAccent, TripDay } from "
 // distance is straight lines between the visited, pinned places in trip
 // order, so it is an "about" figure.
 
-export interface RecapStop {
+interface RecapStop {
   dayId: string
   itemId: string
   title: string
@@ -22,14 +22,14 @@ export interface RecapStop {
   city: string | null
 }
 
-export interface RecapExcerpt {
+interface RecapExcerpt {
   dayId: string
   dayNumber: number
   date: string
   text: string
 }
 
-export interface RecapCategory {
+interface RecapCategory {
   category: ExpenseCategory
   label: string
   amount: number
@@ -37,7 +37,7 @@ export interface RecapCategory {
   share: number
 }
 
-export interface RecapSpend {
+interface RecapSpend {
   currency: string
   total: number
   /** Largest first; only categories with money spent. */
@@ -68,9 +68,7 @@ export interface Recap {
 }
 
 /** A journal excerpt's length, in characters as people count them. */
-export const EXCERPT_CHARS = 220
-
-const isStop = (item: ItineraryItem) => item.kind !== "section" && item.kind !== "note"
+const EXCERPT_CHARS = 220
 
 // `Intl.Segmenter` (ES2022; the app's lib is ES2020): graphemes where the browser has it, code points otherwise.
 type GraphemeSegmenter = { segment(text: string): Iterable<{ segment: string }> }

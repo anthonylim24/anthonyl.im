@@ -17,7 +17,7 @@ import {
  * Phase params are clamped and dropped when equal to the protocol default.
  */
 
-export interface SessionParams {
+interface SessionParams {
   techniqueId: TechniqueId
   rounds: number
   customDurations?: CustomPhaseDurations
@@ -25,7 +25,7 @@ export interface SessionParams {
   journey?: JourneyRef
 }
 
-export interface JourneyRef {
+interface JourneyRef {
   id: JourneyId
   /** 0-based step index. */
   step: number

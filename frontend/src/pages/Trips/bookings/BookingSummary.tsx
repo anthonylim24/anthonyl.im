@@ -7,7 +7,8 @@ import type { ItineraryItem, Trip, TripDay } from "../types"
 import { Parts } from "../workspace/Parts"
 import { bk } from "./bookings.stylex"
 import { reservationOf } from "./kinds"
-import { bookingLines, contactHref, httpsUrl, linkHost } from "./lines"
+import { linkHost } from "../meta"
+import { bookingLines, contactHref, httpsUrl } from "./lines"
 
 type Props = { item: ItineraryItem; trip: Pick<Trip, "timezone">; day: Pick<TripDay, "date" | "timezone"> }
 

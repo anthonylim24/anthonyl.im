@@ -3,10 +3,11 @@ import { persist } from 'zustand/middleware'
 import { STORAGE_KEYS } from '@/lib/constants'
 import { createBrowserJSONStorage, followOtherTabs, isReplacingFromOtherTab } from '@/lib/persistStorage'
 import { getJourney, isJourneyId, type JourneyId } from '@/breathflow/journeys/catalog'
+import { isRecord } from './sessionRecord'
 
 /** Minutes a day a person can aim for. The first is the default. */
 export const DAILY_GOAL_OPTIONS = [5, 3, 10, 15, 20] as const
-export const DEFAULT_DAILY_GOAL_MINUTES = DAILY_GOAL_OPTIONS[0]
+const DEFAULT_DAILY_GOAL_MINUTES = DAILY_GOAL_OPTIONS[0]
 
 export interface JourneyProgress {
   startedAt: string
@@ -45,10 +46,6 @@ export function getDefaultPracticeState(): PersistedPracticeState {
     goalUpdatedAt: 0,
     activeJourneyUpdatedAt: 0,
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function readStamp(value: unknown): number {

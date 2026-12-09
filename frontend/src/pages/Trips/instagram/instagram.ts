@@ -34,7 +34,7 @@ export function extractInstagramUrls(text: string): string[] {
 }
 
 /** Host + path, so the same post with different tracking params matches. */
-export function postKey(url: string): string {
+function postKey(url: string): string {
   try {
     const parsed = new URL(url)
     return parsed.pathname.replace(/^\/share\//, "/").replace(/\/+$/, "").toLowerCase()
@@ -51,9 +51,9 @@ export function postLabel(job: Pick<IgJob, "url" | "post_preview">): string {
   return /\/reels?\//i.test(job.url) ? "Instagram Reel" : "Instagram post"
 }
 
-export type JobPhase = "working" | "done" | "empty" | "failed"
+type JobPhase = "working" | "done" | "empty" | "failed"
 
-export interface JobProgress {
+interface JobProgress {
   phase: JobPhase
   /** 0–1 along the pipeline; 1 when finished. */
   fraction: number
@@ -235,7 +235,7 @@ export function placeWhere(place: Pick<IgPlace, "address" | "city">): string {
 }
 
 /** How far from the trip a place may be and still be shown with it. */
-export const NEAR_TRIP_M = 200_000
+const NEAR_TRIP_M = 200_000
 
 /**
  * Where a trip is: every pinned stop and wishlist place, and the trip's own

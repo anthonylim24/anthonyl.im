@@ -38,7 +38,7 @@ export function getWeeklyMinutes(sessions: readonly CompletedSession[], weeks = 
 }
 
 export const DAY_PARTS = ['morning', 'afternoon', 'evening', 'night'] as const
-export type DayPart = (typeof DAY_PARTS)[number]
+type DayPart = (typeof DAY_PARTS)[number]
 
 export const DAY_PART_LABELS: Record<DayPart, string> = {
   morning: 'Morning',

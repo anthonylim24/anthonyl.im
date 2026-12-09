@@ -4,7 +4,7 @@
  * Pure; `useChat` and `chatMachine` build on it.
  */
 
-export type ChatRole = "user" | "assistant"
+type ChatRole = "user" | "assistant"
 
 type MessageBase = {
   id: string
@@ -19,10 +19,10 @@ type MessageBase = {
   sent?: string
 }
 
-export type UserMessage = MessageBase & { role: "user" }
+type UserMessage = MessageBase & { role: "user" }
 
 /** `content` is only ever what Lim wrote; a failure's own line lives in `error`. */
-export type ReplyStatus = { status: "streaming" | "done" | "stopped" } | { status: "error"; error: string }
+type ReplyStatus = { status: "streaming" | "done" | "stopped" } | { status: "error"; error: string }
 
 export type AssistantMessage = MessageBase & { role: "assistant" } & ReplyStatus
 

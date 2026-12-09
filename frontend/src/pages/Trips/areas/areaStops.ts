@@ -7,7 +7,7 @@ import type { ItineraryItem, Trip, TripDay } from "../types"
 // read here, so the counts and the list never go stale.
 
 /** A stop the server groups: on a day, not a heading, not skipped, with a point. Mirrors `areaStops` on the server. */
-export function isAreaStop(item: ItineraryItem): item is ItineraryItem & { location: LngLat & { name: string } } {
+function isAreaStop(item: ItineraryItem): item is ItineraryItem & { location: LngLat & { name: string } } {
   const where = item.location
   return (
     item.kind !== "section" &&
@@ -67,7 +67,7 @@ export function dayRuns(numbers: readonly number[]): string {
  * booking at all ("Stay: Park Hyatt Seoul"). A dinner or a wedding booked at
  * a hotel is a visit.
  */
-export function isStay(item: ItineraryItem): boolean {
+function isStay(item: ItineraryItem): boolean {
   const booked = item.kind === "reservation" || item.reservation !== undefined
   return booked ? isLodgingType(item.reservation?.type) : item.location?.category === "hotel"
 }

@@ -7,7 +7,7 @@
 
 export type DeviceTier = "low" | "medium" | "high"
 
-export interface DeviceSignals {
+interface DeviceSignals {
   cores: number
   mem: number
   dpr: number

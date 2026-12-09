@@ -69,7 +69,7 @@ const REGULAR = ["Noto Sans Regular"]
 const BOLD = ["Noto Sans Bold"]
 const ITALIC = ["Noto Sans Italic"]
 
-export function mapPalette(dark: boolean): Palette {
+function mapPalette(dark: boolean): Palette {
   return dark ? DARK : LIGHT
 }
 

@@ -12,8 +12,8 @@ import { Modal, Spinner } from "../components/kit"
 // that asks for ideas for one day (or a review of the trip), and the list
 // of suggestions that comes back for the traveller to accept or skip.
 
-export const PACE_OPTIONS = ["Relaxed", "Balanced", "Packed"] as const
-export const INTEREST_OPTIONS = [
+const PACE_OPTIONS = ["Relaxed", "Balanced", "Packed"] as const
+const INTEREST_OPTIONS = [
   "Food",
   "Coffee",
   "Art & museums",

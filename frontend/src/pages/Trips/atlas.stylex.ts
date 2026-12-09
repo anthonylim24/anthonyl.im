@@ -164,7 +164,6 @@ export const a = stylex.create({
     position: "relative",
     "::after": { content: '""', position: "absolute", inset: `${band44} 0` },
   },
-  btnBlock: { width: "100%" },
   iconBtn: {
     display: "inline-grid",
     placeItems: "center",
@@ -323,12 +322,6 @@ export const a = stylex.create({
   },
 
   // ── Surfaces ──────────────────────────────────────────
-  card: {
-    backgroundColor: "var(--trips-surface)",
-    borderRadius: "var(--trips-radius-lg)",
-    boxShadow: "var(--trips-shadow-1)",
-  },
-  rule: { height: "1px", backgroundColor: "var(--trips-line)", borderWidth: 0, margin: 0 },
   skeleton: {
     borderRadius: "var(--trips-radius-sm)",
     backgroundColor: "var(--trips-sunken)",
@@ -405,19 +398,8 @@ export const a = stylex.create({
   },
   menuItemDanger: { color: "var(--trips-danger)" },
   menuRule: { height: "1px", marginBlock: "0.375rem", marginInline: "0.25rem", backgroundColor: "var(--trips-line)" },
-  menuLabel: {
-    paddingInline: "0.625rem",
-    paddingTop: "0.5rem",
-    paddingBottom: "0.25rem",
-    fontFamily: "var(--trips-mono)",
-    fontSize: "0.6875rem",
-    letterSpacing: "0.12em",
-    textTransform: "uppercase",
-    color: "var(--trips-ink-tertiary)",
-  },
 
   // ── Dialog ────────────────────────────────────────────
-  portal: { backgroundColor: "transparent", backgroundImage: "none" },
   scrim: {
     position: "fixed",
     inset: 0,

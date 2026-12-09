@@ -1,4 +1,4 @@
-import { distanceMeters, isLocated, splitDay } from "../map/geo"
+import { distanceMeters, isLocated, isStop, splitDay } from "../map/geo"
 import { formatDistance } from "../reservationView"
 import { isOver, layoutDay, leaveAt, legEstimate, legWords, outcomeOf, planStarts, type TimelineGap } from "../timeline/timeline"
 import type { TravelMode } from "../timeline/travel"
@@ -10,7 +10,7 @@ import type { ItineraryItem, TripDay } from "../types"
 // The list keeps the itinerary's order: it is the route, and what a drag moves.
 
 /** How a leg is made, or "overlap" when the next stop starts before this one ends. */
-export type LegMode = TravelMode | "overlap"
+type LegMode = TravelMode | "overlap"
 
 export interface Leg {
   /** "940 m"; none into an overlapping stop. */
@@ -27,7 +27,7 @@ export interface Leg {
 }
 
 /** Today's stops at the head of the list that are over, folded into one row. */
-export interface DoneRun {
+interface DoneRun {
   /** How many items from the top fold away (headings and notes among the stops go with them). */
   length: number
   /** The stops in it. */
@@ -39,7 +39,7 @@ export interface DoneRun {
   to: number
 }
 
-export interface DayList {
+interface DayList {
   /**
    * Index in `day.items` of the first stop under the "Anytime" heading: the
    * run of untimed stops after the last timed one. Null when there is none,
@@ -64,8 +64,6 @@ export interface DayList {
   /** On today, the leading run of the list that is over; null when the first stop is still to come. */
   done: DoneRun | null
 }
-
-const isStop = (item: ItineraryItem) => item.kind !== "section" && item.kind !== "note"
 
 const lastList = new WeakMap<TripDay, { now: number | null; list: DayList }>()
 

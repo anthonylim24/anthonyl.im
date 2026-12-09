@@ -1,14 +1,14 @@
 export const THEME_COLOR_LIGHT = '#F5F2ED'
 export const THEME_COLOR_DARK = '#171613'
 
-export function isDocumentDark(): boolean {
+function isDocumentDark(): boolean {
   return (
     document.documentElement.classList.contains('dark') ||
     Boolean(document.querySelector('.chatbot-dark'))
   )
 }
 
-export interface ThemeColorOverrides {
+interface ThemeColorOverrides {
   light: string
   dark: string
 }

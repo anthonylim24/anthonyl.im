@@ -47,7 +47,7 @@ const MAX_LOSSES = 2
  * - `failed`: no WebGPU / WebGL2, or the build threw, or the GPU was lost
  *   too often. Sticky for the visit, so every route change does not retry.
  */
-export type BloomStatus = 'idle' | 'loading' | 'live' | 'failed' | 'lost' | 'disposed'
+type BloomStatus = 'idle' | 'loading' | 'live' | 'failed' | 'lost' | 'disposed'
 
 type Slot =
   | { status: 'idle' | 'failed' | 'lost' | 'disposed' }

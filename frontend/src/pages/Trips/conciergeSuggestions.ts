@@ -33,7 +33,7 @@ function isMeal(item: ItineraryItem): boolean {
   return /\b(breakfast|brunch|lunch|dinner|supper|tapas|izakaya|bistro|restaurant)\b/i.test(item.title)
 }
 
-export interface DayRead {
+interface DayRead {
   stops: ItineraryItem[]
   hasLunch: boolean
   hasDinner: boolean

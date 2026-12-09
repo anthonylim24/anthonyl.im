@@ -9,9 +9,9 @@ export type Look = "atlas" | "glass"
 
 const KEY = "trips-look"
 /** Fired on `window` with the new `Look` as `detail` after it changes here. */
-export const LOOK_EVENT = "trips:look"
+const LOOK_EVENT = "trips:look"
 
-export function readLook(): Look {
+function readLook(): Look {
   try {
     return window.localStorage.getItem(KEY) === "glass" ? "glass" : "atlas"
   } catch {

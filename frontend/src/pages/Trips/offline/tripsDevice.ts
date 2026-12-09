@@ -33,7 +33,7 @@ export interface TripsDevice {
 
 const nothing = () => undefined
 
-export const liveOnly: TripsDevice = { store: noStore, owner: null, mode: "live", showCopy: nothing, leftUnsaved: nothing }
+const liveOnly: TripsDevice = { store: noStore, owner: null, mode: "live", showCopy: nothing, leftUnsaved: nothing }
 
 export const TripsDeviceContext = createContext<TripsDevice>(liveOnly)
 

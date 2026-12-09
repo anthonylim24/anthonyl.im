@@ -9,7 +9,7 @@ import { reservationOf, type ReservationStatus } from "./kinds"
 // it moves both, paired by `STOP_STATUS_OF`. Done and Skipped are the stop's
 // alone.
 
-export type BookingStatus = ReservationStatus | "completed" | "skipped"
+type BookingStatus = ReservationStatus | "completed" | "skipped"
 
 export const STOP_STATUS_OF: Record<ReservationStatus, ItemStatus> = { confirmed: "booked", tentative: "optional", pending: "needs_review" }
 

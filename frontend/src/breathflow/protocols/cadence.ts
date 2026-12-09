@@ -18,7 +18,7 @@ export const PHASE_SECOND_LIMITS: Record<BreathPhase, PhaseLimit> = {
   [BREATH_PHASES.REST]: { min: 1, max: 30 },
 }
 
-export const MIN_ROUNDS = 1
+const MIN_ROUNDS = 1
 
 /** Max rounds = max(40, defaultRounds) so Diaphragmatic (38) and Recovery (50) keep their defaults. */
 export function getMaxRounds(protocol: BreathingProtocol): number {

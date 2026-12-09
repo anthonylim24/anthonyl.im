@@ -1,6 +1,6 @@
-import { clockMinutes, dayEnd, dayZone, SMALL_HOURS_END, validZone, wallClock, zonedEpoch } from "../dayClock"
-import { addDays, dayCount, daysBetween } from "../meta"
-import { distanceMeters, isLocated, splitDay } from "../map/geo"
+import { dayEnd, dayZone, SMALL_HOURS_END, validZone, wallClock, zonedEpoch } from "../dayClock"
+import { addDays, capitalise, dayCount, daysBetween } from "../meta"
+import { distanceMeters, isLocated, isStop, splitDay } from "../map/geo"
 import { isJourney, outcomeOf, planStarts, type Outcome } from "../timeline/timeline"
 import { formatMinutes } from "../timeline/travel"
 import type { ItineraryItem, Trip, TripDay, TripSummary } from "../types"
@@ -15,14 +15,12 @@ import { stayFor } from "./stays"
 // midnight (`dayClock.ts`): the 1 AM bar after dinner is still that day's
 // night, and the day stays under way until its night is over.
 
-export { clockMinutes }
-
 const MINUTE = 60_000
 const DAY_MINUTES = 24 * 60
 
 // ── Clock in a zone ──────────────────────────────────────────────────────
 
-export interface ZonedNow {
+interface ZonedNow {
   /** The calendar date in the zone, "YYYY-MM-DD". */
   date: string
   /** Minutes since local midnight, 0–1439. */
@@ -45,7 +43,7 @@ const toMinute = (now: Date) => Math.floor(now.getTime() / MINUTE) * MINUTE
 
 // ── Countdowns ───────────────────────────────────────────────────────────
 
-export interface Until {
+interface Until {
   value: number
   /** Already pluralised: "days", "week". */
   unit: string
@@ -81,7 +79,6 @@ function sincePhrase(days: number): string | null {
   return weeks === 1 ? "Ended a week ago" : `Ended ${weeks} weeks ago`
 }
 
-const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /**
  * Short chip text for an index card: "In 23 days", "Tomorrow", "Day 3 of 12",
@@ -215,7 +212,7 @@ const CITY_MAX_M = 60_000
 /** Closer than this is the same place. */
 const SAME_PLACE_M = 30
 
-export interface LiveTravel {
+interface LiveTravel {
   mode: "walk" | "transit"
   meters: number
   /** Rounded up: leaving a minute early beats arriving a minute late. */
@@ -278,7 +275,7 @@ export interface LiveNext extends LiveStop {
   when: "today" | "anytime" | "tomorrow"
 }
 
-export interface LiveFirst {
+interface LiveFirst {
   kind: "booking" | "stop"
   item: ItineraryItem
   day: TripDay
@@ -347,9 +344,7 @@ export interface LiveAfter {
   cities: number
 }
 
-export type LiveState = LiveBefore | LiveDuring | LiveAfter
-
-const isStop = (item: ItineraryItem) => item.kind !== "section" && item.kind !== "note"
+type LiveState = LiveBefore | LiveDuring | LiveAfter
 
 function liveStop(trip: Trip, day: TripDay, stop: Timed): LiveStop {
   return {

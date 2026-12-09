@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { formatAmountInput, parseAmount } from "./budget"
 
-export interface AmountDraft {
+interface AmountDraft {
   /** What the field shows: exactly what was typed until it is tidied on blur. */
   text: string
   /** The text isn't an amount (shown after the field loses focus). */

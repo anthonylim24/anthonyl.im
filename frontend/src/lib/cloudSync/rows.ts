@@ -60,7 +60,7 @@ export function rowLacksXp(session: CompletedSession, sessionXp: Readonly<Record
 }
 
 /** A clean session, or null for a row that is not one. */
-export function rowToSession(row: unknown): CompletedSession | null {
+function rowToSession(row: unknown): CompletedSession | null {
   if (!isRecord(row)) return null
   return parseSession({
     id: row.id,

@@ -18,7 +18,7 @@ export interface Area {
 }
 
 /** About a city across: a stop this close to a day's stops is in that day's city. */
-export const AREA_RADIUS_M = 30_000
+const AREA_RADIUS_M = 30_000
 
 const RANK_TOWN = 100_000
 export const ELSEWHERE: Area = { key: "~elsewhere", label: "Elsewhere", rank: 200_000 }

@@ -16,8 +16,7 @@ describe('safeAuth dev-bearer escape hatch', () => {
   test('returns null token when Clerk disabled AND no dev bearer', async () => {
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', '')
     vi.stubEnv('VITE_DEV_BEARER', '')
-    const { useGetToken, clerkEnabled } = await import('../safeAuth')
-    expect(clerkEnabled).toBe(false)
+    const { useGetToken } = await import('../safeAuth')
     const getToken = useGetToken()
     await expect(getToken()).resolves.toBeNull()
   })
@@ -25,8 +24,7 @@ describe('safeAuth dev-bearer escape hatch', () => {
   test('returns dev bearer when Clerk disabled AND VITE_DEV_BEARER set', async () => {
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', '')
     vi.stubEnv('VITE_DEV_BEARER', 'dev-test-token')
-    const { useGetToken, clerkEnabled } = await import('../safeAuth')
-    expect(clerkEnabled).toBe(true)
+    const { useGetToken } = await import('../safeAuth')
     const getToken = useGetToken()
     await expect(getToken()).resolves.toBe('dev-test-token')
   })

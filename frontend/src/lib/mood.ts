@@ -11,12 +11,12 @@
  * `mood_before` / `mood_after` columns of `sessions` (see `lib/cloudSync/rows.ts`).
  */
 
-export const MOOD_MIN = 1
-export const MOOD_MAX = 5
+const MOOD_MIN = 1
+const MOOD_MAX = 5
 
 export type MoodValue = 1 | 2 | 3 | 4 | 5
 
-export interface MoodOption {
+interface MoodOption {
   value: MoodValue
   /** Full descriptive label. */
   label: string
@@ -65,7 +65,7 @@ export function formatMoodShift(
   return `${getMoodLabel(before)} → ${getMoodLabel(after)}`
 }
 
-export interface MoodTrend {
+interface MoodTrend {
   /** Number of sessions that recorded both a before and after reading. */
   count: number
   /** Mean calm shift (after - before) across those sessions, rounded to 1dp. */

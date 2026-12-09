@@ -1,7 +1,7 @@
 import { TECHNIQUE_IDS, type TechniqueId } from '@/lib/constants'
 import type { CompletedSession } from '@/stores/historyStore'
 
-export interface BadgeDefinition {
+interface BadgeDefinition {
   id: string
   name: string
   description: string
@@ -29,7 +29,7 @@ export const BADGES: readonly BadgeDefinition[] = [
   { id: 'marathon', name: 'Marathon', description: 'Complete a session of 30 minutes or more', secret: true },
 ]
 
-export interface BadgeCheckContext {
+interface BadgeCheckContext {
   /** All sessions including the just-completed one. */
   sessions: readonly CompletedSession[]
   /** The session that just completed. */

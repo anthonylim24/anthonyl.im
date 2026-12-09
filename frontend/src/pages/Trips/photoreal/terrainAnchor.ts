@@ -10,15 +10,15 @@
 
 export const YOU_RAY_HEIGHT = 8000
 export const YOU_RAY_FAR = 16000
-export const YOU_PROBE_RADIUS = 3.2
-export const FLOOR_NORMAL_Y = 0.32
+const YOU_PROBE_RADIUS = 3.2
+const FLOOR_NORMAL_Y = 0.32
 /** If the center tap is within this many meters of the median, trust it. */
 const CENTER_OUTLIER_M = 3
 /** Skip the 4 satellite taps when the center floor is this close to the live pin. */
 const STABLE_DELTA_M = 1.5
 const STABLE_NORMAL_Y = 0.7
 
-export interface Vec3 {
+interface Vec3 {
   x: number
   y: number
   z: number
@@ -32,7 +32,7 @@ export interface TerrainHit {
 
 /** Centre first, then N / S / W / E in the ReorientationPlugin frame
  *  (+Z north, +X west). */
-export const YOU_PROBE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+const YOU_PROBE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
   [0, 0],
   [0, YOU_PROBE_RADIUS],
   [0, -YOU_PROBE_RADIUS],

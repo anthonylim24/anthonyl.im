@@ -1,9 +1,9 @@
 /** Shared concierge grounding payloads (Search / Maps sources + addable places). */
 
-export const ADD_PLACES_FENCE = ":::add-places"
-export const TRIP_MOVES_FENCE = ":::trip-moves"
+const ADD_PLACES_FENCE = ":::add-places"
+const TRIP_MOVES_FENCE = ":::trip-moves"
 
-export type ConciergeMoveType = "remove" | "move" | "set_time"
+type ConciergeMoveType = "remove" | "move" | "set_time"
 
 export interface ConciergeMove {
   type: ConciergeMoveType
@@ -88,7 +88,7 @@ function finiteCoord(value: unknown, min: number, max: number): number | undefin
   return n
 }
 
-export function normalizePlaceId(value: unknown): string | undefined {
+function normalizePlaceId(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined
   const trimmed = value.trim()
   if (!trimmed) return undefined
@@ -96,7 +96,7 @@ export function normalizePlaceId(value: unknown): string | undefined {
   return /^[A-Za-z0-9_-]{8,256}$/.test(id) ? id : undefined
 }
 
-export function safeHttpUrl(value: unknown): string | undefined {
+function safeHttpUrl(value: unknown): string | undefined {
   if (typeof value !== "string" || !value.trim()) return undefined
   try {
     const url = new URL(value.trim())
@@ -176,7 +176,7 @@ export interface ConciergeProposal {
   changes: ProposalChange[]
 }
 
-export function asProposalChange(raw: unknown): ProposalChange | null {
+function asProposalChange(raw: unknown): ProposalChange | null {
   if (!raw || typeof raw !== "object") return null
   const obj = raw as Record<string, unknown>
   const id = clip(obj.id, 40)
@@ -271,7 +271,7 @@ export function asFollowups(raw: unknown): string[] {
 const MOVE_TYPES = new Set<ConciergeMoveType>(["remove", "move", "set_time"])
 const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d$/
 
-export function asConciergeMove(raw: unknown): ConciergeMove | null {
+function asConciergeMove(raw: unknown): ConciergeMove | null {
   if (!raw || typeof raw !== "object") return null
   const obj = raw as Record<string, unknown>
   const type = typeof obj.type === "string" ? obj.type.trim() : ""

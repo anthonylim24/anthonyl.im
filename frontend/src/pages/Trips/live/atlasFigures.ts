@@ -2,7 +2,7 @@ import { dayCount } from "../meta"
 import type { TripSummary } from "../types"
 
 /** Lifetime figures for the index: every trip, whether planned, under way or done. */
-export interface AtlasFigures {
+interface AtlasFigures {
   trips: number
   /** Days across all trips, by their dates. */
   days: number

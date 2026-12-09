@@ -9,7 +9,7 @@ import type { Command } from "./commands"
 // changed; `find()` reads the refs live, so a command's `run` is always the
 // newest closure even when nothing visible changed.
 
-export interface CommandSource {
+interface CommandSource {
   current: readonly Command[]
 }
 

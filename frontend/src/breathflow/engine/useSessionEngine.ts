@@ -14,14 +14,14 @@ import {
 
 export type OutputEffect = Exclude<SessionEffect, { type: 'persist' }>
 
-export interface SessionEffects {
+interface SessionEffects {
   /** Sound, speech, haptics and announcements. */
   perform: (effect: OutputEffect) => void
   /** Write the finished session (history, XP, journey). Runs once per session. */
   persist: (completion: Completion) => Saved
 }
 
-export interface SessionEngineHandle {
+interface SessionEngineHandle {
   session: Session
   send: (event: SessionEvent) => void
 }

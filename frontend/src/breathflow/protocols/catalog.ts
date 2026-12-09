@@ -329,7 +329,7 @@ const PROTOCOL_BY_ID = new Map<TechniqueId, BreathingProtocol>(
   PROTOCOLS.map((protocol) => [protocol.id, protocol]),
 )
 
-export function isTechniqueId(value: unknown): value is TechniqueId {
+function isTechniqueId(value: unknown): value is TechniqueId {
   return typeof value === 'string' && PROTOCOL_BY_ID.has(value as TechniqueId)
 }
 

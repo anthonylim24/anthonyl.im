@@ -6,7 +6,7 @@ import { ITEM_THEMES, type ItemTheme, type ItineraryItem } from "../types"
 // always wins; without one the theme is read from the place itself, and
 // anything this cannot tell lands in "Other" rather than a wrong guess.
 
-export interface ThemeInfo {
+interface ThemeInfo {
   /** Sentence case, short enough for a chip ("Food & cafés"). */
   label: string
   icon: LucideIcon

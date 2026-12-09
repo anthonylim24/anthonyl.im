@@ -22,7 +22,7 @@ import {
   type ConciergeStatus,
 } from "./conciergeGrounding"
 
-export type ConciergeSseDelta =
+type ConciergeSseDelta =
   | { kind: "text"; text: string }
   | { kind: "error"; error: string }
   | { kind: "places"; places: ConciergePlace[] }

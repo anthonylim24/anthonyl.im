@@ -5,7 +5,7 @@
  * on this site and link to their live routes.
  */
 
-export type NavLink = { label: string; href: string; document?: true }
+type NavLink = { label: string; href: string; document?: true }
 
 export const NAV: NavLink[] = [
   { label: 'Research', href: '#research' },
@@ -85,7 +85,7 @@ export const DIFF = [
   { t: 'ctx', s: '  })' },
 ] as const
 
-export type Model = {
+type Model = {
   name: string
   tier: string
   blurb: string
@@ -265,7 +265,7 @@ export const PRICING = [
   { model: 'Lim 3 Pocket', input: 'On-device', cached: '—', output: 'Free' },
 ]
 
-export type Paper = {
+type Paper = {
   id: string
   date: string
   area: string

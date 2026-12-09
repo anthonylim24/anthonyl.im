@@ -13,7 +13,6 @@ import { makeItem, makeTrip } from "./tripFixtures"
 vi.mock("@/lib/safeAuth", () => ({
   useGetToken: () => async () => "test-token",
   useAuthReady: () => true,
-  clerkEnabled: true,
 }))
 
 const mockGetTrip = vi.fn()

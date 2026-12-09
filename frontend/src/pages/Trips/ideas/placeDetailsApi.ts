@@ -48,7 +48,7 @@ export class PlaceDetailsError extends Schema.TaggedError<PlaceDetailsError>()("
   message: Schema.String,
 }) {}
 
-export function detailsErrorMessage(status: number): string {
+function detailsErrorMessage(status: number): string {
   if (status === 429) return "Too many places looked up in a short while. Try again in a few minutes."
   if (status === 401) return "Your session ended. Sign in again to see this place’s details."
   return "Couldn’t load this place’s details."

@@ -12,7 +12,6 @@ const REDUCE = "@media (prefers-reduced-motion: reduce)"
 const HOVER = "@media (hover: hover)"
 const ring = "0 0 0 2px var(--trips-surface), 0 0 0 4px var(--brand-ring)"
 
-const sweep = stylex.keyframes({ from: { backgroundPosition: "200% 0" }, to: { backgroundPosition: "-200% 0" } })
 // Movement only: content must never sit invisible while a busy main thread
 // (two maps starting up) holds the first animation frame.
 const rise = stylex.keyframes({
@@ -260,25 +259,6 @@ export const ig = stylex.create({
     color: "var(--trips-ink-tertiary)",
   },
   statusBad: { color: "var(--trips-danger)" },
-  // Hairline progress under a post that is still being read.
-  track: { height: "2px", backgroundColor: "var(--trips-line)" },
-  fill: {
-    height: "100%",
-    backgroundColor: "var(--brand-fill)",
-    backgroundImage:
-      "linear-gradient(100deg, transparent 20%, color-mix(in srgb, white 55%, transparent) 50%, transparent 80%)",
-    backgroundSize: "200% 100%",
-    borderTopRightRadius: "2px",
-    borderBottomRightRadius: "2px",
-    transitionProperty: "width",
-    transitionDuration: "900ms",
-    transitionTimingFunction: "var(--trips-ease-out)",
-    animationName: sweep,
-    animationDuration: "1.6s",
-    animationTimingFunction: "linear",
-    animationIterationCount: "infinite",
-    [REDUCE]: { animationName: "none", transitionDuration: "0ms" },
-  },
   working: {
     display: "flex",
     alignItems: "center",
@@ -335,7 +315,6 @@ export const ig = stylex.create({
     color: "var(--ta)",
     backgroundColor: "var(--ta-soft)",
   },
-  tileAdded: { color: "var(--ta-on)", backgroundColor: "var(--ta-fill)" },
   placeName: { fontSize: "0.9375rem", fontWeight: 600, lineHeight: 1.3, color: "var(--trips-ink)", margin: 0 },
   placeAlt: { fontWeight: 400, color: "var(--trips-ink-tertiary)" },
   placeWhere: { fontSize: "0.8125rem", lineHeight: 1.4, color: "var(--trips-ink-tertiary)", margin: 0 },

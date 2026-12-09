@@ -33,7 +33,7 @@ export interface Cursor {
   holdTimes: readonly number[]
 }
 
-export function isHoldPhase(phase: BreathPhase): boolean {
+function isHoldPhase(phase: BreathPhase): boolean {
   return phase === BREATH_PHASES.HOLD_IN || phase === BREATH_PHASES.HOLD_OUT
 }
 

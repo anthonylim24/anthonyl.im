@@ -25,7 +25,7 @@ export const ORB_THEMES: readonly OrbTheme[] = [
   { id: 'transcend', name: 'Clarity', colors: ['#6E9E7C', '#DCC97E'], unlockLevel: 50 },
 ]
 
-export function getOrbTheme(id: string): OrbTheme {
+function getOrbTheme(id: string): OrbTheme {
   return ORB_THEMES.find((theme) => theme.id === id) ?? ORB_THEMES[0]
 }
 

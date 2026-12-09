@@ -64,7 +64,7 @@ export interface ForecastRequest {
 }
 
 /** Open-Meteo forecasts today plus 15 days. */
-export const FORECAST_DAYS = 16
+const FORECAST_DAYS = 16
 const TTL_MS = 30 * 60_000
 /** A forecast that has not come by then is not coming. */
 const DEADLINE = "10 seconds"
@@ -78,7 +78,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10
  * else at the day before's place, else the trip's centre; days whose places
  * round to the same point share one entry.
  */
-export function placeGroups(trip: Pick<Trip, "days" | "center">, from: string, to: string | null): ForecastRequest[] {
+function placeGroups(trip: Pick<Trip, "days" | "center">, from: string, to: string | null): ForecastRequest[] {
   const groups = new Map<string, ForecastRequest>()
   let carry = trip.center ? { lat: trip.center.lat, lng: trip.center.lng } : null
   for (const day of trip.days) {
@@ -122,7 +122,7 @@ export const SKIES: Record<SkyId, { icon: LucideIcon; art: string }> = {
   thunder: { icon: CloudLightning, art: thunderArt },
 }
 
-export interface Kind {
+interface Kind {
   word: string
   sky: SkyId
   icon: LucideIcon
@@ -350,7 +350,7 @@ async function loadForecasts(reqs: readonly ForecastRequest[], signal: AbortSign
   return reqs.map((req) => asked.get(req) ?? fresh(req) ?? [])
 }
 
-export interface Forecasts {
+interface Forecasts {
   /** dayId → that day's live forecast, for the days that have one. Live only, never the typical weather. */
   byDay: ReadonlyMap<string, DayForecast>
   /**

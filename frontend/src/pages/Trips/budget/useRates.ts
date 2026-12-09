@@ -5,7 +5,7 @@ import { loadRates } from "./rates"
 
 const NONE: Rates = {}
 
-export interface TripRates {
+interface TripRates {
   /** The budget currency: the base of `rates`. */
   currency: string
   rates: Rates

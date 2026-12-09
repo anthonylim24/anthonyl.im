@@ -50,7 +50,7 @@ export type Stage = {
   }
 }
 
-export type Quirk = {
+type Quirk = {
   /** The visitor tapped it. */
   tap?(s: Stage, toy: QuirkToy): void
   /** Lim or another toy ran into it; `power` is the impulse (a hard knock is above 6). */

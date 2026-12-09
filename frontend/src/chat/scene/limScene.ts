@@ -23,7 +23,7 @@ import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
 import { Weather, backdropMaterial, createPlaceUniforms, easePlace } from './env'
-import { bodyRest, createItemMaterials, jellyLook, modelLook, type ToyLook } from './items'
+import { bodyRest, createItemMaterials, jellyLook, modelLook, smooth, type ToyLook } from './items'
 import { MODELED, catalogKey, itemBounds, loadToyMesh, toyMeshNow } from './toyMesh'
 import { QUIRKS, clink, tapTraits, tickTraits, type QuirkToy, type Stage } from './quirks'
 import { Fixture, fixtureKind } from './fixtures'
@@ -199,11 +199,6 @@ const FACE_RATE: Record<(typeof FACE_KEYS)[number], number> = {
 
 /** The longest the scene waits for the GPU to catch up with its warm-up before it is handed over anyway. */
 const GPU_WAIT_MS = 5000
-
-const smooth = (k: number) => {
-  const x = Math.min(1, Math.max(0, k))
-  return x * x * (3 - 2 * x)
-}
 
 export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const { canvas, host, reducedMotion } = opts

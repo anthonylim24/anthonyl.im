@@ -6,7 +6,7 @@ import type { TripsDevice } from "./tripsDevice"
 
 type GetToken = () => Promise<string | null>
 
-export interface TripList {
+interface TripList {
   trips: TripSummary[]
   /** Set when the list is the copy kept on this device: when it was taken. */
   copiedAt: number | null

@@ -13,7 +13,7 @@ import type { ProposalState } from "./tripChatApi"
 // `lim-chat-v1` pattern), so closing the panel or reloading the page does not
 // lose the thread. "New chat" clears it. Nothing here is sent anywhere.
 
-export const CONCIERGE_STORE_KEY = "trips-concierge-v1"
+const CONCIERGE_STORE_KEY = "trips-concierge-v1"
 const MAX_MESSAGES = 40
 
 /** A place card's link to the itinerary. `added`: this card put the stop

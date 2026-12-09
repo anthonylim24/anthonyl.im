@@ -60,7 +60,7 @@ export type UpdateEvent =
   | { type: "SAFE_TO_RELOAD" }
   | { type: "CONTROLLER_CHANGED" }
 
-export type UpdateEffect = "none" | "skipWaiting" | "reload"
+type UpdateEffect = "none" | "skipWaiting" | "reload"
 
 export const INITIAL_UPDATE_STATE: UpdateState = { phase: "uncontrolled" }
 
@@ -188,7 +188,7 @@ export function notifyRouteChange(): void {
 // ---------------------------------------------------------------------------
 // The thin effectful layer.
 
-export interface UpdateControllerDeps {
+interface UpdateControllerDeps {
   postSkipWaiting: () => void
   reload: () => void
   /** What `isSafeToReload` needs besides `blocked` and `navigated`. */
@@ -197,7 +197,7 @@ export interface UpdateControllerDeps {
   onUpdateReady: () => void
 }
 
-export interface UpdateController {
+interface UpdateController {
   dispatch: (event: UpdateEvent) => void
   /** Reload if an update is ready and now is safe. */
   check: (navigated: boolean) => void
@@ -254,7 +254,7 @@ function isEnabled(env: ServiceWorkerEnv): boolean {
 }
 
 /** Remote PR previews share the production origin; their Vite base is `/preview/pr/<n>/`. */
-export function isPreviewDeploy(env: ServiceWorkerEnv): boolean {
+function isPreviewDeploy(env: ServiceWorkerEnv): boolean {
   const base = env.BASE_URL ?? "/"
   return base === "/preview" || base.startsWith("/preview/")
 }

@@ -67,7 +67,7 @@ export function usePlaceSearch(query: string, near: LngLat | null) {
   return { results, lead, loading }
 }
 
-export function placeItem(place: PlaceResult): ItineraryItem {
+function placeItem(place: PlaceResult): ItineraryItem {
   return {
     ...makeItem("place", place.name),
     location: {

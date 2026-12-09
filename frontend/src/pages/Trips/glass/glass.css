@@ -52,7 +52,6 @@
   --trips-glass-rim: rgb(255 255 255 / 0.98);
   --trips-glass-rim-far: rgb(255 255 255 / 0.5);
   --trips-glass-rim-dim: rgb(255 255 255 / 0.12);
-  --trips-glass-edge: rgb(255 255 255 / 0.45);
   --trips-glass-glow: rgb(255 255 255 / 0.55);
   --trips-glass-shade: rgb(28 36 64 / 0.16);
   --trips-glass-shadow:
@@ -70,8 +69,6 @@
   --trips-surface: rgb(255 255 255 / 0.6);
   --trips-raised: rgb(255 255 255 / 0.86);
   --trips-sunken: rgb(118 118 128 / 0.12);
-  --trips-rail: rgb(118 118 128 / 0.12);
-  --trips-border: rgb(255 255 255 / 0.55);
   --trips-line: rgb(60 60 67 / 0.12);
   --trips-line-strong: rgb(60 60 67 / 0.22);
   /* 5.6:1 on the lightest wallpaper the band allows (L 0.72). */
@@ -122,7 +119,6 @@
   --trips-glass-rim: rgb(255 255 255 / 0.5);
   --trips-glass-rim-far: rgb(255 255 255 / 0.2);
   --trips-glass-rim-dim: rgb(255 255 255 / 0.05);
-  --trips-glass-edge: rgb(255 255 255 / 0.1);
   --trips-glass-glow: rgb(255 255 255 / 0.12);
   --trips-glass-shade: rgb(0 0 0 / 0.5);
   --trips-glass-shadow:
@@ -135,8 +131,6 @@
   --trips-surface: rgb(40 44 54 / 0.56);
   --trips-raised: rgb(46 50 61 / 0.9);
   --trips-sunken: rgb(118 118 128 / 0.22);
-  --trips-rail: rgb(118 118 128 / 0.22);
-  --trips-border: rgb(255 255 255 / 0.1);
   --trips-line: rgb(235 235 245 / 0.1);
   --trips-line-strong: rgb(235 235 245 / 0.2);
   /* 4.9:1 on the brightest wallpaper the band allows (L 0.028). */

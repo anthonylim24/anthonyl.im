@@ -3,7 +3,7 @@ import { plannedSessionSeconds, type CustomPhaseDurations } from '../protocols/c
 import { getProtocol } from '../protocols/catalog'
 
 /** XP awarded on completion only — never for stopped sessions. */
-export const BASE_XP: Record<TechniqueId, number> = {
+const BASE_XP: Record<TechniqueId, number> = {
   [TECHNIQUE_IDS.BOX_BREATHING]: 50,
   [TECHNIQUE_IDS.CO2_TOLERANCE]: 55,
   [TECHNIQUE_IDS.POWER_BREATHING]: 50,
@@ -15,10 +15,10 @@ export const BASE_XP: Record<TechniqueId, number> = {
   [TECHNIQUE_IDS.PURSED_LIP_RECOVERY]: 45,
 }
 
-export const MAX_STREAK_MULTIPLIER = 2.0
+const MAX_STREAK_MULTIPLIER = 2.0
 
 /** A session ended early still earns something, so one round is never worth zero. */
-export const MIN_SESSION_XP = 5
+const MIN_SESSION_XP = 5
 
 /**
  * A session set up shorter than the technique's default earns in proportion

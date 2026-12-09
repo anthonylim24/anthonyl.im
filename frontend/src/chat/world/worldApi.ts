@@ -4,7 +4,7 @@
  */
 import { INK, ITEMS, PLACES, WORLD_MARK, cleanItem, cleanOps, cleanPlace, cleanTweak, type ItemSpec, type PlaceSpec, type Tweak, type WorldOp } from "./spec"
 
-export type SavedWorld = { items: ItemSpec[]; place: PlaceSpec | null; tweak?: Tweak; score?: { you: number; lim: number } }
+type SavedWorld = { items: ItemSpec[]; place: PlaceSpec | null; tweak?: Tweak; score?: { you: number; lim: number } }
 
 /** A finished or streaming reply that carries an order: the marker and its opening brace, wherever the model put them (bare, fenced, quoted, after a preface). */
 export const hasWorldOrder = (content: string) => new RegExp(`^\\s*${WORLD_MARK}|${WORLD_MARK}\\s*\\{`).test(content)
@@ -115,7 +115,7 @@ export function loadWorld(): SavedWorld | undefined {
 }
 export const saveWorld = (world: SavedWorld) => write(WORLD_KEY, world)
 
-export type Made = { items: ItemSpec[]; places: PlaceSpec[] }
+type Made = { items: ItemSpec[]; places: PlaceSpec[] }
 
 /** Things the model invented earlier, kept so they can be had again for free. */
 export function loadMade(): Made {

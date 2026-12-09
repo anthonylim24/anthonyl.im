@@ -334,20 +334,6 @@ export const c = stylex.create({
     gap: "0.5rem",
   },
   spacer: { pointerEvents: "none", flexShrink: 0 },
-  sourceLink: {
-    overflowWrap: "anywhere",
-    color: "var(--trips-ink-secondary)",
-    textDecorationLine: "underline",
-    textDecorationColor: "var(--trips-line-strong)",
-    textUnderlineOffset: "3px",
-    textDecorationThickness: "1px",
-    borderRadius: "4px",
-    transitionProperty: "color, text-decoration-color",
-    transitionDuration: "150ms",
-    outline: "none",
-    ":focus-visible": { boxShadow: ring },
-    [HOVER]: { ":hover": { color: "var(--brand)", textDecorationColor: "var(--brand)" } },
-  },
 
   // ── Footer: suggestions + composer ────────────────────
   footer: { flexShrink: 0 },
@@ -488,19 +474,6 @@ export const c = stylex.create({
     color: "var(--trips-ink)",
     overflowWrap: "anywhere",
   },
-  cardTitleLink: {
-    textDecoration: "none",
-    borderRadius: "4px",
-    outline: "none",
-    ":focus-visible": { boxShadow: ring },
-    [HOVER]: {
-      ":hover": {
-        textDecorationLine: "underline",
-        textDecorationColor: "var(--trips-line-strong)",
-        textUnderlineOffset: "3px",
-      },
-    },
-  },
   cardMeta: {
     margin: 0,
     marginTop: "0.1875rem",
@@ -557,11 +530,6 @@ export const c = stylex.create({
   },
   actionGrow: { flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
   actionQuiet: { paddingInline: "0.625rem", fontWeight: 500 },
-  actionOk: {
-    backgroundColor: "color-mix(in srgb, var(--trips-ok) 12%, transparent)",
-    color: "var(--trips-ok)",
-    ":disabled": { opacity: 1, cursor: "default" },
-  },
   // A round 36px picker beside "Add to …"; the ::after band keeps a 44px target.
   dayPick: {
     position: "relative",

@@ -104,7 +104,7 @@ const LEG_MIN_M = 40
 /** Up to here a leg is a walk; past it the plan surely means a tram, and we say "ride". */
 const WALK_LIMIT_M = 2000
 
-export interface Leg {
+interface Leg {
   meters: number
   /** "18 min walk", from the day list's formatter; null when it stops calling the leg a walk. */
   walk: string | null

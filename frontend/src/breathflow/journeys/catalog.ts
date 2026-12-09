@@ -9,10 +9,9 @@ import { getRoundsForWindow } from '../recommend/recommendations'
  * no claim of their own. Ids are persisted — never rename them.
  */
 
-export const JOURNEY_IDS = ['first_week', 'wind_down', 'steady_focus'] as const
-export type JourneyId = typeof JOURNEY_IDS[number]
+export type JourneyId = 'first_week' | 'wind_down' | 'steady_focus'
 
-export interface JourneyStep {
+interface JourneyStep {
   techniqueId: TechniqueId
   /** Target length; the round count is whatever lands closest. */
   seconds: number

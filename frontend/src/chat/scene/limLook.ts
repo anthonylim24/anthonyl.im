@@ -310,7 +310,7 @@ export type Drawn = { base: THREE.Color; shade: THREE.Color; ink: THREE.Color; i
  * instances, not their values, so materials that share these nodes and differ only in `userData`
  * share one build: a new toy reuses shaders the stage built while it loaded.
  */
-export function drawn(key: 'base' | 'shade' | 'ink' | 'inkShade'): V3 {
+function drawn(key: 'base' | 'shade' | 'ink' | 'inkShade'): V3 {
   const node = uniform(new THREE.Color()).onObjectUpdate(({ material }) => (material?.userData as Partial<Drawn> | undefined)?.[key])
   return node as unknown as V3
 }
@@ -375,7 +375,7 @@ function skin(u: LimUniforms, base: V3, reach: F) {
   }
 }
 
-export type FaceAnchors = { restC: Vec3; eyeX: number; eyeY: number }
+type FaceAnchors = { restC: Vec3; eyeX: number; eyeY: number }
 
 /** Air caught in the jelly, in rest units about its centre: each rises on its own clock and is gone at the top. */
 const BUBBLES = [
@@ -501,8 +501,6 @@ export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceA
 
 /* ── Eyes ────────────────────────────────────────────────────────── */
 
-export type EyeUniforms = ReturnType<typeof createEyeMaterial>['u']
-
 /**
  * One eye, painted on a unit sphere facing +z: sclera, iris, pupil, two
  * catch-lights, hearts and dizzy spirals, then the lids over the top.
@@ -591,7 +589,7 @@ const ICO = [
 ].map(([x, y, z]) => new THREE.Vector3(x, y, z).normalize())
 
 /** How much of a second colour is painted at a direction from the part's centre (0..1). */
-export function paintMask(kind: Paint, d: V3): F {
+function paintMask(kind: Paint, d: V3): F {
   const line = (x: F, w = 0.034) => aaStep(x.sub(w), 0.012)
   if (kind === 'seams') {
     // A basketball: the equator, the meridian, and a bowed seam either side of it.
@@ -645,7 +643,7 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
 const rainbow = (h: F): V3 => cos(vec3(0, 0.33, 0.67).add(h).mul(6.2832)).mul(0.5).add(0.5) as unknown as V3
 
 /** What the floor needs to know about the place Lim is in (see scene/env.ts). */
-export type FloorPlace = {
+type FloorPlace = {
   amount: F
   floor: Node<'color'>
   dots: Node<'color'>

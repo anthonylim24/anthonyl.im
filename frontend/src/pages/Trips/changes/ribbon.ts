@@ -28,7 +28,7 @@ export interface Slot {
  * - `remove`: taken off; shrinks to a struck ghost.
  * - `leave`: went to another day (or lost its time); slides down, leaving a ghost with `note`.
  */
-export type BlockMotion = "still" | "travel" | "enter" | "rise" | "remove" | "leave"
+type BlockMotion = "still" | "travel" | "enter" | "rise" | "remove" | "leave"
 
 export interface RibbonBlock {
   id: string

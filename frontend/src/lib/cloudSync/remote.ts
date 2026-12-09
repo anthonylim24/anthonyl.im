@@ -13,9 +13,9 @@ import { parseCloudSnapshot, parseStateVersion, rowLacksXp, sessionToRow, snapsh
 const REQUEST_TIMEOUT_MS = 15_000
 
 /** Sessions sent with every push even when the cloud already has them, so a rating changed after the fact follows. */
-export const RECENT_SESSIONS_RESENT = 50
+const RECENT_SESSIONS_RESENT = 50
 
-export class CloudSyncError extends Error {
+class CloudSyncError extends Error {
   readonly cause: unknown
 
   constructor(step: string, cause: unknown) {
@@ -49,7 +49,7 @@ export interface CloudRows {
   idsWithXp: Set<string>
 }
 
-export interface CloudCopy {
+interface CloudCopy {
   snapshot: Snapshot
   rows: CloudRows
   /** The progress row's version (`parseStateVersion`). */
@@ -135,7 +135,7 @@ export function markPushed(rows: CloudRows, sessions: readonly CompletedSession[
   }
 }
 
-export interface PushRequest {
+interface PushRequest {
   snapshot: Snapshot
   sessions: readonly CompletedSession[]
   /** History was erased here at this instant and the cloud has not yet dropped its older rows. */
@@ -203,7 +203,7 @@ export async function eraseCloud(
   }
 }
 
-export interface Profile {
+interface Profile {
   id: string
   email: string | null
   name: string | null

@@ -2,7 +2,7 @@ import { soaking, wetDuring, wetSpells, wetWord, type HourForecast, type WetSpel
 import { clockLabel, clockRange, layoutDay, type TimelineConflict } from "../timeline/timeline"
 import type { TripDay } from "../types"
 
-export interface RainAlert {
+interface RainAlert {
   /** "Showers until 5 PM · 60%": what the spell means for this stop (see `rainLine`). */
   text: string
   /** 70% or more, or a storm. */
@@ -23,7 +23,7 @@ export interface ConflictAlert {
 }
 
 /** What a stop card in the list warns about. */
-export interface StopAlert {
+interface StopAlert {
   conflict: ConflictAlert | null
   /** When the stop's time meets a likely wet spell. */
   rain: RainAlert | null

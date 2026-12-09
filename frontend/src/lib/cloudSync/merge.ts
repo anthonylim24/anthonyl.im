@@ -84,7 +84,7 @@ export function mergeGamification(
   }
 }
 
-export interface MergeOptions {
+interface MergeOptions {
   /** See `mergeLegacyXP`. */
   legacyXpBase: number | null
   /** Whose copy wins a true conflict (a session's ratings, a tie): this device's when it holds unpushed changes. */

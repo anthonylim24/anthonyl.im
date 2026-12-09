@@ -1,6 +1,6 @@
 /** Optional prefix for remote PR previews (`/preview/pr/<n>`). Empty in
  *  production and local Vite, so `/api/*` stays same-origin. */
-export function previewApiBase(): string {
+function previewApiBase(): string {
   const raw = import.meta.env.VITE_API_BASE
   if (typeof raw !== "string") return ""
   return raw.replace(/\/+$/, "")

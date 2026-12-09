@@ -19,7 +19,7 @@ const clip = (value: string | undefined, max: number) => (value === undefined ? 
 const finite = (value: number | undefined) => (typeof value === "number" && Number.isFinite(value) ? value : undefined)
 
 /** The idea as the request carries it, within the server's limits (the item schema's own). */
-export function suggestRequest(idea: ItineraryItem): SuggestDaysRequest {
+function suggestRequest(idea: ItineraryItem): SuggestDaysRequest {
   const where = idea.location
   return {
     idea: {
