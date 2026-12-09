@@ -6,7 +6,7 @@ import { a } from "./atlas.stylex"
 import { c } from "./chat.stylex"
 import { sx } from "@/styles/merge"
 
-export async function lookupConciergePhoto(args: {
+async function lookupConciergePhoto(args: {
   name: string
   city?: string
   lat?: number

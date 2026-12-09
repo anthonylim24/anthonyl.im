@@ -4,8 +4,10 @@ import { resolve } from 'path';
 
 // Link previews: every app's shell carries its own title + 1200×630 card.
 // "/" regressed once because serveStatic answered it with the raw
-// dist/index.html. Needs a built frontend (skipped when dist is absent).
+// dist/index.html. Needs a built frontend: skipped when dist is absent, except
+// where REQUIRE_FRONTEND_DIST is set (CI's build job, right after the build).
 const built = existsSync(resolve(import.meta.dir, '../../frontend/dist/index.html'));
+if (!built && process.env.REQUIRE_FRONTEND_DIST) throw new Error('frontend/dist/index.html is missing: run `bun run build` in frontend/ first');
 
 test.skipIf(!built)('each app shell gets its own preview metadata', async () => {
   process.env.IG_WORKER_ENABLED ||= 'false';

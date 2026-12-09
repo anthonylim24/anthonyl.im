@@ -1,7 +1,8 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { BADGES } from '../../gamify/badges'
-import { SEAL_ART, WaxSeal } from '../BadgeGrid'
+import { WaxSeal } from '../BadgeGrid'
+import { SEAL_ART } from '../sealArt'
 
 describe('wax seals', () => {
   it('has a rendered seal for every badge', () => {

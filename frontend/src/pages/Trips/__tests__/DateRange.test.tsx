@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { DateRange, formatRangeLong } from "../components/DateRange"
+import { DateRange } from "../components/DateRange"
+import { formatRangeLong } from "../components/dateRangeFormat"
 
 const onChange = vi.fn()
 

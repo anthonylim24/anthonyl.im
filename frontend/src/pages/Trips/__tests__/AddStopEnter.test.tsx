@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { PlaceResult } from "../geocode"
 import type { ItineraryItem } from "../types"
 
@@ -19,6 +19,7 @@ vi.mock("../geocode", async (importOriginal) => {
 
 import { AddStop } from "../workspace/AddStop"
 import { TripPlacesContext } from "../workspace/tripPlacesContext"
+import { SEARCH_DEBOUNCE_MS } from "../workspace/usePlaceSearch"
 import type { TripPlaces } from "../searchArea"
 
 const jagalchi: PlaceResult = {
@@ -32,22 +33,32 @@ const jagalchi: PlaceResult = {
 }
 const seoulBusan: TripPlaces = { anchors: { points: [{ lat: 37.57, lng: 126.98 }], towns: ["seoul", "busan"] }, stops: [] }
 
-function typeAndEnter(text: string, trip?: TripPlaces) {
+/** The search waits for typing to pause; jump past that instead of waiting it out. */
+const pastSearchDebounce = () => act(() => vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS))
+
+async function typeAndEnter(text: string, trip?: TripPlaces) {
   const onAdd = vi.fn<(item: ItineraryItem) => void>()
   const field = <AddStop near={{ lat: 37.57, lng: 126.98 }} onAdd={onAdd} />
   render(trip ? <TripPlacesContext.Provider value={trip}>{field}</TripPlacesContext.Provider> : field)
   const input = screen.getByRole("combobox")
   fireEvent.change(input, { target: { value: text } })
   fireEvent.keyDown(input, { key: "Enter" })
+  await pastSearchDebounce()
   return onAdd
 }
 
 describe("AddStop, Enter", () => {
-  afterEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+  })
 
   it("adds free text as typed when the search's best guess is another place", async () => {
     mockSearch.mockResolvedValue([lotteMart])
-    const onAdd = typeAndEnter("Bring rain jackets")
+    const onAdd = await typeAndEnter("Bring rain jackets")
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
     const item = onAdd.mock.calls[0]![0]
     expect(item.title).toBe("Bring rain jackets")
@@ -56,28 +67,28 @@ describe("AddStop, Enter", () => {
 
   it("pins the place when its name is what was typed", async () => {
     mockSearch.mockResolvedValue([palace])
-    const onAdd = typeAndEnter("gyeongbok")
+    const onAdd = await typeAndEnter("gyeongbok")
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
     expect(onAdd.mock.calls[0]![0].location).toMatchObject({ name: "Gyeongbokgung Palace", lat: 37.58 })
   })
 
   it("never pins a same-named place far from the trip", async () => {
     mockSearch.mockResolvedValue([checkOutKosovo])
-    const onAdd = typeAndEnter("Check out")
+    const onAdd = await typeAndEnter("Check out")
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
     expect(onAdd.mock.calls[0]![0].location?.lat).toBeUndefined()
   })
 
   it("pins a place in the trip's other city", async () => {
     mockSearch.mockResolvedValue([jagalchi])
-    const onAdd = typeAndEnter("Jagalchi Market", seoulBusan)
+    const onAdd = await typeAndEnter("Jagalchi Market", seoulBusan)
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
     expect(onAdd.mock.calls[0]![0].location).toMatchObject({ name: "Jagalchi Market", lat: 35.0966 })
   })
 
   it("says why Enter added the text without a pin", async () => {
     mockSearch.mockResolvedValue([checkOutKosovo])
-    const onAdd = typeAndEnter("Check out", seoulBusan)
+    const onAdd = await typeAndEnter("Check out", seoulBusan)
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
     expect(document.querySelector("[data-trips-announcer]")).toHaveTextContent("No place near the trip is called “Check out”, so it has no pin.")
   })
@@ -90,6 +101,7 @@ describe("AddStop, Enter", () => {
       </TripPlacesContext.Provider>,
     )
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Bring rain jackets" } })
+    await pastSearchDebounce()
     const lotte = await screen.findByRole("option", { name: /Lotte Mart/ })
     const options = screen.getAllByRole("option")
     expect(options[0]).toHaveAccessibleName("Add “Bring rain jackets” without a pin")
@@ -102,6 +114,7 @@ describe("AddStop, Enter", () => {
     const onAdd = vi.fn<(item: ItineraryItem) => void>()
     render(<AddStop near={null} onAdd={onAdd} />)
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Bring rain jackets" } })
+    await pastSearchDebounce()
     fireEvent.click(await screen.findByRole("option", { name: /Lotte Mart/ }))
     expect(onAdd.mock.calls[0]![0].location).toMatchObject({ name: "Lotte Mart" })
   })
@@ -113,6 +126,7 @@ describe("AddStop, Enter", () => {
     render(<AddStop near={{ lat: 37.57, lng: 126.98 }} onAdd={onAdd} />)
     const input = screen.getByRole("combobox")
     fireEvent.change(input, { target: { value: "gyeongbok" } })
+    await pastSearchDebounce()
     await waitFor(() => expect(answers.gyeongbok).toBeDefined())
     answers.gyeongbok!([palace])
     expect(await screen.findByRole("option", { name: /Gyeongbokgung Palace/ })).toBeInTheDocument()
@@ -121,6 +135,7 @@ describe("AddStop, Enter", () => {
     expect(screen.queryByRole("option", { name: /Gyeongbokgung Palace/ })).toBeNull()
     fireEvent.keyDown(input, { key: "Enter" })
     expect(onAdd).not.toHaveBeenCalled()
+    await pastSearchDebounce()
     await waitFor(() => expect(answers["Lotte Mart"]).toBeDefined())
     answers["Lotte Mart"]!([lotteMart])
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))

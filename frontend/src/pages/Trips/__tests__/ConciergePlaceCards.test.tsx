@@ -8,7 +8,8 @@ vi.mock("../placePhoto", () => ({
   lookupGooglePlacePhoto: vi.fn().mockResolvedValue(null),
 }))
 
-import { ConciergePlaceCards, hoursLine, walkLine } from "../ConciergePlaceCards"
+import { ConciergePlaceCards } from "../ConciergePlaceCards"
+import { hoursLine, walkLine } from "../conciergePlaceLines"
 import { pickOption } from "./pickOption"
 
 const days: TripDay[] = [

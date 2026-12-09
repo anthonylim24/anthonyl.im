@@ -16,7 +16,8 @@ import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import type { TripAccent } from "../types"
 import { placeMenu } from "./menuPlacement"
-import { ExitSignal, useClosing, useLeaving } from "./presence"
+import { ExitSignal } from "./presence"
+import { useClosing, useLeaving } from "./presenceHooks"
 
 // Small shared pieces: a popover menu and a modal that becomes a bottom
 // sheet on phones. Both portal to <body>, so neither is clipped by a pane,

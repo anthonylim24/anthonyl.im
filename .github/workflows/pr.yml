@@ -105,6 +105,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-ci
         with:
+          install-root: "true"
           install-frontend: "true"
       - name: Build with CI env stubs
         working-directory: frontend
@@ -120,6 +121,13 @@ jobs:
             fi
           fi
           bun run build
+      # The server tests that serve the built shell skip in pr-server-tests,
+      # which has no dist; here they run, and a missing dist fails them.
+      - name: Server tests that need the built frontend
+        env:
+          IG_WORKER_ENABLED: "false"
+          REQUIRE_FRONTEND_DIST: "1"
+        run: bun test server/src/previewMeta.test.ts server/src/app.hardening.test.ts
 
   # ─── 4. Frontend unit tests ─────────────────────────────────────────
   # Four shards. The names are spelled out because pr-gate matches them

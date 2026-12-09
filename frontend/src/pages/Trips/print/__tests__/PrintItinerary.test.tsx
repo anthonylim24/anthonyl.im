@@ -22,7 +22,7 @@ vi.mock("../../map/engine", () => ({
   },
 }))
 
-vi.mock("../../map/AtlasMap", () => ({ canRenderMap: () => engine.canRender }))
+vi.mock("../../map/mapSupport", () => ({ canRenderMap: () => engine.canRender }))
 
 import { AFTERPRINT_FALLBACK_MS, PrintItinerary, STALL_MS } from "../PrintItinerary"
 import { usePrintItinerary } from "../usePrintItinerary"

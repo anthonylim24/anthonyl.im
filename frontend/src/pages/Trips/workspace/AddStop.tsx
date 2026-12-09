@@ -1,10 +1,11 @@
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react"
+import { useContext, useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react"
 import { MapPin, Plus, Search, StickyNote, Ticket } from "lucide-react"
 import { sx } from "@/styles/merge"
-import { confidentPick, searchPlaces, withPoint, type PlaceResult, type RankedPlaces } from "../geocode"
+import { confidentPick, withPoint, type PlaceResult } from "../geocode"
 import { announce, prepareAnnouncer } from "../ideas/announce"
 import { dayHolding } from "../searchArea"
 import { TripPlacesContext } from "./tripPlacesContext"
+import { usePlaceSearch } from "./usePlaceSearch"
 import { extractInstagramUrls } from "../instagram/instagram"
 import { IgGlyph } from "../instagram/IgGlyph"
 import { itemIcon } from "../meta"
@@ -16,7 +17,6 @@ import { ws as s } from "../workspace.stylex"
 import { Spinner } from "../components/kit"
 import { LIMITS } from "../limits"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
-import { useGetToken } from "@/lib/safeAuth"
 import { composing } from "@/lib/ime"
 
 // One input adds anything to a day. Typing searches real places (pinned on
@@ -24,50 +24,7 @@ import { composing } from "@/lib/ime"
 // a booking, or a heading. An Instagram link is handed to the import sheet,
 // which pins every place the post names.
 
-const NO_RESULTS: RankedPlaces = { places: [], lead: 0 }
-
-/** Debounced, abortable place search, the places near the trip (biased to `near`) first. */
-export function usePlaceSearch(query: string, near: LngLat | null) {
-  const getToken = useLatestCallback(useGetToken())
-  const { anchors } = useContext(TripPlacesContext)
-  const nearKey = near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : ""
-  const latest = useRef({ near, anchors })
-  useLayoutEffect(() => {
-    latest.current = { near, anchors }
-  })
-  const text = query.trim()
-  const searchKey = `${text}|${nearKey}`
-  /** The last answer and the search it answers; loading is "no answer for this search yet". */
-  const [search, setSearch] = useState<{ key: string; found: RankedPlaces }>({ key: "", found: NO_RESULTS })
-  const searching = text.length >= 2
-  const loading = searching && search.key !== searchKey
-  // An answer to the text before the last keystroke is not an answer to this one: nothing to pick until it comes.
-  const { places: results, lead } = searching && !loading ? search.found : NO_RESULTS
-
-  useEffect(() => {
-    if (text.length < 2) return
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      searchPlaces(text, latest.current.near, controller.signal, getToken, latest.current.anchors)
-        .then((found) => {
-          if (controller.signal.aborted) return
-          setSearch({ key: searchKey, found })
-        })
-        .catch(() => {
-          if (controller.signal.aborted) return
-          setSearch({ key: searchKey, found: NO_RESULTS })
-        })
-    }, 220)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [text, searchKey, getToken])
-
-  return { results, lead, loading }
-}
-
-export function placeItem(place: PlaceResult): ItineraryItem {
+function placeItem(place: PlaceResult): ItineraryItem {
   return {
     ...makeItem("place", place.name),
     location: {

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { Check, Copy, LogOut, UserRound, X } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { layout } from "@/styles/common.stylex"
-import { routerBasename } from "@/lib/routerBasename"
 import { createInvite, getTrip, leaveTrip, removeCollaborator, revokeInvite, setCollaboratorRole, type GetToken } from "../tripsApi"
 import { resolveAccent } from "../meta"
 import { READ_TIMEOUT_MS } from "../offline/network"
@@ -11,6 +10,7 @@ import { a } from "../atlas.stylex"
 import { share as s } from "../workspace.stylex"
 import { Modal, Spinner } from "./kit"
 import { Select } from "./Select"
+import { inviteUrl } from "./inviteUrl"
 
 // Sharing is link-first: pick a role, copy a link, send it. Whoever opens
 // it while signed in joins the trip with that role; someone already on it
@@ -29,10 +29,6 @@ const ROLE_COPY: Record<CollaboratorRole, { label: string; hint: string }> = {
 
 const ROLES = Object.keys(ROLE_COPY) as CollaboratorRole[]
 const ROLE_OPTIONS = ROLES.map((role) => ({ value: role, label: ROLE_COPY[role].label }))
-
-export function inviteUrl(token: string): string {
-  return `${window.location.origin}${routerBasename() ?? ""}/trips/join/${token}`
-}
 
 export function ShareDialog({
   tripId,

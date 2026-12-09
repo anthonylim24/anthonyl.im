@@ -2,7 +2,7 @@
 // own world's families only, from script, so the sheet never blocks first paint.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { loadErrorFont, loadWorldFonts } from '../webFonts'
 
 const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
@@ -19,6 +19,19 @@ const sheets = () =>
     sheet: link.dataset.fonts,
     families: new URL(link.href).searchParams.getAll('family').map((family) => family.split(':')[0]),
   }))
+
+// Tests are offline: happy-dom refuses every external stylesheet, and by
+// default reports each refusal as an error on the console (one stack trace
+// per sheet). What is asked for is the point here, so treat a refused sheet
+// as loaded for this file.
+const settings = (window as unknown as { happyDOM: { settings: { handleDisabledFileLoadingAsSuccess: boolean } } }).happyDOM.settings
+const wasSuccess = settings.handleDisabledFileLoadingAsSuccess
+beforeAll(() => {
+  settings.handleDisabledFileLoadingAsSuccess = true
+})
+afterAll(() => {
+  settings.handleDisabledFileLoadingAsSuccess = wasSuccess
+})
 
 afterEach(() => {
   document.head.innerHTML = ''

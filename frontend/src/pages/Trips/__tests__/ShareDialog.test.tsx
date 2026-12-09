@@ -20,7 +20,8 @@ vi.mock("../tripsApi", () => ({
   leaveTrip: (...args: unknown[]) => mockLeaveTrip(...args),
 }))
 
-import { inviteUrl, ShareDialog } from "../components/ShareDialog"
+import { inviteUrl } from "../components/inviteUrl"
+import { ShareDialog } from "../components/ShareDialog"
 import { pickOption } from "./pickOption"
 
 const getToken = async () => "test-token"

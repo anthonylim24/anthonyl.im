@@ -84,12 +84,15 @@ describe("the editor and this device", () => {
   })
 
   it("opens a trip with a deadline and keeps the server's copy", async () => {
+    // The copy is kept 1.5 s after the trip last changed: jump past that.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const d = device()
     mockGetTrip.mockResolvedValue({ trip: server, access: "owner" })
     open(d)
     await waitFor(() => expect(editor().trip?.name).toBe("Lisbon"))
     expect(mockGetTrip).toHaveBeenCalledWith(expect.any(Function), "lisbon", { timeoutMs: 20_000 })
-    await waitFor(async () => expect((await readTrip(d.store, "u1", "lisbon")).copy?.trip.id).toBe("t1"), { timeout: 3_000 })
+    await act(() => vi.advanceTimersByTimeAsync(1_500))
+    await waitFor(async () => expect((await readTrip(d.store, "u1", "lisbon")).copy?.trip.id).toBe("t1"))
   })
 
   it("offline, shows the kept copy read-only and asks the server nothing", async () => {
@@ -158,10 +161,13 @@ describe("the editor and this device", () => {
     const d = device()
     mockGetTrip.mockResolvedValue({ trip: server, access: "owner" })
     mockUpdateTrip.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     open(d)
     await waitFor(() => expect(editor().trip).not.toBeNull())
     act(() => editor().edit((doc) => ({ ...doc, name: "Lisbon by train" })))
-    await waitFor(() => expect(editor().sync.k).toBe("saveError"), { timeout: 3_000 })
+    // Past the 900 ms save debounce.
+    await act(() => vi.advanceTimersByTimeAsync(900))
+    await waitFor(() => expect(editor().sync.k).toBe("saveError"))
     expect(editor().notice).toMatch(/^Couldn’t save your latest edits: the server didn’t answer\. They’re kept on this device/)
     await waitFor(async () => expect((await readDraft(d.store, "u1", "t1"))?.doc.name).toBe("Lisbon by train"))
 
@@ -202,9 +208,12 @@ describe("the editor and this device", () => {
   it("answers flush() at once when the server already refused what it would send", async () => {
     mockGetTrip.mockResolvedValue({ trip: server, access: "owner" })
     mockUpdateTrip.mockRejectedValue(new TripRefusedError({ message: "A day title is too long." }))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     open(device())
     await waitFor(() => expect(editor().trip).not.toBeNull())
     act(() => editor().edit((doc) => ({ ...doc, description: "x" })))
+    // Past the 900 ms save debounce.
+    await act(() => vi.advanceTimersByTimeAsync(900))
     await waitFor(() => expect(editor().sync).toMatchObject({ k: "saveError", failure: "refused" }))
     let answer = "pending"
     editor()

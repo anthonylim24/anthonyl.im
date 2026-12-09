@@ -6,6 +6,7 @@ import { useReducedMotion } from '../platform/useReducedMotion'
 import { wc } from '../styles/watercolor.stylex'
 import type { BreathSample } from './breathDrive'
 import type { BloomMode, BloomScene, BloomTarget } from './catScene'
+import { releaseBloomScene, sceneFailed, sceneLost, shared } from './bloomSlot'
 
 export interface BloomCanvasHandle {
   poke(clientX: number, clientY: number): void
@@ -31,70 +32,6 @@ interface BloomCanvasProps {
 
 /** Pages hold their reveal this long at most before showing the painted wash. */
 const REVEAL_TIMEOUT_MS = 5000
-
-/** A GPU lost this many times in one visit is not trusted again: painted wash until reload. */
-const MAX_LOSSES = 2
-
-/**
- * One live scene for all of BreathFlow. Building it (WebGPU device, shader
- * compile) is the slow part, so pages hand it their host and anchor instead
- * of rebuilding it on every route change.
- *
- * - `idle` / `disposed`: nothing built; the next page builds.
- * - `loading` → `live` once a frame is painted.
- * - `lost`: the GPU went away mid-visit; released, and the painted wash
- *   shows. The next page tries again.
- * - `failed`: no WebGPU / WebGL2, or the build threw, or the GPU was lost
- *   too often. Sticky for the visit, so every route change does not retry.
- */
-export type BloomStatus = 'idle' | 'loading' | 'live' | 'failed' | 'lost' | 'disposed'
-
-type Slot =
-  | { status: 'idle' | 'failed' | 'lost' | 'disposed' }
-  | { status: 'loading' | 'live'; canvas: HTMLCanvasElement; reducedMotion: boolean; scene: Promise<BloomScene> }
-
-let slot: Slot = { status: 'idle' }
-let losses = 0
-/** The mounted BloomCanvas, and what to tell it if the GPU goes away. */
-let owner: { onLost: () => void } | null = null
-
-export function bloomStatus(): BloomStatus {
-  return slot.status
-}
-
-/** Drop the shared scene (leaving BreathFlow, reduced motion flipped, or the GPU lost). */
-export function releaseBloomScene() {
-  const s = slot
-  owner = null
-  if (s.status !== 'loading' && s.status !== 'live') return
-  slot = { status: 'disposed' }
-  s.canvas.remove()
-  void s.scene.then((scene) => scene.dispose(), () => {})
-}
-
-function sceneLost(scene: Promise<BloomScene>) {
-  if ((slot.status !== 'loading' && slot.status !== 'live') || slot.scene !== scene) return
-  console.warn('[breathflow] GPU lost; showing the painted wash.')
-  const lostOwner = owner
-  releaseBloomScene()
-  losses += 1
-  slot = { status: losses >= MAX_LOSSES ? 'failed' : 'lost' }
-  lostOwner?.onLost()
-}
-
-function sceneFailed(scene: Promise<BloomScene>, error: unknown) {
-  if ((slot.status !== 'loading' && slot.status !== 'live') || slot.scene !== scene) return
-  console.warn('[breathflow] live bloom unavailable; keeping the painted wash.', error)
-  slot.canvas.remove()
-  slot = { status: 'failed' }
-}
-
-/** Test seam: forget everything, including a sticky failure. */
-export function resetBloomSceneForTests() {
-  releaseBloomScene()
-  slot = { status: 'idle' }
-  losses = 0
-}
 
 /**
  * Two layers: a painted CSS wash inside the anchor (stays if WebGPU/WebGL2
@@ -124,6 +61,9 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
     const host = hostRef.current
     const anchor = anchorRef.current
     if (!host || !anchor) return
+    // One object for the component's life (render updates its fields), so
+    // the cleanup below still reaches the newest onLive.
+    const props = latest.current
     const me = {
       onLost: () => {
         sceneRef.current = null
@@ -133,7 +73,7 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
       },
     }
     const reveal = () => {
-      if (owner === me) latest.current.onReady?.()
+      if (shared.owner === me) latest.current.onReady?.()
     }
     const timer = setTimeout(reveal, REVEAL_TIMEOUT_MS)
     const target: BloomTarget = {
@@ -144,22 +84,22 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
       vignette,
       read: () => latest.current.read(),
       onFirstFrame: () => {
-        if (owner !== me) return
-        if (slot.status === 'loading') slot = { ...slot, status: 'live' }
+        if (shared.owner !== me) return
+        if (shared.slot.status === 'loading') shared.slot = { ...shared.slot, status: 'live' }
         setLive(true)
         latest.current.onLive?.(true)
         reveal()
       },
     }
 
-    if ((slot.status === 'loading' || slot.status === 'live') && slot.reducedMotion !== reducedMotion) releaseBloomScene()
-    if (slot.status === 'failed') {
+    if ((shared.slot.status === 'loading' || shared.slot.status === 'live') && shared.slot.reducedMotion !== reducedMotion) releaseBloomScene()
+    if (shared.slot.status === 'failed') {
       // The painted wash is all there is this visit; show the page now.
       latest.current.onReady?.()
       clearTimeout(timer)
       return
     }
-    if (slot.status !== 'loading' && slot.status !== 'live') {
+    if (shared.slot.status !== 'loading' && shared.slot.status !== 'live') {
       const canvas = document.createElement('canvas')
       canvas.setAttribute('aria-hidden', 'true')
       Object.assign(canvas.style, { width: '100%', height: '100%', display: 'block' })
@@ -173,15 +113,15 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
           ...target,
         }),
       )
-      slot = { status: 'loading', canvas, reducedMotion, scene }
+      shared.slot = { status: 'loading', canvas, reducedMotion, scene }
       scene.catch((error: unknown) => sceneFailed(scene, error))
     }
-    const { scene, canvas } = slot
+    const { scene, canvas } = shared.slot
     host.appendChild(canvas)
-    owner = me
+    shared.owner = me
     scene.then(
       (bloom) => {
-        if (owner !== me) return
+        if (shared.owner !== me) return
         sceneRef.current = bloom
         bloom.attach(target)
         bloom.setPigment(latest.current.pigment)
@@ -194,12 +134,12 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
       clearTimeout(timer)
       sceneRef.current = null
       setLive(false)
-      latest.current.onLive?.(false)
-      if (owner !== me) return
-      owner = null
+      props.onLive?.(false)
+      if (shared.owner !== me) return
+      shared.owner = null
       // Detach unless the next page has already claimed it.
       void scene.then((bloom) => {
-        if (owner === null) bloom.detach()
+        if (shared.owner === null) bloom.detach()
       }, () => {})
     }
   }, [anchorRef, pointerHostRef, mode, reducedMotion, vignette])
