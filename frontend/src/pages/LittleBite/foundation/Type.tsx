@@ -3,14 +3,10 @@ import { animate, isMotionValue, useMotionValue, useMotionValueEvent, type Motio
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
 import { layout } from '@/styles/common.stylex'
+import { formatFigure } from './figures'
 import { useLbMotion } from './motion'
 import { frame } from './tokens.stylex'
 import { text, tone } from './type.stylex'
-
-/** Figures as the app prints them: `1,483`. */
-export function formatFigure(value: number): string {
-  return Math.round(value).toLocaleString('en-US')
-}
 
 /**
  * A whole number that counts to its new value on `smooth` when the value changes. It never counts

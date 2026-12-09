@@ -12,7 +12,6 @@ import {
   type StickerId,
 } from './stickers'
 
-export { stickerSide } from './stickers'
 
 /*
  * A sticker is two baked images and nothing else (direction 2.4): `face` (the food, its die-cut

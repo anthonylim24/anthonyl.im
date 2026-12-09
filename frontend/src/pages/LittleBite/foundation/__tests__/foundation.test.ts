@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { FOOD_ORDER, FOODS, GOALS, TODAY_START, WALL_SPOTS, sampleDays, sampleWeek } from '../content'
-import { cellScale, dayTotals, goalLine, goalLineText, mealRows } from '../DayPage'
+import { cellScale, dayTotals, goalLine, goalLineText, mealRows } from '../dayMath'
 import { arcPoint, beats, springs, springsTimed } from '../motion'
 import { FOOD_IDS, STICKERS, STREAK_IDS, stickerScale, stickerSide, stickerSrcSet } from '../stickers'
-import { formatFigure } from '../Type'
+import { formatFigure } from '../figures'
 
 describe('the sample day', () => {
   it('adds up as the direction says', () => {

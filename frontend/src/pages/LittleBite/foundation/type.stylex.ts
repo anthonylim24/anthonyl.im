@@ -19,6 +19,7 @@ const base = {
 
 const displayCut = {
   ...base,
+  fontFamily: 'var(--lb-serif-display)',
   fontOpticalSizing: 'none',
   fontVariationSettings: '"opsz" 60',
 } as const

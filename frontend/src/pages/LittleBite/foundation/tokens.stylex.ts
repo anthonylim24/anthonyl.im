@@ -90,6 +90,9 @@ export const tokens = stylex.create({
     '--lb-rule': '1.5px',
     '--lb-serif':
       '"Source Serif 4", "Source Serif 4 Fallback", "Source Serif 4 Fallback Android", "Source Serif 4 Fallback Linux", ui-serif, Georgia, serif',
+    // The display cut (opsz 60) is narrower than the text cut, so it has its own metric-matched fallbacks (index.css).
+    '--lb-serif-display':
+      '"Source Serif 4", "Source Serif 4 Display Fallback", "Source Serif 4 Display Fallback Android", "Source Serif 4 Display Fallback Linux", ui-serif, Georgia, serif',
     '--lb-margin': {
       default: '20px',
       '@media (min-width: 600px)': '32px',

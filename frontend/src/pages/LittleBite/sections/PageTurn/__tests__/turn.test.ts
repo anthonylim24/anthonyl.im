@@ -1,0 +1,264 @@
+import { describe, expect, it } from 'vitest'
+import { PAGE_TURN, TODAY_START, sampleDays, sampleWeek } from '../../../foundation/content'
+import { dayTotals } from '../../../foundation/dayMath'
+import {
+  ANGLE_SWING,
+  COMPLETE_DEPTH,
+  FLICK,
+  FOLD_ANGLE,
+  PAGE_COUNT,
+  PAGE_KEYS,
+  TURNED,
+  canTurn,
+  completesTurn,
+  dragDepth,
+  dragIntent,
+  foldingPage,
+  isPageShown,
+  leanFor,
+  pointerVelocity,
+  reachAt,
+  restDepths,
+  restOpacities,
+  sheetSize,
+  turnSpeed,
+  turnedIndex,
+} from '../turn'
+
+const SHEET = { w: 300, h: 620 }
+const CORNER = { x: 300, y: 620 }
+
+describe('the days of the stack', () => {
+  const now = new Date(2026, 11, 9)
+  const days = sampleDays(now)
+
+  it('is today in tomato, then two days gone by in ink', () => {
+    expect(PAGE_KEYS.map((key) => days[key].tone)).toEqual(['tomato', 'ink', 'ink'])
+  })
+
+  it('prints 517, 1,577 and 1,743', () => {
+    const kcal = PAGE_KEYS.map((key) =>
+      dayTotals(key === 'today' ? TODAY_START : days[key].meals.flatMap((meal) => meal.foods)).kcal,
+    )
+    expect(kcal).toEqual([517, 1577, 1743])
+  })
+
+  it('marks each page’s own day in its week strip', () => {
+    for (const key of PAGE_KEYS) {
+      const current = sampleWeek(now, days[key].key).filter((day) => day.current)
+      expect(current.map((day) => day.key)).toEqual([days[key].key])
+    }
+  })
+
+  it('announces the day on show', () => {
+    expect(PAGE_TURN.announce(days.yesterday.eyebrow, days.yesterday.weekday, 1577)).toBe('Yesterday, Tuesday. 1,577 kilocalories.')
+  })
+})
+
+describe('which day is shown', () => {
+  it('cannot go later than today or earlier than the last page', () => {
+    expect(canTurn(0, -1)).toBe(false)
+    expect(canTurn(0, 1)).toBe(true)
+    expect(canTurn(PAGE_COUNT - 1, 1)).toBe(false)
+    expect(canTurn(PAGE_COUNT - 1, -1)).toBe(true)
+  })
+
+  it('stays put at either end', () => {
+    expect(turnedIndex(0, -1)).toBe(0)
+    expect(turnedIndex(2, 1)).toBe(2)
+    expect(turnedIndex(0, 1)).toBe(1)
+    expect(turnedIndex(2, -1)).toBe(1)
+  })
+
+  it('walks there and back through every day', () => {
+    let index = 0
+    const seen = [index]
+    for (const direction of [1, 1, 1, -1, -1, -1] as const) {
+      index = turnedIndex(index, direction)
+      seen.push(index)
+    }
+    expect(seen).toEqual([0, 1, 2, 2, 1, 0, 0])
+  })
+
+  it('folds the page on show going earlier and un-folds the one above it coming back', () => {
+    expect(foldingPage(0, 1)).toBe(0)
+    expect(foldingPage(1, 1)).toBe(1)
+    expect(foldingPage(1, -1)).toBe(0)
+    expect(foldingPage(2, -1)).toBe(1)
+  })
+
+  it('rests every page above the day on show folded away', () => {
+    expect(restDepths(0)).toEqual([0, 0, 0])
+    expect(restDepths(1)).toEqual([TURNED, 0, 0])
+    expect(restDepths(2)).toEqual([TURNED, TURNED, 0])
+    expect(restOpacities(1)).toEqual([0, 1, 1])
+  })
+
+  it('draws only the top page, the one beneath it and the one in the hand', () => {
+    expect([0, 1, 2].map((page) => isPageShown(page, 0, null))).toEqual([true, true, false])
+    expect([0, 1, 2].map((page) => isPageShown(page, 2, null))).toEqual([false, false, true])
+    // Coming back from the last page: the page above it is un-folding.
+    expect([0, 1, 2].map((page) => isPageShown(page, 1, 0))).toEqual([true, true, true])
+  })
+})
+
+describe('the sheet', () => {
+  it('is 300 × 620 on a phone and shrinks only on a very narrow one', () => {
+    expect(sheetSize(390, 844)).toEqual({ w: 300, h: 620 })
+    expect(sheetSize(300, 600).w).toBe(276)
+  })
+
+  it('is 380 × 780 from 900px, held to 84 percent of a short viewport', () => {
+    expect(sheetSize(1440, 1200)).toEqual({ w: 380, h: 780 })
+    expect(sheetSize(1440, 900)).toEqual({ w: 368, h: 756 })
+    expect(sheetSize(1440, 400).h).toBe(520)
+  })
+})
+
+describe('starting a drag', () => {
+  const rightThird = { x: 270, y: 400 }
+  const leftThird = { x: 40, y: 400 }
+  const middle = { x: 150, y: 400 }
+
+  it('turns earlier on a sideways drag from the right third', () => {
+    expect(dragIntent(SHEET, rightThird, { x: 255, y: 398 }, 'touch', 0)).toBe(1)
+    expect(dragIntent(SHEET, rightThird, { x: 255, y: 398 }, 'mouse', 0)).toBe(1)
+  })
+
+  it('waits for the pointer to travel', () => {
+    expect(dragIntent(SHEET, rightThird, { x: 266, y: 400 }, 'touch', 0)).toBeNull()
+  })
+
+  it('leaves a finger moving mostly up or down to the page’s scroll', () => {
+    expect(dragIntent(SHEET, rightThird, { x: 258, y: 340 }, 'touch', 0)).toBeNull()
+    expect(dragIntent(SHEET, rightThird, { x: 268, y: 520 }, 'touch', 0)).toBeNull()
+  })
+
+  it('lets a mouse pull the corner up along the fold', () => {
+    expect(dragIntent(SHEET, { x: 290, y: 610 }, { x: 284, y: 590 }, 'mouse', 0)).toBe(1)
+  })
+
+  it('does nothing from the middle, or toward the wrong side', () => {
+    expect(dragIntent(SHEET, middle, { x: 100, y: 400 }, 'touch', 1)).toBeNull()
+    expect(dragIntent(SHEET, rightThird, { x: 295, y: 400 }, 'touch', 0)).toBeNull()
+  })
+
+  it('brings a later day back from the left third, but never past today', () => {
+    expect(dragIntent(SHEET, leftThird, { x: 60, y: 402 }, 'touch', 1)).toBe(-1)
+    expect(dragIntent(SHEET, leftThird, { x: 60, y: 402 }, 'touch', 0)).toBeNull()
+  })
+
+  it('has nothing earlier than the last page', () => {
+    expect(dragIntent(SHEET, rightThird, { x: 240, y: 400 }, 'touch', PAGE_COUNT - 1)).toBeNull()
+  })
+})
+
+describe('the fold under a dragging pointer', () => {
+  it('measures reach from the lower right corner along the fold normal', () => {
+    expect(reachAt(SHEET, CORNER)).toBeCloseTo(0)
+    const rad = (FOLD_ANGLE * Math.PI) / 180
+    expect(reachAt(SHEET, { x: 0, y: 0 })).toBeCloseTo(300 * Math.cos(rad) + 620 * Math.sin(rad))
+  })
+
+  it('keeps the crease under a finger that took the corner, 1:1', () => {
+    const span = reachAt(SHEET, { x: 0, y: 0 })
+    for (const point of [
+      { x: 250, y: 560 },
+      { x: 150, y: 400 },
+      { x: 40, y: 120 },
+    ]) {
+      expect(dragDepth(SHEET, CORNER, point, 1)).toBeCloseTo(reachAt(SHEET, point) / span)
+    }
+  })
+
+  it('does not jump when the page is taken away from the corner', () => {
+    const start = { x: 270, y: 300 }
+    expect(dragDepth(SHEET, start, start, 1)).toBe(0)
+    expect(dragDepth(SHEET, start, { x: 262, y: 300 }, 1)).toBeLessThan(0.03)
+  })
+
+  it('has the crease under the finger once it has travelled', () => {
+    const start = { x: 270, y: 300 }
+    const point = { x: 60, y: 260 }
+    expect(dragDepth(SHEET, start, point, 1)).toBeCloseTo(reachAt(SHEET, point) / reachAt(SHEET, { x: 0, y: 0 }))
+  })
+
+  it('only deepens as the pointer travels toward the turn', () => {
+    const start = { x: 280, y: 330 }
+    let last = -1
+    for (let x = 280; x >= 0; x -= 10) {
+      const depth = dragDepth(SHEET, start, { x, y: 330 }, 1)
+      expect(depth).toBeGreaterThanOrEqual(last)
+      last = depth
+    }
+  })
+
+  it('never leaves 0..TURNED', () => {
+    for (const point of [
+      { x: 900, y: 900 },
+      { x: -900, y: -900 },
+    ]) {
+      for (const direction of [1, -1] as const) {
+        const depth = dragDepth(SHEET, { x: 270, y: 300 }, point, direction)
+        expect(depth).toBeGreaterThanOrEqual(0)
+        expect(depth).toBeLessThanOrEqual(TURNED)
+      }
+    }
+  })
+
+  it('un-folds from turned, without a jump, to the finger', () => {
+    const start = { x: 30, y: 400 }
+    expect(dragDepth(SHEET, start, start, -1)).toBe(TURNED)
+    const point = { x: 260, y: 520 }
+    expect(dragDepth(SHEET, start, point, -1)).toBeCloseTo(reachAt(SHEET, point) / reachAt(SHEET, { x: 0, y: 0 }))
+  })
+})
+
+describe('letting go', () => {
+  it('completes past the threshold and lays back under it', () => {
+    expect(completesTurn(COMPLETE_DEPTH + 0.01, 1, 0)).toBe(true)
+    expect(completesTurn(COMPLETE_DEPTH - 0.01, 1, 0)).toBe(false)
+    expect(completesTurn(COMPLETE_DEPTH, 1, 0)).toBe(false)
+  })
+
+  it('completes on a fast flick toward the turn, however shallow', () => {
+    expect(completesTurn(0.05, 1, FLICK + 1)).toBe(true)
+    expect(completesTurn(0.05, 1, FLICK)).toBe(false)
+  })
+
+  it('lays back on a fast flick the other way, however deep', () => {
+    expect(completesTurn(0.9, 1, -FLICK - 1)).toBe(false)
+  })
+
+  it('measures a page coming back from where it lay turned', () => {
+    expect(completesTurn(TURNED - COMPLETE_DEPTH - 0.01, -1, 0)).toBe(true)
+    expect(completesTurn(TURNED - 0.1, -1, 0)).toBe(false)
+    expect(completesTurn(TURNED - 0.05, -1, FLICK + 1)).toBe(true)
+  })
+
+  it('reads speed from the recent samples only', () => {
+    const samples = [
+      { x: 300, y: 0, t: 0 },
+      { x: 200, y: 0, t: 500 },
+      { x: 150, y: 0, t: 550 },
+    ]
+    expect(pointerVelocity(samples)).toEqual({ x: -1000, y: 0 })
+    expect(pointerVelocity([])).toEqual({ x: 0, y: 0 })
+    // A finger that stopped before lifting has no speed.
+    expect(pointerVelocity([...samples, { x: 150, y: 0, t: 900 }])).toEqual({ x: 0, y: 0 })
+  })
+
+  it('counts speed toward the turn as positive in both directions', () => {
+    expect(turnSpeed(SHEET, { x: -1000, y: 0 }, 1)).toBeGreaterThan(FLICK)
+    expect(turnSpeed(SHEET, { x: -1000, y: 0 }, -1)).toBeLessThan(-FLICK)
+    expect(turnSpeed(SHEET, { x: 1000, y: 0 }, -1)).toBeGreaterThan(FLICK)
+  })
+})
+
+describe('the crease’s lean', () => {
+  it('is the fold angle at rest and stays within its swing', () => {
+    expect(leanFor(0)).toBe(FOLD_ANGLE)
+    expect(leanFor(100)).toBe(FOLD_ANGLE - ANGLE_SWING)
+    expect(leanFor(-100)).toBe(FOLD_ANGLE + ANGLE_SWING)
+  })
+})
