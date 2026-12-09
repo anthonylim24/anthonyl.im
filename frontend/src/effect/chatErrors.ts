@@ -57,7 +57,7 @@ export function limHttpError(status: number): string {
  * already arrived is kept in `partialContent`.
  */
 export class ReplyStreamError extends Schema.TaggedError<ReplyStreamError>()("ReplyStreamError", {
-  reason: Schema.Literal("server", "cut", "offline"),
+  reason: Schema.Literals(["server", "cut", "offline"]),
   message: Schema.String,
   partialContent: Schema.optional(Schema.String),
 }) {}

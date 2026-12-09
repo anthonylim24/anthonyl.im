@@ -71,7 +71,7 @@ const fetchRates = Effect.fn("Rates.fetch")(function* (base: string, quotes: rea
 
 const remember = Effect.fn("Rates.remember")(function* (base: string, quotes: readonly string[]) {
   const found = yield* fetchRates(base, quotes).pipe(
-    Effect.timeoutFail({ duration: DEADLINE, onTimeout: () => new RatesTimeout({ message: "Exchange rates took too long" }) }),
+    Effect.timeoutOrElse({ duration: DEADLINE, orElse: () => Effect.fail(new RatesTimeout({ message: "Exchange rates took too long" })) }),
     // Offline or the service is down: keep what we have; the next load asks again.
     Effect.option,
   )

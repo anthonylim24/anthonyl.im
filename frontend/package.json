@@ -23,7 +23,7 @@
     "@stylexjs/stylex": "^0.19.2",
     "@supabase/supabase-js": "^2.120.0",
     "clsx": "^2.1.1",
-    "effect": "3.22.5",
+    "effect": "4.2.1",
     "lucide-react": "^1.85.0",
     "maplibre-gl": "^6.20.0",
     "motion": "^14.14.0",

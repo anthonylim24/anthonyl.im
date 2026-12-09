@@ -16,9 +16,9 @@ describe("dependencies", () => {
     expect(existsSync(join(ROOT, "frontend/bun.lock"))).toBe(true)
   })
 
-  test("frontend stays on stable Effect v3", () => {
+  test("frontend stays on stable Effect v4 (no beta or prerelease)", () => {
     const version: string = JSON.parse(read("frontend/package.json")).dependencies.effect
-    expect(version).toMatch(/^[~^]?3\.\d+\.\d+$/)
+    expect(version).toMatch(/^[~^]?4\.\d+\.\d+$/)
   })
 
   test("Tailwind stays removed: StyleX and index.css classes only", () => {

@@ -99,7 +99,7 @@ const streamTripChatEffect = Effect.fn("TripChatService.stream")(function* (
     const raw: unknown = yield* Effect.tryPromise({
       try: () => response.json() as Promise<unknown>,
       catch: () => null,
-    }).pipe(Effect.catchAll(() => Effect.succeed<unknown>(null)))
+    }).pipe(Effect.catch(() => Effect.succeed<unknown>(null)))
 
     if (raw && typeof raw === "object") {
       const body = raw as { error?: unknown; message?: unknown }
