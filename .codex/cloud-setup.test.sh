@@ -45,14 +45,16 @@ assert_contains ".codex/lib.sh" "typescript"
 assert_contains ".codex/setup.sh" "install_dependency_roots"
 assert_contains ".codex/maintenance.sh" "install_dependency_roots"
 assert_contains ".codex/dev.sh" "ensure_dependencies"
+assert_contains ".codex/dev.sh" "export_dev_env"
 assert_contains ".codex/check.sh" "ensure_dependencies"
 # The TS-resolution pre-flight must run as part of the gate.
 assert_contains ".codex/check.sh" "verify_frontend_typescript"
 
 assert_contains ".github/actions/setup-ci/action.yml" "oven-sh/setup-bun@"
 assert_contains ".github/actions/setup-ci/action.yml" "Set up Bun (retry)"
-# (e.g. GEMINI_BASE pre-PR-#398) must exist so `bun test server/src`
-# evaluates the real app dependency graph.
+# The module-load smoke test must exist: it is what makes `bun test server/src`
+# evaluate the real app dependency graph (a missing export, like GEMINI_BASE
+# before PR #398, crashed the server only at boot).
 [ -f "$ROOT_DIR/server/src/appLoad.test.ts" ] || {
   echo "[codex-cloud-test] missing server/src/appLoad.test.ts (module-load smoke test)" >&2
   exit 1

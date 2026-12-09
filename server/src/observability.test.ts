@@ -237,3 +237,34 @@ test("canReadMetrics: the token from anywhere, or a local request without it", a
   noToken.get("/m", (c) => c.text(canReadMetrics(c, undefined) ? "yes" : "no"));
   expect(await (await noToken.request("/m", { headers: { Authorization: "Bearer " } })).text()).toBe("no");
 });
+
+// Hono 5: a thrown non-Error (a string, a plain object) reaches `onError`
+// wrapped in an Error, where Hono 4 let it escape `fetch` to Bun's bare 500.
+test("onError answers a thrown string or object as the logged JSON 500", async () => {
+  const app = new Hono();
+  app.use("*", requestLog(() => {}));
+  app.onError(onError);
+  app.get("/string", () => {
+    throw "gsk_live_abc123 went wrong";
+  });
+  app.get("/object", () => {
+    throw { status: 401, message: "upstream said no" };
+  });
+
+  const logged: unknown[] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => { logged.push(args); };
+  try {
+    for (const path of ["/string", "/object"]) {
+      const res = await app.fetch(new Request(`http://x${path}`, { headers: { "cf-ray": "r2" } }));
+      expect(res.status).toBe(500);
+      const body = await res.text();
+      expect(body).not.toContain("gsk_");
+      expect(JSON.parse(body)).toEqual({ success: false, error: "Internal server error", requestId: "r2" });
+    }
+  } finally {
+    console.error = originalError;
+  }
+  expect(logged).toHaveLength(2);
+  expect((metricsSnapshot().counters as Record<string, number>).unhandled_errors).toBe(2);
+});

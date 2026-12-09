@@ -88,7 +88,7 @@ async function searchOne(endpoint: string, query: string, size: number): Promise
     }).toString()
 
   const r = await runPromise(
-    fetchExternal(url).pipe(Effect.catchAll(() => Effect.succeed<Response | null>(null))),
+    fetchExternal(url).pipe(Effect.catch(() => Effect.succeed<Response | null>(null))),
   )
   if (!r) throw new PhotoLookupFailed()
   if (!r.ok) {
@@ -248,7 +248,7 @@ export async function lookupGooglePlacePhoto(args: GooglePlaceLookupArgs): Promi
             "X-Goog-FieldMask": "places.photos",
           },
           body: JSON.stringify(body),
-        }).pipe(Effect.catchAll(() => Effect.succeed<Response | null>(null))),
+        }).pipe(Effect.catch(() => Effect.succeed<Response | null>(null))),
       )
       if (!r) throw new PhotoLookupFailed()
       if (!r.ok) {

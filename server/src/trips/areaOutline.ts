@@ -163,7 +163,7 @@ const abortedBy = (signal: AbortSignal) =>
 export function createNominatimOutlines({
   fetchImpl = fetch,
   now = Date.now,
-  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  sleep = (ms) => Bun.sleep(ms),
   ttlMs = 7 * 24 * 60 * 60_000,
   gapMs = NOMINATIM_GAP_MS,
   maxAnswers = MAX_ANSWERS,

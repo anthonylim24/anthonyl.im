@@ -36,7 +36,7 @@ import { fetchGeminiWithTransientRetry } from "../geminiTools"
 import { fetchGeminiModel, GEMINI_BASE, GEMINI_MODEL, geminiThinking } from "../igPlaces/gemini"
 import { LRU } from "../igPlaces/lru"
 import { withSsePings } from "../ssePing"
-import { fetchOpenMeteoWeather, type WeatherFetcher } from "./ai"
+import { fetchOpenMeteoWeather, fmtMoney, fmtTotals, type WeatherFetcher } from "./ai"
 import {
   createGooglePlacesSearch,
   createGoogleRoutes,
@@ -132,20 +132,6 @@ function fmtItem(item: ItineraryItem, next?: ItineraryItem): string {
   const there = itemPoint(next)
   const leg = here && there && next ? `\n        ↳ to ${clip(next.title, 40)}: ${describeWalk(here, there)}` : ""
   return `    - ${bits.join(" ")}${extra.length ? ` (${extra.join("; ")})` : ""}${leg}`
-}
-
-function fmtMoney(amount: number, currency: string): string {
-  return `${Math.round(amount * 100) / 100} ${currency}`
-}
-
-/** Sums by currency, largest first: "1200 KRW + 40 USD". */
-function fmtTotals(rows: readonly { amount: number; currency: string }[]): string {
-  const sums = new Map<string, number>()
-  for (const r of rows) sums.set(r.currency, (sums.get(r.currency) ?? 0) + r.amount)
-  return [...sums.entries()]
-    .sort(([, a], [, b]) => b - a)
-    .map(([currency, amount]) => fmtMoney(amount, currency))
-    .join(" + ")
 }
 
 const MAX_OPEN_TASKS = 12

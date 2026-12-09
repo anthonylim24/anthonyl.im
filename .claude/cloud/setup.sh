@@ -13,9 +13,8 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
-export BUN_INSTALL
-export PATH="$BUN_INSTALL/bin:$PATH"
+# shellcheck source=../../.codex/lib.sh
+source "$ROOT_DIR/.codex/lib.sh"
 
 echo "[claude-setup] delegating to .codex/setup.sh (Bun, Node, deps, env stubs)"
 bash "$ROOT_DIR/.codex/setup.sh"
