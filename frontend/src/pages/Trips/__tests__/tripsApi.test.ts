@@ -111,7 +111,11 @@ describe("enhanceTrip", () => {
         }),
       )
 
-    const result = await enhanceTrip(getToken, "trip-1", "trip")
+    vi.useFakeTimers()
+    const pending = enhanceTrip(getToken, "trip-1", "trip")
+    // Two looks at the run, 400 ms and then about 530 ms apart.
+    await vi.advanceTimersByTimeAsync(2_000)
+    const result = await pending
     expect(result.run.status).toBe("complete")
     expect(result.applied).toEqual(["sug-1"])
     expect(spy).toHaveBeenCalledTimes(3)
@@ -139,7 +143,10 @@ describe("enhanceTrip", () => {
         }),
       )
 
-    await expect(enhanceTrip(getToken, "trip-1", "trip")).rejects.toThrow(/sign in again/i)
+    vi.useFakeTimers()
+    const pending = expect(enhanceTrip(getToken, "trip-1", "trip")).rejects.toThrow(/sign in again/i)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await pending
   })
 })
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { useState } from "react"
 import { MemoryRouter, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import type { IdeaDayPickerProps, IdeaDetailsProps } from "../contract"
@@ -60,15 +60,20 @@ import { LIMITS } from "../../limits"
 import type { Trip } from "../../types"
 import { makeItem, makeTrip } from "../../__tests__/tripFixtures"
 import { Presence } from "../../components/presence"
+import { EXIT_DEADLINE_MS } from "../../components/presenceHooks"
 import { IDEA_PARAM } from "../contract"
 import { useIdeaNav } from "../ideaNav"
 import { IdeaOverlay } from "../IdeaOverlay"
 import { pickOption } from "../../__tests__/pickOption"
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.clearAllMocks()
   document.querySelector("[data-trips-announcer]")?.remove()
 })
+
+/** The stand-in dialogs never report their exit, so Presence lets go at its deadline: jump to it. */
+const pastExitDeadline = () => act(() => vi.advanceTimersByTimeAsync(EXIT_DEADLINE_MS))
 
 const tram = makeItem({ id: "idea-tram", title: "Tram 28" })
 const getToken = async () => "token"
@@ -426,6 +431,7 @@ describe("IdeaOverlay", () => {
   })
 
   it("puts the idea on the picked day with an Undo toast, announces it and closes, without reopening the details", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const state = renderOverlay(twoDays(), { url: "/trips/lisbon?tab=wishlist&idea=idea-tram&add=1" })
     fireEvent.click(screen.getByRole("button", { name: "Pick day-2" }))
     expect(state.trip.ideas).toEqual([])
@@ -437,8 +443,9 @@ describe("IdeaOverlay", () => {
     expect(params(state).get("idea")).toBeNull()
     expect(params(state).get("add")).toBeNull()
     expect(params(state).get("tab")).toBe("wishlist")
-    // The picker leaves (its exit has nothing to animate here), and the details never come back.
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    // The picker leaves, and the details never come back.
+    await pastExitDeadline()
+    expect(screen.queryByRole("dialog")).toBeNull()
     expect(detailsProps).not.toHaveBeenCalled()
   })
 
@@ -493,12 +500,14 @@ describe("IdeaOverlay", () => {
   })
 
   it("keeps showing the idea while the details leave", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const state = renderOverlay(twoDays())
     fireEvent.click(screen.getByRole("button", { name: "Close details" }))
     expect(params(state).get("idea")).toBeNull()
     // Still the same idea on the way out, not an empty frame.
     expect(screen.getByRole("dialog", { name: "Details: Tram 28" })).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await pastExitDeadline()
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("clears an empty ?idea=", () => {
