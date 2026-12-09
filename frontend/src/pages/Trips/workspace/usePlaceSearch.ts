@@ -7,6 +7,9 @@ import { TripPlacesContext } from "./tripPlacesContext"
 
 const NO_RESULTS: RankedPlaces = { places: [], lead: 0 }
 
+/** Typing pauses this long before a search goes out. */
+export const SEARCH_DEBOUNCE_MS = 220
+
 /** Debounced, abortable place search, the places near the trip (biased to `near`) first. */
 export function usePlaceSearch(query: string, near: LngLat | null) {
   const getToken = useLatestCallback(useGetToken())
@@ -38,7 +41,7 @@ export function usePlaceSearch(query: string, near: LngLat | null) {
           if (controller.signal.aborted) return
           setSearch({ key: searchKey, found: NO_RESULTS })
         })
-    }, 220)
+    }, SEARCH_DEBOUNCE_MS)
     return () => {
       clearTimeout(timer)
       controller.abort()
