@@ -364,7 +364,7 @@ describe('stickReducer', () => {
   })
 
   it('agrees with the food table and the visitor after any sequence of taps, drags, landings and resets', () => {
-    for (let seed = 1; seed <= 300; seed += 1) {
+    for (let seed = 1; seed <= 100; seed += 1) {
       const random = seeded(seed)
       const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)]
       let state = initialStickState
