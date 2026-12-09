@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { SiteNotFound } from '../pages/SiteNotFound'
-import { isMissingTripError, TripsNotFound } from '../pages/Trips/TripsNotFound'
+import { isMissingTripError } from '../pages/Trips/missingTrip'
+import { TripsNotFound } from '../pages/Trips/TripsNotFound'
 
 describe('not-found pages', () => {
   it('offers a way back from unknown site routes', () => {

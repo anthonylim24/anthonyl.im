@@ -2,6 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import { sx } from '@/styles/merge'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { stage as s, chatbot } from '@/styles/chatbot.stylex'
+import { canRender3D } from './canRender3D'
 import { LimArt } from './LimArt'
 import type { Stunt } from './eggs'
 import type { LimMood, LimReaction, LimScene, LimWorld, LoadStep, Score, ScoreEvent } from './scene/limScene'
@@ -27,10 +28,6 @@ export type LimStageHandle = {
 
 const POKE_WORDS = ['hehe!', 'boop!', 'eep!', 'squish!', 'tee-hee', 'wobble!', 'again!']
 const DOT_COLORS = ['#FF7E6B', '#B9A6FF', '#7FD6B5']
-
-/** WebGPU or WebGL2 is there to draw the live stage; without either the drawing stays. */
-export const canRender3D = () =>
-  typeof navigator !== 'undefined' && ('gpu' in navigator || typeof window.WebGL2RenderingContext !== 'undefined')
 
 /**
  * Where the stage is. `drawing` while the scene's chunk downloads; `loading`

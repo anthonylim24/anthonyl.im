@@ -3,7 +3,7 @@ import { Search } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { cmd } from "./command.stylex"
-import { useCommandPalette } from "./CommandContext"
+import { useCommandPalette } from "./commandHooks"
 import { isApplePlatform } from "./keys"
 import { KeyCaps } from "./KeyCaps"
 

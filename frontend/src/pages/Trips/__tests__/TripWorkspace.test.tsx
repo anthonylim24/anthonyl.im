@@ -69,9 +69,11 @@ vi.mock("../geocode", async (importOriginal) => {
 // these tests describe a build without it.
 vi.mock("../photoreal/available", () => ({ photorealAvailable: () => false }))
 
-vi.mock("../map/AtlasMap", () => ({
+vi.mock("../map/mapSupport", () => ({
   useIsDark: () => false,
   canRenderMap: () => false,
+}))
+vi.mock("../map/AtlasMap", () => ({
   AtlasMap: ({ pins, dots, routes, label, onSelect, ideaPins, onSelectIdea, frameKey, framePoints, children }: AtlasMapProps) => (
     <div role="region" aria-label={label} data-frame-key={frameKey} data-frame-points={JSON.stringify(framePoints ?? null)}>
       <p>{`${dots?.length ?? 0} dots, ${routes?.length ?? 0} routes`}</p>
@@ -92,8 +94,8 @@ vi.mock("../map/AtlasMap", () => ({
 
 // The palette itself is tested elsewhere: keep what the workspace registers, to run it.
 const registered = vi.hoisted(() => new Map<string, readonly Command[]>())
-vi.mock("../command/CommandContext", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../command/CommandContext")>()),
+vi.mock("../command/commandHooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../command/commandHooks")>()),
   useRegisterCommands: (source: string, commands: readonly Command[]) => {
     registered.set(source, commands)
   },

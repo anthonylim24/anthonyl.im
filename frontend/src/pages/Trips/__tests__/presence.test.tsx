@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEffect, useRef, useState } from "react"
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { Menu, Modal } from "../components/kit"
-import { Presence, useLeaving } from "../components/presence"
+import { Presence } from "../components/presence"
+import { useLeaving } from "../components/presenceHooks"
 
 // The exits themselves are CSS (index.css); a test DOM has no animation
 // engine, so these tests give the closing states an animation by hand and

@@ -1708,7 +1708,7 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   }
 }
 
-/* Menus and the calendar (`useLeaving` in components/presence.tsx) fall
+/* Menus and the calendar (`useLeaving` in components/presenceHooks.ts) fall
    back the way a dialog does, quicker: they are smaller and closer. Under
    reduced motion the global rule above cuts every animation to 0.01ms, so
    they go at once, still through `animationend`. */
