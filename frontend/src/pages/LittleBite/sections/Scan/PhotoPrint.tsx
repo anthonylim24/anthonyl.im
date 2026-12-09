@@ -23,12 +23,13 @@ const TAG_LEAN: Record<ScanFood, number> = { croissant: -3, latte: 2 }
 const pct = (value: number, of: number) => `${(value / of) * 100}%`
 
 function photoSet(ext: string): string {
-  return `${lbAsset(`photos/croissant-640.${ext}`)} 640w, ${lbAsset(`photos/croissant-1024.${ext}`)} 1024w`
+  return [640, 1024, 1600].map((w) => `${lbAsset(`photos/croissant-${w}.${ext}`)} ${w}w`).join(', ')
 }
 
 const cutSrc = (id: ScanFood) => lbAsset(`scan/${id}-cut.webp`)
 
-const SIZES = '(min-width: 900px) 600px, 100vw'
+/** From 900px the print is as wide as seven columns or the stage's height allows; under, one column. */
+const SIZES = '(min-width: 900px) min(756px, 53vw), min(460px, calc(100vw - 40px))'
 
 /** Resolves once the image has loaded and decoded; also if it fails, so nothing waits on it for ever. */
 function settled(img: HTMLImageElement | null): Promise<void> {

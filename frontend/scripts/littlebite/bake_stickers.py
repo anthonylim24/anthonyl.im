@@ -23,9 +23,7 @@ from lb_common import (FOODS, STREAKS, STREAK_WIDTHS, catmull_rom_path, contours
                        holes, rdp_closed, smooth_closed, smoothstep)
 
 # Per-source tuning of step 2: (alpha blur as a fraction of the food's long edge, erosion likewise).
-# The 256 px fixtures are enlarged the most and want a calmer edge; the photo recuts want pulling in.
-TUNE = {"pancake": (0.004, 0.012), "scrambled-eggs": (0.004, 0.012), "bacon": (0.004, 0.008),
-        "chicken-curry": (0.008, 0.0), "rice": (0.008, 0.0), "beef-noodle-soup": (0.008, 0.0), "cupcake": (0.008, 0.0)}
+TUNE = {}
 PAD = 0.10
 BORDER = 0.055          # of the food's long edge
 SS = 2                  # supersampling
@@ -52,6 +50,11 @@ def _replay(src, name):
 
 def load_source(src, sid, name):
     """-> (rgb HxWx3, alpha HxW, rgb_is_full). rgb_is_full: colour exists outside the alpha too."""
+    generated = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources", sid + ".webp")
+    if os.path.exists(generated):
+        # Art made for this page (see README): a clean cutout, used in place of the 256 px fixture.
+        a = _rgba(generated)
+        return a[..., :3], a[..., 3], False
     if sid in ("croissant", "latte"):
         a = _rgba(os.path.join(src, f"App/Assets.xcassets/welcome-{sid}.imageset/{sid}.png"))
         return a[..., :3], a[..., 3], False

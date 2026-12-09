@@ -6,7 +6,7 @@ import { Fold } from '../../foundation/Fold'
 import { Sticker, type StickerHandle, type StickerState } from '../../foundation/Sticker'
 import { stickerBleed, stickerFallbackSrc } from '../../foundation/stickers'
 import { scan } from './scan.stylex'
-import { SCAN_FOODS, TIMELINE, flightAt, flightPose, peelAt, type Box, type FoodPhase, type ScanFood } from './timeline'
+import { SCAN_FOODS, TIMELINE, flightAt, flightPose, peelAt, raiseAt, type Box, type FoodPhase, type ScanFood } from './timeline'
 
 /*
  * The two stickers. Each is ONE element for its whole life: cut on the photo, peeled, flown and
@@ -22,7 +22,7 @@ export interface Geometry {
   to: Record<ScanFood, Box>
   /** How far the arc is lifted off the straight line, px. */
   lift: number
-  /** How far a short stage brings the photo and the page up as the first sticker flies, px. */
+  /** How far a short stage brings the page up over the photo as the first sticker flies, px. */
   raise: number
 }
 
@@ -73,7 +73,9 @@ function Flyer({
     const at = p.get()
     const g = geometry.current
     if (!g) return 'none'
-    const pose = flightPose(g.from[id], g.to[id], FOODS[id].pageTilt, g.lift, flightAt(at, id))
+    // The slot comes up with the page; the photo stays where it is.
+    const to = { ...g.to[id], cy: g.to[id].cy - g.raise * raiseAt(at) }
+    const pose = flightPose(g.from[id], to, FOODS[id].pageTilt, g.lift, flightAt(at, id))
     // The box as measured now, not as last rendered: a resize moves both in the same frame.
     const half = (1 + 2 * bleed) / 2
     return `translate(${round(pose.x - g.from[id].w * half)}px, ${round(pose.y - g.from[id].h * half)}px) rotate(${round(pose.rotate)}deg) scale(${Math.round(pose.scale * 10000) / 10000})`
@@ -126,7 +128,6 @@ export function FlightLayer({
   boxes,
   phase,
   landed,
-  y,
   handle,
 }: {
   p: MotionValue<number>
@@ -137,12 +138,10 @@ export function FlightLayer({
   boxes: Record<ScanFood, Box> | null
   phase: Record<ScanFood, FoodPhase>
   landed: readonly ScanFood[]
-  /** The stage's raise, shared with the photo and the sheet. */
-  y: MotionValue<number>
   handle: (id: ScanFood, handle: StickerHandle | null) => void
 }) {
   return (
-    <motion.div {...sx(scan.flight)} style={{ y }} aria-hidden="true">
+    <div {...sx(scan.flight)} aria-hidden="true">
       {boxes &&
         SCAN_FOODS.map((id) => (
           <Flyer
@@ -158,6 +157,6 @@ export function FlightLayer({
             handle={handle}
           />
         ))}
-    </motion.div>
+    </div>
   )
 }

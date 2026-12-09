@@ -1,6 +1,24 @@
 import { describe, expect, it, vi } from 'vitest'
 import { foldShape, polygonArea } from '../../../foundation/foldGeometry'
-import { DISC, MARK_BOX, PEEL_HOT, PEEL_REST, markFoldDepth, markSilhouette } from '../markGeometry'
+import { FOOD_ORDER } from '../../../foundation/content'
+import { STICKERS } from '../../../foundation/stickers'
+import {
+  BITES,
+  DISC,
+  HEAP_MAX,
+  MARK_BOX,
+  PEEL_HOT,
+  PEEL_PULL,
+  PEEL_REST,
+  heapSpots,
+  markFoldDepth,
+  markPeel,
+  markSilhouette,
+  pulledPeel,
+  stampCorner,
+  stampUncovered,
+  type HeapSpot,
+} from '../markGeometry'
 import { pageAddress, sharePage } from '../share'
 
 describe('markFoldDepth', () => {
@@ -36,6 +54,75 @@ describe('markFoldDepth', () => {
   })
 })
 
+describe('the pulled corner', () => {
+  it('starts a drag from the peel the corner is at', () => {
+    for (const peel of [PEEL_REST, PEEL_HOT, 0.4]) expect(markPeel(markFoldDepth(peel))).toBeCloseTo(peel, 6)
+    expect(markPeel(0)).toBe(0)
+  })
+
+  it('moves the fold half as far as the hand, so the lifted piece stays under the finger', () => {
+    const travel = 40
+    const fold = (markFoldDepth(pulledPeel(PEEL_REST, travel)) - markFoldDepth(PEEL_REST)) * MARK_BOX * Math.SQRT2
+    expect(fold).toBeCloseTo(travel / 2, 6)
+  })
+
+  it('lays flat when pushed back, and never passes the furthest pull', () => {
+    expect(pulledPeel(PEEL_REST, -10_000)).toBe(0)
+    expect(pulledPeel(PEEL_REST, 10_000)).toBeLessThanOrEqual(PEEL_PULL)
+    expect(pulledPeel(PEEL_REST, 300)).toBeGreaterThan(pulledPeel(PEEL_REST, 200))
+  })
+
+  it('keeps the lifted piece inside the mark’s box at the furthest pull', () => {
+    const shape = foldShape(MARK_BOX, MARK_BOX, 'br', 45, markFoldDepth(PEEL_PULL))
+    // The lifted part of the disc, mirrored across the fold: sample the rim beyond the line.
+    const [nx, ny] = shape.n
+    const line = shape.p[0] * nx + shape.p[1] * ny
+    for (let a = 0; a < 360; a += 2) {
+      const x = DISC.cx + DISC.r * Math.cos((a * Math.PI) / 180)
+      const y = DISC.cy + DISC.r * Math.sin((a * Math.PI) / 180)
+      const past = x * nx + y * ny - line
+      if (past <= 0) continue
+      const [mx, my] = [x - 2 * past * nx, y - 2 * past * ny]
+      expect(Math.min(mx, my)).toBeGreaterThanOrEqual(0)
+      expect(Math.max(mx, my)).toBeLessThanOrEqual(MARK_BOX)
+    }
+  })
+})
+
+describe('the stamp under the corner', () => {
+  // The stamp as the page prints it, in the box's px: about 74 by 48 at 1440, and 99 by 62 on a
+  // phone, where its type is set larger against the mark's smaller scale.
+  const sizes = [
+    { w: 74, h: 48 },
+    { w: 99, h: 62 },
+  ]
+
+  it('is hidden at the resting peel, whatever its size', () => {
+    for (const { w, h } of [...sizes, { w: 140, h: 90 }]) expect(stampUncovered(PEEL_REST, w, h)).toBe(0)
+  })
+
+  it('is uncovered from its corner as the corner is pulled, and whole before the furthest pull', () => {
+    for (const { w, h } of sizes) {
+      expect(stampUncovered(PEEL_HOT, w, h)).toBeLessThan(0.5)
+      expect(stampUncovered(0.3, w, h)).toBeGreaterThan(stampUncovered(PEEL_HOT, w, h))
+      expect(stampUncovered(pulledPeel(PEEL_REST, 10_000) - 0.02, w, h)).toBe(1)
+    }
+    // At 1440, most of it by a third of the disc, all of it soon after.
+    expect(stampUncovered(1 / 3, 74, 48)).toBeGreaterThan(0.75)
+    expect(stampUncovered(0.38, 74, 48)).toBe(1)
+  })
+
+  it('lies on the disc, clear of the bites, so none of it shows through them', () => {
+    const { x, y } = stampCorner()
+    for (const { w, h } of sizes) {
+      for (const [px, py] of [[x, y], [x - w, y], [x, y - h], [x - w, y - h]]) {
+        expect(Math.hypot(px - DISC.cx, py - DISC.cy)).toBeLessThan(DISC.r)
+        for (const bite of BITES) expect(Math.hypot(px - bite.cx, py - bite.cy)).toBeGreaterThan(bite.r)
+      }
+    }
+  })
+})
+
 describe('markSilhouette', () => {
   it('is a data URL of the padded box', () => {
     const url = markSilhouette()
@@ -43,6 +130,58 @@ describe('markSilhouette', () => {
     const svg = decodeURIComponent(url.slice('url("data:image/svg+xml,'.length, -2))
     expect(svg).toContain(`viewBox='0 0 ${MARK_BOX} ${MARK_BOX}'`)
     expect(svg.match(/<circle/g)).toHaveLength(4)
+  })
+})
+
+/** A sticker's die-cut outline on the mark, as points in the padded box's px (the path's own points). */
+function silhouette(spot: HeapSpot): [number, number][] {
+  const { w, h, outline } = STICKERS[spot.id]
+  const numbers = (outline.match(/-?\d*\.?\d+/g) ?? []).map(Number)
+  const scale = spot.width
+  const height = (spot.width * h) / w
+  const rad = (spot.tilt * Math.PI) / 180
+  const points: [number, number][] = []
+  for (let i = 0; i + 1 < numbers.length; i += 2) {
+    // The path is in fractions of the width, y down from the box's top.
+    const x = numbers[i] * scale - spot.width / 2
+    const y = numbers[i + 1] * scale - height / 2
+    points.push([spot.cx + x * Math.cos(rad) - y * Math.sin(rad), spot.cy + x * Math.sin(rad) + y * Math.cos(rad)])
+  }
+  return points
+}
+
+describe('heapSpots', () => {
+  it('prints the latest five landed, in landing order, once each', () => {
+    expect(heapSpots([]).length).toBe(0)
+    expect(heapSpots(['croissant', 'latte']).map((spot) => spot.id)).toEqual(['croissant', 'latte'])
+    expect(heapSpots(['latte', 'latte', 'rice']).map((spot) => spot.id)).toEqual(['latte', 'rice'])
+    expect(heapSpots(FOOD_ORDER).map((spot) => spot.id)).toEqual(FOOD_ORDER.slice(-HEAP_MAX))
+    expect(HEAP_MAX).toBe(5)
+  })
+
+  it('keeps every sticker, whatever the food, on the disc and out of the bites', () => {
+    // Every food in every place of every heap: a place holds whichever food landed in that turn.
+    for (let count = 1; count <= HEAP_MAX; count++) {
+      for (const food of FOOD_ORDER) {
+        const others = FOOD_ORDER.filter((id) => id !== food)
+        for (let place = 0; place < count; place++) {
+          const day = [...others.slice(0, place), food, ...others.slice(place, count - 1)]
+          const spot = heapSpots(day)[place]
+          expect(spot.id).toBe(food)
+          for (const [x, y] of silhouette(spot)) {
+            const where = `${food} in place ${place + 1} of ${count}`
+            expect(Math.hypot(x - DISC.cx, y - DISC.cy), where).toBeLessThan(DISC.r)
+            for (const bite of BITES) expect(Math.hypot(x - bite.cx, y - bite.cy), where).toBeGreaterThan(bite.r + 4)
+          }
+        }
+      }
+    }
+  })
+
+  it('sizes by kilocalories, so the latte is smaller than the croissant', () => {
+    const [croissant, latte] = heapSpots(['croissant', 'latte'])
+    expect(latte.width).toBeLessThan(croissant.width)
+    expect(latte.width).toBeGreaterThan(croissant.width / 2)
   })
 })
 

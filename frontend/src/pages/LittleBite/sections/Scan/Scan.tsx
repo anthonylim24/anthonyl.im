@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { motion, useMotionValue, useMotionValueEvent, useScroll, useSpring, useTransform, type MotionValue } from 'motion/react'
+import { motion, useMotionValue, useMotionValueEvent, useScroll, useSpring, useTransform } from 'motion/react'
 import { sx } from '@/styles/merge'
 import { layout } from '@/styles/common.stylex'
 import { FOODS, SCAN, SECTION_IDS, sampleDays } from '../../foundation/content'
@@ -8,7 +8,6 @@ import { springs, useLbMotion } from '../../foundation/motion'
 import { Sticker, type StickerHandle } from '../../foundation/Sticker'
 import { stickerAspect, type FoodId } from '../../foundation/stickers'
 import { frame } from '../../foundation/tokens.stylex'
-import { SectionHead } from '../../foundation/Type'
 import { text, tone } from '../../foundation/type.stylex'
 import { FlightLayer, type Geometry } from './FlightLayer'
 import { OUTLINES, PHOTO } from './outlines'
@@ -19,7 +18,8 @@ import { SCAN_FOODS, STAGES, TIMELINE, raiseAt, registeredBox, stageIndexAt, typ
 /*
  * Scan, the signature (direction 3.2): the visitor scrolls, the croissant and the latte are
  * traced, cut, peeled off the photograph and pressed onto today's page, and the day's one figure
- * counts them.
+ * counts them. The step is the headline: one display line in a box of fixed height, its folio
+ * beside it, swapped by a fade. The section's name is for assistive tech only.
  *
  * `p` (the track's progress through a light spring) drives every continuous value straight into
  * styles. React renders only when `p` crosses a threshold (`stageIndexAt`), and what it renders is
@@ -34,12 +34,18 @@ const MIN_STAGE = 620
 /** Arm anyway after this long, so a lost image never leaves the page at nought. */
 const ARM_TIMEOUT_MS = 6000
 
-/** Under 900px: the step title's line, which stays while the photo comes up under it. */
-const TITLE_LINE = 34
-/** Under 900px: how far the photo's top may go under that line. Its foods start lower. */
-const TUCK = 34
-/** Under 900px: room under a slot for its two caption lines. */
-const CAPTION = 44
+/**
+ * Under 900px, how much of the photo the page may come up over on the last step: its foot, under
+ * the name tags. The photo's size on a short stage counts on it (`photoSpot`, scan.stylex.ts).
+ */
+const COVER = 0.25
+/** Under 900px: room under a slot for its two caption lines and a little paper. */
+const CAPTION = 56
+/**
+ * From 900px, the most the gap over the photo opens so that its foot is the sheet's. A sheet taller
+ * than that (a narrow window's) runs on past the photo, which stays under its step.
+ */
+const MAX_GAP = 48
 
 const WIDE = '(min-width: 900px)'
 
@@ -83,24 +89,26 @@ function useShortStage(probe: React.RefObject<HTMLElement | null>): boolean {
   return short
 }
 
-function Steps({
-  active,
-  bodyOpacity,
-  ref,
-}: {
-  active: number
-  bodyOpacity: MotionValue<number>
-  ref: React.Ref<HTMLOListElement>
-}) {
+/** `2 / 3`: which step, in tomato. Seen, not read: the list says which step is current. */
+function Folio({ step }: { step: number }) {
   return (
-    <ol ref={ref} {...sx(scan.steps)}>
+    <p {...sx(scan.folio)} aria-hidden="true">
+      {step + 1} / {SCAN.steps.length}
+    </p>
+  )
+}
+
+/**
+ * The three steps in one fixed box: only the active one shows, its last line on the box's foot and
+ * its folio at the right of that line. The others stay in the tree for screen readers.
+ */
+function Steps({ active }: { active: number }) {
+  return (
+    <ol {...sx(scan.steps)}>
       {SCAN.steps.map((step, index) => (
-        <li key={step.title} {...sx(scan.step, index === active && scan.stepActive)} aria-current={index === active ? 'step' : undefined}>
-          <h3 {...sx(scan.stepTitle)}>{step.title}</h3>
-          <motion.p {...sx(scan.stepBody)} style={{ opacity: bodyOpacity }}>
-            {step.body}
-          </motion.p>
-          <div {...sx(scan.stepRule)} role="presentation" />
+        <li key={step} {...sx(scan.step, index === active && scan.stepActive)} aria-current={index === active ? 'step' : undefined}>
+          <h3 {...sx(scan.stepTitle)}>{step}</h3>
+          <Folio step={index} />
         </li>
       ))}
     </ol>
@@ -113,7 +121,8 @@ function ScanTrack({ load }: { load: boolean }) {
   const trackRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
-  const stepsRef = useRef<HTMLOListElement>(null)
+  const leadRef = useRef<HTMLDivElement>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
   const photoRef = useRef<HTMLDivElement>(null)
   const slots = useRef<Partial<Record<ScanFood, HTMLElement | null>>>({})
   const handles = useRef<Partial<Record<ScanFood, StickerHandle | null>>>({})
@@ -142,12 +151,6 @@ function ScanTrack({ load }: { load: boolean }) {
     const by = geometry.current?.raise ?? 0
     return by === 0 ? 0 : -by * up
   })
-  // The step's body gives its room to the photo as the page comes up; its title stays.
-  const bodyOpacity = useTransform(() => {
-    tick.get()
-    const up = raiseAt(p.get())
-    return geometry.current?.raise ? Math.max(0, 1 - up * 3) : 1
-  })
 
   const [index, setIndex] = useState(0)
   const [epoch, setEpoch] = useState(0)
@@ -160,11 +163,25 @@ function ScanTrack({ load }: { load: boolean }) {
     const inner = innerRef.current
     const photo = photoRef.current
     const stageEl = stageRef.current
-    if (!inner || !photo || !stageEl) return
+    const lead = leadRef.current
+    const sheet = sheetRef.current
+    if (!inner || !photo || !stageEl || !lead || !sheet) return
+    const wide = typeof window.matchMedia === 'function' && window.matchMedia(WIDE).matches
+    if (wide) {
+      // The photo's foot on the sheet's, measured with the gap over the photo shut (scan.stylex.ts).
+      stageEl.style.setProperty('--lb-scan-gap', '0px')
+      const need = Math.round(sheet.offsetHeight - lead.offsetHeight)
+      stageEl.style.setProperty('--lb-scan-gap', `${need > 0 && need <= MAX_GAP ? need : 0}px`)
+      // The stage is as tall as what it holds, and rests centred under the bar.
+      stageEl.style.setProperty('--lb-scan-h', `${stageEl.offsetHeight}px`)
+    } else {
+      stageEl.style.removeProperty('--lb-scan-gap')
+      stageEl.style.removeProperty('--lb-scan-h')
+    }
     const origin = inner.getBoundingClientRect()
     const print = photo.getBoundingClientRect()
     if (print.width === 0) return
-    // The photo, the sheet and the stickers are raised together: take the raise back out.
+    // The page is measured where it rests: take the raise back out.
     const raised = -raise.get()
     const k = print.width / PHOTO.width
     const from = {} as Record<ScanFood, Box>
@@ -176,7 +193,7 @@ function ScanTrack({ load }: { load: boolean }) {
       const on = registeredBox(id, OUTLINES[id].bounds, stickerAspect(id))
       from[id] = {
         cx: print.left - origin.left + on.cx * k,
-        cy: print.top - origin.top + raised + on.cy * k,
+        cy: print.top - origin.top + on.cy * k,
         w: on.w * k,
         h: on.h * k,
       }
@@ -189,14 +206,11 @@ function ScanTrack({ load }: { load: boolean }) {
       }
       lowest = Math.max(lowest, rect.bottom + raised)
     }
-    const wide = typeof window.matchMedia === 'function' && window.matchMedia(WIDE).matches
     let by = 0
-    if (!wide && stepsRef.current) {
-      // A stage too short to show the slots brings the photo and the page up, as far as the
-      // step's body and a little of the photo's top allow.
+    if (!wide) {
+      // A stage too short to show the slots brings the page up over the photo's foot.
       const foot = stageEl.getBoundingClientRect().bottom
-      const room = print.top + raised - (stepsRef.current.getBoundingClientRect().top + TITLE_LINE) + TUCK
-      by = Math.round(Math.max(0, Math.min(lowest + CAPTION - foot, room)))
+      by = Math.round(Math.max(0, Math.min(lowest + CAPTION - foot, print.height * COVER)))
     }
     geometry.current = { from, to, lift: wide ? 120 : 60, raise: by }
     tick.set(tick.get() + 1)
@@ -283,24 +297,29 @@ function ScanTrack({ load }: { load: boolean }) {
       <div ref={stageRef} {...sx(scan.stage)}>
         <div {...sx(frame.container, scan.stageBox)}>
           <div ref={innerRef} {...sx(scan.inner)}>
-            <Steps ref={stepsRef} active={stage.step} bodyOpacity={bodyOpacity} />
-            <motion.div {...sx(scan.photoSpot)} style={{ y: raise }}>
-              <PhotoPrint ref={photoRef} p={p} load={load} onReady={onPrintReady} />
-            </motion.div>
-            <motion.div {...sx(scan.sheetSpot)} style={{ y: raise }} aria-hidden="true">
-              <div {...sx(scan.sheetLift)}>
-                <DayPage
-                  key={epoch}
-                  day={days.today}
-                  landed={landed}
-                  layout="sheet"
-                  figureSize="var(--lb-scan-figure)"
-                  slotRef={setSlot}
-                  renderSticker={renderSlot}
-                />
+            <div ref={leadRef} {...sx(scan.lead)}>
+              <Steps active={stage.step} />
+              <div {...sx(scan.photoSpot)}>
+                <PhotoPrint ref={photoRef} p={p} load={load} onReady={onPrintReady} />
               </div>
-              <div {...sx(scan.sheetEdge)} />
-            </motion.div>
+            </div>
+            <div {...sx(scan.side)}>
+              <motion.div ref={sheetRef} {...sx(scan.sheetSpot)} style={{ y: raise }} aria-hidden="true">
+                <div {...sx(scan.sheetLift)}>
+                  <DayPage
+                    key={epoch}
+                    day={days.today}
+                    landed={landed}
+                    figureSize="var(--lb-scan-figure)"
+                    slotRef={setSlot}
+                    renderSticker={renderSlot}
+                  />
+                </div>
+                <div {...sx(scan.sheetEdge)} />
+              </motion.div>
+              {/* From 900px the note is on the stage, under the numbers it is about. */}
+              <p {...sx(text.fine, tone.muted, scan.noteOnStage)}>{SCAN.note}</p>
+            </div>
             {load && (
               <FlightLayer
                 p={p}
@@ -309,7 +328,6 @@ function ScanTrack({ load }: { load: boolean }) {
                 boxes={boxes}
                 phase={stage.phase}
                 landed={landed}
-                y={raise}
                 handle={setHandle}
               />
             )}
@@ -323,12 +341,11 @@ function ScanTrack({ load }: { load: boolean }) {
 /* ── The still version ───────────────────────────────────────── */
 
 function StillPanel({ step, children }: { step: number; children: ReactNode }) {
-  const copy = SCAN.steps[step]
   return (
     <li {...sx(scan.panel)}>
       <div {...sx(scan.panelText)}>
-        <h3 {...sx(text.title, tone.ink)}>{copy.title}</h3>
-        <p {...sx(text.body, tone.muted)}>{copy.body}</p>
+        <Folio step={step} />
+        <h3 {...sx(scan.stepTitle, tone.ink)}>{SCAN.steps[step]}</h3>
       </div>
       {children}
     </li>
@@ -355,7 +372,7 @@ function ScanStill({ load }: { load: boolean }) {
         </StillPanel>
         <StillPanel step={2}>
           <div {...sx(scan.panelSheet)} aria-hidden="true">
-            <DayPage day={days.today} landed={SCAN_FOODS} layout="sheet" />
+            <DayPage day={days.today} landed={SCAN_FOODS} />
             <div {...sx(scan.sheetEdge)} />
           </div>
         </StillPanel>
@@ -374,15 +391,21 @@ export function Scan() {
   const still = reduced || short
 
   return (
-    <section ref={sectionRef} id={id} aria-labelledby={`${id}-title`} {...sx(scan.section)} data-scan={still ? 'still' : 'track'}>
+    <section
+      ref={sectionRef}
+      id={id}
+      aria-labelledby={`${id}-title`}
+      {...sx(scan.section, !still && scan.sectionTrack)}
+      data-scan={still ? 'still' : 'track'}
+    >
       <div ref={probeRef} {...sx(scan.probe)} aria-hidden="true" />
-      <div {...sx(frame.container)}>
-        <SectionHead id={`${id}-title`} title={SCAN.title} />
-        <p {...sx(layout.srOnly)}>{SCAN.srSummary}</p>
-      </div>
+      <h2 id={`${id}-title`} {...sx(layout.srOnly)}>
+        {SCAN.title}
+      </h2>
+      <p {...sx(layout.srOnly)}>{SCAN.srSummary}</p>
       {still ? <ScanStill load={near} /> : <ScanTrack load={near} />}
       <div {...sx(frame.container)}>
-        <p {...sx(text.label, tone.muted, scan.note)}>{SCAN.note}</p>
+        <p {...sx(text.fine, tone.muted, scan.note, !still && scan.noteBelowTrack)}>{SCAN.note}</p>
       </div>
     </section>
   )

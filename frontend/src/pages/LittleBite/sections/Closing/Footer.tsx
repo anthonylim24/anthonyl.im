@@ -6,9 +6,11 @@ import { frame, ring } from '../../foundation/tokens.stylex'
 import { text, tone } from '../../foundation/type.stylex'
 
 /*
- * The footer (direction 3.9): rows of type over rules, on paper. Nothing is boxed.
- * `Privacy policy` and `Support` join the rows only once those pages are published: give them
- * an address here and they appear. Until then nothing links to nothing.
+ * The footer (direction 3.9): fine print on paper under one thin rule, nothing boxed. From 900px
+ * three columns of the grid: the disclaimer, the credits, then who made it at the trailing edge;
+ * under 900px the three stack.
+ * `Privacy policy` and `Support` join the last column only once those pages are published: give
+ * them an address here and they appear. Until then nothing links to nothing.
  */
 const PUBLISHED: readonly { label: string; href: string }[] = [
   // { label: FOOTER.privacyPolicy, href: '…' },
@@ -18,56 +20,64 @@ const PUBLISHED: readonly { label: string; href: string }[] = [
 export function Footer() {
   return (
     <footer {...sx(frame.container, styles.footer)}>
-      <div {...sx(styles.row)}>
-        <p {...sx(text.label, tone.muted, styles.line)}>{FOOTER.disclaimer}</p>
-      </div>
-      <div {...sx(styles.row)}>
-        <Link to={FOOTER.madeByHref} {...sx(text.label, tone.muted, styles.link, ring.paper)}>
-          {FOOTER.madeBy}
-        </Link>
-        {PUBLISHED.map((page) => (
-          <a key={page.label} href={page.href} {...sx(text.label, tone.muted, styles.link, ring.paper)}>
-            {page.label}
-          </a>
-        ))}
-      </div>
-      <div {...sx(styles.row)}>
-        <p {...sx(text.label, tone.muted, styles.line)}>{FOOTER.credits}</p>
+      <div {...sx(frame.grid, styles.grid)}>
+        <p {...sx(text.fine, tone.muted, styles.disclaimer)}>{FOOTER.disclaimer}</p>
+        <p {...sx(text.fine, tone.muted, styles.credits)}>{FOOTER.credits}</p>
+        <div {...sx(styles.links)}>
+          <Link to={FOOTER.madeByHref} {...sx(text.fine, styles.link, ring.paper)}>
+            {FOOTER.madeBy}
+          </Link>
+          {PUBLISHED.map((page) => (
+            <a key={page.label} href={page.href} {...sx(text.fine, styles.link, ring.paper)}>
+              {page.label}
+            </a>
+          ))}
+        </div>
       </div>
     </footer>
   )
 }
 
+const LARGE = '@media (min-width: 900px)'
+
 const styles = stylex.create({
   footer: {
     paddingBottom: 'calc(40px + env(safe-area-inset-bottom, 0px))',
-    // Off screen for most of a visit: skip its layout until it is near (direction 4.5).
   },
-  // A row is a 1.5px rule with its type under it.
-  row: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: '24px',
-    minHeight: '56px',
-    paddingBlock: '6px',
-    borderTopWidth: 'var(--lb-rule)',
+  grid: {
+    rowGap: '12px',
+    alignItems: 'baseline',
+    paddingTop: { default: '20px', [LARGE]: '24px' },
+    borderTopWidth: 'var(--lb-rule-thin)',
     borderTopStyle: 'solid',
     borderTopColor: 'var(--lb-ink)',
   },
-  line: {
-    margin: 0,
-    paddingBlock: '10px',
-    maxWidth: '46em',
+  disclaimer: {
+    gridColumn: { default: '1 / -1', [LARGE]: '1 / span 4' },
+    textWrap: 'balance',
   },
+  credits: {
+    gridColumn: { default: '1 / -1', [LARGE]: '5 / span 5' },
+    textWrap: 'balance',
+  },
+  links: {
+    gridColumn: { default: '1 / -1', [LARGE]: '10 / -1' },
+    display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: { default: 'flex-start', [LARGE]: 'flex-end' },
+    columnGap: '20px',
+  },
+  // A 44px target that takes no more room than its line: the padding is given back by the margin.
   link: {
     display: 'inline-flex',
     alignItems: 'center',
     minHeight: '44px',
+    marginBlock: '-12px',
     textDecorationLine: 'underline',
-    textDecorationThickness: '1.5px',
+    textDecorationThickness: '1px',
     textUnderlineOffset: '3px',
     borderRadius: '4px',
+    whiteSpace: 'nowrap',
     color: { default: 'var(--lb-ink-muted)', ':hover': 'var(--lb-ink)' },
   },
 })

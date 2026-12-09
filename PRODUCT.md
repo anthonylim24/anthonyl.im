@@ -59,11 +59,14 @@ Code: `frontend/src/pages/LittleBite/`. The page advertises an iPhone food journ
 - **Material:** a day page from the app at browser size. Flat printed fields (tomato for today, ink for a day gone by) with hard edges, over warm paper with a fine tooth. No cards, borders around groups, gradients or imitation materials.
 - **Type:** Source Serif 4 alone, in two optical cuts: display (`opsz` 60, 700 and 900) for the wordmark, section names and the one giant figure; text (400 and 600) for reading. Figures are lining and tabular.
 - **Accent:** tomato (`#D63817`) means today and go. The macro inks are data marks, never surfaces. The page follows the system theme; fields print the same in both.
-- **Stickers:** real food cutouts with a baked white die-cut edge and a separate lift shadow, so lifting is opacity and transform only. Only stickers, name tags and small stamps lean; type, rules and fields sit level.
-- **Motion:** nothing on an idle page moves. A sticker is pressed on, peeled, carried, or a page is turned. Three set pieces, each alone in its viewport: the scroll-driven Scan, the playable Stick it on, and the page turn.
+- **Stickers:** food cutouts generated for the page and credited as such in the footer (the croissant and latte are studio shots laid into the sample photo, the croissant on its emptied plate, so the Scan cuts like for like) with a baked white die-cut edge and a separate lift shadow, so lifting is opacity and transform only. Only stickers, name tags and small stamps lean; type, rules and fields sit level.
+- **Words:** one display line a section, at most one line of support, and no eyebrow taglines; a sentence that restates the picture beside it is cut. Level caps are app UI, leaning caps are stamps. Rules are 2px under a head and 1px between rows; fine print is 14px regular.
+- **Motion:** nothing on an idle page moves. A sticker is pressed on, peeled, carried, or a page is turned. Each set piece (the hero's sticker heap, the scroll-driven Scan, the playable Stick it on, the page turn) fits alone in one viewport, so what is touched and what answers are on screen together, and may hold one still invitation: a corner resting slightly lifted until first use.
+- **Light:** fields are flat; only lifted things show light. The hero's stickers are vinyl drawn in WebGL2 (a lazy chunk; the DOM stickers are the fallback): a quiet sheen that follows the pointer, and a real curl with paper backing when one is peeled.
+- **The visitor's day:** what is stuck on in Stick it on is printed back by the widgets and the closing mark (`foundation/visitorDay.ts`).
 - **Reduced motion:** every word, figure and sticker stays; travel, scale and scroll-pinning go. The only animation left is a 0.3 s fade.
 - **Layout shift:** every sticker's place is printed as a ghost before its image exists, and the giant settings sit in boxes of fixed height. The boot screen paints the hero's tomato field at its exact height.
-- **Anti-references:** no WebGL, no tape or torn edges, no hype words. Do not borrow BreathFlow's Fraunces or the Trips atlas.
+- **Anti-references:** no WebGL beyond the hero's sticker material, no glow or plastic glare, no tape or torn edges, no hype words. Do not borrow BreathFlow's Fraunces or the Trips atlas.
 
 ---
 

@@ -8,13 +8,13 @@ from PIL import Image, ImageDraw
 FOODS = [
     ("croissant", "Croissant", 457, 9, 52, 24, "Breakfast", -7, [320, 640, 1040]),
     ("latte", "Latte", 60, 4, 6, 2, "Breakfast", 6, [320, 640, 760]),
-    ("pancake", "Pancake", 243, 6, 30, 10, "Breakfast", -5, [240, 480]),
-    ("scrambled-eggs", "Scrambled eggs", 105, 7, 1, 8, "Breakfast", 4, [240, 480]),
-    ("bacon", "Bacon", 278, 21, 1, 21, "Breakfast", -3, [240, 480]),
-    ("chicken-curry", "Chicken curry", 118, 7, 7, 7, "Lunch", 6, [240, 480]),
-    ("rice", "Rice", 410, 8, 89, 1, "Lunch", -4, [240, 480]),
-    ("beef-noodle-soup", "Beef noodle soup", 423, 26, 47, 14, "Dinner", 5, [240, 480]),
-    ("cupcake", "Cupcake", 275, 2, 42, 12, "Snack", -6, [240, 480]),
+    ("pancake", "Pancake", 243, 6, 30, 10, "Breakfast", -5, [320, 640, 960]),
+    ("scrambled-eggs", "Scrambled eggs", 105, 7, 1, 8, "Breakfast", 4, [320, 640, 960]),
+    ("bacon", "Bacon", 278, 21, 1, 21, "Breakfast", -3, [320, 640, 960]),
+    ("chicken-curry", "Chicken curry", 118, 7, 7, 7, "Lunch", 6, [320, 640, 960]),
+    ("rice", "Rice", 410, 8, 89, 1, "Lunch", -4, [320, 640, 960]),
+    ("beef-noodle-soup", "Beef noodle soup", 423, 26, 47, 14, "Dinner", 5, [320, 640, 960]),
+    ("cupcake", "Cupcake", 275, 2, 42, 12, "Snack", -6, [320, 640, 960]),
 ]
 # days, tilt (the first three are the storyboard's -4, +3, -5; neighbours alternate sign)
 STREAKS = [(3, -4), (7, 3), (14, -5), (30, 4), (100, -3), (365, 5)]
