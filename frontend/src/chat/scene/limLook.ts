@@ -700,7 +700,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // Absorption tuned so the body's own colour comes through after about one radius.
   const sigma = log(max(s.base, vec3(0.02))).negate().mul(0.7)
   const absorb = exp(sigma.mul(thick).negate())
-  const milk = float(1).sub(exp(thick.mul(-0.12)))
+  // Thick jelly is milky: a toy or a tree straight behind the middle of the body is frosted away, and only the thin rim shows it.
+  const milk = float(1).sub(exp(thick.mul(-0.9)))
   const through = absorb.mul(float(1).sub(body.paint).mul(float(1).sub(milk)))
   // Forward scattering: light crossing a moderate depth of jelly toward the eye.
   const hg = (toLight: V3, g: number) => {
