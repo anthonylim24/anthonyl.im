@@ -1,5 +1,6 @@
 import path from "path"
 import react from "@vitejs/plugin-react"
+import { sentryVitePlugin } from "@sentry/bundler-plugins/vite"
 import stylex from "@stylexjs/unplugin"
 import { defineConfig, searchForWorkspaceRoot } from "vite"
 
@@ -24,6 +25,21 @@ export default defineConfig({
       lightningcssOptions: { minify: true },
     }),
     react(),
+    // Source maps for Sentry's stack traces (docs/observability.md#sentry),
+    // only in a build that was given the token to upload them. The maps are
+    // sent to Sentry and never written to dist. Without the token the plugin
+    // is not there at all and the build is what it was. Last, as Sentry asks.
+    ...(process.env.SENTRY_AUTH_TOKEN
+      ? [
+          sentryVitePlugin({
+            org: "anthonylim",
+            project: "anthonyl-im-web",
+            authToken: process.env.SENTRY_AUTH_TOKEN,
+            sourcemaps: { delete: true },
+            telemetry: false,
+          }),
+        ]
+      : []),
   ],
   base: (() => {
     const raw = process.env.VITE_BASE?.trim()

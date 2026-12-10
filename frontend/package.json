@@ -43,6 +43,7 @@
     "@effect/language-service": "0.87.5",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
+    "@sentry/bundler-plugins": "^11.25.0",
     "@stylexjs/eslint-plugin": "^0.19.2",
     "@stylexjs/unplugin": "^0.19.2",
     "@testing-library/dom": "^10.4.2",

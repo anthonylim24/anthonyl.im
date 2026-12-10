@@ -57,6 +57,10 @@ ARG VITE_GOOGLE_PLACES_API_KEY
 ARG VITE_GOOGLE_MAP_TILES_API_KEY
 ARG VITE_ENABLE_SERVICE_WORKER
 ARG VITE_SENTRY_DSN
+# A secret, unlike the keys above: it uploads the build's source maps to
+# Sentry (frontend/vite.config.ts). It exists in this build stage only, which
+# the runtime image copies dist from and nothing else. Unset, no maps are made.
+ARG SENTRY_AUTH_TOKEN
 RUN bun run build
 
 # Earlier builds' hashed files, kept for two weeks so a tab open across a

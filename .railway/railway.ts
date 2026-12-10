@@ -50,6 +50,8 @@ const SET_IN_RAILWAY = [
   "VITE_GOOGLE_MAP_TILES_API_KEY",
   "VITE_ENABLE_SERVICE_WORKER",
   "VITE_SENTRY_DSN",
+  // A secret, read by the build only: uploads source maps to Sentry.
+  "SENTRY_AUTH_TOKEN",
 ] as const;
 
 // What the Dockerfile reads (gitignore-style, from the repository root).
