@@ -385,13 +385,16 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     feather: number
     /** A broken back-run partway in, where a second wetting stopped. */
     backRun: number
+    /** How far the drop ran before it dried: drawn out toward `heavy`, fuller at that end, and out of round. */
+    run?: number
   }
   const BLOOMS: Bloom[] = [
     { at: [0.05, 0.12], size: 1.7, load: 0.34, pigment: 'mass', heavy: 0, feather: 0.035, backRun: 0 },
     // Large and pale, upper left, glazed over the breath bloom's edge.
     { at: [-1.3, -0.78], size: 0.98, load: 0.3, pigment: 'glaze', heavy: -2.5, feather: 0.2, backRun: 0.3 },
-    // A small, loaded drop to the right and low: dark tide, crisp all round.
-    { at: [1.72, 0.28], size: 0.5, load: 0.42, pigment: 'mass', heavy: 0.9, feather: 0.06, backRun: 0 },
+    // A small, loaded drop to the right and low that ran a little before it
+    // dried: dark tide, crisp all round.
+    { at: [1.72, 0.28], size: 0.5, load: 0.42, pigment: 'mass', heavy: 0.9, feather: 0.06, backRun: 0, run: 0.35 },
     // A soft puddle lower left, nearly feathered away.
     { at: [-1.42, 1.12], size: 0.42, load: 0.26, pigment: 'glaze', heavy: 2.3, feather: 0.28, backRun: 0 },
   ]
@@ -424,7 +427,18 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // Cauliflower: where the water ran on into damp paint, the edge breaks
     // into rounded lobes with cusps between them.
     const lobes = noise(rel.mul(0.5).add(i * 0.31)).a
-    return { d: length(rel).add(coarse.mul(0.2)).add(fine.mul(0.06)).add(lobes.mul(0.08)), coarse, rel }
+    const { run = 0, heavy } = BLOOMS[i]
+    if (!run) return { d: length(rel).add(coarse.mul(0.2)).add(fine.mul(0.06)).add(lobes.mul(0.08)), coarse, rel }
+    // A drop that ran: drawn out along `heavy`, fuller at that end, with a
+    // broad bulge that takes it out of round (too small for the screen's
+    // wobble to do that).
+    const h = vec2(Math.cos(heavy), Math.sin(heavy))
+    const side = vec2(Math.sin(heavy), -Math.cos(heavy))
+    const along = dot(rel, h).div(1 + run)
+    const across = dot(rel, side).div(along.mul(run).add(1))
+    const ran = h.mul(along).add(side.mul(across)) as V2
+    const bulge = noise(rel.mul(0.3).add(i * 0.53)).r.sub(0.5).mul(run * 0.6)
+    return { d: length(ran).add(coarse.mul(0.2)).add(fine.mul(0.06)).add(lobes.mul(0.08)).add(bulge), coarse, rel: ran }
   }
   /**
    * A bloom as it dried on its own: a paler middle, pigment carried to a
