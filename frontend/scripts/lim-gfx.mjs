@@ -3,10 +3,12 @@
 //
 //   xvfb-run -a node scripts/lim-gfx.mjs <out-dir> [--base http://localhost:5173] [--vs http://localhost:5174]
 //       [--graphics high|auto] [--rung lit|ao|ssr[,...]] [--rounds 1] [--frames 12] [--settle 20] [--webgl] [--hop 6 [--stunt flip]]
-//       [--scenes day,day-toys,night,night-toys]
+//       [--scenes day,day-toys,night,night-toys] [--still]
 //
 // `--vs` adds a second server, run in alternation with the first so both see the same machine. `--rung`
 // starts Auto on that rung (its remembered fit); several rungs alternate like servers do. `--webgl` hides WebGPU, so the stage falls back to WebGL2.
+// `--still` asks for reduced motion: the stage freezes in the same pose every run (on the `lit` rung), for pictures to
+// compare. It draws only on a change, so its costs read 0.
 // `--hop <s>` also shoots each scene that many seconds into a hop (or `--stunt flip`), Lim's shadow clear of its body.
 // Under SwiftShader the GPU is the CPU: `gpuCpuMs` is the CPU time the browser's GPU process spends per
 // frame drawn, which other work on the machine does not inflate the way it does wall-clock frame times.
@@ -59,7 +61,7 @@ async function cpuMs(pid) {
 }
 
 async function open(server, night, rung) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, reducedMotion: args.still ? 'reduce' : 'no-preference' })
   await ctx.addInitScript(
     ([night, graphics, rung, webgl]) => {
       if (webgl) Object.defineProperty(navigator, 'gpu', { get: () => undefined })
