@@ -8,13 +8,15 @@
  *  - density: the mean absorbance against the paper (×1000), over the frame;
  *  - the same two inside the scene's box (x 15–85%, y 0–68%: round the cat
  *    and its bloom, above the instructions), where the bloom's swing shows.
+ *    `--box x0,x1,y0,y1` (fractions of the frame) frames another layout,
+ *    such as a phone, where the scene sits lower and narrower.
  *
  * Bare paper is the median of the two bottom corners. A pixel is paint when
  * it absorbs more than the paper's tooth does, or (by day) when its hue moves
  * off the paper's; by night, when it glows or darkens past the tooth. The
  * session's vignette is divided out first.
  *
- *   node scripts/breath-paint-share.mjs <png…> [--masks <dir>] [--json <file>]
+ *   node scripts/breath-paint-share.mjs <png…> [--masks <dir>] [--json <file>] [--box 0.15,0.85,0,0.68]
  *
  * `--masks` writes each shot's paint mask (black = paint) for checking;
  * `--json` writes the rows.
@@ -30,6 +32,8 @@ const opt = (name) => {
 }
 const MASKS = opt("masks")
 const JSON_OUT = opt("json")
+const BOX = (opt("box") ?? "0.15,0.85,0,0.68").split(",").map(Number)
+if (BOX.length !== 4 || BOX.some((v) => !(v >= 0 && v <= 1))) throw new Error("--box is x0,x1,y0,y1, each 0…1")
 const files = argv.filter((a, i) => !a.startsWith("--") && !argv[i - 1]?.startsWith("--"))
 if (!files.length) throw new Error("usage: breath-paint-share.mjs <png…> [--masks dir] [--json file]")
 if (MASKS) await mkdir(MASKS, { recursive: true })
@@ -37,9 +41,9 @@ if (MASKS) await mkdir(MASKS, { recursive: true })
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/opt/pw-browsers/chromium" })
 const page = await browser.newPage()
 
-const measure = (dataUrl, wantMask) =>
+const measure = (dataUrl, wantMask, box) =>
   page.evaluate(
-    async ({ dataUrl, wantMask }) => {
+    async ({ dataUrl, wantMask, box: [bx0, bx1, by0, by1] }) => {
       const img = await createImageBitmap(await (await fetch(dataUrl)).blob())
       const { width: W, height: H } = img
       const cv = new OffscreenCanvas(W, H)
@@ -94,7 +98,7 @@ const measure = (dataUrl, wantMask) =>
         if (isPaint) painted++
         const x = i % W
         const y = (i - x) / W
-        if (x >= W * 0.15 && x < W * 0.85 && y < H * 0.68) {
+        if (x >= W * bx0 && x < W * bx1 && y >= H * by0 && y < H * by1) {
           boxN++
           boxDensity += Math.abs(mean)
           if (isPaint) boxPainted++
@@ -123,13 +127,13 @@ const measure = (dataUrl, wantMask) =>
         maskUrl,
       }
     },
-    { dataUrl, wantMask },
+    { dataUrl, wantMask, box: BOX },
   )
 
 const rows = []
 for (const file of files) {
   const dataUrl = `data:image/png;base64,${(await readFile(file)).toString("base64")}`
-  const { maskUrl, ...r } = await measure(dataUrl, !!MASKS)
+  const { maskUrl, ...r } = await measure(dataUrl, !!MASKS, BOX)
   if (maskUrl) await writeFile(path.join(MASKS, path.basename(file)), Buffer.from(maskUrl, "base64"))
   rows.push({ file: path.basename(file), ...r })
   const n = (v, w) => String(v).padStart(w)
