@@ -305,6 +305,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   ]
   const eyeRests = [eyeRest(eyeL), eyeRest(eyeR)]
   const eyeNormals = [eyeL.n, eyeR.n]
+  // The skin round each eye's rim. Wherever a squash or a turn lifts it over the eye more than at rest,
+  // the eye rises along its own axis by as much, so the jelly never slices the painted ball.
+  const eyeRings = [eyeL, eyeR].map(({ p, n }) => {
+    const t1 = new THREE.Vector3(0, 1, 0).cross(new THREE.Vector3(...n)).normalize()
+    const t2 = new THREE.Vector3(...n).cross(t1)
+    return Array.from({ length: 12 }, (_, k) => {
+      const a = (k / 12) * Math.PI * 2
+      const at = new THREE.Vector3(...p).addScaledVector(t1, Math.cos(a) * EYE_R).addScaledVector(t2, Math.sin(a) * EYE_R)
+      return surfacePoint(limRest.positions, [at.x, at.y, at.z]).p
+    })
+  })
   const anchors = { restC, eyeX: Math.abs(eyeL.p[0]), eyeY: eyeL.p[1] }
   const mouthRest = surfacePoint(limRest.positions, [0, anchors.eyeY - 0.33, 0.97]).p
   const headTopRest: Vec3 = [0, 0.95, 0]
@@ -769,6 +780,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const eyeQuat = new THREE.Quaternion()
   const NO_TURN = new THREE.Quaternion()
   const CAM_DIR = new THREE.Vector3(0, Math.sin(PITCH), Math.cos(PITCH))
+  const eyeInv = new THREE.Quaternion()
+  const overAt = new THREE.Vector3()
+  /** How far a point of the skin `w` stands over the front of an eye at `c`, stretched `sx` by `sy` and turned by the inverse of `eyeInv`, along the eye's axis. */
+  const overEye = (w: Vec3, c: Vec3, sx = 1, sy = 1) => {
+    overAt.set(w[0] - c[0], w[1] - c[1], w[2] - c[2]).applyQuaternion(eyeInv)
+    const x = overAt.x / (EYE_R * sx)
+    const y = overAt.y / (EYE_R * sy)
+    return overAt.z - EYE_R * 0.72 * Math.sqrt(Math.max(0, 1 - x * x - y * y))
+  }
+  eyeInv.setFromUnitVectors(new THREE.Vector3(0, 0, 1), CAM_DIR).slerp(NO_TURN, 0.3).invert()
+  const eyeOverRest = eyeRings.map((ring, i) => ring.map((p) => overEye(p, eyeRests[i])))
   const rotM4 = new THREE.Matrix4()
   const euler = new THREE.Euler(0, 0, 0, 'YXZ')
   const proj = new THREE.Vector3()
@@ -2612,14 +2634,22 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     eyeQuat.setFromUnitVectors(proj, CAM_DIR)
     eyeQuat.slerp(NO_TURN, 0.3).multiply(quat)
     const open = 1 - f.blink
+    eyeInv.copy(eyeQuat).invert()
     eyes.forEach((eye, i) => {
       lim.attach(eyeRests[i], tmp)
-      eye.position.set(tmp[0], tmp[1], tmp[2])
-      eye.quaternion.copy(eyeQuat)
       // An eye turning away from the camera tucks into the body instead of
       // hanging off the silhouette.
       proj.set(...eyeNormals[i]).applyQuaternion(quat)
       const facing = smooth((proj.y * Math.sin(PITCH) + proj.z * Math.cos(PITCH) - 0.45) / 0.3)
+      // A squash spreads the eyes onto the slope of the face, and a turn tips the skin on one side up over
+      // the rim; the eye rises along its axis by as much as the skin stands higher over it than at rest.
+      let rise = 0
+      eyeRings[i].forEach((p, k) => {
+        rise = Math.max(rise, overEye(lim.attach(p, tmp2), tmp, sxEye, syEye) - eyeOverRest[i][k])
+      })
+      proj.set(0, 0, rise * facing).applyQuaternion(eyeQuat)
+      eye.position.set(tmp[0] + proj.x, tmp[1] + proj.y, tmp[2] + proj.z)
+      eye.quaternion.copy(eyeQuat)
       eye.scale.set(EYE_R * sxEye * facing, EYE_R * syEye * facing, EYE_R * 0.72 * facing)
       const e = eyeMats[i].u
       const wink = i === 1 && t < winkUntil ? 0 : 1

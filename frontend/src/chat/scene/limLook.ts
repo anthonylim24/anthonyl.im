@@ -885,11 +885,14 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
   const lit = dot(nv, LIGHT)
 
   let c: V3 = lim.lit ? col('#FFFFFF') : mix(col(PAL.eyeShade), col('#FFFFFF'), smoothstep(-0.3, 0.6, lit))
-  const q = p.sub(u.look)
-  const r = length(q)
-  const ang = atan(q.y, q.x)
   const IR = u.pupil.mul(0.6)
   const PR = u.pupil.mul(0.33)
+  // However far Lim looks, the iris stops short of the rim, so a crescent of white always shows round it.
+  const travel = max(float(0), float(0.86).sub(IR))
+  const look = u.look.mul(min(float(1), travel.div(max(length(u.look), 1e-4))))
+  const q = p.sub(look)
+  const r = length(q)
+  const ang = atan(q.y, q.x)
   const plain = float(1).sub(max(u.heart, u.dizzy))
 
   // Iris: plum up top, a warm crescent underneath (where the light pools).
@@ -911,7 +914,7 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
 
   // Catch-lights sit on the cornea, so they barely move with the iris.
   const glint = (x: number, y: number, rad: number) =>
-    aaStep(length(p.sub(u.look.mul(0.55)).sub(vec2(x, y))).sub(rad), 0.02)
+    aaStep(length(p.sub(look.mul(0.55)).sub(vec2(x, y))).sub(rad), 0.02)
   c = mix(c, vec3(1, 1, 1), glint(-0.2, 0.25, 0.17).add(glint(0.2, -0.2, 0.07)).min(1).mul(float(1).sub(u.dizzy)))
 
   // Lids. The top lid can tilt; both close toward a shared seam.
