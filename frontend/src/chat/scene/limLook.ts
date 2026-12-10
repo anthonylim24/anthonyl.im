@@ -18,6 +18,9 @@ import {
   cross,
   diffuseContribution,
   F_Schlick,
+  dFdx,
+  dFdy,
+  normalViewGeometry,
   normalWorld,
   roughness,
   specularColor,
@@ -180,6 +183,8 @@ export function createLimUniforms(night: boolean, lit = false) {
     tintLevel: uniform(3),
     disco: uniform(0),
     rot: uniform(new THREE.Matrix3()),
+    /** The lit look's outline, in device pixels. */
+    lineWidth: uniform(2),
     /** The stage's bodies as the lit look's analytic light sees them (`proxies.ts`). */
     proxies: lit ? createProxies() : null,
   }
@@ -282,6 +287,8 @@ type LitOptions = {
   /** Light that bleeds through the thin far edge, which the lit look keeps as a glow. */
   glow?: V3
   normal?: V3
+  /** The colour of the line drawn round the silhouette (see `edgeDistance`). */
+  line?: V3
 }
 
 /** The Blender studio's view transform (Khronos PBR Neutral, +0.4 EV), applied per lit material so the unlit sky, floor and ink keep their exact colours. */
@@ -388,9 +395,26 @@ export function plastic(u: LimUniforms, albedo: V3, o: LitOptions = {}): THREE.M
   }
   const emissive = nearBodies(u, m, albedo, glow)
   if (emissive) m.emissiveNode = emissive
-  m.outputNode = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), output)
+  const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), output) as unknown as Node<'vec4'>
+  m.outputNode = o.line ? inked(toned, o.line, lineCover(u, edgeDistance())) : toned
   return m
 }
+
+/**
+ * How far this pixel is from the silhouette, in device pixels, judged from how fast the view angle
+ * turns across the screen. The lit look draws its outline from it, inside the surface rather than as
+ * a hull behind it: anti-aliased, as even as the pixels, and with no far side to fight the body.
+ */
+function edgeDistance(): F {
+  const facing = abs(dot(normalize(normalViewGeometry), positionViewDirection))
+  // Near a rounded silhouette the view angle falls off as the square root of the distance, so the
+  // straight-line guess lands twice as far out as the edge really is.
+  return facing.div(max(length(vec2(dFdx(facing), dFdy(facing))), 1e-4)).mul(0.5)
+}
+const lineCover = (u: LimUniforms, distance: F) => saturate(u.lineWidth.add(0.5).sub(distance))
+
+/** `color` under a line of `tone` with coverage `line`. */
+const inked = (color: Node<'vec4'>, tone: V3, line: F) => vec4(mix(color.rgb, tone, line), max(color.a, line))
 
 /**
  * The colours a shared toy material carries (in `userData`): its own, the shade the toon look falls
@@ -715,7 +739,7 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
   const painted = mask ? mix(base, drawn('ink'), mask) : base
   let mat: THREE.NodeMaterial
   if (u.lit) {
-    mat = plastic(u, painted.mul(mix(float(1), float(0.86), u.night)), { glow: base })
+    mat = plastic(u, painted.mul(mix(float(1), float(0.86), u.night)), { glow: base, line: base.mul(mix(float(0.42), float(0.3), u.night)) })
   } else {
     const n = normalize(normalView)
     const shade = mask ? mix(drawn('shade'), drawn('inkShade'), mask) : drawn('shade')

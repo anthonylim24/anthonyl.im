@@ -228,11 +228,16 @@ export function createItemMaterials(u: LimUniforms, ink: V3): ItemMaterials {
   const inkMat = keep(new THREE.MeshBasicNodeMaterial())
   inkMat.colorNode = ink
   inkMat.vertexNode = nearDepth(onTop)
-  const hullShader = keep(hullMaterial(ink, drawnWidth()))
-  hullShader.vertexNode = nearDepth(onTop)
-  hullShader.userData = { width: 0.016 }
-  const outline = keep(hullMaterial(ink, attribute('outline', 'float') as unknown as F))
-  outline.vertexNode = nearDepth(onTop)
+  // The lit look draws its outlines inside each fill (`edgeDistance` in `limLook.ts`); the hulls are the toon look's.
+  const hullOf = (width: F) => {
+    if (u.lit) return HIDDEN
+    const m = keep(hullMaterial(ink, width))
+    m.vertexNode = nearDepth(onTop)
+    return m
+  }
+  const hullShader = hullOf(drawnWidth())
+  if (!u.lit) hullShader.userData = { width: 0.016 }
+  const outline = hullOf(attribute('outline', 'float') as unknown as F)
   const nets = new Map<string, THREE.Material>()
 
   const fills = new Map<string, THREE.Material>()
@@ -255,6 +260,7 @@ export function createItemMaterials(u: LimUniforms, ink: V3): ItemMaterials {
     },
     ink: inkMat,
     hull(width) {
+      if (u.lit) return HIDDEN
       const key = Math.round(width * 1000) / 1000
       let m = hulls.get(key)
       if (!m) hulls.set(key, (m = instance(hullShader, { width: key })))
@@ -286,7 +292,7 @@ export function createItemMaterials(u: LimUniforms, ink: V3): ItemMaterials {
       for (const paint of PAINTS) for (const soft of [false, true]) fillShader(paint, soft)
       this.net([16, 3])
       this.net([1, 1])
-      return [...fillShaders.values(), ...(glassShader ? [glassShader] : []), inkMat, hullShader, outline, ...nets.values()]
+      return [...fillShaders.values(), ...(glassShader ? [glassShader] : []), inkMat, ...(u.lit ? [] : [hullShader, outline]), ...nets.values()]
     },
     dispose() {
       for (const m of made) m.dispose()

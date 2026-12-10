@@ -305,7 +305,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const body = limBodyColor(u, limN, anchors)
   let bodyMat: THREE.NodeMaterial
   if (u.lit) {
-    bodyMat = plastic(u, body.color, { normal: limN.view, glow: col(PAL.glow), rough: 0.3 })
+    bodyMat = plastic(u, body.color, { normal: limN.view, glow: col(PAL.glow), rough: 0.3, line: mix(col(PAL.shade).mul(0.62), col(PAL.shade).mul(0.4), u.night) })
   } else {
     bodyMat = new THREE.MeshBasicNodeMaterial()
     bodyMat.colorNode = body.color
@@ -316,6 +316,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   limMesh.renderOrder = 1
   const hullMat = hullMaterial(ink, 0.03, limN.local)
   hullMat.transparent = true
+  // The lit look draws its outlines inside each surface (`edgeDistance` in `limLook.ts`); the hulls are the toon look's.
+  hullMat.visible = !u.lit
   const limHull = new THREE.Mesh(limGeo, hullMat)
   limHull.renderOrder = 2
   limMesh.frustumCulled = limHull.frustumCulled = false
@@ -349,7 +351,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let tuftMat: THREE.NodeMaterial = new THREE.MeshBasicNodeMaterial()
   if (u.lit) {
     const tinted = mix(col(PAL.top), u.tint as unknown as V3, u.tintAmt)
-    tuftMat = plastic(u, mix(tinted, col('#D9939B'), u.sad.mul(0.4)).mul(mix(float(1), float(0.86), u.night)), { glow: col(PAL.glow) })
+    const tone = mix(tinted, col('#D9939B'), u.sad.mul(0.4)).mul(mix(float(1), float(0.86), u.night))
+    tuftMat = plastic(u, tone, { glow: col(PAL.glow), line: mix(col(PAL.shade).mul(0.62), col(PAL.shade).mul(0.4), u.night) })
   } else {
     const n = normalize(normalView)
     const tinted = mix(col(PAL.top), u.tint as unknown as V3, u.tintAmt)
@@ -365,7 +368,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     })
   }
   const tuftMesh = new THREE.Mesh(tuft.geo, tuftMat)
-  const tuftHull = new THREE.Mesh(tuft.geo, hullMaterial(ink, 0.026))
+  const tuftHull = new THREE.Mesh(tuft.geo, Object.assign(hullMaterial(ink, 0.026), { visible: !u.lit }))
   tuftMesh.frustumCulled = tuftHull.frustumCulled = false
   scene.add(tuftMesh, tuftHull)
 
@@ -633,6 +636,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     scenery.layout({ groundZ: camBase.z - camBase.y / dip, slope: dip, halfW, dist, wide })
   }
   stage.onResize(layout)
+  stage.onResize(() => {
+    u.lineWidth.value = 1.5 * renderer.getPixelRatio() + 0.5
+  })
 
   // ── Start pose: Lim pops to life where the static mascot stood ───
   lim.translate(0, 0.81, 0)
