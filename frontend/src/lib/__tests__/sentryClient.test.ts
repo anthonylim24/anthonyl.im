@@ -46,6 +46,19 @@ describe("routeName", () => {
     expect(routeName(pathname, "/")).toBe(route)
   })
 
+  it.each([
+    [`/Trips/Join/${TOKEN}`, "/trips/join/[token]"],
+    [`/trips/%6aoin/${TOKEN}`, "/trips/join/[token]"],
+    [`/TRIPS/${TRIP}/Day/day-3`, "/trips/:tripId/day/:dayId"],
+    [`/trips/${TRIP}/%65dit`, "/trips/:tripId/edit"],
+    ["/Breathwork/SESSION", "/breathwork/session"],
+    ["/LAB", "/lab"],
+    ["/Sign-In/factor-one", "/sign-in/*"],
+    ["/trips/%E0%A4%A", "/trips/:tripId"],
+  ])("reads %s as the router does: %s", (pathname, route) => {
+    expect(routeName(pathname, "/")).toBe(route)
+  })
+
   it("never returns a segment it was not written with", () => {
     for (const path of [`/trips/join/${TOKEN}`, `/trips/${TRIP}/day/${TOKEN}`, `/${TOKEN}`, `/lab/${TOKEN}`, `/trips/new/${TOKEN}`]) {
       expect(routeName(path, "/")).not.toContain(TOKEN)
@@ -55,6 +68,7 @@ describe("routeName", () => {
   it("reads a PR preview's path under its base", () => {
     expect(routeName(`/preview/pr/12/trips/${TRIP}`, "/preview/pr/12/")).toBe("/trips/:tripId")
     expect(routeName("/preview/pr/12/", "/preview/pr/12/")).toBe("/")
+    expect(routeName(`/Preview/PR/12/Trips/${TRIP}`, "/preview/pr/12/")).toBe("/trips/:tripId")
   })
 })
 

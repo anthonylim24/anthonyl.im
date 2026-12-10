@@ -9,11 +9,30 @@ export type SentryApp = "chatbot" | "lab" | "littlebite" | "breathwork" | "trips
 const BREATHWORK = new Set(["session", "progress", "settings"])
 const TRIP_PAGES = new Set(["edit", "places"])
 
-/** The path under the build's base (`/preview/pr/12/trips` is `/trips`). */
+/** A segment as React Router reads it: decoded once, or as written when it is not valid encoding. */
+function decoded(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
+/**
+ * The path under the build's base (`/preview/pr/12/trips` is `/trips`), in
+ * segments the way React Router matches them: percent-decoded and without
+ * regard to case, so `/Trips/%6aoin/x` is the invite page here as it is
+ * there. Lower-cased throughout: only the fixed words are ever compared or
+ * returned.
+ */
 function underBase(pathname: string, base: string): string[] {
-  const root = base.replace(/\/+$/, "")
-  const path = root && (pathname === root || pathname.startsWith(`${root}/`)) ? pathname.slice(root.length) : pathname
-  return path.split("/").filter(Boolean)
+  const root = base.replace(/\/+$/, "").toLowerCase()
+  const lower = pathname.toLowerCase()
+  const path = root && (lower === root || lower.startsWith(`${root}/`)) ? pathname.slice(root.length) : pathname
+  return path
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => decoded(segment).toLowerCase())
 }
 
 /** The route pattern a pathname belongs to. */

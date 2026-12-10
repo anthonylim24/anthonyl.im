@@ -2,7 +2,8 @@ import { addEventProcessor, browserSessionIntegration, browserTracingIntegration
 import type { Event } from "@sentry/react"
 import { appOf, routeName } from "./sentryRoutes"
 import { browserContext } from "./sentryBrowser"
-import { onNavigation, startReplayWhenIdle } from "./sentryReplayGate"
+import { onRouteCommitted } from "./routeCommit"
+import { onNavigation, onRouteCommit, startReplayWhenIdle } from "./sentryReplayGate"
 import { scrubEvent } from "./privacyScrub"
 
 // The Sentry SDK and its one init call. Loaded only by `lib/sentry.ts`, after
@@ -111,6 +112,7 @@ export function initSentry(dsn: string): void {
     Object.assign(options, named(options, pathname))
     onNavigation(pathname, REPLAY_ON_ERROR_SAMPLE_RATE)
   })
+  onRouteCommitted((pathname) => onRouteCommit(pathname, REPLAY_ON_ERROR_SAMPLE_RATE))
   startReplayWhenIdle(REPLAY_ON_ERROR_SAMPLE_RATE)
 }
 

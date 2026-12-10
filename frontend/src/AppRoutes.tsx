@@ -6,6 +6,7 @@ import { ClerkShell } from './lib/authShell'
 import { isChunkLoadError, reloadForNewBuild } from './lib/lazyRetry'
 import { routerBasename } from './lib/routerBasename'
 import { notifyRouteChange } from './lib/serviceWorker'
+import { routeCommitted } from './lib/routeCommit'
 import { analyticsRouteChanged } from './lib/analytics'
 import { loadWorldFonts } from './lib/webFonts'
 import { reportClientEvent } from './lib/telemetry'
@@ -138,6 +139,9 @@ function RouteChangeSignal() {
   const { pathname } = useLocation()
   const previous = useRef(pathname)
   useEffect(() => {
+    // This effect runs in the commit that swapped the routes: the last
+    // route's DOM is gone, whatever the address bar said in between.
+    routeCommitted(pathname)
     if (pathname === previous.current) return
     previous.current = pathname
     notifyRouteChange()

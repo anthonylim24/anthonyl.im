@@ -2,7 +2,19 @@
 // server's copy of the same rule: `redactInviteTokens` in
 // server/src/observability.ts and `scrubEvent` in server/src/sentry.ts.
 
-const INVITE_TOKEN = /(\/trips\/join\/|\/trips\/[^/?#\s]+\/invites\/)[^/?#\s"'\\]+/gi
+// The router decodes a path before matching it, so `/trips/%6aoin/<token>`
+// opens the invite page too: each letter is itself or its percent-encoding.
+const word = (text: string) =>
+  [...text]
+    .map((letter) => {
+      const codes = [letter.toLowerCase(), letter.toUpperCase()].map((form) => `%${form.charCodeAt(0).toString(16)}`)
+      return `(?:${letter}|${codes.join("|")})`
+    })
+    .join("")
+const INVITE_TOKEN = new RegExp(
+  `(\\/${word("trips")}\\/${word("join")}\\/|\\/${word("trips")}\\/[^/?#\\s]+\\/${word("invites")}\\/)[^/?#\\s"'\\\\]+`,
+  "gi",
+)
 // An absolute URL's query, or a relative path's (`/rest/v1/trips?id=eq.…`).
 const URL_QUERY = /((?:https?:\/\/|\/)[^\s"'?#]*)\?[^\s"']*/gi
 
