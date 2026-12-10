@@ -119,10 +119,14 @@ function upsample(glass: TextureNode, marks: TextureNode, depth: TextureNode, ca
 }
 
 /**
- * The motion a surface moved by, and in its third channel whether it is see-through. Light scatters
- * through Lim's jelly, so no occlusion darkens it: at full weight GTAO turned its coral muddy.
+ * The motion a surface moved by, and in its third channel whether occlusion keeps off it. Light
+ * scatters through Lim's jelly, so no occlusion darkens it: at full weight GTAO turned its coral
+ * muddy. Nor does it darken an ink hull (`userData.ink`, the scenery's outline): a line a pixel or two
+ * wide against the sky took GTAO's half-size texels as dashes.
  */
-const motion = Fn(({ material }: NodeBuilder) => vec4(velocity as unknown as Node<'vec2'>, material.userData.seeThrough === true ? 1 : 0, 1))() as unknown as Node<'vec4'>
+const motion = Fn(({ material }: NodeBuilder) =>
+  vec4(velocity as unknown as Node<'vec2'>, material.userData.seeThrough === true || material.userData.ink === true ? 1 : 0, 1),
+)() as unknown as Node<'vec4'>
 
 export function createPost(
   renderer: THREE.WebGPURenderer,
