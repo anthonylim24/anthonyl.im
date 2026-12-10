@@ -51,6 +51,7 @@ import {
   inkOf,
   limBodyColor,
   limJelly,
+  limJellyFilter,
   plastic,
   rippleMaterial,
   shadowMaterial,
@@ -315,8 +316,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const pu = createPlaceUniforms()
   const floorPlace = { amount: pu.amount, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }
   let bodyMat: THREE.NodeMaterial
+  /** The lit jelly's colour on the stage behind it, drawn just before the jelly (`limJellyFilter`). */
+  const limFilter = new THREE.Mesh(limGeo)
+  limFilter.renderOrder = 0.9
+  limFilter.frustumCulled = false
   if (u.proxies) {
     bodyMat = limJelly(u, u.proxies, limN, anchors, floorPlace)
+    limFilter.material = limJellyFilter(u, u.proxies, limN, anchors)
+    scene.add(limFilter)
   } else {
     const body = limBodyColor(u, limN, anchors)
     bodyMat = new THREE.MeshBasicNodeMaterial({ transparent: true })
@@ -400,7 +407,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   halo.scale.setScalar(5.2)
   halo.renderOrder = -1
   scene.add(halo)
-  const limParts = [limMesh, limHull, tuftMesh, tuftHull, halo, ...eyes]
+  const limParts = [limMesh, limFilter, limHull, tuftMesh, tuftHull, halo, ...eyes]
 
   // ── Floor, shadows, ripples ──────────────────────────────────────
   let site: PlaceSpec | null = opts.world?.place ?? null
