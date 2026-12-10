@@ -282,6 +282,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   lim.upright = UPRIGHT
   const limGeo = skinnedJellyGeometry(lim, limRest.index)
   addRestNormals(limGeo)
+  /** Where each of Lim's vertices was when last drawn: the lit look's motion vectors (`limJelly`). */
+  const previous = new THREE.BufferAttribute(Float32Array.from(limGeo.attributes.position.array), 3)
+  previous.setUsage(THREE.DynamicDrawUsage)
+  limGeo.setAttribute('previous', previous)
+  const trackMotion = () => {
+    previous.array.set(limGeo.attributes.position.array)
+    previous.needsUpdate = true
+  }
   const limN = smoothNormals(u.rot, 0.6)
   const restC: Vec3 = [...lim.center]
   const eyeL = surfacePoint(limRest.positions, [-0.36, 0.2, 0.91])
@@ -2857,6 +2865,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!popped) {
       // Lim is drawn as a smooth skin over the particles: all of the squash,
       // stretch and tumble, a soft-limited share of the ripples, never a crease.
+      trackMotion()
       skinJelly(limGeo, lim, flip ? 0.02 : 0.066 - 0.04 * Math.min(1, shaken), 0)
       puffCheek()
       roundBase()

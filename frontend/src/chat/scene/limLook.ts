@@ -25,7 +25,6 @@ import {
   F_Schlick,
   dFdx,
   dFdy,
-  normalViewGeometry,
   normalWorld,
   roughness,
   specularColor,
@@ -40,6 +39,7 @@ import {
   dot,
   float,
   floor,
+  Fn,
   fract,
   fwidth,
   length,
@@ -49,9 +49,12 @@ import {
   modelViewProjection,
   normalLocal,
   normalView,
+  normalViewGeometry,
   normalize,
   output,
+  positionGeometry,
   positionLocal,
+  positionPrevious,
   positionViewDirection,
   positionWorld,
   pow,
@@ -408,14 +411,19 @@ export function plastic(u: LimUniforms, albedo: V3, o: LitOptions = {}): THREE.M
   const emissive = nearBodies(u, m, albedo, glow, o.from)
   if (emissive) m.emissiveNode = emissive
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), output) as unknown as Node<'vec4'>
-  m.outputNode = o.line ? inked(toned, o.line, lineCover(u, edgeDistance())) : toned
+  const n = o.normal ?? normalize(normalView)
+  // A drawn surface (a toy) sits on the floor with a soft crease in place of a line at its contact.
+  const creased = vec4(toned.rgb.mul(mix(float(0.78), float(1), contact())), toned.a)
+  m.outputNode = o.line ? inked(creased, o.line, lineCover(u, edgeDistance(), n)) : toned
   return m
 }
 
 /**
  * How far this pixel is from the silhouette, in device pixels, judged from how fast the view angle
  * turns across the screen. The lit look draws its outline from it, inside the surface rather than as
- * a hull behind it: anti-aliased, as even as the pixels, and with no far side to fight the body.
+ * a hull behind it: anti-aliased, as even as the pixels, and with no far side to fight the body. It
+ * reads the mesh's own normal, the one its silhouette follows, never a smoothed one (whose view angle
+ * stops short of zero at the edge, thinning the line to nothing).
  */
 function edgeDistance(): F {
   const facing = abs(dot(normalize(normalViewGeometry), positionViewDirection))
@@ -423,7 +431,22 @@ function edgeDistance(): F {
   // straight-line guess lands twice as far out as the edge really is.
   return facing.div(max(length(vec2(dFdx(facing), dFdy(facing))), 1e-4)).mul(0.5)
 }
-const lineCover = (u: LimUniforms, distance: F) => saturate(u.lineWidth.add(0.5).sub(distance))
+
+/**
+ * How much of the line covers a pixel `distance` from the edge with normal `n` (view space): the line
+ * is heavier where the key does not reach and lighter where it does, as a brush follows the form, and
+ * it lifts where the surface meets the floor, since a contact is not a silhouette (`contact` darkens
+ * it). The lifting also keeps a resting jelly's base, pressed into ripples by the floor, from drawing
+ * its ripples as teeth.
+ */
+function lineCover(u: LimUniforms, distance: F, n: V3): F {
+  const key = u.proxies ? normalize(cameraViewMatrix.mul(vec4(u.proxies.key, 0)).xyz) : LIGHT
+  const width = u.lineWidth.mul(mix(float(1.45), float(0.6), saturate(dot(n, key).mul(0.5).add(0.5))))
+  return saturate(width.add(0.5).sub(distance)).mul(smoothstep(0.08, 0.42, positionWorld.y.sub(FLOOR_Y)))
+}
+
+/** How far a surface sits clear of the floor: 0 at a contact, 1 a fifth of a unit up (a contact's crease, in place of its line). */
+const contact = () => smoothstep(0.03, 0.32, positionWorld.y.sub(FLOOR_Y))
 
 /** `color` under a line of `tone` with coverage `line`. */
 const inked = (color: Node<'vec4'>, tone: V3, line: F) => vec4(mix(color.rgb, tone, line), max(color.a, line))
@@ -666,10 +689,12 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // into the base, where the rays leave at a slant.
   const cosOut = dot(inward, exitN)
   const out = normalize(mix(inward, bent, smoothstep(0, 0.3, float(1).sub(cosOut.mul(cosOut).oneMinus().mul(IOR * IOR)))))
-  // Where it lands on the floor, and how much of the floor is there to see (none once it heads up or out past the fade).
+  // Where it lands on the floor, and how much of the floor is there to see: none once it heads up or out
+  // past the fade, and none through a thin rim, which barely bends the ray and shows what is straight behind.
   const hit = exit.add(out.mul(max(float(FLOOR_Y).sub(exit.y).div(min(out.y, -0.001)), 0)))
-  const onFloor = smoothstep(0.02, 0.12, out.y.negate()).mul(floorOpacity(hit.xz as V2))
-  const ground = shadeFloor(px, vec3(hit.x, FLOOR_Y, hit.z), floorColor(u, place, hit.xz as V2), floorLook(u), 0, 1)
+  const onFloor = smoothstep(0, 0.3, out.y.negate()).mul(floorOpacity(hit.xz as V2)).mul(smoothstep(0.02, 0.3, thick))
+  // Jelly is not glass: the floor through it is frosted, the more so the deeper it is seen.
+  const ground = shadeFloor(px, vec3(hit.x, FLOOR_Y, hit.z), floorColor(u, place, hit.xz as V2, thick.mul(0.12).add(0.04)), floorLook(u), 0, 1)
   // Absorption tuned so the body's own colour comes through after about one radius.
   const sigma = log(max(s.base, vec3(0.02))).negate().mul(0.7)
   const absorb = exp(sigma.mul(thick).negate())
@@ -698,12 +723,21 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const share = dot(through, vec3(0.3, 0.55, 0.15))
   const backdrop = mix(col('#FCE9DE'), col('#2A2250'), u.night)
   const tint = through.sub(share).mul(backdrop).mul(float(1).sub(onFloor))
-  const seen = vec4(max(toned.rgb.add(through.mul(ground).mul(onFloor)).add(tint), 0), float(1).sub(share.mul(float(1).sub(onFloor))))
+  // Where Lim sits on the floor the line gives way to a soft crease in the jelly's own light (the floor
+  // hides the sky there); the floor seen through a thin hem stays as it is, so the hem's ripples vanish.
+  const own = toned.rgb.mul(mix(float(0.7), float(1), contact()))
+  const seen = vec4(max(own.add(through.mul(ground).mul(onFloor)).add(tint), 0), float(1).sub(share.mul(float(1).sub(onFloor))))
   const edge = edgeDistance()
-  const lined = inked(seen, mix(s.shade.mul(0.62), s.shade.mul(0.4), u.night), lineCover(u, edge))
-  // The outermost pixel is only partly Lim: let the stage behind it through, an edge the temporal resolve
-  // no longer has to rescue while Lim moves (its skin's motion is not in the velocity).
-  m.outputNode = lined.mul(saturate(edge.add(0.5)))
+  const lined = inked(seen, mix(s.shade.mul(0.62), s.shade.mul(0.4), u.night), lineCover(u, edge, n.view))
+  // The hem pressed on the floor is no silhouette: the jelly thins to nothing over its last few hundredths of a unit.
+  m.outputNode = lined.mul(smoothstep(0.045, 0.11, positionWorld.y.sub(FLOOR_Y)))
+  // The skin is moved on the CPU, so the velocity the temporal resolve reprojects by comes from where each
+  // vertex was when last drawn (`previous`, kept by `trackMotion` in `limScene.ts`): the resolve keeps
+  // Lim's history and smooths its edges as it does every other body's.
+  m.positionNode = Fn(() => {
+    positionPrevious.assign(attribute('previous', 'vec3'))
+    return positionGeometry
+  })()
   m.transparent = true
   // Blended over the stage, so the reflection pass must hear from it that nothing reflects here (`post.ts`).
   m.userData.seeThrough = true
@@ -837,7 +871,9 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
   const painted = mask ? mix(base, drawn('ink'), mask) : base
   let mat: THREE.NodeMaterial
   if (u.lit) {
-    mat = plastic(u, painted.mul(mix(float(1), float(0.86), u.night)), { glow: base, line: base.mul(mix(float(0.42), float(0.3), u.night)) })
+    // The line leans toward ink, more at night, so toys side by side stay apart when the light is low.
+    const line = mix(base.mul(0.42), inkOf(u), mix(float(0.25), float(0.55), u.night))
+    mat = plastic(u, painted.mul(mix(float(1), float(0.86), u.night)), { glow: base, line })
   } else {
     const n = normalize(normalView)
     const shade = mask ? mix(drawn('shade'), drawn('inkShade'), mask) : drawn('shade')
@@ -871,40 +907,53 @@ export type FloorPlace = {
 /** The floor's height: a hair below the contact plane, so a line closes under every body. */
 export const FLOOR_Y = -0.045
 
-/** The floor's own colour at `wp` (world x, z) before any light: the studio's rug and dots, or the place's ground. */
-export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2): V3 {
-  const grid = wp.mul(1.5)
-  const cell = fract(grid).sub(0.5)
-  const id = floor(grid)
-  const dd = length(cell)
-  const aa = fwidth(dd).mul(1.2)
+/**
+ * The floor's own colour at `wp` (world x, z) before any light: the studio's rug and dots, or the place's
+ * ground, each edge as soft as a pixel. `frost` (world units) draws it as frosted jelly shows it instead:
+ * the small patterns blurred into their average colour, the rug and its ring blurred by `frost`. A bent
+ * ray's footprint on the floor is no pixel, and screen-rate softening there printed moiré and 2×2 blocks.
+ */
+export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2, frost?: F): V3 {
   // Patterns fade out toward the horizon before they can shimmer.
   const far = smoothstep(-6, -1.5, wp.y)
-  const dots = float(1).sub(smoothstep(float(0.085).sub(aa), float(0.085).add(aa), dd)).mul(far)
   const r = length(wp)
   const edge = float(1.6).add(cos(atan(wp.y, wp.x).mul(18)).mul(0.035))
-  const ea = fwidth(r).mul(1.5)
+  const ea = frost ? frost.mul(1.5) : fwidth(r).mul(1.5)
   const rug = float(1).sub(smoothstep(edge.sub(ea), edge.add(ea), r))
-  const ring = smoothstep(1.16, 1.18, r).mul(float(1).sub(smoothstep(1.24, 1.26, r)))
+  const ringAa = frost ? frost.add(0.01) : float(0.01)
+  const ring = smoothstep(ringAa.negate().add(1.17), ringAa.add(1.17), r).mul(float(1).sub(smoothstep(ringAa.negate().add(1.25), ringAa.add(1.25), r)))
   let c: V3 = mix(col('#FCE5D8'), col('#2A2250'), u.night)
   let dotCol: V3 = mix(col('#F7CDBF'), col('#3B3170'), u.night)
-  // Disco: every dot picks its own colour and they all change on the beat.
-  const hash = fract(sin(dot(id, vec2(12.9898, 78.233))).mul(43758.5453))
-  const lit = rainbow(hash.add(floor(u.time.mul(4)).mul(0.37)))
-  dotCol = mix(dotCol, mix(lit, vec3(1, 1, 1), 0.42), u.disco)
-  c = mix(c, dotCol, dots.mul(mix(float(0.8), float(1), u.disco)))
+  const [wDots, wStripes, wChecks, wWaves] = place.pattern
+  let placeDots = place.dots as unknown as V3
+  let mark: F
+  if (frost) {
+    // A dot covers about 3% of its cell; stripes and checks half of the ground, waves about a third.
+    const dots = far.mul(0.03)
+    c = mix(c, mix(dotCol, mix(vec3(0.6), vec3(1), 0.42), u.disco), dots)
+    mark = wDots.mul(dots).add(wStripes.mul(0.5).add(wChecks.mul(0.5)).add(wWaves.mul(0.3)).mul(far))
+  } else {
+    const grid = wp.mul(1.5)
+    const dd = length(fract(grid).sub(0.5))
+    const aa = fwidth(dd).mul(1.2)
+    const dots = float(1).sub(smoothstep(float(0.085).sub(aa), float(0.085).add(aa), dd)).mul(far)
+    // Disco: every dot picks its own colour and they all change on the beat.
+    const id = floor(grid)
+    const hash = fract(sin(dot(id, vec2(12.9898, 78.233))).mul(43758.5453))
+    const lit = rainbow(hash.add(floor(u.time.mul(4)).mul(0.37)))
+    dotCol = mix(dotCol, mix(lit, vec3(1, 1, 1), 0.42), u.disco)
+    c = mix(c, dotCol, dots.mul(mix(float(0.8), float(1), u.disco)))
+    placeDots = mix(placeDots, mix(lit, vec3(1, 1, 1), 0.3), u.disco)
+    // Somewhere else: the place's own ground, pattern and mat.
+    const sw = fwidth(wp.x).mul(1.5)
+    const stripes = smoothstep(float(0.25).sub(sw), float(0.25).add(sw), abs(fract(wp.x.mul(0.9)).sub(0.5)))
+    const chk = fract(grid.mul(0.5))
+    const checks = abs(smoothstep(0.48, 0.52, chk.x).sub(smoothstep(0.48, 0.52, chk.y)))
+    const waves = smoothstep(0.55, 0.75, sin(wp.y.mul(5).add(sin(wp.x.mul(2.2)).mul(1.2))).mul(0.5).add(0.5))
+    mark = wDots.mul(dots).add(wStripes.mul(stripes).mul(far)).add(wChecks.mul(checks).mul(far)).add(wWaves.mul(waves).mul(far))
+  }
   let rugCol: V3 = mix(col('#C8F0E0'), col('#3D3474'), u.night)
   let ringCol: V3 = mix(col('#A6E3CA'), col('#4F4592'), u.night)
-
-  // Somewhere else: the place's own ground, pattern and mat.
-  const [wDots, wStripes, wChecks, wWaves] = place.pattern
-  const sw = fwidth(wp.x).mul(1.5)
-  const stripes = smoothstep(float(0.25).sub(sw), float(0.25).add(sw), abs(fract(wp.x.mul(0.9)).sub(0.5)))
-  const chk = fract(grid.mul(0.5))
-  const checks = abs(smoothstep(0.48, 0.52, chk.x).sub(smoothstep(0.48, 0.52, chk.y)))
-  const waves = smoothstep(0.55, 0.75, sin(wp.y.mul(5).add(sin(wp.x.mul(2.2)).mul(1.2))).mul(0.5).add(0.5))
-  const mark = wDots.mul(dots).add(wStripes.mul(stripes).mul(far)).add(wChecks.mul(checks).mul(far)).add(wWaves.mul(waves).mul(far))
-  const placeDots = mix(place.dots as unknown as V3, mix(lit, vec3(1, 1, 1), 0.3), u.disco)
   const ground = mix(place.floor as unknown as V3, placeDots, saturate(mark).mul(0.85))
   c = mix(c, ground, place.amount)
   rugCol = mix(rugCol, place.rug as unknown as V3, place.amount)
