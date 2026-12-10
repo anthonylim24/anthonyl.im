@@ -799,8 +799,10 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // Where Lim sits on the floor the line gives way to a soft crease in the jelly's own light (the floor
   // hides the sky there); the floor seen through a thin hem stays as it is, so the hem's ripples vanish.
   // At night the room's light falls on the jelly's milk as it does by day, which washed the body pale
-  // under the moon: its own light is held down a little further, so night stays night.
-  const own = output.rgb.mul(mix(float(0.7), float(1), contact())).mul(mix(float(1), float(0.8), u.night))
+  // under the moon: its own light is held down a little further, so night stays night. The moon is blue,
+  // and coral under it turned brick and crimson: less is held back from red and green than from blue,
+  // so Lim stays coral.
+  const own = output.rgb.mul(mix(float(0.7), float(1), contact())).mul(mix(vec3(1), vec3(0.82, 0.86, 0.68), u.night))
   const sky = mix(backdrop, place.sky as unknown as V3, place.amount)
   const fromBehind = through.mul(ground.mul(onFloor).add(sky.mul(onPage))).add(page).add(behind.mul(backdrop))
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(fromBehind.div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
