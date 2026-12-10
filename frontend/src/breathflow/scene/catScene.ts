@@ -435,7 +435,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * glaze, z pigment pooled in shade (the cat's and the ball's), each before
    * the paper's granulation; w how wet it still is.
    */
-  const washes = (st: V2, wet: BloomSim | null): V4 => {
+  const washes = (st: V2, tooth: F, wet: BloomSim | null): V4 => {
     const p = vec2(st.x.mul(uAspect), st.y)
     const c = vec2(uCentre.x.mul(uAspect), uCentre.y)
     const { fine } = wobble(p)
@@ -453,11 +453,22 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       // everywhere, the simulation's pigment: still suspended (darker while
       // wet, gathering at the front) and already dried into the paper. Paint
       // the front has drawn back from is still on the paper, drying.
-      const q = toMain(p)
+      //
+      // The grid's cells are a few pixels wide, and where the drying rim
+      // piled up in the last of them the stain would step along the cells.
+      // So the stain's outer edge is the reach's contour (smooth between
+      // cells, and caught a little on the paper's tooth), and within a few
+      // cells of it the paint is read from just inside.
+      const q0 = toMain(p)
+      const reach = wet.reach(q0).add(tooth.mul(0.004))
+      const de = float(0.985).sub(reach)
+      const aa = fwidth(reach).max(1e-4)
+      const stained = smoothstep(aa.negate(), aa, de)
+      const q = q0.mul(float(1).sub(float(1).sub(smoothstep(0.0, 0.03, de)).mul(wet.cell * 3).div(max(length(q0), 0.05))))
       const edge = bloomEdge(p, 0).d
       const inside = float(1).sub(smoothstep(0.965, 1.0, edge))
-      const w = wet.wet(q)
-      const dry = wet.dry(q)
+      const w = wet.wet(q).mul(stained)
+      const dry = wet.dry(q).mul(stained)
       water = w.x
       // Wet paint reads darker, and gathers into a thin line at the front.
       const front = smoothstep(0.93, 0.995, edge).mul(inside).mul(0.8)
@@ -467,9 +478,17 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       // drying rim held more pigment.
       const o = wet.cell * 2.5
       const around = wet.dry(q.add(vec2(o, o))).add(wet.dry(q.add(vec2(o, -o)))).add(wet.dry(q.add(vec2(-o, o)))).add(wet.dry(q.add(vec2(-o, -o)))).mul(0.25)
-      const rim = max(dry.xy.sub(around.xy), vec2(0)).mul(1.6)
-      dm = dm.add(dry.x).add(rim.x).add(w.y.mul(darker))
-      dg = dg.add(dry.y).add(rim.y).add(w.z.mul(darker))
+      const rise = max(dry.xy.sub(around.xy), vec2(0))
+      const rim = rise.mul(1.6).div(rise.mul(2).add(1))
+      // Breath over breath the paint builds up, but a glaze over a dried
+      // glaze darkens less each time: the paper keeps its resting stain (zw)
+      // and what the breaths added on top of it saturates.
+      const extra = dry.xy.sub(dry.zw)
+      const stain = dry.zw.add(extra.div(max(extra, vec2(0)).mul(1.2).add(1)))
+      // The tide line: the stain's own edge, darker by what the wash carried there.
+      const tide = float(1).sub(smoothstep(0.0, 0.035, de)).mul(stained).mul(stain.add(w.yz))
+      dm = dm.add(stain.x).add(rim.x).add(w.y.mul(darker)).add(tide.x)
+      dg = dg.add(stain.y).add(rim.y).add(w.z.mul(darker)).add(tide.y)
     }
 
     // Pigment pooled under the cat: darkest where it touches the paper, drying
@@ -1365,7 +1384,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // By moonlight it is half as strong, or the glow turns it to noise.
     const floc = noise(sp.mul(9.5)).b.sub(0.5).mul(0.5)
     const settle = float(1).sub(tooth.mul(0.62)).add(floc).sub(broad.mul(0.12)).max(0.15).sub(1).mul(mix(1, 0.5, uNight)).add(1)
-    const w = washes(st, wet)
+    const w = washes(st, tooth, wet)
     // Pigment still in the water hasn't settled into the tooth yet.
     const wetness = saturate(w.w.mul(2))
     const settleWash = mix(settle, mix(float(1), settle, 0.35), wetness)
@@ -1574,7 +1593,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       const grow = Math.max(0, spreadNow - wash.spread) / dt / spreadNow
       const wetTarget = rising > 1e-4 ? 1 : sample.hold && a > 0.5 ? wash.wet : 0.1
       wash = { spread: spreadNow, breath: uBreath.value, wet: ease(wash.wet, wetTarget, rising > 1e-4 ? 2.5 : 0.45, dt) }
-      sim.step({ dt, grow, wet: wash.wet, inject: Math.max(0, rising) * 1.2 })
+      sim.step({ dt, grow, wet: wash.wet, inject: Math.max(0, rising) })
     }
     if (!reducedMotion) uDropAge.value = Math.min(1, uDropAge.value + dt / 2.6)
     if (!body || !head || !puff) return

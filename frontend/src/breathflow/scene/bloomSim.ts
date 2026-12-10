@@ -1,6 +1,6 @@
 /**
  * The breath bloom as wet paint: a small simulation on the GPU (WebGPU
- * compute; 256² half-float cells over the main bloom, two ping-ponged
+ * compute; 256² half-float cells over the main bloom, three ping-ponged
  * textures per side).
  *
  * Each cell holds water and the pigment suspended in it, and the pigment
@@ -24,8 +24,13 @@
  *   the next breath carries to its new edge (back-runs).
  * - Pigment is dropped into the wet middle while the breath comes in
  *   (wet-in-wet). The paper keeps the bloom's resting stain; what each
- *   breath adds or lifts evens out over about three breaths, so every exhale
+ *   breath adds or lifts evens out over two or three breaths, so every exhale
  *   leaves a drying wash and its tide line for the next breath to run into.
+ * - The grid is coarser than a crisp edge, so each cell also keeps its
+ *   reach: the least edge distance it has been wet at lately (the edge
+ *   distance is smooth, so its contour can be read between cells). The
+ *   composite draws the stain's outer edge and its tide line from that
+ *   contour at full resolution, not from the cells.
  *
  * WebGL2 and reduced motion keep the analytic bloom; this module is only built
  * on WebGPU.
@@ -70,8 +75,10 @@ export type BloomDrive = {
 export type BloomSim = {
   /** The wet layer at a point in bloom units: water, suspended mass, suspended glaze. */
   wet: (q: V2) => V4
-  /** The dried layer: mass, glaze. */
+  /** The dried layer: mass, glaze, and the resting stain's mass and glaze. */
   dry: (q: V2) => V4
+  /** The least edge distance the paper here has been wet at lately (below about 0.985 it has been wet; smooth between cells). */
+  reach: (q: V2) => F
   /** One cell, in bloom units (for gradients across the dried layer). */
   cell: number
   step(drive: BloomDrive): void
@@ -88,8 +95,8 @@ const SWIRL = 0.02
 const CARRY = 0.2
 /** How fast re-wetting lifts dried pigment back into the water (per second, fully wet). */
 const LIFT = 0.2
-/** Seconds for a breath's stain to even out toward the resting one (about three resonance breaths). */
-const REST_S = 30
+/** Seconds for a breath's stain to even out toward the resting one (two resonance breaths). */
+const REST_S = 20
 /** Longest step the transport takes (slower devices run the paint in slow motion). */
 const MAX_DT = 1 / 30
 /**
@@ -116,10 +123,12 @@ const field = () => {
 }
 
 export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpec): BloomSim {
-  // Two sides, each a wet layer (water, mass, glaze, wet-area mask) and a dried one (mass, glaze).
+  // Two sides, each a wet layer (water, mass, glaze, wet-area mask), a dried
+  // one (mass, glaze, resting mass, resting glaze) and the reach (reach, the
+  // resting stain's edge distance).
   const sides = [
-    { wet: field(), dry: field() },
-    { wet: field(), dry: field() },
+    { wet: field(), dry: field(), reach: field() },
+    { wet: field(), dry: field(), reach: field() },
   ]
   const uDt = uniform(0)
   const uGrow = uniform(0)
@@ -152,6 +161,7 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       const s = spec.seed(p)
       textureStore(side.wet, ivec2(x, y), vec4(dome(e, m), 0, 0, m)).toWriteOnly()
       textureStore(side.dry, ivec2(x, y), vec4(s.x, s.y, s.x, s.y)).toWriteOnly()
+      textureStore(side.reach, ivec2(x, y), vec4(e, e, 0, 0)).toWriteOnly()
     })().compute(N * N)
 
   /** Outward velocity at a point in bloom units (bloom units per second). */
@@ -244,11 +254,15 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       const relax = exp(dt.div(-REST_S))
       const dm = mix(d.z, d.x.add(depM).sub(upM), relax).max(0)
       const dg = mix(d.w, d.y.add(depG).sub(upG), relax).max(0)
+      // The reach draws back to the resting stain's edge at the same pace.
+      const r = textureLoad(src.reach, at(0, 0))
+      const reach = min(e, mix(r.y, r.x, relax))
 
       // The outermost cells stay clean: the composite clamps to them past the grid.
       const keep = step(1, float(x)).mul(step(float(x), N - 2)).mul(step(1, float(y))).mul(step(float(y), N - 2))
       textureStore(dst.wet, ivec2(x, y), vec4(h, m.mul(keep), g.mul(keep), mask)).toWriteOnly()
       textureStore(dst.dry, ivec2(x, y), vec4(dm.mul(keep), dg.mul(keep), d.z, d.w)).toWriteOnly()
+      textureStore(dst.reach, ivec2(x, y), vec4(reach, r.y, 0, 0)).toWriteOnly()
     })().compute(N * N)
 
   const seeds = [seedKernel(sides[0])]
@@ -256,18 +270,21 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
   // The composite reads whichever side was written last.
   const wetTex = texture(sides[0].wet)
   const dryTex = texture(sides[0].dry)
+  const reachTex = texture(sides[0].reach)
   let current = 0
   let breaths = 0
   let growing = false
   const show = () => {
     wetTex.value = sides[current].wet
     dryTex.value = sides[current].dry
+    reachTex.value = sides[current].reach
   }
   const toUV = (q: V2) => q.div(2 * SIM_K).add(0.5)
 
   return {
     wet: (q) => wetTex.sample(toUV(q)) as unknown as V4,
     dry: (q) => dryTex.sample(toUV(q)) as unknown as V4,
+    reach: (q) => reachTex.sample(toUV(q)).x as unknown as F,
     cell: CELL,
     step({ dt, grow, wet, inject }) {
       // Each new breath drops its pigment somewhere a little different, in
@@ -295,10 +312,7 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
     },
     dispose() {
       for (const k of [...seeds, ...steps]) k.dispose()
-      for (const s of sides) {
-        s.wet.dispose()
-        s.dry.dispose()
-      }
+      for (const s of sides) for (const t of Object.values(s)) t.dispose()
     },
   }
 }
