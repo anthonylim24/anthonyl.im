@@ -581,29 +581,44 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   /** Glaze `a` on top of `base` (transparent: the layers' absorbance adds). */
   const glazeOn = (base: Paint, a: V3, density: F): Paint => ({ a: base.a.add(a.mul(density)), ink: base.ink })
 
-  const grain = noise(screenUV.mul(vec2(uAspect, 1)).mul(1.1)).b
-  const rag = noise(screenUV.mul(vec2(uAspect, 1)).mul(2.6)).r.sub(0.5).mul(0.16)
   /**
    * One light for every painted surface: a warm key upper left, light
    * bounced up off the paper into the undersides, a sheen reserved from the
-   * paint, and (at night) a cool moonlit rim from behind.
+   * paint, and (at night) a cool moonlit rim from behind. `fur` is a surface
+   * coordinate in cat units: the fur's grain and the light's ragged edges
+   * are read from it, so on the body and head (their rest space) they ride
+   * the wobble instead of swimming over it.
    */
   const N = normalize(normalView)
   const V = positionViewDirection
   const facing = saturate(dot(N, V))
-  const lit = dot(N, LIGHT).mul(0.5).add(0.5).add(rag)
-  const L = {
-    shadow: float(1).sub(smoothstep(0.42, 0.53, lit)),
-    core: float(1).sub(smoothstep(0.17, 0.27, lit)),
-    // Blinn half-vector: the sheen sits where the key reflects toward you,
-    // with a soft, ragged edge (lifted out with a damp brush).
-    spec: smoothstep(0.93, 0.985, dot(N, normalize(LIGHT.add(V))).add(rag.mul(0.2))),
-    bounce: saturate(N.y.negate()).mul(float(1).sub(facing).mul(0.6).add(0.4)),
-    pool: pow(float(1).sub(facing), 3),
-    rim: smoothstep(0.5, 0.9, float(1).sub(facing)).mul(saturate(dot(N, RIM_DIR).mul(0.8).add(0.2))),
+  const NH = dot(N, normalize(LIGHT.add(V)))
+  /** For parts without a rest space (ears, paws, tail): the screen, in cat units. */
+  const screenFur = screenUV.mul(vec2(uAspect, 1)).div(uUnitUV) as V2
+  const lights = new WeakMap<V2, ReturnType<typeof lightOn>>()
+  const lightOn = (fur: V2) => {
+    const grain = noise(fur.mul(0.3)).b
+    const rag = noise(fur.mul(0.7).add(0.5)).r.sub(0.5).mul(0.16)
+    const lit = dot(N, LIGHT).mul(0.5).add(0.5).add(rag)
+    const L = {
+      shadow: float(1).sub(smoothstep(0.42, 0.53, lit)),
+      core: float(1).sub(smoothstep(0.17, 0.27, lit)),
+      // Blinn half-vector: the sheen sits where the key reflects toward you,
+      // a broad soft lift (a damp brush), not a stencilled patch.
+      spec: smoothstep(0.85, 0.98, NH.add(rag.mul(0.15))),
+      bounce: saturate(N.y.negate()).mul(float(1).sub(facing).mul(0.6).add(0.4)),
+      pool: pow(float(1).sub(facing), 3),
+      rim: smoothstep(0.5, 0.9, float(1).sub(facing)).mul(saturate(dot(N, RIM_DIR).mul(0.8).add(0.2))),
+    }
+    return { grain, lit, L }
+  }
+  const light = (fur: V2) => {
+    let l = lights.get(fur)
+    if (!l) lights.set(fur, (l = lightOn(fur)))
+    return l
   }
   /** Blinn lobe toward the key light; `lo` sets how broad it is. */
-  const sheen = (lo: number) => smoothstep(lo, 0.99, dot(N, normalize(LIGHT.add(V))))
+  const sheen = (lo: number) => smoothstep(lo, 0.99, NH)
 
   // Contact shade, analytic: each body darkens what turns toward it (the
   // head's underside over the chest, the chest under the chin, paws and tail
@@ -623,7 +638,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     floor: floorShade,
   }
 
-  type PaintOpts = { pale?: F | number; occ?: F }
+  type PaintOpts = { pale?: F | number; occ?: F; fur?: V2 }
   /**
    * A painted surface. `load` is how much pigment the brush carries; `pale`
    * lifts fur (chest, muzzle) back toward paper.
@@ -636,22 +651,25 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * along the rim and in the pale passages, so the composite's glow reads as
    * lit fur.
    */
-  const paint = (aPig: V3, load: F | number, { pale = 0, occ = float(0) }: PaintOpts = {}): Paint => {
+  const paint = (aPig: V3, load: F | number, { pale = 0, occ = float(0), fur = screenFur }: PaintOpts = {}): Paint => {
     const b = num(load)
     const pl = num(pale)
+    const { grain, L } = light(fur)
     const day = float(0.42)
       .add(L.shadow.mul(0.48))
       .add(L.core.mul(0.2))
       .add(L.pool.mul(0.42))
       .sub(L.bounce.mul(L.shadow).mul(0.3))
       .add(occ.mul(0.65))
-      .mul(float(1).sub(L.spec.mul(0.85)))
     const value = float(1).sub(L.shadow.mul(0.5)).sub(L.core.mul(0.22)).sub(occ.mul(0.55)).add(L.bounce.mul(L.shadow).mul(0.12))
     const night = value.mul(0.62).add(0.08).add(L.rim.mul(0.6)).add(L.spec.mul(0.2))
-    // Pale fur is lifted toward the paper by day. By moonlight it is the
-    // brighter fur: a little more pigment, glowing a paler tint, which the
-    // composite reads from a negative ink.
-    const paleBy = mix(float(1).sub(pl.mul(0.72)), pl.mul(0.2).add(1), uNight)
+    // Pale fur is lifted toward the paper by day, and the sheen with it (by
+    // at most half): one lifted passage, so where they meet neither lifts
+    // twice. By moonlight pale fur is the brighter fur: a little more
+    // pigment, glowing a paler tint, which the composite reads from a
+    // negative ink.
+    const lift = max(pl.mul(0.72), L.spec.mul(0.5))
+    const paleBy = mix(float(1).sub(lift), pl.mul(0.2).add(1), uNight)
     const d = b.mul(mix(day, night, uNight)).mul(paleBy).add(grain.sub(0.5).mul(0.14)).max(0.01)
     const byDay = b.mul(float(1).sub(uNight))
     const a = aPig
@@ -704,7 +722,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const rest = attribute<'vec3'>('rest', 'vec3').div(uUnit)
     const p = vec2(rest.x.sub(centre[0]), rest.y.sub(centre[1]))
     const front = smoothstep(0.1, 0.4, normalize(rest).z)
-    return { rest, p, front }
+    // The fur's own coordinate, sheared by depth so its grain doesn't streak where the surface turns away.
+    const fur = rest.xy.add(vec2(rest.z.mul(0.6), rest.z.mul(0.37))) as V2
+    return { rest, p, front, fur }
   }
   /** The cat's fur, both pigments wet-in-wet (mostly the masstone by moonlight, where the glow would turn the mottle to camouflage). */
   const pigmentMix = (rest: V3) =>
@@ -722,20 +742,20 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   // Cat body: a wet-in-wet wash of both pigments, with a pale chest.
   const catBodyMat = new THREE.MeshBasicNodeMaterial()
   {
-    const { rest, p, front } = restUnit([0, 0])
+    const { rest, p, front, fur } = restUnit([0, 0])
     const chest = paleEdge(0.12, 0.3, length(vec2(p.x.mul(1.2), p.y.sub(-0.05).mul(0.8))).add(raggedPale(rest))).mul(front)
-    catBodyMat.fragmentNode = out(paint(pigmentMix(rest), 0.62, { pale: chest, occ: OCC.body }))
+    catBodyMat.fragmentNode = out(paint(pigmentMix(rest), 0.62, { pale: chest, occ: OCC.body, fur }))
   }
 
   // Cat head: wash + forehead stripes, pale muzzle, painted face.
   const catHeadMat = new THREE.MeshBasicNodeMaterial()
   {
-    const { rest, p, front } = restUnit([0, 0])
+    const { rest, p, front, fur } = restUnit([0, 0])
     const muzzle = paleEdge(0.1, 0.2, length(vec2(abs(p.x).sub(0.07).mul(0.9), p.y.add(0.13))).add(raggedPale(rest))).mul(front)
     const forehead = smoothstep(0.62, 0.8, abs(p.x.mul(14).fract().sub(0.5)).mul(2).oneMinus())
       .mul(smoothstep(0.24, 0.36, p.y))
       .mul(float(1).sub(smoothstep(0.1, 0.17, abs(p.x))))
-    let c = paint(pigmentMix(rest), 0.62, { pale: muzzle, occ: OCC.head })
+    let c = paint(pigmentMix(rest), 0.62, { pale: muzzle, occ: OCC.head, fur })
     c = glazeOn(c, uAMass, forehead.mul(0.55).mul(front))
 
     // Blush.
@@ -819,7 +839,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   // them, and the tail is loaded darker, so they part from the body. By
   // moonlight the paws lean to the masstone like the fur, or the paler glaze
   // glows grey-olive beside it.
-  const pawMat = washMat(mix(uAGlaze, uAMass, uNight.mul(0.6)) as V3, 0.5, { occ: OCC.low, pale: smoothstep(0.6, 0.78, lit) })
+  const pawMat = washMat(mix(uAGlaze, uAMass, uNight.mul(0.6)) as V3, 0.5, { occ: OCC.low, pale: smoothstep(0.6, 0.78, light(screenFur).lit) })
   const tailMat = washMat(mix(uAGlaze, uAMass, 0.45) as V3, 0.82, { occ: OCC.low })
 
   // Puffball: a glossy bubblegum-pink ball with Kirby's face: tall navy eyes
@@ -827,10 +847,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   // outside them, and a tiny mouth tucked close underneath.
   const puffMat = new THREE.MeshBasicNodeMaterial()
   {
-    const { rest, p, front } = restUnit([0, 0])
+    const { rest, p, front, fur } = restUnit([0, 0])
     const mottle = smoothstep(0.15, 0.85, noise(rest.xy.mul(0.35)).r).mul(0.45).add(0.3)
     // A broad soft sheen as well as the crisp glint: it reads as a squishy ball.
-    let c = paint(mix(A.puffGlaze, A.puffMass, mottle) as V3, 0.8, { pale: sheen(0.82).mul(0.55), occ: OCC.floor })
+    let c = paint(mix(A.puffGlaze, A.puffMass, mottle) as V3, 0.8, { pale: sheen(0.82).mul(0.55), occ: OCC.floor, fur })
     // Cheeks: solid little ovals with a soft edge, rosier when happy.
     const cheek = (x: number) => float(1).sub(smoothstep(0.75, 1, length(vec2(p.x.sub(x).div(0.085), p.y.add(0.035).div(0.042)))))
     c = glazeOn(c, A.puffBlush, cheek(-0.3).add(cheek(0.3)).mul(uBlush.mul(0.5).add(0.6)).mul(front))
