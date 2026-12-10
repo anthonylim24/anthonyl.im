@@ -1214,8 +1214,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     // Pigment still in the water hasn't settled into the tooth yet.
     const wetness = saturate(w.w.mul(2))
     const settleWash = mix(settle, mix(float(1), settle, 0.35), wetness)
-    const shade = w.z.mul(settle)
     const aCat = max(cat.rgb, vec3(0)).mul(mix(1, settle, 0.55))
+    // Where the cat is painted at all (glints included). The pool lies on the
+    // paper beside and under it, never over it: the paws' and tail's own
+    // contact shade darkens where they touch.
+    const covered = smoothstep(0.004, 0.03, max(mean(abs(cat.rgb)), abs(cat.a)))
+    const shade = w.z.mul(settle).mul(float(1).sub(covered))
     // The cat was painted over the dry washes, but they shouldn't muddy it:
     // they show through its thinnest paint only (and not at all by moonlight).
     const onCat = smoothstep(0.05, 0.45, mean(aCat)).mul(mix(0.7, 0.95, uNight))
