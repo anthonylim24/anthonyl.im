@@ -815,8 +815,11 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(fromBehind.div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
   const seen = vec4(max(toned.rgb.sub(behind.mul(backdrop)), 0), float(1).sub(passed))
   const edge = edgeDistance()
+  // Airborne, the base is still rippled from the squash, and a line there drew each ripple as a tooth:
+  // the line gives way where the jelly faces the floor, as it does at a contact.
+  const under = smoothstep(-0.6, -0.2, cameraWorldMatrix.mul(vec4(n.view, 0)).y)
   // At night the line is nearly the night's ink: in the body's shade it was no darker than the sky behind.
-  const lined = inked(seen, mix(s.shade.mul(0.62), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night), lineCover(u, edge, n.view))
+  const lined = inked(seen, mix(s.shade.mul(0.62), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night), lineCover(u, edge, n.view).mul(under))
   m.outputNode = lined.mul(hem())
   // The skin is moved on the CPU, so the velocity the temporal resolve reprojects by comes from where each
   // vertex was when last drawn (`previous`, kept by `trackMotion` in `limScene.ts`): the resolve keeps
