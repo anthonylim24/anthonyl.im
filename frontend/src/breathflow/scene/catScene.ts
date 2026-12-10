@@ -769,8 +769,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       c = over(c, aEye, area.mul(front), max(pupil, lines))
       const spark = crisp(length(q.sub(vec2(-0.028, ry.mul(0.42)))).sub(0.022)).mul(crisp(e)).mul(under)
       c = over(c, glint, spark.mul(front))
+      // The arc is gone before the opening eye shows, or for a frame it hangs
+      // over the eye like a worried brow.
       const arcY = uLid.mul(q.x.mul(q.x).mul(5.5).sub(0.02))
-      const arc = crisp(abs(q.y.sub(arcY)).sub(0.013)).mul(float(1).sub(smoothstep(0.075, 0.095, abs(q.x)))).mul(shut)
+      const arc = crisp(abs(q.y.sub(arcY)).sub(0.013)).mul(float(1).sub(smoothstep(0.075, 0.095, abs(q.x)))).mul(float(1).sub(smoothstep(0.03, 0.1, uOpen)))
       c = over(c, aInk, arc.mul(front), 1)
     }
 
