@@ -21,6 +21,7 @@ import { createBusynessFetcher } from './fetchBusyness';
 import { inTempDir, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveBodyToFile, YT_DLP_MAX_FILESIZE } from './download';
 import type { LookupQuery } from './geocode';
 import { shortcodeOf } from './normalizeUrl';
+import { cdnUrl, fetchFromCdn } from './cdnFetch';
 import { cleanStoredMedia, createMediaStore, mediaLinks, type MediaStore } from './media';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir, hostname } from 'node:os';
@@ -42,7 +43,7 @@ const CDN_FETCH_HEADERS = {
 export function downloadVideo(url: string, signal?: AbortSignal): Promise<string> {
   return inTempDir('ig-video-', async (dir) => {
     const out = join(dir, 'video.mp4');
-    const r = await fetch(url, { signal, headers: CDN_FETCH_HEADERS });
+    const r = await fetchFromCdn(url, { signal, headers: CDN_FETCH_HEADERS });
     if (!r.ok) throw new Error(`video download ${r.status}`);
     await saveBodyToFile(r, out, MAX_VIDEO_BYTES);
     return out;
@@ -52,7 +53,7 @@ export function downloadVideo(url: string, signal?: AbortSignal): Promise<string
 export function downloadImage(url: string, signal?: AbortSignal): Promise<string> {
   return inTempDir('ig-image-', async (dir) => {
     const out = join(dir, 'image.jpg');
-    const r = await fetch(url, { signal, headers: CDN_FETCH_HEADERS });
+    const r = await fetchFromCdn(url, { signal, headers: CDN_FETCH_HEADERS });
     if (!r.ok) throw new Error(`image download ${r.status}`);
     await saveBodyToFile(r, out, MAX_IMAGE_BYTES);
     return out;
@@ -196,9 +197,11 @@ try {
     const v = document.querySelector('video')
     const src = v ? (v.getAttribute('src') || v.currentSrc) : null
     if (src) return { src }
-    const html = document.documentElement.outerHTML
-    const m = html.match(/"video_url":"(https:[^"]+)"/)
-    if (m) return { src: m[1].replace(/\\\\u0026/g, '&').replace(/\\\\\\//g, '/') }
+    // Only Instagram's own JSON, never the page's text: a caption can spell out "video_url":"…".
+    for (const script of document.querySelectorAll('script')) {
+      const m = (script.textContent || '').match(/"video_url":"(https:[^"]+)"/)
+      if (m) return { src: m[1].replace(/\\\\u0026/g, '&').replace(/\\\\\\//g, '/') }
+    }
     return { src: null }
   })
   if (result.loginWall) console.error('LOGIN_WALL')
@@ -229,11 +232,11 @@ try {
     if (code !== 0) throw new Error(`headless exit ${code}: ${stderr.slice(0, 200)}`);
 
     const videoSrc = stdout.trim().split('\n').pop() || '';
-    if (!videoSrc.startsWith('http')) throw new Error(`headless: unexpected output: ${videoSrc.slice(0, 80)}`);
+    if (!cdnUrl(videoSrc)) throw new Error('headless: video address is not on Instagram\'s CDN');
 
     return await inTempDir('ig-video-headless-', async (dir) => {
       const outPath = join(dir, 'video.mp4');
-      const dl = await fetch(videoSrc, { signal, headers: CDN_FETCH_HEADERS });
+      const dl = await fetchFromCdn(videoSrc, { signal, headers: CDN_FETCH_HEADERS });
       if (!dl.ok) throw new Error(`headless CDN stream ${dl.status}`);
       await saveBodyToFile(dl, outPath, MAX_VIDEO_BYTES);
       return outPath;

@@ -3,7 +3,7 @@ import { cleanStoredMedia, createMediaStore, mediaLinks } from './media';
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
-function world(opts: { cdn?: (url: string) => Response; shrink?: (bytes: Uint8Array) => Promise<Uint8Array> } = {}) {
+function world(opts: { cdn?: (url: string, init?: RequestInit) => Response; shrink?: (bytes: Uint8Array) => Promise<Uint8Array> } = {}) {
   const puts: Array<{ url: string; type: string | null; bytes: number }> = [];
   const fetched: string[] = [];
   const f = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -18,7 +18,7 @@ function world(opts: { cdn?: (url: string) => Response; shrink?: (bytes: Uint8Ar
         : new Response('{"error":"not found"}', { status: 400 });
     }
     fetched.push(url);
-    return opts.cdn?.(url) ?? new Response(JPEG, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    return opts.cdn?.(url, init) ?? new Response(JPEG, { status: 200, headers: { 'content-type': 'image/jpeg' } });
   }) as typeof fetch;
   const store = createMediaStore({
     supabaseUrl: 'https://db.example', serviceKey: 'k', fetch: f,
@@ -86,6 +86,26 @@ describe('keeping a post’s pictures', () => {
     const { store, fetched } = world();
     expect(await store.keep({ shortcode: '../x', mediaItems: [{ type: 'image', url: 'https://scontent.cdninstagram.com/a.jpg' }] })).toEqual([]);
     expect(fetched).toEqual([]);
+  });
+});
+
+describe('a source that redirects', () => {
+  test('a redirect off Instagram\'s CDN is not followed', async () => {
+    const metadata = 'https://169.254.169.254/latest/meta-data';
+    const followed: string[] = [];
+    const { store, fetched, puts } = world({
+      // A fetch left to follow redirects itself lands on the metadata service.
+      cdn: (_url, init) => {
+        if (init?.redirect === 'manual') return new Response(null, { status: 302, headers: { location: metadata } });
+        followed.push(metadata);
+        return new Response(JPEG, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+      },
+    });
+    const kept = await store.keep({ shortcode: 'ABCD', mediaItems: [{ type: 'image', url: 'https://scontent.cdninstagram.com/a.jpg' }] });
+    expect(kept).toEqual([]);
+    expect(fetched).toEqual(['https://scontent.cdninstagram.com/a.jpg']);
+    expect(followed).toEqual([]);
+    expect(puts).toEqual([]);
   });
 });
 
