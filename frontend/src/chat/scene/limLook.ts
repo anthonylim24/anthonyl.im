@@ -816,14 +816,23 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
   const s = skin(lim, mix(col(PAL.bottom), col(PAL.top), 0.62), float(0.75))
   // Lids take the same ramp as the skin around them, so a shut eye melts into the face.
   const lidWrap = saturate(lit.add(0.45).div(1.45))
-  const lidCol = lim.lit ? s.base : mix(mix(s.shade, s.base, smoothstep(0.12, 0.54, lidWrap)), s.light, smoothstep(0.74, 0.94, lidWrap).mul(0.42))
+  // Lit, a lid is a fold of the jelly: the lighter colour the jelly shows face-on, not the deep skin tone.
+  const lidCol = lim.lit ? mix(s.base, s.light, 0.15) : mix(mix(s.shade, s.base, smoothstep(0.12, 0.54, lidWrap)), s.light, smoothstep(0.74, 0.94, lidWrap).mul(0.42))
   const lidNight = lidCol.add(s.rim.mul(lim.night).mul(0.07))
   const closing = float(1).sub(smoothstep(0.85, 1, u.lidTop))
   const lash = aaStep(abs(ly.sub(topLine)).sub(0.05), 0.02).mul(closing)
   const lashBot = aaStep(abs(p.y.sub(botLine)).sub(0.05), 0.02).mul(float(1).sub(smoothstep(0.75, 0.95, u.lidBot)))
   c = mix(c, lidNight, max(topLid, botLid))
   c = mix(c, inkOf(lim), max(lash.mul(float(1).sub(botLid)), lashBot))
-  if (lim.lit) return { mat: plastic(lim, c, { rough: 0.2, coatRough: 0.02, from: 1 }), u }
+  if (lim.lit) {
+    const mat = plastic(lim, c, { rough: 0.2, coatRough: 0.02, from: 1 })
+    // The eyeball is clear-coated glass; a lid is jelly, soft and without the coat, glowing a little at night as the body does.
+    const lid = max(topLid, botLid)
+    mat.clearcoatNode = float(1).sub(lid)
+    mat.roughnessNode = mix(float(0.2), float(0.45), lid)
+    mat.emissiveNode = mix(s.base, col(PAL.glow), 0.5).mul(lim.night.mul(lid).mul(0.12)).add((mat.emissiveNode as V3 | null) ?? vec3(0))
+    return { mat, u }
+  }
   const mat = new THREE.MeshBasicNodeMaterial()
   mat.colorNode = c
   return { mat, u }
