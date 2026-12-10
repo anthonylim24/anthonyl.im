@@ -498,6 +498,45 @@ describe("resolveTrip", () => {
     expect(theirsWon.endDate).toBe("2026-07-14")
   })
 
+  describe("a stop only they moved", () => {
+    const base = fiveDays()
+    const whereS2 = (trip: Trip) => trip.days.find((d) => d.items.some((i) => i.id === "s2"))?.id
+    const titleS2 = (trip: Trip) => trip.days.flatMap((d) => d.items).find((i) => i.id === "s2")?.title
+    /** They moved s2 from day 2 to day 1 and renamed it. */
+    const theyMoved = (trip: Trip): Trip =>
+      withDay(withDay({ ...trip, updatedAt: T1 }, 2, (d) => ({ ...d, items: [] })), 1, (d) => ({ ...d, items: [...d.items, item("s2", "Theirs")] }))
+    const longer = (trip: Trip, id: string): Trip => ({
+      ...trip,
+      endDate: "2026-07-16",
+      days: [...trip.days, day(id, [], { date: "2026-07-16" })],
+    })
+
+    it("stays on the traveller's day with Keep mine on a clash of days, and takes their edit", () => {
+      const mine = longer(base, "d6")
+      const theirs = theyMoved(longer(base, "d7"))
+      expect(rebaseTrip(base, mine, theirs)).toBeNull()
+
+      const kept = resolveTrip(base, mine, theirs, "mine")
+      expect(kept.days.map((d) => d.id)).toEqual(mine.days.map((d) => d.id))
+      expect([whereS2(kept), titleS2(kept)]).toEqual(["d2", "Theirs"])
+      expect(kept.days.flatMap((d) => ids(d.items)).filter((id) => id === "s2")).toEqual(["s2"])
+
+      const used = resolveTrip(base, mine, theirs, "theirs")
+      expect([whereS2(used), titleS2(used)]).toEqual(["d1", "Theirs"])
+    })
+
+    it("goes where they moved it when the clash is not over the days", () => {
+      const mine = withDay(base, 3, (d) => ({ ...d, title: "Mine" }))
+      const theirs = theyMoved(withDay(base, 3, (d) => ({ ...d, title: "Theirs" })))
+      expect(rebaseTrip(base, mine, theirs)).toBeNull()
+      expect(whereS2(resolveTrip(base, mine, theirs, "mine"))).toBe("d1")
+    })
+
+    it("goes where they moved it when only they changed the trip", () => {
+      expect(whereS2(rebaseTrip(base, base, theyMoved(longer(base, "d7")))!)).toBe("d1")
+    })
+  })
+
   it("merges every day field, including ones added after this code was written", () => {
     const base = fiveDays()
     const mine = withDay(base, 2, (d) => ({ ...d, emoji: "🌊", title: "Mine" }))

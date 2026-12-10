@@ -29,7 +29,10 @@ import type { ItineraryItem, Trip, TripDay } from "./types"
 //   change to the list of days on both sides, is a real conflict. Resolved,
 //   the chosen side's list of days wins together with its dates, so the days
 //   always match the trip's start and end. A stop on a day that list dropped
-//   goes back where the other side has it, a day or the wishlist;
+//   goes back where the other side has it, a day or the wishlist. With "Keep
+//   mine" the traveller's copy also keeps every stop on the day it shows it
+//   on, whoever moved it: a stop they moved and moved back is where they
+//   want it, and the days around a move of the other side's are not theirs;
 // - a stop is on a day or on the wishlist, never both: when the other side
 //   scheduled a wishlist idea the traveller was editing (an AI review that
 //   finished after they pressed Stop), the stop stays on its day and their
@@ -253,7 +256,9 @@ function mergePlan(
     if (merged === NO_MERGE) return NO_MERGE
     days.push(merged.date === date ? merged : { ...merged, date })
   }
-  return { days: onePlacePerStop(base, mine, theirs, days, side ?? "mine", shelved), layoutFrom }
+  // Keep mine on a clash of days: the traveller's days, each stop where their copy has it.
+  const keepPlaces = clash && side === "mine" && layoutFrom === "mine"
+  return { days: onePlacePerStop(base, mine, theirs, days, side ?? "mine", shelved, keepPlaces), layoutFrom }
 }
 
 interface Placed {
@@ -282,7 +287,9 @@ function placesOf(days: readonly TripDay[]): Map<string, Placed> {
  * `side`), the edit decides the content (`pickEntry`). It stays where the
  * merge put it on that day, else after the stop it followed there. When that
  * day is gone (the other side's list of days won), it goes back to the day
- * the other side has it on.
+ * the other side has it on. With `keepPlaces` (Keep mine on a clash of days)
+ * the traveller's day wins for every stop both sides have on a day, even one
+ * only the other side moved.
  *
  * On its new day a moved stop looks new to the day merge, which keeps it
  * whatever the other side did. So a stop one side took off the days while
@@ -297,6 +304,7 @@ function onePlacePerStop(
   days: TripDay[],
   side: Side,
   shelved: Shelved,
+  keepPlaces = false,
 ): TripDay[] {
   const b = placesOf(base)
   const m = placesOf(mine)
@@ -322,7 +330,7 @@ function onePlacePerStop(
     const bs = b.get(id)
     // On one side only (deleted, or moved to the wishlist): settled above or by the day merge.
     if (!ts || (ms.day === bs?.day && ts.day === bs.day)) continue
-    const mineMoved = ms.day !== bs?.day
+    const mineMoved = keepPlaces || ms.day !== bs?.day
     const theirsMoved = ts.day !== bs?.day
     const [mover, other] = mineMoved && (!theirsMoved || side === "mine") ? [ms, ts] : [ts, ms]
     const at = dayIds.has(mover.day) ? mover : other
