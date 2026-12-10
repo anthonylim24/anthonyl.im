@@ -260,9 +260,9 @@ class World {
   }
 
   dispatch(event: EditorEvent) {
-    const asked = this.ready?.sync.k === "conflict" ? this.ready.sync.theirs : null
+    const asked = this.ready?.sync.k === "conflict" ? this.ready : null
     this.editor = editorReducer(this.editor, event)
-    if (asked && event.type === "RESOLVE") this.noteDroppedDays(asked, event.keep)
+    if (asked?.sync.k === "conflict" && event.type === "RESOLVE") this.noteDroppedDays(asked.doc, asked.sync.theirs, event.keep)
     const sync = this.ready?.sync
     // useTripEditor's save effect: every request the machine asks for goes out once.
     if (sync?.k === "saving" && sync.sent !== this.lastSent) {
@@ -275,15 +275,25 @@ class World {
   /**
    * Keep mine on a clash of days keeps the traveller's list: a move of theirs
    * onto a day it dropped is gone with that day. Use theirs that brings the
-   * day back owes their move again.
+   * day back owes their move again. A stop their copy has on another day the
+   * list keeps stays on the day the traveller's copy showed it on: Keep mine
+   * is the traveller's word on where that stop goes, so it is their move,
+   * and like any move of theirs it beats a later move of the other writer's.
    */
-  private noteDroppedDays(theirs: Trip, keep: "mine" | "theirs") {
-    const kept = new Set(this.ready!.doc.days.map((d) => d.id))
+  private noteDroppedDays(mine: Trip, theirs: Trip, keep: "mine" | "theirs") {
+    const doc = this.ready!.doc
+    const kept = new Set(doc.days.map((d) => d.id))
     for (const [slot, day] of this.ledger.theirs) {
       const [id, field] = slot.split(".") as [string, string]
       if (field !== "day") continue
       if (keep === "theirs" && kept.has(day)) this.ledger.keptMyDays.delete(slot)
       if (keep === "mine" && !kept.has(day) && dayOfStop(theirs, id) === day) this.ledger.keptMyDays.add(slot)
+    }
+    if (keep !== "mine") return
+    for (const { id } of theirs.days.flatMap((d) => d.items)) {
+      const shown = dayOfStop(mine, id)
+      const moved = dayOfStop(theirs, id)!
+      if (shown !== undefined && shown !== moved && kept.has(moved) && dayOfStop(doc, id) === shown) this.ledger.mine.set(`${id}.day`, shown)
     }
   }
 
@@ -654,6 +664,42 @@ const keptMyDaysThenMadeLonger: Step[] = [
   { k: "resolve", keep: "mine" },
   { k: "mineExtend" },
 ]
+/**
+ * A clash of days asks; the traveller moves a stop back to its day while the
+ * other writer's copy has it where both had moved it, then on a day Keep mine
+ * drops. Keep mine keeps the stop on the day the traveller's copy shows.
+ * Seed -1984340973.
+ */
+const movedBackThenKeptMyDays: Step[] = [
+  { k: "theirsEarlier", plan: "shift", whole: false },
+  { k: "theirsExtend" },
+  { k: "mineExtend" },
+  { k: "mineMove", day: 1, stop: 1, to: 0 },
+  { k: "theirsMove", day: 1, stop: 1, to: 0 },
+  { k: "debounce" },
+  { k: "network", pick: 0, fate: "answered" },
+  { k: "mineMove", day: 1, stop: 1, to: 1 },
+  { k: "theirsMove", day: 1, stop: 1, to: 3 },
+]
+/** Keep mine keeps a stop on the traveller's day; their later move, made before that save lands, does not take it back. */
+const keptMyDaysThenTheirLaterMove: Step[] = [
+  { k: "mineDayTitle", day: 0 },
+  { k: "debounce" },
+  { k: "mineExtend" },
+  { k: "theirsEarlier", plan: "keep", whole: false },
+  { k: "theirsMove", day: 0, stop: 1, to: 0 },
+  { k: "network", pick: 0, fate: "answered" },
+  { k: "theirsMove", day: 0, stop: 1, to: 2 },
+]
+const keptMyDaysOverTheirTwoMoves: Step[] = [
+  { k: "theirsExtend" },
+  { k: "hear", how: "trip-changed" },
+  { k: "mineEarlier", plan: "shift", whole: false },
+  { k: "theirsEarlier", plan: "shift", whole: true },
+  { k: "theirsMove", day: 1, stop: 1, to: 2 },
+  { k: "hear", how: "trip-changed" },
+  { k: "theirsMove", day: 1, stop: 1, to: 0 },
+]
 const undoMyDatesUnderTheirMove: Step[] = [
   { k: "theirsExtend" },
   { k: "theirsMove", day: 0, stop: 0, to: 2 },
@@ -809,6 +855,9 @@ describe("save protocol (property)", () => {
     answerLostThenTheirsOnTheSameStop,
     keptMyDaysThenTheirMove,
     keptMyDaysThenMadeLonger,
+    movedBackThenKeptMyDays,
+    keptMyDaysThenTheirLaterMove,
+    keptMyDaysOverTheirTwoMoves,
     placedThenTheirNotes,
     theirNotesThenPlacedByBoth,
     answerLostThenPlacedOnOurNewDay,
@@ -849,6 +898,7 @@ describe("save protocol (property)", () => {
     undoPlacedUnderTheirNotes,
     undoEarlierStartUnderTheirLongerTrip,
     longerUnderTheirEarlierStart,
+    keptMyDaysOverTheirTwoMoves,
   ]
 
   it("undo and redo never take back someone else's change", () => {
