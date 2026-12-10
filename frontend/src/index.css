@@ -712,23 +712,23 @@ html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
   --border: 228 9% 20%;
 
   /* Semantic bw tokens (dark) */
-  --bw-canvas: #121A2E;
-  --bw-surface: #182238;
+  --bw-canvas: #10161F;
+  --bw-surface: #17202B;
   --bw-text: #EDE6DA;
   --bw-text-secondary: #B5AC9E;
   --bw-text-tertiary: #938A7D;
   --bw-border: rgba(237, 230, 218, 0.10);
   --bw-border-subtle: rgba(237, 230, 218, 0.06);
   --bw-hover: rgba(169, 189, 210, 0.08);
-  --bw-nav-bg: #121A2E;
-  --bw-nav-bg-mobile: #151D32;
+  --bw-nav-bg: #10161F;
+  --bw-nav-bg-mobile: #131A24;
   --bw-nav-border: rgba(237, 230, 218, 0.09);
   --bw-chart-grid: rgba(237, 230, 218, 0.07);
 
   /* Single chrome accent: Payne's grey, lifted for night paper */
   --bw-accent: #A9BDD2;
   --bw-accent-subtle: rgba(169, 189, 210, 0.14);
-  --bw-accent-foreground: #121A2E;
+  --bw-accent-foreground: #10161F;
   --bw-destructive: #F2877E;
   --bw-destructive-border: rgba(242, 135, 126, 0.3);
   --bw-destructive-subtle: rgba(242, 135, 126, 0.08);
@@ -753,7 +753,7 @@ body {
   line-height: 1.6;
 }
 .dark .breathwork {
-  background-color: var(--bw-canvas, #121A2E);
+  background-color: var(--bw-canvas, #10161F);
 }
 .breathwork .bf-display {
   font-family: "Fraunces", "Fraunces Fallback", ui-serif, Georgia, serif;

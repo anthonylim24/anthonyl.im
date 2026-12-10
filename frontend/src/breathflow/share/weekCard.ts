@@ -51,7 +51,7 @@ function wash(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, co
 
 /** Paint the card: paper, two washes of the week's pigment, the week in words and seven dabs. */
 function drawWeekCard(ctx: CanvasRenderingContext2D, card: WeekCard) {
-  const paper = card.night ? '#121A2E' : '#F7F1E6'
+  const paper = card.night ? '#10161F' : '#F7F1E6'
   const ink = card.night ? '#EDE6DA' : '#27231F'
   const soft = card.night ? 'rgba(237, 230, 218, 0.66)' : 'rgba(39, 35, 31, 0.62)'
   ctx.fillStyle = paper

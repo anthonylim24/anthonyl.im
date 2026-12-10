@@ -3,7 +3,7 @@ import { useSettingsStore, type ThemePreference } from '@/stores/settingsStore'
 import { syncThemeColor } from '@/lib/themeColor'
 
 /** The paper (`--bw-canvas` in index.css) for the browser chrome, so the toolbar meets the page without a seam. */
-export const BREATHFLOW_THEME_COLORS = { light: '#F7F1E6', dark: '#121A2E' }
+export const BREATHFLOW_THEME_COLORS = { light: '#F7F1E6', dark: '#10161F' }
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
