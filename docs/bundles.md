@@ -14,6 +14,7 @@ lucide-react has no group on purpose. As one `icons` chunk (45 kB, 15 kB gzip) e
 | Landing lazy, `tslib` group | 5 | 460.6 kB | 146.4 kB |
 | Telemetry's sender lazy (`effect` leaves the entry) | 4 | 299.8 kB | 96.2 kB |
 | Clerk's provider only under the sign-in pages (`lib/authShell.ts`; `lazyRetry` and Vite's preload helper become shared files) | 6 | 304.0 kB | 98.2 kB |
+| Sentry's starter (`lib/sentry.ts`); the SDK is the lazy `sentry` chunk, 30.9 kB gzip, fetched after `load` and only with a DSN | 6 | 305.3 kB | 98.8 kB |
 
 Before, `/` preloaded `motion` (59 kB gz), `supabase` (54 kB gz), `radix` (17 kB gz) and `icons` (10.5 kB gz) through the landing page's static import.
 

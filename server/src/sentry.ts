@@ -71,6 +71,8 @@ export async function startSentry(env: Env = process.env): Promise<boolean> {
     environment: env.RAILWAY_ENVIRONMENT_NAME || env.NODE_ENV || "development",
     release: env.APP_COMMIT || env.RAILWAY_GIT_COMMIT_SHA || undefined,
     integrations: (defaults) => defaults.filter((integration) => INTEGRATIONS.has(integration.name)),
+    // No patching of modules as they load: nothing here listens for it.
+    enableRuntimeChannelInjection: false,
     // Unset, each of these collects.
     dataCollection: {
       userInfo: false,

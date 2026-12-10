@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { captureClientError, installSentry, sentryDsn } from "../sentry"
 import { scrubEvent, scrubText } from "../sentryScrub"
 
@@ -30,6 +30,66 @@ describe("with Sentry off", () => {
     expect(add).not.toHaveBeenCalled()
     expect(() => captureClientError(new Error("boom"), { app: "trips" }, null)).not.toThrow()
     add.mockRestore()
+  })
+})
+
+describe("with a DSN", () => {
+  const DSN = "https://k@o1.ingest.sentry.io/1"
+  const initSentry = vi.fn()
+  const captureError = vi.fn()
+
+  /** A window that has not loaded yet, with `dispatch` to send it events. */
+  function fakeWindow(readyState: DocumentReadyState = "loading") {
+    const target = new EventTarget()
+    Object.assign(target, { location: { origin: "https://anthonyl.im" }, document: { readyState } })
+    return target as unknown as Window
+  }
+  const errorEvent = (error: unknown, filename = "https://anthonyl.im/assets/App.js") =>
+    Object.assign(new Event("error"), { error, filename })
+  const settled = () => vi.waitFor(() => expect(initSentry).toHaveBeenCalled())
+
+  beforeEach(() => {
+    vi.resetModules()
+    initSentry.mockClear()
+    captureError.mockClear()
+    vi.doMock("../sentryClient", () => ({ initSentry, captureError }))
+  })
+
+  it("loads nothing before the page has loaded", async () => {
+    const { installSentry: install } = await import("../sentry")
+    install(fakeWindow(), DSN)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(initSentry).not.toHaveBeenCalled()
+  })
+
+  it("reports the errors from our own code that happened before it loaded, then stops holding them", async () => {
+    const { installSentry: install } = await import("../sentry")
+    const target = fakeWindow()
+    install(target, DSN)
+    const early = new Error("early")
+    const rejected = new Error("rejected")
+    target.dispatchEvent(errorEvent(early))
+    target.dispatchEvent(errorEvent(new Error("extension"), "chrome-extension://abc/x.js"))
+    target.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: rejected }))
+    target.dispatchEvent(new Event("load"))
+    await settled()
+    expect(initSentry).toHaveBeenCalledWith(DSN)
+    await vi.waitFor(() => expect(captureError).toHaveBeenCalledTimes(2))
+    expect(captureError.mock.calls.map(([error]) => error)).toEqual([early, rejected])
+    // The SDK's own handlers have them from here.
+    target.dispatchEvent(errorEvent(new Error("late")))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(captureError).toHaveBeenCalledTimes(2)
+  })
+
+  it("starts at once on a page that has already loaded, and a boundary's error goes through", async () => {
+    const { installSentry: install, captureClientError: capture } = await import("../sentry")
+    install(fakeWindow("complete"), DSN)
+    await settled()
+    const crash = new Error("crash")
+    capture(crash, { app: "trips" }, DSN)
+    await vi.waitFor(() => expect(captureError).toHaveBeenCalledWith(crash, { app: "trips" }))
+    expect(initSentry).toHaveBeenCalledTimes(1)
   })
 })
 
