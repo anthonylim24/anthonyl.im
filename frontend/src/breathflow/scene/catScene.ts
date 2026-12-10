@@ -1399,9 +1399,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   /**
    * The breath stroke: the session's progress, brushed on the paper (the
    * shapes of BloomAnchor's SVG, which stands in when the scene can't draw).
-   * Loaded where it starts, it runs drier round the circuit, breaking on the
-   * tooth and into the streaks of the bristles; a bead of wet paint rides at
-   * the brush. A pencil line underneath shows the whole way round. Returns
+   * Loaded where it starts, it runs drier round the circuit, never dry: the
+   * bristles part into long streaks along the stroke, softly; a bead of wet
+   * paint rides at the brush. A pencil line underneath shows the whole way round. Returns
    * the stroke's density and the pencil's, at an aspect-corrected screen point
    * (call it inside a `Fn`: it branches, so the stroke costs nothing away
    * from its path).
@@ -1439,7 +1439,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
         const ahead = s.sub(uStroke.y).mul(len)
         const back = float(1).sub(s).mul(len)
         const touchdown = step(0.5, s).mul(float(1).sub(smoothstep(3, 8, back)))
-        const load = mix(float(1).sub(s.mul(0.75)), float(1), touchdown)
+        const load = mix(float(1).sub(s.mul(0.55)), float(1), touchdown)
         // The hand wanders a little off the line and presses unevenly.
         const hand = texture(noiseTex, vec2(s.mul(5), 0.37)).level(float(0))
         const press = texture(noiseTex, vec2(s.mul(len).mul(0.03), 0.71)).level(float(0)).r
@@ -1449,9 +1449,13 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
         // catch on the paper's peaks.
         const r = min(length(vec2(max(ahead, 0), v)), select(s.greaterThan(0.5), length(vec2(back, v)), float(1e3)))
         const shape = float(1).sub(smoothstep(W.mul(0.7), W, r.mul(tooth.mul(-0.14).add(1))))
-        const bristles = texture(noiseTex, vec2(s.mul(len).mul(0.008), v.mul(0.5))).level(float(0)).g
-        const dry = float(1).sub(load)
-        const deposit = smoothstep(0.3, 0.48, load.mul(0.85).add(tooth.mul(0.3).add(bristles.sub(0.5).mul(1.2)).mul(dry.mul(0.8).add(0.2))))
+        // A few bristle bundles across the stroke, each a long streak along
+        // it. As the brush runs drier the gaps between them open (by the end
+        // about half the stroke), with soft edges.
+        const bristles = texture(noiseTex, vec2(s.mul(len).mul(0.004), v.div(W).mul(0.3))).level(float(0)).g
+        const dry = float(1).sub(load).div(0.55)
+        const gaps = mix(float(-0.25), float(0.55), pow(dry, 1.5))
+        const deposit = smoothstep(gaps.sub(0.1), gaps.add(0.1), bristles)
         // A wet stroke dries darker at its edges and shows its bristles; the
         // bead at the brush is wettest.
         const rim = smoothstep(0.55, 0.95, abs(v).div(W)).mul(load).mul(0.55)
