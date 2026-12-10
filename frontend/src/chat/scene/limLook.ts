@@ -715,8 +715,10 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
   const focus = pow(saturate(dot(exitN, px.key.negate())), 28).mul(float(1).sub(exp(thick.mul(-1.2)))).mul(float(1).sub(body.paint))
   const pool = col(PAL.glow).mul(px.keyColor).mul(focus.mul(2.4))
-  // At night the jelly glows from inside, most where it is deep enough to hold the light.
-  const inner = mix(s.base, col(PAL.glow), 0.5).mul(u.night).mul(scatter.add(float(1).sub(exp(thick.mul(-0.8))).mul(0.3))).mul(0.28)
+  // At night the jelly glows from inside: brightest just inside its outline, where little jelly lies
+  // between the eye and the light behind, as a back-lit sweet's edge does, and more where it is deep.
+  const thin = float(1).sub(exp(thick.mul(-4))).mul(exp(thick.mul(-1.2)))
+  const inner = mix(s.base, col(PAL.glow), 0.5).mul(u.night).mul(thin.mul(4).add(float(1).sub(exp(thick.mul(-0.8))).mul(0.3))).mul(0.28)
   m.emissiveNode = glow.add(pool).add(inner).add((m.emissiveNode as V3 | null) ?? vec3(0))
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), output) as unknown as Node<'vec4'>
   // Premultiplied: the jelly's own light and the floor it shows, over what is left of the stage behind.
