@@ -352,7 +352,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   if (u.lit) {
     const tinted = mix(col(PAL.top), u.tint as unknown as V3, u.tintAmt)
     const tone = mix(tinted, col('#D9939B'), u.sad.mul(0.4)).mul(mix(float(1), float(0.86), u.night))
-    tuftMat = plastic(u, tone, { glow: col(PAL.glow), line: mix(col(PAL.shade).mul(0.62), col(PAL.shade).mul(0.4), u.night) })
+    tuftMat = plastic(u, tone, { glow: col(PAL.glow), line: mix(col(PAL.shade).mul(0.62), col(PAL.shade).mul(0.4), u.night), from: 1 })
   } else {
     const n = normalize(normalView)
     const tinted = mix(col(PAL.top), u.tint as unknown as V3, u.tintAmt)

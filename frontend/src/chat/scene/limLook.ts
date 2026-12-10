@@ -297,6 +297,8 @@ type LitOptions = {
   normal?: V3
   /** The colour of the line drawn round the silhouette (see `edgeDistance`). */
   line?: V3
+  /** The first proxy slot that can shade it: Lim's own parts start past slot 0, which is Lim (`surfaceLight`). */
+  from?: number
 }
 
 /** The Blender studio's view transform (Khronos PBR Neutral, +0.4 EV), applied per lit material so the unlit sky, floor and ink keep their exact colours. */
@@ -373,9 +375,9 @@ class StudioMaterial extends THREE.MeshPhysicalNodeMaterial {
 }
 
 /** What the stage's other bodies do to a lit surface: the sky they hide (as occlusion) and the colour they bounce onto it. */
-function nearBodies(u: LimUniforms, m: THREE.MeshPhysicalNodeMaterial, albedo: V3, emissive: V3 | null) {
+function nearBodies(u: LimUniforms, m: THREE.MeshPhysicalNodeMaterial, albedo: V3, emissive: V3 | null, from = 0) {
   if (!u.proxies) return emissive
-  const near = surfaceLight(u.proxies, positionWorld, normalWorld)
+  const near = surfaceLight(u.proxies, positionWorld, normalWorld, from)
   m.aoNode = float(1).sub(near.a.mul(0.55))
   const bounce = albedo.mul(near.rgb).mul(0.22)
   return emissive ? emissive.add(bounce) : bounce
@@ -401,7 +403,7 @@ export function plastic(u: LimUniforms, albedo: V3, o: LitOptions = {}): THREE.M
     const thin = pow(float(1).sub(saturate(dot(n, positionViewDirection))), 1.5)
     glow = o.glow.mul(thin.mul(saturate(float(0.35).sub(dot(n, LIGHT)))).mul(0.35))
   }
-  const emissive = nearBodies(u, m, albedo, glow)
+  const emissive = nearBodies(u, m, albedo, glow, o.from)
   if (emissive) m.emissiveNode = emissive
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), output) as unknown as Node<'vec4'>
   m.outputNode = o.line ? inked(toned, o.line, lineCover(u, edgeDistance())) : toned
@@ -642,9 +644,9 @@ const IOR = 1.2
 export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 }, a: FaceAnchors): THREE.MeshPhysicalNodeMaterial {
   const body = limBodyColor(u, n, a)
   const s = body.skin
-  const m = plastic(u, body.color, { normal: n.view, rough: 0.3 })
+  const m = plastic(u, body.color, { normal: n.view, rough: 0.3, from: 1 })
   const at = px.place.element(0) as unknown as Node<'vec4'>
-  const axes = (px.size.element(0) as unknown as Node<'vec4'>).xyz
+  const axes = vec3(1).div((px.inverse.element(0) as unknown as Node<'vec4'>).xyz)
   const toWorld = (d: V3) => normalize(cameraWorldMatrix.mul(vec4(d, 0)).xyz)
   const eye = normalize(positionView)
   const inward = toWorld(refract(eye, n.view, 1 / IOR))
@@ -781,7 +783,7 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
   const lashBot = aaStep(abs(p.y.sub(botLine)).sub(0.05), 0.02).mul(float(1).sub(smoothstep(0.75, 0.95, u.lidBot)))
   c = mix(c, lidNight, max(topLid, botLid))
   c = mix(c, inkOf(lim), max(lash.mul(float(1).sub(botLid)), lashBot))
-  if (lim.lit) return { mat: plastic(lim, c, { rough: 0.2, coatRough: 0.02 }), u }
+  if (lim.lit) return { mat: plastic(lim, c, { rough: 0.2, coatRough: 0.02, from: 1 }), u }
   const mat = new THREE.MeshBasicNodeMaterial()
   mat.colorNode = c
   return { mat, u }
