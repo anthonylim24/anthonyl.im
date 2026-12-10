@@ -1437,7 +1437,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * pass's last picture, a frame behind, which nobody sees on a breathing cat.
    * The fluid went on by hand: its reach wanders round the cat, and on the
    * shadow side it gave out in a place or two, where the wash ran back to
-   * the fur (the noise is broad, so it costs nothing at this size).
+   * the fur (the noise is broad, so it costs nothing at this size). x is the
+   * reach the washes meet; y is the same reach where it held, for the
+   * breath stroke, which runs just under the paws on the exhale.
    */
   const lastPicture = texture(scenePass.renderTarget.texture)
   const catNear = rtt(
@@ -1451,7 +1453,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       const fromCat = sp.sub(vec2(uCentre.x.mul(uAspect), uCentre.y))
       const shadowSide = saturate(dot(fromCat.div(length(fromCat).add(1e-4)), vec2(0.53, 0.85)))
       const gaveOut = smoothstep(0.66, 0.74, noise(sp.mul(0.8).add(0.71)).level(float(0)).r).mul(smoothstep(0.35, 0.75, shadowSide))
-      return sum.div(16).mul(float(1).sub(gaveOut)).div(reach)
+      const avg = sum.div(16)
+      const held = max(mean(abs(avg.rgb)), abs(avg.a)).div(reach)
+      return vec4(held.mul(float(1).sub(gaveOut)), held, 0, 1)
     })(),
     null,
     null,
@@ -1593,7 +1597,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // bare paper is dark, and a full margin would cut the cat out like a
     // sticker: there it is narrow.
     const near = catNear.sample(st)
-    const margin = smoothstep(0.08, 0.16, max(mean(abs(near.rgb)), abs(near.a)).mul(tooth.mul(0.25).add(1)))
+    const catches = tooth.mul(0.25).add(1)
+    const margin = smoothstep(0.08, 0.16, near.x.mul(catches))
     const reserve = max(margin.mul(mix(1, 0.35, uNight)), covered)
     const { paint: w, lead } = washes(st, tooth, wet, reserve)
     // Pigment still in the water hasn't settled into the tooth yet.
@@ -1610,8 +1615,11 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const sparkle = saturate(min(min(cat.r, cat.g), cat.b).negate())
     const inkShare = saturate(ink.div(max(mean(max(cat.rgb, vec3(0))), 1e-3)))
     // The breath stroke and its pencil line lie on the paper behind the cat.
+    // On the exhale the ring runs just under the paws, so the fluid is laid
+    // wider for them, and holds: they stop at its soft edge instead of
+    // showing up to the paws' cut.
     const stroke = breathStroke(sp, tooth)
-    const behind = float(1).sub(covered)
+    const behind = float(1).sub(max(smoothstep(0.02, 0.07, near.y.mul(catches)), covered))
     const aStroke = uAMass.mul(stroke.paint.mul(0.75).mul(behind))
     const pencil = stroke.pencil.mul(behind)
     const aPaint = aWash.add(aStroke).add(aCat.mul(float(1).sub(inkShare)))
