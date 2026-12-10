@@ -1408,9 +1408,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
 
     // Granulation: pigment settles out of the water into the paper's
     // valleys and leaves its peaks pale; it clumps a little (flocculation).
-    // By moonlight it is half as strong, or the glow turns it to noise.
+    // By moonlight it is a little softer (the glow sharpens it), but there,
+    // or the fur reads airbrushed.
     const floc = noise(sp.mul(9.5)).b.sub(0.5).mul(0.5)
-    const settle = float(1).sub(tooth.mul(0.62)).add(floc).sub(broad.mul(0.12)).max(0.15).sub(1).mul(mix(1, 0.5, uNight)).add(1)
+    const settle = float(1).sub(tooth.mul(0.62)).add(floc).sub(broad.mul(0.12)).max(0.15).sub(1).mul(mix(1, 0.8, uNight)).add(1)
     // Where the cat is painted at all (glints included). The pool lies on the
     // paper beside and under it, never over it: the paws' and tail's own
     // contact shade darkens where they touch.
@@ -1463,7 +1464,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // paler tint of its own hue (the moon's lilac would read as a stain on
     // it). Ink and shade stay dark; glints catch the moon.
     const glowDensity = mean(aPaint).max(0)
-    const hue = pow(mix(exp(aPaint.div(max(max(aPaint.x, aPaint.y), aPaint.z).add(0.05)).mul(-3.2)), vec3(1), 0.06), vec3(float(1).sub(moonlit.mul(0.6))))
+    /** The colour a pigment glows (the light it lets through, normalised). */
+    const glowOf = (a: V3) => mix(exp(a.div(max(max(a.x, a.y), a.z).add(0.05)).mul(-3.2)), vec3(1), 0.06)
+    const hue = pow(glowOf(aPaint), vec3(float(1).sub(moonlit.mul(0.6))))
     // The washes glow dimmer than the cat: dried ones at 30%, the wet
     // front and fresh paint at up to 75%, so the cat leads.
     const washShare = saturate(mean(aWash).div(max(glowDensity, 1e-3)))
@@ -1471,13 +1474,20 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // Thin washes glow faintly, their drying edges and the cat's lit fur brightly.
     const glow = hue.mul(float(1).sub(exp(glowDensity.mul(glowDensity.add(0.3)).mul(-1.5)))).mul(dim).mul(0.95)
     const nightTooth = mix(1, float(1).add(paperHere.r.sub(0.9).mul(0.45)), uOwnPaper)
-    const night = paperNight
-      .mul(nightTooth)
-      .mul(exp(ink.mul(-0.8)))
-      .mul(float(1).sub(saturate(shade.mul(0.55))))
-      .mul(exp(glowDensity.mul(-0.1)))
-      .add(glow)
-      .add(color(PAINT.moonGlint).mul(sparkle.mul(0.9).add(pencil.mul(0.03))))
+    // Line work is the masstone's own dark, not black, so where the dry
+    // brush broke on the tooth the paper shows between; heavier ink (the
+    // pupils) goes darker.
+    const lineInk = mean(aInk)
+    const inkDark = glowOf(uAMass).mul(0.07).mul(exp(max(ink.sub(lineInk), 0).mul(-1.5)))
+    const night = mix(
+      paperNight
+        .mul(nightTooth)
+        .mul(float(1).sub(saturate(shade.mul(0.55))))
+        .mul(exp(glowDensity.mul(-0.1)))
+        .add(glow),
+      inkDark,
+      saturate(ink.div(lineInk)),
+    ).add(color(PAINT.moonGlint).mul(sparkle.mul(0.9).add(pencil.mul(0.03))))
 
     const vd = length(st.sub(0.5).mul(vec2(1, 0.9)))
     const vig = mix(1, mix(0.9, 0.78, uNight), smoothstep(0.42, 0.98, vd).mul(uVignette))
