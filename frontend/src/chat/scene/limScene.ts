@@ -49,6 +49,7 @@ import {
   hullMaterial,
   inkOf,
   limBodyColor,
+  limJelly,
   plastic,
   rippleMaterial,
   shadowMaterial,
@@ -302,16 +303,15 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // A jelly you can see into, drawn after everything solid (the floor included). It still writes depth,
   // normals and motion like a solid, so the screen-space passes treat it as the surface it is. The
   // outline draws after it, so Lim's own depth hides all of the shell but the band round its edge.
-  const body = limBodyColor(u, limN, anchors)
   let bodyMat: THREE.NodeMaterial
-  if (u.lit) {
-    bodyMat = plastic(u, body.color, { normal: limN.view, glow: col(PAL.glow), rough: 0.3, line: mix(col(PAL.shade).mul(0.62), col(PAL.shade).mul(0.4), u.night) })
+  if (u.proxies) {
+    bodyMat = limJelly(u, u.proxies, limN, anchors)
   } else {
-    bodyMat = new THREE.MeshBasicNodeMaterial()
+    const body = limBodyColor(u, limN, anchors)
+    bodyMat = new THREE.MeshBasicNodeMaterial({ transparent: true })
     bodyMat.colorNode = body.color
+    bodyMat.opacityNode = body.alpha
   }
-  bodyMat.transparent = true
-  bodyMat.opacityNode = body.alpha
   const limMesh = new THREE.Mesh(limGeo, bodyMat)
   limMesh.renderOrder = 1
   const hullMat = hullMaterial(ink, 0.03, limN.local)
