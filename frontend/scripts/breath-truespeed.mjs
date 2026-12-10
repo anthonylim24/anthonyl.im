@@ -2,8 +2,9 @@
  * BreathFlow's session shot at true speed under a software GPU. SwiftShader
  * takes the better part of a second per frame and the stage caps a frame's
  * step at 1/30 s, so in wall-clock time the wet-paint bloom runs in slow
- * motion. Here a virtual clock moves 1/30 s per tick and waits for the frame,
- * so every frame steps the paint as a 30 fps device would. It shoots each
+ * motion. Here a virtual clock moves 33 ms per tick (two 60 Hz frames) and
+ * waits for them, from the first frame on, so the paint steps (and the
+ * governor judges) as on a 60 Hz device. It shoots each
  * cycle mid-inhale, at the inhale's peak, mid-exhale and at the exhale's end.
  *
  * Needs the API on :3000 and Vite; run headed under Xvfb for WebGPU.
@@ -40,11 +41,24 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 const tag = NIGHT ? "night" : "day"
 
 await p.goto(new URL("/breathwork/session?technique=resonance_breathing&rounds=6", BASE).href)
-await p.waitForFunction(() => [...document.querySelectorAll("canvas")].some((c) => c.parentElement && getComputedStyle(c.parentElement).opacity === "1"), null, { timeout: 180000 })
-await sleep(2500)
-// A real click, so the bloom button's focus ring stays off as it would for a pointer.
-await p.getByRole("button", { name: "Start", exact: true }).click()
-await p.clock.pauseAt(new Date(Date.now() + 200))
+// From here the page's clock moves only when this script moves it, so the
+// stage's governor sees a 60 Hz device from the first frames. (Left on the
+// wall clock through the warm-up, SwiftShader's slow frames make it shed the
+// wet bloom before the session starts, and every shot shows the fallback.)
+await p.clock.pauseAt((await p.evaluate(() => Date.now())) + 100)
+const tick = async () => {
+  await p.clock.runFor(33)
+  await sleep(PACE)
+}
+const live = () => p.evaluate(() => [...document.querySelectorAll("canvas")].some((c) => c.parentElement && getComputedStyle(c.parentElement).opacity === "1"))
+for (let i = 0; !(await live()); i++) {
+  if (i > 400) throw new Error("the scene never showed")
+  await tick()
+}
+for (let i = 0; i < 45; i++) await tick()
+// A real click, so the bloom button's focus ring stays off as it would for a
+// pointer (forced: the stability check waits on frames the paused clock holds).
+await p.getByRole("button", { name: "Start", exact: true }).click({ force: true })
 
 const phase = () => p.evaluate(() => (document.body.innerText.match(/\n(Breathe In|Breathe Out|Hold)/) || [])[1] ?? "")
 const shot = async (name) => {
@@ -56,10 +70,7 @@ let last = ""
 let cycle = 0
 let ticks = 0
 while (cycle < CYCLES) {
-  for (let i = 0; i < 6; i++) {
-    await p.clock.runFor(33)
-    await sleep(PACE)
-  }
+  for (let i = 0; i < 6; i++) await tick()
   ticks += 6
   const now = await phase()
   if (now && now !== last) {
