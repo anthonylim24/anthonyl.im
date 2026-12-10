@@ -138,29 +138,31 @@ export function splatterTexture(size = 1024, seed = 7): THREE.CanvasTexture {
   /**
    * A drop where it landed, in pixels: a lumpy ellipse stretched `stretch`
    * times along its flight `dir`, an even film inside and pigment carried to
-   * its drying rim. A stretched drop skids on: a tail tapering ahead of it.
+   * its drying rim. A stretched drop skids on into a short point ahead of it:
+   * a teardrop, its point no longer than one and a half drops and as wide as
+   * the drop where it leaves it (a thin, long tail reads as a tadpole).
    */
   const drop = (x: number, y: number, r: number, dir: number, stretch: number, strength: number, glaze: boolean) => {
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(dir)
     if (stretch > 1.35 && r > 2.5) {
-      // The tail: from the drop's front, thinning to a point ahead.
-      const len = r * stretch * (0.5 + rand() * 0.9)
-      const w = r * (0.24 + rand() * 0.14)
-      const x0 = r * stretch * 0.55
-      const bend = (rand() - 0.5) * w * 1.4
+      // The point: from the drop's front, thinning ahead.
+      const len = r * (0.6 + rand() * 0.9)
+      const w = r * (0.5 + rand() * 0.15)
+      const x0 = r * stretch * 0.6
+      const bend = (rand() - 0.5) * w * 0.6
       ctx.fillStyle = ink(glaze, 0.6 * strength)
       ctx.beginPath()
       ctx.moveTo(x0, -w)
-      ctx.quadraticCurveTo(x0 + len * 0.3, -w * 0.3 + bend * 0.4, x0 + len, bend * 1.6)
-      ctx.quadraticCurveTo(x0 + len * 0.3, w * 0.3 + bend * 0.4, x0, w)
+      ctx.quadraticCurveTo(x0 + len * 0.45, -w * 0.75 + bend * 0.3, x0 + len, bend)
+      ctx.quadraticCurveTo(x0 + len * 0.45, w * 0.75 + bend * 0.3, x0, w)
       ctx.closePath()
       ctx.fill()
-      // A bead thrown off the tail's end, sometimes two.
+      // A bead thrown off the point, sometimes.
       for (let b = 0, n = rand() < 0.5 ? 0 : 1; b < n; b++) {
         const br = r * (0.16 + rand() * 0.2)
-        dot(x0 + len + br * (2 + b * 3 + rand() * 2), bend * 1.8, br, strength * 0.9, glaze)
+        dot(x0 + len + br * (2 + b * 3 + rand() * 2), bend, br, strength * 0.9, glaze)
       }
     }
     ctx.scale(stretch, 1)
@@ -216,8 +218,9 @@ export function splatterTexture(size = 1024, seed = 7): THREE.CanvasTexture {
       if (!clear(x, y)) continue
       const near = 1 - travel / 1.31
       const r = unit * (0.005 + Math.pow(rand(), 2.6) * 0.06 * (0.35 + near))
-      const stretch = r < 2 ? 1 : 1 + Math.min(2.4, travel * (0.6 + rand() * 1.6))
-      drop(px(x), px(y), r, dir, stretch, 0.65 + rand() * 0.35, glaze !== rand() < 0.2)
+      const stretch = r < 2 ? 1 : 1 + Math.min(1.8, travel * (0.5 + rand() * 1.2))
+      // Every drop of a flick points away from where the brush was flicked.
+      drop(px(x), px(y), r, Math.atan2(y - oy, x - ox), stretch, 0.65 + rand() * 0.35, glaze !== rand() < 0.2)
       // A big drop splashes a crown of specks around where it hit.
       if (r > unit * 0.035) {
         for (let s = 0, n = 3 + Math.floor(rand() * 5); s < n; s++) {
