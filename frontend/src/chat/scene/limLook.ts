@@ -742,16 +742,15 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const cosOut = dot(inward, exitN)
   const out = normalize(mix(inward, bent, smoothstep(0, 0.3, float(1).sub(cosOut.mul(cosOut).oneMinus().mul(IOR * IOR)))))
   // Where it lands on the floor, and how much of the floor is there to see: less as it levels out, none
-  // once it heads up or out past the fade. A ray that misses the floor meets the page, which the jelly
-  // draws too: a ball of jelly shows the sky in its lower half, and the stage straight behind there (the
-  // rug in Lim's shadow) turned the base to mud under a line at mouth height. A place's scenery is not
-  // known here, so in a place the blend shows what is straight behind, as it does through the thin rim,
-  // which barely bends the ray.
+  // once it heads up or out past the fade. A ray that misses the floor meets the page or a place's sky,
+  // which the jelly draws too: a ball of jelly shows the sky in its lower half, and the stage straight
+  // behind there (the rug in Lim's shadow) turned the base to mud under a line at mouth height. Only the
+  // thin rim, which barely bends the ray, shows what is straight behind, by the blend.
   const hit = exit.add(out.mul(max(float(FLOOR_Y).sub(exit.y).div(min(out.y, -0.001)), 0)))
   const deep = smoothstep(0.02, 0.3, thick)
   const floorShare = smoothstep(-0.2, 0.9, out.y.negate()).mul(floorOpacity(hit.xz as V2))
   const onFloor = floorShare.mul(deep)
-  const onPage = float(1).sub(floorShare).mul(deep).mul(float(1).sub(place.amount))
+  const onPage = float(1).sub(floorShare).mul(deep)
   // Jelly is not glass: the floor through it is frosted, the more so the deeper it is seen.
   const ground = shadeFloor(px, hit.xz as V2, floorColor(u, place, hit.xz as V2, thick.mul(0.12).add(0.04)), floorLook(u))
   const { milk, clear } = jellyFilter(s.base, way)
@@ -802,7 +801,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // At night the room's light falls on the jelly's milk as it does by day, which washed the body pale
   // under the moon: its own light is held down a little further, so night stays night.
   const own = output.rgb.mul(mix(float(0.7), float(1), contact())).mul(mix(float(1), float(0.8), u.night))
-  const fromBehind = through.mul(ground.mul(onFloor).add(backdrop.mul(onPage))).add(page).add(behind.mul(backdrop))
+  const sky = mix(backdrop, place.sky as unknown as V3, place.amount)
+  const fromBehind = through.mul(ground.mul(onFloor).add(sky.mul(onPage))).add(page).add(behind.mul(backdrop))
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(fromBehind.div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
   const seen = vec4(max(toned.rgb.sub(behind.mul(backdrop)), 0), float(1).sub(passed))
   const edge = edgeDistance()
@@ -1010,9 +1010,11 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
 
 const rainbow = (h: F): V3 => cos(vec3(0, 0.33, 0.67).add(h).mul(6.2832)).mul(0.5).add(0.5) as unknown as V3
 
-/** What the floor needs to know about the place Lim is in (see scene/env.ts). */
+/** What the floor, and the jelly that shows it, need to know about the place Lim is in (see scene/env.ts). */
 export type FloorPlace = {
   amount: F
+  /** The sky's colour at the horizon: what a ray bent up through Lim's lower body meets. */
+  sky: Node<'color'>
   floor: Node<'color'>
   dots: Node<'color'>
   rug: Node<'color'>

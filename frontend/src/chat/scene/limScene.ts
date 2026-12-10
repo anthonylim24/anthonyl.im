@@ -316,7 +316,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // normals and motion like a solid, so the screen-space passes treat it as the surface it is. The
   // outline draws after it, so Lim's own depth hides all of the shell but the band round its edge.
   const pu = createPlaceUniforms()
-  const floorPlace = { amount: pu.amount, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }
+  const floorPlace = { amount: pu.amount, sky: pu.skyBottom, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }
   let bodyMat: THREE.NodeMaterial
   /** The lit jelly's colour on the stage behind it, drawn just before the jelly (`limJellyFilter`). */
   const limFilter = new THREE.Mesh(limGeo)
