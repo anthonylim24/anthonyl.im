@@ -133,8 +133,8 @@ const floorTerms = (px: Bodies, p: V3) =>
     return FloorTerms(vec4(lit, hidden), vec4(bounce, caustic))
   })()
 
-/** Texels of the floor's light map: about 3 cm each over a desktop stage, finer over a phone's. */
-const MAP = { w: 512, h: 256 }
+/** Texels of the floor's light map: about 6 cm each over a desktop stage, finer over a phone's. Even a toy's penumbra is wider. */
+const MAP = { w: 256, h: 128 }
 /** The share of the map's width (and depth) over which its light fades out at the edges. */
 const MAP_EDGE = 0.05
 
