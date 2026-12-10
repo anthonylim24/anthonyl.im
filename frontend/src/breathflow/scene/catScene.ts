@@ -1418,7 +1418,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
         const rim = smoothstep(0.55, 0.95, abs(v).div(W)).mul(load).mul(0.55)
         const bead = smoothstep(-14, 0, ahead).mul(0.35)
         const body = load.mul(0.5).add(0.45).mul(bristles.sub(0.5).mul(0.5).add(1)).mul(press.mul(0.3).add(0.85))
-        paint.assign(shape.mul(deposit).mul(body.add(rim).add(bead)))
+        // The brush lands softly: a fresh stroke darkens over its first stretch
+        // instead of starting as a dark blot.
+        const landing = smoothstep(0, 0.1, uStroke.y).mul(0.65).add(0.35)
+        paint.assign(shape.mul(deposit).mul(body.add(rim).add(bead)).mul(landing))
         pencil.assign(float(1).sub(smoothstep(0.2, 0.6, abs(dist))).mul(smoothstep(-0.4, 0.6, tooth)))
       })
     }
