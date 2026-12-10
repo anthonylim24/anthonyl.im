@@ -379,6 +379,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     })
   }
   const tuftMesh = new THREE.Mesh(tuft.geo, tuftMat)
+  if (u.lit) {
+    // Drawn after the see-through body, as the eyes are, so the jelly's depth hides the root buried in it.
+    tuftMat.transparent = true
+    tuftMesh.renderOrder = 2
+  }
   const tuftHull = new THREE.Mesh(tuft.geo, Object.assign(hullMaterial(ink, 0.026), { visible: !u.lit }))
   tuftMesh.frustumCulled = tuftHull.frustumCulled = false
   scene.add(tuftMesh, tuftHull)
