@@ -25,6 +25,7 @@ vi.mock('@clerk/clerk-react', () => {
       }, [])
       return <div data-testid="clerk-provider">{children}</div>
     },
+    useAuth: () => ({ isLoaded: false, userId: null }),
   }
 })
 

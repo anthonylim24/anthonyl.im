@@ -13,6 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
+import { track } from '@/lib/analytics'
 import { PHASE_LABELS, TECHNIQUE_IDS } from '@/lib/constants'
 import type { MoodValue } from '@/lib/mood'
 import { totalXP, useGamificationStore } from '@/stores/gamificationStore'
@@ -170,6 +171,12 @@ export function SessionPage() {
         }
       }
     }
+    track('breathwork_session_completed', {
+      technique: protocol.id,
+      rounds: roundsCompleted,
+      planned_rounds: plannedRounds,
+      journey_step: journeyOutcome !== null,
+    })
     const result = completeSession({
       techniqueId: protocol.id,
       rounds: roundsCompleted,
@@ -194,6 +201,13 @@ export function SessionPage() {
     autostart && !advanced ? freshLeadIn() : SETUP,
   )
   const inSession = isActive(session)
+
+  // A session starts when a fresh lead-in hands over to breathing; a resume from the background is not a start.
+  const startingFresh = useRef(false)
+  useEffect(() => {
+    if (session.tag === 'running' && startingFresh.current) track('breathwork_session_started', { technique: protocol.id, rounds })
+    startingFresh.current = session.tag === 'leadIn' && session.resumeAt === null
+  }, [session, protocol.id, rounds])
 
   /** The last URL this page navigated to itself (setting changes, dropping autostart). */
   const ownNavigation = useRef<string | null>(null)

@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
-import { ClerkProvider } from '@clerk/clerk-react'
+import { useEffect, type ReactNode } from 'react'
+import { ClerkProvider, useAuth } from '@clerk/clerk-react'
+import { identify } from './analytics'
 import { CLERK_PROXY_URL, CLERK_PUBLISHABLE_KEY } from './clerk'
 
 /**
@@ -15,7 +16,17 @@ export function ClerkShell({ children }: { children: ReactNode }) {
       signUpUrl="/sign-up"
       afterSignOutUrl="/breathwork"
     >
+      <AnalyticsIdentity />
       {children}
     </ClerkProvider>
   )
+}
+
+/** Ties analytics to the signed-in Clerk user (the id only), and forgets them after sign-out. */
+function AnalyticsIdentity() {
+  const { isLoaded, userId } = useAuth()
+  useEffect(() => {
+    if (isLoaded) identify(userId ?? null)
+  }, [isLoaded, userId])
+  return null
 }

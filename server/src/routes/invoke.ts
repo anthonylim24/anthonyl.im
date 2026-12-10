@@ -9,6 +9,8 @@ import { SYSTEM_PROMPT } from "./constants";
 import { geminiTextStream, type GeminiTurn } from "../geminiText";
 import { ANTHONY_MODEL, routeLimModel } from "../lim/jev";
 import { worldPrompt } from "../lim/world";
+import { capturePosthog, posthogSubject } from "../posthogCapture";
+import { scrubText } from "../sentry";
 
 const invoke = new Hono();
 
@@ -48,27 +50,63 @@ invoke.post("/", sized, zValidator("json", invokeSchema), async (c) => {
   const system = world ? SYSTEM_PROMPT + worldPrompt(world) : SYSTEM_PROMPT;
   const signal = c.req.raw.signal;
 
+  const subject = posthogSubject(c.req.raw.headers);
+  const started = performance.now();
+
   return streamSSE(c, async (stream) => {
+    let reply: LimReply | null = null;
+    let firstTextMs: number | null = null;
+    let chars = 0;
+    let failure: unknown = null;
     try {
-      const chunks = await openLimStream({ prompt, messages, world, system, signal });
-      let said = false;
-      for await (const content of chunks) {
-        said = true;
+      reply = await openLimStream({ prompt, messages, world, system, signal });
+      for await (const content of reply.chunks) {
+        firstTextMs ??= Math.round(performance.now() - started);
+        chars += content.length;
         // JSON encode to preserve newlines and special characters
         await stream.writeSSE({ data: JSON.stringify(content) });
       }
-      if (!said) throw new Error("no model had anything to say");
+      if (firstTextMs === null) throw new Error("no model had anything to say");
       await stream.writeSSE({ data: "[DONE]" });
     } catch (error) {
+      failure = error;
       // The visitor left: nobody is listening, and nothing failed.
       if (signal.aborted) return;
       console.error("[invoke] stream failed:", error instanceof Error ? error.message : String(error));
       await stream.writeSSE({
         data: JSON.stringify({ error: "Lim can't answer right now. Please try again in a moment." }),
       });
+    } finally {
+      // LLM analytics: which model answered, how fast, and whether it failed. Never the words.
+      capturePosthog("$ai_generation", subject, {
+        $ai_trace_id: c.get("requestId" as never) ?? crypto.randomUUID(),
+        $ai_span_name: "lim",
+        $ai_provider: reply?.provider ?? "gemini",
+        $ai_model: reply?.model ?? null,
+        $ai_stream: true,
+        $ai_latency: (performance.now() - started) / 1000,
+        $ai_is_error: failure !== null && !signal.aborted,
+        ...(failure !== null && !signal.aborted ? { $ai_error: scrubText(failure instanceof Error ? failure.message : String(failure)) } : {}),
+        lim_first_text_ms: firstTextMs,
+        lim_output_chars: chars,
+        lim_route: reply?.route ?? null,
+        lim_routed_by: reply?.via ?? null,
+        lim_history_turns: messages.length,
+        lim_toy_world: Boolean(world),
+        lim_visitor_left: signal.aborted,
+      });
     }
   });
 });
+
+/** The stream that answers, and who it came from. */
+type LimReply = {
+  chunks: AsyncIterable<string>;
+  provider: "gemini" | "groq";
+  model: string;
+  route?: string;
+  via?: string;
+};
 
 type LimRequest = {
   prompt: string;
@@ -90,7 +128,7 @@ type LimRequest = {
  * paid stream would only bill for nobody. Once Gemini has said something,
  * Groq never starts: the visitor would get two half answers.
  */
-async function openLimStream({ prompt, messages, world, system, signal }: LimRequest): Promise<AsyncIterable<string>> {
+async function openLimStream({ prompt, messages, world, system, signal }: LimRequest): Promise<LimReply> {
   const early = new AbortController();
   try {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -123,12 +161,12 @@ async function openLimStream({ prompt, messages, world, system, signal }: LimReq
       `[invoke] ${model} (route=${route ?? "-"} via=${via}${pJelly === undefined ? "" : ` pJelly=${pJelly.toFixed(2)}`}` +
         ` routed=${routedMs}ms first-text=${Math.round(performance.now() - started)}ms)`,
     );
-    return chunks;
+    return { chunks, provider: "gemini", model, route: route ?? undefined, via };
   } catch (err) {
     early.abort();
     if (signal.aborted) throw err;
     console.warn("[invoke] gemini unavailable, using groq:", err instanceof Error ? err.message : String(err));
-    return groqStream(prompt, messages, system, signal);
+    return { chunks: await groqStream(prompt, messages, system, signal), provider: "groq", model: GROQ_MODEL };
   }
 }
 
