@@ -1,4 +1,4 @@
-// What leaves the browser in a Sentry event is scrubbed here first. The
+// What leaves the browser for Sentry or PostHog is scrubbed here first. The
 // server's copy of the same rule: `redactInviteTokens` in
 // server/src/observability.ts and `scrubEvent` in server/src/sentry.ts.
 

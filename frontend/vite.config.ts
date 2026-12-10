@@ -100,6 +100,8 @@ export default defineConfig({
             { name: 'motion', test: /[\\/]node_modules[\\/](motion|framer-motion)[\\/]/, priority: 85 },
             // Loaded after the page has, and only with a DSN (lib/sentry.ts).
             { name: 'sentry', test: /[\\/]node_modules[\\/]@sentry(-internal)?[\\/]/, priority: 83 },
+            // Loaded after the page has, and only with a key (lib/analytics.ts).
+            { name: 'posthog', test: /[\\/]node_modules[\\/](posthog-js|@posthog)[\\/]/, priority: 83 },
             { name: 'effect', test: /[\\/]node_modules[\\/](effect|@effect)[\\/]/, priority: 82 },
             // tslib's helpers (__assign, __rest) are shared by @supabase/* and
             // Radix's react-remove-scroll. Ungrouped, Rolldown parks them in
