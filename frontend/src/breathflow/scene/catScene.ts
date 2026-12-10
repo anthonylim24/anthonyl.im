@@ -686,31 +686,39 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * lit fur. The key carries the form: the side it faces glows toward a
    * pale tint (flagged, like pale fur, by a negative ink), the shadow side
    * falls most of the way to the paper, and the head's shade lies dark on
-   * the chest. Where `soft` is set (the face) the key's step is a gradual
-   * turn: crossing the muzzle it would read as a stain.
+   * the chest. Where `soft` is set (the face, down to the chin) the key's
+   * step is a gradual turn, ending about where the day's shadow begins:
+   * crossing the muzzle or the chin it would read as a stain.
    */
   const paint = (aPig: V3, load: F | number, { pale = 0, occ = float(0), fur = screenFur, soft }: PaintOpts = {}): Paint => {
     const b = num(load)
     const pl = num(pale)
     const { grain, lit, L } = light(fur)
-    const key = soft ? mix(L.key, smoothstep(0.4, 0.86, lit), soft) : L.key
+    const key = soft ? mix(L.key, smoothstep(0.32, 0.82, lit), soft) : L.key
     const day = float(0.42)
       .add(L.shadow.mul(0.48))
       .add(L.core.mul(0.2))
       .add(L.pool.mul(0.42))
       .sub(L.bounce.mul(L.shadow).mul(0.3))
       .add(occ.mul(0.65))
-    const value = float(1).sub(L.shadow.mul(0.5)).sub(L.core.mul(0.22)).sub(occ.mul(0.55)).add(L.bounce.mul(L.shadow).mul(0.12))
+    // By moonlight contact shade keeps to the contact line (spread up the
+    // face it reads as a dirty beard), and pale fur in it still catches the key.
+    const occN = occ.mul(occ)
+    const value = float(1).sub(L.shadow.mul(0.5)).sub(L.core.mul(0.22)).sub(occN.mul(0.55)).add(L.bounce.mul(L.shadow).mul(0.12))
     // (The glow saturates with density, so the lit side's lift must come
     // from the key, not from a higher floor.)
-    const night = value.mul(0.36).add(key.mul(float(1).sub(occ)).mul(0.7)).add(L.rim.mul(0.35)).add(L.spec.mul(0.2))
+    const night = value
+      .mul(0.36)
+      .add(key.mul(float(1).sub(occN.mul(float(1).sub(pl)))).mul(0.7))
+      .add(L.rim.mul(0.35))
+      .add(L.spec.mul(0.2))
     // Pale fur is lifted toward the paper by day, and the sheen with it (by
     // at most half): one lifted passage, so where they meet neither lifts
     // twice. By moonlight pale fur is the brighter fur: a little more
     // pigment, glowing a paler tint, which the composite reads from a
     // negative ink.
     const lift = max(pl.mul(0.72), L.spec.mul(0.5))
-    const paleBy = mix(float(1).sub(lift), pl.mul(0.2).add(1), uNight)
+    const paleBy = mix(float(1).sub(lift), pl.mul(0.45).add(1), uNight)
     const d = b.mul(mix(day, night, uNight)).mul(paleBy).add(grain.sub(0.5).mul(0.14)).max(0.01)
     const byDay = b.mul(float(1).sub(uNight))
     const a = aPig
@@ -798,7 +806,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const forehead = smoothstep(0.62, 0.8, abs(p.x.mul(14).fract().sub(0.5)).mul(2).oneMinus())
       .mul(smoothstep(0.24, 0.36, p.y))
       .mul(float(1).sub(smoothstep(0.1, 0.17, abs(p.x))))
-    const face = float(1).sub(smoothstep(0.8, 1.15, length(vec2(p.x.div(0.34), p.y.add(0.05).div(0.24))))).mul(front)
+    const face = float(1).sub(smoothstep(0.8, 1.15, length(vec2(p.x.div(0.34), p.y.add(0.12).div(0.33))))).mul(front)
     let c = paint(pigmentMix(rest), 0.62, { pale: muzzle, occ: OCC.head, fur, soft: face })
     c = glazeOn(c, uAMass, forehead.mul(0.55).mul(front))
     // (By moonlight a glaze only glows brighter: the stripes are a little ink.)
