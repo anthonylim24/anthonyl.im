@@ -84,12 +84,6 @@ const N = SIM_N
 const CELL = (2 * SIM_K) / N
 /** Stream-function scale: swirls of about 0.07 bloom radii a second. */
 const SWIRL = 0.02
-/**
- * Most steps taken in one frame. `?simsteps=48` lets a software renderer (a
- * frame every half second or so) run the paint in real time for screenshots;
- * not for timing.
- */
-const SUBSTEPS = Number(new URLSearchParams(location.search).get('simsteps')) || 3
 /** Pigment the brushed-in water carries, per unit of water. */
 const CARRY = 0.2
 /** How fast re-wetting lifts dried pigment back into the water (per second, fully wet). */
@@ -283,7 +277,7 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
         uCores.value.set(...DROPS[breaths % DROPS.length])
       }
       growing = inject > 0
-      const n = Math.min(SUBSTEPS, Math.max(1, Math.round(dt * 60)))
+      const n = Math.max(1, Math.round(dt * 60))
       uDt.value = Math.min(MAX_DT, dt / n)
       uGrow.value = grow
       uWet.value = wet

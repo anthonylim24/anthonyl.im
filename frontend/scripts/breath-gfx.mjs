@@ -12,8 +12,9 @@
  * whatever else the machine runs. Pass several URLs to interleave them run
  * by run (A, B, A, B …), so load from other processes hits every side alike.
  * A URL's query rides along on every page (`--url 'http://localhost:5173/?quality=base'`).
- * At SwiftShader's pace the wet-paint bloom runs in slow motion; shoot with
- * `?simsteps=48` to see it at real speed, and time without it.
+ * At SwiftShader's pace the wet-paint bloom runs in slow motion (the stage
+ * caps a frame's step at 1/30 s); breath-truespeed.mjs shoots it at true
+ * speed.
  *
  *   xvfb-run -a node scripts/breath-gfx.mjs <out-dir> [--url http://localhost:5173] [--url …] [--runs 1] [--ms 10000] [--shots 0]
  *
