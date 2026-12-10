@@ -43,6 +43,7 @@ import {
   createEyeMaterial,
   createLimUniforms,
   floorGlowMaterial,
+  FLOOR_Y,
   floorMaterial,
   gel,
   haloMaterial,
@@ -303,9 +304,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // A jelly you can see into, drawn after everything solid (the floor included). It still writes depth,
   // normals and motion like a solid, so the screen-space passes treat it as the surface it is. The
   // outline draws after it, so Lim's own depth hides all of the shell but the band round its edge.
+  const pu = createPlaceUniforms()
+  const floorPlace = { amount: pu.amount, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }
   let bodyMat: THREE.NodeMaterial
   if (u.proxies) {
-    bodyMat = limJelly(u, u.proxies, limN, anchors)
+    bodyMat = limJelly(u, u.proxies, limN, anchors, floorPlace)
   } else {
     const body = limBodyColor(u, limN, anchors)
     bodyMat = new THREE.MeshBasicNodeMaterial({ transparent: true })
@@ -387,7 +390,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const limParts = [limMesh, limHull, tuftMesh, tuftHull, halo, ...eyes]
 
   // ── Floor, shadows, ripples ──────────────────────────────────────
-  const pu = createPlaceUniforms()
   let site: PlaceSpec | null = opts.world?.place ?? null
   /** Tweaks on top of the place (or of the studio): weather, gravity, grip, light. */
   let mods: Tweak = { ...opts.world?.tweak }
@@ -408,12 +410,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   easePlace(pu, site, 1)
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(40, 30),
-    floorMaterial(u, { amount: pu.amount, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }),
+    floorMaterial(u, floorPlace),
   )
   floor.rotation.x = -Math.PI / 2
   floor.position.z = 3
-  // A hair below the contact plane, so the ink line closes under every body.
-  floor.position.y = -0.045
+  floor.position.y = FLOOR_Y
   const setRung = (rung: Rung) => post?.setRung(rung)
   scene.add(floor)
   // The sky rides on the camera, far behind everything, so it always fills the view.

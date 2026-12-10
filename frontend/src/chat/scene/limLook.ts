@@ -17,9 +17,6 @@ import {
   log,
   positionView,
   refract,
-  screenUV,
-  sqrt,
-  viewportTexture,
   clamp,
   clearcoatNormalView,
   clearcoatRoughness,
@@ -73,7 +70,7 @@ import {
 import type { Node } from 'three/webgpu'
 import type { Vec3 } from '../../three/jelly'
 import type { Paint } from '../world/spec'
-import { createProxies, shadeFloor, surfaceLight, type Proxies } from './proxies'
+import { createProxies, MARGIN, shadeFloor, surfaceLight, type Proxies } from './proxies'
 
 export type F = Node<'float'>
 export type V2 = Node<'vec2'>
@@ -632,55 +629,48 @@ const IOR = 1.2
 
 /**
  * Lim's body in the lit look, a jelly you look into. The view ray bends in at the surface, crosses
- * the body (Lim's proxy ellipsoid gives the chord) and bends out again toward whatever was drawn
- * behind: the stage as it stood just before Lim, copied once a frame. On the way the jelly absorbs
- * (Beer–Lambert: deep coral where it is thick, nearly clear at the rim), clouds (a milky share that
- * takes the studio's light like a surface) and scatters the key and rim forward (Henyey–Greenstein),
- * so it glows when lit from behind. The paint, the bubbles and the softbox highlights sit on top.
- *
- * Its colour replaces what is behind it rather than blending over it, since the refraction already
- * carries the background; alpha keeps the share of the page that still shows through a clear rim.
+ * the body (Lim's proxy ellipsoid gives the chord) and bends out again; where it then meets the floor,
+ * the jelly shows the floor there, drawn from the floor's own colour and Lim's shadow and caustic on
+ * it. No copy of the stage is taken: the floor is a function of where the ray lands. Whatever the bent
+ * ray misses (the sky, the page, a toy behind) shows straight through, by blending, as much as the
+ * jelly lets through. On the way the jelly absorbs (Beer–Lambert: deep coral where it is thick, nearly
+ * clear at the rim), clouds (a milky share that takes the studio's light like a surface) and scatters
+ * the key and rim forward (Henyey–Greenstein), so it glows when lit from behind. The paint, the bubbles
+ * and the softbox highlights sit on top.
  */
-export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 }, a: FaceAnchors): THREE.MeshPhysicalNodeMaterial {
+export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 }, a: FaceAnchors, place: FloorPlace): THREE.MeshPhysicalNodeMaterial {
   const body = limBodyColor(u, n, a)
   const s = body.skin
   const m = plastic(u, body.color, { normal: n.view, rough: 0.3, from: 1 })
-  const at = px.place.element(0) as unknown as Node<'vec4'>
-  const axes = vec3(1).div((px.inverse.element(0) as unknown as Node<'vec4'>).xyz)
+  const at = (px.place.element(0) as unknown as Node<'vec4'>).xyz
+  // Lim's own size: the proxy's half-axes carry a margin for the shadows, which a chord must not.
+  const inv = (px.inverse.element(0) as unknown as Node<'vec4'>).xyz.mul(MARGIN)
   const toWorld = (d: V3) => normalize(cameraWorldMatrix.mul(vec4(d, 0)).xyz)
   const eye = normalize(positionView)
   const inward = toWorld(refract(eye, n.view, 1 / IOR))
-  // The chord through the ellipsoid along the bent ray, solved in its unit-sphere space.
-  const o = positionWorld.sub(at.xyz).div(axes)
-  const d = inward.div(axes)
-  const qa = dot(d, d)
-  const qb = dot(o, d)
-  const root = sqrt(max(qb.mul(qb).sub(qa.mul(dot(o, o).sub(1))), 0))
-  const far = qb.negate().add(root).div(qa)
-  const thick = max(far.sub(max(qb.negate().sub(root).div(qa), 0)), 0)
-  const exit = positionWorld.add(inward.mul(far.max(0)))
-  const exitN = normalize(exit.sub(at.xyz).div(axes.mul(axes)))
+  // The chord along the bent ray, in the ellipsoid's unit-sphere space, from the point of the sphere
+  // this pixel stands for: so it falls to nothing at the silhouette, however Lim's shape strays from it.
+  const o = normalize(positionWorld.sub(at).mul(inv))
+  const d = inward.mul(inv)
+  const thick = max(dot(o, d).mul(-2).div(dot(d, d)), 0)
+  const far = o.add(d.mul(thick))
+  const exit = at.add(far.div(inv))
+  const exitN = normalize(far.mul(inv))
   const bent = refract(inward, exitN.negate(), IOR)
   // Past the critical angle the ray reflects back in; carrying on straight is close enough there. Near it
   // the way out grazes the surface, so ease to the straight ray first: a hard switch cuts sharp shapes
   // into the base, where the rays leave at a slant.
   const cosOut = dot(inward, exitN)
   const out = normalize(mix(inward, bent, smoothstep(0, 0.3, float(1).sub(cosOut.mul(cosOut).oneMinus().mul(IOR * IOR)))))
-  // What it meets: the floor if it heads down to it, else whatever stands a few units further on.
-  const seen = exit.add(out.mul(clamp(float(-0.045).sub(exit.y).div(min(out.y, -0.001)), 0, 4)))
-  const clipAt = (p: V3) => {
-    const c = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1)))
-    return c.xy.div(c.w).mul(vec2(0.5, -0.5))
-  }
-  // The stage as it stands when Lim is drawn; filtered, so the bent rays sample smoothly.
-  const framebuffer = Object.assign(new THREE.FramebufferTexture(1, 1), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
-  const stage = viewportTexture(screenUV, null, framebuffer)
-  const behind = stage.sample(screenUV.add(clipAt(seen).sub(clipAt(positionWorld)))) as unknown as Node<'vec4'>
+  // Where it lands on the floor, and how much of the floor is there to see (none once it heads up or out past the fade).
+  const hit = exit.add(out.mul(max(float(FLOOR_Y).sub(exit.y).div(min(out.y, -0.001)), 0)))
+  const onFloor = smoothstep(0.02, 0.12, out.y.negate()).mul(floorOpacity(hit.xz as V2))
+  const ground = shadeFloor(px, vec3(hit.x, FLOOR_Y, hit.z), floorColor(u, place, hit.xz as V2), floorLook(u), 0, 1)
   // Absorption tuned so the body's own colour comes through after about one radius.
-  const sigma = log(max(s.base, vec3(0.02))).negate().mul(0.95)
+  const sigma = log(max(s.base, vec3(0.02))).negate().mul(0.7)
   const absorb = exp(sigma.mul(thick).negate())
-  const milk = float(1).sub(exp(thick.mul(-0.3)))
-  const clear = float(1).sub(body.paint).mul(float(1).sub(milk))
+  const milk = float(1).sub(exp(thick.mul(-0.12)))
+  const through = absorb.mul(float(1).sub(body.paint).mul(float(1).sub(milk)))
   // Forward scattering: light crossing a moderate depth of jelly toward the eye.
   const hg = (toLight: V3, g: number) => {
     const cos = dot(toLight, toWorld(eye))
@@ -689,23 +679,33 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const scatter = float(1).sub(exp(thick.mul(-1.4))).mul(exp(thick.mul(-0.55))).mul(float(1).sub(body.paint))
   // Scattered inside the jelly, the light takes the jelly's own colour, warmed toward its glow.
   const glow = px.keyColor.mul(hg(px.key, 0.35)).add(px.rimColor.mul(hg(px.rim, 0.55))).mul(mix(s.base, col(PAL.glow), 0.35)).mul(scatter).mul(2.4)
-  m.colorNode = saturation(mix(body.color.mul(mix(float(0.18), float(1), milk)), body.color, body.paint), 1.14)
-  // At night the jelly glows a little from inside, most where it is deep enough to hold the light.
-  const inner = mix(s.base, col(PAL.glow), 0.3).mul(u.night).mul(milk.add(scatter)).mul(0.13)
-  m.emissiveNode = behind.rgb.mul(absorb).mul(clear).add(glow).add(inner).add((m.emissiveNode as V3 | null) ?? vec3(0))
-  m.opacityNode = float(1).sub(float(1).sub(behind.a).mul(clear).mul(dot(absorb, vec3(0.3, 0.55, 0.15))))
+  m.colorNode = saturation(mix(body.color.mul(mix(float(0.06), float(1), milk)), body.color, body.paint), 1.14)
+  // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
+  // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
+  const focus = pow(saturate(dot(exitN, px.key.negate())), 28).mul(float(1).sub(exp(thick.mul(-1.2)))).mul(float(1).sub(body.paint))
+  const pool = col(PAL.glow).mul(px.keyColor).mul(focus.mul(2.4))
+  // At night the jelly glows from inside, most where it is deep enough to hold the light.
+  const inner = mix(s.base, col(PAL.glow), 0.5).mul(u.night).mul(scatter.add(float(1).sub(exp(thick.mul(-0.8))).mul(0.3))).mul(0.28)
+  m.emissiveNode = glow.add(pool).add(inner).add((m.emissiveNode as V3 | null) ?? vec3(0))
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), output) as unknown as Node<'vec4'>
+  // Premultiplied: the jelly's own light and the floor it shows, over what is left of the stage behind.
+  // Blending lets the stage through in one share for all three channels; the jelly's colour shifts
+  // what comes through as it would the backdrop it usually stands against, so a clear rim still tints.
+  const share = dot(through, vec3(0.3, 0.55, 0.15))
+  const backdrop = mix(col('#FCE9DE'), col('#2A2250'), u.night)
+  const tint = through.sub(share).mul(backdrop).mul(float(1).sub(onFloor))
+  const seen = vec4(max(toned.rgb.add(through.mul(ground).mul(onFloor)).add(tint), 0), float(1).sub(share.mul(float(1).sub(onFloor))))
   const edge = edgeDistance()
-  const lined = inked(toned, mix(s.shade.mul(0.62), s.shade.mul(0.4), u.night), lineCover(u, edge))
-  // The outermost pixel is only partly Lim: blend it with the stage straight behind, an edge the
-  // temporal resolve no longer has to rescue while Lim moves (its skin's motion is not in the velocity).
-  m.outputNode = mix(stage as unknown as Node<'vec4'>, lined, saturate(edge.add(0.5)))
+  const lined = inked(seen, mix(s.shade.mul(0.62), s.shade.mul(0.4), u.night), lineCover(u, edge))
+  // The outermost pixel is only partly Lim: let the stage behind it through, an edge the temporal resolve
+  // no longer has to rescue while Lim moves (its skin's motion is not in the velocity).
+  m.outputNode = lined.mul(saturate(edge.add(0.5)))
   m.transparent = true
   m.blending = THREE.CustomBlending
   m.blendSrc = THREE.OneFactor
-  m.blendDst = THREE.ZeroFactor
+  m.blendDst = THREE.OneMinusSrcAlphaFactor
   m.blendSrcAlpha = THREE.OneFactor
-  m.blendDstAlpha = THREE.ZeroFactor
+  m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor
   return m
 }
 
@@ -853,7 +853,7 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
 const rainbow = (h: F): V3 => cos(vec3(0, 0.33, 0.67).add(h).mul(6.2832)).mul(0.5).add(0.5) as unknown as V3
 
 /** What the floor needs to know about the place Lim is in (see scene/env.ts). */
-type FloorPlace = {
+export type FloorPlace = {
   amount: F
   floor: Node<'color'>
   dots: Node<'color'>
@@ -862,18 +862,11 @@ type FloorPlace = {
   pattern: F[]
 }
 
-export function floorMaterial(u: LimUniforms, place: FloorPlace) {
-  const mat = u.lit ? new THREE.MeshStandardNodeMaterial({ transparent: true }) : new THREE.MeshBasicNodeMaterial({ transparent: true })
-  if (mat instanceof THREE.MeshStandardNodeMaterial) {
-    // Unlit all the same (the floor keeps its exact colours and takes shadows from the catcher), but
-    // it tells the reflection pass how polished it is: the studio's floor a little, the disco floor more.
-    mat.lights = false
-    // Premultiplied, so its own opacity, not its reflectivity, weighs what it leaves in the reflection pass's targets.
-    mat.premultipliedAlpha = true
-    mat.metalnessNode = float(0.22).mul(float(1).sub(place.amount)).add(u.disco.mul(0.3))
-    mat.roughnessNode = float(0.06)
-  }
-  const wp = positionWorld.xz as V2
+/** The floor's height: a hair below the contact plane, so a line closes under every body. */
+export const FLOOR_Y = -0.045
+
+/** The floor's own colour at `wp` (world x, z) before any light: the studio's rug and dots, or the place's ground. */
+export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2): V3 {
   const grid = wp.mul(1.5)
   const cell = fract(grid).sub(0.5)
   const id = floor(grid)
@@ -912,20 +905,36 @@ export function floorMaterial(u: LimUniforms, place: FloorPlace) {
   ringCol = mix(ringCol, (place.rug as unknown as V3).mul(0.86), place.amount)
 
   c = mix(c, rugCol, rug.mul(mix(float(1), float(0.82), u.disco)))
-  c = mix(c, ringCol, ring.mul(rug))
-  if (u.proxies) {
-    c = shadeFloor(u.proxies, positionWorld, c, {
-      shadow: col(PAL.shadow),
-      shade: mix(float(0.42), float(0.62), u.night),
-      occlusion: float(0.3),
-      bounce: float(0.35),
-      caustic: mix(float(0.42), float(0.3), u.night),
-    })
+  return mix(c, ringCol, ring.mul(rug))
+}
+
+/** How the lit look's floor wears the proxies' light (`shadeFloor`). */
+const floorLook = (u: LimUniforms) => ({
+  shadow: col(PAL.shadow),
+  shade: mix(float(0.42), float(0.62), u.night),
+  occlusion: float(0.3),
+  bounce: float(0.35),
+  caustic: mix(float(0.42), float(0.3), u.night),
+})
+
+/** The floor thins out with distance: into the page in the studio, into the backdrop's ground (the same colour) anywhere else. */
+const floorOpacity = (wp: V2) => smoothstep(-7.5, -2.5, wp.y).mul(float(1).sub(smoothstep(9, 12, abs(wp.x))))
+
+export function floorMaterial(u: LimUniforms, place: FloorPlace) {
+  const mat = u.lit ? new THREE.MeshStandardNodeMaterial({ transparent: true }) : new THREE.MeshBasicNodeMaterial({ transparent: true })
+  if (mat instanceof THREE.MeshStandardNodeMaterial) {
+    // Unlit all the same (the floor keeps its exact colours and takes shadows from the catcher), but
+    // it tells the reflection pass how polished it is: the studio's floor a little, the disco floor more.
+    mat.lights = false
+    // Premultiplied, so its own opacity, not its reflectivity, weighs what it leaves in the reflection pass's targets.
+    mat.premultipliedAlpha = true
+    mat.metalnessNode = float(0.22).mul(float(1).sub(place.amount)).add(u.disco.mul(0.3))
+    mat.roughnessNode = float(0.06)
   }
-  mat.colorNode = c
-  // The floor thins out with distance: into the page in the studio, into the
-  // backdrop's ground (the same colour) anywhere else.
-  mat.opacityNode = smoothstep(-7.5, -2.5, wp.y).mul(float(1).sub(smoothstep(9, 12, abs(wp.x))))
+  const wp = positionWorld.xz as V2
+  const c = floorColor(u, place, wp)
+  mat.colorNode = u.proxies ? shadeFloor(u.proxies, positionWorld, c, floorLook(u)) : c
+  mat.opacityNode = floorOpacity(wp)
   return mat
 }
 

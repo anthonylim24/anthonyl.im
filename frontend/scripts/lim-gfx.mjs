@@ -5,7 +5,7 @@
 //       [--graphics high|auto] [--rung lit|ao|ssr[,...]] [--rounds 1] [--frames 12] [--settle 20] [--webgl] [--hop 6 [--stunt flip]]
 //       [--scenes day,day-toys,night,night-toys] [--still]
 //
-// `--vs` adds a second server, run in alternation with the first so both see the same machine. `--rung`
+// `--vs` adds more servers (comma-separated), run in alternation with the first so all see the same machine. `--rung`
 // starts Auto on that rung (its remembered fit); several rungs alternate like servers do. `--webgl` hides WebGPU, so the stage falls back to WebGL2.
 // `--still` asks for reduced motion: the stage freezes in the same pose every run (on the `lit` rung), for pictures to
 // compare. It draws only on a change, so the sample redraws that one pose `--frames` times (after 3 unmeasured), each
@@ -22,10 +22,10 @@ import path from 'node:path'
 const [OUT, ...rest] = process.argv.slice(2)
 if (!OUT) throw new Error('usage: lim-gfx.mjs <out-dir> [--base url] [--vs url] ...')
 const args = Object.fromEntries(rest.reduce((pairs, a, i, all) => (a.startsWith('--') ? [...pairs, [a.slice(2), all[i + 1]?.startsWith('--') ? true : (all[i + 1] ?? true)]] : pairs), []))
-const SERVERS = [args.base ?? 'http://localhost:5173', ...(args.vs ? [args.vs] : [])]
+const SERVERS = [args.base ?? 'http://localhost:5173', ...(args.vs ? String(args.vs).split(',') : [])]
 const RUNGS = args.rung ? String(args.rung).split(',') : [null]
 /** Every server on every rung asked for, alternated round by round. */
-const SIDES = SERVERS.flatMap((server, s) => RUNGS.map((rung) => ({ server, rung, tag: `${s ? 'vs' : 'base'}${rung ? `-${rung}` : ''}` })))
+const SIDES = SERVERS.flatMap((server, s) => RUNGS.map((rung) => ({ server, rung, tag: `${s ? `vs${SERVERS.length > 2 ? s : ''}` : 'base'}${rung ? `-${rung}` : ''}` })))
 const ROUNDS = Number(args.rounds ?? 1)
 const FRAMES = Number(args.frames ?? 12)
 const SETTLE_S = Number(args.settle ?? 20)
