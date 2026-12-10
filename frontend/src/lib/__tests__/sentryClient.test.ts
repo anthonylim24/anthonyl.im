@@ -13,7 +13,7 @@ const sdk = vi.hoisted(() => ({
 }))
 vi.mock("@sentry/react", () => sdk)
 
-import { describeEvent, initSentry } from "../sentryClient"
+import { addReplayWhenIdle, describeEvent, initSentry, REPLAY_ON_ERROR_SAMPLE_RATE } from "../sentryClient"
 import { browserContext } from "../sentryBrowser"
 import { REPLAY_OPTIONS, scrubRecordingEvent } from "../sentryReplay"
 import { appOf, routeName } from "../sentryRoutes"
@@ -129,6 +129,7 @@ describe("scrubbing what tracing and replay add", () => {
       data: { tag: "performanceSpan", payload: { op: "resource.fetch", description: `/api/places?key=AIzaSECRET` } },
     })
     expect(request.data.payload.description).toBe("/api/places?[query]")
+    // The SDK never hands the hook a snapshot; if it did, the page's styles would pass untouched.
     const snapshot = { type: 2, data: { node: { textContent: "a{background:url(/x.png?v=1)}" } } }
     expect(scrubRecordingEvent(snapshot)).toEqual({ type: 2, data: { node: { textContent: "a{background:url(/x.png?v=1)}" } } })
   })
@@ -148,23 +149,31 @@ describe("initSentry", () => {
       (entry) => entry.name === name,
     )
 
-  it("records no session for its own sake, and masks the one an error keeps", async () => {
+  it("records no replay: the chunk is not fetched while the rate is 0", async () => {
+    expect(REPLAY_ON_ERROR_SAMPLE_RATE).toBe(0)
     expect(options().replaysSessionSampleRate).toBe(0)
+    expect(options().replaysOnErrorSampleRate).toBe(0)
     expect(integration("Replay")).toBeUndefined()
-    // Replay arrives later, in its own chunk.
-    await vi.waitFor(() => expect(sdkAddIntegration).toHaveBeenCalled(), { timeout: 5_000 })
-    expect(sdkAddIntegration.mock.calls[0][0]).toMatchObject({ name: "Replay", options: REPLAY_OPTIONS })
-    expect(REPLAY_OPTIONS).toMatchObject({ maskAllText: true, maskAllInputs: true, blockAllMedia: true, networkDetailAllowUrls: [] })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(sdkAddIntegration).not.toHaveBeenCalled()
   })
 
-  it("does not fetch Replay for someone saving data", async () => {
-    await vi.waitFor(() => expect(sdkAddIntegration).toHaveBeenCalled(), { timeout: 5_000 })
-    sdkAddIntegration.mockClear()
+  it("turned on, fetches Replay when the browser is idle, but not for someone saving data", async () => {
     vi.stubGlobal("navigator", { connection: { saveData: true } })
-    initSentry("https://k@o1.ingest.sentry.io/1")
+    addReplayWhenIdle(1)
     await new Promise((resolve) => setTimeout(resolve, 50))
     vi.unstubAllGlobals()
     expect(sdkAddIntegration).not.toHaveBeenCalled()
+
+    vi.stubGlobal("requestIdleCallback", (run: () => void) => setTimeout(run, 0))
+    addReplayWhenIdle(1)
+    await vi.waitFor(() => expect(sdkAddIntegration).toHaveBeenCalled(), { timeout: 5_000 })
+    expect(sdkAddIntegration.mock.calls[0][0]).toMatchObject({ name: "Replay", options: REPLAY_OPTIONS })
+  })
+
+  it("would mask every text, input, picture and link address", () => {
+    expect(REPLAY_OPTIONS).toMatchObject({ maskAllText: true, maskAllInputs: true, blockAllMedia: true, networkDetailAllowUrls: [] })
+    expect(REPLAY_OPTIONS.maskAttributes).toContain("href")
   })
 
   it("traces a share of page loads without touching fetch or any request's headers", () => {
@@ -208,7 +217,13 @@ describe("initSentry", () => {
     expect(sdk.addEventProcessor).toHaveBeenCalledTimes(1)
   })
 
-  it("has no release in a build that was not given a commit", () => {
+  it("reports the commit index.html names as its release, and none without it", () => {
     expect(options().release).toBeUndefined()
+    const meta = Object.assign(document.createElement("meta"), { name: "app-commit", content: " 0c83f43a " })
+    document.head.append(meta)
+    sdk.init.mockClear()
+    initSentry("https://k@o1.ingest.sentry.io/1")
+    meta.remove()
+    expect(options().release).toBe("0c83f43a")
   })
 })

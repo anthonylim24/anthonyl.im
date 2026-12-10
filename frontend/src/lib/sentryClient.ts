@@ -28,10 +28,18 @@ const INTEGRATIONS = new Set(["EventFilters", "FunctionToString", "GlobalHandler
  * plan holds 5 million a month, so this is under it up to 200,000 page views.
  */
 export const TRACES_SAMPLE_RATE = 0.5
-/** No session is recorded for its own sake; one with an error is, up to the plan's 50 a month. */
-export const REPLAY_ON_ERROR_SAMPLE_RATE = 1
+/**
+ * Session Replay of a session that had an error. Off: at 0 its chunk is never
+ * fetched. A recording's text and inputs are masked, but the SDK offers no
+ * hook over the page's address or an element's attributes inside it, so an
+ * invite link's token would leave with it (docs/observability.md#sentry).
+ * Read that before raising this; the plan holds 50 replays a month.
+ */
+export const REPLAY_ON_ERROR_SAMPLE_RATE: number = 0
 
-declare const __APP_COMMIT__: string
+/** The commit this build is of, which the build wrote into index.html (vite.config.ts). */
+export const appCommit = (): string | undefined =>
+  document.querySelector<HTMLMetaElement>('meta[name="app-commit"]')?.content.trim() || undefined
 
 /**
  * What every error and replay goes through before `beforeSend`: it is filed
@@ -58,8 +66,8 @@ export function named<O extends { name: string; attributes?: Record<string, unkn
 const savesData = () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
 
 /** Fetch Session Replay when the browser has nothing better to do, and start its buffer. */
-function addReplayWhenIdle(): void {
-  if (REPLAY_ON_ERROR_SAMPLE_RATE <= 0 || savesData()) return
+export function addReplayWhenIdle(rate: number = REPLAY_ON_ERROR_SAMPLE_RATE): void {
+  if (rate <= 0 || savesData()) return
   const start = () =>
     void importWithRetry(() => import("./sentryReplay"))
       .then(({ replay }) => getClient()?.addIntegration(replay()))
@@ -75,7 +83,7 @@ export function initSentry(dsn: string): void {
     // One build serves production and every PR preview; the host tells them apart.
     environment: window.location.hostname === "anthonyl.im" ? "production" : "preview",
     // The commit the build was made from, the same one its source maps were uploaded under.
-    release: __APP_COMMIT__ || undefined,
+    release: appCommit(),
     integrations: (defaults) => [
       ...defaults.filter((integration) => INTEGRATIONS.has(integration.name)),
       // One session a page load, for the crash-free rate of a release.

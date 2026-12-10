@@ -11,9 +11,6 @@ import { defineConfig, searchForWorkspaceRoot } from "vite"
 const appCommit = (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "").trim()
 
 export default defineConfig({
-  // Read by lib/sentryClient.ts alone, so a new commit changes that lazy
-  // chunk's hash and no other file's.
-  define: { __APP_COMMIT__: JSON.stringify(appCommit) },
   plugins: [
     stylex.vite({
       importSources: [
@@ -34,6 +31,14 @@ export default defineConfig({
       lightningcssOptions: { minify: true },
     }),
     react(),
+    // The commit goes into index.html, the one file with no hash in its name,
+    // where lib/sentryClient.ts reads it. In a script it would change that
+    // chunk's hash, then the hash of every chunk that names it, on every deploy.
+    {
+      name: "app-commit-meta",
+      transformIndexHtml: () =>
+        appCommit ? [{ tag: "meta", attrs: { name: "app-commit", content: appCommit }, injectTo: "head" as const }] : [],
+    },
     // Source maps for Sentry's stack traces (docs/observability.md#sentry),
     // only in a build that was given the token to upload them. The maps are
     // sent to Sentry and never written to dist. Without the token the plugin
@@ -45,9 +50,9 @@ export default defineConfig({
             project: "anthonyl-im-web",
             authToken: process.env.SENTRY_AUTH_TOKEN,
             sourcemaps: { delete: true },
-            // The release the browser reports (`__APP_COMMIT__`). Not injected
-            // by the plugin: that writes the commit into every chunk, and
-            // every deploy would then change every file's hash.
+            // The release the browser reports (the `app-commit` meta above).
+            // Not injected by the plugin: that writes the commit into every
+            // chunk, and every deploy would then change every file's hash.
             release: appCommit ? { name: appCommit, inject: false } : { create: false, inject: false },
             telemetry: false,
             // A refused token or an outage at Sentry costs the maps, not the deploy.
