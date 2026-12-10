@@ -25,6 +25,7 @@ import { clerkInstanceKind, isPreviewEnvironment, railwayPublicHost } from "./sr
 import { mountApi } from "./src/mountApi";
 import { mountSite } from "./src/distFiles";
 import { traceRequests } from "./src/tracing";
+import { reportServerErrors } from "./src/sentry";
 
 const app = new Hono();
 // A Railway PR environment (docs/pr-previews.md) answers on its own
@@ -60,7 +61,7 @@ if (preview) {
     c.res.headers.set("X-Robots-Tag", "noindex, nofollow");
   });
 }
-app.onError(onError);
+app.onError(reportServerErrors(onError));
 
 // Clerk Agent Tasks — mint a one-time sign-in URL for AI agents / Playwright
 // against production or a PR preview. 404 until CLERK_SECRET_KEY and

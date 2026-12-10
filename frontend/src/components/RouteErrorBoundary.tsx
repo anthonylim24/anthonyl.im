@@ -1,5 +1,6 @@
 import { Component, createRef, type ErrorInfo, type ReactNode } from 'react'
 import { isChunkLoadError, reloadForNewBuild } from '@/lib/lazyRetry'
+import { captureClientError } from '@/lib/sentry'
 import { reportClientEvent } from '@/lib/telemetry'
 import { loadErrorFont } from '@/lib/webFonts'
 import { sx } from '@/styles/merge'
@@ -72,6 +73,8 @@ export class RouteErrorBoundary extends Component<Props, State> {
     reportClientEvent(isChunkLoadError(error) ? 'chunk_load_failed' : 'route_crashed', `${error.name}: ${error.message}`, {
       app: this.props.app,
     })
+    // A missing chunk is a deploy, not a bug: only a crash goes to Sentry.
+    if (!isChunkLoadError(error)) captureClientError(error, { app: this.props.app })
     // A chunk that no longer exists means a newer build is live: reload into
     // it once. A second failure inside a minute shows the fallback instead.
     if (isChunkLoadError(error)) reloadForNewBuild()
