@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { getPostHogConfig, hasAnalyticsPrivacyOptOut, loadInflectTracking, shouldLoadInflect } from '../analytics'
+import { getPostHogConfig, hasAnalyticsPrivacyOptOut, loadInflectTracking, POSTHOG_PROXY_PATH, shouldLoadInflect } from '../analytics'
 
 describe('Inflect tracking', () => {
   it('skips sign-in and Trips, whose URLs carry tokens', () => {
@@ -36,27 +36,21 @@ describe('Inflect tracking', () => {
 })
 
 describe('getPostHogConfig', () => {
+  const PROD = { PROD: true }
+
   it('returns null when no PostHog key is configured', () => {
-    expect(getPostHogConfig({})).toBeNull()
-    expect(getPostHogConfig({ VITE_POSTHOG_KEY: '   ' })).toBeNull()
+    expect(getPostHogConfig(PROD, {})).toBeNull()
+    expect(getPostHogConfig({ ...PROD, VITE_POSTHOG_KEY: '   ' }, {})).toBeNull()
   })
 
-  it('uses the default US PostHog host when only a key is configured', () => {
-    expect(getPostHogConfig({ VITE_POSTHOG_KEY: 'phc_project' })).toEqual({
-      key: 'phc_project',
-      apiHost: 'https://us.i.posthog.com',
-    })
+  it('stays off outside a production build', () => {
+    expect(getPostHogConfig({ VITE_POSTHOG_KEY: 'phc_project', PROD: false }, {})).toBeNull()
   })
 
-  it('trims the key and accepts a custom PostHog host', () => {
-    expect(
-      getPostHogConfig({
-        VITE_POSTHOG_KEY: '  phc_project  ',
-        VITE_POSTHOG_HOST: '  https://eu.i.posthog.com  ',
-      })
-    ).toEqual({
+  it('sends through our own origin, with the trimmed key', () => {
+    expect(getPostHogConfig({ ...PROD, VITE_POSTHOG_KEY: '  phc_project  ' }, {}, 'https://anthonyl.im')).toEqual({
       key: 'phc_project',
-      apiHost: 'https://eu.i.posthog.com',
+      apiHost: `https://anthonyl.im${POSTHOG_PROXY_PATH}`,
     })
   })
 
@@ -68,17 +62,8 @@ describe('getPostHogConfig', () => {
   })
 
   it('does not configure PostHog when browser privacy signals opt out', () => {
-    expect(
-      getPostHogConfig(
-        { VITE_POSTHOG_KEY: 'phc_project' },
-        { globalPrivacyControl: true }
-      )
-    ).toBeNull()
-    expect(
-      getPostHogConfig(
-        { VITE_POSTHOG_KEY: 'phc_project' },
-        { doNotTrack: '1' }
-      )
-    ).toBeNull()
+    const env = { ...PROD, VITE_POSTHOG_KEY: 'phc_project' }
+    expect(getPostHogConfig(env, { globalPrivacyControl: true })).toBeNull()
+    expect(getPostHogConfig(env, { doNotTrack: '1' })).toBeNull()
   })
 })

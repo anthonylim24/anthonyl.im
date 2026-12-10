@@ -52,7 +52,6 @@ ARG VITE_CLERK_PROXY_URL
 ARG VITE_SUPABASE_URL
 ARG VITE_SUPABASE_ANON_KEY
 ARG VITE_POSTHOG_KEY
-ARG VITE_POSTHOG_HOST
 ARG VITE_GOOGLE_PLACES_API_KEY
 ARG VITE_GOOGLE_MAP_TILES_API_KEY
 ARG VITE_ENABLE_SERVICE_WORKER
@@ -63,6 +62,9 @@ ARG VITE_SENTRY_DSN
 # gives the running service every variable, this one included; nothing at
 # runtime reads it. Unset, no maps are made.
 ARG SENTRY_AUTH_TOKEN
+# The commit, as the Sentry release of the browser's events and of the source
+# maps above. Railway leaves it unset on a rollback, which builds nothing.
+ARG RAILWAY_GIT_COMMIT_SHA
 RUN bun run build
 
 # Earlier builds' hashed files, kept for two weeks so a tab open across a

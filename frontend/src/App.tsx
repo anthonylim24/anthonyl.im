@@ -5,7 +5,7 @@ import { sx } from "@/styles/merge";
 import { useFavicon } from "./hooks/useFavicon";
 import { useLatestCallback } from "./hooks/useLatestCallback";
 import { useReducedMotion } from "./hooks/useReducedMotion";
-import { getPostHogConfig } from "./lib/analytics";
+import { track } from "./lib/analytics";
 import { reportClientEvent } from "./lib/telemetry";
 import { syncThemeColor } from "./lib/themeColor";
 import { chatbot } from "./styles/chatbot.stylex";
@@ -201,6 +201,7 @@ function App() {
       : reply;
   const { messages, turn, lastOutcome, busy, send, stop, regenerate, newChat, calm } = useChat({
     onSend: () => {
+      track("lim_question_asked", {});
       setNotice("");
       worldChanged.current = false;
       // A message that names a trick ("do a flip") gets the trick, not the hop.
@@ -253,6 +254,7 @@ function App() {
       return { text: honest(ops, reply || "Done!"), ok: true };
     },
     onDone: (firstReply, local) => {
+      track("lim_reply_finished", { first_reply: firstReply, local });
       if (local) {
         setNotice(worldChanged.current ? "Lim's world changed." : "Lim answered.");
         return;
@@ -260,7 +262,10 @@ function App() {
       stageRef.current?.cheer(firstReply);
       setNotice("Reply received.");
     },
-    onError: () => setNotice("The reply didn't come through. Try again."),
+    onError: () => {
+      track("lim_reply_failed", {});
+      setNotice("The reply didn't come through. Try again.");
+    },
   });
 
   const ordering = turn.phase === "ordering";
@@ -364,21 +369,6 @@ function App() {
     if (loader.phase === "chat-first" && isDesk()) composerRef.current?.focus();
     else mainRef.current?.focus({ preventScroll: true });
   }, [loader.phase]);
-
-  // PostHog (deferred — bundle-defer-third-party)
-  useEffect(() => {
-    const postHogConfig = getPostHogConfig();
-    if (postHogConfig) {
-      import("posthog-js")
-        .then(({ default: ph }) =>
-          ph.init(postHogConfig.key, {
-            api_host: postHogConfig.apiHost,
-            person_profiles: "identified_only",
-          }),
-        )
-        .catch(() => {});
-    }
-  }, []);
 
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 

@@ -9,6 +9,7 @@ import { bootIgWorker } from "./src/igPlaces/wire";
 import { createAgentSessionRouter } from "./src/routes/agentSession";
 import { parseAgentOnBehalfOf, parseAllowedRedirectHosts } from "./src/agentTasks";
 import { CLERK_FRONTEND_API, CLERK_PROXY_PATH, clerkProxyHeaders, createClerkProxy } from "./src/clerkProxy";
+import { createPosthogProxy, POSTHOG_PROXY_PATH } from "./src/posthogProxy";
 import {
   canReadMetrics,
   createReadiness,
@@ -118,6 +119,11 @@ if (config.clerkSecretKey) {
     proxyUrl: config.clerkProxyUrl,
   }));
 }
+
+// PostHog from our own origin (docs/observability.md#posthog). A tab sends a
+// batch every few seconds while replay records; the cap is for a runaway loop.
+app.use(`${POSTHOG_PROXY_PATH}/*`, createRateLimit({ windowMs: 60_000, max: 600, keyPrefix: "posthog", key: clientKey }));
+app.all(`${POSTHOG_PROXY_PATH}/*`, createPosthogProxy());
 
 const distPath = resolve(import.meta.dir, "../frontend/dist");
 

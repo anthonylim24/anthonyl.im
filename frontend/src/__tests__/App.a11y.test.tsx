@@ -1,11 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import App from '../App'
-
-vi.mock('../lib/analytics', () => ({
-  getPostHogConfig: () => null,
-}))
 
 describe('chatbot accessibility', () => {
   it('exposes a skip link, conversation landmark, and labeled composer', () => {

@@ -4,6 +4,7 @@ import { RotateCw } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useTabTitle } from "@/hooks/useTabTitle"
+import { track } from "@/lib/analytics"
 import { useAuthReady, useGetToken, useViewer } from "@/lib/safeAuth"
 import { joinFailure, type JoinFailure } from "./joinFailure"
 import { joinTrip } from "./tripsApi"
@@ -29,7 +30,9 @@ export function TripJoin() {
     let cancelled = false
     joinTrip(readToken, token, viewer.name ?? undefined).then(
       ({ trip }) => {
-        if (!cancelled) navigate(`/trips/${trip.slug ?? trip.id}`, { replace: true })
+        if (cancelled) return
+        track("trip_joined", {})
+        navigate(`/trips/${trip.slug ?? trip.id}`, { replace: true })
       },
       (err: unknown) => {
         if (!cancelled) setFailure(joinFailure(err))

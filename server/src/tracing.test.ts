@@ -153,6 +153,16 @@ describe("with tracing on", () => {
     expect(span.attributes["http.route"]).toBeUndefined();
   });
 
+  test("an invite token never reaches a span when its path is percent-encoded", async () => {
+    const app = new Hono();
+    app.use("*", traceRequests());
+    app.get("*", (c) => c.text("page"));
+    await app.request("/trips/%6aoin/s3cret-token", { headers: { traceparent } });
+    const [span] = exporter.getFinishedSpans();
+    expect(JSON.stringify(span.attributes)).not.toContain("s3cret-token");
+    expect(span.attributes["url.path"]).toBe("/trips/%6aoin/[token]");
+  });
+
   test("a failing upstream and a 500 are marked as errors", async () => {
     const app = new Hono();
     app.use("*", traceRequests());

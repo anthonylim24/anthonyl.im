@@ -116,7 +116,21 @@ export function canReadMetrics(c: Context, token: string | undefined): boolean {
 /** The path arrives percent-decoded, so a %0A in it would start a log line of its own. */
 const oneLine = (value: string) => value.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ");
 
-const INVITE_TOKEN = /(\/trips\/join\/|\/trips\/[^/?#\s]+\/invites\/)[^/?#\s"'\\]+/gi;
+// A router decodes a path before matching it, so `/trips/%6aoin/<token>` is
+// the invite page too, and a span or a browser's report carries the path as
+// written: each letter is itself or its percent-encoding. The browser's copy
+// is in frontend/src/lib/privacyScrub.ts.
+const word = (text: string) =>
+  [...text]
+    .map((letter) => {
+      const codes = [letter.toLowerCase(), letter.toUpperCase()].map((form) => `%${form.charCodeAt(0).toString(16)}`);
+      return `(?:${letter}|${codes.join("|")})`;
+    })
+    .join("");
+const INVITE_TOKEN = new RegExp(
+  `(\\/${word("trips")}\\/${word("join")}\\/|\\/${word("trips")}\\/[^/?#\\s]+\\/${word("invites")}\\/)[^/?#\\s"'\\\\]+`,
+  "gi",
+);
 
 /**
  * An invite token is a key to a trip: whoever holds one can join it. The page
@@ -129,7 +143,7 @@ export const redactInviteTokens = (value: string) => value.replace(INVITE_TOKEN,
 /** A request path as it may appear in a log line: one line, no invite token. */
 export const logPath = (path: string) => oneLine(redactInviteTokens(path));
 
-const QUIET = /^\/(assets\/|health$|favicon|icons\/|cf-fonts\/)/;
+const QUIET = /^\/(assets\/|health$|favicon|icons\/|cf-fonts\/|_lens\/)/;
 
 /** Tags each request with an id (Cloudflare's ray id when there is one),
  *  times it, and logs one line once it is answered. */

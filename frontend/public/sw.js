@@ -1,7 +1,7 @@
 // Trips is the only installable PWA, but this worker serves every app's shell
 // offline. Bump CACHE_VERSION on every behaviour change (AGENTS.md, "Service
 // Worker / Caching Contract").
-const CACHE_VERSION = 'korea-offline-v22'
+const CACHE_VERSION = 'korea-offline-v23'
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`
 // Hashed bundles pile up across deploys, so each new one trims the oldest
 // beyond this. One build is about 300 files; a visitor who opens every app
@@ -240,6 +240,12 @@ self.addEventListener('fetch', (event) => {
   // Never intercept the SW script itself — the browser uses a special update
   // path that bypasses the existing SW, but we belt-and-suspender it.
   if (url.pathname === '/sw.js') {
+    return
+  }
+
+  // PostHog through our proxy (server/src/posthogProxy.ts): its scripts are
+  // versioned upstream and its posts are not ours to cache.
+  if (url.pathname.startsWith('/_lens/')) {
     return
   }
 
