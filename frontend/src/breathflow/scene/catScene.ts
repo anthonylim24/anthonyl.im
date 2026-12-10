@@ -798,6 +798,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       .mul(float(1).sub(smoothstep(0.1, 0.17, abs(p.x))))
     let c = paint(pigmentMix(rest), 0.62, { pale: muzzle, occ: OCC.head, fur })
     c = glazeOn(c, uAMass, forehead.mul(0.55).mul(front))
+    // (By moonlight a glaze only glows brighter: the stripes are a little ink.)
+    c = { a: c.a, ink: c.ink.add(mean(aInk).mul(forehead.mul(front).mul(uNight).mul(0.4))) }
 
     // Blush.
     const cheek = (x: number) => float(1).sub(smoothstep(0.04, 0.11, length(vec2(p.x.sub(x), p.y.add(0.1).mul(1.5)))))
