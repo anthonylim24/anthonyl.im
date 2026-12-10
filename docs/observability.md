@@ -31,10 +31,10 @@ Errors only, in two Sentry projects of the `anthonylim` organization: `anthonyl-
 | Half | Where | Reports |
 |------|-------|---------|
 | Server | `server/src/sentry.ts`, started by the same preload as tracing | What `onError` answered with a 500 (tagged with method, path and request id), unhandled rejections, an uncaught exception before the process exits |
-| Browser | `frontend/src/lib/sentry.ts` (entry), `sentryClient.ts` (the lazy `sentry` chunk, fetched after `load`) | Uncaught errors and rejections from our own origin, and a route crash caught by `RouteErrorBoundary`. Not chunk-load failures |
+| Browser | `frontend/src/lib/sentry.ts` (entry), `sentryClient.ts` (the lazy `sentry` chunk, fetched after `load`, also when a boundary catches an error before it) | Uncaught errors and rejections from our own origin, and a route crash caught by `RouteErrorBoundary`. Not chunk-load failures |
 
 Sentry does no tracing here and registers no OpenTelemetry provider; the traces above are untouched. It wraps neither `Bun.serve` nor `fetch`, so `/health` and every request run as before. `bun --watch server/app.ts` has no preload, so a laptop reports nothing even with a DSN.
 
-Privacy: every `dataCollection` category is off (no user, cookies, headers, bodies, query strings or local variables), and no breadcrumbs or sessions are recorded. `beforeSend` cuts query strings out of URLs in an error's message (an upstream error can quote a URL with an API key in it) and redacts invite tokens. A new integration that reads requests needs the same care.
+Privacy: every `dataCollection` category is off (no user, cookies, headers, bodies, query strings or local variables), and no breadcrumbs or sessions are recorded. `beforeSend` goes through every string of an event outside its stack frames, cuts the query string off each URL and path (an upstream error can quote a URL with an API key or a user id in it) and redacts invite tokens; that covers what the SDK copies from a rejected value that is not an Error. A new integration that reads requests needs the same care.
 
 The browser's environment is `production` on `anthonyl.im` and `preview` on any other host; the server's is Railway's environment name. The server's release is the deployed commit. A frontend build given `SENTRY_AUTH_TOKEN` uploads its source maps to Sentry and leaves none in `dist` (`frontend/vite.config.ts`), so the browser's stack traces read as source; without the token they are minified. The server runs its TypeScript as written and needs none.

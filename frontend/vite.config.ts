@@ -37,6 +37,8 @@ export default defineConfig({
             authToken: process.env.SENTRY_AUTH_TOKEN,
             sourcemaps: { delete: true },
             telemetry: false,
+            // A refused token or an outage at Sentry costs the maps, not the deploy.
+            errorHandler: (error) => console.warn(`[sentry] source maps not uploaded: ${error.message}`),
           }),
         ]
       : []),

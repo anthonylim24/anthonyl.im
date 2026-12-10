@@ -58,8 +58,10 @@ ARG VITE_GOOGLE_MAP_TILES_API_KEY
 ARG VITE_ENABLE_SERVICE_WORKER
 ARG VITE_SENTRY_DSN
 # A secret, unlike the keys above: it uploads the build's source maps to
-# Sentry (frontend/vite.config.ts). It exists in this build stage only, which
-# the runtime image copies dist from and nothing else. Unset, no maps are made.
+# Sentry (frontend/vite.config.ts). The image keeps no trace of it: the
+# runtime stage copies dist from this one and nothing else. Railway still
+# gives the running service every variable, this one included; nothing at
+# runtime reads it. Unset, no maps are made.
 ARG SENTRY_AUTH_TOKEN
 RUN bun run build
 

@@ -1,30 +1,38 @@
 // What leaves the browser in a Sentry event is scrubbed here first. The
-// server's copy of the same rule: `redactInviteTokens` and `scrubText` in
-// server/src/observability.ts and server/src/sentry.ts.
+// server's copy of the same rule: `redactInviteTokens` in
+// server/src/observability.ts and `scrubEvent` in server/src/sentry.ts.
 
 const INVITE_TOKEN = /(\/trips\/join\/|\/trips\/[^/?#\s]+\/invites\/)[^/?#\s"'\\]+/gi
-const URL_QUERY = /(https?:\/\/[^\s"'?#]+)\?[^\s"']*/gi
+// An absolute URL's query, or a relative path's (`/rest/v1/trips?id=eq.…`).
+const URL_QUERY = /((?:https?:\/\/|\/)[^\s"'?#]*)\?[^\s"']*/gi
 
-/** An invite token is a key to a trip, and a query string can hold one or an API key. */
+/** An invite token is a key to a trip, and a query string can hold one, a row id or an API key. */
 export const scrubText = (value: string): string =>
   value.replace(URL_QUERY, "$1?[query]").replace(INVITE_TOKEN, "$1[token]")
 
-export interface ScrubbableEvent {
-  message?: string
-  exception?: { values?: { value?: string }[] }
-  request?: { url?: string; headers?: Record<string, string> }
+// Stack frames name our own files and quote our own source; the rest describes the SDK and the build.
+const KEPT_AS_IS = new Set(["stacktrace", "debug_meta", "sdk", "modules"])
+const MAX_DEPTH = 12
+
+function scrubDeep(value: unknown, depth: number): unknown {
+  if (typeof value === "string") return scrubText(value)
+  if (depth >= MAX_DEPTH || typeof value !== "object" || value === null) return value
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) value[i] = scrubDeep(value[i], depth + 1)
+    return value
+  }
+  const record = value as Record<string, unknown>
+  for (const key of Object.keys(record)) {
+    if (!KEPT_AS_IS.has(key)) record[key] = scrubDeep(record[key], depth + 1)
+  }
+  return value
 }
 
-/** Scrub the page address, the referrer and the error's own words. */
-export function scrubEvent<E extends ScrubbableEvent>(event: E): E {
-  if (event.message) event.message = scrubText(event.message)
-  for (const exception of event.exception?.values ?? []) {
-    if (exception.value) exception.value = scrubText(exception.value)
-  }
-  if (event.request?.url) event.request.url = scrubText(event.request.url)
-  const headers = event.request?.headers
-  for (const name of Object.keys(headers ?? {})) {
-    if (name.toLowerCase() === "referer") headers![name] = scrubText(headers![name])
-  }
-  return event
+/**
+ * Scrub every string in an event: the error's words, the page address, the
+ * referrer, and whatever the SDK copied in from a thrown or rejected value
+ * that was not an Error (`extra.__serialized__`).
+ */
+export function scrubEvent<E extends object>(event: E): E {
+  return scrubDeep(event, 0) as E
 }

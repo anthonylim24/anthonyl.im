@@ -13,20 +13,54 @@ interface SentryEnv {
   PROD: boolean
 }
 
-/** Errors thrown before the SDK loaded that are kept for it. */
-const MAX_EARLY = 5
+interface Held {
+  error: unknown
+  tags?: Record<string, string>
+}
+
+/** Errors that are kept for an SDK that has not loaded yet. */
+const MAX_HELD = 5
 
 export const sentryDsn = (env: SentryEnv = import.meta.env): string | null =>
   env.PROD ? env.VITE_SENTRY_DSN?.trim() || null : null
 
 let client: Promise<Client> | null = null
+/** Whether the page has loaded: before that, nothing fetches the SDK. */
+let pageLoaded = false
+const held: Held[] = []
+/** Removes the listeners that hold uncaught errors until the SDK has its own. */
+let stopHolding: (() => void) | null = null
+
+const hold = (error: unknown, tags?: Record<string, string>) => {
+  if (error && held.length < MAX_HELD) held.push({ error, tags })
+}
 
 function load(dsn: string): Promise<Client> {
-  client ??= importWithRetry(() => import("./sentryClient")).then((module) => {
-    module.initSentry(dsn)
-    return module
-  })
+  client ??= importWithRetry(() => import("./sentryClient"))
+    .then((module) => {
+      module.initSentry(dsn)
+      return module
+    })
+    .catch((error: unknown) => {
+      // A chunk that did not load this time may load the next: do not keep the failure.
+      client = null
+      throw error
+    })
   return client
+}
+
+/** Load the SDK if it is not in yet and give it what is held. */
+function send(dsn: string): void {
+  void load(dsn)
+    .then((module) => {
+      // From here the SDK's own handlers see uncaught errors.
+      stopHolding?.()
+      stopHolding = null
+      for (const { error, tags } of held.splice(0)) module.captureError(error, tags)
+    })
+    // A blocked or missing chunk: the page works without it, and what is
+    // held waits for the next report to try again.
+    .catch(() => {})
 }
 
 /**
@@ -35,37 +69,33 @@ function load(dsn: string): Promise<Client> {
  */
 export function installSentry(target: Window = window, dsn = sentryDsn()): void {
   if (!dsn) return
-  const early: unknown[] = []
-  const keep = (error: unknown) => {
-    if (error && early.length < MAX_EARLY) early.push(error)
-  }
   const onError = (event: ErrorEvent) => {
     if (event.filename && !event.filename.startsWith(target.location.origin)) return
-    keep(event.error)
+    hold(event.error)
   }
-  const onRejection = (event: PromiseRejectionEvent) => keep(event.reason)
+  const onRejection = (event: PromiseRejectionEvent) => hold(event.reason)
   target.addEventListener("error", onError)
   target.addEventListener("unhandledrejection", onRejection)
+  stopHolding = () => {
+    target.removeEventListener("error", onError)
+    target.removeEventListener("unhandledrejection", onRejection)
+  }
 
   const start = () => {
-    void load(dsn)
-      .then((module) => {
-        // From here the SDK's own handlers see them.
-        target.removeEventListener("error", onError)
-        target.removeEventListener("unhandledrejection", onRejection)
-        for (const error of early.splice(0)) module.captureError(error)
-      })
-      // A blocked or missing chunk: the page works without it.
-      .catch(() => {})
+    pageLoaded = true
+    send(dsn)
   }
   if (target.document.readyState === "complete") start()
   else target.addEventListener("load", start, { once: true })
 }
 
-/** Report an error a boundary caught. Does nothing with Sentry off. */
+/**
+ * Report an error a boundary caught. Before the page has loaded it is held
+ * with the rest, so the SDK still never competes with the first paint. Does
+ * nothing with Sentry off.
+ */
 export function captureClientError(error: unknown, tags?: Record<string, string>, dsn = sentryDsn()): void {
   if (!dsn) return
-  void load(dsn)
-    .then((module) => module.captureError(error, tags))
-    .catch(() => {})
+  hold(error, tags)
+  if (pageLoaded) send(dsn)
 }

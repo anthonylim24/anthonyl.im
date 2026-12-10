@@ -37,27 +37,43 @@ const INTEGRATIONS = new Set([
   "Modules",
 ]);
 
-const URL_QUERY = /(https?:\/\/[^\s"'?#]+)\?[^\s"']*/gi;
+// An absolute URL's query, or a relative path's: a Supabase error quotes
+// `/instagram_places?id=eq.…&user_id=eq.…`.
+const URL_QUERY = /((?:https?:\/\/|\/)[^\s"'?#]*)\?[^\s"']*/gi;
 
 /**
- * An upstream SDK's error message can quote the URL it called, and Gemini and
- * Google Maps carry their key in the query string; an invite token is a key
- * to a trip. Neither leaves the process.
+ * An upstream SDK's error message can quote the URL it called. Gemini and
+ * Google Maps carry their key in the query string, a Supabase query carries
+ * row and user ids, and an invite token is a key to a trip. None of them
+ * leaves the process.
  */
 export const scrubText = (value: string) => redactInviteTokens(value.replace(URL_QUERY, "$1?[query]"));
 
-interface ScrubbableEvent {
-  message?: string;
-  exception?: { values?: { value?: string }[] };
+// Stack frames name our own files and quote our own source; the rest describes the SDK and the image.
+const KEPT_AS_IS = new Set(["stacktrace", "debug_meta", "sdk", "modules"]);
+const MAX_DEPTH = 12;
+
+function scrubDeep(value: unknown, depth: number): unknown {
+  if (typeof value === "string") return scrubText(value);
+  if (depth >= MAX_DEPTH || typeof value !== "object" || value === null) return value;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) value[i] = scrubDeep(value[i], depth + 1);
+    return value;
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!KEPT_AS_IS.has(key)) record[key] = scrubDeep(record[key], depth + 1);
+  }
+  return value;
 }
 
-/** Scrub every place an error's own words appear in an event. */
-export function scrubEvent<E extends ScrubbableEvent>(event: E): E {
-  if (event.message) event.message = scrubText(event.message);
-  for (const exception of event.exception?.values ?? []) {
-    if (exception.value) exception.value = scrubText(exception.value);
-  }
-  return event;
+/**
+ * Scrub every string in an event: the error's words, the tags, and whatever
+ * the SDK copied in from a thrown or rejected value that was not an Error
+ * (`extra.__serialized__`).
+ */
+export function scrubEvent<E extends object>(event: E): E {
+  return scrubDeep(event, 0) as E;
 }
 
 /** Start reporting. Resolves to whether Sentry is on. */

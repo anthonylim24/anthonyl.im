@@ -60,12 +60,40 @@ describe("scrubbing", () => {
     expect(scrubText("no route for /trips/join/abc123DEF")).toBe("no route for /trips/join/[token]");
   });
 
-  test("every place an error's words appear is scrubbed", () => {
+  test("a relative URL's query string never leaves", () => {
+    expect(scrubText("PATCH /instagram_places?id=eq.42&user_id=eq.user_abc failed: 500")).toBe(
+      "PATCH /instagram_places?[query] failed: 500",
+    );
+  });
+
+  test("every string of an event is scrubbed, a rejected object's copy included", () => {
     const event = scrubEvent({
       message: "failed https://x.test/a?key=1",
-      exception: { values: [{ value: "at /trips/t1/invites/tok9" }, {}] },
+      exception: { values: [{ value: "at /trips/t1/invites/tok9" }, {}] as { value?: string }[] },
+      tags: { path: "/trips/join/tok9" },
+      extra: { __serialized__: { url: "/rest/v1/trips?user_id=eq.user_abc", nested: [{ link: "/trips/join/tok9" }], count: 3 } },
     });
     expect(event.message).toBe("failed https://x.test/a?[query]");
     expect(event.exception.values[0].value).toBe("at /trips/t1/invites/[token]");
+    expect(event.tags.path).toBe("/trips/join/[token]");
+    expect(event.extra.__serialized__).toEqual({
+      url: "/rest/v1/trips?[query]",
+      nested: [{ link: "/trips/join/[token]" }],
+      count: 3,
+    });
+  });
+
+  test("stack frames are left as they are", () => {
+    const frames = [{ filename: "/app/server/src/a.ts?x=1", context_line: 'fetch("/a?b=1")' }];
+    const event = scrubEvent({ exception: { values: [{ value: "x", stacktrace: { frames } }] } });
+    expect(event.exception.values[0].stacktrace.frames).toEqual([
+      { filename: "/app/server/src/a.ts?x=1", context_line: 'fetch("/a?b=1")' },
+    ]);
+  });
+
+  test("an object that holds itself does not loop", () => {
+    const loop: Record<string, unknown> = { url: "/a?b=1" };
+    loop.self = loop;
+    expect(() => scrubEvent({ extra: loop })).not.toThrow();
   });
 });

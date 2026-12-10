@@ -91,22 +91,67 @@ describe("with a DSN", () => {
     await vi.waitFor(() => expect(captureError).toHaveBeenCalledWith(crash, { app: "trips" }))
     expect(initSentry).toHaveBeenCalledTimes(1)
   })
+
+  it("holds a boundary's error until the page has loaded", async () => {
+    const { installSentry: install, captureClientError: capture } = await import("../sentry")
+    const target = fakeWindow()
+    install(target, DSN)
+    const crash = new Error("crash")
+    capture(crash, { app: "lab" }, DSN)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(initSentry).not.toHaveBeenCalled()
+    target.dispatchEvent(new Event("load"))
+    await vi.waitFor(() => expect(captureError).toHaveBeenCalledWith(crash, { app: "lab" }))
+  })
+
+  it("tries the chunk again after a load that failed, and loses nothing held", async () => {
+    let fail = true
+    vi.doMock("@/lib/lazyRetry", () => ({
+      importWithRetry: (load: () => Promise<unknown>) => (fail ? Promise.reject(new Error("chunk")) : load()),
+    }))
+    const { installSentry: install, captureClientError: capture } = await import("../sentry")
+    const target = fakeWindow()
+    install(target, DSN)
+    const early = new Error("early")
+    target.dispatchEvent(errorEvent(early))
+    target.dispatchEvent(new Event("load"))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(initSentry).not.toHaveBeenCalled()
+    // Still holding: the SDK's handlers are not there yet.
+    const second = new Error("second")
+    target.dispatchEvent(errorEvent(second))
+    fail = false
+    const crash = new Error("crash")
+    capture(crash, { app: "trips" }, DSN)
+    await vi.waitFor(() => expect(captureError).toHaveBeenCalledTimes(3))
+    expect(captureError.mock.calls).toEqual([[early, undefined], [second, undefined], [crash, { app: "trips" }]])
+    vi.doUnmock("@/lib/lazyRetry")
+  })
 })
 
 describe("scrubbing", () => {
   it("cuts query strings and invite tokens", () => {
     expect(scrubText("https://anthonyl.im/trips/join/abc123?x=1")).toBe("https://anthonyl.im/trips/join/[token]?[query]")
+    expect(scrubText("GET /api/trips?cursor=abc failed")).toBe("GET /api/trips?[query] failed")
   })
 
-  it("scrubs the page address, the referrer and the error's words", () => {
+  it("scrubs every string of an event, a rejected object's copy included", () => {
     const event = scrubEvent({
       message: "at /trips/t1/invites/tok9",
       exception: { values: [{ value: "GET https://x.test/a?key=1 failed" }] },
       request: { url: "https://anthonyl.im/trips/join/abc123", headers: { Referer: "https://anthonyl.im/trips/join/abc123", "User-Agent": "UA" } },
+      extra: { __serialized__: { url: "/api/trips?token=abc", link: "/trips/join/abc123", status: 500 } },
     })
     expect(event.message).toBe("at /trips/t1/invites/[token]")
     expect(event.exception.values[0].value).toBe("GET https://x.test/a?[query] failed")
     expect(event.request.url).toBe("https://anthonyl.im/trips/join/[token]")
     expect(event.request.headers).toEqual({ Referer: "https://anthonyl.im/trips/join/[token]", "User-Agent": "UA" })
+    expect(event.extra.__serialized__).toEqual({ url: "/api/trips?[query]", link: "/trips/join/[token]", status: 500 })
+  })
+
+  it("leaves stack frames as they are", () => {
+    const frames = [{ filename: "https://anthonyl.im/assets/App-abc.js?v=1" }]
+    const event = scrubEvent({ exception: { values: [{ value: "x", stacktrace: { frames } }] } })
+    expect(event.exception.values[0].stacktrace.frames).toEqual([{ filename: "https://anthonyl.im/assets/App-abc.js?v=1" }])
   })
 })
