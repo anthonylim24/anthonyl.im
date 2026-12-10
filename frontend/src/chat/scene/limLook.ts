@@ -771,8 +771,10 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const pool = warm.mul(px.keyColor).mul(focus.mul(mix(float(1.4), float(0.6), u.night)))
   // At night the jelly glows from inside just within its outline, where little jelly lies between the
   // eye and the light behind, as a back-lit sweet's edge does; its middle stays as dark as the night.
-  // Not through the face painted on it, which would wash out.
-  const thin = float(1).sub(exp(thick.mul(-4))).mul(exp(thick.mul(-2.4)))
+  // Not through the face painted on it, which would wash out. The band follows the unbent chord, which
+  // falls to nothing at the outline (the bent one never falls below about a radius, so a glow by it
+  // barely showed and Lim's edge sank into the night).
+  const thin = smoothstep(0.05, 0.35, way.depth).mul(float(1).sub(smoothstep(0.35, 1.1, way.depth))).mul(0.3)
   const inner = mix(s.base, col(PAL.glow), 0.5).mul(u.night).mul(thin).mul(float(1).sub(body.paint).mul(1.1))
   m.emissiveNode = glow.add(pool).add(inner).add((m.emissiveNode as V3 | null) ?? vec3(0))
   // Premultiplied: the jelly's own light and the floor it shows, over what is left of the stage behind.
@@ -798,7 +800,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(fromBehind.div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
   const seen = vec4(max(toned.rgb.sub(behind.mul(backdrop)), 0), float(1).sub(passed))
   const edge = edgeDistance()
-  const lined = inked(seen, mix(s.shade.mul(0.62), s.shade.mul(0.4), u.night), lineCover(u, edge, n.view))
+  // At night the line is nearly the night's ink: in the body's shade it was no darker than the sky behind.
+  const lined = inked(seen, mix(s.shade.mul(0.62), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night), lineCover(u, edge, n.view))
   m.outputNode = lined.mul(hem())
   // The skin is moved on the CPU, so the velocity the temporal resolve reprojects by comes from where each
   // vertex was when last drawn (`previous`, kept by `trackMotion` in `limScene.ts`): the resolve keeps
