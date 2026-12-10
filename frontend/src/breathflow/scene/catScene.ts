@@ -1523,11 +1523,11 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // By moonlight the tooth is its fine relief, not lit from one side (that
     // reads as a diagonal twill on the dark sheet), as the page's own does.
     const nightTooth = mix(1, float(1).add(tooth.mul(0.1)), uOwnPaper)
-    // Line work is the masstone's own dark, not black, so where the dry
-    // brush broke on the tooth the paper shows between; heavier ink (the
-    // pupils) goes darker.
+    // Line work is the masstone's own deep tint, not black, and only a full
+    // load covers: where the dry brush broke on the tooth the glow shows
+    // between, as the paper does by day. Heavier ink (the pupils) goes darker.
     const lineInk = mean(aInk)
-    const inkDark = glowOf(uAMass).mul(0.07).mul(exp(max(ink.sub(lineInk), 0).mul(-1.5)))
+    const inkDark = glowOf(uAMass).mul(0.13).mul(exp(max(ink.sub(lineInk), 0).mul(-1.5)))
     const night = mix(
       paperNight
         .mul(nightTooth)
@@ -1535,7 +1535,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
         .mul(exp(glowDensity.mul(-0.1)))
         .add(glow),
       inkDark,
-      saturate(ink.div(lineInk)),
+      pow(saturate(ink.div(lineInk)), 1.8),
     ).add(color(PAINT.moonGlint).mul(sparkle.mul(0.9).add(pencil.mul(0.03))))
 
     const vd = length(st.sub(0.5).mul(vec2(1, 0.9)))
