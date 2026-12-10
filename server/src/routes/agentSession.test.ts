@@ -1,7 +1,7 @@
 import { describe, expect, test, mock } from "bun:test";
 import { Hono } from "hono";
 import { createAgentSessionRouter } from "./agentSession";
-import { AgentTaskError } from "../agentTasks";
+import { AgentTaskError, verifyGithubAgentAccess } from "../agentTasks";
 
 const allowedHosts = ["anthonyl.im", "localhost"];
 
@@ -83,7 +83,25 @@ describe("POST /api/agent/session", () => {
     expect(verifyGithub).not.toHaveBeenCalled();
   });
 
-  test("200 accepts a GitHub collaborator or installation token", async () => {
+  test("401 for a read-only installation token whose installation lists the repo", async () => {
+    // A fork pull request's Actions GITHUB_TOKEN.
+    const fetchImpl = mock(async (url: string) => {
+      if (String(url).includes("/installation/repositories")) {
+        return new Response(
+          JSON.stringify({ repositories: [{ full_name: "anthonylim24/anthonyl.im" }] }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ permissions: { pull: true, push: false, admin: false } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const verifyGithub = (token: string, repo: string) => verifyGithubAgentAccess(token, repo, fetchImpl);
+    const { app: hono, createTask } = app({ verifyGithub });
+    const res = await post(hono, { redirectUrl: "https://anthonyl.im/" }, "ghs_actions");
+    expect(res.status).toBe(401);
+    expect(createTask).not.toHaveBeenCalled();
+  });
+
+  test("200 accepts a GitHub token with push access", async () => {
     const verifyGithub = mock(async (token: string) => token === "gho_ok");
     const { app: hono, createTask } = app({ verifyGithub });
     const res = await post(hono, { redirectUrl: "http://localhost:5173/trips" }, "gho_ok");

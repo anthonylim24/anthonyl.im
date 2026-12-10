@@ -58,6 +58,8 @@ describe("scrubbing", () => {
 
   test("an invite token never leaves", () => {
     expect(scrubText("no route for /trips/join/abc123DEF")).toBe("no route for /trips/join/[token]");
+    expect(scrubText("no route for /Trips/%6Aoin/abc123DEF")).toBe("no route for /Trips/%6Aoin/[token]");
+    expect(scrubText("DELETE /api/trips/t1/%69nvites/tok9 failed")).toBe("DELETE /api/trips/t1/%69nvites/[token] failed");
   });
 
   test("a relative URL's query string never leaves", () => {

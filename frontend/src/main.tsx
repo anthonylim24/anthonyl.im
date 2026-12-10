@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AppRoutes } from './AppRoutes'
 import { ClerkShell, claimClerkLoadFailures, routeUsesAuth } from './lib/authShell'
-import { loadInflectTracking } from './lib/analytics'
+import { installAnalytics, loadInflectTracking } from './lib/analytics'
 import { FIRST_ROUTE_GRACE_MS, preloadFirstRoute } from './lib/routeChunks'
 import { installSentry } from './lib/sentry'
 import { registerServiceWorker } from './lib/serviceWorker'
@@ -16,6 +16,8 @@ if (import.meta.env.PROD) {
   installErrorReporting()
   // Sentry's SDK loads after the page has; nothing loads without a DSN.
   installSentry()
+  // PostHog's SDK loads after the page has; nothing loads without a key.
+  installAnalytics()
   // Third-party analytics waits for the page; it never delays first paint.
   // So do reports an earlier, blocked load could not send.
   window.addEventListener(

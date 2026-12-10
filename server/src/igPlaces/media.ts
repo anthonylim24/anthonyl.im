@@ -1,5 +1,6 @@
 // server/src/igPlaces/media.ts
 import type { PostPayload, StoredMedia } from './types';
+import { cdnUrl, fetchFromCdn } from './cdnFetch';
 
 // A post's pictures, kept. Instagram's own media addresses are signed and
 // stop working within hours, so the importer copies a small version of each
@@ -16,21 +17,12 @@ const FETCH_TIMEOUT_MS = 8_000;
 const KEPT_EDGE = 720;
 
 const SHORTCODE = /^[A-Za-z0-9_-]{4,64}$/;
-/** Hosts Instagram serves media from. Nothing else is ever fetched. */
-const CDN_HOST = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
 
 export const isShortcode = (value: string) => SHORTCODE.test(value);
 
 /** The picture to keep for a media item: the image, or a video's cover. Null when there is none to trust. */
 function pictureUrl(item: { type: string; url: string; thumbnail?: string }): string | null {
-  const raw = item.type === 'video' ? item.thumbnail : item.url;
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    return url.protocol === 'https:' && CDN_HOST.test(url.hostname) ? url.href : null;
-  } catch {
-    return null;
-  }
+  return cdnUrl(item.type === 'video' ? item.thumbnail : item.url);
 }
 
 /** The `media` column, read back defensively: `{ n, type }` entries only. */
@@ -124,7 +116,7 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
   const auth = { apikey: deps.serviceKey, Authorization: `Bearer ${deps.serviceKey}` };
 
   async function keepOne(shortcode: string, n: number, source: string): Promise<boolean> {
-    const got = await f(source, { headers: deps.cdnHeaders, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    const got = await fetchFromCdn(source, { headers: deps.cdnHeaders, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }, f);
     const type = got.headers.get('content-type') ?? '';
     if (!got.ok || !type.startsWith('image/') || Number(got.headers.get('content-length') ?? 0) > MAX_SOURCE_BYTES) {
       await got.body?.cancel().catch(() => {});

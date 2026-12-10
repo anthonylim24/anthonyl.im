@@ -24,21 +24,36 @@ describe('media downloads', () => {
 
   test('a download that fails leaves no directory behind', async () => {
     globalThis.fetch = (async () => new Response('expired signature', { status: 403 })) as unknown as typeof fetch;
-    await expect(downloadVideo('https://cdn.example/expired.mp4')).rejects.toThrow(/403/);
-    await expect(downloadImage('https://cdn.example/expired.jpg')).rejects.toThrow(/403/);
+    await expect(downloadVideo('https://scontent.cdninstagram.com/expired.mp4')).rejects.toThrow(/403/);
+    await expect(downloadImage('https://scontent.cdninstagram.com/expired.jpg')).rejects.toThrow(/403/);
     expect(await readdir(root)).toEqual([]);
   });
 
   test('a download over the size cap leaves no directory behind', async () => {
     globalThis.fetch = (async () =>
       new Response('x', { headers: { 'content-length': String(500 * 1024 * 1024) } })) as unknown as typeof fetch;
-    await expect(downloadVideo('https://cdn.example/huge.mp4')).rejects.toThrow(/too large/);
+    await expect(downloadVideo('https://scontent.cdninstagram.com/huge.mp4')).rejects.toThrow(/too large/);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  test('an address or redirect off Instagram\'s CDN is refused before it is fetched', async () => {
+    const fetched: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      fetched.push(String(input));
+      return new Response(null, { status: 302, headers: { location: 'https://127.0.0.1/x' } });
+    }) as unknown as typeof fetch;
+    await expect(downloadVideo('https://127.0.0.1/x')).rejects.toThrow(/not Instagram's CDN/);
+    await expect(downloadImage('http://internal-host/x.jpg')).rejects.toThrow(/not Instagram's CDN/);
+    expect(fetched).toEqual([]);
+    await expect(downloadVideo('https://scontent.cdninstagram.com/moved.mp4')).rejects.toThrow(/refused media redirect/);
+    await expect(downloadImage('https://scontent.cdninstagram.com/moved.jpg')).rejects.toThrow(/refused media redirect/);
+    expect(fetched).toEqual(['https://scontent.cdninstagram.com/moved.mp4', 'https://scontent.cdninstagram.com/moved.jpg']);
     expect(await readdir(root)).toEqual([]);
   });
 
   test('a finished download keeps its file for the bundle to read', async () => {
     globalThis.fetch = (async () => new Response('frames')) as unknown as typeof fetch;
-    const path = await downloadVideo('https://cdn.example/ok.mp4');
+    const path = await downloadVideo('https://scontent.cdninstagram.com/ok.mp4');
     expect(await Bun.file(path).text()).toBe('frames');
   });
 });
