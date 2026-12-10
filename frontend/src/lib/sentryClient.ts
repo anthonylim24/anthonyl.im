@@ -8,6 +8,7 @@ import {
 } from "@sentry/react"
 import type { Event } from "@sentry/react"
 import { appOf, routeName } from "./sentryRoutes"
+import { browserContext } from "./sentryBrowser"
 import { importWithRetry } from "./lazyRetry"
 import { scrubEvent } from "./sentryScrub"
 
@@ -34,7 +35,8 @@ declare const __APP_COMMIT__: string
 
 /**
  * What every error and replay goes through before `beforeSend`: it is filed
- * under its route, never its address, it says which app it came from,
+ * under its route, never its address, it says which app and which browser
+ * it came from,
  * and a replay's list of addresses is scrubbed (a replay never reaches
  * `beforeSend`).
  */
@@ -42,6 +44,7 @@ export function describeEvent(event: Event, pathname: string = window.location.p
   if (event.transaction?.startsWith("/")) event.transaction = routeName(event.transaction)
   const route = event.transaction?.startsWith("/") ? event.transaction : routeName(pathname)
   event.tags = { app: appOf(route), route, ...event.tags }
+  event.contexts = { ...event.contexts, ...browserContext() }
   return (event.type as string | undefined) === "replay_event" ? scrubEvent(event) : event
 }
 
@@ -110,7 +113,11 @@ export function initSentry(dsn: string): void {
       stackFrameVariables: false,
     },
     beforeSend: (event) => scrubEvent(event),
-    beforeSendSpan: (span) => scrubEvent(span),
+    beforeSendSpan: (span) => {
+      // The SDK puts the whole User-Agent on a Web Vital's span.
+      delete (span as { attributes?: Record<string, unknown> }).attributes?.["user_agent.original"]
+      return scrubEvent(span)
+    },
   })
   addEventProcessor((event) => describeEvent(event))
   // The SDK tells this hook where a navigation is going before the address

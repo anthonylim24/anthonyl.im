@@ -14,6 +14,7 @@ const sdk = vi.hoisted(() => ({
 vi.mock("@sentry/react", () => sdk)
 
 import { describeEvent, initSentry } from "../sentryClient"
+import { browserContext } from "../sentryBrowser"
 import { REPLAY_OPTIONS, scrubRecordingEvent } from "../sentryReplay"
 import { appOf, routeName } from "../sentryRoutes"
 import { scrubEvent } from "../sentryScrub"
@@ -67,6 +68,23 @@ describe("appOf", () => {
   })
 })
 
+describe("browserContext", () => {
+  it.each([
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36", "Chrome", "158", "macOS"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0", "Edge", "158", "Windows"],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1", "Safari", "26", "iOS"],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/158.0.0.0 Mobile/15E148 Safari/604.1", "Chrome", "158", "iOS"],
+    ["Mozilla/5.0 (Linux; Android 16; SM-S938B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/29.0 Chrome/150.0.0.0 Mobile Safari/537.36", "Samsung Internet", "29", "Android"],
+    ["Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0", "Firefox", "146", "Linux"],
+  ])("%s", (userAgent, name, version, os) => {
+    expect(browserContext(userAgent)).toEqual({ browser: { name, version }, os: { name: os } })
+  })
+
+  it("says Other for what it does not know", () => {
+    expect(browserContext("curl/9")).toEqual({ browser: { name: "Other" }, os: { name: "Other" } })
+  })
+})
+
 describe("describeEvent", () => {
   it("names a transaction by its route and tags its app", () => {
     const event = describeEvent({ type: "transaction", transaction: `/trips/join/${TOKEN}` }, "/")
@@ -75,6 +93,7 @@ describe("describeEvent", () => {
   })
 
   it("tags an error with the page it happened on, and keeps a boundary's own tag", () => {
+    expect(describeEvent({}, "/").contexts).toMatchObject({ browser: { name: expect.any(String) }, os: { name: expect.any(String) } })
     expect(describeEvent({}, `/trips/${TRIP}`).tags).toEqual({ app: "trips", route: "/trips/:tripId" })
     expect(describeEvent({ tags: { app: "lab" } }, "/breathwork").tags).toEqual({ app: "lab", route: "/breathwork" })
   })
@@ -183,6 +202,9 @@ describe("initSentry", () => {
     for (const hook of ["beforeSend", "beforeSendSpan"]) {
       expect(options()[hook]({ description: `/x?token=${TOKEN}` })).toEqual({ description: "/x?[query]" })
     }
+    expect(options().beforeSendSpan({ attributes: { "user_agent.original": "Mozilla/5.0", "sentry.op": "ui.webvital.lcp" } })).toEqual({
+      attributes: { "sentry.op": "ui.webvital.lcp" },
+    })
     expect(sdk.addEventProcessor).toHaveBeenCalledTimes(1)
   })
 
