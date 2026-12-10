@@ -947,6 +947,7 @@ function ActiveSession({
         pigment={pigment}
         read={read}
         vignette
+        ownPaper
         tick={tick}
         onLive={setLive}
       />

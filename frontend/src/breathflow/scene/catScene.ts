@@ -24,9 +24,13 @@
  * pink puffball who puffs up hugely on the inhale, floats on the hold, and
  * blows little clouds of air on the exhale. Five more taps bring the cat back.
  *
- * Everything is TSL, painting over the same paper as the background sheet
- * (wet-in-wet blooms, flicked splatter) with paint fields baked once in
- * paintTextures.ts.
+ * Everything is TSL and painted as watercolour: the scene pass stores
+ * pigment (absorbance, plus how much of it is ink), not colour, and one
+ * composite lays it and the washes (blooms, the pool under the cat, flicked
+ * splatter) on the page's own paper (paper.ts): pigment granulates into the
+ * paper's valleys, layers glaze multiplicatively, and the tooth shows through
+ * thin paint but not thick. By day that is Beer–Lambert over warm paper; by
+ * night the same pigment glows in its own hue on ink-blue paper.
  */
 import * as THREE from 'three/webgpu'
 import {
@@ -35,33 +39,34 @@ import {
   clamp,
   color,
   dot,
+  exp,
   float,
   length,
   max,
   min,
   mix,
-  mrt,
+  modelViewMatrix,
   normalLocal,
   normalView,
+  normalViewGeometry,
+  normalWorld,
   normalize,
-  output,
   pass,
   positionLocal,
   positionViewDirection,
+  positionWorld,
   pow,
   saturate,
   screenUV,
   smoothstep,
   texture,
   uniform,
+  varying,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
-import { ao } from 'three/addons/tsl/display/GTAONode.js'
-import { bloom } from 'three/addons/tsl/display/BloomNode.js'
-import { filmHD } from 'three-blocks/core-tsl-effects'
 import { Jelly, icosphere, type Vec3 } from '@/three/jelly'
 import { jellyGeometry, syncJellyGeometry } from '@/three/jellyMesh'
 import { bindJellyPointer, type JellyPointer } from '@/three/jellyPointer'
@@ -71,6 +76,7 @@ import { watchContextLoss } from './contextLoss'
 import type { Pigment } from '../pigments'
 import type { BreathSample } from './breathDrive'
 import { SPLATTER_EXTENT, noiseTexture, splatterTexture } from './paintTextures'
+import { PAPER_LIGHT_TINT, PAPER_TILE, paperTexture } from './paper'
 
 type F = Node<'float'>
 type V2 = Node<'vec2'>
@@ -92,6 +98,8 @@ export type BloomSceneOptions = {
   pigment: Pigment
   /** Edge vignette (full-screen session only; the hero blends into the page). */
   vignette: boolean
+  /** Nothing of the page is drawn over the canvas (full-screen session), so the scene lights the paper's tooth itself. */
+  ownPaper: boolean
   read: () => BreathSample
   onFirstFrame: () => void
   /** The GPU device or WebGL context went away; the scene can no longer draw. Fires at most once. */
@@ -99,7 +107,7 @@ export type BloomSceneOptions = {
 }
 
 /** The page-owned part of the scene: where it sits and what drives it. */
-export type BloomTarget = Pick<BloomSceneOptions, 'host' | 'anchor' | 'pointerHost' | 'mode' | 'vignette' | 'read' | 'onFirstFrame'>
+export type BloomTarget = Pick<BloomSceneOptions, 'host' | 'anchor' | 'pointerHost' | 'mode' | 'vignette' | 'ownPaper' | 'read' | 'onFirstFrame'>
 
 export type BloomScene = {
   /** Move onto another page's host and anchor, keeping the compiled GPU pipeline. */
@@ -136,6 +144,9 @@ const YARN_X = -1.02
 const YARN_Z = 0.3
 
 const PAINT = {
+  /** Glazes the light brings into the shadows: the floor's warm bounce, a cool core. */
+  ochre: '#D9A24E',
+  ultra: '#4256A8',
   iris: '#D9A13B',
   nose: '#D9707F',
   earInner: '#E69AA6',
@@ -170,6 +181,18 @@ function rgb(hex: string): THREE.Vector3 {
   const c = new THREE.Color(hex)
   return new THREE.Vector3(c.r, c.g, c.b)
 }
+
+/**
+ * A colour's absorbance (Beer–Lambert, −ln of each channel): the colour is
+ * the pigment at density 1, and layers of paint add their absorbance, so
+ * overlaps darken and shift hue the way glazes do.
+ */
+function absorbance(c: THREE.Vector3, into = new THREE.Vector3()): THREE.Vector3 {
+  return into.set(-Math.log(Math.max(c.x, 0.002)), -Math.log(Math.max(c.y, 0.002)), -Math.log(Math.max(c.z, 0.002)))
+}
+const absorb = (hex: string) => vec3(...absorbance(rgb(hex)).toArray()) as unknown as Node<'vec3'>
+/** The fixed paints as absorbance. */
+const A = Object.fromEntries(Object.entries(PAINT).map(([k, hex]) => [k, absorb(hex)])) as Record<keyof typeof PAINT, Node<'vec3'>>
 
 const smooth01 = (x: number) => Math.min(1, Math.max(0, x))
 const aaStep = (d: F, aa = 0.007) => float(1).sub(smoothstep(-aa, aa, d))
@@ -225,26 +248,25 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
   let { host, anchor, pointerHost, mode, read, onFirstFrame } = opts
   const { renderer } = stage
   const T = stage.time as F
-  // High tier (WebGPU): contact occlusion pooled as pigment, a moonlit glow
-  // at night, and pen hatching in the shadows. Dropped if frames struggle.
-  // `?quality=base|high` forces a tier (for comparing).
-  const forced = new URLSearchParams(location.search).get('quality')
-  let hq = forced ? forced === 'high' : (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true
-
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100)
   camera.position.set(0, 0, CAM_Z)
+  // The scene pass holds pigment (absorbance), not colour: bare paper is none.
+  renderer.setClearColor(0x000000, 0)
 
   // ── Uniforms ─────────────────────────────────────────────────────
-  const uMass = uniform(rgb(opts.pigment.mass))
-  const uGlaze = uniform(rgb(opts.pigment.glaze))
+  const massColor = rgb(opts.pigment.mass)
+  const glazeColor = rgb(opts.pigment.glaze)
+  /** The technique's pigments as absorbance: a wash of density d lets colour^d through. */
+  const uAMass = uniform(absorbance(massColor))
+  const uAGlaze = uniform(absorbance(glazeColor))
   const uNight = uniform(opts.night ? 1 : 0)
   const uBreath = uniform(0.5)
   const uAspect = uniform(1)
-  /** Cat centre in screen UV (y down) and its splatter radius in UV-height units. */
+  /** Cat centre in screen UV (y down) and its bloom radius in UV-height units. */
   const uCentre = uniform(new THREE.Vector2(0.5, 0.5))
   const uRadius = uniform(0.2)
-  /** One cat unit in UV-height units (for the shadow under it). */
+  /** One cat unit in UV-height units (for the pool under it). */
   const uUnitUV = uniform(0.2)
   /** World units per cat unit. */
   const uUnit = uniform(1)
@@ -261,113 +283,138 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
   const uBlush = uniform(0.2)
   const uWhisker = uniform(0)
   const uSquint = uniform(0)
-  const uHQ = uniform(hq ? 1 : 0)
-  /** The contact shadow: x in screen UV, and how far the body is lifted (cat units). */
+  /** The pool under the cat: x in screen UV, and how far the body is lifted (cat units). */
   const uShadowX = uniform(0.5)
   const uLift = uniform(0)
-  /** The yarn ball's shadow: x in screen UV, lift in cat units, and 0 when there is no ball. */
+  /** The yarn ball's pool: x in screen UV, lift in cat units, and 0 when there is no ball. */
   const uYarn = uniform(new THREE.Vector3(0.5, 0, 0))
+  /** The canvas in CSS px, and where its top-left sits on the page's paper (CSS px). */
+  const uPx = uniform(new THREE.Vector2(1, 1))
+  const uPaperAt = uniform(new THREE.Vector2(0, 0))
+  /** 1 where the page's `.bf-paper` is not drawn over the canvas, so the scene lights the tooth itself. */
+  const uOwnPaper = uniform(opts.ownPaper ? 1 : 0)
+  /** Bodies that shade their neighbours (world centre, radius), and the paper's height (world y). */
+  const uBodyS = uniform(new THREE.Vector4(0, 0, 0, 1))
+  const uHeadS = uniform(new THREE.Vector4(0, 10, 0, 0.01))
+  const uFloorY = uniform(0)
+  /** The puffball's disc (screen UV centre, radius in UV height): the washes stay off it. */
+  const uPuffDisc = uniform(new THREE.Vector3(0.5, 0.5, 0))
   const paperDay = uniform(rgb(PAPER_DAY))
   const paperNight = uniform(rgb(PAPER_NIGHT))
-  const massNode = uMass
-  const glazeNode = uGlaze
-  // Pen lines stay dark at night too: pale lines glowed like neon on the dark
-  // paper; the moonlit rim separates the silhouette instead.
-  const ink = mix(massNode.mul(0.3), mix(massNode.mul(0.18), vec3(0.03, 0.035, 0.055), 0.6), uNight) as V3
-
-  // Day: Beer–Lambert glaze, so washes stay chromatic as they thin (paper ×
-  // pigment^thickness). Night: luminous pigment laid over dark paper.
-  const glaze = (under: V3, pigment: V3, density: F): V3 => {
-    const day = under.mul(pow(max(pigment, vec3(0.002)), vec3(density.mul(1.35))))
-    const night = mix(under, mix(pigment, vec3(1), 0.3), clamp(density.mul(0.9), 0, 1))
-    return mix(day, night, uNight)
-  }
 
   const noiseTex = noiseTexture()
   const splatterTex = splatterTexture()
+  const paperTex = await paperTexture(Math.min(2, window.devicePixelRatio || 1))
   const noise = (uv: V2) => texture(noiseTex, uv)
+  /** The page's paper under a screen point: R lit tooth, G fine height, B broad height. */
+  const paperAt = (st: V2) => texture(paperTex, st.mul(uPx).add(uPaperAt).div(PAPER_TILE))
+  /** Line pigment: the technique's masstone, deepened, so every technique draws in its own dark. */
+  const aInk = uAMass.mul(1.05).add(0.6) as V3
 
-  /** The painted paper at a screen point; the cat is glazed over it too. */
-  const paper = (st: V2, splatter: boolean): V3 => {
+  // ── The paper and the washes on it ───────────────────────────────
+  // Wet-in-wet blooms behind the cat [dx, dy, size, strength, pigment]. None
+  // straight below it, where the session's instructions sit.
+  const BLOOMS: [number, number, number, number, 'mass' | 'glaze'][] = [
+    [0.05, 0.12, 1.7, 0.24, 'mass'],
+    [-1.5, -0.85, 0.95, 0.34, 'glaze'],
+    [1.55, -0.55, 0.8, 0.28, 'mass'],
+    [-1.25, 1.2, 0.55, 0.3, 'glaze'],
+  ]
+  /**
+   * Pigment densities on the paper at a screen point: x the masstone, y the
+   * glaze, z pigment pooled in shade (the cat's and the ball's), each before
+   * the paper's granulation.
+   */
+  /** Scallops along a pool's edge. */
+  const lobes2 = (p: V2) => noise(p.mul(2.2)).a.mul(0.12)
+  const washes = (st: V2): V3 => {
     const p = vec2(st.x.mul(uAspect), st.y)
     const c = vec2(uCentre.x.mul(uAspect), uCentre.y)
     const spread = uBreath.mul(0.34).add(0.74)
     const drift = vec2(T.mul(0.0031), T.mul(-0.0023))
-    const coarse = noise(p.mul(0.55).add(drift)).r.mul(2).sub(1)
-    const fine = noise(p.mul(0.8).sub(drift.mul(1.3)).add(0.37)).g.mul(2).sub(1)
-    const tooth = noise(p.mul(1.1)).b.mul(2).sub(1)
-    const settle = tooth.mul(0.5).add(0.85)
-    let col: V3 = mix(paperDay, paperNight, uNight).mul(tooth.mul(0.035).add(1))
-
-    // Wet-in-wet blooms behind the cat; they spread on the inhale.
-    const blooms: [number, number, number, number, 'mass' | 'glaze'][] = [
-      [0.05, 0.15, 1.7, 0.22, 'mass'],
-      [-1.5, 0.9, 0.95, 0.36, 'glaze'],
-      [1.55, -0.8, 0.8, 0.26, 'mass'],
-      [0.7, 1.75, 0.58, 0.32, 'glaze'],
-    ]
-    for (const [dx, dy, size, strength, which] of blooms) {
-      const centre = c.add(vec2(dx, dy).mul(uRadius))
+    const n1 = noise(p.mul(0.55).add(drift))
+    const n2 = noise(p.mul(1.6).sub(drift.mul(1.3)).add(0.37))
+    const coarse = n1.r.mul(2).sub(1)
+    const fine = n2.g.mul(2).sub(1)
+    let dm: F = float(0)
+    let dg: F = float(0)
+    BLOOMS.forEach(([dx, dy, size, strength, which], i) => {
       const r = uRadius.mul(size).mul(spread)
-      const d = length(p.sub(centre)).div(r).add(coarse.mul(0.42)).add(fine.mul(0.13))
-      const body = float(1).sub(smoothstep(0.25, 1, d))
-      const tide = smoothstep(0.84, 0.975, d).mul(float(1).sub(smoothstep(0.975, 1.03, d)))
-      const density = body.mul(0.42).add(tide.mul(0.55)).mul(strength).mul(settle).mul(mix(1, 0.5, uNight))
-      col = glaze(col, which === 'mass' ? massNode : glazeNode, density)
-    }
+      const rel = p.sub(c.add(vec2(dx, dy).mul(uRadius))).div(r)
+      // Cauliflower: where the water ran on into damp paint, the edge breaks
+      // into rounded lobes with cusps between them.
+      const lobes = noise(rel.mul(0.5).add(i * 0.31)).a
+      const d = length(rel).add(coarse.mul(0.2)).add(fine.mul(0.06)).add(lobes.mul(0.08))
+      const inside = float(1).sub(smoothstep(0.965, 1.0, d))
+      // The water carried pigment out of the middle: a paler centre, a dark
+      // drying rim, and a faint back-run ring where an earlier edge stopped.
+      const body = smoothstep(0.15, 0.95, d).mul(0.22).add(0.32)
+      const tide = smoothstep(0.86, 0.985, d).mul(inside)
+      const r2 = coarse.mul(0.06).add(0.62)
+      const ring = smoothstep(r2.sub(0.06), r2, d).mul(float(1).sub(smoothstep(r2, r2.add(0.016), d)))
+      const density = body.mul(inside).add(tide.mul(0.85)).add(ring.mul(0.22)).mul(strength)
+      if (which === 'mass') dm = dm.add(density)
+      else dg = dg.add(density)
+    })
 
-    // A wash of shadow pooled under the cat. It follows the body when dragged,
-    // spreading out and fading as it's lifted off the paper.
+    // Pigment pooled under the cat: darkest where it touches the paper, drying
+    // to a rim, thrown a little right (the key light is upper left). It
+    // follows a dragged body, spreading and fading as it's lifted.
     const spreadUp = uLift.mul(0.5).add(1)
-    const sc = vec2(uShadowX.mul(uAspect), c.y.add(uUnitUV.mul(1.06)))
-    const sh = p.sub(sc).div(vec2(uUnitUV.mul(0.85), uUnitUV.mul(0.16)).mul(spreadUp))
-    const shadow = float(1).sub(smoothstep(0.5, 1, length(sh).add(fine.mul(0.12)))).div(uLift.mul(2.2).add(1))
-    // By day a glaze of pigment; at night the dark paper just gets darker.
-    col = mix(glaze(col, massNode, shadow.mul(0.3).mul(settle)), col.mul(float(1).sub(shadow.mul(0.45))), uNight)
-    // The yarn ball pools a smaller wash of its own on the same floor line.
+    const fade = float(1).div(uLift.mul(2.2).add(1))
+    const sc = vec2(uShadowX.mul(uAspect).add(uUnitUV.mul(0.1)), c.y.add(uUnitUV.mul(1.05)))
+    const e = length(p.sub(sc).div(vec2(uUnitUV.mul(0.92), uUnitUV.mul(0.17)).mul(spreadUp))).add(fine.mul(0.1)).add(lobes2(p))
+    const pool = float(1).sub(smoothstep(0.6, 1, e)).mul(0.5).add(smoothstep(0.8, 0.97, e).mul(float(1).sub(smoothstep(0.97, 1.02, e))).mul(0.35))
+    const ce = length(p.sub(sc.sub(vec2(uUnitUV.mul(0.08), uUnitUV.mul(0.035)))).div(vec2(uUnitUV.mul(0.6), uUnitUV.mul(0.07)).mul(spreadUp)))
+    const contact = float(1).sub(smoothstep(0.2, 1, ce)).mul(0.55)
+    let shade: F = pool.add(contact).mul(fade)
+    // The yarn ball pools a smaller one of its own on the same floor line.
     const ySpread = uYarn.y.mul(0.5).add(1)
-    const yc = vec2(uYarn.x.mul(uAspect), c.y.add(uUnitUV.mul(1.1)))
-    const ys = p.sub(yc).div(vec2(uUnitUV.mul(0.27), uUnitUV.mul(0.055)).mul(ySpread))
-    const yShadow = float(1).sub(smoothstep(0.4, 1, length(ys).add(fine.mul(0.12)))).div(uYarn.y.mul(2.2).add(1)).mul(uYarn.z)
-    col = mix(glaze(col, massNode, yShadow.mul(0.26).mul(settle)), col.mul(float(1).sub(yShadow.mul(0.4))), uNight)
+    const yc = vec2(uYarn.x.mul(uAspect).add(uUnitUV.mul(0.03)), c.y.add(uUnitUV.mul(1.1)))
+    const ye = length(p.sub(yc).div(vec2(uUnitUV.mul(0.26), uUnitUV.mul(0.055)).mul(ySpread))).add(fine.mul(0.12))
+    shade = shade.add(float(1).sub(smoothstep(0.35, 1, ye)).mul(0.7).div(uYarn.y.mul(2.2).add(1)).mul(uYarn.z))
 
-    if (splatter) {
-      const flick = uBreath.mul(0.16).add(0.92)
-      const su = p.sub(c).div(uRadius.mul(SPLATTER_EXTENT * 2).mul(flick)).add(0.5)
-      const splat = texture(splatterTex, su)
-      col = glaze(col, massNode, splat.r.mul(1.05).mul(settle))
-      col = glaze(col, glazeNode, splat.g.mul(1.05).mul(settle))
-    }
+    // Flicked splatter: dried paint, still on the paper.
+    const su = p.sub(c).div(uRadius.mul(SPLATTER_EXTENT * 2)).add(0.5)
+    const splat = texture(splatterTex, su)
+    dm = dm.add(splat.r.mul(1.15))
+    dg = dg.add(splat.g.mul(1.15))
 
     // A drop of clean glaze where the cat was poked, spreading as it dries.
     const age = clamp(uDropAge, 0, 1)
-    const dc = vec2(uDrop.x.mul(uAspect), uDrop.y)
-    const dd = length(p.sub(dc)).div(uRadius.mul(age.mul(0.85).add(0.18)).mul(uDropSize)).add(fine.mul(0.24))
-    const drop = float(1).sub(smoothstep(0.55, 1, dd)).mul(0.32).add(
-      smoothstep(0.82, 0.97, dd).mul(float(1).sub(smoothstep(0.97, 1.03, dd))).mul(0.5),
-    ).mul(float(1).sub(age)).mul(0.6)
-    col = glaze(col, glazeNode, drop)
-    return col
+    const dd = length(p.sub(vec2(uDrop.x.mul(uAspect), uDrop.y))).div(uRadius.mul(age.mul(0.85).add(0.18)).mul(uDropSize)).add(fine.mul(0.2))
+    const drop = float(1).sub(smoothstep(0.55, 1, dd)).mul(0.3)
+      .add(smoothstep(0.8, 0.97, dd).mul(float(1).sub(smoothstep(0.97, 1.03, dd))).mul(0.55))
+      .mul(float(1).sub(age)).mul(0.6)
+    dg = dg.add(drop)
+
+    // The washes stay off the puffball (they read as bruises through pink).
+    const pd = length(p.sub(vec2(uPuffDisc.x.mul(uAspect), uPuffDisc.y))).div(max(uPuffDisc.z, 1e-4))
+    const off = smoothstep(0.75, 1, pd)
+    return vec3(dm.mul(off), dg.mul(off), shade) as V3
   }
 
-  // ── Paper sheet ──────────────────────────────────────────────────
-  const sheetMat = new THREE.MeshBasicNodeMaterial()
-  sheetMat.colorNode = paper(screenUV, true)
-  sheetMat.depthWrite = false
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sheetMat)
-  sheet.position.z = -4
-  sheet.renderOrder = -1
-  scene.add(sheet)
+  // ── Paint on the cat ─────────────────────────────────────────────
+  /**
+   * What a surface writes into the scene pass: pigment absorbance, and the
+   * part of it that is ink (its mean absorbance), which stays dark at night
+   * instead of glowing. Both are linear in coverage, so they survive MSAA.
+   */
+  type Paint = { a: V3; ink: F }
+  const out = (q: Paint) => vec4(q.a, q.ink)
+  const num = (x: F | number): F => (typeof x === 'number' ? float(x) : x)
+  const mean = (a: V3) => a.x.add(a.y).add(a.z).div(3)
+  /** Paint `a` over `base` where `mask` is set (an opaque touch: eyes, mouth, lines); `ink` is how much of it is ink. */
+  const over = (base: Paint, a: V3, mask: F, ink: F | number = 0): Paint => ({ a: mix(base.a, a, mask) as V3, ink: mix(base.ink, mean(a).mul(num(ink)), mask) })
+  /** Glaze `a` on top of `base` (transparent: the layers' absorbance adds). */
+  const glazeOn = (base: Paint, a: V3, density: F): Paint => ({ a: base.a.add(a.mul(density)), ink: base.ink })
 
-  // ── Watercolour shading ──────────────────────────────────────────
-  const paperUnder = paper(screenUV, false)
-  const under = paperUnder
   const grain = noise(screenUV.mul(vec2(uAspect, 1)).mul(1.1)).b
   const rag = noise(screenUV.mul(vec2(uAspect, 1)).mul(2.6)).r.sub(0.5).mul(0.16)
   /**
-   * One light for every painted surface: a key light upper left, a soft fill,
-   * light bounced up off the paper into the undersides, a specular sheen
-   * reserved from the paint, and (at night) a cool moonlit rim from behind.
+   * One light for every painted surface: a warm key upper left, light
+   * bounced up off the paper into the undersides, a sheen reserved from the
+   * paint, and (at night) a cool moonlit rim from behind.
    */
   const N = normalize(normalView)
   const V = positionViewDirection
@@ -376,85 +423,104 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
   const L = {
     shadow: float(1).sub(smoothstep(0.42, 0.53, lit)),
     core: float(1).sub(smoothstep(0.17, 0.27, lit)),
-    // Blinn half-vector: the highlight sits where the key light reflects
-    // toward you, with a soft, slightly ragged edge (a lifted, damp-brush sheen).
+    // Blinn half-vector: the sheen sits where the key reflects toward you,
+    // with a soft, ragged edge (lifted out with a damp brush).
     spec: smoothstep(0.93, 0.985, dot(N, normalize(LIGHT.add(V))).add(rag.mul(0.2))),
     bounce: saturate(N.y.negate()).mul(float(1).sub(facing).mul(0.6).add(0.4)),
     pool: pow(float(1).sub(facing), 3),
     rim: smoothstep(0.5, 0.9, float(1).sub(facing)).mul(saturate(dot(N, RIM_DIR).mul(0.8).add(0.2))),
   }
-  const num = (x: F | number): F => (typeof x === 'number' ? float(x) : x)
   /** Blinn lobe toward the key light; `lo` sets how broad it is. */
   const sheen = (lo: number) => smoothstep(lo, 0.99, dot(N, normalize(LIGHT.add(V))))
 
-  // Pen hatching (high tier): diagonal strokes in screen space through the
-  // shadow side, crossed in the core shadow, broken up by the paper's tooth.
-  const hp = screenUV.mul(vec2(uAspect, 1)).div(uUnitUV).mul(17)
-  const strokes = (u: F) => float(1).sub(smoothstep(0.05, 0.15, abs(u.add(rag.mul(2.5)).fract().sub(0.5))))
-  const tone = L.shadow.mul(0.45).add(L.core.mul(0.55)).add(grain.sub(0.5).mul(0.5))
-  const hatching = strokes(hp.x.add(hp.y))
-    .mul(smoothstep(0.3, 0.6, tone))
-    .add(strokes(hp.x.sub(hp.y).mul(1.1)).mul(smoothstep(0.62, 0.9, tone)))
-    .min(1)
-    .mul(uHQ)
-  /** Unpainted highlight (eye glints): bare paper by day, moonlight at night. */
-  const bare = mix(under, color(PAINT.moonGlint), uNight) as unknown as V3
+  // Contact shade, analytic: each body darkens what turns toward it (the
+  // head's underside over the chest, the chest under the chin, paws and tail
+  // against the body), and everything darkens as it nears the paper.
+  const PW = positionWorld
+  const NW = normalWorld
+  const near = (s: typeof uBodyS, k: [number, number, number]) => {
+    const v = s.xyz.sub(PW)
+    const d = length(v.div(vec3(...k)))
+    return saturate(dot(NW, normalize(v))).mul(pow(s.w.div(max(d, s.w.mul(0.7))), 3)).min(1)
+  }
+  const floorShade = saturate(NW.y.negate().mul(0.5).add(0.5)).mul(float(1).sub(smoothstep(0, uUnit.mul(0.3), PW.y.sub(uFloorY))))
+  const OCC = {
+    head: near(uBodyS, [1, 1.05, 1]),
+    body: near(uHeadS, [1.15, 0.95, 0.95]).add(floorShade.mul(0.7)).min(1),
+    low: near(uBodyS, [1, 1.05, 1]).mul(0.8).add(floorShade).min(1),
+    floor: floorShade,
+  }
 
+  type PaintOpts = { pale?: F | number; occ?: F }
   /**
    * A painted surface. `load` is how much pigment the brush carries; `pale`
-   * lightens fur (chest, muzzle) toward paper by day and toward cream at night.
+   * lifts fur (chest, muzzle) back toward paper.
    *
-   * Day is transparent watercolour: a Beer–Lambert glaze whose thickness
-   * builds in shadow, pools at the turn, and is lifted out in the highlight
-   * and where the paper bounces light up into the undersides.
-   * Night is moonlit gouache: luminous pigment shaded by the same key light,
-   * with a cool rim and a faint cool sheen, never a white blotch.
+   * Day is transparent watercolour: the wash thickens through the shadow,
+   * pools at the turn and in contact shade, and is lifted out in the sheen;
+   * a warm ochre glaze carries the floor's bounce into the undersides and a
+   * touch of cool blue deepens the core shadow.
+   * Night is moonlit: the same pigment, laid thickest where the light falls
+   * and along the rim, so the composite's glow reads as lit fur.
    */
-  /** Bare paper, without the blooms and splatter (under opaque-feeling paint). */
-  const plain = mix(paperDay, paperNight, uNight).mul(grain.sub(0.5).mul(0.035).add(1)) as unknown as V3
-  type PaintOpts = { pale?: F | number; hatch?: number; clean?: boolean }
-  const paint = (pigment: V3, load: F | number, { pale = 0, hatch = 0, clean = false }: PaintOpts = {}): V3 => {
+  const paint = (aPig: V3, load: F | number, { pale = 0, occ = float(0) }: PaintOpts = {}): Paint => {
     const b = num(load)
     const pl = num(pale)
-    const under = clean ? plain : paperUnder
-    const thick = float(0.48)
-      .add(L.shadow.mul(0.42))
+    const day = float(0.42)
+      .add(L.shadow.mul(0.48))
       .add(L.core.mul(0.2))
-      .add(L.pool.mul(0.45))
-      .sub(L.bounce.mul(L.shadow).mul(0.22))
-    const d = b
-      .mul(thick)
+      .add(L.pool.mul(0.42))
+      .sub(L.bounce.mul(L.shadow).mul(0.3))
+      .add(occ.mul(0.65))
       .mul(float(1).sub(L.spec.mul(0.85)))
-      .mul(float(1).sub(pl.mul(0.7)))
-      .add(grain.sub(0.5).mul(0.18))
-      .max(0.02)
-    const day = under.mul(pow(max(pigment, vec3(0.002)), vec3(d.mul(1.35))))
-
-    // Pale fur is a lighter tint of the same pigment (cream turned it green).
-    const lum = mix(pigment, vec3(1), pl.mul(0.4).add(0.3))
-    const value = float(1).sub(L.shadow.mul(0.48)).sub(L.core.mul(0.2)).add(L.bounce.mul(L.shadow).mul(0.14))
-    const coverage = clamp(b.mul(1.35), 0, 0.92)
-    const lit = lum.mul(value.mul(0.84)).add(grain.sub(0.5).mul(0.05))
-    const moon = color(PAINT.moon).mul(L.rim.mul(0.26).add(L.spec.mul(0.14))).mul(coverage)
-    const night = mix(under, lit, coverage).add(moon)
-    const c = mix(day, night, uNight) as unknown as V3
-    return hatch ? (mix(c, ink, hatching.mul(hatch)) as unknown as V3) : c
+    const value = float(1).sub(L.shadow.mul(0.5)).sub(L.core.mul(0.22)).sub(occ.mul(0.55)).add(L.bounce.mul(L.shadow).mul(0.12))
+    const night = value.mul(0.5).add(0.16).add(L.rim.mul(0.55)).add(L.spec.mul(0.2))
+    const d = b.mul(mix(day, night, uNight)).mul(float(1).sub(pl.mul(0.72))).add(grain.sub(0.5).mul(0.14)).max(0.01)
+    const byDay = b.mul(float(1).sub(uNight))
+    const a = aPig
+      .mul(d)
+      .add(A.ochre.mul(L.bounce.mul(L.shadow).mul(0.22).mul(byDay)))
+      .add(A.ultra.mul(L.core.add(occ.mul(0.5)).mul(0.07).mul(byDay)))
+    return { a, ink: float(0) }
   }
-  const washMat = (pigment: V3, load: number, opts?: PaintOpts) => {
+  const washMat = (aPig: V3, load: number, opts?: PaintOpts) => {
     const m = new THREE.MeshBasicNodeMaterial()
-    m.colorNode = paint(pigment, load, opts)
+    m.fragmentNode = out(paint(aPig, load, opts))
     return m
   }
-  /** Ink line: the back faces, pushed out along the normal. */
-  const hullMat = (normal: V3 = normalLocal, width: F = uHull as unknown as F) => {
+
+  /** The paper's fine height under this fragment: −1 in a valley … 1 on a peak. */
+  const toothHere = paperAt(screenUV).g.sub(0.5).mul(2)
+  /**
+   * A dry-brush line. Light pressure leaves pigment only on the paper's
+   * peaks, and on the lit side the brush lifts off altogether in places;
+   * pressed into the shadow side it fills the tooth.
+   */
+  const dryLine = (pressure: F, shade: F): Paint => {
+    const dep = smoothstep(0.26, 0.56, pressure.mul(0.4).add(shade.mul(0.45)).add(toothHere.mul(0.2)).add(0.06))
+    return { a: aInk.mul(dep), ink: mean(aInk).mul(dep) }
+  }
+  const LIGHT2D = normalize(vec2(-0.45, 0.72))
+  /** 1 on the side of a silhouette away from the key light, 0 facing it. */
+  const awaySide = (nView: V3) => saturate(dot(normalize(nView.xy.add(vec2(1e-5, 0))), LIGHT2D).negate().mul(0.5).add(0.5))
+  /**
+   * Outline for a soft body or the tail: its back faces pushed out along the
+   * normal, the push (the brush's width) swelling into the shadow side and
+   * with the hand's pressure along the stroke. `coord` is a stable surface
+   * coordinate, so the pressure doesn't swim as the body moves.
+   */
+  const hullMat = (coord: V3, width: F) => {
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })
-    m.positionNode = positionLocal.add(normal.mul(width))
-    m.colorNode = ink
+    const shade = awaySide(modelViewMatrix.mul(vec4(normalLocal, 0)).xyz)
+    const press = texture(noiseTex, coord.xy.mul(0.5).add(coord.z.mul(0.21))).level(float(0)).g
+    const f = mix(float(0.3), float(1.5), pow(shade, 1.3)).mul(press.mul(0.9).add(0.55))
+    m.positionNode = positionLocal.add(normalLocal.mul(width.mul(f)))
+    m.fragmentNode = out(dryLine(varying(press), varying(shade)))
     return m
   }
-  /** Ink line for small rigid parts: a scaled-up back face. */
+  /** Outline for small rigid parts (ears, paws, feet): a scaled-up back face, dry-brushed. */
   const shellMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })
-  shellMat.colorNode = ink
+  shellMat.fragmentNode = out(dryLine(noise(screenUV.mul(vec2(uAspect, 1)).mul(7)).g, awaySide(normalViewGeometry)))
 
   /** Rest-space face coordinate (cat units) and how much it faces the camera. */
   const restUnit = (centre: [number, number]) => {
@@ -464,14 +530,16 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     return { rest, p, front }
   }
   const pigmentMix = (rest: V3) =>
-    mix(glazeNode, massNode, smoothstep(0.35, 0.7, noise(rest.xy.mul(0.4).add(vec2(T.mul(0.006), T.mul(0.004)))).r)) as V3
+    mix(uAGlaze, uAMass, smoothstep(0.35, 0.7, noise(rest.xy.mul(0.4).add(vec2(T.mul(0.006), T.mul(0.004)))).r)) as V3
+  /** An unpainted touch (eye glints): bare paper by day, moonlight at night. */
+  const glint = vec3(-0.45) as V3
 
   // Cat body: a wet-in-wet wash of both pigments, with a pale chest.
   const catBodyMat = new THREE.MeshBasicNodeMaterial()
   {
     const { rest, p, front } = restUnit([0, 0])
     const chest = float(1).sub(smoothstep(0.12, 0.3, length(vec2(p.x.mul(1.2), p.y.sub(-0.05).mul(0.8))))).mul(front)
-    catBodyMat.colorNode = paint(pigmentMix(rest), 0.62, { pale: chest, hatch: 0.5 })
+    catBodyMat.fragmentNode = out(paint(pigmentMix(rest), 0.62, { pale: chest, occ: OCC.body }))
   }
 
   // Cat head: wash + forehead stripes, pale muzzle, painted face.
@@ -482,13 +550,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     const forehead = smoothstep(0.62, 0.8, abs(p.x.mul(14).fract().sub(0.5)).mul(2).oneMinus())
       .mul(smoothstep(0.24, 0.36, p.y))
       .mul(float(1).sub(smoothstep(0.1, 0.17, abs(p.x))))
-    const pig = pigmentMix(rest)
-    let c = paint(pig, 0.62, { pale: muzzle, hatch: 0.45 })
-    c = glaze(c, massNode, forehead.mul(0.55).mul(front))
+    let c = paint(pigmentMix(rest), 0.62, { pale: muzzle, occ: OCC.head })
+    c = glazeOn(c, uAMass, forehead.mul(0.55).mul(front))
 
     // Blush.
     const cheek = (x: number) => float(1).sub(smoothstep(0.04, 0.11, length(vec2(p.x.sub(x), p.y.add(0.1).mul(1.5)))))
-    c = glaze(c, color(PAINT.blush) as unknown as V3, cheek(-0.33).add(cheek(0.33)).mul(uBlush).mul(front).mul(0.8))
+    c = glazeOn(c, A.blush, cheek(-0.33).add(cheek(0.33)).mul(uBlush).mul(front).mul(0.8))
 
     // Eyes: amber iris, slit pupil that dilates, a bare-paper glint, inked
     // rim. Shut, they become an arc (‿ relaxed or ∩ happy).
@@ -501,25 +568,23 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       const rim = aaStep(abs(e).sub(0.1), 0.06).mul(openness)
       const pupilW = uPupil.mul(0.07).add(0.012)
       const pupil = aaStep(length(vec2(q.x.div(pupilW), q.y.div(ry.mul(0.86)))).sub(1), 0.08).mul(fill)
-      const glint = aaStep(length(q.sub(vec2(-0.028, ry.mul(0.42)))).sub(0.022)).mul(fill)
+      const spark = aaStep(length(q.sub(vec2(-0.028, ry.mul(0.42)))).sub(0.022)).mul(fill)
       const arcY = uLid.mul(q.x.mul(q.x).mul(5.5).sub(0.02))
       const arc = aaStep(abs(q.y.sub(arcY)).sub(0.013)).mul(float(1).sub(smoothstep(0.075, 0.095, abs(q.x)))).mul(float(1).sub(openness))
-      return { fill, rim, pupil, glint, arc, q }
+      return { fill, rim, pupil, spark, arc, q }
     }
     for (const cx of [-0.235, 0.235]) {
       const E = eye(cx)
-      const iris = glaze(under, color(PAINT.iris) as unknown as V3, float(0.85).add(smoothstep(-0.05, 0.08, E.q.y).mul(0.4)))
-      c = mix(c, iris, E.fill.mul(front))
-      // Pupils stay dark at night, when the ink lines turn pale.
-      c = mix(c, massNode.mul(0.22) as unknown as V3, E.pupil.mul(front))
-      c = mix(c, ink, E.rim.add(E.arc).min(1).mul(front))
-      c = mix(c, bare, E.glint.mul(front))
+      c = over(c, A.iris.mul(float(0.85).add(smoothstep(-0.05, 0.08, E.q.y).mul(0.4))), E.fill.mul(front))
+      c = over(c, aInk.mul(0.9), E.pupil.mul(front), 1)
+      c = over(c, aInk, E.rim.add(E.arc).min(1).mul(front), 1)
+      c = over(c, glint, E.spark.mul(front))
     }
 
     // Nose: a rounded, downward triangle.
     const nq = p.sub(vec2(0, -0.075))
     const nose = aaStep(max(nq.y.sub(0.022), abs(nq.x).mul(1.35).sub(nq.y).sub(0.034)), 0.008).mul(front)
-    c = mix(c, glaze(under, color(PAINT.nose) as unknown as V3, float(1.1)), nose)
+    c = over(c, A.nose.mul(1.1), nose)
 
     // Mouth: the "ω" when closed, an open "haa" when sighing.
     const mq = p.sub(vec2(0, -0.13))
@@ -533,8 +598,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     const oe = length(vec2(oq.x.div(uMouth.mul(0.02).add(0.045)), oq.y.div(oy))).sub(1)
     const mouthOpen = aaStep(oe, 0.07).mul(smoothstep(0.08, 0.2, uMouth))
     const tongue = aaStep(length(vec2(oq.x.div(0.04), oq.y.add(oy.mul(0.62)).div(oy.mul(0.5)))).sub(1), 0.1).mul(mouthOpen)
-    c = mix(c, ink, w.add(philtrum.mul(0.9)).min(1).mul(front))
-    c = mix(c, mix(color(PAINT.mouth), color(PAINT.earInner), tongue.mul(0.8)) as unknown as V3, mouthOpen.mul(front))
+    c = over(c, aInk, w.add(philtrum.mul(0.9)).min(1).mul(front), 1)
+    c = over(c, mix(A.mouth, A.earInner, tongue.mul(0.8)) as V3, mouthOpen.mul(front), float(1).sub(tongue))
 
     // Whiskers: three a side, lifting on the inhale.
     let whisk: F = float(0)
@@ -546,15 +611,15 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
         whisk = whisk.add(aaStep(abs(wy).sub(0.0055), 0.005).mul(smoothstep(0, 0.03, wx)).mul(float(1).sub(smoothstep(0.26, 0.34, wx))))
       }
     }
-    c = mix(c, ink, whisk.min(1).mul(0.85).mul(smoothstep(0, 0.25, normalize(rest).z)))
-    catHeadMat.colorNode = c
+    c = over(c, aInk.mul(0.85), whisk.min(1).mul(0.85).mul(smoothstep(0, 0.25, normalize(rest).z)), 1)
+    catHeadMat.fragmentNode = out(c)
   }
 
   // Ears, paws and tail share the cat's washes.
-  const earMat = washMat(massNode, 0.7)
-  const earInnerMat = washMat(color(PAINT.earInner) as unknown as V3, 0.75)
-  const pawMat = washMat(glazeNode, 0.4)
-  const tailMat = washMat(mix(glazeNode, massNode, 0.3) as unknown as V3, 0.55, { hatch: 0.5 })
+  const earMat = washMat(uAMass, 0.7, { occ: OCC.floor })
+  const earInnerMat = washMat(A.earInner, 0.75)
+  const pawMat = washMat(uAGlaze, 0.4, { occ: OCC.low })
+  const tailMat = washMat(mix(uAGlaze, uAMass, 0.3) as V3, 0.55, { occ: OCC.low })
 
   // Puffball: a glossy bubblegum-pink ball with Kirby's face: tall navy eyes
   // that turn blue toward the bottom under a big glint, rosy oval cheeks just
@@ -563,13 +628,11 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
   {
     const { rest, p, front } = restUnit([0, 0])
     const mottle = smoothstep(0.15, 0.85, noise(rest.xy.mul(0.35)).r).mul(0.45).add(0.3)
-    const pig = mix(color(PAINT.puffGlaze), color(PAINT.puffMass), mottle) as unknown as V3
     // A broad soft sheen as well as the crisp glint: it reads as a squishy ball.
-    // Painted over clean paper: the background blooms read as bruises through pink.
-    let c = paint(pig, 0.8, { pale: sheen(0.82).mul(0.55), clean: true })
+    let c = paint(mix(A.puffGlaze, A.puffMass, mottle) as V3, 0.8, { pale: sheen(0.82).mul(0.55), occ: OCC.floor })
     // Cheeks: solid little ovals with a soft edge, rosier when happy.
     const cheek = (x: number) => float(1).sub(smoothstep(0.75, 1, length(vec2(p.x.sub(x).div(0.085), p.y.add(0.035).div(0.042)))))
-    c = glaze(c, color(PAINT.puffBlush) as unknown as V3, cheek(-0.3).add(cheek(0.3)).mul(uBlush.mul(0.5).add(0.6)).mul(front))
+    c = glazeOn(c, A.puffBlush, cheek(-0.3).add(cheek(0.3)).mul(uBlush.mul(0.5).add(0.6)).mul(front))
     for (const cx of [-0.13, 0.13]) {
       const q = p.sub(vec2(cx, 0.15))
       const ry = max(uOpen.mul(0.17), 0.004)
@@ -577,8 +640,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       const openness = smoothstep(0.16, 0.34, uOpen)
       const fill = aaStep(e, 0.06).mul(openness)
       const lower = smoothstep(-0.05, -0.75, q.y.div(ry))
-      const iris = mix(color(PAINT.puffEye), color(PAINT.puffEyeLow), lower) as unknown as V3
-      const glint = aaStep(length(vec2(q.x.div(0.037), q.y.sub(ry.mul(0.42)).div(ry.mul(0.4)))).sub(1), 0.1).mul(fill)
+      const iris = mix(A.puffEye, A.puffEyeLow, lower) as V3
+      const gl = aaStep(length(vec2(q.x.div(0.037), q.y.sub(ry.mul(0.42)).div(ry.mul(0.4)))).sub(1), 0.1).mul(fill)
       const spark = aaStep(length(vec2(q.x.add(0.012).div(0.016), q.y.add(ry.mul(0.62)).div(ry.mul(0.12)))).sub(1), 0.15).mul(fill).mul(0.7)
       // Shut: a soft arc (‿ / ∩), or squeezed tight into > < (pointing in).
       const shut = float(1).sub(openness)
@@ -589,9 +652,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
         .mul(float(1).sub(smoothstep(0.045, 0.058, abs(along))))
         .mul(float(1).sub(smoothstep(0.05, 0.065, abs(q.y))))
       const lash = mix(arc, chev, uSquint).mul(shut)
-      c = mix(c, iris, fill.mul(front))
-      c = mix(c, bare, glint.add(spark).min(1).mul(front))
-      c = mix(c, color(PAINT.puffEye) as unknown as V3, lash.mul(front))
+      c = over(c, iris, fill.mul(front), lower.oneMinus())
+      c = over(c, glint, gl.add(spark).min(1).mul(front))
+      c = over(c, A.puffEye, lash.mul(front), 1)
     }
     // Mouth: a tiny smile, or a big round "O" to suck in a breath.
     const mq = p.sub(vec2(0, -0.035))
@@ -602,27 +665,23 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     const oq = mq.add(vec2(0, oy.mul(0.7)))
     const o = aaStep(length(vec2(oq.x.div(uMouth.mul(0.045).add(0.04)), oq.y.div(oy))).sub(1), 0.07).mul(smoothstep(0.08, 0.2, uMouth))
     const tongue = aaStep(length(vec2(oq.x.div(0.045), oq.y.add(oy.mul(0.6)).div(oy.mul(0.45)))).sub(1), 0.1).mul(o)
-    c = mix(c, color(PAINT.puffEye) as unknown as V3, smile.mul(front))
-    c = mix(c, mix(color(PAINT.mouth), color(PAINT.puffBlush), tongue.mul(0.85)) as unknown as V3, o.mul(front))
-    puffMat.colorNode = c
+    c = over(c, A.puffEye, smile.mul(front), 1)
+    c = over(c, mix(A.mouth, A.puffBlush, tongue.mul(0.85)) as V3, o.mul(front), float(1).sub(tongue))
+    puffMat.fragmentNode = out(c)
   }
-  const footMat = new THREE.MeshBasicNodeMaterial()
-  footMat.colorNode = paint(color(PAINT.puffFeet) as unknown as V3, 0.9, { pale: sheen(0.86).mul(0.4), clean: true })
-  const armMat = new THREE.MeshBasicNodeMaterial()
-  armMat.colorNode = paint(mix(color(PAINT.puffGlaze), color(PAINT.puffMass), 0.55) as unknown as V3, 0.8, { pale: sheen(0.82).mul(0.55), clean: true })
-  // Air clouds: a pale blue wash by day, moon-white at night (not grey).
-  const airMat = new THREE.MeshBasicNodeMaterial()
-  airMat.colorNode = mix(paint(color(PAINT.air) as unknown as V3, 0.38), color(PAINT.moonGlint), uNight.mul(0.55))
+  const footMat = washMat(A.puffFeet, 0.9, { pale: sheen(0.86).mul(0.4), occ: OCC.floor })
+  const armMat = washMat(mix(A.puffGlaze, A.puffMass, 0.55) as V3, 0.8, { pale: sheen(0.82).mul(0.55) })
+  // Air clouds: a pale blue wash by day, moonlit at night.
+  const airMat = washMat(A.air, 0.38)
 
-  // Yarn: a rosy wash wound with pen-line strands, two windings crossing.
+  // Yarn: a rosy wash wound with ink strands, two windings crossing.
   const yarnMat = new THREE.MeshBasicNodeMaterial()
   {
     const n = normalize(attribute<'vec3'>('rest', 'vec3'))
     const strands = (axis: V3) => float(1).sub(smoothstep(0.08, 0.42, abs(dot(n, normalize(axis)).mul(15).sin())))
-    const over = smoothstep(0.25, 0.4, dot(n, normalize(vec3(0.45, 0.5, 0.74))))
-    const wound = mix(strands(vec3(0.3, 1, 0.2) as V3), strands(vec3(1, -0.35, 0.3) as V3), over)
-    const pig = mix(color(PAINT.blush), massNode, 0.3) as unknown as V3
-    yarnMat.colorNode = mix(paint(pig, 0.72), ink, wound.mul(0.42))
+    const top = smoothstep(0.25, 0.4, dot(n, normalize(vec3(0.45, 0.5, 0.74))))
+    const wound = mix(strands(vec3(0.3, 1, 0.2) as V3), strands(vec3(1, -0.35, 0.3) as V3), top)
+    yarnMat.fragmentNode = out(over(paint(mix(A.blush, uAMass, 0.3) as V3, 0.72, { occ: OCC.floor }), aInk.mul(0.8), wound.mul(0.42), 1))
   }
 
   const sphereGeo = new THREE.SphereGeometry(1, 28, 18)
@@ -663,7 +722,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     jelly.upright = upright
     const geo = jellyGeometry(jelly, index)
     const mesh = new THREE.Mesh(geo, mat)
-    const hull = new THREE.Mesh(geo, hullMat())
+    const hull = new THREE.Mesh(geo, hullMat(attribute<'vec3'>('rest', 'vec3').div(uUnit), uHull))
     mesh.frustumCulled = hull.frustumCulled = false
     group.add(mesh, hull)
     const rest0: Vec3 = [...jelly.center]
@@ -703,41 +762,84 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
   const feet = [-1, 1].map((s) => ({ g: part(puffGroup, sphereGeo, footMat, 1.12), s }))
   const arms = [-1, 1].map((s) => ({ g: part(puffGroup, sphereGeo, armMat, 1.14), s }))
 
-  // Tail: a tube swept along a curve every frame (rings + a tip and a base vertex).
-  const TAIL_N = 28
-  const TAIL_SIDES = 12
-  const tailPos = new Float32Array((TAIL_N * TAIL_SIDES + 2) * 3)
+  // Tail: a tapered tube swept along a curve every frame. Rings run from a
+  // base buried in the body to a rounded tip; `along` (s, around) is a stable
+  // surface coordinate for the outline's brush pressure.
+  const TAIL_N = 34
+  const TAIL_SIDES = 14
+  const tailPos = new Float32Array(TAIL_N * TAIL_SIDES * 3)
   const tailGeo = new THREE.BufferGeometry()
   {
     const idx: number[] = []
-    for (let i = 0; i < TAIL_N - 1; i++) {
+    const along = new Float32Array(TAIL_N * TAIL_SIDES * 3)
+    for (let i = 0; i < TAIL_N; i++) {
       for (let j = 0; j < TAIL_SIDES; j++) {
+        const o = (i * TAIL_SIDES + j) * 3
+        along[o] = (i / (TAIL_N - 1)) * 6
+        along[o + 1] = j / TAIL_SIDES
+        along[o + 2] = 0.5
+        if (i === TAIL_N - 1) continue
         const a0 = i * TAIL_SIDES + j
         const a1 = i * TAIL_SIDES + ((j + 1) % TAIL_SIDES)
         // Wound so the normals face out (t × b = −n flips the naive order).
         idx.push(a0, a1, a0 + TAIL_SIDES, a1, a1 + TAIL_SIDES, a0 + TAIL_SIDES)
       }
     }
-    const tipV = TAIL_N * TAIL_SIDES
-    for (let j = 0; j < TAIL_SIDES; j++) {
-      const base = (TAIL_N - 1) * TAIL_SIDES
-      idx.push(base + j, base + ((j + 1) % TAIL_SIDES), tipV)
-      idx.push(j, tipV + 1, (j + 1) % TAIL_SIDES)
-    }
     const attr = new THREE.BufferAttribute(tailPos, 3)
     attr.setUsage(THREE.DynamicDrawUsage)
     tailGeo.setAttribute('position', attr)
+    tailGeo.setAttribute('along', new THREE.BufferAttribute(along, 3))
     tailGeo.setIndex(idx)
     tailGeo.computeVertexNormals()
   }
   const tail = new THREE.Mesh(tailGeo, tailMat)
-  const tailLine = new THREE.Mesh(tailGeo, hullMat())
+  const tailLine = new THREE.Mesh(tailGeo, hullMat(attribute<'vec3'>('along', 'vec3'), uHull.mul(0.8)))
   tail.frustumCulled = tailLine.frustumCulled = false
   catGroup.add(tailLine, tail)
   const spine = Array.from({ length: TAIL_N }, () => new THREE.Vector3())
   const tan = new THREE.Vector3()
   const nrm = new THREE.Vector3()
   const bin = new THREE.Vector3()
+  /**
+   * The tail's path on the body (cat units from the body's centre): from the
+   * back, out round the right side low on the paper, forward around the
+   * right paw, the tip curling up in front. y of the last two lifts with the
+   * breath; x of the last three swishes.
+   */
+  const TAIL_PATH: Vec3[] = [
+    [0.2, -0.34, -0.42],
+    [0.56, -0.42, -0.3],
+    [0.76, -0.45, 0.04],
+    [0.64, -0.46, 0.4],
+    [0.36, -0.44, 0.6],
+    [0.12, -0.38, 0.66],
+    [0.0, -0.3, 0.64],
+  ]
+  const tailCtl: Vec3[] = TAIL_PATH.map((p) => [...p])
+  /** Uniform Catmull–Rom through `tailCtl` at s ∈ [0, 1]. */
+  const tailAt = (s: number, outv: Vec3) => {
+    const n = tailCtl.length - 1
+    const f = Math.min(n - 1e-6, s * n)
+    const i = Math.floor(f)
+    const t = f - i
+    const p0 = tailCtl[Math.max(0, i - 1)]
+    const p1 = tailCtl[i]
+    const p2 = tailCtl[i + 1]
+    const p3 = tailCtl[Math.min(n, i + 2)]
+    for (let k = 0; k < 3; k++) {
+      const a = p0[k]
+      const b = p1[k]
+      const c = p2[k]
+      const d = p3[k]
+      outv[k] = 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t)
+    }
+  }
+  /** Radius along the tail (cat units): full at the base, thinning, then a rounded tip. */
+  const tailRadius = (s: number) => {
+    const r = 0.078 - 0.046 * Math.pow(s, 1.15)
+    const cap = s > 0.9 ? Math.sqrt(Math.max(0, 1 - ((s - 0.9) / 0.1) ** 2)) : 1
+    return r * cap
+  }
 
   const AIR_N = 18
   const air = new THREE.InstancedMesh(sphereGeo, airMat, AIR_N)
@@ -748,9 +850,6 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
   let nextPuff = 0
 
   let U = 1
-  // High-tier post passes (built with the pipeline below; sized with the cat).
-  let aoPass: ReturnType<typeof ao> | null = null
-  let glowPass: ReturnType<typeof bloom> | null = null
   let body: Soft | null = null
   let head: Soft | null = null
   let puff: Soft | null = null
@@ -763,10 +862,6 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     U = u
     uUnit.value = u
     uHull.value = 0.022 * u
-    if (aoPass) {
-      aoPass.radius.value = 0.32 * u
-      aoPass.thickness.value = 0.6 * u
-    }
     dropSoft(body)
     dropSoft(head)
     dropSoft(puff)
@@ -846,11 +941,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     camera.updateProjectionMatrix()
     uAspect.value = camera.aspect
     const halfH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * CAM_Z
-    const dist = CAM_Z - sheet.position.z
-    const sh = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * dist * 1.05
-    sheet.scale.set(sh * camera.aspect, sh, 1)
+    uPx.value.set(w, h)
 
     const hr = host.getBoundingClientRect()
+    // The page's paper overlay fills BreathFlow's root; line the tooth up with it.
+    const pr = (host.closest('.breathwork') ?? document.body).getBoundingClientRect()
+    uPaperAt.value.set(hr.left - pr.left, hr.top - pr.top)
     const ar = anchor.getBoundingClientRect()
     const cx = ar.left + ar.width / 2 - hr.left
     const cy = ar.top + ar.height / 2 - hr.top
@@ -1038,68 +1134,74 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     jelly.center[2] = centre[2]
   }
 
-  // ── Post: bleed → (high tier: pooled occlusion + night glow) → paper
-  //    tooth → vignette → film grain ─────────────────────────────────
+  // ── Composite: the cat's pigment and the washes, laid on the paper ──
+  //    scene pass (absorbance) → washes → granulation → paper light → day /
+  //    night → vignette.
   const pipeline = new THREE.RenderPipeline(renderer)
-  const st = screenUV
-  const sp = vec2(st.x.mul(uAspect), st.y)
-  const flow = noise(sp.mul(4.3).add(vec2(T.mul(0.01), 0)))
-  const wobble = vec2(flow.r, flow.g).sub(0.5).mul(0.0036)
-  const bleed = (tex: ReturnType<ReturnType<typeof pass>['getTextureNode']>) => {
-    const sa = tex.sample(st.add(wobble)).rgb
-    const sb = tex.sample(st.add(wobble.mul(-1.4)).add(vec2(0.0007, -0.0005))).rgb
-    return mix(sa, min(sa, sb), mix(0.5, 0.0, uNight)).add(mix(vec3(0), max(sa, sb).sub(sa), uNight.mul(0.4))) as V3
-  }
-  const tooth = noise(sp.mul(4)).b.mul(2).sub(1)
-  const vd = length(st.sub(0.5).mul(vec2(1, 0.9)))
-  const vig = mix(1, mix(0.9, 0.78, uNight), smoothstep(0.42, 0.98, vd).mul(uVignette))
-  const finish = (c: V3) =>
-    filmHD(vec4(c.mul(tooth.mul(0.05).add(1)).mul(vig), 1), {
-      intensityNode: uniform(0.09),
-      grainScaleNode: uniform(1.5),
-      grainSpeedNode: uniform(0),
-      scanlineIntensityNode: uniform(0),
-    })
-  // The base tier gets its own plain pass. Dropping MRT off the high-tier pass
-  // instead leaves its normal attachment unwritten, which Safari's WebGPU
-  // rejects (every pipeline fails, and the canvas goes black).
-  let scenePass: ReturnType<typeof pass> | null = null
-  let basePass: ReturnType<typeof pass> | null = null
-  const baseOutput = () => {
-    basePass = pass(scene, camera)
-    return finish(bleed(basePass.getTextureNode('output')))
-  }
-  if (hq) {
-    scenePass = pass(scene, camera)
-    scenePass.setMRT(mrt({ output, normal: normalView }))
-    const tex = scenePass.getTextureNode('output')
-    const bled = bleed(tex)
-    // Where the head meets the body, paws tuck in and the tail wraps round,
-    // pigment pools by day (the paint glazes over itself, so it deepens in its
-    // own colour) and shadow deepens at night.
-    aoPass = ao(scenePass.getTextureNode('depth'), scenePass.getTextureNode('normal'), camera)
-    aoPass.resolutionScale = 0.5
-    aoPass.scale.value = 1.6
-    aoPass.radius.value = 0.32 * U
-    aoPass.thickness.value = 0.6 * U
-    const occ = float(1).sub(aoPass.getTextureNode().r).mul(1.2).min(1)
-    const pooled = mix(bled.mul(pow(max(bled, vec3(0.002)), vec3(occ.mul(0.8)))), bled.mul(float(1).sub(occ.mul(0.55))), uNight)
-    // Moonlight glows softly off the rim and the glints at night.
-    glowPass = bloom(tex, 0, 0.55, 0.78)
-    pipeline.outputNode = finish(pooled.add(glowPass.rgb) as V3)
-  } else pipeline.outputNode = baseOutput()
-  stage.onStruggle(() => {
-    if (!hq) return
-    hq = false
-    uHQ.value = 0
-    pipeline.outputNode = baseOutput()
-    pipeline.needsUpdate = true
-    scenePass?.dispose()
-    aoPass?.dispose()
-    glowPass?.dispose()
-    scenePass = aoPass = glowPass = null
-  })
+  const scenePass = pass(scene, camera)
+  const catTex = scenePass.getTextureNode('output')
+  const composite = (washTex: (st: V2) => V3) => {
+    const st = screenUV
+    const sp = vec2(st.x.mul(uAspect), st.y)
+    const paperHere = paperAt(st)
+    const tooth = paperHere.g.sub(0.5).mul(2) // −1 valley … 1 peak
+    const broad = paperHere.b.sub(0.5).mul(2)
+    // The cat's paint wanders with the paper and bleeds a pixel into it.
+    const flow = noise(sp.mul(4.3).add(vec2(T.mul(0.01), 0)))
+    const wobble = vec2(flow.r, flow.g).sub(0.5).mul(0.0032)
+    const sa = catTex.sample(st.add(wobble))
+    const sb = catTex.sample(st.add(wobble.mul(-1.3)).add(vec2(0.0006, -0.0005)))
+    const cat = vec4(max(sa.rgb, sb.rgb.mul(0.85)).add(min(sa.rgb, vec3(0))), max(sa.a, sb.a))
+    const ink = max(cat.a, 0)
 
+    // Granulation: pigment settles out of the water into the paper's
+    // valleys and leaves its peaks pale; it clumps a little (flocculation).
+    const floc = noise(sp.mul(9.5)).b.sub(0.5).mul(0.5)
+    const settle = float(1).sub(tooth.mul(0.62)).add(floc).sub(broad.mul(0.12)).max(0.15)
+    const w = washTex(st)
+    const shade = w.z.mul(settle)
+    const aCat = max(cat.rgb, vec3(0)).mul(mix(1, settle, 0.55))
+    // The cat was painted over the dry washes, but they shouldn't muddy it:
+    // they show through its thinnest paint only (and not at all by moonlight).
+    const onCat = smoothstep(0.05, 0.45, mean(aCat)).mul(mix(0.7, 0.95, uNight))
+    const aWash = uAMass.mul(w.x).add(uAGlaze.mul(w.y)).mul(settle).mul(float(1).sub(onCat))
+    const sparkle = saturate(min(min(cat.r, cat.g), cat.b).negate())
+    const inkShare = saturate(ink.div(max(mean(max(cat.rgb, vec3(0))), 1e-3)))
+    const aPaint = aWash.add(aCat.mul(float(1).sub(inkShare)))
+    const aAll = aWash.add(aCat).add(uAMass.mul(0.75).add(uAGlaze.mul(0.25)).mul(shade.mul(0.42))).sub(vec3(sparkle.mul(0.4)))
+
+    // Day. The page's `.bf-paper` multiplies its lit tooth over the canvas at
+    // half strength (in sRGB, so squared-ish in linear light). Thin paint lets
+    // the tooth show; thick paint fills it. Where the page's own layer is on
+    // top, the scene undoes it under thick paint; where it isn't (full
+    // screen), the scene lights the bare tooth itself.
+    const density = aAll.x.add(aAll.y).add(aAll.z).div(3).max(0)
+    const thick = smoothstep(0.15, 1.4, density)
+    const toothLight = pow(vec3(...PAPER_LIGHT_TINT).mul(paperHere.r).mul(0.5).add(0.5), vec3(2.2))
+    const day = paperDay.mul(pow(toothLight, vec3(uOwnPaper.sub(thick)))).mul(exp(aAll.negate()))
+
+    // Night: ink-blue paper and luminous pigment. Paint glows in its own hue
+    // (the light it doesn't absorb), brighter where it's thicker, so wet
+    // edges, granulation and glazes all read as light. Ink and shade stay
+    // dark; glints catch the moon.
+    const glowDensity = mean(aPaint).max(0)
+    const hue = mix(exp(aPaint.div(max(max(aPaint.x, aPaint.y), aPaint.z).add(0.05)).mul(-3.2)), vec3(1), 0.06)
+    // Thin washes glow faintly, their drying edges and the cat's lit fur brightly.
+    const glow = hue.mul(float(1).sub(exp(glowDensity.mul(glowDensity.add(0.3)).mul(-1.5)))).mul(0.95)
+    const nightTooth = mix(1, float(1).add(paperHere.r.sub(0.9).mul(0.22)), uOwnPaper)
+    const night = paperNight
+      .mul(nightTooth)
+      .mul(exp(ink.mul(-0.8)))
+      .mul(float(1).sub(saturate(shade.mul(0.55))))
+      .mul(exp(glowDensity.mul(-0.1)))
+      .add(glow)
+      .add(color(PAINT.moonGlint).mul(sparkle.mul(0.9)))
+
+    const vd = length(st.sub(0.5).mul(vec2(1, 0.9)))
+    const vig = mix(1, mix(0.9, 0.78, uNight), smoothstep(0.42, 0.98, vd).mul(uVignette))
+    return vec4(mix(day, night, uNight).mul(vig), 1)
+  }
+  pipeline.outputNode = composite(washes)
   // ── Frame ────────────────────────────────────────────────────────
   const massTarget = rgb(opts.pigment.mass)
   const glazeTarget = rgb(opts.pigment.glaze)
@@ -1205,11 +1307,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     const sample = read()
     const a = sample.amplitude
     const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 2.5)
-    uMass.value.lerp(massTarget, k)
-    uGlaze.value.lerp(glazeTarget, k)
+    massColor.lerp(massTarget, k)
+    glazeColor.lerp(glazeTarget, k)
+    absorbance(massColor, uAMass.value)
+    absorbance(glazeColor, uAGlaze.value)
     uNight.value += (nightTarget - uNight.value) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 4))
     uBreath.value += (a - uBreath.value) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 6))
-    if (glowPass) glowPass.strength.value = 0.5 * uNight.value
     if (!reducedMotion) uDropAge.value = Math.min(1, uDropAge.value + dt / 2.6)
     if (!body || !head || !puff) return
 
@@ -1235,6 +1338,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     }
     catGroup.visible = pop.cat > 0.01
     puffGroup.visible = pop.puff > 0.01
+    uFloorY.value = home[1] + BODY_Y * U + body.bottom
+    if (!puffGroup.visible) uPuffDisc.value.z = 0
+    if (!catGroup.visible) uHeadS.value.w = uBodyS.value.w = 0.001
 
     // Blinks and twitches (idle life; none mid-hold so the stillness reads).
     if (!reducedMotion && t > nextBlink) {
@@ -1343,6 +1449,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       }
       syncJellyGeometry(body.geo)
       syncJellyGeometry(head.geo)
+      // Where each body sits, for the contact shade the other paints.
+      uBodyS.value.set(bj.center[0], bj.center[1], bj.center[2], 0.6 * U * bj.scale)
+      uHeadS.value.set(hj.center[0], hj.center[1], hj.center[2], 0.52 * U * hj.scale)
 
       // Ears: on the head, perk with the breath, flick on a twitch.
       quat2.set(...hj.rotation)
@@ -1362,7 +1471,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
         paw.g.scale.set(0.15 * U * p, 0.1 * U * p, 0.17 * U * p)
       }
 
-      // Tail: wraps around the right side and curls up at the tip. It lifts on
+      // Tail: wraps round the right side and curls up at the tip. It lifts on
       // the inhale, holds still on holds, and sways on the exhale and at rest.
       const swishTarget = held ? 0.3 * Math.sin(clock * 8) : sample.hold ? 0 : phase === 'out' ? 0.35 * Math.sin(clock * 1.6) : 0.22 * Math.sin(clock * 2.1)
       if (reducedMotion || dt === 0) tailSwish.x = sample.hold ? 0 : 0.1
@@ -1370,15 +1479,17 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
         tailSwish.v += (40 * (swishTarget - tailSwish.x) - 7 * tailSwish.v) * dt
         tailSwish.x += tailSwish.v * dt
       }
-      const lift = 0.1 + 0.25 * a
-      const radius = (s: number) => (0.095 - 0.03 * s) * U * p
+      const lift = 0.03 + 0.12 * a
+      const last = TAIL_PATH.length - 1
+      for (let k = 0; k <= last; k++) {
+        const w = Math.max(0, (k - (last - 3)) / 3) // 0 … 1 over the last three points
+        tailCtl[k][0] = TAIL_PATH[k][0] + tailSwish.x * 0.35 * w * w
+        tailCtl[k][1] = TAIL_PATH[k][1] + lift * w * w * w + Math.max(0, tailSwish.x) * 0.08 * w
+        tailCtl[k][2] = TAIL_PATH[k][2] - Math.abs(tailSwish.x) * 0.06 * w
+      }
       for (let i = 0; i < TAIL_N; i++) {
-        const s = i / (TAIL_N - 1)
-        const tip = smooth01((s - 0.55) / 0.45)
-        const th = -0.6 + s * 2.05 + tailSwish.x * s * s
-        const rr = 0.66 + 0.08 * s
-        const y = -0.44 + 0.06 * s + tip * tip * lift + tip * Math.max(0, tailSwish.x) * 0.15
-        bj.attach([Math.cos(th) * rr * U, y * U, Math.sin(th) * rr * U], tmp)
+        tailAt(i / (TAIL_N - 1), tmp)
+        bj.attach([tmp[0] * U, tmp[1] * U, tmp[2] * U], tmp)
         spine[i].set(tmp[0], tmp[1], tmp[2])
       }
       // Rings around the spine, carried along by parallel transport.
@@ -1387,7 +1498,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
         tan.subVectors(spine[Math.min(TAIL_N - 1, i + 1)], spine[Math.max(0, i - 1)]).normalize()
         nrm.addScaledVector(tan, -nrm.dot(tan)).normalize()
         bin.crossVectors(tan, nrm)
-        const r = radius(i / (TAIL_N - 1))
+        const r = tailRadius(i / (TAIL_N - 1)) * U * p
         for (let j = 0; j < TAIL_SIDES; j++) {
           const ang = (j / TAIL_SIDES) * Math.PI * 2
           const c = Math.cos(ang) * r
@@ -1398,18 +1509,6 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
           tailPos[o + 2] = spine[i].z + nrm.z * c + bin.z * sn
         }
       }
-      const tipO = TAIL_N * TAIL_SIDES * 3
-      const end = spine[TAIL_N - 1]
-      const rEnd = radius(1)
-      tailPos[tipO] = end.x + tan.x * rEnd
-      tailPos[tipO + 1] = end.y + tan.y * rEnd
-      tailPos[tipO + 2] = end.z + tan.z * rEnd
-      // Round off the base too (it shows when the tail sways out).
-      tan.subVectors(spine[1], spine[0]).normalize()
-      const r0 = radius(0)
-      tailPos[tipO + 3] = spine[0].x - tan.x * r0
-      tailPos[tipO + 4] = spine[0].y - tan.y * r0
-      tailPos[tipO + 5] = spine[0].z - tan.z * r0
       syncJellyGeometry(tailGeo) // any indexed mesh with normals works here
     }
 
@@ -1431,6 +1530,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       if (reducedMotion) pose(puff, target)
       else pj.step(dt)
       syncJellyGeometry(puff.geo)
+      shadowAt.set(pj.center[0], pj.center[1], pj.center[2]).project(camera)
+      const halfH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * (CAM_Z - pj.center[2])
+      uPuffDisc.value.set(shadowAt.x * 0.5 + 0.5, 0.5 - shadowAt.y * 0.5, ((0.86 * U * pj.scale) / (2 * halfH)) * p)
 
       // Off the paper (floating, held, or flung), the arms flap and feet dangle.
       const groundY = home[1] + (PUFF_Y + 0.08 * a) * U
@@ -1526,6 +1628,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       const remode = target.mode !== mode
       ;({ host, anchor, pointerHost, mode, read, onFirstFrame } = target)
       uVignette.value = target.vignette ? 1 : 0
+      uOwnPaper.value = target.ownPaper ? 1 : 0
       anchorObserver.disconnect()
       anchorObserver.observe(anchor)
       bindPointer()
@@ -1554,8 +1657,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       dropSoft(head)
       dropSoft(puff)
       dropSoft(yarn)
-      for (const m of [yarnMat, sheetMat, catBodyMat, catHeadMat, earMat, earInnerMat, pawMat, tailMat, puffMat, footMat, armMat, airMat, shellMat]) m.dispose()
-      sheet.geometry.dispose()
+      for (const m of [yarnMat, catBodyMat, catHeadMat, earMat, earInnerMat, pawMat, tailMat, puffMat, footMat, armMat, airMat, shellMat]) m.dispose()
       sphereGeo.dispose()
       coneGeo.dispose()
       tailGeo.dispose()
@@ -1564,10 +1666,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       airLine.dispose()
       noiseTex.dispose()
       splatterTex.dispose()
-      scenePass?.dispose()
-      basePass?.dispose()
-      aoPass?.dispose()
-      glowPass?.dispose()
+      paperTex.dispose()
+      scenePass.dispose()
       pipeline.dispose()
     },
   }
