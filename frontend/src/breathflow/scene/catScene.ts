@@ -1560,7 +1560,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const flow = noise(sp.mul(4.3).add(vec2(T.mul(0.01), 0)))
     const wobble = vec2(flow.r, flow.g).sub(0.5).mul(0.0032)
     const sa = catTex.sample(st.add(wobble))
-    const sb = catTex.sample(st.add(wobble.mul(-1.3)).add(vec2(0.0006, -0.0005)))
+    // By moonlight the lines are thinner than the day's bleed reaches, so a
+    // bleed that far drew each one twice: there it stays within a pixel.
+    const sb = catTex.sample(st.add(wobble.mul(mix(-1.3, 0.5, uNight))).add(vec2(0.0006, -0.0005)))
     const here = max(sa.rgb, vec3(0))
     const bleed = max(sb.rgb.mul(0.85), vec3(0))
     const heavier = smoothstep(-0.03, 0.03, mean(bleed).sub(mean(here)))
