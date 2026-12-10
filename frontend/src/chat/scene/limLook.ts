@@ -673,6 +673,12 @@ const IOR = 1.2
 const LUMA = vec3(0.3, 0.55, 0.15)
 
 /**
+ * How far toward white the jelly's milk scatters the room's light by day (`limJelly`): milky jelly
+ * scatters paler than the colour it absorbs to. A shut lid takes the same, or it reads as a red cap.
+ */
+const MILK_WHITE = 0.25
+
+/**
  * The view ray's way through the jelly at this point: bent in at the surface, along a chord of Lim's
  * proxy ellipsoid, and bent out again. `thick` is that chord in the ellipsoid's unit-sphere space, taken
  * from the point of the sphere this pixel stands for, so it holds however Lim's shape strays from the
@@ -763,7 +769,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // By day the milk scatters the room's light back paler than the colour the jelly absorbs to, as milky
   // jelly does (a quarter of the way to white, so a bean's tint keeps its hue): in the body's own colour
   // Lim read redder and darker than the coral it is. At night it stays as dark as the night.
-  const milky = mix(body.color, vec3(1), mix(float(0.25), float(0), u.night))
+  const milky = mix(body.color, vec3(1), mix(float(MILK_WHITE), float(0), u.night))
   m.colorNode = mix(milky.mul(mix(float(0.06), float(1), milk)), body.color, body.paint)
   // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
   // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
@@ -909,9 +915,10 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
   // Lids take the same ramp as the skin around them, so a shut eye melts into the face.
   const lidWrap = saturate(lit.add(0.45).div(1.45))
   // A lit lid is an opaque surface under the room's light, where the jelly round it lets the dark night
-  // through: at night the lid is held to about two thirds, with the jelly's own faint inner light (at
-  // full strength and with the toon look's lilac it was a quarter lighter and more orange than the face).
-  const lidCol = lim.lit ? s.base.mul(mix(float(1), float(0.68), lim.night)) : mix(mix(s.shade, s.base, smoothstep(0.12, 0.54, lidWrap)), s.light, smoothstep(0.74, 0.94, lidWrap).mul(0.42))
+  // through: at night the lid is held to 0.62, with the jelly's own faint inner light (at full strength
+  // and with the toon look's lilac it was a quarter lighter and more orange than the face). By day it
+  // takes the jelly's milk (`MILK_WHITE`).
+  const lidCol = lim.lit ? mix(s.base, vec3(1), mix(float(MILK_WHITE), float(0), lim.night)).mul(mix(float(1), float(0.62), lim.night)) : mix(mix(s.shade, s.base, smoothstep(0.12, 0.54, lidWrap)), s.light, smoothstep(0.74, 0.94, lidWrap).mul(0.42))
   const lidNight = lidCol.add(s.rim.mul(lim.night).mul(lim.lit ? 0.03 : 0.07))
   const closing = float(1).sub(smoothstep(0.85, 1, u.lidTop))
   const lash = aaStep(abs(ly.sub(topLine)).sub(0.05), 0.02).mul(closing)
