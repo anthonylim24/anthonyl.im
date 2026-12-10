@@ -19,6 +19,12 @@ describe('appAt', () => {
     expect(appAt('/sign-up')).toBe('sign-in')
     expect(appAt('/preview/pr/12/littlebite')).toBe('littlebite')
     expect(appAt('/tripsy')).toBe('other')
+    // The router decodes a path and ignores its case, so these are the same pages.
+    expect(appAt('/%74rips/%6aoin/x')).toBe('trips')
+    expect(appAt('/SIGN-%49N/factor-one')).toBe('sign-in')
+    expect(appAt('/Preview/PR/12/Trips')).toBe('trips')
+    expect(appAt('/%zz')).toBe('other')
+    expect(appAt('/constructor')).toBe('other')
   })
 })
 
