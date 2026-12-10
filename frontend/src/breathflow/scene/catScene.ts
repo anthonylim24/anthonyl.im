@@ -642,7 +642,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
        * Squarely in the key: the side that glows by moonlight, one flat paler
        * glaze with a hard, ragged edge (a painted value step, not a gradient).
        */
-      key: smoothstep(0.64, 0.72, lit.add(rag.mul(1.5)).add(noise(fur.mul(2.3)).g.sub(0.5).mul(0.1))),
+      key: smoothstep(0.64, 0.72, lit.add(noise(fur.mul(2.3)).g.sub(0.5).mul(0.1))),
     }
     return { grain, lit, L }
   }
