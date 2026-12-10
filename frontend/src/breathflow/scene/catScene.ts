@@ -66,6 +66,7 @@ import {
   positionViewDirection,
   positionWorld,
   pow,
+  rtt,
   saturate,
   screenUV,
   select,
@@ -75,6 +76,7 @@ import {
   step,
   texture,
   uniform,
+  uv,
   varying,
   vec2,
   vec3,
@@ -349,8 +351,6 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const uCeiling = uniform(-1)
   /** How much wider than tall the breath bloom grows at an inhale's peak (0 where the sides have no room). */
   const uWiden = uniform(0)
-  /** The mip level of the scene pass whose texels span about 20 CSS px, for the masking fluid's reach round the cat. */
-  const uReserveLevel = uniform(4.5)
   /** The progress stroke: kind (0 none, 1 ring, 2 box), how far round it is (0…1), and one unit of the anchor's 200-unit box (UV height). */
   const uStroke = uniform(new THREE.Vector3(0, 0, 0.002))
   let strokeKind = opts.stroke === 'ring' ? 1 : opts.stroke === 'box' ? 2 : 0
@@ -1356,10 +1356,26 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   //    night → vignette.
   const pipeline = new THREE.RenderPipeline(renderer)
   const scenePass = pass(scene, camera)
-  // Mipmapped, for the masking fluid's reach round the cat.
-  scenePass.renderTarget.texture.generateMipmaps = true
-  scenePass.renderTarget.texture.minFilter = THREE.LinearMipmapLinearFilter
   const catTex = scenePass.getTextureNode('output')
+  /**
+   * The masking fluid's reach round the cat: the cat's picture averaged over
+   * about 20 CSS px, kept at a sixteenth of its size (mipmapping the
+   * full-size pass every frame cost a tenth of the frame). It reads the
+   * pass's last picture, a frame behind, which nobody sees on a breathing cat.
+   */
+  const lastPicture = texture(scenePass.renderTarget.texture)
+  const catNear = rtt(
+    Fn(() => {
+      let sum: V4 = vec4(0)
+      for (const i of [-1.5, -0.5, 0.5, 1.5]) {
+        for (const j of [-1.5, -0.5, 0.5, 1.5]) sum = sum.add(lastPicture.sample(uv().add(vec2(i, j).mul(5).div(uPx))).level(float(0)))
+      }
+      return sum.div(16)
+    })(),
+    null,
+    null,
+    { resolutionScale: 1 / 16 },
+  )
   /**
    * The breath stroke: the session's progress, brushed on the paper (the
    * shapes of BloomAnchor's SVG, which stands in when the scene can't draw).
@@ -1464,13 +1480,14 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // contact shade darkens where they touch.
     const covered = smoothstep(0.004, 0.03, max(mean(abs(cat.rgb)), abs(cat.a)))
     // Masking fluid over the cat and about 10 px round it: the washes leave
-    // bare paper there, so by day the cat never dissolves into its bloom. A
-    // low mip of the scene pass spreads the cat; the fluid's edge sits
-    // partway down that slope (near its foot it would trace the mip's square
-    // texels) and catches the tooth. By moonlight bare paper is dark, and a
-    // full margin would cut the cat out like a sticker: there it is narrow.
-    const near = catTex.sample(st).level(uReserveLevel)
-    const margin = smoothstep(0.11, 0.2, max(mean(abs(near.rgb)), abs(near.a)).mul(tooth.mul(0.25).add(1)))
+    // bare paper there, so by day the cat never dissolves into its bloom. The
+    // cat spread over its neighbourhood (catNear) slopes away from it; the
+    // fluid's edge sits partway down that slope (near its foot it would trace
+    // the small picture's square texels) and catches the tooth. By moonlight
+    // bare paper is dark, and a full margin would cut the cat out like a
+    // sticker: there it is narrow.
+    const near = catNear.sample(st)
+    const margin = smoothstep(0.08, 0.16, max(mean(abs(near.rgb)), abs(near.a)).mul(tooth.mul(0.25).add(1)))
     const reserve = max(margin.mul(mix(1, 0.35, uNight)), covered)
     const { paint: w, lead } = washes(st, tooth, wet, reserve)
     // Pigment still in the water hasn't settled into the tooth yet.
@@ -1680,7 +1697,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     absorbance(massColor, uAMass.value)
     absorbance(glazeColor, uAGlaze.value)
     uNight.value += (nightTarget - uNight.value) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 4))
-    uReserveLevel.value = 4.5 + Math.log2(renderer.getPixelRatio())
+    catNear.setResolutionScale(1 / (16 * renderer.getPixelRatio()))
     uBreath.value += (a - uBreath.value) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 6))
     if (sim && dt > 0) {
       // The wash is brushed wetter while the breath comes in, holds when it's
@@ -2051,6 +2068,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       splatterTex.dispose()
       paperTex.dispose()
       sim?.dispose()
+      catNear.dispose()
       scenePass.dispose()
       pipeline.dispose()
     },
