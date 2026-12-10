@@ -709,29 +709,34 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   }
   const scatter = float(1).sub(exp(thick.mul(-1.4))).mul(exp(thick.mul(-0.55))).mul(float(1).sub(body.paint))
   // Scattered inside the jelly, the light takes the jelly's own colour, warmed toward its glow.
-  const glow = px.keyColor.mul(hg(px.key, 0.35)).add(px.rimColor.mul(hg(px.rim, 0.55))).mul(mix(s.base, col(PAL.glow), 0.35)).mul(scatter).mul(2.4)
-  m.colorNode = saturation(mix(body.color.mul(mix(float(0.06), float(1), milk)), body.color, body.paint), 1.14)
+  const glow = px.keyColor.mul(hg(px.key, 0.35)).add(px.rimColor.mul(hg(px.rim, 0.55))).mul(mix(s.base, col(PAL.glow), 0.35)).mul(scatter).mul(1.4)
+  m.colorNode = mix(body.color.mul(mix(float(0.06), float(1), milk)), body.color, body.paint)
   // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
   // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
   const focus = pow(saturate(dot(exitN, px.key.negate())), 28).mul(float(1).sub(exp(thick.mul(-1.2)))).mul(float(1).sub(body.paint))
-  const pool = col(PAL.glow).mul(px.keyColor).mul(focus.mul(2.4))
+  const pool = col(PAL.glow).mul(px.keyColor).mul(focus.mul(1.4))
   // At night the jelly glows from inside: brightest just inside its outline, where little jelly lies
   // between the eye and the light behind, as a back-lit sweet's edge does, and more where it is deep.
   // Not through the face painted on it, which would wash out.
   const thin = float(1).sub(exp(thick.mul(-4))).mul(exp(thick.mul(-1.2)))
   const inner = mix(s.base, col(PAL.glow), 0.5).mul(u.night).mul(thin.mul(4).add(float(1).sub(exp(thick.mul(-0.8))).mul(0.3))).mul(float(1).sub(body.paint).mul(0.28))
   m.emissiveNode = glow.add(pool).add(inner).add((m.emissiveNode as V3 | null) ?? vec3(0))
-  const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), output) as unknown as Node<'vec4'>
   // Premultiplied: the jelly's own light and the floor it shows, over what is left of the stage behind.
   // Blending lets the stage through in one share for all three channels; the jelly's colour shifts
   // what comes through as it would the backdrop it usually stands against, so a clear rim still tints.
   const share = dot(through, vec3(0.3, 0.55, 0.15))
   const backdrop = mix(col('#FCE9DE'), col('#2A2250'), u.night)
   const tint = through.sub(share).mul(backdrop).mul(float(1).sub(onFloor))
+  const passed = share.mul(float(1).sub(onFloor))
+  // Everything the eye gets from this pixel is tone-mapped as one, the light the blend lets through from
+  // behind included (as the backdrop it usually is), so the sum cannot clip a channel and turn coral to
+  // tomato. The floor and backdrop are display colours already: divided by the exposure, they come out as they went in.
   // Where Lim sits on the floor the line gives way to a soft crease in the jelly's own light (the floor
   // hides the sky there); the floor seen through a thin hem stays as it is, so the hem's ripples vanish.
-  const own = toned.rgb.mul(mix(float(0.7), float(1), contact()))
-  const seen = vec4(max(own.add(through.mul(ground).mul(onFloor)).add(tint), 0), float(1).sub(share.mul(float(1).sub(onFloor))))
+  const own = output.rgb.mul(mix(float(0.7), float(1), contact()))
+  const fromBehind = through.mul(ground).mul(onFloor).add(tint).add(backdrop.mul(passed))
+  const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(fromBehind.div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
+  const seen = vec4(max(toned.rgb.sub(backdrop.mul(passed)), 0), float(1).sub(passed))
   const edge = edgeDistance()
   const lined = inked(seen, mix(s.shade.mul(0.62), s.shade.mul(0.4), u.night), lineCover(u, edge, n.view))
   // The hem pressed on the floor is no silhouette: the jelly thins to nothing over its last few hundredths of a unit.
