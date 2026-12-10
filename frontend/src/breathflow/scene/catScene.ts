@@ -1466,12 +1466,14 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * shapes of BloomAnchor's SVG, which stands in when the scene can't draw).
    * Loaded where it starts, it runs drier round the circuit, never dry: the
    * bristles part into long streaks along the stroke, softly; a bead of wet
-   * paint rides at the brush. A pencil line underneath shows the whole way round. Returns
-   * the stroke's density and the pencil's, at an aspect-corrected screen point
+   * paint rides at the brush. A pencil line underneath shows the whole way round. Where
+   * it passes behind the cat it narrows to a point at the masking fluid
+   * (`masked`, 0 clear … 1 under the fluid), as at the brush. Returns the
+   * stroke's density and the pencil's, at an aspect-corrected screen point
    * (call it inside a `Fn`: it branches, so the stroke costs nothing away
    * from its path).
    */
-  const breathStroke = (sp: V2, tooth: F): { paint: F; pencil: F } => {
+  const breathStroke = (sp: V2, tooth: F, masked: F): { paint: F; pencil: F } => {
     const paint = float(0).toVar()
     const pencil = float(0).toVar()
     {
@@ -1519,7 +1521,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
         // The head narrows to the brush's tip as it travels (not where it
         // nears the touch-down again).
         const tip = max(mix(0.4, 1, smoothstep(0, W0.mul(3), ahead.negate())), pressed)
-        const W = W0.mul(pressed.mul(0.45).add(1)).mul(tip)
+        const W = W0.mul(pressed.mul(0.45).add(1)).mul(tip).mul(float(1).sub(masked)).max(1e-3)
         // Round where the brush touched down and at its tip; the edges catch
         // on the paper's peaks.
         const r = min(length(vec2(max(ahead, 0), v)), select(s.greaterThan(0.5), length(vec2(back, v)), float(1e3)))
@@ -1550,7 +1552,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
         // instead of starting as a dark blot.
         const landing = smoothstep(0, 0.1, uStroke.y).mul(0.65).add(0.35)
         paint.assign(shape.mul(deposit).mul(body.add(rim).add(bead)).mul(landing))
-        pencil.assign(float(1).sub(smoothstep(0.2, 0.6, abs(dist))).mul(smoothstep(-0.4, 0.6, tooth)))
+        pencil.assign(float(1).sub(smoothstep(0.2, 0.6, abs(dist))).mul(smoothstep(-0.4, 0.6, tooth)).mul(float(1).sub(masked)))
       })
     }
     return { paint, pencil }
@@ -1615,11 +1617,14 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const sparkle = saturate(min(min(cat.r, cat.g), cat.b).negate())
     const inkShare = saturate(ink.div(max(mean(max(cat.rgb, vec3(0))), 1e-3)))
     // The breath stroke and its pencil line lie on the paper behind the cat.
-    // On the exhale the ring runs just under the paws, so the fluid is laid
-    // wider for them, and holds: they stop at its soft edge instead of
-    // showing up to the paws' cut.
-    const stroke = breathStroke(sp, tooth)
-    const behind = float(1).sub(max(smoothstep(0.02, 0.07, near.y.mul(catches)), covered))
+    // They taper out at the white margin the washes leave, where the fluid
+    // held (y). On the exhale the ring runs just under the paws, along that
+    // margin's soft edge: straight below the cat the fluid was laid over
+    // the ground line too, so no sliver of the ring shows between the paws.
+    const fromCentre = sp.sub(vec2(uCentre.x.mul(uAspect), uCentre.y))
+    const below = smoothstep(0.8, 0.92, fromCentre.y.div(length(fromCentre).add(1e-4)))
+    const stroke = breathStroke(sp, tooth, smoothstep(0.02, 0.1, near.y.mul(catches).mul(below.mul(1.5).add(1))))
+    const behind = float(1).sub(covered)
     const aStroke = uAMass.mul(stroke.paint.mul(0.75).mul(behind))
     const pencil = stroke.pencil.mul(behind)
     const aPaint = aWash.add(aStroke).add(aCat.mul(float(1).sub(inkShare)))
