@@ -617,7 +617,9 @@ export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceA
 
   const cheekY = a.eyeY - 0.29
   const cheekX = a.eyeX + 0.24
-  const cheek = (x: number) => float(1).sub(smoothstep(0.05, 0.15, length(vec2(p.x.sub(x), p.y.sub(cheekY).mul(1.4)))))
+  // By night the blush glows, and a glow with the day's edge looked stuck on: it fades out over a wider ring.
+  const cheek = (x: number) =>
+    float(1).sub(smoothstep(mix(float(0.05), float(0.03), u.night), mix(float(0.15), float(0.2), u.night), length(vec2(p.x.sub(x), p.y.sub(cheekY).mul(1.4)))))
   const blush = cheek(-cheekX).add(cheek(cheekX)).mul(u.blush).mul(front)
   // By night the lit blush has no milk over it, and at full share it turned magenta under the blue moon.
   c = mix(c, col(PAL.blush), blush.mul(u.lit ? mix(float(0.55), float(0.3), u.night) : 0.78))
@@ -770,7 +772,12 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // jelly does (a quarter of the way to white, so a bean's tint keeps its hue): in the body's own colour
   // Lim read redder and darker than the coral it is. At night it stays as dark as the night.
   const milky = mix(body.color, vec3(1), mix(float(MILK_WHITE), float(0), u.night))
-  m.colorNode = mix(milky.mul(mix(float(0.06), float(1), milk)), body.color, body.paint)
+  // At night the room's light falls on the jelly's milk as it does by day, which washed the body pale
+  // under the moon: its own light is held down a little further, so night stays night. The moon is blue,
+  // and coral under it turned brick and crimson: less is held back from red and green than from blue,
+  // so Lim stays coral. The colour and the glows are held, not the highlights, which turned cream.
+  const hold = mix(vec3(1), vec3(0.82, 0.86, 0.68), u.night)
+  m.colorNode = mix(milky.mul(mix(float(0.06), float(1), milk)), body.color, body.paint).mul(hold)
   // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
   // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
   const focus = pow(saturate(dot(exitN, px.key.negate())), 28).mul(float(1).sub(exp(thick.mul(-1.2)))).mul(float(1).sub(body.paint))
@@ -785,7 +792,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // The cheeks sit where the night jelly is darkest, and a blush there read as a bruise: by night it glows
   // faintly, a milky pink, from inside. A beaming face's fuller blush glows no brighter than the face.
   const flush = mix(col(PAL.blush), vec3(1), 0.5).mul(body.blush.min(0.6).mul(u.night).mul(0.17))
-  m.emissiveNode = glow.add(pool).add(inner).add(flush).add((m.emissiveNode as V3 | null) ?? vec3(0))
+  m.emissiveNode = glow.add(pool).add(inner).add(flush).add((m.emissiveNode as V3 | null) ?? vec3(0)).mul(hold)
   // Premultiplied: the jelly's own light and the floor it shows, over what is left of the stage behind.
   // The filter drawn just before (`limJellyFilter`) has already given the stage the jelly's colour; the
   // blend takes it down to the share that gets through. The page around the studio is no part of the
@@ -802,11 +809,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // tomato. The floor and backdrop are display colours already: divided by the exposure, they come out as they went in.
   // Where Lim sits on the floor the line gives way to a soft crease in the jelly's own light (the floor
   // hides the sky there); the floor seen through a thin hem stays as it is, so the hem's ripples vanish.
-  // At night the room's light falls on the jelly's milk as it does by day, which washed the body pale
-  // under the moon: its own light is held down a little further, so night stays night. The moon is blue,
-  // and coral under it turned brick and crimson: less is held back from red and green than from blue,
-  // so Lim stays coral.
-  const own = output.rgb.mul(mix(float(0.7), float(1), contact())).mul(mix(vec3(1), vec3(0.82, 0.86, 0.68), u.night))
+  const own = output.rgb.mul(mix(float(0.7), float(1), contact()))
   const sky = mix(backdrop, place.sky as unknown as V3, place.amount)
   const fromBehind = through.mul(ground.mul(onFloor).add(sky.mul(onPage))).add(page).add(behind.mul(backdrop))
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(fromBehind.div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
