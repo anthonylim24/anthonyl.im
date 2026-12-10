@@ -431,6 +431,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (airOf?.mods !== mods || airOf.site !== site) airOf = { mods, site, air: readAir() }
     return airOf.air
   }
+  /**
+   * Whether the stage is lit for night. In the studio the night toggle decides; a place keeps its own
+   * light, so a sunny meadow stays sunny on a night page and its sky, Lim and the toys all agree.
+   */
+  const dark = () => (site ? air().dark : night || air().dark)
   easePlace(pu, site, 1)
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(40, 30),
@@ -877,7 +882,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       toy.jelly.friction = air().slippery ? 0.96 : toy.has('bouncy') ? 0.86 : 0.4
       wakeToy(toy)
     }
-    u.night.value = night || air().dark ? 1 : 0
+    u.night.value = dark() ? 1 : 0
     weather.set(air().weather, air().weatherColor)
   }
   /** A thump on the floor jolts every toy near it. */
@@ -2059,7 +2064,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
 
     // Ignored for a while: a yawn, then a nap.
-    if (sleep === 'awake' && mood === 'idle' && !busy && !popped && !held && t - lastActive > (night || site?.mood === 'cozy' ? 24 : 50)) nod('sleepy')
+    if (sleep === 'awake' && mood === 'idle' && !busy && !popped && !held && t - lastActive > (dark() || site?.mood === 'cozy' ? 24 : 50)) nod('sleepy')
     if (sleep !== 'awake' && (mood !== 'idle' || grabbed)) active(grabbed)
     if (sleep === 'asleep' && t > nextZ) {
       emote('z')
@@ -2452,7 +2457,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (t < happyUntil) return 'happy'
     if (sleep === 'asleep') return 'asleep'
     if (lim.contacts === 0 && Math.hypot(vbar[0], vbar[1]) > 6) return 'whee'
-    if (mood === 'idle' && night && t - lastActive > 9) return 'sleepy'
+    if (mood === 'idle' && dark() && t - lastActive > 9) return 'sleepy'
     return mood
   }
 
@@ -3077,8 +3082,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       stage.requestRender()
     },
     setNight(next) {
-      u.night.value = next || air().dark ? 1 : 0
-      if (next !== night && !reducedMotion && t > 0.5) {
+      const was = dark()
+      night = next
+      u.night.value = dark() ? 1 : 0
+      // Lim answers only a change it can see: in a place the toggle leaves the light alone.
+      if (dark() !== was && !reducedMotion && t > 0.5) {
         active()
         if (next) {
           // Lights out: "ooh", look up at the dark, then get comfy.
@@ -3094,7 +3102,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         }
         sound.sparkle()
       }
-      night = next
       stage.requestRender()
     },
     lookAt(clientX, clientY) {
