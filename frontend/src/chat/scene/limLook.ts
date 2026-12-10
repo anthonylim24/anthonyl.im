@@ -298,6 +298,8 @@ type LitOptions = {
   normal?: V3
   /** The colour of the line drawn round the silhouette (see `edgeDistance`). */
   line?: V3
+  /** How much of that line shows (1 by default): an eye's lid takes it away. */
+  lineShare?: F
   /** The first proxy slot that can shade it: Lim's own parts start past slot 0, which is Lim (`surfaceLight`). */
   from?: number
 }
@@ -420,7 +422,7 @@ export function plastic(u: LimUniforms, albedo: V3, o: LitOptions = {}): THREE.M
   const n = o.normal ?? normalize(normalView)
   // A drawn surface (a toy) sits on the floor with a soft crease in place of a line at its contact.
   const creased = vec4(toned.rgb.mul(mix(float(0.78), float(1), contact())), toned.a)
-  m.outputNode = o.line ? inked(creased, o.line, lineCover(u, edgeDistance(), n)) : toned
+  m.outputNode = o.line ? inked(creased, o.line, lineCover(u, edgeDistance(), n).mul(o.lineShare ?? 1)) : toned
   return m
 }
 
@@ -908,10 +910,12 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
   const lashes = max(lash.mul(float(1).sub(botLid)), lashBot)
   c = mix(c, inkOf(lim), lashes)
   if (lim.lit) {
-    const mat = plastic(lim, c, { rough: 0.2, coatRough: 0.02, from: 1 })
     // The eyeball is clear-coated glass; a lid is jelly, soft and without the coat, and lit from
     // within as the body around it is (`limJelly`'s scatter and night glow), or it reads as a grey cap.
+    // The eye's line is drawn inside it, as the body's is (the toon look's ink ring drew a second
+    // line round it); a lid has none, so a shut eye melts into the face.
     const lid = max(topLid, botLid).mul(float(1).sub(lashes))
+    const mat = plastic(lim, c, { rough: 0.2, coatRough: 0.02, from: 1, line: mix(s.shade.mul(0.62), s.shade.mul(0.4), lim.night), lineShare: float(1).sub(lid) })
     mat.clearcoatNode = float(1).sub(lid)
     mat.roughnessNode = mix(float(0.2), float(0.45), lid)
     const within = mix(s.base, col(PAL.glow), 0.35).mul(mix(float(0.12), float(0.08), lim.night)).mul(lid)

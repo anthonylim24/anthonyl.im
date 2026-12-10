@@ -345,6 +345,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const sphere = new THREE.SphereGeometry(1, 32, 20)
   const eyeMats = [createEyeMaterial(u, -1), createEyeMaterial(u, 1)]
   const eyeHullMat = hullMaterial(ink, 0)
+  // The lit look's eyes draw their line inside themselves (`createEyeMaterial`); the ink ring is the toon look's.
+  eyeHullMat.visible = !u.lit
   const rims: THREE.Mesh[] = []
   // Drawn after the see-through body (as Lim's outline is), so its depth hides the half set into the jelly.
   for (const m of [eyeHullMat, ...eyeMats.map((e) => e.mat)]) m.transparent = true
