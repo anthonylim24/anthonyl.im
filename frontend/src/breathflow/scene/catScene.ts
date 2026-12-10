@@ -1376,8 +1376,13 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const shade = w.z.mul(settle).mul(float(1).sub(covered))
     // The cat was painted over the dry washes, but they shouldn't muddy it:
     // they show through its thinnest paint only (and not at all by moonlight).
-    const onCat = smoothstep(0.05, 0.45, mean(aCat)).mul(mix(0.7, 0.95, uNight))
-    const aWash = uAMass.mul(w.x).add(uAGlaze.mul(w.y)).mul(settleWash).mul(float(1).sub(onCat))
+    const onCat = smoothstep(0.05, 0.45, mean(aCat)).mul(mix(0.85, 0.95, uNight))
+    // Granulation by pigment and load: the masstone settles hard into the
+    // valleys, the glaze is a stain and barely does, and a heavy wash fills
+    // the tooth, so it granulates less.
+    const fill = smoothstep(0.3, 1.0, w.x.add(w.y)).mul(0.6)
+    const granulate = (k: number) => settleWash.sub(1).mul(float(1).sub(fill).mul(k)).add(1)
+    const aWash = uAMass.mul(w.x).mul(granulate(0.9)).add(uAGlaze.mul(w.y).mul(granulate(0.45))).mul(float(1).sub(onCat))
     const sparkle = saturate(min(min(cat.r, cat.g), cat.b).negate())
     const inkShare = saturate(ink.div(max(mean(max(cat.rgb, vec3(0))), 1e-3)))
     // The breath stroke and its pencil line lie on the paper behind the cat.
