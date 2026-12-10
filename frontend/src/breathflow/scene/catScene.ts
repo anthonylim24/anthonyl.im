@@ -885,7 +885,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   // moonlight the paws lean to the masstone like the fur, or the paler glaze
   // glows grey-olive beside it.
   const pawMat = washMat(mix(uAGlaze, uAMass, uNight.mul(0.6)) as V3, 0.5, { occ: OCC.low, pale: smoothstep(0.6, 0.78, light(screenFur).lit) })
-  const tailMat = washMat(mix(uAGlaze, uAMass, 0.45) as V3, 0.82, { occ: OCC.low })
+  // The tail's fur rides the tail (its length, and round it as a circle, so
+  // the wrap has no seam), or its ragged moonlit edge slides as it swishes.
+  const tailAlong = attribute<'vec3'>('along', 'vec3')
+  const tailTurn = tailAlong.y.mul(Math.PI * 2)
+  const tailFur = varying(vec2(tailAlong.x.mul(0.25).add(cos(tailTurn).mul(0.08)), sin(tailTurn).mul(0.08))) as V2
+  const tailMat = washMat(mix(uAGlaze, uAMass, 0.45) as V3, 0.82, { occ: OCC.low, fur: tailFur })
 
   // Puffball: a glossy bubblegum-pink ball with Kirby's face: tall navy eyes
   // that turn blue toward the bottom under a big glint, rosy oval cheeks just
