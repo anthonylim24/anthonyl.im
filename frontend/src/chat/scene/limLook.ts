@@ -760,7 +760,11 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // its glow by day. At night the glow is the moon's violet, and at a third it stained the lower body magenta.
   const warm = mix(s.base, s.glow, mix(float(0.35), float(0.08), u.night))
   const glow = px.keyColor.mul(hg(px.key, 0.35)).add(px.rimColor.mul(hg(px.rim, 0.55))).mul(warm).mul(scatter).mul(1.4)
-  m.colorNode = mix(body.color.mul(mix(float(0.06), float(1), milk)), body.color, body.paint)
+  // By day the milk scatters the room's light back paler than the colour the jelly absorbs to, as milky
+  // jelly does (a quarter of the way to white, so a bean's tint keeps its hue): in the body's own colour
+  // Lim read redder and darker than the coral it is. At night it stays as dark as the night.
+  const milky = mix(body.color, vec3(1), mix(float(0.25), float(0), u.night))
+  m.colorNode = mix(milky.mul(mix(float(0.06), float(1), milk)), body.color, body.paint)
   // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
   // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
   const focus = pow(saturate(dot(exitN, px.key.negate())), 28).mul(float(1).sub(exp(thick.mul(-1.2)))).mul(float(1).sub(body.paint))
