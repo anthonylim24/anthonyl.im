@@ -145,6 +145,13 @@ type Form = 'cat' | 'puff'
 let form: Form = 'cat'
 const EGG_TAPS = 5
 const EGG_WINDOW = 2.5
+/**
+ * The breath bloom's radius over its resting one: smallest as an exhale
+ * ends, largest at an inhale's peak. The paper keeps a stain as far as
+ * `rest` between breaths.
+ */
+const BREATH_SPREAD = { low: 0.55, high: 1.2, rest: 0.74 }
+const spreadAt = (breath: number) => BREATH_SPREAD.low + (BREATH_SPREAD.high - BREATH_SPREAD.low) * breath
 
 const FOV = 30
 const CAM_Z = 10
@@ -372,7 +379,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   ]
   /** Scallops along a pool's edge. */
   const lobes2 = (p: V2) => noise(p.mul(2.2)).a.mul(0.12)
-  const spread = uBreath.mul(0.34).add(0.74)
+  const spread = uBreath.mul(BREATH_SPREAD.high - BREATH_SPREAD.low).add(BREATH_SPREAD.low) as F
   const drift = vec2(T.mul(0.0031), T.mul(-0.0023))
   /** Bloom centres on the paper (aspect-corrected screen space). */
   const bloomAt = (i: number) => vec2(uCentre.x.mul(uAspect), uCentre.y).add(vec2(...BLOOMS[i].at).mul(uRadius))
@@ -389,11 +396,11 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     }
     return n
   }
-  /** Edge distance of bloom `i` at screen point `p` (below 1 inside); `rel` is the point in the bloom's radii. */
-  const bloomEdge = (p: V2, i: number) => {
+  /** Edge distance of bloom `i` at screen point `p` (below 1 inside); `rel` is the point in the bloom's radii. The breath bloom spreads by `s`. */
+  const bloomEdge = (p: V2, i: number, s: F = spread) => {
     const { size } = BLOOMS[i]
     const { coarse, fine } = wobble(p)
-    const rel = p.sub(bloomAt(i)).div(i === 0 ? uRadius.mul(size).mul(spread) : uRadius.mul(size))
+    const rel = p.sub(bloomAt(i)).div(i === 0 ? uRadius.mul(size).mul(s) : uRadius.mul(size))
     // Cauliflower: where the water ran on into damp paint, the edge breaks
     // into rounded lobes with cusps between them.
     const lobes = noise(rel.mul(0.5).add(i * 0.31)).a
@@ -405,9 +412,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * other side, and (for some) a broken back-run where a second wetting
    * stopped.
    */
-  const driedBloom = (p: V2, i: number) => {
+  const driedBloom = (p: V2, i: number, s: F = spread) => {
     const { heavy, feather, backRun, load } = BLOOMS[i]
-    const { d, coarse, rel } = bloomEdge(p, i)
+    const { d, coarse, rel } = bloomEdge(p, i, s)
     // Around the rim, slowly: 1 where the water pooled, 0 opposite.
     const around = noise(rel.mul(0.3).add(i * 0.43)).g.sub(0.5)
     const pooled = smoothstep(-0.55, 0.75, dot(rel.div(max(length(rel), 1e-3)), vec2(Math.cos(heavy), Math.sin(heavy))).add(around.mul(0.9)).add(coarse.mul(0.25)))
@@ -1477,7 +1484,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       toScreen: (q) => bloomAt(0).add(q.mul(mainR)),
       edge: (p) => bloomEdge(p, 0).d,
       swirl: (p) => noise(p.mul(2.4).add(drift.mul(4))).r,
-      seed: (p) => vec2(driedBloom(p, 0), 0),
+      // The paper starts with the stain the last exhale left: as far as the
+      // breath settles, at half the load.
+      seed: (p) => vec2(driedBloom(p, 0, float(BREATH_SPREAD.rest)).mul(0.5), 0),
+      restEdge: (p) => bloomEdge(p, 0, float(BREATH_SPREAD.rest)).d,
       spread,
     })
   }
@@ -1607,7 +1617,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     if (sim && dt > 0) {
       // The wash is brushed wetter while the breath comes in, holds when it's
       // held full, and dries as it goes out.
-      const spreadNow = 0.74 + 0.34 * uBreath.value
+      const spreadNow = spreadAt(uBreath.value)
       const rising = uBreath.value - wash.breath
       const grow = Math.max(0, spreadNow - wash.spread) / dt / spreadNow
       const wetTarget = rising > 1e-4 ? 1 : sample.hold && a > 0.5 ? wash.wet : 0.1
@@ -1913,7 +1923,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
 
   layout()
   if (sim) {
-    wash = { spread: 0.74 + 0.34 * uBreath.value, breath: uBreath.value, wet: 0.5 }
+    wash = { spread: spreadAt(uBreath.value), breath: uBreath.value, wet: 0.5 }
     sim.reset()
   }
   await renderer.compileAsync(scene, camera)

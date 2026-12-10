@@ -23,9 +23,10 @@
  *   and all at once where it dries. Re-wetting lifts a little back out, which
  *   the next breath carries to its new edge (back-runs).
  * - Pigment is dropped into the wet middle while the breath comes in
- *   (wet-in-wet). The paper keeps the bloom's resting stain; what each
- *   breath adds or lifts evens out over two or three breaths, so every exhale
- *   leaves a drying wash and its tide line for the next breath to run into.
+ *   (wet-in-wet). The paper keeps the bloom's resting stain, as far as an
+ *   exhale settles; what a breath adds or lifts evens out within that
+ *   breath, and what it carried past the resting stain dries lighter, so the
+ *   painted area fills and empties with the breath and never builds up.
  * - The grid is coarser than a crisp edge, so each cell also keeps its
  *   reach: the least edge distance it has been wet at lately (the edge
  *   distance is smooth, so its contour can be read between cells). The
@@ -45,8 +46,8 @@ type V4 = Node<'vec4'>
 
 /** Cells per side. */
 export const SIM_N = 256
-/** The grid spans ±K bloom radii around the bloom's centre (the widest breath's wobbliest edge reaches about 1.36). */
-export const SIM_K = 1.42
+/** The grid spans ±K bloom radii around the bloom's centre (the widest breath's wobbliest edge reaches about 1.51). */
+export const SIM_K = 1.56
 
 export type BloomSimSpec = {
   /** A point in bloom units (1 = the bloom's resting radius) to the scene's screen space. */
@@ -55,8 +56,10 @@ export type BloomSimSpec = {
   edge: (p: V2) => F
   /** A stream function at a screen point (about 0…1): the water swirls along its contours. */
   swirl: (p: V2) => F
-  /** The analytic bloom's pigment at a screen point (mass, glaze), to start the paper from. */
+  /** The resting stain's pigment at a screen point (mass, glaze), to start the paper from. */
   seed: (p: V2) => V2
+  /** The resting stain's edge distance at a screen point (below 1 inside). */
+  restEdge: (p: V2) => F
   /** The bloom's current radius over its resting one (follows the breath). */
   spread: F
 }
@@ -94,11 +97,15 @@ const CELL = (2 * SIM_K) / N
 /** Stream-function scale: swirls of about 0.07 bloom radii a second. */
 const SWIRL = 0.02
 /** Pigment the brushed-in water carries, per unit of water. */
-const CARRY = 0.2
+const CARRY = 0.34
 /** How fast re-wetting lifts dried pigment back into the water (per second, fully wet). */
 const LIFT = 0.2
-/** Seconds for a breath's stain to even out toward the resting one (two resonance breaths). */
-const REST_S = 20
+/** Seconds for a breath's stain to even out toward the resting one: most of it is gone before the next breath. */
+const REST_S = 2.2
+/** The stain's outer edge draws back to the resting one a little slower, so the paint there fades before its edge moves. */
+const REACH_S = 2.6
+/** Paint carried past the resting stain dries this much lighter. */
+const THIN = 0.35
 /** Longest step the transport takes (slower devices run the paint in slow motion). */
 const MAX_DT = 1 / 30
 /**
@@ -159,11 +166,12 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       const { x, y } = coords()
       const p = spec.toScreen(cellQ(float(x), float(y)))
       const e = spec.edge(p)
+      const rest = spec.restEdge(p)
       const m = inside(e)
       const s = spec.seed(p)
       textureStore(side.wet, ivec2(x, y), vec4(dome(e, m), 0, 0, m)).toWriteOnly()
       textureStore(side.dry, ivec2(x, y), vec4(s.x, s.y, s.x, s.y)).toWriteOnly()
-      textureStore(side.reach, ivec2(x, y), vec4(e, e, 0, 0)).toWriteOnly()
+      textureStore(side.reach, ivec2(x, y), vec4(min(e, rest), rest, 0, 0)).toWriteOnly()
     })().compute(N * N)
 
   /** Outward velocity at a point in bloom units (bloom units per second). */
@@ -250,15 +258,16 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       const upG = d.y.mul(lift)
       m = m.sub(depM).add(upM).max(0)
       g = g.sub(depG).add(upG).max(0)
-      // The paper keeps its resting stain (z, w: the bloom as it first dried);
-      // what a breath adds above it, or lifts below it, evens out over a few
-      // breaths.
-      const relax = exp(dt.div(-REST_S))
-      const dm = mix(d.z, d.x.add(depM).sub(upM), relax).max(0)
-      const dg = mix(d.w, d.y.add(depG).sub(upG), relax).max(0)
-      // The reach draws back to the resting stain's edge at the same pace.
+      // The paper keeps its resting stain (z, w); what a breath adds above
+      // it, or lifts below it, evens out within the breath. Past the resting
+      // stain the water ran thin, so the paint dries lighter there.
       const r = textureLoad(src.reach, at(0, 0))
-      const reach = min(e, mix(r.y, r.x, relax))
+      const thin = float(1).sub(smoothstep(0.97, 1.1, r.y).mul(THIN))
+      const relax = exp(dt.div(-REST_S))
+      const dm = mix(d.z, d.x.add(depM.mul(thin)).sub(upM), relax).max(0)
+      const dg = mix(d.w, d.y.add(depG.mul(thin)).sub(upG), relax).max(0)
+      // The reach draws back to the resting stain's edge.
+      const reach = min(e, mix(r.y, r.x, exp(dt.div(-REACH_S))))
 
       // The outermost cells stay clean: the composite clamps to them past the grid.
       const keep = step(1, float(x)).mul(step(float(x), N - 2)).mul(step(1, float(y))).mul(step(float(y), N - 2))
