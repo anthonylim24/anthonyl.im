@@ -37,6 +37,8 @@ const SET_IN_RAILWAY = [
   "APIFY_TOKEN",
   "BRIGHT_DATA_API_KEY",
   "YT_DLP_COOKIES_B64",
+  // Sentry (docs/observability.md#sentry). Unset, nothing is reported.
+  "SENTRY_DSN",
   // Frontend build (the Dockerfile declares each as a build ARG).
   "VITE_CLERK_PUBLISHABLE_KEY",
   "VITE_CLERK_PROXY_URL",
@@ -47,6 +49,9 @@ const SET_IN_RAILWAY = [
   "VITE_GOOGLE_PLACES_API_KEY",
   "VITE_GOOGLE_MAP_TILES_API_KEY",
   "VITE_ENABLE_SERVICE_WORKER",
+  "VITE_SENTRY_DSN",
+  // A secret, read by the build only: uploads source maps to Sentry.
+  "SENTRY_AUTH_TOKEN",
 ] as const;
 
 // What the Dockerfile reads (gitignore-style, from the repository root).
