@@ -305,8 +305,12 @@ type LitOptions = {
 /** The Blender studio's view transform (Khronos PBR Neutral, +0.4 EV), applied per lit material so the unlit sky, floor and ink keep their exact colours. */
 const EXPOSURE = 2 ** 0.4
 
-/** The key's softbox, as half-width and half-height at unit distance (the other lights are small ones). */
-const KEY_WINDOW = { w: 0.36, h: 0.26 }
+/**
+ * The key's softbox, as half-width and half-height at unit distance (the other lights are small ones),
+ * and how far above the key's own direction it hangs: its mirror sits up toward a body's crown, clear
+ * of a face's brows and eyes.
+ */
+const KEY_WINDOW = { w: 0.36, h: 0.26, lift: 0.4 }
 const WINDOW = 0.07
 const CLEARCOAT_F0 = vec3(0.04)
 const CLEARCOAT_F90 = float(1)
@@ -315,8 +319,8 @@ const CLEARCOAT_F90 = float(1)
  * The key's softbox as a mirror off `n` (view space) sees it: a rounded window, brightest in its
  * middle and soft at its edge (by a share of its size, and more on a rougher surface). Returns the
  * window's radiance per unit of the light's irradiance: a window of solid angle Ω gives 1 / Ω, and
- * the studio's softbox burns four and a half times brighter than its light on the floor would say, as a
- * cartoon's highlight does.
+ * the studio's softbox burns two and a half times brighter than its light on the floor would say, as a
+ * cartoon's highlight does, yet not so bright that it outshines the eyes.
  */
 function softbox(l: V3, n: V3, rough: F): F {
   const r = reflect(positionViewDirection.negate(), n)
@@ -324,14 +328,14 @@ function softbox(l: V3, n: V3, rough: F): F {
   const y = cross(l, x)
   const toward = dot(r, l)
   const off = r.div(max(toward, 0.05)).sub(l)
-  const p = vec2(dot(off, x), dot(off, y))
+  const p = vec2(dot(off, x), dot(off, y).sub(KEY_WINDOW.lift))
   const corner = KEY_WINDOW.h * 0.6
   const q = abs(p).sub(vec2(KEY_WINDOW.w - corner, KEY_WINDOW.h - corner))
   const d = length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(corner)
   const soft = rough.mul(0.5).add(0.12 * KEY_WINDOW.h)
   const window = float(1).sub(smoothstep(soft.negate(), soft, d)).mul(smoothstep(0.05, 0.3, toward))
   const middle = float(1).sub(saturate(dot(p.div(vec2(KEY_WINDOW.w, KEY_WINDOW.h)), p.div(vec2(KEY_WINDOW.w, KEY_WINDOW.h)))).mul(0.55))
-  return window.mul(middle).mul(4.5 / (4 * KEY_WINDOW.w * KEY_WINDOW.h))
+  return window.mul(middle).mul(2.5 / (4 * KEY_WINDOW.w * KEY_WINDOW.h))
 }
 
 // The BSDF helpers, typed as this file calls them.
@@ -671,6 +675,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const body = limBodyColor(u, n, a)
   const s = body.skin
   const m = plastic(u, body.color, { normal: n.view, rough: 0.3, from: 1 })
+  // The face is painted under the coat, not on it: the coat's mirror thins over the paint, so no highlight lies across a brow.
+  m.clearcoatNode = float(1).sub(body.paint.mul(0.8))
   const at = (px.place.element(0) as unknown as Node<'vec4'>).xyz
   // Lim's own size: the proxy's half-axes carry a margin for the shadows, which a chord must not.
   const inv = (px.inverse.element(0) as unknown as Node<'vec4'>).xyz.mul(MARGIN)
