@@ -2905,6 +2905,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     const hatOn = toys.some((toy) => toy.worn === 'hat')
     if (!popped) tuftMesh.visible = tuftHull.visible = !hatOn
+    // The glow behind Lim is night's alone: by day it covered half the stage with nothing.
+    if (!popped) halo.visible = u.night.value > 0
     weather.step(dt, t, { w: reach, h: topY }, camera, 0)
     fillProxies()
     lighting?.update(u.night.value)
