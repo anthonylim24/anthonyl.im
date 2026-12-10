@@ -102,15 +102,20 @@ async function side(base, dir, results, shots) {
   await p.waitForTimeout(3000)
   await shot(p, "bw-setup")
   await p.getByRole("button", { name: "Start", exact: true }).click()
-  // Late in the inhale and late in the exhale of one breath (resonance: 5 s each way).
+  // Mid-inhale and mid-exhale (resonance: 5.5 s each way). A screenshot waits
+  // for a fresh frame, a second or more under SwiftShader, so a shot that
+  // lands in the next phase is taken again a breath later, sooner.
   const word = (w) => p.waitForFunction((w) => document.body.innerText.includes(`\n${w}`), w, { timeout: 60000 })
-  // A screenshot waits for a fresh frame, which takes about a second under SwiftShader.
-  await word("Breathe In")
-  await p.waitForTimeout(2000)
-  await shot(p, "bw-inhale")
-  await word("Breathe Out")
-  await p.waitForTimeout(2400)
-  await shot(p, "bw-exhale")
+  const during = async (w, name, wait) => {
+    for (let ms = wait; ; ms = Math.max(0, ms - 1200)) {
+      await word(w)
+      await p.waitForTimeout(ms)
+      await shot(p, name)
+      if (!shots || ms === 0 || (await p.evaluate((w) => document.body.innerText.includes(`\n${w}`), w))) return
+    }
+  }
+  await during("Breathe In", "bw-inhale", 2000)
+  await during("Breathe Out", "bw-exhale", 2400)
   ;(results["bw-session"] ??= []).push(await frames(p, MS))
   await p.context().close()
 }
