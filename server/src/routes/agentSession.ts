@@ -55,7 +55,7 @@ export function createAgentSessionRouter(deps: AgentSessionDeps) {
     c.json(
       {
         error: "method_not_allowed",
-        hint: "POST /api/agent/session with Authorization: Bearer <AGENT_LOGIN_SECRET or gh auth token (push or installation)>",
+        hint: "POST /api/agent/session with Authorization: Bearer <AGENT_LOGIN_SECRET or gh auth token with push or admin on the repo>",
       },
       405,
     ),

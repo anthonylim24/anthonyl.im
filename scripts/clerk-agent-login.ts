@@ -33,8 +33,8 @@
  *      (CLERK_AGENT_USER_ID / _EMAIL, or the dedicated default user of the
  *      key's instance)
  *   2. AGENT_LOGIN_SECRET → POST https://anthonyl.im/api/agent/session
- *   3. `gh auth token` with push/admin OR a GitHub App installation that
- *      includes this repo (Cursor cloud `ghs_` tokens) → same endpoint
+ *   3. `gh auth token` with push/admin on this repo → same endpoint
+ *      (installation tokens without push, e.g. Actions GITHUB_TOKEN, are refused)
  *
  * `--api` / AGENT_SESSION_API must be anthonyl.im or loopback. The minted
  * session is the dedicated screenshot identity — not a personal production
@@ -401,8 +401,8 @@ try {
   if (err instanceof AgentTaskError && err.status === 401) {
     console.error(
       "Production POST /api/agent/session rejected this GitHub token.\n" +
-        "Need push/admin on the repo, or a GitHub App installation that includes it.\n" +
-        "Cursor cloud `ghs_` tokens report permissions.push=false; they authorize via installation membership.\n" +
+        "Need push/admin on the repo; installation membership alone is not enough.\n" +
+        "Tokens reporting permissions.push=false (e.g. some `ghs_` installation tokens) need AGENT_LOGIN_SECRET.\n" +
         "Or use CLERK_SECRET_KEY (the helper defaults the screenshot user) from a trusted origin/main checkout.",
     );
   }

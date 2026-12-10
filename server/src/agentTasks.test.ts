@@ -13,7 +13,6 @@ import {
   DEFAULT_AGENT_PREVIEW_PATH,
   secretsEqual,
   DEFAULT_CLERK_AGENT_USER_ID,
-  nextGithubInstallationReposUrl,
   verifyGithubAgentAccess,
 } from "./agentTasks";
 
@@ -215,37 +214,8 @@ describe("createClerkAgentTask", () => {
   });
 });
 
-describe("nextGithubInstallationReposUrl", () => {
-  test("returns the next installation-repos URL", () => {
-    expect(
-      nextGithubInstallationReposUrl(
-        '<https://api.github.com/installation/repositories?per_page=100&page=2>; rel="next", <https://api.github.com/installation/repositories?per_page=100&page=3>; rel="last"',
-      ),
-    ).toBe("https://api.github.com/installation/repositories?per_page=100&page=2");
-  });
-
-  test("rejects forged Link hosts and missing next", () => {
-    expect(nextGithubInstallationReposUrl(null)).toBeNull();
-    expect(
-      nextGithubInstallationReposUrl(
-        '<https://evil.example/installation/repositories?page=2>; rel="next"',
-      ),
-    ).toBeNull();
-    expect(
-      nextGithubInstallationReposUrl(
-        '<https://api.github.com/user/repos?page=2>; rel="next"',
-      ),
-    ).toBeNull();
-    expect(
-      nextGithubInstallationReposUrl(
-        '<https://api.github.com/installation/repositories?page=2>; rel="last"',
-      ),
-    ).toBeNull();
-  });
-});
-
 describe("verifyGithubAgentAccess", () => {
-  test("accepts collaborator push or admin without an installation call", async () => {
+  test("accepts collaborator push without an installation call", async () => {
     const fetchImpl = mock(async (url: string) => {
       expect(String(url)).toContain("/repos/anthonylim24/anthonyl.im");
       return new Response(JSON.stringify({ permissions: { push: true, pull: true } }), { status: 200 });
@@ -254,94 +224,40 @@ describe("verifyGithubAgentAccess", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  test("rejects public-read tokens that are not an installation on this repo", async () => {
-    const fetchImpl = mock(async (url: string) => {
-      if (String(url).includes("/repos/")) {
-        return new Response(JSON.stringify({ id: 1 }), { status: 200 });
-      }
-      return new Response(JSON.stringify({ message: "Bad credentials" }), { status: 403 });
-    }) as unknown as typeof fetch;
+  test("accepts admin, including an installation token with write access", async () => {
+    const fetchImpl = mock(async () =>
+      new Response(JSON.stringify({ permissions: { admin: true, push: false } }), { status: 200 }),
+    ) as unknown as typeof fetch;
+    expect(await verifyGithubAgentAccess("ghs_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(true);
+  });
+
+  test("rejects public-read tokens", async () => {
+    const fetchImpl = mock(async () =>
+      new Response(JSON.stringify({ id: 1 }), { status: 200 }),
+    ) as unknown as typeof fetch;
     expect(await verifyGithubAgentAccess("gho_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(false);
   });
 
   test("rejects pull-only collaborator tokens", async () => {
-    const fetchImpl = mock(async (url: string) => {
-      if (String(url).includes("/repos/")) {
-        return new Response(JSON.stringify({ permissions: { pull: true, push: false } }), { status: 200 });
-      }
-      return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
-    }) as unknown as typeof fetch;
+    const fetchImpl = mock(async () =>
+      new Response(JSON.stringify({ permissions: { pull: true, push: false } }), { status: 200 }),
+    ) as unknown as typeof fetch;
     expect(await verifyGithubAgentAccess("gho_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(false);
   });
 
-  test("accepts an installation token even when the listed repo reports push:false", async () => {
-    // Cursor cloud ghs_ tokens expose permissions but every flag is false.
-    const noPerms = { admin: false, maintain: false, pull: false, push: false, triage: false };
+  test("rejects a read-only installation token whose installation lists the repo", async () => {
+    // A fork pull request's Actions GITHUB_TOKEN: push:false, but
+    // GET /installation/repositories lists this public repo.
     const fetchImpl = mock(async (url: string) => {
-      if (String(url).includes("/repos/")) {
-        return new Response(JSON.stringify({ permissions: noPerms }), { status: 200 });
-      }
-      expect(String(url)).toContain("/installation/repositories");
-      return new Response(
-        JSON.stringify({
-          total_count: 1,
-          repositories: [{ full_name: "anthonylim24/anthonyl.im", permissions: noPerms }],
-        }),
-        { status: 200 },
-      );
-    }) as unknown as typeof fetch;
-    expect(await verifyGithubAgentAccess("ghs_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(true);
-  });
-
-  test("matches installation repo names case-insensitively", async () => {
-    const fetchImpl = mock(async (url: string) => {
-      if (String(url).includes("/repos/")) {
-        return new Response(JSON.stringify({ id: 1 }), { status: 200 });
-      }
-      return new Response(
-        JSON.stringify({ repositories: [{ full_name: "AnthonyLim24/anthonyl.im" }] }),
-        { status: 200 },
-      );
-    }) as unknown as typeof fetch;
-    expect(await verifyGithubAgentAccess("ghs_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(true);
-  });
-
-  test("rejects an installation token for a different repo", async () => {
-    const fetchImpl = mock(async (url: string) => {
-      if (String(url).includes("/repos/")) {
-        return new Response(JSON.stringify({ id: 1 }), { status: 200 });
-      }
-      return new Response(
-        JSON.stringify({ repositories: [{ full_name: "other/repo" }] }),
-        { status: 200 },
-      );
-    }) as unknown as typeof fetch;
-    expect(await verifyGithubAgentAccess("ghs_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(false);
-  });
-
-  test("follows a trusted installation Link next page", async () => {
-    const fetchImpl = mock(async (url: string) => {
-      const href = String(url);
-      if (href.includes("/repos/")) {
-        return new Response(JSON.stringify({ id: 1 }), { status: 200 });
-      }
-      if (!href.includes("page=2")) {
+      if (String(url).includes("/installation/repositories")) {
         return new Response(
-          JSON.stringify({ repositories: [{ full_name: "other/repo" }] }),
-          {
-            status: 200,
-            headers: {
-              Link: '<https://api.github.com/installation/repositories?per_page=100&page=2>; rel="next"',
-            },
-          },
+          JSON.stringify({ total_count: 1, repositories: [{ full_name: "anthonylim24/anthonyl.im" }] }),
+          { status: 200 },
         );
       }
-      return new Response(
-        JSON.stringify({ repositories: [{ full_name: "anthonylim24/anthonyl.im" }] }),
-        { status: 200 },
-      );
+      return new Response(JSON.stringify({ permissions: { pull: true, push: false, admin: false } }), { status: 200 });
     }) as unknown as typeof fetch;
-    expect(await verifyGithubAgentAccess("ghs_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(true);
+    expect(await verifyGithubAgentAccess("ghs_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(false);
   });
 
   test("rejects malformed repo names without calling GitHub", async () => {
@@ -351,26 +267,14 @@ describe("verifyGithubAgentAccess", () => {
     expect(await verifyGithubAgentAccess("gho_x", "../etc/passwd", fetchImpl)).toBe(false);
   });
 
-  test("falls through to installation after a repo transport failure", async () => {
+  test("treats a repo lookup failure as unauthorized", async () => {
     const fetchImpl = mock(async (url: string) => {
-      if (String(url).includes("/repos/")) {
-        throw new Error("ECONNRESET");
-      }
+      if (String(url).includes("/repos/")) throw new Error("ECONNRESET");
       return new Response(
         JSON.stringify({ repositories: [{ full_name: "anthonylim24/anthonyl.im" }] }),
         { status: 200 },
       );
     }) as unknown as typeof fetch;
-    expect(await verifyGithubAgentAccess("ghs_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(true);
-  });
-
-  test("treats installation transport failures as unauthorized", async () => {
-    const fetchImpl = mock(async (url: string) => {
-      if (String(url).includes("/repos/")) {
-        return new Response(JSON.stringify({ id: 1 }), { status: 200 });
-      }
-      throw new Error("ECONNRESET");
-    }) as unknown as typeof fetch;
-    expect(await verifyGithubAgentAccess("gho_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(false);
+    expect(await verifyGithubAgentAccess("ghs_x", "anthonylim24/anthonyl.im", fetchImpl)).toBe(false);
   });
 });

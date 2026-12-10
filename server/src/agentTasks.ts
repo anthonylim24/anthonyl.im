@@ -61,7 +61,6 @@ export function defaultClerkAgentUserId(secretKey: string | undefined): string {
 const GITHUB_API = "https://api.github.com";
 const GITHUB_API_VERSION = "2022-11-28";
 const AGENT_GITHUB_UA = "anthonyl.im-agent-session";
-const INSTALLATION_REPO_PAGE_CAP = 5;
 
 /** URL.hostname for IPv6 is often `[::1]`; strip brackets before comparing. */
 export function normalizeHostname(host: string): string {
@@ -289,81 +288,14 @@ function githubApiHeaders(token: string): HeadersInit {
 }
 
 /**
- * Next page of GET /installation/repositories. Only follows https
- * api.github.com/installation/repositories so a forged Link cannot redirect
- * the bearer to an arbitrary host.
- */
-export function nextGithubInstallationReposUrl(linkHeader: string | null): string | null {
-  if (!linkHeader) return null;
-  for (const part of linkHeader.split(",")) {
-    const urlMatch = /<([^>]+)>/.exec(part);
-    if (!urlMatch || !/\brel="next"/i.test(part)) continue;
-    let url: URL;
-    try {
-      url = new URL(urlMatch[1]);
-    } catch {
-      return null;
-    }
-    if (url.protocol !== "https:") return null;
-    if (url.hostname !== "api.github.com") return null;
-    if (url.pathname !== "/installation/repositories") return null;
-    return url.toString();
-  }
-  return null;
-}
-
-function repoFullNameEquals(value: unknown, repo: string): boolean {
-  return typeof value === "string" && value.toLowerCase() === repo.toLowerCase();
-}
-
-async function installationIncludesRepo(
-  token: string,
-  repo: string,
-  fetchImpl: typeof fetch,
-  timeoutMs: number,
-): Promise<boolean> {
-  let url: string | null = `${GITHUB_API}/installation/repositories?per_page=100`;
-  for (let page = 0; page < INSTALLATION_REPO_PAGE_CAP && url; page++) {
-    let res: Response;
-    try {
-      res = await fetchWithTimeout(
-        fetchImpl,
-        url,
-        { headers: githubApiHeaders(token) },
-        timeoutMs,
-      );
-    } catch {
-      return false;
-    }
-    if (!res.ok) return false;
-    const body = (await res.json().catch(() => null)) as {
-      repositories?: Array<{ full_name?: unknown }>;
-    } | null;
-    const repos = body?.repositories;
-    if (!Array.isArray(repos)) return false;
-    if (repos.some((entry) => repoFullNameEquals(entry?.full_name, repo))) {
-      return true;
-    }
-    url = nextGithubInstallationReposUrl(res.headers.get("link"));
-  }
-  return false;
-}
-
-/**
- * True when the bearer may mint a Clerk agent session for this repo.
+ * True when the bearer may mint a Clerk agent session for this repo: GET
+ * /repos/{repo} must report `permissions.push` or `permissions.admin`.
  *
- * Accepts:
- * - collaborator / PAT with `permissions.push` or `permissions.admin`
- * - GitHub App installation token whose installation includes `owner/repo`
- *
- * Installation membership is enough. Do not also require
- * `permissions.push` on the listed repo: Cursor cloud `ghs_` tokens
- * expose the field but every flag is false (validated 2026-08-14:
- * GET /user 403, GET /repos and GET /installation/repositories both
- * report admin/maintain/pull/push/triage false while listing this repo).
- *
- * Rejects public-read (GET /repos 200 with no push and no installation)
- * and pull-only collaborator tokens.
+ * Installation membership alone is never enough: the GITHUB_TOKEN of every
+ * Actions run, fork pull requests included, is an installation token whose
+ * installation lists this public repo, even when it is read-only. Tokens
+ * without push (public-read, pull-only, read-only installation tokens) must
+ * use AGENT_LOGIN_SECRET instead.
  */
 export async function verifyGithubAgentAccess(
   token: string,
@@ -389,10 +321,9 @@ export async function verifyGithubAgentAccess(
       }
     }
   } catch {
-    // Fall through to the installation-token check.
+    // Unreachable GitHub is unauthorized.
   }
-
-  return installationIncludesRepo(token, repo, fetchImpl, timeoutMs);
+  return false;
 }
 
 export async function mintAgentSessionRemote(opts: {
