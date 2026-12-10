@@ -736,7 +736,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // Where it lands on the floor, and how much of the floor is there to see: none once it heads up or out
   // past the fade, and none through a thin rim, which barely bends the ray and shows what is straight behind.
   const hit = exit.add(out.mul(max(float(FLOOR_Y).sub(exit.y).div(min(out.y, -0.001)), 0)))
-  const onFloor = smoothstep(0, 0.3, out.y.negate()).mul(floorOpacity(hit.xz as V2)).mul(smoothstep(0.02, 0.3, thick))
+  const onFloor = smoothstep(0, 0.6, out.y.negate()).mul(floorOpacity(hit.xz as V2)).mul(smoothstep(0.02, 0.3, thick))
   // Jelly is not glass: the floor through it is frosted, the more so the deeper it is seen.
   const ground = shadeFloor(px, hit.xz as V2, floorColor(u, place, hit.xz as V2, thick.mul(0.12).add(0.04)), floorLook(u))
   const { milk, clear } = jellyFilter(s.base, way)
