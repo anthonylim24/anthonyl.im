@@ -754,8 +754,9 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
     return float(1 - g * g).div(pow(float(1 + g * g).sub(cos.mul(2 * g)), 1.5)).mul(1 / (4 * Math.PI))
   }
   const scatter = float(1).sub(exp(thick.mul(-1.4))).mul(exp(thick.mul(-0.55))).mul(float(1).sub(body.paint))
-  // Scattered inside the jelly, the light takes the jelly's own colour (a bean's tint included), warmed toward its glow.
-  const warm = mix(s.base, s.glow, 0.35)
+  // Scattered inside the jelly, the light takes the jelly's own colour (a bean's tint included), warmed toward
+  // its glow by day. At night the glow is the moon's violet, and at a third it stained the lower body magenta.
+  const warm = mix(s.base, s.glow, mix(float(0.35), float(0.08), u.night))
   const glow = px.keyColor.mul(hg(px.key, 0.35)).add(px.rimColor.mul(hg(px.rim, 0.55))).mul(warm).mul(scatter).mul(1.4)
   m.colorNode = mix(body.color.mul(mix(float(0.06), float(1), milk)), body.color, body.paint)
   // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
