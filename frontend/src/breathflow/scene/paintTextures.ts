@@ -8,8 +8,7 @@
  *    between them, the scalloped edge of a back-run.
  *  - splatter: paint flicked off a loaded brush onto the paper around the
  *    cat: drops with drying rims, stretched and tailed along their flight,
- *    with satellites, a fine mist, and a few tapered streaks. R is the mass
- *    pigment, G the glaze.
+ *    with satellites and a fine mist. R is the mass pigment, G the glaze.
  */
 import * as THREE from 'three/webgpu'
 
@@ -230,41 +229,6 @@ export function splatterTexture(size = 1024, seed = 7): THREE.CanvasTexture {
         }
       }
     }
-    // The brush itself touched down: a streak swelling from a hairline into the drop at its end.
-    for (let s = 0, n = 1 + Math.floor(rand() * 2); s < n; s++) {
-      const dir = angle + (rand() - 0.5) * 0.5
-      const len = 0.22 + rand() * 0.3
-      const sx = ox + Math.cos(dir) * 0.04
-      const sy = oy + Math.sin(dir) * 0.04
-      if (!clear(sx + Math.cos(dir) * len, sy + Math.sin(dir) * len) || !clear(sx, sy)) continue
-      streak(px(sx), px(sy), dir, len * unit, unit * (0.016 + rand() * 0.014), (rand() - 0.5) * 0.5, glaze)
-    }
-  }
-  /** A tapered, slightly curved streak: hairline at the start, its pigment pooled in the round end. */
-  const streak = (x: number, y: number, dir: number, len: number, w: number, bend: number, glaze: boolean) => {
-    const steps = 28
-    const top: [number, number][] = []
-    const bottom: [number, number][] = []
-    let cx = x
-    let cy = y
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps
-      const a = dir + bend * t * t
-      if (i > 0) {
-        cx += Math.cos(a) * (len / steps)
-        cy += Math.sin(a) * (len / steps)
-      }
-      const half = w * Math.pow(t, 1.6) * (0.75 + 0.25 * Math.sin(t * 9 + bend * 7))
-      top.push([cx - Math.sin(a) * half, cy + Math.cos(a) * half])
-      bottom.push([cx + Math.sin(a) * half, cy - Math.cos(a) * half])
-    }
-    ctx.fillStyle = ink(glaze, 0.58)
-    ctx.beginPath()
-    for (const pt of top) ctx.lineTo(...pt)
-    for (const pt of bottom.reverse()) ctx.lineTo(...pt)
-    ctx.closePath()
-    ctx.fill()
-    drop(cx, cy, w * 1.25, dir + bend, 1.15, 0.95, glaze)
   }
 
   // Three flicks, none over the instructions below the cat.
