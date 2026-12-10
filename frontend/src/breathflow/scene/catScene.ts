@@ -331,8 +331,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const uBodyS = uniform(new THREE.Vector4(0, 0, 0, 1))
   const uHeadS = uniform(new THREE.Vector4(0, 10, 0, 0.01))
   const uFloorY = uniform(0)
-  /** The puffball's disc (screen UV centre, radius in UV height): the washes stay off it. */
-  const uPuffDisc = uniform(new THREE.Vector3(0.5, 0.5, 0))
+  /** The mip level of the scene pass whose texels span about 20 CSS px, for the masking fluid's reach round the cat. */
+  const uReserveLevel = uniform(4.5)
   /** The progress stroke: kind (0 none, 1 ring, 2 box), how far round it is (0…1), and one unit of the anchor's 200-unit box (UV height). */
   const uStroke = uniform(new THREE.Vector3(0, 0, 0.002))
   let strokeKind = opts.stroke === 'ring' ? 1 : opts.stroke === 'box' ? 2 : 0
@@ -444,7 +444,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * moonlight that glows brighter than the dried washes, though never as
    * bright as the cat.
    */
-  const washes = (st: V2, tooth: F, wet: BloomSim | null): { paint: V4; lead: F } => {
+  const washes = (st: V2, tooth: F, wet: BloomSim | null, reserve: F): { paint: V4; lead: F } => {
     const p = vec2(st.x.mul(uAspect), st.y)
     const c = vec2(uCentre.x.mul(uAspect), uCentre.y)
     const { fine } = wobble(p)
@@ -534,9 +534,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       .mul(float(1).sub(age)).mul(0.6)
     dg = dg.add(drop)
 
-    // The washes stay off the puffball (they read as bruises through pink).
-    const pd = length(p.sub(vec2(uPuffDisc.x.mul(uAspect), uPuffDisc.y))).div(max(uPuffDisc.z, 1e-4))
-    const off = smoothstep(0.75, 1, pd)
+    // Masking fluid kept the washes off the cat and a little way round it.
+    const off = float(1).sub(reserve)
     return { paint: vec4(dm.mul(off), dg.mul(off), shade, water.mul(off)) as V4, lead: lead.mul(off) }
   }
 
@@ -1313,6 +1312,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   //    night → vignette.
   const pipeline = new THREE.RenderPipeline(renderer)
   const scenePass = pass(scene, camera)
+  // Mipmapped, for the masking fluid's reach round the cat.
+  scenePass.renderTarget.texture.generateMipmaps = true
+  scenePass.renderTarget.texture.minFilter = THREE.LinearMipmapLinearFilter
   const catTex = scenePass.getTextureNode('output')
   /**
    * The breath stroke: the session's progress, brushed on the paper (the
@@ -1409,25 +1411,31 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // By moonlight it is half as strong, or the glow turns it to noise.
     const floc = noise(sp.mul(9.5)).b.sub(0.5).mul(0.5)
     const settle = float(1).sub(tooth.mul(0.62)).add(floc).sub(broad.mul(0.12)).max(0.15).sub(1).mul(mix(1, 0.5, uNight)).add(1)
-    const { paint: w, lead } = washes(st, tooth, wet)
-    // Pigment still in the water hasn't settled into the tooth yet.
-    const wetness = saturate(w.w.mul(2))
-    const settleWash = mix(settle, mix(float(1), settle, 0.35), wetness)
-    const aCat = max(cat.rgb, vec3(0)).mul(mix(1, settle, 0.55))
     // Where the cat is painted at all (glints included). The pool lies on the
     // paper beside and under it, never over it: the paws' and tail's own
     // contact shade darkens where they touch.
     const covered = smoothstep(0.004, 0.03, max(mean(abs(cat.rgb)), abs(cat.a)))
+    // Masking fluid over the cat and about 10 px round it: the washes leave
+    // bare paper there, so by day the cat never dissolves into its bloom. A
+    // low mip of the scene pass spreads the cat; the fluid's edge sits
+    // partway down that slope (near its foot it would trace the mip's square
+    // texels) and catches the tooth. By moonlight bare paper is dark, and a
+    // full margin would cut the cat out like a sticker: there it is narrow.
+    const near = catTex.sample(st).level(uReserveLevel)
+    const margin = smoothstep(0.11, 0.2, max(mean(abs(near.rgb)), abs(near.a)).mul(tooth.mul(0.25).add(1)))
+    const reserve = max(margin.mul(mix(1, 0.35, uNight)), covered)
+    const { paint: w, lead } = washes(st, tooth, wet, reserve)
+    // Pigment still in the water hasn't settled into the tooth yet.
+    const wetness = saturate(w.w.mul(2))
+    const settleWash = mix(settle, mix(float(1), settle, 0.35), wetness)
+    const aCat = max(cat.rgb, vec3(0)).mul(mix(1, settle, 0.55))
     const shade = w.z.mul(settle).mul(float(1).sub(covered))
-    // The cat was painted over the dry washes, but they shouldn't muddy it:
-    // they show through its thinnest paint only (and not at all by moonlight).
-    const onCat = smoothstep(0.05, 0.45, mean(aCat)).mul(mix(0.85, 0.95, uNight))
     // Granulation by pigment and load: the masstone settles hard into the
     // valleys, the glaze is a stain and barely does, and a heavy wash fills
     // the tooth, so it granulates less.
     const fill = smoothstep(0.3, 1.0, w.x.add(w.y)).mul(0.6)
     const granulate = (k: number) => settleWash.sub(1).mul(float(1).sub(fill).mul(k)).add(1)
-    const aWash = uAMass.mul(w.x).mul(granulate(0.9)).add(uAGlaze.mul(w.y).mul(granulate(0.45))).mul(float(1).sub(onCat))
+    const aWash = uAMass.mul(w.x).mul(granulate(0.9)).add(uAGlaze.mul(w.y).mul(granulate(0.45)))
     const sparkle = saturate(min(min(cat.r, cat.g), cat.b).negate())
     const inkShare = saturate(ink.div(max(mean(max(cat.rgb, vec3(0))), 1e-3)))
     // The breath stroke and its pencil line lie on the paper behind the cat.
@@ -1613,6 +1621,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     absorbance(massColor, uAMass.value)
     absorbance(glazeColor, uAGlaze.value)
     uNight.value += (nightTarget - uNight.value) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 4))
+    uReserveLevel.value = 4.5 + Math.log2(renderer.getPixelRatio())
     uBreath.value += (a - uBreath.value) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 6))
     if (sim && dt > 0) {
       // The wash is brushed wetter while the breath comes in, holds when it's
@@ -1650,7 +1659,6 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     catGroup.visible = pop.cat > 0.01
     puffGroup.visible = pop.puff > 0.01
     uFloorY.value = home[1] + BODY_Y * U + body.bottom
-    if (!puffGroup.visible) uPuffDisc.value.z = 0
     if (!catGroup.visible) uHeadS.value.w = uBodyS.value.w = 0.001
 
     // Blinks and twitches (idle life; none mid-hold so the stillness reads).
@@ -1841,9 +1849,6 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       if (reducedMotion) pose(puff, target)
       else pj.step(dt)
       syncJellyGeometry(puff.geo)
-      shadowAt.set(pj.center[0], pj.center[1], pj.center[2]).project(camera)
-      const halfH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * (CAM_Z - pj.center[2])
-      uPuffDisc.value.set(shadowAt.x * 0.5 + 0.5, 0.5 - shadowAt.y * 0.5, ((0.86 * U * pj.scale) / (2 * halfH)) * p)
 
       // Off the paper (floating, held, or flung), the arms flap and feet dangle.
       const groundY = home[1] + (PUFF_Y + 0.08 * a) * U
