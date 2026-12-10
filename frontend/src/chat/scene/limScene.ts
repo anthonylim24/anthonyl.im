@@ -2778,7 +2778,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       o.visible = true
       shown.push(o)
     })
-    const draw = paint
     const breathe = () => new Promise((done) => requestAnimationFrame(done))
     // The first frames that move anything run the simulation cold, slow enough to stall the entrance.
     // A few real ones here, behind the cover, get it compiled for these very bodies. (Reduced motion
@@ -2792,7 +2791,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     await renderer.compileAsync(scene, camera)
     report(0.3)
     await breathe()
-    draw()
+    paint()
     rehearse()
     const BATCHES = 3
     for (let b = 0; b < BATCHES; b++) {
@@ -2800,7 +2799,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       scene.add(...batch)
       await renderer.compileAsync(scene, camera)
       await breathe()
-      draw()
+      paint()
       rehearse()
       scene.remove(...batch)
       report(0.3 + (0.7 * (b + 1)) / BATCHES)
