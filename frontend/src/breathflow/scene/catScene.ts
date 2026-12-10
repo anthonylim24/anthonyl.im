@@ -732,7 +732,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * pressed into the shadow side it fills the tooth.
    */
   const dryLine = (pressure: F, shade: F): Paint => {
-    const dep = smoothstep(0.26, 0.56, pressure.mul(0.4).add(shade.mul(0.45)).add(toothHere.mul(0.2)).add(0.06))
+    const dep = smoothstep(mix(0.26, 0.1, uNight), 0.56, pressure.mul(0.4).add(shade.mul(0.45)).add(toothHere.mul(0.2)).add(0.06))
     return { a: aInk.mul(dep), ink: mean(aInk).mul(dep) }
   }
   const LIGHT2D = normalize(vec2(-0.45, 0.72))
@@ -748,13 +748,15 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })
     const shade = awaySide(modelViewMatrix.mul(vec4(normalLocal, 0)).xyz)
     const press = texture(noiseTex, coord.xy.mul(0.5).add(coord.z.mul(0.21))).level(float(0)).g
-    const f = mix(float(0.3), float(1.5), pow(shade, 1.3)).mul(press.mul(0.9).add(0.55))
+    // By moonlight the glow shows any gap between fill and line, so the line hugs the silhouette.
+    const f = mix(float(0.3), float(1.5), pow(shade, 1.3)).mul(press.mul(0.9).add(0.55)).mul(mix(1, 0.65, uNight))
     m.positionNode = positionLocal.add(normalLocal.mul(width.mul(f)))
     m.fragmentNode = out(dryLine(varying(press), varying(shade)))
     return m
   }
   /** Outline for small rigid parts (ears, paws, feet): a scaled-up back face, dry-brushed. */
   const shellMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })
+  shellMat.positionNode = positionLocal.mul(mix(1, 0.94, uNight))
   shellMat.fragmentNode = out(dryLine(noise(screenUV.mul(vec2(uAspect, 1)).mul(7)).g, awaySide(normalViewGeometry)))
 
   /** Rest-space face coordinate (cat units) and how much it faces the camera. */
