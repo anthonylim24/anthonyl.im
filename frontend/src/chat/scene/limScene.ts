@@ -2869,6 +2869,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     const simmed = performance.now()
     easePlace(pu, site, dt > 0 ? 1 - Math.exp(-3.5 * dt) : 1)
+    // The sky draws nothing in the studio (its opacity is the place's share), yet shaded every pixel behind the stage.
+    backdrop.visible = pu.amount.value > 0.002
     // With something to score in, step back far enough to see the whole court.
     const far = fixtures.length ? 1 : 0
     if (court !== far) {
