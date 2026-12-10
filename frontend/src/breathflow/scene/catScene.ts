@@ -158,13 +158,13 @@ const WASH_MARGIN = 16
  * ends, largest at an inhale's peak. The paper keeps a stain as far as
  * `rest` between breaths.
  */
-const BREATH_SPREAD = { low: 0.55, high: 1.2, rest: 0.74 }
+const BREATH_SPREAD = { low: 0.55, high: 1.2, rest: 0.7 }
 /**
  * Where the picture has room to the sides (a header above, paper either
  * side), the breath bloom also widens past its resting stain, up to this much
  * wider than tall at an inhale's peak: the chest filling sideways.
  */
-const BREATH_WIDEN = 0.3
+const BREATH_WIDEN = 0.35
 /** The breath bloom's own reach to either side at the widest breath, in bloom radii (its wobbliest edge). */
 const MAIN_REACH = 2.75
 const spreadAt = (breath: number) => BREATH_SPREAD.low + (BREATH_SPREAD.high - BREATH_SPREAD.low) * breath
