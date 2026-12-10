@@ -1,7 +1,6 @@
 import { memo, Suspense, useState } from "react"
 import { Check, Copy, RotateCcw } from "lucide-react"
 import { OverlayBoundary } from "@/components/OverlayBoundary"
-import { NO_CAPTURE } from "@/lib/analytics"
 import { lazyRetry } from "@/lib/lazyRetry"
 import { reportClientEvent } from "@/lib/telemetry"
 import { sx } from "@/styles/merge"
@@ -47,7 +46,7 @@ function ThinkingDots() {
 const UserMessage = memo(function UserMessage({ content }: { content: string }) {
   return (
     <div {...sx(chatbot.row, chatbot.rowUser)}>
-      <div {...sx(chatbot.userBubble, NO_CAPTURE)}>
+      <div {...sx(chatbot.userBubble)}>
         <span {...sx(layout.srOnly)}>You: </span>
         {content}
       </div>
@@ -82,7 +81,7 @@ const AssistantMessage = memo(function AssistantMessage({
     <div {...sx(chatbot.row, chatbot.rowAssistant)}>
       <LimArt mood={failed ? "sad" : "idle"} {...sx(chatbot.avatar)} />
       <div {...sx(chatbot.assistantCol)}>
-        <div {...sx(chatbot.card, failed && !content && chatbot.cardError, NO_CAPTURE)}>
+        <div {...sx(chatbot.card, failed && !content && chatbot.cardError)}>
           <span {...sx(layout.srOnly)}>Lim: </span>
           {content ? (
             <ReplyText content={content} streaming={streaming} />

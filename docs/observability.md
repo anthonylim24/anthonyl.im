@@ -59,17 +59,16 @@ Product analytics in the PostHog project on the US cloud. The browser half is of
 
 | Piece | Where | Does |
 |-------|-------|------|
-| Starter | `frontend/src/lib/analytics.ts` | `installAnalytics` (main.tsx) fetches the lazy `posthog` chunk after `load`. `track` and `identify` hold up to 20 calls until it is in. The typed event list (`AnalyticsEvents`) and `NO_CAPTURE` live here |
-| Client | `frontend/src/lib/posthogClient.ts` | `posthog.init` with pinned `defaults`, `before_send` (`prepareEvent`), replay pausing on private pages, `tracing_headers` for same-origin requests |
+| Starter | `frontend/src/lib/analytics.ts` | `installAnalytics` (main.tsx) fetches the lazy `posthog` chunk after `load`. `track` and `identify` hold up to 20 calls until it is in. The typed event list (`AnalyticsEvents`) lives here |
+| Client | `frontend/src/lib/posthogClient.ts` | `posthog.init` with pinned `defaults`, `before_send` (`prepareEvent`), replay masking (passwords only), `tracing_headers` for same-origin requests |
 | Identity | `AnalyticsIdentity` in `frontend/src/lib/clerkProvider.tsx` | Identifies a signed-in visitor by Clerk user id; resets after sign-out |
 | Proxy | `server/src/posthogProxy.ts`, at `/_lens/*` | Forwards to `us.i.posthog.com` (scripts and config to `us-assets`), with the visitor's address and no cookies. Rate limited to 600 a minute per client, kept out of the access log and the service worker |
 | LLM analytics | `server/src/posthogCapture.ts`, called by `POST /api/invoke` | One `$ai_generation` per Lim reply: provider, model, latency, time to first text, length, Jev's route, errors. Never the prompt or the answer. Linked to the visitor's replay through posthog-js's `X-POSTHOG-*` headers. Reads the same public key at runtime |
 
-Privacy rules, all in `prepareEvent` unless noted:
+What is recorded (the site's owner chose full capture, Dec 2026; `frontend/public/privacy.html` says so):
 
-- Trips and sign-in are private apps (`PRIVATE_APPS`): no replay there (paused on entry, resumed on leaving), no click, rage-click, dead-click or copy events. No event carries the tab title: it still names the page being left when a page view is sent, and a trip's title is its name.
-- Every string in every event goes through `scrubText` (`frontend/src/lib/privacyScrub.ts`, shared with Sentry): invite tokens and query strings are cut. Replay's network tab gets the same through `maskCapturedNetworkRequestFn`.
-- Elements with `NO_CAPTURE` (`ph-no-capture`) show as blank boxes in replay and are not autocaptured: Lim's transcript bubbles and BreathFlow's account row (name, email, photo). Put it on anything new that shows what someone wrote or who they are. Inputs are masked by replay's default.
+- Every app, Trips and sign-in included, gets replay, clicks with their text, rage and copy events, and the tab title. Replay records typed text (`maskAllInputs: false`); only password fields are masked. Nothing on the page carries `ph-no-capture`.
+- Every string in every event still goes through `scrubText` (`frontend/src/lib/privacyScrub.ts`, shared with Sentry): invite tokens and query strings are cut, because they are keys to a trip or an account. Replay's network tab gets the same through `maskCapturedNetworkRequestFn`.
 - Exception autocapture is off in code: Sentry owns errors.
 
 Each event carries `app` (from the path: `lim`, `lab`, `breathwork`, ...) and `environment` (`production` on anthonyl.im, else `preview`). Hand-written events are the `AnalyticsEvents` list; add one there and the compiler checks every call. To see what the project has switched on without signing in, POST `{"api_key": "<key>", "distinct_id": "x"}` to `https://us.i.posthog.com/flags/?v=2&config=true`.
