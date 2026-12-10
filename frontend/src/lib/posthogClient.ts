@@ -26,9 +26,20 @@ const APP_BY_SEGMENT: Record<string, AppName> = {
   'sign-up': 'sign-in',
 }
 
+/** A segment as the router reads it: decoded once, or as written when it is not valid encoding. */
+function decoded(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
 export function appAt(pathname: string): AppName {
-  const segment = pathname.replace(/^\/preview\/pr\/\d+(?=\/|$)/, '').split('/')[1] ?? ''
-  return APP_BY_SEGMENT[segment.toLowerCase()] ?? 'other'
+  const segment = pathname.replace(/^\/preview\/pr\/\d+(?=\/|$)/i, '').split('/')[1] ?? ''
+  const app = APP_BY_SEGMENT[decoded(segment).toLowerCase()]
+  // `Object.hasOwn`, in effect: `/constructor` is no app.
+  return typeof app === 'string' ? app : 'other'
 }
 
 /**
