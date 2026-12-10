@@ -19,7 +19,6 @@ import {
   refract,
   screenUV,
   sqrt,
-  step,
   viewportTexture,
   clamp,
   clearcoatNormalView,
@@ -660,8 +659,11 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const exit = positionWorld.add(inward.mul(far.max(0)))
   const exitN = normalize(exit.sub(at.xyz).div(axes.mul(axes)))
   const bent = refract(inward, exitN.negate(), IOR)
-  // Past the critical angle the ray reflects back in; carrying on straight is close enough there.
-  const out = normalize(mix(inward, bent, step(0.01, length(bent))))
+  // Past the critical angle the ray reflects back in; carrying on straight is close enough there. Near it
+  // the way out grazes the surface, so ease to the straight ray first: a hard switch cuts sharp shapes
+  // into the base, where the rays leave at a slant.
+  const cosOut = dot(inward, exitN)
+  const out = normalize(mix(inward, bent, smoothstep(0, 0.3, float(1).sub(cosOut.mul(cosOut).oneMinus().mul(IOR * IOR)))))
   // What it meets: the floor if it heads down to it, else whatever stands a few units further on.
   const seen = exit.add(out.mul(clamp(float(-0.045).sub(exit.y).div(min(out.y, -0.001)), 0, 4)))
   const clipAt = (p: V3) => {
