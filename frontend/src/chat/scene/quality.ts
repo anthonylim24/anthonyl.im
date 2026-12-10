@@ -6,8 +6,9 @@
  * built, so changing it rebuilds the scene; the rung changes live.
  *
  * Auto sheds in this order while frames fall behind: reflections, then ambient occlusion,
- * then (in the stage) resolution, and only when the stage is still very slow at its lowest pixel
- * ratio does it give up the lit look. It acts on a second slow window in a row (on the first when
+ * then (in the stage) resolution, down to a pixel ratio of 1, and below it to `SOFTEST_DPR` once
+ * frames take over `GIVE_UP_MS`; only when the stage is still that slow there does it give up the
+ * lit look, which would change how Lim is drawn mid-visit (ink outlines, the toon gel). It acts on a second slow window in a row (on the first when
  * frames crawl), never in the first seconds (shader compiles and model downloads stall those).
  * Where it settles is remembered on this device: a lit rung for a week, the toon look for a day.
  */
@@ -31,6 +32,12 @@ const lit = (rung: Rung): Tier => ({ look: 'lit', rung })
 
 /** Frames this slow (about 33 fps) at the lowest pixel ratio and the cheapest rung give up the lit look. */
 export const GIVE_UP_MS = 30
+/**
+ * The lowest pixel ratio the lit look falls to before Auto gives it up. Under SwiftShader (still, 5
+ * interleaved runs) the lit look at 0.6 costs 1.03× what the toon look does at 1 by day and 1.19×
+ * with toys; at 1 it costs 1.9 to 2.2×.
+ */
+export const SOFTEST_DPR = 0.6
 /** Frames this slow (under about 17 fps) no screen-space pass can be worth: Auto drops them all at once. */
 export const CRAWL_MS = 60
 const DAY_MS = 24 * 3600 * 1000

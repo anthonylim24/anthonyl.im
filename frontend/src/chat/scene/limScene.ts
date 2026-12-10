@@ -30,7 +30,7 @@ import { Fixture, fixtureKind } from './fixtures'
 import { SceneryStage } from './scenery'
 import { createLighting, type Lighting } from './lighting'
 import { createPost, type Post } from './post'
-import { isMobile, median, ours, readFit, saveFit, shed, startTier, strike, type Graphics, type Rung, type Strikes, type Tier } from './quality'
+import { GIVE_UP_MS, isMobile, median, ours, readFit, saveFit, shed, SOFTEST_DPR, startTier, strike, type Graphics, type Rung, type Strikes, type Tier } from './quality'
 import { Pool, Tuft, heartGeometry, starGeometry } from './fx'
 import {
   CONFETTI,
@@ -225,6 +225,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     host,
     reducedMotion,
     alpha: true,
+    // Auto would rather draw Lim softer than change how Lim is drawn (`SOFTEST_DPR`).
+    crawl: graphics === 'auto' ? { ms: GIVE_UP_MS, dpr: SOFTEST_DPR } : undefined,
     shed: (slow) => {
       if (!ours(Math.max(median(cpuMs), median(gpuMs)), slow.median)) return true
       if (graphics !== 'auto') return false
