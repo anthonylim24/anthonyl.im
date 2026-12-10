@@ -1674,7 +1674,11 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
         .add(glow),
       inkDark,
       pow(saturate(ink.div(lineInk)), 1.8),
-    ).add(color(PAINT.moonGlint).mul(sparkle.mul(0.9).add(pencil.mul(0.03))))
+    )
+      .add(color(PAINT.moonGlint).mul(sparkle.mul(0.9)))
+      // The pencil catches the moon in the sheet's own blue: a neutral grey
+      // on the navy reads warm, as a pink hairline.
+      .add(paperNight.mul(pencil.mul(2.6)))
 
     const vd = length(st.sub(0.5).mul(vec2(1, 0.9)))
     const vig = mix(1, mix(0.9, 0.78, uNight), smoothstep(0.42, 0.98, vd).mul(uVignette))
