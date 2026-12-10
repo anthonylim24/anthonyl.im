@@ -1191,7 +1191,10 @@ export function bubbleMaterial(u: LimUniforms) {
 /** The pool of light a glowing toy throws on the floor; each instance's colour carries its tint and strength. */
 export function floorGlowMaterial() {
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
-  mat.opacityNode = pow(saturate(float(1).sub(length(uv().sub(0.5)).mul(2))), 2)
+  // Light falls off from the toy and fades into the floor with no rim. A cone, (1 - r)², pushed its colour
+  // past white over most of its width, and it read as a flat yellow disc laid on the floor.
+  const r2 = length(uv().sub(0.5)).mul(2).pow2()
+  mat.opacityNode = exp(r2.mul(-5)).mul(float(1).sub(r2).max(0)).mul(0.6)
   return mat
 }
 
