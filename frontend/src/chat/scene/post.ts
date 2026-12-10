@@ -162,7 +162,8 @@ export function createPost(
       out = vec4(color.rgb.mul(mix(float(1), occlusion.getTextureNode().r, float(0.3).mul(float(1).sub(clear)))), color.a)
       if (surface) {
         const marks = scenePass.getTextureNode('material')
-        const reflect = ssr(color, depth, normal, { metalnessNode: shine(marks), roughnessNode: float(0.06), camera })
+        // Refined hits: unrefined, rays grazing Lim's base hit and missed row by row, hatching the floor under it.
+        const reflect = ssr(color, depth, normal, { metalnessNode: shine(marks), roughnessNode: float(0.06), binaryRefine: true, camera })
         reflect.resolutionScale = GLASS_SCALE
         reflect.maxDistance.value = 6
         reflect.thickness.value = 0.04
