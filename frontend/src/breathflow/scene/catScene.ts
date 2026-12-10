@@ -497,8 +497,11 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       const stain = dry.zw.add(extra.div(max(extra, vec2(0)).mul(1.2).add(1)))
       // The tide line: the stain's own edge, darker by what the wash carried there.
       const tide = float(1).sub(smoothstep(0.0, 0.035, de)).mul(stained).mul(stain.add(w.yz))
-      dm = dm.add(stain.x).add(rim.x).add(w.y.mul(darker)).add(tide.x)
-      dg = dg.add(stain.y).add(rim.y).add(w.z.mul(darker)).add(tide.y)
+      // By moonlight pigment glows, so its drying lines would ring the cat
+      // in bright ripples: there they hardly show.
+      const lines = rim.add(tide).mul(mix(1, 0.15, uNight))
+      dm = dm.add(stain.x).add(w.y.mul(darker)).add(lines.x)
+      dg = dg.add(stain.y).add(w.z.mul(darker)).add(lines.y)
       const fresh = w.y.add(w.z)
       lead = saturate(front.add(fresh.div(fresh.add(stain.x).add(stain.y).add(0.05)).mul(0.35)))
     }
