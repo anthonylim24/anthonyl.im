@@ -56,6 +56,7 @@ ARG VITE_POSTHOG_HOST
 ARG VITE_GOOGLE_PLACES_API_KEY
 ARG VITE_GOOGLE_MAP_TILES_API_KEY
 ARG VITE_ENABLE_SERVICE_WORKER
+ARG VITE_SENTRY_DSN
 RUN bun run build
 
 # Earlier builds' hashed files, kept for two weeks so a tab open across a

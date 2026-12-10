@@ -36,6 +36,7 @@
     "@opentelemetry/exporter-trace-otlp-proto": "^0.302.0",
     "@opentelemetry/resources": "^3.1.2",
     "@opentelemetry/sdk-trace": "^3.1.2",
+    "@sentry/bun": "^11.25.0",
     "groq-sdk": "^1.6.0",
     "hono": "^5.0.0",
     "zod": "^4.6.7"

@@ -23,3 +23,18 @@ All of it is `server/src/tracing.ts`, loaded ahead of the app by `bun --preload`
 | `instagram import`, `trip review` | `inSpan()` | Groups a background job's calls into one trace |
 
 A new way out of the process that is not `fetch` or `Bun.spawn` (a Postgres driver, a queue client) produces no span until it is wrapped there. Only a `*.railway.internal` host is sent `traceparent`. Spans are flushed on SIGTERM after the HTTP drain (`index.ts`). A worker thread has its own globals and is not traced.
+
+## Sentry
+
+Errors only, in two Sentry projects of the `anthonylim` organization: the server's and the browser's. Each half is off until its DSN is set (`SENTRY_DSN`, `VITE_SENTRY_DSN`: [`railway.md`](railway.md#variables)), and off in tests whatever is set. The error beacon above stays: it reaches our own origin on networks that block third parties, and Sentry does not.
+
+| Half | Where | Reports |
+|------|-------|---------|
+| Server | `server/src/sentry.ts`, started by the same preload as tracing | What `onError` answered with a 500 (tagged with method, path and request id), unhandled rejections, an uncaught exception before the process exits |
+| Browser | `frontend/src/lib/sentry.ts` (entry), `sentryClient.ts` (the lazy `sentry` chunk, fetched after `load`) | Uncaught errors and rejections from our own origin, and a route crash caught by `RouteErrorBoundary`. Not chunk-load failures |
+
+Sentry does no tracing here and registers no OpenTelemetry provider; the traces above are untouched. It wraps neither `Bun.serve` nor `fetch`, so `/health` and every request run as before. `bun --watch server/app.ts` has no preload, so a laptop reports nothing even with a DSN.
+
+Privacy: every `dataCollection` category is off (no user, cookies, headers, bodies, query strings or local variables), and no breadcrumbs or sessions are recorded. `beforeSend` cuts query strings out of URLs in an error's message (an upstream error can quote a URL with an API key in it) and redacts invite tokens. A new integration that reads requests needs the same care.
+
+The browser's environment is `production` on `anthonyl.im` and `preview` on any other host; the server's is Railway's environment name. The server's release is the deployed commit. Stack traces from the browser are minified: no source maps are uploaded.

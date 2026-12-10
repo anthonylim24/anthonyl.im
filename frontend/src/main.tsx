@@ -4,6 +4,7 @@ import { AppRoutes } from './AppRoutes'
 import { ClerkShell, claimClerkLoadFailures, routeUsesAuth } from './lib/authShell'
 import { loadInflectTracking } from './lib/analytics'
 import { FIRST_ROUTE_GRACE_MS, preloadFirstRoute } from './lib/routeChunks'
+import { installSentry } from './lib/sentry'
 import { registerServiceWorker } from './lib/serviceWorker'
 import { installErrorReporting, sendUnsentEvents } from './lib/telemetry'
 import './index.css'
@@ -13,6 +14,8 @@ registerServiceWorker()
 claimClerkLoadFailures()
 if (import.meta.env.PROD) {
   installErrorReporting()
+  // Sentry's SDK loads after the page has; nothing loads without a DSN.
+  installSentry()
   // Third-party analytics waits for the page; it never delays first paint.
   // So do reports an earlier, blocked load could not send.
   window.addEventListener(
