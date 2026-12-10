@@ -10,7 +10,19 @@ import {
   abs,
   atan,
   attribute,
+  BRDF_GGX,
+  BRDF_Lambert,
+  clamp,
+  clearcoatNormalView,
+  clearcoatRoughness,
+  cross,
+  diffuseContribution,
+  F_Schlick,
   normalWorld,
+  roughness,
+  specularColor,
+  specularColorBlended,
+  specularF90,
   cameraNear,
   cameraPosition,
   cameraProjectionMatrix,
@@ -267,7 +279,6 @@ type LitOptions = {
   rough?: number
   coat?: number
   coatRough?: number | F
-  sheen?: number
   /** Light that bleeds through the thin far edge, which the lit look keeps as a glow. */
   glow?: V3
   normal?: V3
@@ -275,6 +286,76 @@ type LitOptions = {
 
 /** The Blender studio's view transform (Khronos PBR Neutral, +0.4 EV), applied per lit material so the unlit sky, floor and ink keep their exact colours. */
 const EXPOSURE = 2 ** 0.4
+
+/** Each studio light's window, as half-width and half-height at unit distance: the key is a large softbox, the rest small ones. */
+const KEY_WINDOW = { w: 0.36, h: 0.26 }
+const WINDOW = { w: 0.07, h: 0.05 }
+const CLEARCOAT_F0 = vec3(0.04)
+const CLEARCOAT_F90 = float(1)
+
+/**
+ * The point of a light's window nearest the mirror direction off `n` (view space), and the GGX
+ * normalisation for that window's size (Karis's representative point): the highlight is the window
+ * itself, flat across its face and soft at its edges, not a punctual light's pinpoint.
+ */
+function softbox(l: V3, n: V3, rough: F, key: F) {
+  const r = reflect(positionViewDirection.negate(), n)
+  const x = normalize(cross(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, l))
+  const y = cross(l, x)
+  const w = mix(float(WINDOW.w), float(KEY_WINDOW.w), key)
+  const h = mix(float(WINDOW.h), float(KEY_WINDOW.h), key)
+  const off = r.div(max(dot(r, l), 0.05)).sub(l)
+  const dir = normalize(l.add(x.mul(clamp(dot(off, x), w.negate(), w))).add(y.mul(clamp(dot(off, y), h.negate(), h))))
+  const a = max(rough, 0.045).pow(2)
+  return { dir, norm: a.div(min(a.add(w.mul(0.5)), 1)).pow(2) }
+}
+
+// The BSDF helpers, typed as this file calls them.
+const ggx = BRDF_GGX as unknown as (o: { lightDirection: V3; f0: V3; f90: F; roughness: F; normalView?: V3 }) => V3
+const lambert = BRDF_Lambert as unknown as (o: { diffuseColor: V3 }) => V3
+const schlick = F_Schlick as unknown as (o: { f0: V3; f90: F; dotVH: F }) => V3
+const coatNormal = clearcoatNormalView as unknown as V3
+const coatRough = clearcoatRoughness as unknown as F
+const rough = roughness as unknown as F
+
+/** The physical model with every directional light drawn as a softbox (diffuse from its centre, specular from its window). */
+class Softboxes extends THREE.PhysicalLightingModel {
+  /** Towards the key (world): the light whose window is the large softbox. */
+  key: V3 | null = null
+  direct(input: Parameters<THREE.PhysicalLightingModel['direct']>[0]) {
+    const l = input.lightDirection as V3
+    const light = input.lightColor as V3
+    const out = input.reflectedLight as unknown as { directDiffuse: V3; directSpecular: V3 }
+    const n = normalView
+    const v = positionViewDirection
+    const key = this.key ? smoothstep(0.995, 0.9995, dot(l, normalize(cameraViewMatrix.mul(vec4(this.key, 0)).xyz))) : float(1)
+    if (this.clearcoat) {
+      const box = softbox(l, coatNormal, coatRough, key)
+      const brdf = ggx({ lightDirection: box.dir, f0: CLEARCOAT_F0, f90: CLEARCOAT_F90, roughness: coatRough, normalView: coatNormal })
+      ;(this.clearcoatSpecularDirect as unknown as V3).addAssign(saturate(dot(coatNormal, box.dir)).mul(light).mul(box.norm).mul(brdf))
+    }
+    const f0 = specularColor as unknown as V3
+    const f90 = specularF90 as unknown as F
+    const fresnel = schlick({ f0, f90, dotVH: saturate(dot(v, normalize(l.add(v)))) })
+    out.directDiffuse.addAssign(saturate(dot(n, l)).mul(light).mul(lambert({ diffuseColor: diffuseContribution as unknown as V3 })).mul(fresnel.oneMinus()))
+    const box = softbox(l, n, rough, key)
+    const brdf = ggx({ lightDirection: box.dir, f0: specularColorBlended as unknown as V3, f90, roughness: rough })
+    out.directSpecular.addAssign(saturate(dot(n, box.dir)).mul(light).mul(box.norm).mul(brdf).mul(this.multiScatteringCompensation as unknown as V3))
+  }
+}
+
+/** The lit look's material: physical, under the studio's softboxes. */
+class StudioMaterial extends THREE.MeshPhysicalNodeMaterial {
+  static get type() {
+    return 'StudioMaterial'
+  }
+  key: V3 | null = null
+  setupLightingModel() {
+    const model = new Softboxes(this.useClearcoat, this.useSheen, this.useIridescence, this.useAnisotropy, this.useTransmission, this.useDispersion)
+    model.key = this.key
+    return model
+  }
+}
 
 /** What the stage's other bodies do to a lit surface: the sky they hide (as occlusion) and the colour they bounce onto it. */
 function nearBodies(u: LimUniforms, m: THREE.MeshPhysicalNodeMaterial, albedo: V3, emissive: V3 | null) {
@@ -290,18 +371,14 @@ function nearBodies(u: LimUniforms, m: THREE.MeshPhysicalNodeMaterial, albedo: V
  * studio. `albedo` is the colour the toon look would shade; the glow stands in for subsurface light.
  */
 export function plastic(u: LimUniforms, albedo: V3, o: LitOptions = {}): THREE.MeshPhysicalNodeMaterial {
-  const m = new THREE.MeshPhysicalNodeMaterial()
+  const m = new StudioMaterial()
+  m.key = (u.proxies?.key as unknown as V3 | undefined) ?? null
   // A touch richer than the toon colour: the neutral view transform softens saturated hues as they brighten.
   m.colorNode = saturation(albedo, 1.14)
   m.roughness = o.rough ?? 0.32
   m.clearcoat = o.coat ?? 1
   if (typeof o.coatRough === 'number' || o.coatRough === undefined) m.clearcoatRoughness = (o.coatRough as number | undefined) ?? 0.06
   else m.clearcoatRoughnessNode = o.coatRough
-  if (o.sheen) {
-    m.sheen = o.sheen
-    m.sheenNode = albedo.mul(o.sheen)
-    m.sheenRoughness = 0.6
-  }
   if (o.normal) m.normalNode = o.normal
   let glow: V3 | null = null
   if (o.glow) {
@@ -345,7 +422,8 @@ export function drawnOnTop(): F {
  * Writing no depth keeps it out of the screen-space passes, which would grain it with occlusion.
  */
 export function glassFill(u: LimUniforms, onTop: F): THREE.MeshPhysicalNodeMaterial {
-  const m = new THREE.MeshPhysicalNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.05, ior: 1.45 })
+  const m = new StudioMaterial({ transparent: true, depthWrite: false, roughness: 0.05, ior: 1.45 })
+  m.key = (u.proxies?.key as unknown as V3 | undefined) ?? null
   m.colorNode = drawn('base').mul(mix(float(1), float(0.86), u.night))
   const rim = pow(float(1).sub(saturate(dot(normalize(normalView), positionViewDirection))), 2)
   m.opacityNode = mix(float(0.12), float(0.8), rim)
