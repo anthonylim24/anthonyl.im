@@ -252,18 +252,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 80)
   const u = createLimUniforms(opts.night, tier.look === 'lit')
   let lighting: Lighting | null = null
-  if (tier.look === 'lit') {
-    lighting = createLighting(scene, renderer, { mobile, shadows: webgpu || !mobile })
+  if (tier.look === 'lit' && u.proxies) {
+    lighting = createLighting(scene, u.proxies)
     // WebGL2 draws the lit look straight to the canvas: the passes are WebGPU only.
     if (webgpu) post = createPost(renderer, scene, camera, { rung: tier.rung, temporal: !reducedMotion, mobile })
-  }
-  const keyShadows = lighting?.shadows ?? false
-  /** The lit look: every solid surface under it casts a shadow from the key. */
-  const castShadows = (root: THREE.Object3D) => {
-    if (!keyShadows) return
-    root.traverse((o) => {
-      if (o instanceof THREE.Mesh && [o.material].flat().some((m) => m instanceof THREE.MeshPhysicalNodeMaterial)) o.castShadow = true
-    })
   }
   const ink = inkOf(u)
   const emote = (word: string) => opts.onEmote?.(word)
@@ -313,7 +305,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const body = limBodyColor(u, limN, anchors)
   let bodyMat: THREE.NodeMaterial
   if (u.lit) {
-    bodyMat = plastic(body.color, { normal: limN.view, glow: col(PAL.glow), rough: 0.3 })
+    bodyMat = plastic(u, body.color, { normal: limN.view, glow: col(PAL.glow), rough: 0.3 })
   } else {
     bodyMat = new THREE.MeshBasicNodeMaterial()
     bodyMat.colorNode = body.color
@@ -357,7 +349,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let tuftMat: THREE.NodeMaterial = new THREE.MeshBasicNodeMaterial()
   if (u.lit) {
     const tinted = mix(col(PAL.top), u.tint as unknown as V3, u.tintAmt)
-    tuftMat = plastic(mix(tinted, col('#D9939B'), u.sad.mul(0.4)).mul(mix(float(1), float(0.86), u.night)), { glow: col(PAL.glow) })
+    tuftMat = plastic(u, mix(tinted, col('#D9939B'), u.sad.mul(0.4)).mul(mix(float(1), float(0.86), u.night)), { glow: col(PAL.glow) })
   } else {
     const n = normalize(normalView)
     const tinted = mix(col(PAL.top), u.tint as unknown as V3, u.tintAmt)
@@ -376,8 +368,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const tuftHull = new THREE.Mesh(tuft.geo, hullMaterial(ink, 0.026))
   tuftMesh.frustumCulled = tuftHull.frustumCulled = false
   scene.add(tuftMesh, tuftHull)
-  castShadows(limMesh)
-  castShadows(tuftMesh)
 
   // A nose bubble for naps: swells on the out-breath, pops when Lim wakes.
   const noseRest = surfacePoint(limRest.positions, [0.1, anchors.eyeY - 0.2, 0.97]).p
@@ -453,7 +443,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     mesh.position.y = -0.03
     mesh.renderOrder = 1
     mesh.userData.strength = 0.3
-    scene.add(mesh)
+    // The lit look's floor takes its shadows from the proxies (`proxies.ts`).
+    if (!u.lit) scene.add(mesh)
     return { mesh }
   }
   type Shadow = ReturnType<typeof makeShadow>
@@ -521,7 +512,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const model = key ? toyMeshNow(key) : null
     const look: ToyLook = key && model ? modelLook(ITEMS[key].spec, model, rest, u, itemMats) : jellyLook(spec, geo, itemMats)
     scene.add(look.group)
-    castShadows(look.group)
     return {
       spec, has, hex, jelly, geo, look, key, rest, shadow: makeShadow(toyShadowMat), r: rest.radius, half: rest.half,
       /** Drawn over everything (in hand, or on the way into Lim's mouth). */
@@ -1282,7 +1272,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const model = await loadToyMesh(key)
     if (!model || gone) return
     const look = modelLook(ITEMS[key].spec, model, toy.rest, u, itemMats)
-    castShadows(look.group)
     const built = await renderer.compileAsync(look.group, camera, scene).then(() => true, () => false)
     if (!built || gone || !toys.includes(toy)) return look.dispose()
     look.group.visible = toy.look.group.visible
@@ -2642,6 +2631,35 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
   }
 
+  /** Lim (or the minis) and every toy in play, as the lit look's analytic light sees them: the box each one's points fill. */
+  const lo: Vec3 = [0, 0, 0]
+  const hi: Vec3 = [0, 0, 0]
+  const limTone = new THREE.Color()
+  const toyTone = new THREE.Color()
+  const fillProxies = () => {
+    u.proxies?.refill((put) => {
+      const body = (x: ArrayLike<number>, color: THREE.Color, through: number) => {
+        lo[0] = lo[1] = lo[2] = Infinity
+        hi[0] = hi[1] = hi[2] = -Infinity
+        for (let i = 0; i < x.length; i += 3) {
+          for (let k = 0; k < 3; k++) {
+            lo[k] = Math.min(lo[k], x[i + k])
+            hi[k] = Math.max(hi[k], x[i + k])
+          }
+        }
+        return put(lo, hi, color, through)
+      }
+      // The jelly lets about half the key through, in its own colour.
+      limTone.set(PAL.top).lerp(u.tint.value, u.tintAmt.value as number)
+      if (popped && minis) for (const m of minis) body(m.jelly.x, limTone, 0.5)
+      else body(limGeo.attributes.position.array, limTone, 0.5)
+      for (const toy of toys) {
+        if (!toy.look.group.visible || toy.worn || toy.eatenAt >= 0) continue
+        if (!body(toy.jelly.x, toyTone.set(toy.hex), 0)) break
+      }
+    })
+  }
+
   const updateShadow = (s: Shadow, body: Jelly, size: number, base: number) => {
     let minY = Infinity
     for (let i = 1; i < body.x.length; i += 3) minY = Math.min(minY, body.x[i])
@@ -2651,8 +2669,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     s.mesh.position.z = body.center[2]
     const k = 1 + lift * 0.35
     s.mesh.scale.set(size * k, size * 0.62 * k, 1)
-    // Where the key casts real shadows, the blob is only the contact under the body.
-    s.mesh.userData.strength = (keyShadows ? base * 0.55 : base) / (1 + lift * (keyShadows ? 4 : 1.6))
+    s.mesh.userData.strength = base / (1 + lift * 1.6)
   }
 
   const updateCamera = (dt: number) => {
@@ -2729,7 +2746,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       const mesh = new THREE.Mesh(ball, m)
       mesh.frustumCulled = false
       mesh.position.set(camera.position.x, camera.position.y, camera.position.z + 4)
-      castShadows(mesh)
       return mesh
     })
     const shown: THREE.Object3D[] = []
@@ -2852,6 +2868,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const hatOn = toys.some((toy) => toy.worn === 'hat')
     if (!popped) tuftMesh.visible = tuftHull.visible = !hatOn
     weather.step(dt, t, { w: reach, h: topY }, camera, 0)
+    fillProxies()
     lighting?.update(u.night.value)
     const drawn = performance.now()
     // A rehearsal is for the simulation: nobody sees its pictures, and each one is a whole frame the

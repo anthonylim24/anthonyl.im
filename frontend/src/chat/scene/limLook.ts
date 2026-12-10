@@ -10,6 +10,7 @@ import {
   abs,
   atan,
   attribute,
+  normalWorld,
   cameraNear,
   cameraPosition,
   cameraProjectionMatrix,
@@ -49,6 +50,7 @@ import {
 import type { Node } from 'three/webgpu'
 import type { Vec3 } from '../../three/jelly'
 import type { Paint } from '../world/spec'
+import { createProxies, shadeFloor, surfaceLight } from './proxies'
 
 export type F = Node<'float'>
 export type V2 = Node<'vec2'>
@@ -166,6 +168,8 @@ export function createLimUniforms(night: boolean, lit = false) {
     tintLevel: uniform(3),
     disco: uniform(0),
     rot: uniform(new THREE.Matrix3()),
+    /** The stage's bodies as the lit look's analytic light sees them (`proxies.ts`). */
+    proxies: lit ? createProxies() : null,
   }
 }
 export type LimUniforms = ReturnType<typeof createLimUniforms>
@@ -272,11 +276,20 @@ type LitOptions = {
 /** The Blender studio's view transform (Khronos PBR Neutral, +0.4 EV), applied per lit material so the unlit sky, floor and ink keep their exact colours. */
 const EXPOSURE = 2 ** 0.4
 
+/** What the stage's other bodies do to a lit surface: the sky they hide (as occlusion) and the colour they bounce onto it. */
+function nearBodies(u: LimUniforms, m: THREE.MeshPhysicalNodeMaterial, albedo: V3, emissive: V3 | null) {
+  if (!u.proxies) return emissive
+  const near = surfaceLight(u.proxies, positionWorld, normalWorld)
+  m.aoNode = float(1).sub(near.a.mul(0.55))
+  const bounce = albedo.mul(near.rgb).mul(0.22)
+  return emissive ? emissive.add(bounce) : bounce
+}
+
 /**
  * Sorbet plastic, as the Blender renders draw it: a soft dielectric under a clear coat, lit by the
  * studio. `albedo` is the colour the toon look would shade; the glow stands in for subsurface light.
  */
-export function plastic(albedo: V3, o: LitOptions = {}): THREE.MeshPhysicalNodeMaterial {
+export function plastic(u: LimUniforms, albedo: V3, o: LitOptions = {}): THREE.MeshPhysicalNodeMaterial {
   const m = new THREE.MeshPhysicalNodeMaterial()
   // A touch richer than the toon colour: the neutral view transform softens saturated hues as they brighten.
   m.colorNode = saturation(albedo, 1.14)
@@ -290,11 +303,14 @@ export function plastic(albedo: V3, o: LitOptions = {}): THREE.MeshPhysicalNodeM
     m.sheenRoughness = 0.6
   }
   if (o.normal) m.normalNode = o.normal
+  let glow: V3 | null = null
   if (o.glow) {
     const n = o.normal ?? normalize(normalView)
     const thin = pow(float(1).sub(saturate(dot(n, positionViewDirection))), 1.5)
-    m.emissiveNode = o.glow.mul(thin.mul(saturate(float(0.35).sub(dot(n, LIGHT)))).mul(0.35))
+    glow = o.glow.mul(thin.mul(saturate(float(0.35).sub(dot(n, LIGHT)))).mul(0.35))
   }
+  const emissive = nearBodies(u, m, albedo, glow)
+  if (emissive) m.emissiveNode = emissive
   m.outputNode = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), output)
   return m
 }
@@ -573,7 +589,7 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
   const lashBot = aaStep(abs(p.y.sub(botLine)).sub(0.05), 0.02).mul(float(1).sub(smoothstep(0.75, 0.95, u.lidBot)))
   c = mix(c, lidNight, max(topLid, botLid))
   c = mix(c, inkOf(lim), max(lash.mul(float(1).sub(botLid)), lashBot))
-  if (lim.lit) return { mat: plastic(c, { rough: 0.2, coatRough: 0.02 }), u }
+  if (lim.lit) return { mat: plastic(lim, c, { rough: 0.2, coatRough: 0.02 }), u }
   const mat = new THREE.MeshBasicNodeMaterial()
   mat.colorNode = c
   return { mat, u }
@@ -621,7 +637,7 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
   const painted = mask ? mix(base, drawn('ink'), mask) : base
   let mat: THREE.NodeMaterial
   if (u.lit) {
-    mat = plastic(painted.mul(mix(float(1), float(0.86), u.night)), { glow: base })
+    mat = plastic(u, painted.mul(mix(float(1), float(0.86), u.night)), { glow: base })
   } else {
     const n = normalize(normalView)
     const shade = mask ? mix(drawn('shade'), drawn('inkShade'), mask) : drawn('shade')
@@ -703,6 +719,15 @@ export function floorMaterial(u: LimUniforms, place: FloorPlace) {
 
   c = mix(c, rugCol, rug.mul(mix(float(1), float(0.82), u.disco)))
   c = mix(c, ringCol, ring.mul(rug))
+  if (u.proxies) {
+    c = shadeFloor(u.proxies, positionWorld, c, {
+      shadow: col(PAL.shadow),
+      shade: mix(float(0.42), float(0.62), u.night),
+      occlusion: float(0.3),
+      bounce: float(0.35),
+      caustic: mix(float(0.42), float(0.3), u.night),
+    })
+  }
   mat.colorNode = c
   // The floor thins out with distance: into the page in the studio, into the
   // backdrop's ground (the same colour) anywhere else.
