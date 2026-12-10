@@ -32,7 +32,8 @@
  * thin paint but not thick. By day that is Beer–Lambert over warm paper; by
  * night the same pigment glows in its own hue on ink-blue paper. On WebGPU
  * the main bloom is wet paint (bloomSim.ts); on WebGL2, under reduced motion
- * or once the GPU struggles, it is drawn dried.
+ * or once frames fall behind (before the stage lowers the pixel ratio), it is
+ * drawn dried.
  */
 import * as THREE from 'three/webgpu'
 import {
@@ -246,10 +247,15 @@ const puffBody = (x: number, y: number, z: number): Vec3 => [x * 0.9, y * 0.86, 
 
 export async function createBloomScene(opts: BloomSceneOptions): Promise<BloomScene> {
   const { canvas, host, reducedMotion } = opts
-  const stage = await createStage({ canvas, host, reducedMotion, maxDpr: 2 })
+  // The wet bloom is the scene's one optional effect: when frames fall
+  // behind, a slow device drops it before it gives up any sharpness.
+  let shed = () => false
+  const stage = await createStage({ canvas, host, reducedMotion, maxDpr: 2, shed: () => shed() })
   const stopWatching = watchContextLoss(stage.renderer.backend, canvas, opts.onLost)
   try {
-    const scene = await buildScene(opts, stage)
+    const scene = await buildScene(opts, stage, (fn) => {
+      shed = fn
+    })
     return {
       ...scene,
       dispose() {
@@ -265,7 +271,7 @@ export async function createBloomScene(opts: BloomSceneOptions): Promise<BloomSc
   }
 }
 
-async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomScene> {
+async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: () => boolean) => void): Promise<BloomScene> {
   const { reducedMotion } = opts
   let { host, anchor, pointerHost, mode, read, onFirstFrame } = opts
   const { renderer } = stage
@@ -1428,12 +1434,13 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     })
   }
   pipeline.outputNode = Fn(() => composite(sim))()
-  stage.onStruggle(() => {
-    if (!sim) return
+  onShed(() => {
+    if (!sim) return false
     pipeline.outputNode = Fn(() => composite(null))()
     pipeline.needsUpdate = true
     sim.dispose()
     sim = null
+    return true
   })
   let wash = { spread: 0, breath: 0, wet: 0.5 }
   // ── Frame ────────────────────────────────────────────────────────
