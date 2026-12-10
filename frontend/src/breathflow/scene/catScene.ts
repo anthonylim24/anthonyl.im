@@ -36,13 +36,18 @@
  */
 import * as THREE from 'three/webgpu'
 import {
+  Fn,
+  If,
   abs,
+  atan,
   attribute,
   clamp,
   color,
   dot,
   exp,
   float,
+  floor,
+  fract,
   fwidth,
   length,
   log,
@@ -62,7 +67,11 @@ import {
   pow,
   saturate,
   screenUV,
+  select,
+  sin,
+  cos,
   smoothstep,
+  step,
   texture,
   uniform,
   varying,
@@ -106,6 +115,8 @@ export type BloomSceneOptions = {
   vignette: boolean
   /** Nothing of the page is drawn over the canvas (full-screen session), so the scene lights the paper's tooth itself. */
   ownPaper: boolean
+  /** The session's progress stroke, brushed on the paper round the cat: a ring per phase, or a box traced once per cycle. */
+  stroke: 'ring' | 'box' | null
   read: () => BreathSample
   onFirstFrame: () => void
   /** The GPU device or WebGL context went away; the scene can no longer draw. Fires at most once. */
@@ -113,7 +124,7 @@ export type BloomSceneOptions = {
 }
 
 /** The page-owned part of the scene: where it sits and what drives it. */
-export type BloomTarget = Pick<BloomSceneOptions, 'host' | 'anchor' | 'pointerHost' | 'mode' | 'vignette' | 'ownPaper' | 'read' | 'onFirstFrame'>
+export type BloomTarget = Pick<BloomSceneOptions, 'host' | 'anchor' | 'pointerHost' | 'mode' | 'vignette' | 'ownPaper' | 'stroke' | 'read' | 'onFirstFrame'>
 
 export type BloomScene = {
   /** Move onto another page's host and anchor, keeping the compiled GPU pipeline. */
@@ -310,6 +321,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
   const uFloorY = uniform(0)
   /** The puffball's disc (screen UV centre, radius in UV height): the washes stay off it. */
   const uPuffDisc = uniform(new THREE.Vector3(0.5, 0.5, 0))
+  /** The progress stroke: kind (0 none, 1 ring, 2 box), how far round it is (0…1), and one unit of the anchor's 200-unit box (UV height). */
+  const uStroke = uniform(new THREE.Vector3(0, 0, 0.002))
+  let strokeKind = opts.stroke === 'ring' ? 1 : opts.stroke === 'box' ? 2 : 0
   const paperDay = uniform(rgb(PAPER_DAY))
   const paperNight = uniform(rgb(PAPER_NIGHT))
 
@@ -1070,6 +1084,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     uCentre.value.set(cx / w, cy / h)
     uUnitUV.value = u / (2 * halfH)
     uRadius.value = (u * 0.78) / (2 * halfH)
+    uStroke.value.z = Math.min(ar.width, ar.height) / 200 / h
 
     if (!body || Math.abs(u - U) / U > 0.04) build(u)
     else {
@@ -1250,6 +1265,74 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
   const pipeline = new THREE.RenderPipeline(renderer)
   const scenePass = pass(scene, camera)
   const catTex = scenePass.getTextureNode('output')
+  /**
+   * The breath stroke: the session's progress, brushed on the paper (the
+   * shapes of BloomAnchor's SVG, which stands in when the scene can't draw).
+   * Loaded where it starts, it runs drier round the circuit, breaking on the
+   * tooth and into the streaks of the bristles; a bead of wet paint rides at
+   * the brush. A pencil line underneath shows the whole way round. Returns
+   * the stroke's density and the pencil's, at an aspect-corrected screen point
+   * (call it inside a `Fn`: it branches, so the stroke costs nothing away
+   * from its path).
+   */
+  const breathStroke = (sp: V2, tooth: F): { paint: F; pencil: F } => {
+    const paint = float(0).toVar()
+    const pencil = float(0).toVar()
+    {
+      // In the SVG's units (200 across the anchor), y down, from its centre.
+      const rel = sp.sub(vec2(uCentre.x.mul(uAspect), uCentre.y)).div(uStroke.z)
+      const turn = fract(atan(rel.x, rel.y.negate()).div(Math.PI * 2).add(1))
+      // The ring: radius 88, starting at the top.
+      const ringD = length(rel).sub(88)
+      // The box: half-size 78 with corners of 18, starting low on the left
+      // edge going up. Each quadrant is turned onto the top right one, where
+      // the way round is the corner's x, then down its side, then round it.
+      const K = 60
+      const RC = 18
+      const P = 8 * K + 2 * Math.PI * RC
+      const quarter = floor(turn.mul(4))
+      const qc = cos(quarter.mul(Math.PI / 2))
+      const qs = sin(quarter.mul(Math.PI / 2))
+      const r2 = vec2(qc.mul(rel.x).add(qs.mul(rel.y)), qs.negate().mul(rel.x).add(qc.mul(rel.y)))
+      const cc = clamp(r2, -K, K)
+      const dd = r2.sub(cc)
+      const boxD = length(dd).sub(RC)
+      const way = cc.x.add(cc.y.add(K)).add(clamp(atan(dd.y, dd.x).add(Math.PI / 2), 0, Math.PI / 2).mul(RC))
+      const boxTurn = fract(quarter.mul(P / 4).add(way).sub(5 * K + 1.5 * Math.PI * RC).div(P).add(1))
+      const isBox = uStroke.x.greaterThan(1.5)
+      const dist = select(isBox, boxD, ringD)
+      const s = select(isBox, boxTurn, turn)
+      const len = select(isBox, float(P), float(Math.PI * 2 * 88))
+      If(uStroke.x.greaterThan(0.5).and(abs(dist).lessThan(7)), () => {
+        // How far past the brush, and how far short of where it touched down.
+        const ahead = s.sub(uStroke.y).mul(len)
+        const back = float(1).sub(s).mul(len)
+        const touchdown = step(0.5, s).mul(float(1).sub(smoothstep(3, 8, back)))
+        const load = mix(float(1).sub(s.mul(0.75)), float(1), touchdown)
+        // The hand wanders a little off the line and presses unevenly.
+        const hand = texture(noiseTex, vec2(s.mul(5), 0.37)).level(float(0))
+        const press = texture(noiseTex, vec2(s.mul(len).mul(0.03), 0.71)).level(float(0)).r
+        const v = dist.sub(hand.r.sub(0.5).mul(2.4))
+        const W = mix(float(1.9), float(3.1), load).mul(hand.g.mul(0.3).add(0.8)).mul(press.mul(0.3).add(0.85))
+        // Round where the brush touched down and where it is now; the edges
+        // catch on the paper's peaks.
+        const r = min(length(vec2(max(ahead, 0), v)), select(s.greaterThan(0.5), length(vec2(back, v)), float(1e3)))
+        const shape = float(1).sub(smoothstep(W.mul(0.7), W, r.mul(tooth.mul(-0.14).add(1))))
+        const bristles = texture(noiseTex, vec2(s.mul(len).mul(0.008), v.mul(0.5))).level(float(0)).g
+        const dry = float(1).sub(load)
+        const deposit = smoothstep(0.3, 0.48, load.mul(0.85).add(tooth.mul(0.3).add(bristles.sub(0.5).mul(1.2)).mul(dry.mul(0.8).add(0.2))))
+        // A wet stroke dries darker at its edges and shows its bristles; the
+        // bead at the brush is wettest.
+        const rim = smoothstep(0.55, 0.95, abs(v).div(W)).mul(load).mul(0.55)
+        const bead = smoothstep(-14, 0, ahead).mul(0.35)
+        const body = load.mul(0.5).add(0.45).mul(bristles.sub(0.5).mul(0.5).add(1)).mul(press.mul(0.3).add(0.85))
+        paint.assign(shape.mul(deposit).mul(body.add(rim).add(bead)))
+        pencil.assign(float(1).sub(smoothstep(0.2, 0.6, abs(dist))).mul(smoothstep(-0.4, 0.6, tooth)))
+      })
+    }
+    return { paint, pencil }
+  }
+
   const composite = (wet: BloomSim | null) => {
     const st = screenUV
     const sp = vec2(st.x.mul(uAspect), st.y)
@@ -1287,8 +1370,13 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     const aWash = uAMass.mul(w.x).add(uAGlaze.mul(w.y)).mul(settleWash).mul(float(1).sub(onCat))
     const sparkle = saturate(min(min(cat.r, cat.g), cat.b).negate())
     const inkShare = saturate(ink.div(max(mean(max(cat.rgb, vec3(0))), 1e-3)))
-    const aPaint = aWash.add(aCat.mul(float(1).sub(inkShare)))
-    const aAll = aWash.add(aCat).add(uAMass.mul(0.75).add(uAGlaze.mul(0.25)).mul(shade.mul(0.42))).sub(vec3(sparkle.mul(0.4)))
+    // The breath stroke and its pencil line lie on the paper behind the cat.
+    const stroke = breathStroke(sp, tooth)
+    const behind = float(1).sub(covered)
+    const aStroke = uAMass.mul(stroke.paint.mul(0.75).mul(behind))
+    const pencil = stroke.pencil.mul(behind)
+    const aPaint = aWash.add(aStroke).add(aCat.mul(float(1).sub(inkShare)))
+    const aAll = aWash.add(aStroke).add(vec3(pencil.mul(0.2))).add(aCat).add(uAMass.mul(0.75).add(uAGlaze.mul(0.25)).mul(shade.mul(0.42))).sub(vec3(sparkle.mul(0.4)))
 
     // Day. The page's `.bf-paper` multiplies its lit tooth over the canvas at
     // half strength (in sRGB, so squared-ish in linear light). Thin paint lets
@@ -1320,7 +1408,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       .mul(float(1).sub(saturate(shade.mul(0.55))))
       .mul(exp(glowDensity.mul(-0.1)))
       .add(glow)
-      .add(color(PAINT.moonGlint).mul(sparkle.mul(0.9)))
+      .add(color(PAINT.moonGlint).mul(sparkle.mul(0.9).add(pencil.mul(0.05))))
 
     const vd = length(st.sub(0.5).mul(vec2(1, 0.9)))
     const vig = mix(1, mix(0.9, 0.78, uNight), smoothstep(0.42, 0.98, vd).mul(uVignette))
@@ -1339,10 +1427,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       spread,
     })
   }
-  pipeline.outputNode = composite(sim)
+  pipeline.outputNode = Fn(() => composite(sim))()
   stage.onStruggle(() => {
     if (!sim) return
-    pipeline.outputNode = composite(null)
+    pipeline.outputNode = Fn(() => composite(null))()
     pipeline.needsUpdate = true
     sim.dispose()
     sim = null
@@ -1452,6 +1540,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     const t = now()
     const sample = read()
     const a = sample.amplitude
+    uStroke.value.x = strokeKind
+    uStroke.value.y = strokeKind === 2 ? sample.cycle : sample.progress
     const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 2.5)
     massColor.lerp(massTarget, k)
     glazeColor.lerp(glazeTarget, k)
@@ -1789,6 +1879,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       ;({ host, anchor, pointerHost, mode, read, onFirstFrame } = target)
       uVignette.value = target.vignette ? 1 : 0
       uOwnPaper.value = target.ownPaper ? 1 : 0
+      strokeKind = target.stroke === 'ring' ? 1 : target.stroke === 'box' ? 2 : 0
       anchorObserver.disconnect()
       anchorObserver.observe(anchor)
       bindPointer()

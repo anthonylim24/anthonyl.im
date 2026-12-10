@@ -948,6 +948,7 @@ function ActiveSession({
         read={read}
         vignette
         ownPaper
+        stroke={isBox ? 'box' : 'ring'}
         tick={tick}
         onLive={setLive}
       />
