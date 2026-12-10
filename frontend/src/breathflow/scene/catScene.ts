@@ -795,7 +795,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   {
     const { rest, p, front, fur } = restUnit([0, 0])
     const chest = paleEdge(0.12, 0.3, length(vec2(p.x.mul(1.2), p.y.sub(-0.05).mul(0.8))).add(raggedPale(rest))).mul(front)
-    catBodyMat.fragmentNode = out(paint(pigmentMix(rest), 0.62, { pale: chest, occ: OCC.body, fur }))
+    catBodyMat.fragmentNode = out(paint(pigmentMix(rest), 0.62, { pale: chest, occ: OCC.body, fur, soft: float(0.6) }))
   }
 
   // Cat head: wash + forehead stripes, pale muzzle, painted face.
