@@ -43,6 +43,12 @@ const solid = (node: Node<'vec4'>) =>
  */
 const reflectivity = Fn(({ material }: NodeBuilder) => vec4(material.userData.seeThrough === true ? 1 : 0, 0, 0, metalness))() as unknown as Node<'vec4'>
 
+/**
+ * The motion a surface moved by, and in its third channel whether it is see-through. Light scatters
+ * through Lim's jelly, so no occlusion darkens it: at full weight GTAO turned its coral muddy.
+ */
+const motion = Fn(({ material }: NodeBuilder) => vec4(velocity as unknown as Node<'vec2'>, material.userData.seeThrough === true ? 1 : 0, 1))() as unknown as Node<'vec4'>
+
 export function createPost(
   renderer: THREE.WebGPURenderer,
   scene: THREE.Scene,
@@ -67,7 +73,7 @@ export function createPost(
       const targets = mrt({
         output,
         normal: solid(vec4(packNormalToRGB(normalView), 1)),
-        ...(temporal ? { velocity: solid(vec4(velocity as unknown as Node<'vec2'>, 0, 1)) } : null),
+        ...(temporal ? { velocity: solid(motion) } : null),
         ...(surface ? { material: solid(reflectivity) } : null),
       })
       for (const name of ['normal', 'velocity', 'material']) {
@@ -87,7 +93,8 @@ export function createPost(
       occlusion.useTemporalFiltering = temporal
       owned.push(occlusion)
       // At full strength GTAO dims whole curved bodies, not just their contact; the renders keep the colours bright.
-      out = vec4(color.rgb.mul(mix(float(1), occlusion.getTextureNode().r, 0.3)), color.a)
+      const clear = temporal ? scenePass.getTextureNode('velocity').b : float(0)
+      out = vec4(color.rgb.mul(mix(float(1), occlusion.getTextureNode().r, float(0.3).mul(float(1).sub(clear)))), color.a)
       if (surface) {
         const marks = scenePass.getTextureNode('material')
         const reflect = ssr(color, depth, normal, { metalnessNode: marks.a.mul(marks.r.oneMinus()), roughnessNode: float(0.06), camera })
