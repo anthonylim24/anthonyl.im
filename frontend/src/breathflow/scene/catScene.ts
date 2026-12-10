@@ -1468,12 +1468,13 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * bristles part into long streaks along the stroke, softly; a bead of wet
    * paint rides at the brush. A pencil line underneath shows the whole way round. Where
    * it passes behind the cat it narrows to a point at the masking fluid
-   * (`masked`, 0 clear … 1 under the fluid), as at the brush. Returns the
-   * stroke's density and the pencil's, at an aspect-corrected screen point
+   * (`heldAt`, 0 clear … 1 under the fluid, at an offset from `sp`), as at
+   * the brush. Returns the stroke's density and the pencil's, at an
+   * aspect-corrected screen point
    * (call it inside a `Fn`: it branches, so the stroke costs nothing away
    * from its path).
    */
-  const breathStroke = (sp: V2, tooth: F, masked: F): { paint: F; pencil: F } => {
+  const breathStroke = (sp: V2, tooth: F, heldAt: (off: V2) => F): { paint: F; pencil: F } => {
     const paint = float(0).toVar()
     const pencil = float(0).toVar()
     {
@@ -1502,6 +1503,17 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       const s = select(isBox, boxTurn, turn)
       const len = select(isBox, float(P), float(Math.PI * 2 * 88))
       If(uStroke.x.greaterThan(0.5).and(abs(dist).lessThan(8)), () => {
+        // The fluid's hold, looked for along the stroke up to 28 px either
+        // way: wherever the stroke meets the fluid it narrows to a point over
+        // that stretch, however steeply the fluid's reach climbs (round a
+        // thin ear tip, within a few px).
+        const u = normalize(dd)
+        const across = select(isBox, vec2(qc.mul(u.x).sub(qs.mul(u.y)), qs.mul(u.x).add(qc.mul(u.y))), normalize(rel))
+        const step = vec2(across.y.negate(), across.x).mul(7).div(uPx.y)
+        let masked = heldAt(vec2(0, 0))
+        for (const k of [1, 2, 3, 4]) {
+          for (const way of [-k, k]) masked = max(masked, heldAt(step.mul(way)).sub(k * (7 / 32)))
+        }
         // How far past the brush, and how far short of where it touched down.
         const ahead = s.sub(uStroke.y).mul(len)
         const back = float(1).sub(s).mul(len)
@@ -1551,7 +1563,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
         // The brush lands softly: a fresh stroke darkens over its first stretch
         // instead of starting as a dark blot.
         const landing = smoothstep(0, 0.1, uStroke.y).mul(0.65).add(0.35)
-        paint.assign(shape.mul(deposit).mul(body.add(rim).add(bead)).mul(landing))
+        // (A line narrowed to nothing still lands on a pixel centred on it.)
+        const gone = float(1).sub(smoothstep(0.85, 1, masked))
+        paint.assign(shape.mul(deposit).mul(body.add(rim).add(bead)).mul(landing).mul(gone))
         pencil.assign(float(1).sub(smoothstep(0.2, 0.6, abs(dist))).mul(smoothstep(-0.4, 0.6, tooth)).mul(float(1).sub(masked)))
       })
     }
@@ -1623,7 +1637,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // the ground line too, so no sliver of the ring shows between the paws.
     const fromCentre = sp.sub(vec2(uCentre.x.mul(uAspect), uCentre.y))
     const below = smoothstep(0.8, 0.92, fromCentre.y.div(length(fromCentre).add(1e-4)))
-    const stroke = breathStroke(sp, tooth, smoothstep(0.02, 0.1, near.y.mul(catches).mul(below.mul(1.5).add(1))))
+    const lift = catches.mul(below.mul(1.5).add(1))
+    const stroke = breathStroke(sp, tooth, (off) =>
+      smoothstep(0.02, 0.1, catNear.sample(st.add(vec2(off.x.div(uAspect), off.y))).level(float(0)).y.mul(lift)),
+    )
     const behind = float(1).sub(covered)
     const aStroke = uAMass.mul(stroke.paint.mul(0.75).mul(behind))
     const pencil = stroke.pencil.mul(behind)
