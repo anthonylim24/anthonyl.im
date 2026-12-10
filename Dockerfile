@@ -62,6 +62,9 @@ ARG VITE_SENTRY_DSN
 # gives the running service every variable, this one included; nothing at
 # runtime reads it. Unset, no maps are made.
 ARG SENTRY_AUTH_TOKEN
+# The commit, as the Sentry release of the browser's events and of the source
+# maps above. Railway leaves it unset on a rollback, which builds nothing.
+ARG RAILWAY_GIT_COMMIT_SHA
 RUN bun run build
 
 # Earlier builds' hashed files, kept for two weeks so a tab open across a

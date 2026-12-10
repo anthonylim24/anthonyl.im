@@ -133,6 +133,11 @@ describe("scrubbing", () => {
   it("cuts query strings and invite tokens", () => {
     expect(scrubText("https://anthonyl.im/trips/join/abc123?x=1")).toBe("https://anthonyl.im/trips/join/[token]?[query]")
     expect(scrubText("GET /api/trips?cursor=abc failed")).toBe("GET /api/trips?[query] failed")
+    // The router decodes a path and ignores its case, so these open the invite page too.
+    for (const link of ["/Trips/JOIN/abc123", "/trips/%6aoin/abc123", "/%54rips/%4Aoin/abc123", "/trips/t1/%69nvites/abc123", "/trips/t1/Invites/abc123"]) {
+      expect(scrubText(`https://anthonyl.im${link}`)).not.toContain("abc123")
+    }
+    expect(scrubText("/trips/t1/day/abc123")).toBe("/trips/t1/day/abc123")
   })
 
   it("scrubs every string of an event, a rejected object's copy included", () => {

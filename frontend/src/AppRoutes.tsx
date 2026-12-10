@@ -6,6 +6,7 @@ import { ClerkShell } from './lib/authShell'
 import { isChunkLoadError, reloadForNewBuild } from './lib/lazyRetry'
 import { routerBasename } from './lib/routerBasename'
 import { notifyRouteChange } from './lib/serviceWorker'
+import { routeCommitted } from './lib/routeCommit'
 import { loadWorldFonts } from './lib/webFonts'
 import { reportClientEvent } from './lib/telemetry'
 import { BootHold, BootReady, type BootWorld } from './lib/bootScreen'
@@ -133,10 +134,13 @@ function WorldFonts() {
 
 // A route change is a page change already, so a waiting app update reloads
 // into the new route then (lib/serviceWorker.ts) instead of interrupting one.
-function RouteChangeSignal() {
+export function RouteChangeSignal() {
   const { pathname } = useLocation()
   const previous = useRef(pathname)
   useEffect(() => {
+    // This effect runs in the commit that swapped the routes: the last
+    // route's DOM is gone, whatever the address bar said in between.
+    routeCommitted(pathname)
     if (pathname === previous.current) return
     previous.current = pathname
     notifyRouteChange()

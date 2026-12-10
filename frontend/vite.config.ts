@@ -4,6 +4,14 @@ import { sentryVitePlugin } from "@sentry/bundler-plugins/vite"
 import stylex from "@stylexjs/unplugin"
 import { defineConfig, searchForWorkspaceRoot } from "vite"
 
+// The commit this build is of, which is the Sentry release its events carry
+// and its source maps are uploaded under (docs/observability.md#sentry).
+// Railway's image build and GitHub's preview build each name it; a build on
+// a laptop has none and reports no release.
+const appCommit = (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "").trim()
+// The repository as Sentry's GitHub integration knows it.
+const SENTRY_REPO = "anthonylim24/anthonyl.im";
+
 export default defineConfig({
   plugins: [
     stylex.vite({
@@ -25,6 +33,14 @@ export default defineConfig({
       lightningcssOptions: { minify: true },
     }),
     react(),
+    // The commit goes into index.html, the one file with no hash in its name,
+    // where lib/sentryClient.ts reads it. In a script it would change that
+    // chunk's hash, then the hash of every chunk that names it, on every deploy.
+    {
+      name: "app-commit-meta",
+      transformIndexHtml: () =>
+        appCommit ? [{ tag: "meta", attrs: { name: "app-commit", content: appCommit }, injectTo: "head" as const }] : [],
+    },
     // Source maps for Sentry's stack traces (docs/observability.md#sentry),
     // only in a build that was given the token to upload them. The maps are
     // sent to Sentry and never written to dist. Without the token the plugin
@@ -36,9 +52,19 @@ export default defineConfig({
             project: "anthonyl-im-web",
             authToken: process.env.SENTRY_AUTH_TOKEN,
             sourcemaps: { delete: true },
+            // The release the browser reports (the `app-commit` meta above).
+            // Not injected by the plugin: that writes the commit into every
+            // chunk, and every deploy would then change every file's hash.
+            // setCommits names the repository and commit outright: the image
+            // build has no git checkout for the plugin's default to read. It
+            // is what lets Sentry name suspect commits on an issue.
+            release: appCommit
+              ? { name: appCommit, inject: false, setCommits: { repo: SENTRY_REPO, commit: appCommit } }
+              : { create: false, inject: false, setCommits: false },
             telemetry: false,
-            // A refused token or an outage at Sentry costs the maps, not the deploy.
-            errorHandler: (error) => console.warn(`[sentry] source maps not uploaded: ${error.message}`),
+            // A refused token, an outage at Sentry or a commit GitHub cannot
+            // find costs the maps or the commit list, not the deploy.
+            errorHandler: (error) => console.warn(`[sentry] release step skipped: ${error.message}`),
           }),
         ]
       : []),
@@ -99,6 +125,8 @@ export default defineConfig({
             // from being buried in a chunk that static-imports three.js.
             { name: 'motion', test: /[\\/]node_modules[\\/](motion|framer-motion)[\\/]/, priority: 85 },
             // Loaded after the page has, and only with a DSN (lib/sentry.ts).
+            // Session Replay, fetched when the browser is idle (lib/sentryReplay.ts).
+            { name: 'sentry-replay', test: /[\\/]node_modules[\\/]@sentry(-internal)?[\\/]replay[\\/]/, priority: 84, includeDependenciesRecursively: false },
             { name: 'sentry', test: /[\\/]node_modules[\\/]@sentry(-internal)?[\\/]/, priority: 83 },
             // Loaded after the page has, and only with a key (lib/analytics.ts).
             { name: 'posthog', test: /[\\/]node_modules[\\/](posthog-js|@posthog)[\\/]/, priority: 83 },
