@@ -479,8 +479,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       // Dried paint darkens where it stopped: wherever a stain stands above
       // its surroundings (the inside of its edge, a tide line's crest), the
       // drying rim held more pigment.
-      const o = wet.cell * 2.5
-      const around = wet.dry(q.add(vec2(o, o))).add(wet.dry(q.add(vec2(o, -o)))).add(wet.dry(q.add(vec2(-o, o)))).add(wet.dry(q.add(vec2(-o, -o)))).mul(0.25)
+      const around = wet.dryAround(q)
       const rise = max(dry.xy.sub(around.xy), vec2(0))
       const rim = rise.mul(1.6).div(rise.mul(2).add(1))
       // Breath over breath the paint builds up, but a glaze over a dried

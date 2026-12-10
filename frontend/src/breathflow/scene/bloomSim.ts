@@ -36,7 +36,7 @@
  * on WebGPU.
  */
 import * as THREE from 'three/webgpu'
-import { Fn, clamp, exp, float, instanceIndex, int, ivec2, length, max, min, mix, smoothstep, step, texture, textureLoad, textureStore, uint, uniform, vec2, vec4 } from 'three/tsl'
+import { Fn, clamp, exp, float, floor, instanceIndex, int, ivec2, length, max, min, mix, smoothstep, step, texture, textureLoad, textureStore, uint, uniform, vec2, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 type F = Node<'float'>
@@ -75,8 +75,10 @@ export type BloomDrive = {
 export type BloomSim = {
   /** The wet layer at a point in bloom units: water, suspended mass, suspended glaze. */
   wet: (q: V2) => V4
-  /** The dried layer: mass, glaze, and the resting stain's mass and glaze. */
+  /** The dried layer: mass, glaze, and the resting stain's mass and glaze (read smooth, so a line a cell wide doesn't step along the cells). */
   dry: (q: V2) => V4
+  /** The dried layer averaged over a few cells round a point. */
+  dryAround: (q: V2) => V4
   /** The least edge distance the paper here has been wet at lately (below about 0.985 it has been wet; smooth between cells). */
   reach: (q: V2) => F
   /** One cell, in bloom units (for gradients across the dried layer). */
@@ -280,10 +282,36 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
     reachTex.value = sides[current].reach
   }
   const toUV = (q: V2) => q.div(2 * SIM_K).add(0.5)
+  /**
+   * A cubic B-spline read of a field from four bilinear taps (GPU Gems 2,
+   * ch. 20): smooth across cells, where a bilinear read creases along them.
+   */
+  const smooth = (tex: typeof dryTex, q: V2): V4 => {
+    const t = toUV(q).mul(N).sub(0.5)
+    const i = floor(t)
+    const f = t.sub(i)
+    const g = f.oneMinus()
+    const w0 = g.mul(g).mul(g).div(6)
+    const w1 = f.mul(f).mul(f.mul(3).sub(6)).add(4).div(6)
+    const w2 = g.mul(g).mul(g.mul(3).sub(6)).add(4).div(6)
+    const w3 = f.mul(f).mul(f).div(6)
+    const s0 = w0.add(w1)
+    const s1 = w2.add(w3)
+    const t0 = i.sub(0.5).add(w1.div(s0)).div(N)
+    const t1 = i.add(1.5).add(w3.div(s1)).div(N)
+    const at = (u: V2) => tex.sample(u) as unknown as V4
+    return at(t0).mul(s0.x.mul(s0.y))
+      .add(at(vec2(t1.x, t0.y)).mul(s1.x.mul(s0.y)))
+      .add(at(vec2(t0.x, t1.y)).mul(s0.x.mul(s1.y)))
+      .add(at(t1).mul(s1.x.mul(s1.y))) as V4
+  }
+  const o = CELL * 2.5
 
   return {
     wet: (q) => wetTex.sample(toUV(q)) as unknown as V4,
-    dry: (q) => dryTex.sample(toUV(q)) as unknown as V4,
+    dry: (q) => smooth(dryTex, q),
+    dryAround: (q) =>
+      dryTex.sample(toUV(q.add(vec2(o, o)))).add(dryTex.sample(toUV(q.add(vec2(o, -o))))).add(dryTex.sample(toUV(q.add(vec2(-o, o))))).add(dryTex.sample(toUV(q.add(vec2(-o, -o))))).mul(0.25) as unknown as V4,
     reach: (q) => reachTex.sample(toUV(q)).x as unknown as F,
     cell: CELL,
     step({ dt, grow, wet, inject }) {
