@@ -639,8 +639,11 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       bounce: saturate(N.y.negate()).mul(float(1).sub(facing).mul(0.6).add(0.4)),
       pool: pow(float(1).sub(facing), 3),
       rim: smoothstep(0.5, 0.9, float(1).sub(facing)).mul(saturate(dot(N, RIM_DIR).mul(0.8).add(0.2))),
-      /** Squarely in the key: the side that glows by moonlight. */
-      key: smoothstep(0.55, 0.95, lit),
+      /**
+       * Squarely in the key: the side that glows by moonlight, one flat paler
+       * glaze with a hard, ragged edge (a painted value step, not a gradient).
+       */
+      key: smoothstep(0.64, 0.72, lit.add(rag.mul(1.5)).add(noise(fur.mul(2.3)).g.sub(0.5).mul(0.1))),
     }
     return { grain, lit, L }
   }
@@ -1537,10 +1540,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
 
     // Granulation: pigment settles out of the water into the paper's
     // valleys and leaves its peaks pale; it clumps a little (flocculation).
-    // By moonlight it is a little softer (the glow sharpens it), but there,
-    // or the fur reads airbrushed.
+    // By moonlight too: softer, the glowing fur reads airbrushed.
     const floc = noise(sp.mul(9.5)).b.sub(0.5).mul(0.5)
-    const settle = float(1).sub(tooth.mul(0.62)).add(floc).sub(broad.mul(0.12)).max(0.15).sub(1).mul(mix(1, 0.8, uNight)).add(1)
+    const settle = float(1).sub(tooth.mul(0.62)).add(floc).sub(broad.mul(0.12)).max(0.15)
     // Where the cat is painted at all (glints included). The pool lies on the
     // paper beside and under it, never over it: the paws' and tail's own
     // contact shade darkens where they touch.
@@ -1601,8 +1603,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // front and fresh paint at up to 75%, so the cat leads.
     const washShare = saturate(mean(aWash).div(max(glowDensity, 1e-3)))
     const dim = mix(float(1), mix(0.3, 0.75, lead), washShare)
-    // Thin washes glow faintly, their drying edges and the cat's lit fur brightly.
-    const glow = hue.mul(float(1).sub(exp(glowDensity.mul(glowDensity.add(0.3)).mul(-1.5)))).mul(dim).mul(0.95)
+    // Thin washes glow faintly, their drying edges and the cat's lit fur
+    // brightly. The glow saturates where the paint is thick, flattening its
+    // granulation, so the pigment's clumps modulate it directly.
+    const glow = hue.mul(float(1).sub(exp(glowDensity.mul(glowDensity.add(0.3)).mul(-1.5)))).mul(dim).mul(floc.mul(0.6).add(0.95))
     // By moonlight the tooth is its fine relief, not lit from one side (that
     // reads as a diagonal twill on the dark sheet), as the page's own does.
     const nightTooth = mix(1, float(1).add(tooth.mul(0.1)), uOwnPaper)
