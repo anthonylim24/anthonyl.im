@@ -777,7 +777,9 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // tomato. The floor and backdrop are display colours already: divided by the exposure, they come out as they went in.
   // Where Lim sits on the floor the line gives way to a soft crease in the jelly's own light (the floor
   // hides the sky there); the floor seen through a thin hem stays as it is, so the hem's ripples vanish.
-  const own = output.rgb.mul(mix(float(0.7), float(1), contact()))
+  // At night the room's light falls on the jelly's milk as it does by day, which washed the body pale
+  // under the moon: its own light is held down a little further, so night stays night.
+  const own = output.rgb.mul(mix(float(0.7), float(1), contact())).mul(mix(float(1), float(0.8), u.night))
   const fromBehind = through.mul(ground).mul(onFloor).add(page).add(behind.mul(backdrop))
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(fromBehind.div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
   const seen = vec4(max(toned.rgb.sub(behind.mul(backdrop)), 0), float(1).sub(passed))
