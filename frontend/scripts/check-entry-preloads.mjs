@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 
-const LAZY_ONLY = ['effect', 'motion', 'radix', 'supabase', 'maplibre', 'three', 'tiles3d', 'photoreal', 'sentry']
+const LAZY_ONLY = ['effect', 'motion', 'radix', 'supabase', 'maplibre', 'three', 'tiles3d', 'photoreal', 'sentry', 'posthog']
 
 const html = readFileSync('dist/index.html', 'utf8')
 const base = process.env.VITE_BASE?.trim().replace(/\/$/, '') ?? ''

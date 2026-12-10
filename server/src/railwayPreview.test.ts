@@ -117,6 +117,38 @@ describe("waitForPreview", () => {
     expect(polls).toBe(3);
   });
 
+  test("fails as soon as GitHub reports the pull request is closed", async () => {
+    const { impl, calls } = fakeFetch({ "/pulls/7": { state: "closed", head: { sha: SHA } } });
+    await expect(waitForPreview({ pr: 7, sha: SHA, fetchImpl: impl })).rejects.toThrow(/pull request is closed/);
+    expect(calls).toEqual(["https://api.github.com/repos/anthonylim24/anthonyl.im/pulls/7"]);
+  });
+
+  test("keeps waiting through lookup errors and no deployment until the pull request closes", async () => {
+    let polls = 0;
+    let clock = 0;
+    const { impl } = fakeFetch({ [`/deployments?sha=${SHA}&per_page=30`]: [] });
+    const fetchImpl = (async (...args: Parameters<typeof fetch>) => {
+      if (!String(args[0]).endsWith("/pulls/7")) return impl(...args);
+      polls += 1;
+      if (polls === 1) throw new Error("network error");
+      if (polls === 2) return new Response("", { status: 503 });
+      return Response.json({ state: polls === 3 ? "open" : "closed" });
+    }) as typeof fetch;
+
+    await expect(
+      waitForPreview({
+        pr: 7,
+        sha: SHA,
+        fetchImpl,
+        sleep: async (ms) => { clock += ms; },
+        now: () => clock,
+        intervalMs: 10,
+        timeoutMs: 100,
+      }),
+    ).rejects.toThrow(/pull request is closed/);
+    expect(clock).toBe(30);
+  });
+
   test("times out with the last reason", async () => {
     const { impl } = fakeFetch({ ...github, "/health": { status: "ok", preview: true } });
     let clock = 0;

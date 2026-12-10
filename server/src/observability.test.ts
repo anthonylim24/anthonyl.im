@@ -8,8 +8,10 @@ import {
   createReadiness,
   createTelemetryRouter,
   httpCheck,
+  logPath,
   metricsSnapshot,
   onError,
+  redactInviteTokens,
   requestLog,
   resetMetrics,
 } from "./observability";
@@ -203,6 +205,50 @@ test("telemetry from an invite page does not log its token", async () => {
   expect(res.status).toBe(204);
   expect(lines[0]).not.toContain(token);
   expect(lines[0]).toContain("route=/trips/join/[token]");
+});
+
+test("an invite token is redacted however its path is spelled", () => {
+  const token = "Zk3_q-9XcVbN1mPw2s7Lr4tYh6uJ0aEd";
+  const paths = [
+    `/trips/join/${token}`,
+    `/TRIPS/Join/${token}`,
+    `/trips/%6aoin/${token}`,
+    `/trips/%6Aoin/${token}`,
+    `/%74%72%69%70%73/%6a%6f%69%6e/${token}`,
+    `/%54RIPS/JO%49N/${token}?from=share`,
+    `/api/trips/trip_1/invites/${token}`,
+    `/api/%74rips/trip_1/%69nvite%53/${token}`,
+    `https://anthonyl.im/preview/pr/12/trips/jo%69n/${token}#top`,
+  ];
+  for (const path of paths) {
+    const redacted = redactInviteTokens(path);
+    expect(redacted).not.toContain(token);
+    expect(redacted).toContain("[token]");
+    expect(logPath(path)).not.toContain(token);
+  }
+  // Nothing else on the site is taken for an invite.
+  for (const path of ["/trips/trip_1/day/2", "/trips/joined", "/api/trips/trip_1/places", "/breathwork/session"]) {
+    expect(redactInviteTokens(path)).toBe(path);
+  }
+});
+
+test("telemetry from an encoded invite address does not log its token", async () => {
+  const lines: string[] = [];
+  const app = new Hono().route("/api/telemetry", createTelemetryRouter((line) => lines.push(line)));
+  const token = "Zk3_q-9XcVbN1mPw2s7Lr4tYh6uJ0aEd";
+  const res = await app.fetch(
+    new Request("http://x/api/telemetry", {
+      method: "POST",
+      body: JSON.stringify({
+        kind: "route_error",
+        message: `failed at https://anthonyl.im/trips/%6aoin/${token}`,
+        route: `/Trips/%4Aoin/${token}`,
+        detail: { href: `/%74rips/join/${token}?from=share` },
+      }),
+    }),
+  );
+  expect(res.status).toBe(204);
+  expect(lines.join("\n")).not.toContain(token);
 });
 
 test("telemetry refuses a huge body without reading it to the end", async () => {
