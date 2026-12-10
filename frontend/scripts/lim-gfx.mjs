@@ -8,7 +8,8 @@
 // `--vs` adds a second server, run in alternation with the first so both see the same machine. `--rung`
 // starts Auto on that rung (its remembered fit); several rungs alternate like servers do. `--webgl` hides WebGPU, so the stage falls back to WebGL2.
 // `--still` asks for reduced motion: the stage freezes in the same pose every run (on the `lit` rung), for pictures to
-// compare. It draws only on a change, so its costs read 0.
+// compare. It draws only on a change, so the sample redraws that one pose `--frames` times (after 3 unmeasured), each
+// once the GPU has finished the last: every run measures the same pixels, with no motion in the spread.
 // `--hop <s>` also shoots each scene that many seconds into a hop (or `--stunt flip`), Lim's shadow clear of its body.
 // Under SwiftShader the GPU is the CPU: `gpuCpuMs` is the CPU time the browser's GPU process spends per
 // frame drawn, which other work on the machine does not inflate the way it does wall-clock frame times.
@@ -83,7 +84,7 @@ async function open(server, night, rung) {
           window.__limFrame = (info) => {
             perf.calls.push(info?.drawCalls ?? 0)
             const t0 = performance.now()
-            void device.queue.onSubmittedWorkDone().then(() => perf.gpu.push(performance.now() - t0))
+            perf.done = device.queue.onSubmittedWorkDone().then(() => perf.gpu.push(performance.now() - t0))
           }
           return device
         }
@@ -102,8 +103,20 @@ async function open(server, night, rung) {
 }
 
 /** GPU ms per frame (WebGPU), rAF intervals and the GPU process's CPU time per frame, over the next `n` frames. */
-async function sample(page, n) {
+async function sample(page, n, night) {
   const pid = gpuProcess()
+  // A still stage draws only on a change: setting the same night again redraws the same pose.
+  const redraw = (count) =>
+    page.evaluate(async ([count, night]) => {
+      const perf = window.__gfx
+      for (let i = 0; i < count; i++) {
+        await new Promise((r) => requestAnimationFrame(r))
+        perf.done = null
+        window.__lim.setNight(night)
+        await perf.done
+      }
+    }, [count, night])
+  if (args.still) await redraw(3)
   const before = await cpuMs(pid)
   const s = await page.evaluate(async (n) => {
     const perf = window.__gfx
@@ -119,8 +132,11 @@ async function sample(page, n) {
     })
     const gaps = frames.slice(1).map((t, i) => t - frames[i])
     return { gpu: perf.gpu.slice(), gaps, calls: perf.calls.at(-1) ?? null }
-  }, n)
-  return { ...s, gpuCpuMs: +((await cpuMs(pid)) - before) / n }
+  }, args.still ? 0 : n)
+  if (args.still) await redraw(n)
+  const after = await cpuMs(pid)
+  const gpu = args.still ? await page.evaluate(() => window.__gfx.gpu.slice()) : s.gpu
+  return { ...s, gpu, gpuCpuMs: (after - before) / n }
 }
 
 const summary = (xs) => {
@@ -151,7 +167,7 @@ for (let round = 0; round < ROUNDS; round++) {
         await page.waitForTimeout(SETTLE_S * 1000)
         const file = `${tag}${toys ? '-toys' : ''}${ROUNDS > 1 ? `-r${round}` : ''}.png`
         await page.screenshot({ path: path.join(OUT, file), timeout: 180_000 })
-        const s = await sample(page, FRAMES)
+        const s = await sample(page, FRAMES, night)
         const row = { server, rung, scene, round, gpuCpuMs: +s.gpuCpuMs.toFixed(0), frameMs: summary(s.gaps), gpuMs: summary(s.gpu), drawCalls: s.calls, shot: file, errors: errors.splice(0) }
         results.push(row)
         console.log(JSON.stringify(row))
