@@ -2,10 +2,10 @@
  * How good Lim's stage looks, and how Auto keeps it smooth.
  *
  * The visitor picks Auto, High or Low. That resolves to a tier: the toon look (the unlit gel, also
- * the rollback path) or the lit look at one of four post rungs. The look is fixed when the scene is
+ * the rollback path) or the lit look at one of three post rungs. The look is fixed when the scene is
  * built, so changing it rebuilds the scene; the rung changes live.
  *
- * Auto sheds in this order while frames fall behind: GI, then reflections, then ambient occlusion,
+ * Auto sheds in this order while frames fall behind: reflections, then ambient occlusion,
  * then (in the stage) resolution, and only when the stage is still very slow at its lowest pixel
  * ratio does it give up the lit look. It acts on a second slow window in a row (on the first when
  * frames crawl), never in the first seconds (shader compiles and model downloads stall those).
@@ -15,13 +15,13 @@
 export type Graphics = 'auto' | 'high' | 'low'
 
 /** Post rungs of the lit look, cheapest first. */
-const RUNGS = ['lit', 'ao', 'ssr', 'gi'] as const
+const RUNGS = ['lit', 'ao', 'ssr'] as const
 export type Rung = (typeof RUNGS)[number]
 
 export type Tier = { look: 'toon' } | { look: 'lit'; rung: Rung }
 
 /** `still` is reduced motion: frames render on demand, so nothing that accumulates over frames runs. */
-type Device = { webgpu: boolean; mobile: boolean; still: boolean }
+type Device = { webgpu: boolean; still: boolean }
 
 /** A window of frames the stage judged slow, and where its pixel ratio stands. */
 type Slow = { median: number; dpr: number; floor: number }
@@ -43,7 +43,7 @@ const FIT_KEY = 'lim-graphics-fit'
 
 export function startTier(graphics: Graphics, device: Device, fit: Tier | null): Tier {
   if (graphics === 'low') return TOON
-  const want = graphics === 'high' ? lit('gi') : (fit ?? lit(device.mobile ? 'ssr' : 'gi'))
+  const want = graphics === 'auto' && fit ? fit : lit('ssr')
   // Screen-space passes are WebGPU only and temporal; the WebGL2 fallback and reduced motion keep the lit materials alone.
   return want.look === 'lit' && (!device.webgpu || device.still) ? lit('lit') : want
 }
@@ -90,7 +90,7 @@ export function shed(tier: Tier, slow: Slow): Tier {
 /** How the visitor hears where Auto has settled. */
 export function tierLabel(tier: Tier) {
   if (tier.look === 'toon') return 'Low'
-  return tier.rung === 'gi' || tier.rung === 'ssr' ? 'High' : 'Medium'
+  return tier.rung === 'ssr' ? 'High' : 'Medium'
 }
 
 export function readGraphics(): Graphics {

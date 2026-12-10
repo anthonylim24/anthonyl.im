@@ -2,7 +2,7 @@
 // and by night, with and without toys. Run headed under Xvfb so SwiftShader can stand in for a GPU:
 //
 //   xvfb-run -a node scripts/lim-gfx.mjs <out-dir> [--base http://localhost:5173] [--vs http://localhost:5174]
-//       [--graphics high|auto] [--rung lit|ao|ssr|gi[,...]] [--rounds 1] [--frames 12] [--settle 20] [--webgl] [--hop 6 [--stunt flip]]
+//       [--graphics high|auto] [--rung lit|ao|ssr[,...]] [--rounds 1] [--frames 12] [--settle 20] [--webgl] [--hop 6 [--stunt flip]]
 //       [--scenes day,day-toys,night,night-toys]
 //
 // `--vs` adds a second server, run in alternation with the first so both see the same machine. `--rung`

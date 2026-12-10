@@ -104,7 +104,7 @@ describe('Lim page loading screen', () => {
         <App />
       </MemoryRouter>,
     )
-    report({ kind: 'loading', step: 'gpu', done: 0.2, renderer: { backend: 'webgpu', tier: 'gi' } })
+    report({ kind: 'loading', step: 'gpu', done: 0.2, renderer: { backend: 'webgpu', tier: 'ssr' } })
     act(() => vi.advanceTimersByTime(LOAD_DEADLINE_MS - 100))
     expect(screen.getByRole('dialog', { name: 'Setting the jelly' })).toBeInTheDocument()
 
@@ -118,7 +118,7 @@ describe('Lim page loading screen', () => {
       codeMs: 0,
       gpuMs: LOAD_DEADLINE_MS,
       backend: 'webgpu',
-      tier: 'gi',
+      tier: 'ssr',
       hiddenMs: 0,
     })
 

@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { CRAWL_MS, GIVE_UP_MS, GRACE_MS, ours, parseFit, shed, startTier, strike, type Tier } from '../scene/quality'
 
-const desk = { webgpu: true, mobile: false, still: false }
-const phone = { webgpu: true, mobile: true, still: false }
-const gl2 = { webgpu: false, mobile: false, still: false }
+const desk = { webgpu: true, still: false }
+const gl2 = { webgpu: false, still: false }
 const slow = (median: number, dpr = 1, floor = 1) => ({ median, dpr, floor })
 
 describe('where the stage starts', () => {
-  it('starts Auto at full quality on a desktop and one rung lighter on a phone', () => {
-    expect(startTier('auto', desk, null)).toEqual({ look: 'lit', rung: 'gi' })
-    expect(startTier('auto', phone, null)).toEqual({ look: 'lit', rung: 'ssr' })
+  it('starts Auto at full quality', () => {
+    expect(startTier('auto', desk, null)).toEqual({ look: 'lit', rung: 'ssr' })
   })
 
   it('starts Auto where it settled last time on this device', () => {
@@ -18,29 +16,29 @@ describe('where the stage starts', () => {
   })
 
   it('gives High and Low exactly what they say, whatever Auto learned', () => {
-    expect(startTier('high', phone, { look: 'toon' })).toEqual({ look: 'lit', rung: 'gi' })
+    expect(startTier('high', desk, { look: 'toon' })).toEqual({ look: 'lit', rung: 'ssr' })
     expect(startTier('low', desk, null)).toEqual({ look: 'toon' })
   })
 
   it('lights the WebGL2 fallback and reduced motion without the screen-space passes', () => {
     expect(startTier('auto', gl2, null)).toEqual({ look: 'lit', rung: 'lit' })
     expect(startTier('high', gl2, null)).toEqual({ look: 'lit', rung: 'lit' })
-    expect(startTier('auto', gl2, { look: 'lit', rung: 'gi' })).toEqual({ look: 'lit', rung: 'lit' })
+    expect(startTier('auto', gl2, { look: 'lit', rung: 'ssr' })).toEqual({ look: 'lit', rung: 'lit' })
     expect(startTier('high', { ...desk, still: true }, null)).toEqual({ look: 'lit', rung: 'lit' })
     expect(startTier('auto', gl2, { look: 'toon' })).toEqual({ look: 'toon' })
   })
 })
 
 describe('Auto shedding load', () => {
-  it('drops GI, then reflections, then ambient occlusion, one slow window at a time', () => {
-    let tier: Tier = { look: 'lit', rung: 'gi' }
+  it('drops reflections, then ambient occlusion, one slow window at a time', () => {
+    let tier: Tier = { look: 'lit', rung: 'ssr' }
     const seen: Tier[] = []
-    for (let i = 0; i < 3; i++) seen.push((tier = shed(tier, slow(40, 1.75))))
-    expect(seen).toEqual([{ look: 'lit', rung: 'ssr' }, { look: 'lit', rung: 'ao' }, { look: 'lit', rung: 'lit' }])
+    for (let i = 0; i < 2; i++) seen.push((tier = shed(tier, slow(40, 1.75))))
+    expect(seen).toEqual([{ look: 'lit', rung: 'ao' }, { look: 'lit', rung: 'lit' }])
   })
 
   it('drops every screen-space pass at once when frames crawl', () => {
-    expect(shed({ look: 'lit', rung: 'gi' }, slow(CRAWL_MS + 10, 1.75))).toEqual({ look: 'lit', rung: 'lit' })
+    expect(shed({ look: 'lit', rung: 'ssr' }, slow(CRAWL_MS + 10, 1.75))).toEqual({ look: 'lit', rung: 'lit' })
   })
 
   it('lets the stage lower its resolution before it gives up the lit look', () => {
@@ -101,6 +99,8 @@ describe('what Auto remembers', () => {
     expect(parseFit(JSON.stringify({ look: 'toon', at: now - 2 * day }), now)).toBeNull()
     expect(parseFit(JSON.stringify({ look: 'lit', rung: 'ao', at: now - 8 * 24 * 3600 * 1000 }), now)).toBeNull()
     expect(parseFit(JSON.stringify({ look: 'lit', rung: 'ultra', at: now }), now)).toBeNull()
+    // The GI rung is gone: a device that settled there starts afresh.
+    expect(parseFit(JSON.stringify({ look: 'lit', rung: 'gi', at: now }), now)).toBeNull()
     expect(parseFit('{', now)).toBeNull()
     expect(parseFit(null, now)).toBeNull()
   })

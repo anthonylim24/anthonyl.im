@@ -4,16 +4,17 @@
  *   lit  the scene with 4× MSAA and a soft bloom
  *   ao   + ground-truth ambient occlusion, resolved with TRAA
  *   ssr  + screen-space reflections (the studio floor and glossy toys)
- *   gi   SSGI in place of the AO: one bounce of colour, toys tinting the floor and Lim
+ *
+ * The bounce of colour between bodies and the floor is no screen-space pass: the analytic proxies
+ * (`proxies.ts`) give it on every rung, off screen too, without noise.
  *
  * Without motion (reduced motion renders on demand) nothing temporal runs: the scene keeps MSAA.
  */
 import * as THREE from 'three/webgpu'
-import { diffuseColor, float, Fn, metalness, mix, mrt, normalView, output, packNormalToRGB, pass, sample, unpackRGBToNormal, vec3, vec4, velocity } from 'three/tsl'
+import { float, Fn, metalness, mix, mrt, normalView, output, packNormalToRGB, pass, sample, unpackRGBToNormal, vec3, vec4, velocity } from 'three/tsl'
 import type { Node, NodeBuilder } from 'three/webgpu'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
-import { ssgi } from 'three/addons/tsl/display/SSGINode.js'
 import { ssr } from 'three/addons/tsl/display/SSRNode.js'
 import { traa } from 'three/addons/tsl/display/TRAANode.js'
 import type { Rung } from './quality'
@@ -35,8 +36,8 @@ type Disposable = { dispose(): void }
 const solid = (node: Node<'vec4'>) =>
   Fn(({ material }: NodeBuilder) => (material.transparent && !material.depthWrite ? vec4(0) : node))() as unknown as Node<'vec4'>
 
-/** What GI tints and how much SSR reflects. Unlit surfaces (the floor, the sky, painted scenery) already show their final colour and take no bounce. */
-const bounce = Fn(({ material }: NodeBuilder) => vec4((material as THREE.NodeMaterial).lights ? diffuseColor.rgb : vec3(0), metalness))() as unknown as Node<'vec4'>
+/** How much SSR reflects at a surface. */
+const reflectivity = vec4(0, 0, 0, metalness)
 
 export function createPost(
   renderer: THREE.WebGPURenderer,
@@ -57,14 +58,13 @@ export function createPost(
     const color = scenePass.getTextureNode('output')
     let out: Node<'vec4'> = color
     if (screen) {
-      // WebGPU allows 32 bytes of colour targets per pixel, and every target here costs 8: a
-      // surface's diffuse colour and its reflectivity (its metalness) share one.
-      const surface = r === 'ssr' || r === 'gi'
+      // WebGPU allows 32 bytes of colour targets per pixel, and every target here costs 8.
+      const surface = r === 'ssr'
       const targets = mrt({
         output,
         normal: solid(vec4(packNormalToRGB(normalView), 1)),
         ...(temporal ? { velocity: solid(vec4(velocity as unknown as Node<'vec2'>, 0, 1)) } : null),
-        ...(surface ? { material: solid(bounce) } : null),
+        ...(surface ? { material: solid(reflectivity) } : null),
       })
       for (const name of ['normal', 'velocity', 'material']) {
         targets.setBlendMode(name, new THREE.BlendMode(THREE.MaterialBlending))
@@ -76,28 +76,14 @@ export function createPost(
       const depth = scenePass.getTextureNode('depth')
       const normalTex = scenePass.getTextureNode('normal')
       const normal = sample((uv) => unpackRGBToNormal(normalTex.sample(uv)))
-      if (r === 'gi') {
-        const gi = ssgi(color, depth, normal, camera)
-        gi.sliceCount.value = mobile ? 1 : 2
-        gi.stepCount.value = mobile ? 8 : 10
-        gi.radius.value = 2
-        gi.giIntensity.value = 1.5
-        // A toy box, not a cave: occlusion marks a contact, it never greys a whole side.
-        gi.aoIntensity.value = 0.45
-        gi.resolutionScale = mobile ? 0.5 : 1
-        gi.useTemporalFiltering = temporal
-        owned.push(gi)
-        out = vec4(color.rgb.mul(gi.getAONode()).add(scenePass.getTextureNode('material').rgb.mul(gi.getGINode().rgb)), color.a)
-      } else {
-        const occlusion = ao(depth, normal, camera)
-        occlusion.resolutionScale = 0.5
-        occlusion.radius.value = 0.45
-        occlusion.samples.value = mobile ? 8 : 12
-        occlusion.useTemporalFiltering = temporal
-        owned.push(occlusion)
-        // At full strength GTAO dims whole curved bodies, not just their contact; the renders keep the colours bright.
-        out = vec4(color.rgb.mul(mix(float(1), occlusion.getTextureNode().r, 0.3)), color.a)
-      }
+      const occlusion = ao(depth, normal, camera)
+      occlusion.resolutionScale = 0.5
+      occlusion.radius.value = 0.45
+      occlusion.samples.value = mobile ? 8 : 12
+      occlusion.useTemporalFiltering = temporal
+      owned.push(occlusion)
+      // At full strength GTAO dims whole curved bodies, not just their contact; the renders keep the colours bright.
+      out = vec4(color.rgb.mul(mix(float(1), occlusion.getTextureNode().r, 0.3)), color.a)
       if (surface) {
         const reflect = ssr(color, depth, normal, { metalnessNode: scenePass.getTextureNode('material').a, roughnessNode: float(0.06), camera })
         reflect.resolutionScale = 0.5

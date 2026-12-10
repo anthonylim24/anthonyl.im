@@ -246,7 +246,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const mobile = isMobile()
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true
   const gpuQueue = (renderer.backend as { device?: GPUDevice }).device?.queue
-  tier = startTier(graphics, { webgpu, mobile, still: reducedMotion }, readFit())
+  tier = startTier(graphics, { webgpu, still: reducedMotion }, readFit())
   opts.onRenderer?.(webgpu ? 'webgpu' : 'webgl2', tier)
 
   const scene = new THREE.Scene()
