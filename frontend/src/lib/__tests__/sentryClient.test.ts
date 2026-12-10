@@ -17,7 +17,7 @@ import { addReplayWhenIdle, describeEvent, initSentry, REPLAY_ON_ERROR_SAMPLE_RA
 import { browserContext } from "../sentryBrowser"
 import { REPLAY_OPTIONS, scrubRecordingEvent } from "../sentryReplay"
 import { appOf, routeName } from "../sentryRoutes"
-import { scrubEvent } from "../sentryScrub"
+import { scrubEvent } from "../privacyScrub"
 
 const TOKEN = "s3cr3t-invite-token"
 const TRIP = "0b6f0a52-7c0e-4f0e-9a43-1f2e3d4c5b6a"

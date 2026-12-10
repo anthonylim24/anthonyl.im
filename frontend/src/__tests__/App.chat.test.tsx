@@ -7,8 +7,6 @@ import { HttpStatusError } from '../effect/errors'
 import { LIM_ERRORS } from '../effect/chatErrors'
 import { SUGGESTIONS } from '../chat/suggestions'
 
-vi.mock('../lib/analytics', () => ({ getPostHogConfig: () => null }))
-
 type Invoke = (prompt: string, history: unknown[], onUpdate?: (c: string) => void, signal?: AbortSignal) => Promise<{ content: string }>
 const invoke = vi.fn<Invoke>()
 vi.mock('../lib/apiService', () => ({ invokeDeepseek: (...args: Parameters<Invoke>) => invoke(...args) }))

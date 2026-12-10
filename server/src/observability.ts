@@ -129,7 +129,7 @@ export const redactInviteTokens = (value: string) => value.replace(INVITE_TOKEN,
 /** A request path as it may appear in a log line: one line, no invite token. */
 export const logPath = (path: string) => oneLine(redactInviteTokens(path));
 
-const QUIET = /^\/(assets\/|health$|favicon|icons\/|cf-fonts\/)/;
+const QUIET = /^\/(assets\/|health$|favicon|icons\/|cf-fonts\/|_lens\/)/;
 
 /** Tags each request with an id (Cloudflare's ray id when there is one),
  *  times it, and logs one line once it is answered. */

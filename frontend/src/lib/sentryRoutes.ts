@@ -2,7 +2,7 @@
 // A trip's id or an invite token in a path would make one transaction per
 // trip and send the token. The patterns follow `AppRoutes.tsx`; a path it
 // does not know becomes `/*` (or `/trips/*`), so nothing unlisted gets out.
-// The join page is written the way `sentryScrub.ts` leaves an invite link.
+// The join page is written the way `privacyScrub.ts` leaves an invite link.
 
 export type SentryApp = "chatbot" | "lab" | "littlebite" | "breathwork" | "trips"
 

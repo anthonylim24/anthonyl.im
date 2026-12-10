@@ -6,6 +6,7 @@ import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { useTabTitle } from "@/hooks/useTabTitle"
 import { useGetToken } from "@/lib/safeAuth"
+import { track } from "@/lib/analytics"
 import { createTrip, generateItinerary, updateTrip } from "./tripsApi"
 import { isDraftRefused } from "./tripConflict"
 import { addDays, dayCount, TRIP_ACCENTS } from "./meta"
@@ -252,6 +253,7 @@ export function TripCreate() {
       stop()
       return
     }
+    track("trip_created", { destinations: list.length, ai_draft: useAi })
     const path = tripPath(trip.slug ?? trip.id)
     // A colour of its own, so the atlas isn't one hue. Best effort.
     await updateTrip(readToken, trip.id, {

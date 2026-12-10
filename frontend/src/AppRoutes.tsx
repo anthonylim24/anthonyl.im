@@ -6,6 +6,7 @@ import { ClerkShell } from './lib/authShell'
 import { isChunkLoadError, reloadForNewBuild } from './lib/lazyRetry'
 import { routerBasename } from './lib/routerBasename'
 import { notifyRouteChange } from './lib/serviceWorker'
+import { analyticsRouteChanged } from './lib/analytics'
 import { loadWorldFonts } from './lib/webFonts'
 import { reportClientEvent } from './lib/telemetry'
 import { BootHold, BootReady, type BootWorld } from './lib/bootScreen'
@@ -140,6 +141,7 @@ function RouteChangeSignal() {
     if (pathname === previous.current) return
     previous.current = pathname
     notifyRouteChange()
+    analyticsRouteChanged(pathname)
   }, [pathname])
   return null
 }

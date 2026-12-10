@@ -3,7 +3,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { StageLoad } from '../chat/LimStage'
 
-vi.mock('../lib/analytics', () => ({ getPostHogConfig: () => null }))
 const reported = vi.hoisted(() => vi.fn())
 vi.mock('../lib/telemetry', async (original) => ({
   ...(await original<typeof import('../lib/telemetry')>()),

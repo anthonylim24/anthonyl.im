@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { captureClientError, installSentry, sentryDsn } from "../sentry"
-import { scrubEvent, scrubText } from "../sentryScrub"
+import { scrubEvent, scrubText } from "../privacyScrub"
 
 describe("sentryDsn", () => {
   it("is off without a DSN", () => {

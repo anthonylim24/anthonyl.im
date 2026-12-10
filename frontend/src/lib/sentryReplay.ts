@@ -1,5 +1,5 @@
 import { replayIntegration } from "@sentry/react"
-import { scrubEvent } from "./sentryScrub"
+import { scrubEvent } from "./privacyScrub"
 
 // Session Replay, in a chunk of its own (`sentry-replay`, 40 kB gzip), which
 // `sentryClient.ts` fetches when the browser is idle and not at all for

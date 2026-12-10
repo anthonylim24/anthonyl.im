@@ -10,7 +10,7 @@ import type { Event } from "@sentry/react"
 import { appOf, routeName } from "./sentryRoutes"
 import { browserContext } from "./sentryBrowser"
 import { importWithRetry } from "./lazyRetry"
-import { scrubEvent } from "./sentryScrub"
+import { scrubEvent } from "./privacyScrub"
 
 // The Sentry SDK and its one init call. Loaded only by `lib/sentry.ts`, after
 // the page has loaded, so it never sits in the entry (docs/bundles.md).
