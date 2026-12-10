@@ -326,7 +326,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
   // Wet-in-wet blooms behind the cat [dx, dy, size, strength, pigment]. None
   // straight below it, where the session's instructions sit.
   const BLOOMS: [number, number, number, number, 'mass' | 'glaze'][] = [
-    [0.05, 0.12, 1.7, 0.24, 'mass'],
+    [0.05, 0.12, 1.7, 0.4, 'mass'],
     [-1.5, -0.85, 0.95, 0.34, 'glaze'],
     [1.55, -0.55, 0.8, 0.28, 'mass'],
     [-1.25, 1.2, 0.55, 0.3, 'glaze'],
@@ -395,17 +395,18 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     })
     if (wet) {
       // The main bloom's wet front is drawn exactly where the breath has it;
-      // inside, the simulation's pigment: still suspended (darker while wet,
-      // gathering at the front) and already dried into the paper.
+      // everywhere, the simulation's pigment: still suspended (darker while
+      // wet, gathering at the front) and already dried into the paper. Paint
+      // the front has drawn back from is still on the paper, drying.
       const q = toMain(p)
       const edge = bloomEdge(p, 0).d
       const inside = float(1).sub(smoothstep(0.965, 1.0, edge))
       const w = wet.wet(q)
       const dry = wet.dry(q)
-      water = w.x.mul(inside)
+      water = w.x
       // Wet paint reads darker, and gathers into a thin line at the front.
       const front = smoothstep(0.93, 0.995, edge).mul(inside).mul(0.8)
-      const darker = water.mul(0.3).add(1).add(front).mul(inside)
+      const darker = water.mul(0.3).add(1).add(front)
       // Dried paint darkens where it stopped: wherever a stain stands above
       // its surroundings (the inside of its edge, a tide line's crest), the
       // drying rim held more pigment.
@@ -1417,7 +1418,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       const grow = Math.max(0, spreadNow - wash.spread) / dt / spreadNow
       const wetTarget = rising > 1e-4 ? 1 : sample.hold && a > 0.5 ? wash.wet : 0.1
       wash = { spread: spreadNow, breath: uBreath.value, wet: ease(wash.wet, wetTarget, rising > 1e-4 ? 2.5 : 0.45, dt) }
-      sim.step({ dt, grow, wet: wash.wet, inject: Math.max(0, rising) * 0.5 })
+      sim.step({ dt, grow, wet: wash.wet, inject: Math.max(0, rising) * 1.2 })
     }
     if (!reducedMotion) uDropAge.value = Math.min(1, uDropAge.value + dt / 2.6)
     if (!body || !head || !puff) return

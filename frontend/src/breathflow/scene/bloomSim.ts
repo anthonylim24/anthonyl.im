@@ -23,7 +23,9 @@
  *   and all at once where it dries. Re-wetting lifts a little back out, which
  *   the next breath carries to its new edge (back-runs).
  * - Pigment is dropped into the wet middle while the breath comes in
- *   (wet-in-wet), and old stains fade over a few breaths.
+ *   (wet-in-wet). The paper keeps the bloom's resting stain; what each
+ *   breath adds or lifts evens out over about three breaths, so every exhale
+ *   leaves a drying wash and its tide line for the next breath to run into.
  *
  * WebGL2 and reduced motion keep the analytic bloom; this module is only built
  * on WebGPU.
@@ -88,6 +90,12 @@ const SWIRL = 0.02
  * not for timing.
  */
 const SUBSTEPS = Number(new URLSearchParams(location.search).get('simsteps')) || 3
+/** Pigment the brushed-in water carries, per unit of water. */
+const CARRY = 0.2
+/** How fast re-wetting lifts dried pigment back into the water (per second, fully wet). */
+const LIFT = 0.2
+/** Seconds for a breath's stain to even out toward the resting one (about three resonance breaths). */
+const REST_S = 30
 /** Longest step the transport takes (slower devices run the paint in slow motion). */
 const MAX_DT = 1 / 30
 /**
@@ -149,7 +157,7 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       const m = inside(e)
       const s = spec.seed(p)
       textureStore(side.wet, ivec2(x, y), vec4(dome(e, m), 0, 0, m)).toWriteOnly()
-      textureStore(side.dry, ivec2(x, y), vec4(s.x, s.y, 0, 0)).toWriteOnly()
+      textureStore(side.dry, ivec2(x, y), vec4(s.x, s.y, s.x, s.y)).toWriteOnly()
     })().compute(N * N)
 
   /** Outward velocity at a point in bloom units (bloom units per second). */
@@ -218,7 +226,7 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       const target = dome(e, mask)
       const rate = mix(float(0.7), float(6), step(s.x, target))
       const h = s.x.add(target.sub(s.x).mul(float(1).sub(exp(rate.negate().mul(dt)))))
-      m = m.add(h.sub(s.x).max(0).mul(0.07))
+      m = m.add(h.sub(s.x).max(0).mul(CARRY))
 
       // Pigment dropped into the wet wash while the breath comes in.
       const core = (c: V2, r: number) => exp(length(q.sub(c)).div(r).pow(2).negate())
@@ -229,23 +237,24 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       const wetness = clamp(h.div(0.5), 0, 1)
       const dried = step(h, 0.02)
       const settle = max(float(1).sub(exp(float(0.15).add(float(1).sub(wetness).pow(2).mul(1.5)).negate().mul(dt))), dried)
-      const lift = float(1).sub(exp(wetness.mul(0.35).negate().mul(dt))).mul(step(0.2, h))
+      const lift = float(1).sub(exp(wetness.mul(LIFT).negate().mul(dt))).mul(step(0.2, h))
       const depM = m.mul(settle)
       const depG = g.mul(settle)
       const upM = d.x.mul(lift)
       const upG = d.y.mul(lift)
-      // Stains fade over a few breaths; suspended pigment slowly too.
-      const fadeDry = exp(dt.div(-5))
-      const fadeWet = exp(dt.div(-10))
-      m = m.sub(depM).add(upM).mul(fadeWet).max(0)
-      g = g.sub(depG).add(upG).mul(fadeWet).max(0)
-      const dm = d.x.add(depM).sub(upM).mul(fadeDry).max(0)
-      const dg = d.y.add(depG).sub(upG).mul(fadeDry).max(0)
+      m = m.sub(depM).add(upM).max(0)
+      g = g.sub(depG).add(upG).max(0)
+      // The paper keeps its resting stain (z, w: the bloom as it first dried);
+      // what a breath adds above it, or lifts below it, evens out over a few
+      // breaths.
+      const relax = exp(dt.div(-REST_S))
+      const dm = mix(d.z, d.x.add(depM).sub(upM), relax).max(0)
+      const dg = mix(d.w, d.y.add(depG).sub(upG), relax).max(0)
 
       // The outermost cells stay clean: the composite clamps to them past the grid.
       const keep = step(1, float(x)).mul(step(float(x), N - 2)).mul(step(1, float(y))).mul(step(float(y), N - 2))
       textureStore(dst.wet, ivec2(x, y), vec4(h, m.mul(keep), g.mul(keep), mask)).toWriteOnly()
-      textureStore(dst.dry, ivec2(x, y), vec4(dm.mul(keep), dg.mul(keep), 0, 0)).toWriteOnly()
+      textureStore(dst.dry, ivec2(x, y), vec4(dm.mul(keep), dg.mul(keep), d.z, d.w)).toWriteOnly()
     })().compute(N * N)
 
   const seeds = [seedKernel(sides[0])]
