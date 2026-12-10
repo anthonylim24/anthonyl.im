@@ -43,6 +43,17 @@ export function routeName(pathname: string, base: string = import.meta.env.BASE_
   }
 }
 
+/**
+ * Whether a page's address is itself a key: an invite link, or a sign-in
+ * step (Clerk's tickets and handshakes ride in its query string). Session
+ * Replay never records there.
+ */
+export function isPrivatePath(pathname: string, base: string = import.meta.env.BASE_URL): boolean {
+  const [first, second, third] = underBase(pathname, base)
+  if (first === "sign-in" || first === "sign-up") return true
+  return first === "trips" && (second === "join" || third === "invites")
+}
+
 /** The app a route belongs to, in the words `RouteErrorBoundary` already tags errors with. */
 export function appOf(route: string): SentryApp {
   if (route.startsWith("/trips") || route.startsWith("/sign-")) return "trips"

@@ -1,11 +1,8 @@
 import { replayIntegration } from "@sentry/react"
 import { scrubEvent } from "./privacyScrub"
 
-// Session Replay, in a chunk of its own (`sentry-replay`, 40 kB gzip), which
-// `sentryClient.ts` fetches when the browser is idle and not at all for
-// someone saving data. It keeps the last minute in memory and sends it only
-// when an error is reported. Off until `REPLAY_ON_ERROR_SAMPLE_RATE` is
-// raised: what it cannot scrub is in docs/observability.md#sentry.
+// Session Replay's SDK and options, in a chunk of its own (`sentry-replay`,
+// 40 kB gzip). When it is fetched and where it records: `sentryReplayGate.ts`.
 
 /** rrweb's event types that carry an address: the page's (meta) and Sentry's own (requests, navigations). */
 const RRWEB_META = 4

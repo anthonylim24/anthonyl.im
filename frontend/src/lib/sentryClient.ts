@@ -1,15 +1,8 @@
-import {
-  addEventProcessor,
-  browserSessionIntegration,
-  browserTracingIntegration,
-  captureException,
-  getClient,
-  init,
-} from "@sentry/react"
+import { addEventProcessor, browserSessionIntegration, browserTracingIntegration, captureException, getClient, init } from "@sentry/react"
 import type { Event } from "@sentry/react"
 import { appOf, routeName } from "./sentryRoutes"
 import { browserContext } from "./sentryBrowser"
-import { importWithRetry } from "./lazyRetry"
+import { onNavigation, startReplayWhenIdle } from "./sentryReplayGate"
 import { scrubEvent } from "./privacyScrub"
 
 // The Sentry SDK and its one init call. Loaded only by `lib/sentry.ts`, after
@@ -29,13 +22,11 @@ const INTEGRATIONS = new Set(["EventFilters", "FunctionToString", "GlobalHandler
  */
 export const TRACES_SAMPLE_RATE = 0.5
 /**
- * Session Replay of a session that had an error. Off: at 0 its chunk is never
- * fetched. A recording's text and inputs are masked, but the SDK offers no
- * hook over the page's address or an element's attributes inside it, so an
- * invite link's token would leave with it (docs/observability.md#sentry).
- * Read that before raising this; the plan holds 50 replays a month.
+ * A session in which an error is reported is replayed; none is recorded for
+ * its own sake. The plan holds 50 replays a month. 0 turns it off, and its
+ * chunk is then never fetched. Where it records: `sentryReplayGate.ts`.
  */
-export const REPLAY_ON_ERROR_SAMPLE_RATE: number = 0
+export const REPLAY_ON_ERROR_SAMPLE_RATE: number = 1
 
 /** The commit this build is of, which the build wrote into index.html (vite.config.ts). */
 export const appCommit = (): string | undefined =>
@@ -60,21 +51,6 @@ export function describeEvent(event: Event, pathname: string = window.location.p
 export function named<O extends { name: string; attributes?: Record<string, unknown> }>(options: O, pathname: string): O {
   const route = routeName(pathname)
   return { ...options, name: route, attributes: { ...options.attributes, "sentry.segment.name.source": "route", app: appOf(route) } }
-}
-
-/** Whether this visitor asked their browser to save data. */
-const savesData = () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
-
-/** Fetch Session Replay when the browser has nothing better to do, and start its buffer. */
-export function addReplayWhenIdle(rate: number = REPLAY_ON_ERROR_SAMPLE_RATE): void {
-  if (rate <= 0 || savesData()) return
-  const start = () =>
-    void importWithRetry(() => import("./sentryReplay"))
-      .then(({ replay }) => getClient()?.addIntegration(replay()))
-      // Without it errors are still reported; they just have no replay.
-      .catch(() => {})
-  if (typeof requestIdleCallback === "function") requestIdleCallback(start, { timeout: 10_000 })
-  else setTimeout(start, 3_000)
 }
 
 export function initSentry(dsn: string): void {
@@ -133,8 +109,9 @@ export function initSentry(dsn: string): void {
   getClient()?.on("beforeStartNavigationSpan", (options, navigation) => {
     const { pathname } = new URL(navigation?.url ?? window.location.href, window.location.href)
     Object.assign(options, named(options, pathname))
+    onNavigation(pathname, REPLAY_ON_ERROR_SAMPLE_RATE)
   })
-  addReplayWhenIdle()
+  startReplayWhenIdle(REPLAY_ON_ERROR_SAMPLE_RATE)
 }
 
 export function captureError(error: unknown, tags?: Record<string, string>): void {

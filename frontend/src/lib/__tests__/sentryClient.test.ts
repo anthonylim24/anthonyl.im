@@ -12,8 +12,10 @@ const sdk = vi.hoisted(() => ({
   replayIntegration: vi.fn((options: unknown) => ({ name: "Replay", options })),
 }))
 vi.mock("@sentry/react", () => sdk)
+const gate = vi.hoisted(() => ({ onNavigation: vi.fn(), startReplayWhenIdle: vi.fn() }))
+vi.mock("../sentryReplayGate", () => gate)
 
-import { addReplayWhenIdle, describeEvent, initSentry, REPLAY_ON_ERROR_SAMPLE_RATE } from "../sentryClient"
+import { describeEvent, initSentry, REPLAY_ON_ERROR_SAMPLE_RATE } from "../sentryClient"
 import { browserContext } from "../sentryBrowser"
 import { REPLAY_OPTIONS, scrubRecordingEvent } from "../sentryReplay"
 import { appOf, routeName } from "../sentryRoutes"
@@ -140,7 +142,8 @@ describe("initSentry", () => {
     for (const mock of Object.values(sdk)) mock.mockClear()
     sdkAddIntegration.mockClear()
     sdkOn.mockClear()
-    vi.stubGlobal("requestIdleCallback", (run: () => void) => setTimeout(run, 0))
+    gate.onNavigation.mockClear()
+    gate.startReplayWhenIdle.mockClear()
     initSentry("https://k@o1.ingest.sentry.io/1")
   })
   const options = () => sdk.init.mock.calls[0][0]
@@ -149,26 +152,15 @@ describe("initSentry", () => {
       (entry) => entry.name === name,
     )
 
-  it("records no replay: the chunk is not fetched while the rate is 0", async () => {
-    expect(REPLAY_ON_ERROR_SAMPLE_RATE).toBe(0)
+  it("replays only a session with an error, and hands navigations to the replay gate", () => {
     expect(options().replaysSessionSampleRate).toBe(0)
-    expect(options().replaysOnErrorSampleRate).toBe(0)
+    expect(options().replaysOnErrorSampleRate).toBe(REPLAY_ON_ERROR_SAMPLE_RATE)
+    // Replay is no default integration: the gate adds it, and not on a private page.
     expect(integration("Replay")).toBeUndefined()
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(sdkAddIntegration).not.toHaveBeenCalled()
-  })
-
-  it("turned on, fetches Replay when the browser is idle, but not for someone saving data", async () => {
-    vi.stubGlobal("navigator", { connection: { saveData: true } })
-    addReplayWhenIdle(1)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    vi.unstubAllGlobals()
-    expect(sdkAddIntegration).not.toHaveBeenCalled()
-
-    vi.stubGlobal("requestIdleCallback", (run: () => void) => setTimeout(run, 0))
-    addReplayWhenIdle(1)
-    await vi.waitFor(() => expect(sdkAddIntegration).toHaveBeenCalled(), { timeout: 5_000 })
-    expect(sdkAddIntegration.mock.calls[0][0]).toMatchObject({ name: "Replay", options: REPLAY_OPTIONS })
+    const [, onNavigation] = sdkOn.mock.calls[0]
+    onNavigation({ name: "Navigation" }, { url: `/trips/join/${TOKEN}` })
+    expect(gate.onNavigation).toHaveBeenCalledWith(`/trips/join/${TOKEN}`, REPLAY_ON_ERROR_SAMPLE_RATE)
+    expect(gate.startReplayWhenIdle).toHaveBeenCalledWith(REPLAY_ON_ERROR_SAMPLE_RATE)
   })
 
   it("would mask every text, input, picture and link address", () => {
