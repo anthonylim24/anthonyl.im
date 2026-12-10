@@ -135,7 +135,7 @@ function WorldFonts() {
 
 // A route change is a page change already, so a waiting app update reloads
 // into the new route then (lib/serviceWorker.ts) instead of interrupting one.
-function RouteChangeSignal() {
+export function RouteChangeSignal() {
   const { pathname } = useLocation()
   const previous = useRef(pathname)
   useEffect(() => {

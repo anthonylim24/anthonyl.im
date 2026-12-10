@@ -1,6 +1,7 @@
 // What leaves the browser for Sentry or PostHog is scrubbed here first. The
-// server's copy of the same rule: `redactInviteTokens` in
-// server/src/observability.ts and `scrubEvent` in server/src/sentry.ts.
+// server's rule: `redactInviteTokens` in server/src/observability.ts and
+// `scrubEvent` in server/src/sentry.ts (those match the path as written;
+// this one also matches it percent-encoded).
 
 // The router decodes a path before matching it, so `/trips/%6aoin/<token>`
 // opens the invite page too: each letter is itself or its percent-encoding.

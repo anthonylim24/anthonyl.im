@@ -12,11 +12,12 @@ const sdk = vi.hoisted(() => ({
   replayIntegration: vi.fn((options: unknown) => ({ name: "Replay", options })),
 }))
 vi.mock("@sentry/react", () => sdk)
-const gate = vi.hoisted(() => ({ onNavigation: vi.fn(), startReplayWhenIdle: vi.fn() }))
+const gate = vi.hoisted(() => ({ onNavigation: vi.fn(), onRouteCommit: vi.fn(), startReplayWhenIdle: vi.fn() }))
 vi.mock("../sentryReplayGate", () => gate)
 
 import { describeEvent, initSentry, REPLAY_ON_ERROR_SAMPLE_RATE } from "../sentryClient"
 import { browserContext } from "../sentryBrowser"
+import { routeCommitted } from "../routeCommit"
 import { REPLAY_OPTIONS, scrubRecordingEvent } from "../sentryReplay"
 import { appOf, routeName } from "../sentryRoutes"
 import { scrubEvent } from "../privacyScrub"
@@ -209,6 +210,12 @@ describe("initSentry", () => {
       name: "/trips/join/[token]",
       attributes: { "sentry.origin": "auto.navigation.browser", "sentry.segment.name.source": "route", app: "trips" },
     })
+  })
+
+  it("tells the replay gate when the router has committed a route", () => {
+    gate.onRouteCommit.mockClear()
+    routeCommitted("/trips")
+    expect(gate.onRouteCommit).toHaveBeenCalledWith("/trips", REPLAY_ON_ERROR_SAMPLE_RATE)
   })
 
   it("still records no breadcrumbs, and scrubs every kind of event", () => {
