@@ -165,7 +165,10 @@ export function createPost(
         const reflect = ssr(color, depth, normal, { metalnessNode: shine(marks), roughnessNode: float(0.06), binaryRefine: true, camera })
         reflect.resolutionScale = GLASS_SCALE
         reflect.maxDistance.value = 6
-        reflect.thickness.value = 0.04
+        // A ray from the floor just below Lim meets the underside of its base, which the camera never sees: it
+        // passes behind the front of the jelly that hides it. Thinner, a surface let some of those rays through
+        // and caught others, by where their steps fell, which hatched the reflection's top edge even refined.
+        reflect.thickness.value = 0.12
         owned.push(reflect)
         // The reflection arrives already weighted by reflectivity, distance and angle (its alpha is the hit distance).
         // It is screened on, not added: the floor is already near white in display colours, and an added
