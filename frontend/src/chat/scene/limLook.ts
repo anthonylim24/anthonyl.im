@@ -591,7 +591,7 @@ function bubbles(u: LimUniforms, rest: V3, centre: Vec3) {
  * how much of what is behind the jelly it hides: the middle lets most through, the edges (the long
  * way through) little, the paint none.
  */
-export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceAnchors, window = 1): { color: V3; alpha: F; paint: F; blush: F; skin: ReturnType<typeof skin> } {
+export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceAnchors, window = 1): { color: V3; alpha: F; paint: F; eyes: F; blush: F; skin: ReturnType<typeof skin> } {
   const rest = attribute('rest', 'vec3') as unknown as V3
   const rn = normalize(rest.sub(vec3(...a.restC)))
   const front = smoothstep(0.3, 0.55, rn.z).mul(smoothstep(0.3, 0.55, n.view.z))
@@ -666,7 +666,9 @@ export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceA
   const fuller = float(1).sub(smoothstep(-0.75, -0.1, rest.y.sub(a.restC[1]))).mul(u.lit ? 0.24 : 0.14)
   const jelly = mix(float(u.lit ? 0.7 : 0.6), float(0.96), through).add(fuller).add(bub.edge.mul(0.2)).add(bub.glint)
   const paint = max(max(mouth, brows), max(swirl.mul(back), blush.mul(0.5)))
-  return { color: mix(c, inside, mouth), alpha: saturate(max(jelly, paint)), paint: saturate(paint.add(bub.glint)), blush, skin: s }
+  // Round each eye: a squash tips the face up into the key's mirror, which then lay across a shut eye's line.
+  const eyes = float(1).sub(smoothstep(0.24, 0.34, length(vec2(abs(p.x).sub(a.eyeX), p.y.sub(a.eyeY))))).mul(front)
+  return { color: mix(c, inside, mouth), alpha: saturate(max(jelly, paint)), paint: saturate(paint.add(bub.glint)), eyes, blush, skin: s }
 }
 
 /** Gelatin bends light about as much as water (1.33); a little less keeps the stage behind Lim the right way up. */
@@ -734,8 +736,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const body = limBodyColor(u, n, a)
   const s = body.skin
   const m = plastic(u, body.color, { normal: n.view, rough: 0.3, coatRough: 0.03, from: 1 })
-  // The face is painted under the coat, not on it: the coat's mirror thins over the paint, so no highlight lies across a brow.
-  m.clearcoatNode = float(1).sub(body.paint.mul(0.8))
+  // The face is painted under the coat, not on it: the coat's mirror thins over the paint, so no highlight lies across a brow or an eye.
+  m.clearcoatNode = float(1).sub(max(body.paint.mul(0.8), body.eyes))
   const way = crossing(px, n.view)
   const { thick, inward, exit, exitN, eye } = way
   const bent = refract(inward, exitN.negate(), IOR)
@@ -946,7 +948,8 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
     // line round it); a lid has none, so a shut eye melts into the face.
     const lid = max(topLid, botLid).mul(float(1).sub(lashes))
     const mat = plastic(lim, c, { rough: 0.2, coatRough: 0.02, from: 1, line: mix(s.shade.mul(0.62), s.shade.mul(0.4), lim.night), lineShare: float(1).sub(lid) })
-    mat.clearcoatNode = float(1).sub(lid)
+    // Nor does a lash: it is ink on the lid's edge, not glass.
+    mat.clearcoatNode = float(1).sub(max(lid, lashes))
     mat.roughnessNode = mix(float(0.2), float(0.45), lid)
     const within = mix(s.base, col(PAL.glow), mix(float(0.35), float(0.08), lim.night)).mul(mix(float(0.12), float(0.08), lim.night)).mul(lid)
     mat.emissiveNode = within.add((mat.emissiveNode as V3 | null) ?? vec3(0))
