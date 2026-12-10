@@ -157,6 +157,14 @@ const WASH_MARGIN = 16
  * `rest` between breaths.
  */
 const BREATH_SPREAD = { low: 0.55, high: 1.2, rest: 0.74 }
+/**
+ * Where the picture has room to the sides (a header above, paper either
+ * side), the breath bloom also widens past its resting stain, up to this much
+ * wider than tall at an inhale's peak: the chest filling sideways.
+ */
+const BREATH_WIDEN = 0.3
+/** The breath bloom's own reach to either side at the widest breath, in bloom radii (its wobbliest edge). */
+const MAIN_REACH = 2.75
 const spreadAt = (breath: number) => BREATH_SPREAD.low + (BREATH_SPREAD.high - BREATH_SPREAD.low) * breath
 
 const FOV = 30
@@ -339,6 +347,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const uFloorY = uniform(0)
   /** Screen UV y of the header band's lower edge: no paint above it. */
   const uCeiling = uniform(-1)
+  /** How much wider than tall the breath bloom grows at an inhale's peak (0 where the sides have no room). */
+  const uWiden = uniform(0)
   /** The mip level of the scene pass whose texels span about 20 CSS px, for the masking fluid's reach round the cat. */
   const uReserveLevel = uniform(4.5)
   /** The progress stroke: kind (0 none, 1 ring, 2 box), how far round it is (0…1), and one unit of the anchor's 200-unit box (UV height). */
@@ -405,10 +415,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     return n
   }
   /** Edge distance of bloom `i` at screen point `p` (below 1 inside); `rel` is the point in the bloom's radii. The breath bloom spreads by `s`. */
+  /** The breath bloom's width over its height at a spread: round up to the resting stain, wider past it. */
+  const widenAt = (s: F) => uWiden.mul(smoothstep(BREATH_SPREAD.rest, BREATH_SPREAD.high, s)).add(1)
   const bloomEdge = (p: V2, i: number, s: F = spread) => {
     const { size } = BLOOMS[i]
     const { coarse, fine } = wobble(p)
-    const rel = p.sub(bloomAt(i)).div(i === 0 ? uRadius.mul(size).mul(s) : uRadius.mul(size))
+    const rel = p.sub(bloomAt(i)).div(i === 0 ? uRadius.mul(size).mul(s).mul(vec2(widenAt(s), 1)) : uRadius.mul(size))
     // Cauliflower: where the water ran on into damp paint, the edge breaks
     // into rounded lobes with cusps between them.
     const lobes = noise(rel.mul(0.5).add(i * 0.31)).a
@@ -441,7 +453,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   }
   /** The main bloom's scale: its centre and resting radius on the paper. */
   const mainR = uRadius.mul(BLOOMS[0].size)
-  const toMain = (p: V2) => p.sub(bloomAt(0)).div(mainR)
+  /** The simulation's grid is as much wider as the bloom can grow, so it holds the widest breath. */
+  const mainScale = vec2(uWiden.add(1), 1).mul(mainR)
+  const toMain = (p: V2) => p.sub(bloomAt(0)).div(mainScale)
   /** The main bloom as wet paint (WebGPU), or null while it is drawn dried (WebGL2, reduced motion, a struggling GPU). */
   let sim: BloomSim | null = null
   /**
@@ -1154,6 +1168,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const fitUp = Math.max(0.88, (cy - top - WASH_MARGIN) / (WASH_REACH.up * R))
     const fit = Math.max(0.5, Math.min(1, fitSides, fitUp))
     uRadius.value = (u * 0.78 * fit) / (2 * halfH)
+    // Paper left over to the sides is where the breath bloom widens.
+    const room = Math.min(cx - WASH_MARGIN, w - cx - WASH_MARGIN) / (MAIN_REACH * R * fit)
+    uWiden.value = Math.min(BREATH_WIDEN, Math.max(0, room - 1))
     uCeiling.value = top > 0 ? (top + WASH_MARGIN / 2) / h : -1
     uStroke.value.z = Math.min(ar.width, ar.height) / 200 / h
 
@@ -1523,7 +1540,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true
   if (webgpu && !reducedMotion && forced !== 'base') {
     sim = createBloomSim(renderer, {
-      toScreen: (q) => bloomAt(0).add(q.mul(mainR)),
+      toScreen: (q) => bloomAt(0).add(q.mul(mainScale)),
       edge: (p) => bloomEdge(p, 0).d,
       swirl: (p) => noise(p.mul(2.4).add(drift.mul(4))).r,
       // The paper starts with the stain the last exhale left: as far as the
