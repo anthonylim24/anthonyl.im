@@ -197,6 +197,10 @@ export function createPost(
     out = vec4(out.rgb.add(glow.rgb), out.a)
     if (screen && temporal) {
       const resolved = traa(out, scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), camera)
+      // History gives way to the new frame by how far a pixel moved, and its clamp tightens with it. At three's
+      // 128 pixels a hop barely moved the needle, and the jelly's thin line trailed a second copy of itself
+      // down Lim's side at a laptop's density; at 24 a hop's frame is mostly its own, and a still one is not.
+      resolved.maxVelocityLength = 24
       owned.push(resolved)
       // TRAA writes an opaque alpha, so the frame's own goes back on (the canvas is clear where the scene isn't).
       // Its colour is averaged over jittered frames and can outrun that alpha where the floor fades out; a
