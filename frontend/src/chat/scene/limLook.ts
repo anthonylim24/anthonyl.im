@@ -716,12 +716,12 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
   // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
   const focus = pow(saturate(dot(exitN, px.key.negate())), 28).mul(float(1).sub(exp(thick.mul(-1.2)))).mul(float(1).sub(body.paint))
-  const pool = warm.mul(px.keyColor).mul(focus.mul(1.4))
-  // At night the jelly glows from inside: brightest just inside its outline, where little jelly lies
-  // between the eye and the light behind, as a back-lit sweet's edge does, and more where it is deep.
+  const pool = warm.mul(px.keyColor).mul(focus.mul(mix(float(1.4), float(0.6), u.night)))
+  // At night the jelly glows from inside just within its outline, where little jelly lies between the
+  // eye and the light behind, as a back-lit sweet's edge does; its middle stays as dark as the night.
   // Not through the face painted on it, which would wash out.
-  const thin = float(1).sub(exp(thick.mul(-4))).mul(exp(thick.mul(-1.2)))
-  const inner = mix(s.base, col(PAL.glow), 0.5).mul(u.night).mul(thin.mul(4).add(float(1).sub(exp(thick.mul(-0.8))).mul(0.3))).mul(float(1).sub(body.paint).mul(0.28))
+  const thin = float(1).sub(exp(thick.mul(-4))).mul(exp(thick.mul(-2.4)))
+  const inner = mix(s.base, col(PAL.glow), 0.5).mul(u.night).mul(thin).mul(float(1).sub(body.paint).mul(1.1))
   m.emissiveNode = glow.add(pool).add(inner).add((m.emissiveNode as V3 | null) ?? vec3(0))
   // Premultiplied: the jelly's own light and the floor it shows, over what is left of the stage behind.
   // Blending lets the stage through in one share for all three channels; the jelly's colour shifts
