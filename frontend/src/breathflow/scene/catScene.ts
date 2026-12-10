@@ -73,7 +73,6 @@ import {
   sin,
   cos,
   smoothstep,
-  step,
   texture,
   uniform,
   uv,
@@ -1481,33 +1480,53 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       const dist = select(isBox, boxD, ringD)
       const s = select(isBox, boxTurn, turn)
       const len = select(isBox, float(P), float(Math.PI * 2 * 88))
-      If(uStroke.x.greaterThan(0.5).and(abs(dist).lessThan(7)), () => {
+      If(uStroke.x.greaterThan(0.5).and(abs(dist).lessThan(8)), () => {
         // How far past the brush, and how far short of where it touched down.
         const ahead = s.sub(uStroke.y).mul(len)
         const back = float(1).sub(s).mul(len)
-        const touchdown = step(0.5, s).mul(float(1).sub(smoothstep(3, 8, back)))
-        const load = mix(float(1).sub(s.mul(0.55)), float(1), touchdown)
+        // The touch-down: the brush pressed in, so the stroke starts as a
+        // teardrop, half as wide again, round behind and narrowing to the
+        // stroke over 7 units (≈17 px) ahead.
+        const behindStart = s.greaterThan(0.5).and(back.lessThan(8))
+        const pressed = select(behindStart, float(1), float(1).sub(smoothstep(0, 7, s.mul(len))))
+        /** Distance along the stroke from the touch-down, running on behind it (no seam where `s` wraps). */
+        const along = select(behindStart, back.negate(), s.mul(len))
+        const load = mix(float(1).sub(s.mul(0.55)), float(1), pressed)
         // The hand wanders a little off the line and presses unevenly.
         const hand = texture(noiseTex, vec2(s.mul(5), 0.37)).level(float(0))
-        const press = texture(noiseTex, vec2(s.mul(len).mul(0.03), 0.71)).level(float(0)).r
+        const press = texture(noiseTex, vec2(along.mul(0.03), 0.71)).level(float(0)).r
         const v = dist.sub(hand.r.sub(0.5).mul(2.4))
-        const W = mix(float(1.9), float(3.1), load).mul(hand.g.mul(0.3).add(0.8)).mul(press.mul(0.3).add(0.85))
-        // Round where the brush touched down and where it is now; the edges
-        // catch on the paper's peaks.
+        const W0 = mix(float(1.9), float(3.1), load).mul(hand.g.mul(0.3).add(0.8)).mul(press.mul(0.3).add(0.85))
+        // The head narrows to the brush's tip as it travels (not where it
+        // nears the touch-down again).
+        const tip = max(mix(0.4, 1, smoothstep(0, W0.mul(3), ahead.negate())), pressed)
+        const W = W0.mul(pressed.mul(0.45).add(1)).mul(tip)
+        // Round where the brush touched down and at its tip; the edges catch
+        // on the paper's peaks.
         const r = min(length(vec2(max(ahead, 0), v)), select(s.greaterThan(0.5), length(vec2(back, v)), float(1e3)))
-        const shape = float(1).sub(smoothstep(W.mul(0.7), W, r.mul(tooth.mul(-0.14).add(1))))
+        const edge = r.div(W)
+        const shape = float(1).sub(smoothstep(0.7, 1, edge.mul(tooth.mul(-0.14).add(1))))
         // A few bristle bundles across the stroke, each a long streak along
         // it. As the brush runs drier the gaps between them open (by the end
         // about half the stroke), with soft edges.
-        const bristles = texture(noiseTex, vec2(s.mul(len).mul(0.004), v.div(W).mul(0.3))).level(float(0)).g
+        const bristles = texture(noiseTex, vec2(along.mul(0.004), v.div(W).mul(0.3))).level(float(0)).g
         const dry = float(1).sub(load).div(0.55)
         const gaps = mix(float(-0.25), float(0.55), pow(dry, 1.5))
         const deposit = smoothstep(gaps.sub(0.1), gaps.add(0.1), bristles)
         // A wet stroke dries darker at its edges and shows its bristles; the
-        // bead at the brush is wettest.
-        const rim = smoothstep(0.55, 0.95, abs(v).div(W)).mul(load).mul(0.55)
-        const bead = smoothstep(-14, 0, ahead).mul(0.35)
-        const body = load.mul(0.5).add(0.45).mul(bristles.sub(0.5).mul(0.5).add(1)).mul(press.mul(0.3).add(0.85))
+        // bead at the brush is wettest. The pressed touch-down was the
+        // wettest of all: its pigment ran to its edge and dried there in a
+        // soft pool round a paler middle.
+        const rim = smoothstep(0.55, 0.95, edge).mul(load.mul(0.55).add(pressed.mul(0.3)))
+        // (Behind the touch-down the brush is the whole stroke away.)
+        const toBrush = select(behindStart.and(s.greaterThan(uStroke.y)), along.sub(uStroke.y.mul(len)), ahead)
+        const bead = smoothstep(-14, 0, toBrush).mul(0.35)
+        const body = load
+          .mul(0.5)
+          .add(0.45)
+          .mul(bristles.sub(0.5).mul(0.5).add(1))
+          .mul(press.mul(0.3).add(0.85))
+          .mul(float(1).sub(pressed.mul(0.35)))
         // The brush lands softly: a fresh stroke darkens over its first stretch
         // instead of starting as a dark blot.
         const landing = smoothstep(0, 0.1, uStroke.y).mul(0.65).add(0.35)
