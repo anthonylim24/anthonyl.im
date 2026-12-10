@@ -323,20 +323,40 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
   const aInk = uAMass.mul(1.05).add(0.6) as V3
 
   // ── The paper and the washes on it ───────────────────────────────
-  // Wet-in-wet blooms behind the cat [dx, dy, size, strength, pigment]. None
-  // straight below it, where the session's instructions sit.
-  const BLOOMS: [number, number, number, number, 'mass' | 'glaze'][] = [
-    [0.05, 0.12, 1.7, 0.4, 'mass'],
-    [-1.5, -0.85, 0.95, 0.34, 'glaze'],
-    [1.55, -0.55, 0.8, 0.28, 'mass'],
-    [-1.25, 1.2, 0.55, 0.3, 'glaze'],
+  /**
+   * Washes behind the cat, each dried its own way. The first is the breath
+   * bloom: it alone follows the breath (and is wet paint on WebGPU); the rest
+   * dried long ago. None straight below the cat, where the session's
+   * instructions sit.
+   */
+  type Bloom = {
+    /** Centre from the cat (bloom radii, y down), and radius. */
+    at: [number, number]
+    size: number
+    load: number
+    pigment: 'mass' | 'glaze'
+    /** The side the water pooled on as it dried (radians, y down): the tide line is heavy there and the edge feathers opposite. */
+    heavy: number
+    /** How soft the feathered side is (edge width, in radii). */
+    feather: number
+    /** A broken back-run partway in, where a second wetting stopped. */
+    backRun: number
+  }
+  const BLOOMS: Bloom[] = [
+    { at: [0.05, 0.12], size: 1.7, load: 0.34, pigment: 'mass', heavy: 0, feather: 0.035, backRun: 0 },
+    // Large and pale, upper left, glazed over the breath bloom's edge.
+    { at: [-1.3, -0.78], size: 0.98, load: 0.3, pigment: 'glaze', heavy: -2.5, feather: 0.2, backRun: 0.3 },
+    // A small, loaded drop to the right and low: dark tide, crisp all round.
+    { at: [1.72, 0.28], size: 0.5, load: 0.42, pigment: 'mass', heavy: 0.9, feather: 0.06, backRun: 0 },
+    // A soft puddle lower left, nearly feathered away.
+    { at: [-1.42, 1.12], size: 0.42, load: 0.26, pigment: 'glaze', heavy: 2.3, feather: 0.28, backRun: 0 },
   ]
   /** Scallops along a pool's edge. */
   const lobes2 = (p: V2) => noise(p.mul(2.2)).a.mul(0.12)
   const spread = uBreath.mul(0.34).add(0.74)
   const drift = vec2(T.mul(0.0031), T.mul(-0.0023))
   /** Bloom centres on the paper (aspect-corrected screen space). */
-  const bloomAt = (i: number) => vec2(uCentre.x.mul(uAspect), uCentre.y).add(vec2(BLOOMS[i][0], BLOOMS[i][1]).mul(uRadius))
+  const bloomAt = (i: number) => vec2(uCentre.x.mul(uAspect), uCentre.y).add(vec2(...BLOOMS[i].at).mul(uRadius))
   /** Wobble of the wet edges at a screen point (−1…1), shared by every bloom drawn there. */
   const edgeNoise = new WeakMap<V2, { coarse: F; fine: F }>()
   const wobble = (p: V2) => {
@@ -350,28 +370,43 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     }
     return n
   }
-  /** Edge distance of bloom `i` at screen point `p` (below 1 inside). */
+  /** Edge distance of bloom `i` at screen point `p` (below 1 inside); `rel` is the point in the bloom's radii. */
   const bloomEdge = (p: V2, i: number) => {
-    const [, , size] = BLOOMS[i]
+    const { size } = BLOOMS[i]
     const { coarse, fine } = wobble(p)
-    const rel = p.sub(bloomAt(i)).div(uRadius.mul(size).mul(spread))
+    const rel = p.sub(bloomAt(i)).div(i === 0 ? uRadius.mul(size).mul(spread) : uRadius.mul(size))
     // Cauliflower: where the water ran on into damp paint, the edge breaks
     // into rounded lobes with cusps between them.
     const lobes = noise(rel.mul(0.5).add(i * 0.31)).a
-    return { d: length(rel).add(coarse.mul(0.2)).add(fine.mul(0.06)).add(lobes.mul(0.08)), coarse }
+    return { d: length(rel).add(coarse.mul(0.2)).add(fine.mul(0.06)).add(lobes.mul(0.08)), coarse, rel }
   }
-  /** A bloom as it dries on its own: a paler centre, a dark drying rim, and a faint back-run ring where an earlier edge stopped. */
-  const driedBloom = (p: V2, i: number, backRun = true) => {
-    const { d, coarse } = bloomEdge(p, i)
-    const inside = float(1).sub(smoothstep(0.965, 1.0, d))
-    const body = smoothstep(0.15, 0.95, d).mul(0.22).add(0.32)
-    const tide = smoothstep(0.86, 0.985, d).mul(inside)
-    const r2 = coarse.mul(0.06).add(0.62)
-    const ring = smoothstep(r2.sub(0.06), r2, d).mul(float(1).sub(smoothstep(r2, r2.add(0.016), d)))
-    return body.mul(inside).add(tide.mul(0.85)).add(ring.mul(backRun ? 0.22 : 0)).mul(BLOOMS[i][3])
+  /**
+   * A bloom as it dried on its own: a paler middle, pigment carried to a
+   * drying rim that is heavy where the water pooled and feathers out on the
+   * other side, and (for some) a broken back-run where a second wetting
+   * stopped.
+   */
+  const driedBloom = (p: V2, i: number) => {
+    const { heavy, feather, backRun, load } = BLOOMS[i]
+    const { d, coarse, rel } = bloomEdge(p, i)
+    // Around the rim, slowly: 1 where the water pooled, 0 opposite.
+    const around = noise(rel.mul(0.3).add(i * 0.43)).g.sub(0.5)
+    const pooled = smoothstep(-0.55, 0.75, dot(rel.div(max(length(rel), 1e-3)), vec2(Math.cos(heavy), Math.sin(heavy))).add(around.mul(0.9)).add(coarse.mul(0.25)))
+    const soft = mix(float(feather), float(0.03), pooled)
+    const inside = float(1).sub(smoothstep(float(1).sub(soft), soft.mul(0.25).add(1), d))
+    const body = smoothstep(0.1, 0.95, d).mul(0.2).add(0.3).mul(pooled.mul(0.35).add(0.8))
+    const tide = smoothstep(float(0.8), float(0.985), d).mul(float(1).sub(smoothstep(0.985, 1.0, d))).mul(mix(0.12, 1.15, pooled.mul(pooled)))
+    let density: F = body.mul(inside).add(tide)
+    if (backRun > 0) {
+      const r2 = around.mul(0.2).add(0.6)
+      const ring = smoothstep(r2.sub(0.07), r2, d).mul(float(1).sub(smoothstep(r2, r2.add(0.02), d)))
+      // Only in arcs: the second wetting reached some of the way round.
+      density = density.add(ring.mul(smoothstep(0.02, 0.2, around.add(coarse.mul(0.1)))).mul(backRun))
+    }
+    return density.mul(load)
   }
   /** The main bloom's scale: its centre and resting radius on the paper. */
-  const mainR = uRadius.mul(BLOOMS[0][2])
+  const mainR = uRadius.mul(BLOOMS[0].size)
   const toMain = (p: V2) => p.sub(bloomAt(0)).div(mainR)
   /** The main bloom as wet paint (WebGPU), or null while it is drawn dried (WebGL2, reduced motion, a struggling GPU). */
   let sim: BloomSim | null = null
@@ -387,10 +422,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     let dm: F = float(0)
     let dg: F = float(0)
     let water: F = float(0)
-    BLOOMS.forEach(([, , , , which], i) => {
+    BLOOMS.forEach(({ pigment }, i) => {
       if (i === 0 && wet) return
       const density = driedBloom(p, i)
-      if (which === 'mass') dm = dm.add(density)
+      if (pigment === 'mass') dm = dm.add(density)
       else dg = dg.add(density)
     })
     if (wet) {
@@ -1286,7 +1321,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
       toScreen: (q) => bloomAt(0).add(q.mul(mainR)),
       edge: (p) => bloomEdge(p, 0).d,
       swirl: (p) => noise(p.mul(2.4).add(drift.mul(4))).r,
-      seed: (p) => vec2(driedBloom(p, 0, false), 0),
+      seed: (p) => vec2(driedBloom(p, 0), 0),
       spread,
     })
   }
