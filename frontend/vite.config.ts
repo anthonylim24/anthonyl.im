@@ -9,6 +9,8 @@ import { defineConfig, searchForWorkspaceRoot } from "vite"
 // Railway's image build and GitHub's preview build each name it; a build on
 // a laptop has none and reports no release.
 const appCommit = (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "").trim()
+// The repository as Sentry's GitHub integration knows it.
+const SENTRY_REPO = "anthonylim24/anthonyl.im";
 
 export default defineConfig({
   plugins: [
@@ -53,10 +55,16 @@ export default defineConfig({
             // The release the browser reports (the `app-commit` meta above).
             // Not injected by the plugin: that writes the commit into every
             // chunk, and every deploy would then change every file's hash.
-            release: appCommit ? { name: appCommit, inject: false } : { create: false, inject: false },
+            // setCommits names the repository and commit outright: the image
+            // build has no git checkout for the plugin's default to read. It
+            // is what lets Sentry name suspect commits on an issue.
+            release: appCommit
+              ? { name: appCommit, inject: false, setCommits: { repo: SENTRY_REPO, commit: appCommit } }
+              : { create: false, inject: false, setCommits: false },
             telemetry: false,
-            // A refused token or an outage at Sentry costs the maps, not the deploy.
-            errorHandler: (error) => console.warn(`[sentry] source maps not uploaded: ${error.message}`),
+            // A refused token, an outage at Sentry or a commit GitHub cannot
+            // find costs the maps or the commit list, not the deploy.
+            errorHandler: (error) => console.warn(`[sentry] release step skipped: ${error.message}`),
           }),
         ]
       : []),
