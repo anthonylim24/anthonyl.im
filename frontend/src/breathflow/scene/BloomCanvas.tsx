@@ -15,6 +15,8 @@ export interface BloomCanvasHandle {
 interface BloomCanvasProps {
   /** Where the bloom sits; the painted fallback is drawn inside it too. */
   anchorRef: RefObject<HTMLElement | null>
+  /** The page's header band: the scene paints nothing above its lower edge. */
+  ceilingRef?: RefObject<HTMLElement | null>
   /** Receives drag/poke in play mode (defaults to the canvas host). */
   pointerHostRef?: RefObject<HTMLElement | null>
   mode: BloomMode
@@ -44,7 +46,7 @@ const REVEAL_TIMEOUT_MS = 5000
  * the page: unmounting detaches it, the next BloomCanvas re-attaches it.
  */
 export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(function BloomCanvas(
-  { anchorRef, pointerHostRef, mode, pigment, read, vignette = false, ownPaper = false, stroke = null, tick, onLive, onReady, style },
+  { anchorRef, ceilingRef, pointerHostRef, mode, pigment, read, vignette = false, ownPaper = false, stroke = null, tick, onLive, onReady, style },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -83,6 +85,7 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
     const target: BloomTarget = {
       host,
       anchor,
+      ceiling: ceilingRef?.current ?? null,
       pointerHost: pointerHostRef?.current ?? host,
       mode,
       vignette,
@@ -148,7 +151,7 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
         if (shared.owner === null) bloom.detach()
       }, () => {})
     }
-  }, [anchorRef, pointerHostRef, mode, reducedMotion, vignette, ownPaper, stroke])
+  }, [anchorRef, ceilingRef, pointerHostRef, mode, reducedMotion, vignette, ownPaper, stroke])
 
   const { mass, glaze } = pigment
   useEffect(() => {

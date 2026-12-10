@@ -106,6 +106,8 @@ export type BloomSceneOptions = {
   host: HTMLElement
   /** The cat sits at this element's centre, sized to fit inside it. */
   anchor: HTMLElement
+  /** The page's header band, if any: the washes stay below it. */
+  ceiling: HTMLElement | null
   /** Receives drag/poke in play mode. */
   pointerHost: HTMLElement
   mode: BloomMode
@@ -125,7 +127,7 @@ export type BloomSceneOptions = {
 }
 
 /** The page-owned part of the scene: where it sits and what drives it. */
-export type BloomTarget = Pick<BloomSceneOptions, 'host' | 'anchor' | 'pointerHost' | 'mode' | 'vignette' | 'ownPaper' | 'stroke' | 'read' | 'onFirstFrame'>
+export type BloomTarget = Pick<BloomSceneOptions, 'host' | 'anchor' | 'ceiling' | 'pointerHost' | 'mode' | 'vignette' | 'ownPaper' | 'stroke' | 'read' | 'onFirstFrame'>
 
 export type BloomScene = {
   /** Move onto another page's host and anchor, keeping the compiled GPU pipeline. */
@@ -145,6 +147,10 @@ type Form = 'cat' | 'puff'
 let form: Form = 'cat'
 const EGG_TAPS = 5
 const EGG_WINDOW = 2.5
+/** How far the washes reach from the cat at the widest breath, in bloom radii: the breath bloom's wobbliest edge, to either side (the pale glaze reaches about as far left) and above. */
+const WASH_REACH = { left: 2.62, right: 2.62, up: 2.45 }
+/** Bare paper kept between the washes and the picture's edge or the page's header (CSS px). */
+const WASH_MARGIN = 16
 /**
  * The breath bloom's radius over its resting one: smallest as an exhale
  * ends, largest at an inhale's peak. The paper keeps a stain as far as
@@ -279,7 +285,7 @@ export async function createBloomScene(opts: BloomSceneOptions): Promise<BloomSc
 
 async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: () => boolean) => void): Promise<BloomScene> {
   const { reducedMotion } = opts
-  let { host, anchor, pointerHost, mode, read, onFirstFrame } = opts
+  let { host, anchor, ceiling, pointerHost, mode, read, onFirstFrame } = opts
   const { renderer } = stage
   const T = stage.time as F
   const scene = new THREE.Scene()
@@ -331,6 +337,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const uBodyS = uniform(new THREE.Vector4(0, 0, 0, 1))
   const uHeadS = uniform(new THREE.Vector4(0, 10, 0, 0.01))
   const uFloorY = uniform(0)
+  /** Screen UV y of the header band's lower edge: no paint above it. */
+  const uCeiling = uniform(-1)
   /** The mip level of the scene pass whose texels span about 20 CSS px, for the masking fluid's reach round the cat. */
   const uReserveLevel = uniform(4.5)
   /** The progress stroke: kind (0 none, 1 ring, 2 box), how far round it is (0…1), and one unit of the anchor's 200-unit box (UV height). */
@@ -537,8 +545,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       .mul(float(1).sub(age)).mul(0.6)
     dg = dg.add(drop)
 
-    // Masking fluid kept the washes off the cat and a little way round it.
-    const off = float(1).sub(reserve)
+    // Masking fluid kept the washes off the cat and a little way round it;
+    // toward the page's header the water ran out.
+    const thinsOut = smoothstep(uCeiling, uCeiling.add(0.09), st.y.add(fine.mul(0.02)))
+    const off = float(1).sub(reserve).mul(thinsOut)
     return { paint: vec4(dm.mul(off), dg.mul(off), shade, water.mul(off)) as V4, lead: lead.mul(off) }
   }
 
@@ -1134,7 +1144,17 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const u = (Math.min(ar.width, ar.height) / 2) * wpp / 1.34
     uCentre.value.set(cx / w, cy / h)
     uUnitUV.value = u / (2 * halfH)
-    uRadius.value = (u * 0.78) / (2 * halfH)
+    // The washes keep to the paper: at the widest breath they stay clear of
+    // the picture's sides, smaller on a narrow screen, and they shrink a
+    // little to stay below the page's header. Whatever still reaches up
+    // thins out before the header's edge, where nothing is painted at all.
+    const R = (u * 0.78) / wpp
+    const top = ceiling ? ceiling.getBoundingClientRect().bottom - hr.top : 0
+    const fitSides = Math.min((cx - WASH_MARGIN) / (WASH_REACH.left * R), (w - cx - WASH_MARGIN) / (WASH_REACH.right * R))
+    const fitUp = Math.max(0.88, (cy - top - WASH_MARGIN) / (WASH_REACH.up * R))
+    const fit = Math.max(0.5, Math.min(1, fitSides, fitUp))
+    uRadius.value = (u * 0.78 * fit) / (2 * halfH)
+    uCeiling.value = top > 0 ? (top + WASH_MARGIN / 2) / h : -1
     uStroke.value.z = Math.min(ar.width, ar.height) / 200 / h
 
     if (!body || Math.abs(u - U) / U > 0.04) build(u)
@@ -1149,6 +1169,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     stage.requestRender()
   })
   anchorObserver.observe(anchor)
+  if (ceiling) anchorObserver.observe(ceiling)
 
   // ── State ────────────────────────────────────────────────────────
   const now = () => performance.now() / 1000
@@ -1961,12 +1982,13 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     },
     attach(target) {
       const remode = target.mode !== mode
-      ;({ host, anchor, pointerHost, mode, read, onFirstFrame } = target)
+      ;({ host, anchor, ceiling, pointerHost, mode, read, onFirstFrame } = target)
       uVignette.value = target.vignette ? 1 : 0
       uOwnPaper.value = target.ownPaper ? 1 : 0
       strokeKind = target.stroke === 'ring' ? 1 : target.stroke === 'box' ? 2 : 0
       anchorObserver.disconnect()
       anchorObserver.observe(anchor)
+      if (ceiling) anchorObserver.observe(ceiling)
       bindPointer()
       stage.setHost(host) // resizes, which re-lays out onto the new anchor
       if (remode) build(U) // calm and play bodies differ in stiffness
