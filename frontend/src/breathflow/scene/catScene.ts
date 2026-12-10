@@ -131,7 +131,7 @@ const EGG_WINDOW = 2.5
 const FOV = 30
 const CAM_Z = 10
 const PAPER_DAY = '#F7F1E6'
-const PAPER_NIGHT = '#15161C'
+const PAPER_NIGHT = '#121A2E'
 
 // Unit layout (1 = cat unit; the whole cat spans about -1.1 … 1.2).
 const BODY_Y = -0.6
