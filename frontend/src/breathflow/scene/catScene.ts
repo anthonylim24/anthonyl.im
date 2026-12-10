@@ -8,8 +8,8 @@
  *  - inhale: the chest swells and lifts the head, ears perk, eyes widen and
  *    the whiskers rise; the tail curls up.
  *  - hold (full): cheeks puff, everything goes still apart from a tiny shiver.
- *  - exhale: a long "haa" sigh, eyes go soft, shoulders and ears drop, and
- *    the tail sways slowly.
+ *  - exhale: a long, soft sigh with the eyes closed (‿), shoulders and ears
+ *    drop, and the tail sways slowly.
  *  - hold (empty): eyes closed in a contented squint.
  *  - idle: blinks, ear twitches, a lazy tail swish. Poke for a giggle.
  *  - drag (mouse or touch): the body goes loose and stretches after the
@@ -1704,7 +1704,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
           : phase === 'full'
             ? face({ open: 1.05, pupil: 0.25, blush: 0.55, ear: 0.3, whisker: 0.1, puff: 1 })
             : phase === 'out'
-              ? face({ open: 0.38, pupil: 0.6, mouth: 0.95 * sighBell, blush: 0.25, ear: -0.4 * (1 - a), whisker: -0.12 * (1 - a) })
+              ? // Eyes closed in a relaxed ‿ and a soft, small sigh: half-open
+                // eyes over a wide mouth read as grumpy or startled.
+                face({ open: 0, lid: 1, pupil: 0.6, mouth: 0.4 * sighBell, blush: 0.3, ear: -0.4 * (1 - a), whisker: -0.12 * (1 - a) })
               : face({ open: 0, lid: -1, pupil: 0.6, blush: 0.35, ear: -0.25, whisker: -0.1 })
     } else {
       target = holding
