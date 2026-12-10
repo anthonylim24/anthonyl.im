@@ -955,8 +955,9 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
   const painted = mask ? mix(base, drawn('ink'), mask) : base
   let mat: THREE.NodeMaterial
   if (u.lit) {
-    // The line leans toward ink, more at night, so toys side by side stay apart when the light is low.
-    const line = mix(base.mul(0.42), inkOf(u), mix(float(0.25), float(0.55), u.night))
+    // The line leans toward ink, so a pale toy keeps its edge on the pale sky, and more at night, so toys
+    // side by side stay apart when the light is low.
+    const line = mix(base.mul(0.42), inkOf(u), mix(float(0.45), float(0.6), u.night))
     mat = plastic(u, painted.mul(mix(float(1), float(0.86), u.night)), { glow: base, line })
   } else {
     const n = normalize(normalView)
