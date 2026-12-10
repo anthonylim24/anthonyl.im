@@ -1514,7 +1514,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const dim = mix(float(1), mix(0.3, 0.75, lead), washShare)
     // Thin washes glow faintly, their drying edges and the cat's lit fur brightly.
     const glow = hue.mul(float(1).sub(exp(glowDensity.mul(glowDensity.add(0.3)).mul(-1.5)))).mul(dim).mul(0.95)
-    const nightTooth = mix(1, float(1).add(paperHere.r.sub(0.9).mul(0.45)), uOwnPaper)
+    // By moonlight the tooth is its fine relief, not lit from one side (that
+    // reads as a diagonal twill on the dark sheet), as the page's own does.
+    const nightTooth = mix(1, float(1).add(tooth.mul(0.1)), uOwnPaper)
     // Line work is the masstone's own dark, not black, so where the dry
     // brush broke on the tooth the paper shows between; heavier ink (the
     // pupils) goes darker.
