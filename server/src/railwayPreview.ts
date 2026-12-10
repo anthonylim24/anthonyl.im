@@ -99,10 +99,14 @@ async function github<T>(path: string, deps: Deps): Promise<T | null> {
   return (await res.json()) as T;
 }
 
+function pullRequest(pr: number, deps: Deps) {
+  const repo = deps.repo ?? DEFAULT_PREVIEW_REPO;
+  return github<{ state?: string; head?: { sha?: string } }>(`/repos/${repo}/pulls/${pr}`, deps);
+}
+
 /** The pull request's head commit. */
 export async function pullRequestHead(pr: number, deps: Deps = {}): Promise<string | null> {
-  const repo = deps.repo ?? DEFAULT_PREVIEW_REPO;
-  const pull = await github<{ head?: { sha?: string } }>(`/repos/${repo}/pulls/${pr}`, deps);
+  const pull = await pullRequest(pr, deps);
   return pull?.head?.sha ?? null;
 }
 
@@ -140,13 +144,13 @@ export async function findPreviewUrls(opts: { pr: number; sha: string } & Deps):
 
 /**
  * Wait until the pull request's preview serves `sha` (its head, when not
- * given). Resolves with the address; rejects on timeout with the last reason.
+ * given). Resolves with the address; rejects if the PR closes or on timeout.
  */
 export async function waitForPreview(
   opts: {
     pr: number;
     sha?: string;
-    /** Skip the lookup and poll this address. */
+    /** Skip address discovery and poll this address. */
     url?: string;
     timeoutMs?: number;
     intervalMs?: number;
@@ -167,8 +171,12 @@ export async function waitForPreview(
   let lastError = "not looked up";
 
   for (;;) {
+    const pull = await pullRequest(opts.pr, opts).catch(() => null);
+    if (pull?.state === "closed") {
+      throw new Error(`preview not ready for PR ${opts.pr}: the pull request is closed. Railway removes closed PR previews.`);
+    }
+    sha ??= pull?.head?.sha;
     try {
-      sha ??= (await pullRequestHead(opts.pr, opts)) ?? undefined;
       if (!sha) {
         lastError = `could not read the head commit of PR ${opts.pr} from GitHub`;
       } else {

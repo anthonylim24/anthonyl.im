@@ -4,7 +4,7 @@ Every same-repo pull request from a project member gets a preview of the whole a
 
 ## Agent workflow (screenshots)
 
-1. Wait for the preview and read its address from the script, never by typing it. Each push builds the whole image, so the default timeout is 15 minutes.
+1. Wait for the preview and read its address from the script, never by typing it. Each push builds the whole image, so the default timeout is 15 minutes. If GitHub reports that the PR is closed (including after a merge), the script stops with an error rather than waiting for a preview Railway is tearing down.
 
    ```bash
    bun scripts/wait-for-preview.ts --pr <n> --sha <head-sha>
