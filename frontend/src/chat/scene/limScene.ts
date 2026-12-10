@@ -1011,7 +1011,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     puff: (at, count, power, radius) => puff(at[0], at[2], count, power, radius),
     glow(toy, hex, strength) {
       if (glows.count >= glows.instanceMatrix.count) return
-      // Brighter at night, fainter the higher the toy floats; past 1 in the lit look, so the bloom catches it.
+      // Brighter at night, fainter the higher the toy floats, and stronger in the lit look (`floorGlowMaterial` takes 0.6 of it).
       const k = strength * (0.4 + 0.6 * (u.night.value as number)) * Math.max(0, 1 - toy.center[1] / 4) * (u.lit ? 1.6 : 1)
       if (k < 0.02) return
       glowAt.makeScale(3, 1, 3).setPosition(toy.center[0], 0.02, toy.center[2])
