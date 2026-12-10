@@ -226,16 +226,17 @@ function keepAddedStops(drafted: TripDay[], now: TripDay[], planned: ReadonlySet
 export function createTripsRouter(deps: TripsRouterDeps) {
   const trips = new Hono()
 
-  // A database that hasn't had supabase/schema.sql (or the review queue
-  // migration) applied yet should fail loud-but-actionable, not as an opaque 500.
+  // A database missing the trips schema should fail loud-but-actionable, not
+  // as an opaque 500.
   trips.onError((err, c) => {
     if (isNotProvisionedError(err)) {
       return c.json(
         {
           error: "trips_not_provisioned",
           message:
-            "The trips tables or the AI review queue are missing — apply supabase/schema.sql and " +
-            "supabase/migrations/20261121_trip_review_queue.sql to the database.",
+            "The trips tables or the AI review queue are missing. A new database: apply supabase/schema.sql, " +
+            "the full schema with every function lock-down. An existing one: apply the supabase/migrations/ " +
+            "files it lacks, such as 20261121_trip_review_queue.sql.",
         },
         503,
       )
