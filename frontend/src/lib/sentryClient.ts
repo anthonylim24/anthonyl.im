@@ -1,10 +1,19 @@
-import { addEventProcessor, browserSessionIntegration, browserTracingIntegration, captureException, getClient, init } from "@sentry/react"
+import {
+  addEventProcessor,
+  browserSessionIntegration,
+  browserTracingIntegration,
+  captureException,
+  getClient,
+  init,
+  makeFetchTransport,
+} from "@sentry/react"
 import type { Event } from "@sentry/react"
 import { appOf, routeName } from "./sentryRoutes"
 import { browserContext } from "./sentryBrowser"
 import { onRouteCommitted } from "./routeCommit"
 import { onNavigation, onRouteCommit, startReplayWhenIdle } from "./sentryReplayGate"
 import { scrubEvent } from "./privacyScrub"
+import { maskReplayEnvelope } from "./sentryReplayLinks"
 
 // The Sentry SDK and its one init call. Loaded only by `lib/sentry.ts`, after
 // the page has loaded, so it never sits in the entry (docs/bundles.md).
@@ -54,9 +63,16 @@ export function named<O extends { name: string; attributes?: Record<string, unkn
   return { ...options, name: route, attributes: { ...options.attributes, "sentry.segment.name.source": "route", app: appOf(route) } }
 }
 
+/** The SDK's own transport, with a replay's link addresses masked before it leaves (`sentryReplayLinks.ts`). */
+export const maskingTransport: typeof makeFetchTransport = (options) => {
+  const transport = makeFetchTransport(options)
+  return { ...transport, send: (envelope) => transport.send(maskReplayEnvelope(envelope)) }
+}
+
 export function initSentry(dsn: string): void {
   init({
     dsn,
+    transport: maskingTransport,
     // One build serves production and every PR preview; the host tells them apart.
     environment: window.location.hostname === "anthonyl.im" ? "production" : "preview",
     // The commit the build was made from, the same one its source maps were uploaded under.

@@ -11,21 +11,24 @@ const RRWEB_CUSTOM = 5
 /**
  * The SDK hands this hook only its own events (requests, navigations), whose
  * addresses are scrubbed here. The page's address and its elements never pass
- * through it; the integration masks their text and the attributes below.
+ * through it; the integration masks their text and the attributes below,
+ * and the transport masks link addresses.
  */
 export function scrubRecordingEvent<E extends { type: number }>(event: E): E {
   return event.type === RRWEB_META || event.type === RRWEB_CUSTOM ? scrubEvent(event) : event
 }
 
 /**
- * Every text, input and picture masked, and a link's address with them (an
- * invite link is one); no request or response body or header from any address.
+ * Every text, input and picture masked; no request or response body or header
+ * from any address. A link's address (an invite link is one) is masked by the
+ * transport (`sentryReplayLinks.ts`), which needs the recording uncompressed.
  */
 export const REPLAY_OPTIONS = {
   maskAllText: true,
   maskAllInputs: true,
   blockAllMedia: true,
-  maskAttributes: ["title", "placeholder", "aria-label", "href"],
+  maskAttributes: ["title", "placeholder", "aria-label"],
+  useCompression: false,
   networkDetailAllowUrls: [],
   beforeAddRecordingEvent: scrubRecordingEvent,
 } satisfies Parameters<typeof replayIntegration>[0]
