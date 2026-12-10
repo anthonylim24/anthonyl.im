@@ -1430,6 +1430,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * about 20 CSS px, kept at a sixteenth of its size (mipmapping the
    * full-size pass every frame cost a tenth of the frame). It reads the
    * pass's last picture, a frame behind, which nobody sees on a breathing cat.
+   * The fluid went on by hand: its reach wanders round the cat, and on the
+   * shadow side it gave out in a place or two, where the wash ran back to
+   * the fur (the noise is broad, so it costs nothing at this size).
    */
   const lastPicture = texture(scenePass.renderTarget.texture)
   const catNear = rtt(
@@ -1438,7 +1441,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       for (const i of [-1.5, -0.5, 0.5, 1.5]) {
         for (const j of [-1.5, -0.5, 0.5, 1.5]) sum = sum.add(lastPicture.sample(uv().add(vec2(i, j).mul(5).div(uPx))).level(float(0)))
       }
-      return sum.div(16)
+      const sp = vec2(uv().x.mul(uAspect), uv().y)
+      const reach = mix(0.55, 2.2, noise(sp.mul(1.5).add(0.37)).level(float(0)).r)
+      const fromCat = sp.sub(vec2(uCentre.x.mul(uAspect), uCentre.y))
+      const shadowSide = saturate(dot(fromCat.div(length(fromCat).add(1e-4)), vec2(0.53, 0.85)))
+      const gaveOut = smoothstep(0.66, 0.74, noise(sp.mul(0.8).add(0.71)).level(float(0)).r).mul(smoothstep(0.35, 0.75, shadowSide))
+      return sum.div(16).mul(float(1).sub(gaveOut)).div(reach)
     })(),
     null,
     null,
