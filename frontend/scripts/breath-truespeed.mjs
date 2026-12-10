@@ -9,10 +9,11 @@
  *
  * Needs the API on :3000 and Vite; run headed under Xvfb for WebGPU.
  *
- *   xvfb-run -a node scripts/breath-truespeed.mjs <out-dir> [--url http://localhost:5173] [--night] [--cycles 1] [--pace 450]
+ *   xvfb-run -a node scripts/breath-truespeed.mjs <out-dir> [--url http://localhost:5173] [--night] [--cycles 1] [--pace 450] [--viewport 700x620]
  *
  * `--pace` is the real milliseconds given to each tick's frame: raise it if
- * the shots lag the phase word.
+ * the shots lag the phase word. `--viewport 390x844@2` shoots a phone (touch,
+ * at that pixel ratio).
  */
 import { chromium } from "@playwright/test"
 import { mkdir } from "node:fs/promises"
@@ -29,11 +30,20 @@ const BASE = flag("url", process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:51
 const NIGHT = argv.includes("--night")
 const CYCLES = Number(flag("cycles", 1))
 const PACE = Number(flag("pace", 450))
+const [, VW, VH, DPR] = /^(\d+)x(\d+)(?:@(\d+(?:\.\d+)?))?$/.exec(flag("viewport", "700x620")) ?? []
+if (!VW) throw new Error("--viewport is WxH or WxH@dpr")
+const phone = DPR !== undefined
 const ARGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--use-webgpu-adapter=swiftshader", "--enable-unsafe-swiftshader"]
 
 await mkdir(OUT, { recursive: true })
 const browser = await chromium.launch({ headless: false, executablePath: process.env.CHROMIUM_PATH ?? "/opt/pw-browsers/chromium", args: ARGS })
-const ctx = await browser.newContext({ viewport: { width: 700, height: 620 }, deviceScaleFactor: 1, colorScheme: NIGHT ? "dark" : "light" })
+const ctx = await browser.newContext({
+  viewport: { width: Number(VW), height: Number(VH) },
+  deviceScaleFactor: phone ? Number(DPR) : 1,
+  isMobile: phone,
+  hasTouch: phone,
+  colorScheme: NIGHT ? "dark" : "light",
+})
 const p = await ctx.newPage()
 p.on("pageerror", (e) => console.log("pageerror", String(e).slice(0, 300)))
 await p.clock.install()
