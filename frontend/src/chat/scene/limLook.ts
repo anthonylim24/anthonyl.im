@@ -69,6 +69,7 @@ import {
   vec2,
   vec3,
   vec4,
+  vertexStage,
 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 import type { Vec3 } from '../../three/jelly'
@@ -383,7 +384,8 @@ class StudioMaterial extends THREE.MeshPhysicalNodeMaterial {
 /** What the stage's other bodies do to a lit surface: the sky they hide (as occlusion) and the colour they bounce onto it. */
 function nearBodies(u: LimUniforms, m: THREE.MeshPhysicalNodeMaterial, albedo: V3, emissive: V3 | null, from = 0) {
   if (!u.proxies) return emissive
-  const near = surfaceLight(u.proxies, positionWorld, normalWorld, from)
+  // Their light changes slowly across a surface, so it is worked out at the vertices and blended between them.
+  const near = vertexStage(surfaceLight(u.proxies, positionWorld, normalWorld, from)) as unknown as Node<'vec4'>
   m.aoNode = float(1).sub(near.a.mul(0.55))
   const bounce = albedo.mul(near.rgb).mul(0.22)
   return emissive ? emissive.add(bounce) : bounce
