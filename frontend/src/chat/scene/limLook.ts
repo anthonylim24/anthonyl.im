@@ -705,6 +705,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // no longer has to rescue while Lim moves (its skin's motion is not in the velocity).
   m.outputNode = lined.mul(saturate(edge.add(0.5)))
   m.transparent = true
+  // Blended over the stage, so the reflection pass must hear from it that nothing reflects here (`post.ts`).
+  m.userData.seeThrough = true
   m.blending = THREE.CustomBlending
   m.blendSrc = THREE.OneFactor
   m.blendDst = THREE.OneMinusSrcAlphaFactor

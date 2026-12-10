@@ -36,8 +36,12 @@ type Disposable = { dispose(): void }
 const solid = (node: Node<'vec4'>) =>
   Fn(({ material }: NodeBuilder) => (material.transparent && !material.depthWrite ? vec4(0) : node))() as unknown as Node<'vec4'>
 
-/** How much SSR reflects at a surface. */
-const reflectivity = vec4(0, 0, 0, metalness)
+/**
+ * How much SSR reflects at a surface (a). A see-through surface (`userData.seeThrough`, Lim's jelly)
+ * blends over what lies behind it, which leaves the floor's reflectivity under it in `a`; it marks
+ * itself in `r` instead, which no reflection crosses.
+ */
+const reflectivity = Fn(({ material }: NodeBuilder) => vec4(material.userData.seeThrough === true ? 1 : 0, 0, 0, metalness))() as unknown as Node<'vec4'>
 
 export function createPost(
   renderer: THREE.WebGPURenderer,
@@ -85,7 +89,8 @@ export function createPost(
       // At full strength GTAO dims whole curved bodies, not just their contact; the renders keep the colours bright.
       out = vec4(color.rgb.mul(mix(float(1), occlusion.getTextureNode().r, 0.3)), color.a)
       if (surface) {
-        const reflect = ssr(color, depth, normal, { metalnessNode: scenePass.getTextureNode('material').a, roughnessNode: float(0.06), camera })
+        const marks = scenePass.getTextureNode('material')
+        const reflect = ssr(color, depth, normal, { metalnessNode: marks.a.mul(marks.r.oneMinus()), roughnessNode: float(0.06), camera })
         reflect.resolutionScale = 0.5
         reflect.maxDistance.value = 6
         reflect.thickness.value = 0.04
