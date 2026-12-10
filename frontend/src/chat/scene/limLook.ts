@@ -921,10 +921,11 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
   // Lids take the same ramp as the skin around them, so a shut eye melts into the face.
   const lidWrap = saturate(lit.add(0.45).div(1.45))
   // A lit lid is an opaque surface under the room's light, where the jelly round it lets the dark night
-  // through: at night the lid is held to 0.62, with the jelly's own faint inner light (at full strength
-  // and with the toon look's lilac it was a quarter lighter and more orange than the face). By day it
-  // takes the jelly's milk (`MILK_WHITE`).
-  const lidCol = lim.lit ? mix(s.base, vec3(1), mix(float(MILK_WHITE), float(0), lim.night)).mul(mix(float(1), float(0.62), lim.night)) : mix(mix(s.shade, s.base, smoothstep(0.12, 0.54, lidWrap)), s.light, smoothstep(0.74, 0.94, lidWrap).mul(0.42))
+  // through: at night the lid is held to about 0.62, with the jelly's own faint inner light (at full strength
+  // and with the toon look's lilac it was a quarter lighter and more orange than the face), and held as the
+  // body is, less in red and green than in blue, or it is pinker than the face under the blue moon. By day
+  // it takes the jelly's milk (`MILK_WHITE`).
+  const lidCol = lim.lit ? mix(s.base, vec3(1), mix(float(MILK_WHITE), float(0), lim.night)).mul(mix(vec3(1), vec3(0.64, 0.67, 0.53), lim.night)) : mix(mix(s.shade, s.base, smoothstep(0.12, 0.54, lidWrap)), s.light, smoothstep(0.74, 0.94, lidWrap).mul(0.42))
   const lidNight = lidCol.add(s.rim.mul(lim.night).mul(lim.lit ? 0.03 : 0.07))
   const closing = float(1).sub(smoothstep(0.85, 1, u.lidTop))
   const lash = aaStep(abs(ly.sub(topLine)).sub(0.05), 0.02).mul(closing)
