@@ -4,7 +4,6 @@ const client = vi.hoisted(() => ({
   initPostHog: vi.fn(),
   capture: vi.fn(),
   identify: vi.fn(),
-  routeChanged: vi.fn(),
 }))
 vi.mock('../posthogClient', () => client)
 

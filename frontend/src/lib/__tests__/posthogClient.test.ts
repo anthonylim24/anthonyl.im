@@ -39,21 +39,12 @@ describe('prepareEvent', () => {
     expect(sent?.properties.$current_url).toBe('https://anthonyl.im/trips/join/[token]?[query]')
   })
 
-  it('drops what a private page would quote', () => {
-    for (const name of ['$autocapture', '$rageclick', '$dead_click', '$copy_autocapture']) {
-      expect(prepareEvent(event(name, { $pathname: '/trips/abc' }))).toBeNull()
+  it('keeps clicks, their text and the tab title on every app, Trips and sign-in included', () => {
+    for (const path of ['/breathwork', '/trips/abc', '/sign-in']) {
+      const click = prepareEvent(event('$autocapture', { $pathname: path, $el_text: 'Begin', title: 'Kyoto · Trips' }))
+      expect(click?.properties.$el_text).toBe('Begin')
+      expect(click?.properties.title).toBe('Kyoto · Trips')
     }
-    expect(prepareEvent(event('$pageview', { $pathname: '/trips/abc' }))?.properties.app).toBe('trips')
-  })
-
-  it('never sends the tab title, which lags behind the page and names a trip', () => {
-    const view = prepareEvent(event('$pageview', { $pathname: '/lab', title: 'Kyoto with Mum · Trips' }))
-    expect(view?.properties).not.toHaveProperty('title')
-  })
-
-  it('keeps click text on public pages', () => {
-    const click = prepareEvent(event('$autocapture', { $pathname: '/breathwork', $el_text: 'Begin' }))
-    expect(click?.properties.$el_text).toBe('Begin')
   })
 
   it('passes replay snapshots through untouched', () => {

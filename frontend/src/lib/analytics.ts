@@ -26,13 +26,6 @@ interface AnalyticsPrivacyRuntime {
  */
 export const POSTHOG_PROXY_PATH = '/_lens'
 
-/**
- * The class that keeps an element's text out of PostHog: replay draws a blank
- * box in its place and a click on it is not recorded. On anything that shows
- * what someone wrote or who they are.
- */
-export const NO_CAPTURE = 'ph-no-capture'
-
 export interface PostHogConfig {
   key: string
   apiHost: string
@@ -142,11 +135,6 @@ export function track<N extends AnalyticsEventName>(name: N, props: AnalyticsEve
 /** Tie this browser's events to a signed-in Clerk user, or forget the user after sign-out. */
 export function identify(userId: string | null): void {
   hold({ kind: 'identify', userId })
-}
-
-/** The page moved to `pathname` (AppRoutes): replay stops on pages that show someone's own data. */
-export function analyticsRouteChanged(pathname: string): void {
-  client?.routeChanged(pathname)
 }
 
 // Inflect (marketing analytics). Loaded by the SPA after the page has loaded,
