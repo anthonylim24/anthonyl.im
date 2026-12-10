@@ -177,7 +177,6 @@ const PAINT = {
   puffEyeLow: '#2F5BE8',
   puffBlush: '#F2507C',
   air: '#9CC3E6',
-  moon: '#C9D6FF',
   moonGlint: '#F1F4FF',
 }
 
@@ -433,15 +432,19 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   /**
    * Pigment densities on the paper at a screen point: x the masstone, y the
    * glaze, z pigment pooled in shade (the cat's and the ball's), each before
-   * the paper's granulation; w how wet it still is.
+   * the paper's granulation; w how wet it still is. `lead` (0…1) is where
+   * the paint is fresh (the wet front, pigment still in the water): by
+   * moonlight that glows brighter than the dried washes, though never as
+   * bright as the cat.
    */
-  const washes = (st: V2, tooth: F, wet: BloomSim | null): V4 => {
+  const washes = (st: V2, tooth: F, wet: BloomSim | null): { paint: V4; lead: F } => {
     const p = vec2(st.x.mul(uAspect), st.y)
     const c = vec2(uCentre.x.mul(uAspect), uCentre.y)
     const { fine } = wobble(p)
     let dm: F = float(0)
     let dg: F = float(0)
     let water: F = float(0)
+    let lead: F = float(0)
     BLOOMS.forEach(({ pigment }, i) => {
       if (i === 0 && wet) return
       const density = driedBloom(p, i)
@@ -489,6 +492,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       const tide = float(1).sub(smoothstep(0.0, 0.035, de)).mul(stained).mul(stain.add(w.yz))
       dm = dm.add(stain.x).add(rim.x).add(w.y.mul(darker)).add(tide.x)
       dg = dg.add(stain.y).add(rim.y).add(w.z.mul(darker)).add(tide.y)
+      const fresh = w.y.add(w.z)
+      lead = saturate(front.add(fresh.div(fresh.add(stain.x).add(stain.y).add(0.05)).mul(0.35)))
     }
 
     // Pigment pooled under the cat: darkest where it touches the paper, drying
@@ -525,7 +530,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // The washes stay off the puffball (they read as bruises through pink).
     const pd = length(p.sub(vec2(uPuffDisc.x.mul(uAspect), uPuffDisc.y))).div(max(uPuffDisc.z, 1e-4))
     const off = smoothstep(0.75, 1, pd)
-    return vec4(dm.mul(off), dg.mul(off), shade, water.mul(off)) as V4
+    return { paint: vec4(dm.mul(off), dg.mul(off), shade, water.mul(off)) as V4, lead: lead.mul(off) }
   }
 
   // ── Paint on the cat ─────────────────────────────────────────────
@@ -611,9 +616,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const value = float(1).sub(L.shadow.mul(0.5)).sub(L.core.mul(0.22)).sub(occ.mul(0.55)).add(L.bounce.mul(L.shadow).mul(0.12))
     const night = value.mul(0.62).add(0.08).add(L.rim.mul(0.6)).add(L.spec.mul(0.2))
     // Pale fur is lifted toward the paper by day. By moonlight it is the
-    // brightest fur: more pigment, and the moon's colour, which the
+    // brighter fur: a little more pigment, glowing a paler tint, which the
     // composite reads from a negative ink.
-    const paleBy = mix(float(1).sub(pl.mul(0.72)), pl.mul(0.35).add(1), uNight)
+    const paleBy = mix(float(1).sub(pl.mul(0.72)), pl.mul(0.2).add(1), uNight)
     const d = b.mul(mix(day, night, uNight)).mul(paleBy).add(grain.sub(0.5).mul(0.14)).max(0.01)
     const byDay = b.mul(float(1).sub(uNight))
     const a = aPig
@@ -671,8 +676,13 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   /** The cat's fur, both pigments wet-in-wet (mostly the masstone by moonlight, where the glow would turn the mottle to camouflage). */
   const pigmentMix = (rest: V3) =>
     mix(uAGlaze, uAMass, smoothstep(0.35, 0.7, noise(rest.xy.mul(0.4).add(vec2(T.mul(0.006), T.mul(0.004)))).r).max(uNight.mul(0.6))) as V3
-  /** A lifted passage's edge (chest, muzzle) breaks where the damp brush caught the fur. */
-  const raggedPale = (rest: V3) => noise(rest.xy.mul(1.9).add(0.21)).g.sub(0.5).mul(0.11)
+  /**
+   * A lifted passage's edge (chest, muzzle) breaks where the damp brush
+   * caught the fur. By moonlight it is light falling on the fur, not a
+   * lifted patch: it fades in over a wider band and hardly breaks.
+   */
+  const raggedPale = (rest: V3) => noise(rest.xy.mul(1.9).add(0.21)).g.sub(0.5).mul(mix(0.11, 0.03, uNight))
+  const paleEdge = (lo: number, hi: number, d: F) => float(1).sub(smoothstep(mix(lo, lo * 0.4, uNight), mix(hi, hi * 1.15, uNight), d))
   /** An unpainted touch (eye glints): bare paper by day, moonlight at night. */
   const glint = vec3(-0.45) as V3
 
@@ -680,7 +690,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const catBodyMat = new THREE.MeshBasicNodeMaterial()
   {
     const { rest, p, front } = restUnit([0, 0])
-    const chest = float(1).sub(smoothstep(0.12, 0.3, length(vec2(p.x.mul(1.2), p.y.sub(-0.05).mul(0.8))).add(raggedPale(rest)))).mul(front)
+    const chest = paleEdge(0.12, 0.3, length(vec2(p.x.mul(1.2), p.y.sub(-0.05).mul(0.8))).add(raggedPale(rest))).mul(front)
     catBodyMat.fragmentNode = out(paint(pigmentMix(rest), 0.62, { pale: chest, occ: OCC.body }))
   }
 
@@ -688,7 +698,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const catHeadMat = new THREE.MeshBasicNodeMaterial()
   {
     const { rest, p, front } = restUnit([0, 0])
-    const muzzle = float(1).sub(smoothstep(0.1, 0.2, length(vec2(abs(p.x).sub(0.07).mul(0.9), p.y.add(0.13))).add(raggedPale(rest)))).mul(front)
+    const muzzle = paleEdge(0.1, 0.2, length(vec2(abs(p.x).sub(0.07).mul(0.9), p.y.add(0.13))).add(raggedPale(rest))).mul(front)
     const forehead = smoothstep(0.62, 0.8, abs(p.x.mul(14).fract().sub(0.5)).mul(2).oneMinus())
       .mul(smoothstep(0.24, 0.36, p.y))
       .mul(float(1).sub(smoothstep(0.1, 0.17, abs(p.x))))
@@ -1384,7 +1394,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // By moonlight it is half as strong, or the glow turns it to noise.
     const floc = noise(sp.mul(9.5)).b.sub(0.5).mul(0.5)
     const settle = float(1).sub(tooth.mul(0.62)).add(floc).sub(broad.mul(0.12)).max(0.15).sub(1).mul(mix(1, 0.5, uNight)).add(1)
-    const w = washes(st, tooth, wet)
+    const { paint: w, lead } = washes(st, tooth, wet)
     // Pigment still in the water hasn't settled into the tooth yet.
     const wetness = saturate(w.w.mul(2))
     const settleWash = mix(settle, mix(float(1), settle, 0.35), wetness)
@@ -1426,14 +1436,15 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
 
     // Night: ink-blue paper and luminous pigment. Paint glows in its own hue
     // (the light it doesn't absorb), brighter where it's thicker, so wet
-    // edges, granulation and glazes all read as light; moonlit fur glows
-    // toward the moon's colour. Ink and shade stay dark; glints catch the
-    // moon.
+    // edges, granulation and glazes all read as light; moonlit fur glows a
+    // paler tint of its own hue (the moon's lilac would read as a stain on
+    // it). Ink and shade stay dark; glints catch the moon.
     const glowDensity = mean(aPaint).max(0)
-    const hue = mix(mix(exp(aPaint.div(max(max(aPaint.x, aPaint.y), aPaint.z).add(0.05)).mul(-3.2)), vec3(1), 0.06), color(PAINT.moon), moonlit.mul(0.7))
-    // Dried washes glow at 40%, so the cat and the wet paint lead.
+    const hue = pow(mix(exp(aPaint.div(max(max(aPaint.x, aPaint.y), aPaint.z).add(0.05)).mul(-3.2)), vec3(1), 0.06), vec3(float(1).sub(moonlit.mul(0.6))))
+    // The washes glow dimmer than the cat: dried ones at 30%, the wet
+    // front and fresh paint at up to 75%, so the cat leads.
     const washShare = saturate(mean(aWash).div(max(glowDensity, 1e-3)))
-    const dim = mix(float(1), mix(0.4, 1, saturate(wetness.mul(1.5))), washShare)
+    const dim = mix(float(1), mix(0.3, 0.75, lead), washShare)
     // Thin washes glow faintly, their drying edges and the cat's lit fur brightly.
     const glow = hue.mul(float(1).sub(exp(glowDensity.mul(glowDensity.add(0.3)).mul(-1.5)))).mul(dim).mul(0.95)
     const nightTooth = mix(1, float(1).add(paperHere.r.sub(0.9).mul(0.45)), uOwnPaper)
