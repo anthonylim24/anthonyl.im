@@ -77,29 +77,40 @@ const TAPS = [
   [0.75, 0.75],
 ] as const
 
+/** How many SSR texels wider the blur grows per unit a reflected ray travels, and the widest it gets. */
+const BLUR_PER_UNIT = 2.5
+const BLUR_MAX = 6
+
 /**
  * SSR's reflection, traced at a fraction of the screen (`scale`), brought up to it. Raw, its texels
  * show as blocks on the toys' reflections, and a texel that straddles Lim's silhouette bleeds the
  * floor's reflection over the jelly's edge, which ragged it mid-hop. Each tap counts only where it
  * lands on a reflective surface at the pixel's depth, so the blur never reaches across a silhouette,
- * and the reflection fades out over the taps that miss instead of stopping at a hard edge.
+ * and the reflection fades out over the taps that miss instead of stopping at a hard edge. As on a
+ * glossy floor, the blur widens with how far the ray went (SSR's alpha): a toy's reflection is crisp
+ * at its foot and soft further up, where its thin bright parts had shown as soft squares. The wider
+ * taps read SSR's blurred mips, which it builds anyway, so a wide tap is an average and not a point.
+ * The distance is read from a blurred mip too: read at the pixel, a miss next to a hit kept one
+ * texel's width and left the reflection a hard, stepped rim.
  */
 function upsample(glass: TextureNode, marks: TextureNode, depth: TextureNode, camera: THREE.PerspectiveCamera, scale: number) {
   return Fn(() => {
     const at = uv()
-    const step = vec2(1).div(vec2(textureSize(depth) as unknown as Node<'uvec2'>).mul(scale))
     const near = reference('near', 'float', camera)
     const far = reference('far', 'float', camera)
     const z = (p: Node<'vec2'>) => perspectiveDepthToViewZ(depth.sample(p).r, near, far)
+    const spread = glass.sample(at).level(2).a.mul(BLUR_PER_UNIT).add(1).min(BLUR_MAX).toVar()
+    const lod = spread.log2().toVar()
+    const step = vec2(spread).div(vec2(textureSize(depth) as unknown as Node<'uvec2'>).mul(scale))
     const here = z(at).toVar()
     const sum = vec3(0).toVar()
     const weight = float(0).toVar()
     for (const [x, y] of TAPS) {
       const p = at.add(step.mul(vec2(x, y))).toVar()
       const reflects = shine(marks.sample(p)).greaterThan(0).select(float(1), float(0))
-      const flush = float(1).sub(z(p).sub(here).abs().div(here.abs().mul(0.04))).clamp(0, 1)
+      const flush = float(1).sub(z(p).sub(here).abs().div(here.abs().mul(spread.mul(0.04)))).clamp(0, 1)
       const w = reflects.mul(flush).toVar()
-      sum.addAssign(glass.sample(p).rgb.mul(w))
+      sum.addAssign(glass.sample(p).level(lod).rgb.mul(w))
       weight.addAssign(w)
     }
     const inside = shine(marks).greaterThan(0).select(float(1), float(0))
