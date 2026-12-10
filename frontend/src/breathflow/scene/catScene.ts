@@ -746,10 +746,14 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   }
 
   // Ears, paws and tail share the cat's washes.
-  const earMat = washMat(uAMass, 0.7, { occ: OCC.floor })
+  // The ear's base sits in the head's shade, so its lit face doesn't stand
+  // out as a pale wedge over the head.
+  const earMat = washMat(uAMass, 0.78, { occ: float(1).sub(smoothstep(0.05, 0.55, positionLocal.y)).mul(0.75) })
   const earInnerMat = washMat(A.earInner, 0.75)
-  const pawMat = washMat(uAGlaze, 0.4, { occ: OCC.low })
-  const tailMat = washMat(mix(uAGlaze, uAMass, 0.3) as V3, 0.55, { occ: OCC.low })
+  // The lower third: paws keep a light edge reserved where the key catches
+  // them, and the tail is loaded darker, so they part from the body.
+  const pawMat = washMat(uAGlaze, 0.5, { occ: OCC.low, pale: smoothstep(0.6, 0.78, lit) })
+  const tailMat = washMat(mix(uAGlaze, uAMass, 0.45) as V3, 0.82, { occ: OCC.low })
 
   // Puffball: a glossy bubblegum-pink ball with Kirby's face: tall navy eyes
   // that turn blue toward the bottom under a big glint, rosy oval cheeks just
