@@ -195,7 +195,7 @@ export function createLimUniforms(night: boolean, lit = false) {
     /** The lit look's outline, in device pixels. */
     lineWidth: uniform(2),
     /** The stage's bodies as the lit look's analytic light sees them (`proxies.ts`). */
-    proxies: lit ? createProxies() : null,
+    proxies: lit ? createProxies(FLOOR_Y) : null,
   }
 }
 export type LimUniforms = ReturnType<typeof createLimUniforms>
@@ -696,7 +696,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const hit = exit.add(out.mul(max(float(FLOOR_Y).sub(exit.y).div(min(out.y, -0.001)), 0)))
   const onFloor = smoothstep(0, 0.3, out.y.negate()).mul(floorOpacity(hit.xz as V2)).mul(smoothstep(0.02, 0.3, thick))
   // Jelly is not glass: the floor through it is frosted, the more so the deeper it is seen.
-  const ground = shadeFloor(px, vec3(hit.x, FLOOR_Y, hit.z), floorColor(u, place, hit.xz as V2, thick.mul(0.12).add(0.04)), floorLook(u), 0, 1)
+  const ground = shadeFloor(px, hit.xz as V2, floorColor(u, place, hit.xz as V2, thick.mul(0.12).add(0.04)), floorLook(u))
   // Absorption tuned so the body's own colour comes through after about one radius.
   const sigma = log(max(s.base, vec3(0.02))).negate().mul(0.7)
   const absorb = exp(sigma.mul(thick).negate())
@@ -999,7 +999,7 @@ export function floorMaterial(u: LimUniforms, place: FloorPlace) {
   }
   const wp = positionWorld.xz as V2
   const c = floorColor(u, place, wp)
-  mat.colorNode = u.proxies ? shadeFloor(u.proxies, positionWorld, c, floorLook(u)) : c
+  mat.colorNode = u.proxies ? shadeFloor(u.proxies, wp, c, floorLook(u)) : c
   mat.opacityNode = floorOpacity(wp)
   return mat
 }

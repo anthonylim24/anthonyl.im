@@ -637,6 +637,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     pu.aspect.value = aspect
     halfW = (vh * aspect) / 2
     reach = halfW - shiftX
+    // The floor's light reaches a couple of units past the bodies, which stay on the visible stage.
+    u.proxies?.floor.cover(shiftX - halfW - 2, shiftX + halfW + 2, -3.5, 3.5)
     topY = camTargetY + vh / 2 - 0.05
     unit = sh / vh
     placeFixtures()
@@ -2646,6 +2648,13 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
   }
 
+  /** One picture of the stage; under the lit look, the floor's light from this frame's bodies goes first. */
+  const paint = () => {
+    u.proxies?.floor.bake(renderer)
+    if (post) post.render()
+    else renderer.render(scene, camera)
+  }
+
   /** Lim (or the minis) and every toy in play, as the lit look's analytic light sees them: the box each one's points fill. */
   const lo: Vec3 = [0, 0, 0]
   const hi: Vec3 = [0, 0, 0]
@@ -2769,7 +2778,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       o.visible = true
       shown.push(o)
     })
-    const draw = () => (post ? post.render() : renderer.render(scene, camera))
+    const draw = paint
     const breathe = () => new Promise((done) => requestAnimationFrame(done))
     // The first frames that move anything run the simulation cold, slow enough to stall the entrance.
     // A few real ones here, behind the cover, get it compiled for these very bodies. (Reduced motion
@@ -2889,10 +2898,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const drawn = performance.now()
     // A rehearsal is for the simulation: nobody sees its pictures, and each one is a whole frame the
     // GPU has to work through before the stage can be shown (the warm-up's own draws cover the shaders).
-    if (!rehearsing) {
-      if (post) post.render()
-      else renderer.render(scene, camera)
-    }
+    if (!rehearsing) paint()
     const sent = performance.now()
     note(cpuMs, sent - began)
     void gpuQueue?.onSubmittedWorkDone().then(() => note(gpuMs, performance.now() - sent))
@@ -2921,6 +2927,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     pointer.dispose()
     scenery.dispose()
     post?.dispose()
+    u.proxies?.floor.dispose()
     lighting?.dispose()
     stage.dispose()
     scene.traverse((o) => {
