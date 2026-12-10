@@ -402,7 +402,7 @@ try {
     console.error(
       "Production POST /api/agent/session rejected this GitHub token.\n" +
         "Need push/admin on the repo; installation membership alone is not enough.\n" +
-        "Tokens reporting permissions.push=false (e.g. some `ghs_` installation tokens) need AGENT_LOGIN_SECRET.\n" +
+        "Tokens with neither push nor admin (e.g. read-only `ghs_` installation tokens) need AGENT_LOGIN_SECRET.\n" +
         "Or use CLERK_SECRET_KEY (the helper defaults the screenshot user) from a trusted origin/main checkout.",
     );
   }

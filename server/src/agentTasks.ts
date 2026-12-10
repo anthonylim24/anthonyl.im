@@ -294,8 +294,8 @@ function githubApiHeaders(token: string): HeadersInit {
  * Installation membership alone is never enough: the GITHUB_TOKEN of every
  * Actions run, fork pull requests included, is an installation token whose
  * installation lists this public repo, even when it is read-only. Tokens
- * without push (public-read, pull-only, read-only installation tokens) must
- * use AGENT_LOGIN_SECRET instead.
+ * with neither push nor admin (public-read, pull-only, read-only installation
+ * tokens) must use AGENT_LOGIN_SECRET instead.
  */
 export async function verifyGithubAgentAccess(
   token: string,
