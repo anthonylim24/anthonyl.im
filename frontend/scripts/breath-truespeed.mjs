@@ -5,7 +5,8 @@
  * motion. Here a virtual clock moves 33 ms per tick (two 60 Hz frames) and
  * waits for them, from the first frame on, so the paint steps (and the
  * governor judges) as on a 60 Hz device. It shoots each
- * cycle mid-inhale, at the inhale's peak, mid-exhale and at the exhale's end.
+ * cycle mid-inhale, late in the inhale (the progress stroke nearly round),
+ * at the inhale's peak, mid-exhale, late in the exhale and at its end.
  *
  * Needs the API on :3000 and Vite; run headed under Xvfb for WebGPU.
  *
@@ -89,5 +90,6 @@ while (cycle < CYCLES) {
     last = now
     ticks = 0
   } else if (ticks === 84) await shot(`c${cycle}-mid-${now.replace(/ /g, "")}`)
+  else if (ticks === 138) await shot(`c${cycle}-late-${now.replace(/ /g, "")}`)
 }
 await browser.close()
