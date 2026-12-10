@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const sdkAddIntegration = vi.hoisted(() => vi.fn())
 const sdkOn = vi.hoisted(() => vi.fn())
+const sdkSend = vi.hoisted(() => vi.fn())
 const sdk = vi.hoisted(() => ({
   init: vi.fn(),
   addEventProcessor: vi.fn(),
@@ -10,12 +11,13 @@ const sdk = vi.hoisted(() => ({
   browserSessionIntegration: vi.fn((options: unknown) => ({ name: "BrowserSession", options })),
   browserTracingIntegration: vi.fn((options: unknown) => ({ name: "BrowserTracing", options })),
   replayIntegration: vi.fn((options: unknown) => ({ name: "Replay", options })),
+  makeFetchTransport: vi.fn(() => ({ send: sdkSend, flush: vi.fn() })),
 }))
 vi.mock("@sentry/react", () => sdk)
 const gate = vi.hoisted(() => ({ onNavigation: vi.fn(), onRouteCommit: vi.fn(), startReplayWhenIdle: vi.fn() }))
 vi.mock("../sentryReplayGate", () => gate)
 
-import { describeEvent, initSentry, REPLAY_ON_ERROR_SAMPLE_RATE } from "../sentryClient"
+import { describeEvent, initSentry, maskingTransport, REPLAY_ON_ERROR_SAMPLE_RATE } from "../sentryClient"
 import { browserContext } from "../sentryBrowser"
 import { routeCommitted } from "../routeCommit"
 import { REPLAY_OPTIONS, scrubRecordingEvent } from "../sentryReplay"
@@ -178,9 +180,15 @@ describe("initSentry", () => {
     expect(gate.startReplayWhenIdle).toHaveBeenCalledWith(REPLAY_ON_ERROR_SAMPLE_RATE)
   })
 
-  it("would mask every text, input, picture and link address", () => {
-    expect(REPLAY_OPTIONS).toMatchObject({ maskAllText: true, maskAllInputs: true, blockAllMedia: true, networkDetailAllowUrls: [] })
-    expect(REPLAY_OPTIONS.maskAttributes).toContain("href")
+  it("would mask every text, input and picture, and leaves the recording as text for the transport to mask its links", () => {
+    expect(REPLAY_OPTIONS).toMatchObject({
+      maskAllText: true,
+      maskAllInputs: true,
+      blockAllMedia: true,
+      networkDetailAllowUrls: [],
+      useCompression: false,
+    })
+    expect(options().transport).toBe(maskingTransport)
   })
 
   it("traces a share of page loads without touching fetch or any request's headers", () => {
