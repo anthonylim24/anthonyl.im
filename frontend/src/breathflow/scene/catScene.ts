@@ -93,7 +93,7 @@ import type { Pigment } from '../pigments'
 import type { BreathSample } from './breathDrive'
 import { SPLATTER_EXTENT, noiseTexture, splatterTexture } from './paintTextures'
 import { PAPER_LIGHT_TINT, PAPER_TILE, paperTexture } from './paper'
-import { createBloomSim, type BloomSim } from './bloomSim'
+import { SIM_K, createBloomSim, type BloomSim } from './bloomSim'
 
 type F = Node<'float'>
 type V2 = Node<'vec2'>
@@ -165,6 +165,13 @@ const BREATH_SPREAD = { low: 0.55, high: 1.2, rest: 0.7 }
  * wider than tall at an inhale's peak: the chest filling sideways.
  */
 const BREATH_WIDEN = 0.35
+/**
+ * Where the picture has room above instead (a tall screen: paper over the
+ * cat, none to spare at the sides), the breath bloom grows taller, upward, up
+ * to this much taller than wide at an inhale's peak; its foot stays put, clear
+ * of the phase word below.
+ */
+const BREATH_RISE = 0.35
 /** The breath bloom's own reach to either side at the widest breath, in bloom radii (its wobbliest edge). */
 const MAIN_REACH = 2.75
 const spreadAt = (breath: number) => BREATH_SPREAD.low + (BREATH_SPREAD.high - BREATH_SPREAD.low) * breath
@@ -351,6 +358,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const uCeiling = uniform(-1)
   /** How much wider than tall the breath bloom grows at an inhale's peak (0 where the sides have no room). */
   const uWiden = uniform(0)
+  /** How much taller than wide it grows, upward (0 where there is no room above). */
+  const uRise = uniform(0)
   /** The progress stroke: kind (0 none, 1 ring, 2 box), how far round it is (0…1), and one unit of the anchor's 200-unit box (UV height). */
   const uStroke = uniform(new THREE.Vector3(0, 0, 0.002))
   let strokeKind = opts.stroke === 'ring' ? 1 : opts.stroke === 'box' ? 2 : 0
@@ -418,12 +427,14 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     return n
   }
   /** Edge distance of bloom `i` at screen point `p` (below 1 inside); `rel` is the point in the bloom's radii. The breath bloom spreads by `s`. */
-  /** The breath bloom's width over its height at a spread: round up to the resting stain, wider past it. */
-  const widenAt = (s: F) => uWiden.mul(smoothstep(BREATH_SPREAD.rest, BREATH_SPREAD.high, s)).add(1)
+  /** The breath bloom's width and height over its round shape at a spread: round up to the resting stain, wider (or taller) past it. */
+  const stretchAt = (s: F) => vec2(uWiden, uRise).mul(smoothstep(BREATH_SPREAD.rest, BREATH_SPREAD.high, s)).add(1)
+  /** The breath bloom's centre at a spread: as it grows taller it rises, so its wobbliest edge below stays where it was. */
+  const mainAt = (s: F) => bloomAt(0).sub(vec2(0, stretchAt(s).y.sub(1).mul(s).mul(uRadius).mul(BLOOMS[0].size * 1.3)))
   const bloomEdge = (p: V2, i: number, s: F = spread) => {
     const { size } = BLOOMS[i]
     const { coarse, fine } = wobble(p)
-    const rel = p.sub(bloomAt(i)).div(i === 0 ? uRadius.mul(size).mul(s).mul(vec2(widenAt(s), 1)) : uRadius.mul(size))
+    const rel = i === 0 ? p.sub(mainAt(s)).div(uRadius.mul(size).mul(s).mul(stretchAt(s))) : p.sub(bloomAt(i)).div(uRadius.mul(size))
     // Cauliflower: where the water ran on into damp paint, the edge breaks
     // into rounded lobes with cusps between them.
     const lobes = noise(rel.mul(0.5).add(i * 0.31)).a
@@ -467,9 +478,14 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   }
   /** The main bloom's scale: its centre and resting radius on the paper. */
   const mainR = uRadius.mul(BLOOMS[0].size)
-  /** The simulation's grid is as much wider as the bloom can grow, so it holds the widest breath. */
-  const mainScale = vec2(uWiden.add(1), 1).mul(mainR)
-  const toMain = (p: V2) => p.sub(bloomAt(0)).div(mainScale)
+  /**
+   * The simulation's grid is as much wider (or taller) as the bloom can grow,
+   * so it holds the widest breath; grown taller, it reaches further up, its
+   * foot where it was.
+   */
+  const mainScale = vec2(uWiden.add(1), uRise.add(1)).mul(mainR)
+  const gridAt = bloomAt(0).sub(vec2(0, uRise.mul(mainR).mul(SIM_K)))
+  const toMain = (p: V2) => p.sub(gridAt).div(mainScale)
   /** The main bloom as wet paint (WebGPU), or null while it is drawn dried (WebGL2, reduced motion, a struggling GPU). */
   let sim: BloomSim | null = null
   /**
@@ -1214,9 +1230,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const fitUp = Math.max(0.88, (cy - top - WASH_MARGIN) / (WASH_REACH.up * R))
     const fit = Math.max(0.5, Math.min(1, fitSides, fitUp))
     uRadius.value = (u * 0.78 * fit) / (2 * halfH)
-    // Paper left over to the sides is where the breath bloom widens.
+    // Paper left over to the sides is where the breath bloom widens; above,
+    // where it grows taller (each rise reaches about twice as far up).
     const room = Math.min(cx - WASH_MARGIN, w - cx - WASH_MARGIN) / (MAIN_REACH * R * fit)
     uWiden.value = Math.min(BREATH_WIDEN, Math.max(0, room - 1))
+    const roomUp = (cy - top - WASH_MARGIN) / (WASH_REACH.up * R * fit)
+    uRise.value = Math.min(BREATH_RISE, Math.max(0, (roomUp - 1) / 2))
     uCeiling.value = top > 0 ? (top + WASH_MARGIN / 2) / h : -1
     uStroke.value.z = Math.min(ar.width, ar.height) / 200 / h
 
@@ -1612,7 +1631,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true
   if (webgpu && !reducedMotion && forced !== 'base') {
     sim = createBloomSim(renderer, {
-      toScreen: (q) => bloomAt(0).add(q.mul(mainScale)),
+      toScreen: (q) => gridAt.add(q.mul(mainScale)),
+      centre: toMain(mainAt(spread)),
       edge: (p) => bloomEdge(p, 0).d,
       swirl: (p) => noise(p.mul(2.4).add(drift.mul(4))).r,
       // The paper starts with the stain the last exhale left: as far as the

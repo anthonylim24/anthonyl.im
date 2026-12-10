@@ -62,6 +62,8 @@ export type BloomSimSpec = {
   restEdge: (p: V2) => F
   /** The bloom's current radius over its resting one (follows the breath). */
   spread: F
+  /** The bloom's current centre on the grid (bloom units; it rises off the grid's centre as a tall bloom grows). */
+  centre: V2
 }
 
 export type BloomDrive = {
@@ -175,7 +177,8 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
     })().compute(N * N)
 
   /** Outward velocity at a point in bloom units (bloom units per second). */
-  const outward = (q: V2): V2 => {
+  const outward = (q0: V2): V2 => {
+    const q = q0.sub(spec.centre)
     const r = length(q)
     const rel = r.div(spec.spread)
     // The front carries the paint with it; the drying edge pulls water (and
@@ -243,7 +246,7 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       m = m.add(h.sub(s.x).max(0).mul(CARRY))
 
       // Pigment dropped into the wet wash while the breath comes in.
-      const core = (c: V2, r: number) => exp(length(q.sub(c)).div(r).pow(2).negate())
+      const core = (c: V2, r: number) => exp(length(q.sub(spec.centre).sub(c)).div(r).pow(2).negate())
       m = m.add(uInject.mul(core(uCores.xy, 0.2)).mul(mask))
       g = g.add(uInject.mul(0.7).mul(core(uCores.zw, 0.17)).mul(mask))
 
