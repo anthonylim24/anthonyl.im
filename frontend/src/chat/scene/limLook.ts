@@ -591,7 +591,7 @@ function bubbles(u: LimUniforms, rest: V3, centre: Vec3) {
  * how much of what is behind the jelly it hides: the middle lets most through, the edges (the long
  * way through) little, the paint none.
  */
-export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceAnchors, window = 1): { color: V3; alpha: F; paint: F; skin: ReturnType<typeof skin> } {
+export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceAnchors, window = 1): { color: V3; alpha: F; paint: F; blush: F; skin: ReturnType<typeof skin> } {
   const rest = attribute('rest', 'vec3') as unknown as V3
   const rn = normalize(rest.sub(vec3(...a.restC)))
   const front = smoothstep(0.3, 0.55, rn.z).mul(smoothstep(0.3, 0.55, n.view.z))
@@ -619,7 +619,8 @@ export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceA
   const cheekX = a.eyeX + 0.24
   const cheek = (x: number) => float(1).sub(smoothstep(0.05, 0.15, length(vec2(p.x.sub(x), p.y.sub(cheekY).mul(1.4)))))
   const blush = cheek(-cheekX).add(cheek(cheekX)).mul(u.blush).mul(front)
-  c = mix(c, col(PAL.blush), blush.mul(u.lit ? 0.55 : 0.78))
+  // By night the lit blush has no milk over it, and at full share it turned magenta under the blue moon.
+  c = mix(c, col(PAL.blush), blush.mul(u.lit ? mix(float(0.55), float(0.3), u.night) : 0.78))
 
   // Brows: rounded segments, tilt (radians) + raise per side.
   const brow = (x: number, b: typeof u.browL) => {
@@ -663,7 +664,7 @@ export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceA
   const fuller = float(1).sub(smoothstep(-0.75, -0.1, rest.y.sub(a.restC[1]))).mul(u.lit ? 0.24 : 0.14)
   const jelly = mix(float(u.lit ? 0.7 : 0.6), float(0.96), through).add(fuller).add(bub.edge.mul(0.2)).add(bub.glint)
   const paint = max(max(mouth, brows), max(swirl.mul(back), blush.mul(0.5)))
-  return { color: mix(c, inside, mouth), alpha: saturate(max(jelly, paint)), paint: saturate(paint.add(bub.glint)), skin: s }
+  return { color: mix(c, inside, mouth), alpha: saturate(max(jelly, paint)), paint: saturate(paint.add(bub.glint)), blush, skin: s }
 }
 
 /** Gelatin bends light about as much as water (1.33); a little less keeps the stage behind Lim the right way up. */
@@ -781,7 +782,10 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // barely showed and Lim's edge sank into the night).
   const thin = smoothstep(0.05, 0.35, way.depth).mul(float(1).sub(smoothstep(0.35, 1.1, way.depth))).mul(0.3)
   const inner = mix(s.base, col(PAL.glow), 0.5).mul(u.night).mul(thin).mul(float(1).sub(body.paint).mul(1.1))
-  m.emissiveNode = glow.add(pool).add(inner).add((m.emissiveNode as V3 | null) ?? vec3(0))
+  // The cheeks sit where the night jelly is darkest, and a blush there read as a bruise: by night it glows
+  // faintly, a milky pink, from inside. A beaming face's fuller blush glows no brighter than the face.
+  const flush = mix(col(PAL.blush), vec3(1), 0.5).mul(body.blush.min(0.6).mul(u.night).mul(0.17))
+  m.emissiveNode = glow.add(pool).add(inner).add(flush).add((m.emissiveNode as V3 | null) ?? vec3(0))
   // Premultiplied: the jelly's own light and the floor it shows, over what is left of the stage behind.
   // The filter drawn just before (`limJellyFilter`) has already given the stage the jelly's colour; the
   // blend takes it down to the share that gets through. The page around the studio is no part of the
