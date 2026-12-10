@@ -1303,35 +1303,78 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     score: fixtures.length ? { ...tally } : undefined,
   })
   const changed = () => opts.onWorld?.(worldNow(true))
-  /** A free spot on the floor: clear of Lim's skirt, as far from the other items as it can get. */
+  /** Where a thing at `x`, `z` stands across the screen, and how much wider it looks there than at Lim's depth. */
+  const onScreen = (x: number, z: number) => {
+    const k = camBase.z / (camBase.z - z)
+    return { x: shiftX + (x - shiftX) * k, k }
+  }
+  /** Half the width a toy shows across the screen at Lim's depth, and how far its middle sits off its body's. */
+  const acrossOf = (toy: Toy) => {
+    const shape = info.get(toy.jelly)?.shape
+    return shape ? { mid: shape.centre[0], half: shape.half[0] } : { mid: 0, half: toy.r }
+  }
+  /**
+   * A free spot on the floor, as far from the other items as it can get. The camera looks down the depth,
+   * so a toy straight behind another is hidden by it: room is counted across the screen. Where two must
+   * share a stretch of it, both still read: the overlap is a sliver of the smaller, the smaller stands in
+   * front, and nothing stands inside anything else.
+   */
   const seat = (toy: Toy) => {
-    const edge = Math.max(1.45, reach - 0.3 - toy.r)
-    // Not inside the goal.
-    const goalLine = goalOf()?.front ?? -Infinity
-    // Nothing nudges things apart when motion is reduced, so the spot is chosen in depth too, and must
-    // stand clear where it will stay.
-    const depths = reducedMotion ? [-0.5, 0.1, 0.7, -0.2, 0.4] : [-0.4 + (toys.indexOf(toy) % 3) * 0.42]
+    const mine = acrossOf(toy)
+    // With motion reduced a floaty thing hangs in the air (`addItem`), clear of whatever stands below it.
+    const high = reducedMotion && toy.has('floaty') ? 1.4 : toy.half[1]
+    // Lim's skirt, as wide as it looks across the screen; a toy only ever overlaps its hem, from in front.
+    const limHalf = 1.05
+    const limAt = onScreen(lim.center[0], lim.center[2])
+    // A toy may not stand inside the goal, nor past where the stage fades out.
+    const goalLine = (goalOf()?.front ?? -Infinity) + 0.35 + toy.r
+    const outer = Math.max(limHalf + mine.half, reach - 0.05 - mine.half)
+    const near = Math.min(outer, reducedMotion ? limHalf - 0.35 : limHalf + mine.half + 0.05)
+    // Nothing nudges things apart when motion is reduced, so the spot is chosen in depth too and must stand
+    // clear where it will stay; the outermost spots fill first, so the floor beside Lim is left for a later
+    // toy to stand in front of its hem. In motion a toy drops in beside Lim and finds its own room.
+    const depths = reducedMotion ? [-0.5, -0.2, 0.1, 0.4, 0.7, 1, 1.3] : [-0.4 + (toys.indexOf(toy) % 3) * 0.42]
+    const lean = reducedMotion ? 0.12 : -0.12
     let bestScore = -Infinity
-    for (let k = 0; k < 14; k++) {
-      const x = Math.max(goalLine + 0.35 + toy.r, (k % 2 ? 1 : -1) * Math.min(edge, 1.5 + toy.r + Math.floor(k / 2) * 0.42))
-      for (const z of depths) {
-        // The camera looks down the depth, so a toy straight behind another is hidden by it: room is
-        // counted across the screen. Depth only parts two toys that must share a stretch of it, and
-        // they may never stand inside each other.
-        let across = 3
-        let solid = 3
-        for (const other of toys) {
-          if (other === toy || other.backAt >= 0 || other.worn) continue
-          const dx = other.jelly.center[0] - x
-          across = Math.min(across, Math.abs(dx) - other.r - toy.r)
-          solid = Math.min(solid, Math.hypot(dx, other.jelly.center[2] - z) - other.r - toy.r)
-        }
-        // Room on screen matters most, then room in depth; among roomy spots, the nearer one wins.
-        const score = Math.min(0.5, across) * 3 + Math.min(0.5, solid) * 0.5 + Math.min(0, solid) * 20 - Math.abs(x) * 0.12 - Math.abs(z) * 0.05
-        if (score > bestScore) {
-          bestScore = score
-          toy.slot = x
-          toy.depth = z
+    for (let side = -1; side <= 1; side += 2) {
+      for (let d = near; d <= outer + 1e-6; d += 0.05) {
+        const x = Math.max(goalLine, side * d)
+        for (const z of depths) {
+          const me = onScreen(x + mine.mid, z)
+          const wide = mine.half * me.k
+          let across = 3
+          let solid = 3
+          let cost = 0
+          const share = (overlap: number, readable: boolean) => {
+            // An overlap that hides too much of either, or the bigger thing in front, rules the spot out.
+            if (overlap > 0) cost += readable ? overlap * 3 : 5 + overlap * 20
+          }
+          for (const other of toys) {
+            if (other === toy || other.backAt >= 0 || other.worn) continue
+            const theirs = acrossOf(other)
+            const them = onScreen(other.jelly.center[0] + theirs.mid, other.jelly.center[2])
+            const gap = Math.abs(me.x - them.x) - wide - theirs.half * them.k
+            const smaller = Math.min(wide, theirs.half * them.k)
+            const smallInFront = wide <= theirs.half * them.k ? z > other.jelly.center[2] + 0.2 : other.jelly.center[2] > z + 0.2
+            solid = Math.min(solid, Math.hypot(other.jelly.center[0] - x, other.jelly.center[2] - z) - other.r - toy.r)
+            if (Math.abs(other.jelly.center[1] - high) > other.half[1] + toy.half[1]) continue
+            across = Math.min(across, gap)
+            share(-gap, -gap <= 0.3 * smaller && smallInFront)
+          }
+          // Lim's hem may be covered by a hand's breadth, by a toy standing in front of it: its face stays clear.
+          const hem = limHalf + wide - Math.abs(me.x - limAt.x)
+          const clearOfLim = Math.hypot(x - lim.center[0], z - lim.center[2]) - 1 - toy.r
+          share(hem, reducedMotion && hem <= 0.3 && clearOfLim >= 0 && z > lim.center[2])
+          // Nor may it stand past the stage's edge, where the canvas cuts it off or the panel fades it out.
+          share(Math.abs(me.x) + wide - reach, false)
+          if (Math.abs(me.x) + wide > reach) cost += 5
+          // Room on screen matters most, then room in depth.
+          const score = Math.min(0.5, Math.max(0, across)) * 3 + Math.min(0.5, solid) * 0.5 + Math.min(0, solid) * 20 - cost + Math.abs(x) * lean - Math.abs(z) * 0.05
+          if (score > bestScore) {
+            bestScore = score
+            toy.slot = x
+            toy.depth = z
+          }
         }
       }
     }

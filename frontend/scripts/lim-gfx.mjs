@@ -3,7 +3,7 @@
 //
 //   xvfb-run -a node scripts/lim-gfx.mjs <out-dir> [--base http://localhost:5173] [--vs http://localhost:5174]
 //       [--graphics high|auto] [--rung lit|ao|ssr[,...]] [--rounds 1] [--frames 12] [--settle 20] [--webgl] [--hop 6 [--stunt flip]]
-//       [--scenes day,day-toys,night,night-toys] [--still] [--mood happy] [--eat] [--place meadow] [--dpr 2]
+//       [--scenes day,day-toys,night,night-toys] [--toys duck,rocket] [--still] [--mood happy] [--eat] [--place meadow] [--dpr 2]
 //
 // `--vs` adds more servers (comma-separated), run in alternation with the first so all see the same machine. `--rung`
 // starts Auto on that rung (its remembered fit); several rungs alternate like servers do. `--webgl` hides WebGPU, so the stage falls back to WebGL2.
@@ -11,6 +11,7 @@
 // compare. It draws only on a change, so the sample redraws that one pose `--frames` times (after 3 unmeasured), each
 // once the GPU has finished the last: every run measures the same pixels, with no motion in the spread.
 // `--mood` sets Lim's mood before each shot (`happy` shuts the eyes in a smile, which shows the lids).
+// `--toys` names the catalog items (`ITEMS` keys in `spec.ts`) added to the starter toys for a `-toys` scene.
 // `--eat` has Lim eat the starter bean first, so its tint shows. `--place` takes the stage to one of the places in `spec.ts`.
 // `--dpr` sets the device pixel ratio (1 by default), for pictures at a phone's or a laptop's density.
 // `--hop <s>` also shoots each scene that many seconds into a hop (or `--stunt flip`), Lim's shadow clear of its body.
@@ -32,7 +33,7 @@ const SIDES = SERVERS.flatMap((server, s) => RUNGS.map((rung) => ({ server, rung
 const ROUNDS = Number(args.rounds ?? 1)
 const FRAMES = Number(args.frames ?? 12)
 const SETTLE_S = Number(args.settle ?? 20)
-const TOYS = ['beach ball', 'duck', 'rocket', 'lantern', 'watermelon']
+const TOYS = args.toys ? String(args.toys).split(',') : ['duck', 'rocket', 'lantern', 'watermelon']
 const SCENES = (args.scenes ?? 'day,day-toys,night,night-toys').split(',')
 await mkdir(OUT, { recursive: true })
 
@@ -163,7 +164,10 @@ for (let round = 0; round < ROUNDS; round++) {
         if (toys) {
           await page.evaluate(async (ids) => {
             const { ITEMS } = await import('/src/chat/world/spec.ts')
-            for (const id of ids) if (ITEMS[id]) window.__lim.addItem(ITEMS[id].spec)
+            for (const id of ids) {
+              if (!ITEMS[id]) throw new Error(`no catalog item ${id}`)
+              window.__lim.addItem(ITEMS[id].spec)
+            }
           }, TOYS)
         }
         if (args.mood) await page.evaluate((mood) => window.__lim.setMood(mood), args.mood)
