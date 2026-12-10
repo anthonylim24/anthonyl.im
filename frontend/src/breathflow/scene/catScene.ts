@@ -43,7 +43,9 @@ import {
   dot,
   exp,
   float,
+  fwidth,
   length,
+  log,
   max,
   min,
   mix,
@@ -200,6 +202,11 @@ const A = Object.fromEntries(Object.entries(PAINT).map(([k, hex]) => [k, absorb(
 
 const smooth01 = (x: number) => Math.min(1, Math.max(0, x))
 const aaStep = (d: F, aa = 0.007) => float(1).sub(smoothstep(-aa, aa, d))
+/** 1 where `d` < 0, with an edge about 1.5 px wide at any size. */
+const crisp = (d: F) => {
+  const w = fwidth(d).mul(0.75).max(1e-5)
+  return float(1).sub(smoothstep(w.negate(), w, d))
+}
 const LIGHT = normalize(vec3(-0.45, 0.72, 0.53))
 /** Moonlight from behind, upper right (view space), for the night rim. */
 const RIM_DIR = normalize(vec3(0.7, 0.45, -0.55))
@@ -609,28 +616,36 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage): Promise<BloomS
     const cheek = (x: number) => float(1).sub(smoothstep(0.04, 0.11, length(vec2(p.x.sub(x), p.y.add(0.1).mul(1.5)))))
     c = glazeOn(c, A.blush, cheek(-0.33).add(cheek(0.33)).mul(uBlush).mul(front).mul(0.8))
 
-    // Eyes: amber iris, slit pupil that dilates, a bare-paper glint, inked
-    // rim. Shut, they become an arc (‿ relaxed or ∩ happy).
-    const eye = (cx: number) => {
-      const q = p.sub(vec2(cx, 0.06))
-      const ry = max(uOpen.mul(0.115), 0.004)
-      const e = length(vec2(q.x.div(0.098), q.y.div(ry))).sub(1)
-      const openness = smoothstep(0.16, 0.34, uOpen)
-      const fill = aaStep(e, 0.06).mul(openness)
-      const rim = aaStep(abs(e).sub(0.1), 0.06).mul(openness)
-      const pupilW = uPupil.mul(0.07).add(0.012)
-      const pupil = aaStep(length(vec2(q.x.div(pupilW), q.y.div(ry.mul(0.86)))).sub(1), 0.08).mul(fill)
-      const spark = aaStep(length(q.sub(vec2(-0.028, ry.mul(0.42)))).sub(0.022)).mul(fill)
-      const arcY = uLid.mul(q.x.mul(q.x).mul(5.5).sub(0.02))
-      const arc = aaStep(abs(q.y.sub(arcY)).sub(0.013)).mul(float(1).sub(smoothstep(0.075, 0.095, abs(q.x)))).mul(float(1).sub(openness))
-      return { fill, rim, pupil, spark, arc, q }
-    }
+    // Eyes: an amber iris on a paper reserve, a slit pupil that dilates, a
+    // bare-paper glint, an inked rim. The upper lid (the fur's own wash, its
+    // edge inked) comes down over the eye as it closes, so a sleepy eye shows
+    // less iris instead of a thinner one. The iris, pupil and lines are mixed
+    // as light (their colours, not their absorbance) so their edges don't
+    // turn green. Shut, the eye is an arc (‿ relaxed or ∩ happy).
+    const aPupil = aInk.mul(1.5).add(0.8) as V3
     for (const cx of [-0.235, 0.235]) {
-      const E = eye(cx)
-      c = over(c, A.iris.mul(float(0.85).add(smoothstep(-0.05, 0.08, E.q.y).mul(0.4))), E.fill.mul(front))
-      c = over(c, aInk.mul(0.9), E.pupil.mul(front), 1)
-      c = over(c, aInk, E.rim.add(E.arc).min(1).mul(front), 1)
-      c = over(c, glint, E.spark.mul(front))
+      const q = p.sub(vec2(cx, 0.06))
+      const ry = uOpen.max(1).mul(0.115)
+      const e = length(vec2(q.x.div(0.098), q.y.div(ry))).sub(1)
+      const lidY = mix(ry.mul(-1.1), ry.mul(1.15), saturate(uOpen)).sub(ry.mul(0.45).mul(q.x.div(0.098).pow(2)))
+      const shut = float(1).sub(smoothstep(0.1, 0.24, uOpen))
+      const under = crisp(q.y.sub(lidY)).mul(float(1).sub(shut))
+      const pupilW = uPupil.mul(0.07).add(0.012)
+      const pupil = crisp(length(vec2(q.x.div(pupilW), q.y.div(ry.mul(0.86)))).sub(1))
+      const rim = crisp(abs(e).sub(0.1))
+      const lidLine = crisp(abs(q.y.sub(lidY)).sub(0.011)).mul(crisp(e.sub(0.1)))
+      const lines = max(rim, lidLine)
+      // The lid's shadow on the top of the iris.
+      const shadow = smoothstep(-0.05, 0.08, q.y).mul(0.4).add(smoothstep(-0.05, 0, q.y.sub(lidY)).mul(0.5))
+      const T = mix(mix(exp(A.iris.mul(shadow.add(0.85)).negate()), exp(aPupil.negate()), pupil), exp(aInk.negate()), lines)
+      const aEye = log(T.max(1e-4)).negate() as V3
+      const area = max(crisp(e.sub(0.1)).mul(under), lidLine.mul(float(1).sub(shut)))
+      c = over(c, aEye, area.mul(front), max(pupil, lines))
+      const spark = crisp(length(q.sub(vec2(-0.028, ry.mul(0.42)))).sub(0.022)).mul(crisp(e)).mul(under)
+      c = over(c, glint, spark.mul(front))
+      const arcY = uLid.mul(q.x.mul(q.x).mul(5.5).sub(0.02))
+      const arc = crisp(abs(q.y.sub(arcY)).sub(0.013)).mul(float(1).sub(smoothstep(0.075, 0.095, abs(q.x)))).mul(shut)
+      c = over(c, aInk, arc.mul(front), 1)
     }
 
     // Nose: a rounded, downward triangle.
