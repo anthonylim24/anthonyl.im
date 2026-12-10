@@ -11,8 +11,28 @@
  * Without motion (reduced motion renders on demand) nothing temporal runs: the scene keeps MSAA.
  */
 import * as THREE from 'three/webgpu'
-import { float, Fn, metalness, mix, mrt, normalView, output, packNormalToRGB, pass, sample, unpackRGBToNormal, vec3, vec4, velocity } from 'three/tsl'
-import type { Node, NodeBuilder } from 'three/webgpu'
+import {
+  float,
+  Fn,
+  metalness,
+  mix,
+  mrt,
+  normalView,
+  output,
+  packNormalToRGB,
+  pass,
+  perspectiveDepthToViewZ,
+  reference,
+  sample,
+  textureSize,
+  unpackRGBToNormal,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+  velocity,
+} from 'three/tsl'
+import type { Node, NodeBuilder, TextureNode } from 'three/webgpu'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { ssr } from 'three/addons/tsl/display/SSRNode.js'
@@ -27,6 +47,9 @@ export type Post = {
 }
 
 type Disposable = { dispose(): void }
+
+/** The fraction of the screen SSR traces at. */
+const GLASS_SCALE = 0.5
 
 /**
  * A screen-space input only surfaces write. Mist, light beams, weather and blob shadows draw over
@@ -47,6 +70,48 @@ const reflectivity = Fn(({ material }: NodeBuilder) => vec4(material.userData.se
  * The motion a surface moved by, and in its third channel whether it is see-through. Light scatters
  * through Lim's jelly, so no occlusion darkens it: at full weight GTAO turned its coral muddy.
  */
+/** Where SSR may reflect, from the `material` target: the surface's reflectivity, nothing on a see-through body. */
+const shine = (marks: TextureNode) => marks.a.mul(marks.r.oneMinus())
+
+/** Four bilinear taps, each half an SSR texel and a quarter out on both axes: together a tent over about three by three texels. */
+const TAPS = [
+  [-0.75, -0.75],
+  [0.75, -0.75],
+  [-0.75, 0.75],
+  [0.75, 0.75],
+] as const
+
+/**
+ * SSR's reflection, traced at a fraction of the screen (`scale`), brought up to it. Raw, its texels
+ * show as blocks on the toys' reflections, its hit-or-miss rows hatch the floor under Lim, and a texel
+ * that straddles Lim's silhouette bleeds the floor's reflection over the jelly's edge, which ragged it
+ * mid-hop. Each tap counts only where it lands on a reflective surface at the pixel's depth, so the
+ * blur never reaches across a silhouette, and the reflection fades out over the taps that miss
+ * instead of stopping at a hard full-resolution edge.
+ */
+function upsample(glass: TextureNode, marks: TextureNode, depth: TextureNode, camera: THREE.PerspectiveCamera, scale: number) {
+  return Fn(() => {
+    const at = uv()
+    const step = vec2(1).div(vec2(textureSize(depth) as unknown as Node<'uvec2'>).mul(scale))
+    const near = reference('near', 'float', camera)
+    const far = reference('far', 'float', camera)
+    const z = (p: Node<'vec2'>) => perspectiveDepthToViewZ(depth.sample(p).r, near, far)
+    const here = z(at).toVar()
+    const sum = vec3(0).toVar()
+    const weight = float(0).toVar()
+    for (const [x, y] of TAPS) {
+      const p = at.add(step.mul(vec2(x, y))).toVar()
+      const reflects = shine(marks.sample(p)).greaterThan(0).select(float(1), float(0))
+      const level = float(1).sub(z(p).sub(here).abs().div(here.abs().mul(0.04))).clamp(0, 1)
+      const w = reflects.mul(level).toVar()
+      sum.addAssign(glass.sample(p).rgb.mul(w))
+      weight.addAssign(w)
+    }
+    const inside = shine(marks).greaterThan(0).select(float(1), float(0))
+    return sum.div(weight.max(1e-4)).mul(weight.mul(0.25).smoothstep(0.25, 1)).mul(inside)
+  })() as unknown as Node<'vec3'>
+}
+
 const motion = Fn(({ material }: NodeBuilder) => vec4(velocity as unknown as Node<'vec2'>, material.userData.seeThrough === true ? 1 : 0, 1))() as unknown as Node<'vec4'>
 
 export function createPost(
@@ -97,15 +162,16 @@ export function createPost(
       out = vec4(color.rgb.mul(mix(float(1), occlusion.getTextureNode().r, float(0.3).mul(float(1).sub(clear)))), color.a)
       if (surface) {
         const marks = scenePass.getTextureNode('material')
-        const reflect = ssr(color, depth, normal, { metalnessNode: marks.a.mul(marks.r.oneMinus()), roughnessNode: float(0.06), camera })
-        reflect.resolutionScale = 0.5
+        const reflect = ssr(color, depth, normal, { metalnessNode: shine(marks), roughnessNode: float(0.06), camera })
+        reflect.resolutionScale = GLASS_SCALE
         reflect.maxDistance.value = 6
         reflect.thickness.value = 0.04
         owned.push(reflect)
         // The reflection arrives already weighted by reflectivity, distance and angle (its alpha is the hit distance).
         // It is screened on, not added: the floor is already near white in display colours, and an added
         // reflection clips every channel there, leaving a white ghost instead of a tint.
-        out = vec4(out.rgb.add(reflect.getTextureNode().rgb.mul(vec3(out.a).sub(out.rgb).max(0))), out.a)
+        const glass = upsample(reflect.getTextureNode(), marks, depth, camera, GLASS_SCALE)
+        out = vec4(out.rgb.add(glass.mul(vec3(out.a).sub(out.rgb).max(0))), out.a)
       }
     }
     const glow = bloom(out, 0.4, 0.5, 1)
