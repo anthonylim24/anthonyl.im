@@ -904,7 +904,7 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
     const lid = max(topLid, botLid).mul(float(1).sub(lashes))
     mat.clearcoatNode = float(1).sub(lid)
     mat.roughnessNode = mix(float(0.2), float(0.45), lid)
-    const within = mix(s.base, col(PAL.glow), 0.35).mul(mix(float(0.3), float(0.08), lim.night)).mul(lid)
+    const within = mix(s.base, col(PAL.glow), 0.35).mul(mix(float(0.12), float(0.08), lim.night)).mul(lid)
     mat.emissiveNode = within.add((mat.emissiveNode as V3 | null) ?? vec3(0))
     return { mat, u }
   }
