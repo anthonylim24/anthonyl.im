@@ -1380,11 +1380,17 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const tooth = paperHere.g.sub(0.5).mul(2) // −1 valley … 1 peak
     const broad = paperHere.b.sub(0.5).mul(2)
     // The cat's paint wanders with the paper and bleeds a pixel into it.
+    // The heavier of two neighbouring paints bleeds over the lighter whole,
+    // not channel by channel, or an amber iris against a blue rim bleeds to
+    // green.
     const flow = noise(sp.mul(4.3).add(vec2(T.mul(0.01), 0)))
     const wobble = vec2(flow.r, flow.g).sub(0.5).mul(0.0032)
     const sa = catTex.sample(st.add(wobble))
     const sb = catTex.sample(st.add(wobble.mul(-1.3)).add(vec2(0.0006, -0.0005)))
-    const cat = vec4(max(sa.rgb, sb.rgb.mul(0.85)).add(min(sa.rgb, vec3(0))), max(sa.a, sb.a))
+    const here = max(sa.rgb, vec3(0))
+    const bleed = max(sb.rgb.mul(0.85), vec3(0))
+    const heavier = smoothstep(-0.03, 0.03, mean(bleed).sub(mean(here)))
+    const cat = vec4(mix(here, bleed, heavier).add(min(sa.rgb, vec3(0))), max(sa.a, sb.a))
     const ink = max(cat.a, 0)
     /** Moonlit fur: pale passages at night, flagged as negative ink. */
     const moonlit = saturate(cat.a.negate())
