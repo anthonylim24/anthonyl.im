@@ -1286,22 +1286,26 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const edge = Math.max(1.45, reach - 0.3 - toy.r)
     // Not inside the goal.
     const goalLine = goalOf()?.front ?? -Infinity
+    // Nothing nudges things apart when motion is reduced, so the spot is chosen in depth too, and must
+    // stand clear where it will stay.
+    const depths = reducedMotion ? [-0.5, 0.1, 0.7, -0.2, 0.4] : [-0.4 + (toys.indexOf(toy) % 3) * 0.42]
     let bestScore = -Infinity
     for (let k = 0; k < 14; k++) {
       const x = Math.max(goalLine + 0.35 + toy.r, (k % 2 ? 1 : -1) * Math.min(edge, 1.5 + toy.r + Math.floor(k / 2) * 0.42))
-      let room = 3
-      for (const other of toys) {
-        if (other !== toy && other.backAt < 0 && !other.worn) room = Math.min(room, Math.abs(other.jelly.center[0] - x) - other.r - toy.r)
-      }
-      // Room to spare matters most; among roomy spots, the nearer one wins.
-      const score = Math.min(0.5, room) * 3 - Math.abs(x) * 0.12
-      if (score > bestScore) {
-        bestScore = score
-        toy.slot = x
+      for (const z of depths) {
+        let room = 3
+        for (const other of toys) {
+          if (other !== toy && other.backAt < 0 && !other.worn) room = Math.min(room, Math.hypot(other.jelly.center[0] - x, other.jelly.center[2] - z) - other.r - toy.r)
+        }
+        // Room to spare matters most; among roomy spots, the nearer one wins.
+        const score = Math.min(0.5, room) * 3 - Math.abs(x) * 0.12 - Math.abs(z) * 0.05
+        if (score > bestScore) {
+          bestScore = score
+          toy.slot = x
+          toy.depth = z
+        }
       }
     }
-    // Nothing nudges things apart when motion is reduced, so fan them out in depth.
-    toy.depth = reducedMotion ? -0.5 + (toys.indexOf(toy) % 5) * 0.3 : -0.4 + (toys.indexOf(toy) % 3) * 0.42
   }
   /** Trade a toy's jelly look for its model once the model has arrived and its materials are built. */
   const dressToy = async (toy: Toy) => {
