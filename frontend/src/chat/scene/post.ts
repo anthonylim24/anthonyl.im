@@ -99,7 +99,7 @@ function upsample(glass: TextureNode, marks: TextureNode, depth: TextureNode, ca
     const near = reference('near', 'float', camera)
     const far = reference('far', 'float', camera)
     const z = (p: Node<'vec2'>) => perspectiveDepthToViewZ(depth.sample(p).r, near, far)
-    const spread = glass.sample(at).level(2).a.mul(BLUR_PER_UNIT).add(1).min(BLUR_MAX).toVar()
+    const spread = glass.sample(at).level(float(2)).a.mul(BLUR_PER_UNIT).add(1).min(BLUR_MAX).toVar()
     const lod = spread.log2().toVar()
     const step = vec2(spread).div(vec2(textureSize(depth) as unknown as Node<'uvec2'>).mul(scale))
     const here = z(at).toVar()
