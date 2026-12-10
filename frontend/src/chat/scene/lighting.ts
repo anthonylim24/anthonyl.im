@@ -32,6 +32,8 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies): Lighting {
     return l
   }
   const key = light('#FFF3E6', [-3.6, 10.4, 4.8])
+  // The clear coat mirrors this one's softbox (`Softboxes` in `limLook.ts`).
+  key.userData.softbox = true
   const front = light('#FFF4E8', [0.8, 3.2, 8.4])
   const fill = light('#E4ECFF', [7.6, 2.8, 5.2])
   const rim = light('#FFFFFF', [2.4, 6, -7.6])
@@ -40,7 +42,8 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies): Lighting {
   scene.add(lights)
 
   const dayKey = new THREE.Color('#FFF3E6')
-  const nightKey = new THREE.Color('#A9A0FF')
+  // Moonlight: cool, never violet.
+  const nightKey = new THREE.Color('#C4D2F2')
   // The studio's environment, averaged over the upper hemisphere: what lights a body's sides.
   const sky = new THREE.Color('#FFF1E8')
   let env: THREE.Texture | null = null
