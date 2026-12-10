@@ -2189,7 +2189,8 @@ describe("enhancement run lifecycle", () => {
     expect(res.status).toBe(503)
     const body = (await res.json()) as { error: string; message: string }
     expect(body.error).toBe("trips_not_provisioned")
-    expect(body.message).toContain("supabase/migrations/20261121_trip_review_queue.sql")
+    expect(body.message).toContain("A new database: apply supabase/schema.sql")
+    expect(body.message).toContain("20261121_trip_review_queue.sql")
   })
 
   test("two reviews started together: one runs, the other is refused", async () => {

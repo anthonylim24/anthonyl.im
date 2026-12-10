@@ -1,6 +1,8 @@
 -- ============================================================
 -- Breathwork App Schema
 -- Run this in the Supabase Dashboard SQL Editor
+-- The full schema: every migration in supabase/migrations/ is mirrored here,
+-- its revokes and grants included, so a new database needs only this file.
 -- ============================================================
 
 -- Profiles: stores Clerk user info
@@ -1004,3 +1006,42 @@ end $$;
 
 revoke execute on function public.ig_delete_job(bigint, text) from public, anon, authenticated;
 grant execute on function public.ig_delete_job(bigint, text) to service_role;
+
+-- ============================================================
+-- Lock down the Instagram queue functions
+-- (supabase/migrations/20261114_lock_down_security_definer_functions.sql)
+-- They run as their owner (SECURITY DEFINER) and trust their p_user_id
+-- argument, so only the server may call them, with the service-role key.
+-- PostgreSQL grants EXECUTE to public by default and PostgREST serves
+-- public functions at /rest/v1/rpc: revoke it from every API role but
+-- service_role, and pin search_path. server/src/supabaseSchema.test.ts
+-- fails when a SECURITY DEFINER function here misses this.
+-- ============================================================
+
+revoke execute on function public.ig_enqueue_job(text, text, text) from public, anon, authenticated;
+revoke execute on function public.ig_enqueue_job(text, text, text, boolean) from public, anon, authenticated;
+revoke execute on function public.ig_claim_job(text) from public, anon, authenticated;
+revoke execute on function public.ig_fail_job(bigint, text, boolean) from public, anon, authenticated;
+revoke execute on function public.ig_reap_stale(int) from public, anon, authenticated;
+revoke execute on function public.ig_retry_job(bigint, text) from public, anon, authenticated;
+revoke execute on function public.ig_log_job(bigint, ig_job_step, ig_log_level, text) from public, anon, authenticated;
+revoke execute on function public.ig_set_job_step(bigint, ig_job_step) from public, anon, authenticated;
+revoke execute on function public.ig_reextract_job(bigint, text) from public, anon, authenticated;
+revoke execute on function public.ig_share_places_from_other_user(text, text) from public, anon, authenticated;
+revoke execute on function public.ig_set_place_days(text, bigint, smallint[]) from public, anon, authenticated;
+grant execute on function public.ig_enqueue_job(text, text, text) to service_role;
+grant execute on function public.ig_enqueue_job(text, text, text, boolean) to service_role;
+grant execute on function public.ig_claim_job(text) to service_role;
+grant execute on function public.ig_fail_job(bigint, text, boolean) to service_role;
+grant execute on function public.ig_reap_stale(int) to service_role;
+grant execute on function public.ig_retry_job(bigint, text) to service_role;
+grant execute on function public.ig_log_job(bigint, ig_job_step, ig_log_level, text) to service_role;
+grant execute on function public.ig_set_job_step(bigint, ig_job_step) to service_role;
+grant execute on function public.ig_reextract_job(bigint, text) to service_role;
+grant execute on function public.ig_share_places_from_other_user(text, text) to service_role;
+grant execute on function public.ig_set_place_days(text, bigint, smallint[]) to service_role;
+alter function public.ig_enqueue_job(text, text, text) set search_path = public, extensions, pg_temp;
+alter function public.ig_enqueue_job(text, text, text, boolean) set search_path = public, extensions, pg_temp;
+alter function public.ig_retry_job(bigint, text) set search_path = public, extensions, pg_temp;
+alter function public.ig_log_job(bigint, ig_job_step, ig_log_level, text) set search_path = public, extensions, pg_temp;
+alter function public.ig_set_place_days(text, bigint, smallint[]) set search_path = public, extensions, pg_temp;

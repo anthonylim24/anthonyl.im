@@ -46,4 +46,10 @@ grep -oE '/assets/index-[A-Za-z0-9_-]+\.js' /tmp/i.html | head -1 \
 
 ## Database migrations
 
-SQL under `supabase/migrations/` is applied by hand (Supabase SQL editor or MCP `apply_migration`); `supabase/schema.sql` remains the full schema, the older one-time SQL included (the `comment` signal source, `skip_video`, IG place day assignments). Apply a migration **before** the code that needs it deploys, PR previews included: they share the database.
+SQL under `supabase/migrations/` is applied by hand (Supabase SQL editor or MCP `apply_migration`); `supabase/schema.sql` remains the full schema, the older one-time SQL included (the `comment` signal source, `skip_video`, IG place day assignments, the `SECURITY DEFINER` function lock-down). A new database needs only `supabase/schema.sql`; an existing one gets each migration it lacks. Apply a migration **before** the code that needs it deploys, PR previews included: they share the database. Every migration that adds or changes SQL is mirrored into `supabase/schema.sql`, its revokes and grants included: `server/src/supabaseSchema.test.ts` fails when a `SECURITY DEFINER` function there is still executable by `anon` or `authenticated`. To check a live database, every row of this should be `false`:
+
+```sql
+select p.oid::regprocedure, has_function_privilege('anon', p.oid, 'execute')
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.prosecdef;
+```
