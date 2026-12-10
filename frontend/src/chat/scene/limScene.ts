@@ -1315,12 +1315,19 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     for (let k = 0; k < 14; k++) {
       const x = Math.max(goalLine + 0.35 + toy.r, (k % 2 ? 1 : -1) * Math.min(edge, 1.5 + toy.r + Math.floor(k / 2) * 0.42))
       for (const z of depths) {
-        let room = 3
+        // The camera looks down the depth, so a toy straight behind another is hidden by it: room is
+        // counted across the screen. Depth only parts two toys that must share a stretch of it, and
+        // they may never stand inside each other.
+        let across = 3
+        let solid = 3
         for (const other of toys) {
-          if (other !== toy && other.backAt < 0 && !other.worn) room = Math.min(room, Math.hypot(other.jelly.center[0] - x, other.jelly.center[2] - z) - other.r - toy.r)
+          if (other === toy || other.backAt >= 0 || other.worn) continue
+          const dx = other.jelly.center[0] - x
+          across = Math.min(across, Math.abs(dx) - other.r - toy.r)
+          solid = Math.min(solid, Math.hypot(dx, other.jelly.center[2] - z) - other.r - toy.r)
         }
-        // Room to spare matters most; among roomy spots, the nearer one wins.
-        const score = Math.min(0.5, room) * 3 - Math.abs(x) * 0.12 - Math.abs(z) * 0.05
+        // Room on screen matters most, then room in depth; among roomy spots, the nearer one wins.
+        const score = Math.min(0.5, across) * 3 + Math.min(0.5, solid) * 0.5 + Math.min(0, solid) * 20 - Math.abs(x) * 0.12 - Math.abs(z) * 0.05
         if (score > bestScore) {
           bestScore = score
           toy.slot = x
