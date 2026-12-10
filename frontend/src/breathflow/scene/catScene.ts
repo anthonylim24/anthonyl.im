@@ -884,7 +884,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   }
 
   const sphereGeo = new THREE.SphereGeometry(1, 28, 18)
-  const coneGeo = new THREE.ConeGeometry(1, 1, 28, 1)
+  // Fine enough round that an ear's edge-on silhouette (and its outline) does not step facet by facet.
+  const coneGeo = new THREE.ConeGeometry(1, 1, 64, 1)
   coneGeo.translate(0, 0.5, 0) // base at the origin
 
   // ── Bodies (rebuilt when the anchor resizes) ─────────────────────
