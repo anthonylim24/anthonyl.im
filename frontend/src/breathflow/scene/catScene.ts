@@ -467,7 +467,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       const de = float(0.985).sub(reach)
       const aa = fwidth(reach).max(1e-4)
       const stained = smoothstep(aa.negate(), aa, de)
-      const q = q0.mul(float(1).sub(float(1).sub(smoothstep(0.0, 0.03, de)).mul(wet.cell * 3).div(max(length(q0), 0.05))))
+      const inward = float(1).sub(smoothstep(0.0, 0.03, de)).mul(wet.cell * 3)
+      const q = q0.mul(float(1).sub(inward.div(max(length(q0), 0.05))))
       const edge = bloomEdge(p, 0).d
       const inside = float(1).sub(smoothstep(0.965, 1.0, edge))
       const w = wet.wet(q).mul(stained)

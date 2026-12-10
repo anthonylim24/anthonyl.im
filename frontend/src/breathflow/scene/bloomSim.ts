@@ -81,7 +81,7 @@ export type BloomSim = {
   dryAround: (q: V2) => V4
   /** The least edge distance the paper here has been wet at lately (below about 0.985 it has been wet; smooth between cells). */
   reach: (q: V2) => F
-  /** One cell, in bloom units (for gradients across the dried layer). */
+  /** One cell, in bloom units. */
   cell: number
   step(drive: BloomDrive): void
   /** Start over from the analytic bloom. */
