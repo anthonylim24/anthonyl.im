@@ -66,14 +66,10 @@ const solid = (node: Node<'vec4'>) =>
  */
 const reflectivity = Fn(({ material }: NodeBuilder) => vec4(material.userData.seeThrough === true ? 1 : 0, 0, 0, metalness))() as unknown as Node<'vec4'>
 
-/**
- * The motion a surface moved by, and in its third channel whether it is see-through. Light scatters
- * through Lim's jelly, so no occlusion darkens it: at full weight GTAO turned its coral muddy.
- */
 /** Where SSR may reflect, from the `material` target: the surface's reflectivity, nothing on a see-through body. */
 const shine = (marks: TextureNode) => marks.a.mul(marks.r.oneMinus())
 
-/** Four bilinear taps, each half an SSR texel and a quarter out on both axes: together a tent over about three by three texels. */
+/** Four bilinear taps, three quarters of an SSR texel out on both axes: together a tent over about three by three texels. */
 const TAPS = [
   [-0.75, -0.75],
   [0.75, -0.75],
@@ -83,11 +79,10 @@ const TAPS = [
 
 /**
  * SSR's reflection, traced at a fraction of the screen (`scale`), brought up to it. Raw, its texels
- * show as blocks on the toys' reflections, its hit-or-miss rows hatch the floor under Lim, and a texel
- * that straddles Lim's silhouette bleeds the floor's reflection over the jelly's edge, which ragged it
- * mid-hop. Each tap counts only where it lands on a reflective surface at the pixel's depth, so the
- * blur never reaches across a silhouette, and the reflection fades out over the taps that miss
- * instead of stopping at a hard full-resolution edge.
+ * show as blocks on the toys' reflections, and a texel that straddles Lim's silhouette bleeds the
+ * floor's reflection over the jelly's edge, which ragged it mid-hop. Each tap counts only where it
+ * lands on a reflective surface at the pixel's depth, so the blur never reaches across a silhouette,
+ * and the reflection fades out over the taps that miss instead of stopping at a hard edge.
  */
 function upsample(glass: TextureNode, marks: TextureNode, depth: TextureNode, camera: THREE.PerspectiveCamera, scale: number) {
   return Fn(() => {
@@ -102,8 +97,8 @@ function upsample(glass: TextureNode, marks: TextureNode, depth: TextureNode, ca
     for (const [x, y] of TAPS) {
       const p = at.add(step.mul(vec2(x, y))).toVar()
       const reflects = shine(marks.sample(p)).greaterThan(0).select(float(1), float(0))
-      const level = float(1).sub(z(p).sub(here).abs().div(here.abs().mul(0.04))).clamp(0, 1)
-      const w = reflects.mul(level).toVar()
+      const flush = float(1).sub(z(p).sub(here).abs().div(here.abs().mul(0.04))).clamp(0, 1)
+      const w = reflects.mul(flush).toVar()
       sum.addAssign(glass.sample(p).rgb.mul(w))
       weight.addAssign(w)
     }
@@ -112,6 +107,10 @@ function upsample(glass: TextureNode, marks: TextureNode, depth: TextureNode, ca
   })() as unknown as Node<'vec3'>
 }
 
+/**
+ * The motion a surface moved by, and in its third channel whether it is see-through. Light scatters
+ * through Lim's jelly, so no occlusion darkens it: at full weight GTAO turned its coral muddy.
+ */
 const motion = Fn(({ material }: NodeBuilder) => vec4(velocity as unknown as Node<'vec2'>, material.userData.seeThrough === true ? 1 : 0, 1))() as unknown as Node<'vec4'>
 
 export function createPost(
