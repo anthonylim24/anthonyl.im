@@ -609,6 +609,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       bounce: saturate(N.y.negate()).mul(float(1).sub(facing).mul(0.6).add(0.4)),
       pool: pow(float(1).sub(facing), 3),
       rim: smoothstep(0.5, 0.9, float(1).sub(facing)).mul(saturate(dot(N, RIM_DIR).mul(0.8).add(0.2))),
+      /** Squarely in the key: the side that glows by moonlight. */
+      key: smoothstep(0.55, 0.95, lit),
     }
     return { grain, lit, L }
   }
@@ -649,7 +651,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * touch of cool blue deepens the core shadow.
    * Night is moonlit: the same pigment, laid thickest where the light falls,
    * along the rim and in the pale passages, so the composite's glow reads as
-   * lit fur.
+   * lit fur. The key carries the form: the side it faces glows toward a
+   * pale tint (flagged, like pale fur, by a negative ink), the shadow side
+   * falls most of the way to the paper, and the head's shade lies dark on
+   * the chest.
    */
   const paint = (aPig: V3, load: F | number, { pale = 0, occ = float(0), fur = screenFur }: PaintOpts = {}): Paint => {
     const b = num(load)
@@ -662,7 +667,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       .sub(L.bounce.mul(L.shadow).mul(0.3))
       .add(occ.mul(0.65))
     const value = float(1).sub(L.shadow.mul(0.5)).sub(L.core.mul(0.22)).sub(occ.mul(0.55)).add(L.bounce.mul(L.shadow).mul(0.12))
-    const night = value.mul(0.62).add(0.08).add(L.rim.mul(0.6)).add(L.spec.mul(0.2))
+    // (The glow saturates with density, so the lit side's lift must come
+    // from the key, not from a higher floor.)
+    const night = value.mul(0.36).add(L.key.mul(float(1).sub(occ)).mul(0.7)).add(L.rim.mul(0.35)).add(L.spec.mul(0.2))
     // Pale fur is lifted toward the paper by day, and the sheen with it (by
     // at most half): one lifted passage, so where they meet neither lifts
     // twice. By moonlight pale fur is the brighter fur: a little more
@@ -676,9 +683,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       .mul(d)
       .add(A.ochre.mul(L.bounce.mul(L.shadow).mul(0.22).mul(byDay)))
       .add(A.ultra.mul(L.core.add(occ.mul(0.5)).mul(0.07).mul(byDay)))
-    return { a, ink: pl.mul(uNight).mul(-0.5) }
+    return { a, ink: pl.add(L.key.mul(0.5)).min(1).mul(uNight).mul(-0.5) }
   }
-  const washMat = (aPig: V3, load: number, opts?: PaintOpts) => {
+  const washMat = (aPig: V3, load: F | number, opts?: PaintOpts) => {
     const m = new THREE.MeshBasicNodeMaterial()
     m.fragmentNode = out(paint(aPig, load, opts))
     return m
@@ -834,7 +841,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   // The ear's base sits in the head's shade, so its lit face doesn't stand
   // out as a pale wedge over the head.
   const earMat = washMat(uAMass, 0.78, { occ: float(1).sub(smoothstep(0.05, 0.55, positionLocal.y)).mul(0.75) })
-  const earInnerMat = washMat(A.earInner, 0.75)
+  // By moonlight the pink would glow a flat, saturated red: there it leans
+  // to the fur's masstone and is laid thinner, a dusky rose.
+  const earInnerMat = washMat(mix(A.earInner, uAMass, uNight.mul(0.18)) as V3, float(0.75).sub(uNight.mul(0.25)))
   // The lower third: paws keep a light edge reserved where the key catches
   // them, and the tail is loaded darker, so they part from the body. By
   // moonlight the paws lean to the masstone like the fur, or the paler glaze
