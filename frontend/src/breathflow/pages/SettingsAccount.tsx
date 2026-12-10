@@ -1,7 +1,6 @@
 import { SignedIn, SignedOut, SignInButton, SignOutButton, useUser } from '@clerk/clerk-react'
 import { syncStatus, type SyncStatus } from '@/lib/cloudSync/machine'
 import { useSyncStore } from '@/lib/cloudSync/store'
-import { NO_CAPTURE } from '@/lib/analytics'
 import { sx } from '@/styles/merge'
 import { bf } from '../styles/breathflow.stylex'
 import { btn } from '../components/buttonStyles.stylex'
@@ -19,7 +18,7 @@ function AccountRow() {
   if (!user) return null
 
   return (
-    <div {...sx(bf.flexItemsCenterGap3, NO_CAPTURE)}>
+    <div {...sx(bf.flexItemsCenterGap3)}>
       <img
         src={user.imageUrl}
         alt=""
