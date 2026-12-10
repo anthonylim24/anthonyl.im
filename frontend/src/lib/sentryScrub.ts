@@ -13,6 +13,8 @@ export const scrubText = (value: string): string =>
 // Stack frames name our own files and quote our own source; the rest describes the SDK and the build.
 const KEPT_AS_IS = new Set(["stacktrace", "debug_meta", "sdk", "modules"])
 const MAX_DEPTH = 12
+// A span's attribute that is a query string or a fragment on its own (`url.query`, `http.fragment`).
+const QUERY_KEY = /(^|\.)(query|fragment)$/
 
 function scrubDeep(value: unknown, depth: number): unknown {
   if (typeof value === "string") return scrubText(value)
@@ -23,14 +25,15 @@ function scrubDeep(value: unknown, depth: number): unknown {
   }
   const record = value as Record<string, unknown>
   for (const key of Object.keys(record)) {
-    if (!KEPT_AS_IS.has(key)) record[key] = scrubDeep(record[key], depth + 1)
+    if (KEPT_AS_IS.has(key)) continue
+    record[key] = QUERY_KEY.test(key) && typeof record[key] === "string" && record[key] ? "[query]" : scrubDeep(record[key], depth + 1)
   }
   return value
 }
 
 /**
  * Scrub every string in an event: the error's words, the page address, the
- * referrer, and whatever the SDK copied in from a thrown or rejected value
+ * referrer, a transaction's spans, and whatever the SDK copied in from a thrown or rejected value
  * that was not an Error (`extra.__serialized__`).
  */
 export function scrubEvent<E extends object>(event: E): E {

@@ -4,7 +4,16 @@ import { sentryVitePlugin } from "@sentry/bundler-plugins/vite"
 import stylex from "@stylexjs/unplugin"
 import { defineConfig, searchForWorkspaceRoot } from "vite"
 
+// The commit this build is of, which is the Sentry release its events carry
+// and its source maps are uploaded under (docs/observability.md#sentry).
+// Railway's image build and GitHub's preview build each name it; a build on
+// a laptop has none and reports no release.
+const appCommit = (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "").trim()
+
 export default defineConfig({
+  // Read by lib/sentryClient.ts alone, so a new commit changes that lazy
+  // chunk's hash and no other file's.
+  define: { __APP_COMMIT__: JSON.stringify(appCommit) },
   plugins: [
     stylex.vite({
       importSources: [
@@ -36,6 +45,10 @@ export default defineConfig({
             project: "anthonyl-im-web",
             authToken: process.env.SENTRY_AUTH_TOKEN,
             sourcemaps: { delete: true },
+            // The release the browser reports (`__APP_COMMIT__`). Not injected
+            // by the plugin: that writes the commit into every chunk, and
+            // every deploy would then change every file's hash.
+            release: appCommit ? { name: appCommit, inject: false } : { create: false, inject: false },
             telemetry: false,
             // A refused token or an outage at Sentry costs the maps, not the deploy.
             errorHandler: (error) => console.warn(`[sentry] source maps not uploaded: ${error.message}`),
@@ -99,6 +112,8 @@ export default defineConfig({
             // from being buried in a chunk that static-imports three.js.
             { name: 'motion', test: /[\\/]node_modules[\\/](motion|framer-motion)[\\/]/, priority: 85 },
             // Loaded after the page has, and only with a DSN (lib/sentry.ts).
+            // Session Replay, fetched when the browser is idle (lib/sentryReplay.ts).
+            { name: 'sentry-replay', test: /[\\/]node_modules[\\/]@sentry(-internal)?[\\/]replay[\\/]/, priority: 84, includeDependenciesRecursively: false },
             { name: 'sentry', test: /[\\/]node_modules[\\/]@sentry(-internal)?[\\/]/, priority: 83 },
             { name: 'effect', test: /[\\/]node_modules[\\/](effect|@effect)[\\/]/, priority: 82 },
             // tslib's helpers (__assign, __rest) are shared by @supabase/* and
