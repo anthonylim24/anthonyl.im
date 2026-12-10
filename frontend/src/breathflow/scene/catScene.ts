@@ -590,7 +590,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       .add(occ.mul(0.65))
       .mul(float(1).sub(L.spec.mul(0.85)))
     const value = float(1).sub(L.shadow.mul(0.5)).sub(L.core.mul(0.22)).sub(occ.mul(0.55)).add(L.bounce.mul(L.shadow).mul(0.12))
-    const night = value.mul(0.5).add(0.16).add(L.rim.mul(0.55)).add(L.spec.mul(0.2))
+    const night = value.mul(0.62).add(0.08).add(L.rim.mul(0.6)).add(L.spec.mul(0.2))
     // Pale fur is lifted toward the paper by day. By moonlight it is the
     // brightest fur: more pigment, and the moon's colour, which the
     // composite reads from a negative ink.
@@ -649,8 +649,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const front = smoothstep(0.1, 0.4, normalize(rest).z)
     return { rest, p, front }
   }
+  /** The cat's fur, both pigments wet-in-wet (mostly the masstone by moonlight, where the glow would turn the mottle to camouflage). */
   const pigmentMix = (rest: V3) =>
-    mix(uAGlaze, uAMass, smoothstep(0.35, 0.7, noise(rest.xy.mul(0.4).add(vec2(T.mul(0.006), T.mul(0.004)))).r)) as V3
+    mix(uAGlaze, uAMass, smoothstep(0.35, 0.7, noise(rest.xy.mul(0.4).add(vec2(T.mul(0.006), T.mul(0.004)))).r).max(uNight.mul(0.6))) as V3
   /** A lifted passage's edge (chest, muzzle) breaks where the damp brush caught the fur. */
   const raggedPale = (rest: V3) => noise(rest.xy.mul(1.9).add(0.21)).g.sub(0.5).mul(0.11)
   /** An unpainted touch (eye glints): bare paper by day, moonlight at night. */
@@ -1423,7 +1424,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       .mul(float(1).sub(saturate(shade.mul(0.55))))
       .mul(exp(glowDensity.mul(-0.1)))
       .add(glow)
-      .add(color(PAINT.moonGlint).mul(sparkle.mul(0.9).add(pencil.mul(0.05))))
+      .add(color(PAINT.moonGlint).mul(sparkle.mul(0.9).add(pencil.mul(0.03))))
 
     const vd = length(st.sub(0.5).mul(vec2(1, 0.9)))
     const vig = mix(1, mix(0.9, 0.78, uNight), smoothstep(0.42, 0.98, vd).mul(uVignette))
