@@ -619,7 +619,7 @@ export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceA
   const cheekX = a.eyeX + 0.24
   const cheek = (x: number) => float(1).sub(smoothstep(0.05, 0.15, length(vec2(p.x.sub(x), p.y.sub(cheekY).mul(1.4)))))
   const blush = cheek(-cheekX).add(cheek(cheekX)).mul(u.blush).mul(front)
-  c = mix(c, col(PAL.blush), blush.mul(0.78))
+  c = mix(c, col(PAL.blush), blush.mul(u.lit ? 0.55 : 0.78))
 
   // Brows: rounded segments, tilt (radians) + raise per side.
   const brow = (x: number, b: typeof u.browL) => {
