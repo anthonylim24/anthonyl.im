@@ -15,14 +15,22 @@ describe('createWorkerLoop', () => {
     expect(process).toHaveBeenCalledTimes(3);
   });
 
-  test('reapStale called once per tick', async () => {
+  test('reaps at startup and at most once per minute, even across repeated ticks', async () => {
+    let time = 0;
     const claim = mock(async () => null);
     const reapStale = mock(async () => 0);
     const wl = createWorkerLoop({
-      claim, process: mock(async () => {}), reapStale, concurrency: 3, workerId: 'w',
+      claim, process: mock(async () => {}), reapStale, concurrency: 3, workerId: 'w', now: () => time,
     });
     await wl.tick();
     expect(reapStale).toHaveBeenCalledTimes(1);
+    time = 59_999;
+    await wl.tick();
+    expect(reapStale).toHaveBeenCalledTimes(1);
+    time = 60_000;
+    await wl.tick();
+    expect(reapStale).toHaveBeenCalledTimes(2);
+    expect(claim).toHaveBeenCalledTimes(3);
   });
 
   test('stops claiming after stop() called', async () => {
@@ -139,15 +147,15 @@ describe('createWorkerLoop', () => {
     expect(claim).not.toHaveBeenCalled();
   });
 
-  test('an idle loop asks the queue once at start and once per sweep, not more', async () => {
+  test('an idle loop backs off after an empty poll', async () => {
     const claim = mock(async () => null);
     const reapStale = mock(async () => 0);
     const wl = createWorkerLoop({ claim, process: mock(async () => {}), reapStale, concurrency: 3, workerId: 'w' });
     wl.start(50);
     await Bun.sleep(125);
     wl.stop();
-    expect(reapStale).toHaveBeenCalledTimes(3);
-    expect(claim).toHaveBeenCalledTimes(3);
+    expect(reapStale).toHaveBeenCalledTimes(1);
+    expect(claim).toHaveBeenCalledTimes(2);
   });
 
   test('a kick claims a newly queued job without waiting for the sweep', async () => {

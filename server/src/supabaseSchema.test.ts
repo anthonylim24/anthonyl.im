@@ -6,7 +6,9 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-const SCHEMA = readFileSync(join(resolve(import.meta.dir, "../.."), "supabase/schema.sql"), "utf8")
+const SUPABASE = resolve(import.meta.dir, "../../supabase")
+const SCHEMA = readFileSync(join(SUPABASE, "schema.sql"), "utf8")
+const LEAST_PRIVILEGE = readFileSync(join(SUPABASE, "migrations/20261211_least_privilege_grants.sql"), "utf8")
 
 /** Strip SQL comments and dollar-quoted bodies, so only statements remain. */
 function statements(sql: string): string {
@@ -78,6 +80,43 @@ export function lockDownGaps(sql: string): string[] {
 }
 
 describe("supabase/schema.sql", () => {
+  test("mirrors the least-privilege migration in the full schema", () => {
+    expect(SCHEMA).toContain(LEAST_PRIVILEGE.trim())
+  })
+
+  test("removes public-schema API privileges except for authenticated BreathFlow operations", () => {
+    const sql = statements(SCHEMA)
+    for (const kind of ["tables", "sequences", "functions"]) {
+      const roles = kind === "functions" ? "public, anon, authenticated" : "anon, authenticated"
+      expect(sql).toContain(`alter default privileges for role postgres in schema public revoke all on ${kind} from ${roles};`)
+    }
+    expect(sql).toContain("alter default privileges for role postgres revoke execute on functions from public;")
+    expect(sql).toContain("revoke all on all tables in schema public from anon, authenticated;")
+    expect(sql).toContain("revoke all on all sequences in schema public from anon, authenticated;")
+    const clientGrants = [...sql.matchAll(/\bgrant\s+[^;]*?\bto\s+[^;]*?\b(?:anon|authenticated|public)\b[^;]*;/gi)]
+      .map(([grant]) => grant.replace(/\s+/g, " "))
+    expect(clientGrants).toEqual([
+      "grant select, insert, update on table public.profiles, public.user_state to authenticated;",
+      "grant select, insert, update, delete on table public.sessions to authenticated;",
+    ])
+  })
+
+  test("indexes BreathFlow's session ordering and removes the unused Instagram owner index", () => {
+    const sql = statements(SCHEMA)
+    expect(sql).toContain("create index if not exists sessions_user_date_id_idx on public.sessions (user_id, date desc, id);")
+    expect(sql).toContain("drop index if exists public.instagram_posts_owner_idx;")
+    expect(sql).not.toMatch(/create\s+index[^;]*\binstagram_posts_owner_idx\b/i)
+  })
+
+  test("documents that the Trips tables intentionally deny direct client access", () => {
+    const sql = statements(SCHEMA)
+    for (const table of ["trips", "trip_enhancement_runs"]) {
+      expect(sql).toContain(`alter table public.${table} enable row level security;`)
+      expect(sql).toContain(`comment on table public.${table} is 'Service-role only; RLS denies client access by design.';`)
+      expect(sql).not.toMatch(new RegExp(`create\\s+policy[^;]*\\bon\\s+public\\.${table}\\b`, "i"))
+    }
+  })
+
   test("finds the SECURITY DEFINER functions it checks", () => {
     const sigs = securityDefiners(SCHEMA).map((f) => f.signature)
     expect(sigs).toContain("public.ig_claim_job(text)")

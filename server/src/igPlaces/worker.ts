@@ -11,6 +11,7 @@ export interface WorkerDeps {
   concurrency: number;
   workerId: string;
   staleThresholdSec?: number;
+  now?: () => number;
   /** Hard cap on one job. Defaults to a minute under the stale threshold
    *  (at least half of it), so a slow job is failed by its own worker
    *  before the reaper could hand it to a second one. */
@@ -29,6 +30,8 @@ export interface WorkerLoop {
 }
 
 const DEFAULT_STALE_SEC = 600;
+const REAP_INTERVAL_MS = 60_000;
+const IDLE_POLL_CAP_MS = 30_000;
 
 export function processTimeoutFor(staleThresholdSec: number): number {
   const staleMs = staleThresholdSec * 1000;
@@ -39,9 +42,13 @@ export function createWorkerLoop(deps: WorkerDeps): WorkerLoop {
   const slots = new Set<Promise<unknown>>();
   const staleSec = deps.staleThresholdSec ?? DEFAULT_STALE_SEC;
   const timeoutMs = deps.processTimeoutMs ?? processTimeoutFor(staleSec);
+  const now = deps.now ?? (() => performance.now());
   let state: 'idle' | 'running' | 'stopped' = 'idle';
   const stopped = () => state === 'stopped';
-  let sweep: ReturnType<typeof setInterval> | undefined;
+  let sweep: ReturnType<typeof setTimeout> | undefined;
+  let basePollMs = 0;
+  let pollDelayMs = 0;
+  let nextReapAt = -Infinity;
   let ticking = false;
   let tickAgain = false;
   /** Each job in progress: how to stop it, and the processor's own promise,
@@ -75,11 +82,16 @@ export function createWorkerLoop(deps: WorkerDeps): WorkerLoop {
     try {
       do {
         tickAgain = false;
-        await deps.reapStale(staleSec).catch(err =>
-          console.warn('[ig-worker] reap error', err));
+        const startedAt = now();
+        if (startedAt >= nextReapAt) {
+          nextReapAt = startedAt + REAP_INTERVAL_MS;
+          await deps.reapStale(staleSec).catch(err =>
+            console.warn('[ig-worker] reap error', err));
+        }
         while (!stopped() && slots.size < deps.concurrency) {
           const job = await deps.claim(deps.workerId).catch(() => null);
           if (!job) break;
+          pollDelayMs = basePollMs;
           const p: Promise<void> = run(job).finally(() => {
             slots.delete(p);
             kick();
@@ -89,11 +101,21 @@ export function createWorkerLoop(deps: WorkerDeps): WorkerLoop {
       } while (tickAgain && !stopped());
     } finally {
       ticking = false;
+      if (state === 'running') {
+        clearTimeout(sweep);
+        sweep = setTimeout(() => {
+          pollDelayMs = Math.min(pollDelayMs * 2, Math.max(basePollMs, IDLE_POLL_CAP_MS));
+          void tick();
+        }, pollDelayMs);
+      }
     }
   }
 
   function kick() {
-    if (state === 'running') void tick();
+    if (state !== 'running') return;
+    clearTimeout(sweep);
+    pollDelayMs = basePollMs;
+    void tick();
   }
 
   return {
@@ -102,16 +124,17 @@ export function createWorkerLoop(deps: WorkerDeps): WorkerLoop {
     start(sweepMs) {
       if (state !== 'idle') return;
       state = 'running';
-      sweep = setInterval(() => void tick(), sweepMs);
+      basePollMs = sweepMs;
+      pollDelayMs = basePollMs;
       void tick();
     },
     stop() {
       state = 'stopped';
-      clearInterval(sweep);
+      clearTimeout(sweep);
     },
     async drain(timeoutMs) {
       state = 'stopped';
-      clearInterval(sweep);
+      clearTimeout(sweep);
       // Every hand-back starts now, together: the process may be killed soon.
       for (const ctrl of running.keys()) ctrl.abort(new WorkerDraining());
       await Promise.race([Promise.allSettled([...running.values()]), Bun.sleep(timeoutMs)]);
