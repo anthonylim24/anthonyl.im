@@ -1,5 +1,6 @@
 // server/src/igPlaces/fetchBusyness.test.ts
 import { test, expect, describe } from 'bun:test';
+import { createBusynessEnrichment } from './enrichBusyness';
 import { createBusynessFetcher } from './fetchBusyness';
 
 const PLACE = {
@@ -121,6 +122,45 @@ describe('createBusynessFetcher', () => {
     expect(out.confidence).toBe(0.2);
     // category 'cafe' → 'moderate' per categoryFallback.
     expect(out.busyness).toBe('moderate');
+  });
+
+  test('a Gemini 429 without Kakao retries the leased row and only settles inference at the limit', async () => {
+    let throttled = true;
+    const fetcher = createBusynessFetcher({
+      geminiApiKey: 'gemini-key',
+      fetch: (async () => throttled
+        ? new Response(null, { status: 429, headers: { 'Retry-After': '90' } })
+        : geminiResponse({ busyness: 'busy', confidence: 0.9 })) as typeof fetch,
+    });
+    const writes: object[] = [];
+    const place = { ...PLACE, id: 1, busyness_due_at: 'lease' };
+    const enrich = createBusynessEnrichment({
+      rpc: async () => { throw new Error('unexpected claim'); },
+      update: async (_table, patch, lease) => {
+        expect(lease).toEqual({ id: 1, busyness_due_at: 'lease' });
+        writes.push(patch);
+        return [];
+      },
+    }, fetcher);
+    const signal = new AbortController().signal;
+    const start = Date.now();
+    await enrich.process({ ...place, busyness_attempts: 1 }, signal);
+    const [retry] = writes.splice(0) as { busyness_due_at: string }[];
+    expect(Object.keys(retry)).toEqual(['busyness_due_at']);
+    expect(Date.parse(retry.busyness_due_at)).toBeGreaterThanOrEqual(start + 90_000);
+    expect(Date.parse(retry.busyness_due_at)).toBeLessThanOrEqual(Date.now() + 90_000);
+
+    throttled = false;
+    await enrich.process({ ...place, busyness_attempts: 2 }, signal);
+    expect(writes.splice(0)).toEqual([{
+      busyness: 'busy', busyness_source: 'gemini-grounded', busyness_confidence: 0.9, busyness_due_at: null,
+    }]);
+
+    throttled = true;
+    await enrich.process({ ...place, busyness_attempts: 3 }, signal);
+    expect(writes).toEqual([{
+      busyness: 'moderate', busyness_source: 'inferred', busyness_confidence: 0.2, busyness_due_at: null,
+    }]);
   });
 
   test('no Gemini key, Kakao keyword search empty → category fallback at 0.3', async () => {

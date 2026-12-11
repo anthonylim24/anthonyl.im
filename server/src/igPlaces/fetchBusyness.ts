@@ -17,6 +17,8 @@ export interface BusynessResult {
   busyness: BusynessLevel;
   source: BusynessSource;
   confidence: number;
+  /** A category-only result the deferred worker should retry before settling. */
+  retryAfterMs?: number;
 }
 
 export interface BusynessDeps {
@@ -71,7 +73,7 @@ async function fetchBusynessFromGemini(
   model: string,
   f: typeof fetch,
   signal?: AbortSignal,
-): Promise<{ busyness: BusynessLevel; confidence: number } | null> {
+): Promise<{ busyness: BusynessLevel; confidence: number } | { retryAfterMs: number } | null> {
   const prompt = BUSYNESS_PROMPT(name, nameRomanized ?? null, city, category);
   let r: Response;
   try {
@@ -95,6 +97,12 @@ async function fetchBusynessFromGemini(
     return null;
   }
 
+  if (r.status === 429) {
+    const header = r.headers.get('retry-after');
+    const seconds = Number(header);
+    const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header ?? '') - Date.now();
+    return { retryAfterMs: delay > 0 && Number.isFinite(delay) ? Math.min(delay, 24 * 60 * 60_000) : 60_000 };
+  }
   if (!r.ok) return null;
 
   const j = await r.json() as { candidates?: Array<{ content?: { parts?: GeminiPart[] } }> };
@@ -255,10 +263,11 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
 
   return async (place, signal) => {
     signal?.throwIfAborted();
+    let retryAfterMs: number | undefined;
     // 1. Try Gemini with Maps grounding when the API key is configured.
     if (deps.geminiApiKey) {
       try {
-        const result = await fetchBusynessFromGemini(
+        const lookup = await fetchBusynessFromGemini(
           place.name,
           place.name_romanized ?? null,
           place.city,
@@ -269,6 +278,8 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
           signal,
         );
         signal?.throwIfAborted();
+        const result = lookup && 'busyness' in lookup ? lookup : null;
+        if (lookup && 'retryAfterMs' in lookup) retryAfterMs = lookup.retryAfterMs;
         if (result && result.confidence >= 0.6) {
           return {
             busyness: result.busyness,
@@ -317,6 +328,7 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
       busyness: categoryFallback(place.category),
       source: 'inferred',
       confidence: 0.2,
+      ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
     };
   };
 }

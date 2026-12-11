@@ -2,12 +2,12 @@
 import { inSpan } from '../tracing';
 import { WorkerDraining, type IgJob } from './types';
 
-export interface WorkerDeps {
-  claim:     (workerId: string) => Promise<IgJob | null>;
-  /** Runs one job. The signal aborts when the job runs out of time; the
-   *  processor then fails the job (retryable) and stops at its next step. */
-  process:   (job: IgJob, signal: AbortSignal) => Promise<void>;
-  reapStale: (thresholdSec: number) => Promise<number>;
+export interface WorkerDeps<Job extends { id: number } = IgJob> {
+  claim:     (workerId: string) => Promise<Job | null>;
+  /** Runs one job. The signal aborts at the deadline or on shutdown. */
+  process:   (job: Job, signal: AbortSignal) => Promise<void>;
+  reapStale?: (thresholdSec: number) => Promise<number>;
+  span?: { name: string; idAttribute: string };
   concurrency: number;
   workerId: string;
   staleThresholdSec?: number;
@@ -38,7 +38,7 @@ export function processTimeoutFor(staleThresholdSec: number): number {
   return Math.max(staleMs / 2, staleMs - 60_000);
 }
 
-export function createWorkerLoop(deps: WorkerDeps): WorkerLoop {
+export function createWorkerLoop<Job extends { id: number }>(deps: WorkerDeps<Job>): WorkerLoop {
   const slots = new Set<Promise<unknown>>();
   const staleSec = deps.staleThresholdSec ?? DEFAULT_STALE_SEC;
   const timeoutMs = deps.processTimeoutMs ?? processTimeoutFor(staleSec);
@@ -55,12 +55,13 @@ export function createWorkerLoop(deps: WorkerDeps): WorkerLoop {
    *  which outlives the slot when the job is stopped. */
   const running = new Map<AbortController, Promise<void>>();
 
-  function run(job: IgJob): Promise<void> {
+  function run(job: Job): Promise<void> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(new Error(`job timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
     // Free the slot at the deadline even if the processor ignores the signal.
     const deadline = new Promise<void>((resolve) => ctrl.signal.addEventListener('abort', () => resolve(), { once: true }));
-    const work = inSpan('instagram import', { 'job.id': String(job.id) }, () => deps.process(job, ctrl.signal));
+    const { name, idAttribute } = deps.span ?? { name: 'instagram import', idAttribute: 'job.id' };
+    const work = inSpan(name, { [idAttribute]: String(job.id) }, () => deps.process(job, ctrl.signal));
     running.set(ctrl, work.catch(() => {}).finally(() => running.delete(ctrl)));
     return Promise.race([work, deadline])
       .catch((err) => {
@@ -83,7 +84,7 @@ export function createWorkerLoop(deps: WorkerDeps): WorkerLoop {
       do {
         tickAgain = false;
         const startedAt = now();
-        if (startedAt >= nextReapAt) {
+        if (deps.reapStale && startedAt >= nextReapAt) {
           nextReapAt = startedAt + REAP_INTERVAL_MS;
           await deps.reapStale(staleSec).catch(err =>
             console.warn('[ig-worker] reap error', err));

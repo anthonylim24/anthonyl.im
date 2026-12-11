@@ -82,6 +82,7 @@ export async function runBackfill(
     'id,name,name_romanized,city,category,lat,lng,geocode_kakao_id,busyness',
   );
   url.searchParams.set('busyness', 'is.null');
+  url.searchParams.set('busyness_due_at', 'is.null');
   url.searchParams.set('order', 'id.asc');
   if (opts.limit) url.searchParams.set('limit', String(opts.limit));
 
