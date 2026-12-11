@@ -58,4 +58,8 @@ cd frontend && bun run typecheck && bun run lint && bun run build && bun run tes
 
 ## Pull requests
 
+`main` branch protection requires `pr-gate`, `Devin Review`, and resolved review conversations. Devin Review runs when a PR is ready for review and on every push. Devin PRs auto-fix findings; on human and other-agent PRs, use `/devin` or fix findings manually, then resolve the threads.
+
+Once review threads are resolved and CI passes on the latest commit, enable squash auto-merge with `gh pr merge --auto --squash`. GitHub merges once all required checks are green.
+
 UI changes carry screenshots in a `## Screenshots` section. Prefer the PR's Railway preview: `bun scripts/wait-for-preview.ts --pr <n> --sha <sha>` waits for it and prints its address. For `/trips` run `bun scripts/clerk-agent-login.ts --pr <n> --path /trips` with the **development** Clerk instance's `CLERK_SECRET_KEY`, and never paste a ticket URL. Local fallback for Trips: matching `VITE_DEV_BEARER` + `IG_DEV_BEARER`, then `cd frontend && node scripts/capture-trips.mjs <out-dir>`. Upload images with `gh api` so they render in the PR. Details: [`docs/pr-previews.md`](docs/pr-previews.md).
