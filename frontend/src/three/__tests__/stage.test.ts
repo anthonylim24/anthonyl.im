@@ -95,6 +95,42 @@ describe('createStage', () => {
     expect(await settled(25, { ms: 30, dpr: 0.6 })).toBe(1)
   })
 
+  /** Frames drawn over `seconds` of a display refreshing every `vsync` ms, with `act` run once a second in. */
+  async function drawn(vsync: number, seconds: number, act?: (stage: Awaited<ReturnType<typeof createStage>>) => void) {
+    vi.stubGlobal('IntersectionObserver', Observer)
+    vi.stubGlobal('ResizeObserver', Observer)
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const stage = await createStage({ canvas: document.createElement('canvas'), host: document.createElement('div'), reducedMotion: false })
+    let frames = 0
+    stage.start(() => frames++)
+    const loop = gpu.loop as () => void
+    // A second to learn the display's rate.
+    for (; now < 1000; now += vsync) loop()
+    act?.(stage)
+    frames = 0
+    for (; now < 1000 + seconds * 1000; now += vsync) loop()
+    stage.dispose()
+    return frames / seconds
+  }
+
+  it('draws 60 frames a second on a 60 or 120 Hz display, and every frame at 90 Hz rather than judder', async () => {
+    expect(await drawn(1000 / 60, 2)).toBeCloseTo(60, -1)
+    expect(await drawn(1000 / 120, 2)).toBeCloseTo(60, -1)
+    expect(await drawn(1000 / 90, 2)).toBeCloseTo(90, -1)
+  })
+
+  it('draws 30 while the scene is calm, and 60 again as soon as anything asks for a frame', async () => {
+    expect(await drawn(1000 / 120, 2, (stage) => stage.calm(true))).toBeCloseTo(30, -1)
+    expect(await drawn(1000 / 60, 2, (stage) => stage.calm(true))).toBeCloseTo(30, -1)
+    expect(
+      await drawn(1000 / 120, 2, (stage) => {
+        stage.calm(true)
+        stage.requestRender()
+      }),
+    ).toBeCloseTo(60, -1)
+  })
+
   it('goes softer still for a scene that asks to, once frames crawl past its limit', async () => {
     expect(await settled(40, { ms: 30, dpr: 0.6 })).toBe(0.6)
   })
