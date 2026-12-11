@@ -42,6 +42,11 @@ import type { Rung } from './quality'
 export type Post = {
   readonly rung: Rung
   setRung(rung: Rung): void
+  /**
+   * Builds the shaders of the scene (or of `object` in it) for the pass's own targets, its MRT and
+   * samples, yielding to the page as it goes, so the frame that first draws them does not.
+   */
+  compile(object?: THREE.Object3D): Promise<void>
   render(): void
   dispose(): void
 }
@@ -138,11 +143,12 @@ export function createPost(
   let owned: Disposable[] = []
   let rung = first
 
+  let scenePass: ReturnType<typeof pass>
   const build = (r: Rung): Node<'vec4'> => {
     for (const n of owned) n.dispose()
     owned = []
     const screen = r !== 'lit'
-    const scenePass = pass(scene, camera, { samples: screen && temporal ? 0 : 4 })
+    scenePass = pass(scene, camera, { samples: screen && temporal ? 0 : 4 })
     owned.push(scenePass)
     const color = scenePass.getTextureNode('output')
     let out: Node<'vec4'> = color
@@ -221,8 +227,28 @@ export function createPost(
       pipeline.outputNode = build(next)
       pipeline.needsUpdate = true
     },
+    async compile(object) {
+      if (!object) return scenePass.compileAsync(renderer)
+      const target = renderer.getRenderTarget()
+      const targets = renderer.getMRT()
+      renderer.setRenderTarget(scenePass.renderTarget)
+      renderer.setMRT(scenePass.getMRT())
+      try {
+        await renderer.compileAsync(object, camera, scene)
+      } finally {
+        renderer.setRenderTarget(target)
+        renderer.setMRT(targets)
+      }
+    },
     render() {
+      // A compile under way keeps the pass's target set on the renderer while it yields; the frame draws to the canvas.
+      const target = renderer.getRenderTarget()
+      const targets = renderer.getMRT()
+      renderer.setRenderTarget(null)
+      renderer.setMRT(null)
       pipeline.render()
+      renderer.setRenderTarget(target)
+      renderer.setMRT(targets)
     },
     dispose() {
       for (const n of owned) n.dispose()

@@ -1425,7 +1425,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const model = await loadToyMesh(key)
     if (!model || gone) return
     const look = modelLook(ITEMS[key].spec, model, toy.rest, u, itemMats)
-    const built = await renderer.compileAsync(look.group, camera, scene).then(() => true, () => false)
+    const built = await (post ? post.compile(look.group) : renderer.compileAsync(look.group, camera, scene)).then(() => true, () => false)
     if (!built || gone || !toys.includes(toy)) return look.dispose()
     look.group.visible = toy.look.group.visible
     look.onTop(toy.top)
@@ -2926,8 +2926,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       o.visible = true
       shown.push(o)
     })
-    const breathe = () => new Promise((done) => requestAnimationFrame(done))
-    await renderer.compileAsync(scene, camera)
+    // Each step its own task, so the chat stays answerable while the stage warms.
+    const breathe = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)))
+    // With the passes on, the scene only ever draws through their targets, so that is what is built.
+    await (post ? post.compile() : renderer.compileAsync(scene, camera))
     for (const o of shown) o.visible = false
     report(0.7)
     await breathe()
@@ -2936,9 +2938,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // A few real ones here, behind the cover, get it compiled for these very bodies. (Reduced motion
     // never moves anything.)
     if (!reducedMotion) {
-      rehearsing = true
-      for (let k = 0; k < 6; k++) frame(1 / 60)
-      rehearsing = false
+      for (let k = 0; k < 6; k++) {
+        await breathe()
+        rehearsing = true
+        frame(1 / 60)
+        rehearsing = false
+      }
     }
     report(1)
   }
@@ -2967,7 +2972,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
           return mesh
         })
       scene.add(...batch)
-      await renderer.compileAsync(scene, camera).catch(() => {})
+      await (post ? post.compile() : renderer.compileAsync(scene, camera)).catch(() => {})
       // Two live frames draw them through every pass, then they go.
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
       scene.remove(...batch)
