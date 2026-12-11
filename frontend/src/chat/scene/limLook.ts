@@ -751,7 +751,7 @@ export function paintStage(draw: () => void) {
 /** The screen copy `seenThrough` reads, taken only while `paintStage` draws. */
 class StageCopy extends THREE.ViewportSharedTextureNode {
   updateBefore(frame: THREE.NodeFrame) {
-    if (painting) super.updateBefore(frame)
+    return painting ? super.updateBefore(frame) : undefined
   }
 }
 
