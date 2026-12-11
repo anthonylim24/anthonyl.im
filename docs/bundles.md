@@ -1,6 +1,6 @@
 # Bundle splitting
 
-Lim, Lab and BreathFlow check for a WebGPU adapter or accelerated WebGL2 before fetching the live scene. BreathFlow home shows its controls with the painted wash while the scene starts; the practice screen still hands off when its scene is ready, unavailable or taking too long.
+Lab and BreathFlow check for a WebGPU adapter or accelerated WebGL2 before fetching the live scene. Lim fetches its scene while that check runs (in any browser with WebGPU or WebGL2), and its stage makes its device from the adapter the check found (`takeAdapter`). BreathFlow home shows its controls with the painted wash while the scene starts; the practice screen still hands off when its scene is ready, unavailable or taking too long.
 
 On a cold visit to `/`, the entry primes Lim's route within the first-render grace period. This primes the painted stage and chat, not the live scene.
 
@@ -8,7 +8,7 @@ Source of truth: `frontend/vite.config.ts`, where each `codeSplitting` group car
 
 Measured: `three-hdr` keeps the chat page from downloading the whole WebGL build (≈ 134 kB gzip) for one loader; `radix-select` is ≈ 16 kB gzip.
 
-The build also emits gzip and Zstandard variants of Lim's hashed `studio.hdr`. The original bytes stay available at the same URL. The server negotiates with `Accept-Encoding` and serves every successful variant with `Vary: Accept-Encoding` and the usual one-year immutable cache policy.
+The build also emits gzip and Zstandard variants of Lim's hashed `studio.hdr`. It is 192 × 96 (74 kB, 44 kB zst), box-filtered down from the 512 × 256 original (386 kB, 249 kB zst): stills at 2× density (`lim-gfx.mjs --still --dpr 2`, day and night with toys) match the original's pixel for pixel but for one pixel that differs between two renders of the same build too. At 128 × 64 (21 kB zst) the mirror highlight on a glossy toy softened (0.04 to 0.06% of pixels over 8 levels). The original bytes stay available at the same URL. The server negotiates with `Accept-Encoding` and serves every successful variant with `Vary: Accept-Encoding` and the usual one-year immutable cache policy.
 
 lucide-react has no group on purpose. As one `icons` chunk (45 kB, 15 kB gzip) every route downloaded every app's icons; ungrouped, each icon sits with the routes that draw it. Route JS beyond the entry (static imports of the route chunk, gzip -9), before → after: `/lab` 118.0 → 106.8 kB, `/` 107.8 → 98.4 kB, BreathFlow home 110.1 → 97.5 kB, Trips layout 207.2 → 199.7 kB, Trips index 205.0 → 201.0 kB. The cost: about 28 more small files and 0.5 kB gzip more entry (its preload map).
 
@@ -35,3 +35,5 @@ Before, `/` preloaded `motion` (59 kB gz), `supabase` (54 kB gz), `radix` (17 kB
 |---|---|---|
 | StyleX rules unminified | 216.7 kB | 46.4 kB |
 | StyleX rules minified | 160.7 kB | 43.3 kB |
+
+The built `index.html` links `index-*.css` at the end of `<body>`, after the boot script (`entry-css-after-boot` in `vite.config.ts`), and `main.tsx` renders only once it has loaded. In `<head>` it held back the boot screen until all 51 kB gzip had arrived. Lim's page under CDP Fast 3G and a 4× CPU throttle (1280×800, `vite preview`): first contentful paint 5.9 s → 1.2 s, now the boot screen's drawing of Lim on its jelly bar.
