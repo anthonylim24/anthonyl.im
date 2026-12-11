@@ -108,4 +108,58 @@ describe('Swarm', () => {
     for (let i = 0; i < 10; i++) s.step(1 / 60, world())
     expect(s.asleep[0]).toBe(0)
   })
+
+  it('heaps a pour round a breathing body, then sleeps almost all of it', () => {
+    const s = new Swarm(1200)
+    const lim: Mover = { c: [0, 0.75, 0], half: [0.62, 0.8, 0.57], v: [0, 0, 0], push: [0, 0, 0], hit: false }
+    const w = world({ minX: -4, maxX: 4, minZ: -1.6, maxZ: 1.6, top: 4, lean: 0.6, movers: [lim] })
+    // Poured at the page's 300 a second, then 2 s more.
+    for (let f = 0; f < 60 * 6; f++) {
+      const due = Math.min(1200, Math.round((300 * (f + 1)) / 60))
+      while (s.count < due) s.add(Math.sin(s.count * 2.4) * 1.8, 3.6 + (s.count % 7) * 0.05, 0.2 + Math.cos(s.count * 1.7), 0, -2, 0, 0.1)
+      // A breath.
+      lim.c[1] = 0.75 + Math.sin(f / 23) * 0.015
+      lim.v[1] = Math.cos(f / 23) * 0.015 * (60 / 23)
+      s.step(1 / 60, w)
+    }
+    expect(s.awake).toBeLessThan(s.count * 0.05)
+    // Taller by the body than out at the sides, and with balls in front of it.
+    const top = (inside: (x: number) => boolean) => Math.max(...Array.from({ length: s.count }, (_, i) => (inside(s.p[i * 3]) ? s.p[i * 3 + 1] : 0)))
+    expect(top((x) => Math.abs(x) < 1.2)).toBeGreaterThan(top((x) => Math.abs(x) > 2.6) + 0.1)
+    expect(Array.from({ length: s.count }, (_, i) => i).filter((i) => s.p[i * 3 + 2] > 0.7 && Math.abs(s.p[i * 3]) < 0.6).length).toBeGreaterThan(10)
+    // No ball stands outside the cone.
+    for (let i = 0; i < s.count; i++) {
+      const shrink = 0.6 * Math.max(0, s.p[i * 3 + 1] - s.r[i]) + s.r[i]
+      expect(Math.hypot(s.p[i * 3] / (4 - shrink), s.p[i * 3 + 2] / (1.6 - shrink))).toBeLessThan(1 + 1e-3)
+    }
+  })
+
+  it('a shock throws the balls near it up and leaves the far ones asleep', () => {
+    const s = new Swarm(400)
+    pour(s, 400)
+    run(s, 5, world())
+    const asleepBefore = s.awake
+    expect(asleepBefore).toBeLessThan(40)
+    s.shock(-2, 0, 6, 1)
+    s.step(1 / 60, world())
+    let thrown = 0
+    for (let i = 0; i < s.count; i++) {
+      const near = Math.abs(s.p[i * 3] + 2) < 0.5
+      const far = s.p[i * 3] > 0
+      if (near && s.v[i * 3 + 1] > 1) thrown++
+      if (far) expect(s.v[i * 3 + 1]).toBeLessThan(1)
+    }
+    expect(thrown).toBeGreaterThan(5)
+  })
+
+  it('counts a buried ball as more crowded than a lone one', () => {
+    const lone = new Swarm(1)
+    lone.add(0, 0.5, 0, 0, 0, 0, 0.1)
+    run(lone, 1, world())
+    expect(lone.crowd[0]).toBe(0)
+    const s = new Swarm(400)
+    pour(s, 400)
+    run(s, 2, world())
+    expect(Math.max(...s.crowd.subarray(0, s.count))).toBeGreaterThanOrEqual(6)
+  })
 })
