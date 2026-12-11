@@ -2876,21 +2876,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
 
   /**
-   * Builds every shader the stage may want later, now, behind the cover, so nothing compiles mid-play.
-   * Everything hidden is shown for a moment, and a probe per shared toy material sits behind the camera:
-   * each is drawn through every pass (shadow, the screen-space targets, the final image), which builds
-   * its pipelines without leaving a mark on the picture. Batched across frames so the page stays live.
+   * Builds every shader the stage needs now, before it is shown: everything on stage and everything
+   * hidden (shown for a moment, behind the cover). The shared toy materials' probes wait for
+   * `warmProbes`, after the entrance, so the first frame is not held for toys nobody has asked for yet.
    */
   const warm = async (report: (k: number) => void) => {
-    const ball = new THREE.SphereGeometry(0.05, 6, 4)
-    ball.setAttribute('rest', ball.attributes.position.clone())
-    ball.setAttribute('outline', new THREE.BufferAttribute(new Float32Array(ball.attributes.position.count).fill(0.01), 1))
-    const probes = [...itemMats.shaders(), toyShadowMat, miniMat, miniHull, miniShadow].map((m) => {
-      const mesh = new THREE.Mesh(ball, m)
-      mesh.frustumCulled = false
-      mesh.position.set(camera.position.x, camera.position.y, camera.position.z + 4)
-      return mesh
-    })
     const shown: THREE.Object3D[] = []
     scene.traverse((o) => {
       if (o.visible) return
@@ -2898,32 +2888,51 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       shown.push(o)
     })
     const breathe = () => new Promise((done) => requestAnimationFrame(done))
+    await renderer.compileAsync(scene, camera)
+    for (const o of shown) o.visible = false
+    report(0.7)
+    await breathe()
+    paint()
     // The first frames that move anything run the simulation cold, slow enough to stall the entrance.
     // A few real ones here, behind the cover, get it compiled for these very bodies. (Reduced motion
     // never moves anything.)
-    const rehearse = () => {
-      if (reducedMotion) return
+    if (!reducedMotion) {
       rehearsing = true
       for (let k = 0; k < 6; k++) frame(1 / 60)
       rehearsing = false
     }
-    await renderer.compileAsync(scene, camera)
-    report(0.3)
-    await breathe()
-    paint()
-    rehearse()
+    report(1)
+  }
+  /**
+   * A probe per shared toy material, behind the camera, drawn through every pass by the live frames
+   * (shadow, the screen-space targets, the final image) once its pipelines are built: a toy that comes
+   * later then compiles nothing mid-play. One batch at a time while the page is idle.
+   */
+  const warmProbes = async () => {
+    const ball = new THREE.SphereGeometry(0.05, 6, 4)
+    ball.setAttribute('rest', ball.attributes.position.clone())
+    ball.setAttribute('outline', new THREE.BufferAttribute(new Float32Array(ball.attributes.position.count).fill(0.01), 1))
+    const idle = () =>
+      new Promise<void>((done) => ('requestIdleCallback' in window ? requestIdleCallback(() => done(), { timeout: 2000 }) : setTimeout(done, 60)))
+    const probes = [...itemMats.shaders(), toyShadowMat, miniMat, miniHull, miniShadow]
     const BATCHES = 3
-    for (let b = 0; b < BATCHES; b++) {
-      const batch = probes.filter((_, i) => i % BATCHES === b)
+    for (let b = 0; b < BATCHES && !gone; b++) {
+      await idle()
+      if (gone) break
+      const batch = probes
+        .filter((_, i) => i % BATCHES === b)
+        .map((m) => {
+          const mesh = new THREE.Mesh(ball, m)
+          mesh.frustumCulled = false
+          mesh.position.set(camera.position.x, camera.position.y, camera.position.z + 4)
+          return mesh
+        })
       scene.add(...batch)
-      await renderer.compileAsync(scene, camera)
-      await breathe()
-      paint()
-      rehearse()
+      await renderer.compileAsync(scene, camera).catch(() => {})
+      // Two live frames draw them through every pass, then they go.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
       scene.remove(...batch)
-      report(0.3 + (0.7 * (b + 1)) / BATCHES)
     }
-    for (const o of shown) o.visible = false
     ball.dispose()
   }
 
@@ -3153,7 +3162,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (entered || gone) return
     entered = true
     stage.start(frame)
-    void prefetchModels()
+    void warmProbes().then(prefetchModels)
     if (reducedMotion) return
     // Entrance: pop, hop, shake it off, then look at you.
     jump(0, 4.2, 0, 0.18)
