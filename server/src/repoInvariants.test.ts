@@ -31,6 +31,19 @@ describe("dependencies", () => {
 })
 
 describe("CI", () => {
+  test("main branch protection is a checks-only GitHub API payload", () => {
+    const protection = JSON.parse(read(".github/branch-protection.json"))
+    expect(Object.keys(protection).filter((key) => key.startsWith("//"))).toEqual([])
+    expect(protection.required_status_checks).toEqual({
+      strict: true,
+      checks: [
+        { context: "pr-gate", app_id: 15368 },
+        { context: "Devin Review", app_id: 811515 },
+      ],
+    })
+    expect(protection.required_conversation_resolution).toBe(true)
+  })
+
   test("pr-gate starts immediately: no needs:, or merge UIs race the required check", () => {
     const workflow = read(".github/workflows/pr.yml")
     const job = workflow.slice(workflow.indexOf("\n  pr-gate:\n") + 1)
