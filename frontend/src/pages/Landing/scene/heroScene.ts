@@ -59,6 +59,7 @@ export type HeroSceneOptions = {
   field: PaintedField
   reducedMotion: boolean
   onFirstFrame: () => void
+  onLost: () => void
 }
 
 export type HeroScene = { dispose: () => void }
@@ -133,18 +134,28 @@ function paintedNormal(base: V3, normalTex: THREE.Texture, scale: number, streng
 type Spring = { x: number; v: number }
 
 export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene> {
-  const { canvas, host, field, reducedMotion, onFirstFrame } = opts
+  const { canvas, host, field, reducedMotion, onFirstFrame, onLost } = opts
   const narrow = () => host.clientWidth < 820
   // Shader clock; frozen under reduced motion so on-demand frames stay still.
   const T: F = reducedMotion ? float(0) : time
 
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: false })
+  let lost = false
+  let released = false
+  const onDeviceLost = renderer.onDeviceLost
+  renderer.onDeviceLost = (info) => {
+    if (lost || released) return
+    lost = true
+    onDeviceLost.call(renderer, info)
+    onLost()
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, narrow() ? 1.5 : 1.75))
   renderer.toneMapping = THREE.NoToneMapping
   // three loses a WebGL2 fallback's context only when it made the canvas
   // itself; this one is ours, so hand the context back here. Browsers cap
   // how many a tab may hold, and every orientation flip builds a new one.
   const releaseRenderer = () => {
+    released = true
     const backend = renderer.backend as { isWebGLBackend?: boolean; gl?: WebGL2RenderingContext | null }
     const gl = backend.isWebGLBackend ? backend.gl : null
     void renderer
@@ -342,6 +353,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
   // leave the painted still, with no drag handlers for a droplet never drawn.
   try {
     await renderer.compileAsync(scene, camera)
+    if (lost) throw new Error('Hero GPU context lost during setup')
   } catch (error) {
     releaseRenderer()
     throw error
