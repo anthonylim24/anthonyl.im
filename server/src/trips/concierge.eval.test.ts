@@ -225,6 +225,23 @@ test("Concierge offline scorecard: dates, bookings, hours, sources, routes, prop
   }
 
   {
+    // The tool does the clock arithmetic against the planned start, so a
+    // 15:04 arrival is never called a fit for a 15:00 stop.
+    const r = await ask(
+      [
+        { parts: [call("get_directions", { from: museum.id, to: castle.id, dayId: "d-2", departTime: "14:30" })] },
+        { parts: [say("Walking gets you there at 15:04, four minutes late: leave by 14:26 or take a taxi.")] },
+      ],
+      { routes: fakeRoutes().routes, prompt: "Do we make the castle on time if we walk at 14:30?" },
+    )
+    const vs = (r.toolAnswers[0]?.response as Record<string, any>).arrivalVsPlan
+    grade("arrival against the plan", "route and time", { walk: vs?.walk, taxi: vs?.taxiOrRideHail }, {
+      walk: "15:04, 4 min after the 15:00 start: late",
+      taxi: "14:39, 21 min before the 15:00 start: on time",
+    })
+  }
+
+  {
     // Three legs in one round: only the links that are shown are announced.
     const routes = fakeRoutes()
     const legs = [[museum.id, castle.id], [castle.id, museum.id], [museum.id, castle.id]]

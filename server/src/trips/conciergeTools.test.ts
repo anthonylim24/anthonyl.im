@@ -219,6 +219,17 @@ describe("get_directions", () => {
     expect((await runGetDirections({ from: "maat", to: "nowhere at all" }, ctx)).error).toContain("destination")
   })
 
+  it("compares each arrival with the planned start of the stop", async () => {
+    const ctx = makeCtx({ routes: async ({ mode }) => ({ mode, minutes: mode === "walk" ? 25 : 12, km: 2 }) })
+    const out = await runGetDirections({ from: "maat", to: "ramiro", dayId: "day-1", departTime: "20:10" }, ctx)
+    expect(out.arrivalVsPlan).toMatchObject({
+      walk: "20:35, 5 min after the 20:30 start: late",
+      taxiOrRideHail: "20:22, 8 min before the 20:30 start: on time",
+    })
+    // No departure time and none from the origin's planned end: no guess.
+    expect((await runGetDirections({ from: "maat", to: "ramiro", dayId: "day-1" }, ctx)).arrivalVsPlan).toBeUndefined()
+  })
+
   it("opens the Maps link in the mode the answer leads with", async () => {
     const linkFor = async (walkMin: number, departs?: string) => {
       const ctx = makeCtx({

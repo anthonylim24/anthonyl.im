@@ -78,6 +78,10 @@ export function normaliseTime(value: unknown): string | undefined {
 }
 
 const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+const clock = (minutes: number) => {
+  const m = ((minutes % 1440) + 1440) % 1440
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`
+}
 
 /** Walking estimate between two points: straight line plus a street detour. */
 export function walkEstimate(a: LatLng, b: LatLng): { minutes: number; meters: number } {
@@ -738,7 +742,7 @@ async function resolvePoint(
   value: unknown,
   ctx: ConciergeToolContext,
   dayId?: string,
-): Promise<{ name: string; point: LatLng } | null> {
+): Promise<{ name: string; point: LatLng; stop?: { day: TripDay; item: ItineraryItem } } | null> {
   const key = str(value)
   if (!key) return null
   if (/^(me|here|my location|current location)$/i.test(key)) {
@@ -750,7 +754,7 @@ async function resolvePoint(
   if (place?.lat != null && place.lng != null) return { name: place.name, point: { lat: place.lat, lng: place.lng } }
   const stop = findItem(ctx.trip, key, dayId)
   const stopPoint = itemPoint(stop?.item)
-  if (stop && stopPoint) return { name: stop.item.location?.name || stop.item.title, point: stopPoint }
+  if (stop && stopPoint) return { name: stop.item.location?.name || stop.item.title, point: stopPoint, stop }
   if (ctx.searchPlaces) {
     const [hit] = await ctx
       .searchPlaces({ query: stop?.item.title ?? key, center: defaultAnchor(ctx, dayId)?.point ?? null, radiusMeters: 20_000, limit: 1, signal: ctx.signal })
@@ -777,7 +781,8 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   if (!from || !to) return { error: `Could not locate ${!from ? "the origin" : "the destination"}. Ask the traveller which place they mean.` }
 
   const day = ctx.trip.days.find((d) => d.id === dayId)
-  const time = normaliseTime(args.departTime) ?? (day?.id === ctx.todayId ? ctx.clock : undefined)
+  const fromEnd = from.stop?.day.id === dayId ? from.stop?.item.endTime : undefined
+  const time = normaliseTime(args.departTime) ?? (day?.id === ctx.todayId ? ctx.clock : fromEnd)
   const departAt = day && time ? zonedToUtc(day.date, time, ctx.trip.timezone) : null
   const lookup = (mode: RouteMode) =>
     ctx.routes!({ from: from.point, to: to.point, mode, departAt, timeZone: ctx.trip.timezone, signal: ctx.signal }).catch(() => null)
@@ -818,6 +823,26 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   if (time && day) out.departing = `${weekday(day.date)} ${time}`
   if (walk) out.walk = `${walk.minutes} min (${walk.km} km)`
   if (drive) out.taxiOrRideHail = `${drive.minutes} min driving (${drive.km} km), before waiting time`
+  const starts = to.stop?.day.id === dayId ? to.stop?.item.time : undefined
+  if (time && starts) {
+    // Do the clock arithmetic here: the model misjudges 15:34 against 15:30.
+    const fit = (arrives: number) => {
+      const gap = arrives - clockMinutes(starts)
+      const at = clock(arrives)
+      return gap > 0 ? `${at}, ${gap} min after the ${starts} start: late` : `${at}, ${-gap} min before the ${starts} start: on time`
+    }
+    const leave = clockMinutes(time)
+    out.arrivalVsPlan = {
+      ...(walk ? { walk: fit(leave + walk.minutes) } : {}),
+      ...(transit?.departs && transit.arrives
+        ? { publicTransport: fit(clockMinutes(transit.arrives) + (clockMinutes(transit.arrives) < leave ? 24 * 60 : 0)) }
+        : transit
+          ? { publicTransport: fit(leave + transit.minutes) }
+          : {}),
+      ...(drive ? { taxiOrRideHail: fit(leave + drive.minutes) } : {}),
+      note: `${to.name} is planned for ${starts}. If an arrival is late, say so and suggest leaving earlier or shifting the stop.`,
+    }
+  }
   if (transit) {
     out.publicTransport = {
       total: `${transit.minutes} min`,

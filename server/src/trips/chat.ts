@@ -424,7 +424,7 @@ export function buildTripChatSystemInstruction(
       ? `- find_places: Google Maps lookup around a stop of the trip. Use it for EVERY venue you recommend, and to check the hours of a planned stop. Pass nearItemId (the stop they will be at) plus dayId and time, so the result carries that day's hours, whether it is open then, and the walk. Prefer places that are open at the time and close to the stop; never recommend one the result marks CLOSED at that time without saying so.`
       : `- Place lookup is not available on this server: verify venues with Google Search and say that hours were not checked on Maps.`,
     tools.directions
-      ? `- get_directions: real routes (transit lines and stops, walking, driving). Use it for "how do I get", "how long", "when should we leave". Quote the line, the stops and the minutes it returns. Pass mode when they name one (walk, transit, drive).`
+      ? `- get_directions: real routes (transit lines and stops, walking, driving). Use it for "how do I get", "how long", "when should we leave". Quote the line, the stops and the minutes it returns. Pass mode when they name one (walk, transit, drive). When it returns arrivalVsPlan, trust its on time or late verdict over your own arithmetic.`
       : null,
     tools.search
       ? `- Google Search: for anything that changes and that Maps does not know: temporary closures, strikes, events, ticket rules, prices, whether booking is needed. Say in a word where a fact came from ("per Google Maps", "the venue's site says").`
