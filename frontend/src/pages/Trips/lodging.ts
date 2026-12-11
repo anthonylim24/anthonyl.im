@@ -84,8 +84,8 @@ interface Stay {
 }
 
 /**
- * Where the traveller sleeps on the night of each day. A stay with a
- * check-out date covers every night from its own day to the night before
+ * Where the traveller sleeps on the night of each day, ignoring skipped
+ * stays. A check-out date covers every night from check-in to the night before
  * check-out. One without covers its own night and each one after until the
  * next stay starts; the trip's last day is the day they leave, so the guess
  * stops short of it. A stay that starts on a day takes that night from one
@@ -94,7 +94,7 @@ interface Stay {
 export function nightsByDay(trip: Pick<Trip, "days">): Map<string, StayNight> {
   const stays: Stay[] = []
   trip.days.forEach((day, index) => {
-    const item = [...day.items].reverse().find(isLodging)
+    const item = [...day.items].reverse().find((item) => item.status !== "skipped" && isLodging(item))
     if (!item) return
     const end = item.reservation?.endDate
     stays.push({ index, day, item, until: end && end > day.date ? end : undefined })

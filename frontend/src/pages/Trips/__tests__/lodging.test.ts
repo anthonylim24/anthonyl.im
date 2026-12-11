@@ -87,6 +87,15 @@ describe("nightsByDay", () => {
     expect(lodgingForNight(t, "day-4")).toMatchObject({ itemId: "h1", night: 4 })
   })
 
+  it("does not let a skipped stay replace or shorten the active stay", () => {
+    const skipped = { ...stay("h2", "Turtle Bay", "2027-02-09"), status: "skipped" as const }
+    const overlap = week([stay("h1", "Halekulani", "2027-02-10")], [], [skipped])
+    const openEnded = week([aulani], [], [skipped])
+    expect(lodgingForNight(overlap, "day-3")).toMatchObject({ itemId: "h1", night: 3, nights: 4 })
+    expect(lodgingForNight(openEnded, "day-3")).toMatchObject({ itemId: "h1", night: 3, nights: 4 })
+    expect(lodgingForNight(week([skipped]), "day-1")).toBeNull()
+  })
+
   it("without a check-out, lasts until the next stay and stops short of the day they leave", () => {
     const t = week([aulani], [], [stay("h2", "Turtle Bay")])
     expect(lodgingForNight(t, "day-1")).toMatchObject({ itemId: "h1", night: 1, nights: 2 })

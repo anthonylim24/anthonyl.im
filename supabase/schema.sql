@@ -513,14 +513,16 @@ begin
      lat, lng, google_place_id, phone, rating, business_types,
      is_subject, confidence, confidence_band, supporting_quote,
      signal_source, vote_count, geocode_source, geocode_kakao_id,
-     geocode_disagree, busyness, busyness_source, busyness_confidence, status, extracted_at, legacy_rank_at)
+     geocode_disagree, busyness, busyness_source, busyness_confidence, status, extracted_at, legacy_rank_at,
+     busyness_due_at)
   select source_post_id, p_user_id, name, name_romanized, city, category, address,
          lat, lng, google_place_id, phone, rating, business_types,
          is_subject, confidence, confidence_band, supporting_quote,
          signal_source, vote_count, geocode_source, geocode_kakao_id,
          geocode_disagree, busyness, busyness_source, busyness_confidence, 'extracted',
          ip.extracted_at,
-         case when ip.extracted_at is null then coalesce(ip.legacy_rank_at, ip.created_at) end
+         case when ip.extracted_at is null then coalesce(ip.legacy_rank_at, ip.created_at) end,
+         case when ip.busyness_due_at is not null then 'epoch'::timestamptz end
     from public.instagram_places ip
    where ip.post_id = source_post_id
      and ip.user_id <> p_user_id
@@ -607,6 +609,45 @@ alter table public.instagram_places
 
 alter table public.instagram_places
   add column if not exists busyness_confidence real default null;
+
+alter table public.instagram_places
+  add column if not exists busyness_due_at timestamptz,
+  add column if not exists busyness_attempts int not null default 0;
+
+create index if not exists instagram_places_busyness_due_idx
+  on public.instagram_places (busyness_due_at, id)
+  where busyness_due_at is not null;
+
+-- The due time is also the lease token. A retry or a re-extraction
+-- invalidates it, so an obsolete worker can never annotate a newer row.
+create or replace function public.ig_claim_busyness()
+returns table (
+  id bigint, name text, name_romanized text, city text, category public.ig_place_category,
+  lat double precision, lng double precision, geocode_kakao_id text,
+  busyness_due_at timestamptz, busyness_attempts int
+)
+language sql
+set search_path = '' as $$
+  update public.instagram_places ip
+     set busyness_due_at = clock_timestamp() + interval '2 minutes',
+         busyness_attempts = ip.busyness_attempts + 1
+   where ip.id = (
+     select p.id from public.instagram_places p
+      where p.busyness_due_at <= now()
+        and exists (
+          select 1 from public.instagram_jobs j
+           where j.user_id = p.user_id and j.post_id = p.post_id and j.status = 'done'
+        )
+      order by p.busyness_due_at, p.id
+      limit 1
+      for update of p skip locked
+   )
+  returning ip.id, ip.name, ip.name_romanized, ip.city, ip.category, ip.lat, ip.lng,
+            ip.geocode_kakao_id, ip.busyness_due_at, ip.busyness_attempts;
+$$;
+
+revoke execute on function public.ig_claim_busyness() from public, anon, authenticated;
+grant execute on function public.ig_claim_busyness() to service_role;
 
 -- ============================================================
 -- IG place → itinerary day assignment
