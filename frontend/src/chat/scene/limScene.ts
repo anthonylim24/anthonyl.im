@@ -19,7 +19,9 @@ import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
-import { Swarm, type Mover, type SwarmWorld } from '../../three/swarm'
+import { pitCountOf, pitLayout } from '../../three/pitLayout'
+import type { PitBody } from '../../three/swarmHost'
+import type { PitSim } from './limPit'
 import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
@@ -158,17 +160,20 @@ const G = 14
 const ITEM_G = 16
 const MINIS = 6
 const MAX_ITEMS = 6
-/** The ball pit: most balls at once (a full pit recycles its oldest), their colours, how fast a pour drops them
- * (balls a second), and how long they stay before they shrink away, over `PIT_DRAIN_S`. */
-const PIT_CAP = 1200
+/** The ball pit: most balls at once on WebGPU and on WebGL2 (a full pit recycles its oldest), their colours, the
+ * least balls a pour drops a second and how long the rest takes (the pour is timed by the wall clock), the pit
+ * size up to which balls keep their full size, the pit floor's back and front, and how long the balls stay
+ * before they shrink away, over `PIT_DRAIN_S`. A typed "ball pit" pours half the pit. */
+const PIT_CAP_WEBGPU = 10000
+const PIT_CAP_WEBGL = 4000
 const PIT_COLOURS = ['#9FD3FF', '#FF8FA8', '#FFD25E', '#B7F0A6', '#C7B6FF', '#FFB48A']
 const PIT_RATE = 300
-/** Balls a typed "ball pit" pours. */
-const PIT_POUR = 400
+const PIT_POUR_S = 2
+const PIT_FULL_SIZE = 3000
+const PIT_BACK = -2.6
+const PIT_FRONT = 1.6
 const PIT_S = 45
 const PIT_DRAIN_S = 1.2
-/** How much darker a ball buried among its neighbours is than one on its own (its contact shade). */
-const PIT_CROWD_DARK = 0.42
 const MINI = 0.36
 /** Where the backdrop's ground meets its sky, as a fraction of the canvas height (see env.ts). */
 const HORIZON = 0.47
@@ -294,6 +299,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   opts.onProgress?.('gpu', 0.2)
   renderer.setClearColor(0x000000, 0)
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true
+  const pitCap = webgpu ? PIT_CAP_WEBGPU : PIT_CAP_WEBGL
   const gpuQueue = (renderer.backend as { device?: GPUDevice }).device?.queue
   tier = startTier(graphics, { webgpu, still: reducedMotion, phone: mobile }, readFit())
   opts.onRenderer?.(webgpu ? 'webgpu' : 'webgl2', tier)
@@ -1022,7 +1028,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       toy.jelly.spin(0, 0, (Math.random() - 0.5) * k * 2)
     }
     // The ball pit round it jumps too.
-    pit?.swarm.shock(x, z, Math.min(7, power * 1.6), 1.4 + power * 0.2)
+    pit?.shocks.push(x, z, Math.min(7, power * 1.6), 1.4 + power * 0.2)
   }
 
   // ── Moves ────────────────────────────────────────────────────────
@@ -2595,145 +2601,152 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
 
   // ── Ball pit (the "ball pit" easter egg) ──────────────────────────
-  // Hundreds of gumballs poured over the stage. They are not toys (each toy is a soft body with its own
-  // mesh, six at most): they are the `Swarm`'s balls, one instanced draw per colour and one for all their
-  // shadows, bumping into Lim, the toys and the fixtures as ellipsoids and colliders, and shoving them back.
+  // Thousands of gumballs poured over the stage. They are not toys (each toy is a soft body with its own
+  // mesh, six at most): they are a `Swarm`'s balls, stepped in a worker (`limPit.ts`, fetched on the first
+  // pour) and drawn as one instanced mesh per colour and one for all their shadows. They bump into Lim, the
+  // toys and the fixtures as ellipsoids and colliders, and shove them back a frame later.
   type Pit = ReturnType<typeof makePit>
   let pit: Pit | null = null
   const makePit = () => {
-    const swarm = new Swarm(PIT_CAP)
+    const { slots } = pitLayout(pitCap, PIT_COLOURS.length)
     const geo = new THREE.SphereGeometry(1, 14, 10)
     const fills = PIT_COLOURS.map((hex) => {
-      const mesh = new THREE.InstancedMesh(geo, itemMats.fill({ color: hex }), PIT_CAP)
+      const mesh = new THREE.InstancedMesh(geo, itemMats.fill({ color: hex }), slots)
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-      // Each ball's shade: darker the more balls crowd round it, so a pile has depth (`drawPit`).
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PIT_CAP * 3).fill(1), 3)
+      // Each ball's shade: darker the more balls crowd round it, so a pile has depth.
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(slots * 3).fill(1), 3)
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
       mesh.count = 0
       mesh.frustumCulled = false
       return mesh
     })
-    const shadows = new THREE.InstancedMesh(flat, toyShadowMat, PIT_CAP)
+    const shadows = new THREE.InstancedMesh(flat, toyShadowMat, pitCap)
     shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     shadows.count = 0
     shadows.frustumCulled = false
     shadows.renderOrder = 1
     shadows.userData.strength = u.lit ? 0.22 : 0.3
     scene.add(...fills, shadows)
-    /** One mover per soft body in play, reused frame to frame. */
-    const movers: (Mover & { body: Jelly })[] = []
     return {
-      swarm, fills, shadows, movers,
-      /** Balls still to drop, and when the pit drains (its balls shrink away). */
+      fills, shadows,
+      sim: null as PitSim | null,
+      /** Balls still to drop, how many a second (wall time, so a slow frame rate does not slow the pour), and when the last dropped. */
       pending: 0,
+      rate: PIT_RATE,
+      droppedAt: 0,
+      /** Ball size for this pour: a bigger pit has smaller balls, so it spreads instead of piling to the ceiling. */
+      size: 1,
+      /** When the pit drains (its balls shrink away). */
       drainAt: Infinity,
-      /** Draw the balls again: something moved, or they shrink. */
-      dirty: false,
-      /** The last step's cost in ms (read by the dev frame hook). */
+      /** When the last step was sent (wall time, s). */
+      sentAt: performance.now() / 1000,
+      /** The bodies the last step was sent, in order, for its pushes. */
+      bodies: [] as Jelly[],
+      shocks: [] as number[],
+      frame: undefined as Float32Array | undefined,
+      count: 0,
+      awake: 0,
+      /** The last step's cost in ms, in the worker (read by the dev frame hook). */
       ms: 0,
     }
   }
-  // Deep enough that balls spill in front of Lim, with walls past the stage's sides that lean in, so the
-  // heap's edges slope away instead of standing as a wall.
-  const pitWorld: SwarmWorld = { gravity: ITEM_G, floor: 0, minX: -3, maxX: 3, minZ: -1.6, maxZ: 1.6, top: 6, lean: 0.6, colliders, movers: [] }
-  /** Drop `n` gumballs from above the stage over the next second and a half. */
+  /** Drop `n` gumballs from above the stage over the next two seconds or so. */
   const pour = (n: number) => {
     if (reducedMotion || gone) return
-    pit ??= makePit()
-    pit.pending = Math.min(PIT_CAP, pit.pending + Math.max(0, Math.floor(n)))
-    pit.drainAt = t + PIT_S
+    const p = (pit ??= makePit())
+    if (!p.pending) p.droppedAt = performance.now() / 1000
+    p.pending = Math.min(pitCap, p.pending + Math.max(0, Math.floor(n)))
+    p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
+    p.size = Math.min(1, Math.cbrt(PIT_FULL_SIZE / Math.max(1, Math.min(pitCap, p.count + p.pending))))
+    p.drainAt = t + PIT_S
+    if (!p.sim) {
+      import('./limPit')
+        .then(({ startPit }) => {
+          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_COLOURS.length)
+        })
+        .catch(() => {
+          if (pit) pit.pending = 0
+        })
+    }
     active(true)
   }
-  const stepPit = (dt: number) => {
-    if (!pit || (!pit.swarm.count && !pit.pending)) return
-    const { swarm } = pit
-    if (pit.pending > 0) {
-      for (let k = Math.min(pit.pending, Math.ceil(PIT_RATE * dt)); k > 0; k--, pit.pending--) {
-        // Round Lim, so they heap up about it and spill in front.
-        const x = THREE.MathUtils.clamp(lim.center[0] + (Math.random() * 2 - 1) * 1.8, -(reach - 0.3), reach - 0.3)
-        swarm.add(x, topY + 0.2 + Math.random() * 0.4, -0.8 + Math.random() * 2, (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, 0.085 + Math.random() * 0.03, Math.floor(Math.random() * PIT_COLOURS.length))
+  /** Takes the worker's last answer (pushes, sounds, the balls' instances), then sends it the next step. */
+  const stepPit = () => {
+    const p = pit
+    if (!p?.sim) return
+    const got = p.sim.take()
+    if (got) {
+      p.frame = got.frame
+      p.count = got.count
+      p.awake = got.awake
+      p.ms = got.ms
+      p.bodies.forEach((body, k) => {
+        const i = info.get(body)
+        if (!i || !got.hit[k] || Math.hypot(got.push[k * 3], got.push[k * 3 + 1], got.push[k * 3 + 2]) < 1e-4) return
+        if (i.toy) wakeToy(i.toy)
+        body.kick(got.push[k * 3] / i.m, got.push[k * 3 + 1] / i.m, got.push[k * 3 + 2] / i.m)
+      })
+      got.colliderHit.forEach((hit, k) => {
+        if (colliders[k] && hit > colliders[k].hit) colliders[k].hit = hit
+      })
+      if (got.impact > 4 && t - lastClink > 0.12) {
+        lastClink = t
+        sound.squeak()
       }
+      if (got.fresh) showPit(p, got.frame)
+      if (!got.count && !p.pending) p.drainAt = Infinity
     }
-    // Lim, the minis and every toy in play are movers: ellipsoids the balls push out of and push.
-    const { movers } = pit
-    movers.length = 0
+    if (p.sim.busy || (!p.count && !p.pending)) return
+    const now = performance.now() / 1000
+    const n = Math.min(p.pending, Math.floor((now - p.droppedAt) * p.rate))
+    p.pending -= n
+    p.droppedAt = p.pending ? p.droppedAt + n / p.rate : now
+    // Lim, the minis and every toy in play are bodies: ellipsoids the balls push out of and push.
+    p.bodies.length = 0
+    const sent: PitBody[] = []
     for (const body of bodies) {
       const i = info.get(body)!
       if (i.toy && (i.toy.worn || i.toy.eatenAt >= 0)) continue
-      const m: Mover & { body: Jelly } = { body, c: [0, 0, 0], half: [0, 0, 0], v: [0, 0, 0], push: [0, 0, 0], hit: false }
-      centreOf(body, i, m.c)
-      m.half[0] = reachOf(body, i, 1, 0, 0)
-      m.half[1] = reachOf(body, i, 0, 1, 0)
-      m.half[2] = reachOf(body, i, 0, 0, 1)
-      body.velocity(m.v)
-      movers.push(m)
+      const b: PitBody = { c: [0, 0, 0], half: [reachOf(body, i, 1, 0, 0), reachOf(body, i, 0, 1, 0), reachOf(body, i, 0, 0, 1)], v: [0, 0, 0] }
+      centreOf(body, i, b.c)
+      body.velocity(b.v)
+      p.bodies.push(body)
+      sent.push(b)
     }
     const goal = goalOf()
     const hoop = hoopOf()
-    pitWorld.gravity = ITEM_G * air().gravity
-    pitWorld.minX = goal ? goal.back : -(reach + 0.6)
-    pitWorld.maxX = hoop ? hoop.back + 0.25 : reach + 0.6
-    pitWorld.top = topY + 1
-    pitWorld.movers = movers
-    const t0 = performance.now()
-    swarm.step(dt, pitWorld)
-    pit.ms = performance.now() - t0
-    for (const m of movers) {
-      if (!m.hit || Math.hypot(m.push[0], m.push[1], m.push[2]) < 1e-4) continue
-      const i = info.get(m.body)!
-      if (i.toy) wakeToy(i.toy)
-      m.body.kick(m.push[0] / i.m, m.push[1] / i.m, m.push[2] / i.m)
-    }
-    if (swarm.impact > 4 && t - lastClink > 0.12) {
-      lastClink = t
-      sound.squeak()
-    }
-    swarm.impact = 0
-    pit.dirty ||= swarm.awake > 0 || t > pit.drainAt
+    const minX = goal ? goal.back : -(reach + 0.6)
+    const maxX = hoop ? hoop.back + 0.25 : reach + 0.6
+    p.sim.send({
+      // Wall time since the last step, so the pit keeps time however slow the frames come.
+      dt: Math.min(0.5, now - p.sentAt),
+      // Deep enough that balls spill in front of Lim and well behind him, with walls past the stage's sides that
+      // lean in, so the heap's edges slope away instead of standing as a wall.
+      world: { gravity: ITEM_G * air().gravity, floor: 0, minX, maxX, minZ: PIT_BACK, maxZ: PIT_FRONT, top: topY + 1, lean: 0.6 },
+      colliders,
+      bodies: sent,
+      // Over the whole stage, Lim too.
+      drop: { n, minX: -(reach - 0.3), maxX: reach - 0.3, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size },
+      shocks: p.shocks.splice(0),
+      shrink: t > p.drainAt ? Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S) : 1,
+      frame: p.frame,
+    })
+    p.frame = undefined
+    p.sentAt = now
   }
-  /** Lay out every ball's instance (and its shadow) by colour; past `drainAt` they shrink away and the pit empties. */
-  const drawPit = () => {
-    if (!pit || !pit.dirty) return
-    pit.dirty = false
-    const { swarm, fills, shadows } = pit
-    const shrink = t > pit.drainAt ? Math.max(0, 1 - (t - pit.drainAt) / PIT_DRAIN_S) : 1
-    if (shrink === 0) {
-      swarm.clear()
-      pit.drainAt = Infinity
-    }
-    for (const m of fills) m.count = 0
-    const shade = shadows.instanceMatrix.array as Float32Array
-    for (let i = 0; i < swarm.count; i++) {
-      const mesh = fills[swarm.tag[i]]
-      const at = mesh.instanceMatrix.array as Float32Array
-      const tint = mesh.instanceColor!.array as Float32Array
-      tint.fill(1 - PIT_CROWD_DARK * THREE.MathUtils.smoothstep(swarm.crowd[i], 3, 10), mesh.count * 3, mesh.count * 3 + 3)
-      const o = mesh.count++ * 16
-      const r = swarm.r[i] * shrink
-      const x = swarm.p[i * 3]
-      const y = swarm.p[i * 3 + 1]
-      const z = swarm.p[i * 3 + 2]
-      at.fill(0, o, o + 16)
-      at[o] = at[o + 5] = at[o + 10] = r
-      at[o + 12] = x
-      at[o + 13] = y
-      at[o + 14] = z
-      at[o + 15] = 1
-      // A soft disc on the floor under it, smaller the higher it is (`flat` turned to lie on the floor).
-      const size = (3 * r) / (1 + Math.max(0, y - r) * 1.5)
-      const q = i * 16
-      shade.fill(0, q, q + 16)
-      shade[q] = size
-      shade[q + 6] = -size
-      shade[q + 9] = size
-      shade[q + 12] = x
-      shade[q + 13] = -0.03
-      shade[q + 14] = z
-      shade[q + 15] = 1
-    }
-    shadows.count = swarm.count
-    shadows.instanceMatrix.needsUpdate = true
-    for (const m of fills) m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true
+  /** Copies the worker's instances into the meshes. */
+  const showPit = (p: Pit, frame: Float32Array) => {
+    const at = pitLayout(pitCap, PIT_COLOURS.length)
+    p.fills.forEach((mesh, c) => {
+      const n = pitCountOf(p.count, PIT_COLOURS.length, c)
+      ;(mesh.instanceMatrix.array as Float32Array).set(frame.subarray(at.matrices(c), at.matrices(c) + n * 16))
+      ;(mesh.instanceColor!.array as Float32Array).set(frame.subarray(at.tints(c), at.tints(c) + n * 3))
+      mesh.count = n
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
+    })
+    ;(p.shadows.instanceMatrix.array as Float32Array).set(frame.subarray(at.shadows, at.shadows + p.count * 16))
+    p.shadows.count = p.count
+    p.shadows.instanceMatrix.needsUpdate = true
   }
 
   const stepToys = (dt: number) => {
@@ -3271,7 +3284,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     await (post ? post.compile() : renderer.compileAsync(scene, camera)).catch(() => {})
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-    p.dirty = true
+    if (!p.count) for (const m of [...p.fills, p.shadows]) m.count = 0
   }
 
   const drift: Vec3 = [0, 0, 0]
@@ -3287,7 +3300,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (mood !== 'idle' || lightMoving || t < 3 || t - lastActive < 1.5 || popped || grabbed || held || errand || keepy || call || rally) return false
     if (dance || flip || spin || conjuring || t < dizzyUntil || t < hugUntil || (act && t < act.until + 0.3)) return false
     if (toys.some((toy) => !toy.asleep) || pools.some((p) => p.mesh.visible) || weather.mesh.visible) return false
-    if (pit && (pit.pending || pit.swarm.awake || t > pit.drainAt)) return false
+    if (pit && (pit.pending || pit.awake || t > pit.drainAt)) return false
     lim.velocity(drift)
     return Math.hypot(drift[0], drift[1], drift[2]) < 0.3
   }
@@ -3328,7 +3341,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       stepToys(dt)
       tickQuirks(dt)
       collide()
-      stepPit(dt)
+      stepPit()
       referee()
       for (const body of bodies) {
         const hit = walls(body)
@@ -3394,7 +3407,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     tuft.step(dt, onSkin)
     for (const p of pools) p.step(dt, t, camera)
     updateMinis()
-    drawPit()
     for (const toy of toys) {
       if (toy.asleep && !first) continue
       if (toy.look.skinned) skinJelly(toy.geo, toy.jelly, 0.045, toy.jelly.floor)
@@ -3416,7 +3428,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const sent = performance.now()
     note(cpuMs, sent - began)
     void gpuQueue?.onSubmittedWorkDone().then(() => note(gpuMs, performance.now() - sent))
-    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.swarm.awake ?? 0, pit?.swarm.count ?? 0])
+    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.awake ?? 0, pit?.count ?? 0])
     if (opts.onAnchor) {
       lim.attach(headTopRest, tmp)
       const [ax, ay] = toHost(tmp)
@@ -3436,6 +3448,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   /** Let go of everything: the host's listeners, the passes, the stage and its GPU, every mesh. */
   const teardown = () => {
     gone = true
+    pit?.sim?.dispose()
     clearTimeout(cheerTimer)
     host.removeEventListener('pointerdown', onTap)
     pointer.dispose()
@@ -3672,7 +3685,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         emote('party!')
       } else if (kind === 'pop') later(0.3, pop)
       else if (kind === 'pit') {
-        pour(PIT_POUR)
+        pour(pitCap / 2)
         jump(0, 3.6, 0)
         setAct('whee', 2)
         sound.chime()
