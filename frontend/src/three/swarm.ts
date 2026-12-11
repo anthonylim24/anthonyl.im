@@ -67,7 +67,7 @@ const DAMPING = 0.25
 const MAX_SPEED = 14
 /** One ball's mass, against a soft body's mass of 1 per unit of its own (Lim is 6). */
 const BALL_MASS = 0.04
-/** A body slower than this is resting: it does not wake the balls it touches. */
+/** A body whose surface comes at a ball slower than this is resting there: it does not wake the ball. */
 const MOVER_REST = 0.45
 /** A ball must come at a body faster than this to push it. */
 const PUSH_MIN = 0.6
@@ -543,10 +543,11 @@ export class Swarm {
     p[k + 2] = m.c[2] + dz * s
     this.touched[i] = 1
     const own = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz
-    // A body only breathing (or as slow) is resting. A sleeping ball on it is moved out with it and sleeps on;
+    // A body whose surface comes at the ball no faster than a breath is resting there. A sleeping ball on it is moved out with it and sleeps on;
     // an awake one that comes at it gently stops on it, and being moved out with it gives it no speed (a
     // breath's swell, read as speed, kept a heap on Lim rolling for good).
-    if (m.v[0] * m.v[0] + m.v[1] * m.v[1] + m.v[2] * m.v[2] < MOVER_REST * MOVER_REST && (this.asleep[i] || own > -PUSH_MIN)) {
+    const mvn = m.v[0] * nx + m.v[1] * ny + m.v[2] * nz
+    if (mvn < MOVER_REST && (this.asleep[i] || own > -PUSH_MIN)) {
       const after = (p[k] - p0[k]) * nx + (p[k + 1] - p0[k + 1]) * ny + (p[k + 2] - p0[k + 2]) * nz
       const shift = this.asleep[i] ? 0 : after - Math.max(0, before)
       p0[k] = this.asleep[i] ? p[k] : p0[k] + nx * shift
@@ -556,7 +557,6 @@ export class Swarm {
     }
     this.rouse(i)
     // Bounce off it as off a wall moving with it, and push it back as hard.
-    const mvn = m.v[0] * nx + m.v[1] * ny + m.v[2] * nz
     const vn = own - mvn
     // Only a ball flying into it pushes back. Balls resting on it weigh nothing on it, and a ball the body
     // itself runs into does not kick it either: that kick set Lim bouncing under a full pit, and the bounce
