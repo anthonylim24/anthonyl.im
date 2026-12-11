@@ -48,6 +48,7 @@ Each app's first paint is a small scene in its own world, drawn in `index.html` 
 
 Code: `frontend/src/pages/Landing/`.
 
+- **Hero:** if the GPU context is lost, the live droplet is removed and the painted field stays visible for the rest of the visit.
 - **License:** commercial use needs a `three-blocks` license.
 
 ---
