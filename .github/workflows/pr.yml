@@ -21,6 +21,8 @@ name: PR Checks
 #     A `needs:` aggregate is invisible until siblings finish, which makes
 #     merge UIs (Cursor, `gh pr checks`) think CI is green and then fail
 #     squash-merge with "required status checks have not completed yet".
+#   - Ready PRs (except Dependabot) also require Devin Review to pass on
+#     the PR head commit.
 
 on:
   pull_request:
@@ -224,13 +226,16 @@ jobs:
       actions: read
       statuses: write
     steps:
-      - name: Wait for sibling jobs
+      - name: Wait for sibling jobs and Devin Review
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
           DETAILS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          IS_DRAFT: ${{ github.event.pull_request.draft == true }}
+          IS_DEPENDABOT: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
         run: |
           set -euo pipefail
 
@@ -257,6 +262,17 @@ jobs:
           }
 
           post_status pending "PR checks running"
+
+          wait_for_review=false
+          if [[ "$EVENT" != "pull_request" ]]; then
+            echo "Skipping Devin Review for $EVENT."
+          elif [[ "$IS_DRAFT" == "true" ]]; then
+            echo "Skipping Devin Review for a draft PR."
+          elif [[ "$IS_DEPENDABOT" == "true" ]]; then
+            echo "Skipping Devin Review for a Dependabot PR."
+          else
+            wait_for_review=true
+          fi
 
           deadline=$((SECONDS + 1320)) # 22 minutes; job timeout is 25
           while (( SECONDS < deadline )); do
@@ -287,6 +303,21 @@ jobs:
               fi
             done
 
+            if [[ "$wait_for_review" == "true" ]]; then
+              review_state=""
+              if statuses="$(gh api "repos/${REPO}/commits/${HEAD_SHA}/statuses?per_page=100")"; then
+                # GitHub returns commit statuses newest first.
+                review_state="$(jq -r 'first(.[] | select(.context == "Devin Review") | .state) // empty' <<<"$statuses")"
+              else
+                echo "WARN: failed to list commit statuses for ${HEAD_SHA}; retrying"
+              fi
+              case "$review_state" in
+                success) ;;
+                failure|error) failed+=("Devin Review=$review_state") ;;
+                *) pending+=("Devin Review") ;;
+              esac
+            fi
+
             if (( ${#pending[@]} == 0 )); then
               if (( ${#failed[@]} > 0 )); then
                 echo "::error::One or more PR checks failed — not safe to merge."
@@ -303,6 +334,6 @@ jobs:
             sleep 3
           done
 
-          echo "::error::Timed out waiting for sibling PR jobs to complete."
+          echo "::error::Timed out waiting for PR checks to complete."
           post_status failure "Timed out waiting for PR checks"
           exit 1
