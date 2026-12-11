@@ -22,7 +22,7 @@ import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } f
 import { pitBallSize, pitColourOf, pitLayout, pitPalette } from '../../three/pitLayout'
 import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
-import { dropPit, emptyPit, placePit, shockPit, takePit, type PitQueue } from './pitQueue'
+import { dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
 import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
@@ -2764,18 +2764,23 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     stage.requestRender()
   }
   /** Takes the worker's last answer (pushes, sounds, the balls' instances), then sends it the next step. */
-  const stepPit = () => {
+  const stepPit = (dt: number) => {
     const p = pit
     if (!p?.sim) return
     const got = takePit(p, p.sim)
     if (got) {
       p.ms = got.ms
       p.simS += got.simS
+      // The balls gathered their impulse over `simS` of their own simulation, and a body here has just moved
+      // `dt` of the scene's clock. Handed the lot, a body that had moved a fiftieth of a second took half a
+      // second of ball pushes, so a slow renderer threw Lim out of his own pit; he landed hard enough to
+      // thump the pit awake, which threw him out again, and 5,000 balls never slept.
+      const share = pushShare(got.simS, dt)
       p.bodies.forEach((body, k) => {
         const i = info.get(body)
         if (!i || !got.hit[k] || Math.hypot(got.push[k * 3], got.push[k * 3 + 1], got.push[k * 3 + 2]) < 1e-4) return
         if (i.toy) wakeToy(i.toy)
-        body.kick(got.push[k * 3] / i.m, got.push[k * 3 + 1] / i.m, got.push[k * 3 + 2] / i.m)
+        body.kick((got.push[k * 3] * share) / i.m, (got.push[k * 3 + 1] * share) / i.m, (got.push[k * 3 + 2] * share) / i.m)
       })
       got.colliderHit.forEach((hit, k) => {
         if (colliders[k] && hit > colliders[k].hit) colliders[k].hit = hit
@@ -2812,8 +2817,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     const { minX, maxX } = pitWalls()
     p.sim.send({
-      // Wall time since the last step, so the pit keeps time however slow the frames come.
-      dt: Math.min(0.5, now - p.sentAt),
+      // Wall time since the last step, whole, so the pit keeps time however slow the frames come. Capped here
+      // at half a second, the pit could not tell a half-second gap from a two-second one, and it meters its
+      // pour against the gap it is told: it then poured two seconds of balls into the half second of
+      // simulation it could afford. Measured at the 1.2 s gaps a 1280 x 800 stage hands it under SwiftShader,
+      // a 5,000-ball pour came to rest at 19.2 s of wall time against 27.6 s capped. What the pit may catch up
+      // in one message, and how long a gap it still meters a pour against, are its own (`MAX_CATCH_UP`,
+      // `MAX_POUR_GAP`).
+      dt: now - p.sentAt,
       // Deep enough that balls spill in front of Lim and well behind him, with walls past the stage's sides that
       // lean in, so the heap's edges slope away instead of standing as a wall.
       world: { gravity: ITEM_G * air().gravity, floor: 0, minX, maxX, minZ: PIT_BACK, maxZ: PIT_FRONT, top: topY + 1, lean: 0.6 },
@@ -3511,7 +3522,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       stepToys(dt)
       tickQuirks(dt)
       collide()
-      stepPit()
+      stepPit(dt)
       referee()
       for (const body of bodies) {
         const hit = walls(body)
@@ -3544,7 +3555,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       calmFrames = 0
       // Reduced motion: the clock is stopped and the frame above did not run, but a pit asked for in one
       // still frame has to be sent and taken over the frames that follow.
-      stepPit()
+      stepPit(0)
     }
     const simmed = performance.now()
     // The crossfade keeps to the clock, not to `dt` (capped at a 30th): at a few frames a second it took

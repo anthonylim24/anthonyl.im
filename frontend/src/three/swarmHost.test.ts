@@ -151,6 +151,22 @@ describe('PitHost', () => {
     expect(Math.max(...tops)).toBeLessThan(1.6)
   }, 30_000)
 
+  it('hands back a placed pit at rest, whatever is still rolling when its settle runs out', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seeded(7))
+    const n = 400
+    const host = new PitHost(n, 6)
+    // Half a second of settling for a pour that falls for longer than that: plenty is still in the air.
+    const out = host.step(step({ settle: 0.5, drop: { ...step().drop, n, size: 0.9 } }))
+    expect(out.count).toBe(n)
+    // No ball left moving, so the stage that placed it can go to its calm path and stay there: a handful of
+    // strays held awake kept the whole scene off it for as long as the pit stood.
+    expect(out.awake).toBe(0)
+    const was = Array.from(host.swarm.p.subarray(0, n * 3))
+    host.step(step({ frame: out.frame, drop: { ...step().drop, n: 0 } }))
+    expect(out.awake).toBe(0)
+    expect(Array.from(host.swarm.p.subarray(0, n * 3))).toEqual(was)
+  })
+
   it('draws a settled pour into a full pit, which swaps balls without changing the count', () => {
     vi.spyOn(Math, 'random').mockImplementation(seeded(3))
     const n = 300

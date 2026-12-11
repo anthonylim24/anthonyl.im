@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startPit, type PitSim } from '../scene/limPit'
-import { dropPit, emptyPit, placePit, shockPit, takePit, type PitQueue } from '../scene/pitQueue'
+import { dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from '../scene/pitQueue'
 import { PitHost, type PitFrame, type PitStep } from '../../three/swarmHost'
 
 /** The ball pit's worker, answering only when the test says the message has come back. */
@@ -143,6 +143,21 @@ describe('a step the pit could not afford', () => {
     const left = n! - got.poured
     expect(q.pending).toBe(left)
     expect(dropPit(q, sim, 2)).toBe(left)
+  })
+})
+
+describe('the impulse a body takes from the balls', () => {
+  it('is the share of it the body\'s own clock covers', () => {
+    // A frame and a message of the same length: the body takes the lot.
+    expect(pushShare(1 / 60, 1 / 60)).toBe(1)
+    // A message covering half a second of simulation, handed to a body that has moved a 24th of a second:
+    // a twelfth of it. Handed the lot, the pit threw Lim out of itself on a slow renderer.
+    expect(pushShare(0.5, 1 / 24)).toBeCloseTo(1 / 12, 5)
+    // Never more than the lot, however long the frame, and nothing at all while the clock is stopped.
+    expect(pushShare(1 / 60, 2)).toBe(1)
+    expect(pushShare(0.5, 0)).toBe(0)
+    // A message that covered no time at all (it could afford no step) has no impulse to share out.
+    expect(pushShare(0, 1 / 60)).toBe(1)
   })
 })
 

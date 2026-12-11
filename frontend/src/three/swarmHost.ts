@@ -181,6 +181,11 @@ export class PitHost {
       // Out of budget, or a settle that is poured and asleep: the rest of the pour goes back to the caller.
       if (settle ? dropped >= s.drop.n && swarm.awake === 0 : performance.now() - t1 > budget) break
     }
+    // A placed pit is a still pit: whatever is still rolling after its thirty seconds is laid down where it
+    // stands, since no later message will come to settle it. Left awake, a handful of strays held the stage
+    // off its calm path for as long as the pit stood -- measured, 32 balls of 5,000 -- and that is the one
+    // path a reader who asked for no motion is on.
+    if (settle) swarm.rest()
     // A camera that has moved sees round what covered a ball, so the frame is written again for it.
     let eyed = false
     if (s.eye && Math.hypot(s.eye[0] - this.eye[0], s.eye[1] - this.eye[1], s.eye[2] - this.eye[2]) > EYE_MOVE) {

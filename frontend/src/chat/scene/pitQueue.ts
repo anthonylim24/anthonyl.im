@@ -23,6 +23,13 @@ export type PitQueue = {
   frame: Float32Array | undefined
 }
 
+/**
+ * The share of the impulse the balls gave a body that the body takes: they gathered it over `simS` seconds of
+ * their own simulation, and the body has just moved `dt` of the scene's clock. The two agree at sixty frames a
+ * second; where the frames are slow they do not, and handing a body the lot threw Lim out of his own pit.
+ */
+export const pushShare = (simS: number, dt: number) => (simS > 1e-6 ? Math.min(1, Math.max(0, dt) / simS) : 1)
+
 /** Takes the simulation's last answer, if one came, into the queue. */
 export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   const got = sim.take()

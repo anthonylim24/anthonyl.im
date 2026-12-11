@@ -193,6 +193,20 @@ export class Swarm {
     this.awake = 0
   }
 
+  /**
+   * Put every ball to rest where it stands, and say how many were still moving. For a pit placed in one
+   * message for a reader who asked for no motion: the few balls still rolling after the settle had no later
+   * message to come to rest in, so the stage held them awake for ever -- which is motion, and keeps the whole
+   * scene off its calm path.
+   */
+  rest() {
+    const moving = this.awake
+    this.asleep.fill(1, 0, this.count)
+    this.v.fill(0, 0, this.count * 3)
+    this.awake = 0
+    return moving
+  }
+
   /** Stir every ball (the floor moved, gravity changed, something under them went). */
   wake() {
     this.asleep.fill(0, 0, this.count)
