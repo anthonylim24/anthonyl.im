@@ -71,6 +71,7 @@ import {
   vec4,
   vertexStage,
 } from 'three/tsl'
+import { viewportSharedTexture } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 import type { Vec3 } from '../../three/jelly'
 import type { Paint } from '../world/spec'
@@ -687,14 +688,15 @@ export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceA
 /** Gelatin bends light about as much as water (1.33); a little less keeps the stage behind Lim the right way up. */
 const IOR = 1.2
 
-/** How a channel's weight counts toward the brightness the blend lets through. */
-const LUMA = vec3(0.3, 0.55, 0.15)
-
 /**
  * How far toward white the jelly's milk scatters the room's light by day (`limJelly`): milky jelly
  * scatters paler than the colour it absorbs to. A shut lid takes the same, or it reads as a red cap.
  */
 const MILK_WHITE = 0.25
+
+/** How fast the jelly clouds along the unbent chord (`jellyFilter`), and how fast it absorbs to its colour along the bent one. */
+const MILK = 0.2
+const ABSORB = 0.75
 
 /**
  * The view ray's way through the jelly at this point: bent in at the surface, along a chord of Lim's
@@ -719,6 +721,26 @@ function crossing(px: Proxies, view: V3) {
   return { thick, depth, inward, exit: at.add(far.div(inv)), exitN: normalize(far.mul(inv)), eye: toWorld(eye) }
 }
 
+/** How far past the jelly the stage seen through it lies, along the bent ray, for the lens's shift on screen. */
+const BEHIND = 0.7
+
+/** How much of the bend the stage seen through keeps: whole, a ball of jelly shows the sky in its lower half and the floor round Lim never. */
+const LENS = 0.4
+
+/**
+ * The stage already drawn behind Lim, seen along the bent ray: the screen is read (one copy a frame,
+ * `viewportSharedTexture`) where the ray, carried on `BEHIND` past its way out, lands, so the floor's
+ * ring and a toy behind show through the body, shifted as a lens shifts them. Where the canvas is
+ * clear the page shows behind it, in its own colour (`page`). One read: each further node of its
+ * kind keeps a texture of its own and copies the screen again.
+ */
+function seenThrough(exit: V3, out: V3, page: V3): V3 {
+  const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(exit.add(out.mul(BEHIND)), 1))
+  const ndc = clip.xy.div(max(clip.w, 1e-3))
+  const stage = viewportSharedTexture(vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5)).clamp(0.001, 0.999)) as unknown as Node<'vec4'>
+  return stage.rgb.add(page.mul(float(1).sub(stage.a))) as unknown as V3
+}
+
 /**
  * What jelly of colour `base` does to light crossing it (`crossing`): it absorbs along the bent chord
  * (Beer–Lambert, tuned so the body's own colour comes through after about one radius) and clouds with
@@ -726,8 +748,8 @@ function crossing(px: Proxies, view: V3) {
  * and only the thin rim shows it.
  */
 function jellyFilter(base: V3, { thick, depth }: { thick: F; depth: F }) {
-  const sigma = log(max(base, vec3(0.02))).negate().mul(0.7)
-  const milk = float(1).sub(exp(depth.mul(-0.9)))
+  const sigma = log(max(base, vec3(0.02))).negate().mul(ABSORB)
+  const milk = float(1).sub(exp(depth.mul(-MILK)))
   return { milk, clear: exp(sigma.mul(thick).negate()).mul(float(1).sub(milk)) }
 }
 
@@ -755,7 +777,7 @@ const hem = (height: F) => smoothstep(0.045, 0.11, height)
  * the key and rim forward (Henyey–Greenstein), so it glows when lit from behind. The paint, the bubbles
  * and the softbox highlights sit on top.
  */
-export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 }, a: FaceAnchors, place: FloorPlace): THREE.MeshPhysicalNodeMaterial {
+export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 }, a: FaceAnchors): THREE.MeshPhysicalNodeMaterial {
   const body = limBodyColor(u, n, a)
   const s = body.skin
   const m = plastic(u, body.color, { normal: n.view, rough: 0.3, coatRough: 0.03, from: 1 })
@@ -769,18 +791,11 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // into the base, where the rays leave at a slant.
   const cosOut = dot(inward, exitN)
   const out = normalize(mix(inward, bent, smoothstep(0, 0.3, float(1).sub(cosOut.mul(cosOut).oneMinus().mul(IOR * IOR)))))
-  // Where it lands on the floor, and how much of the floor is there to see: less as it levels out, none
-  // once it heads up or out past the fade. A ray that misses the floor meets the page or a place's sky,
-  // which the jelly draws too: a ball of jelly shows the sky in its lower half, and the stage straight
-  // behind there (the rug in Lim's shadow) turned the base to mud under a line at mouth height. Only the
-  // thin rim, which barely bends the ray, shows what is straight behind, by the blend.
-  const hit = exit.add(out.mul(max(float(FLOOR_Y).sub(exit.y).div(min(out.y, -0.001)), 0)))
-  const deep = smoothstep(0.02, 0.3, thick)
-  const floorShare = smoothstep(-0.2, 0.9, out.y.negate()).mul(floorOpacity(hit.xz as V2))
-  const onFloor = floorShare.mul(deep)
-  const onPage = float(1).sub(floorShare).mul(deep)
-  // Jelly is not glass: the floor through it is frosted, the more so the deeper it is seen.
-  const ground = shadeFloor(px, hit.xz as V2, floorColor(u, place, hit.xz as V2, thick.mul(0.12).add(0.04)), floorLook(u))
+  // What the bent ray meets: the stage already drawn, read from the screen where the ray's way out points
+  // (`seenThrough`). The floor's ring, a toy behind, the page: whatever lies behind Lim shows through it,
+  // shifted as a lens shifts it, and frosted the deeper it is seen.
+  const page = mix(col('#FCE9DE'), col('#2A2250'), u.night)
+  const backdrop = seenThrough(exit, normalize(mix(eye, out, LENS)), page)
   const { milk, clear } = jellyFilter(s.base, way)
   const through = clear.mul(float(1).sub(body.paint))
   // Forward scattering: light crossing a moderate depth of jelly toward the eye.
@@ -817,28 +832,19 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // The cheeks sit where the night jelly is darkest, and a blush there read as a bruise: by night it glows
   // faintly, a milky pink, from inside. A beaming face's fuller blush glows no brighter than the face.
   const flush = mix(col(PAL.blush), vec3(1), 0.5).mul(body.blush.min(0.6).mul(u.night).mul(0.17))
-  m.emissiveNode = glow.add(pool).add(inner).add(flush).add((m.emissiveNode as V3 | null) ?? vec3(0)).mul(hold)
-  // Premultiplied: the jelly's own light and the floor it shows, over what is left of the stage behind.
-  // The filter drawn just before (`limJellyFilter`) has already given the stage the jelly's colour; the
-  // blend takes it down to the share that gets through. The page around the studio is no part of the
-  // stage, so its colour shift is added here, from the page's own colour, wherever the floor does not
-  // lie straight behind (a place's backdrop hides the page).
-  const behind = through.mul(float(1).sub(onFloor).sub(onPage))
-  const passed = dot(behind, LUMA)
-  const backdrop = mix(col('#FCE9DE'), col('#2A2250'), u.night)
-  const ahead = eye.mul(max(float(FLOOR_Y).sub(positionWorld.y).div(min(eye.y, -0.001)), 0)).add(positionWorld)
-  const open = float(1).sub(floorOpacity(ahead.xz as V2).mul(smoothstep(0, 0.02, eye.y.negate()))).mul(float(1).sub(place.amount))
-  const page = behind.sub(passed).mul(backdrop).mul(open)
-  // Everything the eye gets from this pixel is tone-mapped as one, the light the blend lets through from
-  // behind included (as the backdrop it usually is), so the sum cannot clip a channel and turn coral to
-  // tomato. The floor and backdrop are display colours already: divided by the exposure, they come out as they went in.
-  // Where Lim sits on the floor the line gives way to a soft crease in the jelly's own light (the floor
-  // hides the sky there); the floor seen through a thin hem stays as it is, so the hem's ripples vanish.
+  // Light that has crossed the deepest jelly comes out as a soft warm core, as a gummy sweet glows in
+  // its middle; and the skin brightens toward its outline, where it mirrors more of the room (Fresnel).
+  const core = warm.mul(smoothstep(1.1, 2, way.depth).mul(mix(float(0.16), float(0.07), u.night))).mul(float(1).sub(body.paint))
+  const graze = pow(float(1).sub(saturate(dot(n.view, positionViewDirection))), 3)
+  const sheen = mix(s.light, vec3(1), 0.5).mul(graze.mul(mix(float(0.22), float(0.1), u.night))).mul(float(1).sub(body.paint))
+  m.emissiveNode = glow.add(pool).add(inner).add(flush).add(core).add(sheen).add((m.emissiveNode as V3 | null) ?? vec3(0)).mul(hold)
+  // Everything the eye gets from this pixel is tone-mapped as one, the stage seen through included, so the
+  // sum cannot clip a channel and turn coral to tomato. The stage is a display colour already: divided by
+  // the exposure, it comes out as it went in. Where Lim sits on the floor the line gives way to a soft
+  // crease in the jelly's own light (the floor hides the sky there).
   const own = output.rgb.mul(mix(float(0.7), float(1), contact()))
-  const sky = mix(backdrop, place.sky as unknown as V3, place.amount)
-  const fromBehind = through.mul(ground.mul(onFloor).add(sky.mul(onPage))).add(page).add(behind.mul(backdrop))
-  const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(fromBehind.div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
-  const seen = vec4(max(toned.rgb.sub(behind.mul(backdrop)), 0), float(1).sub(passed))
+  const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(through.mul(backdrop).div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
+  const seen = vec4(toned.rgb, 1)
   const edge = edgeDistance()
   // The base is rippled, by the floor at rest and by the squash at a hop, and a line there drew each
   // ripple as a tooth: the line gives way where the jelly faces the floor, as it does at a contact. At
@@ -853,7 +859,10 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const rim = saturate(u.lineWidth.add(0.5).sub(height.sub(0.11).div(max(length(vec2(dFdx(height), dFdy(height))), 1e-5)))).mul(u.night)
   const rise: [F, F] = [mix(float(0.08), float(0.03), u.night), mix(float(0.42), float(0.2), u.night)]
   // At night the line is nearly the night's ink: in the body's shade it was no darker than the sky behind.
-  const lined = inked(seen, mix(s.shade.mul(0.62), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night), max(lineCover(u, edge, n.view, rise).mul(under), rim))
+  // By day the line is a soft rim in the body's own shade, at about half strength: at full strength in
+  // a dark red it traced the silhouette at 2x as an outline.
+  const tone = mix(mix(s.shade, s.base, 0.3).mul(0.8), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night)
+  const lined = inked(seen, tone, max(lineCover(u, edge, n.view, rise).mul(under).mul(mix(float(0.5), float(1), u.night)), rim))
   m.outputNode = lined.mul(hem(height))
   // The skin is moved on the CPU, so the velocity the temporal resolve reprojects by comes from where each
   // vertex was when last drawn (`previous`, kept by `trackMotion` in `limScene.ts`): the resolve keeps
@@ -870,26 +879,6 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   m.blendDst = THREE.OneMinusSrcAlphaFactor
   m.blendSrcAlpha = THREE.OneFactor
   m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor
-  return m
-}
-
-/**
- * The jelly's colour on the stage behind it, drawn just before `limJelly`: it multiplies what is there by
- * the colour the jelly lets through, at the brightness it had, and the jelly's own blend then takes it
- * down to the share that gets through. A blend alone lets every channel through in one share, which
- * greys a tree or a toy behind Lim; the two draws tint it as coloured jelly does. The filter changes
- * slowly across the body, so it is worked out at the vertices.
- */
-export function limJellyFilter(u: LimUniforms, px: Proxies, n: { view: V3 }, a: FaceAnchors): THREE.MeshBasicNodeMaterial {
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
-  const { clear } = jellyFilter(bodySkin(u, n.view, a).base, crossing(px, n.view))
-  const hue = vertexStage(clear.div(max(dot(clear, LUMA), 0.01))) as unknown as V3
-  m.outputNode = vec4(mix(vec3(1), hue, hem(aboveBase(u, px))), 1)
-  m.blending = THREE.CustomBlending
-  m.blendSrc = THREE.ZeroFactor
-  m.blendDst = THREE.SrcColorFactor
-  m.blendSrcAlpha = THREE.ZeroFactor
-  m.blendDstAlpha = THREE.OneFactor
   return m
 }
 
