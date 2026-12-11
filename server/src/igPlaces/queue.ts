@@ -83,9 +83,11 @@ export function createQueue(sb: SupabaseClient, deps: QueueDeps = {}): Queue {
 
   return {
     async enqueue(userId, url, opts = {}) {
+      // The job keeps the canonical address, never the text as pasted: the
+      // worker scrapes, downloads and shares what the job holds.
       const dedupeKey = normalize(url);
       const rows = await sb.rpc<Array<{ id: number; status: StoredStatus; inserted: boolean }>>(
-        'ig_enqueue_job', { p_user_id: userId, p_url: url, p_dedupe_key: dedupeKey, p_skip_video: opts.skipVideo ?? false });
+        'ig_enqueue_job', { p_user_id: userId, p_url: dedupeKey, p_dedupe_key: dedupeKey, p_skip_video: opts.skipVideo ?? false });
       const row = rows[0];
       const reused = !row.inserted;
       const status: IgJobStatus = row.status === 'failed' ? 'dead' : row.status;

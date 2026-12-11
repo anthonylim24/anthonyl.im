@@ -1067,3 +1067,80 @@ comment on table public.trips is 'Service-role only; RLS denies client access by
 comment on table public.trip_enhancement_runs is 'Service-role only; RLS denies client access by design.';
 
 commit;
+
+-- Canonical Instagram addresses (supabase/migrations/20261211_ig_canonical_post_urls.sql).
+begin;
+
+set local lock_timeout = '5s';
+
+create function pg_temp.ig_canonical_url(dedupe_key text, url text) returns text
+language sql immutable as $$
+  select coalesce(
+    case when 'https://www.instagram.com/' || share_of_url = post_of_key
+      then 'https://www.instagram.com/share/' || share_of_url end,
+    share_of_key, post_of_key, dedupe_key)
+  from (select
+    substring(url from '(?i)^https://(?:www\.|m\.)?instagram\.com/share/((?:p|reel|reels|tv)/[A-Za-z0-9_-]+)') as share_of_url,
+    'https://www.instagram.com/' || substring(dedupe_key from '^https://www\.instagram\.com/(share/(?:p|reel|reels|tv)/[A-Za-z0-9_-]+)') as share_of_key,
+    'https://www.instagram.com/' || substring(dedupe_key from '^https://www\.instagram\.com/(?:[A-Za-z0-9._]+/)?((?:p|reel|reels|tv)/[A-Za-z0-9_-]+)') as post_of_key
+  ) parts
+$$;
+
+update public.instagram_posts set url = pg_temp.ig_canonical_url(dedupe_key, url)
+where url is distinct from pg_temp.ig_canonical_url(dedupe_key, url);
+
+update public.instagram_jobs set url = pg_temp.ig_canonical_url(dedupe_key, url)
+where url is distinct from pg_temp.ig_canonical_url(dedupe_key, url);
+
+drop function pg_temp.ig_canonical_url(text, text);
+
+comment on column public.instagram_posts.url is 'Canonical post or share-link address (https://www.instagram.com/[share/]{kind}/{code}), never the link as pasted.';
+comment on column public.instagram_jobs.url is 'Canonical post or share-link address (https://www.instagram.com/[share/]{kind}/{code}), never the link as pasted.';
+
+commit;
+
+-- Upserting an imported post (supabase/migrations/20261211_ig_upsert_post.sql).
+begin;
+
+set local lock_timeout = '5s';
+
+create or replace function public.ig_upsert_post(
+  p_dedupe_key text, p_url text, p_shortcode text, p_owner_username text,
+  p_caption text, p_transcript text, p_ocr_text text, p_media_urls jsonb,
+  p_location_tag jsonb, p_raw jsonb, p_source text, p_media jsonb
+) returns bigint
+language sql security definer set search_path = '' as $$
+  insert into public.instagram_posts as p (
+    dedupe_key, url, shortcode, owner_username, caption, transcript, ocr_text,
+    media_urls, location_tag, raw, source, fetched_at, media
+  ) values (
+    p_dedupe_key, p_url, p_shortcode, p_owner_username, p_caption, p_transcript, p_ocr_text,
+    coalesce(p_media_urls, '[]'::jsonb), p_location_tag, p_raw, p_source, now(),
+    coalesce(p_media, '[]'::jsonb)
+  )
+  on conflict (dedupe_key) do update set
+    url = excluded.url,
+    shortcode = excluded.shortcode,
+    caption = excluded.caption,
+    media_urls = excluded.media_urls,
+    raw = excluded.raw,
+    source = excluded.source,
+    fetched_at = excluded.fetched_at,
+    owner_username = case when p_owner_username is not null then p_owner_username
+      when p.shortcode is not distinct from excluded.shortcode then p.owner_username end,
+    transcript = case when p_transcript is not null then p_transcript
+      when p.shortcode is not distinct from excluded.shortcode then p.transcript end,
+    ocr_text = case when p_ocr_text is not null then p_ocr_text
+      when p.shortcode is not distinct from excluded.shortcode then p.ocr_text end,
+    location_tag = case when p_location_tag is not null then p_location_tag
+      when p.shortcode is not distinct from excluded.shortcode then p.location_tag end,
+    media = case when p_media is not null then p_media
+      when p.shortcode is not distinct from excluded.shortcode then p.media
+      else '[]'::jsonb end
+  returning id
+$$;
+
+revoke execute on function public.ig_upsert_post(text, text, text, text, text, text, text, jsonb, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
+grant execute on function public.ig_upsert_post(text, text, text, text, text, text, text, jsonb, jsonb, jsonb, text, jsonb) to service_role;
+
+commit;
