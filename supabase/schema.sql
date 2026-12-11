@@ -1067,3 +1067,29 @@ comment on table public.trips is 'Service-role only; RLS denies client access by
 comment on table public.trip_enhancement_runs is 'Service-role only; RLS denies client access by design.';
 
 commit;
+
+-- Canonical Instagram addresses (supabase/migrations/20261211_ig_canonical_post_urls.sql).
+begin;
+
+set local lock_timeout = '5s';
+
+with canonical as (
+  select id, coalesce('https://www.instagram.com/' || substring(dedupe_key from
+    '^https://www\.instagram\.com/(?:[A-Za-z0-9._]+/)?((?:p|reel|reels|tv)/[A-Za-z0-9_-]+)'), dedupe_key) as url
+  from public.instagram_posts
+)
+update public.instagram_posts p set url = c.url
+from canonical c where p.id = c.id and p.url is distinct from c.url;
+
+with canonical as (
+  select id, coalesce('https://www.instagram.com/' || substring(dedupe_key from
+    '^https://www\.instagram\.com/(?:[A-Za-z0-9._]+/)?((?:p|reel|reels|tv)/[A-Za-z0-9_-]+)'), dedupe_key) as url
+  from public.instagram_jobs
+)
+update public.instagram_jobs j set url = c.url
+from canonical c where j.id = c.id and j.url is distinct from c.url;
+
+comment on column public.instagram_posts.url is 'Canonical post address (https://www.instagram.com/{kind}/{shortcode}), never the link as pasted.';
+comment on column public.instagram_jobs.url is 'Canonical post address (https://www.instagram.com/{kind}/{shortcode}), never the link as pasted.';
+
+commit;

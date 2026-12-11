@@ -110,3 +110,14 @@ describe('fetchPost shortcodes', () => {
     expect((await fetchPost('https://www.instagram.com/reel/DAbc123/?igsh=x', null)).shortcode).toBe('DAbc123');
   });
 });
+
+describe('fetchPost yt-dlp arguments', () => {
+  test('the post address comes after `--`, so yt-dlp never reads it as an option', async () => {
+    const spawn = stubSpawn(ytDlpFixture, 0);
+    const fetchPost = createFetchPost({ spawn, fetch: mock(async () => new Response('', { status: 500 })) });
+    await fetchPost('https://www.instagram.com/p/C123abc', null);
+    const args = spawn.mock.calls[0]?.[0] ?? [];
+    expect(args.at(-1)).toBe('https://www.instagram.com/p/C123abc');
+    expect(args.at(-2)).toBe('--');
+  });
+});

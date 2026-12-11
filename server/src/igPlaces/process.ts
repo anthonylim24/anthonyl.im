@@ -7,6 +7,7 @@ import type { Queue } from './queue';
 import type { IgComment } from './fetchComments';
 import { renderCommentsForBundle } from './fetchComments';
 import type { BusynessFetcher } from './fetchBusyness';
+import { normalizeInstagramUrl, shortcodeOf } from './normalizeUrl';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, sep } from 'node:path';
@@ -62,6 +63,13 @@ export interface ProcessorDeps {
 /** Addresses that can only be a video. A `/p/` post may be photos. */
 const VIDEO_URL = /\/(?:reel|reels|tv)\/[A-Za-z0-9_-]+/;
 
+/** The post a job may read: the canonical address of its dedupe key, never
+ *  `job.url`, which older jobs hold as it was pasted. '' when the key names
+ *  no post. */
+function postUrlOf(job: IgJob): string {
+  try { return normalizeInstagramUrl(job.dedupeKey); } catch { return ''; }
+}
+
 /** Remove a download made by `prefetchVideo` (a file in its own temp dir). */
 async function removeDownload(filePath: string): Promise<void> {
   const dir = dirname(filePath);
@@ -96,9 +104,11 @@ export function createProcessor(deps: ProcessorDeps) {
     aborted.catch(() => {});
     // Stopped when the job ends, however it ends, so a failed scrape does
     // not leave yt-dlp running or its file on disk.
+    const postUrl = postUrlOf(job);
+    const shortcode = shortcodeOf(postUrl);
     const early = new AbortController();
-    const prefetchedVideo = deps.prefetchVideo && !job.skipVideo && !signal?.aborted && VIDEO_URL.test(job.url)
-      ? { url: job.url, path: deps.prefetchVideo(job.url, signal ? AbortSignal.any([early.signal, signal]) : early.signal) }
+    const prefetchedVideo = deps.prefetchVideo && !job.skipVideo && !signal?.aborted && VIDEO_URL.test(postUrl)
+      ? { url: postUrl, path: deps.prefetchVideo(postUrl, signal ? AbortSignal.any([early.signal, signal]) : early.signal) }
       : undefined;
     prefetchedVideo?.path.catch(() => {});
     try {
@@ -139,16 +149,27 @@ export function createProcessor(deps: ProcessorDeps) {
 
     async function pipeline(): Promise<void> {
       await step('fetching');
+      if (!shortcode) throw new NonRetryableError(`not an instagram post: ${job.dedupeKey}`);
       log('fetching', 'info', 'starting fetch');
       // Short-circuit when we've already scraped this URL: the
       // instagram_posts table is keyed on dedupe_key and already holds
       // caption + media_urls + location_tag from the first fetch. Saves
       // a 3-9s Bright Data round-trip on resubmits / cross-user shares.
-      const cached = deps.findCachedPost ? await deps.findCachedPost(job.dedupeKey).catch(() => null) : null;
+      const stored = deps.findCachedPost ? await deps.findCachedPost(job.dedupeKey).catch(() => null) : null;
+      // A stored post read from some other post is not this one's: read it afresh.
+      const cached = stored && stored.shortcode === shortcode ? stored : null;
       if (cached) {
         log('fetching', 'info', 'cache hit: reusing stored post payload');
+      } else if (stored) {
+        log('fetching', 'warn', `stored post is ${stored.shortcode || 'unnamed'}, not ${shortcode}; reading it afresh`);
       }
-      const payload = await deps.fetchPost(job.url, cached);
+      const fetched = await deps.fetchPost(postUrl, cached);
+      // Whatever a scraper answers is filed under this job's post, so it must
+      // be this post: anything else would land in every importer's copy.
+      if (fetched.shortcode !== shortcode) {
+        throw new NonRetryableError(`fetched post ${fetched.shortcode || '(none)'} is not the requested ${shortcode}`);
+      }
+      const payload: PostPayload = { ...fetched, url: postUrl };
       log('fetching', 'info',
         `got payload via ${payload.source}; ${payload.mediaItems.length} media item(s)` +
         (payload.locationTag ? `; location_tag="${payload.locationTag.name}"` : ''));
@@ -177,7 +198,7 @@ export function createProcessor(deps: ProcessorDeps) {
       // Supabase round-trip (~200-500ms) with the extract LLM call.
       const postIdPromise = keptMedia.then((media) => {
         if (media) log('bundling', 'info', `kept ${media.length} picture(s) of the post`);
-        return deps.upsertPost(job.dedupeKey, job.url, payload, bundle.transcript, bundle.ocr, media);
+        return deps.upsertPost(job.dedupeKey, postUrl, payload, bundle.transcript, bundle.ocr, media);
       });
       // A later stage may fail first, and then nothing awaits this promise.
       // Its failure still reaches the job through the await before saving.

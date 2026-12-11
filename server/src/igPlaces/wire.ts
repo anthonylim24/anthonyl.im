@@ -97,6 +97,30 @@ async function probeYtDlpOnce(): Promise<boolean> {
   });
 }
 
+/** yt-dlp's arguments for one post's video. Flags target IG rate-limiting
+ *  from data-centre IPs: throttled-rate 50K re-extracts if the CDN throttles
+ *  us below 50 KB/s (otherwise returns a corrupt file). `cookiesFile`
+ *  (YT_DLP_COOKIES_FILE): optional Netscape cookies.txt, the single biggest
+ *  reliability bump from a data-centre IP, but ToS-sensitive, so opt-in. The
+ *  address comes after `--`, so it is never read as an option. */
+export function ytDlpDownloadArgs(igUrl: string, out: string, cookiesFile?: string): string[] {
+  return [
+    'yt-dlp',
+    '-f', 'best[ext=mp4]/best',
+    '-o', out,
+    '--no-warnings', '--quiet', '--no-playlist',
+    '--socket-timeout', '30',
+    '--extractor-retries', '5',
+    '--retry-sleep', 'extractor:exp=1:16:2',
+    '--sleep-requests', '1',
+    '--throttled-rate', '50K',
+    // Same cap as the direct download; a larger file is skipped (no output).
+    '--max-filesize', YT_DLP_MAX_FILESIZE,
+    ...(cookiesFile ? ['--cookies', cookiesFile] : []),
+    '--', igUrl,
+  ];
+}
+
 /**
  * Fallback video download via yt-dlp using the canonical IG post URL. yt-dlp
  * handles Instagram CDN signing / cookies that raw `fetch` doesn't, and often
@@ -112,26 +136,7 @@ async function downloadVideoYtDlp(igUrl: string, signal?: AbortSignal): Promise<
   }
   return inTempDir('ig-video-ytdlp-', async (dir) => {
     const out = join(dir, 'video.%(ext)s');
-    // Flags target IG rate-limiting from data-centre IPs. throttled-rate 50K re-extracts
-    // if the CDN throttles us below 50 KB/s (otherwise returns a corrupt file).
-    // YT_DLP_COOKIES_FILE: optional Netscape cookies.txt — single biggest
-    // reliability bump from a data-centre IP, but ToS-sensitive, so opt-in.
-    const cookiesFile = process.env.YT_DLP_COOKIES_FILE;
-    const args = [
-      'yt-dlp',
-      '-f', 'best[ext=mp4]/best',
-      '-o', out,
-      '--no-warnings', '--quiet', '--no-playlist',
-      '--socket-timeout', '30',
-      '--extractor-retries', '5',
-      '--retry-sleep', 'extractor:exp=1:16:2',
-      '--sleep-requests', '1',
-      '--throttled-rate', '50K',
-      // Same cap as the direct download; a larger file is skipped (no output).
-      '--max-filesize', YT_DLP_MAX_FILESIZE,
-      ...(cookiesFile ? ['--cookies', cookiesFile] : []),
-      igUrl,
-    ];
+    const args = ytDlpDownloadArgs(igUrl, out, process.env.YT_DLP_COOKIES_FILE);
     const proc = Bun.spawn(args, { stdout: 'ignore', stderr: 'pipe' });
     const onAbort = () => { try { proc.kill(); } catch {} };
     signal?.addEventListener('abort', onAbort);

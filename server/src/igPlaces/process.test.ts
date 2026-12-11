@@ -28,7 +28,7 @@ describe('process', () => {
       savePlaces: mock(async () => undefined), complete: mock(async () => undefined),
       fail: mock(async () => undefined), setStep: mock(async () => undefined), log: mock(async () => undefined),
     });
-    const job = { id: 1, userId: 'u', url: 'https://i', dedupeKey: 'd' } as any;
+    const job = { id: 1, userId: 'u', url: 'https://i', dedupeKey: 'https://www.instagram.com/p/A' } as any;
 
     const fresh = { ...base(), fetchPost: mock(async () => payload), upsertPost: mock(async () => 99), keepMedia: mock(async () => [{ n: 0, type: 'image' as const }]) };
     await createProcessor(fresh)(job);
@@ -62,7 +62,7 @@ describe('process', () => {
     const proc = createProcessor({
       fetchPost, upsertPost, buildBundle, extract, geocode, savePlaces, complete, fail, setStep, log,
     });
-    await proc({ id: 1, userId: 'u', url: 'https://i', dedupeKey: 'd' } as any);
+    await proc({ id: 1, userId: 'u', url: 'https://i', dedupeKey: 'https://www.instagram.com/p/A' } as any);
 
     expect(fetchPost).toHaveBeenCalled();
     expect(upsertPost).toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe('process', () => {
       setStep: mock(async () => undefined),
       log,
     });
-    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any);
     expect(fail).toHaveBeenCalledWith(1, expect.any(Error), true);
     // error log should have been emitted
     expect(log).toHaveBeenCalledWith(1, 'fetching', 'error', 'network');
@@ -109,13 +109,14 @@ describe('process', () => {
       setStep: mock(async () => undefined),
       log,
     });
-    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any);
     expect(fail).toHaveBeenCalledWith(1, expect.any(Error), false);
   });
 
   test('comment fallback: fetchComments called when primary extract returns []', async () => {
     const payloadWithUrl: PostPayload = {
       ...payload,
+      shortcode: 'DX0KioDtDz_',
       url: 'https://www.instagram.com/p/DX0KioDtDz_/',
     };
     const comments: IgComment[] = [
@@ -147,11 +148,11 @@ describe('process', () => {
       log,
       fetchComments,
     });
-    await proc({ id: 1, userId: 'u', url: payloadWithUrl.url!, dedupeKey: 'd' } as any);
+    await proc({ id: 1, userId: 'u', url: payloadWithUrl.url!, dedupeKey: 'https://www.instagram.com/p/DX0KioDtDz_' } as any);
 
     // fetchComments must have been called with the post URL
     expect(fetchComments).toHaveBeenCalledWith(
-      'https://www.instagram.com/p/DX0KioDtDz_/',
+      'https://www.instagram.com/p/DX0KioDtDz_',
       expect.objectContaining({ limit: 50 }),
     );
     // extract called twice: once for primary, once for comment-enriched bundle
@@ -182,7 +183,7 @@ describe('process', () => {
       log: mock(async () => undefined),
       fetchComments,
     });
-    await proc({ id: 1, userId: 'u', url: 'https://www.instagram.com/p/abc/', dedupeKey: 'd' } as any);
+    await proc({ id: 1, userId: 'u', url: 'https://www.instagram.com/p/abc/', dedupeKey: 'https://www.instagram.com/p/A' } as any);
     // fetchComments should NOT be called since primary extract succeeded
     expect(fetchComments).not.toHaveBeenCalled();
     expect(extract).toHaveBeenCalledTimes(1);
@@ -205,7 +206,7 @@ describe('process', () => {
       log: mock(async () => undefined),
       // no fetchComments
     });
-    await proc({ id: 1, userId: 'u', url: 'https://www.instagram.com/p/abc/', dedupeKey: 'd' } as any);
+    await proc({ id: 1, userId: 'u', url: 'https://www.instagram.com/p/abc/', dedupeKey: 'https://www.instagram.com/p/A' } as any);
     // extract called exactly once — no retry
     expect(extractCallCount).toBe(1);
   });
@@ -229,7 +230,7 @@ describe('process', () => {
       log: mock(async () => undefined),
       fetchComments,
     });
-    await proc({ id: 1, userId: 'u', url: 'https://www.instagram.com/p/abc/', dedupeKey: 'd' } as any);
+    await proc({ id: 1, userId: 'u', url: 'https://www.instagram.com/p/abc/', dedupeKey: 'https://www.instagram.com/p/A' } as any);
     // Error from fetchComments must not propagate — job should complete normally
     expect(complete).toHaveBeenCalled();
     expect(fail).not.toHaveBeenCalled();
@@ -253,7 +254,7 @@ describe('process', () => {
       log: mock(async () => undefined),
       fetchComments,
     });
-    await proc({ id: 1, userId: 'u', url: 'https://www.instagram.com/p/abc/', dedupeKey: 'd' } as any);
+    await proc({ id: 1, userId: 'u', url: 'https://www.instagram.com/p/abc/', dedupeKey: 'https://www.instagram.com/p/A' } as any);
     // fetchComments was called, but returned 0 comments → extract only once
     expect(fetchComments).toHaveBeenCalled();
     expect(extractCallCount).toBe(1);
@@ -275,7 +276,7 @@ describe('process', () => {
       setStep: mock(async () => undefined),
       log: mock(async () => undefined),
     });
-    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'd', skipVideo: true } as any);
+    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A', skipVideo: true } as any);
     expect(geminiPrimaryExtract).toHaveBeenCalledTimes(1);
     expect(extract).not.toHaveBeenCalled();
   });
@@ -296,7 +297,7 @@ describe('process', () => {
       setStep: mock(async () => undefined),
       log: mock(async () => undefined),
     });
-    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'd', skipVideo: true } as any);
+    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A', skipVideo: true } as any);
     expect(geminiPrimaryExtract).toHaveBeenCalledTimes(1);
     expect(extract).toHaveBeenCalledTimes(1);
   });
@@ -317,7 +318,7 @@ describe('process', () => {
       setStep: mock(async () => undefined),
       log: mock(async () => undefined),
     });
-    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'd', skipVideo: true } as any);
+    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A', skipVideo: true } as any);
     expect(extract).toHaveBeenCalledTimes(1);
   });
 
@@ -337,7 +338,7 @@ describe('process', () => {
       setStep: mock(async () => undefined),
       log: mock(async () => undefined),
     });
-    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'd', skipVideo: false } as any);
+    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A', skipVideo: false } as any);
     expect(geminiPrimaryExtract).toHaveBeenCalledTimes(1);
     expect(extract).not.toHaveBeenCalled();
   });
@@ -369,7 +370,7 @@ describe('process: the last-resort Gemini read', () => {
       setStep: mock(async () => undefined),
       log: mock(async () => undefined),
     });
-    return { bodies, done: proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'd', skipVideo: true } as any) };
+    return { bodies, done: proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A', skipVideo: true } as any) };
   }
 
   test('is not paid for twice when Gemini already read the same bundle and found nothing', async () => {
@@ -417,7 +418,7 @@ describe('process: deadlines and failures', () => {
     const d = deps({ extract: mock(async () => { await hold; return [voted]; }) });
     const proc = createProcessor(d as any);
     const ctrl = new AbortController();
-    const running = proc({ id: 5, userId: 'u', url: 'x', dedupeKey: 'd' } as any, ctrl.signal);
+    const running = proc({ id: 5, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any, ctrl.signal);
     await Bun.sleep(5);
     ctrl.abort(new Error('job timed out after 1s'));
     await running;
@@ -439,7 +440,7 @@ describe('process: deadlines and failures', () => {
     const handBack = mock(async () => undefined);
     const d = deps({ extract: mock(async () => { await hold; return [voted]; }), release: handBack });
     const ctrl = new AbortController();
-    const job = { id: 8, userId: 'u', url: 'x', dedupeKey: 'd' } as any;
+    const job = { id: 8, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any;
     const running = createProcessor(d as any)(job, ctrl.signal);
     await Bun.sleep(5);
     ctrl.abort(new WorkerDraining());
@@ -458,7 +459,7 @@ describe('process: deadlines and failures', () => {
       fail: mock(async () => { throw new Error('db down'); }),
     });
     const proc = createProcessor(d as any);
-    await proc({ id: 6, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    await proc({ id: 6, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any);
     expect(d.fail).toHaveBeenCalledTimes(1);
   });
 
@@ -471,7 +472,7 @@ describe('process: deadlines and failures', () => {
         upsertPost: mock(async () => { throw new Error('supabase POST /instagram_posts → 503'); }),
         extract: mock(async () => { throw new Error('extract rate-limited'); }),
       });
-      await createProcessor(d as any)({ id: 7, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+      await createProcessor(d as any)({ id: 7, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any);
       await Bun.sleep(20);
       expect(d.fail).toHaveBeenCalledTimes(1);
       expect((d.fail as any).mock.calls[0][1].message).toMatch(/rate-limited/);
@@ -488,7 +489,7 @@ describe('process: deadlines and failures', () => {
       extract: mock(async () => []),
       fetchComments: mock(async () => []),
     });
-    await createProcessor(d as any)({ id: 9, userId: 'u', url: 'x', dedupeKey: 'd' } as any, job.signal);
+    await createProcessor(d as any)({ id: 9, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any, job.signal);
     expect((d.buildBundle as any).mock.calls[0][1].signal).toBe(job.signal);
     expect((d.fetchComments as any).mock.calls[0][1].signal).toBe(job.signal);
   });
@@ -501,7 +502,7 @@ describe('process: deadlines and failures', () => {
       fetchComments: mock(async () => { job.abort(new Error('job timed out after 1s')); return []; }),
       geminiExtract: mock(async () => [voted]),
     });
-    await createProcessor(d as any)({ id: 10, userId: 'u', url: 'x', dedupeKey: 'd' } as any, job.signal);
+    await createProcessor(d as any)({ id: 10, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any, job.signal);
     await Bun.sleep(10);
     expect(d.geminiExtract).not.toHaveBeenCalled();
     expect(d.savePlaces).not.toHaveBeenCalled();
@@ -510,13 +511,13 @@ describe('process: deadlines and failures', () => {
 
   test('a post upsert that fails still fails the job once extraction is done', async () => {
     const d = deps({ upsertPost: mock(async () => { throw new Error('supabase POST /instagram_posts → 503'); }) });
-    await createProcessor(d as any)({ id: 8, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    await createProcessor(d as any)({ id: 8, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any);
     expect(d.savePlaces).not.toHaveBeenCalled();
     expect((d.fail as any).mock.calls[0][1].message).toMatch(/503/);
   });
 
   describe('early video download', () => {
-    const reel = { id: 11, userId: 'u', url: 'https://www.instagram.com/reel/ABC', dedupeKey: 'd' } as any;
+    const reel = { id: 11, userId: 'u', url: 'https://www.instagram.com/reel/A', dedupeKey: 'https://www.instagram.com/reel/A' } as any;
 
     test("a reel's download starts before the scrape answers, and reaches the bundle builder", async () => {
       const order: string[] = [];
@@ -535,7 +536,7 @@ describe('process: deadlines and failures', () => {
     test('a /p/ post, which may be photos, and a skip-video job start no download', async () => {
       const prefetchVideo = mock(async () => '/nowhere/video.mp4');
       const run = createProcessor(deps({ prefetchVideo }) as any);
-      await run({ ...reel, url: 'https://www.instagram.com/p/ABC' });
+      await run({ ...reel, url: 'https://www.instagram.com/p/A', dedupeKey: 'https://www.instagram.com/p/A' });
       await run({ ...reel, skipVideo: true });
       expect(prefetchVideo).not.toHaveBeenCalled();
     });
@@ -566,7 +567,7 @@ describe('process: deadlines and failures', () => {
       }),
       complete: mock(async () => { written.push('<complete>'); }),
     });
-    const running = createProcessor(d as any)({ id: 12, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    const running = createProcessor(d as any)({ id: 12, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any);
     // Every log write is stuck, and the pipeline still reaches the save.
     while ((d.savePlaces as any).mock.calls.length === 0) await Bun.sleep(1);
     expect(written).toEqual([]);
@@ -587,7 +588,72 @@ describe('process: deadlines and failures', () => {
       fetchPost: mock(async () => { throw new Error('scrape failed'); }),
       fail: mock(async () => { written.push('<fail>'); }),
     });
-    await createProcessor(d as any)({ id: 13, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
+    await createProcessor(d as any)({ id: 13, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A' } as any);
     expect(written).toEqual(['starting fetch', 'scrape failed', '<fail>']);
+  });
+});
+
+describe('process: the requested post', () => {
+  const canonical = 'https://www.instagram.com/reel/BBB';
+  // A job stored before the job kept its canonical address: `url` is the
+  // link as pasted, which yt-dlp would read as some other address.
+  const job = {
+    id: 20, userId: 'u', dedupeKey: canonical,
+    url: 'https://www.instagram.com/reel/AAA/../../reel/BBB?igsh=dHJhY2tpbmc',
+  } as any;
+  const bbb: PostPayload = { ...payload, shortcode: 'BBB', url: job.url };
+  function deps(overrides: Record<string, unknown> = {}) {
+    return {
+      fetchPost: mock(async () => bbb),
+      upsertPost: mock(async () => 99),
+      keepMedia: mock(async () => []),
+      prefetchVideo: mock(async () => '/nowhere/video.mp4'),
+      buildBundle: mock(async () => ({ caption: 'cap', hashtags: [], mentions: [] })),
+      extract: mock(async () => [voted]),
+      geocode: mock(async () => enriched),
+      savePlaces: mock(async () => undefined),
+      complete: mock(async () => undefined),
+      fail: mock(async () => undefined),
+      setStep: mock(async () => undefined),
+      log: mock(async () => undefined),
+      ...overrides,
+    };
+  }
+
+  test('the scrape, the early download and the shared post use the canonical address, not the pasted link', async () => {
+    const d = deps();
+    await createProcessor(d as any)(job);
+    expect(d.prefetchVideo.mock.calls[0]?.[0]).toBe(canonical);
+    expect(d.fetchPost.mock.calls[0]?.[0]).toBe(canonical);
+    expect((d.upsertPost.mock.calls[0] as unknown[])?.[1]).toBe(canonical);
+    expect(((d.upsertPost.mock.calls[0] as unknown[])?.[2] as PostPayload).url).toBe(canonical);
+    expect((d.buildBundle.mock.calls[0] as unknown[])?.[0]).toMatchObject({ url: canonical });
+    expect(d.complete).toHaveBeenCalledTimes(1);
+  });
+
+  test('a scrape that answers with another post fails the job and files nothing', async () => {
+    const d = deps({ fetchPost: mock(async () => ({ ...bbb, shortcode: 'OTHER' })) });
+    await createProcessor(d as any)(job);
+    expect(d.keepMedia).not.toHaveBeenCalled();
+    expect(d.upsertPost).not.toHaveBeenCalled();
+    expect(d.savePlaces).not.toHaveBeenCalled();
+    expect(d.complete).not.toHaveBeenCalled();
+    expect(d.fail).toHaveBeenCalledWith(20, expect.any(Error), false);
+    expect((d.fail.mock.calls[0] as unknown[])[1]).toMatchObject({ message: expect.stringMatching(/OTHER.*BBB/) });
+  });
+
+  test('a stored post that is not this post is not reused', async () => {
+    const d = deps({ findCachedPost: mock(async () => ({ ...bbb, shortcode: 'OTHER' })) });
+    await createProcessor(d as any)(job);
+    expect(d.fetchPost.mock.calls[0]?.[1]).toBeNull();
+    expect(d.complete).toHaveBeenCalledTimes(1);
+  });
+
+  test('a job whose key names no post fails without a scrape or download', async () => {
+    const d = deps();
+    await createProcessor(d as any)({ ...job, dedupeKey: 'https://www.instagram.com/explore/' });
+    expect(d.prefetchVideo).not.toHaveBeenCalled();
+    expect(d.fetchPost).not.toHaveBeenCalled();
+    expect(d.fail).toHaveBeenCalledWith(20, expect.any(Error), false);
   });
 });

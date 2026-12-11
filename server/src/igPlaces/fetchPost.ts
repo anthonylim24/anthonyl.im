@@ -60,7 +60,7 @@ export function createFetchPost(deps: FetchPostDeps): FetchPost {
 async function tryYtDlp(url: string, spawn: NonNullable<FetchPostDeps['spawn']>): Promise<PostPayload | null> {
   try {
     const proc = spawn(
-      ['yt-dlp', '--dump-single-json', '--no-download', '--no-warnings', '--quiet', url],
+      ['yt-dlp', '--dump-single-json', '--no-download', '--no-warnings', '--quiet', '--', url],
       { timeout: 20_000 });
     const code = await proc.exited;
     if (code !== 0) return null;
