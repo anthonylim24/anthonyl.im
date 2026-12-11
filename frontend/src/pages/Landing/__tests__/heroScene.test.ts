@@ -1,4 +1,7 @@
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import { createElement, createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sx } from '@/styles/merge'
 
 // Stands in for three's node graph: every property, call and `new` gives back
 // another stand-in, so the scene builds without a GPU. Never a thenable.
@@ -22,21 +25,37 @@ const gpu = vi.hoisted(() => ({
   compile: (): Promise<void> => Promise.resolve(),
   loseContext: vi.fn(),
   dispose: vi.fn(() => Promise.resolve()),
+  initialized: vi.fn(),
+}))
+
+vi.mock('@/three/canRender3D', () => ({ canRender3D: async () => true }))
+vi.mock('../scene/painter', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../scene/painter')>(),
+  paintField: () => ({ color: document.createElement('canvas'), normal: document.createElement('canvas') }),
 }))
 
 vi.mock('three/webgpu', () => {
   class WebGPURenderer {
+    canvas: HTMLCanvasElement
+    onDeviceLost = () => {}
+    lose = () => this.onDeviceLost()
     backend = { isWebGLBackend: true, gl: { getExtension: () => ({ loseContext: gpu.loseContext }) } }
+    constructor({ canvas }: { canvas: HTMLCanvasElement }) {
+      this.canvas = canvas
+    }
     setPixelRatio() {}
     setSize() {}
     setAnimationLoop() {}
     init() {
+      gpu.initialized()
+      this.canvas.addEventListener('webglcontextlost', this.lose)
       return Promise.resolve()
     }
     compileAsync() {
       return gpu.compile()
     }
     dispose() {
+      this.canvas.removeEventListener('webglcontextlost', this.lose)
       return gpu.dispose()
     }
   }
@@ -48,12 +67,16 @@ vi.mock('three-blocks/transmission', () => ({ MeshTransmissionNodeMaterial: anyt
 vi.mock('three-blocks/core-tsl-effects', () => ({ biplanarTexture: anything, filmHD: anything }))
 
 import { createHeroScene } from '../scene/heroScene'
+import { HeroCanvas } from '../HeroCanvas'
+import { hero } from '../landing.stylex'
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   gpu.compile = () => Promise.resolve()
   gpu.loseContext.mockClear()
   gpu.dispose.mockClear()
+  gpu.initialized.mockClear()
 })
 
 function setup() {
@@ -69,6 +92,7 @@ function setup() {
     field: field as never,
     reducedMotion: true,
     onFirstFrame: () => {},
+    onLost: () => {},
   }
   return { options, added }
 }
@@ -100,5 +124,43 @@ describe('the lab hero scene', () => {
     expect(gpu.dispose).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(gpu.loseContext).toHaveBeenCalledTimes(1))
     vi.unstubAllGlobals()
+  })
+
+  it('reveals the painted hero again after context loss without restarting the live scene', async () => {
+    setup()
+    const snapshot = 'data:image/png;base64,painted'
+    const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(snapshot)
+    vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+    let resize: ((width: number, height: number) => void) | undefined
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) {
+        resize ??= (width, height) => callback([{ contentRect: { width, height } } as ResizeObserverEntry], this)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    })
+    const hostRef = createRef<HTMLElement>()
+    const { container } = render(createElement('section', { ref: hostRef }, createElement(HeroCanvas, { hostRef })))
+    act(() => resize?.(1200, 800))
+
+    const painted = await waitFor(() => {
+      const image = container.querySelector('img')
+      expect(image?.getAttribute('src')).toBe(snapshot)
+      return image!
+    })
+    const live = painted.nextElementSibling!
+    await waitFor(() => expect(live.className).toBe(sx(hero.live, hero.liveShown).className))
+    fireEvent(live.querySelector('canvas')!, new Event('webglcontextlost'))
+
+    expect(live.querySelector('canvas')).toBeNull()
+    expect(painted.className).toBe(sx(hero.still, hero.stillShown).className)
+    expect(container.querySelector('img')).toBe(painted)
+    expect(painted.getAttribute('src')).toBe(snapshot)
+    expect(gpu.dispose).toHaveBeenCalledTimes(1)
+    expect(encode).toHaveBeenCalledTimes(1)
+    await act(async () => resize?.(800, 1200))
+    expect(live.querySelector('canvas')).toBeNull()
+    expect(gpu.initialized).toHaveBeenCalledTimes(1)
   })
 })
