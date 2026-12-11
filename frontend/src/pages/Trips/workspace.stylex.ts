@@ -1172,13 +1172,8 @@ export const ws = stylex.create({
     width: { default: "calc(100vw - 2rem)", [WIDE]: "min(34.5rem, calc(100vw - 3.5rem))" },
     pointerEvents: "none",
   },
-  dockOnMap: {
-    "@media (max-width: 1023.98px) and (max-height: 420px)": {
-      left: "1rem",
-      right: "10rem",
-      translate: "none",
-      width: "auto",
-    },
+  undoToastOnMap: {
+    marginRight: { default: 0, "@media (max-width: 1023.98px) and (max-height: 420px)": "9rem" },
   },
   dockItem: {
     pointerEvents: "auto",

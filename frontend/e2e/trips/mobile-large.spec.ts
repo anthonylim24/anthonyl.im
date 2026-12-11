@@ -128,6 +128,39 @@ test.describe('narrow touch itinerary', () => {
       await deleteTrip(request, trip.id)
     }
   })
+
+  test('keeps both lodging prompt actions visible on a narrow map', async ({ page, request }) => {
+    await page.setViewportSize({ width: 320, height: 400 })
+    await stubTiles(page)
+    await page.route('**/api/places/search?*', (route) => route.fulfill({ json: { places: [] } }))
+    await page.route('https://photon.komoot.io/api/**', (route) => route.fulfill({
+      json: { features: [{
+        geometry: { coordinates: [korea.lng, korea.lat] },
+        properties: { name: 'Palace Hotel', osm_type: 'N', osm_id: 42, osm_key: 'tourism', osm_value: 'hotel' },
+      }] },
+    }))
+    const trip = await seedTrip(request, {
+      patch: (trip) => ({ days: trip.days.map((day, i) => ({
+        ...day,
+        items: i === 0 ? [place('Market', korea.lat, korea.lng)] : [],
+      })) }),
+    })
+    try {
+      await page.goto(dayUrl(trip))
+      await page.getByRole('combobox', { name: 'Add a place, note or link' }).fill('Palace Hotel')
+      await page.getByRole('option', { name: /Palace Hotel/, exact: false }).filter({ hasNotText: 'without a pin' }).first().tap()
+      const adjust = page.getByRole('button', { name: 'Adjust plan' })
+      const dismiss = page.getByRole('button', { name: 'Not now' })
+      await expect(adjust).toBeVisible()
+      await page.getByRole('radio', { name: 'Map' }).tap()
+      await expect(adjust).toBeInViewport({ ratio: 1 })
+      await expect(dismiss).toBeInViewport({ ratio: 1 })
+      await dismiss.tap()
+      await expect(adjust).toHaveCount(0)
+    } finally {
+      await deleteTrip(request, trip.id)
+    }
+  })
 })
 
 async function stubTiles(page: Page) {

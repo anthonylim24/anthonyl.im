@@ -153,7 +153,7 @@ const UNDO_TOAST_MS = 12_000
  * The offer to take back a destructive change. Stays for 12 s, and not
  * while the pointer or focus is on it or an AI run holds the editor.
  */
-function UndoToast({ entry, hold, onUndo, onExpire }: { entry: HistoryEntry; hold: boolean; onUndo: () => void; onExpire: () => void }) {
+function UndoToast({ entry, hold, showMap, onUndo, onExpire }: { entry: HistoryEntry; hold: boolean; showMap: boolean; onUndo: () => void; onExpire: () => void }) {
   const [paused, setPaused] = useState(false)
   useEffect(() => {
     if (paused || hold) return
@@ -162,7 +162,7 @@ function UndoToast({ entry, hold, onUndo, onExpire }: { entry: HistoryEntry; hol
   }, [paused, hold, onExpire, entry.id])
   return (
     <div
-      {...sx(s.dockItem)}
+      {...sx(s.dockItem, showMap && s.undoToastOnMap)}
       role="status"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -1209,8 +1209,8 @@ function Workspace() {
       </p>
       {printer.node}
       {(toast || flash || sync.k === "conflict" || editor.notice || lodgingNudge || overlayProblem) && (
-        <div {...sx(s.dock, showMap && s.dockOnMap)}>
-          {toast && <UndoToast key={toast.id} entry={toast} hold={locked || instagram !== null} onUndo={() => undoLast(true)} onExpire={expireToast} />}
+        <div {...sx(s.dock)}>
+          {toast && <UndoToast key={toast.id} entry={toast} hold={locked || instagram !== null} showMap={showMap} onUndo={() => undoLast(true)} onExpire={expireToast} />}
           {sync.k === "conflict" && (
             <div {...sx(s.dockItem)} role="alert">
               <span {...sx(a.grow, a.wrap)}>
