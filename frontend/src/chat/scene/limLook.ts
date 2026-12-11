@@ -61,7 +61,6 @@ import {
   reflect,
   saturate,
   saturation,
-  screenSize,
   screenUV,
   sin,
   smoothstep,
@@ -762,9 +761,9 @@ class StageCopy extends THREE.ViewportSharedTextureNode {
  * as a lens shifts them. Heading down, the ray goes on until it meets the floor (at most `FLOOR_REACH`
  * past its way out), so the ring behind Lim reads as the ring; heading up, `BEHIND` past it. Toward the
  * outline, where little jelly lies on the way, the read eases back to what is straight behind: there a
- * bent read jumped past the edge and dragged a toy beside Lim into its rim as a smear. Five taps soften
- * it, wider where the jelly is milky, so what shows through is a soft jelly image and no hard band.
- * Where the canvas is clear the page shows behind it, in its own colour (`page`). One copy: the four
+ * bent read jumped past the edge and dragged a toy beside Lim into its rim as a smear. Three taps soften
+ * it, so what shows through is a soft jelly image and the lens draws no hard band.
+ * Where the canvas is clear the page shows behind it, in its own colour (`page`). One copy: the two
  * further taps read its texture, since each further node of its kind copies the screen again.
  */
 function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; milk: F }): V3 {
@@ -777,9 +776,10 @@ function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; m
   const reach = mix(float(BEHIND), toFloor, smoothstep(-0.05, -0.25, out.y))
   const at = mix(screenUV, onScreen(exit.add(out.mul(reach))), smoothstep(0.05, 0.6, depth)).clamp(0.002, 0.998)
   const copy = new StageCopy(at)
-  const r = vec2(float(0.004).add(milk.mul(0.01)), float(0.004).add(milk.mul(0.01)).mul(screenSize.x.div(screenSize.y)))
-  const tap = (dx: number, dy: number) => texture(copy.value, at.add(r.mul(vec2(dx, dy))).clamp(0.001, 0.999)) as unknown as Node<'vec4'>
-  const stage = (copy as unknown as Node<'vec4'>).mul(0.4).add(tap(1, 0.5).add(tap(-1, -0.5)).add(tap(-0.5, 1)).add(tap(0.5, -1)).mul(0.15))
+  // Across the band a lens draws, not along it: up and down the screen, wider where the jelly is milky.
+  const r = vec2(0, float(0.005).add(milk.mul(0.012)))
+  const tap = (k: number) => texture(copy.value, at.add(r.mul(k)).clamp(0.001, 0.999)) as unknown as Node<'vec4'>
+  const stage = (copy as unknown as Node<'vec4'>).mul(0.5).add(tap(1).add(tap(-1)).mul(0.25))
   return stage.rgb.add(page.mul(float(1).sub(stage.a))) as unknown as V3
 }
 
