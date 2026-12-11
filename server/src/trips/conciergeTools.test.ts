@@ -277,6 +277,12 @@ describe("get_directions", () => {
     const fromHotel = await runGetDirections({ from: "hotel", to: "dinner", dayId: "day-1" }, ctx)
     expect(asked[0]).toBeNull()
     expect(fromHotel.arrivalVsPlan).toBeUndefined()
+    // A same-day train that arrives at 05:10 is listed last, but it is still Friday morning.
+    trip.days[0]!.items.push({ id: "train", kind: "reservation", title: "Night train", endTime: "05:10", status: "booked", createdBy: "user", reservation: { type: "train" }, location: { name: "Santa Apolónia", source: "user", lat: 38.713, lng: -9.122 } })
+    asked.length = 0
+    const fromTrain = await runGetDirections({ from: "train", to: "hotel", dayId: "day-1" }, ctx)
+    expect(asked[0]?.toISOString()).toBe("2026-11-13T05:10:00.000Z")
+    expect(fromTrain.departing).toBe("Friday 05:10")
   })
 
   it("gives the door-to-door arrival for public transport", async () => {

@@ -805,12 +805,13 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   const origin = from.stop && from.stop.day.id === dayId && plan.includes(from.stop.item) ? from.stop.item : undefined
   const endClock = normaliseTime(origin?.endTime)
   // An end with no start reads after the timed stops before it; a hotel's
-  // end is its checkout, on another date.
+  // end is its checkout, on another date. A booking sits at the end of the
+  // list whatever its time (a train's arrival), so its place says nothing.
   const endOnly = () => {
     if (!origin || !endClock || isLodging(origin)) return null
     const before = starts.slice(0, plan.indexOf(origin)).reduce<number>((m, v) => Math.max(m, v ?? -1), -1)
     const end = clockMinutes(endClock)
-    return end < 6 * 60 && (late || before >= 12 * 60) ? end + DAY_MINUTES : end
+    return end < 6 * 60 && origin.kind !== "reservation" && (late || before >= 12 * 60) ? end + DAY_MINUTES : end
   }
   const fromEnd = fromStart != null ? dayEnd(fromStart, endClock) : endOnly()
   const explicit = normaliseTime(args.departTime)
