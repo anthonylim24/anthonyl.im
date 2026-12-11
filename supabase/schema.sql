@@ -159,9 +159,6 @@ create table if not exists public.instagram_posts (
   source         text not null,
   fetched_at     timestamptz not null default now()
 );
-create index if not exists instagram_posts_owner_idx
-  on public.instagram_posts (owner_username);
-
 create table if not exists public.instagram_places (
   id                bigserial primary key,
   post_id           bigint not null references public.instagram_posts(id) on delete cascade,
@@ -1045,3 +1042,28 @@ alter function public.ig_enqueue_job(text, text, text, boolean) set search_path 
 alter function public.ig_retry_job(bigint, text) set search_path = public, extensions, pg_temp;
 alter function public.ig_log_job(bigint, ig_job_step, ig_log_level, text) set search_path = public, extensions, pg_temp;
 alter function public.ig_set_place_days(text, bigint, smallint[]) set search_path = public, extensions, pg_temp;
+
+-- Public API privileges (supabase/migrations/20261211_least_privilege_grants.sql).
+begin;
+
+set local lock_timeout = '5s';
+
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+
+grant select, insert, update on table public.profiles, public.user_state to authenticated;
+grant select, insert, update, delete on table public.sessions to authenticated;
+
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on functions from public, anon, authenticated;
+-- PostgreSQL's built-in PUBLIC execute grant cannot be revoked per schema.
+alter default privileges for role postgres revoke execute on functions from public;
+
+create index if not exists sessions_user_date_id_idx on public.sessions (user_id, date desc, id);
+drop index if exists public.instagram_posts_owner_idx;
+
+comment on table public.trips is 'Service-role only; RLS denies client access by design.';
+comment on table public.trip_enhancement_runs is 'Service-role only; RLS denies client access by design.';
+
+commit;

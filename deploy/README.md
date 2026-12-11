@@ -53,3 +53,5 @@ select p.oid::regprocedure, has_function_privilege('anon', p.oid, 'execute')
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' and p.prosecdef;
 ```
+
+New objects in `public` created by `postgres` do not inherit table, sequence, or function grants for `anon` or `authenticated`. New `postgres` functions also do not inherit PostgreSQL's built-in `PUBLIC` execute grant. Add explicit grants alongside RLS policies for any new browser-facing object. BreathFlow's direct client is the only current browser consumer and has grants on `profiles`, `sessions`, and `user_state` only.
