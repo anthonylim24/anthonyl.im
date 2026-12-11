@@ -64,6 +64,14 @@ describe("BookingSummary", () => {
     expect(container).toBeEmptyDOMElement()
   })
 
+  it("blocks a saved booking link from replay without changing the destination", () => {
+    const url = "https://bookings.example/lookup?confirmation=example-reference"
+    render(<BookingSummary item={booking({ type: "meal", status: "confirmed", url })} trip={trip} day={day} />)
+    const link = screen.getByRole("link", { name: "bookings.example" })
+    expect(link).toHaveAttribute("href", url)
+    expect(link).toHaveClass("ph-no-capture")
+  })
+
   it("leaves the status to the chip beside it unless asked", () => {
     const { container } = render(<BookingSummaryLines item={booking({ type: "meal", status: "pending" })} trip={trip} day={day} />)
     expect(container).toBeEmptyDOMElement()

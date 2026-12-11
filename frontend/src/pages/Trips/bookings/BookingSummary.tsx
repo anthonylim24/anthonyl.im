@@ -78,7 +78,7 @@ export function BookingSummary({ item, trip, day }: Props) {
             <>
               <dt {...sx(bk.factLabel)}>Booking</dt>
               <dd {...sx(bk.factValue)}>
-                <a href={url} target="_blank" rel="noreferrer noopener" {...sx(a.link, a.wrap)}>
+                <a href={url} target="_blank" rel="noreferrer noopener" {...sx(a.link, a.wrap, "ph-no-capture")}>
                   {linkHost(url)}
                   <ExternalLink size={12} strokeWidth={2} aria-hidden style={{ display: "inline", marginLeft: 4, verticalAlign: "-1px" }} />
                 </a>
