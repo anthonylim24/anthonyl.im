@@ -694,7 +694,7 @@ export async function removeExtractedPlace(opts: { userId: string; placeId: numb
   return rows.length > 0;
 }
 
-export async function listJobsForUser(userId: string, limit = 20, opts: { logs?: boolean } = {}) {
+export async function listJobsForUser(userId: string, limit = 20, opts: { logs?: boolean; progress?: boolean } = {}) {
   if (!config.supabaseUrl || !config.supabaseServiceKey) return [];
   const supabase = createSupabaseClient({ url: config.supabaseUrl, serviceKey: config.supabaseServiceKey });
   return createJobLister(supabase)(userId, limit, opts);
@@ -721,7 +721,7 @@ function orNothing<T>(read: Promise<T[]>, what: string): Promise<T[]> {
 
 /** A user's newest jobs, each with its places, a preview of its post and (unless `logs: false`) its log. */
 export function createJobLister(supabase: SupabaseClient) {
-  return async function listJobs(userId: string, limit = 20, opts: { logs?: boolean } = {}) {
+  return async function listJobs(userId: string, limit = 20, opts: { logs?: boolean; progress?: boolean } = {}) {
     const jobs = await supabase.select<{
       id: number; url: string; status: string; step: string; step_started_at: string | null;
       attempts: number; last_error: string | null; created_at: string; updated_at: string; post_id: number | null;
@@ -732,6 +732,8 @@ export function createJobLister(supabase: SupabaseClient) {
       order: 'created_at.desc',
       limit,
     });
+
+    if (opts.progress) return jobs;
 
     const postIds = jobs.map(j => j.post_id).filter((x): x is number => x != null);
     const jobIds = jobs.map(j => j.id);

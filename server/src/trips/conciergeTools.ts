@@ -793,7 +793,7 @@ export async function runProposeChanges(
     const label = `change ${index + 1} (${op ?? "?"})`
 
     if (op === "add") {
-      const day = dayOf(change.dayId) ?? dayOf(ctx.dayId) ?? dayOf(ctx.todayId)
+      const day = change.dayId == null ? dayOf(ctx.dayId) ?? dayOf(ctx.todayId) : dayOf(change.dayId)
       if (!day) {
         rejected.push(`${label}: dayId is missing or not on this trip.`)
         continue
@@ -858,7 +858,7 @@ export async function runProposeChanges(
     }
 
     const target = findItem(ctx.trip, change.itemId ?? change.name, str(change.dayId))
-    if (!target) {
+    if (!target || (change.dayId != null && target.day.id !== change.dayId)) {
       rejected.push(`${label}: no stop with that itemId on the itinerary.`)
       continue
     }

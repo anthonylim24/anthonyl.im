@@ -11,6 +11,7 @@
 import type { BusynessLevel, BusynessSource } from './types';
 import { IG_GEMINI_MODEL, fetchImporterModel, geminiThinking } from './gemini';
 import { textFromGeminiParts, type GeminiPart } from '../geminiStream';
+import { requestDeadline } from './requestDeadline';
 
 export interface BusynessResult {
   busyness: BusynessLevel;
@@ -33,7 +34,7 @@ export type BusynessFetcher = (place: {
   lat?: number | null;
   lng?: number | null;
   geocode_kakao_id?: string | null;
-}) => Promise<BusynessResult>;
+}, signal?: AbortSignal) => Promise<BusynessResult>;
 
 // ─── Gemini grounded busyness lookup ──────────────────────────────────
 
@@ -69,6 +70,7 @@ async function fetchBusynessFromGemini(
   apiKey: string,
   model: string,
   f: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<{ busyness: BusynessLevel; confidence: number } | null> {
   const prompt = BUSYNESS_PROMPT(name, nameRomanized ?? null, city, category);
   let r: Response;
@@ -87,7 +89,7 @@ async function fetchBusynessFromGemini(
           thinkingConfig: geminiThinking('low'),
         },
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: requestDeadline(30_000, signal),
     }, 'busyness');
   } catch {
     return null;
@@ -174,6 +176,7 @@ async function inferBusynessFromKakao(
   category: string,
   apiKey: string,
   f: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<{ busyness: BusynessLevel; confidence: number } | null> {
   // Try Korean name first (Kakao is KR-native), then English name.
   const queries = [
@@ -184,12 +187,13 @@ async function inferBusynessFromKakao(
 
   let doc: KakaoDocument | null = null;
   for (const q of queries) {
+    signal?.throwIfAborted();
     try {
       const url = new URL('https://dapi.kakao.com/v2/local/search/keyword.json');
       url.searchParams.set('query', q);
       const r = await f(url.toString(), {
         headers: { Authorization: `KakaoAK ${apiKey}` },
-        signal: AbortSignal.timeout(10_000),
+        signal: requestDeadline(10_000, signal),
       });
       if (!r.ok) continue;
       const data = await r.json() as { documents?: KakaoDocument[] };
@@ -249,7 +253,8 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
   const f = deps.fetch ?? fetch;
   const model = deps.model ?? IG_GEMINI_MODEL;
 
-  return async (place) => {
+  return async (place, signal) => {
+    signal?.throwIfAborted();
     // 1. Try Gemini with Maps grounding when the API key is configured.
     if (deps.geminiApiKey) {
       try {
@@ -261,7 +266,9 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
           deps.geminiApiKey,
           model,
           f,
+          signal,
         );
+        signal?.throwIfAborted();
         if (result && result.confidence >= 0.6) {
           return {
             busyness: result.busyness,
@@ -273,7 +280,7 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
         if (result && deps.kakaoApiKey) {
           const kakao = await inferBusynessFromKakao(
             place.name, place.name_romanized ?? null, place.city, place.category,
-            deps.kakaoApiKey, f,
+            deps.kakaoApiKey, f, signal,
           );
           if (kakao) {
             return { busyness: kakao.busyness, source: 'kakao', confidence: kakao.confidence };
@@ -284,6 +291,7 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
           return { busyness: result.busyness, source: 'inferred', confidence: result.confidence };
         }
       } catch {
+        signal?.throwIfAborted();
         // Gemini call failed — fall through to Kakao.
       }
     }
@@ -293,12 +301,13 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
       try {
         const kakao = await inferBusynessFromKakao(
           place.name, place.name_romanized ?? null, place.city, place.category,
-          deps.kakaoApiKey, f,
+          deps.kakaoApiKey, f, signal,
         );
         if (kakao) {
           return { busyness: kakao.busyness, source: 'kakao', confidence: kakao.confidence };
         }
       } catch {
+        signal?.throwIfAborted();
         // Kakao also failed — fall through to category-only inference.
       }
     }

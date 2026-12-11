@@ -108,6 +108,29 @@ describe("InstagramSheet", () => {
     expect(screen.getByText("@lisboa")).toBeInTheDocument()
   })
 
+  it("shows all three active imports after Done and a fresh mount without resubmitting them", async () => {
+    const links = [LINK, "https://www.instagram.com/reel/def/", "https://www.instagram.com/reel/ghi/"]
+    const active = [
+      job(),
+      job({ id: 8, url: links[1], status: "pending", step: "queued", post_preview: null }),
+      job({ id: 9, url: links[2], step: "geocoding", post_preview: null }),
+    ]
+    mockJobs.mockResolvedValueOnce([]).mockResolvedValue(active)
+    mockSubmit.mockResolvedValue({ jobs: active.map(({ id }) => ({ jobId: id, status: "pending", reused: false })) })
+    const first = renderSheet({ initialUrls: links })
+    expect(await screen.findByRole("progressbar", { name: "Reading the caption" })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByRole("progressbar")).toHaveLength(3))
+    fireEvent.click(screen.getByRole("button", { name: "Done" }))
+    expect(onClose).toHaveBeenCalledOnce()
+    first.unmount()
+
+    renderSheet()
+    expect(await screen.findByRole("progressbar", { name: "Reading the caption" })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByRole("progressbar")).toHaveLength(3))
+    expect(screen.queryByText(/choose Share, then Copy link/)).not.toBeInTheDocument()
+    expect(mockSubmit).toHaveBeenCalledOnce()
+  })
+
   it("adds a place to the day in view, and all of a post's places at once", async () => {
     mockJobs.mockResolvedValue([job({ status: "done", step: "done", places: [place(1, "Manteigaria"), place(2, "LX Factory")] })])
     renderSheet({ dayId: "day-2", initialUrls: [LINK] })

@@ -317,6 +317,23 @@ describe("review: every order it offers agrees with the clock", () => {
     expect(await reviewed([{ id: "day-1", date: "2026-04-10", items: timedDay() }], [reorder()])).toEqual([])
   })
 
+  test("rejects the entire reorder when another stop depends on retiming a booking", async () => {
+    const items = timedDay()
+    items[1] = { ...items[1]!, status: "booked" }
+    const days = [{ id: "day-1", date: "2026-04-10", items }]
+    for (const lunch of [{ time: "12:00", endTime: "13:00" }, { time: "13:00", endTime: "13:10" }]) {
+      expect(await reviewed(days, [reorder({
+        proposedOrder: ["it-castle", "it-lunch", "it-tram"],
+        proposedTimes: { "it-lunch": lunch, "it-tram": { time: "13:15" } },
+      })])).toEqual([])
+    }
+    const offered = await reviewed(days, [reorder({
+      proposedTimes: { "it-lunch": { time: "13:00" }, "it-tram": { time: "12:30" } },
+    })])
+    expect(offered).toHaveLength(1)
+    expect(offered[0]!.proposedTimes).toEqual({ "it-tram": { time: "12:30" } })
+  })
+
   test("a reorder on a day without times is offered as it is", async () => {
     const untimed = timedDay().map(({ time: _time, endTime: _end, ...rest }) => rest)
     expect(await reviewed([{ id: "day-1", date: "2026-04-10", items: untimed }], [reorder()])).toHaveLength(1)

@@ -2,11 +2,13 @@
 import type { IgJob, IgJobStep, PostPayload, ExtractionBundle, VotedPlace, EnrichedPlace, StoredMedia } from './types';
 import { MAX_PLACES_PER_POST, mostConfident, NonRetryableError, RetryableError, WorkerDraining } from './types';
 import type { BundleOpts } from './buildBundle';
-import type { Geocoder } from './geocode';
+import type { GeocodedPlace, Geocoder } from './geocode';
 import type { Queue } from './queue';
 import type { IgComment } from './fetchComments';
 import { renderCommentsForBundle } from './fetchComments';
 import type { BusynessFetcher } from './fetchBusyness';
+import type { Extractor } from './extractPlaces';
+import type { GeminiExtractor } from './gemini';
 import { isShareLink, normalizeInstagramUrl, shortcodeOf } from './normalizeUrl';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,7 +18,7 @@ export interface ProcessorDeps {
   fetchPost:   (url: string, cached: PostPayload | null) => Promise<PostPayload>;
   upsertPost:  (dedupeKey: string, url: string, p: PostPayload, transcript: string | undefined, ocr: string | undefined, media?: StoredMedia[]) => Promise<number>;
   buildBundle: (p: PostPayload, opts?: BundleOpts) => Promise<ExtractionBundle>;
-  extract:     (b: ExtractionBundle, opts?: { log?: (level: 'info'|'warn'|'error', message: string) => Promise<void> | void }) => Promise<VotedPlace[]>;
+  extract:     Extractor;
   geocode:     Geocoder;
   savePlaces:  (postId: number, userId: string, places: EnrichedPlace[]) => Promise<void>;
   complete:    (job: IgJob, postId: number) => Promise<void>;
@@ -33,13 +35,13 @@ export interface ProcessorDeps {
   /** Optional last-resort extractor (Gemini with Maps
    *  grounding). Called only when the primary (+comments) chain yields
    *  0 places. */
-  geminiExtract?: (b: ExtractionBundle) => Promise<VotedPlace[]>;
+  geminiExtract?: GeminiExtractor;
   /** Optional skip-video primary extractor (Gemini with Maps grounding).
    *  When a job has `skipVideo: true` the bundle never gets a video
    *  signal — Gemini handles the caption-only extraction directly with
    *  grounding, before the gpt-oss-120b 3-vote backup. Model in use:
    *  see gemini.ts → IG_GEMINI_MODEL. */
-  geminiPrimaryExtract?: (b: ExtractionBundle) => Promise<VotedPlace[]>;
+  geminiPrimaryExtract?: GeminiExtractor;
   /** Optional cache hook: if a previous job already fetched + stored this
    *  URL's PostPayload in instagram_posts, return it here so we skip the
    *  3-9s Bright Data round-trip. Returning null means "no cache hit;
@@ -83,6 +85,27 @@ function requestedUrlOf(job: IgJob): string {
 
 /** Paid lookups (geocode, busyness) in flight at once for one job. */
 const LOOKUP_CONCURRENCY = 4;
+
+function collapseBilingualPlaces(places: GeocodedPlace[], extracted: VotedPlace[]): GeocodedPlace[] {
+  const kept: Array<{ place: GeocodedPlace; romanAddress: boolean | null; id: string | null }> = [];
+  for (const [i, place] of places.entries()) {
+    const address = extracted[i]?.address ?? '';
+    const letters = address.match(/\p{L}/gu) ?? [];
+    const romanAddress = letters.length > 0 ? letters.every((letter) => /\p{Script=Latin}/u.test(letter)) : null;
+    const id = place.geocode_disagree ? null
+      : place.google_place_id ? `google:${place.google_place_id}`
+      : place.geocode_kakao_id ? `kakao:${place.geocode_kakao_id}` : null;
+    const duplicate = id && romanAddress != null
+      ? kept.find((entry) => entry.id === id && entry.romanAddress != null && entry.romanAddress !== romanAddress)
+      : undefined;
+    if (!duplicate) kept.push({ place, romanAddress, id });
+    else if (place.is_subject !== duplicate.place.is_subject
+      ? place.is_subject : place.confidence > duplicate.place.confidence) {
+      duplicate.place = place;
+    }
+  }
+  return kept.map(({ place }) => place);
+}
 
 /** `fn` over `items`, at most `limit` at a time, results in input order. The
  *  first rejection, or `signal` aborting, rejects the whole and starts no more. */
@@ -285,7 +308,7 @@ export function createProcessor(deps: ProcessorDeps) {
           'trying Gemini w/ Maps grounding (primary)'
         );
         try {
-          voted = await deps.geminiPrimaryExtract(bundle);
+          voted = await deps.geminiPrimaryExtract(bundle, signal);
           geminiFoundNothing = voted.length === 0;
           if (voted.length > 0) {
             log('extracting', 'info',
@@ -301,14 +324,17 @@ export function createProcessor(deps: ProcessorDeps) {
           voted = [];
         }
         if (voted.length === 0) {
+          signal?.throwIfAborted();
           log('extracting', 'info', 'Gemini returned 0 places; calling gpt-oss-120b ×3 backup');
           voted = await deps.extract(bundle, {
+            signal,
             log: (level, message) => log('extracting', level, message),
           });
         }
       } else {
         log('extracting', 'info', 'calling gpt-oss-120b ×3 in parallel');
         voted = await deps.extract(bundle, {
+          signal,
           log: (level, message) => log('extracting', level, message),
         });
       }
@@ -336,6 +362,7 @@ export function createProcessor(deps: ProcessorDeps) {
             bundle.comments = rendered;
             geminiFoundNothing = false;
             voted = await deps.extract(bundle, {
+              signal,
               log: (l, m) => log('extracting', l, m),
             });
           }
@@ -357,7 +384,7 @@ export function createProcessor(deps: ProcessorDeps) {
           'primary chain returned 0 places; trying Gemini with Maps grounding'
         );
         try {
-          const geminiPlaces = await deps.geminiExtract(bundle);
+          const geminiPlaces = await deps.geminiExtract(bundle, signal);
           if (geminiPlaces.length > 0) {
             voted = geminiPlaces;
             log('extracting', 'info',
@@ -400,9 +427,11 @@ export function createProcessor(deps: ProcessorDeps) {
 
       await step('geocoding');
       log('geocoding', 'info', 'querying Google Places + Kakao');
-      const geocoded = await mapLimit(voted, LOOKUP_CONCURRENCY, (v) => deps.geocode(v, payload.locationTag, {
+      const candidates = await mapLimit(voted, LOOKUP_CONCURRENCY, (v) => deps.geocode(v, payload.locationTag, {
+        signal,
         log: (level, message) => log('geocoding', level, message),
       }), signal);
+      const geocoded = collapseBilingualPlaces(candidates, voted);
       const srcCounts = geocoded.reduce((m, p) => {
         const k = p.geocode_source ?? 'none';
         m[k] = (m[k] ?? 0) + 1;
@@ -418,7 +447,7 @@ export function createProcessor(deps: ProcessorDeps) {
         log('geocoding', 'info', 'fetching busyness data');
         const fetchBusyness = deps.fetchBusyness;
         const busynessResults = await mapLimit(geocoded, LOOKUP_CONCURRENCY, (p) =>
-          fetchBusyness(p).then(
+          fetchBusyness(p, signal).then(
             (value) => ({ status: 'fulfilled' as const, value }),
             () => ({ status: 'rejected' as const }),
           ), signal);
