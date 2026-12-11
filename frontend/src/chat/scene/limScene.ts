@@ -328,6 +328,26 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
    * skin, not the goal: on the goal the eyes sank up to 0.3 below the painted brows and mouth.
    */
   let skinLift = 0
+  /** Lim's skin as last drawn: its middle across, its base, height and half-width (the collision ball fits it). */
+  const skinBox = { x: 0, z: 0, lo: 0, h: 1, w: 1 }
+  const measureSkin = () => {
+    const p = limGeo.attributes.position.array as Float32Array
+    const lo = [Infinity, Infinity, Infinity]
+    const hi = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i < p.length; i++) {
+      const k = i % 3
+      if (p[i] < lo[k]) lo[k] = p[i]
+      if (p[i] > hi[k]) hi[k] = p[i]
+    }
+    skinBox.x = (lo[0] + hi[0]) / 2
+    skinBox.z = (lo[2] + hi[2]) / 2
+    skinBox.lo = lo[1]
+    skinBox.h = hi[1] - lo[1]
+    skinBox.w = (hi[0] - lo[0]) / 2
+  }
+  measureSkin()
+  /** The skin's height and half-width at rest, which the old fixed ball (1.16 across and up, 0.26 below the middle) was fitted to. */
+  const restBox = { h: skinBox.h / lim.scale, w: skinBox.w / lim.scale }
   const onSkin = (rest: Vec3, out: Vec3): Vec3 => {
     lim.attach(rest, out)
     out[1] += skinLift
@@ -2312,14 +2332,26 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const ca: Vec3 = [0, 0, 0]
   const cb: Vec3 = [0, 0, 0]
   /** Where a body's shape is centred now, and how far it reaches along n (Lim: a low, wide ball). */
-  const reachOf = (body: Jelly, i: { r: number; shape?: BodyShape }, nx: number, ny: number, nz: number) =>
-    i.shape ? reachAlong(body, i.shape, nx, ny, nz) : i.r * (body === lim ? 1.16 : 1)
+  const reachOf = (body: Jelly, i: { r: number; shape?: BodyShape }, nx: number, ny: number, nz: number) => {
+    if (i.shape) return reachAlong(body, i.shape, nx, ny, nz)
+    if (body !== lim) return i.r
+    // Lim's ball, stretched to the skin as drawn: a press spreads it wide and low.
+    const w = (skinBox.w * 1.16) / restBox.w
+    return 1 / Math.hypot(nx / w, ny / ((skinBox.h * 1.16) / restBox.h), nz / w)
+  }
   const centreOf = (body: Jelly, i: { shape?: BodyShape }, out: Vec3) => {
     if (i.shape) return shapeCentre(body, i.shape, out)
+    if (body === lim) {
+      // Lim is a gumdrop, widest at the base: its collision ball sits low and wide so toys are pushed
+      // clear of the skirt, not just the middle. It fits the skin as drawn (`skinBox`), not the particles:
+      // pressed on the floor the skin is lifted and spread, and toys sank into the part the ball missed.
+      out[0] = skinBox.x
+      out[1] = skinBox.lo + skinBox.h * (0.55 / restBox.h)
+      out[2] = skinBox.z
+      return out
+    }
     out[0] = body.center[0]
-    // Lim is a gumdrop, widest at the base: its collision ball sits low
-    // and wide so toys are pushed clear of the skirt, not just the middle.
-    out[1] = body.center[1] - (body === lim ? 0.26 * lim.scale : 0)
+    out[1] = body.center[1]
     out[2] = body.center[2]
     return out
   }
@@ -3013,6 +3045,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       puffCheek()
       roundBase()
       syncJellyGeometry(limGeo)
+      measureSkin()
       u.rot.value.setFromMatrix4(rotM4.makeRotationFromQuaternion(quat.set(...lim.rotation)))
       updateShadow(limShadow, lim, 3.4 * lim.scale, 0.62)
     }
