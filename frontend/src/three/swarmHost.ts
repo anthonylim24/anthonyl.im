@@ -74,6 +74,9 @@ export type PitFrame = {
   fresh: boolean
   count: number
   awake: number
+  /** Simulated seconds this message covered. Short of the gap it was handed, the pit is behind the wall clock
+   * because the machine cannot afford the steps; the owner's dev frame hook reports it. */
+  simS: number
   /** Balls of `drop.n` this message actually poured. A message that ran out of budget pours only the share of
    * its gap it covered, and the owner pours the rest next time, so no step is ever handed a slab of balls. */
   poured: number
@@ -181,7 +184,7 @@ export class PitHost {
     this.shrunk = s.shrink
     const frame = s.frame ?? new Float32Array(this.layout.length)
     if (fresh) this.write(frame, s.shrink, s.eye)
-    return { frame, fresh, count: swarm.count, awake: swarm.awake, poured: dropped, impact, push, hit, colliderHit, counts: [...this.counts], cx: this.cx, cz: this.cz, ms: performance.now() - t0 }
+    return { frame, fresh, count: swarm.count, awake: swarm.awake, simS: took * dt, poured: dropped, impact, push, hit, colliderHit, counts: [...this.counts], cx: this.cx, cz: this.cz, ms: performance.now() - t0 }
   }
 
   /** n balls spread evenly over the drop's box. */

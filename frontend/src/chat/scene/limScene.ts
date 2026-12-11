@@ -2663,8 +2663,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       sentAt: performance.now() / 1000,
       /** The bodies the last step was sent, in order, for its pushes. */
       bodies: [] as Jelly[],
-      /** The last step's cost in ms, in the worker (read by the dev frame hook). */
+      /** The last step's cost in ms, in the worker, and the simulated seconds the pit has run since the pour
+       * began against the wall seconds it was given: both read by the dev frame hook. A pit far behind the
+       * wall clock is a machine that cannot afford its steps. */
       ms: 0,
+      simS: 0,
       /** The balls' centre (world) and mean colour, for the studio rig: the key follows a pour, the fill takes its colour. */
       centre: new THREE.Vector3(0, 0, (PIT_BACK + PIT_FRONT) / 2),
       color: new THREE.Color(),
@@ -2731,6 +2734,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const got = takePit(p, p.sim)
     if (got) {
       p.ms = got.ms
+      p.simS += got.simS
       p.bodies.forEach((body, k) => {
         const i = info.get(body)
         if (!i || !got.hit[k] || Math.hypot(got.push[k * 3], got.push[k * 3 + 1], got.push[k * 3 + 2]) < 1e-4) return
@@ -3549,7 +3553,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const sent = performance.now()
     note(cpuMs, sent - began)
     void gpuQueue?.onSubmittedWorkDone().then(() => note(gpuMs, performance.now() - sent))
-    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.awake ?? 0, pit?.count ?? 0])
+    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.awake ?? 0, pit?.count ?? 0, pit?.simS ?? 0, pit?.pending ?? 0])
     if (opts.onAnchor) {
       lim.attach(headTopRest, tmp)
       const [ax, ay] = toHost(tmp)
