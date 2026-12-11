@@ -267,13 +267,83 @@
          until this browser has loaded them once, it draws in system faces,
          because a cold download competes with the app's code. -->
 
-    <!-- Lim (and the 404): the sheet LimLoader draws, so Lim's own loader takes over without a seam. -->
-    <template id="boot-lim" data-label="Loading Lim" data-exit-ms="200">
+    <!-- Lim (and the 404): Lim hops on a jelly bar that starts to fill while the page's code arrives.
+         Drawn before any stylesheet or bundle (the entry stylesheet sits after the boot script), so it
+         is the first paint; the page then shows the same drawing on its stage, still loading, with the
+         chat already usable. Motion is transform and opacity only. -->
+    <template id="boot-lim" data-label="Loading Lim" data-exit-ms="260" data-fonts="Fredoka">
       <style>
-        .boot[data-world="lim"] { background-color: #FFF6EC; background-image: radial-gradient(circle 62vmax at 0% 100%, rgb(200 240 224 / 0.85), transparent 70%), radial-gradient(circle 58vmax at 100% 92%, rgb(255 211 196 / 0.85), transparent 70%), radial-gradient(circle 40vmax at 100% 40%, rgb(230 220 255 / 0.6), transparent 70%); }
-        .boot[data-world="lim"][data-theme="dark"] { background-color: #1E1833; background-image: radial-gradient(circle 62vmax at 0% 100%, rgb(28 74 74 / 0.85), transparent 70%), radial-gradient(circle 58vmax at 100% 92%, rgb(79 40 70 / 0.85), transparent 70%), radial-gradient(circle 40vmax at 100% 40%, rgb(58 46 110 / 0.6), transparent 70%); color: #F3EEFF; }
-        .boot[data-world="lim"][data-state="leaving"] { animation: boot-out 200ms ease both; }
+        .boot[data-world="lim"] { --bm-text: #2B2140; --bm-mid: #5E5373; --bm-card: #FFFFFF; --bm-ink: #4A2F5C; --bm-deep: #C93A58; background-color: #FFF6EC; background-image: radial-gradient(circle 62vmax at 0% 100%, rgb(200 240 224 / 0.85), transparent 70%), radial-gradient(circle 58vmax at 100% 92%, rgb(255 211 196 / 0.85), transparent 70%), radial-gradient(circle 40vmax at 100% 40%, rgb(230 220 255 / 0.6), transparent 70%); color: var(--bm-text); font-family: ui-rounded, 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+        .boot[data-world="lim"][data-theme="dark"] { --bm-text: #F3EDFF; --bm-mid: #BDB3D6; --bm-card: #2A2246; --bm-ink: #140E28; --bm-deep: #FF8FA0; background-color: #1E1833; background-image: radial-gradient(circle 62vmax at 0% 100%, rgb(28 74 74 / 0.85), transparent 70%), radial-gradient(circle 58vmax at 100% 92%, rgb(79 40 70 / 0.85), transparent 70%), radial-gradient(circle 40vmax at 100% 40%, rgb(58 46 110 / 0.6), transparent 70%); }
+        .boot[data-fonts] .bm-kicker, .boot[data-fonts] .bm-title, .boot[data-fonts] .bm-steps { font-family: 'Fredoka', ui-rounded, system-ui, sans-serif; }
+        .bm-stage { width: min(88vw, 460px); }
+        .bm-kicker { font-weight: 500; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--bm-mid); }
+        .bm-title { margin-top: 6px; font-weight: 600; font-size: clamp(32px, 9vw, 54px); line-height: 1; letter-spacing: -0.02em; }
+        .bm-title span { color: var(--bm-deep); }
+        .bm-scene { position: relative; width: 100%; height: clamp(196px, 26vh, 244px); padding-inline: clamp(50px, 6vw, 64px); display: flex; align-items: flex-end; }
+        .bm-track { position: relative; width: 100%; height: 26px; overflow: hidden; border-radius: 999px; border: 2.5px solid color-mix(in srgb, var(--bm-text) 62%, transparent); background: var(--bm-card); transform-origin: 50% 100%; animation: bm-wobble 920ms ease-out infinite; }
+        .bm-fill { position: absolute; inset: 0; border-radius: 999px; background: linear-gradient(to bottom, #FFB59E, #FF7E6B 46%, #E0526A); box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.1); transform: translateX(-100%); animation: bm-fill 9s cubic-bezier(0.1, 0.6, 0.3, 1) 200ms forwards; }
+        .bm-fill::after { content: ''; position: absolute; top: 3px; left: 12px; right: 14px; height: 28%; border-radius: 999px; background: rgb(255 255 255 / 0.6); }
+        .bm-rider { position: absolute; left: clamp(50px, 6vw, 64px); right: clamp(50px, 6vw, 64px); bottom: 22px; height: 0; animation: bm-ride 9s cubic-bezier(0.1, 0.6, 0.3, 1) 200ms forwards; }
+        .bm-seat { position: absolute; bottom: 0; left: -56px; width: 112px; }
+        .bm-shadow { position: absolute; left: 18%; right: 18%; bottom: -4px; height: 10px; border-radius: 50%; background: #5B2D55; opacity: 0.3; animation: bm-shadow 920ms linear infinite; }
+        .bm-hop { display: block; transform-origin: 50% 100%; animation: bm-hop 920ms infinite; }
+        .bm-hop svg { width: 100%; height: auto; }
+        .bm-steps { margin-top: 20px; min-height: 26px; font-weight: 500; font-size: 17px; color: var(--bm-text); }
+        @keyframes bm-fill { to { transform: translateX(-82%); } }
+        @keyframes bm-ride { to { transform: translateX(18%); } }
+        @keyframes bm-hop {
+          0% { transform: translateY(0) scale(1.22, 0.8); animation-timing-function: ease-out; }
+          12% { transform: translateY(-4%) scale(0.9, 1.12); animation-timing-function: cubic-bezier(0.2, 0.75, 0.35, 1); }
+          48% { transform: translateY(-60%) scale(0.98, 1.03); animation-timing-function: ease-in-out; }
+          58% { transform: translateY(-60%) scale(1, 1); animation-timing-function: cubic-bezier(0.55, 0, 0.8, 0.35); }
+          92% { transform: translateY(-3%) scale(0.88, 1.14); animation-timing-function: ease-out; }
+          100% { transform: translateY(0) scale(1.22, 0.8); }
+        }
+        @keyframes bm-shadow { 0%, 100% { transform: scale(1.15, 1); opacity: 0.34; } 53% { transform: scale(0.55, 0.8); opacity: 0.1; } }
+        @keyframes bm-wobble { 0% { transform: scale(1.02, 0.8); } 11% { transform: scale(0.99, 1.12); } 24% { transform: scale(1.01, 0.94); } 37% { transform: scale(1, 1.03); } 50%, 100% { transform: none; } }
+        .boot[data-world="lim"][data-state="leaving"] { animation: boot-out 260ms ease both; }
+        .boot[data-world="lim"][data-state="leaving"] .bm-stage { animation: bm-out 260ms cubic-bezier(0.55, 0, 0.8, 0.35) both; }
+        @keyframes bm-out { to { transform: translateY(-10px) scale(0.98); } }
+        @media (prefers-reduced-motion: reduce) {
+          .bm-hop, .bm-shadow, .bm-track { animation: none !important; }
+          .bm-fill { animation: none !important; transform: translateX(-90%); }
+          .bm-rider { animation: none !important; transform: translateX(10%); }
+        }
       </style>
+      <div class="boot-stage bm-stage">
+        <p class="bm-kicker">Lim's playground</p>
+        <p class="bm-title">Setting the <span>jelly</span></p>
+        <div class="bm-scene">
+          <div class="bm-track"><div class="bm-fill"></div></div>
+          <div class="bm-rider">
+            <div class="bm-seat">
+              <span class="bm-shadow"></span>
+              <span class="bm-hop">
+                <svg viewBox="26 10 188 196" aria-hidden="true" focusable="false">
+                  <defs>
+                    <linearGradient id="bm-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8B6E" /><stop offset="1" stop-color="#FF6F7D" /></linearGradient>
+                    <radialGradient id="bm-s" cx="0.36" cy="0.3" r="0.78"><stop offset="0.62" stop-color="#D9476C" stop-opacity="0" /><stop offset="1" stop-color="#D9476C" stop-opacity="0.7" /></radialGradient>
+                  </defs>
+                  <path d="M121 40 C120 26 126 16 138 14 C147 13 152 19 151 27" fill="none" stroke="var(--bm-ink)" stroke-width="15" stroke-linecap="round" />
+                  <path d="M121 40 C120 26 126 16 138 14 C147 13 152 19 151 27" fill="none" stroke="#FF8B6E" stroke-width="8" stroke-linecap="round" />
+                  <path d="M120 34 C172 34 204 84 206 140 C208 182 176 196 120 196 C64 196 32 182 34 140 C36 84 68 34 120 34 Z" fill="url(#bm-b)" />
+                  <ellipse cx="120" cy="162" rx="54" ry="27" fill="#FFC9B2" opacity="0.55" />
+                  <path d="M120 34 C172 34 204 84 206 140 C208 182 176 196 120 196 C64 196 32 182 34 140 C36 84 68 34 120 34 Z" fill="url(#bm-s)" stroke="var(--bm-ink)" stroke-width="4" />
+                  <ellipse cx="84" cy="70" rx="18" ry="9" transform="rotate(-30 84 70)" fill="#fff" opacity="0.85" />
+                  <circle cx="107" cy="55" r="4" fill="#fff" opacity="0.85" />
+                  <ellipse cx="72" cy="145" rx="12" ry="8" fill="#FF4F86" opacity="0.45" />
+                  <ellipse cx="168" cy="145" rx="12" ry="8" fill="#FF4F86" opacity="0.45" />
+                  <ellipse cx="96" cy="120" rx="15.5" ry="15.5" fill="#fff" stroke="var(--bm-ink)" stroke-width="3.5" /><circle cx="96" cy="120" r="8.5" fill="#2B2140" /><circle cx="92" cy="115" r="3.2" fill="#fff" />
+                  <ellipse cx="144" cy="120" rx="15.5" ry="15.5" fill="#fff" stroke="var(--bm-ink)" stroke-width="3.5" /><circle cx="144" cy="120" r="8.5" fill="#2B2140" /><circle cx="140" cy="115" r="3.2" fill="#fff" />
+                  <path d="M108 150 Q120 163 132 150" fill="none" stroke="#3A1838" stroke-width="5" stroke-linecap="round" />
+                </svg>
+              </span>
+            </div>
+          </div>
+        </div>
+        <p class="boot-steps bm-steps"><span data-step="start">Downloading the wobble</span><span data-step="code">Unpacking Lim's page</span><span data-step="auth">Unpacking Lim's page</span></p>
+      </div>
     </template>
 
     <!-- Lab: a pipette lets one glass droplet fall onto the bench; it lands, ripples and dissolves in ink. -->

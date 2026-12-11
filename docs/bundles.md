@@ -35,3 +35,5 @@ Before, `/` preloaded `motion` (59 kB gz), `supabase` (54 kB gz), `radix` (17 kB
 |---|---|---|
 | StyleX rules unminified | 216.7 kB | 46.4 kB |
 | StyleX rules minified | 160.7 kB | 43.3 kB |
+
+The built `index.html` links `index-*.css` at the end of `<body>`, after the boot script (`entry-css-after-boot` in `vite.config.ts`), and `main.tsx` renders only once it has loaded. In `<head>` it held back the boot screen until all 51 kB gzip had arrived. Lim's page under CDP Fast 3G and a 4× CPU throttle (1280×800, `vite preview`): first contentful paint 5.9 s → 1.2 s, now the boot screen's drawing of Lim on its jelly bar.

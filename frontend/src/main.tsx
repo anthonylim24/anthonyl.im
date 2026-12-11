@@ -38,8 +38,18 @@ const grace = () => new Promise<void>((resolve) => setTimeout(resolve, FIRST_ROU
 // beside the route's; the first render waits for it, as it did when the
 // provider wrapped every page. Neither wait rejects: a failure shows in the render.
 const authProvider = routeUsesAuth(window.location.pathname) ? ClerkShell.prime() : Promise.resolve()
+// The built page links the entry stylesheet after the boot screen (vite.config.ts), so the screen
+// paints without it; the app itself never renders unstyled.
+const entryCss = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href*="/assets/index-"]')
+const styled =
+  !entryCss || entryCss.sheet
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => {
+        entryCss.addEventListener('load', () => resolve(), { once: true })
+        entryCss.addEventListener('error', () => resolve(), { once: true })
+      })
 
-void authProvider
+void Promise.all([authProvider, styled])
   .then(() => Promise.race([firstRoute, grace()]))
   .then(() => {
     root.render(

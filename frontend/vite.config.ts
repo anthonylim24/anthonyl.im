@@ -49,6 +49,21 @@ export default defineConfig({
         }
       },
     },
+    // The entry stylesheet goes after the boot script, at the end of <body>: in <head> it held back the
+    // first paint, boot screen included, until all of it had arrived (about 0.8 s on a slow 3G line).
+    // Scripts still wait for it, and main.tsx renders nothing until it has loaded.
+    {
+      name: "entry-css-after-boot",
+      apply: "build",
+      transformIndexHtml: {
+        order: "post" as const,
+        handler(html: string) {
+          const link = html.match(/\s*<link rel="stylesheet"[^>]*href="[^"]*\/assets\/index-[^"]+\.css"[^>]*>/)
+          if (!link) return html
+          return html.replace(link[0], "").replace(/(\s*)<\/body>/, `$1${link[0].trim()}$1</body>`)
+        },
+      },
+    },
     // The commit goes into index.html, the one file with no hash in its name,
     // where lib/sentryClient.ts reads it. In a script it would change that
     // chunk's hash, then the hash of every chunk that names it, on every deploy.
