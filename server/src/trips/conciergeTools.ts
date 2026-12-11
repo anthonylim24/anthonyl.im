@@ -11,6 +11,9 @@ import type { PlaceGeocoder } from "../geminiGrounding"
 import { weekday } from "./signals"
 import type { ItineraryItem, Trip, TripDay } from "./types"
 import { fromModel } from "./privateText"
+import { LRU } from "../igPlaces/lru"
+import { isFixed, isLodging } from "./lodging"
+import { dayEnd, planStarts, splitPlan } from "./dayClock"
 
 // ── Shared shapes ────────────────────────────────────────────────────────
 
@@ -76,6 +79,12 @@ export function normaliseTime(value: unknown): string | undefined {
 }
 
 const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+const DAY_MINUTES = 24 * 60
+const nextDate = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+const clock = (minutes: number) => {
+  const m = ((minutes % 1440) + 1440) % 1440
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`
+}
 
 /** Walking estimate between two points: straight line plus a street detour. */
 export function walkEstimate(a: LatLng, b: LatLng): { minutes: number; meters: number } {
@@ -223,8 +232,24 @@ const PLACES_FIELDS = [
   .map((f) => `places.${f}`)
   .join(",")
 
+// Places and routes answer the same for minutes at a time, and one
+// conversation asks again: the next round, "add the second one", the add
+// that resolves a venue by name. Answers are kept in process; failures are not.
+const placesCache = new LRU<string, RawPlace[]>({ max: 500, ttlMs: 10 * 60_000 })
+const routesCache = new LRU<string, RouteSummary>({ max: 500, ttlMs: 5 * 60_000 })
+const at = (point: LatLng | null | undefined, digits: number) => (point ? `${point.lat.toFixed(digits)},${point.lng.toFixed(digits)}` : "-")
+
+/** Test seam. */
+export function resetConciergeLookupCache(): void {
+  placesCache.clear()
+  routesCache.clear()
+}
+
 export function createGooglePlacesSearch(apiKey: string, fetchImpl: typeof fetch = fetch): PlacesSearch {
   return async ({ query, center, radiusMeters = 1500, limit = 6, signal }) => {
+    const key = `${query.trim().toLowerCase()}|${at(center, 4)}|${radiusMeters}|${limit}`
+    const cached = placesCache.get(key)
+    if (cached) return cached
     const body: Record<string, unknown> = { textQuery: query, pageSize: Math.min(Math.max(limit, 1), 10), languageCode: "en" }
     if (center) {
       body.locationBias = {
@@ -242,7 +267,9 @@ export function createGooglePlacesSearch(apiKey: string, fetchImpl: typeof fetch
     })
     if (!res.ok) throw new Error(`places search ${res.status}`)
     const json = (await res.json()) as { places?: RawPlace[] }
-    return json.places ?? []
+    const places = json.places ?? []
+    placesCache.set(key, places)
+    return places
   }
 }
 
@@ -360,6 +387,8 @@ export interface RouteSummary {
   steps?: string[]
   departs?: string
   arrives?: string
+  /** Door-to-door arrival: the last ride's arrival plus the walk after it. */
+  reaches?: string
 }
 
 export type RoutesLookup = (args: {
@@ -442,9 +471,15 @@ export function createGoogleRoutes(apiKey: string, fetchImpl: typeof fetch = fet
       languageCode: "en",
     }
     // Transit schedules need a time; other modes use typical conditions.
-    if (mode === "transit" && departAt && departAt.getTime() > Date.now() - 6 * 86_400_000) {
-      body.departureTime = departAt.toISOString()
-    }
+    const scheduled = mode === "transit" && departAt && departAt.getTime() > Date.now() - 6 * 86_400_000 ? departAt : null
+    if (scheduled) body.departureTime = scheduled.toISOString()
+    // A timetable answer holds only for the exact departure asked, and a
+    // transit answer for "now" goes stale as the clock moves: neither is
+    // shared. Walking and driving use typical conditions, so they are.
+    const cacheable = mode !== "transit" || scheduled != null
+    const key = `${at(from, 5)}|${at(to, 5)}|${mode}|${scheduled ? scheduled.getTime() : "now"}|${timeZone ?? ""}`
+    const cached = cacheable ? routesCache.get(key) : undefined
+    if (cached) return cached
     const res = await fetchImpl("https://routes.googleapis.com/directions/v2:computeRoutes", {
       method: "POST",
       headers: {
@@ -473,7 +508,14 @@ export function createGoogleRoutes(apiKey: string, fetchImpl: typeof fetch = fet
       const rides = steps.filter((s) => s.transitDetails)
       summary.departs = clockIn(rides[0]?.transitDetails?.stopDetails?.departureTime, timeZone)
       summary.arrives = clockIn(rides[rides.length - 1]?.transitDetails?.stopDetails?.arrivalTime, timeZone)
+      const lastRide = steps.findLastIndex((s) => s.transitDetails)
+      const landed = Date.parse(steps[lastRide]?.transitDetails?.stopDetails?.arrivalTime ?? "")
+      if (!Number.isNaN(landed)) {
+        const walkOn = steps.slice(lastRide + 1).reduce((sum, s) => sum + seconds(s.staticDuration), 0)
+        summary.reaches = clockIn(new Date(landed + walkOn * 1000).toISOString(), timeZone)
+      }
     }
+    if (cacheable) routesCache.set(key, summary)
     return summary
   }
 }
@@ -511,6 +553,7 @@ export const GET_DIRECTIONS_DECLARATION = {
       to: S("Destination: an itemId, a place ref, or a place name."),
       dayId: S("Day of travel (for timetables)."),
       departTime: S("Departure time, 24h HH:mm local."),
+      mode: S('The way the traveller asked to go, when they named one: "walk", "transit" or "drive". Leave it out otherwise.'),
     },
     required: ["from", "to"],
   },
@@ -710,7 +753,7 @@ async function resolvePoint(
   value: unknown,
   ctx: ConciergeToolContext,
   dayId?: string,
-): Promise<{ name: string; point: LatLng } | null> {
+): Promise<{ name: string; point: LatLng; stop?: { day: TripDay; item: ItineraryItem } } | null> {
   const key = str(value)
   if (!key) return null
   if (/^(me|here|my location|current location)$/i.test(key)) {
@@ -722,21 +765,25 @@ async function resolvePoint(
   if (place?.lat != null && place.lng != null) return { name: place.name, point: { lat: place.lat, lng: place.lng } }
   const stop = findItem(ctx.trip, key, dayId)
   const stopPoint = itemPoint(stop?.item)
-  if (stop && stopPoint) return { name: stop.item.location?.name || stop.item.title, point: stopPoint }
+  if (stop && stopPoint) return { name: stop.item.location?.name || stop.item.title, point: stopPoint, stop }
   if (ctx.searchPlaces) {
     const [hit] = await ctx
       .searchPlaces({ query: stop?.item.title ?? key, center: defaultAnchor(ctx, dayId)?.point ?? null, radiusMeters: 20_000, limit: 1, signal: ctx.signal })
       .catch(() => [] as RawPlace[])
     const lat = hit?.location?.latitude
     const lng = hit?.location?.longitude
-    if (hit && typeof lat === "number" && typeof lng === "number") return { name: hit.displayName?.text ?? key, point: { lat, lng } }
+    if (hit && typeof lat === "number" && typeof lng === "number") return { name: hit.displayName?.text ?? key, point: { lat, lng }, ...(stop ? { stop } : {}) }
   }
   if (ctx.geocode) {
     const geo = await ctx.geocode(`${key}, ${ctx.trip.destinations[0] ?? ""}`).catch(() => null)
-    if (geo) return { name: key, point: { lat: geo.lat, lng: geo.lng } }
+    if (geo) return { name: key, point: { lat: geo.lat, lng: geo.lng }, ...(stop ? { stop } : {}) }
   }
   return null
 }
+
+/** Maps links shown under one reply. */
+export const MAX_ROUTE_LINKS = 2
+const MAPS_TRAVELMODE: Record<RouteMode, string> = { walk: "walking", transit: "transit", drive: "driving" }
 
 export async function runGetDirections(args: Record<string, unknown>, ctx: ConciergeToolContext): Promise<Record<string, unknown>> {
   if (!ctx.routes) return { error: "Directions are unavailable. Give general guidance and say you could not check live." }
@@ -745,25 +792,113 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   if (!from || !to) return { error: `Could not locate ${!from ? "the origin" : "the destination"}. Ask the traveller which place they mean.` }
 
   const day = ctx.trip.days.find((d) => d.id === dayId)
-  const time = normaliseTime(args.departTime) ?? (day?.id === ctx.todayId ? ctx.clock : undefined)
-  const departAt = day && time ? zonedToUtc(day.date, time, ctx.trip.timezone) : null
+  // Stops on the day's own clock: a 00:30 show after a late dinner is the
+  // next morning, minutes past this day's midnight + 1440.
+  const plan = day ? splitPlan(day.items).plan : []
+  const starts = planStarts(plan)
+  const startOf = (p: typeof from) => (p.stop?.day.id === dayId ? starts[plan.indexOf(p.stop!.item)] ?? null : null)
+  const fromStart = startOf(from)
+  const toStart = startOf(to)
+  const late = Math.max(fromStart ?? 0, toStart ?? 0) >= DAY_MINUTES
+  // Itinerary clocks before 06:00 on a day that runs past midnight are the next morning.
+  const onDayClock = (t: string) => clockMinutes(t) + (late && clockMinutes(t) < 6 * 60 ? DAY_MINUTES : 0)
+  const origin = from.stop && from.stop.day.id === dayId && plan.includes(from.stop.item) ? from.stop.item : undefined
+  const endClock = normaliseTime(origin?.endTime)
+  // An end with no start reads after the timed stops before it; a hotel's
+  // end is its checkout, on another date. A booking sits at the end of the
+  // list whatever its time (a train's arrival), so its place says nothing.
+  const endOnly = () => {
+    if (!origin || !endClock || isLodging(origin)) return null
+    const before = starts.slice(0, plan.indexOf(origin)).reduce<number>((m, v) => Math.max(m, v ?? -1), -1)
+    const end = clockMinutes(endClock)
+    return end < 6 * 60 && origin.kind !== "reservation" && (late || before >= 12 * 60) ? end + DAY_MINUTES : end
+  }
+  const fromEnd = fromStart != null ? dayEnd(fromStart, endClock) : endOnly()
+  const explicit = normaliseTime(args.departTime)
+  // "Now" is today's real clock, never rolled into tomorrow.
+  const leave = explicit ? onDayClock(explicit) : day?.id === ctx.todayId && ctx.clock ? clockMinutes(ctx.clock) : fromEnd
+  const time = leave != null ? clock(leave) : undefined
+  const departDate = day && leave != null && leave >= DAY_MINUTES ? nextDate(day.date) : day?.date
+  const departAt = departDate && time ? (zonedToUtc(departDate, time, ctx.trip.timezone) ?? null) : null
   const lookup = (mode: RouteMode) =>
     ctx.routes!({ from: from.point, to: to.point, mode, departAt, timeZone: ctx.trip.timezone, signal: ctx.signal }).catch(() => null)
   const [transit, walk, drive] = await Promise.all([lookup("transit"), lookup("walk"), lookup("drive")])
   if (!transit && !walk && !drive) return { error: "Google Maps returned no route. Say you could not check live." }
 
-  const out: Record<string, unknown> = { from: from.name, to: to.name }
-  ctx.routeLinks?.push({
-    title: `${from.name} to ${to.name}`,
-    uri: `https://www.google.com/maps/dir/?api=1&origin=${from.point.lat},${from.point.lng}&destination=${to.point.lat},${to.point.lng}`,
-  })
-  if (time && day) out.departing = `${weekday(day.date)} ${time}`
+  // The link opens in the mode the traveller asked for when that mode has a
+  // route (a transit route that is all walking has no departure). Otherwise
+  // in the mode the answer leads with: a short walk, else a real ride, else
+  // a walk up to half an hour, else a taxi.
+  const routed = { walk, transit: transit?.departs ? transit : null, drive }
+  const asked = args.mode === "walk" || args.mode === "transit" || args.mode === "drive" ? args.mode : undefined
+  const mode: RouteMode =
+    asked && routed[asked]
+      ? asked
+      : walk && walk.minutes <= 20
+        ? "walk"
+        : routed.transit
+          ? "transit"
+          : walk && (!drive || walk.minutes <= 30)
+            ? "walk"
+            : "drive"
+  // Only the first few routes of a turn get a link under the reply.
+  const linked = ctx.routeLinks != null && ctx.routeLinks.length < MAX_ROUTE_LINKS
+  if (linked) {
+    ctx.routeLinks!.push({
+      title: `${from.name} to ${to.name}`,
+      uri: `https://www.google.com/maps/dir/?api=1&origin=${from.point.lat},${from.point.lng}&destination=${to.point.lat},${to.point.lng}&travelmode=${MAPS_TRAVELMODE[mode]}`,
+    })
+  }
+  const out: Record<string, unknown> = {
+    from: from.name,
+    to: to.name,
+    link: linked
+      ? "A Google Maps link for this route is shown under your reply: don't paste a link or say there is none."
+      : "No Maps link is shown for this route: don't paste one.",
+  }
+  if (time && departDate) out.departing = `${weekday(departDate)} ${time}`
   if (walk) out.walk = `${walk.minutes} min (${walk.km} km)`
   if (drive) out.taxiOrRideHail = `${drive.minutes} min driving (${drive.km} km), before waiting time`
+  if (leave != null && toStart != null) {
+    // Do the clock arithmetic here: the model misjudges 15:34 against 15:30.
+    const planned = clock(toStart)
+    const gapTo = (arrives: number) => arrives - toStart
+    const fit = (arrives: number) => {
+      const gap = gapTo(arrives)
+      return gap > 0 ? `${clock(arrives)}, ${gap} min after the ${planned} start: late` : `${clock(arrives)}, ${-gap} min before the ${planned} start: on time`
+    }
+    // A timetable clock is the first one at or after leaving.
+    const after = (t: string) => {
+      let at = clockMinutes(t)
+      while (at < leave) at += DAY_MINUTES
+      return at
+    }
+    const ride = transit?.departs ? (transit.reaches ?? transit.arrives) : undefined
+    const byCar = drive ? leave + drive.minutes : null
+    out.arrivalVsPlan = {
+      ...(walk ? { walk: fit(leave + walk.minutes) } : {}),
+      ...(transit ? { publicTransport: fit(ride ? after(ride) : leave + transit.minutes) } : {}),
+      ...(byCar != null
+        ? {
+            taxiOrRideHail:
+              gapTo(byCar) > 0
+                ? fit(byCar)
+                : `${clock(byCar)} if the car is there at ${clock(leave)}: on time only if pickup takes ${-gapTo(byCar)} min or less`,
+          }
+        : {}),
+      note: `${to.name} is planned for ${planned}. If an arrival is late, say so and suggest leaving earlier or shifting the stop.`,
+    }
+  }
   if (transit) {
     out.publicTransport = {
       total: `${transit.minutes} min`,
-      ...(transit.departs && transit.arrives ? { firstDeparture: transit.departs, arrives: transit.arrives } : {}),
+      ...(transit.departs && transit.arrives
+        ? {
+            firstDeparture: transit.departs,
+            arrives: transit.reaches ?? transit.arrives,
+            ...(transit.reaches && transit.reaches !== transit.arrives ? { lastRideArrives: transit.arrives } : {}),
+          }
+        : {}),
       steps: transit.steps?.length ? transit.steps : ["Walking is the whole route: no useful transit."],
     }
   }
@@ -887,6 +1022,12 @@ export async function runProposeChanges(
       response: { shown: 0, rejected, note: "No card was shown. Fix the problems and call propose_changes again, or tell the traveller plainly what is missing." },
     }
   }
+  // The card edits the plan; a booking is changed with whoever holds it.
+  const booked = changes.flatMap((change) => {
+    if (change.op === "add" || change.op === "reorder") return []
+    const item = findItem(ctx.trip, change.itemId)?.item
+    return item && isFixed(item) ? [item.title] : []
+  })
   const proposal: ConciergeProposal = {
     id: `prop-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     summary: str(args.summary)?.slice(0, 120) ?? "Update the itinerary",
@@ -897,6 +1038,11 @@ export async function runProposeChanges(
     response: {
       shown: changes.length,
       ...(rejected.length ? { rejected } : {}),
+      ...(booked.length
+        ? {
+            bookings: `${[...new Set(booked)].join(", ")}: booked. Applying the card changes only the plan, not the booking. Say so in a few words, and that they need to change or cancel it with the provider.`,
+          }
+        : {}),
       note: "The traveller now sees a card listing these changes with an Apply button. Nothing has changed yet. Reply in one or two lines: say what the card does and anything they should know. Do not list the changes again.",
     },
   }

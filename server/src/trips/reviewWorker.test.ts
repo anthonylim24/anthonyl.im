@@ -167,7 +167,7 @@ describe("review worker: one attempt", () => {
     expect(await titles()).toEqual(["Ichiran"])
     expect((await store.get(tripId))!.updatedAt > "2026-11-01T00:00:00.000Z").toBe(true)
     expect(lines).toEqual([
-      "[trips/review] run=run-trip-1 trip=trip-1 attempt=1/3 start",
+      expect.stringMatching(/^\[trips\/review\] run=run-trip-1 trip=trip-1 attempt=1\/3 start queued=\d+ms$/),
       expect.stringMatching(/^\[trips\/review\] run=run-trip-1 trip=trip-1 attempt=1\/3 complete, 1 added \d+ms$/),
     ])
   })
