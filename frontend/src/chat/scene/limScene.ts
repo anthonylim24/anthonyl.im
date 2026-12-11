@@ -219,11 +219,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     into.push(ms)
     if (into.length > 60) into.shift()
   }
+  const mobile = isMobile()
   const stage = await createStage({
     canvas,
     host,
     reducedMotion,
     alpha: true,
+    // A phone starts at 1.25× density: a 3× screen's pixels are past what the eye resolves at arm's length.
+    maxDpr: mobile ? 1.25 : undefined,
     // Auto would rather draw Lim softer than change how Lim is drawn (`SOFTEST_DPR`).
     crawl: graphics === 'auto' ? { ms: GIVE_UP_MS, dpr: SOFTEST_DPR } : undefined,
     shed: (slow) => {
@@ -246,10 +249,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const { renderer } = stage
   opts.onProgress?.('gpu', 0.2)
   renderer.setClearColor(0x000000, 0)
-  const mobile = isMobile()
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true
   const gpuQueue = (renderer.backend as { device?: GPUDevice }).device?.queue
-  tier = startTier(graphics, { webgpu, still: reducedMotion }, readFit())
+  tier = startTier(graphics, { webgpu, still: reducedMotion, phone: mobile }, readFit())
   opts.onRenderer?.(webgpu ? 'webgpu' : 'webgl2', tier)
 
   const scene = new THREE.Scene()
