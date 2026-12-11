@@ -449,7 +449,7 @@ function edgeDistance(): F {
  * it). The lifting also keeps a resting jelly's base, pressed into ripples by the floor, from drawing
  * its ripples as teeth.
  */
-function lineCover(u: LimUniforms, distance: F, n: V3, rise: [number, number] = [0.08, 0.42]): F {
+function lineCover(u: LimUniforms, distance: F, n: V3, rise: [F | number, F | number] = [0.08, 0.42]): F {
   const key = u.proxies ? normalize(cameraViewMatrix.mul(vec4(u.proxies.key, 0)).xyz) : LIGHT
   const width = u.lineWidth.mul(mix(float(1.45), float(0.6), saturate(dot(n, key).mul(0.5).add(0.5))))
   return saturate(width.add(0.5).sub(distance)).mul(smoothstep(rise[0], rise[1], positionWorld.y.sub(FLOOR_Y)))
@@ -832,14 +832,17 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const seen = vec4(max(toned.rgb.sub(behind.mul(backdrop)), 0), float(1).sub(passed))
   const edge = edgeDistance()
   // Airborne, the base is still rippled from the squash, and a line there drew each ripple as a tooth:
-  // the line gives way where the jelly faces the floor, as it does at a contact. Only off the floor
-  // (Lim's lowest point, from its proxy box, clear of it): at rest the contact lifts the line below
-  // the base's ripples already, and giving way there too lost Lim's lower outline against the night floor.
+  // the line gives way where the jelly faces the floor, as it does at a contact. At night only off the
+  // floor (Lim's lowest point, from its proxy box, clear of it), and the contact lifts the line lower:
+  // at rest it lifts below the base's ripples already, and giving way there too lost Lim's lower
+  // outline against the night floor. By day the pale floor keeps the edge without it.
   const self = { at: px.place.element(0) as unknown as Node<'vec4'>, inv: px.inverse.element(0) as unknown as Node<'vec4'> }
   const lift = self.at.y.sub(float(1 / MARGIN).div(self.inv.y)).sub(FLOOR_Y)
-  const under = mix(float(1), smoothstep(-0.6, -0.2, cameraWorldMatrix.mul(vec4(n.view, 0)).y), smoothstep(0.04, 0.2, lift))
+  const aloft = max(smoothstep(0.04, 0.2, lift), float(1).sub(u.night))
+  const under = mix(float(1), smoothstep(-0.6, -0.2, cameraWorldMatrix.mul(vec4(n.view, 0)).y), aloft)
+  const rise: [F, F] = [mix(float(0.08), float(0.03), u.night), mix(float(0.42), float(0.2), u.night)]
   // At night the line is nearly the night's ink: in the body's shade it was no darker than the sky behind.
-  const lined = inked(seen, mix(s.shade.mul(0.62), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night), lineCover(u, edge, n.view, [0.03, 0.2]).mul(under))
+  const lined = inked(seen, mix(s.shade.mul(0.62), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night), lineCover(u, edge, n.view, rise).mul(under))
   m.outputNode = lined.mul(hem())
   // The skin is moved on the CPU, so the velocity the temporal resolve reprojects by comes from where each
   // vertex was when last drawn (`previous`, kept by `trackMotion` in `limScene.ts`): the resolve keeps
