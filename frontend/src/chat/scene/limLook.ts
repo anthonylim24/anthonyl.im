@@ -593,6 +593,8 @@ function bubbles(u: LimUniforms, rest: V3, centre: Vec3) {
   let edge: F = float(0)
   let fill: F = float(0)
   let glint: F = float(0)
+  let dark: F = float(0)
+  let caught: F = float(0)
   BUBBLES.forEach((b, i) => {
     const k = fract(u.time.mul(b.speed).add(b.phase))
     const r = smoothstep(0, 0.12, k).mul(float(1).sub(smoothstep(0.82, 1, k))).mul(b.r)
@@ -603,8 +605,12 @@ function bubbles(u: LimUniforms, rest: V3, centre: Vec3) {
     edge = max(edge, smoothstep(r.mul(0.45), r.mul(0.95), dist).mul(disc))
     fill = max(fill, disc)
     glint = max(glint, float(1).sub(smoothstep(r.mul(0.14), r.mul(0.3), length(q.xy.sub(vec2(r.mul(-0.38), r.mul(0.4)))))))
+    // An air bubble in jelly is a diverging lens: a dark band just inside its bright rim, where the light
+    // reflects away, and the light from above gathered into a soft crescent low inside it.
+    dark = max(dark, smoothstep(r.mul(0.5), r.mul(0.72), dist).mul(float(1).sub(smoothstep(r.mul(0.74), r.mul(0.88), dist))))
+    caught = max(caught, smoothstep(r.mul(0.05), r.mul(0.55), q.y.negate()).mul(float(1).sub(smoothstep(r.mul(0.6), r.mul(0.8), dist))))
   })
-  return { edge, fill, glint: glint.mul(fill) }
+  return { edge, fill, glint: glint.mul(fill), dark, caught }
 }
 
 /**
@@ -612,7 +618,12 @@ function bubbles(u: LimUniforms, rest: V3, centre: Vec3) {
  * how much of what is behind the jelly it hides: the middle lets most through, the edges (the long
  * way through) little, the paint none.
  */
-export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceAnchors, window = 1): { color: V3; alpha: F; paint: F; eyes: F; blush: F; skin: ReturnType<typeof skin> } {
+export function limBodyColor(
+  u: LimUniforms,
+  n: { view: V3; spec: V3 },
+  a: FaceAnchors,
+  window = 1,
+): { color: V3; alpha: F; paint: F; eyes: F; blush: F; skin: ReturnType<typeof skin>; bubbles: ReturnType<typeof bubbles> } {
   const rest = attribute('rest', 'vec3') as unknown as V3
   const rn = normalize(rest.sub(vec3(...a.restC)))
   const front = smoothstep(0.3, 0.55, rn.z).mul(smoothstep(0.3, 0.55, n.view.z))
@@ -689,7 +700,7 @@ export function limBodyColor(u: LimUniforms, n: { view: V3; spec: V3 }, a: FaceA
   const paint = max(max(mouth, brows), max(swirl.mul(back), blush.mul(0.5)))
   // Round each eye: a squash tips the face up into the key's mirror, which then lay across a shut eye's line.
   const eyes = float(1).sub(smoothstep(0.24, 0.34, length(vec2(abs(p.x).sub(a.eyeX), p.y.sub(a.eyeY))))).mul(front)
-  return { color: mix(c, inside, mouth), alpha: saturate(max(jelly, paint)), paint: saturate(paint.add(bub.glint)), eyes, blush, skin: s }
+  return { color: mix(c, inside, mouth), alpha: saturate(max(jelly, paint)), paint: saturate(paint.add(bub.glint)), eyes, blush, skin: s, bubbles: bub }
 }
 
 /** Gelatin bends light about as much as water (1.33); a little less keeps the stage behind Lim the right way up. */
@@ -872,7 +883,9 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // At night the stage behind is the moon's violet, and multiplied through coral jelly it came out maroon,
   // the floor's violet bleeding into the lower body: by night the jelly takes the stage's light, not its hue.
   const backdrop = mix(stage, vec3(dot(stage, vec3(0.2126, 0.7152, 0.0722))), u.night.mul(NIGHT_GREY))
-  const through = clear.mul(float(1).sub(body.paint))
+  // A bubble's dark band hides some of what is behind it as well as darkening the jelly's own light.
+  const bub = body.bubbles
+  const through = clear.mul(float(1).sub(body.paint)).mul(float(1).sub(bub.dark.mul(0.45)))
   // Forward scattering: light crossing a moderate depth of jelly toward the eye.
   const hg = (toLight: V3, g: number) => {
     const cos = dot(toLight, eye)
@@ -915,12 +928,16 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // By night the stage behind is dark, and the jelly that showed it read as a dark cherry: the body glows
   // softly pink from inside, as a sweet does under the moon, lit through its depth and not through its face.
   const moon = mix(s.base, col(PAL.rim), 0.2).mul(u.night.mul(NIGHT_GLOW)).mul(float(1).sub(body.paint))
-  m.emissiveNode = glow.add(pool).add(inner).add(flush).add(core).add(sheen).add(moon).add((m.emissiveNode as V3 | null) ?? vec3(0)).mul(hold)
+  // The bubbles as light, not only as the milk's colour (which thin jelly barely shows): a bright rim, the
+  // crescent of light each gathers low inside it, and the glint, a little softer at night.
+  const airLight = mix(s.light, vec3(1), 0.6).mul(bub.edge.mul(0.3).add(bub.caught.mul(0.28))).add(vec3(bub.glint.mul(0.55)))
+  const air = airLight.mul(mix(float(1), float(0.6), u.night)).mul(float(1).sub(body.paint.sub(bub.glint).max(0)))
+  m.emissiveNode = glow.add(pool).add(inner).add(flush).add(core).add(sheen).add(moon).add(air).add((m.emissiveNode as V3 | null) ?? vec3(0)).mul(hold)
   // Everything the eye gets from this pixel is tone-mapped as one, the stage seen through included, so the
   // sum cannot clip a channel and turn coral to tomato. The stage is a display colour already: divided by
   // the exposure, it comes out as it went in. Where Lim sits on the floor the line gives way to a soft
   // crease in the jelly's own light (the floor hides the sky there).
-  const own = output.rgb.mul(mix(float(0.7), float(1), contact()))
+  const own = output.rgb.mul(mix(float(0.7), float(1), contact())).mul(float(1).sub(bub.dark.mul(0.3)))
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(through.mul(backdrop).div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
   const seen = vec4(toned.rgb, 1)
   const edge = edgeDistance()
