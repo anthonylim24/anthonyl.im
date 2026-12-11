@@ -1073,23 +1073,28 @@ begin;
 
 set local lock_timeout = '5s';
 
-with canonical as (
-  select id, coalesce('https://www.instagram.com/' || substring(dedupe_key from
-    '^https://www\.instagram\.com/(?:[A-Za-z0-9._]+/)?((?:p|reel|reels|tv)/[A-Za-z0-9_-]+)'), dedupe_key) as url
-  from public.instagram_posts
-)
-update public.instagram_posts p set url = c.url
-from canonical c where p.id = c.id and p.url is distinct from c.url;
+create function pg_temp.ig_canonical_url(dedupe_key text, url text) returns text
+language sql immutable as $$
+  select coalesce(
+    case when 'https://www.instagram.com/' || share_of_url = post_of_key
+      then 'https://www.instagram.com/share/' || share_of_url end,
+    share_of_key, post_of_key, dedupe_key)
+  from (select
+    substring(url from '(?i)^https://(?:www\.|m\.)?instagram\.com/share/((?:p|reel|reels|tv)/[A-Za-z0-9_-]+)') as share_of_url,
+    'https://www.instagram.com/' || substring(dedupe_key from '^https://www\.instagram\.com/(share/(?:p|reel|reels|tv)/[A-Za-z0-9_-]+)') as share_of_key,
+    'https://www.instagram.com/' || substring(dedupe_key from '^https://www\.instagram\.com/(?:[A-Za-z0-9._]+/)?((?:p|reel|reels|tv)/[A-Za-z0-9_-]+)') as post_of_key
+  ) parts
+$$;
 
-with canonical as (
-  select id, coalesce('https://www.instagram.com/' || substring(dedupe_key from
-    '^https://www\.instagram\.com/(?:[A-Za-z0-9._]+/)?((?:p|reel|reels|tv)/[A-Za-z0-9_-]+)'), dedupe_key) as url
-  from public.instagram_jobs
-)
-update public.instagram_jobs j set url = c.url
-from canonical c where j.id = c.id and j.url is distinct from c.url;
+update public.instagram_posts set url = pg_temp.ig_canonical_url(dedupe_key, url)
+where url is distinct from pg_temp.ig_canonical_url(dedupe_key, url);
 
-comment on column public.instagram_posts.url is 'Canonical post address (https://www.instagram.com/{kind}/{shortcode}), never the link as pasted.';
-comment on column public.instagram_jobs.url is 'Canonical post address (https://www.instagram.com/{kind}/{shortcode}), never the link as pasted.';
+update public.instagram_jobs set url = pg_temp.ig_canonical_url(dedupe_key, url)
+where url is distinct from pg_temp.ig_canonical_url(dedupe_key, url);
+
+drop function pg_temp.ig_canonical_url(text, text);
+
+comment on column public.instagram_posts.url is 'Canonical post or share-link address (https://www.instagram.com/[share/]{kind}/{code}), never the link as pasted.';
+comment on column public.instagram_jobs.url is 'Canonical post or share-link address (https://www.instagram.com/[share/]{kind}/{code}), never the link as pasted.';
 
 commit;

@@ -2,7 +2,7 @@
 import { test, expect, describe, mock } from 'bun:test';
 import { createProcessor } from './process';
 import { createGeminiExtractor } from './gemini';
-import { WorkerDraining, type PostPayload, type VotedPlace, type EnrichedPlace } from './types';
+import { NonRetryableError, WorkerDraining, type PostPayload, type VotedPlace, type EnrichedPlace } from './types';
 import type { IgComment } from './fetchComments';
 
 const payload: PostPayload = {
@@ -655,5 +655,75 @@ describe('process: the requested post', () => {
     expect(d.prefetchVideo).not.toHaveBeenCalled();
     expect(d.fetchPost).not.toHaveBeenCalled();
     expect(d.fail).toHaveBeenCalledWith(20, expect.any(Error), false);
+  });
+});
+
+describe('process: share links', () => {
+  const share = 'https://www.instagram.com/share/reel/BARSSL4rTu';
+  const post = 'https://www.instagram.com/reel/DHbVbT4Jx0c';
+  const real: PostPayload = { ...payload, shortcode: 'DHbVbT4Jx0c', url: post };
+  function deps(overrides: Record<string, unknown> = {}) {
+    return {
+      resolveShareLink: mock(async () => `${post}/?igsh=x`),
+      fetchPost: mock(async () => real),
+      upsertPost: mock(async () => 99),
+      keepMedia: mock(async () => []),
+      prefetchVideo: mock(async () => '/nowhere/video.mp4'),
+      buildBundle: mock(async () => ({ caption: 'cap', hashtags: [], mentions: [] })),
+      extract: mock(async () => [voted]),
+      geocode: mock(async () => enriched),
+      savePlaces: mock(async () => undefined),
+      complete: mock(async () => undefined),
+      fail: mock(async () => undefined),
+      setStep: mock(async () => undefined),
+      log: mock(async () => undefined),
+      ...overrides,
+    };
+  }
+  const job = { id: 30, userId: 'u', url: share, dedupeKey: share } as any;
+
+  test('a share link is followed to its post, and only that post is scraped, downloaded and saved', async () => {
+    const d = deps();
+    await createProcessor(d as any)(job);
+    expect(d.resolveShareLink.mock.calls[0]?.[0]).toBe(share);
+    expect(d.fetchPost.mock.calls[0]?.[0]).toBe(post);
+    expect(d.prefetchVideo.mock.calls[0]?.[0]).toBe(post);
+    expect((d.upsertPost.mock.calls[0] as unknown[])?.slice(0, 2)).toEqual([share, share]);
+    expect(((d.upsertPost.mock.calls[0] as unknown[])?.[2] as PostPayload).url).toBe(post);
+    expect(d.complete).toHaveBeenCalledTimes(1);
+  });
+
+  test("a scrape that answers with a post other than the share link's fails the job and files nothing", async () => {
+    for (const shortcode of ['BARSSL4rTu', 'OTHER', '']) {
+      const d = deps({ fetchPost: mock(async () => ({ ...real, shortcode })) });
+      await createProcessor(d as any)(job);
+      expect(d.keepMedia).not.toHaveBeenCalled();
+      expect(d.upsertPost).not.toHaveBeenCalled();
+      expect(d.savePlaces).not.toHaveBeenCalled();
+      expect(d.fail).toHaveBeenCalledWith(30, expect.any(Error), false);
+    }
+  });
+
+  test('a share link that leads nowhere, or to another share link, is never scraped', async () => {
+    for (const resolveShareLink of [
+      mock(async () => { throw new NonRetryableError('leads to no post'); }),
+      mock(async () => share),
+      mock(async () => 'https://evil.example/reel/DHbVbT4Jx0c'),
+      undefined,
+    ]) {
+      const d = deps({ resolveShareLink });
+      await createProcessor(d as any)(job);
+      expect(d.fetchPost).not.toHaveBeenCalled();
+      expect(d.prefetchVideo).not.toHaveBeenCalled();
+      expect(d.fail).toHaveBeenCalledWith(30, expect.any(Error), false);
+    }
+  });
+
+  test('a job queued when share links were keyed by their token still follows its share link', async () => {
+    const d = deps();
+    await createProcessor(d as any)({ ...job, url: `${share}/?igsh=x`, dedupeKey: 'https://www.instagram.com/reel/BARSSL4rTu' });
+    expect(d.resolveShareLink.mock.calls[0]?.[0]).toBe(share);
+    expect(d.fetchPost.mock.calls[0]?.[0]).toBe(post);
+    expect(d.complete).toHaveBeenCalledTimes(1);
   });
 });

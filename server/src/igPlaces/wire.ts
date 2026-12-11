@@ -21,6 +21,7 @@ import { createBusynessFetcher } from './fetchBusyness';
 import { inTempDir, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveBodyToFile, YT_DLP_MAX_FILESIZE } from './download';
 import type { LookupQuery } from './geocode';
 import { shortcodeOf } from './normalizeUrl';
+import { createShareLinkResolver } from './shareLink';
 import { cdnUrl, fetchFromCdn } from './cdnFetch';
 import { cleanStoredMedia, createMediaStore, mediaLinks, type MediaStore } from './media';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
@@ -347,6 +348,7 @@ export function buildWorld() {
     findCachedPost,
     fetchBusyness,
     prefetchVideo: downloadVideoYtDlp,
+    resolveShareLink: createShareLinkResolver(),
     keepMedia: media ? (payload) => media.keep(payload) : undefined,
     complete: queue.complete, fail: queue.fail, release: queue.release, setStep: queue.setStep, log: queue.log,
   });

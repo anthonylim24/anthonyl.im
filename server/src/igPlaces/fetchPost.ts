@@ -1,7 +1,6 @@
 import { type PostPayload, type MediaItem, type LocationTag,
          RetryableError, NonRetryableError } from './types';
 import { rememberComments, tryApify } from './apify';
-import { shortcodeOf } from './normalizeUrl';
 
 export interface FetchPostDeps {
   spawn?: (cmd: string[], opts?: { timeout?: number }) => {
@@ -149,7 +148,9 @@ async function tryBrightData(url: string, f: typeof fetch, apiKey: string | unde
     if (!Array.isArray(items) || !items.length) {
       return { error: new NonRetryableError('bright-data returned empty array') };
     }
-    return { payload: normalizeBrightData(items[0], url) };
+    const payload = normalizeBrightData(items[0], url);
+    if (!payload.shortcode) return { error: new NonRetryableError('bright-data answered without the post\'s shortcode') };
+    return { payload };
   } catch (err) {
     return { error: err instanceof Error ? err : new Error(String(err)) };
   }
@@ -182,7 +183,8 @@ function normalizeBrightData(it: BrightDataItem, url: string): PostPayload {
     : undefined;
 
   return {
-    shortcode: it.shortcode ?? shortcodeOf(url),
+    // Only the scraper's own answer says which post this is.
+    shortcode: it.shortcode ?? '',
     url,
     ownerUsername: it.user_posted,
     caption: it.description ?? '',
