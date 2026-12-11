@@ -107,19 +107,20 @@ jobs:
           steps.smoke.outputs.commit_matched == 'true'
         run: |
           set -uo pipefail
-          if ! LIVE="$(curl -fsS --max-time 10 "$BASE/health" 2>/dev/null | sed -n 's/.*"commit":"\([0-9a-f]\{40\}\)".*/\1/p')" ||
-             [ "$LIVE" != "$DEPLOYED_SHA" ]; then
-            echo "result=not-live" >> "$GITHUB_OUTPUT"
-            echo "::warning::Cannot confirm this deployment is still live; not rolling back."
-            exit 0
-          fi
           if [ -z "$RAILWAY_TOKEN" ]; then
             echo "result=no-token" >> "$GITHUB_OUTPUT"
             echo "::warning::RAILWAY_TOKEN is not set, so nothing was rolled back."
             exit 0
           fi
-          if ! bash deploy/railway-rollback.sh "$DEPLOYED_SHA"; then
-            echo "result=failed" >> "$GITHUB_OUTPUT"
+          result=0
+          VERIFY_LIVE_URL="$BASE" bash deploy/railway-rollback.sh "$DEPLOYED_SHA" || result=$?
+          if [ "$result" -ne 0 ]; then
+            if [ "$result" -eq 3 ]; then
+              echo "result=not-live" >> "$GITHUB_OUTPUT"
+              echo "::warning::Cannot confirm this deployment is still live; not rolling back."
+            else
+              echo "result=failed" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           # The rollback is a deployment of its own; wait for the bad commit
@@ -167,7 +168,7 @@ jobs:
             no-token)
               BODY+="**Nothing was rolled back**: the \`RAILWAY_TOKEN\` secret is not set. Roll back by hand in Railway: the previous deployment's menu, Rollback." ;;
             not-live)
-              BODY+="Nothing was rolled back: a fresh /health check could not confirm the failed deployment was still live." ;;
+              BODY+="Nothing was rolled back: production or Railway could not confirm the failed deployment was still active." ;;
             *)
               if [ "$MATCHED" = "true" ] || [ -z "$DEPLOYED_SHA" ]; then
                 BODY+="Nothing was rolled back."
