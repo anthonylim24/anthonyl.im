@@ -4,7 +4,7 @@
 // analyzers. Each needs only GEMINI_API_KEY (Maps grounding is bundled) and
 // raw fetch, no SDK.
 import type { ExtractionBundle, IgPlaceCategory, IgSignalSource, PostPayload, VotedPlace } from './types';
-import { RetryableError } from './types';
+import { mostConfident, RetryableError } from './types';
 import { renderBundle, SYSTEM_PROMPT } from './extractPlaces';
 import { expectsKorea, withinKoreaBbox } from './geocode';
 import { textFromGeminiParts, type GeminiPart } from '../geminiStream';
@@ -203,6 +203,11 @@ const importerModelRefused = new Set<string>()
 /** Test seam. */
 export const resetImporterModelFallback = (): void => importerModelRefused.clear()
 
+/** Output-token caps for the importer's requests (thinking included), so a
+ *  post cannot make the model write without end. The analyzers copy a whole
+ *  transcript and every on-screen text, so they get the most room. */
+export const IG_MAX_OUTPUT_TOKENS = { analyzer: 32_768, transcript: 16_384, extract: 8_192, resolver: 4_096 } as const;
+
 const REFUSED_FOR_GOOD = /not (?:supported|enabled|available)|unsupported|unknown (?:model|tool|field)/i
 
 /**
@@ -291,6 +296,7 @@ export function createGeminiExtractor(deps: GeminiExtractorDeps): GeminiExtracto
         tools: [{ googleMaps: {} }],
         generationConfig: {
           temperature: 0.3,
+          maxOutputTokens: IG_MAX_OUTPUT_TOKENS.extract,
           // Low thinking: enough to resolve ambiguous venues via Maps
           // grounding without the latency of medium/high.
           thinkingConfig: geminiThinking('low'),
@@ -367,6 +373,7 @@ export function createGeminiPlaceResolver(deps: GeminiResolverDeps): GeminiPlace
         tools: [{ googleMaps: {} }],
         generationConfig: {
           temperature: 0.1,
+          maxOutputTokens: IG_MAX_OUTPUT_TOKENS.resolver,
           // Low temp + low thinking: precision pick A/B/C, not creative.
           thinkingConfig: geminiThinking('low'),
         },
@@ -419,13 +426,24 @@ function buildResolverPrompt(input: GeminiResolveInput, korea: boolean): string 
   return sections.join('\n\n');
 }
 
-/** The first `{…}` in a model's answer (often wrapped in ```json fences),
- *  parsed; null when there is none or it is not JSON. */
-function jsonObjectIn(text: string): Record<string, unknown> | null {
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) return null;
+/** Longest model reply the importer will parse. The requests cap their output
+ *  tokens (IG_MAX_OUTPUT_TOKENS); this bounds the parse whatever comes back. */
+export const MAX_REPLY_CHARS = 256_000;
+
+/** The `{…}` from the first `{` to the last `}` in a model's answer (often
+ *  wrapped in ```json fences), parsed; null when there is none, the reply is
+ *  too long, or it is not JSON. Found with indexOf, never a backtracking
+ *  regex: the reply is untrusted and parsed on the server's event loop. */
+export function jsonObjectIn(text: string): Record<string, unknown> | null {
+  if (text.length > MAX_REPLY_CHARS) return null;
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end < start) return null;
   try {
-    return JSON.parse(match[0]) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(text.slice(start, end + 1));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : null;
   } catch {
     return null;
   }
@@ -500,11 +518,14 @@ function cleanPlace(raw: unknown, defaultSource: IgSignalSource): VotedPlace | n
   };
 }
 
+/** The answer's places, cleaned, at most MAX_PLACES_PER_POST (the most
+ *  confident). */
 function cleanPlaces(raw: unknown, defaultSource: IgSignalSource): VotedPlace[] {
-  return Array.isArray(raw) ? raw.flatMap((p) => cleanPlace(p, defaultSource) ?? []) : [];
+  if (!Array.isArray(raw)) return [];
+  return mostConfident(raw.flatMap((p) => cleanPlace(p, defaultSource) ?? []));
 }
 
-function parseGeminiPlaces(text: string): VotedPlace[] {
+export function parseGeminiPlaces(text: string): VotedPlace[] {
   return cleanPlaces(jsonObjectIn(text)?.places, 'caption');
 }
 
@@ -553,7 +574,7 @@ export function createGeminiVideoTranscriber(deps: GeminiVideoTranscriberDeps): 
             { file_data: { mime_type: 'video/mp4', file_uri: fileUri } },
           ],
         }],
-        generationConfig: { temperature: 0.0 },
+        generationConfig: { temperature: 0.0, maxOutputTokens: IG_MAX_OUTPUT_TOKENS.transcript },
       },
       signal: signal ?? AbortSignal.timeout(120_000),
     });
@@ -686,6 +707,7 @@ export function createGeminiVideoAnalyzer(deps: GeminiVideoAnalyzerDeps): Gemini
         tools: [{ googleMaps: {} }],
         generationConfig: {
           temperature: 0.3,
+          maxOutputTokens: IG_MAX_OUTPUT_TOKENS.analyzer,
           // Medium thinking for multimodal planning (audio + frames +
           // caption + grounding). Minimal/low occasionally short-circuits OCR.
           thinkingConfig: geminiThinking('medium'),
@@ -764,6 +786,7 @@ export function createGeminiCarouselAnalyzer(deps: GeminiCarouselAnalyzerDeps): 
         tools: [{ googleMaps: {} }],
         generationConfig: {
           temperature: 0.3,
+          maxOutputTokens: IG_MAX_OUTPUT_TOKENS.analyzer,
           // Medium thinking — plan across multimodal inputs (N images +
           // caption + grounding), matching the video analyzer.
           thinkingConfig: geminiThinking('medium'),
@@ -836,7 +859,7 @@ You are analyzing an Instagram video. Watch every frame, listen to every spoken 
 Use Google Maps grounding to confirm place names exist and to add structure. If no places can be confidently extracted, return places: []. Output ONLY the JSON object, no fencing, no preamble.${captionSection}${locationSection}`;
 }
 
-function parseAnalyzerOutput(text: string): GeminiVideoAnalyzeResult {
+export function parseAnalyzerOutput(text: string): GeminiVideoAnalyzeResult {
   const parsed = jsonObjectIn(text);
   if (!parsed) return { transcript: '', ocrText: '', places: [] };
   return {

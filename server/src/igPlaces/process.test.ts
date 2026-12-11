@@ -2,7 +2,7 @@
 import { test, expect, describe, mock } from 'bun:test';
 import { createProcessor } from './process';
 import { createGeminiExtractor } from './gemini';
-import { WorkerDraining, type PostPayload, type VotedPlace, type EnrichedPlace } from './types';
+import { MAX_PLACES_PER_POST, WorkerDraining, type PostPayload, type VotedPlace, type EnrichedPlace } from './types';
 import type { IgComment } from './fetchComments';
 
 const payload: PostPayload = {
@@ -589,5 +589,53 @@ describe('process: deadlines and failures', () => {
     });
     await createProcessor(d as any)({ id: 13, userId: 'u', url: 'x', dedupeKey: 'd' } as any);
     expect(written).toEqual(['starting fetch', 'scrape failed', '<fail>']);
+  });
+});
+
+describe('process: paid lookups per post', () => {
+  test('a 500-place extraction geocodes and checks busyness for only the cap, a few at a time', async () => {
+    const many: VotedPlace[] = Array.from({ length: 500 }, (_, i) => ({
+      ...voted, name: `Place ${i}`, confidence: (i % 100) / 100,
+    }));
+    let geocodeCalls = 0, busynessCalls = 0, inFlight = 0, peak = 0;
+    const lookup = async <T>(value: T): Promise<T> => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 1));
+      inFlight--;
+      return value;
+    };
+    const savePlaces = mock(async (_postId: number, _userId: string, _places: EnrichedPlace[]) => undefined);
+    const proc = createProcessor({
+      fetchPost: mock(async () => payload), upsertPost: mock(async () => 99),
+      buildBundle: mock(async () => ({ caption: 'cap', hashtags: [], mentions: [] })),
+      extract: mock(async () => many),
+      geocode: async (v) => { geocodeCalls++; return lookup({ ...enriched, name: v.name, confidence: v.confidence }); },
+      fetchBusyness: async () => { busynessCalls++; return lookup({ busyness: 'quiet' as const, source: 'inferred' as const, confidence: 0.5 }); },
+      savePlaces, complete: mock(async () => undefined), fail: mock(async () => undefined),
+      setStep: mock(async () => undefined), log: mock(async () => undefined),
+    });
+    await proc({ id: 1, userId: 'u', url: 'https://i', dedupeKey: 'd' } as any);
+
+    expect(geocodeCalls).toBe(MAX_PLACES_PER_POST);
+    expect(busynessCalls).toBe(MAX_PLACES_PER_POST);
+    expect(peak).toBeLessThanOrEqual(4);
+    const saved = savePlaces.mock.calls[0][2];
+    expect(saved.length).toBe(MAX_PLACES_PER_POST);
+    expect(saved.every((p) => p.confidence >= 0.95 && p.busyness === 'quiet')).toBe(true);
+  });
+
+  test('a geocode failure still fails the job', async () => {
+    const fail = mock(async () => undefined);
+    const proc = createProcessor({
+      fetchPost: mock(async () => payload), upsertPost: mock(async () => 99),
+      buildBundle: mock(async () => ({ caption: 'cap', hashtags: [], mentions: [] })),
+      extract: mock(async () => [voted, voted, voted]),
+      geocode: mock(async () => { throw new Error('places down'); }),
+      savePlaces: mock(async () => undefined), complete: mock(async () => undefined), fail,
+      setStep: mock(async () => undefined), log: mock(async () => undefined),
+    });
+    await proc({ id: 1, userId: 'u', url: 'https://i', dedupeKey: 'd' } as any);
+    expect(fail).toHaveBeenCalledTimes(1);
   });
 });
