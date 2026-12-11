@@ -12,7 +12,7 @@ import { weekday } from "./signals"
 import type { ItineraryItem, Trip, TripDay } from "./types"
 import { fromModel } from "./privateText"
 import { LRU } from "../igPlaces/lru"
-import { isFixed } from "./lodging"
+import { isFixed, isLodging } from "./lodging"
 import { dayEnd, planStarts, splitPlan } from "./dayClock"
 
 // ── Shared shapes ────────────────────────────────────────────────────────
@@ -804,7 +804,15 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   const onDayClock = (t: string) => clockMinutes(t) + (late && clockMinutes(t) < 6 * 60 ? DAY_MINUTES : 0)
   const origin = from.stop && from.stop.day.id === dayId && plan.includes(from.stop.item) ? from.stop.item : undefined
   const endClock = normaliseTime(origin?.endTime)
-  const fromEnd = fromStart != null ? dayEnd(fromStart, endClock) : endClock ? onDayClock(endClock) : null
+  // An end with no start reads after the timed stops before it; a hotel's
+  // end is its checkout, on another date.
+  const endOnly = () => {
+    if (!origin || !endClock || isLodging(origin)) return null
+    const before = starts.slice(0, plan.indexOf(origin)).reduce<number>((m, v) => Math.max(m, v ?? -1), -1)
+    const end = clockMinutes(endClock)
+    return end < 6 * 60 && (late || before >= 12 * 60) ? end + DAY_MINUTES : end
+  }
+  const fromEnd = fromStart != null ? dayEnd(fromStart, endClock) : endOnly()
   const explicit = normaliseTime(args.departTime)
   // "Now" is today's real clock, never rolled into tomorrow.
   const leave = explicit ? onDayClock(explicit) : day?.id === ctx.todayId && ctx.clock ? clockMinutes(ctx.clock) : fromEnd

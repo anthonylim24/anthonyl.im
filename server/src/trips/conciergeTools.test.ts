@@ -261,6 +261,24 @@ describe("get_directions", () => {
     expect((out.arrivalVsPlan as Record<string, string>).walk).toBe("20:35, 5 min after the 20:30 start: late")
   })
 
+  it("reads an end-only stop after a late dinner as past midnight, and skips a hotel's checkout", async () => {
+    const trip = makeTrip()
+    const asked: Array<Date | null | undefined> = []
+    trip.days[0]!.items = [
+      { id: "hotel", kind: "reservation", title: "Hotel", endTime: "11:00", status: "booked", createdBy: "user", reservation: { type: "hotel" }, location: { name: "Hotel", source: "user", lat: 38.7, lng: -9.14, category: "hotel" } },
+      { id: "dinner", kind: "reservation", title: "Late dinner", time: "22:00", status: "none", createdBy: "user", location: { name: "Late dinner", source: "user", lat: 38.71, lng: -9.14 } },
+      { id: "bar", kind: "place", title: "Bar", endTime: "00:30", status: "none", createdBy: "user", location: { name: "Bar", source: "user", lat: 38.712, lng: -9.13 } },
+    ]
+    const ctx = makeCtx({ trip, routes: async ({ mode, departAt }) => (asked.push(departAt), { mode, minutes: 10, km: 1 }) })
+    const out = await runGetDirections({ from: "bar", to: "hotel", dayId: "day-1" }, ctx)
+    expect(asked[0]?.toISOString()).toBe("2026-11-14T00:30:00.000Z")
+    expect(out.departing).toBe("Saturday 00:30")
+    asked.length = 0
+    const fromHotel = await runGetDirections({ from: "hotel", to: "dinner", dayId: "day-1" }, ctx)
+    expect(asked[0]).toBeNull()
+    expect(fromHotel.arrivalVsPlan).toBeUndefined()
+  })
+
   it("gives the door-to-door arrival for public transport", async () => {
     const ctx = makeCtx({
       routes: async ({ mode }) =>
