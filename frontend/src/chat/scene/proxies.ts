@@ -72,6 +72,8 @@ function createBodies() {
     pool: uniform(new THREE.Color(1, 1, 1)),
     /** The glow on the stage behind Lim (colour times strength, black for none): a reveal's backlight. */
     back: uniform(new THREE.Color(0, 0, 0)),
+    /** How far the rig is off its calm studio (`off` in `rig.ts`): at 0 the floor and the jelly skip `pool`, `back` and the edge light. */
+    rigged: uniform(0),
     /** Fill the slots from the stage's bodies (world bounds); `put` returns false once the set is full. */
     refill(fill: (put: (lo: ArrayLike<number>, hi: ArrayLike<number>, color: THREE.Color, through: number, lamp?: number) => boolean) => void) {
       let n = 0

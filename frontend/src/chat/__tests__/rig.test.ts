@@ -94,6 +94,13 @@ describe('rigTarget', () => {
     expect(at({ pop: 1 }).back).toBeGreaterThan(0.4)
     expect(at().back).toBe(0)
   })
+
+  it('is off its calm studio only under a cue or a reveal, so a calm stage skips the rig terms', () => {
+    expect(at().off).toBe(0)
+    expect(at({ night: 1, toys: new THREE.Color('#FF4040') }).off).toBe(0)
+    expect(at({ cue: 'happy' }).off).toBe(1)
+    expect(at({ pop: 0.2 }).off).toBe(1)
+  })
 })
 
 describe('easeRig', () => {

@@ -114,6 +114,7 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies, renderer: T
       const [a, b] = [stageLight(cur, mix), stageLight(calm, ref)]
       pool.setRGB(clamp(a.r / b.r), clamp(a.g / b.g), clamp(a.b / b.b))
       proxies.back.value.copy(cur.backColor).multiplyScalar(cur.back)
+      proxies.rigged.value = cur.off
       return moving || (!still && (cur.sweep > 0.001 || input.pop > 0))
     },
     dispose() {

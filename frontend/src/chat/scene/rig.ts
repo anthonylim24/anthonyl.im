@@ -44,6 +44,11 @@ export type Levels = {
   /** The glow on the stage behind Lim (0 none), in `backColor`: a reveal's backlight. */
   back: number
   backColor: THREE.Color
+  /**
+   * How far the rig is off its calm studio, 0 to 1: 1 under a cue or a reveal. The jelly's gelled edge light
+   * takes this share, and at 0 the stage skips the rig's terms (`rigged` in `proxies.ts`).
+   */
+  off: number
 }
 
 // Bright and cartoonish: a strong ambient and fill keep the shadow sides light, as an animated short would.
@@ -127,7 +132,7 @@ function gel(c: THREE.Color, hex: string | THREE.Color, share: number) {
 
 export function createLevels(): Levels {
   return {
-    env: 0, key: 0, front: 0, fill: 0, rim: 0, sweep: 0, back: 0,
+    env: 0, key: 0, front: 0, fill: 0, rim: 0, sweep: 0, back: 0, off: 0,
     keyColor: new THREE.Color(), frontColor: new THREE.Color(), fillColor: new THREE.Color(), rimColor: new THREE.Color(), sky: new THREE.Color(), backColor: new THREE.Color(),
   }
 }
@@ -147,6 +152,7 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   out.rim = k(DAY.rim, NIGHT.rim) * d.rim * (1 + 0.5 * pop)
   out.sweep = d.sweep
   out.back = POP_BACK * pop
+  out.off = input.cue !== 'calm' || pop > 0 ? 1 : 0
 
   const place = THREE.MathUtils.clamp(input.place, 0, 1)
   out.keyColor.set(BASE.key).lerp(scratch.set(BASE.nightKey), n)
@@ -170,7 +176,7 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   return out
 }
 
-const SCALARS = ['env', 'key', 'front', 'fill', 'rim', 'sweep', 'back'] as const
+const SCALARS = ['env', 'key', 'front', 'fill', 'rim', 'sweep', 'back', 'off'] as const
 const COLORS = ['keyColor', 'frontColor', 'fillColor', 'rimColor', 'sky', 'backColor'] as const
 
 /** Ease `cur` toward `target` by `k` (1 snaps). True while anything is still visibly on its way. */

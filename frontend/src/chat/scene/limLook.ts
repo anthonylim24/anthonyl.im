@@ -986,8 +986,16 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const sheen = mix(s.light, vec3(1), 0.5).mul(graze.mul(mix(float(0.22), float(0.1), u.night))).mul(float(1).sub(body.paint))
   // The rim light on the silhouette, in its gel: the studio's edge, cyan while thinking, pink when happy.
   // A reveal's backlight (`back`) through the body: the jelly's thin edge and its depth glow in it.
-  const backLit = (px.back as unknown as V3).mul(warm.add(0.4)).mul(graze.add(scatter.mul(0.5))).mul(float(1).sub(body.paint))
-  const edgeLit = px.rimColor.mul(graze.mul(graze.pow(0.34)).mul(mix(float(0.16), float(0.06), u.night))).mul(contact()).mul(float(1).sub(body.paint))
+  // Both are drawn only while the rig is off its calm studio (`rigged`), a branch every pixel takes alike.
+  const rigged = Fn(() => {
+    const v = vec3(0).toVar()
+    If(px.rigged.greaterThan(0), () => {
+      const backLit = (px.back as unknown as V3).mul(warm.add(0.4)).mul(graze.add(scatter.mul(0.5)))
+      const edgeLit = px.rimColor.mul(graze.mul(graze.pow(0.34)).mul(mix(float(0.16), float(0.06), u.night))).mul(contact()).mul(px.rigged)
+      v.assign(backLit.add(edgeLit).mul(float(1).sub(body.paint)))
+    })
+    return v
+  })() as unknown as V3
   // By night the outline sank into the violet backdrop: a moonlit rim, lavender toward the skin, holds the
   // silhouette without an ink line. It fades where Lim meets the floor, which is no silhouette.
   const moonRim = mix(s.rim, s.base, 0.35).mul(pow(float(1).sub(saturate(dot(n.view, positionViewDirection))), 5).mul(u.night.mul(NIGHT_RIM)).mul(contact())).mul(float(1).sub(body.paint))
@@ -998,7 +1006,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // crescent of light each gathers low inside it, and the glint, a little softer at night.
   const airLight = mix(s.light, vec3(1), 0.6).mul(bub.edge.mul(0.3).add(bub.caught.mul(0.28))).add(vec3(bub.glint.mul(0.55)))
   const air = airLight.mul(mix(float(1), float(0.6), u.night)).mul(float(1).sub(body.paint.sub(bub.glint).max(0)))
-  m.emissiveNode = glow.add(pool).add(inner).add(flush).add(core).add(sheen).add(edgeLit).add(backLit).add(moonRim).add(moon).add(air).add((m.emissiveNode as V3 | null) ?? vec3(0)).mul(hold)
+  m.emissiveNode = glow.add(pool).add(inner).add(flush).add(core).add(sheen).add(rigged).add(moonRim).add(moon).add(air).add((m.emissiveNode as V3 | null) ?? vec3(0)).mul(hold)
   // Everything the eye gets from this pixel is tone-mapped as one, the stage seen through included, so the
   // sum cannot clip a channel and turn coral to tomato. The stage is a display colour already: divided by
   // the exposure, it comes out as it went in. Where Lim sits on the floor the line gives way to a soft
@@ -1355,12 +1363,18 @@ function floorShade(u: LimUniforms, px: Proxies, place: FloorPlace, wp: V2, c: V
   const spot = wp.sub((px.place.element(0) as unknown as Node<'vec4'>).xz.add(toKey.mul(0.75)))
   const pool = exp(dot(spot, spot).mul(-0.1))
   // Half its hue: a gold gel on the mint mat at full multiplied it to olive.
-  const gelled = mix(vec3(dot(px.pool as unknown as V3, vec3(0.2126, 0.7152, 0.0722))), px.pool as unknown as V3, 0.55)
-  const tint = mix(vec3(1), gelled, float(0.4).add(pool.mul(0.6)))
-  // A reveal's backlight (`back`) glows on the floor round Lim's base, as a lamp hidden behind Lim would.
-  const round = wp.sub((px.place.element(0) as unknown as Node<'vec4'>).xz)
-  const backGlow = (px.back as unknown as V3).mul(exp(dot(round, round).mul(-0.35)).mul(0.5))
-  const lit = c.mul(float(1).add(relief).mul(mix(float(0.94), float(1.05), pool))).mul(tint).add(backGlow)
+  // Both only while the rig is off its calm studio (`rigged`): calm, the tint is white and the glow black.
+  const lit = Fn(() => {
+    const v = c.mul(float(1).add(relief).mul(mix(float(0.94), float(1.05), pool))).toVar()
+    If(px.rigged.greaterThan(0), () => {
+      const gelled = mix(vec3(dot(px.pool as unknown as V3, vec3(0.2126, 0.7152, 0.0722))), px.pool as unknown as V3, 0.55)
+      const tint = mix(vec3(1), gelled, float(0.4).add(pool.mul(0.6)))
+      // A reveal's backlight (`back`) glows on the floor round Lim's base, as a lamp hidden behind Lim would.
+      const round = wp.sub((px.place.element(0) as unknown as Node<'vec4'>).xz)
+      v.assign(v.mul(tint).add((px.back as unknown as V3).mul(exp(dot(round, round).mul(-0.35)).mul(0.5))))
+    })
+    return v
+  })() as unknown as V3
   const graze = pow(float(1).sub(saturate(normalize(cameraPosition.sub(positionWorld)).y)), 4)
   const sheen = mix(vec3(1), px.keyColor, 0.5).mul(graze.mul(mix(float(0.06), float(0.03), u.night)))
   return lit.add(sheen) as unknown as V3
