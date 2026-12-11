@@ -29,6 +29,7 @@ vi.mock('../../three/stage', async () => {
         size: { w: 800, h: 600 },
         start: vi.fn(),
         requestRender: vi.fn(),
+        calm: vi.fn(),
         onResize: (fn: (w: number, h: number) => void) => fn(800, 600),
         onStruggle: vi.fn(),
         onLost: (fn: (reason: string) => void) => fake.lose.push(fn),
