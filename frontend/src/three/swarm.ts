@@ -59,6 +59,10 @@ const SLEEP_SPEED = 0.3
  * awake (and costing a frame's worth a step) for good. */
 const SETTLE_S = 1
 const SETTLE_SPEED = 1
+/** A ball that has kept touching something and stayed within `HELD_REACH` of its radius of one spot for
+ * `SETTLE_S` sleeps as well: one wedged between sleeping neighbours is pushed back and forth by them, a centimetre
+ * each way, faster than `SETTLE_SPEED` for good while going nowhere. */
+const HELD_REACH = 1
 /** A sleeping ball hit harder than this wakes; softer, it stands firm. */
 const WAKE_SPEED = 1.6
 const FLOOR_BOUNCE = 0.55
@@ -103,6 +107,13 @@ export class Swarm {
   impact = 0
   private readonly still: Float32Array
   private readonly calm: Float32Array
+  /** Per ball, how long it has stayed near `anchor`, touching something. */
+  private readonly held: Float32Array
+  private readonly anchor: Float32Array
+  /** Per ball: 1 once `unhang` woke it, 2 once it then slept again without falling (wedged among its neighbours
+   * by friction, it needs nothing under it, so `unhang` leaves it be until something else wakes it). */
+  private readonly hung: Uint8Array
+  private readonly hungAt: Float32Array
   /** Where each ball began the small step. */
   private readonly p0: Float32Array
   /** Per ball, the contact that sets its bounce this small step: a unit normal and the least speed along it. */
@@ -133,6 +144,10 @@ export class Swarm {
     this.crowd = new Uint8Array(cap)
     this.still = new Float32Array(cap)
     this.calm = new Float32Array(cap)
+    this.held = new Float32Array(cap)
+    this.anchor = new Float32Array(cap * 3)
+    this.hung = new Uint8Array(cap)
+    this.hungAt = new Float32Array(cap * 3)
     this.p0 = new Float32Array(cap * 3)
     this.bounce = new Float32Array(cap * 4)
     this.touched = new Uint8Array(cap)
@@ -160,6 +175,8 @@ export class Swarm {
     this.asleep[i] = 0
     this.still[i] = 0
     this.calm[i] = 0
+    this.held[i] = 0
+    this.hung[i] = 0
     this.crowd[i] = 0
     this.born[i] = this.births++
     // The grid's cells are a ball across: big enough for the biggest.
@@ -177,6 +194,8 @@ export class Swarm {
     this.asleep.fill(0, 0, this.count)
     this.still.fill(0, 0, this.count)
     this.calm.fill(0, 0, this.count)
+    this.held.fill(0, 0, this.count)
+    this.hung.fill(0, 0, this.count)
   }
 
   /**
@@ -301,7 +320,24 @@ export class Swarm {
       const sp2 = vx * vx + vy * vy + vz * vz
       this.still[i] = sp2 < SLEEP_SPEED * SLEEP_SPEED && touched[i] ? this.still[i] + h : 0
       this.calm[i] = sp2 < SETTLE_SPEED * SETTLE_SPEED && touched[i] ? this.calm[i] + h : 0
-      if (this.still[i] > SLEEP_S || this.calm[i] > SETTLE_S) {
+      const ax = p[k] - this.anchor[k]
+      const ay = p[k + 1] - this.anchor[k + 1]
+      const az = p[k + 2] - this.anchor[k + 2]
+      const reach = HELD_REACH * r[i]
+      if (touched[i] && this.held[i] > 0 && ax * ax + ay * ay + az * az < reach * reach) this.held[i] += h
+      else {
+        this.held[i] = touched[i] ? h : 0
+        this.anchor[k] = p[k]
+        this.anchor[k + 1] = p[k + 1]
+        this.anchor[k + 2] = p[k + 2]
+      }
+      if (this.still[i] > SLEEP_S || this.calm[i] > SETTLE_S || this.held[i] > SETTLE_S) {
+        if (this.hung[i] === 1) {
+          const dx = p[k] - this.hungAt[k]
+          const dy = p[k + 1] - this.hungAt[k + 1]
+          const dz = p[k + 2] - this.hungAt[k + 2]
+          this.hung[i] = dx * dx + dy * dy + dz * dz < reach * reach ? 2 : 0
+        }
         asleep[i] = 1
         v[k] = v[k + 1] = v[k + 2] = 0
       }
@@ -318,7 +354,7 @@ export class Swarm {
     const { p, r, asleep, count, cell, cellStart, cellItems } = this
     const { nx: gnx, ny: gny, nz: gnz } = this
     for (let i = this.steps++ & 3; i < count; i += 4) {
-      if (!asleep[i]) continue
+      if (!asleep[i] || this.hung[i] === 2) continue
       const k = i * 3
       const ri = r[i]
       if (p[k + 1] - ri <= w.floor + 0.02) continue
@@ -348,7 +384,13 @@ export class Swarm {
         }
       }
       if (!held) held = this.leansOn(i, w)
-      if (!held) this.rouse(i)
+      if (!held) {
+        this.rouse(i)
+        this.hung[i] = 1
+        this.hungAt[k] = p[k]
+        this.hungAt[k + 1] = p[k + 1]
+        this.hungAt[k + 2] = p[k + 2]
+      }
     }
   }
 
@@ -557,6 +599,8 @@ export class Swarm {
     this.asleep[i] = 0
     this.still[i] = 0
     this.calm[i] = 0
+    this.held[i] = 0
+    this.hung[i] = 0
     // It starts the small step where it lies.
     this.p0[i * 3] = this.p[i * 3]
     this.p0[i * 3 + 1] = this.p[i * 3 + 1]

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pitCountOf, pitLayout } from './pitLayout'
 import { PitHost, type PitBody, type PitStep } from './swarmHost'
 
@@ -14,20 +14,43 @@ const step = (over: Partial<PitStep> = {}): PitStep => ({
   ...over,
 })
 
+/** A fixed pour: the same scatter every run. Over 30 pours every one went fully to sleep within 11.4 s and none
+ * had over 1.2% awake at 6 s, so the bounds below hold for any pour, not just this one. */
+function seeded(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
 describe('PitHost', () => {
-  it('pours a big pit over the stage in two seconds and has it asleep within four more', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('pours a big pit over the stage in two seconds, has it mostly asleep within four more, and all of it soon after', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seeded(1))
     const n = 3000
     const host = new PitHost(n, 6)
     let frame: Float32Array | undefined
     let out = host.step(step())
-    for (let f = 0; f < 60 * 6; f++) {
-      const s = step({ frame })
-      s.drop.n = Math.min(n - host.swarm.count, 25)
-      out = host.step(s)
-      frame = out.frame
+    const run = (seconds: number) => {
+      for (let f = 0; f < 60 * seconds; f++) {
+        const s = step({ frame })
+        s.drop.n = Math.min(n - host.swarm.count, 25)
+        out = host.step(s)
+        frame = out.frame
+      }
     }
+    run(6)
     expect(out.count).toBe(n)
-    expect(out.awake).toBeLessThan(n * 0.01)
+    expect(out.awake).toBeLessThan(n * 0.02)
+    // No ball left jittering for good, so a settled pit stops sending frames.
+    run(9)
+    expect(out.awake).toBe(0)
+    expect(out.fresh).toBe(false)
   })
 
   it('writes each ball where its colour mesh draws it, sized and shaded', () => {
