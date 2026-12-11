@@ -5,6 +5,7 @@ import { layout } from "@/styles/common.stylex"
 import { createInvite, getTrip, leaveTrip, removeCollaborator, revokeInvite, setCollaboratorRole, type GetToken } from "../tripsApi"
 import { resolveAccent } from "../meta"
 import { READ_TIMEOUT_MS } from "../offline/network"
+import { isInviteChanged } from "../tripConflict"
 import type { CollaboratorRole, Trip, TripAccess } from "../types"
 import { a } from "../atlas.stylex"
 import { share as s } from "../workspace.stylex"
@@ -109,7 +110,7 @@ export function ShareDialog({
     try {
       await work()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(`That didn’t go through. (${err instanceof Error ? err.message : String(err)})`)
     } finally {
       setBusy(null)
     }
@@ -136,7 +137,18 @@ export function ShareDialog({
   const resetLink = () =>
     run("reset", async () => {
       if (!trip || !invite) return
-      await revokeInvite(getToken, trip.id, invite.token)
+      try {
+        await revokeInvite(getToken, trip.id, invite.token)
+      } catch (err) {
+        if (!isInviteChanged(err)) throw err
+        // The link shown was replaced since this opened: show the current one.
+        setCopied(null)
+        setTrip(err.trip)
+        if (err.trip.invites?.some((i) => i.role === invite.role)) {
+          setError("This link was replaced since you opened Share, so it was not turned off. The link shown now is still on.")
+        }
+        return
+      }
       setCopied(null)
       setTrip({ ...trip, invites: (trip.invites ?? []).filter((i) => i.token !== invite.token) })
     })
@@ -322,7 +334,7 @@ export function ShareDialog({
 
           {error && (
             <p {...sx(a.alert)} role="alert">
-              {error.startsWith("Your browser") ? error : `That didn’t go through. (${error})`}
+              {error}
             </p>
           )}
         </>

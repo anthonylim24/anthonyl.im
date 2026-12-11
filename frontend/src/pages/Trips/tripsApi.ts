@@ -12,7 +12,7 @@ import {
   type RequestOptions,
 } from "../../effect/http"
 import { runPromise } from "../../effect/runtime"
-import { DraftRefusedError, TripConflictError, TripFullError, TripRefusedError } from "./tripConflict"
+import { DraftRefusedError, InviteChangedError, TripConflictError, TripFullError, TripRefusedError } from "./tripConflict"
 import { retryAfterSeconds, retryIn } from "./retryAfter"
 import { describeRefusal } from "./offline/saveIssues"
 import { READ_TIMEOUT_MS, isOffline } from "./offline/network"
@@ -158,10 +158,28 @@ export const createInvite = (getToken: GetToken, id: string, role: CollaboratorR
     body: JSON.stringify({ role }),
   }).then((r) => r.invite)
 
-export const revokeInvite = (getToken: GetToken, id: string, token: string) =>
-  request<{ ok: boolean }>(getToken, `/${encodeURIComponent(id)}/invites/${encodeURIComponent(token)}`, {
+const revokeInviteEffect = Effect.fn("TripsService.revokeInvite")(function* (getToken: GetToken, id: string, token: string) {
+  const auth = yield* readAuthToken(getToken)
+  const res = yield* fetchApi(`/api/trips/${encodeURIComponent(id)}/invites/${encodeURIComponent(token)}`, {
     method: "DELETE",
+    headers: bearerHeaders(auth),
+    cache: "no-store",
   })
+  if (res.status === 409) {
+    const body = yield* parseJson<{ error?: string; trip?: Trip }>(res).pipe(
+      Effect.orElseSucceed(() => ({}) as { error?: string; trip?: Trip }),
+    )
+    if (body.error === "invite_changed" && body.trip) {
+      return yield* Effect.fail(new InviteChangedError({ message: "This link was replaced since you opened Share.", trip: body.trip }))
+    }
+  }
+  yield* requireOk(res)
+  return yield* parseJson<{ ok: boolean }>(res)
+})
+
+/** Turn a link off. A token the server no longer has rejects with `InviteChangedError` carrying the current links. */
+export const revokeInvite = (getToken: GetToken, id: string, token: string): Promise<{ ok: boolean }> =>
+  runPromise(revokeInviteEffect(getToken, id, token))
 
 const joinEffect = Effect.fn("TripsService.join")(function* (getToken: GetToken, token: string, name?: string) {
   const auth = yield* readAuthToken(getToken)

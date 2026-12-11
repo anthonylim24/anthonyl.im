@@ -118,6 +118,15 @@ function newInviteToken(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url")
 }
 
+/** The editor link with a new token. A collaborator lowered to viewer still
+ *  holds the editor link; without this they could leave and join again with
+ *  it as an editor. */
+function replaceEditorToken(invites: readonly TripInvite[]): TripInvite[] {
+  return invites.map((invite) =>
+    invite.role === "editor" ? { ...invite, token: newInviteToken(), createdAt: nowIso() } : invite,
+  )
+}
+
 /** The same links with new tokens. Someone removed from a trip still holds
  *  the link they joined with; without this they could join again at once. */
 function replaceTokens(invites: readonly TripInvite[]): TripInvite[] {
@@ -544,11 +553,15 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     if ("error" in result) return result.error
     if (result.access !== "owner") return c.json({ error: "only the owner can manage invites" }, 403)
     const token = c.req.param("token")
-    await mutate(result.trip.id, (trip) =>
-      trip.invites?.some((i) => i.token === token)
-        ? { ...trip, invites: trip.invites.filter((i) => i.token !== token) }
-        : trip,
-    )
+    let found = false
+    const next = await mutate(result.trip.id, (trip) => {
+      found = trip.invites?.some((i) => i.token === token) ?? false
+      return found ? { ...trip, invites: trip.invites!.filter((i) => i.token !== token) } : trip
+    })
+    if (!next) return c.json({ error: "trip not found" }, 404)
+    // A dialog open since a link was replaced holds the old token: turning
+    // that off turns off nothing, so it gets the current links back.
+    if (!found) return c.json({ error: "invite_changed", trip: present(next, "owner") }, 409)
     return c.json({ ok: true })
   })
 
@@ -583,7 +596,11 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       const person = trip.collaborators.find((col) => col.userId === userId)
       onTrip = person !== undefined
       if (!person || person.role === role) return trip
-      return { ...trip, collaborators: trip.collaborators.map((col) => (col === person ? { ...col, role } : col)) }
+      return {
+        ...trip,
+        collaborators: trip.collaborators.map((col) => (col === person ? { ...col, role } : col)),
+        ...(role === "viewer" && trip.invites ? { invites: replaceEditorToken(trip.invites) } : {}),
+      }
     })
     if (!next) return c.json({ error: "trip not found" }, 404)
     if (!onTrip) return c.json({ error: "collaborator_not_found" }, 404)
