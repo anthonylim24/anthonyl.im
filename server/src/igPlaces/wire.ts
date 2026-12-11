@@ -657,7 +657,9 @@ export async function listExtractedPlaces(
   }
 
   return {
-    places: places.map((p) => ({ ...p, post: withMediaLinks(p.post), days: daysByPlaceId[p.id] ?? [] })),
+    places: places.map(({ extracted_at: _extractedAt, legacy_rank_at: _legacyRankAt, ...p }) => ({
+      ...p, post: withMediaLinks(p.post), days: daysByPlaceId[p.id] ?? [],
+    })),
     total,
     hasMore: offset + places.length < total,
   };
