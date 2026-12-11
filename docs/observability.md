@@ -67,7 +67,7 @@ Product analytics in the PostHog project on the US cloud. The browser half is of
 
 What is recorded (the site's owner chose full capture, Dec 2026; `frontend/public/privacy.html` says so):
 
-- Every app, Trips included, gets replay, clicks with their text, rage and copy events, and the tab title. Replay records typed and shown text (`maskAllInputs: false`); only password fields are starred. Nothing on the page carries `ph-no-capture`.
+- Every app, Trips included, gets replay, clicks with their text, rage and copy events, and the tab title. Replay records typed and shown text (`maskAllInputs: false`); only password fields are starred. Saved booking links are excluded with `ph-no-capture` so their destinations never enter the recorded DOM.
 - Replay pauses on a page whose address is a key (`isPrivatePath`: an invite link, a sign-in step): it stops as the address bar moves there, before the page is on screen, and resumes once an ordinary route has replaced it. Events and clicks on those pages are still captured, scrubbed.
 - Every string in every event still goes through `scrubText` (`frontend/src/lib/privacyScrub.ts`, shared with Sentry): invite tokens and query strings are cut, because they are keys to a trip or an account. In replay, every text input's value goes through it (`maskInputFn`; the Share dialog shows the whole invite link), and so do page addresses (`maskCapturedNetworkRequestFn`, and `prepareEvent` again on page-load, input and custom records), and the network tab's request addresses.
 - Exception autocapture is off in code: Sentry owns errors.
