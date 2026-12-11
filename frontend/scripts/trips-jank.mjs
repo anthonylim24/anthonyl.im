@@ -262,7 +262,7 @@ const largeDaySwitch = {
     await page.route("https://tiles.example.test/**", (route) => route.fulfill({ status: 204 }))
     await page.route("https://*.open-meteo.com/**", (route) => route.fulfill({ status: 503 }))
     await page.goto(`${url}/trips/${ids.korea}/day/day-1`)
-    await ready(page)
+    await page.getByRole("region", { name: "Day 1 plan" }).waitFor()
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     if (!device.isMobile) await page.getByRole("button", { name: "Fit all stops" }).waitFor()
     await rec(page, true)
@@ -762,6 +762,7 @@ for (const name of names) {
         ;((samples[name] ??= {})[target.label] ??= []).push(measure(j))
       } catch (error) {
         console.error(`${name} ${target.label} run ${r + 1}: ${error.message.split("\n")[0]}`)
+        process.exitCode = 1
       }
       await context.close()
     }
