@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STORAGE_KEY } from '../conversation'
-import { useChat } from '../useChat'
+import { loadChatApi, useChat } from '../useChat'
 import { HttpStatusError } from '../../effect/errors'
 import { isReloadBlocked } from '../../lib/serviceWorker'
 
@@ -43,9 +43,10 @@ function deferredReply() {
 
 const last = <T,>(list: T[]) => list[list.length - 1]
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear()
   invoke.mockReset()
+  await loadChatApi()
 })
 afterEach(() => vi.restoreAllMocks())
 
