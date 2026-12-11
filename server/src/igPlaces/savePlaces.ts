@@ -127,6 +127,8 @@ export function createSavePlaces(sb: SupabaseClient) {
       busyness: p.busyness ?? null,
       busyness_source: p.busyness_source ?? null,
       busyness_confidence: p.busyness_confidence ?? null,
+      busyness_due_at: p.busyness == null ? 'epoch' : null,
+      busyness_attempts: 0,
     }));
 
     // Fire the inserts concurrently — each row is independent, so a serial

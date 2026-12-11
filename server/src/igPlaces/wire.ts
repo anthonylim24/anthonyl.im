@@ -18,6 +18,7 @@ import { createProcessor } from './process';
 import { createWorkerLoop } from './worker';
 import { createCommentsFetcher } from './fetchComments';
 import { createBusynessFetcher } from './fetchBusyness';
+import { createBusynessEnrichment } from './enrichBusyness';
 import { inTempDir, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveBodyToFile, YT_DLP_MAX_FILESIZE } from './download';
 import type { LookupQuery } from './geocode';
 import { shortcodeOf } from './normalizeUrl';
@@ -339,6 +340,14 @@ export function buildWorld() {
     geminiApiKey: config.geminiApiKey,
     kakaoApiKey: config.kakaoRestApiKey,
   });
+  const workerId = `${process.pid}@${hostname()}`;
+  const enrichment = createWorkerLoop({
+    ...createBusynessEnrichment(supabase, fetchBusyness),
+    span: { name: 'instagram enrichment', idAttribute: 'place.id' },
+    concurrency: 4,
+    workerId,
+    processTimeoutMs: 60_000,
+  });
 
   const processor = createProcessor({
     fetchPost, upsertPost, buildBundle, extract, geocode, savePlaces,
@@ -346,14 +355,16 @@ export function buildWorld() {
     geminiExtract,
     geminiPrimaryExtract,
     findCachedPost,
-    fetchBusyness,
     prefetchVideo: downloadVideoYtDlp,
     resolveShareLink: createShareLinkResolver(),
     keepMedia: media ? (payload) => media.keep(payload) : undefined,
-    complete: queue.complete, fail: queue.fail, release: queue.release, setStep: queue.setStep, log: queue.log,
+    complete: async (job, postId) => {
+      await queue.complete(job, postId);
+      enrichment.kick();
+    },
+    fail: queue.fail, release: queue.release, setStep: queue.setStep, log: queue.log,
   });
 
-  const workerId = `${process.pid}@${hostname()}`;
   const loop = createWorkerLoop({
     claim: queue.claim,
     process: processor,
@@ -373,11 +384,16 @@ export function buildWorld() {
   return {
     queue: {
       ...queue,
-      enqueue: thenKick(queue.enqueue),
+      enqueue: thenKick(async (...args: Parameters<typeof queue.enqueue>) => {
+        const result = await queue.enqueue(...args);
+        if (result.shared_from_other_user) enrichment.kick();
+        return result;
+      }),
       retryJob: thenKick(queue.retryJob),
       reextractJob: thenKick(queue.reextractJob),
     },
     loop,
+    enrichment,
     supabase,
   };
 }
@@ -399,6 +415,7 @@ export function bootIgWorker() {
     void probeYtDlpOnce();
     void probeDevBrowserOnce();
     booted.loop.start(config.igWorkerPollMs);
+    booted.enrichment.start(config.igWorkerPollMs);
     console.log(`[ig-worker] started concurrency=${config.igWorkerConcurrency} sweep=${config.igWorkerPollMs}ms`);
 
     // The shared handler exits once every worker has wound down; exiting
@@ -408,7 +425,7 @@ export function bootIgWorker() {
     // to start over, instead of staying locked until the stale reaper.
     onShutdown('ig-worker', async () => {
       if (!booted) return;
-      await booted.loop.drain(SHUTDOWN_DRAIN_MS);
+      await Promise.all([booted.loop.drain(SHUTDOWN_DRAIN_MS), booted.enrichment.drain(SHUTDOWN_DRAIN_MS)]);
       console.log('[ig-worker] shutdown complete');
     });
     return booted;
@@ -657,7 +674,10 @@ export async function listExtractedPlaces(
   }
 
   return {
-    places: places.map(({ extracted_at: _extractedAt, legacy_rank_at: _legacyRankAt, ...p }) => ({
+    places: places.map(({
+      extracted_at: _extractedAt, legacy_rank_at: _legacyRankAt,
+      busyness_due_at: _busynessDue, busyness_attempts: _busynessAttempts, ...p
+    }) => ({
       ...p, post: withMediaLinks(p.post), days: daysByPlaceId[p.id] ?? [],
     })),
     total,

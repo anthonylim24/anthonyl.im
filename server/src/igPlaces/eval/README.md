@@ -10,6 +10,14 @@ IG_WORKER_ENABLED=false bun test server/src/igPlaces/eval/pipeline.test.ts
 
 Runs 16 labeled synthetic replays through the real processor and bundle builder, with deterministic provider and storage fakes. The fixtures gate subject precision/recall, passing mentions, category, evidence, city and pin accuracy, correct-empty behavior, stage order, and exact provider call counts. Separate negative controls check that the scorer penalizes fabricated and duplicate venues, missing subjects, wrong cities and wrong branches; deadline tests assert that in-flight requests are canceled without saving. This suite runs in the regular Bun CI gate and needs no keys.
 
+The single- and multi-place publication evals compare blocking and deferred
+busyness with 150 ms mock provider latency. They report elapsed time to the
+job's first visible result and gate equality of the final places and provider
+calls. An enrichment deadline must not retract an already published result.
+The PGlite suite (`server/src/igPlaces/sharePlaces.pg.test.ts`) additionally
+gates filter parity, lease recovery and pending shares. These are synthetic
+comparisons, not production latency measurements.
+
 ## Opt-in live comparison
 
 ```bash

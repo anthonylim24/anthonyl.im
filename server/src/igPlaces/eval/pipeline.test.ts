@@ -3,6 +3,7 @@ import Groq from 'groq-sdk';
 import { createBundleBuilder } from '../buildBundle';
 import { createExtractor } from '../extractPlaces';
 import { createBusynessFetcher } from '../fetchBusyness';
+import { createBusynessEnrichment } from '../enrichBusyness';
 import { createGeminiExtractor, parseGeminiPlaces } from '../gemini';
 import { createGeocoder, realGoogleLookup } from '../geocode';
 import { createProcessor } from '../process';
@@ -26,7 +27,7 @@ function responsePlaces(replies: Reply[] = [], prompt: string): RawExtractedPlac
 
 const STEP_ORDER: IgJobStep[] = ['fetching', 'bundling', 'extracting', 'geocoding', 'saving'];
 
-async function replay(fixture: PipelineFixture) {
+async function replay(fixture: PipelineFixture, opts: { blocking?: boolean; slowMs?: number } = {}) {
   const calls: Record<string, number> = {};
   const stages: IgJobStep[] = [];
   const controller = new AbortController();
@@ -117,11 +118,30 @@ async function replay(fixture: PipelineFixture) {
     fetch: (async (_url: string, init?: RequestInit) => {
       count('busyness');
       await maybeDeadline('busyness', init?.signal);
-      return Response.json({ candidates: [{ content: { parts: [{ text: '{"busyness":"quiet","confidence":0.8}' }] } }] });
+      if (opts.slowMs) await Bun.sleep(opts.slowMs);
+      const { contents } = JSON.parse(String(init?.body));
+      const busyness = String(contents[0].parts[0].text).includes('this restaurant') ? 'busy' : 'quiet';
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ busyness, confidence: 0.8 }) }] } }] });
     }) as typeof fetch,
   });
 
   let saved: EnrichedPlace[] | undefined;
+  let atPublication: EnrichedPlace[] | undefined;
+  let timeToPublication = 0;
+  const started = performance.now();
+  const enrich = createBusynessEnrichment({
+    rpc: async () => { throw new Error('no database claims in fixture replay'); },
+    update: async (_table, patch, { id }) => {
+      const { busyness_due_at: _dueAt, ...fields } = patch as Record<string, unknown>;
+      Object.assign(saved![Number(id) - 1]!, fields);
+      return [];
+    },
+  }, fetchBusyness);
+  const runEnrichment = async () => {
+    await Promise.all((saved ?? []).map((place, i) => enrich.process({
+      ...place, id: i + 1, busyness_due_at: 'lease', busyness_attempts: 1,
+    }, controller.signal)));
+  };
   let completed = false;
   let failure: { error: Error; retryable: boolean } | undefined;
   const process = createProcessor({
@@ -135,15 +155,27 @@ async function replay(fixture: PipelineFixture) {
       return fixture.comment ? [{ id: 'comment', text: fixture.comment, likesCount: 5 }] : [];
     },
     geocode: createGeocoder({ googleLookup, kakaoLookup: async () => { count('kakao'); return null; } }),
-    fetchBusyness,
     setStep: async (_, stage) => { stages.push(stage); },
-    savePlaces: async (_, user, places) => { expect(user).toBe(job.userId); saved = places; },
-    complete: async () => { completed = true; },
+    savePlaces: async (_, user, places) => {
+      expect(user).toBe(job.userId);
+      saved = places;
+      if (opts.blocking) await runEnrichment();
+    },
+    complete: async () => {
+      atPublication = saved?.map((place) => ({ ...place }));
+      timeToPublication = performance.now() - started;
+      completed = true;
+    },
     fail: async (_, error, retryable) => { failure = { error, retryable }; },
     log: async () => {},
   });
   await process(job, controller.signal);
-  return { calls, stages, saved, completed, failure, canceledRequest };
+  let enrichmentFailure: unknown;
+  if (completed && !opts.blocking) {
+    try { await runEnrichment(); }
+    catch (error) { enrichmentFailure = error; }
+  }
+  return { calls, stages, saved, atPublication, timeToPublication, completed, failure, canceledRequest, enrichmentFailure };
 }
 
 for (const fixture of pipelineFixtures) {
@@ -160,6 +192,7 @@ for (const fixture of pipelineFixtures) {
     }
     expect(result.failure).toBeUndefined();
     expect(result.completed).toBe(true);
+    expect(result.enrichmentFailure).toBeUndefined();
     expect(result.stages).toEqual(STEP_ORDER);
     expect(scorePipeline(result.saved!, fixture.expected)).toMatchObject({
       subjectPrecision: 1, subjectRecall: 1, unexpected: 0, wrongLocation: 0,
@@ -171,7 +204,7 @@ for (const fixture of pipelineFixtures) {
   });
 }
 
-for (const deadline of ['groq', 'google', 'busyness'] as const) {
+for (const deadline of ['groq', 'google'] as const) {
   test(`Instagram deadline aborts the in-flight ${deadline} request without saving`, async () => {
     const positive = pipelineFixtures[1]!;
     const result = await replay({
@@ -182,6 +215,34 @@ for (const deadline of ['groq', 'google', 'busyness'] as const) {
     expect(result.completed).toBe(false);
     expect(result.saved).toBeUndefined();
     expect(result.stages).toEqual(STEP_ORDER.slice(0, deadline === 'groq' ? 3 : 4));
+  });
+}
+
+test('a busyness deadline leaves the already published verified locations intact', async () => {
+  const fixture = pipelineFixtures[1]!;
+  const result = await replay({ ...fixture, deadline: 'busyness' });
+  expect(result.canceledRequest).toBe(true);
+  expect(result.enrichmentFailure).toHaveProperty('message', 'job deadline exceeded');
+  expect(result.completed).toBe(true);
+  expect(result.failure).toBeUndefined();
+  expect(result.saved).toEqual(result.atPublication!);
+  expect(result.saved!.every((place) => place.busyness === null)).toBe(true);
+  expect(scorePipeline(result.saved!, fixture.expected)).toMatchObject({ locationHits: 1, wrongLocation: 0, subjectRecall: 1 });
+});
+
+for (const fixture of [pipelineFixtures[1]!, pipelineFixtures[2]!]) {
+  test(`Instagram time to useful locations: ${fixture.id}`, async () => {
+    const slowMs = 150;
+    const blocking = await replay(fixture, { blocking: true, slowMs });
+    const deferred = await replay(fixture, { slowMs });
+    expect(blocking.completed && deferred.completed).toBe(true);
+    expect(deferred.atPublication).toHaveLength(fixture.expected.length);
+    expect(deferred.atPublication!.every((place) => place.busyness === null)).toBe(true);
+    expect(deferred.saved).toEqual(blocking.saved!);
+    expect(deferred.calls).toEqual(blocking.calls);
+    expect(deferred.timeToPublication).toBeLessThan(blocking.timeToPublication);
+    expect(blocking.timeToPublication).toBeGreaterThanOrEqual(slowMs - 5);
+    console.log(`[ig-publication-eval] ${fixture.id}: blocking=${blocking.timeToPublication.toFixed(1)}ms deferred=${deferred.timeToPublication.toFixed(1)}ms`);
   });
 }
 
