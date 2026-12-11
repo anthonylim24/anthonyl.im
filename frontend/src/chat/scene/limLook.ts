@@ -798,11 +798,10 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // Lim read redder and darker than the coral it is. At night it stays as dark as the night.
   const milky = mix(body.color, vec3(1), mix(float(MILK_WHITE), float(0), u.night))
   // At night the room's light falls on the jelly's milk as it does by day, which washed the body pale
-  // under the moon: its own light is held down a little further, so night stays night. The moon is blue,
-  // and coral under it turned brick and crimson: less is held back from red and green than from blue,
-  // so Lim stays coral. Green is held no less than red: more of it turned the coral terracotta. The
-  // colour and the glows are held, not the highlights, which turned cream.
-  const hold = mix(vec3(1), vec3(0.82, 0.8, 0.73), u.night)
+  // under the moon: green is held down, so night stays night. Against the violet stage a coral held
+  // in blue read tomato: blue is kept whole and red nearly so, and Lim reads as pink jelly under the
+  // moon, still warmer than a rose. The colour and the glows are held, not the highlights, which turned cream.
+  const hold = mix(vec3(1), vec3(0.98, 0.87, 1.04), u.night)
   m.colorNode = mix(milky.mul(mix(float(0.06), float(1), milk)), body.color, body.paint).mul(hold)
   // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
   // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
@@ -969,7 +968,7 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
   // and with the toon look's lilac it was a quarter lighter and more orange than the face), and held as the
   // body is, less in red and green than in blue, or it is pinker than the face under the blue moon. By day
   // it takes the jelly's milk (`MILK_WHITE`).
-  const lidCol = lim.lit ? mix(s.base, vec3(1), mix(float(MILK_WHITE), float(0), lim.night)).mul(mix(vec3(1), vec3(0.64, 0.67, 0.53), lim.night)) : mix(mix(s.shade, s.base, smoothstep(0.12, 0.54, lidWrap)), s.light, smoothstep(0.74, 0.94, lidWrap).mul(0.42))
+  const lidCol = lim.lit ? mix(s.base, vec3(1), mix(float(MILK_WHITE), float(0), lim.night)).mul(mix(vec3(1), vec3(0.77, 0.73, 0.76), lim.night)) : mix(mix(s.shade, s.base, smoothstep(0.12, 0.54, lidWrap)), s.light, smoothstep(0.74, 0.94, lidWrap).mul(0.42))
   const lidNight = lidCol.add(s.rim.mul(lim.night).mul(lim.lit ? 0.03 : 0.07))
   const closing = float(1).sub(smoothstep(0.85, 1, u.lidTop))
   const lash = aaStep(abs(ly.sub(topLine)).sub(0.05), 0.02).mul(closing)
