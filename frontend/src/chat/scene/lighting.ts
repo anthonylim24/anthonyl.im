@@ -47,7 +47,8 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies): Lighting {
   // The studio's environment, averaged over the upper hemisphere: what lights a body's sides.
   const sky = new THREE.Color('#FFF1E8')
   let env: THREE.Texture | null = null
-  const ready = new HDRLoader().loadAsync(studioUrl).then((tex) => {
+  // Query param busts stale uncompressed CDN copies cached before content-negotiation rolled out.
+  const ready = new HDRLoader().loadAsync(`${studioUrl}?enc=1`).then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping
     env = tex
     scene.environment = tex
