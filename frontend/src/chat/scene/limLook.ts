@@ -982,7 +982,10 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // Light that has crossed the deepest jelly comes out as a soft warm core, as a gummy sweet glows in
   // its middle; and the skin brightens toward its outline, where it mirrors more of the room (Fresnel).
   const core = warm.mul(smoothstep(1.1, 2, way.depth).mul(mix(float(0.16), float(0.07), u.night))).mul(float(1).sub(body.paint))
-  const graze = pow(float(1).sub(saturate(dot(n.view, positionViewDirection))), 3)
+  // How far the surface turns from the eye, and how high it stands off the floor: each worked out once for the terms below.
+  const facing = float(1).sub(saturate(dot(n.view, positionViewDirection)))
+  const graze = pow(facing, 3)
+  const touch = contact()
   const sheen = mix(s.light, vec3(1), 0.5).mul(graze.mul(mix(float(0.22), float(0.1), u.night))).mul(float(1).sub(body.paint))
   // The rim light on the silhouette, in its gel: the studio's edge, cyan while thinking, pink when happy.
   // A reveal's backlight (`back`) through the body: the jelly's thin edge and its depth glow in it.
@@ -991,14 +994,14 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
     const v = vec3(0).toVar()
     If(px.rigged.greaterThan(0), () => {
       const backLit = (px.back as unknown as V3).mul(warm.add(0.4)).mul(graze.add(scatter.mul(0.5)))
-      const edgeLit = px.rimColor.mul(graze.mul(graze.pow(0.34)).mul(mix(float(0.16), float(0.06), u.night))).mul(contact()).mul(px.rigged)
+      const edgeLit = px.rimColor.mul(graze.mul(graze.pow(0.34)).mul(mix(float(0.16), float(0.06), u.night))).mul(touch).mul(px.rigged)
       v.assign(backLit.add(edgeLit).mul(float(1).sub(body.paint)))
     })
     return v
   })() as unknown as V3
   // By night the outline sank into the violet backdrop: a moonlit rim, lavender toward the skin, holds the
   // silhouette without an ink line. It fades where Lim meets the floor, which is no silhouette.
-  const moonRim = mix(s.rim, s.base, 0.35).mul(pow(float(1).sub(saturate(dot(n.view, positionViewDirection))), 5).mul(u.night.mul(NIGHT_RIM)).mul(contact())).mul(float(1).sub(body.paint))
+  const moonRim = mix(s.rim, s.base, 0.35).mul(graze.mul(facing).mul(facing).mul(u.night.mul(NIGHT_RIM)).mul(touch)).mul(float(1).sub(body.paint))
   // By night the stage behind is dark, and the jelly that showed it read as a dark cherry: the body glows
   // softly pink from inside, as a sweet does under the moon, lit through its depth and not through its face.
   const moon = mix(s.base, col(PAL.rim), 0.2).mul(u.night.mul(NIGHT_GLOW)).mul(float(1).sub(body.paint))
@@ -1014,7 +1017,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // The rig's light against the calm studio's (`pool`) colours the jelly's own light as well as the floor: the
   // body's milk takes the room's light, and the environment that gives most of it has no gel of its own.
   const rigLight = mix(vec3(1), px.pool as unknown as V3, 0.6)
-  const own = output.rgb.mul(rigLight).mul(mix(float(0.7), float(1), contact())).mul(float(1).sub(bub.dark.mul(0.3)))
+  const own = output.rgb.mul(rigLight).mul(mix(float(0.7), float(1), touch)).mul(float(1).sub(bub.dark.mul(0.3)))
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(through.mul(backdrop).div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
   const seen = vec4(toned.rgb, 1)
   const edge = edgeDistance()
