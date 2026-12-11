@@ -102,6 +102,7 @@ describe('savePlaces', () => {
     const firstArgs = (insert.mock.calls[0] as any[])[1];
     expect(firstArgs.user_id).toBe('user-1');
     expect(firstArgs.post_id).toBe(99);
+    expect(firstArgs).toMatchObject({ busyness: null, busyness_due_at: 'epoch', busyness_attempts: 0 });
   });
 
   test('one row with an invalid enum (22P02) does NOT drop the rest', async () => {

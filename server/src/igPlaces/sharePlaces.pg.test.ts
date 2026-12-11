@@ -3,12 +3,15 @@
 // by the migrations in the order production applied them.
 import { test, expect, describe, beforeEach } from 'bun:test';
 import { PGlite } from '@electric-sql/pglite';
+import { createBusynessEnrichment } from './enrichBusyness';
+import { listExtractedPlaces } from './wire';
 
 const migration = (name: string) =>
   Bun.file(new URL(`../../../supabase/migrations/${name}`, import.meta.url)).text();
 const migrations = await Promise.all([
   migration('20261114_ig_job_lifecycle.sql'),
   migration('20261211_ig_share_whole_extraction.sql'),
+  migration('20261212_ig_deferred_busyness.sql'),
 ]);
 
 const key = 'https://www.instagram.com/p/A';
@@ -428,4 +431,112 @@ test('copying the older legacy match does not make it win the next share', async
   expect(await cafe('carol')).toEqual([{ google_place_id: 'g-old', extracted_at: null }]);
   expect(await enqueueAndShare('dan')).toBe(3);
   expect(await cafe('dan')).toEqual([{ google_place_id: 'g-new', extracted_at: null }]);
+});
+
+test('verified places are public before classification, with exact filters after a recovered lease', async () => {
+  await db.exec(migrations[1]);
+  await db.exec(migrations[2]);
+  await finishedImport('baseline');
+  await finishedImport('alice');
+  await db.exec(`
+    update instagram_jobs set status = 'running' where user_id = 'alice';
+    update instagram_places set busyness_due_at = 'epoch', lat = 37.5, lng = 127 where user_id = 'alice';
+    update instagram_places set busyness = case when name = 'Night Market' then 'busy' else 'quiet' end
+      where user_id = 'baseline';
+  `);
+
+  const classification = (name: string) => name === 'Night Market' ? 'busy' : 'quiet';
+  let providerUnavailable = false;
+  const enrich = createBusynessEnrichment({
+    rpc: async <T>(name: string) => {
+      expect(name).toBe('ig_claim_busyness');
+      const result = await db.query(`select *, busyness_due_at::text as busyness_due_at from public.ig_claim_busyness()`);
+      return result.rows as T;
+    },
+    update: async <T>(table: string, patch: object, eq: Record<string, unknown>) => {
+      expect(table).toBe('instagram_places');
+      const entries = Object.entries(patch);
+      const result = await db.query<T>(
+        `update instagram_places set ${entries.map(([key], i) => `${key} = $${i + 3}`).join(', ')}
+          where id = $1 and busyness_due_at = $2 returning id`,
+        [eq.id, eq.busyness_due_at, ...entries.map(([, value]) => value)],
+      );
+      return result.rows;
+    },
+  }, async ({ name }) => {
+    if (providerUnavailable) throw new Error('fixture provider unavailable');
+    return { busyness: classification(name), source: 'gemini-grounded', confidence: 0.8 };
+  });
+  const dbFetch = (async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('instagram_place_day_assignments')) return Response.json([]);
+    const filter = url.searchParams.get('busyness')?.slice(3) ?? null;
+    const { rows } = await db.query(
+      `select * from instagram_places
+        where user_id = $1 and status <> 'rejected' and ($2::text is null or busyness = $2)
+        order by name`, [url.searchParams.get('user_id')?.slice(3), filter],
+    );
+    return Response.json(rows, { headers: { 'Content-Range': `*/${rows.length}` } });
+  }) as typeof fetch;
+  const read = (userId: string, busyness?: string) =>
+    listExtractedPlaces({ userId, busyness }, { url: 'https://fixtures.invalid', serviceKey: 'replay', fetch: dbFetch });
+  const signal = new AbortController().signal;
+  expect(await enrich.claim()).toBeNull();
+  await db.exec(`update instagram_jobs set status = 'done' where user_id = 'alice'`);
+  const early = await read('alice');
+  expect(early.total).toBe(3);
+  expect(early.places.every((p) => p.busyness === null && p.lat === 37.5 && p.lng === 127)).toBe(true);
+  expect((await read('alice', 'busy')).total).toBe(0);
+
+  const lost = (await enrich.claim())!;
+  expect(lost.busyness_attempts).toBe(1);
+  expect((await enrich.claim())!.id).not.toBe(lost.id);
+  // A different process can take over after its predecessors' leases expire.
+  await db.exec(`update instagram_places set busyness_due_at = 'epoch' where user_id = 'alice'`);
+  await enrich.process(lost, signal);
+  expect((await read('alice', 'quiet')).total).toBe(0);
+  const recovered = (await enrich.claim())!;
+  expect(recovered).toMatchObject({ id: lost.id, busyness_attempts: 2 });
+  providerUnavailable = true;
+  await expect(enrich.process(recovered, signal)).rejects.toThrow('fixture provider unavailable');
+  expect((await read('alice')).places).toEqual(early.places);
+  providerUnavailable = false;
+  await db.query(`update instagram_places set busyness_due_at = 'epoch' where id = $1`, [recovered.id]);
+  for (let place = await enrich.claim(); place; place = await enrich.claim()) await enrich.process(place, signal);
+
+  for (const level of ['quiet', 'moderate', 'busy', 'very_busy']) {
+    const before = await read('baseline', level);
+    const after = await read('alice', level);
+    expect(after.total).toBe(before.total);
+    expect(after.places.map((place) => place.name)).toEqual(before.places.map((place) => place.name));
+  }
+  const later = await read('alice');
+  expect(later.places.map((p) => p.id)).toEqual(early.places.map((p) => p.id));
+  expect(later.places.every((p) => p.busyness_source === 'gemini-grounded' && !('busyness_due_at' in p))).toBe(true);
+});
+
+test('a share preserves resolved busyness and durably queues only pending copies', async () => {
+  await db.exec(migrations[1]);
+  await db.exec(migrations[2]);
+  await finishedImport('alice');
+  await db.exec(`
+    update instagram_places set busyness = 'quiet' where name = 'Cafe Mallory';
+    update instagram_places set busyness_due_at = 'epoch' where name = 'Night Market';
+  `);
+  expect(await enqueueAndShare('carol')).toBe(3);
+  await db.exec(`delete from instagram_places where user_id = 'alice'`);
+  expect((await db.query(`select name, busyness from instagram_places where user_id = 'carol' order by name`)).rows)
+    .toEqual([
+      { name: 'Cafe Mallory', busyness: 'quiet' },
+      { name: 'Night Market', busyness: null },
+      { name: 'Rival Restaurant', busyness: null },
+    ]);
+  expect((await db.query(`select name from public.ig_claim_busyness()`)).rows).toEqual([{ name: 'Night Market' }]);
+  expect((await db.query(`select name from public.ig_claim_busyness()`)).rows).toEqual([]);
+  const acl = await db.query(
+    `select has_function_privilege('anon', 'public.ig_claim_busyness()', 'execute') as anon,
+            has_function_privilege('authenticated', 'public.ig_claim_busyness()', 'execute') as authenticated,
+            has_function_privilege('service_role', 'public.ig_claim_busyness()', 'execute') as service_role`,
+  );
+  expect(acl.rows).toEqual([{ anon: false, authenticated: false, service_role: true }]);
 });
