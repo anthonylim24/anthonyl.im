@@ -35,7 +35,9 @@ export const ss = stylex.create({
     bottom: '-16%',
     left: '-16%',
     right: '-16%',
-    maskImage: 'radial-gradient(closest-side, #000 60%, transparent 100%)',
+    // The scene keeps its washes inside the canvas; the fade only softens
+    // their farthest reach, clear of the yarn ball beside the cat.
+    maskImage: 'radial-gradient(closest-side, #000 88%, transparent 100%)',
   },
   setupAnchorWrap: {
     position: 'absolute',
