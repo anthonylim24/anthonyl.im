@@ -782,6 +782,7 @@ function ActiveSession({
   const { protocol } = config
   const setSoundEnabled = useSettingsStore((s) => s.setSoundEnabled)
   const anchorRef = useRef<HTMLDivElement>(null)
+  const topRef = useRef<HTMLDivElement>(null)
   const bloomRef = useRef<BloomCanvasHandle>(null)
   const bloomButtonRef = useRef<HTMLButtonElement>(null)
   const dockRef = useRef<HTMLDivElement>(null)
@@ -943,10 +944,13 @@ function ActiveSession({
       <BloomCanvas
         ref={bloomRef}
         anchorRef={anchorRef}
+        ceilingRef={topRef}
         mode="calm"
         pigment={pigment}
         read={read}
         vignette
+        ownPaper
+        stroke={isBox ? 'box' : 'ring'}
         tick={tick}
         onLive={setLive}
       />
@@ -966,7 +970,7 @@ function ActiveSession({
       </div>
 
       {/* Round counter */}
-      <div {...sx(bf.safeAreaTop, ss.top)}>
+      <div ref={topRef} {...sx(bf.safeAreaTop, ss.top)}>
         <p {...sx('bf-display', ss.round)}>
           {leadIn && !returning ? protocol.name : (
             <>

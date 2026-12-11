@@ -2,7 +2,7 @@ name: Setup CI
 description: >
   Bun (pinned by .bun-version) + dependency caches shared by the PR, preview
   and deploy workflows. Restores linked node_modules trees keyed on the exact
-  lockfile; the package tarball cache is only fetched when a tree misses.
+  lockfile, and runs a frozen install on both hits and misses.
 
 inputs:
   install-root:
@@ -54,8 +54,9 @@ runs:
     # Linked node_modules trees, keyed on the exact lockfile and Bun version.
     # No restore-keys: a stale tree makes `bun install` relink most of it
     # anyway, and an exact hit is what makes setup take a few seconds.
+    # On a miss, Bun downloads the locked packages instead of restoring and
+    # repacking the larger, unlinked package cache.
     - name: Cache root node_modules
-      id: nm-root
       if: inputs.install-root == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -63,25 +64,11 @@ runs:
         key: ${{ runner.os }}-nm-root-${{ hashFiles('.bun-version', 'bun.lock') }}
 
     - name: Cache frontend node_modules
-      id: nm-fe
       if: inputs.install-frontend == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: frontend/node_modules
         key: ${{ runner.os }}-nm-fe-${{ hashFiles('.bun-version', 'frontend/bun.lock') }}
-
-    # Package tarball cache. Only worth the restore when a tree above missed
-    # (a lockfile change), so the common path skips it entirely.
-    - name: Cache Bun install cache
-      if: >-
-        (inputs.install-root == 'true' && steps.nm-root.outputs.cache-hit != 'true') ||
-        (inputs.install-frontend == 'true' && steps.nm-fe.outputs.cache-hit != 'true')
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.bun/install/cache
-        key: ${{ runner.os }}-bun-pkg-${{ hashFiles('bun.lock', 'frontend/bun.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-bun-pkg-
 
     - name: Install root deps
       if: inputs.install-root == 'true'

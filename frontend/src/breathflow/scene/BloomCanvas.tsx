@@ -16,12 +16,18 @@ export interface BloomCanvasHandle {
 interface BloomCanvasProps {
   /** Where the bloom sits; the painted fallback is drawn inside it too. */
   anchorRef: RefObject<HTMLElement | null>
+  /** The page's header band: the scene paints nothing above its lower edge. */
+  ceilingRef?: RefObject<HTMLElement | null>
   /** Receives drag/poke in play mode (defaults to the canvas host). */
   pointerHostRef?: RefObject<HTMLElement | null>
   mode: BloomMode
   pigment: Pigment
   read: () => BreathSample
   vignette?: boolean
+  /** Nothing of the page is drawn over the scene (full screen): it lights the paper's tooth itself. */
+  ownPaper?: boolean
+  /** The progress stroke the scene brushes round the anchor (BloomAnchor draws it while the scene can't). */
+  stroke?: 'ring' | 'box' | null
   /** Re-render one frame when this changes (reduced motion renders on demand). */
   tick?: unknown
   /** The live scene painted its first frame (hide the CSS wash) or went away. */
@@ -41,7 +47,7 @@ const REVEAL_TIMEOUT_MS = 5000
  * the page: unmounting detaches it, the next BloomCanvas re-attaches it.
  */
 export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(function BloomCanvas(
-  { anchorRef, pointerHostRef, mode, pigment, read, vignette = false, tick, onLive, onReady, style },
+  { anchorRef, ceilingRef, pointerHostRef, mode, pigment, read, vignette = false, ownPaper = false, stroke = null, tick, onLive, onReady, style },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -80,9 +86,12 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
     const target: BloomTarget = {
       host,
       anchor,
+      ceiling: ceilingRef?.current ?? null,
       pointerHost: pointerHostRef?.current ?? host,
       mode,
       vignette,
+      ownPaper,
+      stroke,
       read: () => latest.current.read(),
       onFirstFrame: () => {
         if (shared.owner !== me) return
@@ -146,7 +155,7 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
         if (shared.owner === null) bloom.detach()
       }, () => {})
     }
-  }, [anchorRef, pointerHostRef, mode, reducedMotion, vignette])
+  }, [anchorRef, ceilingRef, pointerHostRef, mode, reducedMotion, vignette, ownPaper, stroke])
 
   const { mass, glaze } = pigment
   useEffect(() => {

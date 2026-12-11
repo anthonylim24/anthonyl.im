@@ -10,7 +10,7 @@ interface BloomAnchorProps {
   read: () => BreathSample
   /** Progress stroke: a ring per phase, or a box traced once per cycle. */
   stroke?: 'ring' | 'box' | null
-  /** Live scene is painting; hide the CSS wash. */
+  /** Live scene is painting (it brushes the stroke itself); hide the CSS wash and the vector stroke. */
   live: boolean
   reducedMotion: boolean
   /** Re-apply once per engine tick under reduced motion. */
@@ -20,12 +20,12 @@ interface BloomAnchorProps {
 }
 
 /**
- * The square the bloom lives in. Holds the painted CSS wash (first paint and
- * no-GPU fallback), the brush-stroke progress ring, and centred content. One
- * rAF loop writes `--bf-amp` and the stroke offset straight to the DOM, so
- * the 1 Hz engine never re-renders React mid-breath. The loop runs only
- * while there is something to paint (the wash before the live scene takes
- * over, or a stroke) and while the anchor is on screen.
+ * The square the bloom lives in. Holds the painted CSS wash and the vector
+ * progress stroke (first paint and no-GPU fallback: the live scene paints
+ * both itself), and centred content. One rAF loop writes `--bf-amp` and the
+ * stroke offset straight to the DOM, so the 1 Hz engine never re-renders
+ * React mid-breath. The loop runs only until the live scene takes over, and
+ * while the anchor is on screen.
  */
 export function BloomAnchor({ ref, pigment, read, stroke = null, live, reducedMotion, tick, children, style }: BloomAnchorProps) {
   const boxRef = useRef<HTMLDivElement>(null)
@@ -33,11 +33,11 @@ export function BloomAnchor({ ref, pigment, read, stroke = null, live, reducedMo
 
   useEffect(() => {
     const el = boxRef.current
-    // The live scene hides the wash, so without a stroke nothing here moves.
-    if (!el || (live && !stroke)) return
+    // The live scene paints the wash and the stroke, so nothing here moves.
+    if (!el || live) return
     const apply = () => {
       const s = read()
-      if (!live) el.style.setProperty('--bf-amp', s.amplitude.toFixed(3))
+      el.style.setProperty('--bf-amp', s.amplitude.toFixed(3))
       const path = strokeRef.current
       if (path) path.style.strokeDashoffset = String(1 - (stroke === 'box' ? s.cycle : s.progress))
     }
@@ -79,7 +79,7 @@ export function BloomAnchor({ ref, pigment, read, stroke = null, live, reducedMo
   return (
     <div ref={setRefs} {...sx(wc.anchor, style)} style={vars}>
       <div aria-hidden="true" {...sx('bf-painted-bloom', live && wc.hidden)} />
-      {stroke && (
+      {stroke && !live && (
         <svg aria-hidden="true" viewBox="0 0 200 200" {...sx(wc.strokeSvg)}>
           {stroke === 'box' ? (
             <>
