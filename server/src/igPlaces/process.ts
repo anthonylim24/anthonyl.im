@@ -2,7 +2,7 @@
 import type { IgJob, IgJobStep, PostPayload, ExtractionBundle, VotedPlace, EnrichedPlace, StoredMedia } from './types';
 import { MAX_PLACES_PER_POST, mostConfident, NonRetryableError, RetryableError, WorkerDraining } from './types';
 import type { BundleOpts } from './buildBundle';
-import type { Geocoder } from './geocode';
+import type { GeocodedPlace, Geocoder } from './geocode';
 import type { Queue } from './queue';
 import type { IgComment } from './fetchComments';
 import { renderCommentsForBundle } from './fetchComments';
@@ -85,6 +85,27 @@ function requestedUrlOf(job: IgJob): string {
 
 /** Paid lookups (geocode, busyness) in flight at once for one job. */
 const LOOKUP_CONCURRENCY = 4;
+
+function collapseBilingualPlaces(places: GeocodedPlace[], extracted: VotedPlace[]): GeocodedPlace[] {
+  const kept: Array<{ place: GeocodedPlace; romanAddress: boolean | null; id: string | null }> = [];
+  for (const [i, place] of places.entries()) {
+    const address = extracted[i]?.address ?? '';
+    const letters = address.match(/\p{L}/gu) ?? [];
+    const romanAddress = letters.length > 0 ? letters.every((letter) => /\p{Script=Latin}/u.test(letter)) : null;
+    const id = place.geocode_disagree ? null
+      : place.google_place_id ? `google:${place.google_place_id}`
+      : place.geocode_kakao_id ? `kakao:${place.geocode_kakao_id}` : null;
+    const duplicate = id && romanAddress != null
+      ? kept.find((entry) => entry.id === id && entry.romanAddress != null && entry.romanAddress !== romanAddress)
+      : undefined;
+    if (!duplicate) kept.push({ place, romanAddress, id });
+    else if (place.is_subject !== duplicate.place.is_subject
+      ? place.is_subject : place.confidence > duplicate.place.confidence) {
+      duplicate.place = place;
+    }
+  }
+  return kept.map(({ place }) => place);
+}
 
 /** `fn` over `items`, at most `limit` at a time, results in input order. The
  *  first rejection, or `signal` aborting, rejects the whole and starts no more. */
@@ -406,10 +427,11 @@ export function createProcessor(deps: ProcessorDeps) {
 
       await step('geocoding');
       log('geocoding', 'info', 'querying Google Places + Kakao');
-      const geocoded = await mapLimit(voted, LOOKUP_CONCURRENCY, (v) => deps.geocode(v, payload.locationTag, {
+      const candidates = await mapLimit(voted, LOOKUP_CONCURRENCY, (v) => deps.geocode(v, payload.locationTag, {
         signal,
         log: (level, message) => log('geocoding', level, message),
       }), signal);
+      const geocoded = collapseBilingualPlaces(candidates, voted);
       const srcCounts = geocoded.reduce((m, p) => {
         const k = p.geocode_source ?? 'none';
         m[k] = (m[k] ?? 0) + 1;

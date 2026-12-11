@@ -29,6 +29,7 @@ export interface Reply {
   quote: string;
   source?: IgSignalSource;
   alias?: true;
+  address?: string;
   mention?: true;
 }
 
@@ -75,6 +76,15 @@ export const pipelineFixtures: PipelineFixture[] = [
     groq: [{ key: 'pine', quote: '솔빛 다방' }, { key: 'pine', quote: 'Solbit Cafe', alias: true }],
     expected: [{ key: 'pine' }],
     calls: { scrape: 1, gemini: 1, groq: 3, google: 1, kakao: 1, busyness: 1 },
+  },
+  {
+    id: 'bilingual-address', caption: '솔빛 다방 성수길 5 (Solbit Cafe, 5 Seongsu-gil)',
+    groq: [
+      { key: 'pine', quote: '솔빛 다방 성수길 5', address: '성수길 5', mention: true },
+      { key: 'pine', quote: 'Solbit Cafe, 5 Seongsu-gil', address: '5 Seongsu-gil', alias: true },
+    ],
+    expected: [{ key: 'pine' }],
+    calls: { scrape: 1, gemini: 1, groq: 3, google: 2, kakao: 2, busyness: 1 },
   },
   {
     id: 'comment-rescue', caption: 'Our favorite dinner stop!', comment: 'That was Harbor Pearl in Busan',

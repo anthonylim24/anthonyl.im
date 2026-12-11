@@ -14,11 +14,11 @@ function responsePlaces(replies: Reply[] = [], prompt: string): RawExtractedPlac
   return replies.filter(({ quote, source }) => {
     if (!source || source === 'caption') return prompt.includes(quote);
     return prompt.includes(`[${source === 'comment' ? 'comments' : source}`) && prompt.includes(quote);
-  }).map(({ key, alias, mention, quote, source }) => {
+  }).map(({ key, alias, address, mention, quote, source }) => {
     const v = venue(key);
     return {
       name: alias ? v.aliases![0]! : v.name, name_romanized: alias ? v.name : v.aliases?.[0] ?? null,
-      city: v.city, address: null, category: v.category, confidence: 0.99,
+      city: v.city, address: address ?? null, category: v.category, confidence: 0.99,
       is_subject: !mention, supporting_quote: quote, signal_source: source ?? 'caption',
     };
   });

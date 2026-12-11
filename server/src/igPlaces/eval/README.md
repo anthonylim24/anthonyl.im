@@ -8,7 +8,7 @@ Accuracy evaluation for the Instagram place extraction pipeline.
 IG_WORKER_ENABLED=false bun test server/src/igPlaces/eval/pipeline.test.ts
 ```
 
-Runs 15 labeled synthetic replays through the real processor and bundle builder, with deterministic provider and storage fakes. The fixtures gate subject precision/recall, passing mentions, category, evidence, city and pin accuracy, correct-empty behavior, stage order, and exact provider call counts. Separate negative controls check that the scorer penalizes fabricated and duplicate venues, missing subjects, wrong cities and wrong branches; deadline tests assert that in-flight requests are canceled without saving. This suite runs in the regular Bun CI gate and needs no keys.
+Runs 16 labeled synthetic replays through the real processor and bundle builder, with deterministic provider and storage fakes. The fixtures gate subject precision/recall, passing mentions, category, evidence, city and pin accuracy, correct-empty behavior, stage order, and exact provider call counts. Separate negative controls check that the scorer penalizes fabricated and duplicate venues, missing subjects, wrong cities and wrong branches; deadline tests assert that in-flight requests are canceled without saving. This suite runs in the regular Bun CI gate and needs no keys.
 
 ## Opt-in live comparison
 
