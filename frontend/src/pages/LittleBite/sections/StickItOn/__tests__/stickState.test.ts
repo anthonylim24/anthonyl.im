@@ -363,8 +363,13 @@ describe('stickReducer', () => {
     expect(state.said).toMatchObject({ reset: true, added: ['cupcake'], removed: [] })
   })
 
-  it('agrees with the food table and the visitor after any sequence of taps, drags, landings and resets', () => {
-    for (let seed = 1; seed <= 100; seed += 1) {
+  it.each([
+    { first: 1, last: 25 },
+    { first: 26, last: 50 },
+    { first: 51, last: 75 },
+    { first: 76, last: 100 },
+  ])('agrees with the food table and the visitor after any sequence of taps, drags, landings and resets (seeds $first–$last)', ({ first, last }) => {
+    for (let seed = first; seed <= last; seed += 1) {
       const random = seeded(seed)
       const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)]
       let state = initialStickState
