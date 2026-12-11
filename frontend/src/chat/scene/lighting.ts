@@ -23,7 +23,7 @@ export type Lighting = {
 const DAY = { env: 0.78, key: 1.6, front: 0.55, fill: 0.38, rim: 0.8 }
 const NIGHT = { env: 0.34, key: 0.85, front: 0.5, fill: 0.35, rim: 1.4 }
 
-export function createLighting(scene: THREE.Scene, proxies: Proxies): Lighting {
+export function createLighting(scene: THREE.Scene, proxies: Proxies, renderer: THREE.Renderer): Lighting {
   const lights = new THREE.Group()
   const light = (hex: string, at: [number, number, number]) => {
     const l = new THREE.DirectionalLight(hex, 1)
@@ -46,13 +46,23 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies): Lighting {
   const nightKey = new THREE.Color('#C4D2F2')
   // The studio's environment, averaged over the upper hemisphere: what lights a body's sides.
   const sky = new THREE.Color('#FFF1E8')
-  let env: THREE.Texture | null = null
+  let env: THREE.RenderTarget | null = null
+  let gone = false
+  // The blurred reflections are worked out here, the shader in one task and the drawing in the next,
+  // not in the middle of the stage's first compile, where together they held the page for a third of a second.
   // Query param busts stale uncompressed CDN copies cached before content-negotiation rolled out.
-  const ready = new HDRLoader().loadAsync(`${studioUrl}?enc=1`).then((tex) => {
+  const ready = new HDRLoader().loadAsync(`${studioUrl}?enc=1`).then(async (tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping
-    env = tex
-    scene.environment = tex
-    scene.environmentRotation.set(0, THREE.MathUtils.degToRad(200), 0)
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    await pmrem.compileEquirectangularShader()
+    await new Promise((done) => setTimeout(done, 0))
+    if (!gone) {
+      env = pmrem.fromEquirectangular(tex)
+      scene.environment = env.texture
+      scene.environmentRotation.set(0, THREE.MathUtils.degToRad(200), 0)
+    }
+    pmrem.dispose()
+    tex.dispose()
   })
 
   return {
@@ -70,9 +80,10 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies): Lighting {
       proxies.sky.value.copy(sky).multiplyScalar(scene.environmentIntensity)
     },
     dispose() {
+      gone = true
       scene.remove(lights)
+      if (env && scene.environment === env.texture) scene.environment = null
       env?.dispose()
-      if (scene.environment === env) scene.environment = null
     },
   }
 }

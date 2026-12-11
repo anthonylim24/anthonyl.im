@@ -94,28 +94,16 @@ RUN npm install -g "dev-browser@${DEV_BROWSER_VERSION}" \
 
 # ── Runtime ──────────────────────────────────────────────────────────────
 FROM bun AS runtime
-ARG YT_DLP_VERSION
-ARG TARGETARCH
 
 # ffmpeg: transcription audio and frame extraction. chromium: the browser
 # dev-browser drives. tini: PID 1, so the browser daemon's orphaned children
-# are reaped and SIGTERM reaches the server. yt-dlp is the standalone build
-# (no Python in the image).
+# are reaped and SIGTERM reaches the server.
 # An interrupted BuildKit step is discarded, so dpkg need not sync each
 # file before renaming it.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-unsafe-io \
       ca-certificates curl ffmpeg chromium tini \
  && rm -rf /var/lib/apt/lists/* \
- && case "${TARGETARCH}" in \
-      amd64) asset=yt-dlp_linux ;; \
-      arm64) asset=yt-dlp_linux_aarch64 ;; \
-      *) echo "no yt-dlp build for ${TARGETARCH}" >&2; exit 1 ;; \
-    esac \
- && curl -fsSL --retry 3 -o /usr/local/bin/yt-dlp \
-      "https://github.com/yt-dlp/yt-dlp/releases/download/${YT_DLP_VERSION}/${asset}" \
- && chmod 0755 /usr/local/bin/yt-dlp \
- && yt-dlp --version \
  && ffmpeg -version | head -n 1 \
  && chromium --version
 
@@ -125,6 +113,19 @@ RUN apt-get update \
 RUN install -d -o bun -g bun /home/bun/.dev-browser /home/bun/.dev-browser/v1 \
  && printf '{ "headless": true, "chrome": "/usr/bin/chromium" }\n' > /home/bun/.dev-browser/v1/config.json \
  && chown bun:bun /home/bun/.dev-browser/v1/config.json
+
+# Standalone yt-dlp (no Python). Keep its version out of the Debian layers.
+ARG YT_DLP_VERSION
+ARG TARGETARCH
+RUN case "${TARGETARCH}" in \
+      amd64) asset=yt-dlp_linux ;; \
+      arm64) asset=yt-dlp_linux_aarch64 ;; \
+      *) echo "no yt-dlp build for ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL --retry 3 -o /usr/local/bin/yt-dlp \
+      "https://github.com/yt-dlp/yt-dlp/releases/download/${YT_DLP_VERSION}/${asset}" \
+ && chmod 0755 /usr/local/bin/yt-dlp \
+ && yt-dlp --version
 
 WORKDIR /app
 COPY --link --from=devbrowser /dev-browser /usr/local/bin/dev-browser

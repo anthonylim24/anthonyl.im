@@ -19,7 +19,7 @@ Four build stages, one runtime:
 - **Tools.** `ffmpeg`, `chromium` and `tini` from Debian; `yt-dlp` (standalone build, no Python) and `dev-browser` at the versions pinned at the top of the Dockerfile. A tool that fails to download fails the build, and Railway keeps the previous deployment.
 - **Runtime.** Runs as the `bun` user, not root, with `NODE_ENV=production`. `tini` is PID 1. dev-browser is configured headless and pointed at the apt Chromium (`~/.dev-browser/v1/config.json`).
 
-Versions: `BUN_VERSION` in the Dockerfile must equal `.bun-version`; the build fails when they differ, so bump both. Bump `YT_DLP_VERSION` when Instagram downloads start failing.
+Versions: `BUN_VERSION` in the Dockerfile must equal `.bun-version`; the build fails when they differ, so bump both. Bump `YT_DLP_VERSION` when Instagram downloads start failing. Its standalone install is a separate layer, so a version bump can reuse the Debian packages layer.
 
 Run it locally:
 
