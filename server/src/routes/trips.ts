@@ -553,11 +553,15 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     if ("error" in result) return result.error
     if (result.access !== "owner") return c.json({ error: "only the owner can manage invites" }, 403)
     const token = c.req.param("token")
-    await mutate(result.trip.id, (trip) =>
-      trip.invites?.some((i) => i.token === token)
-        ? { ...trip, invites: trip.invites.filter((i) => i.token !== token) }
-        : trip,
-    )
+    let found = false
+    const next = await mutate(result.trip.id, (trip) => {
+      found = trip.invites?.some((i) => i.token === token) ?? false
+      return found ? { ...trip, invites: trip.invites!.filter((i) => i.token !== token) } : trip
+    })
+    if (!next) return c.json({ error: "trip not found" }, 404)
+    // A dialog open since a link was replaced holds the old token: turning
+    // that off turns off nothing, so it gets the current links back.
+    if (!found) return c.json({ error: "invite_changed", trip: present(next, "owner") }, 409)
     return c.json({ ok: true })
   })
 

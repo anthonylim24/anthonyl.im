@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { READ_TIMEOUT_MS } from "../offline/network"
 import type { Trip, TripAccess } from "../types"
 import { makeTrip } from "./tripFixtures"
+import { InviteChangedError } from "../tripConflict"
 
 const mockGetTrip = vi.fn()
 const mockSetRole = vi.fn()
@@ -185,6 +186,33 @@ describe("ShareDialog", () => {
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Invite link" })).toBeNull())
     expect(screen.queryByRole("button", { name: "Turn off link" })).toBeNull()
     expect(screen.getByRole("button", { name: "Copy invite link" })).toBeEnabled()
+  })
+
+  it("owner: a link replaced since the dialog opened is not reported as turned off", async () => {
+    const stale = { token: "old-edit", role: "editor" as const, createdAt: "2026-05-01T00:00:00Z" }
+    const fresh = { token: "new-edit", role: "editor" as const, createdAt: "2026-06-01T00:00:00Z" }
+    mockRevokeInvite.mockRejectedValue(
+      new InviteChangedError({ message: "This link was replaced since you opened Share.", trip: makeTrip({ invites: [fresh] }) }),
+    )
+    renderShare(makeTrip({ invites: [stale] }), "owner")
+    fireEvent.click(await screen.findByRole("radio", { name: "Can edit" }))
+    fireEvent.click(screen.getByRole("button", { name: "Turn off link" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("it was not turned off. The link shown now is still on.")
+    expect(screen.getByRole("textbox", { name: "Invite link" })).toHaveValue(joinUrl("new-edit"))
+    expect(screen.getByRole("button", { name: "Turn off link" })).toBeEnabled()
+  })
+
+  it("owner: a link already off elsewhere just shows as off", async () => {
+    const stale = { token: "old-view", role: "viewer" as const, createdAt: "2026-05-01T00:00:00Z" }
+    mockRevokeInvite.mockRejectedValue(
+      new InviteChangedError({ message: "This link was replaced since you opened Share.", trip: makeTrip({ invites: [] }) }),
+    )
+    renderShare(makeTrip({ invites: [stale] }), "owner")
+    fireEvent.click(await screen.findByRole("button", { name: "Turn off link" }))
+
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Invite link" })).toBeNull())
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 
   it("owner: keeps the new invite and says so when the browser blocks copying", async () => {

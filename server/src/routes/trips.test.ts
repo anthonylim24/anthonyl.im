@@ -1639,6 +1639,25 @@ describe("invites and joining", () => {
     expect((await join(app, invite.token)).status).toBe(404)
   })
 
+  test("turning off a link that was already replaced turns off nothing and answers the current links", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    const editor = await inviteFor(app, trip.id, "editor")
+    await join(app, editor.token)
+    await setRole(app, trip.id, "user-2", "viewer")
+    const current = (await store.get(trip.id))!.invites!
+    const before = (await store.get(trip.id))!.updatedAt
+
+    const del = await app.request(`/api/trips/${trip.id}/invites/${editor.token}`, { method: "DELETE", headers: AUTH })
+    expect(del.status).toBe(409)
+    const body = (await del.json()) as { error: string; trip: { invites: unknown[] } }
+    expect(body.error).toBe("invite_changed")
+    expect(body.trip.invites).toEqual(current)
+    const after = (await store.get(trip.id))!
+    expect(after.invites).toEqual(current)
+    expect(after.updatedAt).toBe(before)
+  })
+
   test("joining adds a collaborator with the invite role and trimmed name", async () => {
     const { app, store } = makeApp()
     const trip = await createTrip(app)
