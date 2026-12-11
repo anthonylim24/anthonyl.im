@@ -30,6 +30,7 @@ function seeded(seed: number) {
 describe('PitHost', () => {
   afterEach(() => vi.restoreAllMocks())
 
+  // Fifteen simulated seconds of 3,000 balls: about 3 s locally, over 5 s on a shared CI runner.
   it('pours a big pit over the stage in two seconds, has it mostly asleep within four more, and all of it soon after', () => {
     vi.spyOn(Math, 'random').mockImplementation(seeded(1))
     const n = 3000
@@ -51,7 +52,7 @@ describe('PitHost', () => {
     run(9)
     expect(out.awake).toBe(0)
     expect(out.fresh).toBe(false)
-  })
+  }, 30_000)
 
   it('writes each ball where its colour mesh draws it, sized and shaded', () => {
     const host = new PitHost(12, 3)
