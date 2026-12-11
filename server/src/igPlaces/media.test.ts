@@ -3,7 +3,16 @@ import { cleanStoredMedia, createMediaStore, mediaLinks } from './media';
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
-function world(opts: { cdn?: (url: string, init?: RequestInit) => Response; shrink?: (bytes: Uint8Array) => Promise<Uint8Array> } = {}) {
+const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(document.domain)</script></svg>');
+const noFfmpeg = async (): Promise<Uint8Array> => { throw new Error('no ffmpeg'); };
+const one = [{ type: 'image' as const, url: 'https://scontent.cdninstagram.com/a.jpg' }];
+
+function world(opts: {
+  cdn?: (url: string, init?: RequestInit) => Response;
+  shrink?: (bytes: Uint8Array) => Promise<Uint8Array>;
+  keepOriginal?: boolean;
+  storedType?: string;
+} = {}) {
   const puts: Array<{ url: string; type: string | null; bytes: number }> = [];
   const fetched: string[] = [];
   const f = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -14,7 +23,7 @@ function world(opts: { cdn?: (url: string, init?: RequestInit) => Response; shri
         return new Response('{}', { status: 200 });
       }
       return url.endsWith('/ABCD/0.jpg')
-        ? new Response(JPEG, { status: 200, headers: { 'content-type': 'image/jpeg' } })
+        ? new Response(JPEG, { status: 200, headers: { 'content-type': opts.storedType ?? 'image/jpeg' } })
         : new Response('{"error":"not found"}', { status: 400 });
     }
     fetched.push(url);
@@ -23,6 +32,7 @@ function world(opts: { cdn?: (url: string, init?: RequestInit) => Response; shri
   const store = createMediaStore({
     supabaseUrl: 'https://db.example', serviceKey: 'k', fetch: f,
     shrink: opts.shrink ?? (async () => new Uint8Array([9, 9])),
+    keepOriginal: opts.keepOriginal,
   });
   return { store, puts, fetched };
 }
@@ -74,12 +84,38 @@ describe('keeping a post’s pictures', () => {
     expect(kept).toEqual([{ n: 1, type: 'image' }]);
   });
 
-  test('something that is not a picture is not kept; without ffmpeg the original is', async () => {
+  test('something that is not a picture is not kept; without ffmpeg on a laptop the original is', async () => {
     const html = world({ cdn: () => new Response('<html>', { headers: { 'content-type': 'text/html' } }) });
-    expect(await html.store.keep({ shortcode: 'ABCD', mediaItems: [{ type: 'image', url: 'https://scontent.cdninstagram.com/a.jpg' }] })).toEqual([]);
-    const plain = world({ shrink: async () => { throw new Error('no ffmpeg'); } });
-    expect(await plain.store.keep({ shortcode: 'ABCD', mediaItems: [{ type: 'image', url: 'https://scontent.cdninstagram.com/a.jpg' }] })).toEqual([{ n: 0, type: 'image' }]);
-    expect(plain.puts[0]!.bytes).toBe(JPEG.byteLength);
+    expect(await html.store.keep({ shortcode: 'ABCD', mediaItems: one })).toEqual([]);
+    const plain = world({ shrink: noFfmpeg, keepOriginal: true });
+    expect(await plain.store.keep({ shortcode: 'ABCD', mediaItems: one })).toEqual([{ n: 0, type: 'image' }]);
+    expect(plain.puts[0]).toMatchObject({ type: 'image/jpeg', bytes: JPEG.byteLength });
+  });
+
+  test('when ffmpeg fails in a deployment, nothing ffmpeg did not write is kept', async () => {
+    const { store, puts } = world({ shrink: noFfmpeg });
+    expect(await store.keep({ shortcode: 'ABCD', mediaItems: one })).toEqual([]);
+    expect(puts).toEqual([]);
+  });
+
+  test('an SVG that ffmpeg cannot read is never kept, not even on a laptop', async () => {
+    for (const keepOriginal of [false, true]) {
+      for (const type of ['image/svg+xml', 'IMAGE/SVG+XML; charset=utf-8', 'image/jpeg']) {
+        const { store, puts } = world({
+          cdn: () => new Response(SVG, { headers: { 'content-type': type } }),
+          shrink: noFfmpeg,
+          keepOriginal,
+        });
+        expect(await store.keep({ shortcode: 'ABCD', mediaItems: one })).toEqual([]);
+        expect(puts).toEqual([]);
+      }
+    }
+  });
+
+  test('an SVG ffmpeg does read is kept only as the JPEG it wrote', async () => {
+    const { store, puts } = world({ cdn: () => new Response(SVG, { headers: { 'content-type': 'image/svg+xml' } }) });
+    expect(await store.keep({ shortcode: 'ABCD', mediaItems: one })).toEqual([{ n: 0, type: 'image' }]);
+    expect(puts[0]).toMatchObject({ type: 'image/jpeg', bytes: 2 });
   });
 
   test('a shortcode that is not one keeps nothing', async () => {
@@ -126,8 +162,6 @@ describe('a source that is refused', () => {
     });
     return { response: new Response(body, { status, headers }), seen };
   }
-  const one = [{ type: 'image' as const, url: 'https://scontent.cdninstagram.com/a.jpg' }];
-
   test('an answer that is not OK, not a picture or declared too big is let go unread', async () => {
     for (const [headers, status] of [
       [{ 'content-type': 'image/jpeg' }, 403],
@@ -161,6 +195,15 @@ describe('reading a kept picture', () => {
     expect(await store.read('ABCD', 1)).toBeNull();
     expect(await store.read('ABCD', 9)).toBeNull();
     expect(await store.read('a/../b', 0)).toBeNull();
+  });
+
+  test('a picture stored under any other type is served as a JPEG, never as an SVG', async () => {
+    for (const storedType of ['image/svg+xml', 'image/svg+xml; charset=utf-8', 'text/html', 'image/x-icon']) {
+      expect((await world({ storedType }).store.read('ABCD', 0))?.contentType).toBe('image/jpeg');
+    }
+    for (const storedType of ['image/png', 'image/webp', 'image/gif']) {
+      expect((await world({ storedType }).store.read('ABCD', 0))?.contentType).toBe(storedType);
+    }
   });
 });
 
