@@ -32,4 +32,5 @@ docs
 supabase
 scripts
 frontend/art
+frontend/scripts/littlebite
 *.md

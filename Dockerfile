@@ -101,8 +101,11 @@ ARG TARGETARCH
 # dev-browser drives. tini: PID 1, so the browser daemon's orphaned children
 # are reaped and SIGTERM reaches the server. yt-dlp is the standalone build
 # (no Python in the image).
+# An interrupted BuildKit step is discarded, so dpkg need not sync each
+# file before renaming it.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg chromium tini \
+ && apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-unsafe-io \
+      ca-certificates curl ffmpeg chromium tini \
  && rm -rf /var/lib/apt/lists/* \
  && case "${TARGETARCH}" in \
       amd64) asset=yt-dlp_linux ;; \
@@ -116,7 +119,6 @@ RUN apt-get update \
  && ffmpeg -version | head -n 1 \
  && chromium --version
 
-COPY --from=devbrowser /dev-browser /usr/local/bin/dev-browser
 # dev-browser opens a visible window unless told otherwise, and there is no
 # display here. Its config also points it at the apt Chromium, instead of a
 # Chrome it would download on first use.
@@ -125,11 +127,12 @@ RUN install -d -o bun -g bun /home/bun/.dev-browser /home/bun/.dev-browser/v1 \
  && chown bun:bun /home/bun/.dev-browser/v1/config.json
 
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY package.json bun.lock bunfig.toml index.ts ./
-COPY server ./server
-COPY deploy/docker-entrypoint.sh ./deploy/docker-entrypoint.sh
-COPY --from=frontend /app/frontend/dist ./frontend/dist
+COPY --link --from=devbrowser /dev-browser /usr/local/bin/dev-browser
+COPY --link --from=deps /app/node_modules ./node_modules
+COPY --link package.json bun.lock bunfig.toml index.ts ./
+COPY --link server ./server
+COPY --link deploy/docker-entrypoint.sh ./deploy/docker-entrypoint.sh
+COPY --link --from=frontend /app/frontend/dist ./frontend/dist
 
 # NODE_ENV=production is what turns dev bearers off and rate limits on
 # (server/src/config.ts). Railway sets PORT itself; 3000 is for a plain
