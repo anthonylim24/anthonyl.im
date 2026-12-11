@@ -11,6 +11,8 @@ import type { PlaceGeocoder } from "../geminiGrounding"
 import { weekday } from "./signals"
 import type { ItineraryItem, Trip, TripDay } from "./types"
 import { fromModel } from "./privateText"
+import { LRU } from "../igPlaces/lru"
+import { isFixed } from "./lodging"
 
 // ── Shared shapes ────────────────────────────────────────────────────────
 
@@ -223,8 +225,24 @@ const PLACES_FIELDS = [
   .map((f) => `places.${f}`)
   .join(",")
 
+// Places and routes answer the same for minutes at a time, and one
+// conversation asks again: the next round, "add the second one", the add
+// that resolves a venue by name. Answers are kept in process; failures are not.
+const placesCache = new LRU<string, RawPlace[]>({ max: 500, ttlMs: 10 * 60_000 })
+const routesCache = new LRU<string, RouteSummary>({ max: 500, ttlMs: 5 * 60_000 })
+const at = (point: LatLng | null | undefined, digits: number) => (point ? `${point.lat.toFixed(digits)},${point.lng.toFixed(digits)}` : "-")
+
+/** Test seam. */
+export function resetConciergeLookupCache(): void {
+  placesCache.clear()
+  routesCache.clear()
+}
+
 export function createGooglePlacesSearch(apiKey: string, fetchImpl: typeof fetch = fetch): PlacesSearch {
   return async ({ query, center, radiusMeters = 1500, limit = 6, signal }) => {
+    const key = `${query.trim().toLowerCase()}|${at(center, 4)}|${radiusMeters}|${limit}`
+    const cached = placesCache.get(key)
+    if (cached) return cached
     const body: Record<string, unknown> = { textQuery: query, pageSize: Math.min(Math.max(limit, 1), 10), languageCode: "en" }
     if (center) {
       body.locationBias = {
@@ -242,7 +260,9 @@ export function createGooglePlacesSearch(apiKey: string, fetchImpl: typeof fetch
     })
     if (!res.ok) throw new Error(`places search ${res.status}`)
     const json = (await res.json()) as { places?: RawPlace[] }
-    return json.places ?? []
+    const places = json.places ?? []
+    placesCache.set(key, places)
+    return places
   }
 }
 
@@ -442,9 +462,11 @@ export function createGoogleRoutes(apiKey: string, fetchImpl: typeof fetch = fet
       languageCode: "en",
     }
     // Transit schedules need a time; other modes use typical conditions.
-    if (mode === "transit" && departAt && departAt.getTime() > Date.now() - 6 * 86_400_000) {
-      body.departureTime = departAt.toISOString()
-    }
+    const scheduled = mode === "transit" && departAt && departAt.getTime() > Date.now() - 6 * 86_400_000 ? departAt : null
+    if (scheduled) body.departureTime = scheduled.toISOString()
+    const key = `${at(from, 5)}|${at(to, 5)}|${mode}|${scheduled ? Math.round(scheduled.getTime() / 300_000) : "now"}|${timeZone ?? ""}`
+    const cached = routesCache.get(key)
+    if (cached) return cached
     const res = await fetchImpl("https://routes.googleapis.com/directions/v2:computeRoutes", {
       method: "POST",
       headers: {
@@ -474,6 +496,7 @@ export function createGoogleRoutes(apiKey: string, fetchImpl: typeof fetch = fet
       summary.departs = clockIn(rides[0]?.transitDetails?.stopDetails?.departureTime, timeZone)
       summary.arrives = clockIn(rides[rides.length - 1]?.transitDetails?.stopDetails?.arrivalTime, timeZone)
     }
+    routesCache.set(key, summary)
     return summary
   }
 }
@@ -887,6 +910,12 @@ export async function runProposeChanges(
       response: { shown: 0, rejected, note: "No card was shown. Fix the problems and call propose_changes again, or tell the traveller plainly what is missing." },
     }
   }
+  // The card edits the plan; a booking is changed with whoever holds it.
+  const booked = changes.flatMap((change) => {
+    if (change.op === "add" || change.op === "reorder") return []
+    const item = findItem(ctx.trip, change.itemId)?.item
+    return item && isFixed(item) ? [item.title] : []
+  })
   const proposal: ConciergeProposal = {
     id: `prop-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     summary: str(args.summary)?.slice(0, 120) ?? "Update the itinerary",
@@ -897,6 +926,11 @@ export async function runProposeChanges(
     response: {
       shown: changes.length,
       ...(rejected.length ? { rejected } : {}),
+      ...(booked.length
+        ? {
+            bookings: `${[...new Set(booked)].join(", ")}: booked. Applying the card changes only the plan, not the booking. Say so in a few words, and that they need to change or cancel it with the provider.`,
+          }
+        : {}),
       note: "The traveller now sees a card listing these changes with an Apply button. Nothing has changed yet. Reply in one or two lines: say what the card does and anything they should know. Do not list the changes again.",
     },
   }

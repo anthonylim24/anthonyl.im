@@ -357,7 +357,9 @@ export function createReviewWorker(deps: ReviewWorkerDeps): ReviewWorker {
   async function runAttempt(claim: ReviewClaim): Promise<void> {
     const tag = `[trips/review] run=${claim.run.id} trip=${claim.run.tripId} attempt=${claim.attempt}/${claim.maxAttempts}`
     const startedAt = now()
-    log(`${tag} start`)
+    // How long the run waited for a worker, retries' backoff included.
+    const queued = startedAt - Date.parse(claim.run.createdAt)
+    log(`${tag} start${Number.isFinite(queued) ? ` queued=${Math.max(0, queued)}ms` : ""}`)
     const abort = new AbortController()
     let ended!: () => void
     const entry = { claim, abort, done: new Promise<void>((resolve) => (ended = resolve)) }

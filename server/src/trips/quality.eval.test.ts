@@ -49,7 +49,8 @@ const draftCases = [
     id: "truncation repaired without inventing a day",
     replies: [
       `{"days":[${JSON.stringify(draftDay(dates[0]!, "Belém Tower", "Jerónimos Monastery"))},{"items":[{"title":"Cut off`,
-      JSON.stringify({ days: [draftDay(dates[0]!), draftDay(dates[1]!, "Tile Museum", "Graça Viewpoint")] }),
+      // The retry asks for only the two thin days.
+      JSON.stringify({ days: [draftDay(dates[1]!, "Tile Museum", "Graça Viewpoint"), draftDay(dates[2]!)] }),
     ],
     stops: [["Belém Tower", "Jerónimos Monastery"], ["Tile Museum", "Graça Viewpoint"], ["Flight home"]],
     incomplete: [3], calls: 2,

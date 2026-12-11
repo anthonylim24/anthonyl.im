@@ -436,10 +436,7 @@ export function buildTripChatSystemInstruction(
   ].filter((line): line is string => line !== null)
 
   return [
-    `You are the concierge for one private trip: ${trip.name} (${dest}, ${trip.startDate} to ${trip.endDate}). You know the destination like a long-time resident and you have the traveller's full itinerary below. You are talking to the traveller, usually on a phone, often mid-walk.`,
-    ``,
-    `NOW`,
-    ...nowLines,
+    `You are the concierge for one private trip: ${trip.name} (${dest}, ${trip.startDate} to ${trip.endDate}). You know the destination like a long-time resident and you have the traveller's full itinerary below. You are talking to the traveller, usually on a phone, often mid-walk. The NOW section at the end says when and where they are.`,
     ``,
     `HOW TO ANSWER`,
     `- Lead with the answer. The first line is the recommendation, the time, or the fact they asked for; reasons come after, briefly.`,
@@ -470,6 +467,11 @@ export function buildTripChatSystemInstruction(
     ``,
     `=== ITINERARY DATA ===`,
     buildTripChatContext(trip, dayId, now, opts.forecast ?? []),
+    // Last, because it changes every minute: everything above stays a
+    // stable prefix the model provider can cache across turns.
+    ``,
+    `NOW`,
+    ...nowLines,
   ].join("\n")
 }
 
@@ -726,9 +728,30 @@ export interface StreamTripChatArgs {
   fetchWeather?: WeatherFetcher | null
   fetchImpl?: typeof fetch
   now?: Date
+  /** Called once per answer with where its time went. */
+  onTiming?: (timing: ConciergeTiming) => void
 }
 
 /** Run the concierge and relay it as SSE (see the header of this file). */
+/** Where one answer's time went, in ms from the request, for the log and the
+ *  latency evals. */
+export interface ConciergeTiming {
+  forecastMs: number
+  /** The first thing the traveller sees: a status line or the first words. */
+  firstEventMs: number | null
+  /** The first words of the answer. */
+  firstTokenMs: number | null
+  /** The answer, its cards and its proposal are all out; follow-ups come after. */
+  answerMs: number | null
+  totalMs: number
+  rounds: Array<{ modelMs: number; toolsMs: number; promptTokens?: number; cachedTokens?: number }>
+  toolset: number
+  used: string[]
+}
+
+const tokens = (usage: Record<string, unknown> | undefined, key: string) =>
+  typeof usage?.[key] === "number" ? (usage[key] as number) : undefined
+
 export async function streamTripChat(c: Context, args: StreamTripChatArgs): Promise<Response> {
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) {
@@ -756,12 +779,40 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
   c.header("X-Accel-Buffering", "no")
 
   return streamSSE(c, async (stream) => {
-    const send = (payload: unknown) => stream.writeSSE({ data: JSON.stringify(payload) })
+    let firstEventAt = 0
+    const send = (payload: unknown) => {
+      if (!firstEventAt && !(payload && typeof payload === "object" && "meta" in payload)) firstEventAt = Date.now()
+      return stream.writeSSE({ data: JSON.stringify(payload) })
+    }
     let text = ""
     let firstTokenAt = 0
+    let answerAt = 0
     let model: string | undefined
     const used: string[] = []
-    const timings: string[] = []
+    let forecastMs = 0
+    let rung = 0
+    const rounds: ConciergeTiming["rounds"] = []
+    const since = (at: number) => (at ? at - started : null)
+    const report = () => {
+      const timing: ConciergeTiming = {
+        forecastMs,
+        firstEventMs: since(firstEventAt),
+        firstTokenMs: since(firstTokenAt),
+        answerMs: since(answerAt),
+        totalMs: Date.now() - started,
+        rounds,
+        toolset: rung,
+        used,
+      }
+      console.log(
+        `[trips-chat] model=${model ?? "unknown"} requested=${GEMINI_MODEL} toolset=${rung} used=${used.join(",") || "none"} ` +
+          `first=${timing.firstEventMs ?? -1}ms ttft=${timing.firstTokenMs ?? -1}ms answer=${timing.answerMs ?? -1}ms total=${timing.totalMs}ms ` +
+          `forecast=${forecastMs}ms [${rounds
+            .map((r, i) => `r${i}:${r.modelMs}+${r.toolsMs}ms${r.promptTokens != null ? ` in=${r.promptTokens}` : ""}${r.cachedTokens != null ? ` cached=${r.cachedTokens}` : ""}`)
+            .join(" ")}]`,
+      )
+      args.onTiming?.(timing)
+    }
 
     try {
       // Keep pings going through header wait AND body consumption — a long
@@ -770,7 +821,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
         () => stream.writeSSE({ event: "ping", data: "" }),
         (async () => {
           const forecast = fetchWeather ? await tripForecast(args.trip, phase.today, fetchWeather) : []
-          timings.push(`forecast:${Date.now() - started}`)
+          forecastMs = Date.now() - started
           const ctx: ConciergeToolContext = {
             trip: args.trip,
             dayId: args.dayId,
@@ -803,7 +854,6 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
             { role: "user", parts: [{ text: args.prompt }] },
           ]
           const ladder = toolLadder(caps)
-          let rung = 0
           let grounding: GeminiGrounding | undefined
           let proposal: ConciergeProposal | null = null
           let finishReason: string | undefined
@@ -887,11 +937,18 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
                 await send(out)
               },
             })
-            timings.push(`r${round}:${Date.now() - roundStart}`)
+            const roundTiming = {
+              modelMs: Date.now() - roundStart,
+              toolsMs: 0,
+              promptTokens: tokens(result.usage, "promptTokenCount"),
+              cachedTokens: tokens(result.usage, "cachedContentTokenCount"),
+            }
+            rounds.push(roundTiming)
             grounding = mergeGeminiGrounding(grounding, result.grounding)
             finishReason = result.finishReason
             blockReason = result.blockReason ?? blockReason
             if (result.functionCalls.length === 0) break
+            const toolsStart = Date.now()
 
             // Lookups run together; the proposal is validated after them so
             // it can use the places they found.
@@ -919,6 +976,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
               if (outcome.proposal) proposal = outcome.proposal
               responses.set(call, outcome.response)
             }
+            roundTiming.toolsMs = Date.now() - toolsStart
 
             // The traveller already has the reply and the card: no need for
             // another model round just to acknowledge the tool result.
@@ -936,6 +994,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
 
           if (failed && !text.trim()) {
             await send({ error: "The concierge isn’t available right now. Try again in a moment." })
+            report()
             await stream.writeSSE({ data: "[DONE]" })
             return
           }
@@ -971,6 +1030,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
           if (sources.length) await send({ sources })
 
           // The answer is complete; the chips can arrive a beat later.
+          answerAt = Date.now()
           await send({ status: { kind: "done" } })
           const followups = await generateFollowups({
             apiKey,
@@ -993,10 +1053,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
           })
           if (followups.length) await send({ followups })
 
-          console.log(
-            `[trips-chat] model=${model ?? "unknown"} requested=${GEMINI_MODEL} toolset=${rung} used=${used.join(",") || "none"} ` +
-              `ttft=${firstTokenAt ? firstTokenAt - started : -1}ms total=${Date.now() - started}ms [${timings.join(" ")}]`,
-          )
+          report()
           await stream.writeSSE({ data: "[DONE]" })
         })(),
       )
