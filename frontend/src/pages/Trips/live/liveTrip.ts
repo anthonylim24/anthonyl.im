@@ -226,7 +226,7 @@ interface LiveTravel {
 export function travelBetween(from: ItineraryItem, to: ItineraryItem): LiveTravel | null {
   if (!isLocated(from) || !isLocated(to)) return null
   const meters = distanceMeters(from.location, to.location)
-  if (meters < SAME_PLACE_M || meters > CITY_MAX_M) return null
+  if (!Number.isFinite(meters) || meters < SAME_PLACE_M || meters > CITY_MAX_M) return null
   if (meters <= WALK_MAX_M) {
     const minutes = Math.ceil(meters / WALK_MPS / 60)
     return { mode: "walk", meters, minutes, label: `${formatMinutes(minutes)} walk`, from }
@@ -243,7 +243,7 @@ export function travelBetween(from: ItineraryItem, to: ItineraryItem): LiveTrave
  */
 function setOffFrom(trip: Trip, dayIndex: number, stops: readonly Timed[], at: number): ItineraryItem | null {
   if (at === 0) {
-    const bed = stayFor(trip, dayIndex, "last")
+    const bed = stayFor(trip, dayIndex, "last")?.item
     return bed && isLocated(bed) ? bed : null
   }
   for (let i = at - 1; i >= 0; i--) {

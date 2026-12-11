@@ -1,6 +1,6 @@
 import { useId } from "react"
 import { Link } from "react-router-dom"
-import { ArrowRight, BedDouble, BookOpenText, Check, ChevronRight, LifeBuoy, MoreHorizontal, Navigation, Receipt, Route, SkipForward, Timer } from "lucide-react"
+import { ArrowRight, BedDouble, BookOpenText, CalendarCheck, Check, ChevronRight, LifeBuoy, MoreHorizontal, Navigation, Receipt, Route, SkipForward, Timer } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { externalMapsAppName } from "@/lib/externalMaps"
 import { dayCount, formatClock, formatRange, formatTripDate, plural } from "../meta"
@@ -8,6 +8,7 @@ import { FAHRENHEIT, formatTemp, weatherKind, wetSpells, wetWord, type DayForeca
 import { clockLabel, clockRange } from "../timeline/timeline"
 import { formatMinutes } from "../timeline/travel"
 import { isStop } from "../map/geo"
+import { useOnline } from "../offline/network"
 import { ItemIcon } from "../ItemIcon"
 import { Menu, type MenuItem } from "../components/kit"
 import { Parts } from "../workspace/Parts"
@@ -16,7 +17,8 @@ import type { ItineraryItem, Trip, TripDay } from "../types"
 import { a } from "../atlas.stylex"
 import { live as s } from "./live.stylex"
 import { liveState, type LiveAfter, type LiveBefore, type LiveDuring, type LiveNext, type LiveStop } from "./liveTrip"
-import { directionsTo, hotelTonight, routeToday, shiftRemaining, stopsAhead, withStatus } from "./onTheGo"
+import { directionsTo, nextLegOptions, routeToday, shiftRemaining, stopsAhead, withStatus } from "./onTheGo"
+import { stayFor } from "./stays"
 import { useNow } from "./useNow"
 
 /** Change one day of the plan; the workspace records `undo` and saves. */
@@ -42,6 +44,7 @@ export function NowCard({
   canEdit = false,
   onUpdateDay,
   onOpenRecap,
+  onOpenBookings,
 }: {
   trip: Trip
   basePath: string
@@ -50,6 +53,7 @@ export function NowCard({
   canEdit?: boolean
   onUpdateDay?: UpdateDay
   onOpenRecap?: () => void
+  onOpenBookings?: () => void
 }) {
   const clock = useNow(60_000, fixed === undefined)
   const state = liveState(trip, fixed ?? clock)
@@ -62,7 +66,7 @@ export function NowCard({
     <section {...sx(s.card)} aria-labelledby={titleId}>
       {state.phase === "before" && <Before trip={trip} basePath={basePath} state={state} titleId={titleId} />}
       {state.phase === "during" && (
-        <During trip={trip} basePath={basePath} state={state} titleId={titleId} sky={sky} canEdit={canEdit} update={update} />
+        <During trip={trip} basePath={basePath} state={state} titleId={titleId} sky={sky} canEdit={canEdit} update={update} onOpenBookings={onOpenBookings} />
       )}
       {state.phase === "after" && <After trip={trip} state={state} titleId={titleId} onOpenRecap={onOpenRecap} />}
     </section>
@@ -176,6 +180,7 @@ function During({
   sky,
   canEdit,
   update,
+  onOpenBookings,
 }: {
   trip: Trip
   basePath: string
@@ -184,8 +189,10 @@ function During({
   sky: DayForecast | undefined
   canEdit: boolean
   update: UpdateDay | undefined
+  onOpenBookings: (() => void) | undefined
 }) {
   const { day, current, next } = state
+  const online = useOnline()
   const dayName = day?.title?.trim() || day?.city?.trim()
   const lastDay = state.dayIndex === state.dayCount - 1
   const stops = day?.items.filter(isStop) ?? []
@@ -238,7 +245,7 @@ function During({
       <hr {...sx(s.rule)} />
 
       {next ? (
-        <NextStop basePath={basePath} next={next} state={state} update={update} mark={mark} />
+        <NextStop basePath={basePath} next={next} state={state} online={online} update={update} mark={mark} />
       ) : (
         <div {...sx(s.next)}>
           <p {...sx(a.body)}>
@@ -274,7 +281,8 @@ function During({
         </div>
       )}
 
-      <OnTheGo trip={trip} basePath={basePath} state={state} canEdit={canEdit} />
+      {!online && <p {...sx(a.small)}>Offline · Saved trip details are available. Map directions need a connection.</p>}
+      <OnTheGo trip={trip} basePath={basePath} state={state} canEdit={canEdit} online={online} onOpenBookings={onOpenBookings} />
 
       {/* Announce a new next stop, never the minute-by-minute countdown. */}
       <p {...sx(a.srOnly)} role="status">
@@ -312,23 +320,27 @@ function SkyLine({ forecast, clock }: { forecast: DayForecast; clock: string }) 
   )
 }
 
+const MODE_LABEL = { walk: "Walk", transit: "Transit", drive: "Drive" } as const
+
 function NextStop({
   basePath,
   next,
   state,
+  online,
   update,
   mark,
 }: {
   basePath: string
   next: LiveNext
   state: LiveDuring
+  online: boolean
   update: UpdateDay | undefined
   mark: (stop: LiveStop, status: "completed" | "skipped") => void
 }) {
   const location = next.item.location
   const title = titleOf(next.item)
-  // From the stop before it in clock order (or last night's bed) when today's; else from wherever the phone is.
-  const directions = directionsTo(next.item, next.when === "today" ? state.from : null)
+  const options = nextLegOptions(state, online)
+  const hasDirections = options.some((option) => option.link)
   const { travel, leaveBy, leaveIn, minutesToNext } = state
   const day = state.day
 
@@ -372,7 +384,7 @@ function NextStop({
         </p>
         {minutesToNext !== null && <p {...sx(s.countdown)}>in {formatMinutes(minutesToNext)}</p>}
       </div>
-      {/* Edits sit beside the name, as on a stop in the list, so the two buttons below keep a phone's row to themselves. */}
+      {/* Edits sit beside the name, as on a stop in the list. */}
       <div {...sx(s.nameRow)}>
         <Link to={dayLink(basePath, next.day, next.item)} {...sx(a.display, a.focusable, s.stopLink, s.nextName, a.wrapName)}>
           {title}
@@ -386,34 +398,48 @@ function NextStop({
           />
         )}
       </div>
-      {travel && leaveBy && leaveIn !== null ? (
+      {location?.address && <p {...sx(a.small, a.wrap)}>{location.address}</p>}
+      {travel && leaveBy && leaveIn !== null && (
+        <p {...sx(a.small)}>Low confidence · Straight-line estimate, not a live route</p>
+      )}
+      {travel && leaveBy && leaveIn !== null && (
         <p {...sx(a.small, s.leave)}>
           <span {...sx(a.mono, leaveIn <= 0 && s.leaveNow)}>{leaveIn <= 0 ? "Leave now" : `Leave by ${formatClock(leaveBy)}`}</span>
           <span aria-hidden>·</span>
           <span>
             {travel.label}
-            <span {...sx(s.leaveFrom)}> from {titleOf(travel.from)}</span>
+            {" "}from {titleOf(travel.from)}
           </span>
         </p>
-      ) : (
-        location?.address && <p {...sx(a.small, a.wrap)}>{location.address}</p>
       )}
+      {next.when !== "tomorrow" && !travel && <p {...sx(a.small)}>No reliable travel estimate for this stop.</p>}
       <div {...sx(s.actions)}>
-        {directions && (
-          <a href={directions.href} target="_blank" rel="noreferrer" {...sx(a.btn, a.btnPrimary, s.action)}>
-            <Navigation size={16} strokeWidth={1.75} aria-hidden />
-            Directions
-            <span {...sx(a.srOnly)}>
-              {" "}
-              to {title}, in {externalMapsAppName(directions.app)}
-            </span>
-          </a>
-        )}
-        <Link to={dayLink(basePath, next.day, next.item)} {...sx(a.btn, directions ? a.btnSecondary : a.btnPrimary, s.action)}>
+        {options.map(({ mode, confidence, link }, i) => {
+          if (!link) return null
+          const label = mode ? MODE_LABEL[mode] : "Check in Maps"
+          const name = confidence === "straight-line"
+            ? `Directions to ${title} in ${externalMapsAppName(link.app)} · ${label} · low confidence`
+            : mode ? `${label} to ${title} in ${externalMapsAppName(link.app)} · route unverified`
+              : `Check in Maps: ${title} in ${externalMapsAppName(link.app)} · route unverified`
+          return (
+            <a key={label} href={link.href} target="_blank" rel="noreferrer"
+              aria-label={name}
+              {...sx(a.btn, i === 0 ? a.btnPrimary : a.btnSecondary, s.action)}>
+              <Navigation size={16} strokeWidth={1.75} aria-hidden />
+              {label}
+            </a>
+          )
+        })}
+        <Link to={dayLink(basePath, next.day, next.item)} {...sx(a.btn, hasDirections ? a.btnSecondary : a.btnPrimary, s.action)}>
           {next.when === "tomorrow" ? "Open tomorrow" : "Open today"}
           <ArrowRight size={16} strokeWidth={1.75} aria-hidden />
         </Link>
       </div>
+      {hasDirections && options.some(({ confidence }) => confidence === "unverified") && (
+        <p {...sx(a.small)}>
+          {options[1]?.mode ? `${MODE_LABEL[options[1].mode]} is unverified. Check the route in Maps.` : "Route unverified. Check the destination in Maps."}
+        </p>
+      )}
     </div>
   )
 }
@@ -423,45 +449,66 @@ function NextStop({
  * day as a route, the way back to the hotel, the trip's essentials, and (for
  * editors) logging what something cost.
  */
-function OnTheGo({ trip, basePath, state, canEdit }: { trip: Trip; basePath: string; state: LiveDuring; canEdit: boolean }) {
+function OnTheGo({ trip, basePath, state, canEdit, online, onOpenBookings }: {
+  trip: Trip; basePath: string; state: LiveDuring; canEdit: boolean; online: boolean; onOpenBookings: (() => void) | undefined
+}) {
   const day = state.day
   // A day with no times is walked in list order.
-  const route = day ? routeToday(stopsAhead(day, state.total === 0 ? null : state.now)) : undefined
-  const hotel = day ? hotelTonight(trip, day) : null
-  const home = hotel ? directionsTo(hotel, null) : undefined
+  const route = online && day ? routeToday(stopsAhead(day, state.total === 0 ? null : state.now)) : undefined
+  const hotel = day ? stayFor(trip, trip.days.indexOf(day), "tonight") : null
+  const home = online && hotel ? directionsTo(hotel.item, null) : undefined
   return (
-    <nav aria-label="On the go" {...sx(s.goRow)}>
-      {route && (
-        <a href={route.href} target="_blank" rel="noreferrer" {...sx(a.btn, a.btnGhost, a.btnSm)}>
-          <Route size={16} strokeWidth={1.75} aria-hidden />
-          Route today
-          <span {...sx(a.srOnly)}>
-            {" "}
-            through the next {route.stops} stops, in {externalMapsAppName(route.app)}
-          </span>
-        </a>
+    <>
+      {hotel && (
+        <p {...sx(a.small, a.wrap)}>
+          <Parts parts={[`Tonight’s stay: ${titleOf(hotel.item)}`, hotel.item.location?.address?.trim() || null]} />
+        </p>
       )}
-      {hotel && home && (
-        <a href={home.href} target="_blank" rel="noreferrer" {...sx(a.btn, a.btnGhost, a.btnSm)}>
-          <BedDouble size={16} strokeWidth={1.75} aria-hidden />
-          Back to hotel
-          <span {...sx(a.srOnly)}>
-            {" "}
-            {titleOf(hotel)}, in {externalMapsAppName(home.app)}
-          </span>
-        </a>
-      )}
-      <Link to={`${basePath}?tab=essentials`} {...sx(a.btn, a.btnGhost, a.btnSm)}>
-        <LifeBuoy size={16} strokeWidth={1.75} aria-hidden />
-        Essentials
-      </Link>
-      {canEdit && (
-        <Link to={`${basePath}?tab=budget&add=expense`} {...sx(a.btn, a.btnGhost, a.btnSm)}>
-          <Receipt size={16} strokeWidth={1.75} aria-hidden />
-          Log expense
+      <nav aria-label="On the go" {...sx(s.goRow)}>
+        {route && (
+          <a href={route.href} target="_blank" rel="noreferrer" {...sx(a.btn, a.btnGhost, a.btnSm)}>
+            <Route size={16} strokeWidth={1.75} aria-hidden />
+            Route today
+            <span {...sx(a.srOnly)}>
+              {" "}
+              through the next {route.stops} stops, in {externalMapsAppName(route.app)}
+            </span>
+          </a>
+        )}
+        {hotel && home && (
+          <a href={home.href} target="_blank" rel="noreferrer" {...sx(a.btn, a.btnGhost, a.btnSm)}>
+            <BedDouble size={16} strokeWidth={1.75} aria-hidden />
+            Back to hotel
+            <span {...sx(a.srOnly)}>
+              {" "}
+              {titleOf(hotel.item)}, in {externalMapsAppName(home.app)}
+            </span>
+          </a>
+        )}
+        {hotel && (
+          <Link to={dayLink(basePath, hotel.day, hotel.item)} {...sx(a.btn, a.btnGhost, a.btnSm)}>
+            <BedDouble size={16} strokeWidth={1.75} aria-hidden />
+            Hotel details
+          </Link>
+        )}
+        {onOpenBookings && (
+          <button type="button" onClick={onOpenBookings} {...sx(a.btn, a.btnGhost, a.btnSm)}>
+            <CalendarCheck size={16} strokeWidth={1.75} aria-hidden />
+            Bookings
+          </button>
+        )}
+        <Link to={`${basePath}?tab=essentials`} {...sx(a.btn, a.btnGhost, a.btnSm)}>
+          <LifeBuoy size={16} strokeWidth={1.75} aria-hidden />
+          Essentials
         </Link>
-      )}
-    </nav>
+        {canEdit && (
+          <Link to={`${basePath}?tab=budget&add=expense`} {...sx(a.btn, a.btnGhost, a.btnSm)}>
+            <Receipt size={16} strokeWidth={1.75} aria-hidden />
+            Log expense
+          </Link>
+        )}
+      </nav>
+    </>
   )
 }
 
