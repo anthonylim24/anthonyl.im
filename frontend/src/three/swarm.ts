@@ -87,6 +87,11 @@ const STICK = 1
 const SLIDE = 0.5
 /** Neighbours this much further than touching still count toward a ball's `crowd`. */
 const CROWD_REACH = 1.2
+/** The heap's slope (`cone`) holds a ball as firmly as its neighbours hold it: fully at `CONE_CROWD` of them
+ * and not at all at one, over a smooth ramp, so no ball sits on a threshold being pushed out of the crowd and
+ * back into it for ever. It takes a ball this far past the slope (`rho` over 1) in full. */
+const CONE_CROWD = 3
+const CONE_SOFT = 0.18
 
 export class Swarm {
   readonly cap: number
@@ -435,11 +440,19 @@ export class Swarm {
   }
 
   /**
-   * Keeps ball i inside the cone over the ellipse the walls frame, narrowing by `lean` per unit of height: a
-   * heap's outline comes out round and its sides slope, where straight walls stood it up as a box.
+   * Holds ball i to the slope of the heap it is in: the ellipse the walls frame, narrowing by `lean` per unit
+   * of height, so a heap's outline comes out round and its sides slope where straight walls stood it up as a
+   * box. It is the heap's own slope, not a cage round the pit, so it is applied with a falloff and only to a
+   * ball the heap holds (`CONE_CROWD` neighbours). A hard clamp on every touching ball was both a pump and a
+   * tell: a narrowing boundary nudges a resting ball inwards, its neighbours push it up, and over a settle
+   * the whole pile climbs -- measured, a bed 0.84 high on a 2.08-reach stage stood 1.70 on a 7.18-reach one,
+   * over Lim's crown -- and what the clamp left was a smooth ellipse with a hard rim and a bare floor
+   * outside it, which is a moulded bed and not a poured one. A ball lying alone on the mat now stays there.
    */
   private cone(i: number, w: SwarmWorld) {
     const { p, v } = this
+    const held = Math.min(1, (this.crowd[i] - 1) / CONE_CROWD)
+    if (held <= 0) return
     const k = i * 3
     const ri = this.r[i]
     const shrink = (w.lean ?? 0) * Math.max(0, p[k + 1] - ri - w.floor) + ri
@@ -449,12 +462,15 @@ export class Swarm {
     const dz = p[k + 2] - (w.minZ + w.maxZ) / 2
     const rho = Math.hypot(dx / ax, dz / az)
     if (rho <= 1) return
-    p[k] -= dx * (1 - 1 / rho)
-    p[k + 2] -= dz * (1 - 1 / rho)
+    // A ball just past the slope is barely moved and the rim comes out ragged; one thrown well past it is
+    // taken in full.
+    const bite = held * Math.min(1, (rho - 1) / CONE_SOFT)
+    p[k] -= dx * (1 - 1 / rho) * bite
+    p[k + 2] -= dz * (1 - 1 / rho) * bite
     const nx = -dx / (ax * ax)
     const nz = -dz / (az * az)
     const nl = Math.hypot(nx, nz)
-    this.bounceOff(i, nx / nl, 0, nz / nl, -((v[k] * nx + v[k + 2] * nz) / nl) * 0.5)
+    this.bounceOff(i, nx / nl, 0, nz / nl, -((v[k] * nx + v[k + 2] * nz) / nl) * 0.5 * bite)
     this.touched[i] ||= 1
   }
 

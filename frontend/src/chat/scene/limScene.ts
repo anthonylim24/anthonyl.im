@@ -180,8 +180,16 @@ const PIT_DRAIN_S = 1.2
 const PIT_SETTLE_S = 12
 /** How deep the balls' own volume would lie if it melted flat over the pit's floor. Loose-packed they stand
  * about 1.6 times that and the heap crowns higher still, so a pour of any size settles as a bed around Lim's
- * waist with his face clear: the balls are sized to fill it (`pitBallSize`), however many are poured. */
+ * waist with his face clear: the balls are sized to fill it (`pitBallSize`), however many are poured.
+ *
+ * `PIT_REACH` is how far to the sides of Lim the pit is poured, whatever the stage: the balls do not spread
+ * over the floor they are sized against, they pile where they land, so a wider stage at the same `fill` means
+ * bigger balls in the same heap and a deeper bed. Measured, 5,000 balls: the bed stands 0.83 against Lim on
+ * the 2.08-reach stage a 1280 x 800 window gives, and 1.36 -- over his eyes -- on the 7.18-reach strip a
+ * 640 x 420 window gives, where its floor is three times the area. Bounded, the same pour stands 0.83 to 0.93
+ * on every stage, and a letterbox keeps bare mat and strays to the sides instead of a pit to the horizon. */
 const PIT_FILL = 0.4
+const PIT_REACH = 2.8
 const MINI = 0.36
 /** Where the backdrop's ground meets its sky, as a fraction of the canvas height (see env.ts). */
 const HORIZON = 0.47
@@ -2685,7 +2693,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const pitWalls = () => {
     const goal = goalOf()
     const hoop = hoopOf()
-    return { minX: goal ? goal.back : -(reach + 0.6), maxX: hoop ? hoop.back + 0.25 : reach + 0.6 }
+    const half = Math.min(reach, PIT_REACH) + 0.6
+    return { minX: goal ? goal.back : -half, maxX: hoop ? hoop.back + 0.25 : half }
   }
   const pitArea = () => {
     const { minX, maxX } = pitWalls()
@@ -2780,7 +2789,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       colliders,
       bodies: sent,
       // Over the whole stage, Lim too.
-      drop: { n, minX: -(reach - 0.3), maxX: reach - 0.3, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size },
+      drop: { n, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size },
       shocks: p.shocks.splice(0),
       shrink: p.still || t <= p.drainAt ? 1 : Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S),
       frame: p.frame,

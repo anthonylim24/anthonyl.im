@@ -72,6 +72,24 @@ describe('PitHost', () => {
     }
   })
 
+  it('lets a few of a pour miss the drop box and come down anywhere on the stage', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seeded(5))
+    const host = new PitHost(2000, 6)
+    const s = step({ bodies: [], drop: { n: 2000, minX: -1, maxX: 1, y: 3.2, minZ: -1, maxZ: 1, size: 1 } })
+    host.step(s)
+    expect(host.swarm.count).toBe(2000)
+    let out = 0
+    for (let i = 0; i < host.swarm.count; i++) if (Math.abs(host.swarm.p[i * 3]) > 1.2 || Math.abs(host.swarm.p[i * 3 + 2]) > 1.2) out++
+    // A handful, not a spray: a bed whose every ball is inside one box reads as moulded.
+    expect(out).toBeGreaterThan(5)
+    expect(out).toBeLessThan(2000 * 0.06)
+    // And none of them past the stage's own walls.
+    for (let i = 0; i < host.swarm.count; i++) {
+      expect(host.swarm.p[i * 3]).toBeGreaterThanOrEqual(s.world.minX)
+      expect(host.swarm.p[i * 3]).toBeLessThanOrEqual(s.world.maxX)
+    }
+  })
+
   it('leaves out the balls that a wall of balls in front of them covers, and draws the rest', () => {
     const host = new PitHost(1000, 1)
     const eye = [0, 0, 10] as const

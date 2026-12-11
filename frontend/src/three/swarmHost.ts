@@ -42,6 +42,10 @@ const COVER_CELLS = 192
 const MIN_DEPTH = 0.05
 /** How far the camera moves before a settled pit is written again, to see round what covered a ball. */
 const EYE_MOVE = 0.05
+/** This share of a pour misses the drop box and comes down anywhere on the mat. A bed every ball of which is
+ * inside one box reads as moulded: a pit is told by the few balls lying alone outside the heap, and the
+ * heap's slope (`Swarm`'s `lean`) leaves a lone ball where it fell. */
+const STRAY = 0.025
 /** A `settle` message runs at most this many seconds of simulation, pouring over the first of them. */
 const MAX_SETTLE_S = 30
 const SETTLE_POUR_STEPS = 60
@@ -154,7 +158,7 @@ export class PitHost {
     for (let k = 0; k < steps; k++) {
       const covered = (k + 1) * dt
       const due = Math.min(s.drop.n, Math.ceil(s.drop.n * (covered >= pourS - 1e-9 ? 1 : covered / pourS)))
-      this.drop(s.drop, due - dropped)
+      this.drop(s.drop, due - dropped, s.world)
       dropped = due
       for (const c of s.colliders) c.hit = 0
       swarm.impact = 0
@@ -187,11 +191,17 @@ export class PitHost {
     return { frame, fresh, count: swarm.count, awake: swarm.awake, simS: took * dt, poured: dropped, impact, push, hit, colliderHit, counts: [...this.counts], cx: this.cx, cz: this.cz, ms: performance.now() - t0 }
   }
 
-  /** n balls spread evenly over the drop's box. */
-  private drop(d: PitStep['drop'], n: number) {
+  /** n balls spread evenly over the drop's box, bar the `STRAY` few that come down anywhere on the stage. */
+  private drop(d: PitStep['drop'], n: number, w: PitStep['world']) {
     const { swarm } = this
     for (let k = 0; k < n; k++) {
-      const i = swarm.add(d.minX + Math.random() * (d.maxX - d.minX), d.y + Math.random() * 0.4, d.minZ + Math.random() * (d.maxZ - d.minZ), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, (BALL_R + Math.random() * BALL_SPREAD) * d.size)
+      const stray = Math.random() < STRAY
+      const r = (BALL_R + Math.random() * BALL_SPREAD) * d.size
+      const x0 = stray ? w.minX + r : d.minX
+      const x1 = stray ? w.maxX - r : d.maxX
+      const z0 = stray ? w.minZ + r : d.minZ
+      const z1 = stray ? w.maxZ - r : d.maxZ
+      const i = swarm.add(x0 + Math.random() * Math.max(0, x1 - x0), d.y + Math.random() * 0.4, z0 + Math.random() * Math.max(0, z1 - z0), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, r)
       swarm.tag[i] = i % this.colours
     }
   }
