@@ -307,11 +307,6 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     )
   }
 
-  /** Resolve a trip by id, falling back to its permalink slug. */
-  async function resolveTrip(idOrSlug: string): Promise<Trip | null> {
-    return (await deps.store.get(idOrSlug)) ?? (await deps.store.getBySlug(idOrSlug))
-  }
-
   /** True when `slug` cannot be a permalink for trip `excludeId`: reserved,
    *  or already some other trip's slug or id. */
   async function slugTaken(slug: string, excludeId?: string): Promise<boolean> {
@@ -339,7 +334,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
    *  caller cannot see answers 404, like one that does not exist, so ids
    *  and slugs cannot be probed. */
   async function loadTrip(c: Context, id: string, needEdit = false) {
-    const trip = await resolveTrip(id)
+    const trip = await deps.store.getByIdOrSlug(id)
     if (!trip) return { error: c.json({ error: "trip not found" }, 404) }
     const access = accessFor(trip, userIdOf(c))
     if (!canView(access)) return { error: c.json({ error: "trip not found" }, 404) }

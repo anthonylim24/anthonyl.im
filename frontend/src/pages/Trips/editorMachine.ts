@@ -45,8 +45,9 @@ export type Sync =
    * edits cannot be replayed without a conflict.
    * `queued`: edits since, to send next. `fitted`: what had to change to fit
    * the server's limits, as a notice (null when nothing did).
+   * `deferred`: a newer server copy whose merge depends on this reply.
    */
-  | { k: "saving"; sent: Trip; against: string; sentWithLocalEdits: Trip | null; queued: boolean; fitted: string | null }
+  | { k: "saving"; sent: Trip; against: string; sentWithLocalEdits: Trip | null; queued: boolean; fitted: string | null; deferred?: Trip }
   | { k: "saveError"; message: string; failure: "network" | "server" }
   /** `refused`: what the server turned away, so the same content isn't sent again. */
   | { k: "saveError"; message: string; failure: "refused"; refused: Trip }
@@ -310,23 +311,30 @@ function unanswered(state: Ready, sent: Trip, against: string): readonly Unanswe
 }
 
 /**
- * `theirs` with the traveller's own save that landed in it taken back out,
- * field by field, wherever it still holds what was sent. Merged as someone
- * else's change, a landed save would clash with the traveller's newer edits to
- * the same fields, and beat an edit that put a field back as it was (a stop
- * moved back). Any save with no answer may have landed, but at most one per
- * base did, and the client cannot see which: it takes the one `theirs` is
- * nearest to, and none when `theirs` is nearer the base. A field someone
- * changed since keeps their change.
+ * At most one unanswered save per base can have landed. The server copy
+ * must look more like that save than the base it was sent against.
  */
-function withoutOwnSave(state: Ready, theirs: Trip, own: readonly Unanswered[]): Trip {
+function likelyOwnSave(state: Ready, theirs: Trip): Unanswered | null {
   let landed: Unanswered | null = null
   let nearest = differences(state.base, theirs)
-  for (const u of own) {
+  for (const u of state.unanswered) {
     if (u.against !== state.base.updatedAt) continue
     const d = differences(u.sent, theirs)
-    if (d < nearest) [landed, nearest] = [u, d]
+    if (d >= nearest) continue
+    if (landed) {
+      // More matching fields are not stronger evidence when the later
+      // request does not explain a change the earlier one does.
+      const remainder = withoutOwnSave(state, theirs, u)
+      if (!sameContent(remainder, withoutOwnSave(state, remainder, landed))) continue
+    }
+    landed = u
+    nearest = d
   }
+  return landed
+}
+
+/** Take the traveller's own save back out of their copy, keeping fields changed since. */
+function withoutOwnSave(state: Ready, theirs: Trip, landed = likelyOwnSave(state, theirs)): Trip {
   return landed ? resolveTrip(landed.sent, state.base, theirs, "theirs") : theirs
 }
 
@@ -336,15 +344,26 @@ function withoutOwnSave(state: Ready, theirs: Trip, own: readonly Unanswered[]):
  */
 function rebaseOnto(state: Ready, theirs: Trip): Ready {
   if (state.sync.k === "clean") return merged({ ...state, doc: theirs, base: theirs })
-  const inFlight = state.sync.k === "saving" ? [{ sent: state.sync.sent, against: state.sync.against }] : []
-  const rebased = rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs, [...state.unanswered, ...inFlight]))
   if (state.sync.k === "saving") {
+    const sync = state.sync
+    if (sync.deferred) return isNewer(theirs, sync.deferred) ? { ...state, sync: { ...sync, deferred: theirs } } : state
+    const landed = likelyOwnSave(state, theirs)
+    const inFlightLooksLanded =
+      sync.against === state.base.updatedAt && differences(sync.sent, theirs) < differences(landed?.sent ?? state.base, theirs)
+    const incoming = withoutOwnSave(state, theirs, inFlightLooksLanded ? sync : landed)
+    // A newer server copy can resemble a pending PATCH more than the one
+    // that actually landed. Wait for its reply when the attribution matters.
+    if (landed && inFlightLooksLanded && !sameContent(incoming, withoutOwnSave(state, theirs, landed))) {
+      return { ...state, sync: { ...sync, deferred: theirs } }
+    }
+    const rebased = rebaseTrip(state.base, state.doc, incoming)
     // The PATCH in flight was made against the old base, so it will 409 (or,
     // on an older server, overwrite): either way its answer brings us back
     // here. Carry the merge if it is safe and send it once that answer lands.
     if (!rebased) return state
-    return merged({ ...state, doc: rebased, base: theirs, sync: { ...state.sync, queued: true } })
+    return merged({ ...state, doc: rebased, base: theirs, sync: { ...sync, queued: true } })
   }
+  const rebased = rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs))
   if (!rebased) return { ...state, sync: { k: "conflict", theirs } }
   if (sameContent(rebased, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })
   return merged({ ...state, doc: rebased, base: theirs, sync: { k: "dirty" } })
@@ -405,13 +424,15 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       // the queued send carries it back. Keep the newer of the two bases.
       const base = event.saved.updatedAt >= state.base.updatedAt ? event.saved : state.base
       // Edits made while it was out go next, unless they came to nothing (made, then undone).
-      if (state.sync.queued && (base !== event.saved || !sameContent(fit(state.doc, state.base).trip, event.sent))) {
-        return { ...state, base, sync: send(state, base) }
-      }
+      const queued = state.sync.queued && (base !== event.saved || !sameContent(fit(state.doc, state.base).trip, event.sent))
       // A blank name is one being typed: the server kept the last one, but
       // the field stays empty until the traveller writes the new name.
       const doc = state.doc.name.trim() ? event.saved : { ...event.saved, name: state.doc.name }
-      return { ...state, doc, base: event.saved, sync: { k: "clean" } }
+      const saved: Ready = queued
+        ? { ...state, base, sync: { k: "dirty" } }
+        : { ...state, doc, base: event.saved, sync: { k: "clean" } }
+      const deferred = state.sync.deferred
+      return flush(deferred && isNewer(deferred, saved.base) ? rebaseOnto(saved, deferred) : saved)
     }
 
     case "SAVE_FAILED": {
@@ -430,14 +451,19 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
 
     case "SAVE_CONFLICT": {
       if (state.sync.k !== "saving" || state.sync.sent !== event.sent) return state
-      const theirs = event.theirs
+      const { deferred } = state.sync
+      const theirs = deferred && isNewer(deferred, event.theirs) ? deferred : event.theirs
       // The server has nothing newer than what we sent against: retrying would only loop.
       if (theirs.updatedAt <= state.sync.against) return { ...state, sync: { k: "conflict", theirs } }
       // Their copy already reached us (and was merged) while the PATCH was out.
       if (theirs.updatedAt <= state.base.updatedAt) return { ...state, sync: send(state) }
-      const rebased = sameContent(state.sync.sent, theirs)
-        ? state.sync.sentWithLocalEdits && rebaseTrip(state.sync.sent, state.sync.sentWithLocalEdits, theirs)
-        : rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered))
+      let rebased: Trip | null
+      if (sameContent(state.sync.sent, event.theirs)) {
+        rebased = state.sync.sentWithLocalEdits && rebaseTrip(state.sync.sent, state.sync.sentWithLocalEdits, event.theirs)
+        if (rebased && theirs !== event.theirs) rebased = rebaseTrip(event.theirs, rebased, theirs)
+      } else {
+        rebased = rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs))
+      }
       if (!rebased) return { ...state, sync: { k: "conflict", theirs } }
       if (sameContent(rebased, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })
       const next = merged({ ...state, doc: rebased, base: theirs })
@@ -452,7 +478,7 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       const theirs = state.sync.theirs
       // Only what truly clashes goes to the chosen side; everything else
       // both sides did is kept. The next PATCH is made against their copy.
-      const resolved = resolveTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered), event.keep)
+      const resolved = resolveTrip(state.base, state.doc, withoutOwnSave(state, theirs), event.keep)
       if (sameContent(resolved, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })
       const next = merged({ ...state, doc: resolved, base: settledBase(theirs, resolved) })
       return { ...next, sync: send(next) }
