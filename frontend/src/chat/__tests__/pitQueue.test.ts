@@ -1,0 +1,111 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { startPit, type PitSim } from '../scene/limPit'
+import { dropPit, emptyPit, takePit, type PitQueue } from '../scene/pitQueue'
+import { PitHost, type PitFrame, type PitStep } from '../../three/swarmHost'
+
+/** The ball pit's worker, answering only when the test says the message has come back. */
+class FakeWorker {
+  static last: FakeWorker | null = null
+  onmessage: ((e: MessageEvent<PitFrame>) => void) | null = null
+  onerror: (() => void) | null = null
+  private host: PitHost | null = null
+  private answers: PitFrame[] = []
+  constructor() {
+    FakeWorker.last = this
+  }
+  postMessage(data: { cap: number; colours: number } | { reset: true } | PitStep) {
+    if ('cap' in data) this.host = new PitHost(data.cap, data.colours)
+    else if ('reset' in data) this.host!.swarm.clear()
+    else this.answers.push(this.host!.step(data))
+  }
+  /** Every answer the worker has sent arrives. */
+  deliver() {
+    for (const data of this.answers.splice(0)) this.onmessage?.({ data } as MessageEvent<PitFrame>)
+  }
+  terminate() {}
+}
+
+const queue = (): PitQueue => ({ pending: 0, rate: 1, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, frame: undefined })
+
+/** Pours `n` balls over the next tenth of a second, as the scene's `pour` does. */
+const pour = (q: PitQueue, n: number, now: number) => {
+  q.pending += n
+  q.rate = n * 10
+  q.droppedAt = now
+  q.drainAt = 45
+}
+
+/** One frame of the scene's `stepPit`: take the last answer, then send the next step if one is due. */
+const frame = (q: PitQueue, sim: PitSim, now: number) => {
+  takePit(q, sim)
+  const n = dropPit(q, sim, now)
+  if (n === null) return
+  sim.send({
+    dt: 1 / 60,
+    world: { gravity: 16, floor: 0, minX: -4.6, maxX: 4.6, minZ: -2.6, maxZ: 1.6, top: 4, lean: 0.6 },
+    colliders: [],
+    bodies: [],
+    drop: { n, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
+    shocks: q.shocks.splice(0),
+    shrink: 1,
+    frame: q.frame,
+  })
+  q.frame = undefined
+}
+
+/** Runs frames for `seconds` from `now`, the worker (if any) answering each before the next; returns the time reached. */
+const run = (q: PitQueue, sim: PitSim, now: number, seconds: number) => {
+  for (let f = 0; f < seconds * 60; f++) {
+    now += 1 / 60
+    frame(q, sim, now)
+    FakeWorker.last?.deliver()
+  }
+  return now
+}
+
+afterEach(() => {
+  FakeWorker.last = null
+  vi.unstubAllGlobals()
+})
+
+describe('emptying the ball pit', () => {
+  it('takes every ball of a settled pit, so the next pour starts from nothing', () => {
+    vi.stubGlobal('Worker', undefined)
+    const sim = startPit(400, 6)
+    const q = queue()
+    pour(q, 200, 0)
+    let now = run(q, sim, 0, 4)
+    expect(q.count).toBe(200)
+    emptyPit(q, sim)
+    expect(q).toMatchObject({ count: 0, pending: 0, drainAt: Infinity })
+    now = run(q, sim, now, 1)
+    expect(q.count).toBe(0)
+    pour(q, 5, now)
+    run(q, sim, now, 1)
+    expect(q.count).toBe(5)
+  })
+
+  it('stops a pour midway and drops the answer to the step still in flight', () => {
+    vi.stubGlobal('Worker', FakeWorker)
+    const sim = startPit(400, 6)
+    const q = queue()
+    pour(q, 300, 0)
+    let now = run(q, sim, 0, 0.05)
+    expect(q.count).toBeGreaterThan(0)
+    expect(q.pending).toBeGreaterThan(0)
+    // A step goes out, and the world is reset before its answer comes back.
+    now += 1 / 60
+    frame(q, sim, now)
+    emptyPit(q, sim)
+    FakeWorker.last!.deliver()
+    // That answer holds the balls the reset took: nothing of it is shown.
+    expect(takePit(q, sim)).toBeNull()
+    expect(q.count).toBe(0)
+    now = run(q, sim, now, 1)
+    expect(q.count).toBe(0)
+    expect(q.drainAt).toBe(Infinity)
+    pour(q, 5, now)
+    run(q, sim, now, 1)
+    expect(q.count).toBe(5)
+  })
+})

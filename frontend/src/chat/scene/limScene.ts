@@ -22,6 +22,7 @@ import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } f
 import { pitCountOf, pitLayout } from '../../three/pitLayout'
 import type { PitBody } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
+import { dropPit, emptyPit, takePit, type PitQueue } from './pitQueue'
 import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
@@ -2640,25 +2641,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     shadows.renderOrder = 1
     shadows.userData.strength = u.lit ? 0.22 : 0.3
     scene.add(...fills, shadows)
+    const empty: PitQueue = { pending: 0, rate: PIT_RATE, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, frame: undefined }
     return {
+      ...empty,
       fills, shadows,
       sim: null as PitSim | null,
-      /** Balls still to drop, how many a second (wall time, so a slow frame rate does not slow the pour), and when the last dropped. */
-      pending: 0,
-      rate: PIT_RATE,
-      droppedAt: 0,
       /** Ball size for this pour: a bigger pit has smaller balls, so it spreads instead of piling to the ceiling. */
       size: 1,
-      /** When the pit drains (its balls shrink away). */
-      drainAt: Infinity,
       /** When the last step was sent (wall time, s). */
       sentAt: performance.now() / 1000,
       /** The bodies the last step was sent, in order, for its pushes. */
       bodies: [] as Jelly[],
-      shocks: [] as number[],
-      frame: undefined as Float32Array | undefined,
-      count: 0,
-      awake: 0,
       /** The last step's cost in ms, in the worker (read by the dev frame hook). */
       ms: 0,
       /** The balls' centre (world) and mean colour, for the studio rig: the key follows a pour, the fill takes its colour. */
@@ -2693,11 +2686,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const stepPit = () => {
     const p = pit
     if (!p?.sim) return
-    const got = p.sim.take()
+    const got = takePit(p, p.sim)
     if (got) {
-      p.frame = got.frame
-      p.count = got.count
-      p.awake = got.awake
       p.ms = got.ms
       p.bodies.forEach((body, k) => {
         const i = info.get(body)
@@ -2718,13 +2708,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         thump(p.centre.x, p.centre.z, 0.5)
       }
       if (got.fresh) showPit(p, got.frame)
-      if (!got.count && !p.pending) p.drainAt = Infinity
     }
-    if (p.sim.busy || (!p.count && !p.pending)) return
     const now = performance.now() / 1000
-    const n = Math.min(p.pending, Math.floor((now - p.droppedAt) * p.rate))
-    p.pending -= n
-    p.droppedAt = p.pending ? p.droppedAt + n / p.rate : now
+    const n = dropPit(p, p.sim, now)
+    if (n === null) return
     // Lim, the minis and every toy in play are bodies: ellipsoids the balls push out of and push.
     p.bodies.length = 0
     const sent: PitBody[] = []
@@ -3957,6 +3944,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       if (what !== 'place') {
         for (const toy of [...toys]) removeToy(toy, true)
         for (const f of [...fixtures]) removeFixture(f, true)
+      }
+      if (what === 'all' && pit) {
+        emptyPit(pit, pit.sim)
+        for (const m of [...pit.fills, pit.shadows]) m.count = 0
       }
       if (what !== 'items') api.setPlace(null)
       changed()
