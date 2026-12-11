@@ -150,7 +150,9 @@ const floorTerms = (px: Bodies, p: V3) =>
       If(slot(px.tone, i).w.greaterThan(0), () => {
         const toward = at.xyz.sub(p)
         // Gone a few units out across the floor, well inside the map, whose edge cut it off in a hard band.
-        const reach = float(1).sub(smoothstep(LAMP_REACH[0], LAMP_REACH[1], length(toward.xz)))
+        // Judged by the square of that distance, which needs no root of its own: the fade's shape is a
+        // shade tighter for it and no eye can tell the two apart.
+        const reach = float(1).sub(smoothstep(LAMP_REACH[0] ** 2, LAMP_REACH[1] ** 2, toward.xz.dot(toward.xz)))
         lamp.addAssign(lampOf(px, i, saturate(toward.y.div(length(toward))).div(max(d2, 1)).mul(reach)))
       })
       If(d2.lessThan(REACH * REACH).or(miss.lessThan(pen.add(1)).and(along.greaterThan(-0.25))), () => {
@@ -179,6 +181,12 @@ const MAP_EDGE = 0.05
 /** The same for a lamp's light, which is bright enough that a narrow fade still read as a band. */
 const LAMP_EDGE = 0.2
 
+/** How much of a term is left at `st` (map space), fading out over `w` of the map at every edge. */
+const fadeIn = (st: Node<'vec2'>, w: number) => {
+  const in1 = (x: F) => smoothstep(0, w, x).mul(smoothstep(0, w, float(1).sub(x)))
+  return in1(st.x).mul(in1(st.y))
+}
+
 /**
  * The floor's light from the bodies changes slowly across the floor, so it is worked out once a frame
  * into a map over the stage (`bake`) instead of at every pixel of the floor and of the floor seen
@@ -197,7 +205,10 @@ function createFloorMap(px: Bodies, floorY: number) {
   const build = () => {
     const st = uv()
     const t = floorTerms(px, vec3(rect.x.add(st.x.mul(rect.z)), floorY, rect.y.add(st.y.mul(rect.w))))
-    mat.mrtNode = mrt({ output: t.get('light'), bounce: t.get('bounce'), lamp: t.get('lamp') })
+    // A lamp's light needs a wider fade at the map's edges than the rest (`LAMP_EDGE`), and it is baked
+    // in here, over the map's 32k texels, rather than worked out again at every pixel of the floor.
+    const lamp = (t.get('lamp') as unknown as V4).mul(fadeIn(st, LAMP_EDGE))
+    mat.mrtNode = mrt({ output: t.get('light'), bounce: t.get('bounce'), lamp })
     return new THREE.QuadMesh(mat)
   }
   return {
@@ -216,12 +227,12 @@ function createFloorMap(px: Bodies, floorY: number) {
     /** The light at `xz` on the floor (world), fading to none at the map's edges. */
     at(xz: Node<'vec2'>) {
       const st = xz.sub(rect.xy).div(rect.zw)
-      const fade = (x: F, w: number) => smoothstep(0, w, x).mul(smoothstep(0, w, float(1).sub(x)))
-      const edge = fade(st.x, MAP_EDGE).mul(fade(st.y, MAP_EDGE))
+      const edge = fadeIn(st, MAP_EDGE)
       const light = texture(target.textures[0], st)
       const bounce = texture(target.textures[1], st)
       const lamp = texture(target.textures[2], st)
-      return { lit: mix(vec3(1), light.rgb, edge), hidden: light.a.mul(edge), bounce: bounce.rgb.mul(edge), caustic: bounce.a.mul(edge), lamp: lamp.rgb.mul(fade(st.x, LAMP_EDGE)).mul(fade(st.y, LAMP_EDGE)) }
+      // The lamp's own fade is baked into the map (`build`), and reaches zero well inside it.
+      return { lit: mix(vec3(1), light.rgb, edge), hidden: light.a.mul(edge), bounce: bounce.rgb.mul(edge), caustic: bounce.a.mul(edge), lamp: lamp.rgb }
     },
     dispose() {
       target.dispose()
