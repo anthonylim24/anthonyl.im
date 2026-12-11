@@ -9,6 +9,7 @@
  *   caustic     the light a jelly focuses into the middle of its own shadow
  *   occlusion   the sky a nearby body hides, `(r / d)²` weighted by how the point faces it
  *   bounce      key and sky light thrown back off a body's side, in its colour
+ *   lamp        a glowing toy's own light at night, warm, falling off as its solid angle does
  *
  * Each term is the sphere's closed form after squeezing the ellipsoid to a unit sphere, which keeps
  * a squashed Lim's shadow squashed. It is close, not exact; a toy's shadow is its box's ellipse.
@@ -16,7 +17,7 @@
  * once a frame, not in the shaders.
  */
 import * as THREE from 'three/webgpu'
-import { exp, float, Fn, If, int, length, Loop, max, mix, mrt, saturate, smoothstep, struct, texture, uniform, uniformArray, uv, vec3, vec4 } from 'three/tsl'
+import { color, exp, float, Fn, If, int, length, Loop, max, mix, mrt, saturate, smoothstep, struct, texture, uniform, uniformArray, uv, vec3, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 type F = Node<'float'>
@@ -29,6 +30,9 @@ export const MAX_PROXIES = 16
 export const MARGIN = 1.12
 /** Past this distance (in body radii) a body neither shades the floor nor lights it, unless its shadow falls there. */
 const REACH = 4
+/** A lamp's light at one body radius, against the key's 1: on a surface (its albedo times the bodies' bounce), and on the floor. */
+const LAMP = 70
+const FLOOR_LAMP = 6
 
 function createBodies() {
   const slots = () => Array.from({ length: MAX_PROXIES }, () => new THREE.Vector4())
@@ -46,7 +50,7 @@ function createBodies() {
     inverse: uniformArray(inverse, 'vec4'),
     /** Towards the key in the body's unit-sphere space (unit). */
     beam: uniformArray(beam, 'vec4'),
-    /** Colour (linear). */
+    /** Colour (linear), and how brightly it glows (0 none). */
     tone: uniformArray(tone, 'vec4'),
     /** Towards the key (world, unit), and its colour times its strength. */
     key,
@@ -57,10 +61,10 @@ function createBodies() {
     /** The ambient the studio's environment gives a surface facing up. */
     sky: uniform(new THREE.Color(1, 1, 1)),
     /** Fill the slots from the stage's bodies (world bounds); `put` returns false once the set is full. */
-    refill(fill: (put: (lo: ArrayLike<number>, hi: ArrayLike<number>, color: THREE.Color, through: number) => boolean) => void) {
+    refill(fill: (put: (lo: ArrayLike<number>, hi: ArrayLike<number>, color: THREE.Color, through: number, lamp?: number) => boolean) => void) {
       let n = 0
       const k = key.value
-      fill((lo, hi, color, through) => {
+      fill((lo, hi, color, through, lamp = 0) => {
         if (n >= MAX_PROXIES) return false
         place[n].set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, through)
         const ax = 1 / Math.max(0.05, ((hi[0] - lo[0]) / 2) * MARGIN)
@@ -68,7 +72,7 @@ function createBodies() {
         const az = 1 / Math.max(0.05, ((hi[2] - lo[2]) / 2) * MARGIN)
         inverse[n].set(ax, ay, az, 0)
         beam[n].set(k.x * ax, k.y * ay, k.z * az, 0).normalize()
-        tone[n].set(color.r, color.g, color.b, 1)
+        tone[n].set(color.r, color.g, color.b, lamp)
         n++
         return true
       })
@@ -90,7 +94,13 @@ export type FloorLook = { shadow: V3; shade: F; occlusion: F; bounce: F; caustic
 
 const slot = (array: Bodies['place'], i: I | number) => array.element(i) as unknown as V4
 
-const FloorTerms = struct({ light: 'vec4', bounce: 'vec4' }, 'FloorTerms')
+/** A body's own light reaching a surface that sees `share` of it: a lamp's warm light, whatever its colour (as `lampLight` in `limLook.ts` draws it), or none. */
+const lampOf = (px: Bodies, i: I, share: F) => {
+  const tone = slot(px.tone, i)
+  return mix(tone.rgb, color('#FFC46B') as unknown as V3, 0.6).mul(tone.w.mul(share))
+}
+
+const FloorTerms = struct({ light: 'vec4', bounce: 'vec4', lamp: 'vec4' }, 'FloorTerms')
 
 /**
  * The bodies' light at `p` (world, on the floor). `light`: the share of the key that gets through (rgb,
@@ -103,6 +113,7 @@ const floorTerms = (px: Bodies, p: V3) =>
     const hidden = float(0).toVar()
     const caustic = float(0).toVar()
     const bounce = vec3(0).toVar()
+    const lamp = vec3(0).toVar()
     Loop({ start: int(0), end: px.count, type: 'int', condition: '<' }, ({ i }: { i: I }) => {
       const at = slot(px.place, i)
       const q = p.sub(at.xyz).mul(slot(px.inverse, i).xyz)
@@ -114,6 +125,10 @@ const floorTerms = (px: Bodies, p: V3) =>
       // wider than the body, the body can no longer cover the whole window and the shadow fades.
       const pen = max(along, 0).mul(0.2).add(0.04)
       const d2 = q.dot(q)
+      If(slot(px.tone, i).w.greaterThan(0), () => {
+        const toward = at.xyz.sub(p)
+        lamp.addAssign(lampOf(px, i, saturate(toward.y.div(length(toward))).div(max(d2, 1))))
+      })
       If(d2.lessThan(REACH * REACH).or(miss.lessThan(pen.add(1)).and(along.greaterThan(-0.25))), () => {
         const tone = slot(px.tone, i).rgb
         const cover = float(1).div(max(pen.mul(pen), 1)).mul(smoothstep(-0.25, 0.25, along))
@@ -130,7 +145,7 @@ const floorTerms = (px: Bodies, p: V3) =>
         bounce.addAssign(tone.mul(px.keyColor.mul(litSide).add(px.sky)).mul(share.mul(float(1).sub(at.w))))
       })
     })
-    return FloorTerms(vec4(lit, hidden), vec4(bounce, caustic))
+    return FloorTerms(vec4(lit, hidden), vec4(bounce, caustic), vec4(lamp.mul(FLOOR_LAMP), 0))
   })()
 
 /** Texels of the floor's light map: about 6 cm each over a desktop stage, finer over a phone's. Even a toy's penumbra is wider. */
@@ -146,16 +161,17 @@ const MAP_EDGE = 0.05
 function createFloorMap(px: Bodies, floorY: number) {
   /** The floor the map covers (world): where it starts in x and z, its width and its depth. */
   const rect = uniform(new THREE.Vector4(-8, -3.5, 16, 7))
-  const target = new THREE.RenderTarget(MAP.w, MAP.h, { count: 2, type: THREE.HalfFloatType, depthBuffer: false })
+  const target = new THREE.RenderTarget(MAP.w, MAP.h, { count: 3, type: THREE.HalfFloatType, depthBuffer: false })
   target.textures[0].name = 'output'
   target.textures[1].name = 'bounce'
+  target.textures[2].name = 'lamp'
   const mat = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false })
   mat.name = 'FloorLight'
   let quad: THREE.QuadMesh | null = null
   const build = () => {
     const st = uv()
     const t = floorTerms(px, vec3(rect.x.add(st.x.mul(rect.z)), floorY, rect.y.add(st.y.mul(rect.w))))
-    mat.mrtNode = mrt({ output: t.get('light'), bounce: t.get('bounce') })
+    mat.mrtNode = mrt({ output: t.get('light'), bounce: t.get('bounce'), lamp: t.get('lamp') })
     return new THREE.QuadMesh(mat)
   }
   return {
@@ -178,7 +194,8 @@ function createFloorMap(px: Bodies, floorY: number) {
       const edge = fade(st.x).mul(fade(st.y))
       const light = texture(target.textures[0], st)
       const bounce = texture(target.textures[1], st)
-      return { lit: mix(vec3(1), light.rgb, edge), hidden: light.a.mul(edge), bounce: bounce.rgb.mul(edge), caustic: bounce.a.mul(edge) }
+      const lamp = texture(target.textures[2], st)
+      return { lit: mix(vec3(1), light.rgb, edge), hidden: light.a.mul(edge), bounce: bounce.rgb.mul(edge), caustic: bounce.a.mul(edge), lamp: lamp.rgb.mul(edge) }
     },
     dispose() {
       target.dispose()
@@ -198,7 +215,8 @@ export function shadeFloor(px: Proxies, xz: Node<'vec2'>, c: V3, look: FloorLook
   const shaded = mix(c, look.shadow, vec3(1).sub(t.lit).mul(look.shade))
   const dim = mix(shaded, look.shadow, saturate(t.hidden).mul(look.occlusion))
   const caustic = slot(px.tone, 0).rgb.mul(t.caustic).mul(px.keyColor)
-  return dim.add(caustic.mul(look.caustic)).add(t.bounce.mul(c).mul(look.bounce))
+  // A lamp's warm light falls on the floor as on a paler one: on the night floor's own violet it turned mauve and read as no light at all.
+  return dim.add(caustic.mul(look.caustic)).add(t.bounce.mul(c).mul(look.bounce)).add(t.lamp.mul(mix(c, vec3(1), 0.3)))
 }
 
 /**
@@ -219,7 +237,7 @@ export function surfaceLight(px: Proxies, p: V3, n: V3, from = 0): Node<'vec4'> 
       const share = saturate(n.dot(unit)).div(max(q.dot(q), 1))
       hidden.addAssign(share)
       const litSide = saturate(unit.dot(px.key).mul(-0.5).add(0.5))
-      bounce.addAssign(slot(px.tone, i).rgb.mul(px.keyColor.mul(litSide).add(px.sky)).mul(share))
+      bounce.addAssign(slot(px.tone, i).rgb.mul(px.keyColor.mul(litSide).add(px.sky)).mul(share).add(lampOf(px, i, share).mul(LAMP)))
     })
     return vec4(bounce, saturate(hidden))
   })() as unknown as Node<'vec4'>

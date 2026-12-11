@@ -2779,7 +2779,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const toyTone = new THREE.Color()
   const fillProxies = () => {
     u.proxies?.refill((put) => {
-      const body = (x: ArrayLike<number>, color: THREE.Color, through: number) => {
+      const body = (x: ArrayLike<number>, color: THREE.Color, through: number, lamp = 0) => {
         lo[0] = lo[1] = lo[2] = Infinity
         hi[0] = hi[1] = hi[2] = -Infinity
         for (let i = 0; i < x.length; i += 3) {
@@ -2788,15 +2788,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
             hi[k] = Math.max(hi[k], x[i + k])
           }
         }
-        return put(lo, hi, color, through)
+        return put(lo, hi, color, through, lamp)
       }
       // The jelly lets about half the key through, in its own colour.
       limTone.set(PAL.top).lerp(u.tint.value, u.tintAmt.value as number)
       if (popped && minis) for (const m of minis) body(m.jelly.x, limTone, 0.5)
       else body(limGeo.attributes.position.array, limTone, 0.5)
+      // A glowing toy is a lamp at night, lighting the floor, the toys and Lim around it.
+      const night = u.night.value as number
       for (const toy of toys) {
         if (!toy.look.group.visible || toy.worn || toy.eatenAt >= 0) continue
-        if (!body(toy.jelly.x, toyTone.set(toy.hex), 0)) break
+        if (!body(toy.jelly.x, toyTone.set(toy.hex), 0, toy.has('glowing') ? night : 0)) break
       }
     })
   }
