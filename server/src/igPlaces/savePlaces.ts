@@ -2,6 +2,16 @@
 import type { EnrichedPlace, PostPayload, StoredMedia } from './types';
 import type { SupabaseClient } from './supabase';
 
+/** The id of the row written, or a throw: an empty or garbled reply must not
+ *  pass as a post (its places would be filed under nothing). */
+function postIdOf(value: unknown): number {
+  const id = typeof value === 'string' && /^[0-9]+$/.test(value) ? Number(value) : value;
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
+    throw new Error(`instagram_posts upsert returned no post id (${JSON.stringify(value)?.slice(0, 80)})`);
+  }
+  return id;
+}
+
 export function upsertPostFactory(sb: SupabaseClient) {
   // `ig_upsert_post` keeps or clears what a read did not produce against the
   // row it updates. Until its migration is applied, a plain upsert stands in.
@@ -39,7 +49,7 @@ export function upsertPostFactory(sb: SupabaseClient) {
       },
       { onConflict: 'dedupe_key', returning: 'representation' },
     );
-    return rows[0].id;
+    return postIdOf(rows[0]?.id);
   }
 
   return async function upsertPost(
@@ -53,7 +63,7 @@ export function upsertPostFactory(sb: SupabaseClient) {
     if (!rpcMissing) {
       try {
         // null: this read did not produce it.
-        const id = await sb.rpc<number>('ig_upsert_post', {
+        const id = await sb.rpc<unknown>('ig_upsert_post', {
           p_dedupe_key: dedupeKey,
           p_url: url,
           p_shortcode: payload.shortcode,
@@ -67,7 +77,7 @@ export function upsertPostFactory(sb: SupabaseClient) {
           p_source: payload.source,
           p_media: media?.length ? media : null,
         });
-        return Number(id);
+        return postIdOf(id);
       } catch (err) {
         if (!/PGRST202/.test((err as Error).message)) throw err;
         console.warn('[ig] ig_upsert_post is missing; apply 20261211_ig_upsert_post.sql');

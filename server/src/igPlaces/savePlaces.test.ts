@@ -1,6 +1,7 @@
 // server/src/igPlaces/savePlaces.test.ts
 import { test, expect, describe, mock } from 'bun:test';
 import { createSavePlaces, upsertPostFactory } from './savePlaces';
+import { createSupabaseClient } from './supabase';
 import type { EnrichedPlace, PostPayload } from './types';
 
 const payload: PostPayload = {
@@ -53,6 +54,33 @@ describe('upsertPost', () => {
     expect('transcript' in rows[0]).toBe(false);
     expect(rows[1]).toMatchObject({ transcript: null, ocr_text: null, media: [] });
     expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  test('a 200 from ig_upsert_post with an empty or garbled body fails the write instead of giving post id 0', async () => {
+    for (const body of ['', 'null', '{}', '[]', '0', '-3', '1.5', '"abc"', '<html>bad gateway</html>']) {
+      const sb = createSupabaseClient({
+        url: 'https://sb.test', serviceKey: 'k',
+        fetch: (async () => new Response(body, { status: 200 })) as unknown as typeof fetch,
+      });
+      await expect(upsertPostFactory(sb)('d', 'https://i', payload, undefined, undefined))
+        .rejects.toThrow('returned no post id');
+    }
+  });
+
+  test('a post id sent as a number or a numeric string is the post id', async () => {
+    for (const body of ['42', '"42"']) {
+      const sb = createSupabaseClient({
+        url: 'https://sb.test', serviceKey: 'k',
+        fetch: (async () => new Response(body, { status: 200 })) as unknown as typeof fetch,
+      });
+      expect(await upsertPostFactory(sb)('d', 'https://i', payload, undefined, undefined)).toBe(42);
+    }
+  });
+
+  test('the plain upsert fails the write when no row comes back', async () => {
+    const rpc = mock(async () => { throw new Error('{"code":"PGRST202"}'); });
+    const upsert = upsertPostFactory({ rpc, select: mock(async () => []), insert: mock(async () => []) } as any);
+    await expect(upsert('d', 'https://i', payload, undefined, undefined)).rejects.toThrow('returned no post id');
   });
 
   test('any other ig_upsert_post failure fails the write', async () => {
