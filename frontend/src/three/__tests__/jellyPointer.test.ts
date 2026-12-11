@@ -15,7 +15,7 @@ function setup() {
   const pointer = bindJellyPointer({ host, camera, bodies: [body], reducedMotion: false, onGrab })
   const down = (x: number) => host.dispatchEvent(new PointerEvent('pointerdown', { clientX: (x + 2) * 25, clientY: 50, pointerId: 1, button: 0, pointerType: 'mouse' }))
   const move = (x: number) => host.dispatchEvent(new PointerEvent('pointermove', { clientX: (x + 2) * 25, clientY: 50, pointerId: 1, pointerType: 'mouse' }))
-  return { body, onGrab, pointer, down, move }
+  return { body, onGrab, pointer, down, move, host }
 }
 
 let bound: JellyPointer | null = null
@@ -88,5 +88,76 @@ describe('bindJellyPointer', () => {
     expect(onPoke).not.toHaveBeenCalled()
     expect(onRelease).toHaveBeenCalledWith(body)
     expect(bound.grabbing()).toBeNull()
+  })
+
+  it('reads the pointer against the view the camera draws into', () => {
+    // Events land on a 100 px host inside a canvas that bleeds 50 px past it on every side.
+    const host = document.createElement('div')
+    const view = document.createElement('div')
+    host.getBoundingClientRect = () => ({ left: 50, top: 50, width: 100, height: 100, right: 150, bottom: 150, x: 50, y: 50, toJSON: () => ({}) })
+    view.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 200, right: 200, bottom: 200, x: 0, y: 0, toJSON: () => ({}) })
+    const camera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 100)
+    camera.position.set(0, 0, 5)
+    camera.updateMatrixWorld()
+    // A unit ball at world x = 2: view x 150, but host-relative x 100 would read as world x = 4.
+    const body = new Jelly(icosphere(1, 2).positions)
+    body.translate(2, 0, 0)
+    const onGrab = vi.fn()
+    bound = bindJellyPointer({ host, view, camera, bodies: [body], reducedMotion: false, onGrab })
+    host.dispatchEvent(new PointerEvent('pointerdown', { clientX: 150, clientY: 100, pointerId: 1, button: 0, pointerType: 'mouse' }))
+    expect(onGrab).toHaveBeenCalledOnce()
+  })
+
+  it('takes a touch just off the edge with touch slop, and prefers a body squarely under it', () => {
+    const body = new Jelly(icosphere(1, 2).positions)
+    const host = document.createElement('div')
+    host.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) })
+    const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 100)
+    camera.position.set(0, 0, 5)
+    camera.updateMatrixWorld()
+    const onGrab = vi.fn()
+    // 10 px of slop is 0.4 world units here: world x = 1.2 is 0.2 past the edge.
+    bound = bindJellyPointer({ host, camera, bodies: [body], reducedMotion: false, touchDrag: true, slop: 0, touchSlop: 10, onGrab })
+    const at = (type: string, x: number, pointerType: string) =>
+      host.dispatchEvent(new PointerEvent(type, { clientX: (x + 2) * 25, clientY: 50, pointerId: 1, button: 0, pointerType }))
+    at('pointerdown', 1.2, 'mouse')
+    expect(onGrab).not.toHaveBeenCalled()
+    at('pointerdown', 1.2, 'touch')
+    expect(onGrab).toHaveBeenCalledOnce()
+    at('pointerup', 1.2, 'touch')
+    at('pointerdown', 1.7, 'touch')
+    expect(onGrab).toHaveBeenCalledOnce()
+  })
+
+  it('counts a wobbling finger as a tap, within its own tolerance', () => {
+    const host = document.createElement('div')
+    host.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) })
+    const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 100)
+    camera.position.set(0, 0, 5)
+    camera.updateMatrixWorld()
+    const body = new Jelly(icosphere(1, 2).positions)
+    const onPoke = vi.fn()
+    bound = bindJellyPointer({ host, camera, bodies: [body], reducedMotion: false, touchDrag: true, touchTapMove: 14, onPoke })
+    const touch = (type: string, x: number, id: number) =>
+      host.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: 50, pointerId: id, button: 0, pointerType: 'touch' }))
+    touch('pointerdown', 50, 1)
+    touch('pointermove', 59, 1)
+    touch('pointerup', 59, 1)
+    expect(onPoke).toHaveBeenCalledOnce()
+    touch('pointerdown', 50, 2)
+    touch('pointermove', 70, 2)
+    touch('pointerup', 70, 2)
+    expect(onPoke).toHaveBeenCalledOnce()
+  })
+
+  it('lets go when pointer capture is lost without an up', () => {
+    const { body, pointer, down, host } = setup()
+    bound = pointer
+    const unpin = vi.spyOn(body, 'unpinAll')
+    down(0)
+    expect(pointer.grabbing()).toBe(body)
+    host.dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' }))
+    expect(unpin).toHaveBeenCalled()
+    expect(pointer.grabbing()).toBeNull()
   })
 })

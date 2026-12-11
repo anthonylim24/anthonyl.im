@@ -1373,15 +1373,23 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     if (mode !== 'play') return
     pointer = bindJellyPointer({
       host: pointerHost,
+      // The canvas bleeds past the element taking the events; aim against what's drawn.
+      view: host,
       camera,
       bodies,
       reducedMotion,
       pokeStrength: 3,
-      // Easy to catch, and the whole body comes along when it's grabbed.
+      // Easy to catch: a press just off the cat or the yarn still takes it (a
+      // fingertip's worth more on touch), a wobbling finger is still a tap, the
+      // body dents under the press at once, and it all comes along when grabbed.
       touchDrag: true,
       pickScale: 1.3,
+      slop: 12,
+      touchSlop: 26,
+      touchTapMove: 14,
+      pressStrength: 0.35,
       grabRadius: 1.15,
-      grip: 0.42,
+      grip: 0.5,
       onPoke: (j, point) => {
         if (j === yarn?.jelly) {
           // A tap bats the ball up and away from the finger (the cat is not tickled).
@@ -1954,7 +1962,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
               ? face({ open: 0.85, mouth: 0.45 * sighBell, blush: 0.5 })
               : face({ open: 0, lid: -1, blush: 0.5 })
     }
-    const r = poked || bonked ? 20 : 7
+    // Startles (a poke, a bonk, a grab) read at once; breath faces drift.
+    const r = poked || bonked || holding ? 20 : 7
     f.open = ease(f.open, blinking ? 0 : target.open, blinking ? 60 : r, dt)
     f.lid = ease(f.lid, blinking ? 1 : target.lid, 14, dt)
     f.squint = ease(f.squint, blinking ? 0 : target.squint, 14, dt)
