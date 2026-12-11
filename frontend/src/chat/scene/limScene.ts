@@ -175,6 +175,9 @@ const PIT_BACK = -2.6
 const PIT_FRONT = 1.6
 const PIT_S = 20
 const PIT_DRAIN_S = 1.2
+/** Under reduced motion the pit is poured and settled inside one worker message, over this much of its own
+ * time: the whole pour and its settling (about 3 s at 5,000 balls) with room to spare. */
+const PIT_SETTLE_S = 12
 /** How deep the balls' own volume would lie if it melted flat over the pit's floor. Loose-packed they stand
  * about 1.6 times that and the heap crowns higher still, so a pour of any size settles as a bed around Lim's
  * waist with his face clear: the balls are sized to fill it (`pitBallSize`), however many are poured. */
@@ -2667,6 +2670,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       color: new THREE.Color(),
       /** This pour has popped the key already. */
       popped: false,
+      /** Reduced motion: the pit is placed settled and then left alone, and drains on a wall-clock timer. */
+      still: false,
+      drainTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     }
   }
   /**
@@ -2682,9 +2688,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const { minX, maxX } = pitWalls()
     return (Math.PI * (maxX - minX) * (PIT_FRONT - PIT_BACK)) / 4
   }
-  /** Drop `n` gumballs from above the stage over the next two seconds or so. */
+  /**
+   * Drop `n` gumballs from above the stage over the next two seconds or so. Under reduced motion there is no
+   * pour to watch: the pit is worked out to its settled state in the worker and put on the stage in one frame,
+   * where it lies still until it goes (`drainTimer`). The scene's clock is frozen there, so the drain is on
+   * wall-clock time, as `stillSmile` is.
+   */
   const pour = (n: number) => {
-    if (reducedMotion || gone) return
+    if (gone) return
     const p = (pit ??= makePit())
     if (!p.pending) p.droppedAt = performance.now() / 1000
     if (!p.pending) p.popped = false
@@ -2692,16 +2703,26 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
     p.size = pitBallSize(Math.min(pitCap, p.count + p.pending), pitArea(), PIT_FILL)
     p.drainAt = t + PIT_S
+    if (reducedMotion) {
+      p.still = true
+      clearTimeout(p.drainTimer)
+      p.drainTimer = setTimeout(() => {
+        if (!gone && pit) emptyPit(pit, pit.sim)
+        if (pit) for (const m of [...pit.fills, pit.shadows]) m.count = 0
+        stage.requestRender()
+      }, PIT_S * 1000)
+    }
     if (!p.sim) {
       import('./limPit')
         .then(({ startPit }) => {
-          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_COLOURS.length)
+          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_COLOURS.length, () => stage.requestRender())
         })
         .catch(() => {
           if (pit) pit.pending = 0
         })
     }
     active(true)
+    stage.requestRender()
   }
   /** Takes the worker's last answer (pushes, sounds, the balls' instances), then sends it the next step. */
   const stepPit = () => {
@@ -2731,8 +2752,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       if (got.fresh) showPit(p, got)
     }
     const now = performance.now() / 1000
-    const n = dropPit(p, p.sim, now)
+    // Placed and still: there is nothing to step, and a step would ask for a render that asks for a step.
+    if (p.still && p.count && !p.pending) return
+    const n = p.still ? p.pending : dropPit(p, p.sim, now)
     if (n === null) return
+    if (p.still) p.pending = 0
     // Lim, the minis and every toy in play are bodies: ellipsoids the balls push out of and push.
     p.bodies.length = 0
     const sent: PitBody[] = []
@@ -2757,9 +2781,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // Over the whole stage, Lim too.
       drop: { n, minX: -(reach - 0.3), maxX: reach - 0.3, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size },
       shocks: p.shocks.splice(0),
-      shrink: t > p.drainAt ? Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S) : 1,
+      shrink: p.still || t <= p.drainAt ? 1 : Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S),
       frame: p.frame,
       eye: [camera.position.x, camera.position.y, camera.position.z],
+      ...(p.still ? { settle: PIT_SETTLE_S } : {}),
     })
     p.frame = undefined
     p.sentAt = now
@@ -3434,7 +3459,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       calmFrames = still ? calmFrames + 1 : 0
       if (calmFrames === 1) calmSince = t
       stage.pace(!still || t < blinkUntil + 0.1 ? 60 : t - calmSince < DEEP_CALM_S ? 30 : 15)
-    } else calmFrames = 0
+    } else {
+      calmFrames = 0
+      // Reduced motion: the clock is stopped and the frame above did not run, but a pit asked for in one
+      // still frame has to be sent and taken over the frames that follow.
+      stepPit()
+    }
     const simmed = performance.now()
     // The crossfade keeps to the clock, not to `dt` (capped at a 30th): at a few frames a second it took
     // ten times as long, a day place's sky half faded in over a night page for seconds.
@@ -3513,6 +3543,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const teardown = () => {
     gone = true
     pit?.sim?.dispose()
+    clearTimeout(pit?.drainTimer)
     clearTimeout(cheerTimer)
     host.removeEventListener('pointerdown', onTap)
     pointer.dispose()
@@ -3732,6 +3763,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     },
     pour,
     stunt(kind) {
+      // A ball pit is a thing on the stage, not a move: under reduced motion it is placed settled, no pour.
+      if (kind === 'pit' && reducedMotion) {
+        pour(pitCap / 2)
+        emote('ball pit!')
+        return stillSmile()
+      }
       if (reducedMotion) return stillSmile()
       active()
       if (popped) return
@@ -3959,6 +3996,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         for (const f of [...fixtures]) removeFixture(f, true)
       }
       if (what === 'all' && pit) {
+        clearTimeout(pit.drainTimer)
         emptyPit(pit, pit.sim)
         for (const m of [...pit.fills, pit.shadows]) m.count = 0
       }

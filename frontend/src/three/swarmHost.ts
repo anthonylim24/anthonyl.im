@@ -35,6 +35,9 @@ const COVER_CELLS = 192
 const MIN_DEPTH = 0.05
 /** How far the camera moves before a settled pit is written again, to see round what covered a ball. */
 const EYE_MOVE = 0.05
+/** A `settle` message runs at most this many seconds of simulation, pouring over the first of them. */
+const MAX_SETTLE_S = 30
+const SETTLE_POUR_STEPS = 60
 
 export type PitBody = { c: [number, number, number]; half: [number, number, number]; v: [number, number, number] }
 
@@ -51,6 +54,9 @@ export type PitStep = {
   shrink: number
   /** The buffer the last `PitFrame` brought, handed back to be written again. */
   frame?: Float32Array
+  /** Pour `drop` and run the pit to sleep in this message, over at most this many seconds of simulated time,
+   * instead of covering `dt`: a settled pit with no motion to watch. */
+  settle?: number
   /** Where the camera is. With it, a ball the balls in front of it cover is left out of the frame. */
   eye?: readonly [number, number, number]
 }
@@ -116,10 +122,15 @@ export class PitHost {
     // A long gap (a slow frame, the page busy) is caught up in steps of at most `MAX_DT`, so the pour and the
     // settling keep to the wall clock instead of slowing with the frame rate — as far as `STEP_BUDGET_MS`
     // of work allows. Past that the pit gives up catching up rather than the message.
+    // `settle` instead runs the whole pour and then the pit to sleep, in this one message and on no budget:
+    // a pit placed in one frame for a reader who asked for no motion.
+    const settle = Math.min(MAX_SETTLE_S, Math.max(0, s.settle ?? 0))
     const asked = Math.min(MAX_CATCH_UP, Math.max(1, Math.ceil(s.dt / MAX_DT - 1e-6)))
     const budget = Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
-    const steps = Math.max(1, Math.min(asked, Math.floor(budget / this.perStep)))
-    const dt = Math.min(MAX_DT, s.dt / steps)
+    const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.min(asked, Math.floor(budget / this.perStep)))
+    const dt = settle ? MAX_DT : Math.min(MAX_DT, s.dt / steps)
+    // The pour still takes the time it takes, so the balls scatter as they would have.
+    const pouring = settle ? Math.min(steps, SETTLE_POUR_STEPS) : steps
     // Shocks throw the balls already down, before this step's pour adds any.
     for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3])
     const t1 = performance.now()
@@ -127,8 +138,8 @@ export class PitHost {
     let dropped = 0
     for (let k = 0; k < steps; k++) {
       // Over budget already, this is the last of them, and it pours whatever the message still owes.
-      const last = k + 1 === steps || performance.now() - t1 > budget
-      const due = last ? s.drop.n : Math.floor((s.drop.n * (k + 1)) / steps)
+      const last = k + 1 === steps || (!settle && performance.now() - t1 > budget)
+      const due = last ? s.drop.n : Math.min(s.drop.n, Math.floor((s.drop.n * (k + 1)) / pouring))
       this.drop(s.drop, due - dropped)
       dropped = due
       for (const c of s.colliders) c.hit = 0
@@ -142,7 +153,7 @@ export class PitHost {
         if (m.hit) hit[j] = 1
       })
       s.colliders.forEach((c, j) => (colliderHit[j] = Math.max(colliderHit[j], c.hit)))
-      if (last) {
+      if (last || (settle && dropped >= s.drop.n && swarm.awake === 0)) {
         took = k + 1
         break
       }

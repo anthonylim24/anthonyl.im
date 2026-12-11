@@ -100,6 +100,24 @@ describe('PitHost', () => {
     expect(has(0, 0, 0)).toBe(false)
   })
 
+  it('pours and settles a whole pit inside one step, for a stage that is not allowed to move', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seeded(3))
+    const n = 1500
+    const host = new PitHost(n, 6)
+    const out = host.step(step({ settle: 12, drop: { ...step().drop, n, size: 0.9 } }))
+    expect(out.count).toBe(n)
+    expect(out.awake).toBe(0)
+    expect(out.fresh).toBe(true)
+    // On the floor and inside the walls, as a settled pit is: nothing left in mid-air.
+    const tops: number[] = []
+    for (let i = 0; i < n; i++) {
+      expect(host.swarm.p[i * 3 + 1]).toBeGreaterThan(0)
+      expect(Math.abs(host.swarm.p[i * 3])).toBeLessThan(4.6)
+      tops.push(host.swarm.p[i * 3 + 1] + host.swarm.r[i])
+    }
+    expect(Math.max(...tops)).toBeLessThan(1.6)
+  }, 30_000)
+
   it('hands back the pushes a body took, and empties the pit when it has drained', () => {
     const host = new PitHost(400, 6)
     const body = lim()
