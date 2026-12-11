@@ -17,17 +17,19 @@ export function upsertPostFactory(sb: SupabaseClient) {
         dedupe_key: dedupeKey,
         url,
         shortcode: payload.shortcode,
-        owner_username: payload.ownerUsername ?? null,
         caption: payload.caption,
-        transcript: transcript ?? null,
-        ocr_text: ocrText ?? null,
         media_urls: payload.mediaItems,
-        location_tag: payload.locationTag ?? null,
         raw: payload.raw,
         source: payload.source,
         fetched_at: new Date().toISOString(),
-        // Left out when nothing new was kept, so pictures kept by an earlier
-        // read survive a read whose copies failed.
+        // Every job of a post writes the same row, so what this read did not
+        // produce is left out: a caption-only import keeps the transcript and
+        // on-screen text of an earlier full one, and pictures kept by an
+        // earlier read survive a read whose copies failed.
+        ...(payload.ownerUsername ? { owner_username: payload.ownerUsername } : {}),
+        ...(transcript ? { transcript } : {}),
+        ...(ocrText ? { ocr_text: ocrText } : {}),
+        ...(payload.locationTag ? { location_tag: payload.locationTag } : {}),
         ...(media?.length ? { media } : {}),
       },
       { onConflict: 'dedupe_key', returning: 'representation' },

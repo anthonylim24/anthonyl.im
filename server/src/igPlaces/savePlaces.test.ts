@@ -45,6 +45,30 @@ describe('upsertPost media', () => {
   });
 });
 
+describe('upsertPost on a post another job already read', () => {
+  test('a caption-only read leaves the transcript, on-screen text, author, location tag and pictures it did not produce', async () => {
+    // Merges like PostgREST's upsert: only the columns sent are updated.
+    const rows = new Map<string, Record<string, unknown>>();
+    const insert = mock(async (_table: string, row: Record<string, unknown>) => {
+      const key = String(row.dedupe_key);
+      rows.set(key, { ...rows.get(key), ...row });
+      return [{ id: 7 }];
+    });
+    const upsert = upsertPostFactory({ insert } as any);
+    const full: PostPayload = { ...payload, ownerUsername: 'author', locationTag: { name: 'Seoul' } as any };
+    await upsert('https://www.instagram.com/reel/A', 'https://www.instagram.com/reel/A', full, 'spoken words', 'on-screen text', [{ n: 0, type: 'image' }]);
+    await upsert('https://www.instagram.com/reel/A', 'https://www.instagram.com/reel/A', { ...payload, caption: 'C2' }, undefined, undefined);
+    expect(rows.get('https://www.instagram.com/reel/A')).toMatchObject({
+      caption: 'C2',
+      transcript: 'spoken words',
+      ocr_text: 'on-screen text',
+      owner_username: 'author',
+      location_tag: { name: 'Seoul' },
+      media: [{ n: 0, type: 'image' }],
+    });
+  });
+});
+
 describe('savePlaces', () => {
   test('inserts each place row scoped to user_id + post_id', async () => {
     const insert = mock(async () => [{ id: 1 }]);
