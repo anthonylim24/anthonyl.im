@@ -32,6 +32,15 @@ describe("MessageContent images", () => {
     const { container } = render(<MessageContent content={'<img src="https://example.com/t.gif">'} />)
     expect(container.querySelector("img")).toBeNull()
   })
+
+  it("keeps the original destination of a linked thumbnail in the think block", () => {
+    const { container } = render(
+      <MessageContent content="<think>[![Museum](https://example.com/museum.jpg)](https://example.com/visit)</think>" />,
+    )
+    expect(container.querySelector("img")).toBeNull()
+    expect(screen.getAllByRole("link")).toHaveLength(1)
+    expect(screen.getByRole("link", { name: "Museum" })).toHaveAttribute("href", "https://example.com/visit")
+  })
 })
 
 describe("MessageContent code blocks", () => {

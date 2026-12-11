@@ -1,5 +1,5 @@
-import { isValidElement, memo, useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { createContext, isValidElement, memo, useContext, useEffect, useRef, useState } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { Check, Copy, ImageIcon } from "lucide-react";
@@ -128,8 +128,16 @@ const markdownComponents = {
   },
 };
 
-// The think block keeps its plain look but must not load images either.
-const thinkComponents = { img: markdownComponents.img };
+const InThinkLink = createContext(false);
+const thinkComponents: Components = {
+  a: function ThinkLink({ href, title, children }) {
+    return <a href={href} title={title}><InThinkLink.Provider value>{children}</InThinkLink.Provider></a>;
+  },
+  img: function ThinkImage({ src, alt }) {
+    const insideLink = useContext(InThinkLink);
+    return insideLink ? <span>{alt?.trim() || "image"}</span> : <markdownComponents.img src={src} alt={alt} />;
+  },
+};
 
 /**
  * One reply as markdown. Memoised: while a reply streams, only that reply's
