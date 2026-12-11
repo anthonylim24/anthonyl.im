@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { gunzipSync, gzipSync, zstdCompressSync, zstdDecompressSync } from "node:zlib"
+import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync, zstdCompressSync, zstdDecompressSync } from "node:zlib"
 import { Hono } from "hono"
 import { createDistReader, mountSite, shouldSpaFallback } from "./distFiles"
 
@@ -61,10 +61,24 @@ describe("mountSite", () => {
       "og-trips.jpg": "jpeg",
     })
     await mkdir(join(dir, "assets"))
+    await mkdir(join(dir, "littlebite"))
+    await mkdir(join(dir, ".vite"))
     await writeFile(join(dir, "assets", "app-abc123.js"), "export {}")
     await writeFile(join(dir, "assets", "studio-abc123.hdr"), studio)
+    await writeFile(join(dir, "assets", "studio-abc123.hdr.br"), brotliCompressSync(studio))
     await writeFile(join(dir, "assets", "studio-abc123.hdr.gz"), gzipSync(studio))
     await writeFile(join(dir, "assets", "studio-abc123.hdr.zst"), zstdCompressSync(studio))
+    await writeFile(join(dir, "littlebite", "sticker.webp"), "webp")
+    await writeFile(
+      join(dir, ".vite", "manifest.json"),
+      JSON.stringify({
+        "index.html": { file: "assets/index-1.js", css: ["assets/index-1.css"], imports: ["_react.js"], isEntry: true },
+        "_react.js": { file: "assets/react-1.js" },
+        "src/App.tsx": { file: "assets/App-1.js", css: ["assets/chat-1.css"], imports: ["_react.js", "_lim.js"] },
+        "_lim.js": { file: "assets/lim-1.js" },
+        "src/pages/LittleBite/LittleBite.tsx": { file: "assets/LittleBite-1.js", imports: ["_react.js"] },
+      }),
+    )
     const app = new Hono()
     mountSite(app, { dist: dir, siteUrl: "https://example.test", memoise: true })
     return app
@@ -162,11 +176,12 @@ describe("mountSite", () => {
     const app = await site()
     const path = "/assets/studio-abc123.hdr"
     for (const [accept, encoding] of [
+      ["br, zstd, gzip", "br"],
       ["zstd, gzip", "zstd"],
       ["zstd;q=0.2, gzip;q=1", "gzip"],
-      ["zstd;q=0, *;q=0.3", "gzip"],
+      ["br;q=0, zstd;q=0, *;q=0.3", "gzip"],
       ["gzip;q=0.3, identity;q=1", null],
-      ["gzip;q=0, zstd;q=0", null],
+      ["gzip;q=0, zstd;q=0, br;q=0", null],
       [null, null],
     ] as const) {
       const res = await app.request(path, { headers: accept ? { "Accept-Encoding": accept } : {} })
@@ -177,7 +192,15 @@ describe("mountSite", () => {
       expect(res.headers.get("content-encoding")).toBe(encoding)
       const bytes = Buffer.from(await res.arrayBuffer())
       expect(res.headers.get("content-length")).toBe(String(bytes.length))
-      expect(encoding === "zstd" ? zstdDecompressSync(bytes) : encoding === "gzip" ? gunzipSync(bytes) : bytes).toEqual(studio)
+      const decoded =
+        encoding === "br"
+          ? brotliDecompressSync(bytes)
+          : encoding === "zstd"
+            ? zstdDecompressSync(bytes)
+            : encoding === "gzip"
+              ? gunzipSync(bytes)
+              : bytes
+      expect(decoded).toEqual(studio)
     }
     const rejected = await app.request(path, { headers: { "Accept-Encoding": "*;q=0" } })
     expect(rejected.status).toBe(406)
@@ -188,13 +211,39 @@ describe("mountSite", () => {
     expect(await head.text()).toBe("")
   })
 
-  test("a public file is cached for an hour; HTML, the worker and bundles keep their own rules", async () => {
+  test("the shell injects per-route preloads and HTTP Link Early Hints from the Vite manifest", async () => {
+    const app = await site()
+    const lim = await app.request("/")
+    expect(lim.status).toBe(200)
+    const limHtml = await lim.text()
+    expect(limHtml).toContain('<link rel="preload" as="style" crossorigin href="/assets/chat-1.css" />')
+    expect(limHtml).toContain('<link rel="modulepreload" crossorigin href="/assets/App-1.js" />')
+    expect(limHtml).toContain('<link rel="modulepreload" crossorigin href="/assets/lim-1.js" />')
+    expect(limHtml).not.toContain('href="/assets/react-1.js"')
+    expect(limHtml).not.toContain('href="/assets/LittleBite-1.js"')
+    expect(lim.headers.get("link")).toContain("</assets/index-1.css>; rel=preload; as=style; crossorigin")
+    expect(lim.headers.get("link")).toContain("</assets/App-1.js>; rel=modulepreload; crossorigin")
+
+    const lb = await app.request("/littlebite")
+    const lbHtml = await lb.text()
+    expect(lbHtml).toContain('<link rel="modulepreload" crossorigin href="/assets/LittleBite-1.js" />')
+    expect(lbHtml).not.toContain('href="/assets/App-1.js"')
+
+    const missing = await app.request("/does-not-exist")
+    expect(missing.status).toBe(404)
+    expect(missing.headers.get("link")).toBeNull()
+  })
+
+  test("a public file is cached for an hour; baked art gets 24h + SWR; HTML, the worker and bundles keep their own rules", async () => {
     const app = await site()
     for (const path of ["/legal.css", "/og-trips.jpg"]) {
       const res = await app.request(path)
       expect(res.status).toBe(200)
       expect(res.headers.get("cache-control")).toBe("public, max-age=3600")
     }
+    const art = await app.request("/littlebite/sticker.webp")
+    expect(art.status).toBe(200)
+    expect(art.headers.get("cache-control")).toBe("public, max-age=86400, stale-while-revalidate=604800")
     const page = await app.request("/home.html")
     expect(page.status).toBe(200)
     expect(page.headers.get("cache-control")).toBeNull()

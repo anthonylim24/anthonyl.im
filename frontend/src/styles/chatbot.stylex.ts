@@ -1115,14 +1115,24 @@ export const stage = stylex.create({
     userSelect: 'none',
     WebkitUserSelect: 'none',
   },
+  // Hidden once the canvas has faded in over it (`FADE_MS` in `LimStage`): both fade together.
   fallback: {
     position: 'absolute',
     inset: 0,
     opacity: 1,
     transitionProperty: 'opacity',
-    transitionDuration: '450ms',
+    transitionDuration: { default: '260ms', [RM]: '0s' },
   },
   hidden: { opacity: 0, pointerEvents: 'none' },
+  // Carries the drawing onto the live Lim's still first frame before the canvas shows (`MORPH_MS` in `LimStage`);
+  // under reduced motion it is set there at once.
+  morph: {
+    position: 'absolute',
+    inset: 0,
+    transitionProperty: 'transform',
+    transitionDuration: { default: '320ms', [RM]: '0s' },
+    transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  },
   floorBand: {
     position: 'absolute',
     left: 0,
@@ -1141,11 +1151,13 @@ export const stage = stylex.create({
     borderRadius: '50%',
     backgroundColor: 'var(--chat-rug)',
   },
+  // On a phone the drawing is the size of the live Lim's first frame and stands where it does, its body's foot
+  // at 82% of the stage, so the hand-off (`LimStage`) barely moves it and its tuft clears the loader above.
   art: {
     position: 'absolute',
     left: '50%',
-    bottom: '20%',
-    height: { default: '55%', [DESK]: '38%' },
+    bottom: { default: '16.3%', [DESK]: '20%' },
+    height: { default: '33%', [DESK]: '38%' },
     transform: 'translateX(-50%)',
     transformOrigin: '50% 100%',
     overflow: 'visible',
@@ -1164,7 +1176,7 @@ export const stage = stylex.create({
     inset: 0,
     opacity: 0,
     transitionProperty: 'opacity',
-    transitionDuration: '450ms',
+    transitionDuration: { default: '260ms', [RM]: '0s' },
   },
   liveShown: { opacity: 1 },
   anchor: {

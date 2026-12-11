@@ -8,6 +8,7 @@ import { useReducedMotion } from "./hooks/useReducedMotion";
 import { track } from "./lib/analytics";
 import { reportClientEvent } from "./lib/telemetry";
 import { syncThemeColor } from "./lib/themeColor";
+import { bootShare } from "./lib/bootScreen";
 import { chatbot } from "./styles/chatbot.stylex";
 import { captionAfterCheer } from "./styles/limLoader.stylex";
 import { layout } from "./styles/common.stylex";
@@ -18,8 +19,8 @@ import { Transcript } from "./chat/Transcript";
 import { SUGGESTIONS, followUps, prefillFrom } from "./chat/suggestions";
 import { LimStage, type LimStageHandle, type StageLoad } from "./chat/LimStage";
 import { mayRender3D } from "./three/canRender3D";
-import { LimLoader, LoadPill } from "./chat/LimLoader";
-import { LOAD_DEADLINE_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed, slowDetail, startTrace, traceLoad, traceVisibility, type LoadTrace } from "./chat/loader";
+import { StageLoader } from "./chat/LimLoader";
+import { LOAD_DEADLINE_MS, initialLoader, loaderEvent, loaderReducer, slowDetail, startTrace, traceLoad, traceVisibility, type LoadTrace } from "./chat/loader";
 import { ToyCard } from "./chat/ToyCard";
 import { useThumbs } from "./chat/useThumbs";
 import { TOY_ART } from "./chat/toyArt";
@@ -69,9 +70,7 @@ const watchRoomy = (onChange: () => void) => {
   return () => mql.removeEventListener("change", onChange);
 };
 const isRoomy = () => hasMedia() && window.matchMedia(ROOMY).matches;
-/** The desktop layout, where the stage sits beside the chat rather than above it. */
-const isDesk = () => hasMedia() && window.matchMedia("(min-width: 1024px)").matches;
-/** The loading screen shows once per visit: coming back to `/` in this tab goes straight to the page. */
+/** The loading bar shows once per visit: coming back to `/` in this tab, the stage loads without it. */
 let loaderSeen = false;
 
 const readStage = () => {
@@ -144,7 +143,6 @@ function App() {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageAreaRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const loaderRef = useRef<HTMLDivElement>(null);
   // Where a press on the grip began, and whether it has turned into a drag.
   const grip = useRef<{ from: number; moved: boolean } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
@@ -182,9 +180,8 @@ function App() {
   const [stageShare, setStageShare] = useState<number | null>(readStage);
   const [dragging, setDragging] = useState(false);
   const roomy = useSyncExternalStore(watchRoomy, isRoomy, () => true);
-  // Nothing to wait for without a GPU: the drawing is the stage, so the screen never shows.
-  const [loader, sendLoader] = useReducer(loaderReducer, loaderSeen || !mayRender3D(), (seen) => initialLoader(performance.now(), seen));
-  const held = blocking(loader);
+  // Nothing to wait for without a GPU: the drawing is the stage, so the bar never shows.
+  const [loader, sendLoader] = useReducer(loaderReducer, loaderSeen || !mayRender3D(), (seen) => initialLoader(performance.now(), seen, bootShare()));
 
   const reducedMotion = useReducedMotion();
   const toyButtonRef = useRef<HTMLButtonElement>(null);
@@ -321,7 +318,7 @@ function App() {
     }
   }, [stageShare]);
 
-  // Where the load's time goes while the screen is up, for the report if it misses the deadline.
+  // Where the load's time goes while the bar is up, for the report if it misses the deadline.
   const loadTrace = useRef<LoadTrace | null>(null);
   const onLoad = useLatestCallback((load: StageLoad) => {
     if (load.kind === "ready" && loader.phase !== "gone") setNotice("Lim's playground is ready.");
@@ -329,16 +326,13 @@ function App() {
       const now = performance.now();
       loadTrace.current = traceLoad(loadTrace.current ?? startTrace(loader.since, document.visibilityState === "hidden"), load, now);
     }
-    sendLoader(loaderEvent(load, performance.now()));
+    sendLoader(loaderEvent(load));
   });
-  const skipLoader = useCallback(() => sendLoader({ type: "skip" }), []);
-  const loaderExited = useCallback(() => sendLoader({ type: "exited" }), []);
 
   const loaderOverdue = useLatestCallback(() => {
     if (loader.phase !== "loading") return;
     const trace = loadTrace.current ?? startTrace(loader.since, document.visibilityState === "hidden");
     reportClientEvent("lim_stage_slow", "Lim's stage missed the loading deadline", slowDetail(loader, trace, performance.now()));
-    sendLoader({ type: "skip" });
   });
   const loadingSince = loader.phase === "loading" ? loader.since : null;
   useEffect(() => {
@@ -355,19 +349,8 @@ function App() {
     };
   }, [loadingSince, loaderOverdue]);
 
-  // The loading screen let go of the page: focus comes out of it (unless the visitor already moved it),
-  // into the composer when they chose to chat first. On a phone that would shrink the stage and raise
-  // the keyboard over the greeting, so there it lands on the conversation.
-  const loaderWas = useRef(loader.phase);
   useEffect(() => {
-    const before = loaderWas.current;
-    loaderWas.current = loader.phase;
-    if (before !== "loading" || loader.phase === "loading") return;
-    loaderSeen = true;
-    const active = document.activeElement;
-    if (active && active !== document.body && !loaderRef.current?.contains(active)) return;
-    if (loader.phase === "chat-first" && isDesk()) composerRef.current?.focus();
-    else mainRef.current?.focus({ preventScroll: true });
+    if (loader.phase === "gone") loaderSeen = true;
   }, [loader.phase]);
 
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
@@ -543,8 +526,8 @@ function App() {
   const look = useCallback((el: Element) => stageRef.current?.lookAt(...center(el)), []);
 
   const empty = messages.length === 0;
-  // The loading pill has the caption's spot while the stage loads behind the chat.
-  const captionHidden = focused || !empty || played || loader.phase === "chat-first";
+  // The loading bar has the caption's spot while the stage loads.
+  const captionHidden = focused || !empty || played || loader.phase === "loading";
 
   /* ── Stage grip (phones) ── */
 
@@ -611,12 +594,12 @@ function App() {
       style={rootStyle}
       data-loader={loader.phase}
     >
-      <a href="#chat-main" inert={held} {...sx(chatbot.skip)}>
+      <a href="#chat-main" {...sx(chatbot.skip)}>
         Skip to conversation
       </a>
       <Backdrop />
 
-      <header inert={held} {...sx(chatbot.top, focused && chatbot.topTucked)}>
+      <header {...sx(chatbot.top, focused && chatbot.topTucked)}>
         <div {...sx(chatbot.brand)}>
           <LimArt mood={mood} {...sx(chatbot.brandMark)} />
           <div {...sx(chatbot.brandText)}>
@@ -688,7 +671,7 @@ function App() {
         </div>
       </header>
 
-      <div ref={stageAreaRef} inert={held} {...sx(chatbot.stageArea)} aria-hidden="true" onPointerDown={() => setPlayed(true)}>
+      <div ref={stageAreaRef} {...sx(chatbot.stageArea)} aria-hidden="true" onPointerDown={() => setPlayed(true)}>
         <LimStage
           ref={stageRef}
           mood={mood}
@@ -698,20 +681,19 @@ function App() {
           onWorld={setWorld}
           onScore={onScore}
           onLoad={onLoad}
-          revealed={revealed(loader)}
         />
         <p
           {...sx(
             chatbot.stageCaption,
-            captionHidden ? chatbot.stageCaptionHidden : loader.phase === "gone" && loader.late && captionAfterCheer.late,
+            captionHidden ? chatbot.stageCaptionHidden : loader.phase === "gone" && loader.arrived && captionAfterCheer.late,
           )}
         >
           psst — poke me, fling me, or feed me a bean
         </p>
-        <LoadPill state={loader} />
+        <StageLoader state={loader} />
       </div>
 
-      <main ref={mainRef} id="chat-main" tabIndex={-1} inert={held} {...sx(chatbot.panel)}>
+      <main ref={mainRef} id="chat-main" tabIndex={-1} {...sx(chatbot.panel)}>
         <div
           role="separator"
           aria-orientation="horizontal"
@@ -888,10 +870,6 @@ function App() {
           }
         />
       </main>
-
-      {(loader.phase === "loading" || loader.phase === "leaving") && (
-        <LimLoader ref={loaderRef} state={loader} onSkip={skipLoader} onExited={loaderExited} />
-      )}
 
       <div role="status" aria-live="polite" {...sx(layout.srOnly)}>
         {announce}

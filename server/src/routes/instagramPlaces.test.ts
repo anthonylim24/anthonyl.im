@@ -634,3 +634,68 @@ describe('DELETE /api/instagram/jobs/:id', () => {
     expect((await app().request('/jobs/12', { method: 'DELETE' })).status).toBe(501);
   });
 });
+
+describe('request size limits', () => {
+  const MB = 1024 * 1024;
+  const make = (userId: string) => {
+    const enqueue = mock(async (_u: string, url: string) => ({ jobId: 1, dedupeKey: url, status: 'pending' as const, reused: false }));
+    const setIgPlaceDays = mock(async () => {});
+    const router = createInstagramPlacesRouter({ enqueue, listJobs: noopListJobs, retryJob: noopRetryJob, reextractJob: noopReextractJob, listExtractedPlaces: noopListExtractedPlaces, listIgPlaceDays: noopListIgPlaceDays, setIgPlaceDays });
+    return { app: new Hono().use('*', withAuth(userId)).route('/', router), enqueue, setIgPlaceDays };
+  };
+  const streamed = (text: string) => {
+    const bytes = new TextEncoder().encode(text);
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let at = 0; at < bytes.length; at += 64 * 1024) controller.enqueue(bytes.slice(at, at + 64 * 1024));
+        controller.close();
+      },
+    });
+  };
+
+  test('a 1 MB import body is refused with 413 before anything is queued', async () => {
+    const { app, enqueue } = make('big-post');
+    const body = JSON.stringify({ url: 'https://www.instagram.com/p/ABC', padding: 'y'.repeat(MB) });
+    const res = await app.request('/', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': String(body.length) }, body });
+    expect(res.status).toBe(413);
+    expect(((await res.json()) as { error: string }).error).toBe('too_large');
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  test('a 1 MB import body streamed with no length is refused with 413 too', async () => {
+    const { app, enqueue } = make('big-stream');
+    const body = streamed(JSON.stringify({ url: 'https://www.instagram.com/p/ABC', padding: 'y'.repeat(MB) }));
+    const res = await app.request('/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, duplex: 'half' } as RequestInit);
+    expect(res.status).toBe(413);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  test('a 1 MB days body is refused with 413 before anything is saved', async () => {
+    const { app, setIgPlaceDays } = make('big-days');
+    const body = JSON.stringify({ days: [1], padding: 'y'.repeat(MB) });
+    const res = await app.request('/extracted/1/days', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Content-Length': String(body.length) }, body });
+    expect(res.status).toBe(413);
+    const viaStream = await app.request('/extracted/1/days', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: streamed(body), duplex: 'half' } as RequestInit);
+    expect(viaStream.status).toBe(413);
+    expect(setIgPlaceDays).not.toHaveBeenCalled();
+  });
+
+  test('a link longer than 2048 characters is refused', async () => {
+    const { app, enqueue } = make('long-link');
+    const url = `https://www.instagram.com/p/ABC/?igsh=${'a'.repeat(2048)}`;
+    const res = await app.request('/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+    expect(res.status).toBe(400);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  test('a full paste of 50 of the longest links still queues', async () => {
+    const { app, enqueue } = make('long-paste');
+    const urls = Array.from({ length: 50 }, (_, i) => {
+      const base = `https://www.instagram.com/p/P${i}/?igsh=`;
+      return base + 'a'.repeat(2048 - base.length);
+    });
+    const res = await app.request('/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls }) });
+    expect(res.status).toBe(202);
+    expect(enqueue).toHaveBeenCalledTimes(50);
+  });
+});

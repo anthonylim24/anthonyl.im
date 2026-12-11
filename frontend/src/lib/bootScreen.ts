@@ -60,6 +60,15 @@ function leave(el: HTMLElement) {
   exit = { phase: 'leaving', el, timer }
 }
 
+/** How far the boot screen's bar has filled, 0 to 1 (0 without one), so the page's own bar carries on from it. */
+export function bootShare(): number {
+  const fill = document.querySelector<HTMLElement>('#boot .bm-fill')
+  if (!fill || typeof DOMMatrixReadOnly === 'undefined' || !fill.offsetWidth) return 0
+  const shift = getComputedStyle(fill).transform
+  if (!shift || shift === 'none') return 0
+  return Math.min(1, Math.max(0, 1 + new DOMMatrixReadOnly(shift).m41 / fill.offsetWidth))
+}
+
 function hasLoaded(face: string): boolean {
   const [family, style = 'normal'] = face.split(':')
   for (const font of document.fonts) {

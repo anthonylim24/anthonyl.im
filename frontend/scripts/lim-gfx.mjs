@@ -102,7 +102,7 @@ async function open(server, night, rung) {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)))
   await page.goto(server + '/')
   await page.waitForFunction(() => Boolean(window.__lim), null, { timeout: 180_000 })
-  await page.getByRole('dialog', { name: 'Setting the jelly' }).waitFor({ state: 'detached', timeout: 180_000 }).catch(() => {})
+  await page.locator('[data-stage="live"]').waitFor({ timeout: 180_000 }).catch(() => {})
   return { page, errors }
 }
 
@@ -180,10 +180,16 @@ for (let round = 0; round < ROUNDS; round++) {
         if (args.eat) await page.evaluate(() => window.__lim.act('eat', 'jelly bean'))
         // Temporal passes converge over frames, and SwiftShader draws about one a second.
         await page.waitForTimeout(SETTLE_S * 1000)
+        // A still stage draws only on a change, and a catalog toy's model arrives after the change that added it:
+        // without a redraw the picture showed the stage before the toys (the measured frames had them).
+        if (args.still) await page.evaluate((night) => window.__lim.setNight(night), night)
+        if (args.still) await page.waitForTimeout(3000)
         const file = `${tag}${toys ? '-toys' : ''}${ROUNDS > 1 ? `-r${round}` : ''}.png`
         await page.screenshot({ path: path.join(OUT, file), timeout: 180_000 })
         const s = await sample(page, FRAMES, night)
-        const row = { server, rung, scene, round, gpuCpuMs: +s.gpuCpuMs.toFixed(0), frameMs: summary(s.gaps), gpuMs: summary(s.gpu), drawCalls: s.calls, shot: file, errors: errors.splice(0) }
+        // The rig's state as the stage reports it (`data-light`): a cue other than calm draws more per pixel.
+        const light = await page.evaluate(() => document.querySelector('canvas[data-light]')?.dataset.light ?? null)
+        const row = { server, rung, scene, round, light, gpuCpuMs: +s.gpuCpuMs.toFixed(0), frameMs: summary(s.gaps), gpuMs: summary(s.gpu), drawCalls: s.calls, shot: file, errors: errors.splice(0) }
         results.push(row)
         console.log(JSON.stringify(row))
         if (args.hop) {

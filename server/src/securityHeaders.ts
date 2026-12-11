@@ -10,8 +10,11 @@ const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
  * Google 3D Tiles and PostHog, and one missed host breaks
  * sign-in or a map. Hono's other defaults are off for the same reason
  * (`Cross-Origin-Opener-Policy: same-origin` would break Clerk's OAuth popup).
+ * A route that set one of these itself keeps its own (`/api/ig-media` sets a
+ * stricter CSP).
  */
 const secure = secureHeaders({
+  overwrite: false,
   // No includeSubDomains: not every name under anthonyl.im is ours to promise HTTPS for.
   strictTransportSecurity: "max-age=31536000",
   xContentTypeOptions: true,

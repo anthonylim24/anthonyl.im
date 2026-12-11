@@ -20,8 +20,10 @@ on:
       - "deploy/docker-entrypoint.sh"
       - "package.json"
       - "bun.lock"
+      - "bunfig.toml"
       - "frontend/package.json"
       - "frontend/bun.lock"
+      - "frontend/bunfig.toml"
       - ".github/workflows/image.yml"
   workflow_dispatch:
 

@@ -1,4 +1,5 @@
 import { Hono, type MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { isInstagramUrl } from '../igPlaces/normalizeUrl';
@@ -42,16 +43,28 @@ const POSTS_PER_MINUTE = { windowMs: 60_000, max: 60 };
 /** Posts of one paste enqueued at once. */
 const ENQUEUE_LANES = 6;
 
-const igUrl = z.string().refine(isInstagramUrl, 'not an instagram url');
+/** Longer than any post link Instagram hands out, tracking query and all. */
+const MAX_URL_CHARS = 2048;
+
+/** Posts one request may carry. */
+const MAX_URLS = 50;
+
+/** Room for a full paste of the longest links; every other body here is far smaller. */
+export const MAX_BODY_BYTES = 128 * 1024;
+
+const igUrl = z.string().max(MAX_URL_CHARS).refine(isInstagramUrl, 'not an instagram url');
 
 const submitSchema = z.union([
   z.object({ url: igUrl, skipVideo: z.boolean().optional() }),
-  z.object({ urls: z.array(igUrl).min(1).max(50), skipVideo: z.boolean().optional() }),
+  z.object({ urls: z.array(igUrl).min(1).max(MAX_URLS), skipVideo: z.boolean().optional() }),
 ]);
 
 export function createInstagramPlacesRouter(deps: InstagramPlacesDeps) {
   const r = new Hono();
   const countPosts = !rateLimitsOff();
+
+  // Before any body is read: Bun alone would buffer 128 MB a request.
+  r.use('*', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: 'too_large' }, 413) }));
 
   r.post('/', deps.enqueueRateLimit ?? passThrough, zValidator('json', submitSchema), async (c) => {
     const userId = c.get('userId' as never) as string;
