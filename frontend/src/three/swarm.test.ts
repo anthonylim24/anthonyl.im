@@ -158,6 +158,18 @@ describe('Swarm', () => {
     }
   })
 
+  it('drops a ball that slept wedged once the balls gripping it have gone', () => {
+    const s = new Swarm(8)
+    s.add(0, 1, 0, 0, 0, 0, 0.1)
+    run(s, 0.05, world())
+    // As the pile leaves it: asleep in mid-air, marked wedged by an earlier wake that did not drop it, and
+    // its neighbours since moved off (here, never there).
+    s.asleep[0] = 1
+    ;(s as unknown as { hung: Uint8Array }).hung[0] = 2
+    run(s, 2, world())
+    expect(s.p[1]).toBeCloseTo(0.1, 2)
+  })
+
   it('a shock throws the balls near it up and leaves the far ones asleep', () => {
     const s = new Swarm(400)
     pour(s, 400)

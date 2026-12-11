@@ -351,47 +351,56 @@ export class Swarm {
    * left hanging falls four steps late at most.
    */
   private unhang(w: SwarmWorld) {
-    const { p, r, asleep, count, cell, cellStart, cellItems } = this
-    const { nx: gnx, ny: gny, nz: gnz } = this
+    const { p, r, asleep, count } = this
     for (let i = this.steps++ & 3; i < count; i += 4) {
-      if (!asleep[i] || this.hung[i] === 2) continue
+      if (!asleep[i]) continue
       const k = i * 3
-      const ri = r[i]
-      if (p[k + 1] - ri <= w.floor + 0.02) continue
-      let held = false
-      const c = cell[i]
-      const iz = c % gnz
-      const iy = ((c - iz) / gnz) % gny
-      const ix = (c - iz - iy * gnz) / (gny * gnz)
-      // Below and level only: a ball above holds nothing up.
-      for (let dy = iy > 0 ? -1 : 0; dy <= 0 && !held; dy++) {
-        for (let dx = ix > 0 ? -1 : 0; dx <= (ix < gnx - 1 ? 1 : 0) && !held; dx++) {
-          const row = ((ix + dx) * gny + iy + dy) * gnz + iz
-          const end = cellStart[row + (iz < gnz - 1 ? 1 : 0) + 1]
-          for (let e = cellStart[row + (iz > 0 ? -1 : 0)]; e < end; e++) {
-            const j = cellItems[e]
-            const q = j * 3
-            const dyj = p[k + 1] - p[q + 1]
-            if (j === i || dyj <= 0.1 * ri) continue
-            const reach = (ri + r[j]) * 1.05
-            const ddx = p[q] - p[k]
-            const ddz = p[q + 2] - p[k + 2]
-            if (ddx * ddx + dyj * dyj + ddz * ddz < reach * reach) {
-              held = true
-              break
-            }
-          }
+      if (p[k + 1] - r[i] <= w.floor + 0.02) continue
+      // A wedged ball stays wedged while two balls still grip it; once the pile shifts it is any other ball.
+      if (this.hung[i] === 2) {
+        if (this.touching(i, false, 2)) continue
+        this.hung[i] = 0
+      }
+      if (this.touching(i, true, 1) || this.leansOn(i, w)) continue
+      this.rouse(i)
+      this.hung[i] = 1
+      this.hungAt[k] = p[k]
+      this.hungAt[k + 1] = p[k + 1]
+      this.hungAt[k + 2] = p[k + 2]
+    }
+  }
+
+  /**
+   * Whether at least `need` balls touch ball i, on the grid the last small step laid; with `below`, only
+   * balls under it or level with it count (a ball above holds nothing up).
+   */
+  private touching(i: number, below: boolean, need: number) {
+    const { p, r, cell, cellStart, cellItems } = this
+    const { nx: gnx, ny: gny, nz: gnz } = this
+    const k = i * 3
+    const ri = r[i]
+    const c = cell[i]
+    const iz = c % gnz
+    const iy = ((c - iz) / gnz) % gny
+    const ix = (c - iz - iy * gnz) / (gny * gnz)
+    let found = 0
+    for (let dy = iy > 0 ? -1 : 0; dy <= (below ? 0 : iy < gny - 1 ? 1 : 0); dy++) {
+      for (let dx = ix > 0 ? -1 : 0; dx <= (ix < gnx - 1 ? 1 : 0); dx++) {
+        const row = ((ix + dx) * gny + iy + dy) * gnz + iz
+        const end = cellStart[row + (iz < gnz - 1 ? 1 : 0) + 1]
+        for (let e = cellStart[row + (iz > 0 ? -1 : 0)]; e < end; e++) {
+          const j = cellItems[e]
+          const q = j * 3
+          const dyj = p[k + 1] - p[q + 1]
+          if (j === i || (below && dyj <= 0.1 * ri)) continue
+          const reach = (ri + r[j]) * 1.05
+          const ddx = p[q] - p[k]
+          const ddz = p[q + 2] - p[k + 2]
+          if (ddx * ddx + dyj * dyj + ddz * ddz < reach * reach && ++found >= need) return true
         }
       }
-      if (!held) held = this.leansOn(i, w)
-      if (!held) {
-        this.rouse(i)
-        this.hung[i] = 1
-        this.hungAt[k] = p[k]
-        this.hungAt[k + 1] = p[k + 1]
-        this.hungAt[k + 2] = p[k + 2]
-      }
     }
+    return false
   }
 
   /** Whether ball i touches a body or a fixture (it may rest on either). */
