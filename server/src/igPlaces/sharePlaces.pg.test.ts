@@ -349,6 +349,40 @@ describe('ig_share_places_from_other_user on Postgres', () => {
   });
 });
 
+test('a non-superuser can apply the share migration without restricted function settings', async () => {
+  await db.exec(`
+    create role migration_owner nosuperuser;
+    grant usage, create on schema public to migration_owner;
+    alter table public.instagram_places owner to migration_owner;
+    alter function public.ig_share_places_from_other_user(text, text) owner to migration_owner;
+
+    -- PGlite permits custom settings by default; model the production restriction.
+    create function reject_restricted_function_setting() returns event_trigger
+    language plpgsql as $$
+    begin
+      if not (select rolsuper from pg_roles where rolname = current_user) and exists (
+        select 1 from pg_event_trigger_ddl_commands() c
+        join pg_proc p on c.classid = 'pg_proc'::regclass and p.oid = c.objid
+        cross join unnest(p.proconfig) as setting(value)
+        where setting.value like 'app.ig_sharing_places=%'
+      ) then
+        raise insufficient_privilege using message = 'permission denied to set parameter "app.ig_sharing_places"';
+      end if;
+    end $$;
+    create event trigger reject_restricted_function_setting on ddl_command_end
+      when tag in ('CREATE FUNCTION') execute function reject_restricted_function_setting();
+    set role migration_owner;
+  `);
+
+  await db.exec(migrations[1]);
+  await db.exec('reset role');
+
+  const trigger = await db.query(
+    `select tgname from pg_trigger where tgrelid = 'public.instagram_places'::regclass
+      and tgname = 'ig_stamp_place_extraction' and not tgisinternal`);
+  expect(trigger.rows).toEqual([{ tgname: 'ig_stamp_place_extraction' }]);
+});
+
 test('an instant copy made before upgrading cannot outrank known extraction details', async () => {
   const postId = await finishedImport('caption');
   expect(await enqueueAndShare('legacy-copy')).toBe(3);
