@@ -96,7 +96,7 @@ export function createProxies(floorY: number) {
 export type Proxies = ReturnType<typeof createProxies>
 
 /** How the floor wears the light: the colour a shadow falls to, and how far each term goes. */
-export type FloorLook = { shadow: V3; shade: F; occlusion: F; bounce: F; caustic: F }
+export type FloorLook = { shadow: V3; shade: F; occlusion: F; bounce: F; caustic: F; crease: F }
 
 const slot = (array: Bodies['place'], i: I | number) => array.element(i) as unknown as V4
 
@@ -219,10 +219,13 @@ function createFloorMap(px: Bodies, floorY: number) {
 export function shadeFloor(px: Proxies, xz: Node<'vec2'>, c: V3, look: FloorLook): V3 {
   const t = px.floor.at(xz)
   const shaded = mix(c, look.shadow, vec3(1).sub(t.lit).mul(look.shade))
-  const dim = mix(shaded, look.shadow, saturate(t.hidden).mul(look.occlusion))
+  // Right at a body's foot, where it hides most of the sky, a tight dark crease seats it on the floor,
+  // and just past it a faint glow in the jelly's colour, the light it gathers into the floor at its hem.
+  const dim = mix(shaded, look.shadow, saturate(t.hidden).mul(look.occlusion)).mul(float(1).sub(smoothstep(0.7, 1.2, t.hidden).mul(look.crease)))
+  const hem = slot(px.tone, 0).rgb.mul(smoothstep(0.35, 0.65, t.hidden).mul(float(1).sub(smoothstep(0.7, 1.0, t.hidden)))).mul(look.crease.mul(0.12))
   const caustic = slot(px.tone, 0).rgb.mul(t.caustic).mul(px.keyColor)
   // A lamp's warm light falls on the floor as on a much paler one: on the night floor's own violet it turned mauve and read as no light at all.
-  return dim.add(caustic.mul(look.caustic)).add(t.bounce.mul(c).mul(look.bounce)).add(t.lamp.mul(mix(c, vec3(1), 0.85)))
+  return dim.add(hem).add(caustic.mul(look.caustic)).add(t.bounce.mul(c).mul(look.bounce)).add(t.lamp.mul(mix(c, vec3(1), 0.85)))
 }
 
 /**

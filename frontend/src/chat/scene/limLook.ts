@@ -1149,6 +1149,8 @@ const floorLook = (u: LimUniforms) => ({
   occlusion: float(0.3),
   bounce: float(0.35),
   caustic: mix(float(0.42), float(0.3), u.night),
+  // At night Lim read pasted on the floor: the sky's share alone left its foot no darker than the floor around.
+  crease: mix(float(0), float(0.45), u.night),
 })
 
 /** The floor thins out with distance: into the page in the studio, into the backdrop's ground (the same colour) anywhere else. */
