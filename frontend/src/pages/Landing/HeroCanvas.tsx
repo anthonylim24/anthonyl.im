@@ -40,6 +40,14 @@ export function HeroCanvas({ hostRef }: { hostRef: RefObject<HTMLElement | null>
 
     let disposed = false
     let scene: { dispose: () => void } | null = null
+    let pixels: ImageData | undefined
+    const ctx = still.getContext('2d', { willReadFrequently: true })
+    const repaint = () => {
+      if (!ctx || !pixels || ctx.isContextLost?.()) return
+      ctx.putImageData(pixels, 0, 0)
+      setPainted(true)
+    }
+    still.addEventListener('contextrestored', repaint)
     const gl = document.createElement('canvas')
     const releaseScene = () => {
       const current = scene
@@ -59,8 +67,8 @@ export function HeroCanvas({ hostRef }: { hostRef: RefObject<HTMLElement | null>
       const field = paintField(Math.round(w * scale), Math.round(h * scale), dropletFocus(w / h))
       still.width = field.color.width
       still.height = field.color.height
-      still.getContext('2d')?.drawImage(field.color, 0, 0)
-      setPainted(true)
+      pixels = field.color.getContext('2d')?.getImageData(0, 0, still.width, still.height)
+      repaint()
 
       if (lostRef.current || !await canRender3D() || disposed) return
       const { createHeroScene } = await import('./scene/heroScene')
@@ -78,6 +86,7 @@ export function HeroCanvas({ hostRef }: { hostRef: RefObject<HTMLElement | null>
           if (disposed) return
           lostRef.current = true
           setLive(false)
+          repaint()
           releaseScene()
         },
       })
@@ -90,6 +99,7 @@ export function HeroCanvas({ hostRef }: { hostRef: RefObject<HTMLElement | null>
 
     return () => {
       disposed = true
+      still.removeEventListener('contextrestored', repaint)
       releaseScene()
       setLive(false)
     }

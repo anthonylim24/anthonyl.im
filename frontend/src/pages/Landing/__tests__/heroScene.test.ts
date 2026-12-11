@@ -128,6 +128,16 @@ describe('the lab hero scene', () => {
 
   it('reveals the painted hero again after context loss without restarting the live scene', async () => {
     setup()
+    const pixels = { width: 300, height: 150 }
+    const putImageData = vi.fn()
+    let stillLost = false
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(function (this: HTMLCanvasElement) {
+      if (this.parentElement) return { putImageData, isContextLost: () => stillLost } as unknown as RenderingContext
+      if (this.width === 300 && this.height === 150) {
+        return { getImageData: () => pixels } as unknown as RenderingContext
+      }
+      return anything as unknown as RenderingContext
+    })
     vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
     let resize: ((width: number, height: number) => void) | undefined
     vi.stubGlobal('ResizeObserver', class {
@@ -145,11 +155,19 @@ describe('the lab hero scene', () => {
     const painted = container.querySelector('canvas')!
     const live = painted.nextElementSibling!
     await waitFor(() => expect(live.className).toBe(sx(hero.live, hero.liveShown).className))
+    expect(putImageData).toHaveBeenCalledExactlyOnceWith(pixels, 0, 0)
     fireEvent(live.querySelector('canvas')!, new Event('webglcontextlost'))
 
     expect(live.querySelector('canvas')).toBeNull()
     expect(painted.className).toBe(sx(hero.still, hero.stillShown).className)
     expect(gpu.dispose).toHaveBeenCalledTimes(1)
+    expect(putImageData).toHaveBeenCalledTimes(2)
+    stillLost = true
+    fireEvent(painted, new Event('contextlost'))
+    stillLost = false
+    fireEvent(painted, new Event('contextrestored'))
+    expect(putImageData).toHaveBeenCalledTimes(3)
+    expect(putImageData).toHaveBeenLastCalledWith(pixels, 0, 0)
     await act(async () => resize?.(800, 1200))
     expect(live.querySelector('canvas')).toBeNull()
     expect(gpu.initialized).toHaveBeenCalledTimes(1)
