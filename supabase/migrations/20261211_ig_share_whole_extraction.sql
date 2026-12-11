@@ -20,33 +20,34 @@ begin;
 
 set local lock_timeout = '5s';
 
--- A worker upsert always writes category; a user's status-only edit doesn't.
--- The share RPC skips insert stamping so even unknown provenance survives copying.
+-- Set the insert default separately so existing rows keep unknown provenance.
+-- Shares supply their source timestamp explicitly, including NULL.
 alter table public.instagram_places
   add column if not exists extracted_at timestamptz,
   add column if not exists legacy_rank_at timestamptz;
 
+alter table public.instagram_places
+  alter column extracted_at set default clock_timestamp();
+
+-- A worker upsert always writes category; a user's status-only edit doesn't.
 create or replace function public.ig_stamp_place_extraction()
 returns trigger language plpgsql set search_path = '' as $$
 begin
-  if tg_op = 'UPDATE' or current_setting('app.ig_sharing_places', true) is distinct from 'on' then
-    new.extracted_at := clock_timestamp();
-  end if;
+  new.extracted_at := clock_timestamp();
   return new;
 end $$;
 
 revoke execute on function public.ig_stamp_place_extraction() from public, anon, authenticated;
 
 create or replace trigger ig_stamp_place_extraction
-before insert or update of category on public.instagram_places
+before update of category on public.instagram_places
 for each row execute function public.ig_stamp_place_extraction();
 
 create or replace function public.ig_share_places_from_other_user(
   p_user_id text, p_dedupe_key text
 ) returns int
 language plpgsql security definer
-set search_path = public, extensions, pg_temp
-set app.ig_sharing_places = 'on' as $$
+set search_path = public, extensions, pg_temp as $$
 declare
   this_job_id bigint;
   source_post_id bigint;
