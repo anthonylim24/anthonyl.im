@@ -31,6 +31,19 @@ describe("dependencies", () => {
 })
 
 describe("CI", () => {
+  test("main branch protection is a checks-only GitHub API payload", () => {
+    const protection = JSON.parse(read(".github/branch-protection.json"))
+    expect(Object.keys(protection).filter((key) => key.startsWith("//"))).toEqual([])
+    expect(protection.required_status_checks).toEqual({
+      strict: true,
+      checks: [
+        { context: "pr-gate", app_id: 15368 },
+        { context: "Devin Review", app_id: 811515 },
+      ],
+    })
+    expect(protection.required_conversation_resolution).toBe(true)
+  })
+
   test("pr-gate starts immediately: no needs:, or merge UIs race the required check", () => {
     const workflow = read(".github/workflows/pr.yml")
     const job = workflow.slice(workflow.indexOf("\n  pr-gate:\n") + 1)
@@ -84,6 +97,16 @@ describe("CI", () => {
     const required = workflow.slice(workflow.indexOf("REQUIRED_JOBS=("), workflow.indexOf(")", workflow.indexOf("REQUIRED_JOBS=(")))
     expect(required).toContain("pr-server-tests")
     expect(required).not.toMatch(/preview/)
+  })
+
+  test("pr-gate waits for every Vitest shard", () => {
+    const workflow = read(".github/workflows/pr.yml")
+    const shards = workflow.match(/^\s+shard: \[([\d, ]+)\]$/m)?.[1].split(",").map(Number)
+    const required = workflow.match(/REQUIRED_JOBS=\(([\s\S]*?)\)/)?.[1]
+      .match(/pr-frontend-tests-\d+/g)
+    expect(shards?.length).toBeGreaterThan(0)
+    expect(required).toEqual(shards?.map((shard) => `pr-frontend-tests-${shard}`))
+    expect(workflow).toContain(`--shard=\${{ matrix.shard }}/${shards?.length}`)
   })
 
   test("lint is disabled one rule on one line, never for a block or a file", () => {
