@@ -71,7 +71,6 @@ import {
   vec4,
   vertexStage,
 } from 'three/tsl'
-import { viewportSharedTexture } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 import type { Vec3 } from '../../three/jelly'
 import type { Paint } from '../world/spec'
@@ -727,9 +726,33 @@ const BEHIND = 0.7
 /** How much of the bend the stage seen through keeps: whole, a ball of jelly shows the sky in its lower half and the floor round Lim never. */
 const LENS = 0.4
 
+let painting = false
+
+/**
+ * Draws a picture of the stage (`draw`), the only time the jelly's screen copy (`StageCopy`) is taken.
+ * `compileAsync` runs the same copy with the canvas as its source: WebGPU refused it (an 8-bit canvas
+ * into the frame's half-float copy), and fetching the canvas's texture outside a frame presented it
+ * blank, so under reduced motion the stage stayed empty until something asked for a new picture.
+ */
+export function paintStage(draw: () => void) {
+  painting = true
+  try {
+    draw()
+  } finally {
+    painting = false
+  }
+}
+
+/** The screen copy `seenThrough` reads, taken only while `paintStage` draws. */
+class StageCopy extends THREE.ViewportSharedTextureNode {
+  updateBefore(frame: THREE.NodeFrame) {
+    if (painting) super.updateBefore(frame)
+  }
+}
+
 /**
  * The stage already drawn behind Lim, seen along the bent ray: the screen is read (one copy a frame,
- * `viewportSharedTexture`) where the ray, carried on `BEHIND` past its way out, lands, so the floor's
+ * `StageCopy`) where the ray, carried on `BEHIND` past its way out, lands, so the floor's
  * ring and a toy behind show through the body, shifted as a lens shifts them. Where the canvas is
  * clear the page shows behind it, in its own colour (`page`). One read: each further node of its
  * kind keeps a texture of its own and copies the screen again.
@@ -737,7 +760,7 @@ const LENS = 0.4
 function seenThrough(exit: V3, out: V3, page: V3): V3 {
   const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(exit.add(out.mul(BEHIND)), 1))
   const ndc = clip.xy.div(max(clip.w, 1e-3))
-  const stage = viewportSharedTexture(vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5)).clamp(0.001, 0.999)) as unknown as Node<'vec4'>
+  const stage = new StageCopy(vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5)).clamp(0.001, 0.999)) as unknown as Node<'vec4'>
   return stage.rgb.add(page.mul(float(1).sub(stage.a))) as unknown as V3
 }
 

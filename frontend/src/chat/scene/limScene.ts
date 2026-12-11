@@ -51,6 +51,7 @@ import {
   inkOf,
   limBodyColor,
   limJelly,
+  paintStage,
   plastic,
   rippleMaterial,
   shadowMaterial,
@@ -2805,11 +2806,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
 
   /** One picture of the stage; under the lit look, the floor's light from this frame's bodies goes first. */
-  const paint = () => {
-    u.proxies?.floor.bake(renderer)
-    if (post) post.render()
-    else renderer.render(scene, camera)
-  }
+  const paint = () =>
+    paintStage(() => {
+      u.proxies?.floor.bake(renderer)
+      if (post) post.render()
+      else renderer.render(scene, camera)
+    })
 
   /** Lim (or the minis) and every toy in play, as the lit look's analytic light sees them: the box each one's points fill. */
   const lo: Vec3 = [0, 0, 0]
