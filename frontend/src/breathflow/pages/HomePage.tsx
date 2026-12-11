@@ -28,7 +28,6 @@ import {
   type RankedProtocol,
 } from '../recommend/recommendations'
 import { useRecoveryStatus } from '../safety/useRecoveryStatus'
-import { PaintingLoader } from '../components/PaintingLoader'
 import { BloomAnchor } from '../scene/BloomAnchor'
 import { BloomCanvas } from '../scene/BloomCanvas'
 import { idleBreath } from '../scene/breathDrive'
@@ -75,7 +74,6 @@ export function HomePage() {
   const heroRef = useRef<HTMLElement>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
   const [live, setLive] = useState(false)
-  const [ready, setReady] = useState(false)
 
   const now = new Date()
   const hour = now.getHours()
@@ -107,9 +105,7 @@ export function HomePage() {
   const pigment = techniquePigment(recommendation.top.protocol.id)
 
   return (
-    <>
-      {!ready && <PaintingLoader pigment={pigment} reducedMotion={reducedMotion} />}
-      <div aria-busy={!ready} {...sx(wc.reveal, !ready && wc.holding)}>
+      <div>
         <section
           ref={heroRef}
           {...sx(home.hero)}
@@ -123,7 +119,6 @@ export function HomePage() {
             pigment={pigment}
             read={reducedMotion ? readStill : readIdle}
             onLive={setLive}
-            onReady={() => setReady(true)}
             style={home.heroCanvas}
           />
           <div {...sx(home.heroGrid)}>
@@ -299,7 +294,6 @@ export function HomePage() {
           </div>
         </section>
       </div>
-    </>
   )
 }
 

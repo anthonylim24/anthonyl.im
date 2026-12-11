@@ -11,7 +11,7 @@ vi.mock('../lib/telemetry', async (original) => ({
 
 /** The stage as the page drives it: what it was last told, and a way to report its load. */
 const stage: { onLoad: (load: StageLoad) => void; revealed: boolean | undefined; gpu: boolean } = { onLoad: () => {}, revealed: undefined, gpu: true }
-vi.mock('../chat/canRender3D', () => ({ canRender3D: () => stage.gpu }))
+vi.mock('../three/canRender3D', () => ({ mayRender3D: () => stage.gpu }))
 vi.mock('../chat/LimStage', () => ({
   LimStage: (props: { onLoad: (load: StageLoad) => void; revealed: boolean }) => {
     stage.onLoad = props.onLoad
@@ -104,7 +104,7 @@ describe('Lim page loading screen', () => {
         <App />
       </MemoryRouter>,
     )
-    report({ kind: 'loading', step: 'gpu', done: 0.2, renderer: { backend: 'webgpu', tier: 'gi' } })
+    report({ kind: 'loading', step: 'gpu', done: 0.2, renderer: { backend: 'webgpu', tier: 'ssr' } })
     act(() => vi.advanceTimersByTime(LOAD_DEADLINE_MS - 100))
     expect(screen.getByRole('dialog', { name: 'Setting the jelly' })).toBeInTheDocument()
 
@@ -118,7 +118,7 @@ describe('Lim page loading screen', () => {
       codeMs: 0,
       gpuMs: LOAD_DEADLINE_MS,
       backend: 'webgpu',
-      tier: 'gi',
+      tier: 'ssr',
       hiddenMs: 0,
     })
 

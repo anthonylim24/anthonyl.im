@@ -27,6 +27,11 @@ export type StageOptions = {
    * let the stage lower its pixel ratio. `median` is the window's frame interval in ms.
    */
   shed?: (slow: { median: number; dpr: number; floor: number }) => boolean
+  /**
+   * Windows slower than `ms` may take the pixel ratio down to `dpr` (it stops at 1 otherwise): for a
+   * scene that would rather draw softer than give up its look.
+   */
+  crawl?: { ms: number; dpr: number }
 }
 
 export type Stage = {
@@ -62,7 +67,7 @@ export function disposeRenderer(renderer: THREE.WebGPURenderer) {
   void renderer.dispose().then(() => gl?.getExtension('WEBGL_lose_context')?.loseContext())
 }
 
-export async function createStage({ canvas, host: initialHost, reducedMotion, maxDpr = 1.75, alpha = false, shed }: StageOptions): Promise<Stage> {
+export async function createStage({ canvas, host: initialHost, reducedMotion, maxDpr = 1.75, alpha = false, shed, crawl }: StageOptions): Promise<Stage> {
   let host: HTMLElement | null = initialHost
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha })
   let dpr = Math.min(window.devicePixelRatio, initialHost.clientWidth < 820 ? Math.min(maxDpr, 1.5) : maxDpr)
@@ -117,7 +122,7 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
     const fast = best < 10 // a 90/120 Hz display
     const slow = median > 18 || (fast && median > best * 1.35)
     // Below 60 fps anything goes; to hold 120 Hz keep at least 1.25× density.
-    const floor = median > 18 ? 1 : 1.25
+    const floor = crawl && median > crawl.ms ? crawl.dpr : median > 18 ? 1 : 1.25
     if (slow && shed?.({ median, dpr, floor })) {
       settle = 30
     } else if (slow && dpr > floor + 0.01) {

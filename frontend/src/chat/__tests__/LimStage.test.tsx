@@ -3,6 +3,9 @@ import { cleanup, render, waitFor } from '@testing-library/react'
 import type { LimSceneOptions } from '../scene/limScene'
 import type { StageLoad } from '../LimStage'
 
+const capability = vi.hoisted(() => vi.fn(async () => true))
+vi.mock('@/three/canRender3D', () => ({ canRender3D: capability }))
+
 const scene = {
   enter: vi.fn(),
   dispose: vi.fn(),
@@ -31,7 +34,16 @@ const stageKind = (container: HTMLElement) => container.querySelector('[data-sta
 
 describe('LimStage', () => {
   beforeEach(() => {
+    capability.mockResolvedValue(true)
     vi.stubGlobal('WebGL2RenderingContext', class {})
+  })
+
+  it('keeps the drawing when no usable backend exists', async () => {
+    capability.mockResolvedValue(false)
+    const onLoad = vi.fn()
+    const { container } = render(<LimStage mood="idle" night={false} graphics="auto" onLoad={onLoad} />)
+    await waitFor(() => expect(stageKind(container)).toBe('failed'))
+    expect(onLoad.mock.calls).toEqual([[{ kind: 'failed' }]])
   })
   afterEach(() => {
     cleanup()

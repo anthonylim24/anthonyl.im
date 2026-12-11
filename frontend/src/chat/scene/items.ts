@@ -177,8 +177,8 @@ type Paintwork = Pick<Part, 'color' | 'paint' | 'ink'>
  * (its body moves it by matrix), so every toy of a kind shares one, built once.
  */
 export type ItemMaterials = {
-  /** A part's fill. A `soft` body paints its pattern in rest space, so the pattern turns with the jelly. */
-  fill(part: Paintwork, soft?: boolean): THREE.Material
+  /** A part's fill. A `soft` body paints its pattern in rest space, so the pattern turns with the jelly; a `lamp` lights up at night. */
+  fill(part: Paintwork, soft?: boolean, lamp?: boolean): THREE.Material
   glass(hex: string): THREE.Material
   ink: THREE.Material
   /** The ink outline, `width` out along the normals in the mesh's own units. */
@@ -228,11 +228,16 @@ export function createItemMaterials(u: LimUniforms, ink: V3): ItemMaterials {
   const inkMat = keep(new THREE.MeshBasicNodeMaterial())
   inkMat.colorNode = ink
   inkMat.vertexNode = nearDepth(onTop)
-  const hullShader = keep(hullMaterial(ink, drawnWidth()))
-  hullShader.vertexNode = nearDepth(onTop)
-  hullShader.userData = { width: 0.016 }
-  const outline = keep(hullMaterial(ink, attribute('outline', 'float') as unknown as F))
-  outline.vertexNode = nearDepth(onTop)
+  // The lit look draws its outlines inside each fill (`edgeDistance` in `limLook.ts`); the hulls are the toon look's.
+  const hullOf = (width: F) => {
+    if (u.lit) return HIDDEN
+    const m = keep(hullMaterial(ink, width))
+    m.vertexNode = nearDepth(onTop)
+    return m
+  }
+  const hullShader = hullOf(drawnWidth())
+  if (!u.lit) hullShader.userData = { width: 0.016 }
+  const outline = hullOf(attribute('outline', 'float') as unknown as F)
   const nets = new Map<string, THREE.Material>()
 
   const fills = new Map<string, THREE.Material>()
@@ -240,11 +245,11 @@ export function createItemMaterials(u: LimUniforms, ink: V3): ItemMaterials {
   const hulls = new Map<number, THREE.Material>()
   const models = new Map<ToyMesh, { geo: THREE.BufferGeometry; box: Box }>()
   return {
-    fill(part, soft = false) {
+    fill(part, soft = false, lamp = false) {
       const paint = part.paint ?? 'plain'
-      const key = `${part.color}|${paint}|${part.ink ?? ''}|${soft && paint !== 'plain'}`
+      const key = `${part.color}|${paint}|${part.ink ?? ''}|${soft && paint !== 'plain'}|${lamp}`
       let m = fills.get(key)
-      if (!m) fills.set(key, (m = instance(fillShader(paint, soft), colors(part.color, part.ink))))
+      if (!m) fills.set(key, (m = instance(fillShader(paint, soft), { ...colors(part.color, part.ink), lamp: lamp ? 1 : 0 })))
       return m
     },
     glass(hex) {
@@ -255,6 +260,7 @@ export function createItemMaterials(u: LimUniforms, ink: V3): ItemMaterials {
     },
     ink: inkMat,
     hull(width) {
+      if (u.lit) return HIDDEN
       const key = Math.round(width * 1000) / 1000
       let m = hulls.get(key)
       if (!m) hulls.set(key, (m = instance(hullShader, { width: key })))
@@ -286,7 +292,7 @@ export function createItemMaterials(u: LimUniforms, ink: V3): ItemMaterials {
       for (const paint of PAINTS) for (const soft of [false, true]) fillShader(paint, soft)
       this.net([16, 3])
       this.net([1, 1])
-      return [...fillShaders.values(), ...(glassShader ? [glassShader] : []), inkMat, hullShader, outline, ...nets.values()]
+      return [...fillShaders.values(), ...(glassShader ? [glassShader] : []), inkMat, ...(u.lit ? [] : [hullShader, outline]), ...nets.values()]
     },
     dispose() {
       for (const m of made) m.dispose()
@@ -405,7 +411,7 @@ function drawOnTop(group: THREE.Group, on: boolean) {
 
 /** The toy as its jelly: the body drawn straight from the skin, the other parts and the eyes riding on it. */
 export function jellyLook(spec: ItemSpec, skin: THREE.BufferGeometry, mats: ItemMaterials): ToyLook {
-  const mesh = new THREE.Mesh(skin, mats.fill(spec.parts[0], true))
+  const mesh = new THREE.Mesh(skin, mats.fill(spec.parts[0], true, spec.traits.includes('glowing')))
   const hull = new THREE.Mesh(skin, mats.hull(0.016))
   mesh.frustumCulled = hull.frustumCulled = false
   const extras = new ItemExtras(spec, [0, 0, 0], mats)
@@ -440,7 +446,8 @@ export function modelLook(spec: ItemSpec, model: ToyMesh, rest: Rest, u: LimUnif
   const fills = model.groups.map((g) => {
     if (isInk(g.color)) return mats.ink
     if (g.glass && u.lit) return mats.glass(g.color)
-    return mats.fill(g.color === body.color.toUpperCase() ? { ...painted, color: g.color } : { color: g.color }, true)
+    const isBody = g.color === body.color.toUpperCase()
+    return mats.fill(isBody ? { ...painted, color: g.color } : { color: g.color }, true, isBody && spec.traits.includes('glowing'))
   })
   const fill = new THREE.Mesh(geo, fills)
   // Lit glass shows what is behind it, and the hull's far side would show through as ink.

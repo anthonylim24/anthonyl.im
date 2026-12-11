@@ -2,7 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import { sx } from '@/styles/merge'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { stage as s, chatbot } from '@/styles/chatbot.stylex'
-import { canRender3D } from './canRender3D'
+import { canRender3D } from '@/three/canRender3D'
 import { LimArt } from './LimArt'
 import type { Stunt } from './eggs'
 import type { LimMood, LimReaction, LimScene, LimWorld, LoadStep, Score, ScoreEvent } from './scene/limScene'
@@ -33,7 +33,7 @@ const DOT_COLORS = ['#FF7E6B', '#B9A6FF', '#7FD6B5']
  * Where the stage is. `drawing` while the scene's chunk downloads; `loading`
  * while the scene and its GPU come up; `ready` once it exists, `live` from its
  * first frame. `failed` keeps the drawing for good: no WebGPU / WebGL2
- * (`unsupported`, known before the first render), the scene would not start
+ * (`unsupported`), the scene would not start
  * (`init`), or the GPU took the context away later (`lost`).
  */
 export type StageState =
@@ -97,9 +97,7 @@ export function LimStage({
   const slotRef = useRef<HTMLDivElement>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
   const initial = useRef({ mood, night })
-  const [stage, setStageState] = useState<StageState>(() =>
-    canRender3D() ? { kind: 'drawing' } : { kind: 'failed', reason: 'unsupported' },
-  )
+  const [stage, setStageState] = useState<StageState>({ kind: 'drawing' })
   // The imperative handle reads the scene synchronously; this mirrors `stage` and is written only by `setStage`.
   const stageRef = useRef<StageState>(stage)
   const setStage = useCallback((next: StageState) => {
@@ -179,7 +177,7 @@ export function LimStage({
   useEffect(() => {
     const host = hostRef.current
     const slot = slotRef.current
-    if (!host || !slot || !canRender3D()) return
+    if (!host || !slot) return
     let disposed = false
     let created: LimScene | null = null
     let painted = false
@@ -208,8 +206,14 @@ export function LimStage({
       last = { step, done }
       if (!disposed) onLoadRef.current?.({ kind: 'loading', step, done, ...(renderer && { renderer }) })
     }
-    progress('code', 0)
     void (async () => {
+      const supported = await canRender3D()
+      if (disposed) return
+      if (!supported) {
+        setStage({ kind: 'failed', reason: 'unsupported' })
+        return
+      }
+      progress('code', 0)
       const { createLimScene } = await import('./scene/limScene')
       if (disposed) return
       progress('gpu', CODE_SHARE)

@@ -1,8 +1,14 @@
 # Bundle splitting
 
+Lim, Lab and BreathFlow check for a WebGPU adapter or accelerated WebGL2 before fetching the live scene. BreathFlow home shows its controls with the painted wash while the scene starts; the practice screen still hands off when its scene is ready, unavailable or taking too long.
+
+On a cold visit to `/`, the entry primes Lim's route within the first-render grace period. This primes the painted stage and chat, not the live scene.
+
 Source of truth: `frontend/vite.config.ts`, where each `codeSplitting` group carries its reason. `frontend/scripts/check-entry-preloads.mjs` fails the build if the entry preloads a lazy-only group; `frontend/scripts/check-stylex-css.mjs` fails it if StyleX's rules miss the entry stylesheet.
 
 Measured: `three-hdr` keeps the chat page from downloading the whole WebGL build (≈ 134 kB gzip) for one loader; `radix-select` is ≈ 16 kB gzip.
+
+The build also emits gzip and Zstandard variants of Lim's hashed `studio.hdr`. The original bytes stay available at the same URL. The server negotiates with `Accept-Encoding` and serves every successful variant with `Vary: Accept-Encoding` and the usual one-year immutable cache policy.
 
 lucide-react has no group on purpose. As one `icons` chunk (45 kB, 15 kB gzip) every route downloaded every app's icons; ungrouped, each icon sits with the routes that draw it. Route JS beyond the entry (static imports of the route chunk, gzip -9), before → after: `/lab` 118.0 → 106.8 kB, `/` 107.8 → 98.4 kB, BreathFlow home 110.1 → 97.5 kB, Trips layout 207.2 → 199.7 kB, Trips index 205.0 → 201.0 kB. The cost: about 28 more small files and 0.5 kB gzip more entry (its preload map).
 

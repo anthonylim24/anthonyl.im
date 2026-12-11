@@ -5,6 +5,8 @@ import { getInitialProgressState, useGamificationStore } from '@/stores/gamifica
 import { useHistoryStore } from '@/stores/historyStore'
 import { HomePage } from '../HomePage'
 
+vi.mock('@/three/canRender3D', () => ({ canRender3D: () => new Promise<boolean>(() => {}) }))
+
 function renderHome() {
   return render(<MemoryRouter><HomePage /></MemoryRouter>)
 }
@@ -21,6 +23,11 @@ describe('HomePage', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('shows the home controls without waiting for the live scene', () => {
+    renderHome()
+    expect(screen.getByRole('link', { name: /begin/i }).closest('[aria-busy="true"]')).toBeNull()
   })
 
   it('first run: greeting, five-minute promise, Begin → Cyclic Sighing autostart', () => {

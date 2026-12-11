@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { sx } from '@/styles/merge'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
+import { canRender3D } from '@/three/canRender3D'
 import { hero } from './landing.stylex'
 
 /**
@@ -55,6 +56,7 @@ export function HeroCanvas({ hostRef }: { hostRef: RefObject<HTMLElement | null>
       still.getContext('2d')?.drawImage(field.color, 0, 0)
       setPainted(true)
 
+      if (!await canRender3D() || disposed) return
       const { createHeroScene } = await import('./scene/heroScene')
       if (disposed) return
       const created = await createHeroScene({

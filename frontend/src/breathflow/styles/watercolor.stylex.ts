@@ -187,7 +187,7 @@ export const wc = stylex.create({
     transitionTimingFunction: SPRING,
   },
   bloomHostLive: { opacity: 1 },
-  /** A page with the cat on it stays hidden until the scene has painted. */
+  /** The practice screen waits for the cat or the painted fallback. */
   reveal: {
     transitionProperty: 'opacity',
     transitionDuration: '350ms',

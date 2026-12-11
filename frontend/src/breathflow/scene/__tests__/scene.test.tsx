@@ -11,6 +11,8 @@ import { watchContextLoss } from '../contextLoss'
 
 const created: BloomSceneOptions[] = []
 let failNext = false
+const capability = vi.hoisted(() => vi.fn(async () => true))
+vi.mock('@/three/canRender3D', () => ({ canRender3D: capability }))
 
 vi.mock('../catScene', () => ({
   createBloomScene: vi.fn(async (options: BloomSceneOptions) => {
@@ -52,9 +54,20 @@ async function flush() {
 
 describe('BloomCanvas scene lifecycle', () => {
   beforeEach(() => {
+    capability.mockResolvedValue(true)
     created.length = 0
     failNext = false
     resetBloomSceneForTests()
+  })
+
+  it('releases the practice handoff without creating a scene when 3D is unavailable', async () => {
+    capability.mockResolvedValue(false)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const onReady = vi.fn()
+    render(<Stage onReady={onReady} />)
+    await flush()
+    expect(created).toHaveLength(0)
+    expect(onReady).toHaveBeenCalled()
   })
 
   it('a lost GPU hands back to the painted wash, and the next page rebuilds', async () => {

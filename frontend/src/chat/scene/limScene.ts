@@ -30,7 +30,7 @@ import { Fixture, fixtureKind } from './fixtures'
 import { SceneryStage } from './scenery'
 import { createLighting, type Lighting } from './lighting'
 import { createPost, type Post } from './post'
-import { isMobile, median, ours, readFit, saveFit, shed, startTier, strike, type Graphics, type Rung, type Strikes, type Tier } from './quality'
+import { GIVE_UP_MS, isMobile, median, ours, readFit, saveFit, shed, SOFTEST_DPR, startTier, strike, type Graphics, type Rung, type Strikes, type Tier } from './quality'
 import { Pool, Tuft, heartGeometry, starGeometry } from './fx'
 import {
   CONFETTI,
@@ -43,12 +43,15 @@ import {
   createEyeMaterial,
   createLimUniforms,
   floorGlowMaterial,
+  FLOOR_Y,
   floorMaterial,
   gel,
   haloMaterial,
   hullMaterial,
   inkOf,
   limBodyColor,
+  limJelly,
+  limJellyFilter,
   plastic,
   rippleMaterial,
   shadowMaterial,
@@ -222,6 +225,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     host,
     reducedMotion,
     alpha: true,
+    // Auto would rather draw Lim softer than change how Lim is drawn (`SOFTEST_DPR`).
+    crawl: graphics === 'auto' ? { ms: GIVE_UP_MS, dpr: SOFTEST_DPR } : undefined,
     shed: (slow) => {
       if (!ours(Math.max(median(cpuMs), median(gpuMs)), slow.median)) return true
       if (graphics !== 'auto') return false
@@ -245,25 +250,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const mobile = isMobile()
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true
   const gpuQueue = (renderer.backend as { device?: GPUDevice }).device?.queue
-  tier = startTier(graphics, { webgpu, mobile, still: reducedMotion }, readFit())
+  tier = startTier(graphics, { webgpu, still: reducedMotion }, readFit())
   opts.onRenderer?.(webgpu ? 'webgpu' : 'webgl2', tier)
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 80)
   const u = createLimUniforms(opts.night, tier.look === 'lit')
   let lighting: Lighting | null = null
-  if (tier.look === 'lit') {
-    lighting = createLighting(scene, renderer, { mobile, shadows: webgpu || !mobile })
+  if (tier.look === 'lit' && u.proxies) {
+    lighting = createLighting(scene, u.proxies)
     // WebGL2 draws the lit look straight to the canvas: the passes are WebGPU only.
     if (webgpu) post = createPost(renderer, scene, camera, { rung: tier.rung, temporal: !reducedMotion, mobile })
-  }
-  const keyShadows = lighting?.shadows ?? false
-  /** The lit look: every solid surface under it casts a shadow from the key. */
-  const castShadows = (root: THREE.Object3D) => {
-    if (!keyShadows) return
-    root.traverse((o) => {
-      if (o instanceof THREE.Mesh && [o.material].flat().some((m) => m instanceof THREE.MeshPhysicalNodeMaterial)) o.castShadow = true
-    })
   }
   const ink = inkOf(u)
   const emote = (word: string) => opts.onEmote?.(word)
@@ -288,6 +285,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   lim.upright = UPRIGHT
   const limGeo = skinnedJellyGeometry(lim, limRest.index)
   addRestNormals(limGeo)
+  /** Where each of Lim's vertices was when last drawn: the lit look's motion vectors (`limJelly`). */
+  const previous = new THREE.BufferAttribute(Float32Array.from(limGeo.attributes.position.array), 3)
+  previous.setUsage(THREE.DynamicDrawUsage)
+  limGeo.setAttribute('previous', previous)
+  const trackMotion = () => {
+    previous.array.set(limGeo.attributes.position.array)
+    previous.needsUpdate = true
+  }
   const limN = smoothNormals(u.rot, 0.6)
   const restC: Vec3 = [...lim.center]
   const eyeL = surfacePoint(limRest.positions, [-0.36, 0.2, 0.91])
@@ -300,6 +305,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   ]
   const eyeRests = [eyeRest(eyeL), eyeRest(eyeR)]
   const eyeNormals = [eyeL.n, eyeR.n]
+  // The skin round each eye's rim. Wherever a squash or a turn lifts it over the eye more than at rest,
+  // the eye rises along its own axis by as much, so the jelly never slices the painted ball.
+  const eyeRings = [eyeL, eyeR].map(({ p, n }) => {
+    const t1 = new THREE.Vector3(0, 1, 0).cross(new THREE.Vector3(...n)).normalize()
+    const t2 = new THREE.Vector3(...n).cross(t1)
+    return Array.from({ length: 12 }, (_, k) => {
+      const a = (k / 12) * Math.PI * 2
+      const at = new THREE.Vector3(...p).addScaledVector(t1, Math.cos(a) * EYE_R).addScaledVector(t2, Math.sin(a) * EYE_R)
+      return surfacePoint(limRest.positions, [at.x, at.y, at.z]).p
+    })
+  })
   const anchors = { restC, eyeX: Math.abs(eyeL.p[0]), eyeY: eyeL.p[1] }
   const mouthRest = surfacePoint(limRest.positions, [0, anchors.eyeY - 0.33, 0.97]).p
   const headTopRest: Vec3 = [0, 0.95, 0]
@@ -310,20 +326,29 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // A jelly you can see into, drawn after everything solid (the floor included). It still writes depth,
   // normals and motion like a solid, so the screen-space passes treat it as the surface it is. The
   // outline draws after it, so Lim's own depth hides all of the shell but the band round its edge.
-  const body = limBodyColor(u, limN, anchors)
+  const pu = createPlaceUniforms()
+  const floorPlace = { amount: pu.amount, sky: pu.skyBottom, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }
   let bodyMat: THREE.NodeMaterial
-  if (u.lit) {
-    bodyMat = plastic(body.color, { normal: limN.view, glow: col(PAL.glow), rough: 0.3 })
+  /** The lit jelly's colour on the stage behind it, drawn just before the jelly (`limJellyFilter`). */
+  const limFilter = new THREE.Mesh(limGeo)
+  limFilter.renderOrder = 0.9
+  limFilter.frustumCulled = false
+  if (u.proxies) {
+    bodyMat = limJelly(u, u.proxies, limN, anchors, floorPlace)
+    limFilter.material = limJellyFilter(u, u.proxies, limN, anchors)
+    scene.add(limFilter)
   } else {
-    bodyMat = new THREE.MeshBasicNodeMaterial()
+    const body = limBodyColor(u, limN, anchors)
+    bodyMat = new THREE.MeshBasicNodeMaterial({ transparent: true })
     bodyMat.colorNode = body.color
+    bodyMat.opacityNode = body.alpha
   }
-  bodyMat.transparent = true
-  bodyMat.opacityNode = body.alpha
   const limMesh = new THREE.Mesh(limGeo, bodyMat)
   limMesh.renderOrder = 1
   const hullMat = hullMaterial(ink, 0.03, limN.local)
   hullMat.transparent = true
+  // The lit look draws its outlines inside each surface (`edgeDistance` in `limLook.ts`); the hulls are the toon look's.
+  hullMat.visible = !u.lit
   const limHull = new THREE.Mesh(limGeo, hullMat)
   limHull.renderOrder = 2
   limMesh.frustumCulled = limHull.frustumCulled = false
@@ -333,6 +358,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const sphere = new THREE.SphereGeometry(1, 32, 20)
   const eyeMats = [createEyeMaterial(u, -1), createEyeMaterial(u, 1)]
   const eyeHullMat = hullMaterial(ink, 0)
+  // The lit look's eyes draw their line inside themselves (`createEyeMaterial`); the ink ring is the toon look's.
+  eyeHullMat.visible = !u.lit
   const rims: THREE.Mesh[] = []
   // Drawn after the see-through body (as Lim's outline is), so its depth hides the half set into the jelly.
   for (const m of [eyeHullMat, ...eyeMats.map((e) => e.mat)]) m.transparent = true
@@ -357,7 +384,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let tuftMat: THREE.NodeMaterial = new THREE.MeshBasicNodeMaterial()
   if (u.lit) {
     const tinted = mix(col(PAL.top), u.tint as unknown as V3, u.tintAmt)
-    tuftMat = plastic(mix(tinted, col('#D9939B'), u.sad.mul(0.4)).mul(mix(float(1), float(0.86), u.night)), { glow: col(PAL.glow) })
+    const tone = mix(tinted, col('#D9939B'), u.sad.mul(0.4)).mul(mix(float(1), float(0.86), u.night))
+    tuftMat = plastic(u, tone, { glow: col(PAL.glow), line: mix(col(PAL.shade).mul(0.62), col(PAL.shade).mul(0.4), u.night), from: 1 })
   } else {
     const n = normalize(normalView)
     const tinted = mix(col(PAL.top), u.tint as unknown as V3, u.tintAmt)
@@ -373,11 +401,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     })
   }
   const tuftMesh = new THREE.Mesh(tuft.geo, tuftMat)
-  const tuftHull = new THREE.Mesh(tuft.geo, hullMaterial(ink, 0.026))
+  if (u.lit) {
+    // Drawn after the see-through body, as the eyes are, so the jelly's depth hides the root buried in it.
+    tuftMat.transparent = true
+    tuftMesh.renderOrder = 2
+  }
+  const tuftHull = new THREE.Mesh(tuft.geo, Object.assign(hullMaterial(ink, 0.026), { visible: !u.lit }))
   tuftMesh.frustumCulled = tuftHull.frustumCulled = false
   scene.add(tuftMesh, tuftHull)
-  castShadows(limMesh)
-  castShadows(tuftMesh)
 
   // A nose bubble for naps: swells on the out-breath, pops when Lim wakes.
   const noseRest = surfacePoint(limRest.positions, [0.1, anchors.eyeY - 0.2, 0.97]).p
@@ -391,10 +422,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   halo.scale.setScalar(5.2)
   halo.renderOrder = -1
   scene.add(halo)
-  const limParts = [limMesh, limHull, tuftMesh, tuftHull, halo, ...eyes]
+  const limParts = [limMesh, limFilter, limHull, tuftMesh, tuftHull, halo, ...eyes]
 
   // ── Floor, shadows, ripples ──────────────────────────────────────
-  const pu = createPlaceUniforms()
   let site: PlaceSpec | null = opts.world?.place ?? null
   /** Tweaks on top of the place (or of the studio): weather, gravity, grip, light. */
   let mods: Tweak = { ...opts.world?.tweak }
@@ -412,15 +442,31 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (airOf?.mods !== mods || airOf.site !== site) airOf = { mods, site, air: readAir() }
     return airOf.air
   }
+  /**
+   * Whether the stage is lit for night. In the studio the night toggle decides; a place keeps its own
+   * light, so a sunny meadow stays sunny on a night page and its sky, Lim and the toys all agree.
+   */
+  const dark = () => (site ? air().dark : night || air().dark)
+  /** Whether the place the sky shows is lit for night: kept while that sky fades out on the way back to the studio. */
+  let placeDark = false
+  /**
+   * The night light (`u.night`): the studio's, the place's, or between them as far as the sky has faded
+   * in (`pu.amount`). Snapped to the place while its sky was still fading in over a night page, the stage
+   * lit for day under a sky the page's night showed through grey, with the sun a brown disc.
+   */
+  const nightLight = () => {
+    if (site) placeDark = air().dark
+    const studio = night || (mods.dark ?? false) ? 1 : 0
+    return studio + ((placeDark ? 1 : 0) - studio) * (pu.amount.value as number)
+  }
   easePlace(pu, site, 1)
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(40, 30),
-    floorMaterial(u, { amount: pu.amount, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }),
+    floorMaterial(u, floorPlace),
   )
   floor.rotation.x = -Math.PI / 2
   floor.position.z = 3
-  // A hair below the contact plane, so the ink line closes under every body.
-  floor.position.y = -0.045
+  floor.position.y = FLOOR_Y
   const setRung = (rung: Rung) => post?.setRung(rung)
   scene.add(floor)
   // The sky rides on the camera, far behind everything, so it always fills the view.
@@ -453,7 +499,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     mesh.position.y = -0.03
     mesh.renderOrder = 1
     mesh.userData.strength = 0.3
-    scene.add(mesh)
+    // The lit look's floor takes its shadows from the proxies (`proxies.ts`).
+    if (!u.lit) scene.add(mesh)
     return { mesh }
   }
   type Shadow = ReturnType<typeof makeShadow>
@@ -521,7 +568,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const model = key ? toyMeshNow(key) : null
     const look: ToyLook = key && model ? modelLook(ITEMS[key].spec, model, rest, u, itemMats) : jellyLook(spec, geo, itemMats)
     scene.add(look.group)
-    castShadows(look.group)
     return {
       spec, has, hex, jelly, geo, look, key, rest, shadow: makeShadow(toyShadowMat), r: rest.radius, half: rest.half,
       /** Drawn over everything (in hand, or on the way into Lim's mouth). */
@@ -635,6 +681,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     pu.aspect.value = aspect
     halfW = (vh * aspect) / 2
     reach = halfW - shiftX
+    // The floor's light reaches a couple of units past the bodies, which stay on the visible stage.
+    u.proxies?.floor.cover(shiftX - halfW - 2, shiftX + halfW + 2, -3.5, 3.5)
     topY = camTargetY + vh / 2 - 0.05
     unit = sh / vh
     placeFixtures()
@@ -643,6 +691,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     scenery.layout({ groundZ: camBase.z - camBase.y / dip, slope: dip, halfW, dist, wide })
   }
   stage.onResize(layout)
+  stage.onResize(() => {
+    u.lineWidth.value = 1.5 * renderer.getPixelRatio() + 0.5
+  })
 
   // ── Start pose: Lim pops to life where the static mascot stood ───
   lim.translate(0, 0.81, 0)
@@ -741,6 +792,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const eyeQuat = new THREE.Quaternion()
   const NO_TURN = new THREE.Quaternion()
   const CAM_DIR = new THREE.Vector3(0, Math.sin(PITCH), Math.cos(PITCH))
+  const eyeInv = new THREE.Quaternion()
+  const overAt = new THREE.Vector3()
+  /** How far a point of the skin `w` stands over the front of an eye at `c`, stretched `sx` by `sy` and turned by the inverse of `eyeInv`, along the eye's axis. */
+  const overEye = (w: Vec3, c: Vec3, sx = 1, sy = 1) => {
+    overAt.set(w[0] - c[0], w[1] - c[1], w[2] - c[2]).applyQuaternion(eyeInv)
+    const x = overAt.x / (EYE_R * sx)
+    const y = overAt.y / (EYE_R * sy)
+    return overAt.z - EYE_R * 0.72 * Math.sqrt(Math.max(0, 1 - x * x - y * y))
+  }
+  eyeInv.setFromUnitVectors(new THREE.Vector3(0, 0, 1), CAM_DIR).slerp(NO_TURN, 0.3).invert()
+  const eyeOverRest = eyeRings.map((ring, i) => ring.map((p) => overEye(p, eyeRests[i])))
   const rotM4 = new THREE.Matrix4()
   const euler = new THREE.Euler(0, 0, 0, 'YXZ')
   const proj = new THREE.Vector3()
@@ -854,7 +916,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       toy.jelly.friction = air().slippery ? 0.96 : toy.has('bouncy') ? 0.86 : 0.4
       wakeToy(toy)
     }
-    u.night.value = night || air().dark ? 1 : 0
+    u.night.value = nightLight()
     weather.set(air().weather, air().weatherColor)
   }
   /** A thump on the floor jolts every toy near it. */
@@ -983,10 +1045,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     puff: (at, count, power, radius) => puff(at[0], at[2], count, power, radius),
     glow(toy, hex, strength) {
       if (glows.count >= glows.instanceMatrix.count) return
-      // Brighter at night, fainter the higher the toy floats; past 1 in the lit look, so the bloom catches it.
+      // Brighter at night, fainter the higher the toy floats, and stronger in the lit look (`floorGlowMaterial` takes 0.6 of it).
       const k = strength * (0.4 + 0.6 * (u.night.value as number)) * Math.max(0, 1 - toy.center[1] / 4) * (u.lit ? 1.6 : 1)
       if (k < 0.02) return
-      glowAt.makeScale(2.2, 1, 2.2).setPosition(toy.center[0], 0.02, toy.center[2])
+      glowAt.makeScale(3, 1, 3).setPosition(toy.center[0], 0.02, toy.center[2])
       glows.setMatrixAt(glows.count, glowAt)
       glows.setColorAt(glows.count, glowTint.set(hex).multiplyScalar(k))
       glows.count++
@@ -1253,27 +1315,81 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     score: fixtures.length ? { ...tally } : undefined,
   })
   const changed = () => opts.onWorld?.(worldNow(true))
-  /** A free spot on the floor: clear of Lim's skirt, as far from the other items as it can get. */
+  /** Where a thing at `x`, `z` stands across the screen, and how much wider it looks there than at Lim's depth. */
+  const onScreen = (x: number, z: number) => {
+    const k = camBase.z / (camBase.z - z)
+    return { x: shiftX + (x - shiftX) * k, k }
+  }
+  /** Half the width a toy shows across the screen at Lim's depth, and how far its middle sits off its body's. */
+  const acrossOf = (toy: Toy) => {
+    const shape = info.get(toy.jelly)?.shape
+    return shape ? { mid: shape.centre[0], half: shape.half[0] } : { mid: 0, half: toy.r }
+  }
+  /**
+   * A free spot on the floor, as far from the other items as it can get. The camera looks down the depth,
+   * so a toy straight behind another is hidden by it: room is counted across the screen. Where two must
+   * share a stretch of it, both still read: the overlap is a sliver of the smaller, the smaller stands in
+   * front, and nothing stands inside anything else.
+   */
   const seat = (toy: Toy) => {
-    const edge = Math.max(1.45, reach - 0.3 - toy.r)
-    // Not inside the goal.
-    const goalLine = goalOf()?.front ?? -Infinity
+    const mine = acrossOf(toy)
+    // With motion reduced a floaty thing hangs in the air (`addItem`), clear of whatever stands below it.
+    const high = reducedMotion && toy.has('floaty') ? 1.4 : toy.half[1]
+    // Lim's skirt, as wide as it looks across the screen; a toy only ever overlaps its hem, from in front.
+    const limHalf = 1.05
+    const limAt = onScreen(lim.center[0], lim.center[2])
+    // A toy may not stand inside the goal, nor past where the stage fades out.
+    const goalLine = (goalOf()?.front ?? -Infinity) + 0.35 + toy.r
+    const outer = Math.max(limHalf + mine.half, reach - 0.05 - mine.half)
+    const near = Math.min(outer, reducedMotion ? limHalf - 0.35 : limHalf + mine.half + 0.05)
+    // Nothing nudges things apart when motion is reduced, so the spot is chosen in depth too and must stand
+    // clear where it will stay; the outermost spots fill first, so the floor beside Lim is left for a later
+    // toy to stand in front of its hem. In motion a toy drops in beside Lim and finds its own room.
+    const depths = reducedMotion ? [-0.5, -0.2, 0.1, 0.4, 0.7, 1, 1.3] : [-0.4 + (toys.indexOf(toy) % 3) * 0.42]
+    const lean = reducedMotion ? 0.12 : -0.12
     let bestScore = -Infinity
-    for (let k = 0; k < 14; k++) {
-      const x = Math.max(goalLine + 0.35 + toy.r, (k % 2 ? 1 : -1) * Math.min(edge, 1.5 + toy.r + Math.floor(k / 2) * 0.42))
-      let room = 3
-      for (const other of toys) {
-        if (other !== toy && other.backAt < 0 && !other.worn) room = Math.min(room, Math.abs(other.jelly.center[0] - x) - other.r - toy.r)
-      }
-      // Room to spare matters most; among roomy spots, the nearer one wins.
-      const score = Math.min(0.5, room) * 3 - Math.abs(x) * 0.12
-      if (score > bestScore) {
-        bestScore = score
-        toy.slot = x
+    for (let side = -1; side <= 1; side += 2) {
+      for (let d = near; d <= outer + 1e-6; d += 0.05) {
+        const x = Math.max(goalLine, side * d)
+        for (const z of depths) {
+          const me = onScreen(x + mine.mid, z)
+          const wide = mine.half * me.k
+          let across = 3
+          let solid = 3
+          let cost = 0
+          const share = (overlap: number, readable: boolean) => {
+            // An overlap that hides too much of either, or the bigger thing in front, rules the spot out.
+            if (overlap > 0) cost += readable ? overlap * 3 : 5 + overlap * 20
+          }
+          for (const other of toys) {
+            if (other === toy || other.backAt >= 0 || other.worn) continue
+            const theirs = acrossOf(other)
+            const them = onScreen(other.jelly.center[0] + theirs.mid, other.jelly.center[2])
+            const gap = Math.abs(me.x - them.x) - wide - theirs.half * them.k
+            const smaller = Math.min(wide, theirs.half * them.k)
+            const smallInFront = wide <= theirs.half * them.k ? z > other.jelly.center[2] + 0.2 : other.jelly.center[2] > z + 0.2
+            solid = Math.min(solid, Math.hypot(other.jelly.center[0] - x, other.jelly.center[2] - z) - other.r - toy.r)
+            if (Math.abs(other.jelly.center[1] - high) > other.half[1] + toy.half[1]) continue
+            across = Math.min(across, gap)
+            share(-gap, -gap <= 0.3 * smaller && smallInFront)
+          }
+          // Lim's hem may be covered by a hand's breadth, by a toy standing in front of it: its face stays clear.
+          const hem = limHalf + wide - Math.abs(me.x - limAt.x)
+          const clearOfLim = Math.hypot(x - lim.center[0], z - lim.center[2]) - 1 - toy.r
+          share(hem, reducedMotion && hem <= 0.3 && clearOfLim >= 0 && z > lim.center[2])
+          // Nor may it stand past the stage's edge, where the canvas cuts it off or the panel fades it out.
+          share(Math.abs(me.x) + wide - reach, false)
+          if (Math.abs(me.x) + wide > reach) cost += 5
+          // Room on screen matters most, then room in depth.
+          const score = Math.min(0.5, Math.max(0, across)) * 3 + Math.min(0.5, solid) * 0.5 + Math.min(0, solid) * 20 - cost + Math.abs(x) * lean - Math.abs(z) * 0.05
+          if (score > bestScore) {
+            bestScore = score
+            toy.slot = x
+            toy.depth = z
+          }
+        }
       }
     }
-    // Nothing nudges things apart when motion is reduced, so fan them out in depth.
-    toy.depth = reducedMotion ? -0.5 + (toys.indexOf(toy) % 5) * 0.3 : -0.4 + (toys.indexOf(toy) % 3) * 0.42
   }
   /** Trade a toy's jelly look for its model once the model has arrived and its materials are built. */
   const dressToy = async (toy: Toy) => {
@@ -1282,7 +1398,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const model = await loadToyMesh(key)
     if (!model || gone) return
     const look = modelLook(ITEMS[key].spec, model, toy.rest, u, itemMats)
-    castShadows(look.group)
     const built = await renderer.compileAsync(look.group, camera, scene).then(() => true, () => false)
     if (!built || gone || !toys.includes(toy)) return look.dispose()
     look.group.visible = toy.look.group.visible
@@ -2037,7 +2152,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
 
     // Ignored for a while: a yawn, then a nap.
-    if (sleep === 'awake' && mood === 'idle' && !busy && !popped && !held && t - lastActive > (night || site?.mood === 'cozy' ? 24 : 50)) nod('sleepy')
+    if (sleep === 'awake' && mood === 'idle' && !busy && !popped && !held && t - lastActive > (dark() || site?.mood === 'cozy' ? 24 : 50)) nod('sleepy')
     if (sleep !== 'awake' && (mood !== 'idle' || grabbed)) active(grabbed)
     if (sleep === 'asleep' && t > nextZ) {
       emote('z')
@@ -2430,7 +2545,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (t < happyUntil) return 'happy'
     if (sleep === 'asleep') return 'asleep'
     if (lim.contacts === 0 && Math.hypot(vbar[0], vbar[1]) > 6) return 'whee'
-    if (mood === 'idle' && night && t - lastActive > 9) return 'sleepy'
+    if (mood === 'idle' && dark() && t - lastActive > 9) return 'sleepy'
     return mood
   }
 
@@ -2581,14 +2696,22 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     eyeQuat.setFromUnitVectors(proj, CAM_DIR)
     eyeQuat.slerp(NO_TURN, 0.3).multiply(quat)
     const open = 1 - f.blink
+    eyeInv.copy(eyeQuat).invert()
     eyes.forEach((eye, i) => {
       lim.attach(eyeRests[i], tmp)
-      eye.position.set(tmp[0], tmp[1], tmp[2])
-      eye.quaternion.copy(eyeQuat)
       // An eye turning away from the camera tucks into the body instead of
       // hanging off the silhouette.
       proj.set(...eyeNormals[i]).applyQuaternion(quat)
       const facing = smooth((proj.y * Math.sin(PITCH) + proj.z * Math.cos(PITCH) - 0.45) / 0.3)
+      // A squash spreads the eyes onto the slope of the face, and a turn tips the skin on one side up over
+      // the rim; the eye rises along its axis by as much as the skin stands higher over it than at rest.
+      let rise = 0
+      eyeRings[i].forEach((p, k) => {
+        rise = Math.max(rise, overEye(lim.attach(p, tmp2), tmp, sxEye, syEye) - eyeOverRest[i][k])
+      })
+      proj.set(0, 0, rise * facing).applyQuaternion(eyeQuat)
+      eye.position.set(tmp[0] + proj.x, tmp[1] + proj.y, tmp[2] + proj.z)
+      eye.quaternion.copy(eyeQuat)
       eye.scale.set(EYE_R * sxEye * facing, EYE_R * syEye * facing, EYE_R * 0.72 * facing)
       const e = eyeMats[i].u
       const wink = i === 1 && t < winkUntil ? 0 : 1
@@ -2642,6 +2765,44 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
   }
 
+  /** One picture of the stage; under the lit look, the floor's light from this frame's bodies goes first. */
+  const paint = () => {
+    u.proxies?.floor.bake(renderer)
+    if (post) post.render()
+    else renderer.render(scene, camera)
+  }
+
+  /** Lim (or the minis) and every toy in play, as the lit look's analytic light sees them: the box each one's points fill. */
+  const lo: Vec3 = [0, 0, 0]
+  const hi: Vec3 = [0, 0, 0]
+  const limTone = new THREE.Color()
+  const toyTone = new THREE.Color()
+  const fillProxies = () => {
+    u.proxies?.refill((put) => {
+      const body = (x: ArrayLike<number>, color: THREE.Color, through: number, lamp = 0) => {
+        lo[0] = lo[1] = lo[2] = Infinity
+        hi[0] = hi[1] = hi[2] = -Infinity
+        for (let i = 0; i < x.length; i += 3) {
+          for (let k = 0; k < 3; k++) {
+            lo[k] = Math.min(lo[k], x[i + k])
+            hi[k] = Math.max(hi[k], x[i + k])
+          }
+        }
+        return put(lo, hi, color, through, lamp)
+      }
+      // The jelly lets about half the key through, in its own colour.
+      limTone.set(PAL.top).lerp(u.tint.value, u.tintAmt.value as number)
+      if (popped && minis) for (const m of minis) body(m.jelly.x, limTone, 0.5)
+      else body(limGeo.attributes.position.array, limTone, 0.5)
+      // A glowing toy is a lamp at night, lighting the floor, the toys and Lim around it.
+      const night = u.night.value as number
+      for (const toy of toys) {
+        if (!toy.look.group.visible || toy.worn || toy.eatenAt >= 0) continue
+        if (!body(toy.jelly.x, toyTone.set(toy.hex), 0, toy.has('glowing') ? night : 0)) break
+      }
+    })
+  }
+
   const updateShadow = (s: Shadow, body: Jelly, size: number, base: number) => {
     let minY = Infinity
     for (let i = 1; i < body.x.length; i += 3) minY = Math.min(minY, body.x[i])
@@ -2651,8 +2812,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     s.mesh.position.z = body.center[2]
     const k = 1 + lift * 0.35
     s.mesh.scale.set(size * k, size * 0.62 * k, 1)
-    // Where the key casts real shadows, the blob is only the contact under the body.
-    s.mesh.userData.strength = (keyShadows ? base * 0.55 : base) / (1 + lift * (keyShadows ? 4 : 1.6))
+    s.mesh.userData.strength = base / (1 + lift * 1.6)
   }
 
   const updateCamera = (dt: number) => {
@@ -2729,7 +2889,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       const mesh = new THREE.Mesh(ball, m)
       mesh.frustumCulled = false
       mesh.position.set(camera.position.x, camera.position.y, camera.position.z + 4)
-      castShadows(mesh)
       return mesh
     })
     const shown: THREE.Object3D[] = []
@@ -2738,7 +2897,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       o.visible = true
       shown.push(o)
     })
-    const draw = () => (post ? post.render() : renderer.render(scene, camera))
     const breathe = () => new Promise((done) => requestAnimationFrame(done))
     // The first frames that move anything run the simulation cold, slow enough to stall the entrance.
     // A few real ones here, behind the cover, get it compiled for these very bodies. (Reduced motion
@@ -2752,7 +2910,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     await renderer.compileAsync(scene, camera)
     report(0.3)
     await breathe()
-    draw()
+    paint()
     rehearse()
     const BATCHES = 3
     for (let b = 0; b < BATCHES; b++) {
@@ -2760,7 +2918,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       scene.add(...batch)
       await renderer.compileAsync(scene, camera)
       await breathe()
-      draw()
+      paint()
       rehearse()
       scene.remove(...batch)
       report(0.3 + (0.7 * (b + 1)) / BATCHES)
@@ -2772,6 +2930,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let first = true
   let rehearsing = false
   let anchorKey = ''
+  /** When the last frame eased the place. */
+  let placedAt = 0
   const frame = (dt: number) => {
     const began = performance.now()
     if (dt > 0) {
@@ -2817,7 +2977,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       updateCamera(dt)
     }
     const simmed = performance.now()
-    easePlace(pu, site, dt > 0 ? 1 - Math.exp(-3.5 * dt) : 1)
+    // The crossfade keeps to the clock, not to `dt` (capped at a 30th): at a few frames a second it took
+    // ten times as long, a day place's sky half faded in over a night page for seconds.
+    const wall = Math.max(dt, placedAt ? (began - placedAt) / 1000 : dt)
+    placedAt = began
+    easePlace(pu, site, dt > 0 ? 1 - Math.exp(-3.5 * wall) : 1)
+    u.night.value = nightLight()
+    // The sky draws nothing in the studio (its opacity is the place's share), yet shaded every pixel behind the stage.
+    backdrop.visible = pu.amount.value > 0.002
     // With something to score in, step back far enough to see the whole court.
     const far = fixtures.length ? 1 : 0
     if (court !== far) {
@@ -2834,6 +3001,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!popped) {
       // Lim is drawn as a smooth skin over the particles: all of the squash,
       // stretch and tumble, a soft-limited share of the ripples, never a crease.
+      trackMotion()
       skinJelly(limGeo, lim, flip ? 0.02 : 0.066 - 0.04 * Math.min(1, shaken), 0)
       puffCheek()
       roundBase()
@@ -2851,15 +3019,15 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     const hatOn = toys.some((toy) => toy.worn === 'hat')
     if (!popped) tuftMesh.visible = tuftHull.visible = !hatOn
+    // The glow behind Lim is night's alone: by day it covered half the stage with nothing.
+    if (!popped) halo.visible = u.night.value > 0
     weather.step(dt, t, { w: reach, h: topY }, camera, 0)
+    fillProxies()
     lighting?.update(u.night.value)
     const drawn = performance.now()
     // A rehearsal is for the simulation: nobody sees its pictures, and each one is a whole frame the
     // GPU has to work through before the stage can be shown (the warm-up's own draws cover the shaders).
-    if (!rehearsing) {
-      if (post) post.render()
-      else renderer.render(scene, camera)
-    }
+    if (!rehearsing) paint()
     const sent = performance.now()
     note(cpuMs, sent - began)
     void gpuQueue?.onSubmittedWorkDone().then(() => note(gpuMs, performance.now() - sent))
@@ -2888,6 +3056,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     pointer.dispose()
     scenery.dispose()
     post?.dispose()
+    u.proxies?.floor.dispose()
     lighting?.dispose()
     stage.dispose()
     scene.traverse((o) => {
@@ -3018,8 +3187,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       stage.requestRender()
     },
     setNight(next) {
-      u.night.value = next || air().dark ? 1 : 0
-      if (next !== night && !reducedMotion && t > 0.5) {
+      const was = dark()
+      night = next
+      u.night.value = nightLight()
+      // Lim answers only a change it can see: in a place the toggle leaves the light alone.
+      if (dark() !== was && !reducedMotion && t > 0.5) {
         active()
         if (next) {
           // Lights out: "ooh", look up at the dark, then get comfy.
@@ -3035,7 +3207,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         }
         sound.sparkle()
       }
-      night = next
       stage.requestRender()
     },
     lookAt(clientX, clientY) {

@@ -47,26 +47,32 @@ export function easePlace(u: PlaceUniforms, spec: PlaceSpec | null, k: number) {
   const to = (node: { value: number }, target: number) => {
     node.value += (target - node.value) * k
   }
+  // Arriving from the studio there is nothing to blend from: take the place's look at once and let the
+  // share alone fade it in. Tested after the first step, the share had already passed 0.02, so the sky
+  // faded in from the studio's cream and its sun from nothing, which over a night page read as a grey
+  // veil with a brown disc in it.
+  const snap = u.amount.value < 0.02 ? 1 : k
   to(u.amount, spec ? 1 : 0)
   if (!spec) {
     to(u.stars, 0)
     to(u.deep, 0)
     return
   }
-  // Arriving from the studio there is nothing to blend from: take the colours at once.
-  const snap = u.amount.value < 0.02 ? 1 : k
   const targets: Record<(typeof COLORS)[number], string> = {
     skyTop: spec.sky[0], skyBottom: spec.sky[1], floor: spec.floor, dots: spec.dots, rug: spec.rug,
     horizonColor: spec.horizonColor, orbColor: spec.orbColor,
   }
   for (const name of COLORS) u[name].value.lerp(scratch.set(targets[name]), snap)
-  PATTERNS.forEach((name, i) => to(u.pattern[i], spec.pattern === name ? 1 : 0))
-  HORIZONS.forEach((name, i) => to(u.horizon[i], spec.horizon === name ? 1 : 0))
-  to(u.sun, spec.orb === 'sun' ? 1 : 0)
-  to(u.moon, spec.orb === 'moon' ? 1 : 0)
-  to(u.planet, spec.orb === 'planet' ? 1 : 0)
-  to(u.stars, spec.stars ? 1 : 0)
-  to(u.deep, spec.scenery?.some((kind) => kind === 'coral' || kind === 'seaweed' || kind === 'fish') ? 1 : 0)
+  const look = (node: { value: number }, target: number) => {
+    node.value += (target - node.value) * snap
+  }
+  PATTERNS.forEach((name, i) => look(u.pattern[i], spec.pattern === name ? 1 : 0))
+  HORIZONS.forEach((name, i) => look(u.horizon[i], spec.horizon === name ? 1 : 0))
+  look(u.sun, spec.orb === 'sun' ? 1 : 0)
+  look(u.moon, spec.orb === 'moon' ? 1 : 0)
+  look(u.planet, spec.orb === 'planet' ? 1 : 0)
+  look(u.stars, spec.stars ? 1 : 0)
+  look(u.deep, spec.scenery?.some((kind) => kind === 'coral' || kind === 'seaweed' || kind === 'fish') ? 1 : 0)
 }
 
 export const hash = (p: V2): F => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453))

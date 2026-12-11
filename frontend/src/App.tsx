@@ -17,7 +17,7 @@ import { Composer, type ComposerHandle } from "./chat/Composer";
 import { Transcript } from "./chat/Transcript";
 import { SUGGESTIONS, followUps, prefillFrom } from "./chat/suggestions";
 import { LimStage, type LimStageHandle, type StageLoad } from "./chat/LimStage";
-import { canRender3D } from "./chat/canRender3D";
+import { mayRender3D } from "./three/canRender3D";
 import { LimLoader, LoadPill } from "./chat/LimLoader";
 import { LOAD_DEADLINE_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed, slowDetail, startTrace, traceLoad, traceVisibility, type LoadTrace } from "./chat/loader";
 import { ToyCard } from "./chat/ToyCard";
@@ -183,7 +183,7 @@ function App() {
   const [dragging, setDragging] = useState(false);
   const roomy = useSyncExternalStore(watchRoomy, isRoomy, () => true);
   // Nothing to wait for without a GPU: the drawing is the stage, so the screen never shows.
-  const [loader, sendLoader] = useReducer(loaderReducer, loaderSeen || !canRender3D(), (seen) => initialLoader(performance.now(), seen));
+  const [loader, sendLoader] = useReducer(loaderReducer, loaderSeen || !mayRender3D(), (seen) => initialLoader(performance.now(), seen));
   const held = blocking(loader);
 
   const reducedMotion = useReducedMotion();

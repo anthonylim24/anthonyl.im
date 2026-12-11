@@ -70,9 +70,10 @@ export interface FirstRoute {
 }
 
 // Only the routes where it measured faster (slow 4G, 4x CPU, 18 cold loads
-// per build): /trips by 200 to 290 ms, /breathwork by about 70 ms. On / and
-// /lab the difference was inside the noise (about 30 ms), so they load as before.
+// per build): /trips by 200 to 290 ms and /breathwork by about 70 ms. Lim
+// primes only the route so its painted stage can commit without a cold fallback.
 const FIRST_ROUTES = new Map<string, FirstRoute>([
+  ['/', { first: [App], next: [] }],
   ['/breathwork', { first: [BreathworkLayout, Home], next: [] }],
   // The layout's sign-in gate must start while the index is still downloading.
   ['/trips', { first: [TripsLayout], next: [TripsIndex] }],
