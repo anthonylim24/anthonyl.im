@@ -60,9 +60,10 @@ export type StageRenderer = { backend: 'webgpu' | 'webgl2'; tier: 'toon' | Rung 
 const LIM_HEIGHT = 1.75
 
 /**
- * The hand-off, in ms: the drawing settles onto the live Lim's still first frame as its face and ink
- * fade (`MORPH_MS`), then the canvas fades in over the bare coral body (`FADE_MS`), so one pair of
- * eyes is ever on stage. Lim makes its entrance after both; the still frame costs nothing meanwhile.
+ * The hand-off, in ms: the drawing, face and all, settles onto the live Lim's still first frame
+ * (`MORPH_MS`), then the drawing fades out as the canvas fades in (`FADE_MS`). The drawing is traced
+ * from that frame (`LimArt`), so the two are one shape and the faces fade one into the other. Lim makes
+ * its entrance after both, and the rug and the toys come in after Lim; the still frame costs nothing meanwhile.
  */
 const MORPH_MS = 320
 const FADE_MS = 260
@@ -363,8 +364,8 @@ export function LimStage({
     return () => window.clearTimeout(timer)
   }, [revealed, shown, scene, reducedMotion])
 
-  // The hand-off: the drawing slides and scales onto the live Lim's still first frame while its face
-  // and ink fade, so the one becomes the other in place rather than crossfading between two Lims.
+  // The hand-off: the drawing slides and scales onto the live Lim's still first frame, so the fade
+  // that follows swaps one Lim for the same Lim in place.
   useLayoutEffect(() => {
     const morph = morphRef.current
     const host = hostRef.current
@@ -377,7 +378,7 @@ export function LimStage({
     }
     const box = host.getBoundingClientRect()
     const r = art.getBoundingClientRect()
-    // LimArt's viewBox is 26 28 188 178: the body spans y 34 to 196 around x 120.
+    // LimArt's viewBox is 26 28 188 178: y 34 and 196 are the live Lim's head top and base, round x 120.
     const k = r.height / 178
     const cx = r.left - box.left + (120 - 26) * (r.width / 188)
     const top = r.top - box.top + (34 - 28) * k
@@ -410,7 +411,6 @@ export function LimStage({
             key={beat.n}
             mood={mood}
             shadow
-            bare={live && !reducedMotion}
             {...sx(
               s.art,
               !reducedMotion && !live && beat.n === 0 && s.artBreathe,

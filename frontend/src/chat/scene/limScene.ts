@@ -202,6 +202,14 @@ const FACE_RATE: Record<(typeof FACE_KEYS)[number], number> = {
 
 /** How long Lim's entrance runs: the probes and the models wait for it to end (`enter`). */
 const ENTRANCE_MS = 2000
+
+/** The rug spreads under Lim this long (s) into the entrance, over `RUG_S`, overshooting a little as jelly would. */
+const RUG_AT = 0.35
+const RUG_S = 0.7
+const rugSpread = (s: number) => {
+  const k = Math.min(1, Math.max(0, s / RUG_S)) - 1
+  return 1 + 2.2 * k ** 3 + 1.2 * k ** 2
+}
 /** How often a calm frame works out the slow light again (`paint`): at 30 fps, 7.5 times a second. */
 const CALM_REFRESH = 4
 
@@ -3024,11 +3032,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let anchorKey = ''
   /** When the last frame eased the place. */
   let placedAt = 0
+  /** When the rug starts to spread (`enter`). */
+  let rugAt = Infinity
   const frame = (dt: number) => {
     const began = performance.now()
     if (dt > 0) {
       t += dt
       u.time.value = t
+      if (rugAt < Infinity) {
+        u.rugGrow.value = rugSpread(t - rugAt)
+        if (t - rugAt >= RUG_S) rugAt = Infinity
+      }
       pu.time.value = t
       for (let i = queue.length - 1; i >= 0; i--) {
         if (queue[i].at <= t) queue.splice(i, 1)[0].fn()
@@ -3205,8 +3219,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     for (const spec of startWith) if (fixtureKind(spec) && !fixtures.some((f) => f.kind === fixtureKind(spec))) addFixture(spec)
     startWith.filter((spec) => !fixtureKind(spec)).slice(0, MAX_ITEMS).forEach((spec, i) => {
       // Jelly beans grow back, so there is always something to feed Lim.
-      addToy(spec, spec.name === 'jelly bean', reducedMotion ? 0 : 1.2 + i * 0.45)
+      const toy = addToy(spec, spec.name === 'jelly bean', reducedMotion ? 0 : 1.2 + i * 0.45)
+      // Off stage until Lim has arrived (`enter`), so the hand-off shows Lim alone; the warm-up still builds them.
+      if (!reducedMotion) toy.look.group.visible = toy.shadow.mesh.visible = false
     })
+    // The rug grows in after Lim too; the drawing's own rug fades with it meanwhile.
+    if (!reducedMotion) u.rugGrow.value = 0
     scenery.set(site)
     for (const toy of toys) {
       skinJelly(toy.geo, toy.jelly, 0.045, 0)
@@ -3256,7 +3274,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // After the entrance (its hop and shake take 1.6 s), so no compile lands on its frames.
     setTimeout(() => void warmProbes().then(prefetchModels), reducedMotion ? 0 : ENTRANCE_MS)
     if (reducedMotion) return
-    // Entrance: pop, hop, shake it off, then look at you.
+    // Entrance: pop, hop, shake it off, then look at you. The rug spreads under the hop, and the
+    // starter toys drop in from above the stage as Lim lands, as a returned toy does.
+    rugAt = t + RUG_AT
+    later(0.9, () => {
+      toys.forEach((toy, i) => {
+        place(toy.jelly, toy.geo, 1, toy.slot, topY + 0.4 + i * 0.45, toy.depth)
+        toy.prev = [...toy.jelly.center]
+        toy.look.group.visible = toy.shadow.mesh.visible = true
+        wakeToy(toy)
+      })
+    })
     jump(0, 4.2, 0, 0.18)
     later(0.95, () => {
       for (let k = 0; k < 4; k++) later(k * 0.08, () => lim.kick(k % 2 ? -1.3 : 1.3, 0, 0))

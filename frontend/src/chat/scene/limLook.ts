@@ -194,6 +194,8 @@ export function createLimUniforms(night: boolean, lit = false) {
     /** A bean Lim just ate shows through for a while. */
     tint: uniform(new THREE.Color('#9EE6C8')),
     tintAmt: uniform(0),
+    /** How far the studio's rug has spread, 0 to 1: it grows in under Lim once Lim is on stage. */
+    rugGrow: uniform(1),
     /** How far from the belly the tint has spread, in rest units. */
     tintLevel: uniform(3),
     disco: uniform(0),
@@ -1165,7 +1167,7 @@ export const FLOOR_Y = -0.045
 export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2, frost?: F): V3 {
   // Patterns fade out toward the horizon before they can shimmer.
   const far = smoothstep(-6, -1.5, wp.y)
-  const r = length(wp)
+  const r = length(wp).div(max(u.rugGrow, 0.01))
   const edge = float(1.6).add(cos(atan(wp.y, wp.x).mul(18)).mul(0.035))
   const ea = frost ? frost.mul(1.5) : fwidth(r).mul(1.5)
   const rug = float(1).sub(smoothstep(edge.sub(ea), edge.add(ea), r))
