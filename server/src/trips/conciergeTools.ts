@@ -775,10 +775,15 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   const [transit, walk, drive] = await Promise.all([lookup("transit"), lookup("walk"), lookup("drive")])
   if (!transit && !walk && !drive) return { error: "Google Maps returned no route. Say you could not check live." }
 
-  const out: Record<string, unknown> = { from: from.name, to: to.name }
+  const out: Record<string, unknown> = {
+    from: from.name,
+    to: to.name,
+    link: "A Google Maps link for this route is shown under your reply: don't paste a link or say there is none.",
+  }
+  const travelmode = transit?.steps?.length ? "transit" : walk && (!drive || walk.minutes <= 30) ? "walking" : "driving"
   ctx.routeLinks?.push({
     title: `${from.name} to ${to.name}`,
-    uri: `https://www.google.com/maps/dir/?api=1&origin=${from.point.lat},${from.point.lng}&destination=${to.point.lat},${to.point.lng}`,
+    uri: `https://www.google.com/maps/dir/?api=1&origin=${from.point.lat},${from.point.lng}&destination=${to.point.lat},${to.point.lng}&travelmode=${travelmode}`,
   })
   if (time && day) out.departing = `${weekday(day.date)} ${time}`
   if (walk) out.walk = `${walk.minutes} min (${walk.km} km)`

@@ -206,7 +206,9 @@ test("Concierge offline scorecard: dates, bookings, hours, sources, routes, prop
       // 19:00 in Lisbon in May is 18:00 UTC, asked in the trip's zone.
       departAt: routes.asked.find((a) => a.mode === "transit")?.departAt?.toISOString(), zone: routes.asked[0]?.timeZone,
     }, { departing: "Saturday 19:00", firstDeparture: "19:04", departAt: "2030-05-11T18:00:00.000Z", zone: "Europe/Lisbon" })
-    grade("museum to castle at 19:00", "citations", (r.find("sources") ?? []).map((s: { kind: string; title: string }) => `${s.kind}: ${s.title}`), ["maps: Tile Museum to São Jorge Castle"])
+    grade("museum to castle at 19:00", "citations", (r.find("sources") ?? []).map((s: { kind: string; uri: string; title: string }) => `${s.kind}: ${s.title} ${new URL(s.uri).searchParams.get("travelmode")}`), ["maps: Tile Museum to São Jorge Castle transit"])
+    // The model knows the link is shown, so it never claims there is none.
+    grade("museum to castle at 19:00", "citations", /shown under your reply/.test(String(route.link)), true)
   }
 
   {
