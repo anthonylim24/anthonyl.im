@@ -54,7 +54,7 @@ export function LittleBite() {
         <TopBar />
         <main>
           <Hero />
-          <Suspense fallback={null}>
+          <Suspense fallback={<div id="scan" aria-hidden="true" />}>
             <LittleBiteBelowFold />
           </Suspense>
         </main>
