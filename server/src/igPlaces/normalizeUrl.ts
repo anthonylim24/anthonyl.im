@@ -1,5 +1,10 @@
 const IG_HOSTS = new Set(['instagram.com', 'www.instagram.com', 'm.instagram.com']);
 
+/** True for an https URL on one of Instagram's own hosts. */
+export function isInstagramHost(u: URL): boolean {
+  return u.protocol === 'https:' && IG_HOSTS.has(u.hostname.toLowerCase());
+}
+
 // A post lives at /{p|reel|reels|tv}/{shortcode}, optionally behind a
 // /{username}/ prefix (newer share links), with
 // anything after the shortcode (/embed/, /c/123/, …) being a view of the

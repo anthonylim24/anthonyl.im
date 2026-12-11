@@ -1,5 +1,5 @@
 import { NonRetryableError, RetryableError } from './types';
-import { isShareLink, normalizeInstagramUrl } from './normalizeUrl';
+import { isInstagramHost, isShareLink, normalizeInstagramUrl } from './normalizeUrl';
 
 // A share link, https://www.instagram.com/share/{kind}/{token}, answers with
 // a redirect to the post it was made for (/reel/{shortcode}/?igsh=…). Only
@@ -52,13 +52,15 @@ export function createShareLinkResolver(deps: ShareLinkDeps = {}) {
 }
 
 /** The canonical Instagram post (or share link) `target` names, read against
- *  `base`; a login wall's `next=` counts. null for anything else. */
+ *  `base`; the `next=` of Instagram's own login wall counts. null for
+ *  anything else. */
 function postOf(target: string | null | undefined, base: string): string | null {
   if (!target) return null;
   let u: URL;
   try { u = new URL(target, base); } catch { return null; }
   try { return normalizeInstagramUrl(u.href); } catch { /* maybe a login wall */ }
-  const after = u.pathname.startsWith('/accounts/login') ? u.searchParams.get('next') : null;
+  if (!isInstagramHost(u) || !u.pathname.startsWith('/accounts/login')) return null;
+  const after = u.searchParams.get('next');
   if (!after?.startsWith('/')) return null;
   try { return normalizeInstagramUrl(new URL(after, 'https://www.instagram.com').href); } catch { return null; }
 }
