@@ -86,6 +86,26 @@ describe('PitHost', () => {
     expect(host.step(step({ shrink: 0 })).count).toBe(0)
   })
 
+  it('catches a long gap up only as far as it can afford, so a slow machine falls behind instead of hanging', () => {
+    // One ball in free fall, nothing in its way: how far it drops says how much time the message covered.
+    const fall = () => {
+      const host = new PitHost(4, 1)
+      host.swarm.add(0, 3, 0, 0, 0, 0, 0.1)
+      host.step(step({ bodies: [], dt: 0.5 }))
+      host.step(step({ bodies: [], dt: 0.5 }))
+      return 3 - host.swarm.p[1]
+    }
+    const quick = fall()
+    // A machine on which one small step takes a tenth of a second: far over the budget for the half-second gap.
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 100))
+    const slow = fall()
+    // Half a second of pour and fall where the steps are affordable; a fraction of it where they are not.
+    expect(quick).toBeGreaterThan(2)
+    expect(slow).toBeGreaterThan(0)
+    expect(slow).toBeLessThan(quick / 10)
+  })
+
   it('throws the balls already down with a shock, not the ones the same step pours', () => {
     const host = new PitHost(400, 6)
     for (let i = 0; i < 10; i++) host.swarm.add(-1 + i * 0.22, 0.1, 0, 0, 0, 0, 0.1)

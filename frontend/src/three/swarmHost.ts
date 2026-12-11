@@ -17,6 +17,16 @@ const CROWD_DARK = 0.42
  * a stalled tab picks up where it was instead of jumping. */
 const MAX_DT = 1 / 30
 const MAX_CATCH_UP = 15
+/** What one message may spend catching up: about the gap it was handed, so the pit keeps step with the frames
+ * that draw it, but never under `MIN_BUDGET_MS` (two frames' worth, so a quick page still catches up in one go)
+ * and never over `MAX_BUDGET_MS`. The caller hands the pit the wall time since the last step, so on a machine
+ * that draws slowly that gap is long and the catch-up is many steps; unbudgeted, a pit of 10,000 answered one
+ * message in up to 37 s here, and every push, drain and reset waited that long, the balls standing still and
+ * then jumping. Over budget the pit falls behind the clock and runs slow, which the eye forgives.
+ * `COST_EASE` is how fast its estimate of a step's cost comes back down. */
+const MIN_BUDGET_MS = 32
+const MAX_BUDGET_MS = 250
+const COST_EASE = 0.25
 
 export type PitBody = { c: [number, number, number]; half: [number, number, number]; v: [number, number, number] }
 
@@ -57,6 +67,8 @@ export class PitHost {
   private readonly layout: ReturnType<typeof pitLayout>
   private readonly movers: Mover[] = []
   private shrunk = 1
+  /** What one small step has been costing, in ms: the budget for how many the next message may take. */
+  private perStep = 1e-3
 
   constructor(cap: number, colours: number) {
     this.swarm = new Swarm(cap)
@@ -80,13 +92,23 @@ export class PitHost {
     const colliderHit = new Float32Array(s.colliders.length)
     let impact = 0
     // A long gap (a slow frame, the page busy) is caught up in steps of at most `MAX_DT`, so the pour and the
-    // settling keep to the wall clock instead of slowing with the frame rate.
-    const steps = Math.min(MAX_CATCH_UP, Math.max(1, Math.ceil(s.dt / MAX_DT - 1e-6)))
+    // settling keep to the wall clock instead of slowing with the frame rate — as far as `STEP_BUDGET_MS`
+    // of work allows. Past that the pit gives up catching up rather than the message.
+    const asked = Math.min(MAX_CATCH_UP, Math.max(1, Math.ceil(s.dt / MAX_DT - 1e-6)))
+    const budget = Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
+    const steps = Math.max(1, Math.min(asked, Math.floor(budget / this.perStep)))
     const dt = Math.min(MAX_DT, s.dt / steps)
     // Shocks throw the balls already down, before this step's pour adds any.
     for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3])
+    const t1 = performance.now()
+    let took = steps
+    let dropped = 0
     for (let k = 0; k < steps; k++) {
-      this.drop(s.drop, Math.floor((s.drop.n * (k + 1)) / steps) - Math.floor((s.drop.n * k) / steps))
+      // Over budget already, this is the last of them, and it pours whatever the message still owes.
+      const last = k + 1 === steps || performance.now() - t1 > budget
+      const due = last ? s.drop.n : Math.floor((s.drop.n * (k + 1)) / steps)
+      this.drop(s.drop, due - dropped)
+      dropped = due
       for (const c of s.colliders) c.hit = 0
       swarm.impact = 0
       swarm.step(dt, { ...s.world, colliders: s.colliders, movers })
@@ -98,7 +120,15 @@ export class PitHost {
         if (m.hit) hit[j] = 1
       })
       s.colliders.forEach((c, j) => (colliderHit[j] = Math.max(colliderHit[j], c.hit)))
+      if (last) {
+        took = k + 1
+        break
+      }
     }
+    // What a step cost here, for the next message's budget: taken at once when it rises (the budget is there
+    // to be kept) and eased back down as the pit settles and gets cheap again.
+    const cost = (performance.now() - t1) / took
+    this.perStep = Math.max(1e-3, cost > this.perStep ? cost : this.perStep + (cost - this.perStep) * COST_EASE)
     const fresh = swarm.awake > 0 || s.shrink !== this.shrunk || swarm.count !== before || s.shocks.length > 0 || s.frame === undefined
     this.shrunk = s.shrink
     const frame = s.frame ?? new Float32Array(this.layout.length)
