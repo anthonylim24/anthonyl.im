@@ -177,6 +177,8 @@ export function createLimUniforms(night: boolean, lit = false) {
     night: uniform(night ? 1 : 0),
     time: uniform(0),
     sad: uniform(0),
+    /** How far Lim's squash is from settled (0 at rest, 1 a landing's): its base is rippled while this is up (`aboveBase`). */
+    give: uniform(0),
     mouthW: uniform(0.16),
     mouthCurve: uniform(2.4),
     mouthOpen: uniform(0),
@@ -804,20 +806,27 @@ function jellyFilter(base: V3, { thick, depth }: { thick: F; depth: F }) {
  * Lim's lowest point (its proxy box's), so a hop's squash-rippled underside is cut as the rested hem is.
  * Off the floor at night the height is taken on Lim's proxy ellipsoid, at the point this one stands for
  * (seen from its middle): the skin's own height crossed the cut ripple by ripple, and the hem and its
- * ink came out as teeth along the underside. On the floor it is the skin's, so the pressed base still fades.
+ * ink came out as teeth along the underside. A landing's squash ripples the base on the floor as well,
+ * so the proxy's height holds while the squash springs (`give`). Settled on the floor it is the skin's,
+ * so the pressed base still fades.
  */
-function aboveBase(u: LimUniforms, px: Proxies): F {
+function aboveBase(u: LimUniforms, px: Proxies): { height: F; skin: F } {
   const at = px.place.element(0) as unknown as Node<'vec4'>
   const inv = (px.inverse.element(0) as unknown as Node<'vec4'>).xyz
   const lowest = at.y.sub(float(1 / MARGIN).div(inv.y))
   const base = max(lowest, FLOOR_Y)
   const onProxy = at.y.add(normalize(positionWorld.sub(at.xyz).mul(inv)).y.div(inv.y.mul(MARGIN)))
-  const aloft = smoothstep(0.02, 0.15, lowest.sub(FLOOR_Y)).mul(u.night)
-  return mix(positionWorld.y.sub(mix(float(FLOOR_Y), base, u.night)), onProxy.sub(base), aloft)
+  const aloft = max(smoothstep(0.02, 0.15, lowest.sub(FLOOR_Y)), u.give).mul(u.night)
+  const skin = positionWorld.y.sub(mix(float(FLOOR_Y), base, u.night))
+  return { height: mix(skin, onProxy.sub(base), aloft), skin }
 }
 
-/** The jelly thins to nothing over the last few hundredths of a unit above its base (`aboveBase`): the hem pressed on the floor, or rippled by a hop, is no silhouette. */
-const hem = (height: F) => smoothstep(0.045, 0.11, height)
+/**
+ * The jelly thins to nothing over the last few hundredths of a unit above its base (`aboveBase`): the hem
+ * pressed on the floor, or rippled by a hop, is no silhouette. Cut on the proxy, the ripples' tips still
+ * hung below the smooth cut as hairs, so the skin's own height takes its last 0.06 away too.
+ */
+const hem = ({ height, skin }: { height: F; skin: F }) => smoothstep(0.045, 0.11, height).mul(smoothstep(0.01, 0.06, skin))
 
 /**
  * Lim's body in the lit look, a jelly you look into. The view ray bends in at the surface, crosses
@@ -914,7 +923,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const self = { at: px.place.element(0) as unknown as Node<'vec4'>, inv: px.inverse.element(0) as unknown as Node<'vec4'> }
   const proxyUp = normalize(positionWorld.sub(self.at.xyz).mul(self.inv.xyz).mul(self.inv.xyz)).y
   const under = smoothstep(-0.6, -0.2, mix(cameraWorldMatrix.mul(vec4(n.view, 0)).y, proxyUp, u.night))
-  const height = aboveBase(u, px)
+  const base = aboveBase(u, px)
+  const height = base.height
   const rim = saturate(u.lineWidth.add(0.5).sub(height.sub(0.11).div(max(length(vec2(dFdx(height), dFdy(height))), 1e-5)))).mul(u.night)
   const rise: [F, F] = [mix(float(0.08), float(0.03), u.night), mix(float(0.42), float(0.2), u.night)]
   // At night the line is nearly the night's ink: in the body's shade it was no darker than the sky behind.
@@ -922,7 +932,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // a dark red it traced the silhouette at 2x as an outline.
   const tone = mix(mix(s.shade, s.base, 0.3).mul(0.8), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night)
   const lined = inked(seen, tone, max(lineCover(u, edge, n.view, rise).mul(under).mul(mix(float(0.5), float(1), u.night)), rim))
-  m.outputNode = lined.mul(hem(height))
+  m.outputNode = lined.mul(hem(base))
   // The skin is moved on the CPU, so the velocity the temporal resolve reprojects by comes from where each
   // vertex was when last drawn (`previous`, kept by `trackMotion` in `limScene.ts`): the resolve keeps
   // Lim's history and smooths its edges as it does every other body's.
