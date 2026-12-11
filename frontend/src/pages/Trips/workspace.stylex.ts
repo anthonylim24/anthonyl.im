@@ -413,6 +413,7 @@ export const ws = stylex.create({
   },
   sectionHead: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "0.75rem", marginBottom: "0.75rem" },
   sectionTitle: { fontSize: "1.625rem" },
+  bookingsTarget: { scrollMarginBlockStart: "9rem" },
   stats: {
     display: "grid",
     gridTemplateColumns: { default: "repeat(4, minmax(0, 1fr))", "@media (max-width: 419.98px)": "repeat(2, minmax(0, 1fr))" },
