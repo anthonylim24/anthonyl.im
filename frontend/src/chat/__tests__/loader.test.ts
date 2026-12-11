@@ -6,7 +6,14 @@ const progress = (step: Extract<LoaderEvent, { type: 'progress' }>['step'], done
 
 describe("Lim's loading bar", () => {
   it('starts on the code, from nothing', () => {
-    expect(initialLoader(1000, false)).toEqual({ phase: 'loading', step: 'code', done: 0, since: 1000 })
+    expect(initialLoader(1000, false)).toEqual({ phase: 'loading', step: 'code', done: 0, from: 0, since: 1000 })
+  })
+
+  it("carries on from the boot screen's bar instead of starting again, and still ends full", () => {
+    const carried = initialLoader(1000, false, 0.2)
+    expect(carried).toMatchObject({ done: 0.2 })
+    expect(run([progress('code', 0.1)], carried)).toMatchObject({ done: 0.28 })
+    expect(run([progress('warm', 1)], carried)).toMatchObject({ done: 1 })
   })
 
   it('follows the stage step by step, and its bar never runs backwards', () => {

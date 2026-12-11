@@ -2941,7 +2941,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // never moves anything.)
     if (!reducedMotion) {
       for (let k = 0; k < 6; k++) {
-        await breathe()
+        // A task, not a frame: a frame waits behind the GPU still drawing the paint above.
+        await new Promise((done) => setTimeout(done, 0))
         rehearsing = true
         frame(1 / 60)
         rehearsing = false
@@ -3190,13 +3191,15 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     await Promise.race([lighting?.ready.catch(() => {}), new Promise((done) => setTimeout(done, 1500))])
     alive()
     opts.onProgress?.('light', 0.5)
-    await warm((k) => opts.onProgress?.('warm', 0.5 + 0.5 * k))
+    // The last tenth is the GPU working through the warm-up (`drawn`): the bar is full as the stage is handed over.
+    await warm((k) => opts.onProgress?.('warm', 0.5 + 0.4 * k))
     alive()
     opts.onTier?.(tier)
     // One still frame, so the page can show the stage the moment it is revealed.
     frame(0)
     await drawn()
     alive()
+    opts.onProgress?.('warm', 1)
   }
   try {
     await bringUp()

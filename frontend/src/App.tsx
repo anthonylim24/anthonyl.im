@@ -8,6 +8,7 @@ import { useReducedMotion } from "./hooks/useReducedMotion";
 import { track } from "./lib/analytics";
 import { reportClientEvent } from "./lib/telemetry";
 import { syncThemeColor } from "./lib/themeColor";
+import { bootShare } from "./lib/bootScreen";
 import { chatbot } from "./styles/chatbot.stylex";
 import { captionAfterCheer } from "./styles/limLoader.stylex";
 import { layout } from "./styles/common.stylex";
@@ -180,7 +181,7 @@ function App() {
   const [dragging, setDragging] = useState(false);
   const roomy = useSyncExternalStore(watchRoomy, isRoomy, () => true);
   // Nothing to wait for without a GPU: the drawing is the stage, so the bar never shows.
-  const [loader, sendLoader] = useReducer(loaderReducer, loaderSeen || !mayRender3D(), (seen) => initialLoader(performance.now(), seen));
+  const [loader, sendLoader] = useReducer(loaderReducer, loaderSeen || !mayRender3D(), (seen) => initialLoader(performance.now(), seen, bootShare()));
 
   const reducedMotion = useReducedMotion();
   const toyButtonRef = useRef<HTMLButtonElement>(null);

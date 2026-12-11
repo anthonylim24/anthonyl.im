@@ -347,7 +347,8 @@ export function LimStage({
     }
   }, [reducedMotion, graphics, rebuilds, emote, setStage])
 
-  useEffect(() => {
+  // In the commit that shows the stage, so the bar never says it is loading over a live Lim.
+  useLayoutEffect(() => {
     if (stage.kind === 'live') onLoadRef.current?.({ kind: 'ready' })
     else if (stage.kind === 'failed') onLoadRef.current?.({ kind: 'failed' })
   }, [stage.kind])

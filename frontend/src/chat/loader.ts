@@ -9,8 +9,11 @@ import type { StageLoad, StageRenderer } from './LimStage'
 export type LoadStep = Extract<StageLoad, { kind: 'loading' }>['step']
 
 export type LoaderState =
-  /** The bar on the stage. `since`: when the load began, in ms. */
-  | { phase: 'loading'; step: LoadStep; done: number; since: number }
+  /**
+   * The bar on the stage. `since`: when the load began, in ms. `from`: where the boot screen's bar had
+   * got to when the page took over; the stage's reports fill the rest of the bar from there.
+   */
+  | { phase: 'loading'; step: LoadStep; done: number; from: number; since: number }
   /** For the rest of the visit. `arrived`: the live stage came up (the bar cheers on its way out). */
   | { phase: 'gone'; arrived: boolean }
 
@@ -22,9 +25,9 @@ export type LoaderEvent =
 /** Past this the load is reported as slow (`lim_stage_slow`); the bar keeps going. */
 export const LOAD_DEADLINE_MS = 12_000
 
-/** `seen`: the bar has already been and gone during this visit. */
-export const initialLoader = (now: number, seen: boolean): LoaderState =>
-  seen ? { phase: 'gone', arrived: false } : { phase: 'loading', step: 'code', done: 0, since: now }
+/** `seen`: the bar has already been and gone during this visit. `from`: the boot screen's bar, 0 to 1, carried over. */
+export const initialLoader = (now: number, seen: boolean, from = 0): LoaderState =>
+  seen ? { phase: 'gone', arrived: false } : { phase: 'loading', step: 'code', done: from, from, since: now }
 
 export const loaderEvent = (load: StageLoad): LoaderEvent =>
   load.kind === 'loading' ? { type: 'progress', step: load.step, done: load.done } : load.kind === 'ready' ? { type: 'ready' } : { type: 'failed' }
@@ -34,7 +37,7 @@ export function loaderReducer(state: LoaderState, event: LoaderEvent): LoaderSta
   if (event.type === 'ready') return { phase: 'gone', arrived: true }
   if (event.type === 'failed') return { phase: 'gone', arrived: false }
   // A rebuild starts its count again; the bar never runs backwards.
-  const done = Math.max(state.done, Math.min(event.done, 1))
+  const done = Math.max(state.done, state.from + (1 - state.from) * Math.min(event.done, 1))
   return done === state.done && event.step === state.step ? state : { ...state, step: event.step, done }
 }
 

@@ -6,7 +6,7 @@ afterEach(cleanup)
 
 describe('StageLoader', () => {
   it('reports the real progress and says what is happening', () => {
-    render(<StageLoader state={{ phase: 'loading', step: 'toys', done: 0.45, since: 0 }} />)
+    render(<StageLoader state={{ phase: 'loading', step: 'toys', done: 0.45, from: 0, since: 0 }} />)
     const bar = screen.getByRole('progressbar')
     expect(bar).toHaveAttribute('aria-valuenow', '45')
     expect(bar).toHaveAttribute('aria-valuetext', '45%, Unpacking the toy box')
