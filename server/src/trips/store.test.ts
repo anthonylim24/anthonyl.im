@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { Hono } from "hono"
 import { createSupabaseClient } from "../igPlaces/supabase"
+import { createTripsRouter } from "../routes/trips"
 import { MemoryTripStore, SupabaseTripStore } from "./store"
 import type { Trip } from "./types"
 
@@ -76,6 +78,15 @@ function fakePostgrest(rows: Row[]) {
   const COLUMNS = new Set(["id", "owner_id", "updated_at", "doc"])
   const reject = (message: string) => new Response(JSON.stringify({ message }), { status: 400 })
   const matches = (row: Row, key: string, value: string): boolean | string => {
+    if (key === "or") {
+      const quoted = '"(?:[^"\\\\]|\\\\.)*"'
+      const pair = new RegExp(`^\\(([^.,]+)\\.(eq|cs)\\.(${quoted}),([^.,]+)\\.(eq|cs)\\.(${quoted})\\)$`).exec(value)
+      if (!pair) return `unsupported or=${value}`
+      const [, first, firstOp, firstValue, second, secondOp, secondValue] = pair
+      const a = matches(row, first!, `${firstOp}.${JSON.parse(firstValue!)}`)
+      const b = matches(row, second!, `${secondOp}.${JSON.parse(secondValue!)}`)
+      return typeof a === "string" ? a : typeof b === "string" ? b : a || b
+    }
     const [op, ...rest] = value.split(".")
     const arg = rest.join(".")
     if (COLUMNS.has(key) && op === "eq") return String(row[key as keyof Row]) === arg
@@ -124,6 +135,40 @@ function fakePostgrest(rows: Row[]) {
 
 const rowOf = (t: Trip): Row => ({ id: t.id, owner_id: t.ownerId, updated_at: t.updatedAt, doc: t })
 
+describe("Trips permalink reads", () => {
+  const bySlug = trip("shared", { slug: "tokyo-2026", collaborators: [{ userId: "user_a", role: "viewer" }] })
+  const byId = trip("tokyo-2026", { ownerId: "user_b" })
+
+  function mount(trips: Trip[], userId: string) {
+    const { store, answers } = fakePostgrest(trips.map(rowOf))
+    const app = new Hono()
+    app.route("/api/trips", createTripsRouter({ store, verifyAuth: async () => userId }))
+    return { app, answers }
+  }
+
+  test("a permalink resolves in one database request and returns the caller's access", async () => {
+    const { app, answers } = mount([bySlug], "user_a")
+    const res = await app.request("/api/trips/tokyo-2026")
+    expect(res.status).toBe(200)
+    expect(answers).toHaveLength(1)
+    expect(await res.json()).toEqual({ trip: bySlug, access: "view" })
+  })
+
+  test("an exact ID wins even if the matching slug comes first or is the only visible trip", async () => {
+    const owner = mount([bySlug, byId], "user_b")
+    const res = await owner.app.request("/api/trips/tokyo-2026")
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ trip: byId, access: "owner" })
+    expect(owner.answers).toHaveLength(1)
+
+    const viewer = mount([bySlug, byId], "user_a")
+    const denied = await viewer.app.request("/api/trips/tokyo-2026")
+    expect(denied.status).toBe(404)
+    expect(await denied.json()).toEqual({ error: "trip not found" })
+    expect(viewer.answers).toHaveLength(1)
+  })
+})
+
 describe("SupabaseTripStore compare-and-set", () => {
   const big = trip("t1", { description: "가".repeat(200_000) })
 
@@ -157,11 +202,8 @@ describe("listVisible", () => {
 
   test("Supabase asks for the trips the user owns or is on, and never downloads the rest", async () => {
     const { store, answers } = fakePostgrest(trips.map(rowOf))
-    expect(ids(await store.listVisible("user_a"))).toEqual(["mine", "odd", "shared"])
-    expect(answers.map((a) => a.query).sort()).toEqual([
-      '?doc->collaborators=cs.[{"userId":"user_a"}]&select=doc',
-      "?owner_id=eq.user_a&select=doc",
-    ])
+    expect((await store.listVisible("user_a")).map((t) => t.id)).toEqual(["mine", "odd", "shared"])
+    expect(answers).toHaveLength(1)
     expect(answers.reduce((sum, a) => sum + a.bytes, 0)).toBeLessThan(10_000)
   })
 

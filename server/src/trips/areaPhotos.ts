@@ -168,6 +168,7 @@ export function createGoogleAreaPhotos(
 ): AreaPhotoLookup {
   const answers = lapsing<AreaPhoto>(500, now)
   const subjects = lapsing<Subject>(500, now)
+  const pending = new Map<string, Promise<AreaPhoto>>()
 
   const call = async (url: string, init: RequestInit) => {
     const res = await fetchImpl(url, {
@@ -229,12 +230,12 @@ export function createGoogleAreaPhotos(
     )
   }
 
-  const subjectFor = async (query: AreaPhotoQuery): Promise<Subject> => {
+  const subjectFor = async (query: AreaPhotoQuery, stop: PhotoStop | null): Promise<Subject> => {
     const place = await areaPlace(query)
     if (place) return { place }
-    const stop = standInStop(query.stops)
-    const stand = stop ? await stopPlace(stop) : null
-    return stand?.photos?.length ? { place: stand, of: stop!.name } : null
+    if (!stop) return null
+    const stand = await stopPlace(stop)
+    return stand?.photos?.length ? { place: stand, of: stop.name } : null
   }
 
   const photoUri = async (name: string): Promise<string | null> => {
@@ -250,13 +251,10 @@ export function createGoogleAreaPhotos(
     }
   }
 
-  return async (query) => {
-    const key = `${foldName(query.name)}|${foldName(query.city)}|${query.centre.lat.toFixed(2)},${query.centre.lng.toFixed(2)}`
-    const known = answers.get(key)
-    if (known) return known
+  const load = async (query: AreaPhotoQuery, key: string, stop: PhotoStop | null): Promise<AreaPhoto> => {
     let subject = subjects.get(key)
     if (subject === undefined) {
-      subject = await subjectFor(query)
+      subject = await subjectFor(query, stop)
       subjects.set(key, subject, placeTtlMs)
     }
     const wanted = (subject?.place.photos ?? []).filter((photo) => photo.name).slice(0, AREA_PHOTOS)
@@ -266,5 +264,21 @@ export function createGoogleAreaPhotos(
     // A photo that failed to resolve is worth asking for again soon; a place with none is an answer.
     if (photos.length === wanted.length) answers.set(key, answer, ttlMs)
     return answer
+  }
+
+  return async (query) => {
+    const key = `${foldName(query.name)}|${foldName(query.city)}|${query.centre.lat.toFixed(2)},${query.centre.lng.toFixed(2)}`
+    const known = answers.get(key)
+    if (known) return known
+    const stop = standInStop(query.stops)
+    const requestKey = JSON.stringify([
+      query.name, query.localName, query.city, query.centre.lat, query.centre.lng, query.reachM,
+      stop ? [stop.name, stop.lat, stop.lng, stop.placeId] : null,
+    ])
+    const active = pending.get(requestKey)
+    if (active) return active
+    const work = load(query, key, stop).finally(() => pending.delete(requestKey))
+    pending.set(requestKey, work)
+    return work
   }
 }

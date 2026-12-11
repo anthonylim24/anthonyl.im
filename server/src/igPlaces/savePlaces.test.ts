@@ -1,6 +1,7 @@
 // server/src/igPlaces/savePlaces.test.ts
 import { test, expect, describe, mock } from 'bun:test';
 import { createSavePlaces, upsertPostFactory } from './savePlaces';
+import { createSupabaseClient } from './supabase';
 import type { EnrichedPlace, PostPayload } from './types';
 
 const payload: PostPayload = {
@@ -18,30 +19,76 @@ const place = (over: Partial<EnrichedPlace> = {}): EnrichedPlace => ({
 });
 
 describe('upsertPost', () => {
-  test('inserts a new post row, returns id', async () => {
-    const insert = mock(async () => [{ id: 42 }]);
-    const sb: any = { insert };
-    const upsert = upsertPostFactory(sb);
+  test('upserts through ig_upsert_post and returns the id', async () => {
+    const rpc = mock(async () => 42);
+    const upsert = upsertPostFactory({ rpc } as any);
     const id = await upsert('dedupe-A', 'https://i', payload, undefined, undefined);
     expect(id).toBe(42);
-    expect((insert.mock.calls[0] as any[])[0]).toBe('instagram_posts');
-    expect((insert.mock.calls[0] as any[])[2]).toEqual(
-      { onConflict: 'dedupe_key', returning: 'representation' },
-    );
+    expect((rpc.mock.calls[0] as any[])[0]).toBe('ig_upsert_post');
+    expect((rpc.mock.calls[0] as any[])[1]).toMatchObject({
+      p_dedupe_key: 'dedupe-A', p_url: 'https://i', p_shortcode: 'A', p_caption: 'C',
+      p_transcript: null, p_ocr_text: null, p_owner_username: null, p_location_tag: null, p_media: null,
+    });
   });
-});
 
-describe('upsertPost media', () => {
-  test('kept pictures are written; none kept leaves the column alone', async () => {
-    const insert = mock(async () => [{ id: 42 }]);
-    const upsert = upsertPostFactory({ insert } as any);
+  test('kept pictures are sent; none kept is sent as not produced', async () => {
+    const rpc = mock(async () => 42);
+    const upsert = upsertPostFactory({ rpc } as any);
     await upsert('d', 'https://i', payload, undefined, undefined, [{ n: 0, type: 'image' }]);
     await upsert('d', 'https://i', payload, undefined, undefined, []);
     await upsert('d', 'https://i', payload, undefined, undefined);
+    const media = rpc.mock.calls.map((call) => ((call as any[])[1] as any).p_media);
+    expect(media).toEqual([[{ n: 0, type: 'image' }], null, null]);
+  });
+
+  test('before ig_upsert_post exists, a plain upsert keeps the same post and clears another', async () => {
+    const rpc = mock(async () => { throw new Error('supabase POST /rpc/ig_upsert_post → 404: {"code":"PGRST202"}'); });
+    let stored = 'A';
+    const select = mock(async () => [{ shortcode: stored }]);
+    const insert = mock(async () => [{ id: 9 }]);
+    const upsert = upsertPostFactory({ rpc, select, insert } as any);
+    expect(await upsert('d', 'https://i', payload, undefined, undefined)).toBe(9);
+    stored = 'OTHER';
+    await upsert('d', 'https://i', payload, undefined, undefined);
     const rows = insert.mock.calls.map((call) => (call as any[])[1]);
-    expect(rows[0].media).toEqual([{ n: 0, type: 'image' }]);
-    expect('media' in rows[1]).toBe(false);
-    expect('media' in rows[2]).toBe(false);
+    expect('transcript' in rows[0]).toBe(false);
+    expect(rows[1]).toMatchObject({ transcript: null, ocr_text: null, media: [] });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  test('a 200 from ig_upsert_post with an empty or garbled body fails the write instead of giving post id 0', async () => {
+    for (const body of ['', 'null', '{}', '[]', '0', '-3', '1.5', '"abc"', '<html>bad gateway</html>']) {
+      const sb = createSupabaseClient({
+        url: 'https://sb.test', serviceKey: 'k',
+        fetch: (async () => new Response(body, { status: 200 })) as unknown as typeof fetch,
+      });
+      await expect(upsertPostFactory(sb)('d', 'https://i', payload, undefined, undefined))
+        .rejects.toThrow('returned no post id');
+    }
+  });
+
+  test('a post id sent as a number or a numeric string is the post id', async () => {
+    for (const body of ['42', '"42"']) {
+      const sb = createSupabaseClient({
+        url: 'https://sb.test', serviceKey: 'k',
+        fetch: (async () => new Response(body, { status: 200 })) as unknown as typeof fetch,
+      });
+      expect(await upsertPostFactory(sb)('d', 'https://i', payload, undefined, undefined)).toBe(42);
+    }
+  });
+
+  test('the plain upsert fails the write when no row comes back', async () => {
+    const rpc = mock(async () => { throw new Error('{"code":"PGRST202"}'); });
+    const upsert = upsertPostFactory({ rpc, select: mock(async () => []), insert: mock(async () => []) } as any);
+    await expect(upsert('d', 'https://i', payload, undefined, undefined)).rejects.toThrow('returned no post id');
+  });
+
+  test('any other ig_upsert_post failure fails the write', async () => {
+    const rpc = mock(async () => { throw new Error('supabase POST /rpc/ig_upsert_post → 503'); });
+    const insert = mock(async () => [{ id: 9 }]);
+    const upsert = upsertPostFactory({ rpc, insert } as any);
+    await expect(upsert('d', 'https://i', payload, undefined, undefined)).rejects.toThrow('503');
+    expect(insert).not.toHaveBeenCalled();
   });
 });
 

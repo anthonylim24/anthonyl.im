@@ -2,8 +2,19 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createJobLister, downloadImage, downloadVideo, listExtractedPlaces } from './wire';
+import { createJobLister, downloadImage, downloadVideo, listExtractedPlaces, ytDlpDownloadArgs } from './wire';
 import { createSupabaseClient } from './supabase';
+
+describe('yt-dlp download arguments', () => {
+  test('the post address comes after `--`, so yt-dlp never reads it as an option', () => {
+    for (const cookies of [undefined, '/run/cookies.txt']) {
+      const args = ytDlpDownloadArgs('https://www.instagram.com/reel/BBB', '/tmp/x/video.%(ext)s', cookies);
+      expect(args.at(-1)).toBe('https://www.instagram.com/reel/BBB');
+      expect(args.at(-2)).toBe('--');
+      expect(args.indexOf('--')).toBe(args.length - 2);
+    }
+  });
+});
 
 describe('media downloads', () => {
   const realFetch = globalThis.fetch;
