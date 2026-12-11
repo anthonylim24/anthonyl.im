@@ -80,8 +80,7 @@ beforeEach(async () => {
     create unique index on public.instagram_places (user_id, google_place_id) where google_place_id is not null;
     create unique index on public.instagram_places (post_id, user_id, name);
   `);
-  // The share migration twice: rerunning it is safe.
-  for (const sql of [...migrations, migrations[1]]) await db.exec(sql);
+  await db.exec(migrations[0]);
 });
 
 /** A finished import of the post by `userId`, with the places it extracted. */
@@ -130,6 +129,12 @@ async function job(userId: string) {
 const everyPlace = [...extracted].sort().map((name) => ({ name, status: 'extracted' }));
 
 describe('ig_share_places_from_other_user on Postgres', () => {
+  beforeEach(async () => {
+    // The share migration twice: rerunning it is safe.
+    await db.exec(migrations[1]);
+    await db.exec(migrations[1]);
+  });
+
   test('a later importer gets every place the extraction produced, not only those the first importer kept', async () => {
     const postId = await finishedImport('mallory');
     await remove('mallory', ['Rival Restaurant', 'Night Market']);
@@ -320,6 +325,19 @@ describe('ig_share_places_from_other_user on Postgres', () => {
     expect(await extraction('carol')).toEqual(worker);
   });
 
+  test('worker inserts stamp extraction time but copying an unknown extraction leaves it unknown', async () => {
+    await finishedImport('worker');
+    const times = async (userId: string) => (await db.query<{ name: string; extracted_at: string | null }>(
+      `select name, extracted_at::text from public.instagram_places where user_id = $1 order by name`, [userId])).rows;
+    const original = await times('worker');
+    await db.exec(`update public.instagram_places set extracted_at = null where user_id = 'worker' and name = 'Night Market'`);
+
+    expect(await enqueueAndShare('carol')).toBe(3);
+    expect(await times('carol')).toEqual(original.map((row) =>
+      row.name === 'Night Market' ? { ...row, extracted_at: null } : row));
+    expect(original.every((row) => row.extracted_at !== null)).toBe(true);
+  });
+
   test('only the service role may call ig_share_places_from_other_user', async () => {
     const res = await db.query<{ role: string; allowed: boolean }>(
       `select r as role, has_function_privilege(r, 'public.ig_share_places_from_other_user(text, text)', 'execute') as allowed
@@ -329,4 +347,23 @@ describe('ig_share_places_from_other_user on Postgres', () => {
       { role: 'anon', allowed: false }, { role: 'authenticated', allowed: false }, { role: 'service_role', allowed: true },
     ]);
   });
+});
+
+test('an instant copy made before upgrading cannot outrank known extraction details', async () => {
+  const postId = await finishedImport('caption');
+  expect(await enqueueAndShare('legacy-copy')).toBe(3);
+  await db.exec(`update public.instagram_places set created_at = '2099-01-01' where user_id = 'legacy-copy'`);
+  await db.exec(migrations[1]);
+
+  await db.query(
+    `insert into public.instagram_jobs (user_id, url, dedupe_key, status, step, post_id, attempts)
+     values ('video', $1, $1, 'done', 'done', $2, 1)`,
+    ['https://www.instagram.com/share/reel/alias', postId]);
+  await db.query(
+    `insert into public.instagram_places (post_id, user_id, name, google_place_id)
+     values ($1, 'video', 'Cafe seen in the video', 'g-0')`, [postId]);
+  await db.exec(`update public.instagram_places set category = 'cafe' where user_id = 'video'`);
+
+  expect(await enqueueAndShare('carol')).toBe(3);
+  expect(await places('carol')).toContainEqual({ name: 'Cafe seen in the video', status: 'extracted' });
 });
