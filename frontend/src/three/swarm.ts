@@ -126,7 +126,8 @@ export class Swarm {
   private readonly cell: Int32Array
   private cellStart = new Int32Array(1)
   private readonly cellItems: Int32Array
-  private size = 0.2
+  /** The grid's cell, a ball across: the biggest live ball's diameter, taken again each sort. */
+  private size = 0.1
   private gx = 0
   private gy = 0
   private gz = 0
@@ -179,8 +180,6 @@ export class Swarm {
     this.hung[i] = 0
     this.crowd[i] = 0
     this.born[i] = this.births++
-    // The grid's cells are a ball across: big enough for the biggest.
-    this.size = Math.max(this.size, 2 * r)
     return i
   }
 
@@ -251,7 +250,7 @@ export class Swarm {
       p[k + 1] += v[k + 1] * keep * h
       p[k + 2] += v[k + 2] * keep * h
     }
-    this.sort(w)
+    this.sort()
     // Two passes: one alone left a heap's balls nudging each other on, too fast to sleep.
     this.pairs(true)
     this.pairs(false)
@@ -470,17 +469,40 @@ export class Swarm {
   }
 
   /**
-   * Lays the grid over the stage (cells a ball across) and counting-sorts every ball into it: cell c's balls
-   * are cellItems[cellStart[c] .. cellStart[c + 1]). A ball outside the stage counts in the nearest cell.
+   * Lays the grid over the balls (cells a ball across) and counting-sorts every ball into it: cell c's balls
+   * are cellItems[cellStart[c] .. cellStart[c + 1]). A ball outside the grid counts in the nearest cell.
+   *
+   * The cell is the biggest ball of this pour across and the grid covers only where the balls are, both taken
+   * again here: held at the biggest ball ever added and laid over the whole stage, a pit of small balls scanned
+   * cells several times the volume it needed and cleared cells it never used. At 10,000 that was a third of the
+   * cost of settling.
    */
-  private sort(w: SwarmWorld) {
-    const { p, count, cell, cellItems, size } = this
-    this.gx = w.minX
-    this.gy = w.floor
-    this.gz = w.minZ
-    const nx = (this.nx = Math.max(1, Math.ceil((w.maxX - w.minX) / size)))
-    const ny = (this.ny = Math.max(1, Math.ceil((w.top - w.floor) / size)))
-    const nz = (this.nz = Math.max(1, Math.ceil((w.maxZ - w.minZ) / size)))
+  private sort() {
+    const { p, r, count, cell, cellItems } = this
+    let big = 0
+    let x0 = Infinity
+    let y0 = Infinity
+    let z0 = Infinity
+    let x1 = -Infinity
+    let y1 = -Infinity
+    let z1 = -Infinity
+    for (let i = 0; i < count; i++) {
+      if (r[i] > big) big = r[i]
+      const k = i * 3
+      if (p[k] < x0) x0 = p[k]
+      if (p[k] > x1) x1 = p[k]
+      if (p[k + 1] < y0) y0 = p[k + 1]
+      if (p[k + 1] > y1) y1 = p[k + 1]
+      if (p[k + 2] < z0) z0 = p[k + 2]
+      if (p[k + 2] > z1) z1 = p[k + 2]
+    }
+    const size = (this.size = Math.max(1e-3, 2 * big))
+    this.gx = x0
+    this.gy = y0
+    this.gz = z0
+    const nx = (this.nx = Math.max(1, Math.ceil((x1 - x0) / size) + 1))
+    const ny = (this.ny = Math.max(1, Math.ceil((y1 - y0) / size) + 1))
+    const nz = (this.nz = Math.max(1, Math.ceil((z1 - z0) / size) + 1))
     if (this.cellStart.length < nx * ny * nz + 1) this.cellStart = new Int32Array(nx * ny * nz + 1)
     const cellStart = this.cellStart
     const cells = nx * ny * nz

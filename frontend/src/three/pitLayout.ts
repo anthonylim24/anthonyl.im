@@ -1,7 +1,9 @@
 /**
- * Where the ball pit's frame (`swarmHost.ts`) keeps each part, apart from the simulation so the scene can read a
- * frame without loading it. Per colour, `slots` matrices (16 floats) then `slots` tints (3 floats); then one
- * shadow matrix per ball. Ball i is colour `i % colours`, slot `floor(i / colours)`.
+ * The parts of the ball pit the scene needs without loading the simulation (`swarmHost.ts`, a lazy chunk):
+ * where a frame keeps each thing, and how big a pour's balls are.
+ *
+ * Per colour, `slots` matrices (16 floats) then `slots` tints (3 floats); then one shadow matrix per ball.
+ * Ball i is colour `i % colours`, slot `floor(i / colours)`.
  */
 export const pitLayout = (cap: number, colours: number) => {
   const slots = Math.ceil(cap / colours)
@@ -11,3 +13,19 @@ export const pitLayout = (cap: number, colours: number) => {
 
 /** Balls of colour c among the first `count`. */
 export const pitCountOf = (count: number, colours: number, c: number) => Math.max(0, Math.ceil((count - c) / colours))
+
+/** A ball's radius runs from `BALL_R` to `BALL_R + BALL_SPREAD`, times the pour's `size`. */
+export const BALL_R = 0.085
+export const BALL_SPREAD = 0.03
+/** One ball's mean volume at `size` 1. */
+const BALL_VOLUME = ((4 / 3) * Math.PI * ((BALL_R + BALL_SPREAD) ** 4 - BALL_R ** 4)) / (4 * BALL_SPREAD)
+/** Balls never grow past this (a handful of them would be beach balls) nor shrink past it (a pit of grit). */
+const MIN_SIZE = 0.35
+const MAX_SIZE = 1.2
+
+/**
+ * The `size` to pour `n` balls whose own volume would lie `fill` deep over `area` of pit floor, so a pour of
+ * any size settles to the same depth on the same stage.
+ */
+export const pitBallSize = (n: number, area: number, fill: number) =>
+  Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.cbrt((area * fill) / (Math.max(1, n) * BALL_VOLUME))))

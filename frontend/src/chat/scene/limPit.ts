@@ -15,7 +15,8 @@ export type PitSim = {
   dispose(): void
 }
 
-export function startPit(cap: number, colours: number): PitSim {
+/** `answered` is called when a step's answer arrives, for an owner that is not drawing every frame. */
+export function startPit(cap: number, colours: number, answered?: () => void): PitSim {
   let latest: PitFrame | null = null
   let busy = false
   /** The step in flight was sent before a `reset`: its answer is dropped. */
@@ -28,6 +29,7 @@ export function startPit(cap: number, colours: number): PitSim {
       if (!stale) latest = e.data
       stale = false
       busy = false
+      answered?.()
     }
     // A worker that fails to load: the pit carries on, empty, on this thread.
     worker.onerror = () => {
@@ -47,6 +49,8 @@ export function startPit(cap: number, colours: number): PitSim {
     send(step) {
       if (inline || !worker) {
         latest = (inline ??= new PitHost(cap, colours)).step(step)
+        // Never inside the caller's own frame, which would take this answer and then throw its buffer away.
+        if (answered) queueMicrotask(answered)
         return
       }
       busy = true

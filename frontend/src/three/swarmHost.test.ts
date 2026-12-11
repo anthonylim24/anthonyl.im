@@ -72,6 +72,64 @@ describe('PitHost', () => {
     }
   })
 
+  it('leaves out the balls that a wall of balls in front of them covers, and draws the rest', () => {
+    const host = new PitHost(1000, 1)
+    const eye = [0, 0, 10] as const
+    // Two walls of touching balls facing the eye, one a unit behind the other, and one ball off to the side
+    // with nothing in its way.
+    const wall = (z: number) => {
+      for (let a = -10; a <= 10; a++) for (let b = -10; b <= 10; b++) host.swarm.add(a * 0.14, b * 0.14, z, 0, 0, 0, 0.1)
+    }
+    wall(1)
+    wall(0)
+    const alone = host.swarm.add(1.9, 0, 1, 0, 0, 0, 0.1)
+    const total = host.swarm.count
+    const at = pitLayout(1000, 1)
+    const run = (over: Partial<PitStep>) => {
+      const out = host.step(step({ bodies: [], dt: 0, ...over }))
+      const drawn = out.counts[0]
+      return { out, drawn, has: (x: number, y: number, z: number) => Array.from({ length: drawn }, (_, i) => at.matrices(0) + i * 16).some((o) => out.frame[o + 12] === x && out.frame[o + 13] === y && out.frame[o + 14] === z) }
+    }
+    expect(run({}).drawn).toBe(total)
+    const { out, drawn, has } = run({ eye })
+    expect(drawn).toBeLessThan(total * 0.7)
+    expect(out.counts[1]).toBe(drawn)
+    // The front wall and the ball with its own view of the eye are drawn; the back wall's middle is not.
+    expect(has(0, 0, 1)).toBe(true)
+    expect(has(host.swarm.p[alone * 3], 0, 1)).toBe(true)
+    expect(has(0, 0, 0)).toBe(false)
+  })
+
+  it('pours and settles a whole pit inside one step, for a stage that is not allowed to move', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seeded(3))
+    const n = 1500
+    const host = new PitHost(n, 6)
+    const out = host.step(step({ settle: 12, drop: { ...step().drop, n, size: 0.9 } }))
+    expect(out.count).toBe(n)
+    expect(out.awake).toBe(0)
+    expect(out.fresh).toBe(true)
+    // On the floor and inside the walls, as a settled pit is: nothing left in mid-air.
+    const tops: number[] = []
+    for (let i = 0; i < n; i++) {
+      expect(host.swarm.p[i * 3 + 1]).toBeGreaterThan(0)
+      expect(Math.abs(host.swarm.p[i * 3])).toBeLessThan(4.6)
+      tops.push(host.swarm.p[i * 3 + 1] + host.swarm.r[i])
+    }
+    expect(Math.max(...tops)).toBeLessThan(1.6)
+  }, 30_000)
+
+  it('draws a settled pour into a full pit, which swaps balls without changing the count', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seeded(3))
+    const n = 300
+    const host = new PitHost(n, 6)
+    const first = host.step(step({ settle: 12, drop: { ...step().drop, n, size: 0.9 } }))
+    expect(first.count).toBe(n)
+    const second = host.step(step({ frame: first.frame, settle: 12, drop: { ...step().drop, n: n / 2, size: 0.9 } }))
+    expect(second.count).toBe(n)
+    expect(second.awake).toBe(0)
+    expect(second.fresh).toBe(true)
+  }, 30_000)
+
   it('hands back the pushes a body took, and empties the pit when it has drained', () => {
     const host = new PitHost(400, 6)
     const body = lim()
@@ -84,6 +142,26 @@ describe('PitHost', () => {
     }
     expect(pushed).toBeGreaterThan(0)
     expect(host.step(step({ shrink: 0 })).count).toBe(0)
+  })
+
+  it('catches a long gap up only as far as it can afford, so a slow machine falls behind instead of hanging', () => {
+    // One ball in free fall, nothing in its way: how far it drops says how much time the message covered.
+    const fall = () => {
+      const host = new PitHost(4, 1)
+      host.swarm.add(0, 3, 0, 0, 0, 0, 0.1)
+      host.step(step({ bodies: [], dt: 0.5 }))
+      host.step(step({ bodies: [], dt: 0.5 }))
+      return 3 - host.swarm.p[1]
+    }
+    const quick = fall()
+    // A machine on which one small step takes a tenth of a second: far over the budget for the half-second gap.
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 100))
+    const slow = fall()
+    // Half a second of pour and fall where the steps are affordable; a fraction of it where they are not.
+    expect(quick).toBeGreaterThan(2)
+    expect(slow).toBeGreaterThan(0)
+    expect(slow).toBeLessThan(quick / 10)
   })
 
   it('throws the balls already down with a shock, not the ones the same step pours', () => {

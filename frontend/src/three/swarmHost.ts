@@ -9,7 +9,7 @@
  */
 import type { Collider } from './physics'
 import { Swarm, type Mover, type SwarmWorld } from './swarm'
-import { pitLayout } from './pitLayout'
+import { BALL_R, BALL_SPREAD, pitLayout } from './pitLayout'
 
 /** Darkest a buried ball gets (its tint), from 3 crowding neighbours up to 10. */
 const CROWD_DARK = 0.42
@@ -17,6 +17,27 @@ const CROWD_DARK = 0.42
  * a stalled tab picks up where it was instead of jumping. */
 const MAX_DT = 1 / 30
 const MAX_CATCH_UP = 15
+/** What one message may spend catching up: about the gap it was handed, so the pit keeps step with the frames
+ * that draw it, but never under `MIN_BUDGET_MS` (two frames' worth, so a quick page still catches up in one go)
+ * and never over `MAX_BUDGET_MS`. The caller hands the pit the wall time since the last step, so on a machine
+ * that draws slowly that gap is long and the catch-up is many steps; unbudgeted, a pit of 10,000 answered one
+ * message in up to 37 s here, and every push, drain and reset waited that long, the balls standing still and
+ * then jumping. Over budget the pit falls behind the clock and runs slow, which the eye forgives.
+ * `COST_EASE` is how fast its estimate of a step's cost comes back down. */
+const MIN_BUDGET_MS = 32
+const MAX_BUDGET_MS = 250
+const COST_EASE = 0.25
+/** How many ball diameters of other balls have to stand between a ball and the eye before it is left out of
+ * the frame, how many bins the depth buffer that works that out may have across, and how close to the eye a
+ * ball may be and still be binned (nearer than that it is behind the camera or inside it, and is drawn). */
+const BURY = 4
+const COVER_CELLS = 192
+const MIN_DEPTH = 0.05
+/** How far the camera moves before a settled pit is written again, to see round what covered a ball. */
+const EYE_MOVE = 0.05
+/** A `settle` message runs at most this many seconds of simulation, pouring over the first of them. */
+const MAX_SETTLE_S = 30
+const SETTLE_POUR_STEPS = 60
 
 export type PitBody = { c: [number, number, number]; half: [number, number, number]; v: [number, number, number] }
 
@@ -33,6 +54,11 @@ export type PitStep = {
   shrink: number
   /** The buffer the last `PitFrame` brought, handed back to be written again. */
   frame?: Float32Array
+  /** Pour `drop` and run the pit to sleep in this message, over at most this many seconds of simulated time,
+   * instead of covering `dt`: a settled pit with no motion to watch. */
+  settle?: number
+  /** Where the camera is. With it, a ball the balls in front of it cover is left out of the frame. */
+  eye?: readonly [number, number, number]
 }
 
 export type PitFrame = {
@@ -48,6 +74,12 @@ export type PitFrame = {
   hit: Uint8Array
   /** Hardest hit on each collider. */
   colliderHit: Float32Array
+  /** Instances the frame holds, from the front of each colour's slots, then the shadows: what is worth drawing
+   * of `count` balls. */
+  counts: number[]
+  /** Where the balls are, as the mean of them all, for the studio rig's follow. */
+  cx: number
+  cz: number
   ms: number
 }
 
@@ -57,6 +89,14 @@ export class PitHost {
   private readonly layout: ReturnType<typeof pitLayout>
   private readonly movers: Mover[] = []
   private shrunk = 1
+  /** What one small step has been costing, in ms: the budget for how many the next message may take. */
+  private perStep = 1e-3
+  /** What the last written frame holds: instances per colour then shadows, and the balls' middle. */
+  private readonly counts: number[] = []
+  private cx = 0
+  private cz = 0
+  /** Where the camera was when the frame was last written for it. */
+  private eye: [number, number, number] = [Infinity, Infinity, Infinity]
 
   constructor(cap: number, colours: number) {
     this.swarm = new Swarm(cap)
@@ -80,13 +120,28 @@ export class PitHost {
     const colliderHit = new Float32Array(s.colliders.length)
     let impact = 0
     // A long gap (a slow frame, the page busy) is caught up in steps of at most `MAX_DT`, so the pour and the
-    // settling keep to the wall clock instead of slowing with the frame rate.
-    const steps = Math.min(MAX_CATCH_UP, Math.max(1, Math.ceil(s.dt / MAX_DT - 1e-6)))
-    const dt = Math.min(MAX_DT, s.dt / steps)
+    // settling keep to the wall clock instead of slowing with the frame rate — as far as the budget allows.
+    // Past that the pit gives up catching up rather than giving up the message.
+    // `settle` instead runs the whole pour and then the pit to sleep, in this one message and on no budget:
+    // a pit placed in one frame for a reader who asked for no motion.
+    const settle = Math.min(MAX_SETTLE_S, Math.max(0, s.settle ?? 0))
+    const asked = Math.min(MAX_CATCH_UP, Math.max(1, Math.ceil(s.dt / MAX_DT - 1e-6)))
+    const budget = Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
+    const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.min(asked, Math.floor(budget / this.perStep)))
+    const dt = settle ? MAX_DT : Math.min(MAX_DT, s.dt / steps)
+    // The pour still takes the time it takes, so the balls scatter as they would have.
+    const pouring = settle ? Math.min(steps, SETTLE_POUR_STEPS) : steps
     // Shocks throw the balls already down, before this step's pour adds any.
     for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3])
+    const t1 = performance.now()
+    let took = steps
+    let dropped = 0
     for (let k = 0; k < steps; k++) {
-      this.drop(s.drop, Math.floor((s.drop.n * (k + 1)) / steps) - Math.floor((s.drop.n * k) / steps))
+      // Over budget already, this is the last of them, and it pours whatever the message still owes.
+      const last = k + 1 === steps || (!settle && performance.now() - t1 > budget)
+      const due = last ? s.drop.n : Math.min(s.drop.n, Math.floor((s.drop.n * (k + 1)) / pouring))
+      this.drop(s.drop, due - dropped)
+      dropped = due
       for (const c of s.colliders) c.hit = 0
       swarm.impact = 0
       swarm.step(dt, { ...s.world, colliders: s.colliders, movers })
@@ -98,31 +153,62 @@ export class PitHost {
         if (m.hit) hit[j] = 1
       })
       s.colliders.forEach((c, j) => (colliderHit[j] = Math.max(colliderHit[j], c.hit)))
+      if (last || (settle && dropped >= s.drop.n && swarm.awake === 0)) {
+        took = k + 1
+        break
+      }
     }
-    const fresh = swarm.awake > 0 || s.shrink !== this.shrunk || swarm.count !== before || s.shocks.length > 0 || s.frame === undefined
+    // What a step cost here, for the next message's budget: taken at once when it rises (the budget is there
+    // to be kept) and eased back down as the pit settles and gets cheap again.
+    const cost = (performance.now() - t1) / took
+    this.perStep = Math.max(1e-3, cost > this.perStep ? cost : this.perStep + (cost - this.perStep) * COST_EASE)
+    // A camera that has moved sees round what covered a ball, so the frame is written again for it.
+    let eyed = false
+    if (s.eye && Math.hypot(s.eye[0] - this.eye[0], s.eye[1] - this.eye[1], s.eye[2] - this.eye[2]) > EYE_MOVE) {
+      eyed = true
+      this.eye = [...s.eye]
+    }
+    const fresh = eyed || dropped > 0 || swarm.awake > 0 || s.shrink !== this.shrunk || swarm.count !== before || s.shocks.length > 0 || s.frame === undefined
     this.shrunk = s.shrink
     const frame = s.frame ?? new Float32Array(this.layout.length)
-    if (fresh) this.write(frame, s.shrink)
-    return { frame, fresh, count: swarm.count, awake: swarm.awake, impact, push, hit, colliderHit, ms: performance.now() - t0 }
+    if (fresh) this.write(frame, s.shrink, s.eye)
+    return { frame, fresh, count: swarm.count, awake: swarm.awake, impact, push, hit, colliderHit, counts: [...this.counts], cx: this.cx, cz: this.cz, ms: performance.now() - t0 }
   }
 
   /** n balls spread evenly over the drop's box. */
   private drop(d: PitStep['drop'], n: number) {
     const { swarm } = this
     for (let k = 0; k < n; k++) {
-      const i = swarm.add(d.minX + Math.random() * (d.maxX - d.minX), d.y + Math.random() * 0.4, d.minZ + Math.random() * (d.maxZ - d.minZ), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, (0.085 + Math.random() * 0.03) * d.size)
+      const i = swarm.add(d.minX + Math.random() * (d.maxX - d.minX), d.y + Math.random() * 0.4, d.minZ + Math.random() * (d.maxZ - d.minZ), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, (BALL_R + Math.random() * BALL_SPREAD) * d.size)
       swarm.tag[i] = i % this.colours
     }
   }
 
-  /** Every ball's matrix (a sphere of its radius), tint (darker the more crowded) and shadow (a disc under it, smaller the higher it is). */
-  private write(out: Float32Array, shrink: number) {
-    const { swarm, colours, layout } = this
+  /**
+   * Every ball worth drawing: its matrix (a sphere of its radius), its tint (darker the more crowded) and its
+   * shadow (a disc under it, smaller the higher it is). Balls go in from the front of their colour's slots and
+   * the shadows in from the front of theirs, so the counts returned are all the owner draws.
+   *
+   * With an `eye`, a ball the balls between it and the eye already cover is left out (`cover`), and so is its
+   * shadow, which the same balls cover on the floor. Two thirds of a deep pit is never seen; drawn, each of
+   * those balls is a sphere and a blended disc on the stage's most crowded patch of floor.
+   */
+  private write(out: Float32Array, shrink: number, eye: PitStep['eye']) {
+    const { swarm, colours, layout, counts } = this
     const { p, r, crowd } = swarm
     const sh = layout.shadows
+    const seen = eye ? this.cover(eye) : null
+    counts.length = colours + 1
+    counts.fill(0)
+    let shadows = 0
+    let cx = 0
+    let cz = 0
     for (let i = 0; i < swarm.count; i++) {
+      cx += p[i * 3]
+      cz += p[i * 3 + 2]
+      if (seen && !seen[i]) continue
       const c = i % colours
-      const slot = (i - c) / colours
+      const slot = counts[c]++
       const o = layout.matrices(c) + slot * 16
       const rad = r[i] * shrink
       const x = p[i * 3]
@@ -138,7 +224,7 @@ export class PitHost {
       out.fill(1 - CROWD_DARK * e * e * (3 - 2 * e), layout.tints(c) + slot * 3, layout.tints(c) + slot * 3 + 3)
       // `flat` lies on the floor turned a quarter about x.
       const size = (3 * rad) / (1 + Math.max(0, y - rad) * 1.5)
-      const q = sh + i * 16
+      const q = sh + shadows++ * 16
       out.fill(0, q, q + 16)
       out[q] = size
       out[q + 6] = -size
@@ -148,5 +234,93 @@ export class PitHost {
       out[q + 14] = z
       out[q + 15] = 1
     }
+    counts[colours] = shadows
+    const n = Math.max(1, swarm.count)
+    this.cx = cx / n
+    this.cz = cz / n
+  }
+
+  /** Scratch for `cover`: each ball's depth from the eye, the cell it falls in, and whether it is drawn. */
+  private depth = new Float32Array(0)
+  private bin = new Int32Array(0)
+  private seen = new Uint8Array(0)
+  private nearest = new Float32Array(0)
+
+  /**
+   * Which balls the eye can see something of: a depth buffer a ball wide, read from the eye. A ball is left
+   * out when `BURY` ball diameters of other balls stand between it and the eye along its own line of sight,
+   * which is what being inside a heap means. The bins are rays from the eye (x and y over the distance along
+   * z, the eye being in front of the pit), so they hold however the camera is turned.
+   */
+  private cover(eye: readonly [number, number, number]) {
+    const { p, r, count } = this.swarm
+    if (this.seen.length < count) {
+      this.depth = new Float32Array(this.swarm.cap)
+      this.bin = new Int32Array(this.swarm.cap)
+      this.seen = new Uint8Array(this.swarm.cap)
+    }
+    const { depth, bin, seen } = this
+    let big = 0
+    let u0 = Infinity
+    let u1 = -Infinity
+    let v0 = Infinity
+    let v1 = -Infinity
+    let far = 0
+    seen.fill(1, 0, count)
+    for (let i = 0; i < count; i++) {
+      const k = i * 3
+      const w = eye[2] - p[k + 2]
+      depth[i] = w
+      if (w < MIN_DEPTH) continue
+      if (r[i] > big) big = r[i]
+      if (w > far) far = w
+      const u = (p[k] - eye[0]) / w
+      const v = (p[k + 1] - eye[1]) / w
+      if (u < u0) u0 = u
+      if (u > u1) u1 = u
+      if (v < v0) v0 = v
+      if (v > v1) v1 = v
+    }
+    // Every ball behind the eye, or none at all: nothing to cover anything.
+    if (big <= 0) return seen
+    // One bin is a ball across at the far side of the pit, where the bins are widest in world units.
+    const span = Math.max(u1 - u0, v1 - v0, 1e-6)
+    const wide = Math.min(COVER_CELLS, Math.max(1, Math.ceil((span * far) / (2 * big)) + 1))
+    const cells = wide * wide
+    if (this.nearest.length < cells) this.nearest = new Float32Array(cells)
+    const nearest = this.nearest
+    nearest.fill(Infinity, 0, cells)
+    const scale = (wide - 1e-3) / span
+    for (let i = 0; i < count; i++) {
+      const w = depth[i]
+      if (w < MIN_DEPTH) {
+        bin[i] = -1
+        continue
+      }
+      const k = i * 3
+      const b = Math.floor(((p[k] - eye[0]) / w - u0) * scale) * wide + Math.floor(((p[k + 1] - eye[1]) / w - v0) * scale)
+      bin[i] = b
+      if (w < nearest[b]) nearest[b] = w
+    }
+    // A ball sits over more than its own bin, so it is only covered where the bins round it are covered too:
+    // the furthest of the nine decides. An empty neighbour (nothing nearer at all) keeps it, which is what a
+    // ball at the heap's edge is.
+    for (let i = 0; i < count; i++) {
+      if (bin[i] < 0) {
+        seen[i] = 1
+        continue
+      }
+      const iv = bin[i] % wide
+      const iu = (bin[i] - iv) / wide
+      let ahead = 0
+      for (let du = iu > 0 ? -1 : 0; du <= (iu < wide - 1 ? 1 : 0) && ahead < Infinity; du++) {
+        for (let dv = iv > 0 ? -1 : 0; dv <= (iv < wide - 1 ? 1 : 0); dv++) {
+          const near = nearest[(iu + du) * wide + iv + dv]
+          if (near > ahead) ahead = near
+        }
+      }
+      seen[i] = depth[i] <= ahead + BURY * 2 * r[i] ? 1 : 0
+    }
+    return seen
   }
 }

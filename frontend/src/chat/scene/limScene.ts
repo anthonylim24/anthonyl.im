@@ -19,10 +19,10 @@ import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
-import { pitCountOf, pitLayout } from '../../three/pitLayout'
-import type { PitBody } from '../../three/swarmHost'
+import { pitBallSize, pitCountOf, pitLayout } from '../../three/pitLayout'
+import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
-import { dropPit, emptyPit, shockPit, takePit, type PitQueue } from './pitQueue'
+import { dropPit, emptyPit, placePit, shockPit, takePit, type PitQueue } from './pitQueue'
 import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
@@ -163,8 +163,8 @@ const MINIS = 6
 const MAX_ITEMS = 6
 /** The ball pit: most balls at once on WebGPU and on WebGL2 (a full pit recycles its oldest), their colours, the
  * least balls a pour drops a second and how long the rest takes (the pour is timed by the wall clock), the pit
- * size up to which balls keep their full size, the pit floor's back and front, and how long the balls stay
- * before they shrink away, over `PIT_DRAIN_S`. A typed "ball pit" pours half the pit. */
+ * size the rig reads as full, the pit floor's back and front, and how long the balls stay before they shrink
+ * away, over `PIT_DRAIN_S`. A typed "ball pit" pours half the pit. */
 const PIT_CAP_WEBGPU = 10000
 const PIT_CAP_WEBGL = 4000
 const PIT_COLOURS = ['#9FD3FF', '#FF8FA8', '#FFD25E', '#B7F0A6', '#C7B6FF', '#FFB48A']
@@ -173,8 +173,15 @@ const PIT_POUR_S = 2
 const PIT_FULL_SIZE = 3000
 const PIT_BACK = -2.6
 const PIT_FRONT = 1.6
-const PIT_S = 45
+const PIT_S = 20
 const PIT_DRAIN_S = 1.2
+/** Under reduced motion the pit is poured and settled inside one worker message, over this much of its own
+ * time: the whole pour and its settling (about 3 s at 5,000 balls) with room to spare. */
+const PIT_SETTLE_S = 12
+/** How deep the balls' own volume would lie if it melted flat over the pit's floor. Loose-packed they stand
+ * about 1.6 times that and the heap crowns higher still, so a pour of any size settles as a bed around Lim's
+ * waist with his face clear: the balls are sized to fill it (`pitBallSize`), however many are poured. */
+const PIT_FILL = 0.4
 const MINI = 0.36
 /** Where the backdrop's ground meets its sky, as a fraction of the canvas height (see env.ts). */
 const HORIZON = 0.47
@@ -2623,7 +2630,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let pit: Pit | null = null
   const makePit = () => {
     const { slots } = pitLayout(pitCap, PIT_COLOURS.length)
-    const geo = new THREE.SphereGeometry(1, 14, 10)
+    // A gumball covers about 20 px on a desktop stage and less on a phone, so ten segments round is a
+    // silhouette whose flats sag half a pixel: at fourteen by ten the pit cost 252 triangles a ball for them.
+    const geo = new THREE.SphereGeometry(1, 10, 8)
     const fills = PIT_COLOURS.map((hex) => {
       const mesh = new THREE.InstancedMesh(geo, itemMats.fill({ color: hex }), slots)
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -2631,6 +2640,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(slots * 3).fill(1), 3)
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
       mesh.count = 0
+      // The pit covers the stage whenever it holds a ball, so there is no frame on which culling it by its
+      // bounds would save a draw, and three.js would have to be handed those bounds every step to try.
       mesh.frustumCulled = false
       return mesh
     })
@@ -2646,7 +2657,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       ...empty,
       fills, shadows,
       sim: null as PitSim | null,
-      /** Ball size for this pour: a bigger pit has smaller balls, so it spreads instead of piling to the ceiling. */
+      /** Ball size for this pour: the more balls, the smaller, so the pit lies the same depth (`pitBallSize`). */
       size: 1,
       /** When the last step was sent (wall time, s). */
       sentAt: performance.now() / 1000,
@@ -2659,28 +2670,59 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       color: new THREE.Color(),
       /** This pour has popped the key already. */
       popped: false,
+      /** Reduced motion: the pit is placed settled and then left alone, and drains on a wall-clock timer. */
+      still: false,
+      drainTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     }
   }
-  /** Drop `n` gumballs from above the stage over the next two seconds or so. */
+  /**
+   * The pit's side walls: the whole visible stage, or in to a goal or a hoop standing on it. The balls lie
+   * inside the ellipse these and `PIT_BACK` / `PIT_FRONT` frame, which is the floor a pour is sized to fill.
+   */
+  const pitWalls = () => {
+    const goal = goalOf()
+    const hoop = hoopOf()
+    return { minX: goal ? goal.back : -(reach + 0.6), maxX: hoop ? hoop.back + 0.25 : reach + 0.6 }
+  }
+  const pitArea = () => {
+    const { minX, maxX } = pitWalls()
+    return (Math.PI * (maxX - minX) * (PIT_FRONT - PIT_BACK)) / 4
+  }
+  /**
+   * Drop `n` gumballs from above the stage over the next two seconds or so. Under reduced motion there is no
+   * pour to watch: the pit is worked out to its settled state in the worker and put on the stage in one frame,
+   * where it lies still until it goes (`drainTimer`). The scene's clock is frozen there, so the drain is on
+   * wall-clock time, as `stillSmile` is.
+   */
   const pour = (n: number) => {
-    if (reducedMotion || gone) return
+    if (gone) return
     const p = (pit ??= makePit())
     if (!p.pending) p.droppedAt = performance.now() / 1000
     if (!p.pending) p.popped = false
     p.pending = Math.min(pitCap, p.pending + Math.max(0, Math.floor(n)))
     p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
-    p.size = Math.min(1, Math.cbrt(PIT_FULL_SIZE / Math.max(1, Math.min(pitCap, p.count + p.pending))))
+    p.size = pitBallSize(Math.min(pitCap, p.count + p.pending), pitArea(), PIT_FILL)
     p.drainAt = t + PIT_S
+    if (reducedMotion) {
+      p.still = true
+      clearTimeout(p.drainTimer)
+      p.drainTimer = setTimeout(() => {
+        if (!gone && pit) emptyPit(pit, pit.sim)
+        if (pit) for (const m of [...pit.fills, pit.shadows]) m.count = 0
+        stage.requestRender()
+      }, PIT_S * 1000)
+    }
     if (!p.sim) {
       import('./limPit')
         .then(({ startPit }) => {
-          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_COLOURS.length)
+          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_COLOURS.length, reducedMotion ? () => stage.requestRender() : undefined)
         })
         .catch(() => {
           if (pit) pit.pending = 0
         })
     }
     active(true)
+    stage.requestRender()
   }
   /** Takes the worker's last answer (pushes, sounds, the balls' instances), then sends it the next step. */
   const stepPit = () => {
@@ -2707,10 +2749,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         p.popped = true
         thump(p.centre.x, p.centre.z, 0.5)
       }
-      if (got.fresh) showPit(p, got.frame)
+      if (got.fresh) showPit(p, got)
     }
     const now = performance.now() / 1000
-    const n = dropPit(p, p.sim, now)
+    const n = p.still ? placePit(p, p.sim) : dropPit(p, p.sim, now)
     if (n === null) return
     // Lim, the minis and every toy in play are bodies: ellipsoids the balls push out of and push.
     p.bodies.length = 0
@@ -2724,10 +2766,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       p.bodies.push(body)
       sent.push(b)
     }
-    const goal = goalOf()
-    const hoop = hoopOf()
-    const minX = goal ? goal.back : -(reach + 0.6)
-    const maxX = hoop ? hoop.back + 0.25 : reach + 0.6
+    const { minX, maxX } = pitWalls()
     p.sim.send({
       // Wall time since the last step, so the pit keeps time however slow the frames come.
       dt: Math.min(0.5, now - p.sentAt),
@@ -2739,38 +2778,34 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // Over the whole stage, Lim too.
       drop: { n, minX: -(reach - 0.3), maxX: reach - 0.3, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size },
       shocks: p.shocks.splice(0),
-      shrink: t > p.drainAt ? Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S) : 1,
+      shrink: p.still || t <= p.drainAt ? 1 : Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S),
       frame: p.frame,
+      eye: [camera.position.x, camera.position.y, camera.position.z],
+      ...(p.still ? { settle: PIT_SETTLE_S } : {}),
     })
     p.frame = undefined
     p.sentAt = now
   }
-  /** Copies the worker's instances into the meshes. */
-  const showPit = (p: Pit, frame: Float32Array) => {
+  /** Copies the worker's instances into the meshes: only the balls it says are worth drawing. */
+  const showPit = (p: Pit, got: PitFrame) => {
     const at = pitLayout(pitCap, PIT_COLOURS.length)
     p.fills.forEach((mesh, c) => {
-      const n = pitCountOf(p.count, PIT_COLOURS.length, c)
-      ;(mesh.instanceMatrix.array as Float32Array).set(frame.subarray(at.matrices(c), at.matrices(c) + n * 16))
-      ;(mesh.instanceColor!.array as Float32Array).set(frame.subarray(at.tints(c), at.tints(c) + n * 3))
+      const n = got.counts[c] ?? 0
+      ;(mesh.instanceMatrix.array as Float32Array).set(got.frame.subarray(at.matrices(c), at.matrices(c) + n * 16))
+      ;(mesh.instanceColor!.array as Float32Array).set(got.frame.subarray(at.tints(c), at.tints(c) + n * 3))
       mesh.count = n
       mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
     })
-    // The balls' centre, from their matrices' translations, and their mean colour by how many of each there are.
-    p.centre.set(0, 0, 0)
-    p.color.setRGB(0, 0, 0)
-    p.fills.forEach((mesh, c) => {
-      const m = mesh.instanceMatrix.array as Float32Array
-      for (let i = 0; i < mesh.count; i++) p.centre.x += m[i * 16 + 12]
-      for (let i = 0; i < mesh.count; i++) p.centre.z += m[i * 16 + 14]
-      p.color.add(pitTone.set(PIT_COLOURS[c]).multiplyScalar(mesh.count))
-    })
-    if (p.count) {
-      p.centre.multiplyScalar(1 / p.count)
-      p.color.multiplyScalar(1 / p.count)
-    }
-    ;(p.shadows.instanceMatrix.array as Float32Array).set(frame.subarray(at.shadows, at.shadows + p.count * 16))
-    p.shadows.count = p.count
+    const shadows = got.counts[PIT_COLOURS.length] ?? 0
+    ;(p.shadows.instanceMatrix.array as Float32Array).set(got.frame.subarray(at.shadows, at.shadows + shadows * 16))
+    p.shadows.count = shadows
     p.shadows.instanceMatrix.needsUpdate = true
+    // Where the balls are, which the worker worked out as it wrote them, and their mean colour, which is how
+    // many of each colour there are: ball i is colour i % 6, so that is arithmetic, not a walk.
+    p.centre.set(got.cx, 0, got.cz)
+    p.color.setRGB(0, 0, 0)
+    PIT_COLOURS.forEach((hex, c) => p.color.add(pitTone.set(hex).multiplyScalar(pitCountOf(p.count, PIT_COLOURS.length, c))))
+    if (p.count) p.color.multiplyScalar(1 / p.count)
   }
 
   const stepToys = (dt: number) => {
@@ -3309,33 +3344,63 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     ball.setAttribute('outline', new THREE.BufferAttribute(new Float32Array(ball.attributes.position.count).fill(0.01), 1))
     const idle = () =>
       new Promise<void>((done) => ('requestIdleCallback' in window ? requestIdleCallback(() => done(), { timeout: 2000 }) : setTimeout(done, 60)))
-    const probes = [...itemMats.shaders(), toyShadowMat, miniMat, miniHull, miniShadow]
-    // One material at a time: its first draws build its nodes for every pass, a long task for a batch.
-    for (const m of probes) {
-      await idle()
-      if (gone) break
+    const behind = new THREE.Matrix4().makeTranslation(camera.position.x, camera.position.y, camera.position.z + 4)
+    /**
+     * Ask for the pipelines up front — on WebGPU only. The call walks the whole scene, and WebGPU builds
+     * what it finds off the main thread, so asking costs the page nothing. WebGL2 has no parallel compile:
+     * there the same call is one main-thread task that grows with the stage, and with the pit poured it
+     * ran from one second to eight. The two frames each step draws next link its program anyway, so on
+     * WebGL2 that is all the warming a probe needs.
+     */
+    const ask = () => (webgpu ? (post ? post.compile() : renderer.compileAsync(scene, camera)).catch(() => {}) : Promise.resolve())
+    /** Two live frames draw the probe through every pass (shadow, the screen-space targets, the image). */
+    const seen = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    /**
+     * Balls are still dropping or rolling. A pour wants every millisecond it can have, and a probe's
+     * first draw links its program, which on WebGL2 is main-thread work measured in seconds. Nobody is
+     * waiting on these toys, so they wait for the pit instead; the balls drain on their own, and if a
+     * pour somehow never settles the worst that happens is what happened before any of this warming:
+     * the toy builds its shader when it is first asked for.
+     */
+    const stirred = () => Boolean(pit && (pit.pending || pit.awake))
+    /** Build and draw one shared material, on a ball behind the camera. */
+    const warmOne = (m: THREE.Material) => async () => {
+      while (!gone && stirred()) await new Promise((done) => setTimeout(done, 400))
+      if (gone) return
       const probe = new THREE.Mesh(ball, m)
       probe.frustumCulled = false
       probe.position.set(camera.position.x, camera.position.y, camera.position.z + 4)
       scene.add(probe)
-      await (post ? post.compile() : renderer.compileAsync(scene, camera)).catch(() => {})
-      // Two live frames draw it through every pass, then it goes.
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      await ask()
+      await seen()
       scene.remove(probe)
     }
-    ball.dispose()
-    // The ball pit draws instanced, a shader of its own: one ball of each colour and a shadow behind the camera.
-    await idle()
-    if (gone || reducedMotion) return
-    const p = (pit ??= makePit())
-    for (const m of [...p.fills, p.shadows]) {
-      m.count = 1
-      m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(camera.position.x, camera.position.y, camera.position.z + 4))
-      m.instanceMatrix.needsUpdate = true
+    /** The ball pit draws instanced, a shader of its own: one ball of each colour and a shadow behind the camera. */
+    const warmPit = async () => {
+      if (reducedMotion) return
+      const p = (pit ??= makePit())
+      for (const m of [...p.fills, p.shadows]) {
+        m.count = 1
+        m.setMatrixAt(0, behind)
+        m.instanceMatrix.needsUpdate = true
+      }
+      await ask()
+      await seen()
+      if (!p.count) for (const m of [...p.fills, p.shadows]) m.count = 0
     }
-    await (post ? post.compile() : renderer.compileAsync(scene, camera)).catch(() => {})
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-    if (!p.count) for (const m of [...p.fills, p.shadows]) m.count = 0
+    const shared = [...itemMats.shaders(), toyShadowMat, miniMat, miniHull, miniShadow].map(warmOne)
+    // WebGL2 links a program on the main thread and has nothing like WebGPU's parallel compile, so there
+    // the order matters: the pit's instanced shaders are the costliest of the lot and a pour asks for
+    // thousands of balls at once, so they are built first (a pour that beat this warm-up froze the main
+    // thread for six seconds). On WebGPU the compile is off the main thread, so the toys, which arrive
+    // sooner than a typed easter egg, lead.
+    for (const step of webgpu ? [...shared, warmPit] : [warmPit, ...shared]) {
+      // One material at a time while the page is idle: a batch of first draws is one long task.
+      await idle()
+      if (gone) break
+      await step()
+    }
+    ball.dispose()
   }
 
   const drift: Vec3 = [0, 0, 0]
@@ -3421,7 +3486,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       calmFrames = still ? calmFrames + 1 : 0
       if (calmFrames === 1) calmSince = t
       stage.pace(!still || t < blinkUntil + 0.1 ? 60 : t - calmSince < DEEP_CALM_S ? 30 : 15)
-    } else calmFrames = 0
+    } else {
+      calmFrames = 0
+      // Reduced motion: the clock is stopped and the frame above did not run, but a pit asked for in one
+      // still frame has to be sent and taken over the frames that follow.
+      stepPit()
+    }
     const simmed = performance.now()
     // The crossfade keeps to the clock, not to `dt` (capped at a 30th): at a few frames a second it took
     // ten times as long, a day place's sky half faded in over a night page for seconds.
@@ -3500,6 +3570,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const teardown = () => {
     gone = true
     pit?.sim?.dispose()
+    clearTimeout(pit?.drainTimer)
     clearTimeout(cheerTimer)
     host.removeEventListener('pointerdown', onTap)
     pointer.dispose()
@@ -3719,6 +3790,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     },
     pour,
     stunt(kind) {
+      // A ball pit is a thing on the stage, not a move: under reduced motion it is placed settled, no pour.
+      if (kind === 'pit' && reducedMotion) {
+        pour(pitCap / 2)
+        emote('ball pit!')
+        return stillSmile()
+      }
       if (reducedMotion) return stillSmile()
       active()
       if (popped) return
@@ -3946,6 +4023,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         for (const f of [...fixtures]) removeFixture(f, true)
       }
       if (what === 'all' && pit) {
+        clearTimeout(pit.drainTimer)
         emptyPit(pit, pit.sim)
         for (const m of [...pit.fills, pit.shadows]) m.count = 0
       }

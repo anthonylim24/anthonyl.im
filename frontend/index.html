@@ -205,10 +205,13 @@
       .boot svg { display: block; overflow: visible; }
       .boot-stage { position: relative; display: grid; justify-items: center; text-align: center; }
       .boot-steps { display: grid; }
-      .boot-steps > * { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity 320ms ease, visibility 320ms; }
+      /* Every label shares one slot, so they swap in turn, never together: the outgoing one fades out
+         over 140ms and the incoming one waits that long before it fades in. Crossfading them in place
+         drew two strings over each other, and neither read. */
+      .boot-steps > * { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity 140ms ease, visibility 140ms; }
       .boot[data-step="start"] .boot-steps > [data-step="start"],
       .boot[data-step="code"] .boot-steps > [data-step="code"],
-      .boot[data-step="auth"] .boot-steps > [data-step="auth"] { opacity: 1; visibility: visible; }
+      .boot[data-step="auth"] .boot-steps > [data-step="auth"] { opacity: 1; visibility: visible; transition-delay: 150ms; }
       .boot-retry { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); translate: -50% 0; min-height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border: 0; border-radius: 999px; background: none; cursor: pointer; font: 500 14px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: inherit; text-decoration: underline; text-underline-offset: 3px; visibility: hidden; opacity: 0; animation: boot-retry 400ms ease 12s forwards; }
       .boot[data-late] { animation: boot-in 200ms ease-out both; }
       .boot[data-state="leaving"] { pointer-events: none; }

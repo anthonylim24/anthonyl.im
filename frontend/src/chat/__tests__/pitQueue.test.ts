@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startPit, type PitSim } from '../scene/limPit'
-import { dropPit, emptyPit, shockPit, takePit, type PitQueue } from '../scene/pitQueue'
+import { dropPit, emptyPit, placePit, shockPit, takePit, type PitQueue } from '../scene/pitQueue'
 import { PitHost, type PitFrame, type PitStep } from '../../three/swarmHost'
 
 /** The ball pit's worker, answering only when the test says the message has come back. */
@@ -144,5 +144,36 @@ describe('shocks on the ball pit', () => {
     takePit(q, sim)
     expect(q.count).toBe(0)
     expect(q.shocks).toEqual([])
+  })
+})
+
+describe('a still pit (reduced motion)', () => {
+  it('places a pour in one step, then sends nothing once it is placed, drained or tidied away', () => {
+    vi.stubGlobal('Worker', FakeWorker)
+    let answers = 0
+    const sim = startPit(200, 6, () => answers++)
+    const q = queue()
+    q.pending = 120
+    expect(placePit(q, sim)).toBe(120)
+    sim.send({
+      dt: 1 / 60,
+      world: { gravity: 16, floor: 0, minX: -4.6, maxX: 4.6, minZ: -2.6, maxZ: 1.6, top: 4, lean: 0.6 },
+      colliders: [],
+      bodies: [],
+      drop: { n: 120, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
+      shocks: [],
+      shrink: 1,
+      settle: 12,
+    })
+    // While the step is in flight, and once its answer is in, there is nothing more to send.
+    expect(placePit(q, sim)).toBeNull()
+    FakeWorker.last!.deliver()
+    takePit(q, sim)
+    expect(q.count).toBe(120)
+    expect(placePit(q, sim)).toBeNull()
+    // Drained: no empty step, which would answer, ask for a render, and send another.
+    emptyPit(q, sim)
+    expect(placePit(q, sim)).toBeNull()
+    expect(answers).toBe(1)
   })
 })

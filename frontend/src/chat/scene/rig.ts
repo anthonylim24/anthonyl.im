@@ -94,8 +94,10 @@ export const CUES: Record<Cue, Dial> = {
   talking: { key: 1.06, front: 1.26, fill: 1, rim: 1.1, env: 1, keyGel: ['#FFDDBE', 0.45], sweep: 0 },
   // Warm gold key, a rosy fill and a pink rim.
   happy: { key: 1.22, front: 1.1, fill: 1.08, rim: 1.7, env: 1.03, keyGel: ['#FFC488', 0.85], fillGel: ['#FFC4DA', 0.6], rimGel: ['#FF9CC4', 0.9], sweep: 0 },
-  // The key dims and cools, the fill turns blue, the room steps down.
-  sad: { key: 0.62, front: 0.78, fill: 1.3, rim: 1.25, env: 0.8, keyGel: ['#BCCEFF', 0.85], fillGel: ['#9DB6FF', 0.9], rimGel: ['#A8BEFF', 0.8], sweep: 0 },
+  // The key cools and dips, the fill turns blue, the room steps down a little. The mood is carried by the
+  // colour, not by the level: at 0.62 key and 0.8 env the floor under Lim fell 72 levels, which is a lot
+  // of gloom for a page someone is reading text on.
+  sad: { key: 0.78, front: 0.86, fill: 1.3, rim: 1.25, env: 0.9, keyGel: ['#BCCEFF', 0.85], fillGel: ['#9DB6FF', 0.9], rimGel: ['#A8BEFF', 0.8], sweep: 0 },
   // A low warm night-light.
   sleepy: { key: 0.8, front: 0.8, fill: 0.95, rim: 0.9, env: 0.88, keyGel: ['#FFD2B0', 0.5], sweep: 0 },
 }
@@ -113,9 +115,11 @@ const PLACE_KEY = 0.55
 const PLACE_SKY = 0.4
 /** The toys' mean colour on the fill. */
 const TOY_BOUNCE = 0.18
-/** A full ball pit's mean colour on the fill, and on the room's light: a floor of gumballs throws a lot of colour up. */
+/** A full ball pit's colour on the fill, and on the room's light: a floor of gumballs throws a lot of colour up. */
 const PIT_BOUNCE = 0.4
 const PIT_SKY = 0.2
+/** The least chroma the pit's gel carries (`hued`): its mean over six pastels is a beige, and a beige gel is no colour. */
+const PIT_CHROMA = 0.62
 /** How far the key leans toward the action, per unit of the action's distance across the stage, and at most (radians). */
 const LEAN = 0.13
 const LEAN_MAX = 0.5
@@ -145,6 +149,16 @@ export function cueOf(s: { mood: string; face: string; conjuring: boolean; sleep
 export const swell = (s: number) => (s <= 0 || s >= POP_S ? 0 : Math.sin((Math.PI * s) / POP_S) ** 2)
 
 const scratch = new THREE.Color()
+const hsl = { h: 0, s: 0, l: 0 }
+const chroma = new THREE.Color()
+/**
+ * A gel with its hue kept and its chroma brought up to `least`: the ball pit's mean over six pastels is a
+ * near-neutral beige, and a gel of it read as "the fill warms" rather than as the pit's own colour.
+ */
+function hued(c: THREE.Color, least: number) {
+  chroma.copy(c).getHSL(hsl)
+  return chroma.setHSL(hsl.h, Math.max(hsl.s, least), hsl.l)
+}
 /** `c` tinted `share` of the way to `hex` with its brightest channel at 1, so a gel never dims a light. */
 function gel(c: THREE.Color, hex: string | THREE.Color, share: number) {
   if (share <= 0) return c
@@ -195,7 +209,9 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   gel(out.fillColor, input.placeSky, PLACE_SKY * place)
   if (input.toys) gel(out.fillColor, input.toys, TOY_BOUNCE * g)
   const pit = THREE.MathUtils.clamp(input.pit, 0, 1)
-  gel(out.fillColor, input.pitColor, PIT_BOUNCE * pit * g)
+  // The pour's colour, as a colour: the balls' mean is a near-neutral beige (`hued`).
+  const pitGel = pit > 0 ? hued(input.pitColor, PIT_CHROMA) : input.pitColor
+  gel(out.fillColor, pitGel, PIT_BOUNCE * pit * g)
   if (d.fillGel) gel(out.fillColor, d.fillGel[0], d.fillGel[1] * g)
   out.rimColor.set(BASE.rim)
   if (d.rimGel) gel(out.rimColor, d.rimGel[0], d.rimGel[1] * g)
@@ -203,7 +219,7 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   out.backColor.copy(out.rimColor).lerp(scratch.set(POP_GEL), 0.5)
   out.sky.set(BASE.sky)
   gel(out.sky, input.placeSky, PLACE_SKY * place)
-  gel(out.sky, input.pitColor, PIT_SKY * pit * g)
+  gel(out.sky, pitGel, PIT_SKY * pit * g)
   return out
 }
 
