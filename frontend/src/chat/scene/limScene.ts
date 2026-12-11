@@ -13,12 +13,13 @@
  * feeding).
  */
 import * as THREE from 'three/webgpu'
-import { float, mix, normalView, normalize } from 'three/tsl'
+import { attribute, float, mix, normalView, normalize } from 'three/tsl'
 import { createStage } from '../../three/stage'
 import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
+import { Swarm, type Mover, type SwarmWorld } from '../../three/swarm'
 import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
@@ -29,6 +30,7 @@ import { QUIRKS, clink, tapTraits, tickTraits, type QuirkToy, type Stage } from 
 import { Fixture, fixtureKind } from './fixtures'
 import { SceneryStage } from './scenery'
 import { createLighting, type Lighting } from './lighting'
+import { cueOf, swell, type RigInput } from './rig'
 import { createPost, type Post } from './post'
 import { GIVE_UP_MS, isMobile, median, ours, readFit, saveFit, shed, SOFTEST_DPR, startTier, strike, type Graphics, type Rung, type Strikes, type Tier } from './quality'
 import { Pool, Tuft, heartGeometry, starGeometry } from './fx'
@@ -127,6 +129,8 @@ export type LimScene = {
   talk(): void
   cheer(confetti: boolean): void
   stunt(kind: Stunt): void
+  /** Pour `n` gumballs over the stage (the ball pit). */
+  pour(n: number): void
   react(kind: LimReaction): void
   /** Drop an item into the world; `then` is what Lim does with it once it lands. */
   addItem(spec: ItemSpec, then?: Action): void
@@ -154,6 +158,15 @@ const G = 14
 const ITEM_G = 16
 const MINIS = 6
 const MAX_ITEMS = 6
+/** The ball pit: most balls at once (a full pit recycles its oldest), their colours, how fast a pour drops them
+ * (balls a second), and how long they stay before they shrink away, over `PIT_DRAIN_S`. */
+const PIT_CAP = 1200
+const PIT_COLOURS = ['#9FD3FF', '#FF8FA8', '#FFD25E', '#B7F0A6', '#C7B6FF', '#FFB48A']
+const PIT_RATE = 300
+/** Balls a typed "ball pit" pours. */
+const PIT_POUR = 400
+const PIT_S = 45
+const PIT_DRAIN_S = 1.2
 const MINI = 0.36
 /** Where the backdrop's ground meets its sky, as a fraction of the canvas height (see env.ts). */
 const HORIZON = 0.47
@@ -215,8 +228,10 @@ const rugSpread = (s: number) => {
   const k = Math.min(1, Math.max(0, s / RUG_S)) - 1
   return 1 + 2.2 * k ** 3 + 1.2 * k ** 2
 }
-/** How often a calm frame works out the slow light again (`paint`): at 30 fps, 7.5 times a second. */
+/** How often a calm frame works out the slow light again (`paint`): at 30 fps, 7.5 times a second; at 15, 3.75. */
 const CALM_REFRESH = 4
+/** After this long (s) with nothing but a breath or a blink moving, the stage draws 15 frames a second, not 30. */
+const DEEP_CALM_S = 4
 
 /** The longest the scene waits for the GPU to catch up with its warm-up before it is handed over anyway. */
 const GPU_WAIT_MS = 5000
@@ -388,15 +403,16 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // outline draws after it, so Lim's own depth hides all of the shell but the band round its edge.
   const pu = createPlaceUniforms()
   const floorPlace = { amount: pu.amount, sky: pu.skyBottom, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }
-  let bodyMat: THREE.NodeMaterial
-  if (u.proxies) {
-    bodyMat = limJelly(u, u.proxies, limN, anchors)
-  } else {
-    const body = limBodyColor(u, limN, anchors)
-    bodyMat = new THREE.MeshBasicNodeMaterial({ transparent: true })
-    bodyMat.colorNode = body.color
-    bodyMat.opacityNode = body.alpha
+  /** Lim's body, or the minis' (`slot`: which proxy is each body's own, `limJelly`): the lit look's jelly, or the toon look's gel. */
+  const bodyMaterial = (n: typeof limN, slot: Parameters<typeof limJelly>[4] = 0): THREE.NodeMaterial => {
+    if (u.proxies) return limJelly(u, u.proxies, n, anchors, slot)
+    const body = limBodyColor(u, n, anchors)
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true })
+    m.colorNode = body.color
+    m.opacityNode = body.alpha
+    return m
   }
+  const bodyMat = bodyMaterial(limN)
   const limMesh = new THREE.Mesh(limGeo, bodyMat)
   limMesh.renderOrder = 1
   const hullMat = hullMaterial(ink, 0.03, limN.local)
@@ -778,6 +794,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let lastOuch = -9
   /** Conjuring since this time (0 = not). */
   let conjuring = 0
+  /** When the last reveal's swell of light began (`swell`). */
+  let revealAt = -Infinity
+  /** The studio rig is still turning a dial or sweeping the key (`lighting.update`): no calm frame. */
+  let lightMoving = false
   let nextSpark = 0
   let nextMutter = 0
   let mutters = 0
@@ -1030,7 +1050,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   /** Something happened: reset the nap timer, and wake Lim unless a nap was asked for. */
   const active = (nudge = false) => {
     lastActive = t
-    stage.calm(false)
+    stage.pace(60)
     if (nudge) napUntil = 0
     if (sleep === 'awake' || t < napUntil) return
     const was = sleep
@@ -1179,23 +1199,26 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // ── Mini Lims (the poke-combo easter egg) ────────────────────────
   type Mini = { jelly: Jelly; geo: THREE.BufferGeometry; parts: THREE.Object3D[]; eyes: THREE.Group[]; shadow: Shadow; nextHop: number }
   let minis: Mini[] | null = null
-  // Their materials exist from the start, so the stage builds them while it loads.
-  const miniMat = new THREE.MeshBasicNodeMaterial()
-  miniMat.colorNode = limBodyColor(u, { view: normalize(normalView), spec: normalize(normalView) }, anchors).color
+  // Their materials exist from the start, so the stage builds them while it loads. The minis are Lim's own
+  // jelly (`limJelly`), all of them one mesh and one draw: each vertex carries its mini's proxy slot (the minis
+  // fill the proxies first, in order), which gives each its own chord, hem and outline.
+  const miniN = { local: normalize(normalView), view: normalize(normalView), spec: normalize(normalView) }
+  const miniMat = bodyMaterial(miniN, attribute('slot', 'float').add(0.5).toInt())
   const miniHull = hullMaterial(ink, 0.02)
+  miniHull.visible = !u.lit
   const miniShadow = shadowMaterial(u, PAL.top)
+  /** Every mini's skin in one geometry, copied from each one's own after it is skinned (`updateMinis`). */
+  let minisGeo: THREE.BufferGeometry | null = null
+  const minisBody: THREE.Mesh[] = []
   const buildMinis = (): Mini[] => {
     const rest = gumdropRest(2)
-    return Array.from({ length: MINIS }, () => {
+    const built = Array.from({ length: MINIS }, () => {
       const jelly = new Jelly(rest.positions, {
         stiffness: 0.2, beta: 0.3, damping: 1.2, gravity: [0, -16, 0], floor: 0, friction: 0.4, substeps: 2,
       })
       jelly.upright = 0.14
       jelly.scale = MINI
       const geo = skinnedJellyGeometry(jelly, rest.index)
-      const mesh = new THREE.Mesh(geo, miniMat)
-      const hull = new THREE.Mesh(geo, miniHull)
-      mesh.frustumCulled = hull.frustumCulled = false
       const miniEyes = [0, 1].map((i) => {
         const group = new THREE.Group()
         const rim = new THREE.Mesh(sphere, eyeHullMat)
@@ -1204,12 +1227,37 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         return group
       })
       const shadow = makeShadow(miniShadow)
-      const parts = [mesh, hull, ...miniEyes, shadow.mesh]
+      const parts = [...miniEyes, shadow.mesh]
       for (const p of parts) p.visible = false
-      scene.add(mesh, hull, ...miniEyes)
+      scene.add(...miniEyes)
       info.set(jelly, { r: MINI, m: 1 })
       return { jelly, geo, parts, eyes: miniEyes, shadow, nextHop: 0 }
     })
+    const verts = built[0].geo.attributes.position.count
+    const merged = new THREE.BufferGeometry()
+    const attr = (name: string, size: number, from?: (g: THREE.BufferGeometry) => ArrayLike<number>) => {
+      const a = new THREE.BufferAttribute(new Float32Array(verts * MINIS * size), size)
+      built.forEach((m, i) => a.array.set(from ? from(m.geo) : new Float32Array(verts).fill(i), i * verts * size))
+      merged.setAttribute(name, a)
+      return a
+    }
+    for (const name of ['position', 'normal', 'previous']) attr(name, 3, (g) => g.attributes[name === 'previous' ? 'position' : name].array).setUsage(THREE.DynamicDrawUsage)
+    attr('rest', 3, (g) => g.attributes.rest.array)
+    attr('slot', 1)
+    const index = built[0].geo.index!.array
+    merged.setIndex(Array.from({ length: MINIS * index.length }, (_, k) => index[k % index.length] + Math.floor(k / index.length) * verts))
+    minisGeo = merged
+    const mesh = new THREE.Mesh(merged, miniMat)
+    mesh.renderOrder = 1
+    const hull = new THREE.Mesh(merged, miniHull)
+    hull.renderOrder = 2
+    for (const m of [mesh, hull]) {
+      m.frustumCulled = false
+      m.visible = false
+      minisBody.push(m)
+    }
+    scene.add(mesh, hull)
+    return built
   }
   /** Put a body's rest shape (scaled) at a point, at rest. */
   const place = (jelly: Jelly, geo: THREE.BufferGeometry, scale: number, x: number, y: number, z: number) => {
@@ -1238,6 +1286,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     for (const p of limParts) p.visible = false
     limShadow.mesh.visible = false
     bodies.splice(bodies.indexOf(lim), 1)
+    for (const m of minisBody) m.visible = true
     minis.forEach((m, i) => {
       const a = (i / MINIS) * Math.PI * 2
       place(m.jelly, m.geo, MINI, cx + Math.cos(a) * 0.4, Math.max(0.4, cy) + Math.sin(a) * 0.3, cz * 0.5)
@@ -1262,6 +1311,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const merge = () => {
     if (!popped || !minis) return
     let mx = 0
+    for (const m of minisBody) m.visible = false
     for (const m of minis) {
       mx += m.jelly.center[0] / MINIS
       for (const p of m.parts) p.visible = false
@@ -2540,6 +2590,136 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     eat(toy)
   }
 
+  // ── Ball pit (the "ball pit" easter egg) ──────────────────────────
+  // Hundreds of gumballs poured over the stage. They are not toys (each toy is a soft body with its own
+  // mesh, six at most): they are the `Swarm`'s balls, one instanced draw per colour and one for all their
+  // shadows, bumping into Lim, the toys and the fixtures as ellipsoids and colliders, and shoving them back.
+  type Pit = ReturnType<typeof makePit>
+  let pit: Pit | null = null
+  const makePit = () => {
+    const swarm = new Swarm(PIT_CAP)
+    const geo = new THREE.SphereGeometry(1, 14, 10)
+    const fills = PIT_COLOURS.map((hex) => {
+      const mesh = new THREE.InstancedMesh(geo, itemMats.fill({ color: hex }), PIT_CAP)
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      mesh.count = 0
+      mesh.frustumCulled = false
+      return mesh
+    })
+    const shadows = new THREE.InstancedMesh(flat, toyShadowMat, PIT_CAP)
+    shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    shadows.count = 0
+    shadows.frustumCulled = false
+    shadows.renderOrder = 1
+    shadows.userData.strength = u.lit ? 0.22 : 0.3
+    scene.add(...fills, shadows)
+    /** One mover per soft body in play, reused frame to frame. */
+    const movers: (Mover & { body: Jelly })[] = []
+    return {
+      swarm, fills, shadows, movers,
+      /** Balls still to drop, and when the pit drains (its balls shrink away). */
+      pending: 0,
+      drainAt: Infinity,
+      /** Draw the balls again: something moved, or they shrink. */
+      dirty: false,
+    }
+  }
+  const pitWorld: SwarmWorld = { gravity: ITEM_G, floor: 0, minX: -3, maxX: 3, minZ: -0.7, maxZ: 0.65, top: 6, colliders, movers: [] }
+  /** Drop `n` gumballs from above the stage over the next second and a half. */
+  const pour = (n: number) => {
+    if (reducedMotion || gone) return
+    pit ??= makePit()
+    pit.pending = Math.min(PIT_CAP, pit.pending + Math.max(0, Math.floor(n)))
+    pit.drainAt = t + PIT_S
+    active(true)
+  }
+  const stepPit = (dt: number) => {
+    if (!pit || (!pit.swarm.count && !pit.pending)) return
+    const { swarm } = pit
+    if (pit.pending > 0) {
+      for (let k = Math.min(pit.pending, Math.ceil(PIT_RATE * dt)); k > 0; k--, pit.pending--) {
+        const x = (Math.random() * 2 - 1) * (reach - 0.5)
+        swarm.add(x, topY + 0.2 + Math.random() * 0.4, (Math.random() - 0.5) * 1.1, (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, 0.085 + Math.random() * 0.03, Math.floor(Math.random() * PIT_COLOURS.length))
+      }
+    }
+    // Lim, the minis and every toy in play are movers: ellipsoids the balls push out of and push.
+    const { movers } = pit
+    movers.length = 0
+    for (const body of bodies) {
+      const i = info.get(body)!
+      if (i.toy && (i.toy.worn || i.toy.eatenAt >= 0)) continue
+      const m: Mover & { body: Jelly } = { body, c: [0, 0, 0], half: [0, 0, 0], v: [0, 0, 0], push: [0, 0, 0], hit: false }
+      centreOf(body, i, m.c)
+      m.half[0] = reachOf(body, i, 1, 0, 0)
+      m.half[1] = reachOf(body, i, 0, 1, 0)
+      m.half[2] = reachOf(body, i, 0, 0, 1)
+      body.velocity(m.v)
+      movers.push(m)
+    }
+    const goal = goalOf()
+    const hoop = hoopOf()
+    pitWorld.gravity = ITEM_G * air().gravity
+    pitWorld.minX = goal ? goal.back : -(reach - 0.1)
+    pitWorld.maxX = hoop ? hoop.back + 0.25 : reach - 0.1
+    pitWorld.top = topY + 1
+    pitWorld.movers = movers
+    swarm.step(dt, pitWorld)
+    for (const m of movers) {
+      if (!m.hit || Math.hypot(m.push[0], m.push[1], m.push[2]) < 1e-4) continue
+      const i = info.get(m.body)!
+      if (i.toy) wakeToy(i.toy)
+      m.body.kick(m.push[0] / i.m, m.push[1] / i.m, m.push[2] / i.m)
+    }
+    if (swarm.impact > 4 && t - lastClink > 0.12) {
+      lastClink = t
+      sound.squeak()
+    }
+    swarm.impact = 0
+    pit.dirty ||= swarm.awake > 0 || t > pit.drainAt
+  }
+  /** Lay out every ball's instance (and its shadow) by colour; past `drainAt` they shrink away and the pit empties. */
+  const drawPit = () => {
+    if (!pit || !pit.dirty) return
+    pit.dirty = false
+    const { swarm, fills, shadows } = pit
+    const shrink = t > pit.drainAt ? Math.max(0, 1 - (t - pit.drainAt) / PIT_DRAIN_S) : 1
+    if (shrink === 0) {
+      swarm.clear()
+      pit.drainAt = Infinity
+    }
+    for (const m of fills) m.count = 0
+    const shade = shadows.instanceMatrix.array as Float32Array
+    for (let i = 0; i < swarm.count; i++) {
+      const mesh = fills[swarm.tag[i]]
+      const at = mesh.instanceMatrix.array as Float32Array
+      const o = mesh.count++ * 16
+      const r = swarm.r[i] * shrink
+      const x = swarm.p[i * 3]
+      const y = swarm.p[i * 3 + 1]
+      const z = swarm.p[i * 3 + 2]
+      at.fill(0, o, o + 16)
+      at[o] = at[o + 5] = at[o + 10] = r
+      at[o + 12] = x
+      at[o + 13] = y
+      at[o + 14] = z
+      at[o + 15] = 1
+      // A soft disc on the floor under it, smaller the higher it is (`flat` turned to lie on the floor).
+      const size = (3 * r) / (1 + Math.max(0, y - r) * 1.5)
+      const q = i * 16
+      shade.fill(0, q, q + 16)
+      shade[q] = size
+      shade[q + 6] = -size
+      shade[q + 9] = size
+      shade[q + 12] = x
+      shade[q + 13] = -0.03
+      shade[q + 14] = z
+      shade[q + 15] = 1
+    }
+    shadows.count = swarm.count
+    shadows.instanceMatrix.needsUpdate = true
+    for (const m of fills) m.instanceMatrix.needsUpdate = true
+  }
+
   const stepToys = (dt: number) => {
     const hoop = hoopOf()
     for (const toy of toys) {
@@ -2834,10 +3014,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
 
   const updateMinis = () => {
-    if (!popped || !minis) return
-    for (const m of minis) {
+    if (!popped || !minis || !minisGeo) return
+    const { position, normal, previous: before } = minisGeo.attributes as Record<string, THREE.BufferAttribute>
+    before.array.set(position.array)
+    for (const [i, m] of minis.entries()) {
       const up = skinJelly(m.geo, m.jelly, 0.05, 0)
       syncJellyGeometry(m.geo)
+      position.array.set(m.geo.attributes.position.array, i * m.geo.attributes.position.array.length)
+      normal.array.set(m.geo.attributes.normal.array, i * m.geo.attributes.normal.array.length)
       updateShadow(m.shadow, m.jelly, 3.1 * MINI, 0.36)
       quat.set(...m.jelly.rotation)
       m.eyes.forEach((eye, i) => {
@@ -2847,6 +3031,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         eye.scale.set(EYE_R * MINI, EYE_R * MINI, EYE_R * MINI * 0.72)
       })
     }
+    position.needsUpdate = normal.needsUpdate = before.needsUpdate = true
   }
 
   /**
@@ -2883,7 +3068,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       }
       // The jelly lets about half the key through, in its own colour.
       limTone.set(PAL.top).lerp(u.tint.value, u.tintAmt.value as number)
-      if (popped && minis) for (const m of minis) body(m.jelly.x, limTone, 0.5)
+      if (popped && minis) for (const m of minis) body(m.geo.attributes.position.array, limTone, 0.5)
       else body(limGeo.attributes.position.array, limTone, 0.5)
       // A glowing toy is a lamp at night, lighting the floor, the toys and Lim around it.
       const night = u.night.value as number
@@ -2892,6 +3077,34 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         if (!body(toy.jelly.x, toyTone.set(toy.hex), 0, toy.has('glowing') ? night : 0)) break
       }
     })
+  }
+
+  /** What the studio rig answers (`rig.ts`): Lim's mood and face, the place's light, the toys, a reveal. */
+  const rigIn: RigInput = {
+    cue: 'calm', night: 0, place: 0, placeKey: new THREE.Color(), placeSky: new THREE.Color(), toys: null, pop: 0,
+  }
+  const toyMean = new THREE.Color()
+  let lightTag = ''
+  const dialLights = (rig: Lighting, wall: number) => {
+    rigIn.cue = cueOf({ mood, face: faceName(), conjuring: conjuring > 0, sleeping: sleep !== 'awake' })
+    rigIn.night = u.night.value as number
+    rigIn.place = pu.amount.value as number
+    // The place's sun where it has one, else its low sky; its high sky for the fill and the room.
+    rigIn.placeKey.copy(pu.skyBottom.value).lerp(pu.orbColor.value, pu.sun.value as number)
+    rigIn.placeSky.copy(pu.skyTop.value)
+    let n = 0
+    toyMean.setRGB(0, 0, 0)
+    for (const toy of toys) {
+      if (!toy.look.group.visible || toy.worn || toy.eatenAt >= 0) continue
+      toyMean.add(toyTone.set(toy.hex))
+      n++
+    }
+    rigIn.toys = n ? toyMean.multiplyScalar(1 / n) : null
+    rigIn.pop = reducedMotion ? 0 : swell(t - revealAt)
+    lightMoving = rig.update(rigIn, wall, t, reducedMotion)
+    // The rig's state for tests and the curious: `data-light` on the canvas, touched only on a change.
+    const tag = `${rigIn.cue}${rigIn.night > 0.5 ? ' night' : ''}${rigIn.place > 0.5 ? ' place' : ''}${rigIn.toys ? ' toys' : ''}${rigIn.pop > 0 ? ' reveal' : ''}${lightMoving ? ' moving' : ''}`
+    if (tag !== lightTag) canvas.dataset.light = lightTag = tag
   }
 
   const updateShadow = (s: Shadow, body: Jelly, size: number, base: number) => {
@@ -3008,6 +3221,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const warmProbes = async () => {
     const ball = new THREE.SphereGeometry(0.05, 6, 4)
     ball.setAttribute('rest', ball.attributes.position.clone())
+    ball.setAttribute('previous', ball.attributes.position.clone())
+    ball.setAttribute('slot', new THREE.BufferAttribute(new Float32Array(ball.attributes.position.count), 1))
     ball.setAttribute('outline', new THREE.BufferAttribute(new Float32Array(ball.attributes.position.count).fill(0.01), 1))
     const idle = () =>
       new Promise<void>((done) => ('requestIdleCallback' in window ? requestIdleCallback(() => done(), { timeout: 2000 }) : setTimeout(done, 60)))
@@ -3026,25 +3241,42 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       scene.remove(probe)
     }
     ball.dispose()
+    // The ball pit draws instanced, a shader of its own: one ball of each colour and a shadow behind the camera.
+    await idle()
+    if (gone || reducedMotion) return
+    const p = (pit ??= makePit())
+    for (const m of [...p.fills, p.shadows]) {
+      m.count = 1
+      m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(camera.position.x, camera.position.y, camera.position.z + 4))
+      m.instanceMatrix.needsUpdate = true
+    }
+    await (post ? post.compile() : renderer.compileAsync(scene, camera)).catch(() => {})
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    p.dirty = true
   }
 
   const drift: Vec3 = [0, 0, 0]
   /**
-   * Nothing on stage moves faster than a breath, so the stage draws 30 frames a second (`stage.calm`):
+   * Nothing on stage moves faster than a breath, so the stage draws 30 frames a second (`stage.pace`), and 15
+   * once that has lasted `DEEP_CALM_S` (a breath moves Lim under a pixel a frame even then):
    * Lim idle or asleep and at rest, no toy awake, nothing flying, no face being pulled or blink under way.
    * Anything that happens calls `active()`, which lifts it back to 60 before the next frame. A blink
-   * moves only the eyes, so `settled` leaves it out: the slow light is reused through one (`paint`).
+   * moves only the eyes, so `settled` leaves it out: the slow light is reused through one (`paint`), and
+   * the deep calm's clock keeps running through it.
    */
   const settled = () => {
-    if (mood !== 'idle' || t < 3 || t - lastActive < 1.5 || popped || grabbed || held || errand || keepy || call || rally) return false
+    if (mood !== 'idle' || lightMoving || t < 3 || t - lastActive < 1.5 || popped || grabbed || held || errand || keepy || call || rally) return false
     if (dance || flip || spin || conjuring || t < dizzyUntil || t < hugUntil || (act && t < act.until + 0.3)) return false
     if (toys.some((toy) => !toy.asleep) || pools.some((p) => p.mesh.visible) || weather.mesh.visible) return false
+    if (pit && (pit.pending || pit.swarm.awake || t > pit.drainAt)) return false
     lim.velocity(drift)
     return Math.hypot(drift[0], drift[1], drift[2]) < 0.3
   }
   const cameraMoved = cameraWatch()
   /** Frames in a row on which nothing but a breath or a blink moved (`settled`), the camera held still. */
   let calmFrames = 0
+  /** When the current run of `calmFrames` began. */
+  let calmSince = 0
   let first = true
   let rehearsing = false
   let anchorKey = ''
@@ -3077,6 +3309,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       stepToys(dt)
       tickQuirks(dt)
       collide()
+      stepPit(dt)
       referee()
       for (const body of bodies) {
         const hit = walls(body)
@@ -3103,7 +3336,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // reused occlusion and reflection would lag a moving view (`paint`).
       const still = !cameraMoved(camera) && settled()
       calmFrames = still ? calmFrames + 1 : 0
-      stage.calm(still && t >= blinkUntil + 0.1)
+      if (calmFrames === 1) calmSince = t
+      stage.pace(!still || t < blinkUntil + 0.1 ? 60 : t - calmSince < DEEP_CALM_S ? 30 : 15)
     } else calmFrames = 0
     const simmed = performance.now()
     // The crossfade keeps to the clock, not to `dt` (capped at a 30th): at a few frames a second it took
@@ -3141,6 +3375,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     tuft.step(dt, onSkin)
     for (const p of pools) p.step(dt, t, camera)
     updateMinis()
+    drawPit()
     for (const toy of toys) {
       if (toy.asleep && !first) continue
       if (toy.look.skinned) skinJelly(toy.geo, toy.jelly, 0.045, toy.jelly.floor)
@@ -3154,7 +3389,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!popped) halo.visible = u.night.value > 0
     weather.step(dt, t, { w: reach, h: topY }, camera, 0)
     fillProxies()
-    lighting?.update(u.night.value)
+    if (lighting) dialLights(lighting, wall)
     const drawn = performance.now()
     // A rehearsal is for the simulation: nobody sees its pictures, and each one is a whole frame the
     // GPU has to work through before the stage can be shown (the warm-up's own draws cover the shaders).
@@ -3399,6 +3634,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         sound.chime()
       }
     },
+    pour,
     stunt(kind) {
       if (reducedMotion) return stillSmile()
       active()
@@ -3416,6 +3652,13 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         sound.chime()
         emote('party!')
       } else if (kind === 'pop') later(0.3, pop)
+      else if (kind === 'pit') {
+        pour(PIT_POUR)
+        jump(0, 3.6, 0)
+        setAct('whee', 2)
+        sound.chime()
+        emote('ball pit!')
+      }
       else if (kind === 'jump') {
         jump(0, Math.min(9.2, Math.sqrt(2 * grav() * Math.max(0.2, topY - 3.35))), 0, 0.2)
         setAct('whee', 1.5)
@@ -3641,7 +3884,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         emote('pfft…')
         return
       }
-      // Done: the ring pops.
+      // Done: the ring pops, and the key and front swell for a moment.
+      revealAt = t
       lim.attach(headTopRest, tmp)
       sparkle(tmp[0], Math.min(topY - 0.5, tmp[1] + 0.95), 0.5, 10, 1)
       sound.sparkle()

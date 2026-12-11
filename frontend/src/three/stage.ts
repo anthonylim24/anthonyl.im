@@ -5,8 +5,10 @@
  * motion the shader clock is frozen and frames render on demand.
  *
  * The loop draws at most 60 frames a second whatever the display's rate, and
- * 30 while the scene says it is calm (`calm`); any `requestRender` lifts it
- * back to 60 on the next vsync. A frame-rate governor keeps it there: when
+ * 30 or 15 while the scene says nothing moves faster than a breath (`pace`);
+ * any `requestRender` lifts it back to 60 on the next vsync. A window left
+ * unfocused and untouched for `REST_MS` stops drawing until it is focused or
+ * touched again. A frame-rate governor keeps it there: when
  * frames fall behind the pixel ratio steps down, so slow GPUs trade a little
  * sharpness for motion.
  * A scene with optional effects can pass `shed`, which hears first and may
@@ -37,6 +39,12 @@ export type StageOptions = {
   crawl?: { ms: number; dpr: number }
 }
 
+/** Frames a second the loop draws at. */
+export type Pace = 60 | 30 | 15
+
+/** How long a window may sit unfocused with no input over it before the loop stops drawing. */
+const REST_MS = 60_000
+
 export type Stage = {
   renderer: THREE.WebGPURenderer
   /** Shader clock; a constant 0 under reduced motion. */
@@ -46,8 +54,8 @@ export type Stage = {
   start(frame: (dt: number) => void): void
   /** Render one frame now (reduced motion, or after a state change while paused); while running, back to 60 fps. */
   requestRender(): void
-  /** Nothing on stage moves faster than a breath: draw 30 frames a second until `requestRender` or `calm(false)`. */
-  calm(on: boolean): void
+  /** Nothing on stage moves faster than a breath: draw 30 or 15 frames a second until `requestRender` or `pace(60)`. */
+  pace(fps: Pace): void
   onResize(fn: (w: number, h: number) => void): void
   /** Frames keep falling behind at the lowest pixel ratio (fires once). */
   onStruggle(fn: () => void): void
@@ -121,7 +129,7 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
   let vsync = 1000 / 60
   const raw: number[] = []
   let lastCall = 0
-  let fps = 60
+  let fps: Pace = 60
   /** The interval a drawn frame should take at this pace: the first whole vsync past the pace's own. */
   const due = () => Math.max(1, Math.round(1000 / fps / vsync - 0.1)) * vsync
   const intervals: number[] = []
@@ -150,7 +158,7 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
       settle = 30
     }
   }
-  const pace = (next: number) => {
+  const pace = (next: Pace) => {
     if (next === fps) return
     fps = next
     intervals.length = 0
@@ -163,7 +171,8 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
     const ms = now - last
     last = now
     if (running && fps === 60) govern(ms)
-    frame?.(reducedMotion ? 0 : Math.min(1 / 30, ms / 1000))
+    // A dropped frame is not made up beyond two at 60 (or one at a calm pace): a hitch never throws the bodies far.
+    frame?.(reducedMotion ? 0 : Math.min(1 / Math.min(30, fps), ms / 1000))
   }
   /** The loop's callback: every vsync, drawing only those a frame at this pace is due by. */
   const loop = () => {
@@ -183,8 +192,11 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
 
   let onScreen = true
   let running = false
+  /** The window has been unfocused and untouched for `REST_MS`. */
+  let resting = false
+  let restTimer = 0
   const sync = () => {
-    const want = Boolean(frame) && onScreen && document.visibilityState === 'visible' && !reducedMotion && lost === null
+    const want = Boolean(frame) && onScreen && !resting && document.visibilityState === 'visible' && !reducedMotion && lost === null
     if (want === running) return
     running = want
     last = lastCall = performance.now()
@@ -198,6 +210,21 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
   })
   io.observe(initialHost)
   document.addEventListener('visibilitychange', sync)
+  /** Any input or focus wakes the loop; once the window is unfocused, `REST_MS` without input puts it to rest. */
+  const stir = () => {
+    window.clearTimeout(restTimer)
+    if (!document.hasFocus())
+      restTimer = window.setTimeout(() => {
+        resting = true
+        sync()
+      }, REST_MS)
+    if (!resting) return
+    resting = false
+    sync()
+  }
+  const stirs = ['focus', 'blur', 'pointermove', 'pointerdown', 'keydown', 'wheel'] as const
+  for (const type of stirs) window.addEventListener(type, stir, { passive: true })
+  stir()
   const ro = new ResizeObserver(() => {
     resize()
     if (!running) tick()
@@ -218,9 +245,7 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
       if (!running) tick()
       else pace(60)
     },
-    calm(on) {
-      pace(on ? 30 : 60)
-    },
+    pace,
     onResize(fn) {
       resizers.push(fn)
       fn(size.w, size.h)
@@ -254,6 +279,8 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
       io.disconnect()
       ro.disconnect()
       document.removeEventListener('visibilitychange', sync)
+      window.clearTimeout(restTimer)
+      for (const type of stirs) window.removeEventListener(type, stir)
       disposeRenderer(renderer, ownDevice)
     },
   }

@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { capsuleCollider } from './physics'
+import { Swarm, type Mover, type SwarmWorld } from './swarm'
+
+const world = (over: Partial<SwarmWorld> = {}): SwarmWorld => ({
+  gravity: 16, floor: 0, minX: -3, maxX: 3, minZ: -1, maxZ: 1, top: 6, colliders: [], movers: [], ...over,
+})
+const run = (s: Swarm, seconds: number, w: SwarmWorld) => {
+  for (let i = 0; i < Math.round(seconds * 60); i++) s.step(1 / 60, w)
+}
+/** n balls dropped in a loose column over the middle of the stage. */
+const pour = (s: Swarm, n: number, r = 0.1) => {
+  for (let i = 0; i < n; i++) s.add(Math.sin(i * 2.4) * 1.5, 0.5 + i * 0.02, Math.cos(i * 1.7) * 0.6, 0, 0, 0, r)
+}
+const lowest = (s: Swarm) => Math.min(...Array.from({ length: s.count }, (_, i) => s.p[i * 3 + 1] - s.r[i]))
+
+describe('Swarm', () => {
+  it('drops a ball onto the floor, where it comes to rest and sleeps', () => {
+    const s = new Swarm(8)
+    s.add(0, 2, 0, 0, 0, 0, 0.1)
+    run(s, 4, world())
+    expect(s.p[1]).toBeCloseTo(0.1, 2)
+    expect(s.asleep[0]).toBe(1)
+    expect(s.awake).toBe(0)
+  })
+
+  it('piles balls up without any passing through another or the floor', () => {
+    const s = new Swarm(400)
+    pour(s, 400)
+    run(s, 6, world())
+    expect(lowest(s)).toBeGreaterThan(-0.01)
+    let worst = 0
+    for (let i = 0; i < s.count; i++) {
+      for (let j = i + 1; j < s.count; j++) {
+        const d = Math.hypot(s.p[i * 3] - s.p[j * 3], s.p[i * 3 + 1] - s.p[j * 3 + 1], s.p[i * 3 + 2] - s.p[j * 3 + 2])
+        worst = Math.max(worst, s.r[i] + s.r[j] - d)
+      }
+    }
+    // A loose pile: overlaps stay a small share of a radius.
+    expect(worst).toBeLessThan(0.05)
+    // Some of the pile stands on other balls, not on the floor.
+    expect(Math.max(...Array.from({ length: s.count }, (_, i) => s.p[i * 3 + 1]))).toBeGreaterThan(0.25)
+    expect(s.awake).toBeLessThan(s.count * 0.1)
+  })
+
+  it('keeps every ball inside the walls', () => {
+    const s = new Swarm(50)
+    for (let i = 0; i < 50; i++) s.add(0, 1, 0, (i % 2 ? 1 : -1) * 20, 0, (i % 3) - 1, 0.1)
+    run(s, 2, world())
+    for (let i = 0; i < s.count; i++) {
+      expect(Math.abs(s.p[i * 3])).toBeLessThanOrEqual(3 - 0.1 + 1e-4)
+      expect(Math.abs(s.p[i * 3 + 2])).toBeLessThanOrEqual(1 - 0.1 + 1e-4)
+    }
+  })
+
+  it('bounces a ball off a static collider', () => {
+    const s = new Swarm(4)
+    const bar = capsuleCollider([-1, 1, 0], [1, 1, 0], 0.05)
+    s.add(0, 2, 0, 0, -6, 0, 0.1)
+    let above = true
+    for (let i = 0; i < 30; i++) {
+      s.step(1 / 60, world({ colliders: [bar], gravity: 0 }))
+      if (s.p[1] < 1) above = false
+    }
+    expect(above).toBe(true)
+    expect(s.v[1]).toBeGreaterThan(0)
+    expect(bar.hit).toBeGreaterThan(5)
+  })
+
+  it('a moving body shoves balls aside and feels the push back', () => {
+    const s = new Swarm(200)
+    pour(s, 200)
+    run(s, 4, world())
+    expect(s.awake).toBeLessThan(20)
+    const lim: Mover = { c: [-2.5, 0.6, 0], half: [0.6, 0.6, 0.6], v: [3, 0, 0], push: [0, 0, 0], hit: false }
+    let pushed = 0
+    for (let i = 0; i < 90; i++) {
+      lim.c[0] += 3 / 60
+      s.step(1 / 60, world({ movers: [lim] }))
+      pushed += lim.push[0]
+    }
+    // Nothing is left inside it.
+    for (let i = 0; i < s.count; i++) {
+      const d = Math.hypot(s.p[i * 3] - lim.c[0], s.p[i * 3 + 1] - lim.c[1], s.p[i * 3 + 2] - lim.c[2])
+      expect(d).toBeGreaterThan(0.6 + s.r[i] - 0.05)
+    }
+    // The balls push back against the way it moves.
+    expect(pushed).toBeLessThan(0)
+  })
+
+  it('takes the oldest ball when full', () => {
+    const s = new Swarm(3)
+    for (let i = 0; i < 4; i++) s.add(i, 1, 0, 0, 0, 0, 0.1)
+    expect(s.count).toBe(3)
+    expect(Array.from({ length: 3 }, (_, i) => s.p[i * 3]).sort()).toEqual([1, 2, 3])
+  })
+
+  it('wakes a sleeping ball hit hard, and leaves it be when touched gently', () => {
+    const s = new Swarm(4)
+    s.add(0, 0.1, 0, 0, 0, 0, 0.1)
+    run(s, 1, world())
+    expect(s.asleep[0]).toBe(1)
+    s.add(0, 0.6, 0, 0, -0.2, 0, 0.1)
+    run(s, 1, world({ gravity: 0 }))
+    expect(s.asleep[0]).toBe(1)
+    s.add(-1, 0.1, 0, 12, 0, 0, 0.1)
+    s.step(1 / 60, world())
+    for (let i = 0; i < 10; i++) s.step(1 / 60, world())
+    expect(s.asleep[0]).toBe(0)
+  })
+})

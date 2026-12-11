@@ -120,12 +120,14 @@ describe('createStage', () => {
     expect(await drawn(1000 / 90, 2)).toBeCloseTo(90, -1)
   })
 
-  it('draws 30 while the scene is calm, and 60 again as soon as anything asks for a frame', async () => {
-    expect(await drawn(1000 / 120, 2, (stage) => stage.calm(true))).toBeCloseTo(30, -1)
-    expect(await drawn(1000 / 60, 2, (stage) => stage.calm(true))).toBeCloseTo(30, -1)
+  it('draws 30 or 15 while the scene is calm, and 60 again as soon as anything asks for a frame', async () => {
+    expect(await drawn(1000 / 120, 2, (stage) => stage.pace(30))).toBeCloseTo(30, -1)
+    expect(await drawn(1000 / 60, 2, (stage) => stage.pace(30))).toBeCloseTo(30, -1)
+    expect(await drawn(1000 / 120, 2, (stage) => stage.pace(15))).toBeCloseTo(15, -1)
+    expect(await drawn(1000 / 60, 2, (stage) => stage.pace(15))).toBeCloseTo(15, -1)
     expect(
       await drawn(1000 / 120, 2, (stage) => {
-        stage.calm(true)
+        stage.pace(15)
         stage.requestRender()
       }),
     ).toBeCloseTo(60, -1)

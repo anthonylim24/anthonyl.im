@@ -39,6 +39,8 @@ const BOUNCE = 0.22
  */
 const LAMP = 60
 const FLOOR_LAMP = 12
+/** Over what distance across the floor (world) a lamp's light there fades out. */
+const LAMP_REACH = [1.2, 3.2] as const
 
 function createBodies() {
   const slots = () => Array.from({ length: MAX_PROXIES }, () => new THREE.Vector4())
@@ -133,7 +135,9 @@ const floorTerms = (px: Bodies, p: V3) =>
       const d2 = q.dot(q)
       If(slot(px.tone, i).w.greaterThan(0), () => {
         const toward = at.xyz.sub(p)
-        lamp.addAssign(lampOf(px, i, saturate(toward.y.div(length(toward))).div(max(d2, 1))))
+        // Gone a few units out across the floor, well inside the map, whose edge cut it off in a hard band.
+        const reach = float(1).sub(smoothstep(LAMP_REACH[0], LAMP_REACH[1], length(toward.xz)))
+        lamp.addAssign(lampOf(px, i, saturate(toward.y.div(length(toward))).div(max(d2, 1)).mul(reach)))
       })
       If(d2.lessThan(REACH * REACH).or(miss.lessThan(pen.add(1)).and(along.greaterThan(-0.25))), () => {
         const tone = slot(px.tone, i).rgb
@@ -158,6 +162,8 @@ const floorTerms = (px: Bodies, p: V3) =>
 const MAP = { w: 256, h: 128 }
 /** The share of the map's width (and depth) over which its light fades out at the edges. */
 const MAP_EDGE = 0.05
+/** The same for a lamp's light, which is bright enough that a narrow fade still read as a band. */
+const LAMP_EDGE = 0.2
 
 /**
  * The floor's light from the bodies changes slowly across the floor, so it is worked out once a frame
@@ -196,12 +202,12 @@ function createFloorMap(px: Bodies, floorY: number) {
     /** The light at `xz` on the floor (world), fading to none at the map's edges. */
     at(xz: Node<'vec2'>) {
       const st = xz.sub(rect.xy).div(rect.zw)
-      const fade = (x: F) => smoothstep(0, MAP_EDGE, x).mul(smoothstep(0, MAP_EDGE, float(1).sub(x)))
-      const edge = fade(st.x).mul(fade(st.y))
+      const fade = (x: F, w: number) => smoothstep(0, w, x).mul(smoothstep(0, w, float(1).sub(x)))
+      const edge = fade(st.x, MAP_EDGE).mul(fade(st.y, MAP_EDGE))
       const light = texture(target.textures[0], st)
       const bounce = texture(target.textures[1], st)
       const lamp = texture(target.textures[2], st)
-      return { lit: mix(vec3(1), light.rgb, edge), hidden: light.a.mul(edge), bounce: bounce.rgb.mul(edge), caustic: bounce.a.mul(edge), lamp: lamp.rgb.mul(edge) }
+      return { lit: mix(vec3(1), light.rgb, edge), hidden: light.a.mul(edge), bounce: bounce.rgb.mul(edge), caustic: bounce.a.mul(edge), lamp: lamp.rgb.mul(fade(st.x, LAMP_EDGE)).mul(fade(st.y, LAMP_EDGE)) }
     },
     dispose() {
       target.dispose()
