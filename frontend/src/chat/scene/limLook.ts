@@ -42,6 +42,7 @@ import {
   Fn,
   fract,
   fwidth,
+  If,
   length,
   max,
   min,
@@ -1232,42 +1233,46 @@ function dotCell(wp: V2) {
  * ground, each edge as soft as a pixel.
  */
 export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2): V3 {
-  // Patterns fade out toward the horizon before they can shimmer.
-  const far = smoothstep(-6, -1.5, wp.y)
-  const { r, edge } = rugShape(u, wp)
-  const ea = fwidth(r).mul(1.5)
-  const rug = float(1).sub(smoothstep(edge.sub(ea), edge.add(ea), r))
-  const ring = smoothstep(1.16, 1.18, r).mul(float(1).sub(smoothstep(1.24, 1.26, r)))
-  let c: V3 = mix(col('#FCE5D8'), col('#2A2250'), u.night)
-  let dotCol: V3 = mix(col('#F7CDBF'), col('#3B3170'), u.night)
-  const [wDots, wStripes, wChecks, wWaves] = place.pattern
-  const grid = wp.mul(1.5)
-  const { dd } = dotCell(wp)
-  const aa = fwidth(dd).mul(1.2)
-  const dots = float(1).sub(smoothstep(float(0.085).sub(aa), float(0.085).add(aa), dd)).mul(far)
-  // Disco: every dot picks its own colour and they all change on the beat.
-  const id = floor(grid)
-  const hash = fract(sin(dot(id, vec2(12.9898, 78.233))).mul(43758.5453))
-  const lit = rainbow(hash.add(floor(u.time.mul(4)).mul(0.37)))
-  dotCol = mix(dotCol, mix(lit, vec3(1, 1, 1), 0.42), u.disco)
-  c = mix(c, dotCol, dots.mul(mix(float(0.8), float(1), u.disco)))
-  const placeDots = mix(place.dots as unknown as V3, mix(lit, vec3(1, 1, 1), 0.3), u.disco)
-  // Somewhere else: the place's own ground, pattern and mat.
-  const sw = fwidth(wp.x).mul(1.5)
-  const stripes = smoothstep(float(0.25).sub(sw), float(0.25).add(sw), abs(fract(wp.x.mul(0.9)).sub(0.5)))
-  const chk = fract(grid.mul(0.5))
-  const checks = abs(smoothstep(0.48, 0.52, chk.x).sub(smoothstep(0.48, 0.52, chk.y)))
-  const waves = smoothstep(0.55, 0.75, sin(wp.y.mul(5).add(sin(wp.x.mul(2.2)).mul(1.2))).mul(0.5).add(0.5))
-  const mark = wDots.mul(dots).add(wStripes.mul(stripes).mul(far)).add(wChecks.mul(checks).mul(far)).add(wWaves.mul(waves).mul(far))
-  let rugCol: V3 = mix(col('#C8F0E0'), col('#3D3474'), u.night)
-  let ringCol: V3 = mix(col('#A6E3CA'), col('#4F4592'), u.night)
-  const ground = mix(place.floor as unknown as V3, placeDots, saturate(mark).mul(0.85))
-  c = mix(c, ground, place.amount)
-  rugCol = mix(rugCol, place.rug as unknown as V3, place.amount)
-  ringCol = mix(ringCol, (place.rug as unknown as V3).mul(0.86), place.amount)
-
-  c = mix(c, rugCol, rug.mul(mix(float(1), float(0.82), u.disco)))
-  return mix(c, ringCol, ring.mul(rug))
+  return Fn(() => {
+    // Patterns fade out toward the horizon before they can shimmer.
+    const far = smoothstep(-6, -1.5, wp.y)
+    const { r, edge } = rugShape(u, wp)
+    const ea = fwidth(r).mul(1.5)
+    const rug = float(1).sub(smoothstep(edge.sub(ea), edge.add(ea), r))
+    const ring = smoothstep(1.16, 1.18, r).mul(float(1).sub(smoothstep(1.24, 1.26, r)))
+    const grid = wp.mul(1.5)
+    const { dd } = dotCell(wp)
+    const aa = fwidth(dd).mul(1.2)
+    const dots = float(1).sub(smoothstep(float(0.085).sub(aa), float(0.085).add(aa), dd)).mul(far)
+    const dotCol = mix(col('#F7CDBF'), col('#3B3170'), u.night).toVar()
+    const placeDots = vec3(place.dots as unknown as V3).toVar()
+    // Disco: every dot picks its own colour and they all change on the beat. The studio and every place
+    // skip it unless the disco is on (a branch on a uniform costs every pixel the same).
+    If(u.disco.greaterThan(0), () => {
+      const id = floor(grid)
+      const hash = fract(sin(dot(id, vec2(12.9898, 78.233))).mul(43758.5453))
+      const lit = rainbow(hash.add(floor(u.time.mul(4)).mul(0.37)))
+      dotCol.assign(mix(dotCol, mix(lit, vec3(1, 1, 1), 0.42), u.disco))
+      placeDots.assign(mix(placeDots, mix(lit, vec3(1, 1, 1), 0.3), u.disco))
+    })
+    const c = mix(mix(col('#FCE5D8'), col('#2A2250'), u.night), dotCol, dots.mul(mix(float(0.8), float(1), u.disco))).toVar()
+    // Somewhere else: the place's own ground, pattern and mat. The studio skips it.
+    If(place.amount.greaterThan(0), () => {
+      const [wDots, wStripes, wChecks, wWaves] = place.pattern
+      const sw = fwidth(wp.x).mul(1.5)
+      const stripes = smoothstep(float(0.25).sub(sw), float(0.25).add(sw), abs(fract(wp.x.mul(0.9)).sub(0.5)))
+      const chk = fract(grid.mul(0.5))
+      const checks = abs(smoothstep(0.48, 0.52, chk.x).sub(smoothstep(0.48, 0.52, chk.y)))
+      const waves = smoothstep(0.55, 0.75, sin(wp.y.mul(5).add(sin(wp.x.mul(2.2)).mul(1.2))).mul(0.5).add(0.5))
+      const mark = wDots.mul(dots).add(wStripes.mul(stripes).mul(far)).add(wChecks.mul(checks).mul(far)).add(wWaves.mul(waves).mul(far))
+      const ground = mix(place.floor as unknown as V3, placeDots, saturate(mark).mul(0.85))
+      c.assign(mix(c, ground, place.amount))
+    })
+    const rugCol = mix(mix(col('#C8F0E0'), col('#3D3474'), u.night), place.rug as unknown as V3, place.amount)
+    const ringCol = mix(mix(col('#A6E3CA'), col('#4F4592'), u.night), (place.rug as unknown as V3).mul(0.86), place.amount)
+    const onRug = mix(c, rugCol, rug.mul(mix(float(1), float(0.82), u.disco)))
+    return mix(onRug, ringCol, ring.mul(rug))
+  })() as unknown as V3
 }
 
 /** `smoothstep(a, b, x)` and its slope in `x`. */
