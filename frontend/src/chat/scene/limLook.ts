@@ -773,11 +773,12 @@ function crossing(px: Proxies, view: V3, slot: Slot) {
   const straight = toWorld(eye).mul(inv)
   const depth = max(dot(o, straight).mul(-2).div(dot(straight, straight)), 0)
   // The chords are world lengths, and a mini's are a third of Lim's: through so little jelly it came out pale
-  // and glassy, the mat's mint on its crown. A body smaller than Lim counts its chords at Lim's size, so every
-  // jelly absorbs and clouds as Lim does; Lim itself, squashed or not, is never smaller than `LIM_HALF`.
+  // and glassy, the mat's mint on its crown. A body smaller than Lim absorbs (`thick`) and clouds (`deep`) as
+  // if its chords were Lim's; Lim itself, squashed or not, is never smaller than `LIM_HALF`. `depth` stays the
+  // body's own: it places the screen read, and grown it threw a mini's taps far past its outline, as streaks.
   const grow = max(float(LIM_HALF).mul(inv.x.add(inv.y).add(inv.z)).div(3), 1)
   return {
-    thick: thick.mul(grow), depth: depth.mul(grow), inward, exit: at.add(far.div(inv)), exitN: normalize(far.mul(inv)), eye: toWorld(eye),
+    thick: thick.mul(grow), depth, deep: depth.mul(grow), inward, exit: at.add(far.div(inv)), exitN: normalize(far.mul(inv)), eye: toWorld(eye),
     behind: at.add(o.add(straight.mul(depth)).div(inv)),
   }
 }
@@ -924,7 +925,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // (`seenThrough`). The floor's ring, a toy behind, the page: whatever lies behind Lim shows through it,
   // shifted as a lens shifts it, and frosted the deeper it is seen.
   const page = mix(col('#FCE9DE'), col('#2A2250'), u.night)
-  const { milk, clear } = jellyFilter(s.base, way)
+  const { milk, clear } = jellyFilter(s.base, { thick, depth: way.deep })
   // Read from near the unbent chord's far end: bent whole, the lower body's ray leaves high on the back and
   // reads the far floor and the page, so the mat behind Lim never showed.
   const stage = seenThrough(mix(way.behind, exit, LENS), normalize(mix(eye, out, LENS)), page, { depth: way.depth, milk })
