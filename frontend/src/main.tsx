@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { AppRoutes } from './AppRoutes'
 import { ClerkShell, claimClerkLoadFailures, routeUsesAuth } from './lib/authShell'
 import { installAnalytics, loadInflectTracking } from './lib/analytics'
+import { scheduleIdle } from './lib/idle'
 import { FIRST_ROUTE_GRACE_MS, preloadFirstRoute } from './lib/routeChunks'
 import { installSentry } from './lib/sentry'
 import { registerServiceWorker } from './lib/serviceWorker'
@@ -23,8 +24,10 @@ if (import.meta.env.PROD) {
   window.addEventListener(
     'load',
     () => {
-      sendUnsentEvents()
-      loadInflectTracking()
+      scheduleIdle(window, () => {
+        sendUnsentEvents()
+        loadInflectTracking()
+      })
     },
     { once: true },
   )
