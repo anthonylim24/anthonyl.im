@@ -256,6 +256,70 @@ describe('ig_share_places_from_other_user on Postgres', () => {
     expect(copied.rows).toEqual([{ google_place_id: 'g-z', address: '50 Main Street' }]);
   });
 
+  test('an alternate-link job does not make places it left untouched look newer', async () => {
+    const postId = await finishedImport('caption');
+    await db.exec(`update public.instagram_jobs
+      set attempts = 1, step_started_at = '2026-12-10 10:00Z'
+      where user_id = 'caption';
+      update public.instagram_places set created_at = '2026-12-10 10:00Z' where user_id = 'caption';`);
+    await db.query(
+      `insert into public.instagram_jobs (user_id, url, dedupe_key, status, step, post_id, attempts, step_started_at)
+       values ('video', $1, $1, 'done', 'done', $3, 1, '2026-12-10 11:00Z'),
+              ('caption', $2, $2, 'done', 'done', $3, 1, '2026-12-10 12:00Z')`,
+      [key, 'https://www.instagram.com/share/reel/alias', postId]);
+    await db.query(
+      `insert into public.instagram_places (post_id, user_id, name, google_place_id, created_at)
+       values ($1, 'video', 'Cafe seen in the video', 'g-0', '2026-12-10 11:00Z'),
+              ($1, 'caption', 'Corner Bakery', 'g-9', '2026-12-10 12:00Z')`, [postId]);
+
+    expect(await enqueueAndShare('carol')).toBe(4);
+    expect(await places('carol')).toEqual([
+      'Cafe seen in the video', 'Corner Bakery', 'Night Market', 'Rival Restaurant',
+    ].map((name) => ({ name, status: 'extracted' })));
+  });
+
+  test('a name-only discovery is not discarded when its name matches another place’s Google ID', async () => {
+    const postId = await finishedImport('caption');
+    await db.query(
+      `insert into public.instagram_places (post_id, user_id, name) values ($1, 'caption', 'g-0')`, [postId]);
+
+    expect(await enqueueAndShare('carol')).toBe(4);
+    expect(await places('carol')).toContainEqual({ name: 'Cafe Mallory', status: 'extracted' });
+    expect(await places('carol')).toContainEqual({ name: 'g-0', status: 'extracted' });
+  });
+
+  test('if every candidate conflicts with a place from another post, the job remains pending', async () => {
+    await finishedImport('caption');
+    const other = await db.query<{ id: number }>(
+      `insert into public.instagram_posts (dedupe_key, url) values ('B', 'B') returning id`);
+    await db.query(
+      `insert into public.instagram_places (post_id, user_id, name, google_place_id)
+       select $1, 'carol', name, google_place_id from public.instagram_places where user_id = 'caption'`,
+      [other.rows[0].id]);
+
+    expect(await enqueueAndShare('carol')).toBe(0);
+    expect(await job('carol')).toEqual({ status: 'pending', step: 'queued', post_id: null });
+  });
+
+  test('a worker upsert advances extraction time but removals and instant copies preserve it', async () => {
+    const postId = await finishedImport('caption');
+    await db.query(
+      `insert into public.instagram_places (post_id, user_id, name, google_place_id, category, address)
+       values ($1, 'caption', 'Cafe Mallory', 'g-0', 'restaurant', '50 Main Street')
+       on conflict (post_id, user_id, name) do update set category = excluded.category, address = excluded.address`,
+      [postId]);
+    const extraction = async (userId: string) => (await db.query<{ extracted_at: string; address: string }>(
+      `select extracted_at::text, address from public.instagram_places where user_id = $1 and name = 'Cafe Mallory'`,
+      [userId])).rows[0];
+    const worker = await extraction('caption');
+    expect(worker.extracted_at).toBeTruthy();
+
+    await remove('caption', ['Cafe Mallory']);
+    expect(await extraction('caption')).toEqual(worker);
+    expect(await enqueueAndShare('carol')).toBe(3);
+    expect(await extraction('carol')).toEqual(worker);
+  });
+
   test('only the service role may call ig_share_places_from_other_user', async () => {
     const res = await db.query<{ role: string; allowed: boolean }>(
       `select r as role, has_function_privilege(r, 'public.ig_share_places_from_other_user(text, text)', 'execute') as allowed

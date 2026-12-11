@@ -7,7 +7,7 @@
 --
 -- Now the copy is every distinct place (by Google place, else by name) that
 -- any other user's finished import of the post saved, whatever its status,
--- taking the newest import's row for each. No one user's import is the whole
+-- taking the newest saved details for each. No one user's import is the whole
 -- extraction: a share skips places the receiver already has from another
 -- post (one row per Google place per user), and a "Watch the video" re-read
 -- replaces the caption read's places for that user only. Status is the only
@@ -19,6 +19,22 @@
 begin;
 
 set local lock_timeout = '5s';
+
+-- A worker upsert always writes category; a user's status-only edit doesn't.
+alter table public.instagram_places add column if not exists extracted_at timestamptz;
+
+create or replace function public.ig_stamp_place_extraction()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.extracted_at := clock_timestamp();
+  return new;
+end $$;
+
+revoke execute on function public.ig_stamp_place_extraction() from public, anon, authenticated;
+
+create or replace trigger ig_stamp_place_extraction
+before update of category on public.instagram_places
+for each row execute function public.ig_stamp_place_extraction();
 
 create or replace function public.ig_share_places_from_other_user(
   p_user_id text, p_dedupe_key text
@@ -55,33 +71,35 @@ begin
 
   -- Every distinct place any other user's finished import of the post saved,
   -- whatever they did to it since, including imports from alternate links.
+  -- Newest saved details go first; the unique indexes dedupe names and Google IDs.
   insert into public.instagram_places
     (post_id, user_id, name, name_romanized, city, category, address,
      lat, lng, google_place_id, phone, rating, business_types,
      is_subject, confidence, confidence_band, supporting_quote,
      signal_source, vote_count, geocode_source, geocode_kakao_id,
-     geocode_disagree, busyness, busyness_source, busyness_confidence, status)
+     geocode_disagree, busyness, busyness_source, busyness_confidence, status, extracted_at)
   select source_post_id, p_user_id, name, name_romanized, city, category, address,
          lat, lng, google_place_id, phone, rating, business_types,
          is_subject, confidence, confidence_band, supporting_quote,
          signal_source, vote_count, geocode_source, geocode_kakao_id,
-         geocode_disagree, busyness, busyness_source, busyness_confidence, 'extracted'
-    from (
-      select distinct on (coalesce(ip.google_place_id, ip.name)) ip.*,
-             (j.attempts > 0) as worker_run,
-             coalesce(j.step_started_at, j.created_at) as extraction_time,
-             j.id as source_job_id
-        from public.instagram_places ip
-        join public.instagram_jobs j on j.user_id = ip.user_id and j.post_id = ip.post_id
-       where ip.post_id = source_post_id
-         and j.user_id <> p_user_id
-         and j.status = 'done'::ig_job_status
-       order by coalesce(ip.google_place_id, ip.name), (j.attempts > 0) desc,
-                coalesce(j.step_started_at, j.created_at) desc, j.id desc, ip.id desc
-    ) found
-  -- For candidates with the same name, insert the highest-priority row first.
-  order by worker_run desc, extraction_time desc, source_job_id desc, id desc
+         geocode_disagree, busyness, busyness_source, busyness_confidence, 'extracted',
+         coalesce(ip.extracted_at, ip.created_at)
+    from public.instagram_places ip
+   where ip.post_id = source_post_id
+     and ip.user_id <> p_user_id
+     and exists (
+       select 1 from public.instagram_jobs j
+        where j.user_id = ip.user_id and j.post_id = ip.post_id
+          and j.status = 'done'::ig_job_status
+     )
+   order by coalesce(ip.extracted_at, ip.created_at) desc, ip.id
   on conflict do nothing;
+
+  -- Without a usable place the queue should still run the pipeline.
+  select count(*) into shared
+    from public.instagram_places
+   where post_id = source_post_id and user_id = p_user_id and status <> 'rejected';
+  if shared = 0 then return 0; end if;
 
   update public.instagram_jobs
      set status='done'::ig_job_status,
@@ -91,10 +109,6 @@ begin
          updated_at=now()
    where id = this_job_id and status = 'pending'::ig_job_status;
 
-  -- What the user now has from this post (copied now or already theirs).
-  select count(*) into shared
-    from public.instagram_places
-   where post_id = source_post_id and user_id = p_user_id and status <> 'rejected';
   return shared;
 end $$;
 
