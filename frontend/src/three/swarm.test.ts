@@ -53,6 +53,45 @@ describe('Swarm', () => {
     }
   })
 
+  it('keeps a ball a body squeezes out of the pit in the pit', () => {
+    // A body wider than the gap under it pushes the balls beneath it out along its own surface, and that
+    // surface runs below the floor: the walls have already had their turn by then, so nothing put the ball
+    // back. Lim's breath walked the balls under his seat down through the mat this way, and one that got out
+    // sideways kept going, taking the contact grid with it.
+    const seat: Mover = { c: [0, 0.4, 0], half: [0.6, 0.5, 0.5], v: [0, 0, 0], push: [0, 0, 0], hit: false }
+    const s = new Swarm(40)
+    for (let i = 0; i < 40; i++) s.add(-0.55 + (i % 8) * 0.16, 0.08, -0.4 + Math.floor(i / 8) * 0.2, 0, 0, 0, 0.07)
+    const w = world({ movers: [seat] })
+    for (let f = 0; f < 240; f++) {
+      // Breathing, as Lim does: the seat's surface moves over the balls under it.
+      const t = f / 60
+      seat.half[1] = 0.5 + Math.sin(t * 2.6) * 0.012
+      seat.c[1] = 0.4 + Math.sin(t * 2.6) * 0.015
+      seat.v[1] = Math.cos(t * 2.6) * 0.015 * 2.6
+      s.step(1 / 60, w)
+    }
+    expect(lowest(s)).toBeGreaterThan(-0.01)
+    for (let i = 0; i < s.count; i++) {
+      expect(Math.abs(s.p[i * 3])).toBeLessThanOrEqual(3 - s.r[i] + 1e-4)
+      expect(Math.abs(s.p[i * 3 + 2])).toBeLessThanOrEqual(1 - s.r[i] + 1e-4)
+    }
+  })
+
+  it('steps a pit one of whose balls is far outside it, and brings that ball back', () => {
+    // The grid is laid over where the balls are, so one ball a long way out used to size it over its whole
+    // flight: 30,000 cells became more than a browser will allocate, and the step threw instead of running.
+    const s = new Swarm(40)
+    pour(s, 20)
+    run(s, 1, world())
+    s.add(1e5, 1e5, 1e5, 0, 0, 0, 0.1)
+    expect(() => run(s, 0.5, world())).not.toThrow()
+    for (let i = 0; i < s.count; i++) {
+      expect(Math.abs(s.p[i * 3])).toBeLessThanOrEqual(3 - s.r[i] + 1e-4)
+      expect(s.p[i * 3 + 1]).toBeLessThanOrEqual(6 - s.r[i] + 1e-4)
+    }
+    expect(lowest(s)).toBeGreaterThan(-0.01)
+  })
+
   it('leaves a ball lying alone outside the heap a heap would slope away from', () => {
     // The leaning walls are the slope of a heap, not a cage round the pit: one ball resting by itself well
     // outside them stays where it fell, which is what tells a poured pit from a moulded one. Clamped to the

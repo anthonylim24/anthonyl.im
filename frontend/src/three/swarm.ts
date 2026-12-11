@@ -255,15 +255,19 @@ export class Swarm {
       p[k + 1] += v[k + 1] * keep * h
       p[k + 2] += v[k + 2] * keep * h
     }
-    this.sort()
+    this.sort(w)
     // Two passes: one alone left a heap's balls nudging each other on, too fast to sleep.
     this.pairs(true)
     this.pairs(false)
     for (let i = 0; i < count; i++) {
       if (asleep[i]) {
-        // A sleeping ball still feels a body pushing into it, which wakes it.
+        // A sleeping ball still feels a body pushing into it, which wakes it. One the body carries along in
+        // its sleep is penned before it is left: Lim's breath walked the balls under his seat into the floor.
         for (const m of w.movers) this.mover(i, m)
-        if (asleep[i]) continue
+        if (asleep[i]) {
+          this.pen(i, w)
+          continue
+        }
       }
       const k = i * 3
       const ri = r[i]
@@ -287,6 +291,7 @@ export class Swarm {
       }
       for (const c of w.colliders) if (c.on) this.collider(i, c)
       for (const m of w.movers) this.mover(i, m)
+      this.pen(i, w)
     }
     // Velocities from where the contacts left each ball (position-based, so a pile stands still instead
     // of gathering speed it cannot use), then each contact's bounce, the floor's grip, and sleep.
@@ -427,15 +432,49 @@ export class Swarm {
     return false
   }
 
+  /**
+   * Keeps ball i in the pit, whatever pushed it out: the walls run before the bodies and the fixtures, so that
+   * their pushes can settle against each other, which leaves a body free to push a ball through a wall with
+   * nothing after it to put the ball back. Measured in the page, one ball of a pour got out that way and then
+   * kept going, and `sort` lays its grid over wherever the balls are: 30,000 cells became 500 million, one
+   * small step took nine seconds, a 5,000-ball pit found no contacts and so never slept a ball, and the tab
+   * came close to running out of memory. A sleeping ball is penned too -- a body carries those along as well --
+   * or Lim's breath walked the balls under his seat down into the floor.
+   *
+   * It only puts the ball back, where `wall` also bounces it: a ball that was squeezed out by a breath was
+   * pushed, not thrown, and giving it the bounce back left tens of balls under Lim's seat trading pushes with
+   * him and never sleeping -- measured, a 5,000-ball pour settled in 10.5 s of wall time with the clamp alone
+   * and 13 s with the bounce.
+   */
+  private pen(i: number, w: SwarmWorld) {
+    const { p } = this
+    const k = i * 3
+    const ri = this.r[i]
+    if (p[k] >= w.minX + ri && p[k] <= w.maxX - ri && p[k + 1] >= w.floor + ri && p[k + 1] <= w.top - ri && p[k + 2] >= w.minZ + ri && p[k + 2] <= w.maxZ - ri) return
+    const { p0 } = this
+    for (let d = 0; d < 3; d++) {
+      const lo = (d === 0 ? w.minX : d === 1 ? w.floor : w.minZ) + ri
+      const hi = (d === 0 ? w.maxX : d === 1 ? w.top : w.maxZ) - ri
+      const back = Math.min(Math.max(p[k + d], lo), hi) - p[k + d]
+      if (back === 0) continue
+      p[k + d] += back
+      // Where the ball should have been all along, so the step's velocity (`p` against `p0`) carries none of
+      // the correction: handed it as speed, a ball squeezed a tenth of a unit out of the floor came back at
+      // twelve a second and landed on top of the heap.
+      p0[k + d] += back
+    }
+    this.touched[i] ||= 1
+  }
+
   /** Keeps ball i on the inner side of the plane n · p = off (n a unit normal into the stage). */
   private wall(i: number, nx: number, ny: number, nz: number, off: number) {
     const { p, v } = this
     const k = i * 3
-    const pen = this.r[i] - (p[k] * nx + p[k + 1] * ny + p[k + 2] * nz - off)
-    if (pen <= 0) return
-    p[k] += nx * pen
-    p[k + 1] += ny * pen
-    p[k + 2] += nz * pen
+    const deep = this.r[i] - (p[k] * nx + p[k + 1] * ny + p[k + 2] * nz - off)
+    if (deep <= 0) return
+    p[k] += nx * deep
+    p[k + 1] += ny * deep
+    p[k + 2] += nz * deep
     this.bounceOff(i, nx, ny, nz, -(v[k] * nx + v[k + 1] * ny + v[k + 2] * nz) * 0.5)
   }
 
@@ -491,9 +530,11 @@ export class Swarm {
    * The cell is the biggest ball of this pour across and the grid covers only where the balls are, both taken
    * again here: held at the biggest ball ever added and laid over the whole stage, a pit of small balls scanned
    * cells several times the volume it needed and cleared cells it never used. At 10,000 that was a third of the
-   * cost of settling.
+   * cost of settling. It reaches no further than the pit, however far a ball has got out of it: one escapee
+   * sized the grid over its whole flight, and 30,000 cells became 500 million. A ball outside falls in an edge
+   * cell, where `pairs` still finds it by distance like any other.
    */
-  private sort() {
+  private sort(w: SwarmWorld) {
     const { p, r, count, cell, cellItems } = this
     let big = 0
     let x0 = Infinity
@@ -513,9 +554,13 @@ export class Swarm {
       if (p[k + 2] > z1) z1 = p[k + 2]
     }
     const size = (this.size = Math.max(1e-3, 2 * big))
-    this.gx = x0
-    this.gy = y0
-    this.gz = z0
+    const edge = 2 * size
+    this.gx = x0 = Math.max(x0, w.minX - edge)
+    this.gy = y0 = Math.max(y0, w.floor - edge)
+    this.gz = z0 = Math.max(z0, w.minZ - edge)
+    x1 = Math.min(x1, w.maxX + edge)
+    y1 = Math.min(y1, w.top + edge)
+    z1 = Math.min(z1, w.maxZ + edge)
     const nx = (this.nx = Math.max(1, Math.ceil((x1 - x0) / size) + 1))
     const ny = (this.ny = Math.max(1, Math.ceil((y1 - y0) / size) + 1))
     const nz = (this.nz = Math.max(1, Math.ceil((z1 - z0) / size) + 1))
