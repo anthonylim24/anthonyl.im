@@ -167,6 +167,8 @@ const PIT_RATE = 300
 const PIT_POUR = 400
 const PIT_S = 45
 const PIT_DRAIN_S = 1.2
+/** How much darker a ball buried among its neighbours is than one on its own (its contact shade). */
+const PIT_CROWD_DARK = 0.42
 const MINI = 0.36
 /** Where the backdrop's ground meets its sky, as a fraction of the canvas height (see env.ts). */
 const HORIZON = 0.47
@@ -1019,6 +1021,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       toy.jelly.kick(Math.sign(toy.jelly.center[0] - x) * k * 0.3, k, 0)
       toy.jelly.spin(0, 0, (Math.random() - 0.5) * k * 2)
     }
+    // The ball pit round it jumps too.
+    pit?.swarm.shock(x, z, Math.min(7, power * 1.6), 1.4 + power * 0.2)
   }
 
   // ── Moves ────────────────────────────────────────────────────────
@@ -2602,6 +2606,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const fills = PIT_COLOURS.map((hex) => {
       const mesh = new THREE.InstancedMesh(geo, itemMats.fill({ color: hex }), PIT_CAP)
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      // Each ball's shade: darker the more balls crowd round it, so a pile has depth (`drawPit`).
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PIT_CAP * 3).fill(1), 3)
+      mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
       mesh.count = 0
       mesh.frustumCulled = false
       return mesh
@@ -2622,9 +2629,13 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       drainAt: Infinity,
       /** Draw the balls again: something moved, or they shrink. */
       dirty: false,
+      /** The last step's cost in ms (read by the dev frame hook). */
+      ms: 0,
     }
   }
-  const pitWorld: SwarmWorld = { gravity: ITEM_G, floor: 0, minX: -3, maxX: 3, minZ: -0.7, maxZ: 0.65, top: 6, colliders, movers: [] }
+  // Deep enough that balls spill in front of Lim, with walls past the stage's sides that lean in, so the
+  // heap's edges slope away instead of standing as a wall.
+  const pitWorld: SwarmWorld = { gravity: ITEM_G, floor: 0, minX: -3, maxX: 3, minZ: -1.6, maxZ: 1.6, top: 6, lean: 0.6, colliders, movers: [] }
   /** Drop `n` gumballs from above the stage over the next second and a half. */
   const pour = (n: number) => {
     if (reducedMotion || gone) return
@@ -2638,8 +2649,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const { swarm } = pit
     if (pit.pending > 0) {
       for (let k = Math.min(pit.pending, Math.ceil(PIT_RATE * dt)); k > 0; k--, pit.pending--) {
-        const x = (Math.random() * 2 - 1) * (reach - 0.5)
-        swarm.add(x, topY + 0.2 + Math.random() * 0.4, (Math.random() - 0.5) * 1.1, (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, 0.085 + Math.random() * 0.03, Math.floor(Math.random() * PIT_COLOURS.length))
+        // Round Lim, so they heap up about it and spill in front.
+        const x = THREE.MathUtils.clamp(lim.center[0] + (Math.random() * 2 - 1) * 1.8, -(reach - 0.3), reach - 0.3)
+        swarm.add(x, topY + 0.2 + Math.random() * 0.4, -0.8 + Math.random() * 2, (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, 0.085 + Math.random() * 0.03, Math.floor(Math.random() * PIT_COLOURS.length))
       }
     }
     // Lim, the minis and every toy in play are movers: ellipsoids the balls push out of and push.
@@ -2659,11 +2671,13 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const goal = goalOf()
     const hoop = hoopOf()
     pitWorld.gravity = ITEM_G * air().gravity
-    pitWorld.minX = goal ? goal.back : -(reach - 0.1)
-    pitWorld.maxX = hoop ? hoop.back + 0.25 : reach - 0.1
+    pitWorld.minX = goal ? goal.back : -(reach + 0.6)
+    pitWorld.maxX = hoop ? hoop.back + 0.25 : reach + 0.6
     pitWorld.top = topY + 1
     pitWorld.movers = movers
+    const t0 = performance.now()
     swarm.step(dt, pitWorld)
+    pit.ms = performance.now() - t0
     for (const m of movers) {
       if (!m.hit || Math.hypot(m.push[0], m.push[1], m.push[2]) < 1e-4) continue
       const i = info.get(m.body)!
@@ -2692,6 +2706,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     for (let i = 0; i < swarm.count; i++) {
       const mesh = fills[swarm.tag[i]]
       const at = mesh.instanceMatrix.array as Float32Array
+      const tint = mesh.instanceColor!.array as Float32Array
+      tint.fill(1 - PIT_CROWD_DARK * THREE.MathUtils.smoothstep(swarm.crowd[i], 3, 10), mesh.count * 3, mesh.count * 3 + 3)
       const o = mesh.count++ * 16
       const r = swarm.r[i] * shrink
       const x = swarm.p[i * 3]
@@ -2717,7 +2733,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     shadows.count = swarm.count
     shadows.instanceMatrix.needsUpdate = true
-    for (const m of fills) m.instanceMatrix.needsUpdate = true
+    for (const m of fills) m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true
   }
 
   const stepToys = (dt: number) => {
@@ -3400,7 +3416,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const sent = performance.now()
     note(cpuMs, sent - began)
     void gpuQueue?.onSubmittedWorkDone().then(() => note(gpuMs, performance.now() - sent))
-    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn])
+    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.swarm.awake ?? 0, pit?.swarm.count ?? 0])
     if (opts.onAnchor) {
       lim.attach(headTopRest, tmp)
       const [ax, ay] = toHost(tmp)
