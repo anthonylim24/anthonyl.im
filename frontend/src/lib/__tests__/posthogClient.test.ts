@@ -1,7 +1,7 @@
 // @vitest-environment node
 import type { CaptureResult } from 'posthog-js'
 import { describe, expect, it } from 'vitest'
-import { appAt, prepareEvent } from '../posthogClient'
+import { appAt, maskInput, prepareEvent } from '../posthogClient'
 
 const event = (name: string, properties: Record<string, unknown>): CaptureResult => ({
   uuid: 'u',
@@ -53,9 +53,43 @@ describe('prepareEvent', () => {
     }
   })
 
-  it('passes replay snapshots through untouched', () => {
-    const snapshot = event('$snapshot', { $snapshot_data: ['https://x.test/?q=1'] })
-    expect(prepareEvent(snapshot)).toBe(snapshot)
-    expect(snapshot.properties.app).toBeUndefined()
+  it('scrubs invite tokens and query strings from the addresses and typed text in a replay snapshot', () => {
+    const snapshot = event('$snapshot', {
+      $snapshot_data: [
+        { type: 4, data: { href: 'https://anthonyl.im/trips/join/secret-token?x=1', width: 1, height: 1 }, timestamp: 1 },
+        { type: 5, data: { tag: '$url_changed', payload: { href: 'https://anthonyl.im/trips/join/secret-token' } }, timestamp: 2 },
+        { type: 3, data: { source: 5, id: 7, text: 'https://anthonyl.im/trips/join/secret-token', isChecked: false }, timestamp: 3 },
+        { type: 2, data: 'gzipped', timestamp: 4 },
+      ],
+    })
+    const sent = prepareEvent(snapshot)
+    expect(JSON.stringify(sent)).not.toMatch(/secret-token|x=1/)
+    const [meta, custom, input, full] = sent?.properties.$snapshot_data as { data: unknown }[]
+    expect(meta.data).toEqual({ href: 'https://anthonyl.im/trips/join/[token]?[query]', width: 1, height: 1 })
+    expect(custom.data).toEqual({ tag: '$url_changed', payload: { href: 'https://anthonyl.im/trips/join/[token]' } })
+    expect(input.data).toMatchObject({ text: 'https://anthonyl.im/trips/join/[token]' })
+    expect(full.data).toBe('gzipped')
+    expect(sent?.properties.app).toBeUndefined()
+  })
+
+  it('scrubs a snapshot that carries a single record', () => {
+    const sent = prepareEvent(event('$snapshot', { $snapshot_data: { type: 4, data: { href: '/trips/join/secret-token' } } }))
+    expect(sent?.properties.$snapshot_data).toEqual({ type: 4, data: { href: '/trips/join/[token]' } })
+  })
+})
+
+describe('maskInput', () => {
+  const field = (type: string) => ({ type, hasAttribute: () => false }) as unknown as HTMLElement
+
+  it('records what an input shows, minus invite tokens and queries', () => {
+    expect(maskInput('https://anthonyl.im/trips/join/secret-token', field('text'))).toBe('https://anthonyl.im/trips/join/[token]')
+    expect(maskInput('https://anthonyl.im/sign-in?__clerk_ticket=abc', field('url'))).toBe('https://anthonyl.im/sign-in?[query]')
+    expect(maskInput('Kyoto in April', field('text'))).toBe('Kyoto in April')
+  })
+
+  it('keeps password fields masked', () => {
+    expect(maskInput('hunter2', field('password'))).toBe('*******')
+    const shown = { type: 'text', hasAttribute: (name: string) => name === 'data-rr-is-password' } as unknown as HTMLElement
+    expect(maskInput('hunter2', shown)).toBe('*******')
   })
 })
