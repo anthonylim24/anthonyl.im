@@ -20,7 +20,7 @@ import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
 import { pitBallSize, pitCountOf, pitLayout } from '../../three/pitLayout'
-import type { PitBody } from '../../three/swarmHost'
+import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
 import { dropPit, emptyPit, shockPit, takePit, type PitQueue } from './pitQueue'
 import { sound } from '../sound'
@@ -2627,7 +2627,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let pit: Pit | null = null
   const makePit = () => {
     const { slots } = pitLayout(pitCap, PIT_COLOURS.length)
-    const geo = new THREE.SphereGeometry(1, 14, 10)
+    // A gumball covers about 20 px on a desktop stage and less on a phone, so ten segments round is a
+    // silhouette whose flats sag half a pixel: at fourteen by ten the pit cost 252 triangles a ball for them.
+    const geo = new THREE.SphereGeometry(1, 10, 8)
     const fills = PIT_COLOURS.map((hex) => {
       const mesh = new THREE.InstancedMesh(geo, itemMats.fill({ color: hex }), slots)
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -2635,6 +2637,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(slots * 3).fill(1), 3)
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
       mesh.count = 0
+      // The pit covers the stage whenever it holds a ball, so there is no frame on which culling it by its
+      // bounds would save a draw, and three.js would have to be handed those bounds every step to try.
       mesh.frustumCulled = false
       return mesh
     })
@@ -2650,7 +2654,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       ...empty,
       fills, shadows,
       sim: null as PitSim | null,
-      /** Ball size for this pour: a bigger pit has smaller balls, so it spreads instead of piling to the ceiling. */
+      /** Ball size for this pour: the more balls, the smaller, so the pit lies the same depth (`pitBallSize`). */
       size: 1,
       /** When the last step was sent (wall time, s). */
       sentAt: performance.now() / 1000,
@@ -2724,7 +2728,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         p.popped = true
         thump(p.centre.x, p.centre.z, 0.5)
       }
-      if (got.fresh) showPit(p, got.frame)
+      if (got.fresh) showPit(p, got)
     }
     const now = performance.now() / 1000
     const n = dropPit(p, p.sim, now)
@@ -2755,36 +2759,31 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       shocks: p.shocks.splice(0),
       shrink: t > p.drainAt ? Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S) : 1,
       frame: p.frame,
+      eye: [camera.position.x, camera.position.y, camera.position.z],
     })
     p.frame = undefined
     p.sentAt = now
   }
-  /** Copies the worker's instances into the meshes. */
-  const showPit = (p: Pit, frame: Float32Array) => {
+  /** Copies the worker's instances into the meshes: only the balls it says are worth drawing. */
+  const showPit = (p: Pit, got: PitFrame) => {
     const at = pitLayout(pitCap, PIT_COLOURS.length)
     p.fills.forEach((mesh, c) => {
-      const n = pitCountOf(p.count, PIT_COLOURS.length, c)
-      ;(mesh.instanceMatrix.array as Float32Array).set(frame.subarray(at.matrices(c), at.matrices(c) + n * 16))
-      ;(mesh.instanceColor!.array as Float32Array).set(frame.subarray(at.tints(c), at.tints(c) + n * 3))
+      const n = got.counts[c] ?? 0
+      ;(mesh.instanceMatrix.array as Float32Array).set(got.frame.subarray(at.matrices(c), at.matrices(c) + n * 16))
+      ;(mesh.instanceColor!.array as Float32Array).set(got.frame.subarray(at.tints(c), at.tints(c) + n * 3))
       mesh.count = n
       mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
     })
-    // The balls' centre, from their matrices' translations, and their mean colour by how many of each there are.
-    p.centre.set(0, 0, 0)
-    p.color.setRGB(0, 0, 0)
-    p.fills.forEach((mesh, c) => {
-      const m = mesh.instanceMatrix.array as Float32Array
-      for (let i = 0; i < mesh.count; i++) p.centre.x += m[i * 16 + 12]
-      for (let i = 0; i < mesh.count; i++) p.centre.z += m[i * 16 + 14]
-      p.color.add(pitTone.set(PIT_COLOURS[c]).multiplyScalar(mesh.count))
-    })
-    if (p.count) {
-      p.centre.multiplyScalar(1 / p.count)
-      p.color.multiplyScalar(1 / p.count)
-    }
-    ;(p.shadows.instanceMatrix.array as Float32Array).set(frame.subarray(at.shadows, at.shadows + p.count * 16))
-    p.shadows.count = p.count
+    const shadows = got.counts[PIT_COLOURS.length] ?? 0
+    ;(p.shadows.instanceMatrix.array as Float32Array).set(got.frame.subarray(at.shadows, at.shadows + shadows * 16))
+    p.shadows.count = shadows
     p.shadows.instanceMatrix.needsUpdate = true
+    // Where the balls are, which the worker worked out as it wrote them, and their mean colour, which is how
+    // many of each colour there are: ball i is colour i % 6, so that is arithmetic, not a walk.
+    p.centre.set(got.cx, 0, got.cz)
+    p.color.setRGB(0, 0, 0)
+    PIT_COLOURS.forEach((hex, c) => p.color.add(pitTone.set(hex).multiplyScalar(pitCountOf(p.count, PIT_COLOURS.length, c))))
+    if (p.count) p.color.multiplyScalar(1 / p.count)
   }
 
   const stepToys = (dt: number) => {

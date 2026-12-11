@@ -72,6 +72,34 @@ describe('PitHost', () => {
     }
   })
 
+  it('leaves out the balls that a wall of balls in front of them covers, and draws the rest', () => {
+    const host = new PitHost(1000, 1)
+    const eye = [0, 0, 10] as const
+    // Two walls of touching balls facing the eye, one a unit behind the other, and one ball off to the side
+    // with nothing in its way.
+    const wall = (z: number) => {
+      for (let a = -10; a <= 10; a++) for (let b = -10; b <= 10; b++) host.swarm.add(a * 0.14, b * 0.14, z, 0, 0, 0, 0.1)
+    }
+    wall(1)
+    wall(0)
+    const alone = host.swarm.add(1.9, 0, 1, 0, 0, 0, 0.1)
+    const total = host.swarm.count
+    const at = pitLayout(1000, 1)
+    const run = (over: Partial<PitStep>) => {
+      const out = host.step(step({ bodies: [], dt: 0, ...over }))
+      const drawn = out.counts[0]
+      return { out, drawn, has: (x: number, y: number, z: number) => Array.from({ length: drawn }, (_, i) => at.matrices(0) + i * 16).some((o) => out.frame[o + 12] === x && out.frame[o + 13] === y && out.frame[o + 14] === z) }
+    }
+    expect(run({}).drawn).toBe(total)
+    const { out, drawn, has } = run({ eye })
+    expect(drawn).toBeLessThan(total * 0.7)
+    expect(out.counts[1]).toBe(drawn)
+    // The front wall and the ball with its own view of the eye are drawn; the back wall's middle is not.
+    expect(has(0, 0, 1)).toBe(true)
+    expect(has(host.swarm.p[alone * 3], 0, 1)).toBe(true)
+    expect(has(0, 0, 0)).toBe(false)
+  })
+
   it('hands back the pushes a body took, and empties the pit when it has drained', () => {
     const host = new PitHost(400, 6)
     const body = lim()
