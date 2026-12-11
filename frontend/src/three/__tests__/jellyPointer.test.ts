@@ -129,6 +129,24 @@ describe('bindJellyPointer', () => {
     expect(onGrab).toHaveBeenCalledOnce()
   })
 
+  it('pins a small body grabbed at the outer edge of touch slop, and drags it', () => {
+    const host = document.createElement('div')
+    host.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) })
+    const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 100)
+    camera.position.set(0, 0, 5)
+    camera.updateMatrixWorld()
+    // A 0.2-radius ball; 26 px of slop is 1.04 world units, so a touch 0.9 off its edge still takes it.
+    const body = new Jelly(icosphere(0.2, 2).positions)
+    const pin = vi.spyOn(body, 'pin')
+    bound = bindJellyPointer({ host, camera, bodies: [body], reducedMotion: false, touchDrag: true, touchSlop: 26, grabRadius: 1.15 })
+    const touch = (type: string, x: number) =>
+      host.dispatchEvent(new PointerEvent(type, { clientX: (x + 2) * 25, clientY: 50, pointerId: 1, button: 0, pointerType: 'touch' }))
+    touch('pointerdown', 1.1)
+    expect(bound.grabbing()).toBe(body)
+    touch('pointermove', 1.6)
+    expect(pin).toHaveBeenCalled()
+  })
+
   it('counts a wobbling finger as a tap, within its own tolerance', () => {
     const host = document.createElement('div')
     host.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) })

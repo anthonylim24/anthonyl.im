@@ -130,12 +130,13 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
    * by the air beside it, and a grab holds the body where the pointer is instead of jumping to a particle.
    * With slop, a press just off every body takes the one whose edge it is nearest.
    */
-  const pick = (): { body: Jelly; point: THREE.Vector3 } | null => {
+  const pick = (): { body: Jelly; point: THREE.Vector3; around: THREE.Vector3 } | null => {
     const { origin: o, direction: d } = ray.ray
     let found: Jelly | null = null
     let near = Infinity
     let edge: Jelly | null = null
     let edgeT = 0
+    let edgeI = 0
     let edgeMiss = Infinity
     for (const body of bodies) {
       const slop = slopPx > 0 ? slopPx * worldPerPx(body.center) : 0
@@ -162,11 +163,18 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
           edgeMiss = off2 - reach2
           edge = body
           edgeT = t
+          edgeI = i
         }
       }
     }
-    if (found) return { body: found, point: ray.ray.at(near, new THREE.Vector3()) }
-    return edge ? { body: edge, point: ray.ray.at(edgeT, new THREE.Vector3()) } : null
+    if (found) {
+      const point = ray.ray.at(near, new THREE.Vector3())
+      return { body: found, point, around: point }
+    }
+    if (!edge) return null
+    // An edge grab holds the body around its nearest particle, so a small body still comes along.
+    const x = edge.x
+    return { body: edge, point: ray.ray.at(edgeT, new THREE.Vector3()), around: new THREE.Vector3(x[edgeI], x[edgeI + 1], x[edgeI + 2]) }
   }
 
   const poke = (body: Jelly, point: THREE.Vector3, strength = 1) => {
@@ -215,8 +223,9 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
     camera.getWorldDirection(onPlane)
     plane.setFromNormalAndCoplanarPoint(onPlane.negate(), point)
     const r = body.radius * grabRadius
-    const pins = body.within([point.x, point.y, point.z], r).map((i) => {
-      const d = Math.hypot(body.x[i * 3] - point.x, body.x[i * 3 + 1] - point.y, body.x[i * 3 + 2] - point.z)
+    const { around } = found
+    const pins = body.within([around.x, around.y, around.z], r).map((i) => {
+      const d = Math.hypot(body.x[i * 3] - around.x, body.x[i * 3 + 1] - around.y, body.x[i * 3 + 2] - around.z)
       return {
         i,
         offset: [body.x[i * 3] - point.x, body.x[i * 3 + 1] - point.y, body.x[i * 3 + 2] - point.z] as Vec3,
