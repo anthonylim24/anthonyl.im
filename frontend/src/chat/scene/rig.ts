@@ -118,8 +118,6 @@ const TOY_BOUNCE = 0.18
 /** A full ball pit's colour on the fill, and on the room's light: a floor of gumballs throws a lot of colour up. */
 const PIT_BOUNCE = 0.4
 const PIT_SKY = 0.2
-/** The least chroma the pit's gel carries (`hued`): its mean over six pastels is a beige, and a beige gel is no colour. */
-const PIT_CHROMA = 0.62
 /** How far the key leans toward the action, per unit of the action's distance across the stage, and at most (radians). */
 const LEAN = 0.13
 const LEAN_MAX = 0.5
@@ -149,16 +147,6 @@ export function cueOf(s: { mood: string; face: string; conjuring: boolean; sleep
 export const swell = (s: number) => (s <= 0 || s >= POP_S ? 0 : Math.sin((Math.PI * s) / POP_S) ** 2)
 
 const scratch = new THREE.Color()
-const hsl = { h: 0, s: 0, l: 0 }
-const chroma = new THREE.Color()
-/**
- * A gel with its hue kept and its chroma brought up to `least`: the ball pit's mean over six pastels is a
- * near-neutral beige, and a gel of it read as "the fill warms" rather than as the pit's own colour.
- */
-function hued(c: THREE.Color, least: number) {
-  chroma.copy(c).getHSL(hsl)
-  return chroma.setHSL(hsl.h, Math.max(hsl.s, least), hsl.l)
-}
 /** `c` tinted `share` of the way to `hex` with its brightest channel at 1, so a gel never dims a light. */
 function gel(c: THREE.Color, hex: string | THREE.Color, share: number) {
   if (share <= 0) return c
@@ -209,9 +197,8 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   gel(out.fillColor, input.placeSky, PLACE_SKY * place)
   if (input.toys) gel(out.fillColor, input.toys, TOY_BOUNCE * g)
   const pit = THREE.MathUtils.clamp(input.pit, 0, 1)
-  // The pour's colour, as a colour: the balls' mean is a near-neutral beige (`hued`).
-  const pitGel = pit > 0 ? hued(input.pitColor, PIT_CHROMA) : input.pitColor
-  gel(out.fillColor, pitGel, PIT_BOUNCE * pit * g)
+  // The pour's own colour, which the pit shows most of (`pitColourOf`): a ball colour, so it needs no help.
+  gel(out.fillColor, input.pitColor, PIT_BOUNCE * pit * g)
   if (d.fillGel) gel(out.fillColor, d.fillGel[0], d.fillGel[1] * g)
   out.rimColor.set(BASE.rim)
   if (d.rimGel) gel(out.rimColor, d.rimGel[0], d.rimGel[1] * g)
@@ -219,7 +206,7 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   out.backColor.copy(out.rimColor).lerp(scratch.set(POP_GEL), 0.5)
   out.sky.set(BASE.sky)
   gel(out.sky, input.placeSky, PLACE_SKY * place)
-  gel(out.sky, pitGel, PIT_SKY * pit * g)
+  gel(out.sky, input.pitColor, PIT_SKY * pit * g)
   return out
 }
 

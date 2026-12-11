@@ -133,6 +133,20 @@ describe('following the action', () => {
     expect(tint(at({ pit: 0.3, pitColor: pink }))).toBeGreaterThan(tint(at()))
     expect(at({ pit: 1, pitColor: pink }).sky.r - at({ pit: 1, pitColor: pink }).sky.b).toBeGreaterThan(at().sky.r - at().sky.b)
   })
+
+  it("carries the pit's own colour, and invents none where the pit has none", () => {
+    // A pit of blue gumballs throws blue and one of green throws green: the fill used to be gelled towards
+    // the mean of all six, which is a beige whose hue is what is left over after they cancel, so every pit
+    // threw the same salmon however it was made up.
+    const blue = at({ pit: 1, pitColor: new THREE.Color('#9FD3FF') }).fillColor
+    const green = at({ pit: 1, pitColor: new THREE.Color('#B7F0A6') }).fillColor
+    expect(blue.b - blue.r).toBeGreaterThan(green.b - green.r + 0.04)
+    expect(green.g - green.r).toBeGreaterThan(blue.g - blue.r + 0.02)
+    // And a colourless pit adds no colour: it lightens the fill and leaves it the cool one it was, where
+    // forcing the gel's chroma up read a grey as a red and warmed the fill with it.
+    const grey = at({ pit: 1, pitColor: new THREE.Color('#BFBFBF') }).fillColor
+    expect(grey.r - grey.b).toBeLessThan(0)
+  })
 })
 
 describe('a landing\'s pop', () => {

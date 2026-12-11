@@ -19,7 +19,7 @@ import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
-import { pitBallSize, pitCountOf, pitLayout } from '../../three/pitLayout'
+import { pitBallSize, pitColourOf, pitLayout, pitPalette } from '../../three/pitLayout'
 import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
 import { dropPit, emptyPit, placePit, shockPit, takePit, type PitQueue } from './pitQueue'
@@ -168,6 +168,8 @@ const MAX_ITEMS = 6
 const PIT_CAP_WEBGPU = 10000
 const PIT_CAP_WEBGL = 4000
 const PIT_COLOURS = ['#9FD3FF', '#FF8FA8', '#FFD25E', '#B7F0A6', '#C7B6FF', '#FFB48A']
+/** Meshes of the six a pour's own colour takes, so the pit has a colour to throw at the fill (`pitPalette`). */
+const PIT_DOMINANT = 2
 const PIT_RATE = 300
 const PIT_POUR_S = 2
 const PIT_FULL_SIZE = 3000
@@ -2641,8 +2643,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // A gumball covers about 20 px on a desktop stage and less on a phone, so ten segments round is a
     // silhouette whose flats sag half a pixel: at fourteen by ten the pit cost 252 triangles a ball for them.
     const geo = new THREE.SphereGeometry(1, 10, 8)
-    const fills = PIT_COLOURS.map((hex) => {
-      const mesh = new THREE.InstancedMesh(geo, itemMats.fill({ color: hex }), slots)
+    // One material a colour, shared out over the meshes by the pour's palette: a mesh takes another colour's
+    // material, so nothing is recoloured in place (`itemMats` hands the same material to every part of a
+    // colour, toys included).
+    const mats = PIT_COLOURS.map((hex) => itemMats.fill({ color: hex }))
+    const fills = mats.map((mat) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, slots)
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       // Each ball's shade: darker the more balls crowd round it, so a pile has depth.
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(slots * 3).fill(1), 3)
@@ -2663,7 +2669,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const empty: PitQueue = { pending: 0, rate: PIT_RATE, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, frame: undefined }
     return {
       ...empty,
-      fills, shadows,
+      fills, shadows, mats,
+      /** Which colour each mesh draws this pour (`pitPalette`), the pour's own colour first. */
+      palette: PIT_COLOURS.map((_, c) => c),
       sim: null as PitSim | null,
       /** Ball size for this pour: the more balls, the smaller, so the pit lies the same depth (`pitBallSize`). */
       size: 1,
@@ -2711,6 +2719,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const p = (pit ??= makePit())
     if (!p.pending) p.droppedAt = performance.now() / 1000
     if (!p.pending) p.popped = false
+    // A pit that is starting from nothing gets its own colour; one being topped up keeps the colour it has.
+    if (!p.pending && !p.count) {
+      p.palette = pitPalette(PIT_COLOURS.length, Math.random() * PIT_COLOURS.length, PIT_DOMINANT)
+      p.palette.forEach((c, m) => (p.fills[m].material = p.mats[c]))
+    }
     p.pending = Math.min(pitCap, p.pending + Math.max(0, Math.floor(n)))
     p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
     p.size = pitBallSize(Math.min(pitCap, p.count + p.pending), pitArea(), PIT_FILL)
@@ -2813,12 +2826,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     ;(p.shadows.instanceMatrix.array as Float32Array).set(got.frame.subarray(at.shadows, at.shadows + shadows * 16))
     p.shadows.count = shadows
     p.shadows.instanceMatrix.needsUpdate = true
-    // Where the balls are, which the worker worked out as it wrote them, and their mean colour, which is how
-    // many of each colour there are: ball i is colour i % 6, so that is arithmetic, not a walk.
+    // Where the balls are, which the worker worked out as it wrote them, and the colour the pit shows most
+    // of, from the per-mesh counts the worker already returned: a ball colour, not the mean of all six.
     p.centre.set(got.cx, 0, got.cz)
-    p.color.setRGB(0, 0, 0)
-    PIT_COLOURS.forEach((hex, c) => p.color.add(pitTone.set(hex).multiplyScalar(pitCountOf(p.count, PIT_COLOURS.length, c))))
-    if (p.count) p.color.multiplyScalar(1 / p.count)
+    p.color.set(PIT_COLOURS[pitColourOf(p.palette, got.counts)])
   }
 
   const stepToys = (dt: number) => {
@@ -3154,7 +3165,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const hi: Vec3 = [0, 0, 0]
   const limTone = new THREE.Color()
   const toyTone = new THREE.Color()
-  const pitTone = new THREE.Color()
   const fillProxies = () => {
     u.proxies?.refill((put) => {
       const body = (x: ArrayLike<number>, color: THREE.Color, through: number, lamp = 0) => {

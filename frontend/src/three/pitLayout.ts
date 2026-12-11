@@ -14,6 +14,36 @@ export const pitLayout = (cap: number, colours: number) => {
 /** Balls of colour c among the first `count`. */
 export const pitCountOf = (count: number, colours: number, c: number) => Math.max(0, Math.ceil((count - c) / colours))
 
+/**
+ * Which colour each of the pit's meshes draws: `many` of them the pour's own, the rest the others in turn.
+ *
+ * Equal parts of six pastels is a pit with no colour. Its mean is the beige left over once the six cancel,
+ * and that beige's hue is noise -- drop any one of the six and it swings 350 degrees -- so a fill gelled
+ * towards it carried the same tint whatever the pit. A pour takes one of the six for a third of its balls
+ * instead, and the fill carries that colour (`pitColourOf`).
+ */
+export const pitPalette = (colours: number, dominant: number, many: number) => {
+  const d = ((Math.floor(dominant) % colours) + colours) % colours
+  const own = Math.max(1, Math.min(colours - 1, many))
+  const rest = Array.from({ length: colours }, (_, i) => i).filter((i) => i !== d)
+  return Array.from({ length: colours }, (_, i) => (i < own ? d : rest[(i - own) % rest.length]))
+}
+
+/** The pit's colour: the one whose meshes hold the most of the balls the frame draws. A tie goes to the
+ * pour's own colour, which `pitPalette` puts first. */
+export const pitColourOf = (palette: readonly number[], drawn: readonly number[]) => {
+  const by = new Map<number, number>()
+  palette.forEach((c, m) => by.set(c, (by.get(c) ?? 0) + (drawn[m] ?? 0)))
+  let best = palette[0] ?? 0
+  let most = -1
+  for (const [c, n] of by) {
+    if (n <= most) continue
+    most = n
+    best = c
+  }
+  return best
+}
+
 /** A ball's radius runs from `BALL_R` to `BALL_R + BALL_SPREAD`, times the pour's `size`. */
 export const BALL_R = 0.085
 export const BALL_SPREAD = 0.03
