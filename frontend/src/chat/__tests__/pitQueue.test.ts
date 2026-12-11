@@ -110,6 +110,42 @@ describe('emptying the ball pit', () => {
   })
 })
 
+describe('a step the pit could not afford', () => {
+  it('owes again the balls it could not pour, so no step is ever handed a slab', () => {
+    vi.stubGlobal('Worker', undefined)
+    const sim = startPit(4000, 6)
+    const q = queue()
+    // Two seconds of a 600-a-second pour owed, and the whole of it handed to one step.
+    q.rate = 600
+    q.pending = 1200
+    const n = dropPit(q, sim, 2)
+    expect(n).toBe(1200)
+    expect(q.pending).toBe(0)
+    // That step runs on a machine where one small step costs a tenth of a second, so its half-second gap is
+    // far over budget and it gets through only part of the pour.
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 100))
+    sim.send({
+      dt: 0.5,
+      world: { gravity: 16, floor: 0, minX: -4.6, maxX: 4.6, minZ: -2.6, maxZ: 1.6, top: 4, lean: 0.6 },
+      colliders: [],
+      bodies: [],
+      drop: { n: n!, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
+      shocks: [],
+      shrink: 1,
+    })
+    const got = takePit(q, sim)!
+    vi.restoreAllMocks()
+    expect(got.poured).toBeGreaterThan(0)
+    expect(got.poured).toBeLessThan(n!)
+    expect(q.count).toBe(got.poured)
+    // The rest is owed again, and due at once: the next step takes it at the pour's own rate, not in a slab.
+    const left = n! - got.poured
+    expect(q.pending).toBe(left)
+    expect(dropPit(q, sim, 2)).toBe(left)
+  })
+})
+
 describe('shocks on the ball pit', () => {
   it('drops a shock while the pit has no ball, so the next pour does not jump', () => {
     vi.stubGlobal('Worker', undefined)

@@ -30,6 +30,12 @@ export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   q.frame = got.frame
   q.count = got.count
   q.awake = got.awake
+  // What the step ran out of budget to pour is owed again, as though it had never been handed over, so the
+  // next step pours it at the pour's own rate. Handed to one step instead, it was a slab of a thousand
+  // overlapping balls, and pushing that apart is what made the step after it dearer still.
+  const left = Math.max(0, q.dropping - got.poured)
+  q.pending += left
+  q.droppedAt -= left / q.rate
   q.dropping = 0
   if (!got.count) {
     // Drained: the shocks still queued were for balls that are gone (none were waiting on a step in flight).
