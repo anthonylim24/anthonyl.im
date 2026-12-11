@@ -13,6 +13,7 @@ import { makeItem, makeTrip } from "./tripFixtures"
 // how to read a counterexample: .agents/skills/verify-trip-save/SKILL.md.
 
 const RUNS = Number(process.env.SAVE_PROTOCOL_RUNS ?? 5000)
+const SEED = process.env.SAVE_PROTOCOL_SEED === undefined ? undefined : Number(process.env.SAVE_PROTOCOL_SEED)
 const TIMEOUT_MS = Math.max(30_000, RUNS * 6)
 const DAYS = 2
 const STOPS = 2
@@ -606,6 +607,19 @@ const answerLostThenMovedBackUnderTheirs: Step[] = [
   { k: "theirsTitle", day: 1, stop: 1 },
   { k: "hear", how: "refetch" },
 ]
+const movedBackWhileAnotherSaveIsPending: Step[] = [
+  { k: "mineMove", day: 0, stop: 1, to: 3 },
+  { k: "theirsDayTitle", day: 0 },
+  { k: "debounce" },
+  { k: "network", pick: 0, fate: "answered" },
+  { k: "network", pick: 0, fate: "handled" },
+  { k: "theirsExtend" },
+  { k: "mineMove", day: 0, stop: 1, to: 0 },
+  { k: "network", pick: 0, fate: "answerLost" },
+  { k: "mineExtend" },
+  { k: "debounce" },
+  { k: "hear", how: "trip-changed" },
+]
 /** The same through a 409: the save landed, another writer saved, and its answer never came. */
 const handledThenTheirsThenAnswerLost: Step[] = [
   { k: "mineMove", day: 1, stop: 1, to: 0 },
@@ -809,7 +823,7 @@ const undoAfterTheirDates: Step[] = [
 ]
 
 describe("save protocol (property)", () => {
-  const params = (...examples: Step[][]) => ({ numRuns: RUNS, examples: examples.map((steps): [Step[]] => [steps]) })
+  const params = (...examples: Step[][]) => ({ seed: SEED, numRuns: RUNS, examples: examples.map((steps): [Step[]] => [steps]) })
 
   function aloneNeverAsked(steps: Step[]) {
     const world = play(steps)
@@ -897,6 +911,54 @@ describe("save protocol (property)", () => {
   it("a stop moved back after a save whose answer was lost stays where the traveller put it", () => {
     const world = play(answerLostThenMovedBack)
     settles(world)
+    keepsMine(world)
+  })
+
+  it("keeps a move back when an unhandled save resembles the server more than a landed one (seed -618089202)", () => {
+    keepsEveryone(movedBackWhileAnotherSaveIsPending)
+  })
+
+  it("keeps the move back when the later save's 409 is lost too (seed -618089202)", () => {
+    keepsEveryone([
+      ...movedBackWhileAnotherSaveIsPending.slice(0, -1),
+      { k: "network", pick: 0, fate: "answerLost" },
+    ])
+  })
+
+  it("uses a newer deferred copy when the 409 was already on its way", () => {
+    const world = new World()
+    for (const step of movedBackWhileAnotherSaveIsPending) world.step(step)
+    world.step({ k: "network", pick: 0, fate: "handled" })
+    world.step({ k: "theirsTitle", day: 0, stop: 0 })
+    world.step({ k: "hear", how: "refetch" })
+    world.step({ k: "network", pick: 0, fate: "answered" })
+    expect(world.ready?.base).toEqual(world.server.trip)
+    world.drain()
+    settles(world)
+    keepsTheirs(world)
+    keepsMine(world)
+  })
+
+  it("rebases a deferred copy over a confirmed save without undoing a newer server edit", () => {
+    const world = new World()
+    const steps: Step[] = [
+      { k: "mineMove", day: 0, stop: 1, to: 1 },
+      { k: "debounce" },
+      { k: "network", pick: 0, fate: "requestLost" },
+      { k: "mineExtend" },
+      { k: "debounce" },
+      { k: "network", pick: 0, fate: "handled" },
+      { k: "mineMove", day: 0, stop: 1, to: 0 },
+      { k: "theirsDayTitle", day: 0 },
+      { k: "hear", how: "trip-changed" },
+    ]
+    for (const step of steps) world.step(step)
+    expect(world.ready?.base.updatedAt).toBe(stamp(0))
+    world.step({ k: "network", pick: 0, fate: "answered" })
+    expect(world.ready?.base).toEqual(world.server.trip)
+    world.drain()
+    settles(world)
+    keepsTheirs(world)
     keepsMine(world)
   })
 
