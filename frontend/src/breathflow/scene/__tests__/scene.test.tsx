@@ -170,17 +170,19 @@ describe('BloomAnchor', () => {
     expect(raf).not.toHaveBeenCalled()
   })
 
-  it('runs no frame loop while the live scene paints and there is no stroke', () => {
+  it('leaves the wash and the stroke to the live scene, with no frame loop or vector stroke', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame')
-    render(<BloomAnchor pigment={pigment} read={rest} live reducedMotion={false} />)
+    const { container } = render(<BloomAnchor pigment={pigment} read={rest} live stroke="ring" reducedMotion={false} />)
     expect(raf).not.toHaveBeenCalled()
+    expect(container.querySelector('svg')).toBeNull()
+    expect((container.firstChild as HTMLElement).style.getPropertyValue('--bf-amp')).toBe('')
   })
 
-  it('keeps the loop for the progress stroke, without writing the hidden wash', () => {
+  it('draws the progress stroke itself when the live scene is not there', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
-    const { container } = render(<BloomAnchor pigment={pigment} read={rest} live stroke="ring" reducedMotion={false} />)
+    const { container } = render(<BloomAnchor pigment={pigment} read={rest} live={false} stroke="ring" reducedMotion={false} />)
     expect(raf).toHaveBeenCalled()
-    expect((container.firstChild as HTMLElement).style.getPropertyValue('--bf-amp')).toBe('')
+    expect(container.querySelector('svg path')).not.toBeNull()
   })
 
   it('paints the wash when the live scene is not there', () => {

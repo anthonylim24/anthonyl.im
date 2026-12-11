@@ -3,10 +3,12 @@
  * instead of evaluating octaves of 3D noise per pixel (the old cost that kept
  * the bloom from running at full resolution).
  *
- *  - noise: tileable RGBA fbm. R/G are cauliflower-scale fields at two
- *    frequencies, B is fine paper tooth / granulation, A a very low wash field.
- *  - splatter: flicked droplets, streaks and tadpoles around the bloom, painted
- *    with tide-line rims. R is the mass pigment, G the glaze.
+ *  - noise: tileable RGBA. R/G are fbm at two frequencies (wash mottling,
+ *    wobble), B fine fbm, A cells (Worley F1): rounded lobes with cusps
+ *    between them, the scalloped edge of a back-run.
+ *  - splatter: paint flicked off a loaded brush onto the paper around the
+ *    cat: drops with drying rims, stretched and tailed along their flight,
+ *    with satellites and a fine mist. R is the mass pigment, G the glaze.
  */
 import * as THREE from 'three/webgpu'
 
@@ -61,6 +63,27 @@ function fbm(u: number, v: number, period: number, octaves: number, seed: number
   return sum / norm
 }
 
+/** Tileable Worley F1 on a `period`-cell lattice, 0 at a cell's point … 1 far from every point. */
+function cells(u: number, v: number, period: number, seed: number) {
+  const x = u * period
+  const y = v * period
+  const ix = Math.floor(x)
+  const iy = Math.floor(y)
+  let best = 9
+  for (let j = -1; j <= 1; j++) {
+    for (let i = -1; i <= 1; i++) {
+      const cx = ix + i
+      const cy = iy + j
+      const wx = ((cx % period) + period) % period
+      const wy = ((cy % period) + period) % period
+      const px = cx + 0.15 + 0.7 * hash(wx, wy, seed)
+      const py = cy + 0.15 + 0.7 * hash(wx, wy, seed + 1)
+      best = Math.min(best, Math.hypot(x - px, y - py))
+    }
+  }
+  return Math.min(1, best / 0.85)
+}
+
 export function noiseTexture(size = 256): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4)
   // fbm of value noise bunches around 0.5; stretch it back to the full range.
@@ -73,7 +96,7 @@ export function noiseTexture(size = 256): THREE.DataTexture {
       data[i] = stretch(fbm(u, v, 4, 5, 11))
       data[i + 1] = stretch(fbm(u, v, 8, 4, 29))
       data[i + 2] = Math.round(fbm(u, v, 64, 2, 47) * 255)
-      data[i + 3] = stretch(fbm(u, v, 2, 4, 83))
+      data[i + 3] = Math.round(cells(u, v, 8, 83) * 255)
     }
   }
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
@@ -88,7 +111,8 @@ export function noiseTexture(size = 256): THREE.DataTexture {
 
 /**
  * The splatter sheet covers ±EXTENT bloom radii around the bloom centre.
- * Nothing is painted inside the body (r < 1).
+ * Nothing is painted inside the body (r < 1.05), nor straight below it,
+ * where the session's instructions sit.
  */
 export const SPLATTER_EXTENT = 2.6
 
@@ -102,71 +126,125 @@ export function splatterTexture(size = 1024, seed = 7): THREE.CanvasTexture {
   const rand = rng(seed)
   const half = size / 2
   const unit = half / SPLATTER_EXTENT // pixels per bloom radius
-  const paint = (glaze: boolean, a: number) => (glaze ? `rgba(0,255,0,${a})` : `rgba(255,0,0,${a})`)
-  const at = (angle: number, d: number): [number, number] => [half + Math.cos(angle) * d * unit, half + Math.sin(angle) * d * unit]
+  const ink = (glaze: boolean, a: number) => (glaze ? `rgba(0,255,0,${a})` : `rgba(255,0,0,${a})`)
+  /** Room for paint at a point (bloom radii from the centre, y down). */
+  const clear = (x: number, y: number) => {
+    const d = Math.hypot(x, y)
+    const below = y > 0 && Math.abs(x) < y * 0.62
+    return d > 1.05 && d < SPLATTER_EXTENT - 0.08 && !(below && d > 1.2)
+  }
 
-  /** A droplet: an even wash with a slightly darker drying rim. */
-  const drop = (x: number, y: number, r: number, strength: number, glaze: boolean) => {
+  /**
+   * A drop where it landed, in pixels: a lumpy ellipse stretched `stretch`
+   * times along its flight `dir`, an even film inside and pigment carried to
+   * its drying rim. A stretched drop skids on into a short point ahead of it:
+   * a teardrop, its point no longer than one and a half drops and as wide as
+   * the drop where it leaves it (a thin, long tail reads as a tadpole).
+   */
+  const drop = (x: number, y: number, r: number, dir: number, stretch: number, strength: number, glaze: boolean) => {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(dir)
+    if (stretch > 1.35 && r > 2.5) {
+      // The point: from the drop's front, thinning ahead.
+      const len = r * (0.6 + rand() * 0.9)
+      const w = r * (0.5 + rand() * 0.15)
+      const x0 = r * stretch * 0.6
+      const bend = (rand() - 0.5) * w * 0.6
+      ctx.fillStyle = ink(glaze, 0.6 * strength)
+      ctx.beginPath()
+      ctx.moveTo(x0, -w)
+      ctx.quadraticCurveTo(x0 + len * 0.45, -w * 0.75 + bend * 0.3, x0 + len, bend)
+      ctx.quadraticCurveTo(x0 + len * 0.45, w * 0.75 + bend * 0.3, x0, w)
+      ctx.closePath()
+      ctx.fill()
+      // A bead thrown off the point, sometimes.
+      for (let b = 0, n = rand() < 0.5 ? 0 : 1; b < n; b++) {
+        const br = r * (0.16 + rand() * 0.2)
+        dot(x0 + len + br * (2 + b * 3 + rand() * 2), bend, br, strength * 0.9, glaze)
+      }
+    }
+    ctx.scale(stretch, 1)
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.08)
+    g.addColorStop(0, ink(glaze, 0.46 * strength))
+    g.addColorStop(0.66, ink(glaze, 0.52 * strength))
+    g.addColorStop(0.86, ink(glaze, 0.9 * strength))
+    g.addColorStop(0.95, ink(glaze, 0.7 * strength))
+    g.addColorStop(1, ink(glaze, 0.05 * strength))
+    ctx.fillStyle = g
+    ctx.beginPath()
+    const n = Math.max(12, Math.round(r * 1.5))
+    const p1 = rand() * 6.28
+    const p2 = rand() * 6.28
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2
+      const k = 1.02 + 0.05 * Math.sin(3 * a + p1) + 0.035 * Math.sin(5 * a + p2) - 0.03 * rand()
+      ctx.lineTo(Math.cos(a) * r * k, Math.sin(a) * r * k)
+    }
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+  }
+  /** A round speck (mist, satellites): too small to show a rim. */
+  const dot = (x: number, y: number, r: number, strength: number, glaze: boolean) => {
     const g = ctx.createRadialGradient(x, y, 0, x, y, r)
-    g.addColorStop(0, paint(glaze, 0.62 * strength))
-    g.addColorStop(0.8, paint(glaze, 0.66 * strength))
-    g.addColorStop(0.94, paint(glaze, 0.85 * strength))
-    g.addColorStop(1, paint(glaze, 0))
+    g.addColorStop(0, ink(glaze, 0.75 * strength))
+    g.addColorStop(0.7, ink(glaze, 0.8 * strength))
+    g.addColorStop(1, ink(glaze, 0))
     ctx.fillStyle = g
     ctx.beginPath()
     ctx.arc(x, y, r, 0, Math.PI * 2)
     ctx.fill()
   }
+  const px = (x: number) => half + x * unit
 
-  // Flicked droplets: a few near the body, then fine mist further out.
-  for (let k = 0; k < 70; k++) {
-    const a = rand() * Math.PI * 2
-    const d = 1.1 + Math.pow(rand(), 1.5) * (SPLATTER_EXTENT - 1.25)
-    const near = 1 - (d - 1.1) / (SPLATTER_EXTENT - 1.25)
-    const r = unit * (0.008 + Math.pow(rand(), 3) * 0.075 * (0.3 + near))
-    drop(...at(a, d), r, 0.6 + rand() * 0.4, rand() < 0.4)
+  /**
+   * One flick of the brush: from a point just off the cat, a fan of drops
+   * flies outward. Big drops land early and nearly round; small ones fly on
+   * and land at a slant, stretched and tailed.
+   */
+  const flick = (angle: number, count: number, glaze: boolean) => {
+    const o = 1.0 + rand() * 0.12
+    const ox = Math.cos(angle) * o
+    const oy = Math.sin(angle) * o
+    for (let k = 0; k < count; k++) {
+      const fan = (rand() - 0.5) * (rand() < 0.75 ? 1 : 1.8)
+      const dir = angle + fan
+      const travel = 0.06 + Math.pow(rand(), 0.85) * 1.25
+      const side = (rand() - 0.5) * 0.08 * travel
+      const x = ox + Math.cos(dir) * travel - Math.sin(dir) * side
+      const y = oy + Math.sin(dir) * travel + Math.cos(dir) * side
+      if (!clear(x, y)) continue
+      const near = 1 - travel / 1.31
+      const r = unit * (0.005 + Math.pow(rand(), 2.6) * 0.06 * (0.35 + near))
+      const stretch = r < 2 ? 1 : 1 + Math.min(1.8, travel * (0.5 + rand() * 1.2))
+      // Every drop of a flick points away from where the brush was flicked.
+      drop(px(x), px(y), r, Math.atan2(y - oy, x - ox), stretch, 0.65 + rand() * 0.35, glaze !== rand() < 0.2)
+      // A big drop splashes a crown of specks around where it hit.
+      if (r > unit * 0.035) {
+        for (let s = 0, n = 3 + Math.floor(rand() * 5); s < n; s++) {
+          const a = dir + (rand() - 0.5) * 2.6
+          const d = r * (1.5 + rand() * 1.6)
+          dot(px(x) + Math.cos(a) * d, px(y) + Math.sin(a) * d, r * (0.07 + rand() * 0.1), 0.85, glaze)
+        }
+      }
+    }
   }
 
-  // Flicks: one tapered stroke thrown outward, pooling into a bead at the tip.
-  for (let k = 0; k < 9; k++) {
-    const a = rand() * Math.PI * 2
-    const bend = (rand() - 0.5) * 0.12
-    const d0 = 1.04 + rand() * 0.16
-    const len = 0.18 + rand() * 0.38
-    const w = unit * (0.03 + rand() * 0.03)
-    const glaze = rand() < 0.35
-    const steps = 24
-    const left: [number, number][] = []
-    const right: [number, number][] = []
-    for (let s = 0; s <= steps; s++) {
-      const t = s / steps
-      const ang = a + bend * t * t
-      const [x, y] = at(ang, d0 + len * t)
-      const half = w * (1 - Math.pow(t, 0.7) * 0.82)
-      left.push([x - Math.sin(ang) * half, y + Math.cos(ang) * half])
-      right.push([x + Math.sin(ang) * half, y - Math.cos(ang) * half])
-    }
-    ctx.fillStyle = paint(glaze, 0.5)
-    ctx.beginPath()
-    ctx.moveTo(...left[0])
-    for (const pt of left) ctx.lineTo(...pt)
-    for (const pt of right.reverse()) ctx.lineTo(...pt)
-    ctx.closePath()
-    ctx.fill()
-    drop(...at(a + bend, d0 + len + 0.02), w * (1.4 + rand() * 0.8), 0.9, glaze)
-  }
+  // Three flicks, none over the instructions below the cat.
+  const base = rand() * 0.6
+  flick(-2.35 + base, 30, false)
+  flick(-0.35 + base, 26, true)
+  flick(2.55 + base * 0.5, 20, false)
 
-  // A couple of satellite splats hugging the body, each with a few beads.
-  for (let k = 0; k < 3; k++) {
+  // A fine mist from the flicks, thinning outward.
+  for (let k = 0; k < 90; k++) {
     const a = rand() * Math.PI * 2
-    const [x, y] = at(a, 1.15 + rand() * 0.25)
-    const glaze = rand() < 0.5
-    drop(x, y, unit * (0.06 + rand() * 0.05), 0.85, glaze)
-    for (let b = 0; b < 4; b++) {
-      const ba = a + (rand() - 0.5) * 1.2
-      const bd = unit * (0.12 + rand() * 0.18)
-      drop(x + Math.cos(ba) * bd, y + Math.sin(ba) * bd, unit * (0.01 + rand() * 0.018), 0.9, glaze)
-    }
+    const d = 1.1 + Math.pow(rand(), 1.4) * (SPLATTER_EXTENT - 1.25)
+    const x = Math.cos(a) * d
+    const y = Math.sin(a) * d
+    if (!clear(x, y)) continue
+    dot(px(x), px(y), unit * (0.004 + rand() * 0.009), 0.55 + rand() * 0.4, rand() < 0.4)
   }
 
   const tex = new THREE.CanvasTexture(canvas)
