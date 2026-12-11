@@ -447,6 +447,18 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
    * light, so a sunny meadow stays sunny on a night page and its sky, Lim and the toys all agree.
    */
   const dark = () => (site ? air().dark : night || air().dark)
+  /** Whether the place the sky shows is lit for night: kept while that sky fades out on the way back to the studio. */
+  let placeDark = false
+  /**
+   * The night light (`u.night`): the studio's, the place's, or between them as far as the sky has faded
+   * in (`pu.amount`). Snapped to the place while its sky was still fading in over a night page, the stage
+   * lit for day under a sky the page's night showed through grey, with the sun a brown disc.
+   */
+  const nightLight = () => {
+    if (site) placeDark = air().dark
+    const studio = night || (mods.dark ?? false) ? 1 : 0
+    return studio + ((placeDark ? 1 : 0) - studio) * (pu.amount.value as number)
+  }
   easePlace(pu, site, 1)
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(40, 30),
@@ -904,7 +916,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       toy.jelly.friction = air().slippery ? 0.96 : toy.has('bouncy') ? 0.86 : 0.4
       wakeToy(toy)
     }
-    u.night.value = dark() ? 1 : 0
+    u.night.value = nightLight()
     weather.set(air().weather, air().weatherColor)
   }
   /** A thump on the floor jolts every toy near it. */
@@ -2916,6 +2928,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let first = true
   let rehearsing = false
   let anchorKey = ''
+  /** When the last frame eased the place. */
+  let placedAt = 0
   const frame = (dt: number) => {
     const began = performance.now()
     if (dt > 0) {
@@ -2961,7 +2975,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       updateCamera(dt)
     }
     const simmed = performance.now()
-    easePlace(pu, site, dt > 0 ? 1 - Math.exp(-3.5 * dt) : 1)
+    // The crossfade keeps to the clock, not to `dt` (capped at a 30th): at a few frames a second it took
+    // ten times as long, a day place's sky half faded in over a night page for seconds.
+    const wall = Math.max(dt, placedAt ? (began - placedAt) / 1000 : dt)
+    placedAt = began
+    easePlace(pu, site, dt > 0 ? 1 - Math.exp(-3.5 * wall) : 1)
+    u.night.value = nightLight()
     // The sky draws nothing in the studio (its opacity is the place's share), yet shaded every pixel behind the stage.
     backdrop.visible = pu.amount.value > 0.002
     // With something to score in, step back far enough to see the whole court.
@@ -3168,7 +3187,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     setNight(next) {
       const was = dark()
       night = next
-      u.night.value = dark() ? 1 : 0
+      u.night.value = nightLight()
       // Lim answers only a change it can see: in a place the toggle leaves the light alone.
       if (dark() !== was && !reducedMotion && t > 0.5) {
         active()
