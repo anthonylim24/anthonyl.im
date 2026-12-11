@@ -59,6 +59,7 @@ web_modules/
 
 # Optional eslint cache
 .eslintcache
+frontend/.e2e-offline-dist
 
 # Optional stylelint cache
 .stylelintcache

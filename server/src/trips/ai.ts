@@ -924,6 +924,25 @@ export interface GeneratedItinerary {
   days: TripDay[]
   /** 1-based numbers of days the draft could not fill (after retries). */
   incompleteDays: number[]
+  timing: DraftTiming
+}
+
+/** Where a draft's time went, for the log and the latency evals. */
+export interface DraftTiming {
+  totalMs: number
+  outlineMs?: number
+  /** One entry per model call: the 1-based days asked for, how long it took, whether it answered. */
+  calls: Array<{ days: number[]; ms: number; ok: boolean }>
+  /** The geocoding left on the critical path once every part is in. */
+  geocodeMs: number
+}
+
+/** "day 2", "days 1 to 3", "days 2 and 4": the days a request asks for. */
+export function dayList(indexes: number[]): string {
+  const n = indexes.map((i) => i + 1)
+  if (n.length === 1) return `day ${n[0]}`
+  if (n.every((v, k) => k === 0 || v === n[k - 1]! + 1)) return `days ${n[0]} to ${n[n.length - 1]}`
+  return `days ${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`
 }
 
 export async function generateItinerary(args: {
@@ -990,33 +1009,105 @@ export async function generateItinerary(args: {
 
   let summary: string | undefined
   let appearance: Trip["appearance"] | undefined
-  let aiDays: Array<AiDay | undefined> = []
+  let aiDays: Array<AiDay | undefined> = new Array(dates.length).fill(undefined)
+  const timing: DraftTiming = { totalMs: 0, calls: [], geocodeMs: 0 }
+  const startedAt = Date.now()
+  // Each answer becomes trip items as it lands, and their missing
+  // coordinates are looked up while the other parts are still drafting.
+  const itemsOf = new WeakMap<AiDay, ItineraryItem[]>()
+  // One budget and one queue for every part's lookups, the limits a single
+  // pass over the finished draft would have had.
+  const unpinned = (item: ItineraryItem) => item.location != null && (item.location.lat == null || item.location.lng == null)
+  let geocodeBudget = 40
+  const located = geocode && sharedSlots(geocode, 6)
+  const lookups: Promise<void>[] = []
+  const land = (day: AiDay) => {
+    const items = toTripItems(day.items)
+    itemsOf.set(day, items)
+    if (!located) return
+    const pending = items.filter(unpinned).slice(0, geocodeBudget)
+    geocodeBudget -= pending.length
+    if (pending.length) lookups.push(fillMissingCoordinates(pending, located, trip.destinations[0]).catch(() => {}))
+  }
+  /** What the other days already hold, so a retried day does not repeat it. */
+  const plannedElsewhere = (want: number[]) =>
+    aiDays.flatMap((day, i) => {
+      if (want.includes(i) || !day) return []
+      const names = day.items.filter((item) => item.kind === "place").map((item) => item.title)
+      return names.length ? [`  Day ${i + 1}: ${names.join(", ")}`] : []
+    })
 
   // The last failure, surfaced when nothing at all came back.
   let lastErr: unknown
-  if (dates.length <= SINGLE_CALL_DAYS) {
-    // Short trips: one call, one retry if it comes back thin.
-    const time = slice(budgets.partMs, endsAt)
-    for (let attempt = 0; attempt < 2 && (attempt === 0 || time.canRetry()); attempt++) {
+  /** One call for `indexes`; a retry asks again for only the days that came
+   *  back thin, so it answers in a fraction of the first call's time. */
+  const draftDays = async (args: { indexes: number[]; time: Slice; prompt: (want: number[]) => string; keepSummary: boolean }) => {
+    let want = args.indexes
+    for (let attempt = 0; attempt < 2 && want.length > 0 && (attempt === 0 || args.time.canRetry()); attempt++) {
+      const callStart = Date.now()
+      let ok = false
       try {
         const parsed = salvageItinerary(
-          await llm({ system: GENERATION_SYSTEM, user: header, latLng, effort: "medium", signal: time.signal, deadlineAt: time.deadlineAt }),
+          await llm({ system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: "medium", signal: args.time.signal, deadlineAt: args.time.deadlineAt }),
         )
-        summary ??= parsed.summary
-        appearance ??= parsed.appearance
-        aiDays = dates.map((_, i) => fuller(aiDays[i], parsed.days[i]))
-        if (aiDays.every(drafted)) break
+        ok = true
+        if (args.keepSummary) {
+          summary ??= parsed.summary
+          appearance ??= parsed.appearance
+        }
+        // Matched by position. A retry's answer is matched to the days it
+        // asked for, or to the whole request or the whole trip when the model
+        // answered that instead; any other count cannot be placed on a date.
+        const retry = want.length !== args.indexes.length
+        const answerFor = (dayIndex: number, k: number) =>
+          !retry || parsed.days.length === want.length
+            ? parsed.days[k]
+            : parsed.days.length === args.indexes.length
+              ? parsed.days[args.indexes.indexOf(dayIndex)]
+              : parsed.days.length === dates.length
+                ? parsed.days[dayIndex]
+                : undefined
+        want.forEach((dayIndex, k) => {
+          const day = fuller(aiDays[dayIndex], answerFor(dayIndex, k))
+          if (day && day !== aiDays[dayIndex]) land(day)
+          aiDays[dayIndex] = day
+        })
       } catch (err) {
         lastErr = err
-        console.warn(`[trips/ai] draft attempt ${attempt + 1} failed: ${rawMessage(err)}`)
+        console.warn(`[trips/ai] ${dayList(want)} attempt ${attempt + 1} failed: ${rawMessage(err)}`)
+      } finally {
+        timing.calls.push({ days: want.map((i) => i + 1), ms: Date.now() - callStart, ok })
       }
+      want = want.filter((dayIndex) => !drafted(aiDays[dayIndex], dayIndex))
     }
+  }
+  const retryLine = (want: number[]) => {
+    const elsewhere = plannedElsewhere(want)
+    return [
+      `For THIS request draft only ${dayList(want)}: "days" has exactly ${want.length} entr${want.length === 1 ? "y" : "ies"}, in that order. An earlier answer left ${want.length === 1 ? "it" : "them"} too thin: give each a full day.`,
+      elsewhere.length ? `Already planned on the other days; do not reuse these venues:\n${elsewhere.join("\n")}` : undefined,
+    ]
+      .filter(Boolean)
+      .join("\n")
+  }
+
+  if (dates.length <= SINGLE_CALL_DAYS) {
+    // Short trips: one call, then one retry of the days that came back thin.
+    const all = dates.map((_, i) => i)
+    await draftDays({
+      indexes: all,
+      time: slice(budgets.partMs, endsAt),
+      keepSummary: true,
+      prompt: (want) => (want.length === all.length ? header : [header, retryLine(want)].join("\n\n")),
+    })
     if (lastErr !== undefined && !aiDays.some((day) => day !== undefined)) throw lastErr
   } else {
     // Long trips: agree the shape of every day first, then draft a few days
     // at a time in parallel. No single answer is long enough to be cut off,
     // and one bad part costs three days, not the trip.
+    const outlineStart = Date.now()
     const outline = await draftOutline({ llm, header, dates, latLng, time: slice(budgets.outlineMs, endsAt) })
+    timing.outlineMs = Date.now() - outlineStart
     summary = outline.summary
     appearance = outline.appearance
     const plan = dates
@@ -1032,36 +1123,26 @@ export async function generateItinerary(args: {
     for (let i = 0; i < dates.length; i += CHUNK_DAYS) {
       chunks.push(dates.slice(i, i + CHUNK_DAYS).map((_, k) => i + k))
     }
-    aiDays = new Array(dates.length).fill(undefined)
 
     const draftChunk = async (indexes: number[]) => {
-      const first = indexes[0]! + 1
-      const last = indexes[indexes.length - 1]! + 1
-      const user = [
-        header,
-        `The whole trip, day by day. This is settled; follow it:\n${plan}`,
-        `For THIS request draft only day${indexes.length > 1 ? "s" : ""} ${first}${last !== first ? ` to ${last}` : ""}: "days" has exactly ${indexes.length} entr${indexes.length === 1 ? "y" : "ies"}, in that order. The other days are being drafted separately, so stay inside these days' areas and do not use venues that belong to another day's line above.`,
-      ].join("\n\n")
       // Too little of the draft's time is left for this part to answer.
       if (endsAt - Date.now() < budgets.partMs / 3) {
-        console.warn(`[trips/ai] days ${first}-${last} not started: the draft is out of time`)
+        console.warn(`[trips/ai] ${dayList(indexes)} not started: the draft is out of time`)
         return
       }
-      const time = slice(budgets.partMs, endsAt)
-      for (let attempt = 0; attempt < 2 && (attempt === 0 || time.canRetry()); attempt++) {
-        try {
-          const parsed = salvageItinerary(
-            await llm({ system: GENERATION_SYSTEM, user, latLng, effort: "medium", signal: time.signal, deadlineAt: time.deadlineAt }),
-          )
-          indexes.forEach((dayIndex, k) => {
-            aiDays[dayIndex] = fuller(aiDays[dayIndex], parsed.days[k])
-          })
-          if (indexes.every((dayIndex) => drafted(aiDays[dayIndex], dayIndex))) return
-        } catch (err) {
-          lastErr = err
-          console.warn(`[trips/ai] days ${first}-${last} attempt ${attempt + 1} failed: ${rawMessage(err)}`)
-        }
-      }
+      await draftDays({
+        indexes,
+        time: slice(budgets.partMs, endsAt),
+        keepSummary: false,
+        prompt: (want) =>
+          [
+            header,
+            `The whole trip, day by day. This is settled; follow it:\n${plan}`,
+            want.length === indexes.length
+              ? `For THIS request draft only ${dayList(want)}: "days" has exactly ${want.length} entr${want.length === 1 ? "y" : "ies"}, in that order. The other days are being drafted separately, so stay inside these days' areas and do not use venues that belong to another day's line above.`
+              : `${retryLine(want)}\nStay inside these days' areas and do not use venues that belong to another day's line above.`,
+          ].join("\n\n"),
+      })
     }
     const queue = [...chunks]
     await Promise.all(
@@ -1079,7 +1160,7 @@ export async function generateItinerary(args: {
   const incompleteDays: number[] = []
   const days: TripDay[] = dates.map((date, i) => {
     const aiDay = aiDays[i]
-    const fresh = toTripItems(aiDay?.items ?? []).filter((item) => {
+    const fresh = (aiDay ? (itemsOf.get(aiDay) ?? toTripItems(aiDay.items)) : []).filter((item) => {
       if (item.kind !== "place") return true
       if (seen.has(item)) return false
       seen.add(item)
@@ -1100,14 +1181,21 @@ export async function generateItinerary(args: {
   })
 
   if (geocode) {
-    await fillMissingCoordinates(
-      days.flatMap((d) => d.items),
-      geocode,
-      trip.destinations[0],
-    )
+    const geocodeStart = Date.now()
+    await Promise.all(lookups)
+    const left = days.flatMap((d) => d.items).filter(unpinned).slice(0, Math.max(0, geocodeBudget))
+    if (left.length) await fillMissingCoordinates(left, located ?? geocode, trip.destinations[0])
+    timing.geocodeMs = Date.now() - geocodeStart
   }
+  timing.totalMs = Date.now() - startedAt
+  console.log(
+    `[trips-ai-timing] draft days=${dates.length} total=${timing.totalMs}ms` +
+      (timing.outlineMs != null ? ` outline=${timing.outlineMs}ms` : "") +
+      ` calls=[${timing.calls.map((c) => `${c.days.join("+")}:${c.ms}ms${c.ok ? "" : "!"}`).join(" ")}] geocode=${timing.geocodeMs}ms` +
+      ` incomplete=[${incompleteDays.join(",")}]`,
+  )
 
-  return { summary, appearance, days, incompleteDays }
+  return { summary, appearance, days, incompleteDays, timing }
 }
 
 const outlineDaySchema = z.object({
@@ -1165,6 +1253,24 @@ async function draftOutline(args: {
  *  Parallel batches keep long trips under the client/proxy timeout; the
  *  pass stops at its own 12 s budget or when `signal` aborts, whichever
  *  comes first, and a lookup that answers after that changes nothing. */
+/** `geocode` with at most `limit` lookups in flight across every caller. */
+function sharedSlots(geocode: Geocoder, limit: number): Geocoder {
+  let active = 0
+  const waiting: Array<() => void> = []
+  return async (query, opts) => {
+    if (active < limit) active++
+    else await new Promise<void>((resolve) => waiting.push(resolve))
+    try {
+      return await geocode(query, opts)
+    } finally {
+      // Hand the slot straight to the next waiter, so no newcomer slips in.
+      const next = waiting.shift()
+      if (next) next()
+      else active--
+    }
+  }
+}
+
 export async function fillMissingCoordinates(
   items: ItineraryItem[],
   geocode: Geocoder,
@@ -1786,6 +1892,14 @@ export async function enhanceTrip(args: {
     })
   }
 
+  const startedAt = Date.now()
+  const spans: string[] = []
+  let mark = startedAt
+  const lap = (name: string) => {
+    const t = Date.now()
+    spans.push(`${name}=${t - mark}ms`)
+    mark = t
+  }
   // Every await below can outlast the deadline (an injected fake, or a
   // fetcher that swallows its abort), so the signal is checked after each.
   try {
@@ -1793,6 +1907,7 @@ export async function enhanceTrip(args: {
     const weather = await reviewForecast(days, args.fetchWeather, signal)
     throwIfAborted(signal)
     if (weather.byDate) run.weatherByDate = weather.byDate
+    lap("forecast")
 
     const raw = await llm({
       system: ENHANCEMENT_SYSTEM,
@@ -1803,6 +1918,7 @@ export async function enhanceTrip(args: {
       deadlineAt: args.deadlineAt,
     })
     throwIfAborted(signal)
+    lap("model")
     const parsed = salvageSuggestions(raw)
     if (!reviewReplyIsUsable(parsed)) {
       throw new ReviewAttemptError(TRAVELER_PARSE_ERROR, {
@@ -1820,6 +1936,7 @@ export async function enhanceTrip(args: {
         signal,
       )
       throwIfAborted(signal)
+      lap("geocode")
     }
     // Two orders need no model: a day listed out of clock order put back in
     // it, and an untimed day walked nearest-first. Each is offered when the
@@ -1838,6 +1955,9 @@ export async function enhanceTrip(args: {
       // The adds are auto-applied next; stamp the outcome the traveler will see.
       appliedAddCount: addableSuggestionIds(run).length,
     })
+    console.log(
+      `[trips-ai-timing] review scope=${scope} days=${days.length} total=${Date.now() - startedAt}ms ${spans.join(" ")} suggestions=${run.suggestions.length}`,
+    )
     return finishRun(run, { status: "complete", ...resolved })
   } catch (err) {
     const failure = toReviewAttemptError(err, signal)

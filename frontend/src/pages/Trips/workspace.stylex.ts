@@ -413,6 +413,7 @@ export const ws = stylex.create({
   },
   sectionHead: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "0.75rem", marginBottom: "0.75rem" },
   sectionTitle: { fontSize: "1.625rem" },
+  bookingsTarget: { scrollMarginBlockStart: "9rem" },
   stats: {
     display: "grid",
     gridTemplateColumns: { default: "repeat(4, minmax(0, 1fr))", "@media (max-width: 419.98px)": "repeat(2, minmax(0, 1fr))" },
@@ -790,6 +791,7 @@ export const ws = stylex.create({
   cardTitlePast: { color: "var(--trips-ink-secondary)", fontWeight: 500 },
   cardTitleEmpty: { color: "var(--trips-ink-faint)", fontWeight: 500 },
   cardSub: { display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "0.5rem", rowGap: "0.125rem", fontSize: "0.8125rem", color: "var(--trips-ink-tertiary)" },
+  cardSubLine: { flexBasis: "100%" },
   cardStatus: { minHeight: "1.25rem", paddingInline: "0.5rem" },
   cardAlert: {
     display: "flex",
@@ -1112,7 +1114,6 @@ export const ws = stylex.create({
     letterSpacing: "0.08em",
     textTransform: "uppercase",
     color: "var(--trips-ink)",
-    maxWidth: "calc(100% - 5rem)",
   },
   placeCard: {
     position: "absolute",
@@ -1170,6 +1171,9 @@ export const ws = stylex.create({
     gap: "0.5rem",
     width: { default: "calc(100vw - 2rem)", [WIDE]: "min(34.5rem, calc(100vw - 3.5rem))" },
     pointerEvents: "none",
+  },
+  undoToastOnMap: {
+    marginRight: { default: 0, "@media (max-width: 1023.98px) and (max-height: 420px)": "9rem" },
   },
   dockItem: {
     pointerEvents: "auto",

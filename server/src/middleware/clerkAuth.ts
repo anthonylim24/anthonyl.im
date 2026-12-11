@@ -91,12 +91,33 @@ export interface ClerkAuthDeps {
   devUserId?: string;       // userId to set when devBearer matches; defaults to 'dev-user'
 }
 
+const DEV_USER_ID_RE = /^dev-[a-zA-Z0-9_-]{1,60}$/;
+
 function matchesDevBearer(token: string, devBearer: string | string[] | undefined): boolean {
   if (!devBearer) return false;
   // Constant-time, and every candidate is compared, so timing reveals neither
   // the bearer nor which of several matched.
   const candidates = Array.isArray(devBearer) ? devBearer : [devBearer];
   return candidates.reduce((matched, candidate) => secretsEqual(candidate, token) || matched, false);
+}
+
+/**
+ * Resolves a local dev bearer to a userId, or null when it does not match.
+ * Accepts `<devBearer>` (maps to `devUserId`) and `<devBearer>:<userId>`
+ * (multi-user local/E2E testing). Inert in production and on Railway because
+ * `resolveDevBearers()` returns undefined there.
+ */
+function resolveDevBearerUser(token: string, deps: Pick<ClerkAuthDeps, 'devBearer' | 'devUserId'>): string | null {
+  if (!deps.devBearer) return null;
+  if (matchesDevBearer(token, deps.devBearer)) {
+    return deps.devUserId ?? 'dev-user';
+  }
+  const sep = token.indexOf(':');
+  if (sep <= 0) return null;
+  const prefix = token.slice(0, sep);
+  const userId = token.slice(sep + 1);
+  if (!DEV_USER_ID_RE.test(userId)) return null;
+  return matchesDevBearer(prefix, deps.devBearer) ? userId : null;
 }
 
 export function createClerkAuth(deps: ClerkAuthDeps = {}): MiddlewareHandler {
@@ -107,8 +128,9 @@ export function createClerkAuth(deps: ClerkAuthDeps = {}): MiddlewareHandler {
       return c.json({ error: 'missing or malformed Authorization header' }, 401);
     }
     const token = header.slice('Bearer '.length).trim();
-    if (matchesDevBearer(token, deps.devBearer)) {
-      c.set('userId' as never, (deps.devUserId ?? 'dev-user') as never);
+    const devUser = resolveDevBearerUser(token, deps);
+    if (devUser) {
+      c.set('userId' as never, devUser as never);
       await next();
       return;
     }
@@ -136,8 +158,9 @@ export async function verifyClerkOptional(
   if (!authHeader?.startsWith('Bearer ')) return null;
   const token = authHeader.slice('Bearer '.length).trim();
   if (!token) return null;
-  if (matchesDevBearer(token, deps.devBearer)) {
-    return deps.devUserId ?? 'dev-user';
+  const devUser = resolveDevBearerUser(token, deps);
+  if (devUser) {
+    return devUser;
   }
   try {
     const verify = deps.verifyToken ?? clerkVerifierFor(deps.secretKey);

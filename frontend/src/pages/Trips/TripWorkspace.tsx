@@ -80,6 +80,7 @@ import { copyMenuItem, copyTrip, printMenuItem, warmCopy } from "./print/printMe
 import { usePrintItinerary } from "./print/usePrintItinerary"
 import type { ItineraryItem, Trip, TripDay } from "./types"
 import { a } from "./atlas.stylex"
+import { mapStyles } from "./map/map.stylex"
 import { share, ws as s } from "./workspace.stylex"
 
 const PhotorealOverlay = lazyRetry(() => import("./photoreal/PhotorealOverlay"))
@@ -152,7 +153,7 @@ const UNDO_TOAST_MS = 12_000
  * The offer to take back a destructive change. Stays for 12 s, and not
  * while the pointer or focus is on it or an AI run holds the editor.
  */
-function UndoToast({ entry, hold, onUndo, onExpire }: { entry: HistoryEntry; hold: boolean; onUndo: () => void; onExpire: () => void }) {
+function UndoToast({ entry, hold, showMap, onUndo, onExpire }: { entry: HistoryEntry; hold: boolean; showMap: boolean; onUndo: () => void; onExpire: () => void }) {
   const [paused, setPaused] = useState(false)
   useEffect(() => {
     if (paused || hold) return
@@ -161,7 +162,7 @@ function UndoToast({ entry, hold, onUndo, onExpire }: { entry: HistoryEntry; hol
   }, [paused, hold, onExpire, entry.id])
   return (
     <div
-      {...sx(s.dockItem)}
+      {...sx(s.dockItem, showMap && s.undoToastOnMap)}
       role="status"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -415,6 +416,7 @@ function Workspace() {
         return
       }
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+      if (event.target instanceof Element && event.target.closest(".trips-map-canvas")) return
       const at = dayIndex + (event.key === "ArrowRight" ? 1 : -1)
       if (at < -1 || at >= trip.days.length) return
       event.preventDefault()
@@ -1208,7 +1210,7 @@ function Workspace() {
       {printer.node}
       {(toast || flash || sync.k === "conflict" || editor.notice || lodgingNudge || overlayProblem) && (
         <div {...sx(s.dock)}>
-          {toast && <UndoToast key={toast.id} entry={toast} hold={locked || instagram !== null} onUndo={() => undoLast(true)} onExpire={expireToast} />}
+          {toast && <UndoToast key={toast.id} entry={toast} hold={locked || instagram !== null} showMap={showMap} onUndo={() => undoLast(true)} onExpire={expireToast} />}
           {sync.k === "conflict" && (
             <div {...sx(s.dockItem)} role="alert">
               <span {...sx(a.grow, a.wrap)}>
@@ -1312,7 +1314,7 @@ function Workspace() {
             {areaMap.area && areaMap.shape ? (
               <AreaKey ref={areaKeyRef} name={areaMap.area.name} shape={areaMap.shape} onClear={clearArea} />
             ) : (
-              <p {...sx(s.mapChip, "trips-glass-pill")}>
+              <p {...sx(s.mapChip, mapStyles.leftOverlay, "trips-glass-pill")}>
                 <span {...sx(a.truncate)}>
                   {[
                     day ? `Day ${dayIndex + 1}` : "All days",
@@ -1443,7 +1445,10 @@ function Workspace() {
           known={{ name: trip.name, access: editor.access, people: trip.collaborators.length }}
           onClose={() => setDialog(null)}
           onChanged={(next) => editor.setCollaborators(next.collaborators)}
-          onLeft={() => navigate("/trips")}
+          onLeft={() => {
+            editor.discard()
+            navigate("/trips")
+          }}
         />
       )}</Presence>
       <Presence when={editable && dialog === "details" && !locked}>{() => (

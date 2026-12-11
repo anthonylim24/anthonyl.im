@@ -133,7 +133,6 @@ export const ar = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: "0.25rem",
-    maxWidth: "calc(100% - 5rem)",
     paddingBlock: "0.25rem",
     paddingInlineStart: "0.875rem",
     paddingInlineEnd: "0.25rem",

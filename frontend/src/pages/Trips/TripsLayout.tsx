@@ -6,6 +6,7 @@ import { ArrowLeft, Lock, Plus, RotateCw } from "lucide-react"
 import { SignedIn, SignedOut, SignInButton, UserButton, useAuth, useClerk } from "@clerk/clerk-react"
 import { stylex, sx } from "@/styles/merge"
 import { CLERK_ENABLED } from "@/lib/clerk"
+import { useViewer } from "@/lib/safeAuth"
 import { useAuthStall, type StallCause } from "@/lib/authStall"
 import { BootHold } from "@/lib/bootScreen"
 import { ThemeToggle } from "./ThemeToggle"
@@ -88,10 +89,12 @@ function Checking() {
   )
 }
 
-/** Dev bearer, or no sign-in at all: one local traveller. */
+/** Dev bearer, or no sign-in at all: one local traveller (or a test persona). */
 function LocalGate({ store, children }: { store: DeviceStore; children: GateChildren }) {
-  const ready = useClaim(store, "local")
-  return ready ? <>{children({ owner: "local", mode: "live" })}</> : <Checking />
+  const viewer = useViewer()
+  const owner = viewer.id ?? "local"
+  const ready = useClaim(store, owner)
+  return ready ? <>{children({ owner, mode: "live" })}</> : <Checking />
 }
 
 const stallCopy: Record<StallCause, { title: string; body: string }> = {

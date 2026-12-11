@@ -355,7 +355,7 @@ export const ItemCard = memo(function ItemCard({
                   {start !== null && end !== null && end !== start ? clockRange(start, end) : formatClock(item.time)}
                 </span>
               )}
-              <span {...sx(s.cardTitle, a.wrap, past && s.cardTitlePast, !item.title && s.cardTitleEmpty, skipped && s.cardTitleSkipped)}>
+              <span {...sx(s.cardTitle, a.wrapName, past && s.cardTitlePast, !item.title && s.cardTitleEmpty, skipped && s.cardTitleSkipped)}>
                 {item.title || (item.kind === "note" ? "Empty note" : "Untitled stop")}
               </span>
               {(category || sub || chip || lovedMark) && (
@@ -369,7 +369,7 @@ export const ItemCard = memo(function ItemCard({
                     </span>
                   )}
                   {sub && (
-                    <span {...sx(a.truncate)} style={{ flexBasis: "100%" }}>
+                    <span {...sx(s.cardSubLine, a.wrapName)}>
                       {sub}
                     </span>
                   )}

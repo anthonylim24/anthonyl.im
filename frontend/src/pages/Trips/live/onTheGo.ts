@@ -1,10 +1,9 @@
-import { directionsLink, MAX_WAYPOINTS, type ExternalMapsLink, type ExternalMapsTarget, type TravelMode } from "@/lib/externalMaps"
+import { directionsLink, externalMapsLink, MAX_WAYPOINTS, type ExternalMapsLink, type ExternalMapsTarget, type TravelMode } from "@/lib/externalMaps"
 import { dayEnd } from "../dayClock"
 import { distanceMeters, isLocated, splitDay } from "../map/geo"
 import { isJourney, outcomeOf, planStarts } from "../timeline/timeline"
-import type { ItineraryItem, Trip, TripDay } from "../types"
-import { clockText, WALK_MAX_M } from "./liveTrip"
-import { stayFor } from "./stays"
+import type { ItineraryItem, TripDay } from "../types"
+import { clockText, WALK_MAX_M, type LiveDuring } from "./liveTrip"
 
 // What the now card offers a traveller on the move: directions, the rest of
 // the day as one route, the way back to the hotel, and "running late". Pure,
@@ -33,11 +32,37 @@ export function directionsTo(to: ItineraryItem, from: ItineraryItem | null, user
   return directionsLink({ destination: target(to), origin, mode: legMode(from, to) }, userAgent)
 }
 
+interface NextLegOption {
+  mode: "walk" | "transit" | "drive" | null
+  confidence: "straight-line" | "unverified"
+  link: ExternalMapsLink | undefined
+}
+
+/** Rank only the estimated mode first; the alternate is a Maps handoff, not a verified route. */
+export function nextLegOptions(
+  { next, travel }: Pick<LiveDuring, "next" | "travel">,
+  online: boolean,
+  userAgent?: string,
+): NextLegOption[] {
+  if (!next?.item.location) return []
+  if (next.when !== "today" || !travel) {
+    return [{ mode: null, confidence: "unverified", link: online ? externalMapsLink(target(next.item), userAgent) : undefined }]
+  }
+  const origin = target(travel.from)
+  const destination = target(next.item)
+  const alternate = travel.mode === "walk" ? "transit" : "drive"
+  return ([travel.mode, alternate] as const).map((mode, i) => ({
+    mode,
+    confidence: i === 0 ? "straight-line" : "unverified",
+    link: online ? directionsLink({ origin, destination, mode }, userAgent) : undefined,
+  }))
+}
+
 /**
  * The pinned stops still ahead on `day` at `now` (minutes on the day's
  * clock), in clock order: planned, not started, not parked under "To
- * schedule". A flight or train ends the list, since what follows it is
- * somewhere else. `now === null` (a day with no times) takes every stop not
+ * schedule". A flight or train ends the list, even without a pin, since
+ * what follows it is somewhere else. `now === null` (a day with no times) takes every stop not
  * yet done, in list order.
  */
 export function stopsAhead(day: TripDay, now: number | null): ItineraryItem[] {
@@ -48,8 +73,7 @@ export function stopsAhead(day: TripDay, now: number | null): ItineraryItem[] {
     .sort((x, y) => (now === null ? 0 : x.start! - y.start!) || x.index - y.index)
   const out: ItineraryItem[] = []
   for (const { item } of open) {
-    if (!isLocated(item)) continue
-    out.push(item)
+    if (isLocated(item)) out.push(item)
     if (isJourney(item)) break
   }
   return out
@@ -70,14 +94,6 @@ export function routeToday(stops: readonly ItineraryItem[], userAgent?: string):
     userAgent,
   )
   return link && { ...link, stops: route.length }
-}
-
-/** Tonight's bed on `day` (the latest lodging on or before it), when it has a pin. */
-export function hotelTonight(trip: Pick<Trip, "days">, day: TripDay): ItineraryItem | null {
-  const index = trip.days.indexOf(day)
-  if (index < 0) return null
-  const stay = stayFor(trip, index, "tonight")
-  return stay && isLocated(stay) ? stay : null
 }
 
 /** A booking keeps its time when the day runs late: the table, the train and the ticket do not wait. */

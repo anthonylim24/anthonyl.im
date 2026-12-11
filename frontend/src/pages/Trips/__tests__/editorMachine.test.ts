@@ -970,3 +970,41 @@ describe("undo and redo across someone else's copy", () => {
     expect(itemIds(state, 0)).toEqual(["market", "a"])
   })
 })
+
+describe("access revocation mid-session", () => {
+  it("downgrading to view snaps to the latest server copy, clears sync, and blocks further edits", () => {
+    const edited = run([rename("Unsaved rename")], loaded(trip(), "edit"))
+    const { state } = saving(edited)
+    const serverCopy = trip({ name: "Owner Title", updatedAt: T1 })
+    const downgraded = editorReducer(state, { type: "ACCESS_LOST", reason: "view", trip: serverCopy }) as Ready
+    expect(downgraded.access).toBe("view")
+    expect(downgraded.doc.name).toBe("Owner Title")
+    expect(downgraded.base.name).toBe("Owner Title")
+    expect(downgraded.sync).toEqual({ k: "clean" })
+    expect(editorReducer(downgraded, rename("Should be ignored"))).toBe(downgraded)
+  })
+
+  it("removing a collaborator transitions the editor to loadError", () => {
+    const { state } = saving(run([rename("Unsaved rename")], loaded(trip(), "edit")))
+    const removed = editorReducer(state, { type: "ACCESS_LOST", reason: "removed", message: "trip not found" })
+    expect(removed).toEqual({ s: "loadError", message: "trip not found" })
+  })
+
+  it("resumes saving with a fresh request when edit access returns after a 403 without recording unanswered", () => {
+    const edited = run([rename("Transient 403 rename")], loaded(trip(), "edit"))
+    const { state, sent } = saving(edited)
+    const recovered = editorReducer(state, {
+      type: "SAVE_RECOVERED",
+      sent,
+      trip: trip(),
+      access: "edit",
+    }) as Ready
+    expect(recovered.access).toBe("edit")
+    expect(recovered.unanswered).toEqual([])
+    expect(recovered.sync.k).toBe("saving")
+    if (recovered.sync.k === "saving") {
+      expect(recovered.sync).not.toBe(state.sync)
+      expect(recovered.sync.sent.name).toBe("Transient 403 rename")
+    }
+  })
+})

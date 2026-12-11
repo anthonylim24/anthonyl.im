@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest"
 import { makeItem } from "../../__tests__/tripFixtures"
 import { planStarts } from "../../timeline/timeline"
 import type { ItineraryItem, TripDay } from "../../types"
-import { directionsTo, hotelTonight, legMode, routeToday, shiftRemaining, stopsAhead, withStatus } from "../onTheGo"
+import { directionsTo, legMode, routeToday, shiftRemaining, stopsAhead, withStatus } from "../onTheGo"
+import { stayFor } from "../stays"
 import { bukchon, ktx, market, palace, place, seoulTrip } from "./liveFixtures"
 
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36"
@@ -164,14 +165,13 @@ describe("stopsAhead and routeToday", () => {
   })
 })
 
-describe("hotelTonight", () => {
-  it("is the latest pinned stay on or before the day", () => {
+describe("stayFor tonight", () => {
+  it("identifies the booking day and makes unpinned stays available", () => {
     const trip = seoulTrip()
     const stay = place("stay", "Hotel in Anguk", 37.575, { kind: "reservation", time: "15:00", reservation: { type: "hotel", status: "confirmed" } })
     trip.days[1]!.items = [stay]
-    expect(hotelTonight(trip, trip.days[2]!)?.id).toBe("stay")
-    expect(hotelTonight(trip, trip.days[1]!)?.id).toBe("stay")
-    // Day 1's hotel has no pin; there is nothing to route back to.
-    expect(hotelTonight(trip, trip.days[0]!)).toBeNull()
+    expect(stayFor(trip, 2, "tonight")).toEqual({ day: trip.days[1], item: stay })
+    expect(stayFor(trip, 1, "tonight")).toEqual({ day: trip.days[1], item: stay })
+    expect(stayFor(trip, 0, "tonight")?.item.id).toBe("hotel")
   })
 })
