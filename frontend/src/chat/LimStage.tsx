@@ -59,6 +59,14 @@ export type StageRenderer = { backend: 'webgpu' | 'webgl2'; tier: 'toon' | Rung 
 /** Lim's height at rest in scene units (head top 0.95 over base -0.8, `limScene.ts`). */
 const LIM_HEIGHT = 1.75
 
+/**
+ * The hand-off, in ms: the drawing settles onto the live Lim's still first frame as its face and ink
+ * fade (`MORPH_MS`), then the canvas fades in over the bare coral body (`FADE_MS`), so one pair of
+ * eyes is ever on stage. Lim makes its entrance after both; the still frame costs nothing meanwhile.
+ */
+const MORPH_MS = 320
+const FADE_MS = 260
+
 /** The share of the bar the code download stands for (most of the wait on a slow line); the scene's steps fill the rest. */
 const CODE_SHARE = 0.4
 
@@ -150,6 +158,9 @@ export function LimStage({
   const reducedMotion = useReducedMotion()
   const live = stage.kind === 'live'
   const scene = sceneOf(stage)
+  // The canvas is shown once the drawing has settled onto this scene's first frame (at once under reduced motion).
+  const [settled, setSettled] = useState<LimScene | null>(null)
+  const shown = live && (reducedMotion || settled === scene)
 
   const onWorldRef = useRef(onWorld)
   const onScoreRef = useRef(onScore)
@@ -341,11 +352,18 @@ export function LimStage({
     else if (stage.kind === 'failed') onLoadRef.current?.({ kind: 'failed' })
   }, [stage.kind])
   useEffect(() => {
-    if (revealed && live) scene?.enter()
-  }, [revealed, live, scene])
+    if (!live || reducedMotion || !scene) return
+    const timer = window.setTimeout(() => setSettled(scene), MORPH_MS)
+    return () => window.clearTimeout(timer)
+  }, [live, reducedMotion, scene])
+  useEffect(() => {
+    if (!revealed || !shown || !scene) return
+    const timer = window.setTimeout(() => scene.enter(), reducedMotion ? 0 : FADE_MS)
+    return () => window.clearTimeout(timer)
+  }, [revealed, shown, scene, reducedMotion])
 
-  // The hand-off: as the drawing fades it slides and scales onto the live Lim's still first frame, so
-  // the one becomes the other in place rather than crossfading between two Lims.
+  // The hand-off: the drawing slides and scales onto the live Lim's still first frame while its face
+  // and ink fade, so the one becomes the other in place rather than crossfading between two Lims.
   useLayoutEffect(() => {
     const morph = morphRef.current
     const host = hostRef.current
@@ -383,7 +401,7 @@ export function LimStage({
 
   return (
     <div ref={hostRef} {...sx(s.host)} aria-hidden="true" data-stage={stage.kind}>
-      <div {...sx(s.fallback, live && s.hidden)}>
+      <div {...sx(s.fallback, shown && s.hidden)}>
         <div {...sx(s.floorBand)} />
         <div {...sx(s.rug)} />
         <div ref={morphRef} {...sx(s.morph)}>
@@ -391,16 +409,17 @@ export function LimStage({
             key={beat.n}
             mood={mood}
             shadow
+            bare={live && !reducedMotion}
             {...sx(
               s.art,
-              !reducedMotion && beat.n === 0 && s.artBreathe,
+              !reducedMotion && !live && beat.n === 0 && s.artBreathe,
               !reducedMotion && beat.n > 0 && (beat.kind === 'hop' ? s.artHop : s.artPoke),
             )}
             onPointerDown={pokeDrawing}
           />
         </div>
       </div>
-      <div ref={slotRef} {...sx(s.live, live && s.liveShown)} />
+      <div ref={slotRef} {...sx(s.live, shown && s.liveShown)} />
       {live && score && (
         <div key={`${score.you}-${score.lim}`} {...sx(s.score)}>
           <span>You</span>

@@ -199,6 +199,8 @@ const FACE_RATE: Record<(typeof FACE_KEYS)[number], number> = {
   brow: 10, sad: 4, pupil: 11, heart: 12, dizzy: 10,
 }
 
+/** How long Lim's entrance runs: the probes and the models wait for it to end (`enter`). */
+const ENTRANCE_MS = 2000
 /** The longest the scene waits for the GPU to catch up with its warm-up before it is handed over anyway. */
 const GPU_WAIT_MS = 5000
 
@@ -3222,7 +3224,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (entered || gone) return
     entered = true
     stage.start(frame)
-    void warmProbes().then(prefetchModels)
+    // After the entrance (its hop and shake take 1.6 s), so no compile lands on its frames.
+    setTimeout(() => void warmProbes().then(prefetchModels), reducedMotion ? 0 : ENTRANCE_MS)
     if (reducedMotion) return
     // Entrance: pop, hop, shake it off, then look at you.
     jump(0, 4.2, 0, 0.18)
