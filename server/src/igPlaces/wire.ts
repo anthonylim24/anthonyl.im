@@ -459,7 +459,12 @@ let mediaStore: MediaStore | null | undefined;
 export function igMediaStore(): MediaStore | null {
   if (mediaStore !== undefined) return mediaStore;
   mediaStore = config.supabaseUrl && config.supabaseServiceKey
-    ? createMediaStore({ supabaseUrl: config.supabaseUrl, serviceKey: config.supabaseServiceKey, cdnHeaders: CDN_FETCH_HEADERS })
+    ? createMediaStore({
+        supabaseUrl: config.supabaseUrl,
+        serviceKey: config.supabaseServiceKey,
+        cdnHeaders: CDN_FETCH_HEADERS,
+        keepOriginal: process.env.NODE_ENV !== 'production' && !process.env.RAILWAY_ENVIRONMENT_NAME?.trim(),
+      })
     : null;
   return mediaStore;
 }

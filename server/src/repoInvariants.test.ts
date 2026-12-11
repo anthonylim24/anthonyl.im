@@ -65,6 +65,26 @@ describe("CI", () => {
     expect(unpinned).toEqual([])
   })
 
+  test("Dependabot waits 7 days after a release: minor and patch bumps auto-merge and deploy unreviewed", () => {
+    type Cooldown = { "default-days"?: number; exclude?: string[] } & Record<string, unknown>
+    type Update = { "package-ecosystem": string; directory: string; cooldown?: Cooldown }
+    const { updates } = Bun.YAML.parse(read(".github/dependabot.yml")) as { updates: Update[] }
+    expect(updates.length).toBeGreaterThan(0)
+    const short = updates
+      .filter(({ cooldown }) => {
+        const days = Object.entries(cooldown ?? {}).filter(([key]) => key.endsWith("-days"))
+        return (
+          !cooldown ||
+          (cooldown["default-days"] ?? 0) < 7 ||
+          days.some(([, value]) => typeof value !== "number" || value < 7) ||
+          (cooldown.exclude ?? []).length > 0 ||
+          "include" in cooldown
+        )
+      })
+      .map((u) => `${u["package-ecosystem"]} ${u.directory}: set cooldown: { default-days: 7 } with no include/exclude`)
+    expect(short).toEqual([])
+  })
+
   test("secrets and vars reach scripts through env:, never inside run: text", () => {
     const leaks: string[] = []
     for (const f of tracked().filter((f) => f.startsWith(".github/") && /\.ya?ml$/.test(f))) {
