@@ -40,6 +40,11 @@ export function createBusynessEnrichment(sb: Pick<SupabaseClient, 'rpc' | 'updat
         throw err;
       }
       signal.throwIfAborted();
+      if (result.retryAfterMs !== undefined && place.busyness_attempts < MAX_ATTEMPTS) {
+        const retryAt = new Date(Date.now() + result.retryAfterMs).toISOString();
+        await sb.update('instagram_places', { busyness_due_at: retryAt }, lease, { select: 'id' });
+        return;
+      }
       await sb.update('instagram_places', {
         busyness: result.busyness,
         busyness_source: result.source,
