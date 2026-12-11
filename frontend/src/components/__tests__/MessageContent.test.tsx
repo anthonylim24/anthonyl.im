@@ -21,6 +21,13 @@ describe("MessageContent images", () => {
     expect(container.textContent).toContain("x")
   })
 
+  it("renders an image in the think block as a link, never an <img>", () => {
+    const { container } = render(<MessageContent content="<think>![a](https://example.com/x.png?q=secret)</think> hi" />)
+    expect(container.querySelector("img")).toBeNull()
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("https://example.com/x.png?q=secret")
+    expect(container.textContent).toContain("hi")
+  })
+
   it("keeps a raw <img> tag in the text from loading", () => {
     const { container } = render(<MessageContent content={'<img src="https://example.com/t.gif">'} />)
     expect(container.querySelector("img")).toBeNull()

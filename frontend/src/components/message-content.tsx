@@ -128,6 +128,9 @@ const markdownComponents = {
   },
 };
 
+// The think block keeps its plain look but must not load images either.
+const thinkComponents = { img: markdownComponents.img };
+
 /**
  * One reply as markdown. Memoised: while a reply streams, only that reply's
  * markdown is parsed again, not the whole conversation's.
@@ -141,7 +144,9 @@ const MessageContent = memo(function MessageContent({ content, isStreaming = fal
     <div {...sx("message-content")}>
       {thinkContent.trim() && (
         <div {...sx(messageContent.thinkBlock)}>
-          <ReactMarkdown remarkPlugins={remarkPlugins}>{thinkContent.trim()}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={remarkPlugins} components={thinkComponents}>
+            {thinkContent.trim()}
+          </ReactMarkdown>
         </div>
       )}
       <div {...sx(messageContent.body)}>
