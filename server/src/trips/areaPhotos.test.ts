@@ -126,6 +126,28 @@ describe("createGoogleAreaPhotos", () => {
     expect(google.calls.length).toBe(before)
   })
 
+  test("overlapping lookups share one search and one media request", async () => {
+    const google = fakeGoogle({ "Seongsu-dong, Seoul": [hit("Seongsu-dong", ["sublocality"], 37.545, 127.056, 5)] })
+    const lookup = createGoogleAreaPhotos(KEY, google.fetchImpl)
+    const answers = await Promise.all(Array.from({ length: 4 }, () => lookup({ ...SEONGSU, centre: { ...SEONGSU.centre } })))
+    expect(answers[0]?.photos).toHaveLength(1)
+    expect(answers.every((answer) => JSON.stringify(answer) === JSON.stringify(answers[0]))).toBe(true)
+    expect(google.calls.filter((call) => call.query).length).toBe(1)
+    expect(google.calls.filter((call) => call.url.includes("/media?")).length).toBe(1)
+  })
+
+  test("can retry a failed shared search", async () => {
+    const google = fakeGoogle({ "Seongsu-dong, Seoul": [hit("Seongsu-dong", ["sublocality"], 37.545, 127.056, 1)] })
+    let failures = 0
+    const lookup = createGoogleAreaPhotos(KEY, (async (input, init) => {
+      if (google.calls.length === 0 && failures++ === 0) return new Response("{}", { status: 503 })
+      return google.fetchImpl(input, init)
+    }) as typeof fetch)
+    const failed = await Promise.allSettled([lookup(SEONGSU), lookup(SEONGSU)])
+    expect(failed.map((result) => result.status)).toEqual(["rejected", "rejected"])
+    expect((await lookup(SEONGSU)).photos).toHaveLength(1)
+  })
+
   test("refreshes lapsed photo links without searching for the area again", async () => {
     let clock = 0
     const google = fakeGoogle({ "Seongsu-dong, Seoul": [hit("Seongsu-dong", ["sublocality"], 37.545, 127.056, 5)] })
