@@ -699,6 +699,10 @@ const MILK_WHITE = 0.25
 const MILK = 0.2
 const ABSORB = 0.75
 
+/** How much of its hue the night stage keeps through the jelly (`limJelly`), and how brightly the night jelly glows from inside. */
+const NIGHT_GREY = 0.9
+const NIGHT_GLOW = 0.11
+
 /**
  * The view ray's way through the jelly at this point: bent in at the surface, along a chord of Lim's
  * proxy ellipsoid, and bent out again. `thick` is that chord in the ellipsoid's unit-sphere space, taken
@@ -845,7 +849,10 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // shifted as a lens shifts it, and frosted the deeper it is seen.
   const page = mix(col('#FCE9DE'), col('#2A2250'), u.night)
   const { milk, clear } = jellyFilter(s.base, way)
-  const backdrop = seenThrough(exit, normalize(mix(eye, out, LENS)), page, { depth: way.depth, milk })
+  const stage = seenThrough(exit, normalize(mix(eye, out, LENS)), page, { depth: way.depth, milk })
+  // At night the stage behind is the moon's violet, and multiplied through coral jelly it came out maroon,
+  // the floor's violet bleeding into the lower body: by night the jelly takes the stage's light, not its hue.
+  const backdrop = mix(stage, vec3(dot(stage, vec3(0.2126, 0.7152, 0.0722))), u.night.mul(NIGHT_GREY))
   const through = clear.mul(float(1).sub(body.paint))
   // Forward scattering: light crossing a moderate depth of jelly toward the eye.
   const hg = (toLight: V3, g: number) => {
@@ -863,9 +870,9 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const milky = mix(body.color, vec3(1), mix(float(MILK_WHITE), float(0), u.night))
   // At night the room's light falls on the jelly's milk as it does by day, which washed the body pale
   // under the moon: green is held down, so night stays night. Against the violet stage a coral held
-  // in blue read tomato: blue is kept whole and red nearly so, and Lim reads as pink jelly under the
-  // moon, still warmer than a rose. The colour and the glows are held, not the highlights, which turned cream.
-  const hold = mix(vec3(1), vec3(0.98, 0.87, 1.04), u.night)
+  // in blue read tomato, and with blue raised the lower body leaned mauve: red and blue are held alike,
+  // and Lim reads as pink jelly under the moon. The colour and the glows are held, not the highlights, which turned cream.
+  const hold = mix(vec3(1), vec3(0.98, 0.87, 0.98), u.night)
   m.colorNode = mix(milky.mul(mix(float(0.06), float(1), milk)), body.color, body.paint).mul(hold)
   // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
   // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
@@ -886,7 +893,10 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const core = warm.mul(smoothstep(1.1, 2, way.depth).mul(mix(float(0.16), float(0.07), u.night))).mul(float(1).sub(body.paint))
   const graze = pow(float(1).sub(saturate(dot(n.view, positionViewDirection))), 3)
   const sheen = mix(s.light, vec3(1), 0.5).mul(graze.mul(mix(float(0.22), float(0.1), u.night))).mul(float(1).sub(body.paint))
-  m.emissiveNode = glow.add(pool).add(inner).add(flush).add(core).add(sheen).add((m.emissiveNode as V3 | null) ?? vec3(0)).mul(hold)
+  // By night the stage behind is dark, and the jelly that showed it read as a dark cherry: the body glows
+  // softly pink from inside, as a sweet does under the moon, lit through its depth and not through its face.
+  const moon = mix(s.base, col(PAL.rim), 0.2).mul(u.night.mul(NIGHT_GLOW)).mul(float(1).sub(body.paint))
+  m.emissiveNode = glow.add(pool).add(inner).add(flush).add(core).add(sheen).add(moon).add((m.emissiveNode as V3 | null) ?? vec3(0)).mul(hold)
   // Everything the eye gets from this pixel is tone-mapped as one, the stage seen through included, so the
   // sum cannot clip a channel and turn coral to tomato. The stage is a display colour already: divided by
   // the exposure, it comes out as it went in. Where Lim sits on the floor the line gives way to a soft
