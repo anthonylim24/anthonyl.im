@@ -370,7 +370,7 @@ export function LimStage({
     const at = bodyAt.current
     if (!morph) return
     morph.style.transform = ''
-    if (!live || reducedMotion || !host || !art || !at) return
+    if (!live || !host || !art || !at) return
     const box = host.getBoundingClientRect()
     const m = morph.getBoundingClientRect()
     const r = art.getBoundingClientRect()
@@ -386,7 +386,7 @@ export function LimStage({
     const dy = at.top - (top + m.top - box.top)
     morph.style.transformOrigin = `${left.toFixed(1)}px ${top.toFixed(1)}px`
     morph.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`
-  }, [live, reducedMotion])
+  }, [live])
 
   useEffect(() => {
     scene?.setMood(mood)

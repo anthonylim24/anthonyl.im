@@ -39,6 +39,8 @@ const BOUNCE = 0.22
  */
 const LAMP = 60
 const FLOOR_LAMP = 12
+/** Over what distance across the floor (world) a lamp's light there fades out. */
+const LAMP_REACH = [2, 4.5] as const
 
 function createBodies() {
   const slots = () => Array.from({ length: MAX_PROXIES }, () => new THREE.Vector4())
@@ -50,6 +52,8 @@ function createBodies() {
   const key = uniform(new THREE.Vector3(0, 1, 0))
   return {
     count,
+    /** Each slot's centre as last filled (world, CPU side): Lim's is slot 0. */
+    centres: place as readonly THREE.Vector4[],
     /** Centre (world), and how much light the body lets through (0 solid, 1 clear). */
     place: uniformArray(place, 'vec4'),
     /** One over the half-axes (world, with the margin): world into the body's unit-sphere space. */
@@ -66,6 +70,18 @@ function createBodies() {
     rimColor: uniform(new THREE.Color(1, 1, 1)),
     /** The ambient the studio's environment gives a surface facing up. */
     sky: uniform(new THREE.Color(1, 1, 1)),
+    /** The rig's light against the calm studio's, per channel (1 when calm): what the floor's pool takes on. */
+    pool: uniform(new THREE.Color(1, 1, 1)),
+    /** The glow on the stage behind Lim (colour times strength, black for none): a reveal's backlight. */
+    back: uniform(new THREE.Color(0, 0, 0)),
+    /**
+     * The key's pool on the floor (`floorShade`): where it centres (world x, z), how much brighter it lifts the floor
+     * there, and how tightly it gathers (0 a broad wash, 1 a follow spot with the floor round it a little darker).
+     * Beside Lim on the key's side when calm, and over the action while the key follows it (`lighting.ts`).
+     */
+    spot: uniform(new THREE.Vector4(0, 0, 0, 0)),
+    /** How far the rig is off its calm studio (`off` in `rig.ts`): at 0 the floor and the jelly skip `pool`, `back` and the edge light. */
+    rigged: uniform(0),
     /** Fill the slots from the stage's bodies (world bounds); `put` returns false once the set is full. */
     refill(fill: (put: (lo: ArrayLike<number>, hi: ArrayLike<number>, color: THREE.Color, through: number, lamp?: number) => boolean) => void) {
       let n = 0
@@ -133,7 +149,9 @@ const floorTerms = (px: Bodies, p: V3) =>
       const d2 = q.dot(q)
       If(slot(px.tone, i).w.greaterThan(0), () => {
         const toward = at.xyz.sub(p)
-        lamp.addAssign(lampOf(px, i, saturate(toward.y.div(length(toward))).div(max(d2, 1))))
+        // Gone a few units out across the floor, well inside the map, whose edge cut it off in a hard band.
+        const reach = float(1).sub(smoothstep(LAMP_REACH[0], LAMP_REACH[1], length(toward.xz)))
+        lamp.addAssign(lampOf(px, i, saturate(toward.y.div(length(toward))).div(max(d2, 1)).mul(reach)))
       })
       If(d2.lessThan(REACH * REACH).or(miss.lessThan(pen.add(1)).and(along.greaterThan(-0.25))), () => {
         const tone = slot(px.tone, i).rgb
@@ -158,6 +176,8 @@ const floorTerms = (px: Bodies, p: V3) =>
 const MAP = { w: 256, h: 128 }
 /** The share of the map's width (and depth) over which its light fades out at the edges. */
 const MAP_EDGE = 0.05
+/** The same for a lamp's light, which is bright enough that a narrow fade still read as a band. */
+const LAMP_EDGE = 0.2
 
 /**
  * The floor's light from the bodies changes slowly across the floor, so it is worked out once a frame
@@ -196,12 +216,12 @@ function createFloorMap(px: Bodies, floorY: number) {
     /** The light at `xz` on the floor (world), fading to none at the map's edges. */
     at(xz: Node<'vec2'>) {
       const st = xz.sub(rect.xy).div(rect.zw)
-      const fade = (x: F) => smoothstep(0, MAP_EDGE, x).mul(smoothstep(0, MAP_EDGE, float(1).sub(x)))
-      const edge = fade(st.x).mul(fade(st.y))
+      const fade = (x: F, w: number) => smoothstep(0, w, x).mul(smoothstep(0, w, float(1).sub(x)))
+      const edge = fade(st.x, MAP_EDGE).mul(fade(st.y, MAP_EDGE))
       const light = texture(target.textures[0], st)
       const bounce = texture(target.textures[1], st)
       const lamp = texture(target.textures[2], st)
-      return { lit: mix(vec3(1), light.rgb, edge), hidden: light.a.mul(edge), bounce: bounce.rgb.mul(edge), caustic: bounce.a.mul(edge), lamp: lamp.rgb.mul(edge) }
+      return { lit: mix(vec3(1), light.rgb, edge), hidden: light.a.mul(edge), bounce: bounce.rgb.mul(edge), caustic: bounce.a.mul(edge), lamp: lamp.rgb.mul(fade(st.x, LAMP_EDGE)).mul(fade(st.y, LAMP_EDGE)) }
     },
     dispose() {
       target.dispose()

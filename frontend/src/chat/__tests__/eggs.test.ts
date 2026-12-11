@@ -9,6 +9,8 @@ describe('typed easter eggs', () => {
     expect(stuntFor('hello there')).toBe('wave')
     expect(stuntFor('good night Lim')).toBe('sleep')
     expect(stuntFor('BOOO')).toBe('boo')
+    expect(stuntFor('ball pit!')).toBe('pit')
+    expect(stuntFor('make it rain gumballs')).toBe('pit')
   })
 
   it('leaves ordinary questions alone', () => {
