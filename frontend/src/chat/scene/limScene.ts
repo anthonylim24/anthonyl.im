@@ -32,7 +32,7 @@ import { QUIRKS, clink, tapTraits, tickTraits, type QuirkToy, type Stage } from 
 import { Fixture, fixtureKind } from './fixtures'
 import { SceneryStage } from './scenery'
 import { createLighting, type Lighting } from './lighting'
-import { cueOf, swell, type RigInput } from './rig'
+import { createFlash, cueOf, flashStep, hit, swell, type RigInput } from './rig'
 import { createPost, type Post } from './post'
 import { GIVE_UP_MS, isMobile, median, ours, readFit, saveFit, shed, SOFTEST_DPR, startTier, strike, type Graphics, type Rung, type Strikes, type Tier } from './quality'
 import { Pool, Tuft, heartGeometry, starGeometry } from './fx'
@@ -840,6 +840,16 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let nextOrbit = 0
   let lastBonk = -1
   let lastClink = -1
+  /** A landing's warm pop on the key (`Flash` in `rig.ts`), and where and when the last one landed. */
+  const flash = createFlash()
+  const landed = { x: 0, z: 0, at: -Infinity }
+  const thump = (x: number, z: number, power: number) => {
+    if (reducedMotion) return
+    hit(flash, power)
+    landed.x = x
+    landed.z = z
+    landed.at = t
+  }
   let lastShout = -9
   let lastKey = 0
   let inflate = 0
@@ -1016,8 +1026,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     u.night.value = nightLight()
     weather.set(air().weather, air().weatherColor)
   }
-  /** A thump on the floor jolts every toy near it. */
+  /** A thump on the floor jolts every toy near it, and the studio's key pops warm over it (`rig.ts`). */
   const shock = (x: number, z: number, power: number) => {
+    thump(x, z, power / 5)
     for (const toy of toys) {
       if (toy.eatenAt >= 0 || toy.backAt >= 0 || toy.worn) continue
       const d = Math.hypot(toy.jelly.center[0] - x, toy.jelly.center[2] - z)
@@ -2648,6 +2659,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       awake: 0,
       /** The last step's cost in ms, in the worker (read by the dev frame hook). */
       ms: 0,
+      /** The balls' centre (world) and mean colour, for the studio rig: the key follows a pour, the fill takes its colour. */
+      centre: new THREE.Vector3(0, 0, (PIT_BACK + PIT_FRONT) / 2),
+      color: new THREE.Color(),
+      /** This pour has popped the key already. */
+      popped: false,
     }
   }
   /** Drop `n` gumballs from above the stage over the next two seconds or so. */
@@ -2655,6 +2671,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (reducedMotion || gone) return
     const p = (pit ??= makePit())
     if (!p.pending) p.droppedAt = performance.now() / 1000
+    if (!p.pending) p.popped = false
     p.pending = Math.min(pitCap, p.pending + Math.max(0, Math.floor(n)))
     p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
     p.size = Math.min(1, Math.cbrt(PIT_FULL_SIZE / Math.max(1, Math.min(pitCap, p.count + p.pending))))
@@ -2692,6 +2709,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       if (got.impact > 4 && t - lastClink > 0.12) {
         lastClink = t
         sound.squeak()
+      }
+      // The first balls of a pour to land pop the key once, over the pit: a steady pour only holds the light up.
+      if (got.impact > 1.5 && !p.popped) {
+        p.popped = true
+        thump(p.centre.x, p.centre.z, 0.5)
       }
       if (got.fresh) showPit(p, got.frame)
       if (!got.count && !p.pending) p.drainAt = Infinity
@@ -2744,6 +2766,19 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       mesh.count = n
       mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
     })
+    // The balls' centre, from their matrices' translations, and their mean colour by how many of each there are.
+    p.centre.set(0, 0, 0)
+    p.color.setRGB(0, 0, 0)
+    p.fills.forEach((mesh, c) => {
+      const m = mesh.instanceMatrix.array as Float32Array
+      for (let i = 0; i < mesh.count; i++) p.centre.x += m[i * 16 + 12]
+      for (let i = 0; i < mesh.count; i++) p.centre.z += m[i * 16 + 14]
+      p.color.add(pitTone.set(PIT_COLOURS[c]).multiplyScalar(mesh.count))
+    })
+    if (p.count) {
+      p.centre.multiplyScalar(1 / p.count)
+      p.color.multiplyScalar(1 / p.count)
+    }
     ;(p.shadows.instanceMatrix.array as Float32Array).set(frame.subarray(at.shadows, at.shadows + p.count * 16))
     p.shadows.count = p.count
     p.shadows.instanceMatrix.needsUpdate = true
@@ -3082,6 +3117,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const hi: Vec3 = [0, 0, 0]
   const limTone = new THREE.Color()
   const toyTone = new THREE.Color()
+  const pitTone = new THREE.Color()
   const fillProxies = () => {
     u.proxies?.refill((put) => {
       const body = (x: ArrayLike<number>, color: THREE.Color, through: number, lamp = 0) => {
@@ -3111,8 +3147,30 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   /** What the studio rig answers (`rig.ts`): Lim's mood and face, the place's light, the toys, a reveal. */
   const rigIn: RigInput = {
     cue: 'calm', night: 0, place: 0, placeKey: new THREE.Color(), placeSky: new THREE.Color(), toys: null, pop: 0,
+    focus: null, pit: 0, pitColor: new THREE.Color(), flash: 0,
   }
   const toyMean = new THREE.Color()
+  const focus = new THREE.Vector3()
+  /** Where the action is, for the key to follow (`RigInput.focus`): a toy in hand or in flight, a landing, a pour. */
+  const actionAt = (): THREE.Vector3 | null => {
+    let fastest = 1.5
+    let at: Toy | null = held
+    if (!at) {
+      for (const toy of toys) {
+        if (toy.asleep || toy.worn || toy.eatenAt >= 0 || toy.backAt >= 0 || !toy.look.group.visible) continue
+        toy.jelly.velocity(tmp)
+        const speed = Math.hypot(tmp[0], tmp[1], tmp[2])
+        if (speed > fastest) {
+          fastest = speed
+          at = toy
+        }
+      }
+    }
+    if (at) return focus.set(at.jelly.center[0], at.jelly.center[1], at.jelly.center[2])
+    if (t - landed.at < 0.6) return focus.set(landed.x, 0, landed.z)
+    if (pit && pit.pending) return focus.copy(pit.centre)
+    return null
+  }
   let lightTag = ''
   const dialLights = (rig: Lighting, wall: number) => {
     rigIn.cue = cueOf({ mood, face: faceName(), conjuring: conjuring > 0, sleeping: sleep !== 'awake' })
@@ -3130,9 +3188,13 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     rigIn.toys = n ? toyMean.multiplyScalar(1 / n) : null
     rigIn.pop = reducedMotion ? 0 : swell(t - revealAt)
+    rigIn.focus = actionAt()
+    rigIn.pit = pit ? Math.min(1, pit.count / PIT_FULL_SIZE) : 0
+    if (pit) rigIn.pitColor.copy(pit.color)
+    rigIn.flash = flashStep(flash, wall)
     lightMoving = rig.update(rigIn, wall, t, reducedMotion)
     // The rig's state for tests and the curious: `data-light` on the canvas, touched only on a change.
-    const tag = `${rigIn.cue}${rigIn.night > 0.5 ? ' night' : ''}${rigIn.place > 0.5 ? ' place' : ''}${rigIn.toys ? ' toys' : ''}${rigIn.pop > 0 ? ' reveal' : ''}${lightMoving ? ' moving' : ''}`
+    const tag = `${rigIn.cue}${rigIn.night > 0.5 ? ' night' : ''}${rigIn.place > 0.5 ? ' place' : ''}${rigIn.toys ? ' toys' : ''}${rigIn.pit > 0.05 ? ' pit' : ''}${rigIn.focus ? ' follow' : ''}${rigIn.flash > 0.05 ? ' flash' : ''}${rigIn.pop > 0 ? ' reveal' : ''}${lightMoving ? ' moving' : ''}`
     if (tag !== lightTag) canvas.dataset.light = lightTag = tag
   }
 

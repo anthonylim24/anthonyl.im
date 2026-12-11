@@ -52,6 +52,8 @@ function createBodies() {
   const key = uniform(new THREE.Vector3(0, 1, 0))
   return {
     count,
+    /** Each slot's centre as last filled (world, CPU side): Lim's is slot 0. */
+    centres: place as readonly THREE.Vector4[],
     /** Centre (world), and how much light the body lets through (0 solid, 1 clear). */
     place: uniformArray(place, 'vec4'),
     /** One over the half-axes (world, with the margin): world into the body's unit-sphere space. */
@@ -72,6 +74,12 @@ function createBodies() {
     pool: uniform(new THREE.Color(1, 1, 1)),
     /** The glow on the stage behind Lim (colour times strength, black for none): a reveal's backlight. */
     back: uniform(new THREE.Color(0, 0, 0)),
+    /**
+     * The key's pool on the floor (`floorShade`): where it centres (world x, z), how much brighter it lifts the floor
+     * there, and how tightly it gathers (0 a broad wash, 1 a follow spot with the floor round it a little darker).
+     * Beside Lim on the key's side when calm, and over the action while the key follows it (`lighting.ts`).
+     */
+    spot: uniform(new THREE.Vector4(0, 0, 0, 0)),
     /** How far the rig is off its calm studio (`off` in `rig.ts`): at 0 the floor and the jelly skip `pool`, `back` and the edge light. */
     rigged: uniform(0),
     /** Fill the slots from the stage's bodies (world bounds); `put` returns false once the set is full. */

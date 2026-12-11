@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import type { Proxies } from './proxies'
-import { RATE, createLevels, drift, easeRig, rigTarget, sweepYaw, type Levels, type RigInput } from './rig'
+import { FOLLOW, RATE, createLevels, drift, easeRig, flashed, rigTarget, sweepYaw, type Levels, type RigInput } from './rig'
 import studioUrl from './studio.hdr?url'
 
 export type Lighting = {
@@ -34,6 +34,10 @@ const stageLight = (l: Levels, out: THREE.Color) =>
     .add(part.copy(l.fillColor).multiplyScalar(0.5 * l.fill))
     .add(part.copy(l.rimColor).multiplyScalar(0.3 * l.rim))
 const clamp = (x: number) => THREE.MathUtils.clamp(x, 0.45, 1.6)
+const ref2 = new THREE.Vector2()
+/** How much brighter the key's floor pool lifts the floor while the key follows the action, and at a landing's pop. */
+const SPOT = 0.3
+const FLASH_SPOT = 0.35
 
 export function createLighting(scene: THREE.Scene, proxies: Proxies, renderer: THREE.Renderer): Lighting {
   const lights = new THREE.Group()
@@ -56,6 +60,11 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies, renderer: T
 
   const target = createLevels()
   const cur = createLevels()
+  // `cur` with a landing's pop folded in: what the lights are set to.
+  const shown = createLevels()
+  // Where the key's floor pool sits (world x, z), easing after the action, and the spot by Lim it comes home to.
+  const spotAt = new THREE.Vector2()
+  const home = new THREE.Vector2()
   // The calm studio for the same night, place and toys: the floor's pool is the rig's light against it.
   const calm = createLevels()
   const calmIn = {} as RigInput
@@ -85,37 +94,49 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies, renderer: T
     ready,
     update(input, dt, t, still) {
       rigTarget(input, target)
-      const moving = easeRig(cur, target, first || still ? 1 : 1 - Math.exp(-RATE * dt))
-      first = false
-      scene.environmentIntensity = cur.env
-      key.intensity = cur.key
-      key.color.copy(cur.keyColor)
-      front.intensity = cur.front
-      front.color.copy(cur.frontColor)
-      fill.intensity = cur.fill
-      fill.color.copy(cur.fillColor)
-      rim.intensity = cur.rim
-      rim.color.copy(cur.rimColor)
-      // The softbox drifts a little, and swings across Lim while a reply is made. The key's direction feeds
-      // the proxies too, so the floor's shadows and Lim's coat highlight follow it.
+      const quick = first || still ? 1 : 1 - Math.exp(-FOLLOW * dt)
+      const moving = easeRig(cur, target, first || still ? 1 : 1 - Math.exp(-RATE * dt), quick)
+      const l = flashed(cur, shown)
+      scene.environmentIntensity = l.env
+      key.intensity = l.key
+      key.color.copy(l.keyColor)
+      front.intensity = l.front
+      front.color.copy(l.frontColor)
+      fill.intensity = l.fill
+      fill.color.copy(l.fillColor)
+      rim.intensity = l.rim
+      rim.color.copy(l.rimColor)
+      // The softbox drifts a little, swings across Lim while a reply is made and leans after the action. The key's
+      // direction feeds the proxies too, so the floor's shadows and Lim's coat highlight follow it.
       const [yaw, pitch] = still ? [0, 0] : drift(t)
-      const swing = still ? 0 : sweepYaw(t, cur.sweep)
-      at.set(aim.radius, aim.phi + pitch, aim.theta + yaw + swing)
+      const swing = still ? 0 : sweepYaw(t, l.sweep)
+      at.set(aim.radius, aim.phi + pitch, aim.theta + yaw + swing + l.follow * l.lean)
       key.position.setFromSpherical(at)
       proxies.key.value.copy(key.position).normalize()
       proxies.keyColor.value.copy(key.color).multiplyScalar(key.intensity)
       proxies.rimColor.value.copy(rim.color).multiplyScalar(rim.intensity)
-      proxies.sky.value.copy(cur.sky).multiplyScalar(scene.environmentIntensity)
+      proxies.sky.value.copy(l.sky).multiplyScalar(scene.environmentIntensity)
+      // The key's pool on the floor: beside Lim on the key's side, or over the action while the key follows it.
+      const lim = proxies.centres[0]
+      const kx = key.position.x
+      const kz = key.position.z
+      const kl = Math.hypot(kx, kz) || 1
+      home.set(lim.x + (0.75 * kx) / kl, lim.z + (0.75 * kz) / kl)
+      if (first || !input.focus) spotAt.lerp(home, first ? 1 : quick)
+      else spotAt.lerp(ref2.set(input.focus.x, input.focus.z), quick)
+      first = false
+      proxies.spot.value.set(spotAt.x, spotAt.y, SPOT * l.follow + FLASH_SPOT * l.flash, l.follow)
       Object.assign(calmIn, input)
       calmIn.cue = 'calm'
       calmIn.pop = 0
       rigTarget(calmIn, calm)
       const pool = proxies.pool.value
-      const [a, b] = [stageLight(cur, mix), stageLight(calm, ref)]
+      const [a, b] = [stageLight(l, mix), stageLight(calm, ref)]
       pool.setRGB(clamp(a.r / b.r), clamp(a.g / b.g), clamp(a.b / b.b))
-      proxies.back.value.copy(cur.backColor).multiplyScalar(cur.back)
-      proxies.rigged.value = cur.off
-      return moving || (!still && (cur.sweep > 0.001 || input.pop > 0))
+      proxies.back.value.copy(l.backColor).multiplyScalar(l.back)
+      proxies.rigged.value = l.off
+      const chasing = l.follow > 0.001 && spotAt.distanceTo(input.focus ? ref2.set(input.focus.x, input.focus.z) : home) > 0.01
+      return moving || chasing || (!still && (l.sweep > 0.001 || input.pop > 0 || l.flash > 0))
     },
     dispose() {
       gone = true

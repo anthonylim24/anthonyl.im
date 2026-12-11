@@ -25,6 +25,13 @@ export type RigInput = {
   toys: THREE.Color | null
   /** A reveal's swell, 0 to 1 and back (`swell`). */
   pop: number
+  /** Where the action is (world): a toy in flight or in hand, a landing, the pit pouring; null with none. The key follows it. */
+  focus: THREE.Vector3 | null
+  /** How much of the stage the ball pit fills, 0 to 1, and its balls' mean colour: the fill and the room pick it up. */
+  pit: number
+  pitColor: THREE.Color
+  /** A landing's warm pop, 0 to 1 (`Flash`), already eased: applied on top of the eased dials (`flashed`). */
+  flash: number
 }
 
 export type Levels = {
@@ -44,8 +51,14 @@ export type Levels = {
   /** The glow on the stage behind Lim (0 none), in `backColor`: a reveal's backlight. */
   back: number
   backColor: THREE.Color
+  /** How far the key follows the action (0 to 1): it leans toward `focus` and the floor's pool goes there. */
+  follow: number
+  /** The key's lean toward the action (yaw, radians) at full `follow`. */
+  lean: number
+  /** A landing's pop (`RigInput.flash`), passed through uneased: `flashed` folds it into the lights. */
+  flash: number
   /**
-   * How far the rig is off its calm studio, 0 to 1: 1 under a cue or a reveal. The jelly's gelled edge light
+   * How far the rig is off its calm studio, 0 to 1: 1 under a cue, a reveal or a landing's pop. The jelly's gelled edge light
    * takes this share, and at 0 the stage skips the rig's terms (`rigged` in `proxies.ts`).
    */
   off: number
@@ -100,6 +113,17 @@ const PLACE_KEY = 0.55
 const PLACE_SKY = 0.4
 /** The toys' mean colour on the fill. */
 const TOY_BOUNCE = 0.18
+/** A full ball pit's mean colour on the fill, and on the room's light: a floor of gumballs throws a lot of colour up. */
+const PIT_BOUNCE = 0.4
+const PIT_SKY = 0.2
+/** How far the key leans toward the action, per unit of the action's distance across the stage, and at most (radians). */
+const LEAN = 0.13
+const LEAN_MAX = 0.5
+/** A landing's pop at its top: the key's lift (the front gets two thirds), the room's, its gel, and the glow behind Lim. */
+const FLASH = 0.8
+const FLASH_ENV = 0.3
+const FLASH_GEL = '#FFC98A'
+const FLASH_BACK = 0.35
 
 /**
  * The cue for what Lim is doing: a reply in the making first, then the mood, then the face. A face lingers
@@ -132,7 +156,7 @@ function gel(c: THREE.Color, hex: string | THREE.Color, share: number) {
 
 export function createLevels(): Levels {
   return {
-    env: 0, key: 0, front: 0, fill: 0, rim: 0, sweep: 0, back: 0, off: 0,
+    env: 0, key: 0, front: 0, fill: 0, rim: 0, sweep: 0, back: 0, off: 0, follow: 0, lean: 0, flash: 0,
     keyColor: new THREE.Color(), frontColor: new THREE.Color(), fillColor: new THREE.Color(), rimColor: new THREE.Color(), sky: new THREE.Color(), backColor: new THREE.Color(),
   }
 }
@@ -152,7 +176,11 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   out.rim = k(DAY.rim, NIGHT.rim) * d.rim * (1 + 0.5 * pop)
   out.sweep = d.sweep
   out.back = POP_BACK * pop
-  out.off = input.cue !== 'calm' || pop > 0 ? 1 : 0
+  out.flash = THREE.MathUtils.clamp(input.flash, 0, 1)
+  out.off = input.cue !== 'calm' || pop > 0 || out.flash > 0 ? 1 : 0
+  out.follow = input.focus ? 1 : 0
+  // With nothing going on the lean holds where it was, so the key comes home as `follow` eases out.
+  if (input.focus) out.lean = THREE.MathUtils.clamp(input.focus.x * LEAN, -LEAN_MAX, LEAN_MAX)
 
   const place = THREE.MathUtils.clamp(input.place, 0, 1)
   out.keyColor.set(BASE.key).lerp(scratch.set(BASE.nightKey), n)
@@ -166,6 +194,8 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   out.fillColor.set(BASE.fill)
   gel(out.fillColor, input.placeSky, PLACE_SKY * place)
   if (input.toys) gel(out.fillColor, input.toys, TOY_BOUNCE * g)
+  const pit = THREE.MathUtils.clamp(input.pit, 0, 1)
+  gel(out.fillColor, input.pitColor, PIT_BOUNCE * pit * g)
   if (d.fillGel) gel(out.fillColor, d.fillGel[0], d.fillGel[1] * g)
   out.rimColor.set(BASE.rim)
   if (d.rimGel) gel(out.rimColor, d.rimGel[0], d.rimGel[1] * g)
@@ -173,17 +203,58 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   out.backColor.copy(out.rimColor).lerp(scratch.set(POP_GEL), 0.5)
   out.sky.set(BASE.sky)
   gel(out.sky, input.placeSky, PLACE_SKY * place)
+  gel(out.sky, input.pitColor, PIT_SKY * pit * g)
   return out
 }
 
-const SCALARS = ['env', 'key', 'front', 'fill', 'rim', 'sweep', 'back', 'off'] as const
+/** `cur` as the lights take it, into `out`: a landing's pop (`flash`) lifts and warms the key and the front, and glows behind Lim. */
+export function flashed(cur: Levels, out: Levels): Levels {
+  for (const name of SCALARS) out[name] = cur[name]
+  for (const name of COLORS) out[name].copy(cur[name])
+  const f = (out.flash = cur.flash)
+  if (f <= 0) return out
+  out.key *= 1 + FLASH * f
+  out.front *= 1 + FLASH * 0.66 * f
+  // The room lifts with it: by day the environment gives most of the light, and a key alone barely showed.
+  out.env *= 1 + FLASH_ENV * f
+  gel(out.keyColor, FLASH_GEL, 0.5 * f)
+  gel(out.frontColor, FLASH_GEL, 0.35 * f)
+  if (FLASH_BACK * f > out.back) {
+    out.back = FLASH_BACK * f
+    out.backColor.set(FLASH_GEL)
+  }
+  out.off = 1
+  return out
+}
+
+/**
+ * A landing's pop: a thump sets its energy (`hit`), and the light rises to it in about a tenth of a second and
+ * dies away over half a second. Hits close together hold it up instead of pulsing, so it never strobes.
+ */
+export type Flash = { energy: number; level: number }
+export const createFlash = (): Flash => ({ energy: 0, level: 0 })
+export function hit(f: Flash, power: number) {
+  f.energy = Math.max(f.energy, THREE.MathUtils.clamp(power, 0, 1))
+}
+/** Step `f` on by `dt` seconds; the pop's level now. */
+export function flashStep(f: Flash, dt: number): number {
+  f.level += (f.energy - f.level) * (1 - Math.exp(-18 * dt))
+  f.energy *= Math.exp(-dt / 0.3)
+  if (f.energy < 0.004 && f.level < 0.004) f.energy = f.level = 0
+  return f.level
+}
+
+const SCALARS = ['env', 'key', 'front', 'fill', 'rim', 'sweep', 'back', 'off', 'follow', 'lean'] as const
+/** The dials that follow the action turn faster than the mood's (`FOLLOW`): a thrown toy is across the stage in a second. */
+const QUICK = new Set<string>(['follow', 'lean'])
 const COLORS = ['keyColor', 'frontColor', 'fillColor', 'rimColor', 'sky', 'backColor'] as const
 
-/** Ease `cur` toward `target` by `k` (1 snaps). True while anything is still visibly on its way. */
-export function easeRig(cur: Levels, target: Levels, k: number): boolean {
+/** Ease `cur` toward `target` by `k` (1 snaps), the follow dials by `quick`. True while anything is still visibly on its way. */
+export function easeRig(cur: Levels, target: Levels, k: number, quick = k): boolean {
   let far = 0
+  cur.flash = target.flash
   for (const name of SCALARS) {
-    cur[name] += (target[name] - cur[name]) * k
+    cur[name] += (target[name] - cur[name]) * (QUICK.has(name) ? quick : k)
     far = Math.max(far, Math.abs(target[name] - cur[name]) / Math.max(0.2, Math.abs(target[name])))
   }
   for (const name of COLORS) {
@@ -201,8 +272,9 @@ export function easeRig(cur: Levels, target: Levels, k: number): boolean {
   return true
 }
 
-/** How fast the dials turn: about 1.4 s to 90%. */
+/** How fast the dials turn: about 1.4 s to 90%; the follow dials in about a third of a second. */
 export const RATE = 1.6
+export const FOLLOW = 7
 
 /** The softbox's slow drift (yaw, pitch in radians) at `t`: under a pixel a frame on Lim even at 15 fps, as a breath is. */
 export function drift(t: number): [number, number] {

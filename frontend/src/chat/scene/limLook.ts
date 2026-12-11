@@ -1358,14 +1358,14 @@ function floorShade(u: LimUniforms, px: Proxies, place: FloorPlace, wp: V2, c: V
   const slope = tufts.sub(mat.d.mul(dr).mul(0.9)).add(seam.d.mul(sign(seamAt)).mul(dr).mul(float(1).sub(mat.v)).mul(0.4))
   // The key comes in low enough that a slope facing it brightens by about its own steepness.
   const relief = slope.mul(mix(float(0.022), float(0.04), u.night)).mul(smoothstep(-6, -1.5, wp.y)).clamp(-0.12, 0.12)
-  // The key's pool: a soft spot on the floor beside Lim on the key's side, following Lim and the key as it
-  // swings, in the rig's light against the calm studio's (`pool`), which tints the whole floor a little and the pool most.
-  const spot = wp.sub((px.place.element(0) as unknown as Node<'vec4'>).xz.add(toKey.mul(0.75)))
-  const pool = exp(dot(spot, spot).mul(-0.1))
+  // The key's pool (`spot`): a soft spot on the floor beside Lim on the key's side, or over the action while the
+  // key follows it, in the rig's light against the calm studio's (`pool`), which tints the whole floor a little and the pool most.
+  const spot = wp.sub(px.spot.xy)
+  const pool = exp(dot(spot, spot).mul(mix(float(-0.1), float(-0.5), px.spot.w)))
   // Half its hue: a gold gel on the mint mat at full multiplied it to olive.
   // Both only while the rig is off its calm studio (`rigged`): calm, the tint is white and the glow black.
   const lit = Fn(() => {
-    const v = c.mul(float(1).add(relief).mul(mix(float(0.94), float(1.05), pool))).toVar()
+    const v = c.mul(float(1).add(relief).mul(mix(px.spot.w.mul(-0.12).add(0.94), px.spot.z.add(1.05), pool))).toVar()
     If(px.rigged.greaterThan(0), () => {
       const gelled = mix(vec3(dot(px.pool as unknown as V3, vec3(0.2126, 0.7152, 0.0722))), px.pool as unknown as V3, 0.55)
       const tint = mix(vec3(1), gelled, float(0.4).add(pool.mul(0.6)))
