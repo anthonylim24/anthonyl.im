@@ -43,4 +43,5 @@ jobs:
       - name: Server typecheck
         run: bun run typecheck:server
       - name: Server tests (mocked, includes appLoad smoke)
-        run: bun test --parallel --bail server/src
+        # Start the 12s SSE soak while the other workers run the short tests.
+        run: bun test --parallel --timings=.github/server-test-timings.json --bail server/src
