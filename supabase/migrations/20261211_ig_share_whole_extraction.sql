@@ -54,7 +54,7 @@ begin
   if not found then return 0; end if;
 
   -- Every distinct place any other user's finished import of the post saved,
-  -- whatever they did to it since; prefer the newest worker's copy of each.
+  -- whatever they did to it since, including imports from alternate links.
   insert into public.instagram_places
     (post_id, user_id, name, name_romanized, city, category, address,
      lat, lng, google_place_id, phone, rating, business_types,
@@ -67,16 +67,20 @@ begin
          signal_source, vote_count, geocode_source, geocode_kakao_id,
          geocode_disagree, busyness, busyness_source, busyness_confidence, 'extracted'
     from (
-      select distinct on (coalesce(ip.google_place_id, ip.name)) ip.*
+      select distinct on (coalesce(ip.google_place_id, ip.name)) ip.*,
+             (j.attempts > 0) as worker_run,
+             coalesce(j.step_started_at, j.created_at) as extraction_time,
+             j.id as source_job_id
         from public.instagram_places ip
         join public.instagram_jobs j on j.user_id = ip.user_id and j.post_id = ip.post_id
        where ip.post_id = source_post_id
-         and j.dedupe_key = p_dedupe_key
          and j.user_id <> p_user_id
          and j.status = 'done'::ig_job_status
        order by coalesce(ip.google_place_id, ip.name), (j.attempts > 0) desc,
                 coalesce(j.step_started_at, j.created_at) desc, j.id desc, ip.id desc
     ) found
+  -- For candidates with the same name, insert the highest-priority row first.
+  order by worker_run desc, extraction_time desc, source_job_id desc, id desc
   on conflict do nothing;
 
   update public.instagram_jobs

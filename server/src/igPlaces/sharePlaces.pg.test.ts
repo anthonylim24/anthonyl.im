@@ -206,6 +206,22 @@ describe('ig_share_places_from_other_user on Postgres', () => {
     expect(await job('alice')).toMatchObject({ status: 'pending', step: 'queued', post_id: null });
   });
 
+  test('shares discoveries from finished jobs for the same post under alternate links', async () => {
+    const postId = await finishedImport('direct');
+    const shareLink = 'https://www.instagram.com/share/reel/alias';
+    await db.query(
+      `insert into public.instagram_jobs (user_id, url, dedupe_key, status, step, post_id, attempts)
+       values ('alias', $1, $1, 'done', 'done', $2, 1)`, [shareLink, postId]);
+    await db.query(
+      `insert into public.instagram_places (post_id, user_id, name, google_place_id)
+       values ($1, 'alias', 'Corner Bakery', 'g-9')`, [postId]);
+
+    expect(await enqueueAndShare('carol')).toBe(4);
+    expect(await places('carol')).toEqual(
+      [...extracted, 'Corner Bakery'].sort().map((name) => ({ name, status: 'extracted' })));
+    expect(await job('carol')).toEqual({ status: 'done', step: 'done', post_id: postId });
+  });
+
   test('a newer worker extraction supplies the place details even after an older caption job is resubmitted', async () => {
     const postId = await finishedImport('caption');
     await db.exec(`update public.instagram_jobs
@@ -220,6 +236,24 @@ describe('ig_share_places_from_other_user on Postgres', () => {
 
     expect(await enqueueAndShare('carol')).toBe(3);
     expect(await places('carol')).toContainEqual({ name: 'Cafe seen in the video', status: 'extracted' });
+  });
+
+  test('a newer worker wins a name conflict even when its Google ID sorts later', async () => {
+    const postId = await finishedImport('caption');
+    await db.exec(`update public.instagram_jobs
+      set attempts = 1, step_started_at = now() - interval '1 hour'
+      where user_id = 'caption'`);
+    await db.query(
+      `insert into public.instagram_jobs (user_id, url, dedupe_key, status, step, post_id, attempts, step_started_at)
+       values ('video', $1, $1, 'done', 'done', $2, 1, now())`, [key, postId]);
+    await db.query(
+      `insert into public.instagram_places (post_id, user_id, name, google_place_id, address)
+       values ($1, 'video', 'Cafe Mallory', 'g-z', '50 Main Street')`, [postId]);
+
+    expect(await enqueueAndShare('carol')).toBe(3);
+    const copied = await db.query(
+      `select google_place_id, address from public.instagram_places where user_id = 'carol' and name = 'Cafe Mallory'`);
+    expect(copied.rows).toEqual([{ google_place_id: 'g-z', address: '50 Main Street' }]);
   });
 
   test('only the service role may call ig_share_places_from_other_user', async () => {
