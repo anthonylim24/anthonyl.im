@@ -1,5 +1,6 @@
 import { test, expect, describe, mock } from 'bun:test';
 import { createQueue, fromRow } from './queue';
+import { normalizeInstagramUrl } from './normalizeUrl';
 import type { SupabaseClient } from './supabase';
 import { transition, type IgJob } from './types';
 
@@ -43,6 +44,20 @@ describe('queue.enqueue', () => {
       p_dedupe_key: 'https://www.instagram.com/p/A',
       p_skip_video: true,
     });
+  });
+  test('the job keeps the canonical address, never the link as pasted', async () => {
+    const rpc = mock(async () => [{ id: 10, status: 'pending', inserted: true }]);
+    const q = createQueue(stubSupabase({ rpc }), { normalize: normalizeInstagramUrl });
+    const pasted = [
+      ['https://www.instagram.com/reel/AAA/../../reel/BBB', 'https://www.instagram.com/reel/BBB'],
+      ['https://instagram.com/p/CcCcCc/?igsh=dHJhY2tpbmc&utm_source=ig_web_copy_link', 'https://www.instagram.com/p/CcCcCc'],
+      ['https://www.instagram.com\\p\\DdDdDd\\@evil.example/x', 'https://www.instagram.com/p/DdDdDd'],
+    ];
+    for (const [url] of pasted) await q.enqueue('user-1', url);
+    const enqueued = (rpc.mock.calls as unknown as [string, Record<string, unknown>][])
+      .filter(([fn]) => fn === 'ig_enqueue_job')
+      .map(([, args]) => [args.p_url, args.p_dedupe_key]);
+    expect(enqueued).toEqual(pasted.map(([, canonical]) => [canonical, canonical]));
   });
   test('passes p_skip_video=false when opts omitted', async () => {
     const rpc = mock(async () => [{ id: 9, status: 'pending', inserted: true }]);

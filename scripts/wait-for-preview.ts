@@ -14,7 +14,7 @@
  * Clerk-gated `/trips` pages need `bun scripts/clerk-agent-login.ts`.
  * docs/pr-previews.md has the rest.
  */
-import { waitForPreview } from "../server/src/railwayPreview";
+import { ObsoletePreviewError, waitForPreview } from "../server/src/railwayPreview";
 
 function arg(flag: string, argv: string[]): string | undefined {
   const idx = argv.indexOf(`--${flag}`);
@@ -40,10 +40,12 @@ if (!Number.isInteger(pr) || pr < 1) {
   process.exit(2);
 }
 const timeoutSec = Number(arg("timeout", argv) ?? 900);
+const workflow = argv.includes("--workflow");
 try {
   const ready = await waitForPreview({
     pr,
     sha: arg("sha", argv),
+    stopIfSuperseded: workflow,
     url: arg("url", argv),
     timeoutMs: timeoutSec * 1000,
     token: githubToken(),
@@ -51,6 +53,10 @@ try {
   });
   console.log(JSON.stringify(ready, null, 2));
 } catch (err) {
+  if (workflow && err instanceof ObsoletePreviewError) {
+    console.log(JSON.stringify({ skipped: err.message }));
+    process.exit(0);
+  }
   console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 }

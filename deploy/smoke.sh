@@ -12,7 +12,9 @@
 # report it: Railway calls a deployment done a little before every edge
 # sends requests to it. If another commit stays live (a newer deploy, a
 # rollback, or a host that is not Railway and reports none), the checks
-# still run against what is live and `commit_matched` says so.
+# still run against what is live, but an unmatched request fails verification.
+# Railway CI can accept a healthy replacement only with GitHub evidence that
+# it is newer on main and Railway reported its production deployment live.
 #
 # LEAVING_COMMIT is for the check after a rollback: an image built before
 # images carried their commit reports none once rolled back to, so the only
@@ -20,8 +22,8 @@
 # true once another deployment answers.
 #
 # Exit 0 when every check passes, 1 otherwise. Under GitHub Actions it also
-# writes `served_commit`, `commit_matched` (true | false) and `failed` (one
-# Markdown bullet per failed check) to $GITHUB_OUTPUT.
+# writes `served_commit`, `commit_matched`, `site_healthy`, `verification`
+# and `failed` (one Markdown bullet per failure) to $GITHUB_OUTPUT.
 set -uo pipefail
 
 BASE="${1:?usage: smoke.sh <base-url> [expected-commit]}"
@@ -37,11 +39,50 @@ fail() {
 }
 pass() { echo "ok    $1"; }
 
+confirmed_replacement() {
+  local repo="${GH_REPO:-}" env_id="${SUPERSEDE_RAILWAY_ENVIRONMENT_ID:-}" deployment status
+  [[ -n "$repo" && -n "$env_id" && "$EXPECT_COMMIT" =~ ^[0-9a-f]{40}$ && "$SERVED" =~ ^[0-9a-f]{40}$ ]] || return 1
+  # Compare in both directions of the chain: expected is behind served,
+  # and served is on main (not merely ahead of the expected commit).
+  status="$(gh api "repos/$repo/compare/$EXPECT_COMMIT...$SERVED" --jq .status)" && [ "$status" = ahead ] || return 1
+  status="$(gh api "repos/$repo/compare/$SERVED...main" --jq .status)" || return 1
+  case "$status" in
+    ahead|identical) ;;
+    *) return 1 ;;
+  esac
+  deployment="$(gh api "repos/$repo/deployments?sha=$SERVED&per_page=30" |
+    jq -r --arg env "$env_id" --arg sha "$SERVED" '
+      [.[] | select(.sha == $sha and .creator.login == "railway-app[bot]" and .payload.environmentId == $env)]
+      | first | .id // empty')" || return 1
+  [[ "$deployment" =~ ^[0-9]+$ ]] || return 1
+  status="$(gh api "repos/$repo/deployments/$deployment/statuses?per_page=1" --jq '.[0] | select(.creator.login == "railway-app[bot]") | .state')" &&
+    [ "$status" = success ]
+}
+
 finish() {
+  local site_healthy=false verification=not_requested
+  [ -n "$FAILED" ] || site_healthy=true
+  if [ -n "$EXPECT_COMMIT" ] || [ -n "$LEAVING_COMMIT" ]; then
+    if [ "$MATCHED" = true ]; then
+      verification=matched
+    elif [ "$site_healthy" = true ] && [ -n "$EXPECT_COMMIT" ] && confirmed_replacement; then
+      verification=superseded
+      echo "[smoke] $EXPECT_COMMIT was not verified; confirmed newer production deployment $SERVED passed instead"
+    else
+      verification=unverified
+      if [ -n "$EXPECT_COMMIT" ]; then
+        fail "requested commit \`$EXPECT_COMMIT\` was not verified (live: \`${SERVED:-unknown}\`)"
+      else
+        fail "could not verify that \`$LEAVING_COMMIT\` stopped serving"
+      fi
+    fi
+  fi
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
     {
       echo "served_commit=$SERVED"
       echo "commit_matched=$MATCHED"
+      echo "site_healthy=$site_healthy"
+      echo "verification=$verification"
       echo "failed<<SMOKE_EOF"
       printf '%s' "$FAILED"
       echo "SMOKE_EOF"
@@ -49,7 +90,7 @@ finish() {
   fi
   if [ -n "$FAILED" ]; then
     echo
-    echo "Smoke failed against $BASE (serving ${SERVED:-an unknown commit}):"
+    echo "Smoke failed against $BASE (serving ${SERVED:-an unknown commit}; site healthy: $site_healthy):"
     printf '%s' "$FAILED"
     exit 1
   fi
