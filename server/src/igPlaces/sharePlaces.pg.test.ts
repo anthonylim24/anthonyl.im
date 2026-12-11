@@ -1,0 +1,178 @@
+// server/src/igPlaces/sharePlaces.pg.test.ts
+// ig_share_places_from_other_user against a real Postgres (PGlite), defined
+// by the migrations in the order production applied them.
+import { test, expect, describe, beforeEach } from 'bun:test';
+import { PGlite } from '@electric-sql/pglite';
+
+const migration = (name: string) =>
+  Bun.file(new URL(`../../../supabase/migrations/${name}`, import.meta.url)).text();
+const migrations = await Promise.all([
+  migration('20261114_ig_job_lifecycle.sql'),
+  migration('20261211_ig_share_whole_extraction.sql'),
+]);
+
+const key = 'https://www.instagram.com/p/A';
+const extracted = ['Cafe Mallory', 'Rival Restaurant', 'Night Market'];
+
+let db: PGlite;
+
+beforeEach(async () => {
+  db = new PGlite();
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema extensions;
+    create type ig_job_status as enum ('pending','running','done','failed','dead');
+    create type ig_job_step as enum ('queued','fetching','bundling','extracting','geocoding','saving','done');
+    create type ig_place_category as enum ('restaurant','cafe','bar','shopping','activity','hotel','landmark','other');
+    create type ig_signal_source as enum ('caption','transcript','ocr','location_tag','multiple');
+    create type ig_confidence_band as enum ('high','medium','low');
+    create table public.instagram_jobs (
+      id bigserial primary key,
+      user_id text not null,
+      url text not null,
+      dedupe_key text not null,
+      status ig_job_status not null default 'pending',
+      step ig_job_step not null default 'queued',
+      step_started_at timestamptz,
+      attempts int not null default 0,
+      max_attempts int not null default 5,
+      last_error text,
+      scheduled_for timestamptz not null default now(),
+      locked_at timestamptz,
+      locked_by text,
+      post_id bigint,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now(),
+      unique (user_id, dedupe_key)
+    );
+    create table public.instagram_job_logs (
+      id bigserial primary key,
+      job_id bigint not null references public.instagram_jobs(id) on delete cascade,
+      step ig_job_step, level text, message text
+    );
+    create table public.instagram_posts (
+      id bigserial primary key,
+      dedupe_key text not null unique,
+      url text not null
+    );
+    create table public.instagram_places (
+      id bigserial primary key,
+      post_id bigint not null references public.instagram_posts(id) on delete cascade,
+      user_id text not null,
+      name text not null,
+      name_romanized text, city text,
+      category ig_place_category not null default 'other',
+      address text, lat double precision, lng double precision,
+      google_place_id text, phone text, rating real,
+      business_types jsonb default '[]'::jsonb,
+      is_subject boolean not null default false,
+      confidence real not null default 0,
+      confidence_band ig_confidence_band not null default 'low',
+      supporting_quote text,
+      signal_source ig_signal_source,
+      vote_count smallint not null default 1,
+      geocode_source text, geocode_kakao_id text,
+      geocode_disagree boolean not null default false,
+      busyness text, busyness_source text, busyness_confidence real,
+      status text not null default 'extracted',
+      created_at timestamptz not null default now()
+    );
+    create unique index on public.instagram_places (user_id, google_place_id) where google_place_id is not null;
+    create unique index on public.instagram_places (post_id, user_id, name);
+  `);
+  // The share migration twice: rerunning it is safe.
+  for (const sql of [...migrations, migrations[1]]) await db.exec(sql);
+});
+
+/** A finished import of the post by `userId`, with the places it extracted. */
+async function finishedImport(userId: string): Promise<number> {
+  const post = await db.query<{ id: number }>(
+    `insert into public.instagram_posts (dedupe_key, url) values ($1, $1)
+     on conflict (dedupe_key) do update set url = excluded.url returning id`, [key]);
+  const postId = post.rows[0].id;
+  await db.query(
+    `insert into public.instagram_jobs (user_id, url, dedupe_key, status, step, post_id)
+     values ($1, $2, $2, 'done', 'done', $3)`, [userId, key, postId]);
+  for (const [i, name] of extracted.entries()) {
+    await db.query(
+      `insert into public.instagram_places (post_id, user_id, name, google_place_id, category, confidence)
+       values ($1, $2, $3, $4, 'restaurant', 0.9)`, [postId, userId, name, `g-${i}`]);
+  }
+  return postId;
+}
+
+/** What the user's "remove this place" does (removeExtractedPlace). */
+async function remove(userId: string, names: string[]) {
+  await db.query(
+    `update public.instagram_places set status = 'rejected' where user_id = $1 and name = any($2)`, [userId, names]);
+}
+
+/** A brand-new pending job, then the share the queue runs for it. */
+async function enqueueAndShare(userId: string): Promise<number> {
+  await db.query(`insert into public.instagram_jobs (user_id, url, dedupe_key) values ($1, $2, $2)`, [userId, key]);
+  const res = await db.query<{ n: number }>(
+    'select public.ig_share_places_from_other_user($1, $2) as n', [userId, key]);
+  return res.rows[0].n;
+}
+
+async function places(userId: string) {
+  const res = await db.query<{ name: string; status: string }>(
+    'select name, status from public.instagram_places where user_id = $1 order by name', [userId]);
+  return res.rows;
+}
+
+async function job(userId: string) {
+  const res = await db.query<{ status: string; step: string; post_id: number | null }>(
+    'select status, step, post_id from public.instagram_jobs where user_id = $1', [userId]);
+  return res.rows[0];
+}
+
+const everyPlace = [...extracted].sort().map((name) => ({ name, status: 'extracted' }));
+
+describe('ig_share_places_from_other_user on Postgres', () => {
+  test('a later importer gets every place the extraction produced, not only those the first importer kept', async () => {
+    const postId = await finishedImport('mallory');
+    await remove('mallory', ['Rival Restaurant', 'Night Market']);
+
+    expect(await enqueueAndShare('alice')).toBe(3);
+    expect(await places('alice')).toEqual(everyPlace);
+    expect(await job('alice')).toEqual({ status: 'done', step: 'done', post_id: postId });
+  });
+
+  test('a first importer who removed every place still leaves the whole extraction to share', async () => {
+    const postId = await finishedImport('mallory');
+    await remove('mallory', extracted);
+
+    expect(await enqueueAndShare('alice')).toBe(3);
+    expect(await places('alice')).toEqual(everyPlace);
+    expect(await job('alice')).toEqual({ status: 'done', step: 'done', post_id: postId });
+  });
+
+  test("the first importer's removals stay theirs", async () => {
+    await finishedImport('mallory');
+    await remove('mallory', ['Rival Restaurant']);
+    await enqueueAndShare('alice');
+
+    expect(await places('mallory')).toEqual([
+      { name: 'Cafe Mallory', status: 'extracted' },
+      { name: 'Night Market', status: 'extracted' },
+      { name: 'Rival Restaurant', status: 'rejected' },
+    ]);
+  });
+
+  test('with no other finished import the job is left for the pipeline', async () => {
+    expect(await enqueueAndShare('alice')).toBe(0);
+    expect(await places('alice')).toEqual([]);
+    expect(await job('alice')).toMatchObject({ status: 'pending', step: 'queued', post_id: null });
+  });
+
+  test('only the service role may call ig_share_places_from_other_user', async () => {
+    const res = await db.query<{ role: string; allowed: boolean }>(
+      `select r as role, has_function_privilege(r, 'public.ig_share_places_from_other_user(text, text)', 'execute') as allowed
+       from unnest(array['anon', 'authenticated', 'service_role']) r`,
+    );
+    expect(res.rows).toEqual([
+      { role: 'anon', allowed: false }, { role: 'authenticated', allowed: false }, { role: 'service_role', allowed: true },
+    ]);
+  });
+});
