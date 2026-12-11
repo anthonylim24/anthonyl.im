@@ -12,6 +12,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "e2e": "playwright test",
+    "e2e:offline": "playwright test --config playwright.offline.config.ts",
     "e2e:install": "playwright install chromium"
   },
   "dependencies": {

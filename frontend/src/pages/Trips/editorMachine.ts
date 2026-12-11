@@ -127,6 +127,9 @@ export type Ready = Extract<Editor, { s: "ready" }>
 export type EditorEvent =
   | { type: "LOADED"; trip: Trip; access: TripAccess }
   | { type: "LOAD_FAILED"; message: string }
+  | { type: "ACCESS_LOST"; reason: "view"; trip?: Trip }
+  | { type: "ACCESS_LOST"; reason: "removed"; message: string }
+  | { type: "SAVE_RECOVERED"; sent: Trip; trip: Trip; access: TripAccess }
   /** The load failed (or couldn't start) and this device has a copy to show instead. */
   | { type: "COPY_LOADED"; trip: Trip; savedAt: number; unsaved: boolean }
   | { type: "RELOAD" }
@@ -391,6 +394,32 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
 
     case "LOAD_FAILED":
       return state.s === "loading" ? { s: "loadError", message: event.message } : state
+
+    case "SAVE_RECOVERED": {
+      if (state.s !== "ready" || state.sync.k !== "saving" || state.sync.sent !== event.sent) return state
+      const cleared: Ready = { ...state, access: event.access, sync: { k: "dirty" } }
+      const mergedState = isNewer(event.trip, cleared.base) ? rebaseOnto(cleared, event.trip) : cleared
+      return mergedState.sync.k === "dirty" ? flush(mergedState) : mergedState
+    }
+
+    case "ACCESS_LOST":
+      if (event.reason === "removed") {
+        return { s: "loadError", message: event.message }
+      }
+      if (state.s !== "ready") return state
+      {
+        const viewDoc = event.trip ?? state.base
+        return {
+          ...state,
+          doc: viewDoc,
+          base: viewDoc,
+          access: "view",
+          sync: { k: "clean" },
+          ai: { k: "idle" },
+          history: EMPTY_HISTORY,
+          unanswered: [],
+        }
+      }
 
     case "COPY_LOADED":
       // A live copy is never swapped for an older one from the device.

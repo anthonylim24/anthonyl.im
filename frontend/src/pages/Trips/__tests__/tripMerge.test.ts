@@ -591,3 +591,161 @@ describe("the trip's dates after a merge of two date changes", () => {
     expect(out.days[1]!.items[0]!.title).toBe("Theirs")
   })
 })
+
+describe("field-level same-stop merge", () => {
+  const T1 = "2026-01-02T00:00:00Z"
+  it("keeps both edits when two writers touch different fields of the same stop", () => {
+    const base = makeTrip({ days: [day("day-1", [item("a", "Market", { notes: "Old note", time: "09:00" })])] })
+    const mine = makeTrip({ days: [day("day-1", [item("a", "Market", { notes: "Bring cash", time: "09:00" })])] })
+    const theirs = makeTrip({ updatedAt: T1, days: [day("day-1", [item("a", "Time Out Market", { notes: "Old note", time: "10:30" })])] })
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.days[0]!.items[0]).toMatchObject({ id: "a", title: "Time Out Market", notes: "Bring cash", time: "10:30" })
+    // Undoing my notes edit reverts only notes and preserves their title and time.
+    const undone = replayTrip(merged, mine, base)
+    expect(undone.days[0]!.items[0]).toMatchObject({ id: "a", title: "Time Out Market", notes: "Old note", time: "10:30" })
+  })
+
+  it("keeps the traveller's value when both writers change the same field differently", () => {
+    const base = makeTrip({ days: [day("day-1", [item("a", "Market", { notes: "Old" })])] })
+    const mine = makeTrip({ days: [day("day-1", [item("a", "Mine", { notes: "My note" })])] })
+    const theirs = makeTrip({ updatedAt: T1, days: [day("day-1", [item("a", "Theirs", { notes: "Old", time: "11:00" })])] })
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.days[0]!.items[0]).toMatchObject({ id: "a", title: "Mine", notes: "My note", time: "11:00" })
+    const useTheirs = resolveTrip(base, mine, theirs, "theirs")
+    expect(useTheirs.days[0]!.items[0]).toMatchObject({ id: "a", title: "Theirs", notes: "My note", time: "11:00" })
+  })
+
+  it("never mixes amount and currency across concurrent edits to the same expense", () => {
+    const exp = (amount: number, currency: string) => ({
+      id: "e1",
+      title: "Hotel",
+      amount,
+      currency,
+      category: "lodging" as const,
+      paidBy: "owner",
+      createdAt: T1,
+    })
+    const base = makeTrip({ expenses: [exp(100, "USD")] })
+    const mine = makeTrip({ expenses: [exp(120, "USD")] })
+    const theirs = makeTrip({ updatedAt: T1, expenses: [exp(100, "JPY")] })
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.expenses![0]).toMatchObject({ amount: 120, currency: "USD" })
+    const useTheirs = resolveTrip(base, mine, theirs, "theirs")
+    expect(useTheirs.expenses![0]).toMatchObject({ amount: 100, currency: "JPY" })
+
+    // Disjoint expense fields (title + amount) still merge together
+    const mineRenamed = makeTrip({ expenses: [{ ...exp(100, "USD"), title: "Hotel deposit" }] })
+    const theirsPriced = makeTrip({ updatedAt: T1, expenses: [exp(120, "USD")] })
+    const mergedDisjoint = rebaseTrip(base, mineRenamed, theirsPriced)!
+    expect(mergedDisjoint.expenses![0]).toMatchObject({ title: "Hotel deposit", amount: 120, currency: "USD" })
+  })
+
+  it("preserves collaborator rename when the traveller adds notes and shelves the stop", () => {
+    const base = makeTrip({ days: [day("day-1", [item("s1", "Market", { notes: "Old" })])], ideas: [] })
+    const mine = makeTrip({
+      days: [day("day-1", [])],
+      ideas: [item("s1", "Market", { notes: "Bring cash", fromWishlist: true })],
+    })
+    const theirs = makeTrip({
+      updatedAt: T1,
+      days: [day("day-1", [item("s1", "Time Out Market", { notes: "Old" })])],
+      ideas: [],
+    })
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.ideas![0]).toMatchObject({ id: "s1", title: "Time Out Market", notes: "Bring cash" })
+  })
+
+  it("keeps stop status and reservation coupled while still merging unrelated fields", () => {
+    const base = makeTrip({
+      days: [
+        day("day-1", [
+          item("b1", "Shinkansen", {
+            notes: "Old note",
+            reservation: { type: "train", status: "pending", confirmation: "AAA" },
+          }),
+        ]),
+      ],
+    })
+    const mine = makeTrip({
+      days: [
+        day("day-1", [
+          item("b1", "Shinkansen", {
+            notes: "Seat 12A",
+            reservation: { type: "train", status: "pending", confirmation: "BBB" },
+          }),
+        ]),
+      ],
+    })
+    const theirs = makeTrip({
+      updatedAt: T1,
+      days: [
+        day("day-1", [
+          item("b1", "Nozomi 21", {
+            status: "booked",
+            notes: "Old note",
+            reservation: { type: "train", status: "confirmed", confirmation: "AAA" },
+          }),
+        ]),
+      ],
+    })
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.days[0]!.items[0]).toMatchObject({
+      title: "Nozomi 21",
+      notes: "Seat 12A",
+      reservation: { type: "train", status: "pending", confirmation: "BBB" },
+    })
+    expect(merged.days[0]!.items[0]!.status).toBe("none")
+    const useTheirs = resolveTrip(base, mine, theirs, "theirs")
+    expect(useTheirs.days[0]!.items[0]).toMatchObject({
+      title: "Nozomi 21",
+      notes: "Seat 12A",
+      status: "booked",
+      reservation: { type: "train", status: "confirmed", confirmation: "AAA" },
+    })
+  })
+
+  it("keeps booking status coupled with reservation when a pending booking is shelved while confirmed", () => {
+    const base = makeTrip({
+      days: [
+        day("day-1", [
+          item("b1", "Hotel", {
+            status: "needs_review",
+            reservation: { type: "hotel", status: "pending", confirmation: "HOLD-1" },
+          }),
+        ]),
+      ],
+      ideas: [],
+    })
+    const mine = makeTrip({
+      days: [day("day-1", [])],
+      ideas: [
+        item("b1", "Hotel", {
+          status: "needs_review",
+          notes: "Check cancellation window",
+          reservation: { type: "hotel", status: "pending", confirmation: "HOLD-1" },
+        }),
+      ],
+    })
+    const theirs = makeTrip({
+      updatedAt: T1,
+      days: [
+        day("day-1", [
+          item("b1", "Hotel", {
+            status: "booked",
+            reservation: { type: "hotel", status: "confirmed", confirmation: "CONF-9" },
+          }),
+        ]),
+      ],
+      ideas: [],
+    })
+
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.ideas).toHaveLength(1)
+    expect(merged.ideas?.[0]).toMatchObject({
+      title: "Hotel",
+      notes: "Check cancellation window",
+      status: "booked",
+      reservation: { type: "hotel", status: "confirmed", confirmation: "CONF-9" },
+    })
+  })
+})
