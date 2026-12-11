@@ -187,17 +187,24 @@ test('the focused map keeps arrows, with 44px controls and no entrance fade in r
 test.describe('short landscape map', () => {
   test.use({ viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
 
-  test('can tap wishlist visibility below the camera controls', async ({ page, request }) => {
+  test('can tap the camera and wishlist controls next to a long label', async ({ page, request }) => {
     await stubTiles(page)
     const trip = await seedTrip(request, {
       startDate: '2025-10-01',
       endDate: '2025-10-01',
-      patch: () => ({ ideas: [place('Palace', korea.lat, korea.lng)] }),
+      patch: (trip) => ({
+        days: trip.days.map((day) => ({ ...day, city: '서울특별시 종로구 오래된 시장과 골목길 '.repeat(3).trim() })),
+        ideas: [place('Palace', korea.lat, korea.lng)],
+      }),
     })
     try {
       await page.goto(dayUrl(trip))
       await page.getByRole('radio', { name: 'Map' }).tap({ timeout: 20_000 })
       await expect(page.getByRole('button', { name: 'Fit all stops' })).toBeVisible()
+      const camera = page.locator('.trips-map-canvas')
+      const before = await camera.getAttribute('data-camera')
+      await page.getByRole('button', { name: 'Zoom in' }).tap()
+      await expect(camera).not.toHaveAttribute('data-camera', before ?? '')
       const wishlist = page.getByRole('button', { name: 'Wishlist places on the map: 1' })
       await target44(wishlist)
       await expect(wishlist).toHaveAttribute('aria-pressed', 'true')

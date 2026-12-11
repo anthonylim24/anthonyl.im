@@ -21,6 +21,7 @@ export const mapStyles = stylex.create({
     isolation: "isolate",
   },
   rootAmbient: { backgroundColor: "transparent", overflow: "visible" },
+  leftOverlay: { maxWidth: { default: "calc(100% - 5rem)", [SHORT]: "calc(100% - 7.75rem)" } },
   // Limb shading over the globe (the map draws a flat disc in light mode):
   // a soft terminator bottom-right and a contact shadow underneath.
   shade: {

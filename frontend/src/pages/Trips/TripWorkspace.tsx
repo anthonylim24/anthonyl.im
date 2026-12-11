@@ -80,6 +80,7 @@ import { copyMenuItem, copyTrip, printMenuItem, warmCopy } from "./print/printMe
 import { usePrintItinerary } from "./print/usePrintItinerary"
 import type { ItineraryItem, Trip, TripDay } from "./types"
 import { a } from "./atlas.stylex"
+import { mapStyles } from "./map/map.stylex"
 import { share, ws as s } from "./workspace.stylex"
 
 const PhotorealOverlay = lazyRetry(() => import("./photoreal/PhotorealOverlay"))
@@ -1313,7 +1314,7 @@ function Workspace() {
             {areaMap.area && areaMap.shape ? (
               <AreaKey ref={areaKeyRef} name={areaMap.area.name} shape={areaMap.shape} onClear={clearArea} />
             ) : (
-              <p {...sx(s.mapChip, "trips-glass-pill")}>
+              <p {...sx(s.mapChip, mapStyles.leftOverlay, "trips-glass-pill")}>
                 <span {...sx(a.truncate)}>
                   {[
                     day ? `Day ${dayIndex + 1}` : "All days",

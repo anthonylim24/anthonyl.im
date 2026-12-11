@@ -4,7 +4,7 @@
 // memory-store API (seeded with scripts/seed-bench-trips.ts).
 //
 //   node scripts/trips-jank.mjs --target base=http://127.0.0.1:3100 --target head=http://127.0.0.1:3101 \
-//     [--runs 5] [--throttle 4] [--look atlas|glass] [--theme light|dark] [--only a,b] [--json out.json]
+//     [--runs 5] [--throttle 4] [--look atlas|glass] [--theme light|dark] [--only a,b] [--json out.json] [--software]
 //
 // Method: one sample = one scenario in a fresh browser context (cold page
 // load, then the scripted interaction), on headless Chromium with the real GPU
@@ -40,6 +40,7 @@ const look = flag("look", "atlas")
 const theme = flag("theme", "light")
 const only = flag("only", "")?.split(",").filter(Boolean) ?? []
 const json = flag("json", null)
+const software = argv.includes("--software")
 
 const DESKTOP = { viewport: { width: 1280, height: 860 } }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
@@ -66,7 +67,7 @@ const RECORDER = ({ look, theme, fromStart }) => {
     localStorage.setItem("trips-look", look)
     localStorage.setItem("korea-theme", theme)
   } catch {}
-  const j = (window.__jank = { rec: fromStart, frames: [], loaf: [], cls: 0, events: [] })
+  const j = (window.__jank = { rec: fromStart, frames: [], loaf: [], cls: 0, events: [], dayPaint: [] })
   const tick = (t) => {
     if (j.rec) j.frames.push(t)
     requestAnimationFrame(tick)
@@ -252,9 +253,45 @@ const largeLoad = {
   },
 }
 
+const largeDaySwitch = {
+  async run(page, url, ids, { device }) {
+    await page.route("https://tiles.openfreemap.org/planet", (route) => route.fulfill({
+      json: { tilejson: "3.0.0", tiles: ["https://tiles.example.test/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 14 },
+    }))
+    await page.route("https://tiles.openfreemap.org/fonts/**", (route) => route.fulfill({ status: 204 }))
+    await page.route("https://tiles.example.test/**", (route) => route.fulfill({ status: 204 }))
+    await page.route("https://*.open-meteo.com/**", (route) => route.fulfill({ status: 503 }))
+    await page.goto(`${url}/trips/${ids.korea}/day/day-1`)
+    await ready(page)
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    if (!device.isMobile) await page.getByRole("button", { name: "Fit all stops" }).waitFor()
+    await rec(page, true)
+    const days = page.getByRole("navigation", { name: "Days" })
+    for (const day of [2, 3, 4, 5, 6]) {
+      await page.evaluate((day) => {
+        document.addEventListener("click", (event) => {
+          const plan = `[aria-label="Day ${day} plan"]`
+          const next = () => {
+            if (document.querySelector(plan)) {
+              // The intervening frame has had a chance to paint the new plan.
+              requestAnimationFrame(() => window.__jank.dayPaint.push(performance.now() - event.timeStamp))
+            } else requestAnimationFrame(next)
+          }
+          requestAnimationFrame(next)
+        }, { capture: true, once: true })
+      }, day)
+      await days.getByRole("link", { name: new RegExp(`^Day ${day},`) }).click()
+      await page.waitForFunction((count) => window.__jank.dayPaint.length === count, day - 1)
+      await page.waitForTimeout(700)
+    }
+  },
+}
+
 const SCENARIOS = {
   "large-desktop": { ...largeLoad, device: DESKTOP },
   "large-phone": { ...largeLoad, device: PHONE },
+  "large-day-switch-desktop": { ...largeDaySwitch, device: DESKTOP },
+  "large-day-switch-phone": { ...largeDaySwitch, device: PHONE },
   "index-load": {
     device: DESKTOP,
     fromStart: true,
@@ -693,6 +730,7 @@ function measure(j) {
     loaf: Math.round(j.loaf.reduce((a, b) => a + b, 0)),
     cls: +j.cls.toFixed(4),
     inp: Math.round(Math.max(0, ...j.events)),
+    ...(j.dayPaint.length > 0 ? { dayPaintP50: median(j.dayPaint.map(Math.round)), dayPaintMax: Math.round(Math.max(...j.dayPaint)) } : {}),
   }
 }
 
@@ -701,7 +739,9 @@ const median = (values) => {
   return s.length ? s[Math.floor((s.length - 1) / 2)] : null
 }
 
-const browser = await chromium.launch({ args: ["--use-angle=metal", "--ignore-gpu-blocklist", "--enable-gpu-rasterization"] })
+const browser = await chromium.launch({ args: software
+  ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+  : ["--use-angle=metal", "--ignore-gpu-blocklist", "--enable-gpu-rasterization"] })
 const names = Object.keys(SCENARIOS).filter((name) => only.length === 0 || only.includes(name))
 const includesLarge = names.some((name) => name.startsWith("large-"))
 const ids = Object.fromEntries(await Promise.all(targets.map(async (t) => [t.label, await seeded(t.url, includesLarge)])))
@@ -717,7 +757,7 @@ for (const name of names) {
       const cdp = await context.newCDPSession(page)
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: throttle })
       try {
-        await scenario.run(page, target.url, ids[target.label])
+        await scenario.run(page, target.url, ids[target.label], scenario)
         const j = await page.evaluate(() => window.__jank)
         ;((samples[name] ??= {})[target.label] ??= []).push(measure(j))
       } catch (error) {
@@ -728,10 +768,11 @@ for (const name of names) {
   }
   const row = Object.entries(samples[name] ?? {}).map(([label, list]) => {
     const m = Object.fromEntries(Object.keys(list[0]).map((k) => [k, median(list.map((s) => s[k]))]))
-    return `${label}: p95 ${m.p95} · jank ${m.jank} · drop ${m.drop} · loaf ${m.loaf} · cls ${m.cls} · inp ${m.inp} (n=${list.length})`
+    const dayPaint = m.dayPaintP50 == null ? "" : ` · day paint p50/max ${m.dayPaintP50}/${m.dayPaintMax} ms`
+    return `${label}: p95 ${m.p95} · jank ${m.jank} · drop ${m.drop} · loaf ${m.loaf} · cls ${m.cls} · inp ${m.inp}${dayPaint} (n=${list.length})`
   })
   console.log(`${name.padEnd(18)} ${row.join("   |   ")}`)
 }
 
 await browser.close()
-if (json) await writeFile(json, JSON.stringify({ runs, throttle, look, theme, targets, samples }, null, 2))
+if (json) await writeFile(json, JSON.stringify({ runs, throttle, look, theme, software, targets, samples }, null, 2))

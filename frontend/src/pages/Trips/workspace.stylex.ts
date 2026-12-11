@@ -1113,7 +1113,6 @@ export const ws = stylex.create({
     letterSpacing: "0.08em",
     textTransform: "uppercase",
     color: "var(--trips-ink)",
-    maxWidth: "calc(100% - 5rem)",
   },
   placeCard: {
     position: "absolute",

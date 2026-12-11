@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { LayoutGrid } from "lucide-react"
 import { sx } from "@/styles/merge"
@@ -95,15 +95,35 @@ export function DayRail({
   useEffect(() => {
     const el = scrollerRef.current
     if (!el) return
-    // On the overview (outside the scroller) the rail rests on today during
-    // the trip, else goes back to the start.
-    const current = el.querySelector<HTMLElement>('[aria-current="page"]') ?? el.querySelector<HTMLElement>("[data-today]")
-    // The rail's own scroll only: scrollIntoView would also move the page.
-    el.scrollTo({ left: restingLeft(el, current), behavior: placed.current ? scrollBehavior() : "auto" })
-    placed.current = true
+    const place = (behavior: ScrollBehavior) => {
+      // On the overview (outside the scroller) the rail rests on today during
+      // the trip, else goes back to the start.
+      const current = el.querySelector<HTMLElement>('[aria-current="page"]') ?? el.querySelector<HTMLElement>("[data-today]")
+      // The rail's own scroll only: scrollIntoView would also move the page.
+      el.scrollTo({ left: restingLeft(el, current), behavior })
+    }
+    if (!placed.current) {
+      place("auto")
+      placed.current = true
+      return
+    }
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => place(scrollBehavior()))
+    })
+    return () => cancelAnimationFrame(frame)
   }, [dayId])
 
-  const marks = monthMarks(trip.days)
+  const labels = useMemo(() => {
+    const marks = monthMarks(trip.days)
+    return trip.days.map((day) => ({
+      date: formatTripDate(day.date, trip.timezone, { weekday: "long", month: "long" }),
+      dow: marks.has(day.id)
+        ? formatTripDate(day.date, trip.timezone, { weekday: undefined, month: "short", day: undefined })
+        : formatTripDate(day.date, trip.timezone, { weekday: "short", month: undefined, day: undefined }),
+      num: formatTripDate(day.date, trip.timezone, { weekday: undefined, month: undefined, day: "numeric" }),
+      mark: marks.has(day.id),
+    }))
+  }, [trip.days, trip.timezone])
 
   return (
     <nav {...sx(s.rail, "trips-glass-bar trips-glass-rail")} aria-label="Days">
@@ -121,18 +141,16 @@ export function DayRail({
             {...sx(s.railItem, d.id === dayId && s.railItemOn)}
             aria-current={d.id === dayId ? "page" : undefined}
             data-today={d.date === today ? "" : undefined}
-            aria-label={`Day ${index + 1}, ${formatTripDate(d.date, trip.timezone, { weekday: "long", month: "long" })}${d.date === today ? ", today" : ""}, ${plural(d.items.length, "item")}`}
+            aria-label={`Day ${index + 1}, ${labels[index]!.date}${d.date === today ? ", today" : ""}, ${plural(d.items.length, "item")}`}
           >
             {d.date === today && <span {...sx(s.railToday)} aria-hidden />}
             <span
-              {...sx(s.railDow, d.items.length === 0 && d.id !== dayId && s.railEmpty, marks.has(d.id) && s.railMonth, marks.has(d.id) && d.id === dayId && s.railMonthOn)}
+              {...sx(s.railDow, d.items.length === 0 && d.id !== dayId && s.railEmpty, labels[index]!.mark && s.railMonth, labels[index]!.mark && d.id === dayId && s.railMonthOn)}
             >
-              {marks.has(d.id)
-                ? formatTripDate(d.date, trip.timezone, { weekday: undefined, month: "short", day: undefined })
-                : formatTripDate(d.date, trip.timezone, { weekday: "short", month: undefined, day: undefined })}
+              {labels[index]!.dow}
             </span>
             <span {...sx(s.railNum, d.items.length === 0 && d.id !== dayId && s.railEmpty)}>
-              {formatTripDate(d.date, trip.timezone, { weekday: undefined, month: undefined, day: "numeric" })}
+              {labels[index]!.num}
             </span>
           </Link>
         ))}
