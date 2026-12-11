@@ -139,30 +139,54 @@ function arrange(primary: readonly string[], secondary: readonly string[], survi
   return out
 }
 
-/**
- * An entry both sides hold: merge field-by-field when both changed it so
- * disjoint edits on the same record (e.g. a stop's title and notes) are both
- * kept; same-field clashes go to `side`. New on both sides: `side`'s.
- */
+/** An entry both sides hold: the side that changed it, else `side`; new on both sides, `side`'s. */
 function pickEntry<T>(base: T | undefined, mine: T, theirs: T, side: Side): T {
+  if (base === undefined) return side === "theirs" ? theirs : mine
+  return sameJson(mine, base) ? theirs : sameJson(theirs, base) ? mine : side === "mine" ? mine : theirs
+}
+
+/**
+ * Coupled stop fields that must stay internally consistent:
+ * - `status` and `reservation` (which carries `reservation.status`)
+ * - `coords`, `address`, and `placeId` (location identity)
+ */
+const COUPLED_STOP_GROUPS: readonly (readonly string[])[] = [
+  ["status", "reservation"],
+  ["coords", "address", "placeId"],
+]
+
+/**
+ * Merge a single itinerary stop field-by-field so disjoint edits on the same
+ * stop (e.g. title + notes) both survive; coupled field groups and same-field
+ * clashes resolve atomically to `side`.
+ */
+function mergeStop(base: ItineraryItem | undefined, mine: ItineraryItem, theirs: ItineraryItem, side: Side): ItineraryItem {
   if (base === undefined) return side === "theirs" ? theirs : mine
   if (sameJson(mine, base)) return theirs
   if (sameJson(theirs, base) || sameJson(mine, theirs)) return mine
-  if (typeof base !== "object" || base === null || typeof mine !== "object" || mine === null || typeof theirs !== "object" || theirs === null) {
-    return side === "mine" ? mine : theirs
-  }
-  const b = base as Record<string, unknown>
-  const m = mine as Record<string, unknown>
-  const t = theirs as Record<string, unknown>
+  const b = base as unknown as Record<string, unknown>
+  const m = mine as unknown as Record<string, unknown>
+  const t = theirs as unknown as Record<string, unknown>
   const out: Record<string, unknown> = {}
+  const handled = new Set<string>()
+  for (const group of COUPLED_STOP_GROUPS) {
+    const mineChanged = group.some((k) => !sameJson(m[k], b[k]))
+    const theirsChanged = group.some((k) => !sameJson(t[k], b[k]))
+    const source = !mineChanged ? t : !theirsChanged ? m : side === "mine" ? m : t
+    for (const k of group) {
+      handled.add(k)
+      if (source[k] !== undefined) out[k] = source[k]
+    }
+  }
   for (const key of new Set([...Object.keys(b), ...Object.keys(m), ...Object.keys(t)])) {
+    if (handled.has(key)) continue
     const bv = b[key]
     const mv = m[key]
     const tv = t[key]
     const val = sameJson(mv, bv) ? tv : sameJson(tv, bv) || sameJson(mv, tv) ? mv : side === "mine" ? mv : tv
     if (val !== undefined) out[key] = val
   }
-  return out as T
+  return out as unknown as ItineraryItem
 }
 
 /**
@@ -170,7 +194,13 @@ function pickEntry<T>(base: T | undefined, mine: T, theirs: T, side: Side): T {
  * changed, or one side deleted while the other edited it, goes to `side`
  * (the traveller's by default, which is what a rebase wants).
  */
-export function mergeItems<T extends { id: string }>(base: readonly T[], mine: readonly T[], theirs: readonly T[], side: Side = "mine"): T[] {
+export function mergeItems<T extends { id: string }>(
+  base: readonly T[],
+  mine: readonly T[],
+  theirs: readonly T[],
+  side: Side = "mine",
+  combine: (base: T | undefined, mine: T, theirs: T, side: Side) => T = pickEntry,
+): T[] {
   const b = new Map(base.map((i) => [i.id, i]))
   const m = new Map(mine.map((i) => [i.id, i]))
   const t = new Map(theirs.map((i) => [i.id, i]))
@@ -179,7 +209,7 @@ export function mergeItems<T extends { id: string }>(base: readonly T[], mine: r
     const bi = b.get(id)
     const mi = m.get(id)
     const ti = t.get(id)
-    if (mi && ti) result.set(id, pickEntry(bi, mi, ti, side))
+    if (mi && ti) result.set(id, combine(bi, mi, ti, side))
     else if (!bi) result.set(id, (mi ?? ti)!) // new on one side: keep it
     // Deleted on one side: gone, unless the other side edited it and wins.
     else if (mi && side === "mine" && !sameJson(mi, bi)) result.set(id, mi)
@@ -205,7 +235,7 @@ function dayFields(...days: TripDay[]): string[] {
 function mergeDay(base: TripDay, mine: TripDay, theirs: TripDay, side?: Side): Merged<TripDay> {
   if (sameJson(mine, base)) return theirs
   if (sameJson(theirs, base) || sameJson(mine, theirs)) return mine
-  const out: Record<string, unknown> = { ...theirs, items: mergeItems(base.items, mine.items, theirs.items, side) }
+  const out: Record<string, unknown> = { ...theirs, items: mergeItems(base.items, mine.items, theirs.items, side, mergeStop) }
   const [b, m, t] = [base, mine, theirs] as unknown as Record<string, unknown>[]
   for (const field of dayFields(base, mine, theirs)) {
     const value = pick(b![field], m![field], t![field], side)
@@ -356,7 +386,7 @@ function onePlacePerStop(
     const theirsMoved = ts.day !== bs?.day
     const [mover, other] = mineMoved && (!theirsMoved || side === "mine") ? [ms, ts] : [ts, ms]
     const at = dayIds.has(mover.day) ? mover : other
-    settled.set(id, { day: at.day, after: at.after, item: pickEntry(bs?.item, ms.item, ts.item, side) })
+    settled.set(id, { day: at.day, after: at.after, item: mergeStop(bs?.item, ms.item, ts.item, side) })
   }
   if (settled.size === 0 && gone.size === 0) return days
   return days.map((day) => {
@@ -398,7 +428,18 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
     const ml = mine[field] as readonly { id: string }[] | undefined
     const tl = theirs[field] as readonly { id: string }[] | undefined
     if (sameJson(ml, bl)) continue // theirs already
-    out[field] = sameJson(tl, bl) ? ml : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
+    out[field] =
+      sameJson(tl, bl)
+        ? ml
+        : field === "ideas"
+          ? mergeItems(
+              (bl ?? []) as readonly ItineraryItem[],
+              (ml ?? []) as readonly ItineraryItem[],
+              (tl ?? []) as readonly ItineraryItem[],
+              side,
+              mergeStop,
+            )
+          : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
   }
   const stray = strays(mine, theirs, out as unknown as Trip)
   if (stray.length > 0) out.ideas = [...((out.ideas as ItineraryItem[] | undefined) ?? []), ...stray]

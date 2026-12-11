@@ -360,8 +360,15 @@ export function useTripEditor() {
             ({ trip: fresh, access: a }) => {
               if (a === "view") {
                 dispatch({ type: "ACCESS_LOST", reason: "view", trip: fresh })
+                const text = "Your access changed to view only, so your latest edits couldn’t be saved."
+                saveNoticeRef.current = text
+                setNotice(text)
               } else {
+                // Edit access returned before the refetch completed: clear the
+                // finished saving request, apply the latest server copy, and retry.
+                dispatch({ type: "SAVE_FAILED", sent, message: errorText(err), failure: "server" })
                 dispatch({ type: "LOADED", trip: fresh, access: a })
+                dispatch({ type: "RETRY" })
               }
             },
             (readErr: unknown) => {
@@ -370,12 +377,12 @@ export function useTripEditor() {
                 dispatch({ type: "ACCESS_LOST", reason: "removed", message: errorText(readErr) })
               } else {
                 dispatch({ type: "ACCESS_LOST", reason: "view" })
+                const text = "Your access changed to view only, so your latest edits couldn’t be saved."
+                saveNoticeRef.current = text
+                setNotice(text)
               }
             },
           )
-          const text = "Your access changed to view only, so your latest edits couldn’t be saved."
-          saveNoticeRef.current = text
-          setNotice(text)
           return null
         }
         if (err instanceof HttpStatusError && err.status === 404) {

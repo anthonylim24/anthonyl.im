@@ -84,8 +84,8 @@ test.describe('Trips real multi-user sharing and collaboration', () => {
       days: [{ ...seeded.days[0], items: [stop] }, ...seeded.days.slice(1)],
     })
 
-    const viewer = await openAs(browser, 'e2e-viewer-1', 'Hana')
-    const editor = await openAs(browser, 'e2e-editor-1', 'Mina')
+    const viewer = await openAs(browser, 'dev-e2e-viewer-1', 'Hana')
+    const editor = await openAs(browser, 'dev-e2e-editor-1', 'Mina')
 
     try {
       // 1. Owner creates both viewer and editor invite links in the Share dialog.
@@ -107,7 +107,7 @@ test.describe('Trips real multi-user sharing and collaboration', () => {
       await expect(viewerPlan.getByRole('textbox', { name: 'Name', exact: true })).toHaveCount(0)
       // Server enforces read-only on PATCH.
       const viewerPatch = await request.patch(`/api/trips/${trip.id}`, {
-        headers: authFor('e2e-viewer-1'),
+        headers: authFor('dev-e2e-viewer-1'),
         data: { name: 'Viewer hijack' },
       })
       expect(viewerPatch.status()).toBe(403)
@@ -131,11 +131,11 @@ test.describe('Trips real multi-user sharing and collaboration', () => {
 
       // Server blocks editor from creating invites or deleting the trip.
       const editorInvite = await request.post(`/api/trips/${trip.id}/invites`, {
-        headers: authFor('e2e-editor-1'),
+        headers: authFor('dev-e2e-editor-1'),
         data: { role: 'editor' },
       })
       expect(editorInvite.status()).toBe(403)
-      const editorDelete = await request.delete(`/api/trips/${trip.id}`, { headers: authFor('e2e-editor-1') })
+      const editorDelete = await request.delete(`/api/trips/${trip.id}`, { headers: authFor('dev-e2e-editor-1') })
       expect(editorDelete.status()).toBe(403)
 
       // 4. Owner opens Share dialog, sees both Hana and Mina, downgrades Mina to viewer.
@@ -149,7 +149,7 @@ test.describe('Trips real multi-user sharing and collaboration', () => {
       // Old editor link was rotated by the downgrade and no longer restores editor access.
       const oldEditorToken = editorJoinPath.split('/').pop()!
       const replayOldEditor = await request.post(`/api/trips/join/${oldEditorToken}`, {
-        headers: authFor('e2e-editor-1'),
+        headers: authFor('dev-e2e-editor-1'),
         data: { name: 'Mina' },
       })
       expect(replayOldEditor.status()).toBe(404)
@@ -190,9 +190,9 @@ test.describe('Trips real multi-user sharing and collaboration', () => {
   }) => {
     const trip = await seedTrip(request, { name: uniqueName('leave flow') })
     const token = await createInviteApi(request, trip.id, 'editor')
-    await joinInviteApi(request, token, 'e2e-leaver-1', 'Kenji')
+    await joinInviteApi(request, token, 'dev-e2e-leaver-1', 'Kenji')
 
-    const leaver = await openAs(browser, 'e2e-leaver-1', 'Kenji')
+    const leaver = await openAs(browser, 'dev-e2e-leaver-1', 'Kenji')
     try {
       await leaver.page.goto(`/trips/${trip.id}`)
       await expect(leaver.page.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
@@ -227,9 +227,9 @@ test.describe('Trips real multi-user sharing and collaboration', () => {
       days: [{ ...seeded.days[0], items: [stop] }, ...seeded.days.slice(1)],
     })
     const token = await createInviteApi(request, trip.id, 'editor')
-    await joinInviteApi(request, token, 'e2e-cowriter-1', 'Sora')
+    await joinInviteApi(request, token, 'dev-e2e-cowriter-1', 'Sora')
 
-    const cowriter = await openAs(browser, 'e2e-cowriter-1', 'Sora')
+    const cowriter = await openAs(browser, 'dev-e2e-cowriter-1', 'Sora')
     try {
       const dayUrl = `/trips/${trip.id}/day/${trip.days[0].id}`
       await ownerPage.goto(dayUrl)
@@ -262,7 +262,7 @@ test.describe('Trips real multi-user sharing and collaboration', () => {
       const latest = await readTrip(request, trip.id)
       const secondStop = place('Hamarikyu Gardens', 35.6599, 139.7637, { time: '11:00' })
       const addRes = await request.patch(`/api/trips/${trip.id}`, {
-        headers: authFor('e2e-cowriter-1'),
+        headers: authFor('dev-e2e-cowriter-1'),
         data: {
           baseUpdatedAt: latest.updatedAt,
           days: [{ ...latest.days[0], items: [...latest.days[0].items, secondStop] }, ...latest.days.slice(1)],

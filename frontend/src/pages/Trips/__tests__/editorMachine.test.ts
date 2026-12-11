@@ -989,4 +989,23 @@ describe("access revocation mid-session", () => {
     const removed = editorReducer(state, { type: "ACCESS_LOST", reason: "removed", message: "trip not found" })
     expect(removed).toEqual({ s: "loadError", message: "trip not found" })
   })
+
+  it("resumes saving with a fresh request when edit access returns after a 403", () => {
+    const edited = run([rename("Transient 403 rename")], loaded(trip(), "edit"))
+    const { state, sent } = saving(edited)
+    const recovered = run(
+      [
+        { type: "SAVE_FAILED", sent, message: "forbidden", failure: "server" },
+        { type: "LOADED", trip: trip(), access: "edit" },
+        { type: "RETRY" },
+      ],
+      state,
+    ) as Ready
+    expect(recovered.access).toBe("edit")
+    expect(recovered.sync.k).toBe("saving")
+    if (recovered.sync.k === "saving") {
+      expect(recovered.sync).not.toBe(state.sync)
+      expect(recovered.sync.sent.name).toBe("Transient 403 rename")
+    }
+  })
 })

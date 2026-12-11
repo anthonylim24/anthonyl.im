@@ -105,21 +105,25 @@ describe("dev bearer arrays", () => {
     expect((await app.request("/", { headers: { Authorization: "Bearer b" } })).status).toBe(200)
   })
 
-  test("dev bearer supports <bearer>:<userId> personas and rejects invalid ones", async () => {
+  test("dev bearer supports <bearer>:dev-<persona> and rejects Clerk or invalid ids", async () => {
     const deps = { devBearer: ["long-token", "dev"], devUserId: "dev-user", verifyToken: async () => { throw new Error("bad") } }
-    expect(await verifyClerkOptional("Bearer dev:editor-1", deps)).toBe("editor-1")
-    expect(await verifyClerkOptional("Bearer long-token:viewer_2", deps)).toBe("viewer_2")
-    expect(await verifyClerkOptional("Bearer wrong:editor-1", deps)).toBeNull()
+    expect(await verifyClerkOptional("Bearer dev:dev-editor-1", deps)).toBe("dev-editor-1")
+    expect(await verifyClerkOptional("Bearer long-token:dev-viewer_2", deps)).toBe("dev-viewer_2")
+    expect(await verifyClerkOptional("Bearer wrong:dev-editor-1", deps)).toBeNull()
+    expect(await verifyClerkOptional("Bearer dev:user_2RealClerkId", deps)).toBeNull()
+    expect(await verifyClerkOptional("Bearer dev:editor-1", deps)).toBeNull()
     expect(await verifyClerkOptional("Bearer dev:", deps)).toBeNull()
-    expect(await verifyClerkOptional("Bearer dev:bad/id", deps)).toBeNull()
-    expect(await verifyClerkOptional("Bearer dev:editor-1", { verifyToken: deps.verifyToken })).toBeNull()
+    expect(await verifyClerkOptional("Bearer dev:dev-bad/id", deps)).toBeNull()
+    expect(await verifyClerkOptional("Bearer dev:dev-editor-1", { verifyToken: deps.verifyToken })).toBeNull()
 
     const app = new Hono()
     app.use("*", createClerkAuth(deps))
     app.get("/me", (c) => c.json({ userId: c.get("userId" as never) }))
-    const ok = await app.request("/me", { headers: { Authorization: "Bearer dev:alice_1" } })
+    const ok = await app.request("/me", { headers: { Authorization: "Bearer dev:dev-alice_1" } })
     expect(ok.status).toBe(200)
-    expect(await ok.json()).toEqual({ userId: "alice_1" })
+    expect(await ok.json()).toEqual({ userId: "dev-alice_1" })
+    const clerkSpoof = await app.request("/me", { headers: { Authorization: "Bearer dev:user_2RealClerkId" } })
+    expect(clerkSpoof.status).toBe(401)
     const bad = await app.request("/me", { headers: { Authorization: "Bearer dev:../etc" } })
     expect(bad.status).toBe(401)
   })

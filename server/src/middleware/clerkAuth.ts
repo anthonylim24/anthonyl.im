@@ -91,7 +91,7 @@ export interface ClerkAuthDeps {
   devUserId?: string;       // userId to set when devBearer matches; defaults to 'dev-user'
 }
 
-const DEV_USER_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const DEV_USER_ID_RE = /^dev-[a-zA-Z0-9_-]{1,60}$/;
 
 function matchesDevBearer(token: string, devBearer: string | string[] | undefined): boolean {
   if (!devBearer) return false;

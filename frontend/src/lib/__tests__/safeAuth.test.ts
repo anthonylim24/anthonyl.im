@@ -39,11 +39,11 @@ describe('safeAuth dev-bearer escape hatch', () => {
   test('uses sessionStorage dev persona when VITE_DEV_BEARER is set', async () => {
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', '')
     vi.stubEnv('VITE_DEV_BEARER', 'dev-test-token')
-    sessionStorage.setItem('trips:dev-user', JSON.stringify({ id: 'editor-1', name: 'Mina' }))
+    sessionStorage.setItem('trips:dev-user', JSON.stringify({ id: 'dev-editor-1', name: 'Mina' }))
     try {
       const { useGetToken, useViewer } = await import('../safeAuth')
-      await expect(useGetToken()()).resolves.toBe('dev-test-token:editor-1')
-      expect(useViewer()).toEqual({ id: 'editor-1', name: 'Mina' })
+      await expect(useGetToken()()).resolves.toBe('dev-test-token:dev-editor-1')
+      expect(useViewer()).toEqual({ id: 'dev-editor-1', name: 'Mina' })
     } finally {
       sessionStorage.removeItem('trips:dev-user')
     }
@@ -52,7 +52,7 @@ describe('safeAuth dev-bearer escape hatch', () => {
   test('ignores sessionStorage dev persona when VITE_DEV_BEARER is unset or id is invalid', async () => {
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', '')
     vi.stubEnv('VITE_DEV_BEARER', '')
-    sessionStorage.setItem('trips:dev-user', JSON.stringify({ id: 'editor-1', name: 'Mina' }))
+    sessionStorage.setItem('trips:dev-user', JSON.stringify({ id: 'dev-editor-1', name: 'Mina' }))
     try {
       const { useGetToken, useViewer } = await import('../safeAuth')
       await expect(useGetToken()()).resolves.toBeNull()
@@ -64,7 +64,7 @@ describe('safeAuth dev-bearer escape hatch', () => {
     vi.resetModules()
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', '')
     vi.stubEnv('VITE_DEV_BEARER', 'dev-test-token')
-    sessionStorage.setItem('trips:dev-user', JSON.stringify({ id: 'bad/id', name: 'Mina' }))
+    sessionStorage.setItem('trips:dev-user', JSON.stringify({ id: 'user_2RealClerkId', name: 'Mina' }))
     try {
       const { useGetToken, useViewer } = await import('../safeAuth')
       await expect(useGetToken()()).resolves.toBe('dev-test-token')

@@ -50,7 +50,7 @@ export function useAuthReady(): boolean {
 }
 
 export const DEV_USER_STORAGE_KEY = 'trips:dev-user'
-const DEV_USER_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/
+const DEV_USER_ID_RE = /^dev-[a-zA-Z0-9_-]{1,60}$/
 
 let lastDevUserRaw: string | null = null
 let lastDevUser: { id: string; name: string | null } | null = null

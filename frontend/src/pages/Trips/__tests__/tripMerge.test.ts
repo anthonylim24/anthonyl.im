@@ -614,4 +614,72 @@ describe("field-level same-stop merge", () => {
     const useTheirs = resolveTrip(base, mine, theirs, "theirs")
     expect(useTheirs.days[0]!.items[0]).toMatchObject({ id: "a", title: "Theirs", notes: "My note", time: "11:00" })
   })
+
+  it("never mixes amount and currency across concurrent edits to the same expense", () => {
+    const exp = (amount: number, currency: string) => ({
+      id: "e1",
+      title: "Hotel",
+      amount,
+      currency,
+      category: "lodging" as const,
+      paidBy: "owner",
+      createdAt: T1,
+    })
+    const base = makeTrip({ expenses: [exp(100, "USD")] })
+    const mine = makeTrip({ expenses: [exp(120, "USD")] })
+    const theirs = makeTrip({ updatedAt: T1, expenses: [exp(100, "JPY")] })
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.expenses![0]).toMatchObject({ amount: 120, currency: "USD" })
+    const useTheirs = resolveTrip(base, mine, theirs, "theirs")
+    expect(useTheirs.expenses![0]).toMatchObject({ amount: 100, currency: "JPY" })
+  })
+
+  it("keeps stop status and reservation coupled while still merging unrelated fields", () => {
+    const base = makeTrip({
+      days: [
+        day("day-1", [
+          item("b1", "Shinkansen", {
+            notes: "Old note",
+            reservation: { type: "train", status: "pending", confirmation: "AAA" },
+          }),
+        ]),
+      ],
+    })
+    const mine = makeTrip({
+      days: [
+        day("day-1", [
+          item("b1", "Shinkansen", {
+            notes: "Seat 12A",
+            reservation: { type: "train", status: "pending", confirmation: "BBB" },
+          }),
+        ]),
+      ],
+    })
+    const theirs = makeTrip({
+      updatedAt: T1,
+      days: [
+        day("day-1", [
+          item("b1", "Nozomi 21", {
+            status: "booked",
+            notes: "Old note",
+            reservation: { type: "train", status: "confirmed", confirmation: "AAA" },
+          }),
+        ]),
+      ],
+    })
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.days[0]!.items[0]).toMatchObject({
+      title: "Nozomi 21",
+      notes: "Seat 12A",
+      reservation: { type: "train", status: "pending", confirmation: "BBB" },
+    })
+    expect(merged.days[0]!.items[0]!.status).toBe("none")
+    const useTheirs = resolveTrip(base, mine, theirs, "theirs")
+    expect(useTheirs.days[0]!.items[0]).toMatchObject({
+      title: "Nozomi 21",
+      notes: "Seat 12A",
+      status: "booked",
+      reservation: { type: "train", status: "confirmed", confirmation: "AAA" },
+    })
+  })
 })
