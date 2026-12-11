@@ -44,8 +44,13 @@ jobs:
 
       # No VITE_* build arguments: the bundle builds without them (as
       # pr-frontend-build does), and no key belongs in a PR's image.
+      # The runner's containerd image store can load zstd layers directly.
+      # Use fast compression for this local-only image; Railway still uses
+      # its own exporter settings.
       - name: Build
-        run: docker build --progress=plain -t anthonyl-im:ci .
+        run: |
+          docker buildx build --progress=plain -t anthonyl-im:ci \
+            --output type=image,oci-mediatypes=true,compression=zstd,compression-level=1 .
 
       - name: Image size
         run: docker image ls anthonyl-im:ci
