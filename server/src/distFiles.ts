@@ -3,12 +3,14 @@ import type { Context, Hono } from "hono";
 import { accepts } from "hono/accepts";
 import { serveStatic } from "@hono/bun";
 import { isClientRoute, isProbePath } from "./clientRoutes";
+import { createRoutePreloader, renderRoutePreloadTags } from "./routePreloads";
 import { injectPreviewMeta, stripExistingPreviewMeta } from "./shellMeta";
 import { STATIC_PAGES } from "./staticPages";
 
 const ASSET_EXT_RE =
   /\.(?:css|gif|ico|jpe?g|js|json|map|mjs|png|svg|txt|wasm|webmanifest|webp|woff2?|xml)$/i;
 const STUDIO_HDR = /^\/assets\/studio-[\w-]+\.hdr$/;
+const LONG_PUBLIC_RE = /^\/(?:littlebite|draco|basis|icons)\//;
 
 async function serveStudioHdr(c: Context, dist: string): Promise<Response | undefined> {
   const path = c.req.path;
@@ -16,8 +18,10 @@ async function serveStudioHdr(c: Context, dist: string): Promise<Response | unde
   const file = Bun.file(join(dist, path));
   if (!(await file.exists())) return;
   const zstd = Bun.file(file.name + ".zst");
+  const brotli = Bun.file(file.name + ".br");
   const gzip = Bun.file(file.name + ".gz");
   const supports = [
+    ...((await brotli.exists()) ? ["br"] : []),
     ...((await zstd.exists()) ? ["zstd"] : []),
     ...((await gzip.exists()) ? ["gzip"] : []),
     "identity",
@@ -39,7 +43,7 @@ async function serveStudioHdr(c: Context, dist: string): Promise<Response | unde
     c.header("Cache-Control", "no-store");
     return c.text("Not acceptable", 406);
   }
-  const body = encoding === "zstd" ? zstd : encoding === "gzip" ? gzip : file;
+  const body = encoding === "zstd" ? zstd : encoding === "br" ? brotli : encoding === "gzip" ? gzip : file;
   c.header("Content-Type", "application/octet-stream");
   c.header("Content-Length", String(body.size));
   c.header("Cache-Control", "public, max-age=31536000, immutable");
@@ -86,6 +90,7 @@ export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string;
   // In production dist/ only changes on a deploy, which restarts the process,
   // so each file is read once. In development every request reads the disk.
   const readDist = createDistReader(dist, { memoise });
+  const preloadsFor = createRoutePreloader(dist, { memoise });
 
   // `/sw.js` MUST be served fresh on every request — the browser only updates
   // the service worker when it detects a byte-difference in the SW script, so
@@ -143,10 +148,13 @@ export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string;
   // naming the junk path (and the service worker does not store it).
   const spaShell = async (c: Context, { found = true }: { found?: boolean } = {}) => {
     const template = await readDist("index.html", stripExistingPreviewMeta);
-    const html = injectPreviewMeta(template, c.req.path, siteUrl, { canonical: found });
+    const hints = found ? await preloadsFor(c.req.path) : null;
+    const headTags = hints ? renderRoutePreloadTags(hints) : "";
+    const html = injectPreviewMeta(template, c.req.path, siteUrl, { canonical: found, headTags });
     c.header("Cache-Control", "no-cache, no-store, must-revalidate");
     c.header("Pragma", "no-cache");
     c.header("Expires", "0");
+    if (hints?.linkHeader) c.header("Link", hints.linkHeader);
     if (found) return c.html(html);
     c.header("X-Robots-Tag", "noindex");
     return c.html(html, 404);
@@ -164,15 +172,21 @@ export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string;
   // "/" is Lim. Registered ahead of serveStatic, which would otherwise answer
   // it with the raw index.html (no preview meta, no no-store).
   app.get("/", (c) => spaShell(c));
-  // Favicons, cards, manifests, legal.css and the decoders keep their names
-  // across deploys, so an hour bounds how long a changed one stays stale. With
-  // no header, a browser guesses from Last-Modified and can keep it for days.
+  // Baked art and third-party decoders (/littlebite/*, /draco/*, /basis/*,
+  // /icons/*) rarely change, so cache them for 24h with a 7d SWR window.
+  // Top-level mutable public files (favicons, cards, manifests, legal.css)
+  // keep a 1h max-age so updates roll out promptly.
   app.use(
     "*",
     serveStatic({
       root: dist,
       onFound: (path, c) => {
-        if (!path.endsWith(".html")) c.header("Cache-Control", "public, max-age=3600");
+        if (path.endsWith(".html")) return;
+        if (LONG_PUBLIC_RE.test(c.req.path)) {
+          c.header("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+        } else {
+          c.header("Cache-Control", "public, max-age=3600");
+        }
       },
     }),
   );
