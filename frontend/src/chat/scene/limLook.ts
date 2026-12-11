@@ -840,11 +840,9 @@ const hem = ({ height, skin }: { height: F; skin: F }) => smoothstep(0.045, 0.11
 
 /**
  * Lim's body in the lit look, a jelly you look into. The view ray bends in at the surface, crosses
- * the body (Lim's proxy ellipsoid gives the chord) and bends out again; where it then meets the floor,
- * the jelly shows the floor there, drawn from the floor's own colour and Lim's shadow and caustic on
- * it. No copy of the stage is taken: the floor is a function of where the ray lands. Whatever the bent
- * ray misses (the sky, the page, a toy behind) shows straight through, by blending, as much as the
- * jelly lets through. On the way the jelly absorbs (Beer–Lambert: deep coral where it is thick, nearly
+ * the body (Lim's proxy ellipsoid gives the chord) and bends out again; what it then meets (the floor
+ * and its ring, a toy behind, the page) is read from one copy of the stage already drawn, where the
+ * ray lands on screen (`seenThrough`), and shows as much as the jelly lets through. On the way the jelly absorbs (Beer–Lambert: deep coral where it is thick, nearly
  * clear at the rim), clouds (a milky share that takes the studio's light like a surface) and scatters
  * the key and rim forward (Henyey–Greenstein), so it glows when lit from behind. The paint, the bubbles
  * and the softbox highlights sit on top.
