@@ -121,4 +121,23 @@ describe("injectPreviewMeta", () => {
     expect(html.indexOf("<title>")).toBeLessThan(html.indexOf("<script>"));
     expect(html.startsWith("<html><head>\n")).toBe(true);
   });
+
+  test("trims boot templates for other apps from the initial HTML shell", () => {
+    const limHtml = render("/");
+    expect(limHtml).toContain('id="boot-lim"');
+    expect(limHtml).not.toContain('id="boot-trips"');
+    expect(limHtml).not.toContain('id="boot-breathwork"');
+    expect(limHtml).not.toContain('id="boot-lab"');
+    expect(limHtml).not.toContain('id="boot-littlebite"');
+
+    const tripsHtml = render("/trips/seoul-2026");
+    expect(tripsHtml).toContain('id="boot-trips"');
+    expect(tripsHtml).toContain('id="boot-auth"');
+    expect(tripsHtml).not.toContain('id="boot-lim"');
+    expect(tripsHtml).not.toContain('id="boot-breathwork"');
+
+    const lbHtml = render("/littlebite");
+    expect(lbHtml).toContain('id="boot-littlebite"');
+    expect(lbHtml).not.toContain('id="boot-trips"');
+  });
 });

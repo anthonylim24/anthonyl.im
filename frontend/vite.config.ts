@@ -1,5 +1,5 @@
 import path from "path"
-import { constants, gzipSync, zstdCompressSync } from "node:zlib"
+import { brotliCompressSync, constants, gzipSync, zstdCompressSync } from "node:zlib"
 import react from "@vitejs/plugin-react"
 import { sentryVitePlugin } from "@sentry/bundler-plugins/vite"
 import stylex from "@stylexjs/unplugin"
@@ -41,6 +41,11 @@ export default defineConfig({
         for (const asset of Object.values(bundle)) {
           if (asset.type !== "asset" || !/^assets\/studio-[\w-]+\.hdr$/.test(asset.fileName)) continue
           this.emitFile({ type: "asset", fileName: asset.fileName + ".gz", source: gzipSync(asset.source, { level: 9 }) })
+          this.emitFile({
+            type: "asset",
+            fileName: asset.fileName + ".br",
+            source: brotliCompressSync(asset.source, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }),
+          })
           this.emitFile({
             type: "asset",
             fileName: asset.fileName + ".zst",
@@ -96,6 +101,9 @@ export default defineConfig({
     },
   },
   build: {
+    // Emits dist/.vite/manifest.json so the server can inject per-route
+    // modulepreload tags and HTTP Link Early Hints without bundling route graphs.
+    manifest: true,
     // MapLibre (the Trips maps) is the largest lazy vendor chunk at ~1.07 MB
     // (~290 kB gzip); the ceiling sits just above it.
     chunkSizeWarningLimit: 1100,

@@ -299,6 +299,7 @@ type Handlers = {
   onText: (content: string) => void
   onStatus?: (status: { kind: string; label?: string; detail?: string }) => void
   onPlaces?: (places: unknown[]) => void
+  onFollowups?: (followups: string[]) => void
 }
 type Request = { prompt: string; messages: unknown[]; dayId?: string; location?: unknown; signal?: AbortSignal }
 
@@ -414,6 +415,35 @@ describe("TripChat conversation", () => {
     expect(isReloadBlocked()).toBe(true)
     finish({ content: "Ichiran." })
     await waitFor(() => expect(isReloadBlocked()).toBe(false))
+  })
+
+  it("releases the reload block and announces the answer while chips are still pending", async () => {
+    let stream: Handlers | undefined
+    let finish: (value: { content: string; error?: string }) => void = () => {}
+    mockStreamTripChat.mockImplementation((_request: Request, _token: unknown, handlers: Handlers) => {
+      stream = handlers
+      return new Promise((resolve) => (finish = resolve))
+    })
+    renderChat()
+    const dialog = await ask("ramen?")
+    await waitFor(() => expect(stream).toBeDefined())
+    expect(isReloadBlocked()).toBe(true)
+
+    act(() => {
+      stream?.onText("Try Ichiran.")
+      stream?.onStatus?.({ kind: "done" })
+    })
+
+    expect(isReloadBlocked()).toBe(false)
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Concierge: Try Ichiran.")
+    expect(loadConversation("tokyo")).toContainEqual(expect.objectContaining({ role: "assistant", content: "Try Ichiran." }))
+    expect(within(dialog).queryByRole("button", { name: "Stop the reply" })).toBeNull()
+    expect(within(dialog).queryByRole("group", { name: "Suggested follow-ups" })).toBeNull()
+
+    act(() => stream?.onFollowups?.(["How do we get there?"]))
+    expect(within(dialog).getByRole("button", { name: "How do we get there?" })).toBeVisible()
+    await act(async () => finish({ content: "Try Ichiran.", error: "Stream interrupted" }))
+    expect(within(dialog).queryByText("Stream interrupted")).toBeNull()
   })
 
   it("adds a suggested place at its time, in clock order, and can undo it", async () => {

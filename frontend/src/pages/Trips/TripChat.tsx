@@ -210,8 +210,6 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
   const [input, setInput] = useState("")
   const [runState, setRunState] = useState<RunState>(IDLE)
   const phase = runState.phase
-  // The panel outlives a day switch, the route change an app update reloads on.
-  useReloadBlock("trips-concierge", input.trim() !== "" || phase !== "idle")
   const [status, setStatus] = useState<ConciergeStatus | null>(null)
   const [shareLocation, setShareLocation] = useState(false)
   const [locationNote, setLocationNote] = useState<string | null>(null)
@@ -307,10 +305,13 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
     [tripId],
   )
 
-  useEffect(() => {
+  // Save the answer before the reload block's effect cleanup.
+  useLayoutEffect(() => {
     if (!tripId || phase === "working") return
     saveConversation(tripId, messages)
   }, [tripId, messages, phase])
+
+  useReloadBlock("trips-concierge", input.trim() !== "" || working)
 
   const starters = useMemo(() => (trip ? conciergeSuggestions(trip, dayId) : []), [trip, dayId])
 
@@ -427,6 +428,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
       setAnnounce("Concierge is working on it.")
       // Once the words are all here, a close is not a stop.
       let textDone = false
+      let replyText = ""
       // Text deltas can arrive faster than frames; commit at most one per frame.
       let pendingText: string | null = null
       let textFrame = 0
@@ -480,6 +482,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
           readToken,
           {
             onText: (content) => {
+              replyText = content
               pendingText = content
               if (!textFrame) textFrame = requestAnimationFrame(flushText)
             },
@@ -488,7 +491,10 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
               setStatus(next)
               if (next.kind === "done") {
                 textDone = true
+                cancelAnimationFrame(textFrame)
+                flushText()
                 setRunState({ phase: "finishing", target: assistantId })
+                setAnnounce(`Concierge: ${spoken(replyText)}`)
               } else if (next.label) setAnnounce(next.label)
             },
             onPlaces: (places) => {
@@ -505,7 +511,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
             },
           },
         )
-        if (!live()) return
+        if (!live() || textDone) return
         // The final patch carries the whole text.
         cancelAnimationFrame(textFrame)
         pendingText = null
@@ -522,15 +528,13 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
         }))
         setAnnounce(result.error ? `The concierge hit a problem: ${result.error}` : `Concierge: ${spoken(result.content)}`)
       } catch (err) {
-        if (!live()) return
+        if (!live() || textDone) return
         // Keep every word that arrived before the stop or the failure.
         cancelAnimationFrame(textFrame)
         flushText()
         if (controller.signal.aborted || (err as Error).name === "AbortError") {
-          if (!textDone) {
-            patchMessage(assistantId, (m) => ({ ...m, stopped: true }))
-            setAnnounce("Stopped.")
-          }
+          patchMessage(assistantId, (m) => ({ ...m, stopped: true }))
+          setAnnounce("Stopped.")
         } else {
           const message = (err as Error).message || "The concierge didn't answer. Try again."
           patchMessage(assistantId, (m) => ({ ...m, error: message }))
