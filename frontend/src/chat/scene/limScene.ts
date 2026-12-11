@@ -274,6 +274,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     host,
     reducedMotion,
     alpha: true,
+    // Lim can stop drawing in a window nobody has looked at for a minute: nothing it shows runs on a clock.
+    rest: true,
     // A phone starts at 1.25× density: a 3× screen's pixels are past what the eye resolves at arm's length.
     maxDpr: mobile ? 1.25 : undefined,
     // Auto would rather draw Lim softer than change how Lim is drawn (`SOFTEST_DPR`).

@@ -6,9 +6,10 @@
  *
  * The loop draws at most 60 frames a second whatever the display's rate, and
  * 30 or 15 while the scene says nothing moves faster than a breath (`pace`);
- * any `requestRender` lifts it back to 60 on the next vsync. A window left
- * unfocused and untouched for `REST_MS` stops drawing until it is focused or
- * touched again. A frame-rate governor keeps it there: when
+ * any `requestRender` lifts it back to 60 on the next vsync. A scene that
+ * passes `rest` stops drawing once its window sits unfocused and untouched for
+ * `REST_MS`, until it is focused or touched again. A frame-rate governor keeps
+ * it there: when
  * frames fall behind the pixel ratio steps down, so slow GPUs trade a little
  * sharpness for motion.
  * A scene with optional effects can pass `shed`, which hears first and may
@@ -37,6 +38,11 @@ export type StageOptions = {
    * scene that would rather draw softer than give up its look.
    */
   crawl?: { ms: number; dpr: number }
+  /**
+   * Stop drawing once the window sits unfocused and untouched for `REST_MS`. Only for a scene whose state
+   * waits with it: one driven by a clock that keeps running on blur (a breathing session) must leave it off.
+   */
+  rest?: boolean
 }
 
 /** Frames a second the loop draws at. */
@@ -84,7 +90,7 @@ export function disposeRenderer(renderer: THREE.WebGPURenderer, device?: GPUDevi
   })
 }
 
-export async function createStage({ canvas, host: initialHost, reducedMotion, maxDpr = 1.75, alpha = false, shed, crawl }: StageOptions): Promise<Stage> {
+export async function createStage({ canvas, host: initialHost, reducedMotion, maxDpr = 1.75, alpha = false, shed, crawl, rest = false }: StageOptions): Promise<Stage> {
   let host: HTMLElement | null = initialHost
   // The device comes from the adapter canRender3D's probe already found, as three would make it.
   const adapter = takeAdapter()
@@ -222,9 +228,9 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
     resting = false
     sync()
   }
-  const stirs = ['focus', 'blur', 'pointermove', 'pointerdown', 'keydown', 'wheel'] as const
+  const stirs = rest ? (['focus', 'blur', 'pointermove', 'pointerdown', 'keydown', 'wheel'] as const) : []
   for (const type of stirs) window.addEventListener(type, stir, { passive: true })
-  stir()
+  if (rest) stir()
   const ro = new ResizeObserver(() => {
     resize()
     if (!running) tick()

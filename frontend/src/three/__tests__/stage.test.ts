@@ -136,4 +136,25 @@ describe('createStage', () => {
   it('goes softer still for a scene that asks to, once frames crawl past its limit', async () => {
     expect(await settled(40, { ms: 30, dpr: 0.6 })).toBe(0.6)
   })
+
+  /** Whether the loop still runs after the window has sat unfocused and untouched for two minutes. */
+  async function drawsAfterBlur(rest?: boolean) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.stubGlobal('IntersectionObserver', Observer)
+    vi.stubGlobal('ResizeObserver', Observer)
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const stage = await createStage({ canvas: document.createElement('canvas'), host: document.createElement('div'), reducedMotion: false, rest })
+    stage.start(() => {})
+    window.dispatchEvent(new Event('blur'))
+    vi.advanceTimersByTime(120_000)
+    const running = gpu.loop !== null
+    stage.dispose()
+    vi.useRealTimers()
+    return running
+  }
+
+  it('keeps drawing in an unfocused window unless the scene asks to rest (a breathing session runs on)', async () => {
+    expect(await drawsAfterBlur()).toBe(true)
+    expect(await drawsAfterBlur(true)).toBe(false)
+  })
 })
