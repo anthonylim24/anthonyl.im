@@ -1,5 +1,5 @@
-import { isValidElement, memo, useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { createContext, isValidElement, memo, useContext, useEffect, useRef, useState } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { Check, Copy, ImageIcon } from "lucide-react";
@@ -128,6 +128,18 @@ const markdownComponents = {
   },
 };
 
+const InThinkLink = createContext(false);
+const thinkComponents: Components = {
+  a: function ThinkLink({ children, ...props }) {
+    delete props.node;
+    return <a {...props}><InThinkLink.Provider value>{children}</InThinkLink.Provider></a>;
+  },
+  img: function ThinkImage({ src, alt }) {
+    const insideLink = useContext(InThinkLink);
+    return insideLink ? <span>{alt?.trim() || "image"}</span> : <markdownComponents.img src={src} alt={alt} />;
+  },
+};
+
 /**
  * One reply as markdown. Memoised: while a reply streams, only that reply's
  * markdown is parsed again, not the whole conversation's.
@@ -141,7 +153,9 @@ const MessageContent = memo(function MessageContent({ content, isStreaming = fal
     <div {...sx("message-content")}>
       {thinkContent.trim() && (
         <div {...sx(messageContent.thinkBlock)}>
-          <ReactMarkdown remarkPlugins={remarkPlugins}>{thinkContent.trim()}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={remarkPlugins} components={thinkComponents}>
+            {thinkContent.trim()}
+          </ReactMarkdown>
         </div>
       )}
       <div {...sx(messageContent.body)}>

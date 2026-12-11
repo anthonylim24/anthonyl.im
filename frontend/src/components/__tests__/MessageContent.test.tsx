@@ -21,9 +21,36 @@ describe("MessageContent images", () => {
     expect(container.textContent).toContain("x")
   })
 
+  it("renders an image in the think block as a link, never an <img>", () => {
+    const { container } = render(<MessageContent content="<think>![a](https://example.com/x.png?q=secret)</think> hi" />)
+    expect(container.querySelector("img")).toBeNull()
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("https://example.com/x.png?q=secret")
+    expect(container.textContent).toContain("hi")
+  })
+
   it("keeps a raw <img> tag in the text from loading", () => {
     const { container } = render(<MessageContent content={'<img src="https://example.com/t.gif">'} />)
     expect(container.querySelector("img")).toBeNull()
+  })
+
+  it("keeps the original destination of a linked thumbnail in the think block", () => {
+    const { container } = render(
+      <MessageContent content="<think>[![Museum](https://example.com/museum.jpg)](https://example.com/visit)</think>" />,
+    )
+    expect(container.querySelector("img")).toBeNull()
+    expect(screen.getAllByRole("link")).toHaveLength(1)
+    expect(screen.getByRole("link", { name: "Museum" })).toHaveAttribute("href", "https://example.com/visit")
+  })
+})
+
+describe("MessageContent footnotes", () => {
+  it("links back to the citation in the think block", () => {
+    render(<MessageContent content={"<think>Timing varies[^timing].\n\n[^timing]: Allow ten minutes.</think>"} />)
+    const citation = screen.getByRole("link", { name: "1" })
+    expect(citation.id).not.toBe("")
+    expect(citation).toHaveAccessibleDescription("Footnotes")
+    const backlink = screen.getByRole("link", { name: "Back to reference 1" })
+    expect(backlink).toHaveAttribute("href", `#${citation.id}`)
   })
 })
 
