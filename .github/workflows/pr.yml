@@ -51,15 +51,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The base branch, for the CACHE_VERSION check below.
+          # Keep merge-base ancestry for the CACHE_VERSION check, not historical blobs.
           fetch-depth: 0
+          filter: blob:none
       - uses: ./.github/actions/setup-ci
         with:
           install-root: "true"
       - name: Server typecheck (tsconfig.server.json)
         run: bun run typecheck:server
       - name: Server tests (mocked, includes appLoad smoke and repo invariants)
-        run: bun test --parallel --bail server/src
+        # Start the 12s SSE soak while the other workers run the short tests.
+        run: bun test --parallel --timings=.github/server-test-timings.json --bail server/src
       - name: Service worker CACHE_VERSION bumped when sw.js changes
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -87,9 +89,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: frontend/.eslintcache
-          key: ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js') }}-${{ github.sha }}
+          key: ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js', 'frontend/eslint-rules/**') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js') }}-
+            ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js', 'frontend/eslint-rules/**') }}-
       - name: Frontend lint (eslint .)
         working-directory: frontend
         run: bun run lint --cache --cache-strategy content
@@ -130,8 +132,7 @@ jobs:
         run: bun test server/src/previewMeta.test.ts server/src/app.hardening.test.ts
 
   # ─── 4. Frontend unit tests ─────────────────────────────────────────
-  # Four shards. The names are spelled out because pr-gate matches them
-  # exactly in REQUIRED_JOBS: change the shard list and that list together.
+  # Three shards avoid an extra frontend install. Keep REQUIRED_JOBS in sync.
   pr-frontend-tests:
     name: pr-frontend-tests-${{ matrix.shard }}
     runs-on: ubuntu-latest
@@ -139,7 +140,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,9 +148,9 @@ jobs:
       - uses: ./.github/actions/setup-ci
         with:
           install-frontend: "true"
-      - name: Vitest (shard ${{ matrix.shard }} of 4)
+      - name: Vitest (shard ${{ matrix.shard }} of 3)
         working-directory: frontend
-        run: bun run test:run --shard=${{ matrix.shard }}/4
+        run: bun run test:run --shard=${{ matrix.shard }}/3
 
   # ─── 5. Cloud-agent setup smoke ─────────────────────────────────────
   # Verifies Codex/Claude bootstrap still works end-to-end. Intentionally
@@ -187,18 +188,6 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-ci
         if: steps.scope.outputs.run == 'true'
-      # Package tarballs only, restore-only (the other jobs save this key).
-      # node_modules stays uncached on purpose: setup.sh must still link both
-      # trees from scratch and pass its registry preflight, which is what this
-      # job proves. The cache just spares re-downloading every tarball.
-      - name: Restore Bun package cache
-        if: steps.scope.outputs.run == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-pkg-${{ hashFiles('bun.lock', 'frontend/bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-pkg-
       - name: Run codex setup (the cloud bootstrap path)
         if: steps.scope.outputs.run == 'true'
         run: bash .codex/setup.sh
@@ -241,7 +230,6 @@ jobs:
             pr-frontend-tests-1
             pr-frontend-tests-2
             pr-frontend-tests-3
-            pr-frontend-tests-4
             pr-cloud-setup
           )
 
