@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createInvite, duplicateTrip, joinTrip, leaveTrip, removeCollaborator, revokeInvite, setCollaboratorRole } from "../tripsApi"
 import type { Trip } from "../types"
+import { isInviteChanged } from "../tripConflict"
 
 const getToken = async () => "test-token"
 
@@ -66,6 +67,15 @@ describe("invite links", () => {
     expect(sent.method).toBe("DELETE")
     expect(sent.auth).toBe("Bearer test-token")
     expect(sent.body).toBeUndefined()
+  })
+
+  it("revokeInvite rejects with the current trip when the link was already replaced", async () => {
+    const trip = makeTrip({ invites: [{ token: "new", role: "editor", createdAt: "2026-06-01T00:00:00Z" }] })
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ error: "invite_changed", trip }, 409))
+
+    const err = await revokeInvite(getToken, "lisbon", "old").catch((e: unknown) => e)
+    expect(isInviteChanged(err)).toBe(true)
+    expect((err as { trip: Trip }).trip).toEqual(trip)
   })
 
   it("joinTrip posts the display name when there is one", async () => {
