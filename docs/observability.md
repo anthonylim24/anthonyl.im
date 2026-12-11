@@ -59,13 +59,15 @@ Product analytics in the PostHog project on the US cloud. The browser half is of
 
 | Piece | Where | Does |
 |-------|-------|------|
-| Starter | `frontend/src/lib/analytics.ts` | `installAnalytics` (main.tsx) fetches the lazy `posthog` chunk after `load`. `track` and `identify` hold up to 20 calls until it is in. The typed event list (`AnalyticsEvents`) lives here |
+| Starter | `frontend/src/lib/analytics.ts` | `installAnalytics` (main.tsx) fetches the lazy `posthog` chunk at idle after the first route commit. `track` and `identify` hold up to 20 calls until it is in. The typed event list (`AnalyticsEvents`) lives here |
 | Client | `frontend/src/lib/posthogClient.ts` | `posthog.init` with pinned `defaults`, `before_send` (`prepareEvent`), replay masking (passwords only), `tracing_headers` for same-origin requests |
 | Identity | `AnalyticsIdentity` in `frontend/src/lib/clerkProvider.tsx` | Identifies a signed-in visitor by Clerk user id; resets after sign-out |
 | Proxy | `server/src/posthogProxy.ts`, at `/_lens/*` | Forwards to `us.i.posthog.com` (scripts and config to `us-assets`), with the visitor's address and no cookies. Rate limited to 600 a minute per client, kept out of the access log and the service worker |
 | LLM analytics | `server/src/posthogCapture.ts`, called by `POST /api/invoke` | One `$ai_generation` per Lim reply: provider, model, latency, time to first text, length, Jev's route, errors. Never the prompt or the answer. Linked to the visitor's replay through posthog-js's `X-POSTHOG-*` headers. Reads the same public key at runtime |
 
 What is recorded (the site's owner chose full capture, Dec 2026; `frontend/public/privacy.html` says so):
+
+The recorder and surveys start with PostHog; replay and tracing don't cover activity before the SDK starts.
 
 - Every app, Trips and sign-in included, gets replay, clicks with their text, rage and copy events, and the tab title. Replay records typed text (`maskAllInputs: false`); only password fields are masked. Nothing on the page carries `ph-no-capture`.
 - Every string in every event still goes through `scrubText` (`frontend/src/lib/privacyScrub.ts`, shared with Sentry): invite tokens and query strings are cut, because they are keys to a trip or an account. Replay's network tab gets the same through `maskCapturedNetworkRequestFn`.

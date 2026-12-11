@@ -16,7 +16,7 @@ if (import.meta.env.PROD) {
   installErrorReporting()
   // Sentry's SDK loads after the page has; nothing loads without a DSN.
   installSentry()
-  // PostHog's SDK loads after the page has; nothing loads without a key.
+  // PostHog's SDK loads at idle after the first route commit.
   installAnalytics()
   // Third-party analytics waits for the page; it never delays first paint.
   // So do reports an earlier, blocked load could not send.

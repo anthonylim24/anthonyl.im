@@ -1,8 +1,9 @@
 import { importWithRetry } from './lazyRetry'
+import { onRouteCommitted } from './routeCommit'
 
 // Product analytics (PostHog, docs/observability.md#posthog) and Inflect.
 // This file is all the entry carries: the PostHog SDK is the lazy
-// `posthogClient` chunk, fetched after the page's `load`, only in a
+// `posthogClient` chunk, fetched at idle after the first route commit, only in a
 // production build with VITE_POSTHOG_KEY set and no browser opt-out signal.
 // Before then, and when it never loads, `track` and `identify` are held or
 // dropped: no caller waits on analytics or learns whether it is on.
@@ -106,7 +107,7 @@ function hold(call: Held): void {
   if (held.length < MAX_HELD) held.push(call)
 }
 
-/** Start PostHog after the page's `load`. Does nothing without a key, in development, or under an opt-out. */
+/** Start PostHog at idle after the first route commit. */
 export function installAnalytics(target: Window = window, found: PostHogConfig | null = getPostHogConfig()): void {
   config = found
   if (!found) return
@@ -123,8 +124,11 @@ export function installAnalytics(target: Window = window, found: PostHogConfig |
         held = []
       })
   }
-  if (target.document.readyState === 'complete') start()
-  else target.addEventListener('load', start, { once: true })
+  const unsubscribe = onRouteCommitted(() => {
+    unsubscribe()
+    if (typeof target.requestIdleCallback === 'function') target.requestIdleCallback(start, { timeout: 10_000 })
+    else target.setTimeout(start, 3_000)
+  })
 }
 
 /** Record a product event. */
