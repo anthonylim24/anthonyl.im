@@ -37,8 +37,8 @@ begin
    for update;
   if not found then return 0; end if;
 
-  -- The post as the most recent other user who finished it with at least
-  -- one place saved it. What they removed since does not count.
+  -- Prefer real worker runs (a claim increments attempts) to instant copies.
+  -- Rank by the last pipeline step, not updated_at, which a resubmit bumps.
   select j.post_id into source_post_id
     from public.instagram_jobs j
    where j.dedupe_key = p_dedupe_key
@@ -49,12 +49,12 @@ begin
        select 1 from public.instagram_places ip
         where ip.post_id = j.post_id and ip.user_id = j.user_id
      )
-   order by j.updated_at desc
+   order by (j.attempts > 0) desc, coalesce(j.step_started_at, j.created_at) desc, j.id desc
    limit 1;
   if not found then return 0; end if;
 
   -- Every distinct place any other user's finished import of the post saved,
-  -- whatever they did to it since; the newest import's copy of each wins.
+  -- whatever they did to it since; prefer the newest worker's copy of each.
   insert into public.instagram_places
     (post_id, user_id, name, name_romanized, city, category, address,
      lat, lng, google_place_id, phone, rating, business_types,
@@ -74,7 +74,8 @@ begin
          and j.dedupe_key = p_dedupe_key
          and j.user_id <> p_user_id
          and j.status = 'done'::ig_job_status
-       order by coalesce(ip.google_place_id, ip.name), j.updated_at desc, ip.id desc
+       order by coalesce(ip.google_place_id, ip.name), (j.attempts > 0) desc,
+                coalesce(j.step_started_at, j.created_at) desc, j.id desc, ip.id desc
     ) found
   on conflict do nothing;
 

@@ -206,6 +206,22 @@ describe('ig_share_places_from_other_user on Postgres', () => {
     expect(await job('alice')).toMatchObject({ status: 'pending', step: 'queued', post_id: null });
   });
 
+  test('a newer worker extraction supplies the place details even after an older caption job is resubmitted', async () => {
+    const postId = await finishedImport('caption');
+    await db.exec(`update public.instagram_jobs
+      set attempts = 1, step_started_at = now() - interval '1 hour', updated_at = now() + interval '1 minute'
+      where user_id = 'caption'`);
+    await db.query(
+      `insert into public.instagram_jobs (user_id, url, dedupe_key, status, step, post_id, attempts, step_started_at)
+       values ('video', $1, $1, 'done', 'done', $2, 1, now())`, [key, postId]);
+    await db.query(
+      `insert into public.instagram_places (post_id, user_id, name, google_place_id, signal_source)
+       values ($1, 'video', 'Cafe seen in the video', 'g-0', 'transcript')`, [postId]);
+
+    expect(await enqueueAndShare('carol')).toBe(3);
+    expect(await places('carol')).toContainEqual({ name: 'Cafe seen in the video', status: 'extracted' });
+  });
+
   test('only the service role may call ig_share_places_from_other_user', async () => {
     const res = await db.query<{ role: string; allowed: boolean }>(
       `select r as role, has_function_privilege(r, 'public.ig_share_places_from_other_user(text, text)', 'execute') as allowed
