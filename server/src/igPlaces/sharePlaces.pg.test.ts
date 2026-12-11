@@ -160,6 +160,26 @@ describe('ig_share_places_from_other_user on Postgres', () => {
     ]);
   });
 
+  test('a partial copy whose only place was removed does not replace a complete extraction', async () => {
+    const postId = await finishedImport('alice');
+    await db.query(`update public.instagram_jobs set updated_at = now() - interval '1 hour' where user_id = 'alice'`);
+    // Bob already has two of the post's places from another post, so his
+    // share gets only the third, which he then removes.
+    const other = await db.query<{ id: number }>(
+      `insert into public.instagram_posts (dedupe_key, url) values ('B', 'B') returning id`);
+    for (const i of [1, 2]) {
+      await db.query(
+        `insert into public.instagram_places (post_id, user_id, name, google_place_id) values ($1, 'bob', $2, $3)`,
+        [other.rows[0].id, extracted[i], `g-${i}`]);
+    }
+    expect(await enqueueAndShare('bob')).toBe(1);
+    await remove('bob', ['Cafe Mallory']);
+
+    expect(await enqueueAndShare('carol')).toBe(3);
+    expect(await places('carol')).toEqual(everyPlace);
+    expect(await job('carol')).toEqual({ status: 'done', step: 'done', post_id: postId });
+  });
+
   test('with no other finished import the job is left for the pipeline', async () => {
     expect(await enqueueAndShare('alice')).toBe(0);
     expect(await places('alice')).toEqual([]);

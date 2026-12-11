@@ -5,9 +5,12 @@
 -- first importer of a post decided which places every later importer got,
 -- and the later importer learned which ones they had kept.
 --
--- Now the source is the most recent other user's finished job for the post
--- that has any places, and every place the extraction produced is copied as
--- 'extracted'. Status is the only column a user can change on a place, so the
+-- Now the source is the other user's finished job for the post with the most
+-- places, whatever their status (newest first on a tie), and every one of
+-- them is copied as 'extracted'. A share skips places the receiver already
+-- has from another post (one row per Google place per user), so a shared
+-- copy can be partial; ranking by size keeps a complete extraction ahead of
+-- it. Status is the only column a user can change on a place, so the
 -- copy no longer depends on any user's edits; the source user's own rows are
 -- untouched. Same signature and return value; no server change depends on it,
 -- so it can be applied before or after deploy, and is safe to rerun.
@@ -46,7 +49,9 @@ begin
        select 1 from public.instagram_places ip
         where ip.post_id = j.post_id and ip.user_id = j.user_id
      )
-   order by j.updated_at desc
+   order by (select count(*) from public.instagram_places ip
+              where ip.post_id = j.post_id and ip.user_id = j.user_id) desc,
+            j.updated_at desc
    limit 1;
   if not found then return 0; end if;
 

@@ -443,8 +443,8 @@ end $$;
 
 -- Cross-user place sharing.
 -- Called after enqueue. If another user has a done job for this same
--- dedupe_key with places, copy every place that extraction produced (not
--- only those that user kept) to the calling user and mark the calling user's
+-- dedupe_key with places, copy every place of the one with the most places
+-- (whatever their status, so not only those that user kept) to the calling user and mark the calling user's
 -- (still pending) job as done so the pipeline doesn't re-run. Returns how
 -- many of the post's places the caller now has (0 = nothing shared, do the
 -- normal pipeline run).
@@ -478,7 +478,9 @@ begin
        select 1 from public.instagram_places ip
         where ip.post_id = j.post_id and ip.user_id = j.user_id
      )
-   order by j.updated_at desc
+   order by (select count(*) from public.instagram_places ip
+              where ip.post_id = j.post_id and ip.user_id = j.user_id) desc,
+            j.updated_at desc
    limit 1;
   if not found then return 0; end if;
 
