@@ -743,11 +743,11 @@ describe('process: share links', () => {
 });
 
 describe('process: paid lookups per post', () => {
-  test('a 500-place extraction geocodes and checks busyness for only the cap, a few at a time', async () => {
+  test('a 500-place extraction geocodes and saves only the cap, a few at a time', async () => {
     const many: VotedPlace[] = Array.from({ length: 500 }, (_, i) => ({
       ...voted, name: `Place ${i}`, confidence: (i % 100) / 100,
     }));
-    let geocodeCalls = 0, busynessCalls = 0, inFlight = 0, peak = 0;
+    let geocodeCalls = 0, inFlight = 0, peak = 0;
     const lookup = async <T>(value: T): Promise<T> => {
       inFlight++;
       peak = Math.max(peak, inFlight);
@@ -761,18 +761,16 @@ describe('process: paid lookups per post', () => {
       buildBundle: mock(async () => ({ caption: 'cap', hashtags: [], mentions: [] })),
       extract: mock(async () => many),
       geocode: async (v) => { geocodeCalls++; return lookup({ ...enriched, name: v.name, confidence: v.confidence }); },
-      fetchBusyness: async () => { busynessCalls++; return lookup({ busyness: 'quiet' as const, source: 'inferred' as const, confidence: 0.5 }); },
       savePlaces, complete: mock(async () => undefined), fail: mock(async () => undefined),
       setStep: mock(async () => undefined), log: mock(async () => undefined),
     });
     await proc({ id: 1, userId: 'u', url: 'https://www.instagram.com/reel/A', dedupeKey: 'https://www.instagram.com/reel/A' } as any);
 
     expect(geocodeCalls).toBe(MAX_PLACES_PER_POST);
-    expect(busynessCalls).toBe(MAX_PLACES_PER_POST);
     expect(peak).toBeLessThanOrEqual(4);
     const saved = savePlaces.mock.calls[0][2];
     expect(saved.length).toBe(MAX_PLACES_PER_POST);
-    expect(saved.every((p) => p.confidence >= 0.95 && p.busyness === 'quiet')).toBe(true);
+    expect(saved.every((p) => p.confidence >= 0.95 && p.busyness === null)).toBe(true);
   });
 
   test('a job past its deadline starts no more queued lookups', async () => {
@@ -788,7 +786,6 @@ describe('process: paid lookups per post', () => {
         await Bun.sleep(5);
         return { ...enriched, name: v.name };
       },
-      fetchBusyness: mock(async () => ({ busyness: 'quiet' as const, source: 'inferred' as const, confidence: 0.5 })),
       savePlaces: mock(async () => undefined), complete: mock(async () => undefined), fail: mock(async () => undefined),
       setStep: mock(async () => undefined), log: mock(async () => undefined),
     };
@@ -800,7 +797,6 @@ describe('process: paid lookups per post', () => {
 
     expect(d.fail).toHaveBeenCalledTimes(1);
     expect(geocodeCalls).toBe(4);
-    expect(d.fetchBusyness).not.toHaveBeenCalled();
     expect(d.savePlaces).not.toHaveBeenCalled();
   });
 
