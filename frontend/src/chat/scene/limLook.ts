@@ -432,7 +432,13 @@ export function plastic(u: LimUniforms, albedo: V3, o: LitOptions = {}): THREE.M
   const n = o.normal ?? normalize(normalView)
   // A drawn surface (a toy) sits on the floor with a soft crease in place of a line at its contact.
   const creased = vec4(toned.rgb.mul(mix(float(0.78), float(1), contact())).add(o.lamp ?? vec3(0)), toned.a)
-  m.outputNode = o.line ? inked(creased, o.line, lineCover(u, edgeDistance(), n).mul(o.lineShare ?? 1)) : toned
+  if (o.line) {
+    // A line round a curve no wider than itself aliased (the rocket's fins and nose under WebGL2, which has
+    // no temporal resolve to smooth it): it fades out as the curve's radius falls from 2.5 lines to 0.8.
+    const edge = edgeOf()
+    const fade = smoothstep(u.lineWidth.mul(0.8), u.lineWidth.mul(2.5), edge.radius)
+    m.outputNode = inked(creased, o.line, lineCover(u, edge.distance, n).mul(fade).mul(o.lineShare ?? 1))
+  } else m.outputNode = toned
   return m
 }
 
@@ -444,10 +450,21 @@ export function plastic(u: LimUniforms, albedo: V3, o: LitOptions = {}): THREE.M
  * stops short of zero at the edge, thinning the line to nothing).
  */
 function edgeDistance(): F {
+  return edgeOf().distance
+}
+
+/**
+ * `edgeDistance`, and the radius of the curve the silhouette turns round there, in device pixels: near a
+ * rounded edge the view angle's cosine is about `sqrt(2d / R)` and its slope `1 / (R × cos)`, so `R` is
+ * one over their product. Where `R` is no wider than a line (a fin's thin rim, a cone's tip, a small
+ * toy far off) the guess flips from pixel to pixel and a line drawn by it came out ragged.
+ */
+function edgeOf(): { distance: F; radius: F } {
   const facing = abs(dot(normalize(normalViewGeometry), positionViewDirection))
+  const slope = max(length(vec2(dFdx(facing), dFdy(facing))), 1e-4)
   // Near a rounded silhouette the view angle falls off as the square root of the distance, so the
   // straight-line guess lands twice as far out as the edge really is.
-  return facing.div(max(length(vec2(dFdx(facing), dFdy(facing))), 1e-4)).mul(0.5)
+  return { distance: facing.div(slope).mul(0.5), radius: float(1).div(max(facing.mul(slope), 1e-4)) }
 }
 
 /**
@@ -481,6 +498,8 @@ export type Drawn = {
   width: number
   /** 1 for a glowing toy's body: it lights up at night (`toyFill`). */
   lamp: number
+  /** 1 for a gummy toy's body: its colour deepens through its thickness (`toyFill`). */
+  gummy: number
 }
 
 /**
@@ -497,6 +516,9 @@ export function drawnWidth(): F {
 }
 function drawnLamp(): F {
   return uniform(0).onObjectUpdate(({ material }) => (material?.userData as Partial<Drawn> | undefined)?.lamp ?? 0) as unknown as F
+}
+function drawnGummy(): F {
+  return uniform(0).onObjectUpdate(({ material }) => (material?.userData as Partial<Drawn> | undefined)?.gummy ?? 0) as unknown as F
 }
 /** 1 while the drawn object is in hand (`userData.onTop`), for `nearDepth`. */
 export function drawnOnTop(): F {
@@ -1129,7 +1151,9 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
     // The line leans toward ink, so a pale toy keeps its edge on the pale sky, and more at night, so toys
     // side by side stay apart when the light is low.
     const line = mix(base.mul(0.42), inkOf(u), mix(float(0.45), float(0.6), u.night))
-    mat = plastic(u, painted.mul(mix(float(1), float(0.86), u.night)), { glow: base, line, lamp: lampLight(u, base) })
+    const m = plastic(u, painted.mul(mix(float(1), float(0.86), u.night)), { glow: base, line, lamp: lampLight(u, base), rough: 0.42, coatRough: 0.09 })
+    m.emissiveNode = toyDepth(u, base).add((m.emissiveNode as V3 | null) ?? vec3(0))
+    mat = m
   } else {
     const n = normalize(normalView)
     const shade = mask ? mix(drawn('shade'), drawn('inkShade'), mask) : drawn('shade')
@@ -1146,6 +1170,23 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
   }
   mat.vertexNode = nearDepth(onTop)
   return mat
+}
+
+/**
+ * What makes a toy soft-touch rather than hard plastic: light carried under its skin into the side away
+ * from the key, in a deeper version of its colour (a gummy's much more, and its middle, the long way
+ * through, deeper still), and a soft sheen at the graze from the satin coat.
+ */
+function toyDepth(u: LimUniforms, base: V3): V3 {
+  const n = normalize(normalView)
+  const facing = saturate(dot(n, positionViewDirection))
+  const gummy = drawnGummy()
+  const deep = saturation(base, 1.6).mul(base)
+  const under = saturate(float(0.55).sub(dot(n, LIGHT).mul(0.6)))
+  const carried = deep.mul(under.mul(mix(float(0.07), float(0.2), gummy)))
+  const core = deep.mul(smoothstep(0.55, 1, facing).mul(gummy).mul(0.12))
+  const sheen = mix(base, vec3(1), 0.7).mul(pow(float(1).sub(facing), 3).mul(mix(float(0.1), float(0.05), u.night)))
+  return carried.add(core).add(sheen).mul(mix(float(1), float(0.6), u.night)) as unknown as V3
 }
 
 /**
