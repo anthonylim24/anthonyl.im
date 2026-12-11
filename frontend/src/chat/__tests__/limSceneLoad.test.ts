@@ -154,6 +154,29 @@ describe('createLimScene warm-up', () => {
   })
 })
 
+describe('the ball pit, which fetches its own code', () => {
+  it('says so when the chunk does not load, and lets the next pour try again', async () => {
+    const { host } = watchedHost()
+    const said: string[] = []
+    // The one easter egg that fetches code, on a page whose network has gone.
+    vi.doMock('../scene/limPit', () => {
+      throw new Error('chunk 404')
+    })
+    const scene = await createLimScene({ ...options(host), reducedMotion: true, onNotice: (line) => said.push(line) })
+    scene.stunt('pit')
+    // The still pit is worked out in one message, which shows nothing while it runs: the page says so.
+    expect(said).toEqual(['Filling the ball pit.'])
+    await vi.waitFor(() => expect(said).toHaveLength(2))
+    expect(said[1]).toMatch(/did not load/)
+    // Nothing is held against it: asking again fetches the chunk again.
+    scene.stunt('pit')
+    await vi.waitFor(() => expect(said).toHaveLength(4))
+    expect(said[3]).toMatch(/did not load/)
+    vi.doUnmock('../scene/limPit')
+    scene.dispose()
+  })
+})
+
 describe('createLimScene under reduced motion', () => {
   it('keeps nothing of a jelly bean Lim has eaten, however many it is fed', async () => {
     const { host } = watchedHost()

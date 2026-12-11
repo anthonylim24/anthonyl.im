@@ -53,6 +53,67 @@ describe('Swarm', () => {
     }
   })
 
+  it('keeps a ball a body squeezes out of the pit in the pit', () => {
+    // A body wider than the gap under it pushes the balls beneath it out along its own surface, and that
+    // surface runs below the floor: the walls have already had their turn by then, so nothing put the ball
+    // back. Lim's breath walked the balls under his seat down through the mat this way, and one that got out
+    // sideways kept going, taking the contact grid with it.
+    // The seat's underside is below the floor, as Lim's is, and the ball is under its middle, where its
+    // surface pushes the ball straight down and the weight of a pit would hold it there.
+    const seat: Mover = { c: [0, 0.4, 0], half: [0.6, 0.5, 0.5], v: [0, 0, 0], push: [0, 0, 0], hit: false }
+    const s = new Swarm(40)
+    s.add(0, 0.07, 0, 0, 0, 0, 0.07)
+    const w = world({ movers: [seat] })
+    for (let f = 0; f < 240; f++) {
+      // Breathing, as Lim does: the seat's surface moves over the balls under it.
+      const t = f / 60
+      seat.half[1] = 0.5 + Math.sin(t * 2.6) * 0.012
+      seat.c[1] = 0.4 + Math.sin(t * 2.6) * 0.015
+      seat.v[1] = Math.cos(t * 2.6) * 0.015 * 2.6
+      s.step(1 / 60, w)
+    }
+    // On the mat, not under it, and still asleep: the pen puts it back without handing it the correction as
+    // speed, so a ball the body leans on rests there instead of trading pushes with it.
+    expect(lowest(s)).toBeGreaterThan(-0.01)
+    expect(s.awake).toBe(0)
+  })
+
+  it('steps a pit one of whose balls is far outside it, and brings that ball back', () => {
+    // The grid is laid over where the balls are, so one ball a long way out used to size it over its whole
+    // flight: 30,000 cells became more than a browser will allocate, and the step threw instead of running.
+    const s = new Swarm(40)
+    pour(s, 20)
+    run(s, 1, world())
+    s.add(1e5, 1e5, 1e5, 0, 0, 0, 0.1)
+    expect(() => run(s, 0.5, world())).not.toThrow()
+    for (let i = 0; i < s.count; i++) {
+      expect(Math.abs(s.p[i * 3])).toBeLessThanOrEqual(3 - s.r[i] + 1e-4)
+      expect(s.p[i * 3 + 1]).toBeLessThanOrEqual(6 - s.r[i] + 1e-4)
+    }
+    expect(lowest(s)).toBeGreaterThan(-0.01)
+  })
+
+  it('leaves a ball lying alone outside the heap a heap would slope away from', () => {
+    // The leaning walls are the slope of a heap, not a cage round the pit: one ball resting by itself well
+    // outside them stays where it fell, which is what tells a poured pit from a moulded one. Clamped to the
+    // slope instead, it crept in towards the middle for as long as the pit stood.
+    const w = world({ lean: 0.6 })
+    const s = new Swarm(8)
+    s.add(2.6, 0.1, 0.8, 0, 0, 0, 0.1)
+    run(s, 4, w)
+    expect(s.p[0]).toBeCloseTo(2.6, 2)
+    expect(s.p[2]).toBeCloseTo(0.8, 2)
+    // A heap's own balls are still held to its slope: a column of them comes out narrower at the top.
+    const heap = new Swarm(600)
+    for (let i = 0; i < 600; i++) heap.add(Math.sin(i * 2.4) * 2.6, 0.5 + i * 0.03, Math.cos(i * 1.7) * 0.9, 0, 0, 0, 0.1)
+    run(heap, 8, w)
+    const spread = (above: number) => {
+      const xs = Array.from({ length: heap.count }, (_, i) => i).filter((i) => heap.p[i * 3 + 1] > above)
+      return xs.length ? Math.max(...xs.map((i) => Math.abs(heap.p[i * 3]))) : 0
+    }
+    expect(spread(0.5)).toBeLessThan(spread(0.05))
+  })
+
   it('bounces a ball off a static collider', () => {
     const s = new Swarm(4)
     const bar = capsuleCollider([-1, 1, 0], [1, 1, 0], 0.05)
@@ -127,12 +188,17 @@ describe('Swarm', () => {
     const top = (inside: (x: number) => boolean) => Math.max(...Array.from({ length: s.count }, (_, i) => (inside(s.p[i * 3]) ? s.p[i * 3 + 1] : 0)))
     expect(top((x) => Math.abs(x) < 1.2)).toBeGreaterThan(top((x) => Math.abs(x) > 2.6) + 0.1)
     expect(Array.from({ length: s.count }, (_, i) => i).filter((i) => s.p[i * 3 + 2] > 0.7 && Math.abs(s.p[i * 3]) < 0.6).length).toBeGreaterThan(10)
-    // No ball stands outside the cone (one still rolling off the heap's edge may be on its way back in).
+    // A ball the heap holds keeps to the heap's slope, give or take how softly it is applied; a ball that
+    // rolled clear of the heap keeps where it came to rest, outside it, which is what a pit looks like.
+    let outside = 0
     for (let i = 0; i < s.count; i++) {
       if (!s.asleep[i]) continue
       const shrink = 0.6 * Math.max(0, s.p[i * 3 + 1] - s.r[i]) + s.r[i]
-      expect(Math.hypot(s.p[i * 3] / (4 - shrink), s.p[i * 3 + 2] / (1.6 - shrink))).toBeLessThan(1 + 1e-3)
+      const rho = Math.hypot(s.p[i * 3] / (4 - shrink), s.p[i * 3 + 2] / (1.6 - shrink))
+      if (rho > 1 + 1e-3) outside++
+      if (s.crowd[i] >= 4) expect(rho).toBeLessThan(1.3)
     }
+    expect(outside).toBeGreaterThan(0)
   })
 
   it('lets balls asleep on a body fall once the body has gone, leaving none in mid-air', () => {

@@ -13,20 +13,30 @@ import { BALL_R, BALL_SPREAD, pitLayout } from './pitLayout'
 
 /** Darkest a buried ball gets (its tint), from 3 crowding neighbours up to 10. */
 const CROWD_DARK = 0.42
-/** No step covers more than this, and a gap is caught up in at most `MAX_CATCH_UP` of them (half a second):
- * a stalled tab picks up where it was instead of jumping. */
+/** A step covers `MAX_DT` while there is time for it, and a gap is caught up over at most `MAX_CATCH_UP` of
+ * them (half a second): a stalled tab picks up where it was instead of jumping. */
 const MAX_DT = 1 / 30
 const MAX_CATCH_UP = 15
-/** What one message may spend catching up: about the gap it was handed, so the pit keeps step with the frames
- * that draw it, but never under `MIN_BUDGET_MS` (two frames' worth, so a quick page still catches up in one go)
- * and never over `MAX_BUDGET_MS`. The caller hands the pit the wall time since the last step, so on a machine
- * that draws slowly that gap is long and the catch-up is many steps; unbudgeted, a pit of 10,000 answered one
- * message in up to 37 s here, and every push, drain and reset waited that long, the balls standing still and
- * then jumping. Over budget the pit falls behind the clock and runs slow, which the eye forgives.
- * `COST_EASE` is how fast its estimate of a step's cost comes back down. */
+/** What one message may spend catching up: the gap it was handed, so a worker thread may use the time between
+ * the frames it is feeding, but never under `MIN_BUDGET_MS` (two frames' worth, so a quick page catches up in
+ * one go) and never over `MAX_BUDGET_MS`. Unbudgeted, a pit of 10,000 answered one message in up to 37 s here,
+ * and every push, drain and reset waited that long, the balls standing still and then jumping.
+ *
+ * The ceiling is the whole half-second gap a slow renderer hands the pit, because at 250 ms it was below what
+ * that gap honestly costs: the pit then covered a sixth of its gap, every frame found balls awake and
+ * re-uploaded all 5,000 of them, and a 5,000-ball pour never came to rest. Covering less time is the only way
+ * out of a step the machine cannot afford — a longer step is not: measured, a step of 1.5 × `MAX_DT` leaves
+ * the settled bed a fifth shallower (balls pass into each other) and 1.5% of them never sleep.
+ *
+ * The budget is spent, not predicted: the loop asks the clock after each step and stops once the budget is
+ * gone, so a message overruns by one step at worst. Predicting it from what the last steps cost was worse than
+ * nothing. On a box where the renderer and the worker share the cores, one contended message measured 750 ms a
+ * step, eight times the next one's; the prediction then held the pit to two steps a message while the estimate
+ * came back down, and on a machine of 200 ms steps it held it there for good -- two steps of a half-second gap
+ * is 13% of real time against the 20% the budget itself affords, and at 13% a 5,000-ball pour was still 1,692
+ * balls awake and piled 4.35 high at the end of 40 s, where spending the budget left 63 awake in a 1.15 bed. */
 const MIN_BUDGET_MS = 32
-const MAX_BUDGET_MS = 250
-const COST_EASE = 0.25
+const MAX_BUDGET_MS = 500
 /** How many ball diameters of other balls have to stand between a ball and the eye before it is left out of
  * the frame, how many bins the depth buffer that works that out may have across, and how close to the eye a
  * ball may be and still be binned (nearer than that it is behind the camera or inside it, and is drawn). */
@@ -35,6 +45,10 @@ const COVER_CELLS = 192
 const MIN_DEPTH = 0.05
 /** How far the camera moves before a settled pit is written again, to see round what covered a ball. */
 const EYE_MOVE = 0.05
+/** This share of a pour misses the drop box and comes down anywhere on the mat. A bed every ball of which is
+ * inside one box reads as moulded: a pit is told by the few balls lying alone outside the heap, and the
+ * heap's slope (`Swarm`'s `lean`) leaves a lone ball where it fell. */
+const STRAY = 0.025
 /** A `settle` message runs at most this many seconds of simulation, pouring over the first of them. */
 const MAX_SETTLE_S = 30
 const SETTLE_POUR_STEPS = 60
@@ -46,8 +60,10 @@ export type PitStep = {
   world: Omit<SwarmWorld, 'colliders' | 'movers'>
   colliders: readonly Collider[]
   bodies: readonly PitBody[]
-  /** Balls to drop this step, spread evenly over the box (from `y` up), so a big pour lies wide instead of piling up; `size` scales their radii. */
-  drop: { n: number; minX: number; maxX: number; y: number; minZ: number; maxZ: number; size: number }
+  /** Balls to drop this step, spread evenly over the box (from `y` up), so a big pour lies wide instead of
+   * piling up; `size` scales their radii, and `rate` is the balls a second of simulated time the pour runs at,
+   * which is what `n` of them arrive at here (`settle` pours the lot instead). */
+  drop: { n: number; rate: number; minX: number; maxX: number; y: number; minZ: number; maxZ: number; size: number }
   /** Floor thumps as (x, z, power, radius) runs of four. */
   shocks: number[]
   /** 1 while the pit stands, down to 0 as it drains; 0 empties it. */
@@ -67,6 +83,12 @@ export type PitFrame = {
   fresh: boolean
   count: number
   awake: number
+  /** Simulated seconds this message covered. Short of the gap it was handed, the pit is behind the wall clock
+   * because the machine cannot afford the steps; the owner's dev frame hook reports it. */
+  simS: number
+  /** Balls of `drop.n` this message actually poured: what `drop.rate` affords over the simulated time it
+   * covered. The owner pours the rest next time, so no step is ever handed a slab of balls. */
+  poured: number
   /** Hardest landing on the floor this step. */
   impact: number
   /** Impulse the balls gave each body, three numbers per body, and 1 per body a ball touched. */
@@ -89,8 +111,6 @@ export class PitHost {
   private readonly layout: ReturnType<typeof pitLayout>
   private readonly movers: Mover[] = []
   private shrunk = 1
-  /** What one small step has been costing, in ms: the budget for how many the next message may take. */
-  private perStep = 1e-3
   /** What the last written frame holds: instances per colour then shadows, and the balls' middle. */
   private readonly counts: number[] = []
   private cx = 0
@@ -119,28 +139,34 @@ export class PitHost {
     const hit = new Uint8Array(movers.length)
     const colliderHit = new Float32Array(s.colliders.length)
     let impact = 0
-    // A long gap (a slow frame, the page busy) is caught up in steps of at most `MAX_DT`, so the pour and the
-    // settling keep to the wall clock instead of slowing with the frame rate — as far as the budget allows.
-    // Past that the pit gives up catching up rather than giving up the message.
+    // A long gap (a slow frame, the page busy) is caught up over the whole gap, in as many steps as the
+    // budget affords and each as short as `MAX_DT` allows, so the pour and the settling keep to the wall
+    // clock instead of slowing with the frame rate.
     // `settle` instead runs the whole pour and then the pit to sleep, in this one message and on no budget:
     // a pit placed in one frame for a reader who asked for no motion.
     const settle = Math.min(MAX_SETTLE_S, Math.max(0, s.settle ?? 0))
-    const asked = Math.min(MAX_CATCH_UP, Math.max(1, Math.ceil(s.dt / MAX_DT - 1e-6)))
+    const cover = settle || Math.min(MAX_CATCH_UP * MAX_DT, Math.max(0, s.dt))
     const budget = Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
-    const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.min(asked, Math.floor(budget / this.perStep)))
-    const dt = settle ? MAX_DT : Math.min(MAX_DT, s.dt / steps)
-    // The pour still takes the time it takes, so the balls scatter as they would have.
-    const pouring = settle ? Math.min(steps, SETTLE_POUR_STEPS) : steps
+    const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.ceil(cover / MAX_DT - 1e-6))
+    const dt = settle ? MAX_DT : Math.min(MAX_DT, cover / steps)
+    // The pour arrives at `drop.rate` balls a second of the simulation the message covers, however many balls
+    // and however long a gap it was handed, and hands back what it could not afford. Metered instead against
+    // the share of its gap the message covered, a quota holding what an earlier message could not pour poured
+    // that debt inside the simulated time of this one, and the pour accelerated while the debt grew: measured
+    // through the owner's queue, three 500 ms gaps at 200 ms a step dropped 250, then 450, then 610 balls a
+    // simulated second, against a configured 250. Metered against the coverage alone it was worse still, the
+    // whole of a 1.4 s pour landing inside half a second of simulation.
+    // `settle` keeps its whole-pour window: every ball it was handed, over its first `SETTLE_POUR_STEPS`.
+    const perS = settle ? s.drop.n / Math.min(settle, SETTLE_POUR_STEPS * MAX_DT) : Math.max(0, s.drop.rate)
     // Shocks throw the balls already down, before this step's pour adds any.
     for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3])
     const t1 = performance.now()
-    let took = steps
+    let took = 0
     let dropped = 0
     for (let k = 0; k < steps; k++) {
-      // Over budget already, this is the last of them, and it pours whatever the message still owes.
-      const last = k + 1 === steps || (!settle && performance.now() - t1 > budget)
-      const due = last ? s.drop.n : Math.min(s.drop.n, Math.floor((s.drop.n * (k + 1)) / pouring))
-      this.drop(s.drop, due - dropped)
+      const covered = (k + 1) * dt
+      const due = Math.min(s.drop.n, Math.ceil(covered * perS))
+      this.drop(s.drop, due - dropped, s.world)
       dropped = due
       for (const c of s.colliders) c.hit = 0
       swarm.impact = 0
@@ -153,15 +179,15 @@ export class PitHost {
         if (m.hit) hit[j] = 1
       })
       s.colliders.forEach((c, j) => (colliderHit[j] = Math.max(colliderHit[j], c.hit)))
-      if (last || (settle && dropped >= s.drop.n && swarm.awake === 0)) {
-        took = k + 1
-        break
-      }
+      took = k + 1
+      // Out of budget, or a settle that is poured and asleep: the rest of the pour goes back to the caller.
+      if (settle ? dropped >= s.drop.n && swarm.awake === 0 : performance.now() - t1 > budget) break
     }
-    // What a step cost here, for the next message's budget: taken at once when it rises (the budget is there
-    // to be kept) and eased back down as the pit settles and gets cheap again.
-    const cost = (performance.now() - t1) / took
-    this.perStep = Math.max(1e-3, cost > this.perStep ? cost : this.perStep + (cost - this.perStep) * COST_EASE)
+    // A placed pit is a still pit: whatever is still rolling after its thirty seconds is laid down where it
+    // stands, since no later message will come to settle it. Left awake, a handful of strays held the stage
+    // off its calm path for as long as the pit stood -- measured, 32 balls of 5,000 -- and that is the one
+    // path a reader who asked for no motion is on.
+    if (settle) swarm.rest()
     // A camera that has moved sees round what covered a ball, so the frame is written again for it.
     let eyed = false
     if (s.eye && Math.hypot(s.eye[0] - this.eye[0], s.eye[1] - this.eye[1], s.eye[2] - this.eye[2]) > EYE_MOVE) {
@@ -172,14 +198,20 @@ export class PitHost {
     this.shrunk = s.shrink
     const frame = s.frame ?? new Float32Array(this.layout.length)
     if (fresh) this.write(frame, s.shrink, s.eye)
-    return { frame, fresh, count: swarm.count, awake: swarm.awake, impact, push, hit, colliderHit, counts: [...this.counts], cx: this.cx, cz: this.cz, ms: performance.now() - t0 }
+    return { frame, fresh, count: swarm.count, awake: swarm.awake, simS: took * dt, poured: dropped, impact, push, hit, colliderHit, counts: [...this.counts], cx: this.cx, cz: this.cz, ms: performance.now() - t0 }
   }
 
-  /** n balls spread evenly over the drop's box. */
-  private drop(d: PitStep['drop'], n: number) {
+  /** n balls spread evenly over the drop's box, bar the `STRAY` few that come down anywhere on the stage. */
+  private drop(d: PitStep['drop'], n: number, w: PitStep['world']) {
     const { swarm } = this
     for (let k = 0; k < n; k++) {
-      const i = swarm.add(d.minX + Math.random() * (d.maxX - d.minX), d.y + Math.random() * 0.4, d.minZ + Math.random() * (d.maxZ - d.minZ), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, (BALL_R + Math.random() * BALL_SPREAD) * d.size)
+      const stray = Math.random() < STRAY
+      const r = (BALL_R + Math.random() * BALL_SPREAD) * d.size
+      const x0 = stray ? w.minX + r : d.minX
+      const x1 = stray ? w.maxX - r : d.maxX
+      const z0 = stray ? w.minZ + r : d.minZ
+      const z1 = stray ? w.maxZ - r : d.maxZ
+      const i = swarm.add(x0 + Math.random() * Math.max(0, x1 - x0), d.y + Math.random() * 0.4, z0 + Math.random() * Math.max(0, z1 - z0), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, r)
       swarm.tag[i] = i % this.colours
     }
   }

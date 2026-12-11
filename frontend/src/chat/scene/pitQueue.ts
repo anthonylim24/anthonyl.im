@@ -7,7 +7,9 @@ import type { PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
 
 export type PitQueue = {
-  /** Balls still to drop, how many a second (wall time, so a slow frame rate does not slow the pour), and when the last dropped. */
+  /** Balls still to drop, how many a second, and when the last dropped (wall time, so a slow frame rate does
+   * not slow the pour). The simulation is handed `rate` as well and meters the pour at it against the
+   * simulated time a step covers, so what a step could not afford arrives at the same rate as the rest. */
   pending: number
   rate: number
   droppedAt: number
@@ -19,17 +21,35 @@ export type PitQueue = {
   count: number
   awake: number
   dropping: number
+  /** The last answer brought the first balls of a pit that was empty: a still stage says the pit is here on
+   * it. A fact of the answer, not of the pit object, so a pit that drained and was poured again says it too. */
+  arrived: boolean
   /** The buffer the last answer brought, to hand back with the next step. */
   frame: Float32Array | undefined
 }
+
+/**
+ * The share of the impulse the balls gave a body that the body takes: they gathered it over `simS` seconds of
+ * their own simulation, and the body has just moved `dt` of the scene's clock. The two agree at sixty frames a
+ * second; where the frames are slow they do not, and handing a body the lot threw Lim out of his own pit.
+ */
+export const pushShare = (simS: number, dt: number) => (simS > 1e-6 ? Math.min(1, Math.max(0, dt) / simS) : 1)
 
 /** Takes the simulation's last answer, if one came, into the queue. */
 export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   const got = sim.take()
   if (!got) return null
   q.frame = got.frame
+  q.arrived = !q.count && got.count > 0
   q.count = got.count
   q.awake = got.awake
+  // What the step ran out of budget to pour is owed again, as though it had never been handed over, so the
+  // next step may ask for the lot. Handed to one step instead, it was a slab of a thousand overlapping balls,
+  // and pushing that apart is what made the step after it dearer still; the simulation, holding the pour to
+  // `rate` against the time it covers, takes only that much of the debt whatever it is handed.
+  const left = Math.max(0, q.dropping - got.poured)
+  q.pending += left
+  q.droppedAt -= left / q.rate
   q.dropping = 0
   if (!got.count) {
     // Drained: the shocks still queued were for balls that are gone (none were waiting on a step in flight).
@@ -74,6 +94,7 @@ export function emptyPit(q: PitQueue, sim: PitSim | null) {
   q.count = 0
   q.awake = 0
   q.dropping = 0
+  q.arrived = false
   q.shocks.length = 0
   q.drainAt = Infinity
 }
