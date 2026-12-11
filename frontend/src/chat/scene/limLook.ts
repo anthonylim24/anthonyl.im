@@ -395,7 +395,7 @@ function nearBodies(u: LimUniforms, m: THREE.MeshPhysicalNodeMaterial, albedo: V
   // Their light changes slowly across a surface, so it is worked out at the vertices and blended between them.
   const near = vertexStage(surfaceLight(u.proxies, positionWorld, normalWorld, from)) as unknown as Node<'vec4'>
   m.aoNode = float(1).sub(near.a.mul(0.55))
-  const bounce = albedo.mul(near.rgb).mul(0.22)
+  const bounce = albedo.mul(near.rgb)
   return emissive ? emissive.add(bounce) : bounce
 }
 

@@ -30,9 +30,15 @@ export const MAX_PROXIES = 16
 export const MARGIN = 1.12
 /** Past this distance (in body radii) a body neither shades the floor nor lights it, unless its shadow falls there. */
 const REACH = 4
-/** A lamp's light at one body radius, against the key's 1: on a surface (its albedo times the bodies' bounce), and on the floor. */
-const LAMP = 70
-const FLOOR_LAMP = 6
+/** How much of the key and sky a body's side throws back onto a lit surface (times the surface's albedo). */
+const BOUNCE = 0.22
+/**
+ * A lamp's light at one body radius, against the key's 1: straight onto a surface facing it (times its
+ * albedo, not thrown back as the bounce is), and on the floor. As a bounce, at 70 × 0.22, the lantern
+ * left only a diluted glow on the duck beside it and Lim's near side, and a floor pool of 6 read mauve.
+ */
+const LAMP = 60
+const FLOOR_LAMP = 12
 
 function createBodies() {
   const slots = () => Array.from({ length: MAX_PROXIES }, () => new THREE.Vector4())
@@ -215,13 +221,13 @@ export function shadeFloor(px: Proxies, xz: Node<'vec2'>, c: V3, look: FloorLook
   const shaded = mix(c, look.shadow, vec3(1).sub(t.lit).mul(look.shade))
   const dim = mix(shaded, look.shadow, saturate(t.hidden).mul(look.occlusion))
   const caustic = slot(px.tone, 0).rgb.mul(t.caustic).mul(px.keyColor)
-  // A lamp's warm light falls on the floor as on a paler one: on the night floor's own violet it turned mauve and read as no light at all.
-  return dim.add(caustic.mul(look.caustic)).add(t.bounce.mul(c).mul(look.bounce)).add(t.lamp.mul(mix(c, vec3(1), 0.3)))
+  // A lamp's warm light falls on the floor as on a much paler one: on the night floor's own violet it turned mauve and read as no light at all.
+  return dim.add(caustic.mul(look.caustic)).add(t.bounce.mul(c).mul(look.bounce)).add(t.lamp.mul(mix(c, vec3(1), 0.85)))
 }
 
 /**
  * What the other bodies do to a lit surface at `p` facing `n` (world): the light they bounce onto it
- * (rgb, to multiply by its albedo) and the share of sky they hide (a). Slots before `from` are the
+ * and a lamp's own light on it (rgb, to multiply by its albedo) and the share of sky they hide (a). Slots before `from` are the
  * surface's own body (Lim's parts start past slot 0, which is Lim); any other body never shades
  * itself either, since its own surface faces away from its centre.
  */
@@ -237,7 +243,7 @@ export function surfaceLight(px: Proxies, p: V3, n: V3, from = 0): Node<'vec4'> 
       const share = saturate(n.dot(unit)).div(max(q.dot(q), 1))
       hidden.addAssign(share)
       const litSide = saturate(unit.dot(px.key).mul(-0.5).add(0.5))
-      bounce.addAssign(slot(px.tone, i).rgb.mul(px.keyColor.mul(litSide).add(px.sky)).mul(share).add(lampOf(px, i, share).mul(LAMP)))
+      bounce.addAssign(slot(px.tone, i).rgb.mul(px.keyColor.mul(litSide).add(px.sky)).mul(share.mul(BOUNCE)).add(lampOf(px, i, share).mul(LAMP)))
     })
     return vec4(bounce, saturate(hidden))
   })() as unknown as Node<'vec4'>
