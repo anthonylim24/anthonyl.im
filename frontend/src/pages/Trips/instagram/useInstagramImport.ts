@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { errorMessage } from "../../../effect/errors"
 import { isLive, jobProgress } from "./instagram"
 import {
@@ -45,7 +45,9 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
   const [jobs, setJobs] = useState<IgJob[]>([])
   const snapshot = useRef<IgJob[]>([])
   const [status, setStatus] = useState<ImportStatus>("loading")
+  /** Imports started here or still working when we found them. Keep their cards through completion. */
   const [sessionIds, setSessionIds] = useState<number[]>([])
+  const [, startTransition] = useTransition()
   /** Submits in flight, one batch of links each. Pastes can overlap. */
   const [batches, setBatches] = useState<ReadonlyArray<{ id: number; urls: string[] }>>([])
   const batchSeq = useRef(0)
@@ -108,10 +110,17 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
       if (mine !== seq.current) return
       next = next.filter(visible)
       snapshot.current = next
-      setJobs(next)
-      setStatus("ready")
-      const running = [...limits.current.keys()].filter((id) => next.some((job) => job.id === id && isLive(job)))
-      settle([...answered, ...running])
+      const liveIds = next.filter(isLive).map((job) => job.id)
+      const running = [...limits.current.keys()].filter((id) => liveIds.includes(id))
+      startTransition(() => {
+        setJobs(next)
+        setSessionIds((ids) => {
+          const discovered = liveIds.filter((id) => !ids.includes(id))
+          return discovered.length ? [...ids, ...discovered] : ids
+        })
+        setStatus("ready")
+        settle([...answered, ...running])
+      })
     } catch (err) {
       if (mine !== seq.current) return
       if (err instanceof IgNotConfiguredError) setStatus("unconfigured")
@@ -120,7 +129,7 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
     } finally {
       reading.current -= 1
     }
-  }, [getToken, settle])
+  }, [getToken, settle, startTransition])
 
   /** Try the first read again after it failed. */
   const reload = useCallback(() => {
@@ -129,6 +138,7 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
   }, [refresh])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the list commits only after the request resolves
     if (open) void refresh()
   }, [open, refresh])
 
