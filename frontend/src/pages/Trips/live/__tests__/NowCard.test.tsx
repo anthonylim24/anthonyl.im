@@ -198,6 +198,44 @@ function applied(update: ReturnType<typeof vi.fn<UpdateDay>>, trip: Trip, call =
 }
 
 describe("NowCard on the go", () => {
+  it("keeps saved directions context and the hotel shortcut when connectivity drops", () => {
+    const trip = hotelTrip()
+    const day = trip.days[1]!
+    const stay = day.items[0]!
+    day.items[0] = {
+      ...stay,
+      location: { name: "Hotel in Anguk", address: "21 Anguk-ro", source: "user" },
+      reservation: { type: "hotel", status: "confirmed", confirmation: "ANGUK-21" },
+    }
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true)
+    try {
+      renderWith(new Date("2026-05-28T04:42:00Z"), trip, {})
+      expect(screen.getByRole("link", { name: /^Transit to Gyeongbokgung Palace.*route unverified/ })).toBeInTheDocument()
+      expect(screen.getByText("Low confidence · Straight-line estimate, not a live route")).toBeVisible()
+
+      online.mockReturnValue(false)
+      act(() => window.dispatchEvent(new Event("offline")))
+      expect(screen.getByText(/Offline · Saved trip details are available/)).toBeVisible()
+      expect(screen.getByText("Leave by 1:46 PM")).toBeVisible()
+      expect(screen.getByText("21 Anguk-ro")).toBeVisible()
+      const details = screen.getByRole("button", { name: "Hotel details" })
+      expect(details).toHaveAttribute("aria-expanded", "false")
+      expect(screen.queryByText("ANGUK-21")).toBeNull()
+      fireEvent.click(details)
+      expect(details).toHaveAttribute("aria-expanded", "true")
+      expect(screen.getByText("ANGUK-21")).toBeVisible()
+      expect(screen.getByRole("link", { name: "Open stay in itinerary" })).toHaveAttribute("href", `${BASE}/day/d2#stop-stay`)
+      expect(screen.getByRole("link", { name: "Open today" })).toHaveAttribute("href", `${BASE}/day/d3#stop-palace`)
+      expect(screen.queryByRole("link", { name: /Directions to|Transit to|Route today|Back to hotel/ })).toBeNull()
+
+      online.mockReturnValue(true)
+      act(() => window.dispatchEvent(new Event("online")))
+      expect(screen.getByRole("link", { name: /^Directions to Gyeongbokgung Palace.*Walk/ })).toBeVisible()
+    } finally {
+      online.mockRestore()
+    }
+  })
+
   it("gives a viewer the way around, and no edits", () => {
     const update = vi.fn<UpdateDay>()
     renderWith(new Date("2026-05-28T02:00:00Z"), hotelTrip(), { onUpdateDay: update }) // 11:00, Bukchon under way
@@ -273,7 +311,7 @@ describe("NowCard on the go", () => {
     renderWith(new Date("2026-05-28T04:42:00Z"), trip, { canEdit: true, onUpdateDay: update })
     expect(screen.getByText("Next · any time today")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Myeongdong" })).toHaveAttribute("href", `${BASE}/day/d3#stop-myeongdong`)
-    expect(screen.getByRole("link", { name: /^Directions to Myeongdong/ })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /^Check in Maps: Myeongdong.*route unverified/ })).toBeInTheDocument()
     expect(screen.queryByText(/^in /)).toBeNull()
     // The rest of the list, in its order.
     expect(screen.getByRole("link", { name: /^Route today through the next 2 stops/ })).toBeInTheDocument()

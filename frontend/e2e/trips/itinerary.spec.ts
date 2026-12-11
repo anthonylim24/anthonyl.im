@@ -29,15 +29,10 @@ const headOf = (stop: Locator, title: string) => stop.getByRole('button').filter
 const nameOf = (stop: Locator) => stop.getByRole('textbox', { name: 'Name', exact: true })
 const toast = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text })
 
-/**
- * Opens a day once its weather band has settled. The band holds its space while
- * the weather loads and collapses when none comes back, which moves the stops
- * under a click already on its way.
- */
 async function openDay(page: Page, trip: Trip) {
   await page.goto(dayUrl(trip, 0))
   await expect(planOf(page, 1)).toBeVisible()
-  await expect(page.getByLabel('Loading the forecast')).toHaveCount(0)
+  await expect(page.getByLabel('Loading weather')).toHaveCount(0)
 }
 
 function isoFromToday(offset: number): string {

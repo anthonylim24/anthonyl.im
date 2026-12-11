@@ -23,6 +23,20 @@
 Routes are mounted in `server/src/mountApi.ts`. The keys each stage needs are checked
 in `server/src/config.ts`.
 
+Geocoding and venue verification finish before places are saved and the import
+is marked done. A separate worker classifies busyness from a durable lease on
+each saved row, with a bounded number of attempts. If a finished import is
+shared before classification, pending copies are also queued; classified
+copies retain the original data. Unfiltered reads include places with unknown
+busyness; `GET /extracted?busyness=…` matches only classified rows. The import
+sheet doesn't display busyness; its existing completion poll shows the places
+as soon as they're saved, and subsequent API reads see the classification.
+
+Apply `20261212_ig_deferred_busyness.sql` before deploying the worker. Existing
+rows are not backfilled by the queue. Traces include `instagram geocode` and
+`instagram save` under the import, and `instagram busyness` under the separate
+`instagram enrichment` trace.
+
 ## Kept pictures
 
 `media.ts` copies a post's first pictures into the private `ig-media` storage

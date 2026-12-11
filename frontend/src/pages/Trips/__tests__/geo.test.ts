@@ -415,4 +415,23 @@ describe("searchCenter", () => {
     expect(searchCenter([], honolulu)).toEqual(honolulu)
     expect(searchCenter([])).toBeNull()
   })
+
+  it("agrees with the original radius search on 600 stops, including repeats and a dateline cluster", () => {
+    const reference = (points: readonly typeof A[], hint?: typeof A) => {
+      const groups = points.map((p) => ({
+        points: points.filter((q) => distanceMeters(p, q) <= 60_000),
+        toHint: hint ? distanceMeters(p, hint) : 0,
+      }))
+      groups.sort((a, b) => b.points.length - a.points.length || a.toHint - b.toHint)
+      return centroid(groups[0]!.points)
+    }
+    const points = Array.from({ length: 600 }, (_, i) => {
+      const center = [A, sfo, { lat: -18, lng: i % 2 ? -179.9 : 179.9 }][Math.floor(i / 40) % 3]!
+      return i % 4 === 0 ? center : { lat: center.lat + Math.sin(i) * 0.2, lng: center.lng + Math.cos(i) * 0.05 }
+    })
+    expect(searchCenter(points)).toEqual(reference(points))
+    expect(searchCenter(points, sfo)).toEqual(reference(points, sfo))
+    const city = Array.from({ length: 600 }, (_, i) => ({ lat: A.lat + Math.sin(i) * 0.03, lng: A.lng + Math.cos(i) * 0.04 }))
+    expect(searchCenter(city)).toEqual(reference(city))
+  })
 })

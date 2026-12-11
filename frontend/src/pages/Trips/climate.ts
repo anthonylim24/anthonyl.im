@@ -344,6 +344,8 @@ interface Climate {
   typical: ReadonlyMap<string, TypicalDay>
   /** Days whose history has been asked for and has not answered yet. */
   pending: ReadonlySet<string>
+  /** Days requested from the archive for which it had no usable answer. */
+  missing: ReadonlySet<string>
 }
 
 const NO_DAYS: ReadonlyMap<string, TypicalDay> = new Map()
@@ -388,19 +390,21 @@ export function useClimate(groups: readonly ForecastRequest[], today: string): C
   }, [askingId])
 
   return useMemo(() => {
-    if (plans.length === 0) return { typical: NO_DAYS, pending: NO_IDS }
+    if (plans.length === 0) return { typical: NO_DAYS, pending: NO_IDS, missing: NO_IDS }
     const answered = loaded.id === askingId
     const typical = new Map<string, TypicalDay>()
     const pending = new Set<string>()
+    const missing = new Set<string>()
     for (const plan of plans) {
       const byDate = cached.get(plan.id) ?? (answered ? loaded.byPlan.get(plan.id) : undefined)
       for (const [dayId, date] of plan.group.days) {
         const day = byDate?.get(date)
         if (day) typical.set(dayId, day)
         else if (!byDate && !answered) pending.add(dayId)
+        else missing.add(dayId)
       }
     }
-    return { typical, pending }
+    return { typical, pending, missing }
   }, [plans, cached, loaded, askingId])
 }
 
