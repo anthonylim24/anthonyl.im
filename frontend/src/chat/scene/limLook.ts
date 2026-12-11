@@ -1158,51 +1158,49 @@ export type FloorPlace = {
 /** The floor's height: a hair below the contact plane, so a line closes under every body. */
 export const FLOOR_Y = -0.045
 
+/** The studio rug's radius in world units, scaled by its spread (`rugGrow`), and its scalloped edge in the same units. */
+function rugShape(u: LimUniforms, wp: V2) {
+  return { r: length(wp).div(max(u.rugGrow, 0.01)), edge: float(1.6).add(cos(atan(wp.y, wp.x).mul(18)).mul(0.035)) }
+}
+
+/** The dot grid's cell offset at `wp` (from the cell's middle) and how far that is. */
+function dotCell(wp: V2) {
+  const off = fract(wp.mul(1.5)).sub(0.5)
+  return { off, dd: length(off) }
+}
+
 /**
  * The floor's own colour at `wp` (world x, z) before any light: the studio's rug and dots, or the place's
- * ground, each edge as soft as a pixel. `frost` (world units) draws it as frosted jelly shows it instead:
- * the small patterns blurred into their average colour, the rug and its ring blurred by `frost`. A bent
- * ray's footprint on the floor is no pixel, and screen-rate softening there printed moiré and 2×2 blocks.
+ * ground, each edge as soft as a pixel.
  */
-export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2, frost?: F): V3 {
+export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2): V3 {
   // Patterns fade out toward the horizon before they can shimmer.
   const far = smoothstep(-6, -1.5, wp.y)
-  const r = length(wp).div(max(u.rugGrow, 0.01))
-  const edge = float(1.6).add(cos(atan(wp.y, wp.x).mul(18)).mul(0.035))
-  const ea = frost ? frost.mul(1.5) : fwidth(r).mul(1.5)
+  const { r, edge } = rugShape(u, wp)
+  const ea = fwidth(r).mul(1.5)
   const rug = float(1).sub(smoothstep(edge.sub(ea), edge.add(ea), r))
-  const ringAa = frost ? frost.add(0.01) : float(0.01)
-  const ring = smoothstep(ringAa.negate().add(1.17), ringAa.add(1.17), r).mul(float(1).sub(smoothstep(ringAa.negate().add(1.25), ringAa.add(1.25), r)))
+  const ring = smoothstep(1.16, 1.18, r).mul(float(1).sub(smoothstep(1.24, 1.26, r)))
   let c: V3 = mix(col('#FCE5D8'), col('#2A2250'), u.night)
   let dotCol: V3 = mix(col('#F7CDBF'), col('#3B3170'), u.night)
   const [wDots, wStripes, wChecks, wWaves] = place.pattern
-  let placeDots = place.dots as unknown as V3
-  let mark: F
-  if (frost) {
-    // A dot covers about 3% of its cell; stripes and checks half of the ground, waves about a third.
-    const dots = far.mul(0.03)
-    c = mix(c, mix(dotCol, mix(vec3(0.6), vec3(1), 0.42), u.disco), dots)
-    mark = wDots.mul(dots).add(wStripes.mul(0.5).add(wChecks.mul(0.5)).add(wWaves.mul(0.3)).mul(far))
-  } else {
-    const grid = wp.mul(1.5)
-    const dd = length(fract(grid).sub(0.5))
-    const aa = fwidth(dd).mul(1.2)
-    const dots = float(1).sub(smoothstep(float(0.085).sub(aa), float(0.085).add(aa), dd)).mul(far)
-    // Disco: every dot picks its own colour and they all change on the beat.
-    const id = floor(grid)
-    const hash = fract(sin(dot(id, vec2(12.9898, 78.233))).mul(43758.5453))
-    const lit = rainbow(hash.add(floor(u.time.mul(4)).mul(0.37)))
-    dotCol = mix(dotCol, mix(lit, vec3(1, 1, 1), 0.42), u.disco)
-    c = mix(c, dotCol, dots.mul(mix(float(0.8), float(1), u.disco)))
-    placeDots = mix(placeDots, mix(lit, vec3(1, 1, 1), 0.3), u.disco)
-    // Somewhere else: the place's own ground, pattern and mat.
-    const sw = fwidth(wp.x).mul(1.5)
-    const stripes = smoothstep(float(0.25).sub(sw), float(0.25).add(sw), abs(fract(wp.x.mul(0.9)).sub(0.5)))
-    const chk = fract(grid.mul(0.5))
-    const checks = abs(smoothstep(0.48, 0.52, chk.x).sub(smoothstep(0.48, 0.52, chk.y)))
-    const waves = smoothstep(0.55, 0.75, sin(wp.y.mul(5).add(sin(wp.x.mul(2.2)).mul(1.2))).mul(0.5).add(0.5))
-    mark = wDots.mul(dots).add(wStripes.mul(stripes).mul(far)).add(wChecks.mul(checks).mul(far)).add(wWaves.mul(waves).mul(far))
-  }
+  const grid = wp.mul(1.5)
+  const { dd } = dotCell(wp)
+  const aa = fwidth(dd).mul(1.2)
+  const dots = float(1).sub(smoothstep(float(0.085).sub(aa), float(0.085).add(aa), dd)).mul(far)
+  // Disco: every dot picks its own colour and they all change on the beat.
+  const id = floor(grid)
+  const hash = fract(sin(dot(id, vec2(12.9898, 78.233))).mul(43758.5453))
+  const lit = rainbow(hash.add(floor(u.time.mul(4)).mul(0.37)))
+  dotCol = mix(dotCol, mix(lit, vec3(1, 1, 1), 0.42), u.disco)
+  c = mix(c, dotCol, dots.mul(mix(float(0.8), float(1), u.disco)))
+  const placeDots = mix(place.dots as unknown as V3, mix(lit, vec3(1, 1, 1), 0.3), u.disco)
+  // Somewhere else: the place's own ground, pattern and mat.
+  const sw = fwidth(wp.x).mul(1.5)
+  const stripes = smoothstep(float(0.25).sub(sw), float(0.25).add(sw), abs(fract(wp.x.mul(0.9)).sub(0.5)))
+  const chk = fract(grid.mul(0.5))
+  const checks = abs(smoothstep(0.48, 0.52, chk.x).sub(smoothstep(0.48, 0.52, chk.y)))
+  const waves = smoothstep(0.55, 0.75, sin(wp.y.mul(5).add(sin(wp.x.mul(2.2)).mul(1.2))).mul(0.5).add(0.5))
+  const mark = wDots.mul(dots).add(wStripes.mul(stripes).mul(far)).add(wChecks.mul(checks).mul(far)).add(wWaves.mul(waves).mul(far))
   let rugCol: V3 = mix(col('#C8F0E0'), col('#3D3474'), u.night)
   let ringCol: V3 = mix(col('#A6E3CA'), col('#4F4592'), u.night)
   const ground = mix(place.floor as unknown as V3, placeDots, saturate(mark).mul(0.85))
@@ -1214,6 +1212,42 @@ export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2, frost?: F)
   return mix(c, ringCol, ring.mul(rug))
 }
 
+/**
+ * The studio floor's relief, in hundredths of a unit: a soft knit, the dots tufted up out of it, the rug a
+ * raised mat with its ring pressed in as a seam. Only its slope toward the key is ever drawn (`floorShade`).
+ */
+function floorHeight(u: LimUniforms, wp: V2, edge: F, fine: F): F {
+  const r = length(wp).div(max(u.rugGrow, 0.01))
+  const knit = sin(wp.x.mul(71).add(sin(wp.y.mul(13)).mul(2.1))).mul(sin(wp.y.mul(67).add(sin(wp.x.mul(11)).mul(2.3)))).mul(fine)
+  const tuft = smoothstep(0.11, 0.02, dotCell(wp).dd)
+  const mat = float(1).sub(smoothstep(edge.sub(0.05), edge.add(0.02), r))
+  const seam = smoothstep(0.06, 0, abs(r.sub(1.21)))
+  return knit.mul(0.012).add(tuft.mul(0.3)).add(mat.mul(0.9).sub(seam.mul(0.4).mul(mat)))
+}
+
+/**
+ * The floor as a lit surface, not a print: a soft-touch rug whose knit, tufted dots, raised mat and pressed
+ * seam catch the key on their near slopes and fall into shade on the far ones (the relief's slope toward
+ * the key, by a finite difference of `floorHeight`), a pool of the key's light round the middle of the
+ * stage falling off toward its edges, and a soft fabric sheen where the floor is seen at a graze. In closed
+ * form at the pixel: no texture, no pass. The knit fades out where it would be finer than about 3 pixels.
+ */
+function floorShade(u: LimUniforms, px: Proxies, place: FloorPlace, wp: V2, c: V3): V3 {
+  const toKey = normalize(vec2(px.key.x, px.key.z).add(vec2(1e-4, 0)))
+  const fine = float(1).sub(smoothstep(0.015, 0.04, fwidth(wp.x).add(fwidth(wp.y)))).mul(float(1).sub(place.amount))
+  const e = 0.025
+  // The rug's scalloped edge changes slowly, so both samples share the one worked out here.
+  const { edge } = rugShape(u, wp)
+  const slope = floorHeight(u, wp.add(toKey.mul(e)), edge, fine).sub(floorHeight(u, wp, edge, fine)).div(e * 100)
+  // The key comes in low enough that a slope facing it brightens by about its own steepness.
+  const relief = slope.mul(mix(float(2.2), float(4), u.night)).mul(smoothstep(-6, -1.5, wp.y)).clamp(-0.12, 0.12)
+  const pool = exp(dot(wp.sub(vec2(-0.4, 0.6)), wp.sub(vec2(-0.4, 0.6))).mul(-0.045))
+  const lit = c.mul(float(1).add(relief).mul(mix(float(0.95), float(1.035), pool)))
+  const graze = pow(float(1).sub(saturate(normalize(cameraPosition.sub(positionWorld)).y)), 4)
+  const sheen = mix(vec3(1), px.keyColor, 0.5).mul(graze.mul(mix(float(0.06), float(0.03), u.night)))
+  return lit.add(sheen) as unknown as V3
+}
+
 /** How the lit look's floor wears the proxies' light (`shadeFloor`). */
 const floorLook = (u: LimUniforms) => ({
   shadow: col(PAL.shadow),
@@ -1222,7 +1256,7 @@ const floorLook = (u: LimUniforms) => ({
   bounce: float(0.35),
   caustic: mix(float(0.42), float(0.3), u.night),
   // At night Lim read pasted on the floor: the sky's share alone left its foot no darker than the floor around.
-  crease: mix(float(0), float(0.45), u.night),
+  crease: mix(float(0.2), float(0.45), u.night),
 })
 
 /** The floor thins out with distance: into the page in the studio, into the backdrop's ground (the same colour) anywhere else. */
@@ -1241,7 +1275,7 @@ export function floorMaterial(u: LimUniforms, place: FloorPlace) {
   }
   const wp = positionWorld.xz as V2
   const c = floorColor(u, place, wp)
-  mat.colorNode = u.proxies ? shadeFloor(u.proxies, wp, c, floorLook(u)) : c
+  mat.colorNode = u.proxies ? shadeFloor(u.proxies, wp, floorShade(u, u.proxies, place, wp, c), floorLook(u)) : c
   mat.opacityNode = floorOpacity(wp)
   return mat
 }
