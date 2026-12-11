@@ -3417,17 +3417,29 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       scene.remove(probe)
     }
     /** The ball pit draws instanced, a shader of its own: one ball of each colour and a shadow behind the camera. */
-    const warmPit = async () => {
-      if (reducedMotion) return
-      const p = (pit ??= makePit())
-      for (const m of [...p.fills, p.shadows]) {
+    const warmPit = (meshes: THREE.InstancedMesh[]) => async () => {
+      const p = pit
+      if (!p) return
+      for (const m of meshes) {
         m.count = 1
         m.setMatrixAt(0, behind)
         m.instanceMatrix.needsUpdate = true
       }
       await ask()
       await seen()
-      if (!p.count) for (const m of [...p.fills, p.shadows]) m.count = 0
+      if (!p.count) for (const m of meshes) m.count = 0
+    }
+    /**
+     * WebGPU builds the pit's seven programs off the main thread, so one draw warms the lot. WebGL2 links
+     * each of them on the main thread as it is first drawn, and seven in one draw is one long task of most
+     * of a second with a dead chat input behind it, so there they take a frame each with an idle gate
+     * between them — the same budget, in slices a page can answer between.
+     */
+    const warmPitSteps = () => {
+      if (reducedMotion) return []
+      const p = (pit ??= makePit())
+      const all = [...p.fills, p.shadows]
+      return webgpu ? [warmPit(all)] : all.map((m) => warmPit([m]))
     }
     const shared = [...itemMats.shaders(), toyShadowMat, miniMat, miniHull, miniShadow].map(warmOne)
     // WebGL2 links a program on the main thread and has nothing like WebGPU's parallel compile, so there
@@ -3435,7 +3447,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // thousands of balls at once, so they are built first (a pour that beat this warm-up froze the main
     // thread for six seconds). On WebGPU the compile is off the main thread, so the toys, which arrive
     // sooner than a typed easter egg, lead.
-    for (const step of webgpu ? [...shared, warmPit] : [warmPit, ...shared]) {
+    const pitWarm = warmPitSteps()
+    for (const step of webgpu ? [...shared, ...pitWarm] : [...pitWarm, ...shared]) {
       // One material at a time while the page is idle: a batch of first draws is one long task.
       await idle()
       if (gone) break

@@ -42,6 +42,9 @@ const FLOOR_LAMP = 12
 /** Over what distance across the floor (world) a lamp's light there fades out. */
 const LAMP_REACH = [2, 4.5] as const
 
+/** Rolls `x` into a running stamp, to a ten-thousandth: a change smaller than that is not a change. */
+const roll = (h: number, x: number) => (Math.imul(h ^ (Math.round(x * 1e4) | 0), 16777619) >>> 0) + 1
+
 function createBodies() {
   const slots = () => Array.from({ length: MAX_PROXIES }, () => new THREE.Vector4())
   const place = slots()
@@ -50,8 +53,13 @@ function createBodies() {
   const tone = slots()
   const count = uniform(0, 'int')
   const key = uniform(new THREE.Vector3(0, 1, 0))
+  let stamp = 0
   return {
     count,
+    /** The bodies as last filled, as one number: the same bodies in the same places stamp the same. */
+    get stamp() {
+      return stamp
+    },
     /** Each slot's centre as last filled (world, CPU side): Lim's is slot 0. */
     centres: place as readonly THREE.Vector4[],
     /** Centre (world), and how much light the body lets through (0 solid, 1 clear). */
@@ -85,9 +93,13 @@ function createBodies() {
     /** Fill the slots from the stage's bodies (world bounds); `put` returns false once the set is full. */
     refill(fill: (put: (lo: ArrayLike<number>, hi: ArrayLike<number>, color: THREE.Color, through: number, lamp?: number) => boolean) => void) {
       let n = 0
+      let h = 2166136261
       const k = key.value
       fill((lo, hi, color, through, lamp = 0) => {
         if (n >= MAX_PROXIES) return false
+        for (let i = 0; i < 3; i++) h = roll(roll(h, lo[i]), hi[i])
+        h = roll(roll(h, through), lamp)
+        h = roll(roll(roll(h, color.r), color.g), color.b)
         place[n].set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, through)
         const ax = 1 / Math.max(0.05, ((hi[0] - lo[0]) / 2) * MARGIN)
         const ay = 1 / Math.max(0.05, ((hi[1] - lo[1]) / 2) * MARGIN)
@@ -99,6 +111,7 @@ function createBodies() {
         return true
       })
       count.value = n
+      stamp = roll(h, n)
     },
   }
 }
@@ -202,6 +215,15 @@ function createFloorMap(px: Bodies, floorY: number) {
   const mat = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false })
   mat.name = 'FloorLight'
   let quad: THREE.QuadMesh | null = null
+  /** The stamp of everything the map is worked out from, and the one it was last worked out for. */
+  let baked = 0
+  const inputs = () => {
+    let h = roll(px.stamp, floorY)
+    for (const v of [rect.value, px.spot.value]) h = roll(roll(roll(roll(h, v.x), v.y), v.z), v.w)
+    for (const v of [px.key.value, px.rim.value]) h = roll(roll(roll(h, v.x), v.y), v.z)
+    for (const c of [px.keyColor.value, px.rimColor.value, px.sky.value, px.pool.value, px.back.value]) h = roll(roll(roll(h, c.r), c.g), c.b)
+    return roll(h, px.rigged.value as number)
+  }
   const build = () => {
     const st = uv()
     const t = floorTerms(px, vec3(rect.x.add(st.x.mul(rect.z)), floorY, rect.y.add(st.y.mul(rect.w))))
@@ -216,8 +238,16 @@ function createFloorMap(px: Bodies, floorY: number) {
     cover(x0: number, x1: number, z0: number, z1: number) {
       rect.value.set(x0, z0, x1 - x0, z1 - z0)
     },
-    /** Work the map out for this frame's bodies: after `refill`, before the frame draws. */
+    /**
+     * Work the map out for this frame's bodies: after `refill`, before the frame draws. Nothing the map
+     * reads having changed since the last one, this frame keeps it: a stage nobody is moving (a reader who
+     * asked for no motion, where the scene's clock is stopped) drew every frame through a fresh 32k-texel
+     * bake of a map identical to the one it already had.
+     */
     bake(renderer: THREE.Renderer) {
+      const now = inputs()
+      if (now === baked) return
+      baked = now
       quad ??= build()
       const before = renderer.getRenderTarget()
       renderer.setRenderTarget(target)
