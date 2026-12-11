@@ -306,8 +306,8 @@ jobs:
             if [[ "$wait_for_review" == "true" ]]; then
               review_state=""
               if statuses="$(gh api "repos/${REPO}/commits/${HEAD_SHA}/statuses?per_page=100")"; then
-                # GitHub returns commit statuses newest first.
-                review_state="$(jq -r 'first(.[] | select(.context == "Devin Review") | .state) // empty' <<<"$statuses")"
+                # Statuses are newest first. Trust only the GitHub user ID of devin-ai-integration[bot].
+                review_state="$(jq -r 'first(.[] | select(.context == "Devin Review" and .creator.id == 158243242) | .state) // empty' <<<"$statuses")"
               else
                 echo "WARN: failed to list commit statuses for ${HEAD_SHA}; retrying"
               fi
