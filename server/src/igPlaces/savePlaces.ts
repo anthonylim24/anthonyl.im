@@ -3,18 +3,14 @@ import type { EnrichedPlace, PostPayload, StoredMedia } from './types';
 import type { SupabaseClient } from './supabase';
 
 export function upsertPostFactory(sb: SupabaseClient) {
-  return async function upsertPost(
-    dedupeKey: string,
-    url: string,
-    payload: PostPayload,
-    transcript: string | undefined,
-    ocrText: string | undefined,
-    media?: StoredMedia[],
+  // `ig_upsert_post` keeps or clears what a read did not produce against the
+  // row it updates. Until its migration is applied, a plain upsert stands in.
+  let rpcMissing = false;
+
+  async function plainUpsert(
+    dedupeKey: string, url: string, payload: PostPayload,
+    transcript: string | undefined, ocrText: string | undefined, media: StoredMedia[] | undefined,
   ): Promise<number> {
-    // Every job of a post writes the same row. What this read did not produce
-    // is left as stored while the row holds this same post, so a caption-only
-    // import keeps an earlier full one's transcript, on-screen text and
-    // pictures. A row that held another post is cleared of it instead.
     const stored = await sb.select<{ shortcode: string | null }>('instagram_posts', {
       select: 'shortcode', eq: { dedupe_key: dedupeKey }, limit: 1,
     });
@@ -44,6 +40,41 @@ export function upsertPostFactory(sb: SupabaseClient) {
       { onConflict: 'dedupe_key', returning: 'representation' },
     );
     return rows[0].id;
+  }
+
+  return async function upsertPost(
+    dedupeKey: string,
+    url: string,
+    payload: PostPayload,
+    transcript: string | undefined,
+    ocrText: string | undefined,
+    media?: StoredMedia[],
+  ): Promise<number> {
+    if (!rpcMissing) {
+      try {
+        // null: this read did not produce it.
+        const id = await sb.rpc<number>('ig_upsert_post', {
+          p_dedupe_key: dedupeKey,
+          p_url: url,
+          p_shortcode: payload.shortcode,
+          p_owner_username: payload.ownerUsername || null,
+          p_caption: payload.caption,
+          p_transcript: transcript || null,
+          p_ocr_text: ocrText || null,
+          p_media_urls: payload.mediaItems,
+          p_location_tag: payload.locationTag ?? null,
+          p_raw: payload.raw ?? null,
+          p_source: payload.source,
+          p_media: media?.length ? media : null,
+        });
+        return Number(id);
+      } catch (err) {
+        if (!/PGRST202/.test((err as Error).message)) throw err;
+        console.warn('[ig] ig_upsert_post is missing; apply 20261211_ig_upsert_post.sql');
+        rpcMissing = true;
+      }
+    }
+    return plainUpsert(dedupeKey, url, payload, transcript, ocrText, media);
   };
 }
 

@@ -18,90 +18,49 @@ const place = (over: Partial<EnrichedPlace> = {}): EnrichedPlace => ({
 });
 
 describe('upsertPost', () => {
-  test('inserts a new post row, returns id', async () => {
-    const insert = mock(async () => [{ id: 42 }]);
-    const sb: any = { insert, select: mock(async () => []) };
-    const upsert = upsertPostFactory(sb);
+  test('upserts through ig_upsert_post and returns the id', async () => {
+    const rpc = mock(async () => 42);
+    const upsert = upsertPostFactory({ rpc } as any);
     const id = await upsert('dedupe-A', 'https://i', payload, undefined, undefined);
     expect(id).toBe(42);
-    expect((insert.mock.calls[0] as any[])[0]).toBe('instagram_posts');
-    expect((insert.mock.calls[0] as any[])[2]).toEqual(
-      { onConflict: 'dedupe_key', returning: 'representation' },
-    );
+    expect((rpc.mock.calls[0] as any[])[0]).toBe('ig_upsert_post');
+    expect((rpc.mock.calls[0] as any[])[1]).toMatchObject({
+      p_dedupe_key: 'dedupe-A', p_url: 'https://i', p_shortcode: 'A', p_caption: 'C',
+      p_transcript: null, p_ocr_text: null, p_owner_username: null, p_location_tag: null, p_media: null,
+    });
   });
-});
 
-describe('upsertPost media', () => {
-  test('kept pictures are written; none kept leaves the column alone', async () => {
-    const insert = mock(async () => [{ id: 42 }]);
-    const select = mock(async () => [{ shortcode: 'A' }]);
-    const upsert = upsertPostFactory({ insert, select } as any);
+  test('kept pictures are sent; none kept is sent as not produced', async () => {
+    const rpc = mock(async () => 42);
+    const upsert = upsertPostFactory({ rpc } as any);
     await upsert('d', 'https://i', payload, undefined, undefined, [{ n: 0, type: 'image' }]);
     await upsert('d', 'https://i', payload, undefined, undefined, []);
     await upsert('d', 'https://i', payload, undefined, undefined);
+    const media = rpc.mock.calls.map((call) => ((call as any[])[1] as any).p_media);
+    expect(media).toEqual([[{ n: 0, type: 'image' }], null, null]);
+  });
+
+  test('before ig_upsert_post exists, a plain upsert keeps the same post and clears another', async () => {
+    const rpc = mock(async () => { throw new Error('supabase POST /rpc/ig_upsert_post → 404: {"code":"PGRST202"}'); });
+    let stored = 'A';
+    const select = mock(async () => [{ shortcode: stored }]);
+    const insert = mock(async () => [{ id: 9 }]);
+    const upsert = upsertPostFactory({ rpc, select, insert } as any);
+    expect(await upsert('d', 'https://i', payload, undefined, undefined)).toBe(9);
+    stored = 'OTHER';
+    await upsert('d', 'https://i', payload, undefined, undefined);
     const rows = insert.mock.calls.map((call) => (call as any[])[1]);
-    expect(rows[0].media).toEqual([{ n: 0, type: 'image' }]);
-    expect('media' in rows[1]).toBe(false);
-    expect('media' in rows[2]).toBe(false);
-  });
-});
-
-/** instagram_posts in memory, upserting like PostgREST's merge-duplicates:
- *  only the columns sent are updated. */
-function memoryPosts(seed: Record<string, unknown>[] = []) {
-  const rows = new Map<string, Record<string, unknown>>(seed.map((r) => [String(r.dedupe_key), r]));
-  const sb = {
-    select: mock(async (_table: string, opts: { eq: { dedupe_key: string } }) => {
-      const row = rows.get(opts.eq.dedupe_key);
-      return row ? [{ shortcode: row.shortcode }] : [];
-    }),
-    insert: mock(async (_table: string, row: Record<string, unknown>) => {
-      const key = String(row.dedupe_key);
-      rows.set(key, { ...rows.get(key), ...row });
-      return [{ id: 7 }];
-    }),
-  };
-  return { rows, upsert: upsertPostFactory(sb as any) };
-}
-
-describe('upsertPost on a post another job already read', () => {
-  const key = 'https://www.instagram.com/reel/A';
-
-  test('a caption-only read leaves the transcript, on-screen text, author, location tag and pictures it did not produce', async () => {
-    const { rows, upsert } = memoryPosts();
-    const full: PostPayload = { ...payload, ownerUsername: 'author', locationTag: { name: 'Seoul' } as any };
-    await upsert(key, key, full, 'spoken words', 'on-screen text', [{ n: 0, type: 'image' }]);
-    await upsert(key, key, { ...payload, caption: 'C2' }, undefined, undefined);
-    expect(rows.get(key)).toMatchObject({
-      caption: 'C2',
-      transcript: 'spoken words',
-      ocr_text: 'on-screen text',
-      owner_username: 'author',
-      location_tag: { name: 'Seoul' },
-      media: [{ n: 0, type: 'image' }],
-    });
+    expect('transcript' in rows[0]).toBe(false);
+    expect(rows[1]).toMatchObject({ transcript: null, ocr_text: null, media: [] });
+    expect(rpc).toHaveBeenCalledTimes(1);
   });
 
-  test("a read that corrects the row's post clears the old post's transcript, on-screen text, author, location tag and pictures", async () => {
-    const { rows, upsert } = memoryPosts([{
-      dedupe_key: key, shortcode: 'OTHER', caption: 'other caption',
-      transcript: "the other post's words", ocr_text: "the other post's text",
-      owner_username: 'someone-else', location_tag: { name: 'Busan' },
-      media: [{ n: 0, type: 'image' }],
-    }]);
-    await upsert(key, key, payload, undefined, undefined);
-    expect(rows.get(key)).toMatchObject({
-      shortcode: 'A', caption: 'C',
-      transcript: null, ocr_text: null, owner_username: null, location_tag: null, media: [],
-    });
-  });
-
-  test('a read that corrects the post still writes what it produced', async () => {
-    const { rows, upsert } = memoryPosts([{ dedupe_key: key, shortcode: 'OTHER', transcript: 'old' }]);
-    await upsert(key, key, { ...payload, ownerUsername: 'author' }, 'new words', undefined, [{ n: 1, type: 'image' }]);
-    expect(rows.get(key)).toMatchObject({
-      transcript: 'new words', owner_username: 'author', ocr_text: null, media: [{ n: 1, type: 'image' }],
-    });
+  test('any other ig_upsert_post failure fails the write', async () => {
+    const rpc = mock(async () => { throw new Error('supabase POST /rpc/ig_upsert_post → 503'); });
+    const insert = mock(async () => [{ id: 9 }]);
+    const upsert = upsertPostFactory({ rpc, insert } as any);
+    await expect(upsert('d', 'https://i', payload, undefined, undefined)).rejects.toThrow('503');
+    expect(insert).not.toHaveBeenCalled();
   });
 });
 
