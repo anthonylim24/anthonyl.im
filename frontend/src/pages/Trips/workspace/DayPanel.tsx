@@ -632,7 +632,7 @@ export function DayPanel({
                 onChange={(event) => patchDay({ title: event.target.value.replace(/\s*\n\s*/g, " ") || undefined })}
               />
             ) : (
-              <h2 {...sx(a.display, s.dayTitle, a.wrap)}>{day.title || `Day ${dayIndex + 1}`}</h2>
+              <h2 {...sx(a.display, s.dayTitle, a.wrapName)}>{day.title || `Day ${dayIndex + 1}`}</h2>
             )}
             <div {...sx(a.rowWrap)} style={{ columnGap: "0.875rem" }}>
               <span {...sx(a.row, a.small)} style={{ gap: "0.25rem" }}>
@@ -648,7 +648,7 @@ export function DayPanel({
                     onChange={(event) => patchDay({ city: event.target.value || undefined })}
                   />
                 ) : (
-                  (day.city ?? trip.destinations[0])
+                  <span {...sx(a.wrapName)}>{day.city ?? trip.destinations[0]}</span>
                 )}
               </span>
               {summary && <span {...sx(a.small)}>{summary}</span>}

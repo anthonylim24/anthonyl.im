@@ -56,9 +56,7 @@ async function openDay(page: Page, trip: Trip, day: number) {
   await page.goto(`/trips/${trip.id}/day/${trip.days[day].id}`)
   const plan = page.getByRole('region', { name: `Day ${day + 1} plan` })
   await expect(saveLine(page)).toHaveText('Saved')
-  // The forecast's held place can fold away when the lookup finds nothing,
-  // moving the plan up under a click that was aimed at a stop.
-  await expect(page.getByLabel('Loading the forecast')).toHaveCount(0)
+  await expect(page.getByLabel('Loading weather')).toHaveCount(0)
   return plan
 }
 

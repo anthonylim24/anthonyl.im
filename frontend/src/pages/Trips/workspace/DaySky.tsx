@@ -195,7 +195,7 @@ export function DaySky({
   if (sky.status === "none") return holiday && <p {...sx(k.alone)}>{holiday}</p>
   if (sky.status === "loading") {
     return (
-      <div {...sx(k.root, k.holding)} aria-busy="true" aria-label="Loading the forecast">
+      <div {...sx(k.root)} aria-busy="true" aria-label="Loading weather">
         {holiday}
       </div>
     )
@@ -206,7 +206,7 @@ export function DaySky({
       <figure {...sx(k.root)}>
         <Engraving sky="compass" />
         <span {...sx(k.eyebrowRow)}>
-          <span {...sx(k.eyebrow)}>Forecast</span>
+          <span {...sx(k.eyebrow)}>{sky.typical ? "Typical weather" : "Forecast"}</span>
         </span>
         <span {...sx(k.word)}>
           Not available right now
