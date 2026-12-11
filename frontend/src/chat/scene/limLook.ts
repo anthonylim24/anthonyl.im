@@ -302,6 +302,8 @@ type LitOptions = {
   lineShare?: F
   /** The first proxy slot that can shade it: Lim's own parts start past slot 0, which is Lim (`surfaceLight`). */
   from?: number
+  /** Light of its own, added after the view transform so it can pass the bloom's threshold (a lamp at night). */
+  lamp?: V3
 }
 
 /** The Blender studio's view transform (Khronos PBR Neutral, +0.4 EV), applied per lit material so the unlit sky, floor and ink keep their exact colours. */
@@ -421,7 +423,7 @@ export function plastic(u: LimUniforms, albedo: V3, o: LitOptions = {}): THREE.M
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), output) as unknown as Node<'vec4'>
   const n = o.normal ?? normalize(normalView)
   // A drawn surface (a toy) sits on the floor with a soft crease in place of a line at its contact.
-  const creased = vec4(toned.rgb.mul(mix(float(0.78), float(1), contact())), toned.a)
+  const creased = vec4(toned.rgb.mul(mix(float(0.78), float(1), contact())).add(o.lamp ?? vec3(0)), toned.a)
   m.outputNode = o.line ? inked(creased, o.line, lineCover(u, edgeDistance(), n).mul(o.lineShare ?? 1)) : toned
   return m
 }
@@ -463,7 +465,15 @@ const inked = (color: Node<'vec4'>, tone: V3, line: F) => vec4(mix(color.rgb, to
  * The colours a shared toy material carries (in `userData`): its own, the shade the toon look falls
  * to, and a painted pattern's. An outline material carries its width instead.
  */
-export type Drawn = { base: THREE.Color; shade: THREE.Color; ink: THREE.Color; inkShade: THREE.Color; width: number }
+export type Drawn = {
+  base: THREE.Color
+  shade: THREE.Color
+  ink: THREE.Color
+  inkShade: THREE.Color
+  width: number
+  /** 1 for a glowing toy's body: it lights up at night (`toyFill`). */
+  lamp: number
+}
 
 /**
  * A value read per draw from the material being drawn. three.js keys a shader build by its node
@@ -476,6 +486,9 @@ function drawn(key: 'base' | 'shade' | 'ink' | 'inkShade'): V3 {
 }
 export function drawnWidth(): F {
   return uniform(0).onObjectUpdate(({ material }) => (material?.userData as Partial<Drawn> | undefined)?.width) as unknown as F
+}
+function drawnLamp(): F {
+  return uniform(0).onObjectUpdate(({ material }) => (material?.userData as Partial<Drawn> | undefined)?.lamp ?? 0) as unknown as F
 }
 /** 1 while the drawn object is in hand (`userData.onTop`), for `nearDepth`. */
 export function drawnOnTop(): F {
@@ -1008,7 +1021,7 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
     // The line leans toward ink, so a pale toy keeps its edge on the pale sky, and more at night, so toys
     // side by side stay apart when the light is low.
     const line = mix(base.mul(0.42), inkOf(u), mix(float(0.45), float(0.6), u.night))
-    mat = plastic(u, painted.mul(mix(float(1), float(0.86), u.night)), { glow: base, line })
+    mat = plastic(u, painted.mul(mix(float(1), float(0.86), u.night)), { glow: base, line, lamp: lampLight(u, base) })
   } else {
     const n = normalize(normalView)
     const shade = mask ? mix(drawn('shade'), drawn('inkShade'), mask) : drawn('shade')
@@ -1021,10 +1034,20 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
       rimAmt: float(0.45),
       glow: base,
       window: 0,
-    })
+    }).add(lampLight(u, base))
   }
   mat.vertexNode = nearDepth(onTop)
   return mat
+}
+
+/**
+ * A glowing toy's own light at night: warm whatever its colour (a violet lamp read as a bruise on the
+ * night), brightest face-on where the light comes straight through, and past white at the middle so
+ * the bloom gives it a halo. By day it is off: the room's light outshines it.
+ */
+function lampLight(u: LimUniforms, base: V3): V3 {
+  const facing = saturate(dot(normalize(normalView), positionViewDirection))
+  return mix(base, col('#FFC46B'), 0.6).mul(drawnLamp().mul(u.night).mul(mix(float(0.25), float(0.8), facing)))
 }
 
 const rainbow = (h: F): V3 => cos(vec3(0, 0.33, 0.67).add(h).mul(6.2832)).mul(0.5).add(0.5) as unknown as V3
