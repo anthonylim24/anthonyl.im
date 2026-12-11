@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { Context, Hono } from "hono";
+import { accepts } from "hono/accepts";
 import { serveStatic } from "@hono/bun";
 import { isClientRoute, isProbePath } from "./clientRoutes";
 import { injectPreviewMeta, stripExistingPreviewMeta } from "./shellMeta";
@@ -7,6 +8,44 @@ import { STATIC_PAGES } from "./staticPages";
 
 const ASSET_EXT_RE =
   /\.(?:css|gif|ico|jpe?g|js|json|map|mjs|png|svg|txt|wasm|webmanifest|webp|woff2?|xml)$/i;
+const STUDIO_HDR = /^\/assets\/studio-[\w-]+\.hdr$/;
+
+async function serveStudioHdr(c: Context, dist: string): Promise<Response | undefined> {
+  const path = c.req.path;
+  if (!STUDIO_HDR.test(path) || (c.req.method !== "GET" && c.req.method !== "HEAD")) return;
+  const file = Bun.file(join(dist, path));
+  if (!(await file.exists())) return;
+  const zstd = Bun.file(file.name + ".zst");
+  const gzip = Bun.file(file.name + ".gz");
+  const supports = [
+    ...((await zstd.exists()) ? ["zstd"] : []),
+    ...((await gzip.exists()) ? ["gzip"] : []),
+    "identity",
+  ];
+  const encoding = accepts(c, {
+    header: "Accept-Encoding",
+    supports,
+    default: "identity",
+    match: (values) => {
+      const weights = new Map(values.map(({ type, q }) => [type.toLowerCase(), q]));
+      const wildcard = weights.get("*");
+      const weight = (name: string) => weights.get(name) ??
+        (name === "identity" ? (wildcard === 0 ? 0 : Number.MIN_VALUE) : wildcard ?? 0);
+      return supports.filter((name) => weight(name) > 0).sort((a, b) => weight(b) - weight(a))[0] ?? "";
+    },
+  });
+  c.header("Vary", "Accept-Encoding");
+  if (!encoding) {
+    c.header("Cache-Control", "no-store");
+    return c.text("Not acceptable", 406);
+  }
+  const body = encoding === "zstd" ? zstd : encoding === "gzip" ? gzip : file;
+  c.header("Content-Type", "application/octet-stream");
+  c.header("Content-Length", String(body.size));
+  c.header("Cache-Control", "public, max-age=31536000, immutable");
+  if (encoding !== "identity") c.header("Content-Encoding", encoding);
+  return c.req.method === "HEAD" ? c.body(null) : c.body(body);
+}
 
 /**
  * Whether a path with no file behind it gets the SPA shell. A missing bundle,
@@ -76,6 +115,7 @@ export function mountSite(app: Hono, { dist, siteUrl, memoise }: { dist: string;
   // Serve static assets — content-hashed bundles get long-cache so the new
   // bundle hashes (the only files referenced by the fresh index.html) are
   // immutable + browser-cached, while the entry HTML stays no-cache below.
+  app.use("/assets/*", async (c, next) => (await serveStudioHdr(c, dist)) ?? next());
   app.use(
     "/assets/*",
     serveStatic({
