@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   findPreviewUrls,
-  isRailwayPrDeployment,
   previewHostForPr,
   railwayOrigin,
   railwayOriginsIn,
@@ -12,7 +11,7 @@ import {
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const URL_A = "https://anthonylim-anthonylim-pr-7.up.railway.app";
 const RAILWAY = { login: "railway-app[bot]", type: "Bot" };
-const PR_DEPLOYMENT = { id: 11, environment: "positive-expression / anthonyl.im-pr-7", creator: RAILWAY };
+const COMMENTS = "/issues/7/comments?per_page=100";
 
 /** A fetch that answers from a table of URL suffix → JSON body (or status). */
 function fakeFetch(routes: Record<string, unknown>) {
@@ -59,47 +58,45 @@ test("previewHostForPr is the host Railway generates for the PR environment", ()
   expect(`https://${previewHostForPr(7)}`).toBe(URL_A);
 });
 
-test("isRailwayPrDeployment wants Railway's app and this pull request's environment", () => {
-  expect(isRailwayPrDeployment(PR_DEPLOYMENT, 7)).toBe(true);
-  expect(isRailwayPrDeployment(PR_DEPLOYMENT, 77)).toBe(false);
-  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, environment: "positive-expression / anthonyl.im-pr-77" }, 7)).toBe(false);
-  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, environment: "positive-expression / production" }, 7)).toBe(false);
-  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, creator: { login: "someone", type: "User" } }, 7)).toBe(false);
-  expect(isRailwayPrDeployment({ ...PR_DEPLOYMENT, creator: { login: "github-actions[bot]", type: "Bot" } }, 7)).toBe(false);
-});
-
 describe("findPreviewUrls", () => {
-  test("the generated host once Railway deployed the PR environment, then the bot's comment", async () => {
+  test("only addresses Railway's bot posted, the usual generated host first", async () => {
     const { impl } = fakeFetch({
-      [`/deployments?sha=${SHA}&per_page=30`]: [PR_DEPLOYMENT],
-      "/issues/7/comments?per_page=100": [
+      [COMMENTS]: [
         { body: "https://mine.up.railway.app", user: { login: "someone", type: "User" } },
         { body: "see https://other-pr-7.up.railway.app", user: RAILWAY },
+        { body: `Deployed to ${URL_A}`, user: RAILWAY },
       ],
     });
-    expect(await findPreviewUrls({ pr: 7, sha: SHA, fetchImpl: impl })).toEqual([
-      URL_A,
-      "https://other-pr-7.up.railway.app",
-    ]);
+    expect(await findPreviewUrls({ pr: 7, fetchImpl: impl })).toEqual([URL_A, "https://other-pr-7.up.railway.app"]);
   });
 
-  test("a deployment of another environment is not this pull request's preview", async () => {
-    const { impl } = fakeFetch({
-      [`/deployments?sha=${SHA}&per_page=30`]: [{ ...PR_DEPLOYMENT, environment: "positive-expression / production" }],
+  test("never trusts the generated host Railway's bot did not post", async () => {
+    // Another Railway project may hold anthonylim-anthonylim-pr-<n>; the bot's comment is the record.
+    const { impl, calls } = fakeFetch({
+      [`/deployments?sha=${SHA}&per_page=30`]: [
+        { id: 11, environment: "positive-expression / anthonyl.im-pr-7", creator: RAILWAY },
+      ],
+      [COMMENTS]: [{ body: "Deployed to https://renamed-pr-7.up.railway.app", user: RAILWAY }],
     });
-    expect(await findPreviewUrls({ pr: 7, sha: SHA, fetchImpl: impl })).toEqual([]);
+    expect(await findPreviewUrls({ pr: 7, fetchImpl: impl })).toEqual(["https://renamed-pr-7.up.railway.app"]);
+    expect(calls.some((url) => url.includes("/deployments"))).toBe(false);
   });
 
-  test("nothing deployed yet is an empty list", async () => {
+  test("a person's comment naming the generated host is not enough", async () => {
+    const { impl } = fakeFetch({ [COMMENTS]: [{ body: URL_A, user: { login: "railway-fan", type: "User" } }] });
+    expect(await findPreviewUrls({ pr: 7, fetchImpl: impl })).toEqual([]);
+  });
+
+  test("nothing posted yet is an empty list", async () => {
     const { impl } = fakeFetch({});
-    expect(await findPreviewUrls({ pr: 7, sha: SHA, fetchImpl: impl })).toEqual([]);
+    expect(await findPreviewUrls({ pr: 7, fetchImpl: impl })).toEqual([]);
   });
 });
 
 describe("waitForPreview", () => {
   const github = {
     "/pulls/7": { head: { sha: SHA } },
-    [`/deployments?sha=${SHA}&per_page=30`]: [PR_DEPLOYMENT],
+    [COMMENTS]: [{ body: `Deployed to ${URL_A}`, user: RAILWAY }],
   };
 
   test("resolves once /health reports the head commit", async () => {
@@ -123,10 +120,10 @@ describe("waitForPreview", () => {
     expect(calls).toEqual(["https://api.github.com/repos/anthonylim24/anthonyl.im/pulls/7"]);
   });
 
-  test("keeps waiting through lookup errors and no deployment until the pull request closes", async () => {
+  test("keeps waiting through lookup errors and no posted address until the pull request closes", async () => {
     let polls = 0;
     let clock = 0;
-    const { impl } = fakeFetch({ [`/deployments?sha=${SHA}&per_page=30`]: [] });
+    const { impl } = fakeFetch({ [COMMENTS]: [] });
     const fetchImpl = (async (...args: Parameters<typeof fetch>) => {
       if (!String(args[0]).endsWith("/pulls/7")) return impl(...args);
       polls += 1;

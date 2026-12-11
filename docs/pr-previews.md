@@ -1,6 +1,6 @@
 # PR previews
 
-Every same-repo pull request from a project member gets a preview of the whole app (site and API): a temporary Railway PR environment running the pull request's image on a generated `*.up.railway.app` address, at the production paths. Railway builds and deletes it; `.github/workflows/preview.yml` only checks the result and is not a merge gate. How a preview differs from production in code: `server/src/railwayEnv.ts`. Finding and waiting for one: `server/src/railwayPreview.ts`.
+Every same-repo pull request from a project member gets a preview of the whole app (site and API): a temporary Railway PR environment running the pull request's image on a generated `*.up.railway.app` address, at the production paths. Railway builds and deletes it; `.github/workflows/preview.yml` only checks the result and is not a merge gate. How a preview differs from production in code: `server/src/railwayEnv.ts`. Finding and waiting for one: `server/src/railwayPreview.ts`, which takes the address only from Railway's bot comment on the pull request.
 
 ## Agent workflow (screenshots)
 
@@ -19,6 +19,10 @@ Every same-repo pull request from a project member gets a preview of the whole a
    ```
 
    Do not paste a ticket URL into a browser tool: one-time JWTs get corrupted when retyped, and a browser without the testing token hits Clerk's bot detection. A session belongs to one preview's host.
+
+   `--pr` refuses to run unless `CLERK_SECRET_KEY` starts with `sk_test_`, and signs in only at the address Railway's bot posted on the pull request, never at a guessed `*.up.railway.app` name another Railway project could hold.
+
+   Never run the helper inside a fork or any other checkout you do not trust, including to screenshot someone else's pull request: `bun` runs that checkout's `bunfig.toml` preload and loads its `.env` before the helper starts. Run it from your own clean `origin/main` checkout (it then re-runs itself from `~/.cache/anthonyl-im-agent-login/main` whenever the checkout is not a clean `origin/main`, before loading any other repository code), or run that pinned copy from its own directory: `cd ~/.cache/anthonyl-im-agent-login/main && bun scripts/clerk-agent-login.ts --pr <n> --path /trips`.
 
 4. Upload images with `gh api` and link them from the PR body. Local file paths do not render on GitHub.
 

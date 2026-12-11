@@ -14,19 +14,25 @@
  *
  * `--print-url` / `--no-apply` is the mint-only escape hatch.
  *
- * When this checkout is not a clean `origin/main`, the helper re-execs from a
- * fetched main worktree before sending CLERK_SECRET_KEY / AGENT_LOGIN_SECRET
- * / `gh auth token`. Override with CLERK_AGENT_LOGIN_TRUSTED=1 or
- * `--skip-main-check` (tests / already-trusted trees only).
+ * Never run this inside a fork or any other checkout you do not trust:
+ * `bun` itself runs that checkout's `bunfig.toml` preload and loads its
+ * `.env` before this file starts. When this checkout is not a clean
+ * `origin/main`, this file re-runs itself from a fetched main worktree
+ * (`~/.cache/anthonyl-im-agent-login/main`, ignoring this checkout's
+ * `bunfig.toml` and `.env`) before any other repository code loads, so
+ * nothing else from the checkout ever sees CLERK_SECRET_KEY /
+ * AGENT_LOGIN_SECRET / `gh auth token`. That is why this file imports only
+ * `node:` builtins: everything else is `await import`ed after the check.
+ * `--skip-main-check` skips it (tests / already-trusted trees only).
  *
- * `--pr <n>` targets the pull request's Railway preview, once GitHub shows
- * Railway deployed its head commit, and waits for nothing: run
+ * `--pr <n>` targets the pull request's Railway preview at the address
+ * Railway's bot posted on the pull request, and waits for nothing: run
  * `bun scripts/wait-for-preview.ts --pr <n>` first.
  *
- * A preview signs in with the **development** Clerk instance, so for `--pr`
- * CLERK_SECRET_KEY must be that instance's key (`sk_test_…`). It is the only
- * way in: the helper never sends AGENT_LOGIN_SECRET or a GitHub token to a
- * preview, which runs a pull request's code.
+ * A preview signs in with the **development** Clerk instance, so `--pr`
+ * refuses to run unless CLERK_SECRET_KEY is that instance's key (`sk_test_…`).
+ * It is the only way in: the helper never sends AGENT_LOGIN_SECRET or a
+ * GitHub token to a preview, which runs a pull request's code.
  *
  * Auth for `--redirect` to production or localhost (first match):
  *   1. CLERK_SECRET_KEY + screenshot user → call Clerk directly
@@ -40,40 +46,16 @@
  * session is the dedicated screenshot identity — not a personal production
  * login. Do not pass `--redirect https://anthonyl.im/trips`.
  */
-import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import {
-  AgentTaskError,
-  createClerkAgentTask,
-  DEFAULT_AGENT_PREVIEW_PATH,
-  DEFAULT_AGENT_REDIRECT_HOSTS,
-  DEFAULT_CLERK_AGENT_USER_ID,
-  DEV_CLERK_AGENT_USER_ID,
-  defaultClerkAgentUserId,
-  isAllowedAgentApiBase,
-  isAllowedAgentRedirect,
-  mintAgentSessionRemote,
-  parseAgentOnBehalfOf,
-  previewAgentRedirectUrl,
-} from "../server/src/agentTasks";
-import {
-  AGENT_LOGIN_SESSION_SECONDS,
-  createClerkTestingToken,
-} from "../server/src/agentLogin";
-import { findPreviewUrls, pullRequestHead } from "../server/src/railwayPreview";
-import { applyClerkAgentSession, hasAppliedClerkSession } from "./lib/clerkAgentApply";
 
-const TRUSTED_ENV = "CLERK_AGENT_LOGIN_TRUSTED";
+const SKIP_MAIN_CHECK = "--skip-main-check";
 
 function arg(flag: string, argv: string[]): string | undefined {
   const idx = argv.indexOf(`--${flag}`);
   if (idx === -1) return undefined;
   return argv[idx + 1];
-}
-
-function hasFlag(flag: string, argv: string[]): boolean {
-  return argv.includes(`--${flag}`);
 }
 
 function usage(): never {
@@ -84,23 +66,6 @@ function usage(): never {
 Applies the session in the agent Chrome. Do not paste a ticket URL.
 Mint-only: --print-url`);
   process.exit(2);
-}
-
-function shouldApply(argv: string[]): boolean {
-  if (hasFlag("print-url", argv) || hasFlag("no-apply", argv)) return false;
-  if (process.env.CLERK_AGENT_APPLY === "0") return false;
-  return true;
-}
-
-function ghAuthToken(): string | null {
-  try {
-    const out = Bun.spawnSync(["gh", "auth", "token"], { stdout: "pipe", stderr: "pipe" });
-    if (out.exitCode !== 0) return null;
-    const token = new TextDecoder().decode(out.stdout).trim();
-    return token || null;
-  } catch {
-    return null;
-  }
 }
 
 function git(args: string[], cwd?: string): { ok: boolean; stdout: string; stderr: string } {
@@ -148,8 +113,7 @@ function gitCommonDir(cwd?: string): string | null {
 }
 
 function isTrustedOriginMain(argv: string[]): boolean {
-  if (process.env[TRUSTED_ENV] === "1") return true;
-  if (argv.includes("--skip-main-check")) return true;
+  if (argv.includes(SKIP_MAIN_CHECK)) return true;
   if (!git(["fetch", "origin", "main"]).ok) return false;
   const dirty = git(["status", "--porcelain"]);
   if (!dirty.ok || dirty.stdout.length > 0) return false;
@@ -178,8 +142,9 @@ function ensureOriginMainWorktree(): string {
 
   if (existsSync(scriptPath)) {
     if (!worktreeIsOurs()) refuse("Existing login worktree is not this repository.");
-    const checkout = git(["checkout", "--detach", expected.stdout], worktree);
-    if (!checkout.ok) {
+    const checkout = git(["checkout", "--detach", "--force", expected.stdout], worktree);
+    const clean = git(["status", "--porcelain"], worktree);
+    if (!checkout.ok || !clean.ok || clean.stdout.length > 0) {
       git(["worktree", "remove", "--force", worktree]);
       git(["worktree", "prune"]);
     }
@@ -211,208 +176,43 @@ function ensureOriginMainWorktree(): string {
   return worktree;
 }
 
-function applyDefaultScreenshotUser(): void {
-  if (parseAgentOnBehalfOf(process.env)) return;
-  process.env.CLERK_AGENT_USER_ID = defaultClerkAgentUserId(process.env.CLERK_SECRET_KEY);
-}
-
 function reexecFromOriginMain(argv: string[]): never {
-  applyDefaultScreenshotUser();
   const worktree = ensureOriginMainWorktree();
   console.error("re-executing clerk-agent-login from origin/main worktree");
-  const child = Bun.spawnSync(["bun", "scripts/clerk-agent-login.ts", ...argv], {
-    cwd: worktree,
-    env: { ...process.env, [TRUSTED_ENV]: "1" },
-    stdout: "inherit",
-    stderr: "inherit",
-    stdin: "inherit",
-  });
+  const config = join(worktree, "bunfig.toml");
+  const child = Bun.spawnSync(
+    [
+      process.execPath,
+      // The worktree's own config and no `.env`, whatever this checkout holds.
+      ...(existsSync(config) ? [`--config=${config}`] : []),
+      "--no-env-file",
+      join(worktree, "scripts", "clerk-agent-login.ts"),
+      SKIP_MAIN_CHECK,
+      ...argv,
+    ],
+    { cwd: worktree, env: process.env, stdout: "inherit", stderr: "inherit", stdin: "inherit" },
+  );
   process.exit(child.exitCode ?? 1);
 }
 
-function writeSessionMarker(result: {
-  redirectUrl: string;
-  via: string;
-  trips: boolean;
-  verified?: boolean;
-}): void {
-  try {
-    const dir = join(homedir(), ".cache", "anthonyl-im-agent-login");
-    ensurePrivateDir(dir);
-    const marker = join(dir, "clerk-agent-session.json");
-    rmSync(marker, { force: true });
-    writeFileSync(
-      marker,
-      `${JSON.stringify({ ...result, signedInAt: new Date().toISOString() }, null, 2)}\n`,
-      { mode: 0o600, flag: "wx" },
-    );
-  } catch {
-    // Marker is diagnostics only.
-  }
-}
-
 const argv = process.argv.slice(2);
-const siteUrl = arg("site-url", argv) ?? process.env.SITE_URL ?? "https://anthonyl.im";
 const redirectArg = arg("redirect", argv);
 const prRaw = arg("pr", argv);
-const path = arg("path", argv) ?? DEFAULT_AGENT_PREVIEW_PATH;
-const apply = shouldApply(argv);
-
-function githubToken(): string | undefined {
-  return process.env.GH_TOKEN?.trim() || process.env.GITHUB_TOKEN?.trim() || ghAuthToken() || undefined;
-}
-
-/** The pull request's Railway preview, once GitHub shows Railway deployed its head. */
-async function previewUrlForPr(pr: number): Promise<string> {
-  const deps = { token: githubToken(), repo: process.env.GITHUB_REPOSITORY || undefined };
-  const sha = await pullRequestHead(pr, deps);
-  const [url] = sha ? await findPreviewUrls({ pr, sha, ...deps }) : [];
-  if (!url) {
-    console.error(
-      `GitHub shows no Railway deployment of PR ${pr}'s head yet. ` +
-        `Run \`bun scripts/wait-for-preview.ts --pr ${pr}\` first (docs/pr-previews.md).`,
-    );
-    process.exit(1);
-  }
-  return url;
-}
-
 if (!redirectArg && !prRaw) usage();
-const prNumber = prRaw ? Number(prRaw) : undefined;
-if (!redirectArg && (!Number.isInteger(prNumber) || prNumber! < 1)) usage();
+if (!redirectArg && (!Number.isInteger(Number(prRaw)) || Number(prRaw) < 1)) usage();
+if (!redirectArg && !process.env.CLERK_SECRET_KEY?.trim().startsWith("sk_test_")) {
+  console.error(
+    "--pr signs in to a preview, which uses the development Clerk instance: " +
+      "set CLERK_SECRET_KEY to that instance's key (sk_test_…).",
+  );
+  process.exit(1);
+}
 
-// Before anything reads a credential, GitHub's included.
+// Before any other repository code loads, and so before anything reads a
+// credential.
 if (!isTrustedOriginMain(argv)) {
   reexecFromOriginMain(argv);
 }
 
-let redirectUrl = redirectArg;
-// Set when the target is a PR preview: its host, taken from GitHub, is then
-// the one extra place a sign-in may be sent.
-let previewHost: string | undefined;
-if (!redirectUrl) {
-  const explicit = arg("site-url", argv);
-  const previewUrl = explicit ?? (await previewUrlForPr(prNumber!));
-  redirectUrl = previewAgentRedirectUrl({ previewUrl, path });
-  if (!explicit) previewHost = new URL(previewUrl).hostname;
-}
-if (!isAllowedAgentRedirect(redirectUrl, [...DEFAULT_AGENT_REDIRECT_HOSTS, ...(previewHost ? [previewHost] : [])])) {
-  console.error(`Refusing disallowed redirectUrl: ${redirectUrl}`);
-  process.exit(1);
-}
-
-applyDefaultScreenshotUser();
-
-if (apply && hasAppliedClerkSession(redirectUrl)) {
-  console.error(`already signed in → ${redirectUrl}`);
-  writeSessionMarker({
-    redirectUrl,
-    via: "already-signed-in",
-    trips: false,
-    verified: false,
-  });
-  console.log(redirectUrl);
-  process.exit(0);
-}
-
-const onBehalfOf = parseAgentOnBehalfOf(process.env);
-const clerkKey = process.env.CLERK_SECRET_KEY?.trim();
-
-try {
-  let taskUrl = "";
-  let via = "";
-
-  if (clerkKey && onBehalfOf) {
-    const result = await createClerkAgentTask({
-      secretKey: clerkKey,
-      onBehalfOf,
-      redirectUrl,
-      agentName: arg("agent-name", argv),
-      taskDescription: arg("task", argv) ?? `agent login → ${redirectUrl}`,
-      sessionMaxDurationInSeconds: AGENT_LOGIN_SESSION_SECONDS,
-    });
-    taskUrl = result.url;
-    via =
-      "userId" in onBehalfOf &&
-      (onBehalfOf.userId === DEFAULT_CLERK_AGENT_USER_ID || onBehalfOf.userId === DEV_CLERK_AGENT_USER_ID)
-        ? "Clerk API (default screenshot user)"
-        : "Clerk API";
-  } else if (previewHost) {
-    // The other two ways in hand a long-lived credential to the server that
-    // mints the session. For a preview that server runs a pull request's code.
-    console.error(
-      "A PR preview signs in with the development Clerk instance: set CLERK_SECRET_KEY to that instance's key (sk_test_…).",
-    );
-    process.exit(1);
-  } else {
-    const bearer = process.env.AGENT_LOGIN_SECRET?.trim() || ghAuthToken();
-    if (!bearer) {
-      console.error(
-        "Need CLERK_SECRET_KEY (screenshot user defaults if unset), or AGENT_LOGIN_SECRET, or `gh auth token`.",
-      );
-      process.exit(1);
-    }
-
-    const apiBase = arg("api", argv) ?? process.env.AGENT_SESSION_API ?? siteUrl;
-    if (!isAllowedAgentApiBase(apiBase)) {
-      console.error(
-        `Refusing to send credentials to untrusted API origin: ${apiBase}\n` +
-          "Use https://anthonyl.im or a loopback --api (http://127.0.0.1:3000).",
-      );
-      process.exit(1);
-    }
-    const result = await mintAgentSessionRemote({
-      apiBase,
-      bearer,
-      redirectUrl,
-      agentName: arg("agent-name", argv),
-      taskDescription: arg("task", argv),
-    });
-    taskUrl = result.url;
-    via = `${apiBase}/api/agent/session`;
-  }
-
-  console.error(`minted via ${via} for ${redirectUrl}`);
-
-  if (!apply) {
-    console.log(taskUrl);
-    process.exit(0);
-  }
-
-  let testingToken: string | undefined;
-  if (clerkKey) {
-    const minted = await createClerkTestingToken({ secretKey: clerkKey });
-    testingToken = minted.token;
-    console.error("minted Clerk testing token (bot-detection bypass)");
-  } else {
-    console.error("CLERK_SECRET_KEY unset; applying without a testing token");
-  }
-
-  const applied = await applyClerkAgentSession({
-    taskUrl,
-    redirectUrl,
-    testingToken,
-    cdpUrl: arg("cdp-url", argv),
-  });
-  writeSessionMarker(applied);
-  console.error(`signed in via ${applied.via} → ${applied.redirectUrl}`);
-  console.log(applied.redirectUrl);
-} catch (err) {
-  if (err instanceof AgentTaskError && err.status === 401) {
-    console.error(
-      "Production POST /api/agent/session rejected this GitHub token.\n" +
-        "Need push/admin on the repo; installation membership alone is not enough.\n" +
-        "Tokens with neither push nor admin (e.g. read-only `ghs_` installation tokens) need AGENT_LOGIN_SECRET.\n" +
-        "Or use CLERK_SECRET_KEY (the helper defaults the screenshot user) from a trusted origin/main checkout.",
-    );
-  }
-  console.error(err instanceof Error ? err.message : err);
-  if (apply) {
-    console.error(
-      "Apply failed. Refusing to print the one-time Agent Task ticket — " +
-        "do not paste those URLs (they are single-use and get corrupted when retyped). " +
-        "Retry, or pass --print-url only as a last-resort mint.",
-    );
-  }
-  process.exit(1);
-}
+const { main } = await import("./lib/clerkAgentLogin");
+await main(argv);
