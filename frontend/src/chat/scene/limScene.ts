@@ -208,6 +208,14 @@ const CALM_REFRESH = 4
 /** The longest the scene waits for the GPU to catch up with its warm-up before it is handed over anyway. */
 const GPU_WAIT_MS = 5000
 
+/**
+ * Hands the main thread back for a moment, so the scene is built in steps short enough that a tap or a
+ * keystroke in the chat is answered meanwhile. Only where nothing can call into a half-built scene:
+ * before the stage's first listener is added, or once every part is declared.
+ */
+const nextTask = () =>
+  (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler?.yield?.() ?? new Promise<void>((done) => setTimeout(done, 0))
+
 export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const { canvas, host, reducedMotion } = opts
   const startWith = opts.world?.items ?? [ITEMS.gumball.spec, ITEMS.bean.spec]
@@ -265,7 +273,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const u = createLimUniforms(opts.night, tier.look === 'lit')
   let lighting: Lighting | null = null
   if (tier.look === 'lit' && u.proxies) {
-    lighting = createLighting(scene, u.proxies)
+    lighting = createLighting(scene, u.proxies, renderer)
     // WebGL2 draws the lit look straight to the canvas: the passes are WebGPU only.
     if (webgpu) post = createPost(renderer, scene, camera, { rung: tier.rung, temporal: !reducedMotion, mobile })
   }
@@ -292,6 +300,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   lim.upright = UPRIGHT
   const limGeo = skinnedJellyGeometry(lim, limRest.index)
   addRestNormals(limGeo)
+  await nextTask()
   /** Where each of Lim's vertices was when last drawn: the lit look's motion vectors (`limJelly`). */
   const previous = new THREE.BufferAttribute(Float32Array.from(limGeo.attributes.position.array), 3)
   previous.setUsage(THREE.DynamicDrawUsage)
@@ -385,6 +394,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   limHull.renderOrder = 2
   limMesh.frustumCulled = limHull.frustumCulled = false
   scene.add(limMesh, limHull)
+  await nextTask()
 
   // Eyes: a painted ball in an ink ring.
   const sphere = new THREE.SphereGeometry(1, 32, 20)
@@ -455,6 +465,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   halo.renderOrder = -1
   scene.add(halo)
   const limParts = [limMesh, limHull, tuftMesh, tuftHull, halo, ...eyes]
+
+  await nextTask()
 
   // ── Floor, shadows, ripples ──────────────────────────────────────
   let site: PlaceSpec | null = opts.world?.place ?? null
@@ -2966,7 +2978,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   /**
    * A probe per shared toy material, behind the camera, drawn through every pass by the live frames
    * (shadow, the screen-space targets, the final image) once its pipelines are built: a toy that comes
-   * later then compiles nothing mid-play. One batch at a time while the page is idle.
+   * later then compiles nothing mid-play. One at a time while the page is idle.
    */
   const warmProbes = async () => {
     const ball = new THREE.SphereGeometry(0.05, 6, 4)
@@ -2975,23 +2987,18 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const idle = () =>
       new Promise<void>((done) => ('requestIdleCallback' in window ? requestIdleCallback(() => done(), { timeout: 2000 }) : setTimeout(done, 60)))
     const probes = [...itemMats.shaders(), toyShadowMat, miniMat, miniHull, miniShadow]
-    const BATCHES = 3
-    for (let b = 0; b < BATCHES && !gone; b++) {
+    // One material at a time: its first draws build its nodes for every pass, a long task for a batch.
+    for (const m of probes) {
       await idle()
       if (gone) break
-      const batch = probes
-        .filter((_, i) => i % BATCHES === b)
-        .map((m) => {
-          const mesh = new THREE.Mesh(ball, m)
-          mesh.frustumCulled = false
-          mesh.position.set(camera.position.x, camera.position.y, camera.position.z + 4)
-          return mesh
-        })
-      scene.add(...batch)
+      const probe = new THREE.Mesh(ball, m)
+      probe.frustumCulled = false
+      probe.position.set(camera.position.x, camera.position.y, camera.position.z + 4)
+      scene.add(probe)
       await (post ? post.compile() : renderer.compileAsync(scene, camera)).catch(() => {})
-      // Two live frames draw them through every pass, then they go.
+      // Two live frames draw it through every pass, then it goes.
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-      scene.remove(...batch)
+      scene.remove(probe)
     }
     ball.dispose()
   }
@@ -3206,6 +3213,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       toy.look.update(toy.geo, toy.jelly)
     }
     applyPlace()
+    await nextTask()
     await Promise.race([lighting?.ready.catch(() => {}), new Promise((done) => setTimeout(done, 1500))])
     alive()
     opts.onProgress?.('light', 0.5)
