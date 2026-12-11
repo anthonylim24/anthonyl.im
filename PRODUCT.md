@@ -108,7 +108,8 @@ Wellness enthusiasts and people seeking anxiety / stress relief. They open Breat
 - **Journeys:** built only from published protocols (no new technique or claim). Journey ids are persisted: never rename them.
 
 ### Aesthetic Direction
-- **Cat:** lit by a warm key from the upper left, with warm floor bounce in the shadows.
+- **Paint:** pigment on the page's own cotton paper. Washes settle into the paper's tooth, dry with darker edges and back-runs, and glaze (layers deepen; none goes opaque). The breath bloom is wet paint: it spreads with the inhale and dries as the breath goes out. Splatter is flicked off a loaded brush. At night the paper is ink-blue and the pigments glow.
+- **Cat:** lit by a warm key from the upper left, with warm floor bounce in the shadows. A dry-brush line, heavier on the shadow side and broken where the brush lifts; pigment pools on the paper under it.
 - **Chrome:** matte paper. Celebration is a paint-splash burst, not confetti.
 - **Anti-references:** ultramarine/SaaS blue-purple, glossy glass chrome, cartoon wellness, cluttered dashboards.
 

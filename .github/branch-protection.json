@@ -1,14 +1,6 @@
 {
-  "//": "Branch protection config for `main`. Apply via:",
-  "//apply": "gh api --method PUT repos/anthonylim24/anthonyl.im/branches/main/protection --input .github/branch-protection.json",
-  "//verify": "gh api repos/anthonylim24/anthonyl.im/branches/main/protection",
-  "//checks": "pr-gate is GitHub Actions (app_id 15368) and must register immediately (no needs:). Devin Review is Devin.ai Integration (app_id 811515).",
   "required_status_checks": {
     "strict": true,
-    "contexts": [
-      "pr-gate",
-      "Devin Review"
-    ],
     "checks": [
       {
         "context": "pr-gate",
