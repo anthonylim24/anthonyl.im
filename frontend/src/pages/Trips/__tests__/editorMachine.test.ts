@@ -12,7 +12,7 @@ import {
   type Ready,
   type UndoMark,
 } from "../editorMachine"
-import { saveForLater } from "../tripEdits"
+import { moveItemToDay, saveForLater } from "../tripEdits"
 import type { EnhancementRun, ItineraryItem, Trip, TripAccess } from "../types"
 import { applyDetailsPatch } from "../workspace/tripDetails"
 import { makeItem, makeTrip } from "./tripFixtures"
@@ -170,7 +170,7 @@ describe("editing and saving", () => {
     const dirty = run([rename("Lisbon, renamed")], loaded())
     expect(dirty).toMatchObject({ sync: { k: "dirty" }, doc: { name: "Lisbon, renamed" } })
     const { state, sent } = saving(dirty)
-    expect(state.sync).toEqual({ k: "saving", sent, against: T0, queued: false, fitted: null })
+    expect(state.sync).toEqual({ k: "saving", sent, against: T0, sentWithRefetches: sent, queued: false, fitted: null })
     expect(sent.name).toBe("Lisbon, renamed")
   })
 
@@ -443,6 +443,24 @@ describe("someone else's changes", () => {
       expect(next.sync).toMatchObject({ k: "saving", against: T1 })
       expect(next.sync.k === "saving" && next.sync.sent).toEqual(next.doc)
       expect(next.sync.k === "saving" && next.sync.sent, "a new request, not the one that got the 409").not.toBe(sent)
+    })
+
+    it("saves a queued move back when a refetch matched only the rename and a 409 matches the whole save", () => {
+      const moveMarket = (from: string, to: string): EditorEvent => ({
+        type: "EDIT",
+        fn: (doc) => ({ ...doc, days: moveItemToDay(doc.days, from, market.id, to) }),
+      })
+      const { state, sent } = saving(run([rename("Arrival"), moveMarket("day-1", "day-2")], loaded()))
+      const renamed = trip({ name: "Arrival", updatedAt: T1 })
+      const merged = editorReducer(state, { type: "LOADED", trip: renamed, access: "owner" }) as Ready
+      expect(merged.base).toEqual(renamed)
+      expect(itemIds(merged, 1)).toContain(market.id)
+
+      const queued = editorReducer(merged, moveMarket("day-2", "day-1")) as Ready
+      const theirs = { ...sent, updatedAt: T2 }
+      const next = editorReducer(queued, { type: "SAVE_CONFLICT", sent, theirs }) as Ready
+      expect(itemIds(next, 0)).toEqual([market.id])
+      expect(next.sync).toMatchObject({ k: "saving", against: T2, sent: { days: renamed.days } })
     })
 
     it("keeps a collaborator's restoration when a 409 matches the request sent before their deletion", () => {

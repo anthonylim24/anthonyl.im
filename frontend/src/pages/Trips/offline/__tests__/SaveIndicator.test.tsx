@@ -6,7 +6,7 @@ import { SaveIndicator } from "../SaveIndicator"
 import { saveWords } from "../saveWords"
 
 const trip = makeTrip()
-const saving: Sync = { k: "saving", sent: trip, against: trip.updatedAt, queued: false, fitted: null }
+const saving: Sync = { k: "saving", sent: trip, against: trip.updatedAt, sentWithRefetches: trip, queued: false, fitted: null }
 
 function show(sync: Sync, { online = true, locked = false } = {}) {
   const onRetry = vi.fn()

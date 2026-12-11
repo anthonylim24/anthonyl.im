@@ -40,10 +40,12 @@ export type Sync =
    * `sent`: this request's own object; every save request gets a new one, so
    * the shell sends each request once and an answer to an older request is
    * ignored. `against`: the `updatedAt` the PATCH names as its base.
+   * `sentWithRefetches`: the sent content with newer server changes merged
+   * into it, but without edits made while this request was out.
    * `queued`: edits since, to send next. `fitted`: what had to change to fit
    * the server's limits, as a notice (null when nothing did).
    */
-  | { k: "saving"; sent: Trip; against: string; queued: boolean; fitted: string | null }
+  | { k: "saving"; sent: Trip; against: string; sentWithRefetches: Trip; queued: boolean; fitted: string | null }
   | { k: "saveError"; message: string; failure: "network" | "server" }
   /** `refused`: what the server turned away, so the same content isn't sent again. */
   | { k: "saveError"; message: string; failure: "refused"; refused: Trip }
@@ -271,7 +273,8 @@ const fit = (doc: Trip, base: Trip) => sanitizeForSave(doc, base)
 /** A save of the working copy, made against `base` (whose name stands in for a blank one). */
 function send(state: Ready, base: Trip = state.base): Sync {
   const fitted = fit(state.doc, base)
-  return { k: "saving", sent: { ...fitted.trip }, against: base.updatedAt, queued: false, fitted: describeSanitized(fitted) }
+  const sent = { ...fitted.trip }
+  return { k: "saving", sent, against: base.updatedAt, sentWithRefetches: sent, queued: false, fitted: describeSanitized(fitted) }
 }
 
 /** The server refused this very content: sending it again can't help until it changes. */
@@ -339,7 +342,8 @@ function rebaseOnto(state: Ready, theirs: Trip): Ready {
     // on an older server, overwrite): either way its answer brings us back
     // here. Carry the merge if it is safe and send it once that answer lands.
     if (!rebased) return state
-    return merged({ ...state, doc: rebased, base: theirs, sync: { ...state.sync, queued: true } })
+    const sentWithRefetches = resolveTrip(state.base, state.sync.sentWithRefetches, theirs, "theirs")
+    return merged({ ...state, doc: rebased, base: theirs, sync: { ...state.sync, sentWithRefetches, queued: true } })
   }
   if (!rebased) return { ...state, sync: { k: "conflict", theirs } }
   if (sameContent(rebased, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })
@@ -431,10 +435,8 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       if (theirs.updatedAt <= state.sync.against) return { ...state, sync: { k: "conflict", theirs } }
       // Their copy already reached us (and was merged) while the PATCH was out.
       if (theirs.updatedAt <= state.base.updatedAt) return { ...state, sync: send(state) }
-      // A matching save is the base for queued edits only if no newer copy
-      // was merged while the request was out.
-      const rebased = state.base.updatedAt === state.sync.against && sameContent(state.sync.sent, theirs)
-        ? rebaseTrip(state.sync.sent, state.doc, theirs)
+      const rebased = sameContent(state.sync.sent, theirs)
+        ? rebaseTrip(state.sync.sentWithRefetches, state.doc, theirs)
         : rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered))
       if (!rebased) return { ...state, sync: { k: "conflict", theirs } }
       if (sameContent(rebased, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })
