@@ -5,13 +5,14 @@
 -- first importer of a post decided which places every later importer got,
 -- and the later importer learned which ones they had kept.
 --
--- Now the source is the other user's finished job for the post with the most
--- places, whatever their status (newest first on a tie), and every one of
--- them is copied as 'extracted'. A share skips places the receiver already
--- has from another post (one row per Google place per user), so a shared
--- copy can be partial; ranking by size keeps a complete extraction ahead of
--- it. Status is the only column a user can change on a place, so the
--- copy no longer depends on any user's edits; the source user's own rows are
+-- Now the copy is every distinct place (by Google place, else by name) that
+-- any other user's finished import of the post saved, whatever its status,
+-- taking the newest import's row for each. No one user's import is the whole
+-- extraction: a share skips places the receiver already has from another
+-- post (one row per Google place per user), and a "Watch the video" re-read
+-- replaces the caption read's places for that user only. Status is the only
+-- column a user can change on a place, so the copy no longer depends on any
+-- user's edits; a user can only withdraw their own import. The source rows are
 -- untouched. Same signature and return value; no server change depends on it,
 -- so it can be applied before or after deploy, and is safe to rerun.
 -- Mirrored in supabase/schema.sql.
@@ -25,7 +26,6 @@ create or replace function public.ig_share_places_from_other_user(
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare
   this_job_id bigint;
-  source_user_id text;
   source_post_id bigint;
   shared int := 0;
 begin
@@ -37,9 +37,9 @@ begin
    for update;
   if not found then return 0; end if;
 
-  -- One source: the most recent other user who finished this post with at
-  -- least one place. What they removed since does not count.
-  select j.user_id, j.post_id into source_user_id, source_post_id
+  -- The post as the most recent other user who finished it with at least
+  -- one place saved it. What they removed since does not count.
+  select j.post_id into source_post_id
     from public.instagram_jobs j
    where j.dedupe_key = p_dedupe_key
      and j.user_id <> p_user_id
@@ -49,13 +49,12 @@ begin
        select 1 from public.instagram_places ip
         where ip.post_id = j.post_id and ip.user_id = j.user_id
      )
-   order by (select count(*) from public.instagram_places ip
-              where ip.post_id = j.post_id and ip.user_id = j.user_id) desc,
-            j.updated_at desc
+   order by j.updated_at desc
    limit 1;
   if not found then return 0; end if;
 
-  -- Every place the extraction produced, whatever the source user did to it.
+  -- Every distinct place any other user's finished import of the post saved,
+  -- whatever they did to it since; the newest import's copy of each wins.
   insert into public.instagram_places
     (post_id, user_id, name, name_romanized, city, category, address,
      lat, lng, google_place_id, phone, rating, business_types,
@@ -67,9 +66,16 @@ begin
          is_subject, confidence, confidence_band, supporting_quote,
          signal_source, vote_count, geocode_source, geocode_kakao_id,
          geocode_disagree, busyness, busyness_source, busyness_confidence, 'extracted'
-    from public.instagram_places
-   where post_id = source_post_id
-     and user_id = source_user_id
+    from (
+      select distinct on (coalesce(ip.google_place_id, ip.name)) ip.*
+        from public.instagram_places ip
+        join public.instagram_jobs j on j.user_id = ip.user_id and j.post_id = ip.post_id
+       where ip.post_id = source_post_id
+         and j.dedupe_key = p_dedupe_key
+         and j.user_id <> p_user_id
+         and j.status = 'done'::ig_job_status
+       order by coalesce(ip.google_place_id, ip.name), j.updated_at desc, ip.id desc
+    ) found
   on conflict do nothing;
 
   update public.instagram_jobs

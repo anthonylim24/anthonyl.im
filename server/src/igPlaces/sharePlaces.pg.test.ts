@@ -180,6 +180,26 @@ describe('ig_share_places_from_other_user on Postgres', () => {
     expect(await job('carol')).toEqual({ status: 'done', step: 'done', post_id: postId });
   });
 
+  test('a newer, smaller video read still shares the place only it found', async () => {
+    const postId = await finishedImport('alice');
+    await db.query(`update public.instagram_jobs set updated_at = now() - interval '1 hour' where user_id = 'alice'`);
+    // Bob's "Watch the video" re-read replaced his places with two, one of
+    // which the caption read missed.
+    await db.query(
+      `insert into public.instagram_jobs (user_id, url, dedupe_key, status, step, post_id)
+       values ('bob', $1, $1, 'done', 'done', $2)`, [key, postId]);
+    for (const [name, g] of [['Night Market', 'g-2'], ['Corner Bakery', 'g-9']]) {
+      await db.query(
+        `insert into public.instagram_places (post_id, user_id, name, google_place_id) values ($1, 'bob', $2, $3)`,
+        [postId, name, g]);
+    }
+
+    expect(await enqueueAndShare('carol')).toBe(4);
+    expect(await places('carol')).toEqual(
+      [...extracted, 'Corner Bakery'].sort().map((name) => ({ name, status: 'extracted' })));
+    expect(await job('carol')).toEqual({ status: 'done', step: 'done', post_id: postId });
+  });
+
   test('with no other finished import the job is left for the pipeline', async () => {
     expect(await enqueueAndShare('alice')).toBe(0);
     expect(await places('alice')).toEqual([]);
