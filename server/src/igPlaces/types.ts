@@ -2,6 +2,7 @@
 /** The four states a job is ever put in. The database enum also holds a
  *  legacy 'failed' that nothing writes; readers fold it into 'dead'. */
 export type IgJobStatus = 'pending' | 'running' | 'done' | 'dead';
+export type IgEmptyOutcome = 'no_named_venue' | 'evidence_unavailable';
 export type IgJobStep = 'queued'|'fetching'|'bundling'|'extracting'|'geocoding'|'saving'|'done';
 export type IgPlaceCategory = 'restaurant'|'cafe'|'bar'|'shopping'|'activity'
                             | 'hotel'|'landmark'|'other';
@@ -96,7 +97,7 @@ export function transition(job: IgJob, event: IgJobEvent): IgJob | null {
       return { ...job, ...fresh, status: 'pending', scheduledFor: event.now };
     case 'reextract':
       if (job.status !== 'done' && job.status !== 'dead') return null;
-      return { ...job, ...fresh, status: 'pending', scheduledFor: event.now };
+      return { ...job, ...fresh, status: 'pending', skipVideo: false, scheduledFor: event.now };
     case 'shared':
       if (job.status !== 'pending') return null;
       return { ...job, ...unlocked, status: 'done', step: 'done', postId: event.postId, lastError: null };
@@ -147,6 +148,7 @@ export interface PostPayload {
 
 export interface ExtractionBundle {
   caption: string;
+  mediaRead?: boolean;
   transcript?: string;
   ocr?: string;
   locationTagName?: string;

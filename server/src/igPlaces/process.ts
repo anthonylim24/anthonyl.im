@@ -1,5 +1,5 @@
 // server/src/igPlaces/process.ts
-import type { IgJob, IgJobStep, PostPayload, ExtractionBundle, VotedPlace, EnrichedPlace, StoredMedia } from './types';
+import type { IgEmptyOutcome, IgJob, IgJobStep, PostPayload, ExtractionBundle, VotedPlace, EnrichedPlace, StoredMedia } from './types';
 import { MAX_PLACES_PER_POST, mostConfident, NonRetryableError, RetryableError, WorkerDraining } from './types';
 import type { BundleOpts } from './buildBundle';
 import type { GeocodedPlace, Geocoder } from './geocode';
@@ -21,7 +21,8 @@ export interface ProcessorDeps {
   extract:     Extractor;
   geocode:     Geocoder;
   savePlaces:  (postId: number, userId: string, places: EnrichedPlace[]) => Promise<void>;
-  complete:    (job: IgJob, postId: number) => Promise<void>;
+  complete:    (job: IgJob, postId: number, outcome: IgEmptyOutcome | null) => Promise<void>;
+  continueWithMedia?: (job: IgJob) => Promise<void>;
   fail:        (jobId: number, error: Error, retryable: boolean) => Promise<void>;
   /** Hands a job back when the worker shuts down (`WorkerDraining`). Without
    *  it such a job is failed like one that timed out. */
@@ -400,7 +401,21 @@ export function createProcessor(deps: ProcessorDeps) {
         }
       }
 
-      if (voted.length === 0) {
+      const hasMedia = payload.mediaItems.length > 0;
+      if (voted.length === 0 && job.skipVideo && hasMedia && deps.continueWithMedia) {
+        await postIdPromise;
+        log('extracting', 'info', 'no caption or comment match; queuing a media read');
+        await logged;
+        signal?.throwIfAborted();
+        await deps.continueWithMedia(job);
+        return;
+      }
+
+      const hasEvidence = [bundle.caption, bundle.transcript, bundle.ocr, bundle.locationTagName, bundle.comments].some((text) => text?.trim());
+      const missingMedia = (hasMedia || VIDEO_URL.test(postUrl)) && !bundle.mediaRead;
+      const emptyOutcome = voted.length > 0 ? null
+        : missingMedia || !hasEvidence ? 'evidence_unavailable' : 'no_named_venue';
+      if (emptyOutcome) {
         // No places. This is usually a CORRECT outcome (the post is about an
         // unnamed activity, a generic vibe, a person, etc.). Log a clear note
         // explaining the absence so the user doesn't think the worker broke.
@@ -449,7 +464,7 @@ export function createProcessor(deps: ProcessorDeps) {
         signal?.throwIfAborted();
         await logged;
         signal?.throwIfAborted();
-        await deps.complete(job, postId);
+        await deps.complete(job, postId, emptyOutcome);
       });
       log('done', 'info', 'done');
       await logged;

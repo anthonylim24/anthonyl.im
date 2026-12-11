@@ -117,6 +117,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
 
     let transcript: string | undefined;
     let ocr: string | undefined;
+    let mediaRead = false;
     const tmpPaths: string[] = [];
     // Only track dirs that are proper subdirectories of tmpdir (mkdtemp-created).
     // Guard against test mocks that return paths directly under a system tmp root
@@ -257,6 +258,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
               locationTagName: post.locationTag?.name,
               hashtags,
               mentions,
+              mediaRead: true,
               preExtractedPlaces: result.places,
             };
           } catch (err) {
@@ -275,9 +277,9 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
           withTimeout(
             deps.transcribe({ filePath: localPath, biasPrompt: deps.biasPrompt ?? '', signal: tr.signal }),
             TIMEOUT_TRANSCRIBE_MS, 'transcribe', tr.ctrl,
-          ).catch(async (err) => {
+          ).then((heard) => ({ heard, read: true })).catch(async (err) => {
             await log('warn', `transcribe failed: ${err instanceof Error ? err.message : String(err)}`);
-            return '';
+            return { heard: '', read: false };
           }),
           withTimeout(
             deps.extractFrames(localPath, 5, fr.signal),
@@ -290,7 +292,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
             return [] as string[];
           }),
         ]);
-        transcript = maybeTranscript || undefined;
+        transcript = maybeTranscript.heard || undefined;
         await log('info', `transcript=${transcript ? transcript.length + ' chars' : 'none'}, ${frames.length} frame(s) (${Date.now() - t1}ms)`);
 
         // 3. OCR each frame
@@ -301,7 +303,8 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
           const texts = await Promise.all(frames.map((f, i) =>
             withTimeout(deps.ocr(f), TIMEOUT_OCR_MS, 'ocr frame')
               .then(t => t ? `[frame ${i+1}] ${t}` : '')
-              .catch(() => '')));
+              .catch(() => null)));
+          mediaRead = maybeTranscript.read && texts.every((t) => t !== null);
           const joined = texts.filter(Boolean).join('\n');
           if (joined) ocr = joined;
           await log('info', `frame OCR: ${texts.filter(Boolean).length}/${frames.length} had text (${Date.now() - t2}ms)`);
@@ -348,6 +351,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
               locationTagName: post.locationTag?.name,
               hashtags,
               mentions,
+              mediaRead: okPaths.length === images.length,
               preExtractedPlaces: result.places,
             };
           } catch (err) {
@@ -363,7 +367,8 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         const texts = await Promise.all(okPaths.map((localPath, i) =>
           withTimeout(deps.ocr(localPath), TIMEOUT_OCR_MS, 'ocr image')
             .then(t => t ? `[image ${i+1}] ${t}` : '')
-            .catch(() => '')));
+            .catch(() => null)));
+        mediaRead = okPaths.length === images.length && texts.every((t) => t !== null);
         const joined = texts.filter(Boolean).join('\n');
         if (joined) ocr = joined;
         await log('info', `carousel OCR: ${texts.filter(Boolean).length}/${okPaths.length} had text (${Date.now() - t0}ms)`);
@@ -375,6 +380,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         caption: post.caption,
         transcript,
         ocr,
+        mediaRead,
         locationTagName: post.locationTag?.name,
         hashtags,
         mentions,

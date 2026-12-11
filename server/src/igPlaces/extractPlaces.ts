@@ -185,7 +185,7 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
         const status = err?.status ?? err?.response?.status;
         if (status !== 429) {
           console.warn('[ig:extract] groq call failed:', err?.message ?? err);
-          return [] as RawExtractedPlace[];
+          return null;
         }
 
         // Groq 429 — try Cerebras if configured.
@@ -206,7 +206,7 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
               throw new RetryableError('groq + cerebras both rate-limited', retryAfterMs);
             }
             console.warn('[ig:extract] cerebras fallback failed:', err2?.message ?? err2);
-            return [] as RawExtractedPlace[];
+            return null;
           }
         }
 
@@ -220,14 +220,19 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
       await log('info', `Groq rate-limited; ${cerebrasFallbacksUsed}/${runs} call(s) ran on Cerebras instead`);
     }
 
-    const source = sourceText(bundle);
-    return voteMerge(calls, source);
+    if (calls.every((reply) => reply === null)) throw new RetryableError('place extraction providers failed');
+    return voteMerge(calls.map((reply) => reply ?? []), sourceText(bundle));
   };
 }
 
-function parseRun(c: any): RawExtractedPlace[] {
-  const txt = c.choices?.[0]?.message?.content ?? '{"places":[]}';
-  try { return (JSON.parse(txt).places ?? []) as RawExtractedPlace[]; } catch { return []; }
+function parseRun(c: any): RawExtractedPlace[] | null {
+  const txt = c.choices?.[0]?.message?.content;
+  try {
+    const places = JSON.parse(txt).places;
+    return Array.isArray(places) ? places : null;
+  } catch {
+    return null;
+  }
 }
 
 export function renderBundle(b: ExtractionBundle): string {
