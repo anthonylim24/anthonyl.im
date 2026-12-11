@@ -790,8 +790,9 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // At night the room's light falls on the jelly's milk as it does by day, which washed the body pale
   // under the moon: its own light is held down a little further, so night stays night. The moon is blue,
   // and coral under it turned brick and crimson: less is held back from red and green than from blue,
-  // so Lim stays coral. The colour and the glows are held, not the highlights, which turned cream.
-  const hold = mix(vec3(1), vec3(0.82, 0.86, 0.68), u.night)
+  // so Lim stays coral. Green is held no less than red: more of it turned the coral terracotta. The
+  // colour and the glows are held, not the highlights, which turned cream.
+  const hold = mix(vec3(1), vec3(0.82, 0.8, 0.73), u.night)
   m.colorNode = mix(milky.mul(mix(float(0.06), float(1), milk)), body.color, body.paint).mul(hold)
   // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
   // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
