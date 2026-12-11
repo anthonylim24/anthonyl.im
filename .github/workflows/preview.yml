@@ -80,7 +80,12 @@ jobs:
             echo "skipped=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          bun scripts/wait-for-preview.ts --pr "$PR_NUMBER" --sha "$PR_SHA" --timeout 1200 | tee preview.json
+          bun scripts/wait-for-preview.ts --workflow --pr "$PR_NUMBER" --sha "$PR_SHA" --timeout 1200 | tee preview.json
+          if reason="$(jq -er .skipped preview.json)"; then
+            echo "::notice::$reason"
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "url=$(jq -r .url preview.json)" >> "$GITHUB_OUTPUT"
           echo "clerk=$(jq -r '.clerk // "unknown"' preview.json)" >> "$GITHUB_OUTPUT"
 
