@@ -1,6 +1,15 @@
-import { test, expect } from "bun:test";
+import { afterAll, beforeAll, test, expect } from "bun:test";
 import { Hono } from "hono";
 import { CLERK_PROXY_PATH, createClerkProxy } from "./clerkProxy";
+
+const savedOriginSecret = process.env.CLOUDFLARE_ORIGIN_SECRET;
+beforeAll(() => {
+  process.env.CLOUDFLARE_ORIGIN_SECRET = "origin-secret";
+});
+afterAll(() => {
+  if (savedOriginSecret === undefined) delete process.env.CLOUDFLARE_ORIGIN_SECRET;
+  else process.env.CLOUDFLARE_ORIGIN_SECRET = savedOriginSecret;
+});
 
 function proxiedApp() {
   const calls: { url: string; init: RequestInit }[] = [];
@@ -24,7 +33,7 @@ test("forwards to Clerk's Frontend API with the proxy headers", async () => {
   const res = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client?_clerk_js_version=5", {
     headers: {
       "cf-connecting-ip": "203.0.113.7", "cf-ray": "a669-SJC", "cf-visitor": '{"scheme":"https"}', "cf-worker": "anthonyl.im",
-      "x-forwarded-for": "172.71.1.1", host: "anthonyl.im", cookie: "__client=abc", "user-agent": "test",
+      "x-forwarded-for": "172.71.1.1", "x-origin-auth": "origin-secret", host: "anthonyl.im", cookie: "__client=abc", "user-agent": "test",
     },
   }));
 
@@ -37,12 +46,23 @@ test("forwards to Clerk's Frontend API with the proxy headers", async () => {
   expect(sent.get("Clerk-Proxy-Url")).toBe("https://anthonyl.im/__clerk");
   expect(sent.get("Clerk-Secret-Key")).toBe("sk_live_test");
   expect(sent.get("X-Forwarded-For")).toBe("203.0.113.7");
+  expect(sent.get("x-origin-auth")).toBeNull();
   expect(sent.get("host")).toBeNull();
 
   expect(res.status).toBe(200);
   expect(res.headers.get("content-encoding")).toBeNull();
   expect(res.headers.get("set-cookie")).toBe("__client=1");
   expect(await res.json()).toEqual({ ok: true });
+});
+
+test("tells Clerk the Cloudflare address, not a CF-Connecting-IP another zone chose", async () => {
+  const { app, calls } = proxiedApp();
+  await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client", {
+    headers: { "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "172.71.1.1", "x-origin-auth": "guess" },
+  }));
+  const sent = new Headers(calls[0].init.headers);
+  expect(sent.get("X-Forwarded-For")).toBe("172.71.1.1");
+  expect(sent.get("x-origin-auth")).toBeNull();
 });
 
 function cookieApp(cookies: string[], headers: Record<string, string> = {}) {
