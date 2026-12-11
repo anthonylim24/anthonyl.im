@@ -102,7 +102,7 @@ async function open(server, night, rung) {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)))
   await page.goto(server + '/')
   await page.waitForFunction(() => Boolean(window.__lim), null, { timeout: 180_000 })
-  await page.getByRole('dialog', { name: 'Setting the jelly' }).waitFor({ state: 'detached', timeout: 180_000 }).catch(() => {})
+  await page.locator('[data-stage="live"]').waitFor({ timeout: 180_000 }).catch(() => {})
   return { page, errors }
 }
 

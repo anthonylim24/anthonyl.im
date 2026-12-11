@@ -21,8 +21,11 @@ export type Rung = (typeof RUNGS)[number]
 
 export type Tier = { look: 'toon' } | { look: 'lit'; rung: Rung }
 
-/** `still` is reduced motion: frames render on demand, so nothing that accumulates over frames runs. */
-type Device = { webgpu: boolean; still: boolean }
+/**
+ * `still` is reduced motion: frames render on demand, so nothing that accumulates over frames runs.
+ * `phone` is a coarse pointer on a small screen (`isMobile`): Auto starts it on `lit`, and never above `ao`.
+ */
+type Device = { webgpu: boolean; still: boolean; phone: boolean }
 
 /** A window of frames the stage judged slow, and where its pixel ratio stands. */
 type Slow = { median: number; dpr: number; floor: number }
@@ -50,7 +53,9 @@ const FIT_KEY = 'lim-graphics-fit'
 
 export function startTier(graphics: Graphics, device: Device, fit: Tier | null): Tier {
   if (graphics === 'low') return TOON
-  const want = graphics === 'auto' && fit ? fit : lit('ssr')
+  const auto = graphics === 'auto' ? (fit ?? lit(device.phone ? 'lit' : 'ssr')) : lit('ssr')
+  // A fit remembered from before phones were held to `ao` comes down to it.
+  const want = graphics === 'auto' && device.phone && auto.look === 'lit' && auto.rung === 'ssr' ? lit('ao') : auto
   // Screen-space passes are WebGPU only and temporal; the WebGL2 fallback and reduced motion keep the lit materials alone.
   return want.look === 'lit' && (!device.webgpu || device.still) ? lit('lit') : want
 }
