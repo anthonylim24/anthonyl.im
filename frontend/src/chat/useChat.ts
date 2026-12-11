@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { errorMessage } from "../effect/errors"
-import { invokeDeepseek } from "../lib/apiService"
+import { errorMessage } from "@/lib/errorMessage"
+import { importWithRetry } from "@/lib/lazyRetry"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { chatReducer, initialChat, isBusy, type ChatEvent, type ChatState } from "./chatMachine"
 import { FALLBACK_ERROR, loadChat, saveChat, toHistory, toPrompt } from "./conversation"
@@ -27,6 +27,26 @@ type ChatEvents = {
    * in its place.
    */
   onWorld?: (content: string | null, failed: boolean) => { text: string; ok: boolean }
+}
+
+type InvokeDeepseek = typeof import("../lib/apiService").invokeDeepseek
+
+let cachedInvoke: InvokeDeepseek | null = null
+let pendingInvoke: Promise<InvokeDeepseek> | null = null
+
+/** Lazily loads `apiService` (and Effect) on first chat send, keeping it off `/` initial paint. */
+export function loadChatApi(): Promise<InvokeDeepseek> {
+  if (cachedInvoke) return Promise.resolve(cachedInvoke)
+  pendingInvoke ??= importWithRetry(() => import("../lib/apiService"))
+    .then((m) => {
+      cachedInvoke = m.invokeDeepseek
+      return cachedInvoke
+    })
+    .catch((err) => {
+      pendingInvoke = null
+      throw err
+    })
+  return pendingInvoke
 }
 
 const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError"
@@ -120,6 +140,8 @@ export function useChat(events: ChatEvents = {}) {
       const answer = async () => {
         let latest = ""
         try {
+          const invokeDeepseek = cachedInvoke ?? (await loadChatApi())
+          if (controller.signal.aborted || phase() === null) return
           await invokeDeepseek(
             question,
             history,

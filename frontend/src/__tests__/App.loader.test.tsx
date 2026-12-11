@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { StageLoad } from '../chat/LimStage'
@@ -28,127 +28,65 @@ afterEach(() => {
   stage.gpu = true
 })
 
-// The screen shows once per visit, so each test imports a fresh page.
-describe('Lim page loading screen', () => {
-  it('holds the page while Lim loads, and Chat first shows the chat at once, ready to type on a desk', async () => {
-    vi.resetModules()
-    const { default: App } = await import('../App')
-    render(
-      <MemoryRouter>
-        <App />
-      </MemoryRouter>,
-    )
-    const loading = screen.getByRole('dialog', { name: 'Setting the jelly' })
-    expect(screen.getByRole('button', { name: 'Chat first' })).toHaveFocus()
-    expect(document.getElementById('chat-main')).toHaveAttribute('inert')
-    expect(stage.revealed).toBe(false)
+const renderPage = async () => {
+  vi.resetModules()
+  const { default: App } = await import('../App')
+  return render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  )
+}
+// The stage is hidden from assistive tech; the bar is inside it.
+const bar = () => screen.queryByRole('progressbar', { hidden: true })
 
+// The bar shows once per visit, so each test imports a fresh page.
+describe('Lim page loading', () => {
+  it('never holds the chat: the bar fills on the stage while the page is usable', async () => {
+    await renderPage()
+    expect(document.getElementById('chat-main')).not.toHaveAttribute('inert')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(stage.revealed).toBeUndefined()
     report({ kind: 'loading', step: 'light', done: 0.6 })
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '60')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Chat first' }))
-    expect(loading).not.toBeInTheDocument()
-    expect(document.getElementById('chat-main')).not.toHaveAttribute('inert')
-    expect(window.innerWidth).toBeGreaterThanOrEqual(1024)
-    expect(screen.getByLabelText('Ask about Anthony')).toHaveFocus()
-    expect(stage.revealed).toBe(true)
-
-    report({ kind: 'ready' })
-    expect(screen.getByRole('status')).toHaveTextContent("Lim's playground is ready.")
-    expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
-  it('slides away when the stage is ready, lets Lim in as it goes, and never comes back', async () => {
-    vi.resetModules()
-    const { default: App } = await import('../App')
-    vi.useFakeTimers()
-    render(
-      <MemoryRouter>
-        <App />
-      </MemoryRouter>,
-    )
-    act(() => vi.advanceTimersByTime(2000))
+    expect(bar()).toHaveAttribute('aria-valuenow', '60')
     report({ kind: 'loading', step: 'warm', done: 1 })
-    // The warm-up is over, but until the stage says ready the bar does not claim it.
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '97')
-    expect(screen.getByRole('dialog', { name: 'Setting the jelly' })).not.toHaveTextContent("Lim's ready")
-    report({ kind: 'ready' })
-    expect(screen.getByRole('progressbar', { hidden: true })).toHaveAttribute('aria-valuenow', '100')
-    expect(document.getElementById('chat-main')).not.toHaveAttribute('inert')
-    expect(document.getElementById('chat-main')).toHaveFocus()
-    expect(stage.revealed).toBe(true)
-    expect(screen.getByRole('dialog', { hidden: true })).toHaveAttribute('inert')
-    act(() => vi.advanceTimersByTime(800))
-    expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
+    expect(bar()).toHaveAttribute('aria-valuenow', '100')
+  })
 
+  it('cheers when the stage is ready, says so, and never comes back', async () => {
+    const { unmount } = await renderPage()
+    report({ kind: 'ready' })
+    expect(bar()).toHaveAttribute('aria-valuetext', "100%, Lim's here!")
+    expect(screen.getByRole('status')).toHaveTextContent("Lim's playground is ready.")
     report({ kind: 'loading', step: 'code', done: 0 })
-    expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
-
-    cleanup()
+    expect(bar()).toHaveAttribute('aria-valuenow', '100')
+    unmount()
+    const { default: App } = await import('../App')
     render(
       <MemoryRouter>
         <App />
       </MemoryRouter>,
     )
-    expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
-    expect(stage.revealed).toBe(true)
+    expect(bar()).toBeNull()
   })
 
-  it('lets the visitor into the chat when the stage misses its deadline, and says where it stuck', async () => {
-    vi.resetModules()
-    const { default: App } = await import('../App')
-    const { LOAD_DEADLINE_MS } = await import('../chat/loader')
+  it('reports a load that misses its deadline, and keeps going', async () => {
     vi.useFakeTimers()
-    render(
-      <MemoryRouter>
-        <App />
-      </MemoryRouter>,
-    )
+    await renderPage()
+    const { LOAD_DEADLINE_MS } = await import('../chat/loader')
     report({ kind: 'loading', step: 'gpu', done: 0.2, renderer: { backend: 'webgpu', tier: 'ssr' } })
-    act(() => vi.advanceTimersByTime(LOAD_DEADLINE_MS - 100))
-    expect(screen.getByRole('dialog', { name: 'Setting the jelly' })).toBeInTheDocument()
-
-    act(() => vi.advanceTimersByTime(100))
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(document.getElementById('chat-main')).not.toHaveAttribute('inert')
-    expect(screen.getByLabelText('Ask about Anthony')).toHaveFocus()
-    expect(reported).toHaveBeenCalledWith('lim_stage_slow', expect.any(String), {
-      step: 'gpu',
-      done: 0.2,
-      codeMs: 0,
-      gpuMs: LOAD_DEADLINE_MS,
-      backend: 'webgpu',
-      tier: 'ssr',
-      hiddenMs: 0,
-    })
-
-    // The stage still arrives, late, behind the chat.
-    report({ kind: 'ready' })
-    expect(stage.revealed).toBe(true)
+    act(() => vi.advanceTimersByTime(LOAD_DEADLINE_MS))
+    expect(reported).toHaveBeenCalledWith('lim_stage_slow', expect.any(String), expect.objectContaining({ step: 'gpu', done: 0.2, backend: 'webgpu', tier: 'ssr' }))
+    expect(bar()).toHaveAttribute('aria-valuenow', '20')
   })
 
-  it('goes straight to the chat when there is no live stage', async () => {
-    vi.resetModules()
-    const { default: App } = await import('../App')
-    render(
-      <MemoryRouter>
-        <App />
-      </MemoryRouter>,
-    )
+  it('goes when there is no live stage, and never shows without a GPU', async () => {
+    await renderPage()
     report({ kind: 'failed' })
-    expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
-    expect(document.getElementById('chat-main')).toHaveFocus()
-  })
-
-  it('never shows without a GPU to draw the stage', async () => {
-    vi.resetModules()
+    expect(bar()).toBeNull()
+    cleanup()
     stage.gpu = false
-    const { default: App } = await import('../App')
-    render(
-      <MemoryRouter>
-        <App />
-      </MemoryRouter>,
-    )
-    expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
+    await renderPage()
+    expect(bar()).toBeNull()
   })
 })

@@ -4,6 +4,7 @@ import {
   buildTripChatContext,
   buildTripChatSystemInstruction,
   cleanFollowups,
+  generateFollowups,
   placesMentioned,
   planPosition,
   resetForecastCache,
@@ -254,6 +255,29 @@ describe("cleanFollowups", () => {
       ),
     ).toEqual(["How do we get to Bloco?"])
     expect(cleanFollowups("nope", "q")).toEqual([])
+  })
+})
+
+describe("generateFollowups", () => {
+  const args = {
+    apiKey: "test-key",
+    question: "Where should we go after lunch?",
+    answer: "Try walking through Ueno Park after lunch, then stop at one of the nearby galleries.",
+    phaseLine: "The trip is underway.",
+  }
+
+  it("reads structured chips from visible text, ignoring Gemini thought parts", async () => {
+    const fetchImpl = (async () => Response.json({
+      candidates: [{ finishReason: "STOP", content: { parts: [
+        { text: "Find two useful next questions.", thought: true },
+        { text: '["Which galleries are in Ueno?",' },
+        { text: '"How do I get to Ueno Park?"]' },
+      ] } }],
+    })) as typeof fetch
+    expect(await generateFollowups({ ...args, fetchImpl })).toEqual([
+      "Which galleries are in Ueno?",
+      "How do I get to Ueno Park?",
+    ])
   })
 })
 
