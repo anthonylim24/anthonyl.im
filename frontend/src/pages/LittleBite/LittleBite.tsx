@@ -1,22 +1,17 @@
-import { useEffect, type CSSProperties } from 'react'
+import { Suspense, useEffect, type CSSProperties } from 'react'
 import { MotionConfig } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
 import { useFavicon } from '@/hooks/useFavicon'
+import { lazyRetry } from '@/lib/lazyRetry'
 import { LITTLEBITE_ROUTE_METADATA } from '@/lib/routeMetadata'
 import { syncThemeColor } from '@/lib/themeColor'
 import { lbAsset } from './foundation/stickers'
 import { LB_HEX, ground, tokens } from './foundation/tokens.stylex'
-import { Closing } from './sections/Closing/Closing'
-import { Features } from './sections/Features/Features'
 import { Hero } from './sections/Hero/Hero'
-import { PageTurn } from './sections/PageTurn/PageTurn'
-import { Privacy } from './sections/Privacy/Privacy'
-import { Scan } from './sections/Scan/Scan'
-import { StickItOn } from './sections/StickItOn/StickItOn'
-import { Streak } from './sections/Streak/Streak'
 import { TopBar } from './sections/TopBar'
-import { Widgets } from './sections/Widgets/Widgets'
+
+const LittleBiteBelowFold = lazyRetry(() => import('./LittleBiteBelowFold'))
 
 /*
  * The site's global sheet sets an unlayered `* { border-color }` and `:focus-visible { outline }`,
@@ -59,14 +54,9 @@ export function LittleBite() {
         <TopBar />
         <main>
           <Hero />
-          <Scan />
-          <Features />
-          <StickItOn />
-          <Privacy />
-          <PageTurn />
-          <Widgets />
-          <Streak />
-          <Closing />
+          <Suspense fallback={<div id="scan" aria-hidden="true" />}>
+            <LittleBiteBelowFold />
+          </Suspense>
         </main>
       </div>
     </MotionConfig>
