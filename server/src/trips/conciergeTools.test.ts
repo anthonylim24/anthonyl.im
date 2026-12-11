@@ -245,6 +245,30 @@ describe("get_directions", () => {
     const after = await runGetDirections({ from: "dinner", to: "show", dayId: "day-1", departTime: "00:20" }, ctx)
     expect((after.arrivalVsPlan as Record<string, string>).walk).toBe("00:40, 10 min after the 00:30 start: late")
     expect(asked.at(-1)?.toISOString()).toBe("2026-11-14T00:20:00.000Z")
+    expect(after.departing).toBe("Saturday 00:20")
+    // "Now" at 05:30 that Friday stays Friday, well before the show.
+    const now = await runGetDirections({ from: "dinner", to: "show", dayId: "day-1" }, { ...ctx, todayId: "day-1", clock: "05:30" })
+    expect(asked.at(-1)?.toISOString()).toBe("2026-11-13T05:30:00.000Z")
+    expect((now.arrivalVsPlan as Record<string, string>).walk).toBe("05:50, 1120 min before the 00:30 start: on time")
+  })
+
+  it("leaves a stop that has only an end time at that end", async () => {
+    const trip = makeTrip()
+    delete trip.days[0]!.items[0]!.time
+    trip.days[0]!.items[0]!.endTime = "20:10"
+    const ctx = makeCtx({ trip, routes: async ({ mode }) => ({ mode, minutes: mode === "walk" ? 25 : 12, km: 2 }) })
+    const out = await runGetDirections({ from: "maat", to: "ramiro", dayId: "day-1" }, ctx)
+    expect((out.arrivalVsPlan as Record<string, string>).walk).toBe("20:35, 5 min after the 20:30 start: late")
+  })
+
+  it("gives the door-to-door arrival for public transport", async () => {
+    const ctx = makeCtx({
+      routes: async ({ mode }) =>
+        mode === "transit" ? { mode, minutes: 30, km: 3, steps: ["Tram 15E"], departs: "20:05", arrives: "20:22", reaches: "20:34" } : { mode, minutes: mode === "walk" ? 60 : 12, km: 3 },
+    })
+    const out = await runGetDirections({ from: "maat", to: "ramiro", dayId: "day-1", departTime: "20:00" }, ctx)
+    expect(out.publicTransport).toMatchObject({ arrives: "20:34", lastRideArrives: "20:22" })
+    expect((out.arrivalVsPlan as Record<string, string>).publicTransport).toBe("20:34, 4 min after the 20:30 start: late")
   })
 
   it("keeps the planned time of a stop that Maps had to locate", async () => {

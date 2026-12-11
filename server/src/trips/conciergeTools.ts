@@ -80,6 +80,7 @@ export function normaliseTime(value: unknown): string | undefined {
 
 const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 const DAY_MINUTES = 24 * 60
+const nextDate = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 const clock = (minutes: number) => {
   const m = ((minutes % 1440) + 1440) % 1440
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`
@@ -798,15 +799,18 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   const startOf = (p: typeof from) => (p.stop?.day.id === dayId ? starts[plan.indexOf(p.stop!.item)] ?? null : null)
   const fromStart = startOf(from)
   const toStart = startOf(to)
-  const fromEnd = fromStart != null ? dayEnd(fromStart, from.stop!.item.endTime) : null
   const late = Math.max(fromStart ?? 0, toStart ?? 0) >= DAY_MINUTES
+  // Itinerary clocks before 06:00 on a day that runs past midnight are the next morning.
   const onDayClock = (t: string) => clockMinutes(t) + (late && clockMinutes(t) < 6 * 60 ? DAY_MINUTES : 0)
-  const given = normaliseTime(args.departTime) ?? (day?.id === ctx.todayId ? ctx.clock : undefined)
-  const leave = given ? onDayClock(given) : fromEnd
+  const origin = from.stop && from.stop.day.id === dayId && plan.includes(from.stop.item) ? from.stop.item : undefined
+  const endClock = normaliseTime(origin?.endTime)
+  const fromEnd = fromStart != null ? dayEnd(fromStart, endClock) : endClock ? onDayClock(endClock) : null
+  const explicit = normaliseTime(args.departTime)
+  // "Now" is today's real clock, never rolled into tomorrow.
+  const leave = explicit ? onDayClock(explicit) : day?.id === ctx.todayId && ctx.clock ? clockMinutes(ctx.clock) : fromEnd
   const time = leave != null ? clock(leave) : undefined
-  const departAt =
-    day && time ? (zonedToUtc(day.date, time, ctx.trip.timezone) ?? null) : null
-  if (departAt && leave! >= DAY_MINUTES) departAt.setTime(departAt.getTime() + 86_400_000)
+  const departDate = day && leave != null && leave >= DAY_MINUTES ? nextDate(day.date) : day?.date
+  const departAt = departDate && time ? (zonedToUtc(departDate, time, ctx.trip.timezone) ?? null) : null
   const lookup = (mode: RouteMode) =>
     ctx.routes!({ from: from.point, to: to.point, mode, departAt, timeZone: ctx.trip.timezone, signal: ctx.signal }).catch(() => null)
   const [transit, walk, drive] = await Promise.all([lookup("transit"), lookup("walk"), lookup("drive")])
@@ -843,7 +847,7 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
       ? "A Google Maps link for this route is shown under your reply: don't paste a link or say there is none."
       : "No Maps link is shown for this route: don't paste one.",
   }
-  if (time && day) out.departing = `${weekday(day.date)} ${time}`
+  if (time && departDate) out.departing = `${weekday(departDate)} ${time}`
   if (walk) out.walk = `${walk.minutes} min (${walk.km} km)`
   if (drive) out.taxiOrRideHail = `${drive.minutes} min driving (${drive.km} km), before waiting time`
   if (leave != null && toStart != null) {
@@ -879,7 +883,13 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   if (transit) {
     out.publicTransport = {
       total: `${transit.minutes} min`,
-      ...(transit.departs && transit.arrives ? { firstDeparture: transit.departs, arrives: transit.arrives } : {}),
+      ...(transit.departs && transit.arrives
+        ? {
+            firstDeparture: transit.departs,
+            arrives: transit.reaches ?? transit.arrives,
+            ...(transit.reaches && transit.reaches !== transit.arrives ? { lastRideArrives: transit.arrives } : {}),
+          }
+        : {}),
       steps: transit.steps?.length ? transit.steps : ["Walking is the whole route: no useful transit."],
     }
   }
