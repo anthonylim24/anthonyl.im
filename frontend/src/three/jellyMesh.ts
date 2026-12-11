@@ -39,7 +39,8 @@ export function skinnedJellyGeometry(jelly: Jelly, index: ArrayLike<number>): TH
  * live in the goal, so they come through whole; the offsets carry the jiggle
  * and dents, and saturate at `limit` so a hard shake or impact can never
  * crease, facet or fold the surface. `floor` keeps the skin on the ground: a
- * skin that dips under it is lifted whole, never sliced flat.
+ * skin that dips under it is lifted whole, never sliced flat; returns that lift,
+ * which anything riding the skin (eyes, a tuft) must add to `jelly.attach`.
  * Call before `syncJellyGeometry`.
  */
 export function skinJelly(geo: THREE.BufferGeometry, jelly: Jelly, limit: number, floor: number | null = null) {
@@ -58,10 +59,10 @@ export function skinJelly(geo: THREE.BufferGeometry, jelly: Jelly, limit: number
     out[i + 2] = goal[i + 2] + dz * k
     if (out[i + 1] < low) low = out[i + 1]
   }
-  if (floor !== null && low < floor) {
-    const up = floor - low
-    for (let i = 1; i < out.length; i += 3) out[i] += up
-  }
+  if (floor === null || low >= floor) return 0
+  const up = floor - low
+  for (let i = 1; i < out.length; i += 3) out[i] += up
+  return up
 }
 
 /**
