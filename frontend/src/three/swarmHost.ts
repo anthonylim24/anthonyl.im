@@ -120,8 +120,8 @@ export class PitHost {
     const colliderHit = new Float32Array(s.colliders.length)
     let impact = 0
     // A long gap (a slow frame, the page busy) is caught up in steps of at most `MAX_DT`, so the pour and the
-    // settling keep to the wall clock instead of slowing with the frame rate — as far as `STEP_BUDGET_MS`
-    // of work allows. Past that the pit gives up catching up rather than the message.
+    // settling keep to the wall clock instead of slowing with the frame rate — as far as the budget allows.
+    // Past that the pit gives up catching up rather than giving up the message.
     // `settle` instead runs the whole pour and then the pit to sleep, in this one message and on no budget:
     // a pit placed in one frame for a reader who asked for no motion.
     const settle = Math.min(MAX_SETTLE_S, Math.max(0, s.settle ?? 0))
@@ -163,8 +163,11 @@ export class PitHost {
     const cost = (performance.now() - t1) / took
     this.perStep = Math.max(1e-3, cost > this.perStep ? cost : this.perStep + (cost - this.perStep) * COST_EASE)
     // A camera that has moved sees round what covered a ball, so the frame is written again for it.
-    const eyed = s.eye ? Math.hypot(s.eye[0] - this.eye[0], s.eye[1] - this.eye[1], s.eye[2] - this.eye[2]) > EYE_MOVE : false
-    if (eyed && s.eye) this.eye = [...s.eye]
+    let eyed = false
+    if (s.eye && Math.hypot(s.eye[0] - this.eye[0], s.eye[1] - this.eye[1], s.eye[2] - this.eye[2]) > EYE_MOVE) {
+      eyed = true
+      this.eye = [...s.eye]
+    }
     const fresh = eyed || swarm.awake > 0 || s.shrink !== this.shrunk || swarm.count !== before || s.shocks.length > 0 || s.frame === undefined
     this.shrunk = s.shrink
     const frame = s.frame ?? new Float32Array(this.layout.length)
