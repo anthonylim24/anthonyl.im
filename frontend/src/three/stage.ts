@@ -4,9 +4,11 @@
  * runs while the host is on screen and the tab is visible. Under reduced
  * motion the shader clock is frozen and frames render on demand.
  *
- * A frame-rate governor keeps the loop at the display's rate: when frames
- * fall behind (under ~55 fps, or well under a 120 Hz display's rate) the
- * pixel ratio steps down, so slow GPUs trade a little sharpness for motion.
+ * The loop draws at most 60 frames a second whatever the display's rate, and
+ * 30 while the scene says it is calm (`calm`); any `requestRender` lifts it
+ * back to 60 on the next vsync. A frame-rate governor keeps it there: when
+ * frames fall behind the pixel ratio steps down, so slow GPUs trade a little
+ * sharpness for motion.
  * A scene with optional effects can pass `shed`, which hears first and may
  * drop one instead. If the ratio is already as low as it goes, `onStruggle`
  * listeners hear about it so scenes can drop optional effects.
@@ -42,8 +44,10 @@ export type Stage = {
   readonly size: { w: number; h: number }
   /** Starts the gated loop. `frame` gets dt (0 under reduced motion) in seconds. */
   start(frame: (dt: number) => void): void
-  /** Render one frame now (reduced motion, or after a state change while paused). */
+  /** Render one frame now (reduced motion, or after a state change while paused); while running, back to 60 fps. */
   requestRender(): void
+  /** Nothing on stage moves faster than a breath: draw 30 frames a second until `requestRender` or `calm(false)`. */
+  calm(on: boolean): void
   onResize(fn: (w: number, h: number) => void): void
   /** Frames keep falling behind at the lowest pixel ratio (fires once). */
   onStruggle(fn: () => void): void
@@ -112,10 +116,16 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
     for (const fn of resizers) fn(size.w, size.h)
   }
 
-  // ── Governor ──
+  // ── Pace and governor ──
+  /** The display's frame interval: a low percentile of the loop's own callbacks. */
+  let vsync = 1000 / 60
+  const raw: number[] = []
+  let lastCall = 0
+  let fps = 60
+  /** The interval a drawn frame should take at this pace: the first whole vsync past the pace's own. */
+  const due = () => Math.max(1, Math.round(1000 / fps / vsync - 0.1)) * vsync
   const intervals: number[] = []
-  let best = Infinity // the display's own frame interval (fastest frames seen)
-  let settle = 30 // frames ignored after a start or a resolution change
+  let settle = 30 // frames ignored after a start, a change of pace or a resolution change
   const govern = (ms: number) => {
     if (settle > 0) {
       settle--
@@ -125,12 +135,9 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
     if (intervals.length < 60) return
     intervals.sort((a, b) => a - b)
     const median = intervals[30]
-    best = Math.min(best, intervals[6])
     intervals.length = 0
-    const fast = best < 10 // a 90/120 Hz display
-    const slow = median > 18 || (fast && median > best * 1.35)
-    // Below 60 fps anything goes; to hold 120 Hz keep at least 1.25× density.
-    const floor = crawl && median > crawl.ms ? crawl.dpr : median > 18 ? 1 : 1.25
+    const slow = median > due() * 1.08
+    const floor = crawl && median > crawl.ms ? crawl.dpr : 1
     if (slow && shed?.({ median, dpr, floor })) {
       settle = 30
     } else if (slow && dpr > floor + 0.01) {
@@ -143,16 +150,36 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
       settle = 30
     }
   }
+  const pace = (next: number) => {
+    if (next === fps) return
+    fps = next
+    intervals.length = 0
+    settle = 30
+  }
 
   let frame: ((dt: number) => void) | null = null
   let last = performance.now()
-  const tick = () => {
-    const now = performance.now()
+  const draw = (now: number) => {
     const ms = now - last
     last = now
-    if (running) govern(ms)
+    if (running && fps === 60) govern(ms)
     frame?.(reducedMotion ? 0 : Math.min(1 / 30, ms / 1000))
   }
+  /** The loop's callback: every vsync, drawing only those a frame at this pace is due by. */
+  const loop = () => {
+    const now = performance.now()
+    raw.push(now - lastCall)
+    lastCall = now
+    if (raw.length >= 30) {
+      raw.sort((a, b) => a - b)
+      vsync = Math.min(1000 / 50, Math.max(1000 / 360, raw[6]))
+      raw.length = 0
+    }
+    // Over 60% of a vsync early is the next vsync's frame: at 120 Hz every other callback draws; at 90 Hz every
+    // one, since 60 there would alternate one and two vsyncs (judder).
+    if (now - last >= due() - vsync * 0.6) draw(now)
+  }
+  const tick = () => draw(performance.now())
 
   let onScreen = true
   let running = false
@@ -160,9 +187,10 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
     const want = Boolean(frame) && onScreen && document.visibilityState === 'visible' && !reducedMotion && lost === null
     if (want === running) return
     running = want
-    last = performance.now()
+    last = lastCall = performance.now()
+    raw.length = 0
     settle = 30
-    renderer.setAnimationLoop(want ? tick : null)
+    renderer.setAnimationLoop(want ? loop : null)
   }
   const io = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting
@@ -188,6 +216,10 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
     },
     requestRender() {
       if (!running) tick()
+      else pace(60)
+    },
+    calm(on) {
+      pace(on ? 30 : 60)
     },
     onResize(fn) {
       resizers.push(fn)

@@ -985,6 +985,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   /** Something happened: reset the nap timer, and wake Lim unless a nap was asked for. */
   const active = (nudge = false) => {
     lastActive = t
+    stage.calm(false)
     if (nudge) napUntil = 0
     if (sleep === 'awake' || t < napUntil) return
     const was = sleep
@@ -2972,6 +2973,19 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     ball.dispose()
   }
 
+  const drift: Vec3 = [0, 0, 0]
+  /**
+   * Nothing on stage moves faster than a breath, so the stage draws 30 frames a second (`stage.calm`):
+   * Lim idle or asleep and at rest, no toy awake, nothing flying, no face being pulled or blink under way.
+   * Anything that happens calls `active()`, which lifts it back to 60 before the next frame.
+   */
+  const calm = () => {
+    if (mood !== 'idle' || t < 3 || t - lastActive < 1.5 || popped || grabbed || held || errand || keepy || call || rally) return false
+    if (dance || flip || spin || conjuring || t < dizzyUntil || t < hugUntil || t < blinkUntil + 0.1 || (act && t < act.until + 0.3)) return false
+    if (toys.some((toy) => !toy.asleep) || pools.some((p) => p.mesh.visible) || weather.mesh.visible) return false
+    lim.velocity(drift)
+    return Math.hypot(drift[0], drift[1], drift[2]) < 0.3
+  }
   let first = true
   let rehearsing = false
   let anchorKey = ''
@@ -3020,6 +3034,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         if (r.k.value >= 1) r.mesh.visible = false
       }
       updateCamera(dt)
+      stage.calm(calm())
     }
     const simmed = performance.now()
     // The crossfade keeps to the clock, not to `dt` (capped at a 30th): at a few frames a second it took
