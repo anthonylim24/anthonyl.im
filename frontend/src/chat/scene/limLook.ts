@@ -1063,10 +1063,14 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const rim = saturate(u.lineWidth.add(0.5).sub(height.sub(0.11).div(max(length(vec2(dFdx(height), dFdy(height))), 1e-5)))).mul(u.night)
   const rise: [F, F] = [mix(float(0.08), float(0.03), u.night), mix(float(0.42), float(0.2), u.night)]
   // At night the line is nearly the night's ink: in the body's shade it was no darker than the sky behind.
-  // By day the line is a soft rim in the body's own shade, at about half strength: at full strength in
-  // a dark red it traced the silhouette at 2x as an outline.
+  // By day the line is a soft rim in the body's own shade, and it gives way where the key grazes the skin:
+  // there the jelly's edge mirrors the room and reads as light, so a line across it was the dark fringe
+  // measured all the way round the silhouette (at 2× on the key's own side: 230,143,136 against a body of
+  // 247,164,149, nineteen levels down). In the shade the edge still needs its soft darkening to hold.
   const tone = mix(mix(s.shade, s.base, 0.3).mul(0.8), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night)
-  const lined = inked(seen, tone, max(lineCover(u, edge, n.view, rise).mul(under).mul(mix(float(0.5), float(1), u.night)), rim))
+  const grazed = smoothstep(0.05, 0.45, saturate(dot(nWorld, px.key)))
+  const day = mix(float(0.34), float(0.06), grazed)
+  const lined = inked(seen, tone, max(lineCover(u, edge, n.view, rise).mul(under).mul(mix(day, float(1), u.night)), rim))
   m.outputNode = lined.mul(hem(base))
   // The skin is moved on the CPU, so the velocity the temporal resolve reprojects by comes from where each
   // vertex was when last drawn (`previous`, kept by `trackMotion` in `limScene.ts`): the resolve keeps
