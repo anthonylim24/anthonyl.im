@@ -146,9 +146,25 @@ describe('savePlaces', () => {
       }
       return [{ id: 1 }];
     });
-    const sb: any = { insert };
+    const update = mock(async () => []);
+    const sb: any = { insert, update };
     const save = createSavePlaces(sb);
     await save(99, 'user-1', [place({ name: 'OK' }), place({ name: 'DUPE' })]);
     expect(insert).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenCalledWith('instagram_places', expect.anything(),
+      { post_id: 99, user_id: 'user-1', google_place_id: 'GP' }, { select: 'id' });
+  });
+
+  test('refreshes evidence for a same-post Google ID alias without overwriting the saved name or state', async () => {
+    const insert = mock(async () => { throw new Error('duplicate key (23505)'); });
+    const update = mock(async () => [{ id: 17 }]);
+    const save = createSavePlaces({ insert, update } as any);
+    await save(99, 'user-1', [place({ name: 'Cafe Onion Seongsu', supporting_quote: 'spoken venue name', signal_source: 'transcript' })]);
+    expect(update).toHaveBeenCalledWith('instagram_places',
+      expect.objectContaining({ supporting_quote: 'spoken venue name', signal_source: 'transcript' }),
+      { post_id: 99, user_id: 'user-1', google_place_id: 'GP' }, { select: 'id' });
+    expect((update.mock.calls[0] as unknown[])[1]).not.toHaveProperty('name');
+    expect((update.mock.calls[0] as unknown[])[1]).not.toHaveProperty('status');
+    expect((update.mock.calls[0] as unknown[])[1]).not.toHaveProperty('busyness_due_at');
   });
 });

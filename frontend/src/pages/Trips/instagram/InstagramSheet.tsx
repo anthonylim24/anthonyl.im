@@ -14,7 +14,7 @@ import { corePoints, isLocated, type AtlasPin, type LngLat } from "../map/geo"
 import { plural, resolveAccent } from "../meta"
 import { ItemIcon } from "../ItemIcon"
 import type { ItineraryItem, Trip } from "../types"
-import { bestDayFor, coverOf, dayWithPlace, extractInstagramUrls, jobProgress, placeCategory, placesElsewhere, placeWhere, postLabel, postLink, stopFromPlace, tripGround } from "./instagram"
+import { bestDayFor, coverOf, dayWithPlace, extractInstagramUrls, isLive, jobProgress, needsVenueReview, placeCategory, placesElsewhere, placeWhere, postLabel, postLink, stopFromPlace, tripGround } from "./instagram"
 import { IgGlyph } from "./IgGlyph"
 import { ig as s } from "./instagram.stylex"
 import { listSaved, removeSaved, type GetToken, type IgJob, type IgMedia, type IgPlace, type SavedPlace } from "./instagramApi"
@@ -44,9 +44,6 @@ export interface InstagramSheetProps {
 /** Clipboard read needs a secure context and browser support. */
 const canReadClipboard =
   typeof navigator !== "undefined" && typeof (navigator as { clipboard?: Partial<Clipboard> }).clipboard?.readText === "function"
-
-/** Earlier posts listed before the traveller asks for more. */
-const RECENT = 4
 
 const pinId = (place: Pick<IgPlace, "id">) => `ig-${place.id}`
 
@@ -144,7 +141,7 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
     const timer = setTimeout(() => void loadSaved(query), query ? 220 : 0)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, importUp, query])
+  }, [open, importUp, query, imp.savedRevision])
 
   const retrySaved = () => {
     setSaved({ status: "loading" })
@@ -281,11 +278,9 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
   // Posts read in this sitting always show: the traveller just asked for them.
   const elsewherePosts = useMemo(() => placesElsewhere(ground, earlier.flatMap((job) => job.places)), [ground, earlier])
   const placesOf = (job: IgJob) => (showElsewhere ? job.places : job.places.filter((place) => !elsewherePosts.has(place.id)))
-  const recentHere = earlier.filter((job) => job.places.some((place) => !elsewherePosts.has(place.id))).slice(0, RECENT)
-  const recentAway = earlier.filter((job) => job.places.every((place) => elsewherePosts.has(place.id)))
-  const recent = showElsewhere ? [...recentHere, ...recentAway] : recentHere
+  const recent = earlier.filter((job) => showElsewhere || !job.places.length || job.places.some((place) => !elsewherePosts.has(place.id)))
   const jobs = [...session, ...recent]
-  const hiddenInPosts = [...recentHere, ...recentAway].reduce((n, job) => n + job.places.filter((place) => elsewherePosts.has(place.id)).length, 0)
+  const hiddenInPosts = elsewherePosts.size
   const savedPlaces =
     saved.status === "ready"
       ? saved.places.filter((place) => (removing?.kind === "place" ? place.id !== removing.place.id : leaving?.post_id == null || place.post_id !== leaving.post_id))
@@ -430,13 +425,14 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
               <div {...sx(s.column)}>
                 <div {...sx(s.head)}>
                   <div>
-                    <p {...sx(a.eyebrow, jobs.length > 0 && s.ledeQuiet)}>Import</p>
+                    <p {...sx(a.eyebrow, jobs.length > 0 && s.ledeQuiet)}>Import inbox</p>
                     <DialogPrimitive.Title {...sx(s.title, jobs.length > 0 && s.titleQuiet)}>
                       Places from <span {...sx(a.italic)}>Instagram</span>
                     </DialogPrimitive.Title>
                     <DialogPrimitive.Description {...sx(s.lede, jobs.length > 0 && a.srOnly)}>
                       Find the places a post or Reel names.
                     </DialogPrimitive.Description>
+                    {jobs.some(isLive) && <p {...sx(s.lede)}>You can close this sheet. Your imports keep running here.</p>}
                   </div>
                   <DialogPrimitive.Close {...sx(a.iconBtn, a.iconBtnSm)} aria-label="Close">
                     <X size={18} strokeWidth={1.75} aria-hidden />
@@ -783,7 +779,7 @@ function PostCard({
   const open = places.filter((place) => dayWithPlace(trip, place) == null)
   const media = job.post_preview?.media ?? []
   const at = PIPELINE.indexOf(job.step)
-  const label = deepening && progress.phase !== "working" ? "Nothing in the caption. Watching the video" : progress.label
+  const label = deepening && progress.phase !== "working" ? "Watching the video" : progress.label
 
   return (
     <section {...sx(s.post)} aria-label={`${postLabel(job)}: ${label}`}>
@@ -879,7 +875,7 @@ function PostCard({
 
       {!busy && progress.phase === "empty" && (
         <div {...sx(s.message)}>
-          <span>No place found in the caption, the comments or the video.</span>
+          <span>{progress.problem}</span>
           <span {...sx(a.rowWrap)}>
             <a href={job.url} target="_blank" rel="noreferrer" {...sx(a.btn, a.btnSecondary, a.btnSm)}>
               <ExternalLink size={14} strokeWidth={1.75} aria-hidden />
@@ -1026,7 +1022,7 @@ function PlaceRow({
         </p>
         {(where || source) && <p {...sx(s.placeWhere, a.truncate)}>{[where, source].filter(Boolean).join(" · ")}</p>}
         {quote && <p {...sx(s.quote)}>“{quote}”</p>}
-        {(!pinned || place.geocode_disagree || place.confidence_band === "low") && (
+        {needsVenueReview(place) && (
           <div {...sx(s.flags)}>
             {!pinned ? (
               <span {...sx(a.chip, a.chipOutline)}>No pin yet</span>

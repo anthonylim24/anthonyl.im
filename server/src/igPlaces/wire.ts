@@ -358,10 +358,11 @@ export function buildWorld() {
     prefetchVideo: downloadVideoYtDlp,
     resolveShareLink: createShareLinkResolver(),
     keepMedia: media ? (payload) => media.keep(payload) : undefined,
-    complete: async (job, postId) => {
-      await queue.complete(job, postId);
+    complete: async (job, postId, outcome) => {
+      await queue.complete(job, postId, outcome);
       enrichment.kick();
     },
+    continueWithMedia: queue.continueWithMedia,
     fail: queue.fail, release: queue.release, setStep: queue.setStep, log: queue.log,
   });
 
@@ -746,9 +747,10 @@ export function createJobLister(supabase: SupabaseClient) {
       id: number; url: string; status: string; step: string; step_started_at: string | null;
       attempts: number; last_error: string | null; created_at: string; updated_at: string; post_id: number | null;
       skip_video: boolean | null;
+      empty_outcome: string | null;
     }>('instagram_jobs', {
       eq: { user_id: userId },
-      select: 'id,url,status,step,step_started_at,attempts,last_error,created_at,updated_at,post_id,skip_video',
+      select: 'id,url,status,step,step_started_at,attempts,last_error,created_at,updated_at,post_id,skip_video,empty_outcome',
       order: 'created_at.desc',
       limit,
     });

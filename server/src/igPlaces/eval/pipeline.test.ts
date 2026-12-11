@@ -7,7 +7,7 @@ import { createBusynessEnrichment } from '../enrichBusyness';
 import { createGeminiExtractor, parseGeminiPlaces } from '../gemini';
 import { createGeocoder, realGoogleLookup } from '../geocode';
 import { createProcessor } from '../process';
-import type { EnrichedPlace, IgJob, IgJobStep, PostPayload, RawExtractedPlace } from '../types';
+import type { EnrichedPlace, IgEmptyOutcome, IgJob, IgJobStep, PostPayload, RawExtractedPlace } from '../types';
 import { pipelineFixtures, venue, type PipelineFixture, type Reply } from './pipelineFixtures';
 import { scorePipeline } from './pipelineScore';
 
@@ -27,7 +27,10 @@ function responsePlaces(replies: Reply[] = [], prompt: string): RawExtractedPlac
 
 const STEP_ORDER: IgJobStep[] = ['fetching', 'bundling', 'extracting', 'geocoding', 'saving'];
 
-async function replay(fixture: PipelineFixture, opts: { blocking?: boolean; slowMs?: number } = {}) {
+async function replay(fixture: PipelineFixture, opts: {
+  blocking?: boolean; slowMs?: number; mediaUnavailable?: boolean; providersDown?: boolean;
+  groqDown?: boolean; expiredImages?: boolean;
+} = {}) {
   const calls: Record<string, number> = {};
   const stages: IgJobStep[] = [];
   const controller = new AbortController();
@@ -61,8 +64,16 @@ async function replay(fixture: PipelineFixture, opts: { blocking?: boolean; slow
     } : undefined,
   };
   const buildBundle = createBundleBuilder({
-    downloadVideo: async () => { count('video'); return '/fixture-media/video.mp4'; },
-    downloadImage: async () => { count('image'); return '/fixture-media/image.jpg'; },
+    downloadVideo: async () => {
+      count('video');
+      if (opts.mediaUnavailable) throw new Error('recorded video unavailable');
+      return '/fixture-media/video.mp4';
+    },
+    downloadImage: async (address) => {
+      count('image');
+      if (address.endsWith('/expired')) throw new Error('image 403');
+      return '/fixture-media/image.jpg';
+    },
     transcribe: async () => { count('speech'); return fixture.speech ?? ''; },
     extractFrames: async () => { count('frames'); return ['/fixture-media/frame.jpg']; },
     ocr: async () => { count('ocr'); return fixture.overlay ?? ''; },
@@ -84,6 +95,7 @@ async function replay(fixture: PipelineFixture, opts: { blocking?: boolean; slow
   const extract = createGeminiExtractor({
     apiKey: 'replay', fetch: (async (_url: string, init?: RequestInit) => {
       count('gemini');
+      if (opts.providersDown) return new Response('unavailable', { status: 503 });
       await maybeDeadline('gemini', init?.signal);
       const { contents } = JSON.parse(String(init?.body));
       const places = responsePlaces(fixture.text, contents[0].parts[0].text);
@@ -94,6 +106,7 @@ async function replay(fixture: PipelineFixture, opts: { blocking?: boolean; slow
     apiKey: 'replay', maxRetries: 0,
     fetch: async (_url, init) => {
       count('groq');
+      if (opts.providersDown || opts.groqDown) return new Response('unavailable', { status: 503 });
       await maybeDeadline('groq', init?.signal);
       const { messages } = JSON.parse(String(init?.body));
       const places = responsePlaces(fixture.groq, messages[1].content);
@@ -143,9 +156,14 @@ async function replay(fixture: PipelineFixture, opts: { blocking?: boolean; slow
     }, controller.signal)));
   };
   let completed = false;
+  let continuation = false;
+  let emptyOutcome: IgEmptyOutcome | null | undefined;
   let failure: { error: Error; retryable: boolean } | undefined;
   const process = createProcessor({
-    findCachedPost: async () => fixture.cached ? payload : null,
+    findCachedPost: async () => opts.expiredImages ? {
+      ...payload, storedMedia: [{ n: 0, type: 'image' }],
+      mediaItems: payload.mediaItems.map((item) => ({ ...item, url: `${item.url}/expired` })),
+    } : fixture.cached ? payload : null,
     fetchPost: async (_url, cached) => { count(cached ? 'cache' : 'scrape'); return cached ?? payload; },
     upsertPost: async () => 1,
     buildBundle,
@@ -161,11 +179,13 @@ async function replay(fixture: PipelineFixture, opts: { blocking?: boolean; slow
       saved = places;
       if (opts.blocking) await runEnrichment();
     },
-    complete: async () => {
+    complete: async (_, _postId, outcome) => {
       atPublication = saved?.map((place) => ({ ...place }));
       timeToPublication = performance.now() - started;
       completed = true;
+      emptyOutcome = outcome;
     },
+    continueWithMedia: async () => { continuation = true; },
     fail: async (_, error, retryable) => { failure = { error, retryable }; },
     log: async () => {},
   });
@@ -175,7 +195,7 @@ async function replay(fixture: PipelineFixture, opts: { blocking?: boolean; slow
     try { await runEnrichment(); }
     catch (error) { enrichmentFailure = error; }
   }
-  return { calls, stages, saved, atPublication, timeToPublication, completed, failure, canceledRequest, enrichmentFailure };
+  return { calls, stages, saved, atPublication, timeToPublication, completed, continuation, emptyOutcome, failure, canceledRequest, enrichmentFailure };
 }
 
 for (const fixture of pipelineFixtures) {
@@ -192,6 +212,7 @@ for (const fixture of pipelineFixtures) {
     }
     expect(result.failure).toBeUndefined();
     expect(result.completed).toBe(true);
+    expect(result.emptyOutcome).toBe(fixture.expected.length ? null : 'no_named_venue');
     expect(result.enrichmentFailure).toBeUndefined();
     expect(result.stages).toEqual(STEP_ORDER);
     expect(scorePipeline(result.saved!, fixture.expected)).toMatchObject({
@@ -203,6 +224,71 @@ for (const fixture of pipelineFixtures) {
     });
   });
 }
+
+test('quick empty queues a media read; unreadable evidence is not a valid empty', async () => {
+  const fixture = pipelineFixtures.find(({ id }) => id === 'audio-only-reel')!;
+  const quick = await replay({ ...fixture, quick: true });
+  expect(quick.continuation).toBe(true);
+  expect(quick.completed).toBe(false);
+  expect(quick.saved).toBeUndefined();
+  expect(quick.calls).toEqual({ scrape: 1, gemini: 1, groq: 3, comments: 1 });
+
+  const full = await replay(fixture);
+  expect(full.continuation).toBe(false);
+  expect(scorePipeline(full.saved!, fixture.expected)).toMatchObject({ subjectRecall: 1 });
+
+  const missing = await replay(fixture, { mediaUnavailable: true });
+  expect(missing.continuation).toBe(false);
+  expect(missing.completed).toBe(true);
+  expect(missing.emptyOutcome).toBe('evidence_unavailable');
+});
+
+test('partial caption hit misses an audio-only subject but does not auto-deepen', async () => {
+  const fixture: PipelineFixture = {
+    id: 'partial-caption-hit', caption: 'Coffee at Mint Ladder', media: 'video',
+    speech: 'Coffee at Mint Ladder, then Blue Arch Gallery',
+    text: [{ key: 'mint', quote: 'Mint Ladder' }],
+    videoReply: [
+      { key: 'mint', quote: 'Mint Ladder', source: 'transcript' },
+      { key: 'arch', quote: 'Blue Arch Gallery', source: 'transcript' },
+    ],
+    expected: [{ key: 'mint' }, { key: 'arch' }], calls: {},
+  };
+  const quick = await replay({ ...fixture, quick: true });
+  const full = await replay(fixture);
+  expect(quick.continuation).toBe(false);
+  expect(scorePipeline(quick.saved!, fixture.expected)).toMatchObject({ subjectPrecision: 1, subjectRecall: 0.5 });
+  expect(scorePipeline(full.saved!, fixture.expected)).toMatchObject({ subjectPrecision: 1, subjectRecall: 1 });
+  expect(quick.calls).toEqual({ scrape: 1, gemini: 1, google: 1, busyness: 1 });
+  expect(full.calls).toEqual({ scrape: 1, video: 1, videoModel: 1, google: 2, busyness: 2 });
+});
+
+test('failed extraction providers are retryable failures, not empty results', async () => {
+  const result = await replay(pipelineFixtures[1]!, { providersDown: true });
+  expect(result.failure).toMatchObject({ error: { message: 'place extraction providers failed' }, retryable: true });
+  expect(result.completed).toBe(false);
+  expect(result.continuation).toBe(false);
+  expect(result.saved).toBeUndefined();
+});
+
+test('a text fallback outage does not prevent a reel from reaching the media analyzer', async () => {
+  const fixture = pipelineFixtures.find(({ id }) => id === 'audio-only-reel')!;
+  const quick = await replay({ ...fixture, quick: true }, { groqDown: true });
+  expect(quick.calls.groq).toBe(3);
+  expect(quick.failure).toBeUndefined();
+  expect(quick.continuation).toBe(true);
+  const full = await replay(fixture, { groqDown: true });
+  expect(full.calls.groq).toBeUndefined();
+  expect(scorePipeline(full.saved!, fixture.expected)).toMatchObject({ subjectRecall: 1 });
+});
+
+test('a cached carousel with expired slides and a kept preview refreshes its slide URLs once', async () => {
+  const fixture = pipelineFixtures.find(({ id }) => id === 'carousel-ocr')!;
+  const result = await replay(fixture, { expiredImages: true });
+  expect(result.calls).toEqual({ ...fixture.calls, cache: 1, image: 4 });
+  expect(result.emptyOutcome).toBeNull();
+  expect(scorePipeline(result.saved!, fixture.expected)).toMatchObject({ subjectRecall: 1 });
+});
 
 for (const deadline of ['groq', 'google'] as const) {
   test(`Instagram deadline aborts the in-flight ${deadline} request without saving`, async () => {
