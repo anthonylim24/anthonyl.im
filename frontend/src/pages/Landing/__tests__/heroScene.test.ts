@@ -128,16 +128,8 @@ describe('the lab hero scene', () => {
 
   it('reveals the painted hero again after context loss without restarting the live scene', async () => {
     setup()
-    const pixels = { width: 300, height: 150 }
-    const putImageData = vi.fn()
-    let stillLost = false
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(function (this: HTMLCanvasElement) {
-      if (this.parentElement) return { putImageData, isContextLost: () => stillLost } as unknown as RenderingContext
-      if (this.width === 300 && this.height === 150) {
-        return { getImageData: () => pixels } as unknown as RenderingContext
-      }
-      return anything as unknown as RenderingContext
-    })
+    const snapshot = 'data:image/png;base64,painted'
+    const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(snapshot)
     vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
     let resize: ((width: number, height: number) => void) | undefined
     vi.stubGlobal('ResizeObserver', class {
@@ -152,22 +144,21 @@ describe('the lab hero scene', () => {
     const { container } = render(createElement('section', { ref: hostRef }, createElement(HeroCanvas, { hostRef })))
     act(() => resize?.(1200, 800))
 
-    const painted = container.querySelector('canvas')!
+    const painted = await waitFor(() => {
+      const image = container.querySelector('img')
+      expect(image?.getAttribute('src')).toBe(snapshot)
+      return image!
+    })
     const live = painted.nextElementSibling!
     await waitFor(() => expect(live.className).toBe(sx(hero.live, hero.liveShown).className))
-    expect(putImageData).toHaveBeenCalledExactlyOnceWith(pixels, 0, 0)
     fireEvent(live.querySelector('canvas')!, new Event('webglcontextlost'))
 
     expect(live.querySelector('canvas')).toBeNull()
     expect(painted.className).toBe(sx(hero.still, hero.stillShown).className)
+    expect(container.querySelector('img')).toBe(painted)
+    expect(painted.getAttribute('src')).toBe(snapshot)
     expect(gpu.dispose).toHaveBeenCalledTimes(1)
-    expect(putImageData).toHaveBeenCalledTimes(2)
-    stillLost = true
-    fireEvent(painted, new Event('contextlost'))
-    stillLost = false
-    fireEvent(painted, new Event('contextrestored'))
-    expect(putImageData).toHaveBeenCalledTimes(3)
-    expect(putImageData).toHaveBeenLastCalledWith(pixels, 0, 0)
+    expect(encode).toHaveBeenCalledTimes(1)
     await act(async () => resize?.(800, 1200))
     expect(live.querySelector('canvas')).toBeNull()
     expect(gpu.initialized).toHaveBeenCalledTimes(1)

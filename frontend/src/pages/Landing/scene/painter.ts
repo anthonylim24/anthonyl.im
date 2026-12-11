@@ -160,7 +160,7 @@ export function paintField(
   const heightCanvas = document.createElement('canvas')
   heightCanvas.width = width
   heightCanvas.height = height
-  const c = colorCanvas.getContext('2d', { willReadFrequently: true })!
+  const c = colorCanvas.getContext('2d')!
   const h = heightCanvas.getContext('2d', { willReadFrequently: true })!
 
   c.fillStyle = BONE
