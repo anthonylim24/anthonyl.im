@@ -34,35 +34,47 @@ export function createShareLinkResolver(deps: ShareLinkDeps = {}) {
         void res.body?.cancel().catch(() => {});
         throw new RetryableError(`share link ${current}: instagram ${res.status}`);
       }
-      let next: string | null = null;
+      let next: Hop | null = null;
       if (res.status >= 300 && res.status < 400) {
         void res.body?.cancel().catch(() => {});
-        next = postOf(res.headers.get('location'), current);
+        next = hopOf(res.headers.get('location'), current);
       } else if (res.ok) {
-        next = postOf(canonicalOf(await readCapped(res)), current);
+        next = hopOf(canonicalOf(await readCapped(res)), current);
       } else {
         void res.body?.cancel().catch(() => {});
       }
       if (!next) throw new NonRetryableError(`share link ${current} leads to no post (instagram ${res.status})`);
-      if (!isShareLink(next)) return next;
-      current = next;
+      if (!isShareLink(next.post)) return next.post;
+      // Another share link is asked for exactly as Instagram named it: its
+      // slash or query may be all that differs from this one.
+      current = next.href;
     }
     throw new NonRetryableError(`share link ${shareUrl} redirects too many times`);
   };
 }
 
-/** The canonical Instagram post (or share link) `target` names, read against
- *  `base`; the `next=` of Instagram's own login wall counts. null for
+interface Hop {
+  /** Canonical post or share link. */
+  post: string;
+  /** The https Instagram address to ask next, as given. */
+  href: string;
+}
+
+/** Where `target`, read against `base`, leads: an Instagram post or share
+ *  link, directly or as the `next=` of Instagram's own login wall. null for
  *  anything else. */
-function postOf(target: string | null | undefined, base: string): string | null {
+function hopOf(target: string | null | undefined, base: string): Hop | null {
   if (!target) return null;
   let u: URL;
   try { u = new URL(target, base); } catch { return null; }
-  try { return normalizeInstagramUrl(u.href); } catch { /* maybe a login wall */ }
+  try { return { post: normalizeInstagramUrl(u.href), href: u.href }; } catch { /* maybe a login wall */ }
   if (!isInstagramHost(u) || !u.pathname.startsWith('/accounts/login')) return null;
   const after = u.searchParams.get('next');
   if (!after?.startsWith('/')) return null;
-  try { return normalizeInstagramUrl(new URL(after, 'https://www.instagram.com').href); } catch { return null; }
+  try {
+    const next = new URL(after, 'https://www.instagram.com');
+    return { post: normalizeInstagramUrl(next.href), href: next.href };
+  } catch { return null; }
 }
 
 function canonicalOf(html: string): string | null {

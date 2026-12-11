@@ -176,12 +176,15 @@ export function createProcessor(deps: ProcessorDeps) {
         startPrefetch();
       }
       const shortcode = shortcodeOf(postUrl);
+      // A share link's post is filed under the post itself, so importing it
+      // by its share link and by its own link shares one post and its places.
+      const postKey = isShareLink(requested) ? postUrl : job.dedupeKey;
       log('fetching', 'info', 'starting fetch');
       // Short-circuit when we've already scraped this URL: the
       // instagram_posts table is keyed on dedupe_key and already holds
       // caption + media_urls + location_tag from the first fetch. Saves
       // a 3-9s Bright Data round-trip on resubmits / cross-user shares.
-      const stored = deps.findCachedPost ? await deps.findCachedPost(job.dedupeKey).catch(() => null) : null;
+      const stored = deps.findCachedPost ? await deps.findCachedPost(postKey).catch(() => null) : null;
       // A stored post read from some other post is not this one's: read it afresh.
       const cached = stored && stored.shortcode === shortcode ? stored : null;
       if (cached) {
@@ -224,8 +227,7 @@ export function createProcessor(deps: ProcessorDeps) {
       // Supabase round-trip (~200-500ms) with the extract LLM call.
       const postIdPromise = keptMedia.then((media) => {
         if (media) log('bundling', 'info', `kept ${media.length} picture(s) of the post`);
-        // The shared row keeps the job's canonical address, as the migration does.
-        return deps.upsertPost(job.dedupeKey, requested, payload, bundle.transcript, bundle.ocr, media);
+        return deps.upsertPost(postKey, postUrl, payload, bundle.transcript, bundle.ocr, media);
       });
       // A later stage may fail first, and then nothing awaits this promise.
       // Its failure still reaches the job through the await before saving.

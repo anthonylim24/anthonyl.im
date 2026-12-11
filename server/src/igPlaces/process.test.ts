@@ -688,9 +688,23 @@ describe('process: share links', () => {
     expect(d.resolveShareLink.mock.calls[0]?.[0]).toBe(share);
     expect(d.fetchPost.mock.calls[0]?.[0]).toBe(post);
     expect(d.prefetchVideo.mock.calls[0]?.[0]).toBe(post);
-    expect((d.upsertPost.mock.calls[0] as unknown[])?.slice(0, 2)).toEqual([share, share]);
+    expect((d.upsertPost.mock.calls[0] as unknown[])?.slice(0, 2)).toEqual([post, post]);
     expect(((d.upsertPost.mock.calls[0] as unknown[])?.[2] as PostPayload).url).toBe(post);
     expect(d.complete).toHaveBeenCalledTimes(1);
+  });
+
+  test('a post imported by its share link and by its own link is one post, so both jobs get its places', async () => {
+    const posts = new Map<string, number>();
+    const upsertPost = mock(async (key: string) => posts.get(key) ?? (posts.set(key, posts.size + 1), posts.size));
+    const findCachedPost = mock(async () => null);
+    const viaShare = deps({ upsertPost, findCachedPost });
+    await createProcessor(viaShare as any)(job);
+    const direct = deps({ upsertPost, findCachedPost });
+    await createProcessor(direct as any)({ id: 31, userId: 'u', url: post, dedupeKey: post });
+    expect(findCachedPost.mock.calls.map((c) => (c as unknown[])[0])).toEqual([post, post]);
+    expect(posts).toEqual(new Map([[post, 1]]));
+    expect((viaShare.savePlaces.mock.calls[0] as unknown[])?.[0]).toBe(1);
+    expect((direct.savePlaces.mock.calls[0] as unknown[])?.[0]).toBe(1);
   });
 
   test("a scrape that answers with a post other than the share link's fails the job and files nothing", async () => {

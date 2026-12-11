@@ -31,7 +31,17 @@ describe('share link resolver', () => {
       redirect('https://www.instagram.com/accounts/login/?next=%2Freel%2FDHbVbT4Jx0c%2F'),
     );
     expect(await resolve(SHARE)).toBe('https://www.instagram.com/reel/DHbVbT4Jx0c');
-    expect(asked.map((a) => a.url)).toEqual([SHARE, 'https://www.instagram.com/share/reel/BBBBBBBB']);
+    expect(asked.map((a) => a.url)).toEqual([SHARE, 'https://www.instagram.com/share/reel/BBBBBBBB/']);
+  });
+
+  test('asks for the next share link exactly as Instagram named it, slash and query kept', async () => {
+    const { asked, resolve } = answering(
+      redirect('/share/reel/BARSSL4rTu/'),
+      redirect('/share/reel/BARSSL4rTu/?igsh=abc'),
+      redirect('https://www.instagram.com/reel/DHbVbT4Jx0c/'),
+    );
+    expect(await resolve(SHARE)).toBe('https://www.instagram.com/reel/DHbVbT4Jx0c');
+    expect(asked.map((a) => a.url)).toEqual([SHARE, `${SHARE}/`, `${SHARE}/?igsh=abc`]);
   });
 
   test("reads a page's canonical post link", async () => {
