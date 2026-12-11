@@ -168,7 +168,7 @@ export class PitHost {
       eyed = true
       this.eye = [...s.eye]
     }
-    const fresh = eyed || swarm.awake > 0 || s.shrink !== this.shrunk || swarm.count !== before || s.shocks.length > 0 || s.frame === undefined
+    const fresh = eyed || dropped > 0 || swarm.awake > 0 || s.shrink !== this.shrunk || swarm.count !== before || s.shocks.length > 0 || s.frame === undefined
     this.shrunk = s.shrink
     const frame = s.frame ?? new Float32Array(this.layout.length)
     if (fresh) this.write(frame, s.shrink, s.eye)

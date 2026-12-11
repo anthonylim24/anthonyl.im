@@ -22,7 +22,7 @@ import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } f
 import { pitBallSize, pitCountOf, pitLayout } from '../../three/pitLayout'
 import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
-import { dropPit, emptyPit, shockPit, takePit, type PitQueue } from './pitQueue'
+import { dropPit, emptyPit, placePit, shockPit, takePit, type PitQueue } from './pitQueue'
 import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
@@ -2715,7 +2715,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!p.sim) {
       import('./limPit')
         .then(({ startPit }) => {
-          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_COLOURS.length, () => stage.requestRender())
+          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_COLOURS.length, reducedMotion ? () => stage.requestRender() : undefined)
         })
         .catch(() => {
           if (pit) pit.pending = 0
@@ -2752,11 +2752,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       if (got.fresh) showPit(p, got)
     }
     const now = performance.now() / 1000
-    // Placed and still: there is nothing to step, and a step would ask for a render that asks for a step.
-    if (p.still && p.count && !p.pending) return
-    const n = p.still ? p.pending : dropPit(p, p.sim, now)
+    const n = p.still ? placePit(p, p.sim) : dropPit(p, p.sim, now)
     if (n === null) return
-    if (p.still) p.pending = 0
     // Lim, the minis and every toy in play are bodies: ellipsoids the balls push out of and push.
     p.bodies.length = 0
     const sent: PitBody[] = []

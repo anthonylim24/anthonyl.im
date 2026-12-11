@@ -118,6 +118,18 @@ describe('PitHost', () => {
     expect(Math.max(...tops)).toBeLessThan(1.6)
   }, 30_000)
 
+  it('draws a settled pour into a full pit, which swaps balls without changing the count', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seeded(3))
+    const n = 300
+    const host = new PitHost(n, 6)
+    const first = host.step(step({ settle: 12, drop: { ...step().drop, n, size: 0.9 } }))
+    expect(first.count).toBe(n)
+    const second = host.step(step({ frame: first.frame, settle: 12, drop: { ...step().drop, n: n / 2, size: 0.9 } }))
+    expect(second.count).toBe(n)
+    expect(second.awake).toBe(0)
+    expect(second.fresh).toBe(true)
+  }, 30_000)
+
   it('hands back the pushes a body took, and empties the pit when it has drained', () => {
     const host = new PitHost(400, 6)
     const body = lim()

@@ -49,6 +49,19 @@ export function dropPit(q: PitQueue, sim: PitSim, now: number): number | null {
   return n
 }
 
+/**
+ * How many balls a still stage (reduced motion) places, settled, in its next step, or null when it sends none:
+ * one is in flight, or there is no pour waiting. A placed, drained or emptied pit sends nothing, since every
+ * answer asks the stage for a render that would otherwise send the next step.
+ */
+export function placePit(q: PitQueue, sim: PitSim): number | null {
+  if (sim.busy || !q.pending) return null
+  const n = q.pending
+  q.pending = 0
+  q.dropping = n
+  return n
+}
+
 /** A thump at (x, z) for the next step; dropped while the pit has no ball to throw, so it never waits for the next pour. */
 export function shockPit(q: PitQueue, x: number, z: number, power: number, radius: number) {
   if (q.count || q.dropping) q.shocks.push(x, z, power, radius)
