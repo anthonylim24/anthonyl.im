@@ -731,8 +731,18 @@ function jellyFilter(base: V3, { thick, depth }: { thick: F; depth: F }) {
   return { milk, clear: exp(sigma.mul(thick).negate()).mul(float(1).sub(milk)) }
 }
 
-/** The jelly thins to nothing over the last few hundredths of a unit above the floor: the hem pressed on it is no silhouette. */
-const hem = () => smoothstep(0.045, 0.11, positionWorld.y.sub(FLOOR_Y))
+/**
+ * How far this point of Lim sits above its base: the floor by day, and at night the floor or, off it,
+ * Lim's lowest point (its proxy box's), so a hop's squash-rippled underside is cut as the rested hem is.
+ */
+function aboveBase(u: LimUniforms, px: Proxies): F {
+  const at = px.place.element(0) as unknown as Node<'vec4'>
+  const lowest = at.y.sub(float(1 / MARGIN).div((px.inverse.element(0) as unknown as Node<'vec4'>).y))
+  return positionWorld.y.sub(mix(float(FLOOR_Y), max(lowest, FLOOR_Y), u.night))
+}
+
+/** The jelly thins to nothing over the last few hundredths of a unit above its base (`aboveBase`): the hem pressed on the floor, or rippled by a hop, is no silhouette. */
+const hem = (height: F) => smoothstep(0.045, 0.11, height)
 
 /**
  * Lim's body in the lit look, a jelly you look into. The view ray bends in at the surface, crosses
@@ -831,19 +841,21 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(fromBehind.div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
   const seen = vec4(max(toned.rgb.sub(behind.mul(backdrop)), 0), float(1).sub(passed))
   const edge = edgeDistance()
-  // Airborne, the base is still rippled from the squash, and a line there drew each ripple as a tooth:
-  // the line gives way where the jelly faces the floor, as it does at a contact. At night only off the
-  // floor (Lim's lowest point, from its proxy box, clear of it), and the contact lifts the line lower:
-  // at rest it lifts below the base's ripples already, and giving way there too lost Lim's lower
-  // outline against the night floor. By day the pale floor keeps the edge without it.
+  // The base is rippled, by the floor at rest and by the squash at a hop, and a line there drew each
+  // ripple as a tooth: the line gives way where the jelly faces the floor, as it does at a contact. At
+  // night it judges that from Lim's proxy ellipsoid, whose normal has no ripples (the mesh's own turned
+  // the give-way into teeth of its own), and the base's edge against the night floor is drawn instead
+  // as a rim of ink below a fixed height, the hem's own top: one smooth arc, a line's width in pixels
+  // however steeply the base curves under. By day the pale floor keeps the edge without it.
   const self = { at: px.place.element(0) as unknown as Node<'vec4'>, inv: px.inverse.element(0) as unknown as Node<'vec4'> }
-  const lift = self.at.y.sub(float(1 / MARGIN).div(self.inv.y)).sub(FLOOR_Y)
-  const aloft = max(smoothstep(0.04, 0.2, lift), float(1).sub(u.night))
-  const under = mix(float(1), smoothstep(-0.6, -0.2, cameraWorldMatrix.mul(vec4(n.view, 0)).y), aloft)
+  const proxyUp = normalize(positionWorld.sub(self.at.xyz).mul(self.inv.xyz).mul(self.inv.xyz)).y
+  const under = smoothstep(-0.6, -0.2, mix(cameraWorldMatrix.mul(vec4(n.view, 0)).y, proxyUp, u.night))
+  const height = aboveBase(u, px)
+  const rim = saturate(u.lineWidth.add(0.5).sub(height.sub(0.11).div(max(length(vec2(dFdx(height), dFdy(height))), 1e-5)))).mul(u.night)
   const rise: [F, F] = [mix(float(0.08), float(0.03), u.night), mix(float(0.42), float(0.2), u.night)]
   // At night the line is nearly the night's ink: in the body's shade it was no darker than the sky behind.
-  const lined = inked(seen, mix(s.shade.mul(0.62), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night), lineCover(u, edge, n.view, rise).mul(under))
-  m.outputNode = lined.mul(hem())
+  const lined = inked(seen, mix(s.shade.mul(0.62), mix(s.shade.mul(0.4), col(PAL.nightInk), 0.85), u.night), max(lineCover(u, edge, n.view, rise).mul(under), rim))
+  m.outputNode = lined.mul(hem(height))
   // The skin is moved on the CPU, so the velocity the temporal resolve reprojects by comes from where each
   // vertex was when last drawn (`previous`, kept by `trackMotion` in `limScene.ts`): the resolve keeps
   // Lim's history and smooths its edges as it does every other body's.
@@ -873,7 +885,7 @@ export function limJellyFilter(u: LimUniforms, px: Proxies, n: { view: V3 }, a: 
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
   const { clear } = jellyFilter(bodySkin(u, n.view, a).base, crossing(px, n.view))
   const hue = vertexStage(clear.div(max(dot(clear, LUMA), 0.01))) as unknown as V3
-  m.outputNode = vec4(mix(vec3(1), hue, hem()), 1)
+  m.outputNode = vec4(mix(vec3(1), hue, hem(aboveBase(u, px))), 1)
   m.blending = THREE.CustomBlending
   m.blendSrc = THREE.ZeroFactor
   m.blendDst = THREE.SrcColorFactor
