@@ -46,11 +46,23 @@ export type Post = {
    * samples, yielding to the page as it goes, so the frame that first draws them does not.
    */
   compile(object?: THREE.Object3D): Promise<void>
-  render(): void
+  /**
+   * Draws a frame. `reuse` keeps the occlusion and the reflection from the last frame that worked them
+   * out: the stage asks for it on settled frames (`settled` in `limScene.ts`), where a breath moves Lim's
+   * outline under 1 px a frame.
+   */
+  render(reuse?: boolean): void
   dispose(): void
 }
 
 type Disposable = { dispose(): void }
+
+/** A pass that works its texture out in `updateBefore` once a frame (GTAO, SSR), made to skip that while `skip()` holds. */
+function skippable<T extends { updateBefore(frame: never): unknown }>(node: T, skip: () => boolean): T {
+  const update = node.updateBefore.bind(node)
+  node.updateBefore = ((frame: never) => (skip() ? undefined : update(frame))) as T['updateBefore']
+  return node
+}
 
 /** The fraction of the screen SSR traces at. */
 const GLASS_SCALE = 0.5
@@ -141,6 +153,8 @@ export function createPost(
   const pipeline = new THREE.RenderPipeline(renderer)
   let owned: Disposable[] = []
   let rung = first
+  let reusing = false
+  const skipping = () => reusing
 
   let scenePass: ReturnType<typeof pass>
   const build = (r: Rung): Node<'vec4'> => {
@@ -170,7 +184,7 @@ export function createPost(
       const depth = scenePass.getTextureNode('depth')
       const normalTex = scenePass.getTextureNode('normal')
       const normal = sample((uv) => unpackRGBToNormal(normalTex.sample(uv)))
-      const occlusion = ao(depth, normal, camera)
+      const occlusion = skippable(ao(depth, normal, camera), skipping)
       occlusion.resolutionScale = 0.5
       occlusion.radius.value = 0.45
       occlusion.samples.value = mobile ? 8 : 12
@@ -182,7 +196,7 @@ export function createPost(
       if (surface) {
         const marks = scenePass.getTextureNode('material')
         // Refined hits: unrefined, rays grazing Lim's base hit and missed row by row, hatching the floor under it.
-        const reflect = ssr(color, depth, normal, { metalnessNode: shine(marks), roughnessNode: float(0.06), binaryRefine: true, camera })
+        const reflect = skippable(ssr(color, depth, normal, { metalnessNode: shine(marks), roughnessNode: float(0.06), binaryRefine: true, camera }), skipping)
         reflect.resolutionScale = GLASS_SCALE
         reflect.maxDistance.value = 6
         // A ray from the floor just below Lim meets the underside of its base, which the camera never sees: it
@@ -236,7 +250,8 @@ export function createPost(
         renderer.setMRT(targets)
       }
     },
-    render() {
+    render(reuse = false) {
+      reusing = reuse
       // A compile under way keeps the pass's target set on the renderer while it yields; the frame draws to the canvas.
       const target = renderer.getRenderTarget()
       const targets = renderer.getMRT()

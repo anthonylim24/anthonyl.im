@@ -202,6 +202,9 @@ const FACE_RATE: Record<(typeof FACE_KEYS)[number], number> = {
 
 /** How long Lim's entrance runs: the probes and the models wait for it to end (`enter`). */
 const ENTRANCE_MS = 2000
+/** How often a calm frame works out the slow light again (`paint`): at 30 fps, 7.5 times a second. */
+const CALM_REFRESH = 4
+
 /** The longest the scene waits for the GPU to catch up with its warm-up before it is handed over anyway. */
 const GPU_WAIT_MS = 5000
 
@@ -2807,11 +2810,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
   }
 
-  /** One picture of the stage; under the lit look, the floor's light from this frame's bodies goes first. */
+  /**
+   * One picture of the stage; under the lit look, the floor's light from this frame's bodies goes first.
+   * On a settled frame (`settled`) only Lim's breath (or a blink) moves, under 1 px a frame, so the light that changes
+   * slowly across the screen (the floor map, the occlusion, the reflection) is worked out every
+   * `CALM_REFRESH`th frame and reused in between.
+   */
   const paint = () =>
     paintStage(() => {
-      u.proxies?.floor.bake(renderer)
-      if (post) post.render()
+      const reuse = calmFrames % CALM_REFRESH !== 0
+      if (!reuse) u.proxies?.floor.bake(renderer)
+      if (post) post.render(reuse)
       else renderer.render(scene, camera)
     })
 
@@ -2989,15 +2998,18 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   /**
    * Nothing on stage moves faster than a breath, so the stage draws 30 frames a second (`stage.calm`):
    * Lim idle or asleep and at rest, no toy awake, nothing flying, no face being pulled or blink under way.
-   * Anything that happens calls `active()`, which lifts it back to 60 before the next frame.
+   * Anything that happens calls `active()`, which lifts it back to 60 before the next frame. A blink
+   * moves only the eyes, so `settled` leaves it out: the slow light is reused through one (`paint`).
    */
-  const calm = () => {
+  const settled = () => {
     if (mood !== 'idle' || t < 3 || t - lastActive < 1.5 || popped || grabbed || held || errand || keepy || call || rally) return false
-    if (dance || flip || spin || conjuring || t < dizzyUntil || t < hugUntil || t < blinkUntil + 0.1 || (act && t < act.until + 0.3)) return false
+    if (dance || flip || spin || conjuring || t < dizzyUntil || t < hugUntil || (act && t < act.until + 0.3)) return false
     if (toys.some((toy) => !toy.asleep) || pools.some((p) => p.mesh.visible) || weather.mesh.visible) return false
     lim.velocity(drift)
     return Math.hypot(drift[0], drift[1], drift[2]) < 0.3
   }
+  /** Frames in a row on which nothing but a breath or a blink moved (`settled`). */
+  let calmFrames = 0
   let first = true
   let rehearsing = false
   let anchorKey = ''
@@ -3046,8 +3058,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         if (r.k.value >= 1) r.mesh.visible = false
       }
       updateCamera(dt)
-      stage.calm(calm())
-    }
+      const still = settled()
+      calmFrames = still ? calmFrames + 1 : 0
+      stage.calm(still && t >= blinkUntil + 0.1)
+    } else calmFrames = 0
     const simmed = performance.now()
     // The crossfade keeps to the clock, not to `dt` (capped at a 30th): at a few frames a second it took
     // ten times as long, a day place's sky half faded in over a night page for seconds.
