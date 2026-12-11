@@ -402,43 +402,21 @@ language sql security definer as $$
   returning instagram_jobs.id, instagram_jobs.status, (xmax = 0) as inserted;
 $$;
 
--- Atomic re-extract: reset job + delete the user's previous places for it.
+alter table public.instagram_jobs add column if not exists empty_outcome text
+  check (empty_outcome in ('no_named_venue', 'evidence_unavailable'));
+
+-- Queue a full read without clearing the results already available for review.
 create or replace function public.ig_reextract_job(p_id bigint, p_user_id text)
 returns boolean
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
-declare
-  job_post_id bigint;
 begin
-  -- Lock the row and check it is finished before touching anything.
-  select post_id into job_post_id
-    from public.instagram_jobs
-   where id = p_id and user_id = p_user_id
-     and status in ('done'::ig_job_status, 'dead'::ig_job_status, 'failed'::ig_job_status)
-   for update;
-  if not found then return false; end if;
-
-  -- 1. Clear out the user's previously-extracted places for this post.
-  if job_post_id is not null then
-    delete from public.instagram_places
-     where user_id = p_user_id and post_id = job_post_id;
-  end if;
-
-  -- 2. Wipe the per-job log history so the log viewer reflects ONLY the new run.
-  delete from public.instagram_job_logs where job_id = p_id;
-
-  -- 3. Reset job state. step_started_at is cleared so the UI ETA recomputes
-  --    cleanly from the next setStep() call (which sets it to now()).
   update public.instagram_jobs
-     set status='pending'::ig_job_status,
-         step='queued'::ig_job_step,
-         step_started_at=null,
-         attempts=0,
-         last_error=null,
-         locked_at=null, locked_by=null,
-         scheduled_for=now(),
-         updated_at=now()
-   where id = p_id;
-  return true;
+     set status='pending', step='queued', skip_video=false, step_started_at=null,
+         attempts=0, last_error=null, empty_outcome=null, locked_at=null, locked_by=null,
+         scheduled_for=now(), updated_at=now()
+   where id=p_id and user_id=p_user_id
+     and status in ('done', 'dead', 'failed');
+  return found;
 end $$;
 
 -- Set the insert default separately so existing rows keep unknown provenance.
@@ -582,9 +560,7 @@ create or replace function public.ig_enqueue_job(
 language sql security definer as $$
   insert into public.instagram_jobs (user_id, url, dedupe_key, skip_video)
   values (p_user_id, p_url, p_dedupe_key, p_skip_video)
-  on conflict (user_id, dedupe_key) do update set
-    updated_at = now(),
-    skip_video = excluded.skip_video    -- honor latest preference on resubmit
+  on conflict (user_id, dedupe_key) do update set url = instagram_jobs.url
   returning instagram_jobs.id, instagram_jobs.status, (xmax = 0) as inserted;
 $$;
 

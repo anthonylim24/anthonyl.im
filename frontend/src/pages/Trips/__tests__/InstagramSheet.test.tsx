@@ -157,19 +157,54 @@ describe("InstagramSheet", () => {
     expect(screen.queryByRole("button", { name: /Add Manteigaria/ })).not.toBeInTheDocument()
   })
 
-  it("reads the video on its own when the caption names nothing", async () => {
-    mockJobs.mockResolvedValue([job({ status: "done", step: "done", places: [] })])
+  it("reads the video again on request without re-submitting the post", async () => {
+    mockJobs.mockResolvedValue([job({ status: "done", step: "done", skip_video: false, empty_outcome: "evidence_unavailable" })])
     let accept!: () => void
     mockReextract.mockReturnValue(new Promise<void>((resolve) => (accept = resolve)))
-    renderSheet({ initialUrls: [LINK] })
+    renderSheet()
+    fireEvent.click(await screen.findByRole("button", { name: "Read it again" }))
     await waitFor(() => expect(mockReextract).toHaveBeenCalledWith(getToken, 7))
-    expect(mockSubmit).toHaveBeenLastCalledWith(getToken, [LINK], false)
+    expect(mockSubmit).not.toHaveBeenCalled()
     expect(await screen.findByRole("progressbar", { name: /Watching the video/ })).toBeInTheDocument()
 
     // The re-read is over before any poll sees it running: the card must not keep watching.
     await act(async () => accept())
     await waitFor(() => expect(screen.queryByRole("progressbar", { name: /Watching the video/ })).not.toBeInTheDocument())
     expect(mockReextract).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows returned-to results with distinct outcomes without issuing any imports", async () => {
+    mockJobs.mockResolvedValue([
+      job({ id: 1, status: "done", step: "done", empty_outcome: "no_named_venue" }),
+      job({ id: 2, status: "done", step: "done", empty_outcome: "evidence_unavailable" }),
+      job({ id: 3, status: "dead", last_error: "place extraction providers failed" }),
+      job({ id: 4, status: "done", step: "done", places: [{ ...place(4, "Cafe Corner"), geocode_disagree: true }] }),
+    ])
+    renderSheet()
+    expect(await screen.findByText("No named venue")).toBeInTheDocument()
+    expect(screen.getByText("Evidence unavailable")).toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent("An import service couldn’t finish")
+    expect(screen.getByText("1 place · Check venue")).toBeInTheDocument()
+    expect(screen.getByText("“go early”")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /Add Cafe Corner/ })).toBeEnabled()
+    expect(mockSubmit).not.toHaveBeenCalled()
+    expect(mockReextract).not.toHaveBeenCalled()
+  })
+
+  it("refreshes Saved and its count when an import finishes without closing the sheet", async () => {
+    const working = job({ skip_video: false })
+    mockJobs.mockResolvedValue([working])
+    renderSheet()
+    fireEvent.click(await screen.findByRole("tab", { name: "Saved" }))
+    await waitFor(() => expect(mockSaved).toHaveBeenCalledTimes(1))
+
+    const saved = { ...place(1, "Manteigaria"), created_at: "", post: null }
+    const done = job({ status: "done", step: "done", skip_video: false, updated_at: "later", places: [saved] })
+    mockJobs.mockResolvedValue([done])
+    mockSaved.mockResolvedValue({ places: [saved], total: 1, hasMore: false })
+    expect(await screen.findByText("Manteigaria", {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: /Saved/ })).toHaveTextContent("Saved1")
+    expect(mockSaved).toHaveBeenCalledTimes(2)
   })
 
   it("says so plainly when a post cannot be read, and lets you try again", async () => {

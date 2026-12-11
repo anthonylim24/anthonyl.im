@@ -51,6 +51,7 @@ export interface IgJobProgress {
   updated_at: string
   post_id: number | null
   skip_video?: boolean | null
+  empty_outcome?: "no_named_venue" | "evidence_unavailable" | null
 }
 
 export interface IgJob extends IgJobProgress {
