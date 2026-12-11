@@ -1,4 +1,5 @@
 import path from "path"
+import { constants, gzipSync, zstdCompressSync } from "node:zlib"
 import react from "@vitejs/plugin-react"
 import { sentryVitePlugin } from "@sentry/bundler-plugins/vite"
 import stylex from "@stylexjs/unplugin"
@@ -33,6 +34,21 @@ export default defineConfig({
       lightningcssOptions: { minify: true },
     }),
     react(),
+    {
+      name: "studio-hdr-compression",
+      apply: "build",
+      generateBundle(_, bundle) {
+        for (const asset of Object.values(bundle)) {
+          if (asset.type !== "asset" || !/^assets\/studio-[\w-]+\.hdr$/.test(asset.fileName)) continue
+          this.emitFile({ type: "asset", fileName: asset.fileName + ".gz", source: gzipSync(asset.source, { level: 9 }) })
+          this.emitFile({
+            type: "asset",
+            fileName: asset.fileName + ".zst",
+            source: zstdCompressSync(asset.source, { params: { [constants.ZSTD_c_compressionLevel]: 19 } }),
+          })
+        }
+      },
+    },
     // The commit goes into index.html, the one file with no hash in its name,
     // where lib/sentryClient.ts reads it. In a script it would change that
     // chunk's hash, then the hash of every chunk that names it, on every deploy.
