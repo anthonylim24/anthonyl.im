@@ -100,13 +100,26 @@ describe('fetchPost (yt-dlp backup)', () => {
 });
 
 describe('fetchPost shortcodes', () => {
-  test('a /reels/ link keeps its shortcode when the scraper sends none', async () => {
-    const fetchPost = createFetchPost({
-      spawn: stubSpawn(null, 1),
-      fetch: mock(async () => new Response(JSON.stringify([{ description: 'hi', videos: ['https://cdn.example/v.mp4'] }]))),
-      brightDataApiKey: 'TOKEN',
-    });
-    expect((await fetchPost('https://www.instagram.com/reels/DAbc123', null)).shortcode).toBe('DAbc123');
-    expect((await fetchPost('https://www.instagram.com/reel/DAbc123/?igsh=x', null)).shortcode).toBe('DAbc123');
+  const unnamed = () => mock(async () => new Response(JSON.stringify([{ description: 'hi', videos: ['https://cdn.example/v.mp4'] }])));
+  test('a Bright Data answer that does not name its post is not taken as the requested post', async () => {
+    const fetchPost = createFetchPost({ spawn: stubSpawn(null, 1), fetch: unnamed(), brightDataApiKey: 'TOKEN' });
+    await expect(fetchPost('https://www.instagram.com/reels/DAbc123', null)).rejects.toBeInstanceOf(NonRetryableError);
+  });
+  test('the next source answers instead', async () => {
+    const fetchPost = createFetchPost({ spawn: stubSpawn(ytDlpFixture, 0), fetch: unnamed(), brightDataApiKey: 'TOKEN' });
+    const r = await fetchPost('https://www.instagram.com/reel/ABC123', null);
+    expect(r.source).toBe('yt-dlp');
+    expect(r.shortcode).toBe('ABC123');
+  });
+});
+
+describe('fetchPost yt-dlp arguments', () => {
+  test('the post address comes after `--`, so yt-dlp never reads it as an option', async () => {
+    const spawn = stubSpawn(ytDlpFixture, 0);
+    const fetchPost = createFetchPost({ spawn, fetch: mock(async () => new Response('', { status: 500 })) });
+    await fetchPost('https://www.instagram.com/p/C123abc', null);
+    const args = spawn.mock.calls[0]?.[0] ?? [];
+    expect(args.at(-1)).toBe('https://www.instagram.com/p/C123abc');
+    expect(args.at(-2)).toBe('--');
   });
 });

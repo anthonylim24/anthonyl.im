@@ -50,7 +50,8 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies, renderer: T
   let gone = false
   // The blurred reflections are worked out here, the shader in one task and the drawing in the next,
   // not in the middle of the stage's first compile, where together they held the page for a third of a second.
-  const ready = new HDRLoader().loadAsync(studioUrl).then(async (tex) => {
+  // Query param busts stale uncompressed CDN copies cached before content-negotiation rolled out.
+  const ready = new HDRLoader().loadAsync(`${studioUrl}?enc=1`).then(async (tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping
     const pmrem = new THREE.PMREMGenerator(renderer)
     await pmrem.compileEquirectangularShader()

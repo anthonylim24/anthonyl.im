@@ -2,7 +2,56 @@
 import type { EnrichedPlace, PostPayload, StoredMedia } from './types';
 import type { SupabaseClient } from './supabase';
 
+/** The id of the row written, or a throw: an empty or garbled reply must not
+ *  pass as a post (its places would be filed under nothing). */
+function postIdOf(value: unknown): number {
+  const id = typeof value === 'string' && /^[0-9]+$/.test(value) ? Number(value) : value;
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
+    throw new Error(`instagram_posts upsert returned no post id (${JSON.stringify(value)?.slice(0, 80)})`);
+  }
+  return id;
+}
+
 export function upsertPostFactory(sb: SupabaseClient) {
+  // `ig_upsert_post` keeps or clears what a read did not produce against the
+  // row it updates. Until its migration is applied, a plain upsert stands in.
+  let rpcMissing = false;
+
+  async function plainUpsert(
+    dedupeKey: string, url: string, payload: PostPayload,
+    transcript: string | undefined, ocrText: string | undefined, media: StoredMedia[] | undefined,
+  ): Promise<number> {
+    const stored = await sb.select<{ shortcode: string | null }>('instagram_posts', {
+      select: 'shortcode', eq: { dedupe_key: dedupeKey }, limit: 1,
+    });
+    const keep = !stored.length || stored[0].shortcode === payload.shortcode;
+    const field = <T>(value: T | undefined | null, present: boolean, cleared: unknown = null) =>
+      present ? value : keep ? undefined : cleared;
+    const optional = {
+      owner_username: field(payload.ownerUsername, !!payload.ownerUsername),
+      transcript: field(transcript, !!transcript),
+      ocr_text: field(ocrText, !!ocrText),
+      location_tag: field(payload.locationTag, !!payload.locationTag),
+      media: field(media, !!media?.length, []),
+    };
+    const rows = await sb.insert<{ id: number }>(
+      'instagram_posts',
+      {
+        dedupe_key: dedupeKey,
+        url,
+        shortcode: payload.shortcode,
+        caption: payload.caption,
+        media_urls: payload.mediaItems,
+        raw: payload.raw,
+        source: payload.source,
+        fetched_at: new Date().toISOString(),
+        ...Object.fromEntries(Object.entries(optional).filter(([, v]) => v !== undefined)),
+      },
+      { onConflict: 'dedupe_key', returning: 'representation' },
+    );
+    return postIdOf(rows[0]?.id);
+  }
+
   return async function upsertPost(
     dedupeKey: string,
     url: string,
@@ -11,28 +60,31 @@ export function upsertPostFactory(sb: SupabaseClient) {
     ocrText: string | undefined,
     media?: StoredMedia[],
   ): Promise<number> {
-    const rows = await sb.insert<{ id: number }>(
-      'instagram_posts',
-      {
-        dedupe_key: dedupeKey,
-        url,
-        shortcode: payload.shortcode,
-        owner_username: payload.ownerUsername ?? null,
-        caption: payload.caption,
-        transcript: transcript ?? null,
-        ocr_text: ocrText ?? null,
-        media_urls: payload.mediaItems,
-        location_tag: payload.locationTag ?? null,
-        raw: payload.raw,
-        source: payload.source,
-        fetched_at: new Date().toISOString(),
-        // Left out when nothing new was kept, so pictures kept by an earlier
-        // read survive a read whose copies failed.
-        ...(media?.length ? { media } : {}),
-      },
-      { onConflict: 'dedupe_key', returning: 'representation' },
-    );
-    return rows[0].id;
+    if (!rpcMissing) {
+      try {
+        // null: this read did not produce it.
+        const id = await sb.rpc<unknown>('ig_upsert_post', {
+          p_dedupe_key: dedupeKey,
+          p_url: url,
+          p_shortcode: payload.shortcode,
+          p_owner_username: payload.ownerUsername || null,
+          p_caption: payload.caption,
+          p_transcript: transcript || null,
+          p_ocr_text: ocrText || null,
+          p_media_urls: payload.mediaItems,
+          p_location_tag: payload.locationTag ?? null,
+          p_raw: payload.raw ?? null,
+          p_source: payload.source,
+          p_media: media?.length ? media : null,
+        });
+        return postIdOf(id);
+      } catch (err) {
+        if (!/PGRST202/.test((err as Error).message)) throw err;
+        console.warn('[ig] ig_upsert_post is missing; apply 20261211_ig_upsert_post.sql');
+        rpcMissing = true;
+      }
+    }
+    return plainUpsert(dedupeKey, url, payload, transcript, ocrText, media);
   };
 }
 

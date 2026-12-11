@@ -47,7 +47,7 @@ describe('Apify post fetcher', () => {
     );
     expect(carousel.mediaItems).toEqual([{ type: 'image', url: 'a.jpg' }, { type: 'video', url: 'b.mp4', thumbnail: 'b.jpg' }]);
     const photo = normalizeApifyPost({ displayUrl: 'a.jpg', images: ['a.jpg', 'c.jpg'] }, 'https://www.instagram.com/p/P1/');
-    expect(photo.shortcode).toBe('P1');
+    expect(photo.shortcode).toBe('');
     expect(photo.mediaItems.map((m) => m.url)).toEqual(['a.jpg', 'c.jpg']);
   });
 
@@ -61,6 +61,13 @@ describe('Apify post fetcher', () => {
     expect(missing.error?.message).toContain('post not found');
     expect((await tryApify(URL_REEL, ok([]) as unknown as typeof fetch, 'T')).error?.message).toContain('private or deleted');
     expect((await tryApify(URL_REEL, ok([reel]) as unknown as typeof fetch, undefined)).error?.message).toContain('APIFY_TOKEN missing');
+  });
+
+  test('an answer that does not name its post is no answer: the requested address never stands in for it', async () => {
+    const { shortCode: _, ...unnamed } = reel;
+    const got = await tryApify(URL_REEL, ok([unnamed]) as unknown as typeof fetch, 'T');
+    expect(got.payload).toBeUndefined();
+    expect(got.error).toBeInstanceOf(NonRetryableError);
   });
 });
 

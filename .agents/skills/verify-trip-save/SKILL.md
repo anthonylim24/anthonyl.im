@@ -47,7 +47,7 @@ After the steps, `drain()` brings the network back: it answers every request, fi
 cd frontend && bunx vitest run src/pages/Trips/__tests__/saveProtocol.property.test.ts
 ```
 
-Expect `8 passed`, in about 8 s. Before merging a change to the covered code, run the deeper pass too (about 30 s; both measured 2026-12-06):
+Set `SAVE_PROTOCOL_SEED` to replay the random sequences from a reported fast-check seed. Before merging a change to the covered code, run the deeper pass too (about 30 s measured 2026-12-06):
 
 ```bash
 cd frontend && SAVE_PROTOCOL_RUNS=20000 bunx vitest run src/pages/Trips/__tests__/saveProtocol.property.test.ts
@@ -90,6 +90,8 @@ Never raise the run count, drop a pinned example or loosen an assertion to make 
 - **Fixed.** A 409 can return the exact content the traveller sent when another writer independently made the same edit. The editor carries a separate copy of the sent content with only queued local edits applied (including Undo and Redo). A matching 409 uses that copy rather than inferring queued edits from the working copy after a refetch, which could treat imported changes as local or erase a local edit that the refetch mirrored. Pinned example `movedBackDuringMatchingConflict`; reducer tests cover partial and full mirrors, and a collaborator restoring a deleted stop.
 
 - **Fixed.** Moving a stop that arrived through a refetch can add it back to the sent snapshot. Editing a refetched day that is absent from the snapshot is not a calendar extension: a matching 409 asks which calendar to keep.
+
+- **Fixed.** A newer copy can resemble a still-pending save more than an earlier save whose answer was lost. If the closer pending save would give a different merge, the editor keeps the newest copy for the PATCH reply rather than merging a guess. If that reply is also lost, a closer unanswered save only replaces an earlier candidate if it explains the changes already attributed to that earlier save. Pinned as `movedBackWhileAnotherSaveIsPending` (seed -618089202).
 
 ## Bounds and what it does not cover
 
