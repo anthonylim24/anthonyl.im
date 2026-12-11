@@ -20,7 +20,7 @@ const place = (over: Partial<EnrichedPlace> = {}): EnrichedPlace => ({
 describe('upsertPost', () => {
   test('inserts a new post row, returns id', async () => {
     const insert = mock(async () => [{ id: 42 }]);
-    const sb: any = { insert };
+    const sb: any = { insert, select: mock(async () => []) };
     const upsert = upsertPostFactory(sb);
     const id = await upsert('dedupe-A', 'https://i', payload, undefined, undefined);
     expect(id).toBe(42);
@@ -34,7 +34,8 @@ describe('upsertPost', () => {
 describe('upsertPost media', () => {
   test('kept pictures are written; none kept leaves the column alone', async () => {
     const insert = mock(async () => [{ id: 42 }]);
-    const upsert = upsertPostFactory({ insert } as any);
+    const select = mock(async () => [{ shortcode: 'A' }]);
+    const upsert = upsertPostFactory({ insert, select } as any);
     await upsert('d', 'https://i', payload, undefined, undefined, [{ n: 0, type: 'image' }]);
     await upsert('d', 'https://i', payload, undefined, undefined, []);
     await upsert('d', 'https://i', payload, undefined, undefined);
@@ -45,26 +46,61 @@ describe('upsertPost media', () => {
   });
 });
 
-describe('upsertPost on a post another job already read', () => {
-  test('a caption-only read leaves the transcript, on-screen text, author, location tag and pictures it did not produce', async () => {
-    // Merges like PostgREST's upsert: only the columns sent are updated.
-    const rows = new Map<string, Record<string, unknown>>();
-    const insert = mock(async (_table: string, row: Record<string, unknown>) => {
+/** instagram_posts in memory, upserting like PostgREST's merge-duplicates:
+ *  only the columns sent are updated. */
+function memoryPosts(seed: Record<string, unknown>[] = []) {
+  const rows = new Map<string, Record<string, unknown>>(seed.map((r) => [String(r.dedupe_key), r]));
+  const sb = {
+    select: mock(async (_table: string, opts: { eq: { dedupe_key: string } }) => {
+      const row = rows.get(opts.eq.dedupe_key);
+      return row ? [{ shortcode: row.shortcode }] : [];
+    }),
+    insert: mock(async (_table: string, row: Record<string, unknown>) => {
       const key = String(row.dedupe_key);
       rows.set(key, { ...rows.get(key), ...row });
       return [{ id: 7 }];
-    });
-    const upsert = upsertPostFactory({ insert } as any);
+    }),
+  };
+  return { rows, upsert: upsertPostFactory(sb as any) };
+}
+
+describe('upsertPost on a post another job already read', () => {
+  const key = 'https://www.instagram.com/reel/A';
+
+  test('a caption-only read leaves the transcript, on-screen text, author, location tag and pictures it did not produce', async () => {
+    const { rows, upsert } = memoryPosts();
     const full: PostPayload = { ...payload, ownerUsername: 'author', locationTag: { name: 'Seoul' } as any };
-    await upsert('https://www.instagram.com/reel/A', 'https://www.instagram.com/reel/A', full, 'spoken words', 'on-screen text', [{ n: 0, type: 'image' }]);
-    await upsert('https://www.instagram.com/reel/A', 'https://www.instagram.com/reel/A', { ...payload, caption: 'C2' }, undefined, undefined);
-    expect(rows.get('https://www.instagram.com/reel/A')).toMatchObject({
+    await upsert(key, key, full, 'spoken words', 'on-screen text', [{ n: 0, type: 'image' }]);
+    await upsert(key, key, { ...payload, caption: 'C2' }, undefined, undefined);
+    expect(rows.get(key)).toMatchObject({
       caption: 'C2',
       transcript: 'spoken words',
       ocr_text: 'on-screen text',
       owner_username: 'author',
       location_tag: { name: 'Seoul' },
       media: [{ n: 0, type: 'image' }],
+    });
+  });
+
+  test("a read that corrects the row's post clears the old post's transcript, on-screen text, author, location tag and pictures", async () => {
+    const { rows, upsert } = memoryPosts([{
+      dedupe_key: key, shortcode: 'OTHER', caption: 'other caption',
+      transcript: "the other post's words", ocr_text: "the other post's text",
+      owner_username: 'someone-else', location_tag: { name: 'Busan' },
+      media: [{ n: 0, type: 'image' }],
+    }]);
+    await upsert(key, key, payload, undefined, undefined);
+    expect(rows.get(key)).toMatchObject({
+      shortcode: 'A', caption: 'C',
+      transcript: null, ocr_text: null, owner_username: null, location_tag: null, media: [],
+    });
+  });
+
+  test('a read that corrects the post still writes what it produced', async () => {
+    const { rows, upsert } = memoryPosts([{ dedupe_key: key, shortcode: 'OTHER', transcript: 'old' }]);
+    await upsert(key, key, { ...payload, ownerUsername: 'author' }, 'new words', undefined, [{ n: 1, type: 'image' }]);
+    expect(rows.get(key)).toMatchObject({
+      transcript: 'new words', owner_username: 'author', ocr_text: null, media: [{ n: 1, type: 'image' }],
     });
   });
 });

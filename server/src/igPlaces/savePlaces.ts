@@ -11,6 +11,23 @@ export function upsertPostFactory(sb: SupabaseClient) {
     ocrText: string | undefined,
     media?: StoredMedia[],
   ): Promise<number> {
+    // Every job of a post writes the same row. What this read did not produce
+    // is left as stored while the row holds this same post, so a caption-only
+    // import keeps an earlier full one's transcript, on-screen text and
+    // pictures. A row that held another post is cleared of it instead.
+    const stored = await sb.select<{ shortcode: string | null }>('instagram_posts', {
+      select: 'shortcode', eq: { dedupe_key: dedupeKey }, limit: 1,
+    });
+    const keep = !stored.length || stored[0].shortcode === payload.shortcode;
+    const field = <T>(value: T | undefined | null, present: boolean, cleared: unknown = null) =>
+      present ? value : keep ? undefined : cleared;
+    const optional = {
+      owner_username: field(payload.ownerUsername, !!payload.ownerUsername),
+      transcript: field(transcript, !!transcript),
+      ocr_text: field(ocrText, !!ocrText),
+      location_tag: field(payload.locationTag, !!payload.locationTag),
+      media: field(media, !!media?.length, []),
+    };
     const rows = await sb.insert<{ id: number }>(
       'instagram_posts',
       {
@@ -22,15 +39,7 @@ export function upsertPostFactory(sb: SupabaseClient) {
         raw: payload.raw,
         source: payload.source,
         fetched_at: new Date().toISOString(),
-        // Every job of a post writes the same row, so what this read did not
-        // produce is left out: a caption-only import keeps the transcript and
-        // on-screen text of an earlier full one, and pictures kept by an
-        // earlier read survive a read whose copies failed.
-        ...(payload.ownerUsername ? { owner_username: payload.ownerUsername } : {}),
-        ...(transcript ? { transcript } : {}),
-        ...(ocrText ? { ocr_text: ocrText } : {}),
-        ...(payload.locationTag ? { location_tag: payload.locationTag } : {}),
-        ...(media?.length ? { media } : {}),
+        ...Object.fromEntries(Object.entries(optional).filter(([, v]) => v !== undefined)),
       },
       { onConflict: 'dedupe_key', returning: 'representation' },
     );
