@@ -138,7 +138,7 @@ function typing(target: EventTarget | null): boolean {
 function inArrowWidget(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
-    target.closest('[role="tablist"], [role="radiogroup"], [role="menu"], [role="listbox"], [role="slider"], [role="grid"]') !== null
+    target.closest('[role="tablist"], [role="radiogroup"], [role="menu"], [role="listbox"], [role="slider"], [role="grid"], .trips-map-canvas') !== null
   )
 }
 

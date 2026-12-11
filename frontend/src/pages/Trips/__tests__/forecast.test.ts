@@ -156,6 +156,9 @@ describe("daySky", () => {
       // The archive answered with nothing for this day (or failed): the plan's weather, as before.
       expect(daySky(planned, { ...none, typical: new Map() })).toMatchObject({ status: "expected", highC: 30 })
       expect(daySky({ id: "d1" }, { ...none, typical: new Map() })).toEqual({ status: "none" })
+      const failed = { ...none, typicalMissing: new Set(["d1"]) }
+      expect(daySky({ id: "d1" }, failed)).toEqual({ status: "unavailable", typical: true })
+      expect(daySky(planned, failed)).toMatchObject({ status: "expected", highC: 30 })
     })
   })
 })

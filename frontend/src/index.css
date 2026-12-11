@@ -1016,6 +1016,11 @@ html.dark[data-trips-scroll] {
   font-size: clamp(1.875rem, 7vw, 2.5rem) !important;
 }
 
+.trips .trips-map-canvas .maplibregl-canvas:focus-visible:not([aria-hidden]) {
+  outline: 3px solid var(--brand-ring);
+  outline-offset: -5px;
+}
+
 /* Row affordances appear on hover or keyboard focus; touch always shows them. */
 @media (hover: hover) {
   .trips .trips-grip,

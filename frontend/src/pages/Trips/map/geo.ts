@@ -93,17 +93,42 @@ const CLUSTER_M = 60_000
  */
 export function searchCenter(points: readonly LngLat[], hint?: LngLat | null): LngLat | null {
   if (points.length === 0) return hint ?? null
-  let best: LngLat[] = []
-  let bestToHint = Infinity
-  for (const p of points) {
-    const group = points.filter((q) => distanceMeters(p, q) <= CLUSTER_M)
-    const toHint = hint ? distanceMeters(p, hint) : 0
-    if (group.length > best.length || (group.length === best.length && toHint < bestToHint)) {
-      best = group
-      bestToHint = toHint
+  let south = Infinity
+  let north = -Infinity
+  let west = Infinity
+  let east = -Infinity
+  for (const { lat, lng } of points) {
+    south = Math.min(south, lat)
+    north = Math.max(north, lat)
+    west = Math.min(west, lng)
+    east = Math.max(east, lng)
+  }
+  // A meridian leg plus an equatorial leg upper-bounds any distance in this box.
+  if (EARTH_M * rad(north - south + east - west) <= CLUSTER_M) return centroid(points)
+
+  const counts = new Uint32Array(points.length).fill(1)
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      if (distanceMeters(points[i]!, points[j]!) <= CLUSTER_M) {
+        counts[i]!++
+        counts[j]!++
+      }
     }
   }
-  return centroid(best)
+  let best = points[0]!
+  let bestCount = 0
+  let bestToHint = Infinity
+  points.forEach((point, index) => {
+    const count = counts[index]!
+    if (count < bestCount) return
+    const toHint = hint ? distanceMeters(point, hint) : 0
+    if (count > bestCount || toHint < bestToHint) {
+      best = point
+      bestCount = count
+      bestToHint = toHint
+    }
+  })
+  return centroid(points.filter((point) => distanceMeters(best, point) <= CLUSTER_M))
 }
 
 /**

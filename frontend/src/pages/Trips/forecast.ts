@@ -164,7 +164,7 @@ export type DaySky =
   | { status: "expected"; highC: number; lowC: number; word: string; sky: SkyId }
   | { status: "loading" }
   /** In the forecast's reach, but the forecast did not come. */
-  | { status: "unavailable"; retry?: () => void }
+  | { status: "unavailable"; retry?: () => void; typical?: true }
   | { status: "none" }
 
 /**
@@ -182,7 +182,9 @@ export function daySky(day: Pick<TripDay, "id" | "weather">, forecasts: Forecast
     const { highC, lowC, condition } = day.weather
     return { status: "expected", highC, lowC, word: condition, sky: skyFromText(condition) }
   }
-  return forecasts.missing.has(day.id) ? { status: "unavailable", retry: forecasts.retry } : { status: "none" }
+  if (forecasts.missing.has(day.id)) return { status: "unavailable", retry: forecasts.retry }
+  if (forecasts.typicalMissing?.has(day.id)) return { status: "unavailable", typical: true }
+  return { status: "none" }
 }
 
 /** "HH:mm" → minutes from midnight. */
@@ -358,6 +360,8 @@ interface Forecasts {
    * reach that have it. Optional so a literal written before it existed still types.
    */
   typical?: ReadonlyMap<string, TypicalDay>
+  /** Days for which no typical weather was available from the archive. */
+  typicalMissing?: ReadonlySet<string>
   /** Days a forecast (or their typical weather) has been asked for and has not answered yet. */
   pending: ReadonlySet<string>
   /** Days in the forecast's reach that it did not answer (the service failed or had no row). */
@@ -416,6 +420,7 @@ export function useForecast(trip: Pick<Trip, "days" | "center" | "timezone"> | n
     () => ({
       ...live,
       typical: climate.typical,
+      typicalMissing: climate.missing,
       pending: climate.pending.size ? new Set([...live.pending, ...climate.pending]) : live.pending,
     }),
     [live, climate],

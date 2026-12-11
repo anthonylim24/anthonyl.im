@@ -45,7 +45,7 @@ const DESKTOP = { viewport: { width: 1280, height: 860 } }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
 
 /** Ids of the seeded trips on a target, by name. */
-async function seeded(url) {
+async function seeded(url, includeLarge) {
   const res = await fetch(`${url}/api/trips`, { headers: { Authorization: "Bearer codex-dev-bearer" } })
   if (!res.ok) throw new Error(`${url}: list ${res.status}`)
   const { trips } = await res.json()
@@ -54,7 +54,11 @@ async function seeded(url) {
     if (!trip) throw new Error(`${url}: no "${name}" (run scripts/seed-bench-trips.ts)`)
     return trip.slug ?? trip.id
   }
-  return { lisbon: find("Lisbon long weekend"), japan: find("Japan in autumn") }
+  return {
+    lisbon: find("Lisbon long weekend"),
+    japan: find("Japan in autumn"),
+    ...(includeLarge ? { korea: find("Korea long itinerary") } : {}),
+  }
 }
 
 const RECORDER = ({ look, theme, fromStart }) => {
@@ -236,7 +240,21 @@ const closeFly = async (page) => {
   await page.getByRole("dialog", { name: /in 3D/ }).waitFor({ state: "detached", timeout: 10_000 })
 }
 
+const largeLoad = {
+  fromStart: true,
+  async run(page, url, ids) {
+    await page.goto(`${url}/trips/${ids.korea}`)
+    await ready(page)
+    const days = page.getByRole("navigation", { name: "Days" })
+    await days.getByRole("link", { name: /^Day 30,/ }).click()
+    await page.getByRole("region", { name: "Day 30 plan" }).waitFor()
+    await page.waitForTimeout(750)
+  },
+}
+
 const SCENARIOS = {
+  "large-desktop": { ...largeLoad, device: DESKTOP },
+  "large-phone": { ...largeLoad, device: PHONE },
   "index-load": {
     device: DESKTOP,
     fromStart: true,
@@ -684,8 +702,9 @@ const median = (values) => {
 }
 
 const browser = await chromium.launch({ args: ["--use-angle=metal", "--ignore-gpu-blocklist", "--enable-gpu-rasterization"] })
-const ids = Object.fromEntries(await Promise.all(targets.map(async (t) => [t.label, await seeded(t.url)])))
 const names = Object.keys(SCENARIOS).filter((name) => only.length === 0 || only.includes(name))
+const includesLarge = names.some((name) => name.startsWith("large-"))
+const ids = Object.fromEntries(await Promise.all(targets.map(async (t) => [t.label, await seeded(t.url, includesLarge)])))
 const samples = {}
 
 for (const name of names) {

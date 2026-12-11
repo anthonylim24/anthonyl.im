@@ -320,6 +320,12 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     canvasContextAttributes: { antialias: true },
   })
 
+  if (ambient) {
+    const canvas = map.getCanvas()
+    canvas.tabIndex = -1
+    canvas.setAttribute("aria-hidden", "true")
+  }
+
   // Bottom-left on working maps: the concierge button owns the other corner.
   map.addControl(new AttributionControl({ compact: true }), ambient ? "bottom-right" : "bottom-left")
   // Start the credit collapsed to its (i) button; it opens on tap. MapLibre
