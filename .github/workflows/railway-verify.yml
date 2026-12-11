@@ -62,6 +62,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      deployments: read
       issues: write
     env:
       BASE: https://anthonyl.im
@@ -79,6 +80,8 @@ jobs:
 
       - name: Smoke check
         id: smoke
+        env:
+          SUPERSEDE_RAILWAY_ENVIRONMENT_ID: ${{ github.event.deployment.payload.environmentId }}
         run: bash deploy/smoke.sh "$BASE" "$DEPLOYED_SHA"
 
       - name: Rollback dry run
@@ -104,6 +107,12 @@ jobs:
           steps.smoke.outputs.commit_matched == 'true'
         run: |
           set -uo pipefail
+          if ! LIVE="$(curl -fsS --max-time 10 "$BASE/health" 2>/dev/null | sed -n 's/.*"commit":"\([0-9a-f]\{40\}\)".*/\1/p')" ||
+             [ "$LIVE" != "$DEPLOYED_SHA" ]; then
+            echo "result=not-live" >> "$GITHUB_OUTPUT"
+            echo "::warning::Cannot confirm this deployment is still live; not rolling back."
+            exit 0
+          fi
           if [ -z "$RAILWAY_TOKEN" ]; then
             echo "result=no-token" >> "$GITHUB_OUTPUT"
             echo "::warning::RAILWAY_TOKEN is not set, so nothing was rolled back."
@@ -136,6 +145,8 @@ jobs:
           FAILED: ${{ steps.smoke.outputs.failed }}
           SERVED: ${{ steps.smoke.outputs.served_commit }}
           MATCHED: ${{ steps.smoke.outputs.commit_matched }}
+          SITE_HEALTHY: ${{ steps.smoke.outputs.site_healthy }}
+          VERIFICATION: ${{ steps.smoke.outputs.verification }}
           ROLLBACK: ${{ steps.rollback.outputs.result }}
           ROLLBACK_TARGET: ${{ steps.rollback.outputs.target_commit }}
           JOBS_WANT: ${{ steps.rollback.outputs.jobs_want }}
@@ -145,7 +156,7 @@ jobs:
           set -euo pipefail
           NOW="$(date -u '+%Y-%m-%d %H:%M UTC')"
           WHAT="${DEPLOYED_SHA:+the deployment of ${DEPLOYED_SHA:0:7}}"
-          BODY="The smoke check failed at ${NOW} for ${WHAT:-a run by hand} ([run](${RUN_URL})${RAILWAY_URL:+, [Railway](${RAILWAY_URL})}). The site was serving \`${SERVED:-an unknown commit}\`."$'\n\n'"${FAILED}"$'\n'
+          BODY="The smoke check failed at ${NOW} for ${WHAT:-a run by hand} ([run](${RUN_URL})${RAILWAY_URL:+, [Railway](${RAILWAY_URL})}). The site was serving \`${SERVED:-an unknown commit}\`. Site smoke probes passed: ${SITE_HEALTHY:-unknown}; commit verification: ${VERIFICATION:-unknown}."$'\n\n'"${FAILED}"$'\n'
           case "$ROLLBACK" in
             rolled-back)
               BODY+="Production was rolled back to \`${ROLLBACK_TARGET:0:7}\` and passes the check again. The next push to main deploys as usual; fix forward or revert ${DEPLOYED_SHA:0:7} first." ;;
@@ -155,6 +166,8 @@ jobs:
               BODY+="**The automatic rollback failed** (see the run). Roll back by hand in Railway: the previous deployment's menu, Rollback." ;;
             no-token)
               BODY+="**Nothing was rolled back**: the \`RAILWAY_TOKEN\` secret is not set. Roll back by hand in Railway: the previous deployment's menu, Rollback." ;;
+            not-live)
+              BODY+="Nothing was rolled back: a fresh /health check could not confirm the failed deployment was still live." ;;
             *)
               if [ "$MATCHED" = "true" ] || [ -z "$DEPLOYED_SHA" ]; then
                 BODY+="Nothing was rolled back."

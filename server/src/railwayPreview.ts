@@ -54,6 +54,7 @@ type Deps = {
   /** GitHub token. A public repository can be read without one, at a low rate limit. */
   token?: string;
   repo?: string;
+  signal?: AbortSignal;
 };
 
 /** The origin of a Railway-generated address, or null for anything else. */
@@ -88,6 +89,7 @@ export function shaMatches(actual: string, expected: string): boolean {
 
 async function github<T>(path: string, deps: Deps): Promise<T | null> {
   const res = await (deps.fetchImpl ?? fetch)(`${GITHUB_API}${path}`, {
+    signal: deps.signal,
     headers: {
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
@@ -142,14 +144,18 @@ export async function findPreviewUrls(opts: { pr: number; sha: string } & Deps):
   return found;
 }
 
+export class ObsoletePreviewError extends Error {}
+
 /**
  * Wait until the pull request's preview serves `sha` (its head, when not
- * given). Resolves with the address; rejects if the PR closes or on timeout.
+ * given). Rejects on timeout or with ObsoletePreviewError when the PR closes.
  */
 export async function waitForPreview(
   opts: {
     pr: number;
     sha?: string;
+    /** CI checks the current PR head, not a prior revision's deployment. */
+    stopIfSuperseded?: boolean;
     /** Skip address discovery and poll this address. */
     url?: string;
     timeoutMs?: number;
@@ -171,19 +177,24 @@ export async function waitForPreview(
   let lastError = "not looked up";
 
   for (;;) {
-    const pull = await pullRequest(opts.pr, opts).catch(() => null);
+    const signal = AbortSignal.timeout(10_000);
+    const poll = { ...opts, signal };
+    const pull = await pullRequest(opts.pr, poll).catch(() => null);
     if (pull?.state === "closed") {
-      throw new Error(`preview not ready for PR ${opts.pr}: the pull request is closed. Railway removes closed PR previews.`);
+      throw new ObsoletePreviewError(`preview not ready for PR ${opts.pr}: the pull request is closed. Railway removes closed PR previews.`);
+    }
+    if (opts.stopIfSuperseded && sha && pull?.head?.sha && !shaMatches(pull.head.sha, sha)) {
+      throw new ObsoletePreviewError(`preview not ready for PR ${opts.pr}: ${sha.slice(0, 7)} was superseded by ${pull.head.sha.slice(0, 7)}.`);
     }
     sha ??= pull?.head?.sha;
     try {
       if (!sha) {
         lastError = `could not read the head commit of PR ${opts.pr} from GitHub`;
       } else {
-        const candidates = fixed ? [fixed] : await findPreviewUrls({ ...opts, sha });
+        const candidates = fixed ? [fixed] : await findPreviewUrls({ ...poll, sha });
         if (candidates.length === 0) lastError = "GitHub shows no Railway deployment of this commit yet";
         for (const url of candidates) {
-          const res = await fetchImpl(`${url}/health`, { cache: "no-store" });
+          const res = await fetchImpl(`${url}/health`, { cache: "no-store", signal });
           if (!res.ok) {
             lastError = `${url}/health answered ${res.status}`;
             continue;
