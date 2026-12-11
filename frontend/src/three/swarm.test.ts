@@ -127,10 +127,34 @@ describe('Swarm', () => {
     const top = (inside: (x: number) => boolean) => Math.max(...Array.from({ length: s.count }, (_, i) => (inside(s.p[i * 3]) ? s.p[i * 3 + 1] : 0)))
     expect(top((x) => Math.abs(x) < 1.2)).toBeGreaterThan(top((x) => Math.abs(x) > 2.6) + 0.1)
     expect(Array.from({ length: s.count }, (_, i) => i).filter((i) => s.p[i * 3 + 2] > 0.7 && Math.abs(s.p[i * 3]) < 0.6).length).toBeGreaterThan(10)
-    // No ball stands outside the cone.
+    // No ball stands outside the cone (one still rolling off the heap's edge may be on its way back in).
     for (let i = 0; i < s.count; i++) {
+      if (!s.asleep[i]) continue
       const shrink = 0.6 * Math.max(0, s.p[i * 3 + 1] - s.r[i]) + s.r[i]
       expect(Math.hypot(s.p[i * 3] / (4 - shrink), s.p[i * 3 + 2] / (1.6 - shrink))).toBeLessThan(1 + 1e-3)
+    }
+  })
+
+  it('lets balls asleep on a body fall once the body has gone, leaving none in mid-air', () => {
+    const s = new Swarm(300)
+    const body: Mover = { c: [0, 0.3, 0], half: [4, 0.3, 3], v: [0, 0, 0], push: [0, 0, 0], hit: false }
+    const w = world({ movers: [body] })
+    for (let i = 0; i < 300; i++) s.add(Math.sin(i * 2.4) * 0.5, 2 + i * 0.01, Math.cos(i * 1.7) * 0.4, 0, 0, 0, 0.1)
+    run(s, 5, w)
+    const onTop = Array.from({ length: s.count }, (_, i) => i).filter((i) => s.p[i * 3 + 1] > 0.5)
+    expect(onTop.length).toBeGreaterThan(5)
+    // The body steps off sideways, quicker than a breath, out of the pit.
+    w.movers = []
+    run(s, 4, w)
+    expect(s.awake).toBe(0)
+    // Every ball is on the floor or on another ball below it.
+    for (let i = 0; i < s.count; i++) {
+      const y = s.p[i * 3 + 1]
+      if (y - s.r[i] < 0.02) continue
+      const under = Array.from({ length: s.count }, (_, j) => j).some(
+        (j) => j !== i && s.p[j * 3 + 1] < y && Math.hypot(s.p[i * 3] - s.p[j * 3], y - s.p[j * 3 + 1], s.p[i * 3 + 2] - s.p[j * 3 + 2]) < (s.r[i] + s.r[j]) * 1.05,
+      )
+      expect(under).toBe(true)
     }
   })
 

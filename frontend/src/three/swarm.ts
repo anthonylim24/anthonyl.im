@@ -54,8 +54,13 @@ const SMALL_STEP = 1 / 120
 /** Seconds slow and supported before a ball sleeps, and how slow is slow. */
 const SLEEP_S = 0.2
 const SLEEP_SPEED = 0.3
+/** A ball that has kept touching something, never faster than `SETTLE_SPEED`, for `SETTLE_S` sleeps too: the
+ * bottom of a deep heap is squeezed by the weight on it and never quite goes still, which kept a pit of thousands
+ * awake (and costing a frame's worth a step) for good. */
+const SETTLE_S = 1
+const SETTLE_SPEED = 1
 /** A sleeping ball hit harder than this wakes; softer, it stands firm. */
-const WAKE_SPEED = 0.9
+const WAKE_SPEED = 1.6
 const FLOOR_BOUNCE = 0.55
 const MOVER_BOUNCE = 0.4
 /** Approaches slower than this do not bounce. */
@@ -97,6 +102,7 @@ export class Swarm {
   /** Hardest approach into the floor since the owner last cleared it. */
   impact = 0
   private readonly still: Float32Array
+  private readonly calm: Float32Array
   /** Where each ball began the small step. */
   private readonly p0: Float32Array
   /** Per ball, the contact that sets its bounce this small step: a unit normal and the least speed along it. */
@@ -104,6 +110,7 @@ export class Swarm {
   private readonly touched: Uint8Array
   private readonly born: Float64Array
   private births = 0
+  private steps = 0
   /** Each ball's cell in the grid over the stage: x-major, then y, then z, so a cell's z-neighbours sit side by side. */
   private readonly cell: Int32Array
   private cellStart = new Int32Array(1)
@@ -125,6 +132,7 @@ export class Swarm {
     this.asleep = new Uint8Array(cap)
     this.crowd = new Uint8Array(cap)
     this.still = new Float32Array(cap)
+    this.calm = new Float32Array(cap)
     this.p0 = new Float32Array(cap * 3)
     this.bounce = new Float32Array(cap * 4)
     this.touched = new Uint8Array(cap)
@@ -151,6 +159,7 @@ export class Swarm {
     this.tag[i] = tag
     this.asleep[i] = 0
     this.still[i] = 0
+    this.calm[i] = 0
     this.crowd[i] = 0
     this.born[i] = this.births++
     // The grid's cells are a ball across: big enough for the biggest.
@@ -167,6 +176,7 @@ export class Swarm {
   wake() {
     this.asleep.fill(0, 0, this.count)
     this.still.fill(0, 0, this.count)
+    this.calm.fill(0, 0, this.count)
   }
 
   /**
@@ -199,6 +209,7 @@ export class Swarm {
     const n = Math.min(MAX_STEPS, Math.ceil(dt / SMALL_STEP))
     const h = dt / n
     for (let s = 0; s < n; s++) this.small(h, world)
+    this.unhang(world)
     let awake = 0
     for (let i = 0; i < this.count; i++) if (!this.asleep[i]) awake++
     this.awake = awake
@@ -287,13 +298,78 @@ export class Swarm {
       v[k] = vx
       v[k + 1] = vy
       v[k + 2] = vz
-      const slow = vx * vx + vy * vy + vz * vz < SLEEP_SPEED * SLEEP_SPEED
-      this.still[i] = slow && touched[i] ? this.still[i] + h : 0
-      if (this.still[i] > SLEEP_S) {
+      const sp2 = vx * vx + vy * vy + vz * vz
+      this.still[i] = sp2 < SLEEP_SPEED * SLEEP_SPEED && touched[i] ? this.still[i] + h : 0
+      this.calm[i] = sp2 < SETTLE_SPEED * SETTLE_SPEED && touched[i] ? this.calm[i] + h : 0
+      if (this.still[i] > SLEEP_S || this.calm[i] > SETTLE_S) {
         asleep[i] = 1
         v[k] = v[k + 1] = v[k + 2] = 0
       }
     }
+  }
+
+  /**
+   * Wakes every sleeping ball with nothing under it, so it falls: what held it up (a ball below, Lim, a toy)
+   * moved away while it slept. Walks the grid the last small step laid, which sleeping balls have not left.
+   * A quarter of the balls a step, in turn: a settled pit of thousands costs a quarter as much, and a ball
+   * left hanging falls four steps late at most.
+   */
+  private unhang(w: SwarmWorld) {
+    const { p, r, asleep, count, cell, cellStart, cellItems } = this
+    const { nx: gnx, ny: gny, nz: gnz } = this
+    for (let i = this.steps++ & 3; i < count; i += 4) {
+      if (!asleep[i]) continue
+      const k = i * 3
+      const ri = r[i]
+      if (p[k + 1] - ri <= w.floor + 0.02) continue
+      let held = false
+      const c = cell[i]
+      const iz = c % gnz
+      const iy = ((c - iz) / gnz) % gny
+      const ix = (c - iz - iy * gnz) / (gny * gnz)
+      // Below and level only: a ball above holds nothing up.
+      for (let dy = iy > 0 ? -1 : 0; dy <= 0 && !held; dy++) {
+        for (let dx = ix > 0 ? -1 : 0; dx <= (ix < gnx - 1 ? 1 : 0) && !held; dx++) {
+          const row = ((ix + dx) * gny + iy + dy) * gnz + iz
+          const end = cellStart[row + (iz < gnz - 1 ? 1 : 0) + 1]
+          for (let e = cellStart[row + (iz > 0 ? -1 : 0)]; e < end; e++) {
+            const j = cellItems[e]
+            const q = j * 3
+            const dyj = p[k + 1] - p[q + 1]
+            if (j === i || dyj <= 0.1 * ri) continue
+            const reach = (ri + r[j]) * 1.05
+            const ddx = p[q] - p[k]
+            const ddz = p[q + 2] - p[k + 2]
+            if (ddx * ddx + dyj * dyj + ddz * ddz < reach * reach) {
+              held = true
+              break
+            }
+          }
+        }
+      }
+      if (!held) held = this.leansOn(i, w)
+      if (!held) this.rouse(i)
+    }
+  }
+
+  /** Whether ball i touches a body or a fixture (it may rest on either). */
+  private leansOn(i: number, w: SwarmWorld) {
+    const { p } = this
+    const k = i * 3
+    const ri = this.r[i] * 1.1
+    for (const m of w.movers) {
+      const l = Math.hypot((p[k] - m.c[0]) / (m.half[0] + ri), (p[k + 1] - m.c[1]) / (m.half[1] + ri), (p[k + 2] - m.c[2]) / (m.half[2] + ri))
+      if (l < 1) return true
+    }
+    for (const c of w.colliders) {
+      if (!c.on) continue
+      const bx = p[k] - c.centre[0]
+      const by = p[k + 1] - c.centre[1]
+      const bz = p[k + 2] - c.centre[2]
+      const reach = c.reach + ri
+      if (bx * bx + by * by + bz * bz <= reach * reach && sdf(c, p[k], p[k + 1], p[k + 2], this.n) < ri) return true
+    }
+    return false
   }
 
   /** Keeps ball i on the inner side of the plane n · p = off (n a unit normal into the stage). */
@@ -480,6 +556,7 @@ export class Swarm {
     if (!this.asleep[i]) return
     this.asleep[i] = 0
     this.still[i] = 0
+    this.calm[i] = 0
     // It starts the small step where it lies.
     this.p0[i * 3] = this.p[i * 3]
     this.p0[i * 3 + 1] = this.p[i * 3 + 1]
