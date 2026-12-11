@@ -99,6 +99,16 @@ describe("CI", () => {
     expect(required).not.toMatch(/preview/)
   })
 
+  test("pr-gate waits for every Vitest shard", () => {
+    const workflow = read(".github/workflows/pr.yml")
+    const shards = workflow.match(/^\s+shard: \[([\d, ]+)\]$/m)?.[1].split(",").map(Number)
+    const required = workflow.match(/REQUIRED_JOBS=\(([\s\S]*?)\)/)?.[1]
+      .match(/pr-frontend-tests-\d+/g)
+    expect(shards?.length).toBeGreaterThan(0)
+    expect(required).toEqual(shards?.map((shard) => `pr-frontend-tests-${shard}`))
+    expect(workflow).toContain(`--shard=\${{ matrix.shard }}/${shards?.length}`)
+  })
+
   test("lint is disabled one rule on one line, never for a block or a file", () => {
     const wide = tracked()
       .filter((f) => f.startsWith("frontend/") && /\.(ts|tsx|js|mjs)$/.test(f))

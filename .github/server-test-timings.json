@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "files": {
+    "server/src/httpIdleTimeout.live.test.ts": 12000
+  }
+}
