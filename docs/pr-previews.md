@@ -1,6 +1,6 @@
 # PR previews
 
-Every same-repo pull request from a project member gets a preview of the whole app (site and API): a temporary Railway PR environment running the pull request's image on a generated `*.up.railway.app` address, at the production paths. Railway builds and deletes it; `.github/workflows/preview.yml` only checks the result and is not a merge gate. How a preview differs from production in code: `server/src/railwayEnv.ts`. Finding and waiting for one: `server/src/railwayPreview.ts`, which takes the address only from Railway's bot comment on the pull request.
+Every same-repo pull request from a project member gets a preview of the whole app (site and API): a temporary Railway PR environment running the pull request's image on a generated `*.up.railway.app` address, at the production paths. Railway builds and deletes it; `.github/workflows/preview.yml` only checks the result and is not a merge gate. The workflow stops waiting when GitHub reports that the PR closed or its head changed. How a preview differs from production in code: `server/src/railwayEnv.ts`. Finding and waiting for one: `server/src/railwayPreview.ts`, which takes the address only from Railway's bot comment on the pull request.
 
 ## Agent workflow (screenshots)
 

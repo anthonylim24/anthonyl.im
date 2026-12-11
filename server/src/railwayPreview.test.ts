@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ObsoletePreviewError,
   findPreviewUrls,
   previewHostForPr,
   railwayOrigin,
@@ -120,6 +121,19 @@ describe("waitForPreview", () => {
     expect(calls).toEqual(["https://api.github.com/repos/anthonylim24/anthonyl.im/pulls/7"]);
   });
 
+  test("reports an obsolete wait when the requested head changes during CI polling", async () => {
+    const newer = "f".repeat(40);
+    const { impl, calls } = fakeFetch({
+      ...github,
+      "/pulls/7": { state: "open", head: { sha: newer } },
+      "/health": { status: "ok", preview: true, commit: SHA },
+    });
+    const opts = { pr: 7, sha: SHA, url: URL_A, fetchImpl: impl };
+    await expect(waitForPreview({ ...opts, stopIfSuperseded: true })).rejects.toBeInstanceOf(ObsoletePreviewError);
+    expect(calls).toEqual(["https://api.github.com/repos/anthonylim24/anthonyl.im/pulls/7"]);
+    expect(await waitForPreview(opts)).toMatchObject({ commit: SHA });
+  });
+
   test("keeps waiting through lookup errors and no posted address until the pull request closes", async () => {
     let polls = 0;
     let clock = 0;
@@ -136,6 +150,7 @@ describe("waitForPreview", () => {
       waitForPreview({
         pr: 7,
         sha: SHA,
+        stopIfSuperseded: true,
         fetchImpl,
         sleep: async (ms) => { clock += ms; },
         now: () => clock,

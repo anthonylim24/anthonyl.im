@@ -6,6 +6,7 @@
 #
 #   RAILWAY_TOKEN=<project token> bash deploy/railway-rollback.sh <bad-commit>
 #   DRY_RUN=1 ...   # name the deployment it would roll back to, change nothing
+#   VERIFY_LIVE_URL=<base-url> ...   # require the bad commit to still be active
 #
 # RAILWAY_TOKEN is a project token for the production environment (project
 # Settings, Tokens). It can act only on that one environment.
@@ -38,6 +39,32 @@ gql() {
   printf '%s' "$out"
 }
 
+confirm_active() {
+  local query active
+  query="$(jq -n --arg e "$ENVIRONMENT_ID" --arg s "$SERVICE_ID" '{
+    query: "query($e: String!, $s: String!) { serviceInstance(environmentId: $e, serviceId: $s) { activeDeployments { meta } } }",
+    variables: { e: $e, s: $s }
+  }')" || return 1
+  active="$(gql "$query")" || return 1
+  if ! jq -e --arg bad "$BAD_COMMIT" '
+    .data.serviceInstance.activeDeployments | length > 0 and all(.[]; .meta.commitHash == $bad)
+  ' >/dev/null <<<"$active"; then
+    echo "Railway does not confirm that $BAD_COMMIT is the only commit active in production." >&2
+    return 3
+  fi
+}
+
+if [ -n "${VERIFY_LIVE_URL:-}" ]; then
+  LIVE=""
+  if HEALTH="$(curl -fsS --max-time 10 "${VERIFY_LIVE_URL%/}/health" 2>/dev/null)"; then
+    LIVE="$(sed -n 's/.*"commit":"\([0-9a-f]\{40\}\)".*/\1/p' <<<"$HEALTH")"
+  fi
+  if [ -n "$LIVE" ] && [ "$LIVE" != "$BAD_COMMIT" ]; then
+    echo "Production reports $LIVE, not $BAD_COMMIT." >&2
+    exit 3
+  fi
+fi
+
 LIST="$(jq -n --arg p "$PROJECT_ID" --arg e "$ENVIRONMENT_ID" --arg s "$SERVICE_ID" '{
   query: "query($input: DeploymentListInput!) { deployments(first: 20, input: $input) { edges { node { id status canRollback createdAt meta } } } }",
   variables: { input: { projectId: $p, environmentId: $e, serviceId: $s } }
@@ -57,6 +84,9 @@ if [ -z "$TARGET" ]; then
   exit 1
 fi
 IFS=$'\t' read -r TARGET_ID TARGET_COMMIT TARGET_AT <<<"$TARGET"
+if [ -n "${VERIFY_LIVE_URL:-}" ]; then
+  confirm_active || exit $?
+fi
 echo "Rollback target: deployment $TARGET_ID (commit $TARGET_COMMIT, created $TARGET_AT)"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
   echo "target_commit=$TARGET_COMMIT" >> "$GITHUB_OUTPUT"
