@@ -59,6 +59,7 @@ import {
   positionWorld,
   pow,
   reflect,
+  sign,
   saturate,
   saturation,
   screenCoordinate,
@@ -615,7 +616,6 @@ function bubbles(u: LimUniforms, rest: V3, centre: Vec3) {
   let edge: F = float(0)
   let fill: F = float(0)
   let glint: F = float(0)
-  let dark: F = float(0)
   let caught: F = float(0)
   BUBBLES.forEach((b, i) => {
     const k = fract(u.time.mul(b.speed).add(b.phase))
@@ -629,10 +629,10 @@ function bubbles(u: LimUniforms, rest: V3, centre: Vec3) {
     glint = max(glint, float(1).sub(smoothstep(r.mul(0.14), r.mul(0.3), length(q.xy.sub(vec2(r.mul(-0.38), r.mul(0.4)))))))
     // An air bubble in jelly is a diverging lens: a dark band just inside its bright rim, where the light
     // reflects away, and the light from above gathered into a soft crescent low inside it.
-    dark = max(dark, smoothstep(r.mul(0.5), r.mul(0.72), dist).mul(float(1).sub(smoothstep(r.mul(0.74), r.mul(0.88), dist))))
-    caught = max(caught, smoothstep(r.mul(0.05), r.mul(0.55), q.y.negate()).mul(float(1).sub(smoothstep(r.mul(0.6), r.mul(0.8), dist))))
+    caught = max(caught, smoothstep(r.mul(0.05), r.mul(0.55), q.y.negate()).mul(disc))
   })
-  return { edge, fill, glint: glint.mul(fill), dark, caught }
+  // The dark band sits where the rim's ramp is halfway up, about 0.7 of the radius.
+  return { edge, fill, glint: glint.mul(fill), dark: edge.mul(float(1).sub(edge)).mul(4), caught }
 }
 
 /**
@@ -1181,7 +1181,7 @@ function toyDepth(u: LimUniforms, base: V3): V3 {
   const n = normalize(normalView)
   const facing = saturate(dot(n, positionViewDirection))
   const gummy = drawnGummy()
-  const deep = saturation(base, 1.6).mul(base)
+  const deep = base.mul(base).mul(1.2)
   const under = saturate(float(0.55).sub(dot(n, LIGHT).mul(0.6)))
   const carried = deep.mul(under.mul(mix(float(0.07), float(0.2), gummy)))
   const core = deep.mul(smoothstep(0.55, 1, facing).mul(gummy).mul(0.12))
@@ -1270,35 +1270,35 @@ export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2): V3 {
   return mix(c, ringCol, ring.mul(rug))
 }
 
-/**
- * The studio floor's relief, in hundredths of a unit: a soft knit, the dots tufted up out of it, the rug a
- * raised mat with its ring pressed in as a seam. Only its slope toward the key is ever drawn (`floorShade`).
- */
-function floorHeight(u: LimUniforms, wp: V2, edge: F, fine: F): F {
-  const r = length(wp).div(max(u.rugGrow, 0.01))
-  const knit = sin(wp.x.mul(71).add(sin(wp.y.mul(13)).mul(2.1))).mul(sin(wp.y.mul(67).add(sin(wp.x.mul(11)).mul(2.3)))).mul(fine)
-  const tuft = smoothstep(0.11, 0.02, dotCell(wp).dd)
-  const mat = float(1).sub(smoothstep(edge.sub(0.05), edge.add(0.02), r))
-  const seam = smoothstep(0.06, 0, abs(r.sub(1.21)))
-  return knit.mul(0.012).add(tuft.mul(0.3)).add(mat.mul(0.9).sub(seam.mul(0.4).mul(mat)))
+/** `smoothstep(a, b, x)` and its slope in `x`. */
+function ramp(a: number, b: number, x: F): { v: F; d: F } {
+  const t = saturate(x.sub(a).div(b - a))
+  return { v: t.mul(t).mul(float(3).sub(t.mul(2))), d: t.mul(float(1).sub(t)).mul(6 / (b - a)) }
 }
 
 /**
- * The floor as a lit surface, not a print: a soft-touch rug whose knit, tufted dots, raised mat and pressed
- * seam catch the key on their near slopes and fall into shade on the far ones (the relief's slope toward
- * the key, by a finite difference of `floorHeight`), a pool of the key's light round the middle of the
- * stage falling off toward its edges, and a soft fabric sheen where the floor is seen at a graze. In closed
- * form at the pixel: no texture, no pass. The knit fades out where it would be finer than about 3 pixels.
+ * The floor as a lit surface, not a print: a soft-touch rug whose tufted dots, raised mat (with its
+ * scalloped lip) and seam pressed in along the ring catch the key on their near slopes and fall into shade
+ * on the far ones, a pool of the key's light round the middle of the stage falling off toward its edges,
+ * and a soft fabric sheen where the floor is seen at a graze. Only the relief's slope toward the key is
+ * drawn, worked out in closed form at the pixel (each part is a smoothstep, whose slope is known): no
+ * texture, no pass, no second sample.
  */
 function floorShade(u: LimUniforms, px: Proxies, place: FloorPlace, wp: V2, c: V3): V3 {
   const toKey = normalize(vec2(px.key.x, px.key.z).add(vec2(1e-4, 0)))
-  const fine = float(1).sub(smoothstep(0.015, 0.04, fwidth(wp.x).add(fwidth(wp.y)))).mul(float(1).sub(place.amount))
-  const e = 0.025
-  // The rug's scalloped edge changes slowly, so both samples share the one worked out here.
-  const { edge } = rugShape(u, wp)
-  const slope = floorHeight(u, wp.add(toKey.mul(e)), edge, fine).sub(floorHeight(u, wp, edge, fine)).div(e * 100)
+  const { r, edge } = rugShape(u, wp)
+  // How fast the rug's radius and a dot's grow toward the key.
+  const dr = dot(normalize(wp.add(vec2(1e-4, 0))), toKey).div(max(u.rugGrow, 0.01))
+  const { off, dd } = dotCell(wp)
+  const ddr = dot(off.div(max(dd, 1e-3)), toKey).mul(1.5)
+  const tuft = ramp(0.02, 0.11, dd)
+  const mat = ramp(-0.05, 0.02, r.sub(edge))
+  const seamAt = r.sub(1.21)
+  const seam = ramp(0, 0.06, abs(seamAt))
+  const tufts = tuft.d.mul(ddr).mul(-0.3).mul(mix(float(1), place.pattern[0], place.amount))
+  const slope = tufts.sub(mat.d.mul(dr).mul(0.9)).add(seam.d.mul(sign(seamAt)).mul(dr).mul(float(1).sub(mat.v)).mul(0.4))
   // The key comes in low enough that a slope facing it brightens by about its own steepness.
-  const relief = slope.mul(mix(float(2.2), float(4), u.night)).mul(smoothstep(-6, -1.5, wp.y)).clamp(-0.12, 0.12)
+  const relief = slope.mul(mix(float(0.022), float(0.04), u.night)).mul(smoothstep(-6, -1.5, wp.y)).clamp(-0.12, 0.12)
   const pool = exp(dot(wp.sub(vec2(-0.4, 0.6)), wp.sub(vec2(-0.4, 0.6))).mul(-0.045))
   const lit = c.mul(float(1).add(relief).mul(mix(float(0.95), float(1.035), pool)))
   const graze = pow(float(1).sub(saturate(normalize(cameraPosition.sub(positionWorld)).y)), 4)
