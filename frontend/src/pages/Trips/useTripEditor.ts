@@ -365,10 +365,9 @@ export function useTripEditor() {
                 setNotice(text)
               } else {
                 // Edit access returned before the refetch completed: clear the
-                // finished saving request, apply the latest server copy, and retry.
-                dispatch({ type: "SAVE_FAILED", sent, message: errorText(err), failure: "server" })
-                dispatch({ type: "LOADED", trip: fresh, access: a })
-                dispatch({ type: "RETRY" })
+                // finished 403 save without recording it as unanswered, rebase
+                // onto fresh if needed, and resume saving.
+                dispatch({ type: "SAVE_RECOVERED", sent, trip: fresh, access: a })
               }
             },
             (readErr: unknown) => {

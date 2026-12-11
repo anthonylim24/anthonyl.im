@@ -139,37 +139,42 @@ function arrange(primary: readonly string[], secondary: readonly string[], survi
   return out
 }
 
-/** An entry both sides hold: the side that changed it, else `side`; new on both sides, `side`'s. */
-function pickEntry<T>(base: T | undefined, mine: T, theirs: T, side: Side): T {
-  if (base === undefined) return side === "theirs" ? theirs : mine
-  return sameJson(mine, base) ? theirs : sameJson(theirs, base) ? mine : side === "mine" ? mine : theirs
-}
-
 /**
- * Coupled stop fields that must stay internally consistent:
- * - `status` and `reservation` (which carries `reservation.status`)
- * - `coords`, `address`, and `placeId` (location identity)
+ * Coupled fields that must resolve atomically to one side when both writers
+ * touch any member of the group:
+ * - Stops: `status` + `reservation` (reservation status), and location (`coords` + `address` + `placeId`).
+ * - Expenses: `amount` + `currency` (so a number and currency from different writers never mix).
  */
 const COUPLED_STOP_GROUPS: readonly (readonly string[])[] = [
   ["status", "reservation"],
   ["coords", "address", "placeId"],
 ]
+const COUPLED_EXPENSE_GROUPS: readonly (readonly string[])[] = [["amount", "currency"]]
 
 /**
- * Merge a single itinerary stop field-by-field so disjoint edits on the same
- * stop (e.g. title + notes) both survive; coupled field groups and same-field
- * clashes resolve atomically to `side`.
+ * Merge a single record field-by-field so disjoint edits on the same entry
+ * both survive; coupled field groups and same-field clashes go to `side`.
+ * New on both sides: `side`'s.
  */
-function mergeStop(base: ItineraryItem | undefined, mine: ItineraryItem, theirs: ItineraryItem, side: Side): ItineraryItem {
+function mergeRecord<T>(
+  base: T | undefined,
+  mine: T,
+  theirs: T,
+  side: Side,
+  coupled: readonly (readonly string[])[] = [],
+): T {
   if (base === undefined) return side === "theirs" ? theirs : mine
   if (sameJson(mine, base)) return theirs
   if (sameJson(theirs, base) || sameJson(mine, theirs)) return mine
+  if (typeof base !== "object" || base === null || typeof mine !== "object" || mine === null || typeof theirs !== "object" || theirs === null) {
+    return side === "mine" ? mine : theirs
+  }
   const b = base as unknown as Record<string, unknown>
   const m = mine as unknown as Record<string, unknown>
   const t = theirs as unknown as Record<string, unknown>
   const out: Record<string, unknown> = {}
   const handled = new Set<string>()
-  for (const group of COUPLED_STOP_GROUPS) {
+  for (const group of coupled) {
     const mineChanged = group.some((k) => !sameJson(m[k], b[k]))
     const theirsChanged = group.some((k) => !sameJson(t[k], b[k]))
     const source = !mineChanged ? t : !theirsChanged ? m : side === "mine" ? m : t
@@ -186,7 +191,19 @@ function mergeStop(base: ItineraryItem | undefined, mine: ItineraryItem, theirs:
     const val = sameJson(mv, bv) ? tv : sameJson(tv, bv) || sameJson(mv, tv) ? mv : side === "mine" ? mv : tv
     if (val !== undefined) out[key] = val
   }
-  return out as unknown as ItineraryItem
+  return out as unknown as T
+}
+
+function pickEntry<T>(base: T | undefined, mine: T, theirs: T, side: Side): T {
+  return mergeRecord(base, mine, theirs, side)
+}
+
+function mergeStop(base: ItineraryItem | undefined, mine: ItineraryItem, theirs: ItineraryItem, side: Side): ItineraryItem {
+  return mergeRecord(base, mine, theirs, side, COUPLED_STOP_GROUPS)
+}
+
+function mergeExpense<T>(base: T | undefined, mine: T, theirs: T, side: Side): T {
+  return mergeRecord(base, mine, theirs, side, COUPLED_EXPENSE_GROUPS)
 }
 
 /**
@@ -439,7 +456,9 @@ function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide
               side,
               mergeStop,
             )
-          : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
+          : field === "expenses"
+            ? mergeItems(bl ?? [], ml ?? [], tl ?? [], side, mergeExpense)
+            : mergeItems(bl ?? [], ml ?? [], tl ?? [], side)
   }
   const stray = strays(mine, theirs, out as unknown as Trip)
   if (stray.length > 0) out.ideas = [...((out.ideas as ItineraryItem[] | undefined) ?? []), ...stray]
@@ -503,7 +522,7 @@ function shelvedContent<T extends Pick<Trip, "days" | "ideas">>(
     const wasOnDay = onDays.has(id)
     if (!mc || !tc || (!!ms === wasOnDay && !!ts === wasOnDay)) continue
     const [before, mineSide, theirsSide] = [bi, mc, tc].map((i) => split(i).content)
-    content.set(id, pickEntry(before!, mineSide!, theirsSide!, side))
+    content.set(id, mergeRecord(before!, mineSide!, theirsSide!, side, COUPLED_STOP_GROUPS))
   }
   if (content.size === 0) return out
   const withContent = (item: ItineraryItem) => {

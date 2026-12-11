@@ -632,6 +632,27 @@ describe("field-level same-stop merge", () => {
     expect(merged.expenses![0]).toMatchObject({ amount: 120, currency: "USD" })
     const useTheirs = resolveTrip(base, mine, theirs, "theirs")
     expect(useTheirs.expenses![0]).toMatchObject({ amount: 100, currency: "JPY" })
+
+    // Disjoint expense fields (title + amount) still merge together
+    const mineRenamed = makeTrip({ expenses: [{ ...exp(100, "USD"), title: "Hotel deposit" }] })
+    const theirsPriced = makeTrip({ updatedAt: T1, expenses: [exp(120, "USD")] })
+    const mergedDisjoint = rebaseTrip(base, mineRenamed, theirsPriced)!
+    expect(mergedDisjoint.expenses![0]).toMatchObject({ title: "Hotel deposit", amount: 120, currency: "USD" })
+  })
+
+  it("preserves collaborator rename when the traveller adds notes and shelves the stop", () => {
+    const base = makeTrip({ days: [day("day-1", [item("s1", "Market", { notes: "Old" })])], ideas: [] })
+    const mine = makeTrip({
+      days: [day("day-1", [])],
+      ideas: [item("s1", "Market", { notes: "Bring cash", fromWishlist: true })],
+    })
+    const theirs = makeTrip({
+      updatedAt: T1,
+      days: [day("day-1", [item("s1", "Time Out Market", { notes: "Old" })])],
+      ideas: [],
+    })
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.ideas![0]).toMatchObject({ id: "s1", title: "Time Out Market", notes: "Bring cash" })
   })
 
   it("keeps stop status and reservation coupled while still merging unrelated fields", () => {
