@@ -21,7 +21,7 @@ vi.mock('../../three/stage', async () => {
     createStage: async () => {
       fake.lose = []
       fake.stage = {
-        renderer: { backend: fake.backend, setClearColor: vi.fn(), compileAsync: () => fake.compile(), render: (scene: never) => {
+        renderer: { backend: fake.backend, setClearColor: vi.fn(), getPixelRatio: () => 1, compileAsync: () => fake.compile(), render: (scene: never) => {
           fake.drawn = scene
           fake.draws++
         }, info: { render: {} } },

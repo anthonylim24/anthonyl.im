@@ -512,6 +512,8 @@ function fillMaterial(u: LimUniforms, pu: PlaceUniforms, slot: Slot, ridge: bool
 
 function hullMat(u: LimUniforms, pu: PlaceUniforms, slot: Slot) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })
+  // A line, not a surface: the lit look's ambient occlusion keeps off it (`post.ts`).
+  mat.userData.ink = true
   const { p, s } = placed(slot, pu.time as unknown as F)
   mat.positionNode = p.add(normalize(normalLocal).mul(s.mul(4).min(1).mul(0.024)))
   const { fog, amount } = haze(pu)

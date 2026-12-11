@@ -2,12 +2,13 @@
  * How good Lim's stage looks, and how Auto keeps it smooth.
  *
  * The visitor picks Auto, High or Low. That resolves to a tier: the toon look (the unlit gel, also
- * the rollback path) or the lit look at one of four post rungs. The look is fixed when the scene is
+ * the rollback path) or the lit look at one of three post rungs. The look is fixed when the scene is
  * built, so changing it rebuilds the scene; the rung changes live.
  *
- * Auto sheds in this order while frames fall behind: GI, then reflections, then ambient occlusion,
- * then (in the stage) resolution, and only when the stage is still very slow at its lowest pixel
- * ratio does it give up the lit look. It acts on a second slow window in a row (on the first when
+ * Auto sheds in this order while frames fall behind: reflections, then ambient occlusion,
+ * then (in the stage) resolution, down to a pixel ratio of 1, and below it to `SOFTEST_DPR` once
+ * frames take over `GIVE_UP_MS`; only when the stage is still that slow there does it give up the
+ * lit look, which would change how Lim is drawn mid-visit (ink outlines, the toon gel). It acts on a second slow window in a row (on the first when
  * frames crawl), never in the first seconds (shader compiles and model downloads stall those).
  * Where it settles is remembered on this device: a lit rung for a week, the toon look for a day.
  */
@@ -15,13 +16,13 @@
 export type Graphics = 'auto' | 'high' | 'low'
 
 /** Post rungs of the lit look, cheapest first. */
-const RUNGS = ['lit', 'ao', 'ssr', 'gi'] as const
+const RUNGS = ['lit', 'ao', 'ssr'] as const
 export type Rung = (typeof RUNGS)[number]
 
 export type Tier = { look: 'toon' } | { look: 'lit'; rung: Rung }
 
 /** `still` is reduced motion: frames render on demand, so nothing that accumulates over frames runs. */
-type Device = { webgpu: boolean; mobile: boolean; still: boolean }
+type Device = { webgpu: boolean; still: boolean }
 
 /** A window of frames the stage judged slow, and where its pixel ratio stands. */
 type Slow = { median: number; dpr: number; floor: number }
@@ -31,6 +32,12 @@ const lit = (rung: Rung): Tier => ({ look: 'lit', rung })
 
 /** Frames this slow (about 33 fps) at the lowest pixel ratio and the cheapest rung give up the lit look. */
 export const GIVE_UP_MS = 30
+/**
+ * The lowest pixel ratio the lit look falls to before Auto gives it up. Under SwiftShader (still, 5
+ * interleaved runs) the lit look at 0.6 costs 1.03× what the toon look does at 1 by day and 1.19×
+ * with toys; at 1 it costs 1.9 to 2.2×.
+ */
+export const SOFTEST_DPR = 0.6
 /** Frames this slow (under about 17 fps) no screen-space pass can be worth: Auto drops them all at once. */
 export const CRAWL_MS = 60
 const DAY_MS = 24 * 3600 * 1000
@@ -43,7 +50,7 @@ const FIT_KEY = 'lim-graphics-fit'
 
 export function startTier(graphics: Graphics, device: Device, fit: Tier | null): Tier {
   if (graphics === 'low') return TOON
-  const want = graphics === 'high' ? lit('gi') : (fit ?? lit(device.mobile ? 'ssr' : 'gi'))
+  const want = graphics === 'auto' && fit ? fit : lit('ssr')
   // Screen-space passes are WebGPU only and temporal; the WebGL2 fallback and reduced motion keep the lit materials alone.
   return want.look === 'lit' && (!device.webgpu || device.still) ? lit('lit') : want
 }
@@ -90,7 +97,7 @@ export function shed(tier: Tier, slow: Slow): Tier {
 /** How the visitor hears where Auto has settled. */
 export function tierLabel(tier: Tier) {
   if (tier.look === 'toon') return 'Low'
-  return tier.rung === 'gi' || tier.rung === 'ssr' ? 'High' : 'Medium'
+  return tier.rung === 'ssr' ? 'High' : 'Medium'
 }
 
 export function readGraphics(): Graphics {
