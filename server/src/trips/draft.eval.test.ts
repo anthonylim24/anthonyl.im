@@ -31,7 +31,7 @@ const venue = (day: number, slot: number) => `${AREAS[day % AREAS.length]} ${KIN
 const stop = (title: string) => ({ kind: "place", title, location: { name: title } })
 
 /** Answers in `perDayMs` per day asked for; `thin` days come back with one stop the first time. */
-function timedModel(trip: Trip, opts: { perDayMs: number; outlineMs?: number; thin?: number[]; partMs?: (days: number[]) => number }) {
+function timedModel(trip: Trip, opts: { perDayMs: number; outlineMs?: number; thin?: number[]; partMs?: (days: number[]) => number; answerAll?: boolean }) {
   const asked: number[][] = []
   const prompts: string[] = []
   const answered = new Set<number>()
@@ -45,8 +45,10 @@ function timedModel(trip: Trip, opts: { perDayMs: number; outlineMs?: number; th
     asked.push(days.map((d) => d + 1))
     prompts.push(user)
     await sleep(opts.partMs?.(days) ?? opts.perDayMs * days.length)
+    // `answerAll`: a model that ignores the request and answers the whole trip.
+    const answered_ = opts.answerAll ? Array.from({ length: total }, (_, i) => i) : days
     return JSON.stringify({
-      days: days.map((d) => {
+      days: answered_.map((d) => {
         const first = !answered.has(d)
         answered.add(d)
         const thin = first && opts.thin?.includes(d + 1)
@@ -92,19 +94,25 @@ test("Draft latency scorecard: thin-day retries, part overlap and geocoding off 
     const trip = tripOf(9)
     const model = timedModel(trip, { perDayMs: 0, outlineMs: 30, partMs: (days) => 100 * (Math.floor(days[0]! / 3) + 1) })
     let lookups = 0
+    let active = 0
+    let peak = 0
     const geocode = async () => {
       lookups++
+      peak = Math.max(peak, ++active)
       await sleep(150)
+      active--
       return { lat: 38.72, lng: -9.14, address: "Lisbon", placeId: `g-${lookups}` }
     }
     const result = await generateItinerary({ trip, llm: model.llm, geocode })
     const located = result.days.flatMap((d) => d.items).every((i) => i.location?.lat != null)
     ms.longTotal = result.timing.totalMs
     ms.longGeocodeTail = result.timing.geocodeMs
-    grade("long trip", "parts run together", { parts: model.asked.length, overlap: result.timing.totalMs < 30 + 600 }, { parts: 3, overlap: true })
+    grade("long trip", "parts run together", { parts: model.asked.length, overlap: result.timing.totalMs - result.timing.geocodeMs < 30 + 600 }, { parts: 3, overlap: true })
     grade("long trip", "every stop located", { located, lookups }, { located: true, lookups: 27 })
+    // Parts share the six lookup slots a single pass had.
+    grade("long trip", "geocoding within limits", peak <= 6, true)
     // Before, all 27 lookups (5 rounds of 6) waited for the last part: 750 ms.
-    grade("long trip", "geocoding overlaps drafting", result.timing.geocodeMs < 450, true)
+    grade("long trip", "geocoding overlaps drafting", result.timing.geocodeMs < 600, true)
     grade("long trip", "draft honesty", result.incompleteDays, [])
   }
 
@@ -116,6 +124,24 @@ test("Draft latency scorecard: thin-day retries, part overlap and geocoding off 
     grade("thin day in a part", "retry asks only thin days", model.asked.sort((a, b) => a[0]! - b[0]! || b.length - a.length), [[1, 2, 3], [4, 5, 6], [5]])
     grade("thin day in a part", "retry knows the other days", model.prompts.find((p) => /draft only day 5:/.test(p))?.includes(`Day 4: ${venue(3, 0)}, ${venue(3, 1)}, ${venue(3, 2)}`) ?? false, true)
     grade("thin day in a part", "draft honesty", result.incompleteDays, [])
+  }
+
+  {
+    // Fifteen days of three unpinned stops: the draft's 40-lookup budget holds across parts.
+    const trip = tripOf(15)
+    const model = timedModel(trip, { perDayMs: 0 })
+    let lookups = 0
+    const geocode = async () => ({ lat: 38.72, lng: -9.14, address: "Lisbon", placeId: `g-${++lookups}` })
+    await generateItinerary({ trip, llm: model.llm, geocode })
+    grade("fifteen days", "geocoding within limits", lookups, 40)
+  }
+
+  {
+    // A retry answered with the whole trip still puts each day on its own date.
+    const trip = tripOf(3)
+    const model = timedModel(trip, { perDayMs: 5, thin: [3], answerAll: true })
+    const result = await generateItinerary({ trip, llm: model.llm })
+    grade("whole-trip retry", "draft honesty", result.days.map((d) => d.items.map((i) => i.title)), [0, 1, 2].map((d) => [0, 1, 2].map((s) => venue(d, s))))
   }
 
   console.log("[trips-draft-latency]", JSON.stringify({ scores, ms }))

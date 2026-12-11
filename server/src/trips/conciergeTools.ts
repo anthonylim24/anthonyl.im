@@ -464,8 +464,12 @@ export function createGoogleRoutes(apiKey: string, fetchImpl: typeof fetch = fet
     // Transit schedules need a time; other modes use typical conditions.
     const scheduled = mode === "transit" && departAt && departAt.getTime() > Date.now() - 6 * 86_400_000 ? departAt : null
     if (scheduled) body.departureTime = scheduled.toISOString()
-    const key = `${at(from, 5)}|${at(to, 5)}|${mode}|${scheduled ? Math.round(scheduled.getTime() / 300_000) : "now"}|${timeZone ?? ""}`
-    const cached = routesCache.get(key)
+    // A timetable answer holds only for the exact departure asked, and a
+    // transit answer for "now" goes stale as the clock moves: neither is
+    // shared. Walking and driving use typical conditions, so they are.
+    const cacheable = mode !== "transit" || scheduled != null
+    const key = `${at(from, 5)}|${at(to, 5)}|${mode}|${scheduled ? scheduled.getTime() : "now"}|${timeZone ?? ""}`
+    const cached = cacheable ? routesCache.get(key) : undefined
     if (cached) return cached
     const res = await fetchImpl("https://routes.googleapis.com/directions/v2:computeRoutes", {
       method: "POST",
@@ -496,7 +500,7 @@ export function createGoogleRoutes(apiKey: string, fetchImpl: typeof fetch = fet
       summary.departs = clockIn(rides[0]?.transitDetails?.stopDetails?.departureTime, timeZone)
       summary.arrives = clockIn(rides[rides.length - 1]?.transitDetails?.stopDetails?.arrivalTime, timeZone)
     }
-    routesCache.set(key, summary)
+    if (cacheable) routesCache.set(key, summary)
     return summary
   }
 }
@@ -534,6 +538,7 @@ export const GET_DIRECTIONS_DECLARATION = {
       to: S("Destination: an itemId, a place ref, or a place name."),
       dayId: S("Day of travel (for timetables)."),
       departTime: S("Departure time, 24h HH:mm local."),
+      mode: S('The way the traveller asked to go, when they named one: "walk", "transit" or "drive". Leave it out otherwise.'),
     },
     required: ["from", "to"],
   },
@@ -761,6 +766,10 @@ async function resolvePoint(
   return null
 }
 
+/** Maps links shown under one reply. */
+export const MAX_ROUTE_LINKS = 2
+const MAPS_TRAVELMODE: Record<RouteMode, string> = { walk: "walking", transit: "transit", drive: "driving" }
+
 export async function runGetDirections(args: Record<string, unknown>, ctx: ConciergeToolContext): Promise<Record<string, unknown>> {
   if (!ctx.routes) return { error: "Directions are unavailable. Give general guidance and say you could not check live." }
   const dayId = str(args.dayId) && ctx.trip.days.some((d) => d.id === args.dayId) ? (args.dayId as string) : (ctx.dayId ?? ctx.todayId)
@@ -775,20 +784,37 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   const [transit, walk, drive] = await Promise.all([lookup("transit"), lookup("walk"), lookup("drive")])
   if (!transit && !walk && !drive) return { error: "Google Maps returned no route. Say you could not check live." }
 
+  // The link opens in the mode the traveller asked for when that mode has a
+  // route (a transit route that is all walking has no departure). Otherwise
+  // in the mode the answer leads with: a short walk, else a real ride, else
+  // a walk up to half an hour, else a taxi.
+  const routed = { walk, transit: transit?.departs ? transit : null, drive }
+  const asked = args.mode === "walk" || args.mode === "transit" || args.mode === "drive" ? args.mode : undefined
+  const mode: RouteMode =
+    asked && routed[asked]
+      ? asked
+      : walk && walk.minutes <= 20
+        ? "walk"
+        : routed.transit
+          ? "transit"
+          : walk && (!drive || walk.minutes <= 30)
+            ? "walk"
+            : "drive"
+  // Only the first few routes of a turn get a link under the reply.
+  const linked = ctx.routeLinks != null && ctx.routeLinks.length < MAX_ROUTE_LINKS
+  if (linked) {
+    ctx.routeLinks!.push({
+      title: `${from.name} to ${to.name}`,
+      uri: `https://www.google.com/maps/dir/?api=1&origin=${from.point.lat},${from.point.lng}&destination=${to.point.lat},${to.point.lng}&travelmode=${MAPS_TRAVELMODE[mode]}`,
+    })
+  }
   const out: Record<string, unknown> = {
     from: from.name,
     to: to.name,
-    link: "A Google Maps link for this route is shown under your reply: don't paste a link or say there is none.",
+    link: linked
+      ? "A Google Maps link for this route is shown under your reply: don't paste a link or say there is none."
+      : "No Maps link is shown for this route: don't paste one.",
   }
-  // The link opens in the mode the answer leads with: a short walk, else a
-  // real ride (a transit route that is all walking has no departure), else
-  // a walk up to half an hour, else a taxi.
-  const travelmode =
-    walk && walk.minutes <= 20 ? "walking" : transit?.departs ? "transit" : walk && (!drive || walk.minutes <= 30) ? "walking" : "driving"
-  ctx.routeLinks?.push({
-    title: `${from.name} to ${to.name}`,
-    uri: `https://www.google.com/maps/dir/?api=1&origin=${from.point.lat},${from.point.lng}&destination=${to.point.lat},${to.point.lng}&travelmode=${travelmode}`,
-  })
   if (time && day) out.departing = `${weekday(day.date)} ${time}`
   if (walk) out.walk = `${walk.minutes} min (${walk.km} km)`
   if (drive) out.taxiOrRideHail = `${drive.minutes} min driving (${drive.km} km), before waiting time`

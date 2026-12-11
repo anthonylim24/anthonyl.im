@@ -1015,11 +1015,19 @@ export async function generateItinerary(args: {
   // Each answer becomes trip items as it lands, and their missing
   // coordinates are looked up while the other parts are still drafting.
   const itemsOf = new WeakMap<AiDay, ItineraryItem[]>()
+  // One budget and one queue for every part's lookups, the limits a single
+  // pass over the finished draft would have had.
+  const unpinned = (item: ItineraryItem) => item.location != null && (item.location.lat == null || item.location.lng == null)
+  let geocodeBudget = 40
+  const located = geocode && sharedSlots(geocode, 6)
   const lookups: Promise<void>[] = []
   const land = (day: AiDay) => {
     const items = toTripItems(day.items)
     itemsOf.set(day, items)
-    if (geocode) lookups.push(fillMissingCoordinates(items, geocode, trip.destinations[0]).catch(() => {}))
+    if (!located) return
+    const pending = items.filter(unpinned).slice(0, geocodeBudget)
+    geocodeBudget -= pending.length
+    if (pending.length) lookups.push(fillMissingCoordinates(pending, located, trip.destinations[0]).catch(() => {}))
   }
   /** What the other days already hold, so a retried day does not repeat it. */
   const plannedElsewhere = (want: number[]) =>
@@ -1047,8 +1055,20 @@ export async function generateItinerary(args: {
           summary ??= parsed.summary
           appearance ??= parsed.appearance
         }
+        // Matched by position. A retry's answer is matched to the days it
+        // asked for, or to the whole request or the whole trip when the model
+        // answered that instead; any other count cannot be placed on a date.
+        const retry = want.length !== args.indexes.length
+        const answerFor = (dayIndex: number, k: number) =>
+          !retry || parsed.days.length === want.length
+            ? parsed.days[k]
+            : parsed.days.length === args.indexes.length
+              ? parsed.days[args.indexes.indexOf(dayIndex)]
+              : parsed.days.length === dates.length
+                ? parsed.days[dayIndex]
+                : undefined
         want.forEach((dayIndex, k) => {
-          const day = fuller(aiDays[dayIndex], parsed.days[k])
+          const day = fuller(aiDays[dayIndex], answerFor(dayIndex, k))
           if (day && day !== aiDays[dayIndex]) land(day)
           aiDays[dayIndex] = day
         })
@@ -1163,11 +1183,8 @@ export async function generateItinerary(args: {
   if (geocode) {
     const geocodeStart = Date.now()
     await Promise.all(lookups)
-    await fillMissingCoordinates(
-      days.flatMap((d) => d.items),
-      geocode,
-      trip.destinations[0],
-    )
+    const left = days.flatMap((d) => d.items).filter(unpinned).slice(0, Math.max(0, geocodeBudget))
+    if (left.length) await fillMissingCoordinates(left, located ?? geocode, trip.destinations[0])
     timing.geocodeMs = Date.now() - geocodeStart
   }
   timing.totalMs = Date.now() - startedAt
@@ -1236,6 +1253,24 @@ async function draftOutline(args: {
  *  Parallel batches keep long trips under the client/proxy timeout; the
  *  pass stops at its own 12 s budget or when `signal` aborts, whichever
  *  comes first, and a lookup that answers after that changes nothing. */
+/** `geocode` with at most `limit` lookups in flight across every caller. */
+function sharedSlots(geocode: Geocoder, limit: number): Geocoder {
+  let active = 0
+  const waiting: Array<() => void> = []
+  return async (query, opts) => {
+    if (active < limit) active++
+    else await new Promise<void>((resolve) => waiting.push(resolve))
+    try {
+      return await geocode(query, opts)
+    } finally {
+      // Hand the slot straight to the next waiter, so no newcomer slips in.
+      const next = waiting.shift()
+      if (next) next()
+      else active--
+    }
+  }
+}
+
 export async function fillMissingCoordinates(
   items: ItineraryItem[],
   geocode: Geocoder,

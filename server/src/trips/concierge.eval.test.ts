@@ -212,6 +212,31 @@ test("Concierge offline scorecard: dates, bookings, hours, sources, routes, prop
   }
 
   {
+    // Asked to walk, with a tram on offer: the link opens the walk.
+    const routes = fakeRoutes()
+    const r = await ask(
+      [
+        { parts: [call("get_directions", { from: museum.id, to: castle.id, dayId: "d-2", departTime: "19:00", mode: "walk" })] },
+        { parts: [say("It is a 34-minute walk, mostly uphill.")] },
+      ],
+      { routes: routes.routes, prompt: "Can we walk from the museum to the castle at 7pm?" },
+    )
+    grade("walk asked", "route and time", (r.find("sources") ?? []).map((s: { uri: string }) => new URL(s.uri).searchParams.get("travelmode")), ["walking"])
+  }
+
+  {
+    // Three legs in one round: only the links that are shown are announced.
+    const routes = fakeRoutes()
+    const legs = [[museum.id, castle.id], [castle.id, museum.id], [museum.id, castle.id]]
+    const r = await ask(
+      [{ parts: legs.map(([from, to]) => call("get_directions", { from, to, dayId: "d-2", departTime: "19:00" })) }, { parts: [say("Three short hops.")] }],
+      { routes: routes.routes, prompt: "How do we get around on Saturday?" },
+    )
+    const announced = r.toolAnswers.filter((a: any) => /shown under your reply/.test(String(a.response?.link))).length
+    grade("three legs", "citations", { announced, shown: (r.find("sources") ?? []).length }, { announced: 2, shown: 2 })
+  }
+
+  {
     const r = await ask(
       [
         { parts: [call("propose_changes", { summary: "Later flight", changes: [{ op: "set_time", itemId: flight.id, dayId: "d-3", time: "21:00" }] })] },
@@ -319,6 +344,16 @@ test("Concierge latency scorecard: first answer, tool rounds, chips, lookups and
   }
 
   {
+    // A card that retimes a booking always gets the round that warns about it,
+    // even when the reply was already streaming.
+    const r = await ask([
+      { parts: [say("The card moves the flight to 21:00."), call("propose_changes", { summary: "Later flight", changes: [{ op: "set_time", itemId: flight.id, dayId: "d-3", time: "21:00" }] })] },
+      { parts: [say(" Change the booking with the airline too.")] },
+    ], { prompt: "Our flight moved to 9pm" })
+    grade("booked proposal with text", "model rounds", { rounds: r.requests.length, warned: /provider/.test(String((r.toolAnswers[0]?.response as any)?.bookings)) }, { rounds: 2, warned: true })
+  }
+
+  {
     // Usage is recorded per round, so production logs show what the prompt cache saved.
     const r = await ask([{ parts: [say("Cervejaria Ramiro.")], usage: { promptTokenCount: 9000, cachedContentTokenCount: 6000 } }])
     grade("usage", "token accounting", { in: r.timing.rounds[0]?.promptTokens, cached: r.timing.rounds[0]?.cachedTokens }, { in: 9000, cached: 6000 })
@@ -356,7 +391,14 @@ test("Concierge latency scorecard: first answer, tool rounds, chips, lookups and
     const leg = { from: center, to: { lat: 38.725, lng: -9.114 }, mode: "walk" as const }
     await routes(leg)
     await routes(leg)
-    grade("repeat lookups", "lookup cache", { placesCalls, routesCalls }, { placesCalls: 2, routesCalls: 1 })
+    // Timetables are reused only for the exact departure, and never for "now".
+    const later = new Date(Date.now() + 86_400_000)
+    await routes({ ...leg, mode: "transit", departAt: later })
+    await routes({ ...leg, mode: "transit", departAt: later })
+    await routes({ ...leg, mode: "transit", departAt: new Date(later.getTime() + 120_000) })
+    await routes({ ...leg, mode: "transit" })
+    await routes({ ...leg, mode: "transit" })
+    grade("repeat lookups", "lookup cache", { placesCalls, routesCalls }, { placesCalls: 2, routesCalls: 5 })
   }
 
   console.log("[trips-concierge-latency]", JSON.stringify({ scores, ms }))

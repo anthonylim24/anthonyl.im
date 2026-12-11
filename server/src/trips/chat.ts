@@ -44,6 +44,7 @@ import {
   describeWalk,
   FIND_PLACES_DECLARATION,
   GET_DIRECTIONS_DECLARATION,
+  MAX_ROUTE_LINKS,
   itemPoint,
   onTrip,
   PROPOSE_CHANGES_DECLARATION,
@@ -423,7 +424,7 @@ export function buildTripChatSystemInstruction(
       ? `- find_places: Google Maps lookup around a stop of the trip. Use it for EVERY venue you recommend, and to check the hours of a planned stop. Pass nearItemId (the stop they will be at) plus dayId and time, so the result carries that day's hours, whether it is open then, and the walk. Prefer places that are open at the time and close to the stop; never recommend one the result marks CLOSED at that time without saying so.`
       : `- Place lookup is not available on this server: verify venues with Google Search and say that hours were not checked on Maps.`,
     tools.directions
-      ? `- get_directions: real routes (transit lines and stops, walking, driving). Use it for "how do I get", "how long", "when should we leave". Quote the line, the stops and the minutes it returns.`
+      ? `- get_directions: real routes (transit lines and stops, walking, driving). Use it for "how do I get", "how long", "when should we leave". Quote the line, the stops and the minutes it returns. Pass mode when they name one (walk, transit, drive).`
       : null,
     tools.search
       ? `- Google Search: for anything that changes and that Maps does not know: temporary closures, strikes, events, ticket rules, prices, whether booking is needed. Say in a word where a fact came from ("per Google Maps", "the venue's site says").`
@@ -856,6 +857,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
           const ladder = toolLadder(caps)
           let grounding: GeminiGrounding | undefined
           let proposal: ConciergeProposal | null = null
+          let bookingNote = false
           let finishReason: string | undefined
           let blockReason: string | undefined
           let failed = false
@@ -974,13 +976,15 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
               await send({ status: describeToolCall(call.name, call.args, args.trip) })
               const outcome = await runProposeChanges(call.args, ctx)
               if (outcome.proposal) proposal = outcome.proposal
+              if (outcome.response.bookings) bookingNote = true
               responses.set(call, outcome.response)
             }
             roundTiming.toolsMs = Date.now() - toolsStart
 
             // The traveller already has the reply and the card: no need for
-            // another model round just to acknowledge the tool result.
-            if (proposal && lookups.length === 0 && text.trim().length > 0) break
+            // another model round just to acknowledge the tool result, unless
+            // the card touches a booking the reply must warn about.
+            if (proposal && lookups.length === 0 && text.trim().length > 0 && !bookingNote) break
 
             contents.push({ role: "model", parts: result.parts })
             contents.push({
@@ -1023,7 +1027,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
           // Venue cards carry their own Maps link, so sources are the web
           // pages Search read plus a link to any route that was looked up.
           const sources: ConciergeSource[] = sourcesFromGrounding(grounding).filter((s) => s.kind === "web").slice(0, 5)
-          for (const link of (ctx.routeLinks ?? []).slice(0, 2)) sources.push({ kind: "maps", title: link.title, uri: link.uri })
+          for (const link of (ctx.routeLinks ?? []).slice(0, MAX_ROUTE_LINKS)) sources.push({ kind: "maps", title: link.title, uri: link.uri })
 
           if (places.length) await send({ places })
           if (proposal) await send({ proposal })
