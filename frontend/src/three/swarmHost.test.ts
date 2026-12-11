@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { PitHost, pitCountOf, pitLayout, type PitBody, type PitStep } from './swarmHost'
+import { pitCountOf, pitLayout } from './pitLayout'
+import { PitHost, type PitBody, type PitStep } from './swarmHost'
 
 const lim = (): PitBody => ({ c: [0, 0.75, 0], half: [0.62, 0.8, 0.57], v: [0, 0, 0] })
 const step = (over: Partial<PitStep> = {}): PitStep => ({
