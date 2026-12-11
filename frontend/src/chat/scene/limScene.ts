@@ -32,6 +32,7 @@ import { createLighting, type Lighting } from './lighting'
 import { createPost, type Post } from './post'
 import { GIVE_UP_MS, isMobile, median, ours, readFit, saveFit, shed, SOFTEST_DPR, startTier, strike, type Graphics, type Rung, type Strikes, type Tier } from './quality'
 import { Pool, Tuft, heartGeometry, starGeometry } from './fx'
+import { cameraWatch } from './cameraWatch'
 import {
   CONFETTI,
   FACES,
@@ -3041,7 +3042,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     lim.velocity(drift)
     return Math.hypot(drift[0], drift[1], drift[2]) < 0.3
   }
-  /** Frames in a row on which nothing but a breath or a blink moved (`settled`). */
+  const cameraMoved = cameraWatch()
+  /** Frames in a row on which nothing but a breath or a blink moved (`settled`), the camera held still. */
   let calmFrames = 0
   let first = true
   let rehearsing = false
@@ -3097,7 +3099,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         if (r.k.value >= 1) r.mesh.visible = false
       }
       updateCamera(dt)
-      const still = settled()
+      // The camera's moving (parallax easing home, a shake, the court's step back) is no calm frame: the
+      // reused occlusion and reflection would lag a moving view (`paint`).
+      const still = !cameraMoved(camera) && settled()
       calmFrames = still ? calmFrames + 1 : 0
       stage.calm(still && t >= blinkUntil + 0.1)
     } else calmFrames = 0
