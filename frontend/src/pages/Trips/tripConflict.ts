@@ -43,3 +43,17 @@ export const isDraftRefused = (err: unknown): err is DraftRefusedError => err in
 export class TripFullError extends Schema.TaggedError<TripFullError>()("TripFullError", {
   message: Schema.String,
 }) {}
+
+/**
+ * A link was turned off with a token the server no longer has: it was
+ * replaced since the dialog loaded. Nothing changed; `trip` is the owner's
+ * current copy, with the links as they are now.
+ */
+export class InviteChangedError extends Schema.TaggedError<InviteChangedError>()("InviteChangedError", {
+  message: Schema.String,
+  /** The server's current trip. Not decoded: `Trip` is an evolving document. */
+  trip: Schema.Unknown,
+}) {}
+
+export const isInviteChanged = (err: unknown): err is InviteChangedError & { trip: Trip } =>
+  err instanceof InviteChangedError

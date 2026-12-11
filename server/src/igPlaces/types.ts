@@ -179,6 +179,23 @@ export interface VotedPlace extends RawExtractedPlace {
   confidence_band: IgConfidenceBand;
 }
 
+/** Most places one post may produce. A real post names a handful; each place
+ *  costs paid geocode and busyness lookups, so a model reply listing hundreds
+ *  must not reach them. */
+export const MAX_PLACES_PER_POST = 25;
+
+/** The `max` most confident places, in their original order. */
+export function mostConfident<T extends { confidence: number }>(places: T[], max = MAX_PLACES_PER_POST): T[] {
+  if (places.length <= max) return places;
+  const keep = new Set(
+    places.map((p, i) => ({ p, i }))
+      .sort((a, b) => b.p.confidence - a.p.confidence || a.i - b.i)
+      .slice(0, max)
+      .map(({ i }) => i),
+  );
+  return places.filter((_, i) => keep.has(i));
+}
+
 export interface EnrichedPlace extends VotedPlace {
   address: string | null;
   lat: number | null;
