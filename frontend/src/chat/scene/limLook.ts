@@ -61,8 +61,10 @@ import {
   reflect,
   saturate,
   saturation,
+  screenUV,
   sin,
   smoothstep,
+  texture,
   toneMapping,
   uniform,
   uv,
@@ -71,7 +73,6 @@ import {
   vec4,
   vertexStage,
 } from 'three/tsl'
-import { viewportSharedTexture } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 import type { Vec3 } from '../../three/jelly'
 import type { Paint } from '../world/spec'
@@ -727,17 +728,58 @@ const BEHIND = 0.7
 /** How much of the bend the stage seen through keeps: whole, a ball of jelly shows the sky in its lower half and the floor round Lim never. */
 const LENS = 0.4
 
+/** How far past the jelly a ray heading down may go before it meets the floor; further, it shows the floor's far side as the near. */
+const FLOOR_REACH = 1.6
+
+let painting = false
+
+/**
+ * Draws a picture of the stage (`draw`), the only time the jelly's screen copy (`StageCopy`) is taken.
+ * `compileAsync` runs the same copy with the canvas as its source: WebGPU refused it (an 8-bit canvas
+ * into the frame's half-float copy), and fetching the canvas's texture outside a frame presented it
+ * blank, so under reduced motion the stage stayed empty until something asked for a new picture.
+ */
+export function paintStage(draw: () => void) {
+  painting = true
+  try {
+    draw()
+  } finally {
+    painting = false
+  }
+}
+
+/** The screen copy `seenThrough` reads, taken only while `paintStage` draws. */
+class StageCopy extends THREE.ViewportSharedTextureNode {
+  updateBefore(frame: THREE.NodeFrame) {
+    return painting ? super.updateBefore(frame) : undefined
+  }
+}
+
 /**
  * The stage already drawn behind Lim, seen along the bent ray: the screen is read (one copy a frame,
- * `viewportSharedTexture`) where the ray, carried on `BEHIND` past its way out, lands, so the floor's
- * ring and a toy behind show through the body, shifted as a lens shifts them. Where the canvas is
- * clear the page shows behind it, in its own colour (`page`). One read: each further node of its
- * kind keeps a texture of its own and copies the screen again.
+ * `StageCopy`) where the ray lands, so the floor's ring and a toy behind show through the body, shifted
+ * as a lens shifts them. Heading down, the ray goes on until it meets the floor (at most `FLOOR_REACH`
+ * past its way out), so the ring behind Lim reads as the ring; heading up, `BEHIND` past it. Toward the
+ * outline, where little jelly lies on the way, the read eases back to what is straight behind: there a
+ * bent read jumped past the edge and dragged a toy beside Lim into its rim as a smear. Three taps soften
+ * it, so what shows through is a soft jelly image and the lens draws no hard band.
+ * Where the canvas is clear the page shows behind it, in its own colour (`page`). One copy: the two
+ * further taps read its texture, since each further node of its kind copies the screen again.
  */
-function seenThrough(exit: V3, out: V3, page: V3): V3 {
-  const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(exit.add(out.mul(BEHIND)), 1))
-  const ndc = clip.xy.div(max(clip.w, 1e-3))
-  const stage = viewportSharedTexture(vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5)).clamp(0.001, 0.999)) as unknown as Node<'vec4'>
+function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; milk: F }): V3 {
+  const onScreen = (p: V3) => {
+    const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p, 1))
+    const ndc = clip.xy.div(max(clip.w, 1e-3))
+    return vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5))
+  }
+  const toFloor = float(FLOOR_Y).sub(exit.y).div(min(out.y, -1e-3)).clamp(0, FLOOR_REACH)
+  const reach = mix(float(BEHIND), toFloor, smoothstep(-0.05, -0.25, out.y))
+  const at = mix(screenUV, onScreen(exit.add(out.mul(reach))), smoothstep(0.05, 0.6, depth)).clamp(0.002, 0.998)
+  const copy = new StageCopy(at)
+  // Across the band a lens draws, not along it: up and down the screen, wider where the jelly is milky.
+  const r = vec2(0, float(0.005).add(milk.mul(0.012)))
+  const tap = (k: number) => texture(copy.value, at.add(r.mul(k)).clamp(0.001, 0.999)) as unknown as Node<'vec4'>
+  const stage = (copy as unknown as Node<'vec4'>).mul(0.5).add(tap(1).add(tap(-1)).mul(0.25))
   return stage.rgb.add(page.mul(float(1).sub(stage.a))) as unknown as V3
 }
 
@@ -756,11 +798,18 @@ function jellyFilter(base: V3, { thick, depth }: { thick: F; depth: F }) {
 /**
  * How far this point of Lim sits above its base: the floor by day, and at night the floor or, off it,
  * Lim's lowest point (its proxy box's), so a hop's squash-rippled underside is cut as the rested hem is.
+ * Off the floor at night the height is taken on Lim's proxy ellipsoid, at the point this one stands for
+ * (seen from its middle): the skin's own height crossed the cut ripple by ripple, and the hem and its
+ * ink came out as teeth along the underside. On the floor it is the skin's, so the pressed base still fades.
  */
 function aboveBase(u: LimUniforms, px: Proxies): F {
   const at = px.place.element(0) as unknown as Node<'vec4'>
-  const lowest = at.y.sub(float(1 / MARGIN).div((px.inverse.element(0) as unknown as Node<'vec4'>).y))
-  return positionWorld.y.sub(mix(float(FLOOR_Y), max(lowest, FLOOR_Y), u.night))
+  const inv = (px.inverse.element(0) as unknown as Node<'vec4'>).xyz
+  const lowest = at.y.sub(float(1 / MARGIN).div(inv.y))
+  const base = max(lowest, FLOOR_Y)
+  const onProxy = at.y.add(normalize(positionWorld.sub(at.xyz).mul(inv)).y.div(inv.y.mul(MARGIN)))
+  const aloft = smoothstep(0.02, 0.15, lowest.sub(FLOOR_Y)).mul(u.night)
+  return mix(positionWorld.y.sub(mix(float(FLOOR_Y), base, u.night)), onProxy.sub(base), aloft)
 }
 
 /** The jelly thins to nothing over the last few hundredths of a unit above its base (`aboveBase`): the hem pressed on the floor, or rippled by a hop, is no silhouette. */
@@ -795,8 +844,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // (`seenThrough`). The floor's ring, a toy behind, the page: whatever lies behind Lim shows through it,
   // shifted as a lens shifts it, and frosted the deeper it is seen.
   const page = mix(col('#FCE9DE'), col('#2A2250'), u.night)
-  const backdrop = seenThrough(exit, normalize(mix(eye, out, LENS)), page)
   const { milk, clear } = jellyFilter(s.base, way)
+  const backdrop = seenThrough(exit, normalize(mix(eye, out, LENS)), page, { depth: way.depth, milk })
   const through = clear.mul(float(1).sub(body.paint))
   // Forward scattering: light crossing a moderate depth of jelly toward the eye.
   const hg = (toLight: V3, g: number) => {
@@ -977,6 +1026,10 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
     mat.roughnessNode = mix(float(0.2), float(0.45), lid)
     const within = mix(s.base, col(PAL.glow), mix(float(0.35), float(0.08), lim.night)).mul(mix(float(0.12), float(0.08), lim.night)).mul(lid)
     mat.emissiveNode = within.add((mat.emissiveNode as V3 | null) ?? vec3(0))
+    // A lid is jelly over the eye: the body drawn behind it shows through, wholly where the ball sinks
+    // into the face (its front cap stands out of the jelly to about half its depth). Opaque to where it
+    // met the face, a shut eye read as a sticker (a flat milky disc by day, an oval of another colour at night).
+    mat.opacityNode = mix(float(1), smoothstep(0.4, 0.95, positionLocal.z).mul(0.75), lid)
     return { mat, u }
   }
   const mat = new THREE.MeshBasicNodeMaterial()
