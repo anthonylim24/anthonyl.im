@@ -681,6 +681,18 @@ const movedBackThenKeptMyDays: Step[] = [
   { k: "mineMove", day: 1, stop: 1, to: 1 },
   { k: "theirsMove", day: 1, stop: 1, to: 3 },
 ]
+const movedBackDuringMatchingConflict: Step[] = [
+  { k: "theirsEarlier", plan: "keep", whole: false },
+  { k: "hear", how: "trip-changed" },
+  { k: "mineMove", day: 0, stop: 1, to: 0 },
+  { k: "debounce" },
+  { k: "theirsMove", day: 0, stop: 1, to: 0 },
+  { k: "network", pick: 0, fate: "handled" },
+  { k: "theirsEarlier", plan: "keep", whole: false },
+  { k: "mineEarlier", plan: "shift", whole: true },
+  { k: "theirsMove", day: 0, stop: 1, to: 0 },
+  { k: "mineMove", day: 0, stop: 1, to: 1 },
+]
 /** Keep mine keeps a stop on the traveller's day; their later move, made before that save lands, does not take it back. */
 const keptMyDaysThenTheirLaterMove: Step[] = [
   { k: "mineDayTitle", day: 0 },
@@ -856,6 +868,7 @@ describe("save protocol (property)", () => {
     keptMyDaysThenTheirMove,
     keptMyDaysThenMadeLonger,
     movedBackThenKeptMyDays,
+    movedBackDuringMatchingConflict,
     keptMyDaysThenTheirLaterMove,
     keptMyDaysOverTheirTwoMoves,
     placedThenTheirNotes,

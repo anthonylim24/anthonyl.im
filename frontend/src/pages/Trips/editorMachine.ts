@@ -1,5 +1,5 @@
 import { describeSanitized, sanitizeForSave } from "./offline/sanitize"
-import { differences, rebaseTrip, replayTrip, resolveTrip, sameJson, settledBase } from "./tripMerge"
+import { differences, rebaseTrip, replayLocalTripEdit, replayTrip, resolveTrip, sameJson, settledBase } from "./tripMerge"
 import type { UpdateTripPatch } from "./tripsApi"
 import type { EnhancementRun, Trip, TripAccess } from "./types"
 
@@ -40,10 +40,13 @@ export type Sync =
    * `sent`: this request's own object; every save request gets a new one, so
    * the shell sends each request once and an answer to an older request is
    * ignored. `against`: the `updatedAt` the PATCH names as its base.
+   * `sentWithLocalEdits`: the sent content plus edits made while this
+   * request was out, without changes imported from the server; null if the
+   * edits cannot be replayed without a conflict.
    * `queued`: edits since, to send next. `fitted`: what had to change to fit
    * the server's limits, as a notice (null when nothing did).
    */
-  | { k: "saving"; sent: Trip; against: string; queued: boolean; fitted: string | null }
+  | { k: "saving"; sent: Trip; against: string; sentWithLocalEdits: Trip | null; queued: boolean; fitted: string | null }
   | { k: "saveError"; message: string; failure: "network" | "server" }
   /** `refused`: what the server turned away, so the same content isn't sent again. */
   | { k: "saveError"; message: string; failure: "refused"; refused: Trip }
@@ -252,14 +255,14 @@ function merged(state: Ready): Ready {
 }
 
 /** Where saving goes after the document changed locally. */
-function afterEdit(sync: Sync): Sync {
+function afterEdit(sync: Sync, before: Trip, after: Trip): Sync {
   switch (sync.k) {
     case "clean":
     case "dirty":
     case "saveError":
       return { k: "dirty" }
     case "saving":
-      return sync.queued ? sync : { ...sync, queued: true }
+      return { ...sync, queued: true, sentWithLocalEdits: sync.sentWithLocalEdits && replayLocalTripEdit(before, after, sync.sentWithLocalEdits) }
     case "conflict":
       return sync
   }
@@ -271,7 +274,8 @@ const fit = (doc: Trip, base: Trip) => sanitizeForSave(doc, base)
 /** A save of the working copy, made against `base` (whose name stands in for a blank one). */
 function send(state: Ready, base: Trip = state.base): Sync {
   const fitted = fit(state.doc, base)
-  return { k: "saving", sent: { ...fitted.trip }, against: base.updatedAt, queued: false, fitted: describeSanitized(fitted) }
+  const sent = { ...fitted.trip }
+  return { k: "saving", sent, against: base.updatedAt, sentWithLocalEdits: sent, queued: false, fitted: describeSanitized(fitted) }
 }
 
 /** The server refused this very content: sending it again can't help until it changes. */
@@ -386,7 +390,7 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       if (!canEdit(state)) return state
       const next = event.fn(state.doc)
       if (next === state.doc) return state
-      return { ...state, doc: next, sync: afterEdit(state.sync), history: record(state.history, state.doc, next, event.undo) }
+      return { ...state, doc: next, sync: afterEdit(state.sync, state.doc, next), history: record(state.history, state.doc, next, event.undo) }
     }
 
     case "DEBOUNCE_ELAPSED":
@@ -431,7 +435,9 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       if (theirs.updatedAt <= state.sync.against) return { ...state, sync: { k: "conflict", theirs } }
       // Their copy already reached us (and was merged) while the PATCH was out.
       if (theirs.updatedAt <= state.base.updatedAt) return { ...state, sync: send(state) }
-      const rebased = rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered))
+      const rebased = sameContent(state.sync.sent, theirs)
+        ? state.sync.sentWithLocalEdits && rebaseTrip(state.sync.sent, state.sync.sentWithLocalEdits, theirs)
+        : rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered))
       if (!rebased) return { ...state, sync: { k: "conflict", theirs } }
       if (sameContent(rebased, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })
       const next = merged({ ...state, doc: rebased, base: theirs })
@@ -509,7 +515,7 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       if (!entry) return state
       const doc = replayPlan(state.doc, entry.after, entry.before)
       const history = { ...state.history, past: state.history.past.slice(0, -1), future: [...state.history.future, entry] }
-      return { ...state, doc, sync: afterEdit(state.sync), history }
+      return { ...state, doc, sync: afterEdit(state.sync, state.doc, doc), history }
     }
 
     case "REDO": {
@@ -518,7 +524,7 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       if (!entry) return state
       const doc = replayPlan(state.doc, entry.before, entry.after)
       const history = { ...state.history, past: [...state.history.past, entry], future: state.history.future.slice(0, -1) }
-      return { ...state, doc, sync: afterEdit(state.sync), history }
+      return { ...state, doc, sync: afterEdit(state.sync, state.doc, doc), history }
     }
   }
 }
