@@ -302,7 +302,7 @@ type LitOptions = {
   lineShare?: F
   /** The first proxy slot that can shade it: Lim's own parts start past slot 0, which is Lim (`surfaceLight`). */
   from?: number
-  /** Light of its own, added after the view transform so it can pass the bloom's threshold (a lamp at night). */
+  /** Light of its own (a lamp at night), added after the view transform so the view transform cannot grey it. */
   lamp?: V3
 }
 
@@ -1042,12 +1042,12 @@ export function toyFill(u: LimUniforms, onTop: F, paint?: { kind: Paint; dir: V3
 
 /**
  * A glowing toy's own light at night: warm whatever its colour (a violet lamp read as a bruise on the
- * night), brightest face-on where the light comes straight through, and past white at the middle so
- * the bloom gives it a halo. By day it is off: the room's light outshines it.
+ * night), and brightest face-on, where the light comes straight through, to a pale yellow middle. By
+ * day it is off: the room's light outshines it.
  */
 function lampLight(u: LimUniforms, base: V3): V3 {
   const facing = saturate(dot(normalize(normalView), positionViewDirection))
-  return mix(base, col('#FFC46B'), 0.6).mul(drawnLamp().mul(u.night).mul(mix(float(0.25), float(0.8), facing)))
+  return mix(base, col('#FFC46B'), 0.6).mul(drawnLamp().mul(u.night).mul(mix(float(0.25), float(1.2), facing)))
 }
 
 const rainbow = (h: F): V3 => cos(vec3(0, 0.33, 0.67).add(h).mul(6.2832)).mul(0.5).add(0.5) as unknown as V3
