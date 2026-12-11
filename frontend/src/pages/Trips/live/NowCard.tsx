@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight, BedDouble, BookOpenText, CalendarCheck, Check, ChevronRight, LifeBuoy, MoreHorizontal, Navigation, Receipt, Route, SkipForward, Timer } from "lucide-react"
 import { sx } from "@/styles/merge"
@@ -8,6 +8,7 @@ import { FAHRENHEIT, formatTemp, weatherKind, wetSpells, wetWord, type DayForeca
 import { clockLabel, clockRange } from "../timeline/timeline"
 import { formatMinutes } from "../timeline/travel"
 import { isStop } from "../map/geo"
+import { BookingSummary } from "../bookings/BookingSummary"
 import { useOnline } from "../offline/network"
 import { ItemIcon } from "../ItemIcon"
 import { Menu, type MenuItem } from "../components/kit"
@@ -452,11 +453,14 @@ function NextStop({
 function OnTheGo({ trip, basePath, state, canEdit, online, onOpenBookings }: {
   trip: Trip; basePath: string; state: LiveDuring; canEdit: boolean; online: boolean; onOpenBookings: (() => void) | undefined
 }) {
+  const [openStay, setOpenStay] = useState<string | null>(null)
+  const stayDetailsId = useId()
   const day = state.day
   // A day with no times is walked in list order.
   const route = online && day ? routeToday(stopsAhead(day, state.total === 0 ? null : state.now)) : undefined
   const hotel = day ? stayFor(trip, trip.days.indexOf(day), "tonight") : null
   const home = online && hotel ? directionsTo(hotel.item, null) : undefined
+  const showStay = hotel !== null && openStay === hotel.item.id
   return (
     <>
       {hotel && (
@@ -486,10 +490,11 @@ function OnTheGo({ trip, basePath, state, canEdit, online, onOpenBookings }: {
           </a>
         )}
         {hotel && (
-          <Link to={dayLink(basePath, hotel.day, hotel.item)} {...sx(a.btn, a.btnGhost, a.btnSm)}>
+          <button type="button" aria-expanded={showStay} aria-controls={stayDetailsId}
+            onClick={() => setOpenStay(showStay ? null : hotel.item.id)} {...sx(a.btn, a.btnGhost, a.btnSm)}>
             <BedDouble size={16} strokeWidth={1.75} aria-hidden />
             Hotel details
-          </Link>
+          </button>
         )}
         {onOpenBookings && (
           <button type="button" onClick={onOpenBookings} {...sx(a.btn, a.btnGhost, a.btnSm)}>
@@ -508,6 +513,17 @@ function OnTheGo({ trip, basePath, state, canEdit, online, onOpenBookings }: {
           </Link>
         )}
       </nav>
+      {hotel && (
+        <div id={stayDetailsId} hidden={!showStay}>
+          {showStay && (
+            <div {...sx(a.stack)}>
+              {hotel.item.kind === "reservation" && <BookingSummary item={hotel.item} trip={trip} day={hotel.day} />}
+              {hotel.item.notes && <p {...sx(a.small, a.wrap)}>{hotel.item.notes}</p>}
+              <Link to={dayLink(basePath, hotel.day, hotel.item)} {...sx(a.btn, a.btnSecondary, a.btnSm)}>Open stay in itinerary</Link>
+            </div>
+          )}
+        </div>
+      )}
     </>
   )
 }

@@ -257,7 +257,7 @@ export function OverviewPanel({
       {(bookings.length > 0 || canAdd) && (
         <section aria-labelledby="bookings-title">
           <div {...sx(s.sectionHead)}>
-            <h2 id="bookings-title" ref={bookingsTitle} tabIndex={-1} {...sx(a.display, s.sectionTitle)}>
+            <h2 id="bookings-title" ref={bookingsTitle} tabIndex={-1} {...sx(a.display, s.sectionTitle, s.bookingsTarget)}>
               Bookings
             </h2>
             <span {...sx(a.row)}>

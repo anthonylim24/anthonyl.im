@@ -14,5 +14,5 @@ export function stayFor(trip: Pick<Trip, "days">, dayIndex: number, night: "last
   if (!stay) return null
   const bookingDay = trip.days.find((d) => d.id === stay.dayId)
   const item = bookingDay?.items.find((item) => item.id === stay.itemId)
-  return bookingDay && item && item.status !== "skipped" ? { day: bookingDay, item } : null
+  return bookingDay && item ? { day: bookingDay, item } : null
 }

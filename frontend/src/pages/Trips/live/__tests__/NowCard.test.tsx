@@ -202,7 +202,11 @@ describe("NowCard on the go", () => {
     const trip = hotelTrip()
     const day = trip.days[1]!
     const stay = day.items[0]!
-    day.items[0] = { ...stay, location: { name: "Hotel in Anguk", address: "21 Anguk-ro", source: "user" } }
+    day.items[0] = {
+      ...stay,
+      location: { name: "Hotel in Anguk", address: "21 Anguk-ro", source: "user" },
+      reservation: { type: "hotel", status: "confirmed", confirmation: "ANGUK-21" },
+    }
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true)
     try {
       renderWith(new Date("2026-05-28T04:42:00Z"), trip, {})
@@ -214,7 +218,13 @@ describe("NowCard on the go", () => {
       expect(screen.getByText(/Offline · Saved trip details are available/)).toBeVisible()
       expect(screen.getByText("Leave by 1:46 PM")).toBeVisible()
       expect(screen.getByText("21 Anguk-ro")).toBeVisible()
-      expect(screen.getByRole("link", { name: "Hotel details" })).toHaveAttribute("href", `${BASE}/day/d2#stop-stay`)
+      const details = screen.getByRole("button", { name: "Hotel details" })
+      expect(details).toHaveAttribute("aria-expanded", "false")
+      expect(screen.queryByText("ANGUK-21")).toBeNull()
+      fireEvent.click(details)
+      expect(details).toHaveAttribute("aria-expanded", "true")
+      expect(screen.getByText("ANGUK-21")).toBeVisible()
+      expect(screen.getByRole("link", { name: "Open stay in itinerary" })).toHaveAttribute("href", `${BASE}/day/d2#stop-stay`)
       expect(screen.getByRole("link", { name: "Open today" })).toHaveAttribute("href", `${BASE}/day/d3#stop-palace`)
       expect(screen.queryByRole("link", { name: /Directions to|Transit to|Route today|Back to hotel/ })).toBeNull()
 

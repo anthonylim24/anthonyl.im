@@ -87,7 +87,7 @@ test("Trips Today deterministic quality scorecard", () => {
   trip.days[1]!.items = [addressOnly]
   grade("address-only previous-day booking", "local hotel details", stayFor(trip, 2, "tonight"), { day: trip.days[1], item: addressOnly })
   trip.days[1]!.items = [{ ...addressOnly, status: "skipped" }]
-  grade("skipped lodging", "local hotel details", stayFor(trip, 2, "tonight"), null)
+  grade("skipped lodging does not mask an earlier stay", "local hotel details", stayFor(trip, 2, "tonight"), { day: trip.days[0], item: hotel })
   trip.days[2]!.items = [bukchon, { ...flight, time: "13:00" }, palace]
   grade("unpinned journey separates cities", "day route boundaries", stopsAhead(trip.days[2]!, 9 * 60).map((item) => item.id), ["bukchon"])
 
