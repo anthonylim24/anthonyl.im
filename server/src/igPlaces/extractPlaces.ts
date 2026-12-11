@@ -255,6 +255,14 @@ const fuzzyEq = _fuzzyEq;
 
 interface Bucket { reps: RawExtractedPlace[]; signals: Set<IgSignalSource>; }
 
+function addressesCompatible(a: RawExtractedPlace, b: RawExtractedPlace): boolean {
+  const normalize = (address: string | null) => address?.normalize('NFKC').toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+  const first = normalize(a.address);
+  const second = normalize(b.address);
+  return !first || !second || first === second || first.startsWith(second + ' ') || second.startsWith(first + ' ');
+}
+
 function sameExtractedPlace(a: RawExtractedPlace, b: RawExtractedPlace): boolean {
   if (fuzzyEq(a.name, b.name)) return true;
   const city = canonicalize(a.city ?? '');
@@ -280,7 +288,8 @@ export function voteMerge(runs: RawExtractedPlace[][], source: string): VotedPla
   for (const run of filtered) {
     const seenInRun = new Set<Bucket>();
     for (const p of run) {
-      const bucket = buckets.find(b => b.reps.some(r => sameExtractedPlace(r, p)));
+      const bucket = buckets.find(b =>
+        b.reps.every(r => addressesCompatible(r, p)) && b.reps.some(r => sameExtractedPlace(r, p)));
       if (bucket && !seenInRun.has(bucket)) {
         bucket.reps.push(p); bucket.signals.add(p.signal_source); seenInRun.add(bucket);
       } else if (!bucket) {

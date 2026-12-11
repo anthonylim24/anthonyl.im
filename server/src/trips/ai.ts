@@ -1668,8 +1668,16 @@ function acceptedSuggestions(args: {
       case "reorder": {
         const day = days.find((d) => d.id === s.dayId)
         if (!day || !s.proposedOrder) continue
-        const onDay = new Set(day.items.map((i) => i.id))
-        const times = Object.entries(s.proposedTimes ?? {}).filter(([id]) => onDay.has(id) && !fixedItemIds.has(id))
+        const onDay = new Map(day.items.map((i) => [i.id, i]))
+        const proposedTimes = Object.entries(s.proposedTimes ?? {}).filter(([id]) => onDay.has(id))
+        const retimesFixed = proposedTimes.some(([id, at]) => {
+          const item = onDay.get(id)
+          if (!item || !fixedItemIds.has(id)) return false
+          return clockMinutes(at.time) !== clockMinutes(item.time) ||
+            (at.endTime != null && clockMinutes(at.endTime) !== clockMinutes(item.endTime))
+        })
+        if (retimesFixed) continue
+        const times = proposedTimes.filter(([id]) => !fixedItemIds.has(id))
         const kept = { ...base(s), ...(times.length > 0 ? { proposedTimes: Object.fromEntries(times) } : {}) }
         if (reorderKeepsClock(day, kept)) accepted.push(kept)
         continue
