@@ -2303,6 +2303,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     lim.squash[0] = 1 + squash.x * 0.55
     lim.squash[2] = 1 + squash.x * 0.55
     lim.squash[1] = 1 - squash.x
+    // A sprung squash ripples the base, and the ripples outlast the spring a little: the hem holds its cut a beat longer.
+    u.give.value = Math.max(Math.min(1, Math.abs(squash.x - droop - stretch) * 10 + Math.abs(squash.v) * 0.6), u.give.value * Math.exp(-4 * dt))
   }
 
   const minisBrain = () => {
