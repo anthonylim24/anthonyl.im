@@ -1565,13 +1565,14 @@ describe("invites and joining", () => {
     expect((await join(app, saved.invites[1]!.token)).status).toBe(200)
   })
 
-  test("changing someone's role keeps the links as they are", async () => {
+  test("raising someone to editor keeps the links as they are", async () => {
     const { app } = makeApp()
     const trip = await createTrip(app)
+    const viewer = await inviteFor(app, trip.id, "viewer")
     const editor = await inviteFor(app, trip.id, "editor")
-    await join(app, editor.token)
-    const res = await setRole(app, trip.id, "user-2", "viewer")
-    expect(((await res.json()) as { trip: { invites: Invite[] } }).trip.invites.map((i) => i.token)).toEqual([editor.token])
+    await join(app, viewer.token)
+    const res = await setRole(app, trip.id, "user-2", "editor")
+    expect(((await res.json()) as { trip: { invites: Invite[] } }).trip.invites.map((i) => i.token)).toEqual([viewer.token, editor.token])
   })
 
   test("a tab still holding the old links cannot bring them back", async () => {
@@ -1687,10 +1688,30 @@ describe("invites and joining", () => {
     expect(downgrade.status).toBe(200)
 
     const rejoin = await join(app, editor.token)
-    expect(rejoin.status).toBe(200)
-    expect(((await rejoin.json()) as { access: string }).access).toBe("view")
+    expect(rejoin.status).toBe(404)
     expect((await store.get(trip.id))!.collaborators).toEqual([{ userId: "user-2", role: "viewer" }])
     expect((await patch(app, trip.id, { name: "Mine now" }, OTHER)).status).toBe(403)
+  })
+
+  test("leaving and rejoining through the old editor link does not undo a downgrade", async () => {
+    const { app, store } = makeApp()
+    const trip = await createTrip(app)
+    const viewer = await inviteFor(app, trip.id, "viewer")
+    const editor = await inviteFor(app, trip.id, "editor")
+    await join(app, editor.token)
+    const downgrade = await setRole(app, trip.id, "user-2", "viewer")
+    expect(downgrade.status).toBe(200)
+    const { trip: owned } = (await downgrade.json()) as { trip: { invites: { token: string; role: string }[] } }
+    const freshEditor = owned.invites.find((i) => i.role === "editor")!
+    expect(freshEditor.token).not.toBe(editor.token)
+    expect(owned.invites.find((i) => i.role === "viewer")!.token).toBe(viewer.token)
+
+    expect((await app.request(`/api/trips/${trip.id}/leave`, { method: "POST", headers: OTHER })).status).toBe(200)
+    const rejoin = await join(app, editor.token)
+    expect(rejoin.status).toBe(404)
+    expect(await rejoin.json()).toEqual({ error: "invite_not_found" })
+    expect((await store.get(trip.id))!.collaborators).toEqual([])
+    expect((await patch(app, trip.id, { name: "Mine now" }, OTHER)).status).toBe(404)
   })
 
   test("the owner joining their own link changes nothing", async () => {

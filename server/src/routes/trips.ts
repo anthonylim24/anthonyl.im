@@ -118,6 +118,15 @@ function newInviteToken(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url")
 }
 
+/** The editor link with a new token. A collaborator lowered to viewer still
+ *  holds the editor link; without this they could leave and join again with
+ *  it as an editor. */
+function replaceEditorToken(invites: readonly TripInvite[]): TripInvite[] {
+  return invites.map((invite) =>
+    invite.role === "editor" ? { ...invite, token: newInviteToken(), createdAt: nowIso() } : invite,
+  )
+}
+
 /** The same links with new tokens. Someone removed from a trip still holds
  *  the link they joined with; without this they could join again at once. */
 function replaceTokens(invites: readonly TripInvite[]): TripInvite[] {
@@ -583,7 +592,11 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       const person = trip.collaborators.find((col) => col.userId === userId)
       onTrip = person !== undefined
       if (!person || person.role === role) return trip
-      return { ...trip, collaborators: trip.collaborators.map((col) => (col === person ? { ...col, role } : col)) }
+      return {
+        ...trip,
+        collaborators: trip.collaborators.map((col) => (col === person ? { ...col, role } : col)),
+        ...(role === "viewer" && trip.invites ? { invites: replaceEditorToken(trip.invites) } : {}),
+      }
     })
     if (!next) return c.json({ error: "trip not found" }, 404)
     if (!onTrip) return c.json({ error: "collaborator_not_found" }, 404)
