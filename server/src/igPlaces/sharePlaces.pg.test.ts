@@ -367,3 +367,31 @@ test('an instant copy made before upgrading cannot outrank known extraction deta
   expect(await enqueueAndShare('carol')).toBe(3);
   expect(await places('carol')).toContainEqual({ name: 'Cafe seen in the video', status: 'extracted' });
 });
+
+test('copying the older legacy match does not make it win the next share', async () => {
+  const postId = await finishedImport('older');
+  await finishedImport('newer');
+  const other = await db.query<{ id: number }>(
+    `insert into public.instagram_posts (dedupe_key, url) values ('B', 'B') returning id`);
+  await db.query(`
+    update public.instagram_places
+       set created_at = '2026-01-01', google_place_id = 'g-old'
+     where user_id = 'older' and name = 'Cafe Mallory'`);
+  await db.query(`
+    update public.instagram_places
+       set created_at = '2026-01-02', google_place_id = 'g-new'
+     where user_id = 'newer' and name = 'Cafe Mallory'`);
+  await db.query(`
+    insert into public.instagram_places (post_id, user_id, name, google_place_id)
+    values ($1, 'carol', 'Cafe from another post', 'g-new')`, [other.rows[0].id]);
+  await db.exec(migrations[1]);
+
+  const cafe = async (userId: string) => (await db.query(
+    `select google_place_id, extracted_at from public.instagram_places
+      where user_id = $1 and post_id = $2 and name = 'Cafe Mallory'`, [userId, postId])).rows;
+
+  expect(await enqueueAndShare('carol')).toBe(3);
+  expect(await cafe('carol')).toEqual([{ google_place_id: 'g-old', extracted_at: null }]);
+  expect(await enqueueAndShare('dan')).toBe(3);
+  expect(await cafe('dan')).toEqual([{ google_place_id: 'g-new', extracted_at: null }]);
+});

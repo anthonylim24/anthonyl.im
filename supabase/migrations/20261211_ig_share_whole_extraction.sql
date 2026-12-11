@@ -22,7 +22,9 @@ set local lock_timeout = '5s';
 
 -- A worker upsert always writes category; a user's status-only edit doesn't.
 -- The share RPC skips insert stamping so even unknown provenance survives copying.
-alter table public.instagram_places add column if not exists extracted_at timestamptz;
+alter table public.instagram_places
+  add column if not exists extracted_at timestamptz,
+  add column if not exists legacy_rank_at timestamptz;
 
 create or replace function public.ig_stamp_place_extraction()
 returns trigger language plpgsql set search_path = '' as $$
@@ -82,13 +84,14 @@ begin
      lat, lng, google_place_id, phone, rating, business_types,
      is_subject, confidence, confidence_band, supporting_quote,
      signal_source, vote_count, geocode_source, geocode_kakao_id,
-     geocode_disagree, busyness, busyness_source, busyness_confidence, status, extracted_at)
+     geocode_disagree, busyness, busyness_source, busyness_confidence, status, extracted_at, legacy_rank_at)
   select source_post_id, p_user_id, name, name_romanized, city, category, address,
          lat, lng, google_place_id, phone, rating, business_types,
          is_subject, confidence, confidence_band, supporting_quote,
          signal_source, vote_count, geocode_source, geocode_kakao_id,
          geocode_disagree, busyness, busyness_source, busyness_confidence, 'extracted',
-         ip.extracted_at
+         ip.extracted_at,
+         case when ip.extracted_at is null then coalesce(ip.legacy_rank_at, ip.created_at) end
     from public.instagram_places ip
    where ip.post_id = source_post_id
      and ip.user_id <> p_user_id
@@ -98,7 +101,7 @@ begin
           and j.status = 'done'::ig_job_status
      )
    order by ip.extracted_at desc nulls last,
-            case when ip.extracted_at is null then ip.created_at end desc,
+            case when ip.extracted_at is null then coalesce(ip.legacy_rank_at, ip.created_at) end desc,
             ip.id
   on conflict do nothing;
 
