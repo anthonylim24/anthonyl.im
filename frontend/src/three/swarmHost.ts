@@ -9,7 +9,7 @@
  */
 import type { Collider } from './physics'
 import { Swarm, type Mover, type SwarmWorld } from './swarm'
-import { pitLayout } from './pitLayout'
+import { BALL_R, BALL_SPREAD, pitLayout } from './pitLayout'
 
 /** Darkest a buried ball gets (its tint), from 3 crowding neighbours up to 10. */
 const CROWD_DARK = 0.42
@@ -110,7 +110,7 @@ export class PitHost {
   private drop(d: PitStep['drop'], n: number) {
     const { swarm } = this
     for (let k = 0; k < n; k++) {
-      const i = swarm.add(d.minX + Math.random() * (d.maxX - d.minX), d.y + Math.random() * 0.4, d.minZ + Math.random() * (d.maxZ - d.minZ), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, (0.085 + Math.random() * 0.03) * d.size)
+      const i = swarm.add(d.minX + Math.random() * (d.maxX - d.minX), d.y + Math.random() * 0.4, d.minZ + Math.random() * (d.maxZ - d.minZ), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, (BALL_R + Math.random() * BALL_SPREAD) * d.size)
       swarm.tag[i] = i % this.colours
     }
   }

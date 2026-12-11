@@ -19,7 +19,7 @@ import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
-import { pitCountOf, pitLayout } from '../../three/pitLayout'
+import { pitBallSize, pitCountOf, pitLayout } from '../../three/pitLayout'
 import type { PitBody } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
 import { dropPit, emptyPit, shockPit, takePit, type PitQueue } from './pitQueue'
@@ -163,8 +163,8 @@ const MINIS = 6
 const MAX_ITEMS = 6
 /** The ball pit: most balls at once on WebGPU and on WebGL2 (a full pit recycles its oldest), their colours, the
  * least balls a pour drops a second and how long the rest takes (the pour is timed by the wall clock), the pit
- * size up to which balls keep their full size, the pit floor's back and front, and how long the balls stay
- * before they shrink away, over `PIT_DRAIN_S`. A typed "ball pit" pours half the pit. */
+ * size the rig reads as full, the pit floor's back and front, and how long the balls stay before they shrink
+ * away, over `PIT_DRAIN_S`. A typed "ball pit" pours half the pit. */
 const PIT_CAP_WEBGPU = 10000
 const PIT_CAP_WEBGL = 4000
 const PIT_COLOURS = ['#9FD3FF', '#FF8FA8', '#FFD25E', '#B7F0A6', '#C7B6FF', '#FFB48A']
@@ -173,8 +173,12 @@ const PIT_POUR_S = 2
 const PIT_FULL_SIZE = 3000
 const PIT_BACK = -2.6
 const PIT_FRONT = 1.6
-const PIT_S = 45
+const PIT_S = 20
 const PIT_DRAIN_S = 1.2
+/** How deep the balls' own volume would lie if it melted flat over the pit's floor. Loose-packed they stand
+ * about 1.6 times that and the heap crowns higher still, so a pour of any size settles as a bed around Lim's
+ * waist with his face clear: the balls are sized to fill it (`pitBallSize`), however many are poured. */
+const PIT_FILL = 0.4
 const MINI = 0.36
 /** Where the backdrop's ground meets its sky, as a fraction of the canvas height (see env.ts). */
 const HORIZON = 0.47
@@ -2661,6 +2665,19 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       popped: false,
     }
   }
+  /**
+   * The pit's side walls: the whole visible stage, or in to a goal or a hoop standing on it. The balls lie
+   * inside the ellipse these and `PIT_BACK` / `PIT_FRONT` frame, which is the floor a pour is sized to fill.
+   */
+  const pitWalls = () => {
+    const goal = goalOf()
+    const hoop = hoopOf()
+    return { minX: goal ? goal.back : -(reach + 0.6), maxX: hoop ? hoop.back + 0.25 : reach + 0.6 }
+  }
+  const pitArea = () => {
+    const { minX, maxX } = pitWalls()
+    return (Math.PI * (maxX - minX) * (PIT_FRONT - PIT_BACK)) / 4
+  }
   /** Drop `n` gumballs from above the stage over the next two seconds or so. */
   const pour = (n: number) => {
     if (reducedMotion || gone) return
@@ -2669,7 +2686,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!p.pending) p.popped = false
     p.pending = Math.min(pitCap, p.pending + Math.max(0, Math.floor(n)))
     p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
-    p.size = Math.min(1, Math.cbrt(PIT_FULL_SIZE / Math.max(1, Math.min(pitCap, p.count + p.pending))))
+    p.size = pitBallSize(Math.min(pitCap, p.count + p.pending), pitArea(), PIT_FILL)
     p.drainAt = t + PIT_S
     if (!p.sim) {
       import('./limPit')
@@ -2724,10 +2741,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       p.bodies.push(body)
       sent.push(b)
     }
-    const goal = goalOf()
-    const hoop = hoopOf()
-    const minX = goal ? goal.back : -(reach + 0.6)
-    const maxX = hoop ? hoop.back + 0.25 : reach + 0.6
+    const { minX, maxX } = pitWalls()
     p.sim.send({
       // Wall time since the last step, so the pit keeps time however slow the frames come.
       dt: Math.min(0.5, now - p.sentAt),
