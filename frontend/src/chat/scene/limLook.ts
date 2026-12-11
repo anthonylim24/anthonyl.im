@@ -789,9 +789,11 @@ const LIM_HALF = 0.85
 /** How far past the jelly the stage seen through it lies, along the bent ray, for the lens's shift on screen. */
 const BEHIND = 0.7
 
-/** How much the jelly lifts what differs from the page behind it, so the mat's edge and its dots read through coral. */
+/**
+ * How much the jelly lifts what differs from the page behind it, so the mat's edge and its dots read through coral.
+ * Night's was 4: the back wall, a shade lighter than the night page, came through 4 times over and washed the body flat.
+ */
 const DETAIL = 1.5
-const NIGHT_DETAIL = 4
 
 /** How much of the bend the stage seen through keeps: whole, a ball of jelly shows the sky in its lower half and the floor round Lim never. */
 const LENS = 0.4
@@ -937,8 +939,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // is not, and by day it darkens as a grey, not per channel: the mint mat has little red, and through red
   // jelly it read as a grey-brown band across the belly. By night the stage is grey already and the old lift holds.
   const differs = grey(stage).sub(ground)
-  const lighter = max(differs, 0).mul(mix(float(DETAIL), float(NIGHT_DETAIL), u.night))
-  const darker = mix(vec3(min(dot(differs, vec3(0.2126, 0.7152, 0.0722)), 0)), min(differs, 0).mul(NIGHT_DETAIL), u.night)
+  const lighter = max(differs, 0).mul(DETAIL)
+  const darker = mix(vec3(min(dot(differs, vec3(0.2126, 0.7152, 0.0722)), 0)), min(differs, 0).mul(DETAIL), u.night)
   const backdrop = max(ground.add(lighter).add(darker), 0)
   // A bubble's dark band hides some of what is behind it as well as darkening the jelly's own light.
   const bub = body.bubbles

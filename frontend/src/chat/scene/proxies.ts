@@ -40,7 +40,7 @@ const BOUNCE = 0.22
 const LAMP = 60
 const FLOOR_LAMP = 12
 /** Over what distance across the floor (world) a lamp's light there fades out. */
-const LAMP_REACH = [1.2, 3.2] as const
+const LAMP_REACH = [2, 4.5] as const
 
 function createBodies() {
   const slots = () => Array.from({ length: MAX_PROXIES }, () => new THREE.Vector4())
