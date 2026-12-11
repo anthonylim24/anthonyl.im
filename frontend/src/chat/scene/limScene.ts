@@ -51,7 +51,6 @@ import {
   inkOf,
   limBodyColor,
   limJelly,
-  limJellyFilter,
   plastic,
   rippleMaterial,
   shadowMaterial,
@@ -322,6 +321,37 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const baseRest: Vec3 = [0, -0.8, 0]
   const restEyeGap = Math.hypot(eyeRests[0][0] - eyeRests[1][0], eyeRests[0][1] - eyeRests[1][1], eyeRests[0][2] - eyeRests[1][2])
   const restHeight = headTopRest[1] - baseRest[1]
+  /**
+   * How far the drawn skin stands above the goal shape this frame: pressed flat on the floor, the goal
+   * sinks under it and the skin is lifted whole (`skinJelly`). The face, tuft and anything worn ride the
+   * skin, not the goal: on the goal the eyes sank up to 0.3 below the painted brows and mouth.
+   */
+  let skinLift = 0
+  /** Lim's skin as last drawn: its middle across, its base, height and half-width (the collision ball fits it). */
+  const skinBox = { x: 0, z: 0, lo: 0, h: 1, w: 1 }
+  const measureSkin = () => {
+    const p = limGeo.attributes.position.array as Float32Array
+    const lo = [Infinity, Infinity, Infinity]
+    const hi = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i < p.length; i++) {
+      const k = i % 3
+      if (p[i] < lo[k]) lo[k] = p[i]
+      if (p[i] > hi[k]) hi[k] = p[i]
+    }
+    skinBox.x = (lo[0] + hi[0]) / 2
+    skinBox.z = (lo[2] + hi[2]) / 2
+    skinBox.lo = lo[1]
+    skinBox.h = hi[1] - lo[1]
+    skinBox.w = (hi[0] - lo[0]) / 2
+  }
+  measureSkin()
+  /** The skin's height and half-width at rest, which the old fixed ball (1.16 across and up, 0.26 below the middle) was fitted to. */
+  const restBox = { h: skinBox.h / lim.scale, w: skinBox.w / lim.scale }
+  const onSkin = (rest: Vec3, out: Vec3): Vec3 => {
+    lim.attach(rest, out)
+    out[1] += skinLift
+    return out
+  }
 
   // A jelly you can see into, drawn after everything solid (the floor included). It still writes depth,
   // normals and motion like a solid, so the screen-space passes treat it as the surface it is. The
@@ -329,14 +359,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const pu = createPlaceUniforms()
   const floorPlace = { amount: pu.amount, sky: pu.skyBottom, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }
   let bodyMat: THREE.NodeMaterial
-  /** The lit jelly's colour on the stage behind it, drawn just before the jelly (`limJellyFilter`). */
-  const limFilter = new THREE.Mesh(limGeo)
-  limFilter.renderOrder = 0.9
-  limFilter.frustumCulled = false
   if (u.proxies) {
-    bodyMat = limJelly(u, u.proxies, limN, anchors, floorPlace)
-    limFilter.material = limJellyFilter(u, u.proxies, limN, anchors)
-    scene.add(limFilter)
+    bodyMat = limJelly(u, u.proxies, limN, anchors)
   } else {
     const body = limBodyColor(u, limN, anchors)
     bodyMat = new THREE.MeshBasicNodeMaterial({ transparent: true })
@@ -422,7 +446,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   halo.scale.setScalar(5.2)
   halo.renderOrder = -1
   scene.add(halo)
-  const limParts = [limMesh, limFilter, limHull, tuftMesh, tuftHull, halo, ...eyes]
+  const limParts = [limMesh, limHull, tuftMesh, tuftHull, halo, ...eyes]
 
   // ── Floor, shadows, ripples ──────────────────────────────────────
   let site: PlaceSpec | null = opts.world?.place ?? null
@@ -967,7 +991,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     sleep = 'awake'
     if (was === 'asleep' && !reducedMotion) {
       // The bubble bursts first.
-      lim.attach(noseRest, tmp)
+      onSkin(noseRest, tmp)
       sparkle(tmp[0] + 0.1, tmp[1], tmp[2] + 0.3, 4, 0.5)
       sound.pop()
       setAct('shock', 0.6)
@@ -2301,14 +2325,26 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const ca: Vec3 = [0, 0, 0]
   const cb: Vec3 = [0, 0, 0]
   /** Where a body's shape is centred now, and how far it reaches along n (Lim: a low, wide ball). */
-  const reachOf = (body: Jelly, i: { r: number; shape?: BodyShape }, nx: number, ny: number, nz: number) =>
-    i.shape ? reachAlong(body, i.shape, nx, ny, nz) : i.r * (body === lim ? 1.16 : 1)
+  const reachOf = (body: Jelly, i: { r: number; shape?: BodyShape }, nx: number, ny: number, nz: number) => {
+    if (i.shape) return reachAlong(body, i.shape, nx, ny, nz)
+    if (body !== lim) return i.r
+    // Lim's ball, stretched to the skin as drawn: a press spreads it wide and low.
+    const w = (skinBox.w * 1.16) / restBox.w
+    return 1 / Math.hypot(nx / w, ny / ((skinBox.h * 1.16) / restBox.h), nz / w)
+  }
   const centreOf = (body: Jelly, i: { shape?: BodyShape }, out: Vec3) => {
     if (i.shape) return shapeCentre(body, i.shape, out)
+    if (body === lim) {
+      // Lim is a gumdrop, widest at the base: its collision ball sits low and wide so toys are pushed
+      // clear of the skirt, not just the middle. It fits the skin as drawn (`skinBox`), not the particles:
+      // pressed on the floor the skin is lifted and spread, and toys sank into the part the ball missed.
+      out[0] = skinBox.x
+      out[1] = skinBox.lo + skinBox.h * (0.55 / restBox.h)
+      out[2] = skinBox.z
+      return out
+    }
     out[0] = body.center[0]
-    // Lim is a gumdrop, widest at the base: its collision ball sits low
-    // and wide so toys are pushed clear of the skirt, not just the middle.
-    out[1] = body.center[1] - (body === lim ? 0.26 * lim.scale : 0)
+    out[1] = body.center[1]
     out[2] = body.center[2]
     return out
   }
@@ -2466,7 +2502,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       if (toy.eatenAt >= 0) toy.jelly.scale = Math.max(0.05, 1 - (t - toy.eatenAt) / 0.24)
       if (toy.worn && toy.jelly.anchor) {
         // Worn things are sprung to their spot on Lim, so they wobble along.
-        lim.attach(toy.worn === 'hat' ? [0, 0.84 + toy.half[1], 0.02] : [0, anchors.eyeY + 0.01, eyeL.p[2] + 0.2], toy.jelly.anchor.target)
+        onSkin(toy.worn === 'hat' ? [0, 0.84 + toy.half[1], 0.02] : [0, anchors.eyeY + 0.01, eyeL.p[2] + 0.2], toy.jelly.anchor.target)
         for (let k = 0; k < 4; k++) toy.jelly.uprightTarget[k] = lim.rotation[k]
       }
       if (toy.has('glowing') && t > toy.nextFx && !reducedMotion) {
@@ -2581,8 +2617,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
 
     // Gaze: whatever is most interesting right now. A bean in hand beats the
     // pointer; thinking looks up and away; sadness looks at the floor.
-    lim.attach(eyeRests[0], tmp)
-    lim.attach(eyeRests[1], tmp2)
+    onSkin(eyeRests[0], tmp)
+    onSkin(eyeRests[1], tmp2)
     eyeMid[0] = (tmp[0] + tmp2[0]) / 2
     eyeMid[1] = (tmp[1] + tmp2[1]) / 2
     eyeMid[2] = (tmp[2] + tmp2[2]) / 2
@@ -2687,7 +2723,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     lim.attach(headTopRest, tmp)
     lim.attach(baseRest, tmp2)
     const syEye = Math.hypot(tmp[0] - tmp2[0], tmp[1] - tmp2[1], tmp[2] - tmp2[2]) / restHeight
-    lim.attach(mouthRest, mouthAt)
+    onSkin(mouthRest, mouthAt)
     quat.set(...lim.rotation)
     // Eyes counter-turn most of the way back toward the camera as the head
     // yaws or pitches (as eyes do), so the iris never slides off round the
@@ -2698,7 +2734,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const open = 1 - f.blink
     eyeInv.copy(eyeQuat).invert()
     eyes.forEach((eye, i) => {
-      lim.attach(eyeRests[i], tmp)
+      onSkin(eyeRests[i], tmp)
       // An eye turning away from the camera tucks into the body instead of
       // hanging off the silhouette.
       proj.set(...eyeNormals[i]).applyQuaternion(quat)
@@ -2707,7 +2743,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // the rim; the eye rises along its axis by as much as the skin stands higher over it than at rest.
       let rise = 0
       eyeRings[i].forEach((p, k) => {
-        rise = Math.max(rise, overEye(lim.attach(p, tmp2), tmp, sxEye, syEye) - eyeOverRest[i][k])
+        rise = Math.max(rise, overEye(onSkin(p, tmp2), tmp, sxEye, syEye) - eyeOverRest[i][k])
       })
       proj.set(0, 0, rise * facing).applyQuaternion(eyeQuat)
       eye.position.set(tmp[0] + proj.x, tmp[1] + proj.y, tmp[2] + proj.z)
@@ -2741,7 +2777,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     bubbleSize = ease(bubbleSize, blown, blown ? 5 : 30, dt)
     bubble.visible = bubbleSize > 0.01
     if (bubble.visible) {
-      lim.attach(noseRest, tmp)
+      onSkin(noseRest, tmp)
       bubble.position.set(tmp[0] + bubbleSize * 0.75, tmp[1] + bubbleSize * 0.1, tmp[2] + bubbleSize * 0.8)
       bubble.scale.setScalar(bubbleSize)
     }
@@ -2752,13 +2788,13 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const updateMinis = () => {
     if (!popped || !minis) return
     for (const m of minis) {
-      skinJelly(m.geo, m.jelly, 0.05, 0)
+      const up = skinJelly(m.geo, m.jelly, 0.05, 0)
       syncJellyGeometry(m.geo)
       updateShadow(m.shadow, m.jelly, 3.1 * MINI, 0.36)
       quat.set(...m.jelly.rotation)
       m.eyes.forEach((eye, i) => {
         m.jelly.attach(eyeRests[i], tmp)
-        eye.position.set(tmp[0], tmp[1], tmp[2])
+        eye.position.set(tmp[0], tmp[1] + up, tmp[2])
         eye.quaternion.copy(quat)
         eye.scale.set(EYE_R * MINI, EYE_R * MINI, EYE_R * MINI * 0.72)
       })
@@ -3002,22 +3038,24 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     scenery.step(dt, t, camera)
     for (const f of fixtures) f.step(dt)
-    updateFace(dt)
-    tuft.scale = topY < 3 ? 0.62 : 1
-    tuft.slack = flip || spin ? 0.3 : 1
-    tuft.step(dt, (rest, out) => lim.attach(rest, out))
-    for (const p of pools) p.step(dt, t, camera)
+    // The skin first: the face rides it (`onSkin`).
     if (!popped) {
       // Lim is drawn as a smooth skin over the particles: all of the squash,
       // stretch and tumble, a soft-limited share of the ripples, never a crease.
       trackMotion()
-      skinJelly(limGeo, lim, flip ? 0.02 : 0.066 - 0.04 * Math.min(1, shaken), 0)
+      skinLift = skinJelly(limGeo, lim, flip ? 0.02 : 0.066 - 0.04 * Math.min(1, shaken), 0)
       puffCheek()
       roundBase()
       syncJellyGeometry(limGeo)
+      measureSkin()
       u.rot.value.setFromMatrix4(rotM4.makeRotationFromQuaternion(quat.set(...lim.rotation)))
       updateShadow(limShadow, lim, 3.4 * lim.scale, 0.62)
     }
+    updateFace(dt)
+    tuft.scale = topY < 3 ? 0.62 : 1
+    tuft.slack = flip || spin ? 0.3 : 1
+    tuft.step(dt, onSkin)
+    for (const p of pools) p.step(dt, t, camera)
     updateMinis()
     for (const toy of toys) {
       if (toy.asleep && !first) continue
