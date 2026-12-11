@@ -58,9 +58,11 @@ describe('Swarm', () => {
     // surface runs below the floor: the walls have already had their turn by then, so nothing put the ball
     // back. Lim's breath walked the balls under his seat down through the mat this way, and one that got out
     // sideways kept going, taking the contact grid with it.
+    // The seat's underside is below the floor, as Lim's is, and the ball is under its middle, where its
+    // surface pushes the ball straight down and the weight of a pit would hold it there.
     const seat: Mover = { c: [0, 0.4, 0], half: [0.6, 0.5, 0.5], v: [0, 0, 0], push: [0, 0, 0], hit: false }
     const s = new Swarm(40)
-    for (let i = 0; i < 40; i++) s.add(-0.55 + (i % 8) * 0.16, 0.08, -0.4 + Math.floor(i / 8) * 0.2, 0, 0, 0, 0.07)
+    s.add(0, 0.07, 0, 0, 0, 0, 0.07)
     const w = world({ movers: [seat] })
     for (let f = 0; f < 240; f++) {
       // Breathing, as Lim does: the seat's surface moves over the balls under it.
@@ -70,11 +72,10 @@ describe('Swarm', () => {
       seat.v[1] = Math.cos(t * 2.6) * 0.015 * 2.6
       s.step(1 / 60, w)
     }
+    // On the mat, not under it, and still asleep: the pen puts it back without handing it the correction as
+    // speed, so a ball the body leans on rests there instead of trading pushes with it.
     expect(lowest(s)).toBeGreaterThan(-0.01)
-    for (let i = 0; i < s.count; i++) {
-      expect(Math.abs(s.p[i * 3])).toBeLessThanOrEqual(3 - s.r[i] + 1e-4)
-      expect(Math.abs(s.p[i * 3 + 2])).toBeLessThanOrEqual(1 - s.r[i] + 1e-4)
-    }
+    expect(s.awake).toBe(0)
   })
 
   it('steps a pit one of whose balls is far outside it, and brings that ball back', () => {

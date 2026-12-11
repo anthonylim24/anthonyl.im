@@ -201,6 +201,24 @@ describe('PitHost', () => {
     expect(slow).toBeGreaterThan(quick / 3)
   })
 
+  it('spends its budget on the message in hand, however dear the last one was', () => {
+    // One contended message, where the renderer and the worker shared the cores, measured 750 ms a small step
+    // -- eight times the next one's. A budget predicted from what the last steps cost then held the pit to two
+    // steps a message while the estimate came down, which is a pit running at a tenth of real time and a pour
+    // that never comes to rest. The clock here does that: one message of 750 ms steps, then 1 ms steps.
+    let perStep = 750
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += perStep))
+    const host = new PitHost(4, 1)
+    host.swarm.add(0, 0, 0, 0, 0, 0, 0.1)
+    const open = { ...step().world, floor: -1e4, top: 1e4 }
+    const dear = host.step(step({ bodies: [], dt: 0.5, world: open }))
+    expect(dear.simS).toBeLessThan(0.1)
+    perStep = 1
+    // The machine is free again, so the next message covers the whole half second it was handed.
+    expect(host.step(step({ bodies: [], dt: 0.5, world: open })).simS).toBeCloseTo(0.5, 2)
+  })
+
   it('pours the share of its gap it could afford and hands the rest back, never a slab in one step', () => {
     // The same machine as above: a tenth of a second a small step, so a half-second gap is well over budget.
     let clock = 0

@@ -28,15 +28,18 @@ const MAX_CATCH_UP = 15
  * out of a step the machine cannot afford — a longer step is not: measured, a step of 1.5 × `MAX_DT` leaves
  * the settled bed a fifth shallower (balls pass into each other) and 1.5% of them never sleep.
  *
- * `COST_EASE` eases the estimate of a step's cost both ways. It used to take a rise whole, which let one slow
- * message hold the pit to a single step for twenty messages after it; the budget does not need the estimate to
- * be safe, since the loop below also stops the moment it has spent the budget. */
+ * The budget is spent, not predicted: the loop asks the clock after each step and stops once the budget is
+ * gone, so a message overruns by one step at worst. Predicting it from what the last steps cost was worse than
+ * nothing. On a box where the renderer and the worker share the cores, one contended message measured 750 ms a
+ * step, eight times the next one's; the prediction then held the pit to two steps a message while the estimate
+ * came back down, and on a machine of 200 ms steps it held it there for good -- two steps of a half-second gap
+ * is 13% of real time against the 20% the budget itself affords, and at 13% a 5,000-ball pour was still 1,692
+ * balls awake and piled 4.35 high at the end of 40 s, where spending the budget left 63 awake in a 1.15 bed. */
 /** The longest gap a pour is still metered against. Past it the owner has not drawn for a while (a tab
  * behind another), and the balls it owes would arrive a frame at a time for ever. */
 const MAX_POUR_GAP = 2
 const MIN_BUDGET_MS = 32
 const MAX_BUDGET_MS = 500
-const COST_EASE = 0.25
 /** How many ball diameters of other balls have to stand between a ball and the eye before it is left out of
  * the frame, how many bins the depth buffer that works that out may have across, and how close to the eye a
  * ball may be and still be binned (nearer than that it is behind the camera or inside it, and is drawn). */
@@ -109,8 +112,6 @@ export class PitHost {
   private readonly layout: ReturnType<typeof pitLayout>
   private readonly movers: Mover[] = []
   private shrunk = 1
-  /** What one small step has been costing, in ms: the budget for how many the next message may take. */
-  private perStep = 1e-3
   /** What the last written frame holds: instances per colour then shadows, and the balls' middle. */
   private readonly counts: number[] = []
   private cx = 0
@@ -147,8 +148,7 @@ export class PitHost {
     const settle = Math.min(MAX_SETTLE_S, Math.max(0, s.settle ?? 0))
     const cover = settle || Math.min(MAX_CATCH_UP * MAX_DT, Math.max(0, s.dt))
     const budget = Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
-    const afford = Math.max(1, Math.floor(budget / this.perStep))
-    const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.min(afford, Math.ceil(cover / MAX_DT - 1e-6)))
+    const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.ceil(cover / MAX_DT - 1e-6))
     const dt = settle ? MAX_DT : Math.min(MAX_DT, cover / steps)
     // The pour is metered by the simulated time the message covers against the wall time it was handed, not
     // by its step count, so a message that covers part of its gap pours that part of what it was handed and
@@ -181,9 +181,6 @@ export class PitHost {
       // Out of budget, or a settle that is poured and asleep: the rest of the pour goes back to the caller.
       if (settle ? dropped >= s.drop.n && swarm.awake === 0 : performance.now() - t1 > budget) break
     }
-    // What a step cost here, for the next message's budget.
-    const cost = (performance.now() - t1) / Math.max(1, took)
-    this.perStep = Math.max(1e-3, this.perStep + (cost - this.perStep) * COST_EASE)
     // A camera that has moved sees round what covered a ball, so the frame is written again for it.
     let eyed = false
     if (s.eye && Math.hypot(s.eye[0] - this.eye[0], s.eye[1] - this.eye[1], s.eye[2] - this.eye[2]) > EYE_MOVE) {
