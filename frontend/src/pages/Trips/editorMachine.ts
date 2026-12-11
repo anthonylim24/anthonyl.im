@@ -431,9 +431,9 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       if (theirs.updatedAt <= state.sync.against) return { ...state, sync: { k: "conflict", theirs } }
       // Their copy already reached us (and was merged) while the PATCH was out.
       if (theirs.updatedAt <= state.base.updatedAt) return { ...state, sync: send(state) }
-      // They independently saved exactly what we sent. Treat that shared
-      // content as the base so a queued edit that undoes part of it survives.
-      const rebased = sameContent(state.sync.sent, theirs)
+      // A matching save is the base for queued edits only if no newer copy
+      // was merged while the request was out.
+      const rebased = state.base.updatedAt === state.sync.against && sameContent(state.sync.sent, theirs)
         ? rebaseTrip(state.sync.sent, state.doc, theirs)
         : rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered))
       if (!rebased) return { ...state, sync: { k: "conflict", theirs } }

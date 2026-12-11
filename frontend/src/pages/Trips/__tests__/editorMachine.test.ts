@@ -445,6 +445,20 @@ describe("someone else's changes", () => {
       expect(next.sync.k === "saving" && next.sync.sent, "a new request, not the one that got the 409").not.toBe(sent)
     })
 
+    it("keeps a collaborator's restoration when a 409 matches the request sent before their deletion", () => {
+      const { state, sent } = saving(run([rename("Arrival")], loaded()))
+      const deleted = trip({ updatedAt: T1, days: [state.base.days[0]!, { ...state.base.days[1]!, items: [] }] })
+      const merged = editorReducer(state, { type: "LOADED", trip: deleted, access: "owner" }) as Ready
+      expect(merged.sync).toMatchObject({ k: "saving", sent, against: T0 })
+      expect(merged.base).toEqual(deleted)
+      expect(itemIds(merged, 1)).toEqual([])
+
+      const restored = { ...sent, updatedAt: T2 }
+      const next = editorReducer(merged, { type: "SAVE_CONFLICT", sent, theirs: restored }) as Ready
+      expect(itemIds(next, 1)).toEqual(["museum"])
+      expect(next.sync.k).toBe("clean")
+    })
+
     it("heals an older server that overwrote the concierge: the merged copy is sent next", () => {
       const { state, sent } = saving(run([addTo("day-2", makeItem({ id: "mine" }))], loaded()))
       const merged = editorReducer(state, { type: "EXTERNAL_CHANGE", trip: theirsWithAdd() }) as Ready
