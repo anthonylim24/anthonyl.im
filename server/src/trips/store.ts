@@ -14,13 +14,13 @@ import type {
 // ── TripStore ────────────────────────────────────────────────────────────
 //
 // Trips are stored as whole documents (one row per trip, `doc jsonb`).
-// Trip counts are tiny (personal travel planner), so visibility filtering
-// happens in process rather than in SQL.
 
 export interface TripStore {
   /** The trips `userId` owns or is a collaborator on. */
   listVisible(userId: string): Promise<Trip[]>
   get(id: string): Promise<Trip | null>
+  /** Resolve a route parameter, preferring an exact id to a permalink. */
+  getByIdOrSlug(idOrSlug: string): Promise<Trip | null>
   /** The trip whose permalink is `slug`, without loading every trip. */
   getBySlug(slug: string): Promise<Trip | null>
   /** Every permalink in use that is `base` or `base-<n>`, in one read. */
@@ -120,6 +120,9 @@ export class MemoryTripStore implements TripStore {
   }
   async get(id: string) {
     return this.trips.get(id) ?? null
+  }
+  async getByIdOrSlug(idOrSlug: string) {
+    return (await this.get(idOrSlug)) ?? (await this.getBySlug(idOrSlug))
   }
   async getBySlug(slug: string) {
     for (const trip of this.trips.values()) if (trip.slug === slug) return trip
@@ -354,27 +357,39 @@ function oneOf<T extends string>(fn: string, value: unknown, allowed: readonly T
   throw new Error(`${fn} returned ${JSON.stringify(value)}, expected one of ${allowed.join(", ")}`)
 }
 
+function quoteLogicValue(value: string): string {
+  return `"${value.replace(/[\\"]/g, "\\$&")}"`
+}
+
 export class SupabaseTripStore implements TripStore {
   constructor(private sb: SupabaseClient) {}
 
   async listVisible(userId: string) {
     // The id goes into a PostgREST filter: nothing but a Clerk or dev id shape.
     if (!USER_ID.test(userId)) return []
-    // Owned trips by the indexed column; shared ones by jsonb containment on
-    // the collaborator list, the same form findByInviteToken uses.
-    const [owned, shared] = await Promise.all([
-      this.sb.select<TripRow>("trips", { select: "doc", eq: { owner_id: userId } }),
-      this.sb.select<TripRow>("trips", {
-        select: "doc",
-        filters: { "doc->collaborators": `cs.${JSON.stringify([{ userId }])}` },
-      }),
-    ])
-    const byId = new Map([...owned, ...shared].map((r) => [r.doc.id, r.doc]))
-    return [...byId.values()]
+    const rows = await this.sb.select<TripRow>("trips", {
+      select: "owner_id,doc",
+      filters: {
+        or: `(owner_id.eq.${quoteLogicValue(userId)},doc->collaborators.cs.${quoteLogicValue(JSON.stringify([{ userId }]))})`,
+      },
+    })
+    // The OR returns each row once. Keep owned trips first when start dates tie.
+    const owned: Trip[] = []
+    const shared: Trip[] = []
+    for (const row of rows) (row.owner_id === userId ? owned : shared).push(row.doc)
+    return [...owned, ...shared]
   }
   async get(id: string) {
     const rows = await this.sb.select<TripRow>("trips", { select: "doc", eq: { id } })
     return rows[0]?.doc ?? null
+  }
+  async getByIdOrSlug(idOrSlug: string) {
+    const value = quoteLogicValue(idOrSlug)
+    const rows = await this.sb.select<TripRow>("trips", {
+      select: "id,doc",
+      filters: { or: `(id.eq.${value},doc->>slug.eq.${value})` },
+    })
+    return (rows.find((row) => row.id === idOrSlug) ?? rows[0])?.doc ?? null
   }
   async getBySlug(slug: string) {
     // A JSON path filter on the document: no column or index needed at this size.
