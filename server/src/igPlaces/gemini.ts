@@ -251,6 +251,9 @@ async function generateText(opts: {
   body: object;
   signal: AbortSignal;
   fetch: typeof fetch;
+  /** Reject a reply cut off by `maxOutputTokens` instead of returning it, so
+   *  the caller's fallback runs rather than reading half an answer. */
+  rejectCapped?: boolean;
 }): Promise<string> {
   const r = await fetchImporterModel(opts.fetch, opts.model, {
     method: 'POST',
@@ -266,7 +269,10 @@ async function generateText(opts: {
     const body = await r.text().catch(() => '');
     throw new Error(`gemini ${opts.what} ${r.status}: ${body.slice(0, 200)}`);
   }
-  const j = await r.json() as { candidates?: Array<{ content?: { parts?: GeminiPart[] } }> };
+  const j = await r.json() as { candidates?: Array<{ content?: { parts?: GeminiPart[] }; finishReason?: string }> };
+  if (opts.rejectCapped && j.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
+    throw new Error(`gemini ${opts.what} reply hit its output cap`);
+  }
   return textFromGeminiParts(j.candidates?.[0]?.content?.parts);
 }
 
@@ -695,7 +701,7 @@ export function createGeminiVideoAnalyzer(deps: GeminiVideoAnalyzerDeps): Gemini
   return async (post, videoPath, signal) => {
     const fileUri = await uploadFile(deps.apiKey, videoPath, 'video/mp4', f, signal);
     const text = await generateText({
-      apiKey: deps.apiKey, model, fetch: f, what: 'video analyzer',
+      apiKey: deps.apiKey, model, fetch: f, what: 'video analyzer', rejectCapped: true,
       body: {
         contents: [{
           role: 'user',
@@ -780,7 +786,7 @@ export function createGeminiCarouselAnalyzer(deps: GeminiCarouselAnalyzerDeps): 
       ...fileUris.map((uri) => ({ file_data: { mime_type: 'image/jpeg', file_uri: uri } })),
     ];
     const text = await generateText({
-      apiKey: deps.apiKey, model, fetch: f, what: 'carousel analyzer',
+      apiKey: deps.apiKey, model, fetch: f, what: 'carousel analyzer', rejectCapped: true,
       body: {
         contents: [{ role: 'user', parts }],
         tools: [{ googleMaps: {} }],

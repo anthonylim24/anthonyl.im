@@ -1,5 +1,6 @@
 import { test, expect, describe, mock } from 'bun:test';
 import {
+  createGeminiCarouselAnalyzer,
   createGeminiExtractor,
   createGeminiPlaceResolver,
   createGeminiVideoAnalyzer,
@@ -373,6 +374,34 @@ describe('createGeminiVideoTranscriber', () => {
       expect(result.places[0]).toMatchObject({
         name: 'Tak', city: null, confidence: 0, confidence_band: 'low', signal_source: 'transcript',
       });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('analyzer: a reply cut off at the output cap rejects, so the media fallback runs', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gemini-test-'));
+    const path = join(dir, 'video.mp4');
+    await writeFile(path, new Uint8Array(64));
+    try {
+      const fetch = mock(async (input: string, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : (input as Request).url;
+        if (url.endsWith('/upload/v1beta/files') && init?.method === 'POST') {
+          return new Response(null, { status: 200, headers: { 'x-goog-upload-url': 'https://upload.example/u5' } });
+        }
+        if (url === 'https://upload.example/u5') {
+          return new Response(JSON.stringify({ file: { name: 'files/c', uri: 'gs://c', state: 'ACTIVE' } }), { status: 200 });
+        }
+        if (url.endsWith(':generateContent')) {
+          return new Response(JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '{"transcript": "so we went to' }] }, finishReason: 'MAX_TOKENS' }],
+          }), { status: 200 });
+        }
+        throw new Error(`unexpected: ${url}`);
+      }) as unknown as typeof globalThis.fetch;
+      const post = { shortcode: 'abc', url: 'https://x', caption: '', mediaItems: [{ type: 'video' as const, url: 'x' }], source: 'bright-data' as const };
+      await expect(createGeminiVideoAnalyzer({ apiKey: 'k', fetch })(post, path)).rejects.toThrow(/output cap/);
+      await expect(createGeminiCarouselAnalyzer({ apiKey: 'k', fetch })(post, [path])).rejects.toThrow(/output cap/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
