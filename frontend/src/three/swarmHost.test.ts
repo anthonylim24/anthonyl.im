@@ -72,6 +72,21 @@ describe('PitHost', () => {
     }
   })
 
+  it('pours at the rate the gap it was handed asks for, however much of that gap it covers', () => {
+    // A machine where a small step costs a tenth of a second, handed a long gap: it covers a fifth of the
+    // gap, so it pours a fifth of the balls that gap owed. Metered against its coverage instead, the whole
+    // of a 1.4 s pour landed inside the half second of simulation the message could afford.
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 100))
+    const host = new PitHost(6000, 6)
+    const s = step({ bodies: [], dt: 1.4 })
+    s.drop.n = 3500
+    const out = host.step(s)
+    // Six steps of 1/30 s is 0.2 s of a 1.4 s gap: a seventh of it, so a seventh of the pour.
+    expect(out.poured).toBeGreaterThan(3500 / 14)
+    expect(out.poured).toBeLessThan(3500 / 4)
+  })
+
   it('lets a few of a pour miss the drop box and come down anywhere on the stage', () => {
     vi.spyOn(Math, 'random').mockImplementation(seeded(5))
     const host = new PitHost(2000, 6)

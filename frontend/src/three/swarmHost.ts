@@ -31,6 +31,9 @@ const MAX_CATCH_UP = 15
  * `COST_EASE` eases the estimate of a step's cost both ways. It used to take a rise whole, which let one slow
  * message hold the pit to a single step for twenty messages after it; the budget does not need the estimate to
  * be safe, since the loop below also stops the moment it has spent the budget. */
+/** The longest gap a pour is still metered against. Past it the owner has not drawn for a while (a tab
+ * behind another), and the balls it owes would arrive a frame at a time for ever. */
+const MAX_POUR_GAP = 2
 const MIN_BUDGET_MS = 32
 const MAX_BUDGET_MS = 500
 const COST_EASE = 0.25
@@ -147,9 +150,12 @@ export class PitHost {
     const afford = Math.max(1, Math.floor(budget / this.perStep))
     const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.min(afford, Math.ceil(cover / MAX_DT - 1e-6)))
     const dt = settle ? MAX_DT : Math.min(MAX_DT, cover / steps)
-    // The pour is metered by the simulated time the message covers, not by its step count, so a message that
-    // can only afford part of its gap pours only that part of what it was handed and hands the rest back.
-    const pourS = settle ? Math.min(settle, SETTLE_POUR_STEPS * MAX_DT) : cover
+    // The pour is metered by the simulated time the message covers against the wall time it was handed, not
+    // by its step count, so a message that covers part of its gap pours that part of what it was handed and
+    // hands the rest back. Metered against the coverage instead, a renderer handing the pit 1.4 s gaps had
+    // the whole of a 1.4 s pour land inside half a second of simulation -- 7,000 balls a second where the
+    // page asks for 2,500 -- and 5,000 balls churned without one of them settling.
+    const pourS = settle ? Math.min(settle, SETTLE_POUR_STEPS * MAX_DT) : Math.max(cover, Math.min(s.dt, MAX_POUR_GAP))
     // Shocks throw the balls already down, before this step's pour adds any.
     for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3])
     const t1 = performance.now()
