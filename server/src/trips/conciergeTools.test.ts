@@ -214,7 +214,28 @@ describe("get_directions", () => {
     expect(out).toMatchObject({ from: "MAAT", to: "Cervejaria Ramiro", walk: "95 min (7.5 km)", departing: "Friday 16:30" })
     expect(asked).toContain("transit@2026-11-13T16:30:00.000Z")
     expect(ctx.routeLinks?.[0]?.uri).toContain("origin=38.6958,-9.1946")
+    // No ride with a departure and a 95-minute walk: the link opens driving.
+    expect(ctx.routeLinks?.[0]?.uri).toEndWith("travelmode=driving")
     expect((await runGetDirections({ from: "maat", to: "nowhere at all" }, ctx)).error).toContain("destination")
+  })
+
+  it("opens the Maps link in the mode the answer leads with", async () => {
+    const linkFor = async (walkMin: number, departs?: string) => {
+      const ctx = makeCtx({
+        routes: async ({ mode }) => ({
+          mode,
+          minutes: mode === "walk" ? walkMin : 12,
+          km: 2,
+          ...(mode === "transit" ? { steps: departs ? ["Tram 28E"] : ["Walk 27 min (2 km)"], ...(departs ? { departs, arrives: "18:20" } : {}) } : {}),
+        }),
+      })
+      await runGetDirections({ from: "maat", to: "ramiro", dayId: "day-1", departTime: "18:00" }, ctx)
+      return new URL(ctx.routeLinks![0]!.uri).searchParams.get("travelmode")
+    }
+    expect(await linkFor(6, "18:04")).toBe("walking")
+    expect(await linkFor(27)).toBe("walking")
+    expect(await linkFor(27, "18:04")).toBe("transit")
+    expect(await linkFor(45)).toBe("driving")
   })
 })
 

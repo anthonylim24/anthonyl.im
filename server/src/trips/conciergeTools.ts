@@ -780,7 +780,11 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
     to: to.name,
     link: "A Google Maps link for this route is shown under your reply: don't paste a link or say there is none.",
   }
-  const travelmode = transit?.steps?.length ? "transit" : walk && (!drive || walk.minutes <= 30) ? "walking" : "driving"
+  // The link opens in the mode the answer leads with: a short walk, else a
+  // real ride (a transit route that is all walking has no departure), else
+  // a walk up to half an hour, else a taxi.
+  const travelmode =
+    walk && walk.minutes <= 20 ? "walking" : transit?.departs ? "transit" : walk && (!drive || walk.minutes <= 30) ? "walking" : "driving"
   ctx.routeLinks?.push({
     title: `${from.name} to ${to.name}`,
     uri: `https://www.google.com/maps/dir/?api=1&origin=${from.point.lat},${from.point.lng}&destination=${to.point.lat},${to.point.lng}&travelmode=${travelmode}`,
