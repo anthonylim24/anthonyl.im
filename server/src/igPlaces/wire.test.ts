@@ -146,9 +146,9 @@ describe('listExtractedPlaces', () => {
     await expect(listExtractedPlaces({ userId: 'u' }, db(() => new Response('upstream timeout', { status: 503 })))).rejects.toThrow(/503/);
   });
 
-  test('does not expose the source import time used to rank legacy copies', async () => {
+  test('does not expose the source import times used to rank shared copies', async () => {
     const result = await listExtractedPlaces({ userId: 'u' }, db((url) => url.includes('instagram_places?')
-      ? Response.json([{ id: 1, post: null, created_at: '2026-12-11', legacy_rank_at: '2026-01-01' }])
+      ? Response.json([{ id: 1, post: null, created_at: '2026-12-11', extracted_at: '2026-01-02', legacy_rank_at: '2026-01-01' }])
       : Response.json([])));
     expect(result.places).toEqual([{ id: 1, post: null, created_at: '2026-12-11', days: [] }]);
   });
