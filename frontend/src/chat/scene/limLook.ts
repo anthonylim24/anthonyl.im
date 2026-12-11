@@ -61,8 +61,11 @@ import {
   reflect,
   saturate,
   saturation,
+  screenSize,
+  screenUV,
   sin,
   smoothstep,
+  texture,
   toneMapping,
   uniform,
   uv,
@@ -726,6 +729,9 @@ const BEHIND = 0.7
 /** How much of the bend the stage seen through keeps: whole, a ball of jelly shows the sky in its lower half and the floor round Lim never. */
 const LENS = 0.4
 
+/** How far past the jelly a ray heading down may go before it meets the floor; further, it shows the floor's far side as the near. */
+const FLOOR_REACH = 1.6
+
 let painting = false
 
 /**
@@ -752,15 +758,28 @@ class StageCopy extends THREE.ViewportSharedTextureNode {
 
 /**
  * The stage already drawn behind Lim, seen along the bent ray: the screen is read (one copy a frame,
- * `StageCopy`) where the ray, carried on `BEHIND` past its way out, lands, so the floor's
- * ring and a toy behind show through the body, shifted as a lens shifts them. Where the canvas is
- * clear the page shows behind it, in its own colour (`page`). One read: each further node of its
- * kind keeps a texture of its own and copies the screen again.
+ * `StageCopy`) where the ray lands, so the floor's ring and a toy behind show through the body, shifted
+ * as a lens shifts them. Heading down, the ray goes on until it meets the floor (at most `FLOOR_REACH`
+ * past its way out), so the ring behind Lim reads as the ring; heading up, `BEHIND` past it. Toward the
+ * outline, where little jelly lies on the way, the read eases back to what is straight behind: there a
+ * bent read jumped past the edge and dragged a toy beside Lim into its rim as a smear. Five taps soften
+ * it, wider where the jelly is milky, so what shows through is a soft jelly image and no hard band.
+ * Where the canvas is clear the page shows behind it, in its own colour (`page`). One copy: the four
+ * further taps read its texture, since each further node of its kind copies the screen again.
  */
-function seenThrough(exit: V3, out: V3, page: V3): V3 {
-  const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(exit.add(out.mul(BEHIND)), 1))
-  const ndc = clip.xy.div(max(clip.w, 1e-3))
-  const stage = new StageCopy(vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5)).clamp(0.001, 0.999)) as unknown as Node<'vec4'>
+function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; milk: F }): V3 {
+  const onScreen = (p: V3) => {
+    const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p, 1))
+    const ndc = clip.xy.div(max(clip.w, 1e-3))
+    return vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5))
+  }
+  const toFloor = float(FLOOR_Y).sub(exit.y).div(min(out.y, -1e-3)).clamp(0, FLOOR_REACH)
+  const reach = mix(float(BEHIND), toFloor, smoothstep(-0.05, -0.25, out.y))
+  const at = mix(screenUV, onScreen(exit.add(out.mul(reach))), smoothstep(0.05, 0.6, depth)).clamp(0.002, 0.998)
+  const copy = new StageCopy(at)
+  const r = vec2(float(0.004).add(milk.mul(0.01)), float(0.004).add(milk.mul(0.01)).mul(screenSize.x.div(screenSize.y)))
+  const tap = (dx: number, dy: number) => texture(copy.value, at.add(r.mul(vec2(dx, dy))).clamp(0.001, 0.999)) as unknown as Node<'vec4'>
+  const stage = (copy as unknown as Node<'vec4'>).mul(0.4).add(tap(1, 0.5).add(tap(-1, -0.5)).add(tap(-0.5, 1)).add(tap(0.5, -1)).mul(0.15))
   return stage.rgb.add(page.mul(float(1).sub(stage.a))) as unknown as V3
 }
 
@@ -818,8 +837,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // (`seenThrough`). The floor's ring, a toy behind, the page: whatever lies behind Lim shows through it,
   // shifted as a lens shifts it, and frosted the deeper it is seen.
   const page = mix(col('#FCE9DE'), col('#2A2250'), u.night)
-  const backdrop = seenThrough(exit, normalize(mix(eye, out, LENS)), page)
   const { milk, clear } = jellyFilter(s.base, way)
+  const backdrop = seenThrough(exit, normalize(mix(eye, out, LENS)), page, { depth: way.depth, milk })
   const through = clear.mul(float(1).sub(body.paint))
   // Forward scattering: light crossing a moderate depth of jelly toward the eye.
   const hg = (toLight: V3, g: number) => {
