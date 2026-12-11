@@ -625,6 +625,35 @@ describe('process: paid lookups per post', () => {
     expect(saved.every((p) => p.confidence >= 0.95 && p.busyness === 'quiet')).toBe(true);
   });
 
+  test('a job past its deadline starts no more queued lookups', async () => {
+    const many: VotedPlace[] = Array.from({ length: 500 }, (_, i) => ({ ...voted, name: `Place ${i}` }));
+    const ctrl = new AbortController();
+    let geocodeCalls = 0;
+    const d = {
+      fetchPost: mock(async () => payload), upsertPost: mock(async () => 99),
+      buildBundle: mock(async () => ({ caption: 'cap', hashtags: [], mentions: [] })),
+      extract: mock(async () => many),
+      geocode: async (v: VotedPlace) => {
+        geocodeCalls++;
+        await Bun.sleep(5);
+        return { ...enriched, name: v.name };
+      },
+      fetchBusyness: mock(async () => ({ busyness: 'quiet' as const, source: 'inferred' as const, confidence: 0.5 })),
+      savePlaces: mock(async () => undefined), complete: mock(async () => undefined), fail: mock(async () => undefined),
+      setStep: mock(async () => undefined), log: mock(async () => undefined),
+    };
+    const running = createProcessor(d)({ id: 1, userId: 'u', url: 'https://i', dedupeKey: 'd' } as any, ctrl.signal);
+    while (geocodeCalls === 0) await Bun.sleep(1);
+    ctrl.abort(new Error('job timed out after 1s'));
+    await running;
+    await Bun.sleep(30);
+
+    expect(d.fail).toHaveBeenCalledTimes(1);
+    expect(geocodeCalls).toBe(4);
+    expect(d.fetchBusyness).not.toHaveBeenCalled();
+    expect(d.savePlaces).not.toHaveBeenCalled();
+  });
+
   test('a geocode failure still fails the job', async () => {
     const fail = mock(async () => undefined);
     const proc = createProcessor({

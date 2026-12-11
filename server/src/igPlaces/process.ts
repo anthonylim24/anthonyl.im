@@ -66,8 +66,10 @@ const VIDEO_URL = /\/(?:reel|reels|tv)\/[A-Za-z0-9_-]+/;
 const LOOKUP_CONCURRENCY = 4;
 
 /** `fn` over `items`, at most `limit` at a time, results in input order. The
- *  first rejection rejects the whole and starts no more. */
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+ *  first rejection, or `signal` aborting, rejects the whole and starts no more. */
+async function mapLimit<T, R>(
+  items: T[], limit: number, fn: (item: T) => Promise<R>, signal?: AbortSignal,
+): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;
   let failed = false;
@@ -75,6 +77,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
     while (!failed && next < items.length) {
       const i = next++;
       try {
+        signal?.throwIfAborted();
         out[i] = await fn(items[i]);
       } catch (err) {
         failed = true;
@@ -349,7 +352,7 @@ export function createProcessor(deps: ProcessorDeps) {
       log('geocoding', 'info', 'querying Google Places + Kakao');
       const geocoded = await mapLimit(voted, LOOKUP_CONCURRENCY, (v) => deps.geocode(v, payload.locationTag, {
         log: (level, message) => log('geocoding', level, message),
-      }));
+      }), signal);
       const srcCounts = geocoded.reduce((m, p) => {
         const k = p.geocode_source ?? 'none';
         m[k] = (m[k] ?? 0) + 1;
@@ -368,7 +371,7 @@ export function createProcessor(deps: ProcessorDeps) {
           fetchBusyness(p).then(
             (value) => ({ status: 'fulfilled' as const, value }),
             () => ({ status: 'rejected' as const }),
-          ));
+          ), signal);
         enriched = geocoded.map((p, i) => {
           const r = busynessResults[i];
           if (r.status === 'fulfilled') {
