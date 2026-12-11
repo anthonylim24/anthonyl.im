@@ -43,7 +43,7 @@ describe('LimStage', () => {
     const onLoad = vi.fn()
     const { container } = render(<LimStage mood="idle" night={false} graphics="auto" onLoad={onLoad} />)
     await waitFor(() => expect(stageKind(container)).toBe('failed'))
-    expect(onLoad.mock.calls).toEqual([[{ kind: 'failed' }]])
+    await waitFor(() => expect(onLoad.mock.calls).toEqual([[{ kind: 'failed' }]]))
   })
   afterEach(() => {
     cleanup()
