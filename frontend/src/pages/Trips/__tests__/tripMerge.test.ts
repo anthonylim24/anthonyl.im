@@ -703,4 +703,49 @@ describe("field-level same-stop merge", () => {
       reservation: { type: "train", status: "confirmed", confirmation: "AAA" },
     })
   })
+
+  it("keeps booking status coupled with reservation when a pending booking is shelved while confirmed", () => {
+    const base = makeTrip({
+      days: [
+        day("day-1", [
+          item("b1", "Hotel", {
+            status: "needs_review",
+            reservation: { type: "hotel", status: "pending", confirmation: "HOLD-1" },
+          }),
+        ]),
+      ],
+      ideas: [],
+    })
+    const mine = makeTrip({
+      days: [day("day-1", [])],
+      ideas: [
+        item("b1", "Hotel", {
+          status: "needs_review",
+          notes: "Check cancellation window",
+          reservation: { type: "hotel", status: "pending", confirmation: "HOLD-1" },
+        }),
+      ],
+    })
+    const theirs = makeTrip({
+      updatedAt: T1,
+      days: [
+        day("day-1", [
+          item("b1", "Hotel", {
+            status: "booked",
+            reservation: { type: "hotel", status: "confirmed", confirmation: "CONF-9" },
+          }),
+        ]),
+      ],
+      ideas: [],
+    })
+
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.ideas).toHaveLength(1)
+    expect(merged.ideas?.[0]).toMatchObject({
+      title: "Hotel",
+      notes: "Check cancellation window",
+      status: "booked",
+      reservation: { type: "hotel", status: "confirmed", confirmation: "CONF-9" },
+    })
+  })
 })

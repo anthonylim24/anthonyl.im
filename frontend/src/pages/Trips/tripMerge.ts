@@ -522,12 +522,21 @@ function shelvedContent<T extends Pick<Trip, "days" | "ideas">>(
     const wasOnDay = onDays.has(id)
     if (!mc || !tc || (!!ms === wasOnDay && !!ts === wasOnDay)) continue
     const [before, mineSide, theirsSide] = [bi, mc, tc].map((i) => split(i).content)
-    content.set(id, mergeRecord(before!, mineSide!, theirsSide!, side, COUPLED_STOP_GROUPS))
+    const merged = mergeRecord(before!, mineSide!, theirsSide!, side, COUPLED_STOP_GROUPS)
+    const mineResChanged = !sameJson(mineSide!.reservation, before!.reservation)
+    const theirsResChanged = !sameJson(theirsSide!.reservation, before!.reservation)
+    if (mineResChanged || theirsResChanged) {
+      const resSource = !mineResChanged ? tc : !theirsResChanged ? mc : side === "mine" ? mc : tc
+      if (resSource.status !== undefined) merged.status = resSource.status
+    }
+    content.set(id, merged)
   }
   if (content.size === 0) return out
   const withContent = (item: ItineraryItem) => {
     const c = content.get(item.id)
-    return c ? ({ ...c, ...split(item).placed } as unknown as ItineraryItem) : item
+    if (!c) return item
+    const placed = split(item).placed
+    return ("status" in c ? { ...placed, ...c } : { ...c, ...placed }) as unknown as ItineraryItem
   }
   const days = out.days.map((d) => (d.items.some((i) => content.has(i.id)) ? { ...d, items: d.items.map(withContent) } : d))
   return { ...out, days, ideas: out.ideas?.map(withContent) }
