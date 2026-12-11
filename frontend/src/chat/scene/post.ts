@@ -1,7 +1,7 @@
 /**
  * The lit look's screen-space passes, one rung at a time (see `quality.ts`):
  *
- *   lit  the scene with 4× MSAA and a soft bloom
+ *   lit  the scene with 4× MSAA
  *   ao   + ground-truth ambient occlusion, resolved with TRAA
  *   ssr  + screen-space reflections (the studio floor and glossy toys)
  *
@@ -33,7 +33,6 @@ import {
   velocity,
 } from 'three/tsl'
 import type { Node, NodeBuilder, TextureNode } from 'three/webgpu'
-import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { ssr } from 'three/addons/tsl/display/SSRNode.js'
 import { traa } from 'three/addons/tsl/display/TRAANode.js'
@@ -198,9 +197,6 @@ export function createPost(
         out = vec4(out.rgb.add(glass.mul(vec3(out.a).sub(out.rgb).max(0))), out.a)
       }
     }
-    const glow = bloom(out, 0.4, 0.5, 1)
-    owned.push(glow)
-    out = vec4(out.rgb.add(glow.rgb), out.a)
     if (screen && temporal) {
       const resolved = traa(out, scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), camera)
       // History gives way to the new frame by how far a pixel moved, and its clamp tightens with it. At three's
