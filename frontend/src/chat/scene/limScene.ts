@@ -2817,13 +2817,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     const { minX, maxX } = pitWalls()
     p.sim.send({
-      // Wall time since the last step, whole, so the pit keeps time however slow the frames come. Capped here
-      // at half a second, the pit could not tell a half-second gap from a two-second one, and it meters its
-      // pour against the gap it is told: it then poured two seconds of balls into the half second of
-      // simulation it could afford. Measured at the 1.2 s gaps a 1280 x 800 stage hands it under SwiftShader,
-      // a 5,000-ball pour came to rest at 19.2 s of wall time against 27.6 s capped. What the pit may catch up
-      // in one message, and how long a gap it still meters a pour against, are its own (`MAX_CATCH_UP`,
-      // `MAX_POUR_GAP`).
+      // Wall time since the last step, whole, so the pit keeps time however slow the frames come. It caps the
+      // gap itself, by how much of one it may catch up in a message (`MAX_CATCH_UP`) and how long it may spend
+      // doing so (`MAX_BUDGET_MS`), and it meters the pour against the simulation it covers at `drop.rate`:
+      // neither the pour's rate nor the catching up is this page's to cap.
       dt: now - p.sentAt,
       // Deep enough that balls spill in front of Lim and well behind him, with walls past the stage's sides that
       // lean in, so the heap's edges slope away instead of standing as a wall.
@@ -2831,7 +2828,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       colliders,
       bodies: sent,
       // Over the whole stage, Lim too.
-      drop: { n, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size },
+      drop: { n, rate: p.rate, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size },
       shocks: p.shocks.splice(0),
       shrink: p.still || t <= p.drainAt ? 1 : Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S),
       frame: p.frame,

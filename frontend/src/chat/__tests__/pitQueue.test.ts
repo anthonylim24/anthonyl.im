@@ -35,22 +35,30 @@ const pour = (q: PitQueue, n: number, now: number) => {
   q.drainAt = 45
 }
 
+/** A step for `n` balls of the queue's pour, as the scene's `stepPit` builds it. */
+const stepFor = (q: PitQueue, n: number, dt: number, over: Partial<PitStep> = {}): PitStep => ({
+  dt,
+  world: { gravity: 16, floor: 0, minX: -4.6, maxX: 4.6, minZ: -2.6, maxZ: 1.6, top: 4, lean: 0.6 },
+  colliders: [],
+  bodies: [],
+  drop: { n, rate: q.rate, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
+  shocks: q.shocks.splice(0),
+  shrink: 1,
+  frame: q.frame,
+  ...over,
+})
+
+/** When the last step went out, so a step covers the wall time since it, as the scene's `p.sentAt` does. */
+let sentAt = 0
+
 /** One frame of the scene's `stepPit`: take the last answer, then send the next step if one is due. */
 const frame = (q: PitQueue, sim: PitSim, now: number, shrink = 1) => {
   takePit(q, sim)
   const n = dropPit(q, sim, now)
   if (n === null) return
-  sim.send({
-    dt: 1 / 60,
-    world: { gravity: 16, floor: 0, minX: -4.6, maxX: 4.6, minZ: -2.6, maxZ: 1.6, top: 4, lean: 0.6 },
-    colliders: [],
-    bodies: [],
-    drop: { n, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
-    shocks: q.shocks.splice(0),
-    shrink,
-    frame: q.frame,
-  })
+  sim.send(stepFor(q, n, Math.max(0, now - sentAt), { shrink }))
   q.frame = undefined
+  sentAt = now
 }
 
 /** Runs frames for `seconds` from `now`, the worker (if any) answering each before the next; returns the time reached. */
@@ -65,6 +73,8 @@ const run = (q: PitQueue, sim: PitSim, now: number, seconds: number) => {
 
 afterEach(() => {
   FakeWorker.last = null
+  sentAt = 0
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -125,15 +135,7 @@ describe('a step the pit could not afford', () => {
     // far over budget and it gets through only part of the pour.
     let clock = 0
     vi.spyOn(performance, 'now').mockImplementation(() => (clock += 100))
-    sim.send({
-      dt: 0.5,
-      world: { gravity: 16, floor: 0, minX: -4.6, maxX: 4.6, minZ: -2.6, maxZ: 1.6, top: 4, lean: 0.6 },
-      colliders: [],
-      bodies: [],
-      drop: { n: n!, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
-      shocks: [],
-      shrink: 1,
-    })
+    sim.send(stepFor(q, n!, 0.5))
     const got = takePit(q, sim)!
     vi.restoreAllMocks()
     expect(got.poured).toBeGreaterThan(0)
@@ -143,6 +145,42 @@ describe('a step the pit could not afford', () => {
     const left = n! - got.poured
     expect(q.pending).toBe(left)
     expect(dropPit(q, sim, 2)).toBe(left)
+  })
+
+  it('keeps the pour at its own rate a simulated second, however much of it the last answer owed', () => {
+    vi.stubGlobal('Worker', undefined)
+    const sim = startPit(1200, 6)
+    const q = queue()
+    // A thousand balls at 250 a second, on a renderer handing the pit half-second gaps and a machine where
+    // one small step costs 200 ms: every answer runs out of budget and owes most of its quota back, so every
+    // quota after the first holds a debt.
+    q.rate = 250
+    q.pending = 1000
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 200))
+    const rates: number[] = []
+    let now = 0
+    let messages = 0
+    while (q.pending && messages++ < 100) {
+      now += 0.5
+      const n = dropPit(q, sim, now)!
+      // The quota grows with the debt: half a second's 125 balls, then 225, then 325.
+      if (messages <= 3) expect(n).toBeGreaterThan(messages === 1 ? 120 : 220)
+      sim.send(stepFor(q, n, 0.5))
+      const got = takePit(q, sim)!
+      if (q.pending) rates.push(got.poured / got.simS)
+    }
+    // Every message of the pour dropped balls at the rate the pour was set to. Metered against the share of
+    // its gap a message covered, the debt in the quota poured inside that message's own simulated time and
+    // the pour accelerated as the debt grew: 250, then 450, then 610 balls a simulated second.
+    for (const rate of rates) {
+      expect(rate).toBeGreaterThan(250 * 0.95)
+      expect(rate).toBeLessThan(250 * 1.05)
+    }
+    expect(rates.length).toBeGreaterThan(30)
+    // And the whole pour arrives: the metering holds balls back, it never drops them.
+    expect(q.pending).toBe(0)
+    expect(q.count).toBe(1000)
   })
 })
 
@@ -206,16 +244,7 @@ describe('a still pit (reduced motion)', () => {
     const q = queue()
     q.pending = 120
     expect(placePit(q, sim)).toBe(120)
-    sim.send({
-      dt: 1 / 60,
-      world: { gravity: 16, floor: 0, minX: -4.6, maxX: 4.6, minZ: -2.6, maxZ: 1.6, top: 4, lean: 0.6 },
-      colliders: [],
-      bodies: [],
-      drop: { n: 120, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
-      shocks: [],
-      shrink: 1,
-      settle: 12,
-    })
+    sim.send(stepFor(q, 120, 1 / 60, { settle: 12 }))
     // While the step is in flight, and once its answer is in, there is nothing more to send.
     expect(placePit(q, sim)).toBeNull()
     FakeWorker.last!.deliver()
@@ -227,4 +256,5 @@ describe('a still pit (reduced motion)', () => {
     expect(placePit(q, sim)).toBeNull()
     expect(answers).toBe(1)
   })
+
 })

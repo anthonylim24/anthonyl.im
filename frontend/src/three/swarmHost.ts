@@ -35,9 +35,6 @@ const MAX_CATCH_UP = 15
  * came back down, and on a machine of 200 ms steps it held it there for good -- two steps of a half-second gap
  * is 13% of real time against the 20% the budget itself affords, and at 13% a 5,000-ball pour was still 1,692
  * balls awake and piled 4.35 high at the end of 40 s, where spending the budget left 63 awake in a 1.15 bed. */
-/** The longest gap a pour is still metered against. Past it the owner has not drawn for a while (a tab
- * behind another), and the balls it owes would arrive a frame at a time for ever. */
-const MAX_POUR_GAP = 2
 const MIN_BUDGET_MS = 32
 const MAX_BUDGET_MS = 500
 /** How many ball diameters of other balls have to stand between a ball and the eye before it is left out of
@@ -63,8 +60,10 @@ export type PitStep = {
   world: Omit<SwarmWorld, 'colliders' | 'movers'>
   colliders: readonly Collider[]
   bodies: readonly PitBody[]
-  /** Balls to drop this step, spread evenly over the box (from `y` up), so a big pour lies wide instead of piling up; `size` scales their radii. */
-  drop: { n: number; minX: number; maxX: number; y: number; minZ: number; maxZ: number; size: number }
+  /** Balls to drop this step, spread evenly over the box (from `y` up), so a big pour lies wide instead of
+   * piling up; `size` scales their radii, and `rate` is the balls a second of simulated time the pour runs at,
+   * which is what `n` of them arrive at here (`settle` pours the lot instead). */
+  drop: { n: number; rate: number; minX: number; maxX: number; y: number; minZ: number; maxZ: number; size: number }
   /** Floor thumps as (x, z, power, radius) runs of four. */
   shocks: number[]
   /** 1 while the pit stands, down to 0 as it drains; 0 empties it. */
@@ -87,8 +86,8 @@ export type PitFrame = {
   /** Simulated seconds this message covered. Short of the gap it was handed, the pit is behind the wall clock
    * because the machine cannot afford the steps; the owner's dev frame hook reports it. */
   simS: number
-  /** Balls of `drop.n` this message actually poured. A message that ran out of budget pours only the share of
-   * its gap it covered, and the owner pours the rest next time, so no step is ever handed a slab of balls. */
+  /** Balls of `drop.n` this message actually poured: what `drop.rate` affords over the simulated time it
+   * covered. The owner pours the rest next time, so no step is ever handed a slab of balls. */
   poured: number
   /** Hardest landing on the floor this step. */
   impact: number
@@ -150,12 +149,15 @@ export class PitHost {
     const budget = Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
     const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.ceil(cover / MAX_DT - 1e-6))
     const dt = settle ? MAX_DT : Math.min(MAX_DT, cover / steps)
-    // The pour is metered by the simulated time the message covers against the wall time it was handed, not
-    // by its step count, so a message that covers part of its gap pours that part of what it was handed and
-    // hands the rest back. Metered against the coverage instead, a renderer handing the pit 1.4 s gaps had
-    // the whole of a 1.4 s pour land inside half a second of simulation -- 7,000 balls a second where the
-    // page asks for 2,500 -- and 5,000 balls churned without one of them settling.
-    const pourS = settle ? Math.min(settle, SETTLE_POUR_STEPS * MAX_DT) : Math.max(cover, Math.min(s.dt, MAX_POUR_GAP))
+    // The pour arrives at `drop.rate` balls a second of the simulation the message covers, however many balls
+    // and however long a gap it was handed, and hands back what it could not afford. Metered instead against
+    // the share of its gap the message covered, a quota holding what an earlier message could not pour poured
+    // that debt inside the simulated time of this one, and the pour accelerated while the debt grew: measured
+    // through the owner's queue, three 500 ms gaps at 200 ms a step dropped 250, then 450, then 610 balls a
+    // simulated second, against a configured 250. Metered against the coverage alone it was worse still, the
+    // whole of a 1.4 s pour landing inside half a second of simulation.
+    // `settle` keeps its whole-pour window: every ball it was handed, over its first `SETTLE_POUR_STEPS`.
+    const perS = settle ? s.drop.n / Math.min(settle, SETTLE_POUR_STEPS * MAX_DT) : Math.max(0, s.drop.rate)
     // Shocks throw the balls already down, before this step's pour adds any.
     for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3])
     const t1 = performance.now()
@@ -163,7 +165,7 @@ export class PitHost {
     let dropped = 0
     for (let k = 0; k < steps; k++) {
       const covered = (k + 1) * dt
-      const due = Math.min(s.drop.n, Math.ceil(s.drop.n * (covered >= pourS - 1e-9 ? 1 : covered / pourS)))
+      const due = Math.min(s.drop.n, Math.ceil(covered * perS))
       this.drop(s.drop, due - dropped, s.world)
       dropped = due
       for (const c of s.colliders) c.hit = 0

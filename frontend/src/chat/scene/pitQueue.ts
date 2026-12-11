@@ -7,7 +7,9 @@ import type { PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
 
 export type PitQueue = {
-  /** Balls still to drop, how many a second (wall time, so a slow frame rate does not slow the pour), and when the last dropped. */
+  /** Balls still to drop, how many a second, and when the last dropped (wall time, so a slow frame rate does
+   * not slow the pour). The simulation is handed `rate` as well and meters the pour at it against the
+   * simulated time a step covers, so what a step could not afford arrives at the same rate as the rest. */
   pending: number
   rate: number
   droppedAt: number
@@ -38,8 +40,9 @@ export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   q.count = got.count
   q.awake = got.awake
   // What the step ran out of budget to pour is owed again, as though it had never been handed over, so the
-  // next step pours it at the pour's own rate. Handed to one step instead, it was a slab of a thousand
-  // overlapping balls, and pushing that apart is what made the step after it dearer still.
+  // next step may ask for the lot. Handed to one step instead, it was a slab of a thousand overlapping balls,
+  // and pushing that apart is what made the step after it dearer still; the simulation, holding the pour to
+  // `rate` against the time it covers, takes only that much of the debt whatever it is handed.
   const left = Math.max(0, q.dropping - got.poured)
   q.pending += left
   q.droppedAt -= left / q.rate

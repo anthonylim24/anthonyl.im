@@ -8,7 +8,8 @@ const step = (over: Partial<PitStep> = {}): PitStep => ({
   world: { gravity: 16, floor: 0, minX: -4.6, maxX: 4.6, minZ: -2.6, maxZ: 1.6, top: 4, lean: 0.6 },
   colliders: [],
   bodies: [lim()],
-  drop: { n: 0, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
+  // 2,500 a second is a 5,000-ball pour over the two seconds the scene gives one (`PIT_POUR_S`).
+  drop: { n: 0, rate: 2500, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
   shocks: [],
   shrink: 1,
   ...over,
@@ -72,10 +73,10 @@ describe('PitHost', () => {
     }
   })
 
-  it('pours at the rate the gap it was handed asks for, however much of that gap it covers', () => {
-    // A machine where a small step costs a tenth of a second, handed a long gap: it covers a fifth of the
-    // gap, so it pours a fifth of the balls that gap owed. Metered against its coverage instead, the whole
-    // of a 1.4 s pour landed inside the half second of simulation the message could afford.
+  it('pours at the rate it was given, however much of its gap it covers', () => {
+    // A machine where a small step costs a tenth of a second, handed a long gap: it covers a seventh of the
+    // gap, so it pours a seventh of the 1.4 s of balls that gap owed at its rate. Metered against its
+    // coverage instead, the whole of a 1.4 s pour landed inside the half second it could afford.
     let clock = 0
     vi.spyOn(performance, 'now').mockImplementation(() => (clock += 100))
     const host = new PitHost(6000, 6)
@@ -90,7 +91,8 @@ describe('PitHost', () => {
   it('lets a few of a pour miss the drop box and come down anywhere on the stage', () => {
     vi.spyOn(Math, 'random').mockImplementation(seeded(5))
     const host = new PitHost(2000, 6)
-    const s = step({ bodies: [], drop: { n: 2000, minX: -1, maxX: 1, y: 3.2, minZ: -1, maxZ: 1, size: 1 } })
+    // Every ball in this one step: where they land is the point here, not when.
+    const s = step({ bodies: [], drop: { n: 2000, rate: 2000 * 60, minX: -1, maxX: 1, y: 3.2, minZ: -1, maxZ: 1, size: 1 } })
     host.step(s)
     expect(host.swarm.count).toBe(2000)
     let out = 0
