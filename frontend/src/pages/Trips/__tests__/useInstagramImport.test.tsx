@@ -147,4 +147,45 @@ describe("useInstagramImport", () => {
     })
     expect(result.current.session[0]?.status).toBe("done")
   })
+
+  it("keeps hydrated history during progress and retries failed terminal hydration", async () => {
+    const place: IgJob["places"][number] = {
+      id: 8, post_id: 1, name: "Test cafe", name_romanized: null, city: null, category: "cafe",
+      confidence_band: "high", supporting_quote: null, address: null, lat: null, lng: null,
+    }
+    const history = job({ id: 6, places: [place] })
+    const working = job({ status: "running", step: "extracting", skip_video: true })
+    mockJobs.mockResolvedValue([working, history])
+    mockSubmit.mockResolvedValue({ jobs: [{ jobId: 7, status: "pending", reused: false }] })
+    const { result, rerender } = renderHook(({ open }) => useInstagramImport(getToken, open), { initialProps: { open: true } })
+    await waitFor(() => expect(result.current.status).toBe("ready"))
+    await act(async () => { await result.current.submit([A]) })
+
+    rerender({ open: false })
+    vi.useFakeTimers()
+    rerender({ open: true })
+    await act(async () => {})
+    mockJobs.mockClear()
+    const progress = (input: IgJob) => {
+      const metadata: Partial<IgJob> = { ...input }
+      delete metadata.places
+      delete metadata.post_preview
+      return metadata
+    }
+    mockJobs.mockResolvedValueOnce([progress({ ...working, step: "geocoding" }), progress(history)])
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600) })
+    expect(mockJobs.mock.calls).toEqual([[getToken, 30, "progress"]])
+    expect(result.current.session[0]?.step).toBe("geocoding")
+    expect(result.current.recent[0]?.places).toEqual([place])
+
+    const done = job({ places: [place], skip_video: true })
+    const terminal = [progress(done), progress(history)]
+    mockJobs.mockResolvedValueOnce(terminal).mockRejectedValueOnce(new Error("offline"))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600) })
+    expect(result.current.session[0]?.status).toBe("running")
+    mockJobs.mockResolvedValueOnce(terminal).mockResolvedValueOnce([done, history])
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600) })
+    expect(result.current.session[0]).toEqual(done)
+    expect(mockReextract).not.toHaveBeenCalled()
+  })
 })

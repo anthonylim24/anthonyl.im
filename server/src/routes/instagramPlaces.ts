@@ -8,7 +8,7 @@ import type { ExtractedPlacesOpts } from '../igPlaces/wire';
 
 export interface InstagramPlacesDeps {
   enqueue: (userId: string, url: string, opts?: { skipVideo?: boolean }) => Promise<EnqueueResult>;
-  listJobs: (userId: string, limit?: number, opts?: { logs?: boolean }) => Promise<unknown>;
+  listJobs: (userId: string, limit?: number, opts?: { logs?: boolean; progress?: boolean }) => Promise<unknown>;
   retryJob: (jobId: number, userId: string) => Promise<boolean>;
   reextractJob: (jobId: number, userId: string) => Promise<boolean>;
   /** Remove an import and the places it gave the user. 'busy': it is being read right now. */
@@ -84,7 +84,10 @@ export function createInstagramPlacesRouter(deps: InstagramPlacesDeps) {
   r.get('/jobs', async (c) => {
     const userId = c.get('userId' as never) as string;
     const limit = intQuery(c.req.query('limit'), 20, 1, 500);
-    // `logs=0`: the trips import sheet polls this and never shows pipeline logs.
+    if (c.req.query('view') === 'progress') {
+      return c.json(await deps.listJobs(userId, limit, { progress: true }));
+    }
+    // `logs=0`: the trips import sheet never shows pipeline logs.
     const data = await deps.listJobs(userId, limit, { logs: c.req.query('logs') !== '0' });
     return c.json(data);
   });

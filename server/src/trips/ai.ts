@@ -901,7 +901,8 @@ function toTripItems(items: AiDay["items"]): ItineraryItem[] {
   }))
 }
 
-const stopCount = (day: AiDay | undefined) => (day?.items ?? []).filter((item) => item.kind === "place").length
+type DraftStops = { items: ReadonlyArray<{ kind: string }> }
+const stopCount = (day: DraftStops | undefined) => (day?.items ?? []).filter((item) => item.kind === "place").length
 
 /** Enough stops to be a plan rather than a fragment: fewer earns a retry.
  *  Once the model has planned something for a day, what the traveller
@@ -909,7 +910,7 @@ const stopCount = (day: AiDay | undefined) => (day?.items ?? []).filter((item) =
  *  is full with one more stop. A day the model planned nothing for is never
  *  drafted, however much is booked on it: its part failed. Where they sleep
  *  does not count; it is no plan for the day. */
-const dayLooksDrafted = (day: AiDay | undefined, booked = 0) => {
+const dayLooksDrafted = (day: DraftStops | undefined, booked = 0) => {
   const stops = stopCount(day)
   return stops >= 2 || (stops >= 1 && stops + booked >= 2)
 }
@@ -950,7 +951,7 @@ export async function generateItinerary(args: {
     if (fixed.length) fixedByDate.set(day.date, fixed)
   }
   const bookedOn = dates.map((date) => (fixedByDate.get(date) ?? []).filter((item) => !isLodging(item)).length)
-  const drafted = (day: AiDay | undefined, dayIndex: number) => dayLooksDrafted(day, bookedOn[dayIndex])
+  const drafted = (day: DraftStops | undefined, dayIndex: number) => dayLooksDrafted(day, bookedOn[dayIndex])
   const fixedLines = dates.flatMap((date, i) =>
     (fixedByDate.get(date) ?? []).map((item) => {
       const loc = item.location
@@ -1084,7 +1085,7 @@ export async function generateItinerary(args: {
       seen.add(item)
       return true
     })
-    if (!drafted(aiDay, i)) incompleteDays.push(i + 1)
+    if (!drafted({ items: fresh }, i)) incompleteDays.push(i + 1)
     const items = sortByTime((fixedByDate.get(date) ?? []).reduce((list, item) => insertByTime(list, item), fresh))
     return {
       id: `day-${i + 1}`,
@@ -1594,6 +1595,8 @@ function acceptedSuggestions(args: {
   const { trip, scope, dayId, days } = args
   const validDayIds = new Set(days.map((d) => d.id))
   const validItemIds = new Set(days.flatMap((d) => d.items.map((i) => i.id)))
+  const fixedItemIds = new Set(trip.days.flatMap((d) => d.items.filter(isFixed).map((i) => i.id)))
+  const fixedDayIds = new Set(trip.days.filter((d) => d.items.some(isFixed)).map((d) => d.id))
   const tripDayIds = new Set(trip.days.map((d) => d.id))
   const tripItemIds = new Set(trip.days.flatMap((d) => d.items.map((i) => i.id)))
   const taken = venueSet(trip.days.flatMap((d) => d.items))
@@ -1646,6 +1649,7 @@ function acceptedSuggestions(args: {
 
   const accepted: EnhancementSuggestion[] = []
   for (const raw of args.suggestions) {
+    if (scope === "day" && raw.dayId && raw.dayId !== dayId && tripDayIds.has(raw.dayId)) continue
     // A single-day review can only be about that day: models often omit the
     // day id (or invent one) when the day is empty, which used to drop every
     // suggested stop.
@@ -1659,23 +1663,24 @@ function acceptedSuggestions(args: {
       }
       case "edit":
       case "remove":
-        if (!s.itemId || !validItemIds.has(s.itemId)) continue
+        if (!s.itemId || !validItemIds.has(s.itemId) || fixedItemIds.has(s.itemId)) continue
         break
       case "reorder": {
         const day = days.find((d) => d.id === s.dayId)
         if (!day || !s.proposedOrder) continue
         const onDay = new Set(day.items.map((i) => i.id))
-        const times = Object.entries(s.proposedTimes ?? {}).filter(([id]) => onDay.has(id))
+        const times = Object.entries(s.proposedTimes ?? {}).filter(([id]) => onDay.has(id) && !fixedItemIds.has(id))
         const kept = { ...base(s), ...(times.length > 0 ? { proposedTimes: Object.fromEntries(times) } : {}) }
         if (reorderKeepsClock(day, kept)) accepted.push(kept)
         continue
       }
       // Moves and day swaps reach across days, so the target may be any day of the trip.
       case "move":
-        if (!s.itemId || !validItemIds.has(s.itemId) || !s.toDayId || !tripDayIds.has(s.toDayId)) continue
+        if (!s.itemId || !validItemIds.has(s.itemId) || fixedItemIds.has(s.itemId) || !s.toDayId || !tripDayIds.has(s.toDayId)) continue
         break
       case "swap_days":
         if (!s.dayId || !s.toDayId || s.toDayId === s.dayId || !tripDayIds.has(s.dayId) || !tripDayIds.has(s.toDayId)) continue
+        if (fixedDayIds.has(s.dayId) || fixedDayIds.has(s.toDayId)) continue
         break
     }
     accepted.push(base(s))

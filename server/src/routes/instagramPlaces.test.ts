@@ -581,6 +581,14 @@ describe('trips import additions', () => {
     expect(listJobs).toHaveBeenLastCalledWith('u', 20, { logs: true });
   });
 
+  test('GET /jobs?view=progress requests lightweight progress for the authenticated user', async () => {
+    const listJobs = mock(async () => [{ id: 7, status: 'running', step: 'extracting' }]);
+    const app = new Hono().use('*', withAuth('u')).route('/', createInstagramPlacesRouter({ ...base, listJobs }));
+    const response = await app.request('/jobs?limit=30&view=progress');
+    expect(await response.json()).toEqual([{ id: 7, status: 'running', step: 'extracting' }]);
+    expect(listJobs).toHaveBeenCalledWith('u', 30, { progress: true });
+  });
+
   test('DELETE /extracted/:id removes only the caller’s place', async () => {
     const removeExtractedPlace = mock(async ({ placeId }: { userId: string; placeId: number }) => placeId === 5);
     const app = new Hono()

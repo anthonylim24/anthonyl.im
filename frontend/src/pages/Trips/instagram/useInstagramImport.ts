@@ -10,11 +10,27 @@ import {
   submitPosts,
   type GetToken,
   type IgJob,
+  type IgJobProgress,
 } from "./instagramApi"
 
 const POLL_MS = 1600
 /** Longest a card may say "Watching the video" on our word alone, whatever the server says. */
 export const DEEPEN_LIMIT_MS = 45_000
+
+function mergeProgress(before: IgJob[], updates: IgJobProgress[]): IgJob[] | undefined {
+  if (before.length !== updates.length) return
+  const current = new Map(before.map((job) => [job.id, job]))
+  const next: IgJob[] = []
+  for (const update of updates) {
+    const job = current.get(update.id)
+    if (!job) return
+    const { status, step, updated_at } = update
+    const terminal = step === "done" || (status !== "pending" && status !== "running")
+    if (terminal && (status !== job.status || step !== job.step || updated_at !== job.updated_at || update.post_id !== job.post_id)) return
+    next.push({ ...job, ...update, places: job.places, post_preview: job.post_preview })
+  }
+  return next
+}
 
 /** `error`: the first read of the jobs failed, so the list is unknown, not empty. */
 type ImportStatus = "loading" | "ready" | "error" | "unconfigured"
@@ -27,6 +43,7 @@ type ImportStatus = "loading" | "ready" | "error" | "unconfigured"
  */
 export function useInstagramImport(getToken: GetToken, open: boolean) {
   const [jobs, setJobs] = useState<IgJob[]>([])
+  const snapshot = useRef<IgJob[]>([])
   const [status, setStatus] = useState<ImportStatus>("loading")
   const [sessionIds, setSessionIds] = useState<number[]>([])
   /** Submits in flight, one batch of links each. Pastes can overlap. */
@@ -75,13 +92,22 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
     }
   }, [])
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (progress = false) => {
     const mine = ++seq.current
     const answered = [...accepted.current]
     reading.current += 1
     try {
-      const next = (await listJobs(getToken).finally(() => (reading.current -= 1))).filter((job) => !gone.current.has(job.id))
+      const visible = (job: IgJobProgress) => !gone.current.has(job.id)
+      let next: IgJob[] | undefined
+      if (progress) {
+        const updates = await listJobs(getToken, 30, "progress")
+        if (mine !== seq.current) return
+        next = mergeProgress(snapshot.current.filter(visible), updates.filter(visible))
+      }
+      next ??= await listJobs(getToken)
       if (mine !== seq.current) return
+      next = next.filter(visible)
+      snapshot.current = next
       setJobs(next)
       setStatus("ready")
       const running = [...limits.current.keys()].filter((id) => next.some((job) => job.id === id && isLive(job)))
@@ -91,6 +117,8 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
       if (err instanceof IgNotConfiguredError) setStatus("unconfigured")
       // A failed poll keeps the list it had; a failed first read says so.
       else setStatus((current) => (current === "loading" ? "error" : current))
+    } finally {
+      reading.current -= 1
     }
   }, [getToken, settle])
 
@@ -113,12 +141,12 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
     () => jobs.filter((job) => !sessionIds.includes(job.id) && jobProgress(job).phase === "done"),
     [jobs, sessionIds],
   )
-  const live = session.some(isLive) || deepening.size > 0
+  const live = jobs.some(isLive) || deepening.size > 0
 
   useEffect(() => {
     if (!open || !live) return
     const tick = () => {
-      if (document.visibilityState === "visible" && reading.current === 0) void refresh()
+      if (document.visibilityState === "visible" && reading.current === 0) void refresh(true)
     }
     const timer = setInterval(tick, POLL_MS)
     document.addEventListener("visibilitychange", tick)
