@@ -15,9 +15,10 @@ export type PitQueue = {
   drainAt: number
   /** Floor thumps for the next step, as (x, z, power, radius) runs of four. */
   shocks: number[]
-  /** Balls in the last answer, and how many of them were awake. */
+  /** Balls in the last answer, how many of them were awake, and how many the step in flight drops. */
   count: number
   awake: number
+  dropping: number
   /** The buffer the last answer brought, to hand back with the next step. */
   frame: Float32Array | undefined
 }
@@ -29,7 +30,12 @@ export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   q.frame = got.frame
   q.count = got.count
   q.awake = got.awake
-  if (!got.count && !q.pending) q.drainAt = Infinity
+  q.dropping = 0
+  if (!got.count) {
+    // Drained: the shocks still queued were for balls that are gone (none were waiting on a step in flight).
+    q.shocks.length = 0
+    if (!q.pending) q.drainAt = Infinity
+  }
   return got
 }
 
@@ -39,7 +45,13 @@ export function dropPit(q: PitQueue, sim: PitSim, now: number): number | null {
   const n = Math.min(q.pending, Math.floor((now - q.droppedAt) * q.rate))
   q.pending -= n
   q.droppedAt = q.pending ? q.droppedAt + n / q.rate : now
+  q.dropping = n
   return n
+}
+
+/** A thump at (x, z) for the next step; dropped while the pit has no ball to throw, so it never waits for the next pour. */
+export function shockPit(q: PitQueue, x: number, z: number, power: number, radius: number) {
+  if (q.count || q.dropping) q.shocks.push(x, z, power, radius)
 }
 
 /** Empties the pit at once: every ball, the pour still to come, any shock waiting and the drain. */
@@ -48,6 +60,7 @@ export function emptyPit(q: PitQueue, sim: PitSim | null) {
   q.pending = 0
   q.count = 0
   q.awake = 0
+  q.dropping = 0
   q.shocks.length = 0
   q.drainAt = Infinity
 }

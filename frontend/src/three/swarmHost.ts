@@ -83,9 +83,10 @@ export class PitHost {
     // settling keep to the wall clock instead of slowing with the frame rate.
     const steps = Math.min(MAX_CATCH_UP, Math.max(1, Math.ceil(s.dt / MAX_DT - 1e-6)))
     const dt = Math.min(MAX_DT, s.dt / steps)
+    // Shocks throw the balls already down, before this step's pour adds any.
+    for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3])
     for (let k = 0; k < steps; k++) {
       this.drop(s.drop, Math.floor((s.drop.n * (k + 1)) / steps) - Math.floor((s.drop.n * k) / steps))
-      if (k === 0) for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3])
       for (const c of s.colliders) c.hit = 0
       swarm.impact = 0
       swarm.step(dt, { ...s.world, colliders: s.colliders, movers })

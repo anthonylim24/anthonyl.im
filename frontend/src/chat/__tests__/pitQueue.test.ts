@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startPit, type PitSim } from '../scene/limPit'
-import { dropPit, emptyPit, takePit, type PitQueue } from '../scene/pitQueue'
+import { dropPit, emptyPit, shockPit, takePit, type PitQueue } from '../scene/pitQueue'
 import { PitHost, type PitFrame, type PitStep } from '../../three/swarmHost'
 
 /** The ball pit's worker, answering only when the test says the message has come back. */
@@ -25,7 +25,7 @@ class FakeWorker {
   terminate() {}
 }
 
-const queue = (): PitQueue => ({ pending: 0, rate: 1, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, frame: undefined })
+const queue = (): PitQueue => ({ pending: 0, rate: 1, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, frame: undefined })
 
 /** Pours `n` balls over the next tenth of a second, as the scene's `pour` does. */
 const pour = (q: PitQueue, n: number, now: number) => {
@@ -36,7 +36,7 @@ const pour = (q: PitQueue, n: number, now: number) => {
 }
 
 /** One frame of the scene's `stepPit`: take the last answer, then send the next step if one is due. */
-const frame = (q: PitQueue, sim: PitSim, now: number) => {
+const frame = (q: PitQueue, sim: PitSim, now: number, shrink = 1) => {
   takePit(q, sim)
   const n = dropPit(q, sim, now)
   if (n === null) return
@@ -47,7 +47,7 @@ const frame = (q: PitQueue, sim: PitSim, now: number) => {
     bodies: [],
     drop: { n, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
     shocks: q.shocks.splice(0),
-    shrink: 1,
+    shrink,
     frame: q.frame,
   })
   q.frame = undefined
@@ -107,5 +107,42 @@ describe('emptying the ball pit', () => {
     pour(q, 5, now)
     run(q, sim, now, 1)
     expect(q.count).toBe(5)
+  })
+})
+
+describe('shocks on the ball pit', () => {
+  it('drops a shock while the pit has no ball, so the next pour does not jump', () => {
+    vi.stubGlobal('Worker', undefined)
+    const q = queue()
+    shockPit(q, 0, 0, 7, 3)
+    expect(q.shocks).toEqual([])
+  })
+
+  it('keeps a shock for balls a step in flight has poured, and sends it with the next step', () => {
+    vi.stubGlobal('Worker', FakeWorker)
+    const sim = startPit(400, 6)
+    const q = queue()
+    pour(q, 20, 0)
+    frame(q, sim, 0.1)
+    shockPit(q, 0, 0, 7, 3)
+    expect(q.shocks).toHaveLength(4)
+    FakeWorker.last!.deliver()
+    frame(q, sim, 0.12)
+    expect(q.count).toBe(20)
+    expect(q.shocks).toEqual([])
+  })
+
+  it('forgets the shocks still queued once the pit reports it has drained', () => {
+    vi.stubGlobal('Worker', undefined)
+    const sim = startPit(400, 6)
+    const q = queue()
+    pour(q, 20, 0)
+    const now = run(q, sim, 0, 1)
+    // The step that drains the pit is answered; a thump lands before the scene takes the answer.
+    frame(q, sim, now + 1 / 60, 0)
+    shockPit(q, 0, 0, 7, 3)
+    takePit(q, sim)
+    expect(q.count).toBe(0)
+    expect(q.shocks).toEqual([])
   })
 })

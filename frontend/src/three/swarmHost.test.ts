@@ -61,4 +61,16 @@ describe('PitHost', () => {
     expect(pushed).toBeGreaterThan(0)
     expect(host.step(step({ shrink: 0 })).count).toBe(0)
   })
+
+  it('throws the balls already down with a shock, not the ones the same step pours', () => {
+    const host = new PitHost(400, 6)
+    for (let i = 0; i < 10; i++) host.swarm.add(-1 + i * 0.22, 0.1, 0, 0, 0, 0, 0.1)
+    // A hard thump wide enough to reach anywhere the pour lands; one ball poured, so it meets no other on the way down.
+    const s = step({ bodies: [], shocks: [0, 0, 14, 20] })
+    s.drop.n = 1
+    host.step(s)
+    const vy = (i: number) => host.swarm.v[i * 3 + 1]
+    for (let i = 0; i < 10; i++) expect(vy(i)).toBeGreaterThan(0)
+    expect(vy(10)).toBeLessThan(0)
+  })
 })

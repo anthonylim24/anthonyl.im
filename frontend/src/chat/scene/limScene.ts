@@ -22,7 +22,7 @@ import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } f
 import { pitCountOf, pitLayout } from '../../three/pitLayout'
 import type { PitBody } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
-import { dropPit, emptyPit, takePit, type PitQueue } from './pitQueue'
+import { dropPit, emptyPit, shockPit, takePit, type PitQueue } from './pitQueue'
 import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
@@ -1042,7 +1042,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       toy.jelly.spin(0, 0, (Math.random() - 0.5) * k * 2)
     }
     // The ball pit round it jumps too.
-    pit?.shocks.push(x, z, Math.min(7, power * 1.6), 1.4 + power * 0.2)
+    if (pit) shockPit(pit, x, z, Math.min(7, power * 1.6), 1.4 + power * 0.2)
   }
 
   // ── Moves ────────────────────────────────────────────────────────
@@ -2641,7 +2641,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     shadows.renderOrder = 1
     shadows.userData.strength = u.lit ? 0.22 : 0.3
     scene.add(...fills, shadows)
-    const empty: PitQueue = { pending: 0, rate: PIT_RATE, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, frame: undefined }
+    const empty: PitQueue = { pending: 0, rate: PIT_RATE, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, frame: undefined }
     return {
       ...empty,
       fills, shadows,
