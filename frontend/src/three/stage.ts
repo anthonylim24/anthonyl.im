@@ -14,6 +14,7 @@
 import * as THREE from 'three/webgpu'
 import { float, time } from 'three/tsl'
 import type { Node } from 'three/webgpu'
+import { takeAdapter } from './canRender3D'
 
 export type StageOptions = {
   canvas: HTMLCanvasElement
@@ -62,14 +63,21 @@ export type Stage = {
  * did not make: give it back once the renderer is done, or every rebuild holds one more until the page
  * is collected and the browser starts dropping the oldest.
  */
-export function disposeRenderer(renderer: THREE.WebGPURenderer) {
+export function disposeRenderer(renderer: THREE.WebGPURenderer, device?: GPUDevice) {
   const gl = (renderer.backend as { gl?: WebGL2RenderingContext | null }).gl
-  void renderer.dispose().then(() => gl?.getExtension('WEBGL_lose_context')?.loseContext())
+  void renderer.dispose().then(() => {
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    // three destroys only a device it made itself.
+    device?.destroy()
+  })
 }
 
 export async function createStage({ canvas, host: initialHost, reducedMotion, maxDpr = 1.75, alpha = false, shed, crawl }: StageOptions): Promise<Stage> {
   let host: HTMLElement | null = initialHost
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha })
+  // The device comes from the adapter canRender3D's probe already found, as three would make it.
+  const adapter = takeAdapter()
+  const ownDevice = adapter ? await adapter.requestDevice({ requiredFeatures: [...adapter.features] as GPUFeatureName[] }).catch(() => undefined) : undefined
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha, ...(ownDevice && { device: ownDevice }) })
   let dpr = Math.min(window.devicePixelRatio, initialHost.clientWidth < 820 ? Math.min(maxDpr, 1.5) : maxDpr)
   renderer.setPixelRatio(dpr)
   renderer.toneMapping = THREE.NoToneMapping
@@ -214,7 +222,7 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
       io.disconnect()
       ro.disconnect()
       document.removeEventListener('visibilitychange', sync)
-      disposeRenderer(renderer)
+      disposeRenderer(renderer, ownDevice)
     },
   }
 }

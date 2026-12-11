@@ -4,7 +4,7 @@ import type { LimSceneOptions } from '../scene/limScene'
 import type { StageLoad } from '../LimStage'
 
 const capability = vi.hoisted(() => vi.fn(async () => true))
-vi.mock('@/three/canRender3D', () => ({ canRender3D: capability }))
+vi.mock('@/three/canRender3D', () => ({ canRender3D: capability, mayRender3D: () => true }))
 
 const scene = {
   enter: vi.fn(),

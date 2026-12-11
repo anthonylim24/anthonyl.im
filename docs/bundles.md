@@ -1,6 +1,6 @@
 # Bundle splitting
 
-Lim, Lab and BreathFlow check for a WebGPU adapter or accelerated WebGL2 before fetching the live scene. BreathFlow home shows its controls with the painted wash while the scene starts; the practice screen still hands off when its scene is ready, unavailable or taking too long.
+Lab and BreathFlow check for a WebGPU adapter or accelerated WebGL2 before fetching the live scene. Lim fetches its scene while that check runs (in any browser with WebGPU or WebGL2), and its stage makes its device from the adapter the check found (`takeAdapter`). BreathFlow home shows its controls with the painted wash while the scene starts; the practice screen still hands off when its scene is ready, unavailable or taking too long.
 
 On a cold visit to `/`, the entry primes Lim's route within the first-render grace period. This primes the painted stage and chat, not the live scene.
 

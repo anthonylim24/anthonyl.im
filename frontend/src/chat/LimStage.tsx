@@ -2,7 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import { sx } from '@/styles/merge'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { stage as s, chatbot } from '@/styles/chatbot.stylex'
-import { canRender3D } from '@/three/canRender3D'
+import { canRender3D, mayRender3D } from '@/three/canRender3D'
 import { LimArt } from './LimArt'
 import type { Stunt } from './eggs'
 import type { LimMood, LimReaction, LimScene, LimWorld, LoadStep, Score, ScoreEvent } from './scene/limScene'
@@ -206,6 +206,10 @@ export function LimStage({
       last = { step, done }
       if (!disposed) onLoadRef.current?.({ kind: 'loading', step, done, ...(renderer && { renderer }) })
     }
+    // The scene's code downloads while the probe asks for a GPU: waiting for its answer first cost
+    // about 2 s on a slow line. Only a browser with WebGL2 but no accelerated GPU fetches it for nothing.
+    const code = mayRender3D() ? import('./scene/limScene') : null
+    code?.catch(() => {})
     void (async () => {
       const supported = await canRender3D()
       if (disposed) return
@@ -214,7 +218,7 @@ export function LimStage({
         return
       }
       progress('code', 0)
-      const { createLimScene } = await import('./scene/limScene')
+      const { createLimScene } = await (code ?? import('./scene/limScene'))
       if (disposed) return
       progress('gpu', CODE_SHARE)
       setStage({ kind: 'loading' })
