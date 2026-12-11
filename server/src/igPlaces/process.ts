@@ -1,6 +1,6 @@
 // server/src/igPlaces/process.ts
 import type { IgJob, IgJobStep, PostPayload, ExtractionBundle, VotedPlace, EnrichedPlace, StoredMedia } from './types';
-import { NonRetryableError, RetryableError, WorkerDraining } from './types';
+import { MAX_PLACES_PER_POST, mostConfident, NonRetryableError, RetryableError, WorkerDraining } from './types';
 import type { BundleOpts } from './buildBundle';
 import type { Geocoder } from './geocode';
 import type { Queue } from './queue';
@@ -79,6 +79,33 @@ function requestedUrlOf(job: IgJob): string {
     if (isShareLink(pasted) && pasted.replace('/share/', '/') === key) return pasted;
   } catch { /* the key decides */ }
   return key;
+}
+
+/** Paid lookups (geocode, busyness) in flight at once for one job. */
+const LOOKUP_CONCURRENCY = 4;
+
+/** `fn` over `items`, at most `limit` at a time, results in input order. The
+ *  first rejection, or `signal` aborting, rejects the whole and starts no more. */
+async function mapLimit<T, R>(
+  items: T[], limit: number, fn: (item: T) => Promise<R>, signal?: AbortSignal,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  const run = async (): Promise<void> => {
+    while (!failed && next < items.length) {
+      const i = next++;
+      try {
+        signal?.throwIfAborted();
+        out[i] = await fn(items[i]);
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  return out;
 }
 
 /** Remove a download made by `prefetchVideo` (a file in its own temp dir). */
@@ -363,11 +390,19 @@ export function createProcessor(deps: ProcessorDeps) {
           voted.map(p => p.confidence_band).join(', '));
       }
 
+      // Every extractor's output is untrusted model text: only the most
+      // confident places reach the paid lookups.
+      if (voted.length > MAX_PLACES_PER_POST) {
+        log('extracting', 'warn',
+          `keeping the ${MAX_PLACES_PER_POST} most confident of ${voted.length} places`);
+        voted = mostConfident(voted);
+      }
+
       await step('geocoding');
-      log('geocoding', 'info', 'querying Google Places + Kakao in parallel');
-      const geocoded = await Promise.all(voted.map(v => deps.geocode(v, payload.locationTag, {
+      log('geocoding', 'info', 'querying Google Places + Kakao');
+      const geocoded = await mapLimit(voted, LOOKUP_CONCURRENCY, (v) => deps.geocode(v, payload.locationTag, {
         log: (level, message) => log('geocoding', level, message),
-      })));
+      }), signal);
       const srcCounts = geocoded.reduce((m, p) => {
         const k = p.geocode_source ?? 'none';
         m[k] = (m[k] ?? 0) + 1;
@@ -376,14 +411,17 @@ export function createProcessor(deps: ProcessorDeps) {
       log('geocoding', 'info',
         `geocode sources: ${Object.entries(srcCounts).map(([k, v]) => `${k}=${v}`).join(' ')}`);
 
-      // Best-effort busyness enrichment — runs in parallel across places.
+      // Best-effort busyness enrichment, a few places at a time.
       // Failures are logged but never block saving.
       let enriched: EnrichedPlace[];
       if (deps.fetchBusyness && geocoded.length > 0) {
-        log('geocoding', 'info', 'fetching busyness data in parallel');
-        const busynessResults = await Promise.allSettled(
-          geocoded.map((p) => deps.fetchBusyness!(p)),
-        );
+        log('geocoding', 'info', 'fetching busyness data');
+        const fetchBusyness = deps.fetchBusyness;
+        const busynessResults = await mapLimit(geocoded, LOOKUP_CONCURRENCY, (p) =>
+          fetchBusyness(p).then(
+            (value) => ({ status: 'fulfilled' as const, value }),
+            () => ({ status: 'rejected' as const }),
+          ), signal);
         enriched = geocoded.map((p, i) => {
           const r = busynessResults[i];
           if (r.status === 'fulfilled') {

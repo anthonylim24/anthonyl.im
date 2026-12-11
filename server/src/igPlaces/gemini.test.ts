@@ -1,5 +1,6 @@
 import { test, expect, describe, mock } from 'bun:test';
 import {
+  createGeminiCarouselAnalyzer,
   createGeminiExtractor,
   createGeminiPlaceResolver,
   createGeminiVideoAnalyzer,
@@ -9,9 +10,14 @@ import {
   GEMINI_FALLBACK_MODEL,
   GEMINI_MODEL,
   geminiThinking,
+  IG_MAX_OUTPUT_TOKENS,
+  jsonObjectIn,
+  MAX_REPLY_CHARS,
+  parseAnalyzerOutput,
+  parseGeminiPlaces,
   resetGeminiModelFallback,
 } from './gemini';
-import type { ExtractionBundle } from './types';
+import { MAX_PLACES_PER_POST, type ExtractionBundle } from './types';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -339,6 +345,7 @@ describe('createGeminiVideoTranscriber', () => {
       expect(result.places[0].confidence_band).toBe('high');
       // Maps grounding tool MUST be enabled
       expect(capturedBody.tools).toEqual([{ googleMaps: {} }]);
+      expect(capturedBody.generationConfig.maxOutputTokens).toBe(IG_MAX_OUTPUT_TOKENS.analyzer);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -367,6 +374,34 @@ describe('createGeminiVideoTranscriber', () => {
       expect(result.places[0]).toMatchObject({
         name: 'Tak', city: null, confidence: 0, confidence_band: 'low', signal_source: 'transcript',
       });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('analyzer: a reply cut off at the output cap rejects, so the media fallback runs', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gemini-test-'));
+    const path = join(dir, 'video.mp4');
+    await writeFile(path, new Uint8Array(64));
+    try {
+      const fetch = mock(async (input: string, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : (input as Request).url;
+        if (url.endsWith('/upload/v1beta/files') && init?.method === 'POST') {
+          return new Response(null, { status: 200, headers: { 'x-goog-upload-url': 'https://upload.example/u5' } });
+        }
+        if (url === 'https://upload.example/u5') {
+          return new Response(JSON.stringify({ file: { name: 'files/c', uri: 'gs://c', state: 'ACTIVE' } }), { status: 200 });
+        }
+        if (url.endsWith(':generateContent')) {
+          return new Response(JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '{"transcript": "so we went to' }] }, finishReason: 'MAX_TOKENS' }],
+          }), { status: 200 });
+        }
+        throw new Error(`unexpected: ${url}`);
+      }) as unknown as typeof globalThis.fetch;
+      const post = { shortcode: 'abc', url: 'https://x', caption: '', mediaItems: [{ type: 'video' as const, url: 'x' }], source: 'bright-data' as const };
+      await expect(createGeminiVideoAnalyzer({ apiKey: 'k', fetch })(post, path)).rejects.toThrow(/output cap/);
+      await expect(createGeminiCarouselAnalyzer({ apiKey: 'k', fetch })(post, [path])).rejects.toThrow(/output cap/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -525,5 +560,57 @@ describe('the importer model', () => {
     const { asked, f } = fake(() => new Response('', { status: 429 }));
     expect((await fetchImporterModel(f, IMPORTER, { method: 'POST' })).status).toBe(429);
     expect(asked).toEqual([IMPORTER]);
+  });
+});
+
+describe('untrusted reply size', () => {
+  const manyPlaces = (n: number) => Array.from({ length: n }, (_, i) => ({
+    name: `Place ${i}`, confidence: (i % 100) / 100, category: 'cafe',
+  }));
+
+  test('a long run of { with no } is not JSON, and finding that out is fast', () => {
+    const reply = '{'.repeat(200_000);
+    const started = performance.now();
+    expect(jsonObjectIn(reply)).toBeNull();
+    expect(parseGeminiPlaces(reply)).toEqual([]);
+    expect(parseAnalyzerOutput(reply).places).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  test('the object runs from the first { to the last }, and anything else is null', () => {
+    expect(jsonObjectIn('```json\n{"a":{"b":1}}\n```')).toEqual({ a: { b: 1 } });
+    expect(jsonObjectIn('} then {')).toBeNull();
+    expect(jsonObjectIn('no braces')).toBeNull();
+    expect(jsonObjectIn('{not json}')).toBeNull();
+  });
+
+  test('a reply over the size cap is not parsed', () => {
+    const reply = JSON.stringify({ places: [{ name: 'Cafe', confidence: 0.9 }], pad: 'x'.repeat(MAX_REPLY_CHARS) });
+    expect(jsonObjectIn(reply)).toBeNull();
+    expect(parseGeminiPlaces(reply)).toEqual([]);
+  });
+
+  test('a reply listing 500 places keeps only the most confident, in their order', () => {
+    const reply = JSON.stringify({ places: manyPlaces(500) });
+    const extracted = parseGeminiPlaces(reply);
+    const analyzed = parseAnalyzerOutput(reply).places;
+    for (const out of [extracted, analyzed]) {
+      expect(out.length).toBe(MAX_PLACES_PER_POST);
+      expect(out.every((p) => p.confidence >= 0.95)).toBe(true);
+      expect(out.map((p) => p.name)).toEqual(out.map((p) => p.name).sort((a, b) =>
+        Number(a.split(' ')[1]) - Number(b.split(' ')[1])));
+    }
+  });
+
+  test('the text extractor and the resolver cap the model\'s output', async () => {
+    const bodies: any[] = [];
+    const fetch = mock(async (_input: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(init!.body as string));
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"places":[]}' }] } }] }));
+    }) as unknown as typeof globalThis.fetch;
+    await createGeminiExtractor({ apiKey: 'k', fetch })(baseBundle);
+    await createGeminiPlaceResolver({ apiKey: 'k', fetch })({ name: 'Cafe' });
+    expect(bodies.map((b) => b.generationConfig.maxOutputTokens))
+      .toEqual([IG_MAX_OUTPUT_TOKENS.extract, IG_MAX_OUTPUT_TOKENS.resolver]);
   });
 });
