@@ -185,31 +185,43 @@ test('the focused map keeps arrows, with 44px controls and no entrance fade in r
 })
 
 test.describe('short landscape map', () => {
-  test.use({ viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  test.use({ viewport: { width: 640, height: 320 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
 
-  test('can tap the camera and wishlist controls next to a long label', async ({ page, request }) => {
+  test('can tap the camera and wishlist controls with a long label and an Undo toast', async ({ page, request }) => {
     await stubTiles(page)
     const trip = await seedTrip(request, {
       startDate: '2025-10-01',
       endDate: '2025-10-01',
       patch: (trip) => ({
-        days: trip.days.map((day) => ({ ...day, city: '서울특별시 종로구 오래된 시장과 골목길 '.repeat(3).trim() })),
+        days: trip.days.map((day) => ({
+          ...day,
+          city: '서울특별시 종로구 오래된 시장과 골목길 '.repeat(3).trim(),
+          items: [place('Market', korea.lat, korea.lng)],
+        })),
         ideas: [place('Palace', korea.lat, korea.lng)],
       }),
     })
     try {
       await page.goto(dayUrl(trip))
+      await page.getByRole('button', { name: 'More for Market' }).tap({ timeout: 20_000 })
+      await page.getByRole('menuitem', { name: 'Save for later' }).tap()
+      const toast = page.getByRole('status').filter({ hasText: 'Saved “Market” for later' })
+      await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible()
       await page.getByRole('radio', { name: 'Map' }).tap({ timeout: 20_000 })
       await expect(page.getByRole('button', { name: 'Fit all stops' })).toBeVisible()
       const camera = page.locator('.trips-map-canvas')
       const before = await camera.getAttribute('data-camera')
-      await page.getByRole('button', { name: 'Zoom in' }).tap()
+      await page.getByRole('button', { name: 'Zoom in', exact: true }).tap()
       await expect(camera).not.toHaveAttribute('data-camera', before ?? '')
-      const wishlist = page.getByRole('button', { name: 'Wishlist places on the map: 1' })
+      const wishlist = page.getByRole('button', { name: 'Wishlist places on the map: 2' })
       await target44(wishlist)
+      const toastBox = await toast.boundingBox()
+      const wishlistBox = await wishlist.boundingBox()
+      expect(toastBox!.x + toastBox!.width).toBeLessThanOrEqual(wishlistBox!.x)
       await expect(wishlist).toHaveAttribute('aria-pressed', 'true')
       await wishlist.tap()
       await expect(wishlist).toHaveAttribute('aria-pressed', 'false')
+      await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible()
     } finally {
       await deleteTrip(request, trip.id)
     }

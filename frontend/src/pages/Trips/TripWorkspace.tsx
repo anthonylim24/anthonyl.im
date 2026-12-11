@@ -1209,7 +1209,7 @@ function Workspace() {
       </p>
       {printer.node}
       {(toast || flash || sync.k === "conflict" || editor.notice || lodgingNudge || overlayProblem) && (
-        <div {...sx(s.dock)}>
+        <div {...sx(s.dock, showMap && s.dockOnMap)}>
           {toast && <UndoToast key={toast.id} entry={toast} hold={locked || instagram !== null} onUndo={() => undoLast(true)} onExpire={expireToast} />}
           {sync.k === "conflict" && (
             <div {...sx(s.dockItem)} role="alert">
