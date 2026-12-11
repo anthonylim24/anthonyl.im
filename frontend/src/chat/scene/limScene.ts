@@ -3198,7 +3198,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     for (const o of shown) o.visible = false
     report(0.7)
     await breathe()
-    paint()
+    // A whole still frame, not a bare paint: the skin and the face are placed before it draws. Painted as it
+    // stood, the eyes sat at the origin at full size, and under reduced motion on a phone that picture showed
+    // for a frame after the hand-off as a giant eyeball over the rug.
+    frame(0)
     // The first frames that move anything run the simulation cold, slow enough to stall the entrance.
     // A few real ones here, behind the cover, get it compiled for these very bodies. (Reduced motion
     // never moves anything.)
