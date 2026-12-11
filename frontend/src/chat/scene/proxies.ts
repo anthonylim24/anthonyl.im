@@ -68,6 +68,10 @@ function createBodies() {
     rimColor: uniform(new THREE.Color(1, 1, 1)),
     /** The ambient the studio's environment gives a surface facing up. */
     sky: uniform(new THREE.Color(1, 1, 1)),
+    /** The rig's light against the calm studio's, per channel (1 when calm): what the floor's pool takes on. */
+    pool: uniform(new THREE.Color(1, 1, 1)),
+    /** The glow on the stage behind Lim (colour times strength, black for none): a reveal's backlight. */
+    back: uniform(new THREE.Color(0, 0, 0)),
     /** Fill the slots from the stage's bodies (world bounds); `put` returns false once the set is full. */
     refill(fill: (put: (lo: ArrayLike<number>, hi: ArrayLike<number>, color: THREE.Color, through: number, lamp?: number) => boolean) => void) {
       let n = 0

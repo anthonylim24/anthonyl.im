@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import type { Proxies } from './proxies'
-import { RATE, createLevels, drift, easeRig, rigTarget, sweepYaw, type RigInput } from './rig'
+import { RATE, createLevels, drift, easeRig, rigTarget, sweepYaw, type Levels, type RigInput } from './rig'
 import studioUrl from './studio.hdr?url'
 
 export type Lighting = {
@@ -24,6 +24,16 @@ export type Lighting = {
   update(input: RigInput, dt: number, t: number, still: boolean): boolean
   dispose(): void
 }
+
+const mix = new THREE.Color()
+const ref = new THREE.Color()
+const part = new THREE.Color()
+/** The light the rig throws on the stage at `l`: the key, half the fill and a little of the rim. */
+const stageLight = (l: Levels, out: THREE.Color) =>
+  out.copy(l.keyColor).multiplyScalar(l.key)
+    .add(part.copy(l.fillColor).multiplyScalar(0.5 * l.fill))
+    .add(part.copy(l.rimColor).multiplyScalar(0.3 * l.rim))
+const clamp = (x: number) => THREE.MathUtils.clamp(x, 0.45, 1.6)
 
 export function createLighting(scene: THREE.Scene, proxies: Proxies, renderer: THREE.Renderer): Lighting {
   const lights = new THREE.Group()
@@ -46,6 +56,9 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies, renderer: T
 
   const target = createLevels()
   const cur = createLevels()
+  // The calm studio for the same night, place and toys: the floor's pool is the rig's light against it.
+  const calm = createLevels()
+  const calmIn = {} as RigInput
   let first = true
   const aim = new THREE.Spherical().setFromVector3(KEY_AT)
   const at = new THREE.Spherical()
@@ -93,6 +106,14 @@ export function createLighting(scene: THREE.Scene, proxies: Proxies, renderer: T
       proxies.keyColor.value.copy(key.color).multiplyScalar(key.intensity)
       proxies.rimColor.value.copy(rim.color).multiplyScalar(rim.intensity)
       proxies.sky.value.copy(cur.sky).multiplyScalar(scene.environmentIntensity)
+      Object.assign(calmIn, input)
+      calmIn.cue = 'calm'
+      calmIn.pop = 0
+      rigTarget(calmIn, calm)
+      const pool = proxies.pool.value
+      const [a, b] = [stageLight(cur, mix), stageLight(calm, ref)]
+      pool.setRGB(clamp(a.r / b.r), clamp(a.g / b.g), clamp(a.b / b.b))
+      proxies.back.value.copy(cur.backColor).multiplyScalar(cur.back)
       return moving || (!still && (cur.sweep > 0.001 || input.pop > 0))
     },
     dispose() {

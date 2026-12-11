@@ -21,6 +21,10 @@ describe('cueOf', () => {
     expect(cueOf({ ...base, sleeping: true })).toBe('sleepy')
     expect(cueOf(base)).toBe('calm')
   })
+  it('lets the mood outrank a face still showing', () => {
+    expect(cueOf({ ...base, mood: 'sad', face: 'happy' })).toBe('sad')
+    expect(cueOf({ ...base, mood: 'happy', face: 'sad' })).toBe('happy')
+  })
 })
 
 describe('rigTarget', () => {
@@ -86,7 +90,9 @@ describe('rigTarget', () => {
     expect(swell(POP_S / 2)).toBeCloseTo(1)
     // No step anywhere: a twentieth of the swell moves it by under a fifth.
     for (let s = 0; s < POP_S; s += POP_S / 20) expect(Math.abs(swell(s + POP_S / 20) - swell(s))).toBeLessThan(0.2)
-    expect(at({ pop: 1 }).key).toBeGreaterThan(at().key * 1.2)
+    expect(at({ pop: 1 }).key).toBeGreaterThan(at().key * 1.5)
+    expect(at({ pop: 1 }).back).toBeGreaterThan(0.4)
+    expect(at().back).toBe(0)
   })
 })
 

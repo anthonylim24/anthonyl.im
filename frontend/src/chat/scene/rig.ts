@@ -41,6 +41,9 @@ export type Levels = {
   sky: THREE.Color
   /** How far the thinking sweep swings the key, 0 to 1. */
   sweep: number
+  /** The glow on the stage behind Lim (0 none), in `backColor`: a reveal's backlight. */
+  back: number
+  backColor: THREE.Color
 }
 
 // Bright and cartoonish: a strong ambient and fill keep the shadow sides light, as an animated short would.
@@ -61,25 +64,30 @@ type Gel = readonly [hex: string, share: number]
 type Dial = { key: number; front: number; fill: number; rim: number; env: number; keyGel?: Gel; fillGel?: Gel; rimGel?: Gel; sweep: number }
 
 /**
- * Each cue as a multiplier on the day/night level and a gel on some lights. Small numbers on purpose:
- * a mood reads in the highlights and the edge of the jelly, not as a coloured room.
+ * Each cue as a multiplier on the day/night level and a gel on some lights. Bold enough that the cue
+ * reads with the face hidden (in the jelly's colour, its edge and the floor's pool), never a coloured room:
+ * a gel is a tint by `gel`'s rule, and the room's ambient only steps.
  */
 export const CUES: Record<Cue, Dial> = {
   calm: { key: 1, front: 1, fill: 1, rim: 1, env: 1, sweep: 0 },
-  // The key leans back and swings slowly across Lim while a reply is made; a cool rim picks out the edge.
-  thinking: { key: 0.88, front: 0.92, fill: 1, rim: 1.2, env: 0.96, rimGel: ['#C4D8FF', 0.55], sweep: 1 },
+  // The key leans back, cools and swings across Lim while a reply is made; a cyan rim picks out the edge.
+  thinking: { key: 0.82, front: 0.86, fill: 1.08, rim: 1.8, env: 0.9, keyGel: ['#C6DAFF', 0.55], fillGel: ['#C8B8FF', 0.6], rimGel: ['#8CD6FF', 0.85], sweep: 1 },
   // A speaking light: the front lifts onto the face, a touch warmer.
-  talking: { key: 1.04, front: 1.18, fill: 1, rim: 1, env: 1, keyGel: ['#FFE6CF', 0.3], sweep: 0 },
-  // Warm gold key and a pink rim.
-  happy: { key: 1.14, front: 1.06, fill: 1, rim: 1.15, env: 1, keyGel: ['#FFC98F', 0.6], rimGel: ['#FFA8C8', 0.7], sweep: 0 },
-  // The key dims and cools, the fill turns blue, the room steps down a little.
-  sad: { key: 0.75, front: 0.85, fill: 1.2, rim: 0.95, env: 0.86, keyGel: ['#D2DEFF', 0.6], fillGel: ['#A8C0FF', 0.7], rimGel: ['#BCCFFF', 0.55], sweep: 0 },
+  talking: { key: 1.06, front: 1.26, fill: 1, rim: 1.1, env: 1, keyGel: ['#FFDDBE', 0.45], sweep: 0 },
+  // Warm gold key, a rosy fill and a pink rim.
+  happy: { key: 1.22, front: 1.1, fill: 1.08, rim: 1.7, env: 1.03, keyGel: ['#FFC488', 0.85], fillGel: ['#FFC4DA', 0.6], rimGel: ['#FF9CC4', 0.9], sweep: 0 },
+  // The key dims and cools, the fill turns blue, the room steps down.
+  sad: { key: 0.62, front: 0.78, fill: 1.3, rim: 1.25, env: 0.8, keyGel: ['#BCCEFF', 0.85], fillGel: ['#9DB6FF', 0.9], rimGel: ['#A8BEFF', 0.8], sweep: 0 },
   // A low warm night-light.
-  sleepy: { key: 0.84, front: 0.82, fill: 0.95, rim: 0.9, env: 0.9, keyGel: ['#FFD9BC', 0.35], sweep: 0 },
+  sleepy: { key: 0.8, front: 0.8, fill: 0.95, rim: 0.9, env: 0.88, keyGel: ['#FFD2B0', 0.5], sweep: 0 },
 }
 
-/** The key's lift at the top of a reveal's swell (front gets two thirds of it). */
-const POP = 0.32
+/** The key's lift at the top of a reveal's swell (front gets two thirds of it), and its gel there. */
+const POP = 0.7
+const POP_GEL = '#FFD9A8'
+const POP_RIM = '#FFB2D4'
+/** How brightly the stage glows behind Lim at the top of a reveal's swell (`back`). */
+const POP_BACK = 0.6
 /** How long a reveal's swell lasts, rise and fall, in seconds. */
 export const POP_S = 1.4
 /** A place's sun tints the key this far, its sky the fill and the room. */
@@ -88,11 +96,17 @@ const PLACE_SKY = 0.4
 /** The toys' mean colour on the fill. */
 const TOY_BOUNCE = 0.18
 
-/** The cue for what Lim is doing: a reply in the making first, then the face. */
+/**
+ * The cue for what Lim is doing: a reply in the making first, then the mood, then the face. A face lingers
+ * after its mood has moved on (a beam holds for seconds), so the mood outranks it: a sad mood under a
+ * happy face still showing is sad.
+ */
 export function cueOf(s: { mood: string; face: string; conjuring: boolean; sleeping: boolean }): Cue {
   if (s.conjuring || s.mood === 'thinking') return 'thinking'
-  if (s.face === 'happy' || s.mood === 'happy') return 'happy'
-  if (s.mood === 'sad' || s.face === 'sad') return 'sad'
+  if (s.mood === 'sad') return 'sad'
+  if (s.mood === 'happy') return 'happy'
+  if (s.face === 'happy') return 'happy'
+  if (s.face === 'sad') return 'sad'
   if (s.mood === 'talking') return 'talking'
   if (s.sleeping || s.face === 'sleepy' || s.face === 'asleep') return 'sleepy'
   return 'calm'
@@ -113,8 +127,8 @@ function gel(c: THREE.Color, hex: string | THREE.Color, share: number) {
 
 export function createLevels(): Levels {
   return {
-    env: 0, key: 0, front: 0, fill: 0, rim: 0, sweep: 0,
-    keyColor: new THREE.Color(), frontColor: new THREE.Color(), fillColor: new THREE.Color(), rimColor: new THREE.Color(), sky: new THREE.Color(),
+    env: 0, key: 0, front: 0, fill: 0, rim: 0, sweep: 0, back: 0,
+    keyColor: new THREE.Color(), frontColor: new THREE.Color(), fillColor: new THREE.Color(), rimColor: new THREE.Color(), sky: new THREE.Color(), backColor: new THREE.Color(),
   }
 }
 
@@ -130,28 +144,34 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   out.key = k(DAY.key, NIGHT.key) * d.key * (1 + POP * pop)
   out.front = k(DAY.front, NIGHT.front) * d.front * (1 + POP * 0.66 * pop)
   out.fill = k(DAY.fill, NIGHT.fill) * d.fill
-  out.rim = k(DAY.rim, NIGHT.rim) * d.rim
+  out.rim = k(DAY.rim, NIGHT.rim) * d.rim * (1 + 0.5 * pop)
   out.sweep = d.sweep
+  out.back = POP_BACK * pop
 
   const place = THREE.MathUtils.clamp(input.place, 0, 1)
   out.keyColor.set(BASE.key).lerp(scratch.set(BASE.nightKey), n)
   gel(out.keyColor, input.placeKey, PLACE_KEY * place)
-  if (d.keyGel) gel(out.keyColor, d.keyGel[0], d.keyGel[1] * g)
+  // A place's sun already colours the key: the cue's gel gives way to it a little, or gold on gold turns orange.
+  if (d.keyGel) gel(out.keyColor, d.keyGel[0], d.keyGel[1] * g * (1 - 0.35 * place))
+  gel(out.keyColor, POP_GEL, 0.6 * pop)
   out.frontColor.set(BASE.front)
   if (d.keyGel) gel(out.frontColor, d.keyGel[0], d.keyGel[1] * g * 0.5)
+  gel(out.frontColor, POP_GEL, 0.4 * pop)
   out.fillColor.set(BASE.fill)
   gel(out.fillColor, input.placeSky, PLACE_SKY * place)
   if (input.toys) gel(out.fillColor, input.toys, TOY_BOUNCE * g)
   if (d.fillGel) gel(out.fillColor, d.fillGel[0], d.fillGel[1] * g)
   out.rimColor.set(BASE.rim)
   if (d.rimGel) gel(out.rimColor, d.rimGel[0], d.rimGel[1] * g)
+  gel(out.rimColor, POP_RIM, 0.7 * pop)
+  out.backColor.copy(out.rimColor).lerp(scratch.set(POP_GEL), 0.5)
   out.sky.set(BASE.sky)
   gel(out.sky, input.placeSky, PLACE_SKY * place)
   return out
 }
 
-const SCALARS = ['env', 'key', 'front', 'fill', 'rim', 'sweep'] as const
-const COLORS = ['keyColor', 'frontColor', 'fillColor', 'rimColor', 'sky'] as const
+const SCALARS = ['env', 'key', 'front', 'fill', 'rim', 'sweep', 'back'] as const
+const COLORS = ['keyColor', 'frontColor', 'fillColor', 'rimColor', 'sky', 'backColor'] as const
 
 /** Ease `cur` toward `target` by `k` (1 snaps). True while anything is still visibly on its way. */
 export function easeRig(cur: Levels, target: Levels, k: number): boolean {
@@ -183,7 +203,10 @@ export function drift(t: number): [number, number] {
   return [0.05 * Math.sin((2 * Math.PI * t) / 23), 0.03 * Math.sin((2 * Math.PI * t) / 31 + 1)]
 }
 
-/** The thinking sweep's yaw at `t` for a sweep amount (0 to 1): a slow swing across Lim, 3.6 s a pass. */
+/**
+ * The thinking sweep's yaw at `t` for a sweep amount (0 to 1): a slow swing across Lim, 4.4 s a pass, wide
+ * enough that the softbox's highlight travels across the jelly and the floor's pool across the mat.
+ */
 export function sweepYaw(t: number, sweep: number): number {
-  return sweep * 0.16 * Math.sin((2 * Math.PI * t) / 3.6)
+  return sweep * 0.45 * Math.sin((2 * Math.PI * t) / 4.4)
 }
