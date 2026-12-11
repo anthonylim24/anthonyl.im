@@ -3,6 +3,7 @@ import type Groq from 'groq-sdk';
 import type { ExtractionBundle, RawExtractedPlace, VotedPlace, IgSignalSource } from './types';
 import { RetryableError } from './types';
 import { canonicalize, levenshteinDistance, fuzzyEq as _fuzzyEq } from './textMatch';
+import { requestDeadline } from './requestDeadline';
 export { canonicalize, levenshteinDistance };
 
 export const SYSTEM_PROMPT = `You extract real-world places from a social-media travel or food post. The post can be about anywhere in the world; work out the city and country from the caption, hashtags, account name, language and location tag.
@@ -94,6 +95,7 @@ export type ExtractLog = (level: 'info'|'warn'|'error', message: string) => Prom
 
 export interface ExtractorOpts {
   log?: ExtractLog;
+  signal?: AbortSignal;
 }
 
 export interface ExtractorDeps {
@@ -116,6 +118,7 @@ async function callCerebras(
   body: Record<string, unknown>,
   apiKey: string,
   f: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<{ choices?: Array<{ message?: { content?: string } }> }> {
   const r = await f(CEREBRAS_URL, {
     method: 'POST',
@@ -124,7 +127,7 @@ async function callCerebras(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
+    signal: requestDeadline(30_000, signal),
   });
   if (r.status === 429) {
     const err = new Error('cerebras rate-limited') as Error & { status: number; retryAfter?: number };
@@ -146,6 +149,8 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
   const cerebrasFetch = deps.cerebrasFetch ?? fetch;
 
   return async function extract(bundle, opts = {}) {
+    const { signal } = opts;
+    signal?.throwIfAborted();
     const log = opts.log ?? (async () => {});
     const userMsg = renderBundle(bundle);
 
@@ -174,8 +179,9 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
     const calls = await Promise.all(Array.from({ length: runs }, async () => {
       // Primary: Groq
       try {
-        return parseRun(await deps.groq.chat.completions.create(groqParams as any));
+        return parseRun(await deps.groq.chat.completions.create(groqParams as any, { signal }));
       } catch (err: any) {
+        signal?.throwIfAborted();
         const status = err?.status ?? err?.response?.status;
         if (status !== 429) {
           console.warn('[ig:extract] groq call failed:', err?.message ?? err);
@@ -186,9 +192,10 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
         if (deps.cerebrasApiKey) {
           try {
             cerebrasFallbacksUsed += 1;
-            const c = await callCerebras(cerebrasParams, deps.cerebrasApiKey, cerebrasFetch);
+            const c = await callCerebras(cerebrasParams, deps.cerebrasApiKey, cerebrasFetch, signal);
             return parseRun(c);
           } catch (err2: any) {
+            signal?.throwIfAborted();
             const status2 = err2?.status;
             if (status2 === 429) {
               // Both providers rate-limited — re-queue.
@@ -248,6 +255,24 @@ const fuzzyEq = _fuzzyEq;
 
 interface Bucket { reps: RawExtractedPlace[]; signals: Set<IgSignalSource>; }
 
+function addressesCompatible(a: RawExtractedPlace, b: RawExtractedPlace): boolean {
+  const normalize = (address: string | null) => address?.normalize('NFKC').toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+  const first = normalize(a.address);
+  const second = normalize(b.address);
+  return !first || !second || first === second || first.startsWith(second + ' ') || second.startsWith(first + ' ');
+}
+
+function sameExtractedPlace(a: RawExtractedPlace, b: RawExtractedPlace): boolean {
+  if (fuzzyEq(a.name, b.name)) return true;
+  const city = canonicalize(a.city ?? '');
+  if (!city || city !== canonicalize(b.city ?? '')) return false;
+  return [a.name, a.name_romanized].some((name) => {
+    const alias = canonicalize(name ?? '');
+    return alias && [b.name, b.name_romanized].some((other) => alias === canonicalize(other ?? ''));
+  });
+}
+
 export function voteMerge(runs: RawExtractedPlace[][], source: string): VotedPlace[] {
   // 1. filter by substring-quote. Normalize whitespace on both sides — the
   //    LLM frequently collapses newlines/multiple spaces in its quote even
@@ -258,12 +283,13 @@ export function voteMerge(runs: RawExtractedPlace[][], source: string): VotedPla
   const filtered: RawExtractedPlace[][] = runs.map(r =>
     r.filter(p => p.supporting_quote && normalizedSource.includes(normalizeWhitespace(p.supporting_quote))));
 
-  // 2. bucket fuzzy-matched places across runs (one entry per run per bucket)
+  // 2. bucket by name or a matching alias in the same city (one vote per run)
   const buckets: Bucket[] = [];
   for (const run of filtered) {
     const seenInRun = new Set<Bucket>();
     for (const p of run) {
-      const bucket = buckets.find(b => b.reps.some(r => fuzzyEq(r.name, p.name)));
+      const bucket = buckets.find(b =>
+        b.reps.every(r => addressesCompatible(r, p)) && b.reps.some(r => sameExtractedPlace(r, p)));
       if (bucket && !seenInRun.has(bucket)) {
         bucket.reps.push(p); bucket.signals.add(p.signal_source); seenInRun.add(bucket);
       } else if (!bucket) {

@@ -39,7 +39,7 @@ export interface IgMedia {
   url: string
 }
 
-export interface IgJob {
+export interface IgJobProgress {
   id: number
   url: string
   status: IgJobStatus
@@ -51,6 +51,9 @@ export interface IgJob {
   updated_at: string
   post_id: number | null
   skip_video?: boolean | null
+}
+
+export interface IgJob extends IgJobProgress {
   places: IgPlace[]
   post_preview: {
     caption: string | null
@@ -136,11 +139,12 @@ const submitEffect = Effect.fn("Instagram.submit")(function* (getToken: GetToken
   return yield* parseJson<SubmitResult>(res)
 })
 
-const jobsEffect = Effect.fn("Instagram.jobs")(function* (getToken: GetToken, limit: number) {
+const jobsEffect = Effect.fn("Instagram.jobs")(function* (getToken: GetToken, limit: number, progress: boolean) {
   const token = yield* readAuthToken(getToken)
-  const res = yield* fetchApi(`${BASE}/jobs?limit=${limit}&logs=0`, { headers: bearerHeaders(token), cache: "no-store" })
+  const view = progress ? "view=progress" : "logs=0"
+  const res = yield* fetchApi(`${BASE}/jobs?limit=${limit}&${view}`, { headers: bearerHeaders(token), cache: "no-store" })
   yield* check(res)
-  return normalizeJobs(yield* parseJson<unknown>(res))
+  return yield* parseJson<unknown>(res)
 })
 
 const jobActionEffect = Effect.fn("Instagram.jobAction")(function* (
@@ -184,8 +188,13 @@ export function submitPosts(getToken: GetToken, urls: string[], skipVideo: boole
   return runPromise(submitEffect(getToken, urls, skipVideo))
 }
 
-export function listJobs(getToken: GetToken, limit = 30): Promise<IgJob[]> {
-  return runPromise(jobsEffect(getToken, limit))
+export function listJobs(getToken: GetToken, limit?: number): Promise<IgJob[]>
+export function listJobs(getToken: GetToken, limit: number, view: "progress"): Promise<IgJobProgress[]>
+export async function listJobs(getToken: GetToken, limit = 30, view?: "progress"): Promise<IgJobProgress[]> {
+  const body = await runPromise(jobsEffect(getToken, limit, view === "progress"))
+  return view === "progress"
+    ? asArray<IgJobProgress | null>(body).filter((job): job is IgJobProgress => job != null && typeof job === "object")
+    : normalizeJobs(body)
 }
 
 /** Re-queue a post that failed. */

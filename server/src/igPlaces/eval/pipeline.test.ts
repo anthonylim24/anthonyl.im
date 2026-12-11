@@ -1,0 +1,198 @@
+import { expect, test } from 'bun:test';
+import Groq from 'groq-sdk';
+import { createBundleBuilder } from '../buildBundle';
+import { createExtractor } from '../extractPlaces';
+import { createBusynessFetcher } from '../fetchBusyness';
+import { createGeminiExtractor, parseGeminiPlaces } from '../gemini';
+import { createGeocoder, realGoogleLookup } from '../geocode';
+import { createProcessor } from '../process';
+import type { EnrichedPlace, IgJob, IgJobStep, PostPayload, RawExtractedPlace } from '../types';
+import { pipelineFixtures, venue, type PipelineFixture, type Reply } from './pipelineFixtures';
+import { scorePipeline } from './pipelineScore';
+
+function responsePlaces(replies: Reply[] = [], prompt: string): RawExtractedPlace[] {
+  return replies.filter(({ quote, source }) => {
+    if (!source || source === 'caption') return prompt.includes(quote);
+    return prompt.includes(`[${source === 'comment' ? 'comments' : source}`) && prompt.includes(quote);
+  }).map(({ key, alias, address, mention, quote, source }) => {
+    const v = venue(key);
+    return {
+      name: alias ? v.aliases![0]! : v.name, name_romanized: alias ? v.name : v.aliases?.[0] ?? null,
+      city: v.city, address: address ?? null, category: v.category, confidence: 0.99,
+      is_subject: !mention, supporting_quote: quote, signal_source: source ?? 'caption',
+    };
+  });
+}
+
+const STEP_ORDER: IgJobStep[] = ['fetching', 'bundling', 'extracting', 'geocoding', 'saving'];
+
+async function replay(fixture: PipelineFixture) {
+  const calls: Record<string, number> = {};
+  const stages: IgJobStep[] = [];
+  const controller = new AbortController();
+  const count = (name: string) => { calls[name] = (calls[name] ?? 0) + 1; };
+  let canceledRequest = false;
+  async function maybeDeadline(stage: PipelineFixture['deadline'], signal?: AbortSignal | null) {
+    if (stage !== fixture.deadline) return;
+    if (!signal) throw new Error('Missing provider signal');
+    return new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => {
+        canceledRequest = true;
+        reject(signal.reason);
+      }, { once: true });
+      controller.abort(new Error('job deadline exceeded'));
+    });
+  }
+  const shortcode = 'fixture';
+  const url = `https://www.instagram.com/${fixture.media === 'video' ? 'reel' : 'p'}/${shortcode}/`;
+  const job: IgJob = {
+    id: 1, userId: 'fixture-user', url, dedupeKey: url, step: 'queued', stepStartedAt: null,
+    attempts: 1, maxAttempts: 3, lastError: null, scheduledFor: '2026-01-01', postId: null,
+    skipVideo: !!fixture.quick, status: 'running', lockedAt: '2026-01-01', lockedBy: 'eval',
+  };
+  const keys = [...new Set([...fixture.expected, ...(fixture.text ?? []), ...(fixture.groq ?? [])].map(({ key }) => key))];
+  const payload: PostPayload = {
+    shortcode: fixture.wrongShortcode ? 'other' : shortcode, caption: fixture.caption, raw: {}, source: 'bright-data',
+    mediaItems: fixture.media === 'video' ? [{ type: 'video', url: 'https://fixtures.invalid/reel' }]
+      : fixture.media === 'carousel' ? ['a', 'b'].map((path) => ({ type: 'image', url: `https://fixtures.invalid/${path}` })) : [],
+    locationTag: fixture.tag ? {
+      name: venue(fixture.tag).name, lat: venue(fixture.tag).point[0], lng: venue(fixture.tag).point[1],
+    } : undefined,
+  };
+  const buildBundle = createBundleBuilder({
+    downloadVideo: async () => { count('video'); return '/fixture-media/video.mp4'; },
+    downloadImage: async () => { count('image'); return '/fixture-media/image.jpg'; },
+    transcribe: async () => { count('speech'); return fixture.speech ?? ''; },
+    extractFrames: async () => { count('frames'); return ['/fixture-media/frame.jpg']; },
+    ocr: async () => { count('ocr'); return fixture.overlay ?? ''; },
+    geminiVideoAnalyzer: async () => {
+      count('videoModel');
+      if (!fixture.videoReply) throw new Error('media analyzer unavailable');
+      const transcript = fixture.speech ?? '';
+      const ocrText = fixture.overlay ?? '';
+      const places = responsePlaces(fixture.videoReply, `[transcript]\n${transcript}\n[ocr]\n${ocrText}`);
+      return { transcript, ocrText, places: parseGeminiPlaces(JSON.stringify({ places })) };
+    },
+    geminiCarouselAnalyzer: async () => {
+      count('carousel');
+      const ocrText = fixture.overlay ?? '';
+      const places = responsePlaces(fixture.carouselReply, `[ocr]\n${ocrText}`);
+      return { ocrText, places: parseGeminiPlaces(JSON.stringify({ places })) };
+    },
+  });
+  const extract = createGeminiExtractor({
+    apiKey: 'replay', fetch: (async (_url: string, init?: RequestInit) => {
+      count('gemini');
+      await maybeDeadline('gemini', init?.signal);
+      const { contents } = JSON.parse(String(init?.body));
+      const places = responsePlaces(fixture.text, contents[0].parts[0].text);
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ places }) }] } }] });
+    }) as typeof fetch,
+  });
+  const groq = new Groq({
+    apiKey: 'replay', maxRetries: 0,
+    fetch: async (_url, init) => {
+      count('groq');
+      await maybeDeadline('groq', init?.signal);
+      const { messages } = JSON.parse(String(init?.body));
+      const places = responsePlaces(fixture.groq, messages[1].content);
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ places }) } }] });
+    },
+  });
+  const googleLookup = realGoogleLookup('replay', (async (_url: string, init?: RequestInit) => {
+    count('google');
+    await maybeDeadline('google', init?.signal);
+    const { textQuery } = JSON.parse(String(init?.body));
+    const key = keys.find((key) => [venue(key).name, ...(venue(key).aliases ?? [])].some((name) => textQuery.includes(name)));
+    if (!key) return Response.json({ places: [] });
+    const v = venue(key);
+    const [latitude, longitude] = fixture.wrongCountryLookup ? [48.85, 2.35] : v.point;
+    return Response.json({ places: [{
+      id: key, displayName: { text: v.name }, formattedAddress: v.city, location: { latitude, longitude },
+      types: [v.category], rating: 4.7, userRatingCount: 200,
+    }] });
+  }) as typeof fetch);
+  const fetchBusyness = createBusynessFetcher({
+    geminiApiKey: 'replay',
+    fetch: (async (_url: string, init?: RequestInit) => {
+      count('busyness');
+      await maybeDeadline('busyness', init?.signal);
+      return Response.json({ candidates: [{ content: { parts: [{ text: '{"busyness":"quiet","confidence":0.8}' }] } }] });
+    }) as typeof fetch,
+  });
+
+  let saved: EnrichedPlace[] | undefined;
+  let completed = false;
+  let failure: { error: Error; retryable: boolean } | undefined;
+  const process = createProcessor({
+    findCachedPost: async () => fixture.cached ? payload : null,
+    fetchPost: async (_url, cached) => { count(cached ? 'cache' : 'scrape'); return cached ?? payload; },
+    upsertPost: async () => 1,
+    buildBundle,
+    geminiPrimaryExtract: extract, geminiExtract: extract, extract: createExtractor({ groq }),
+    fetchComments: async () => {
+      count('comments');
+      return fixture.comment ? [{ id: 'comment', text: fixture.comment, likesCount: 5 }] : [];
+    },
+    geocode: createGeocoder({ googleLookup, kakaoLookup: async () => { count('kakao'); return null; } }),
+    fetchBusyness,
+    setStep: async (_, stage) => { stages.push(stage); },
+    savePlaces: async (_, user, places) => { expect(user).toBe(job.userId); saved = places; },
+    complete: async () => { completed = true; },
+    fail: async (_, error, retryable) => { failure = { error, retryable }; },
+    log: async () => {},
+  });
+  await process(job, controller.signal);
+  return { calls, stages, saved, completed, failure, canceledRequest };
+}
+
+for (const fixture of pipelineFixtures) {
+  test(`Instagram replay: ${fixture.id}`, async () => {
+    const result = await replay(fixture);
+    expect(result.calls).toEqual(fixture.calls);
+    if (fixture.wrongShortcode || fixture.deadline) {
+      expect(result.completed).toBe(false);
+      expect(result.saved).toBeUndefined();
+      expect(result.failure?.retryable).toBe(Boolean(fixture.deadline));
+      expect(result.canceledRequest).toBe(Boolean(fixture.deadline));
+      expect(result.stages).toEqual(fixture.deadline ? STEP_ORDER.slice(0, 3) : ['fetching']);
+      return;
+    }
+    expect(result.failure).toBeUndefined();
+    expect(result.completed).toBe(true);
+    expect(result.stages).toEqual(STEP_ORDER);
+    expect(scorePipeline(result.saved!, fixture.expected)).toMatchObject({
+      subjectPrecision: 1, subjectRecall: 1, unexpected: 0, wrongLocation: 0,
+      categoryHits: fixture.expected.length, supported: fixture.expected.length,
+      mentionHits: fixture.expected.filter((place) => place.mention).length,
+      locationHits: fixture.expected.filter((place) => !place.unverified).length,
+      correctEmpty: fixture.expected.length ? null : true,
+    });
+  });
+}
+
+for (const deadline of ['groq', 'google', 'busyness'] as const) {
+  test(`Instagram deadline aborts the in-flight ${deadline} request without saving`, async () => {
+    const positive = pipelineFixtures[1]!;
+    const result = await replay({
+      ...positive, deadline, ...(deadline === 'groq' ? { text: undefined, groq: positive.text } : {}),
+    });
+    expect(result.canceledRequest).toBe(true);
+    expect(result.failure?.error.message).toBe('job deadline exceeded');
+    expect(result.completed).toBe(false);
+    expect(result.saved).toBeUndefined();
+    expect(result.stages).toEqual(STEP_ORDER.slice(0, deadline === 'groq' ? 3 : 4));
+  });
+}
+
+test('scorecard catches hallucinations, wrong branch and city, duplicates and missing subjects', async () => {
+  const fixture = pipelineFixtures[1]!;
+  const { saved } = await replay(fixture);
+  const [place] = saved!;
+  expect(scorePipeline([], fixture.expected).subjectRecall).toBe(0);
+  expect(scorePipeline([], []).correctEmpty).toBe(true);
+  expect(scorePipeline([place!], []).correctEmpty).toBe(false);
+  expect(scorePipeline([{ ...place!, lat: place!.lat! + 0.05 }], fixture.expected).wrongLocation).toBe(1);
+  expect(scorePipeline([{ ...place!, city: 'Porto' }], fixture.expected).wrongLocation).toBe(1);
+  expect(scorePipeline([place!, place!], fixture.expected)).toMatchObject({ unexpected: 1, subjectPrecision: 0.5 });
+});

@@ -86,6 +86,18 @@ describe('voteMerge', () => {
     const out = voteMerge(runs, 'Cafe Onion in Seongsu');
     expect(out[0].address).toBe('12 Insadong-gil, Jongno-gu, Seoul');
   });
+  test('a shared alias and an addressless vote do not collapse two branches', () => {
+    const anguk = placeFactory({ name: 'Onion Anguk', name_romanized: '어니언', address: '5 Gyedong-gil' });
+    const seongsu = placeFactory({ name: 'Onion Seongsu', name_romanized: '어니언', address: '8 Achasan-ro 9-gil' });
+    const source = 'Cafe Onion in Seongsu';
+    for (const first of [[anguk, seongsu], [anguk]]) {
+      const out = voteMerge([first, [{ ...anguk, address: null }], [seongsu]], source);
+      expect(out.map(({ name, address }) => ({ name, address }))).toEqual([
+        { name: anguk.name, address: anguk.address },
+        { name: seongsu.name, address: seongsu.address },
+      ]);
+    }
+  });
 });
 
 describe('createExtractor', () => {

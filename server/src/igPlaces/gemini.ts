@@ -9,6 +9,7 @@ import { renderBundle, SYSTEM_PROMPT } from './extractPlaces';
 import { expectsKorea, withinKoreaBbox } from './geocode';
 import { textFromGeminiParts, type GeminiPart } from '../geminiStream';
 import { stat } from 'node:fs/promises';
+import { requestDeadline } from './requestDeadline';
 
 // ─── Enum coercion ────────────────────────────────────────────────────
 //
@@ -282,7 +283,7 @@ export interface GeminiExtractorDeps {
   fetch?: typeof fetch;
 }
 
-export type GeminiExtractor = (bundle: ExtractionBundle) => Promise<VotedPlace[]>;
+export type GeminiExtractor = (bundle: ExtractionBundle, signal?: AbortSignal) => Promise<VotedPlace[]>;
 
 /**
  * Last-resort text extractor. Gemini with Maps grounding so it can confirm
@@ -294,7 +295,7 @@ export type GeminiExtractor = (bundle: ExtractionBundle) => Promise<VotedPlace[]
 export function createGeminiExtractor(deps: GeminiExtractorDeps): GeminiExtractor {
   const f = deps.fetch ?? fetch;
   const model = deps.model ?? IG_GEMINI_MODEL;
-  return async (bundle) => {
+  return async (bundle, signal) => {
     const text = await generateText({
       apiKey: deps.apiKey, model, fetch: f, what: 'extract',
       body: {
@@ -308,7 +309,7 @@ export function createGeminiExtractor(deps: GeminiExtractorDeps): GeminiExtracto
           thinkingConfig: geminiThinking('low'),
         },
       },
-      signal: AbortSignal.timeout(45_000),
+      signal: requestDeadline(45_000, signal),
     });
     return parseGeminiPlaces(text);
   };
@@ -365,12 +366,12 @@ export interface GeminiResolverDeps {
   fetch?: typeof fetch;
 }
 
-export type GeminiPlaceResolver = (input: GeminiResolveInput) => Promise<GeminiResolveResult | null>;
+export type GeminiPlaceResolver = (input: GeminiResolveInput, signal?: AbortSignal) => Promise<GeminiResolveResult | null>;
 
 export function createGeminiPlaceResolver(deps: GeminiResolverDeps): GeminiPlaceResolver {
   const f = deps.fetch ?? fetch;
   const model = deps.model ?? IG_GEMINI_MODEL;
-  return async (input) => {
+  return async (input, signal) => {
     const korea = expectsKorea({ ...input, address: input.addressHint });
     const text = await generateText({
       apiKey: deps.apiKey, model, fetch: f, what: 'geocode resolver',
@@ -384,7 +385,7 @@ export function createGeminiPlaceResolver(deps: GeminiResolverDeps): GeminiPlace
           thinkingConfig: geminiThinking('low'),
         },
       },
-      signal: AbortSignal.timeout(45_000),
+      signal: requestDeadline(45_000, signal),
     });
     return parseResolverOutput(text, korea);
   };
