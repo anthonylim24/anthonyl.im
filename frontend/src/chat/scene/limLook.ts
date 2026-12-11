@@ -312,6 +312,8 @@ type LitOptions = {
   lineShare?: F
   /** The first proxy slot that can shade it: Lim's own parts start past slot 0, which is Lim (`surfaceLight`). */
   from?: number
+  /** How much larger than the studio's own window this surface mirrors it (`softbox`): 1 unless the body is bigger than Lim. */
+  softbox?: F
   /** Light of its own (a lamp at night), added after the view transform so the view transform cannot grey it. */
   lamp?: V3
 }
@@ -330,25 +332,35 @@ const CLEARCOAT_F0 = vec3(0.04)
 const CLEARCOAT_F90 = float(1)
 
 /**
- * The key's softbox as a mirror off `n` (view space) sees it: a rounded window, brightest in its
- * middle and soft at its edge (by a share of its size, and more on a rougher surface). Returns the
- * window's radiance per unit of the light's irradiance: a window of solid angle Ω gives 1 / Ω, and
- * the studio's softbox burns four times brighter than its light on the floor would say, as a cartoon's
- * highlight does: a small, crisp, nearly white window, by night as well as by day.
+ * The key's softbox as a mirror off `n` (view space) sees it: a rounded window, brightest in its middle
+ * and falling off toward its rim, its edge as soft as the lobe that mirrors it. Returns the window's
+ * radiance per unit of the light's irradiance: a window of solid angle Ω gives 1 / Ω, and the studio's
+ * softbox burns four times brighter than its light on the floor would say, as a cartoon's highlight does.
+ *
+ * `spread` is how much larger than the studio's own window this body mirrors (1 for most): the window's
+ * angular size is the same whatever a body's size, so on a big one the same mirror covered more pixels at
+ * the same edge gradient and read as a chip of white pasted on. A body mirrors a window as big as itself.
  */
-function softbox(l: V3, n: V3, rough: F): F {
+function softbox(l: V3, n: V3, rough: F, spread: F): F {
   const r = reflect(positionViewDirection.negate(), n)
   const x = normalize(cross(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, l))
   const y = cross(l, x)
   const toward = dot(r, l)
   const off = r.div(max(toward, 0.05)).sub(l)
   const p = vec2(dot(off, x), dot(off, y).sub(KEY_WINDOW.lift))
-  const corner = KEY_WINDOW.h * 0.6
-  const q = abs(p).sub(vec2(KEY_WINDOW.w - corner, KEY_WINDOW.h - corner))
+  const size = vec2(KEY_WINDOW.w, KEY_WINDOW.h).mul(spread) as V2
+  const corner = size.y.mul(0.6)
+  const q = abs(p).sub(size.sub(corner))
   const d = length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(corner)
-  const soft = rough.mul(0.25).add(0.04 * KEY_WINDOW.h)
+  // A mirror of a window is as soft as the lobe mirroring it, which the surface's roughness sets, plus a
+  // little of the window's own size: a diffused softbox has no hard rim either. A quarter of the coat's
+  // 0.03 roughness softened it over a hundredth of its height, and at 2× its edge read as cut out.
+  const soft = rough.mul(1.2).add(size.y.mul(0.2))
   const window = float(1).sub(smoothstep(soft.negate(), soft, d)).mul(smoothstep(0.05, 0.3, toward))
-  const middle = float(1).sub(saturate(dot(p.div(vec2(KEY_WINDOW.w, KEY_WINDOW.h)), p.div(vec2(KEY_WINDOW.w, KEY_WINDOW.h)))).mul(0.55))
+  // Brightest in the middle of the pane and down to about a third at its rim, as the light through a
+  // diffuser falls off: filled flat, the window read as a decal rather than as a reflection.
+  const across = p.div(size)
+  const middle = exp(dot(across, across).mul(-1.1))
   return window.mul(middle).mul(4 / (4 * KEY_WINDOW.w * KEY_WINDOW.h))
 }
 
@@ -366,6 +378,8 @@ const rough = roughness as unknown as F
  * base layer's highlights stay GGX, widened by each window's size so a large one reads as a sheen.
  */
 class Softboxes extends THREE.PhysicalLightingModel {
+  /** How much larger than the studio's own window this body mirrors it (`softbox`). */
+  spread: F = float(1)
   direct(input: Parameters<THREE.PhysicalLightingModel['direct']>[0]) {
     const l = input.lightDirection as V3
     const light = input.lightColor as V3
@@ -375,7 +389,7 @@ class Softboxes extends THREE.PhysicalLightingModel {
     const v = positionViewDirection
     if (this.clearcoat && isKey) {
       const coat = schlick({ f0: CLEARCOAT_F0, f90: CLEARCOAT_F90, dotVH: saturate(dot(coatNormal, v)) })
-      ;(this.clearcoatSpecularDirect as unknown as V3).addAssign(coat.mul(light).mul(softbox(l, coatNormal, coatRough)))
+      ;(this.clearcoatSpecularDirect as unknown as V3).addAssign(coat.mul(light).mul(softbox(l, coatNormal, coatRough, this.spread)))
     }
     const f0 = specularColor as unknown as V3
     const f90 = specularF90 as unknown as F
@@ -391,11 +405,15 @@ class Softboxes extends THREE.PhysicalLightingModel {
 
 /** The lit look's material: physical, under the studio's softboxes. */
 class StudioMaterial extends THREE.MeshPhysicalNodeMaterial {
+  /** How much larger than the studio's own window this surface mirrors it (`softbox`): a big jelly mirrors a big window. */
+  softboxSpread: F = float(1)
   static get type() {
     return 'StudioMaterial'
   }
   setupLightingModel() {
-    return new Softboxes(this.useClearcoat, this.useSheen, this.useIridescence, this.useAnisotropy, this.useTransmission, this.useDispersion)
+    const model = new Softboxes(this.useClearcoat, this.useSheen, this.useIridescence, this.useAnisotropy, this.useTransmission, this.useDispersion)
+    model.spread = this.softboxSpread
+    return model
   }
 }
 
@@ -419,6 +437,7 @@ export function plastic(u: LimUniforms, albedo: V3, o: LitOptions = {}): THREE.M
   m.colorNode = saturation(albedo, 1.14)
   m.roughness = o.rough ?? 0.32
   m.clearcoat = o.coat ?? 1
+  if (o.softbox) m.softboxSpread = o.softbox
   if (typeof o.coatRough === 'number' || o.coatRough === undefined) m.clearcoatRoughness = (o.coatRough as number | undefined) ?? 0.06
   else m.clearcoatRoughnessNode = o.coatRough
   if (o.normal) m.normalNode = o.normal
@@ -912,7 +931,10 @@ const hem = ({ height, skin }: { height: F; skin: F }) => smoothstep(0.045, 0.11
 export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 }, a: FaceAnchors, slot: Slot = 0): THREE.MeshPhysicalNodeMaterial {
   const body = limBodyColor(u, n, a)
   const s = body.skin
-  const m = plastic(u, body.color, { normal: n.view, rough: 0.3, coatRough: 0.03, from: 1 })
+  // This body's mean half-axis (world), from its proxy: an embiggened Lim mirrors a window as big as itself.
+  const axes = (px.inverse.element(slot) as unknown as Node<'vec4'>).xyz
+  const spread = float(3 / MARGIN).div(axes.x.add(axes.y).add(axes.z)).div(LIM_HALF).clamp(1, 2.2)
+  const m = plastic(u, body.color, { normal: n.view, rough: 0.3, coatRough: 0.03, from: 1, softbox: spread })
   // The face is painted under the coat, not on it: the coat's mirror thins over the paint, so no highlight lies across a brow or an eye.
   m.clearcoatNode = float(1).sub(max(body.paint, body.eyes))
   const way = crossing(px, n.view, slot)
@@ -982,10 +1004,12 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // Light that has crossed the deepest jelly comes out as a soft warm core, as a gummy sweet glows in
   // its middle; and the skin brightens toward its outline, where it mirrors more of the room (Fresnel).
   const core = warm.mul(smoothstep(1.1, 2, way.depth).mul(mix(float(0.16), float(0.07), u.night))).mul(float(1).sub(body.paint))
-  // How far the surface turns from the eye, and how high it stands off the floor: each worked out once for the terms below.
+  // How far the surface turns from the eye, how high it stands off the floor, and where it faces in the
+  // room (for the lights that come from the room and not from the eye): each worked out once for the terms below.
   const facing = float(1).sub(saturate(dot(n.view, positionViewDirection)))
   const graze = pow(facing, 3)
   const touch = contact()
+  const nWorld = normalize(cameraWorldMatrix.mul(vec4(n.view, 0)).xyz) as unknown as V3
   const sheen = mix(s.light, vec3(1), 0.5).mul(graze.mul(mix(float(0.22), float(0.1), u.night))).mul(float(1).sub(body.paint))
   // The rim light on the silhouette, in its gel: the studio's edge, cyan while thinking, pink when happy.
   // A reveal's backlight (`back`) through the body: the jelly's thin edge and its depth glow in it.
@@ -1000,8 +1024,12 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
     return v
   })() as unknown as V3
   // By night the outline sank into the violet backdrop: a moonlit rim, lavender toward the skin, holds the
-  // silhouette without an ink line. It fades where Lim meets the floor, which is no silhouette.
-  const moonRim = mix(s.rim, s.base, 0.35).mul(graze.mul(facing).mul(facing).mul(u.night.mul(NIGHT_RIM)).mul(touch)).mul(float(1).sub(body.paint))
+  // silhouette without an ink line. It is light, so it follows the light: brightest where the grazing skin
+  // faces the rim light behind the stage or the moon itself, and a trace where both have turned away. A
+  // plain Fresnel haloed evenly all round and read as a glow outline drawn on rather than as a light.
+  // It fades where Lim meets the floor, which is no silhouette.
+  const lit = saturate(dot(nWorld, px.rim)).mul(0.8).add(saturate(dot(nWorld, px.key)).mul(0.4)).add(0.15)
+  const moonRim = mix(s.rim, s.base, 0.35).mul(graze.mul(facing).mul(lit).mul(u.night.mul(NIGHT_RIM)).mul(touch)).mul(float(1).sub(body.paint))
   // By night the stage behind is dark, and the jelly that showed it read as a dark cherry: the body glows
   // softly pink from inside, as a sweet does under the moon, lit through its depth and not through its face.
   const moon = mix(s.base, col(PAL.rim), 0.2).mul(u.night.mul(NIGHT_GLOW)).mul(float(1).sub(body.paint))
@@ -1029,7 +1057,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // however steeply the base curves under. By day the pale floor keeps the edge without it.
   const self = { at: px.place.element(slot) as unknown as Node<'vec4'>, inv: px.inverse.element(slot) as unknown as Node<'vec4'> }
   const proxyUp = normalize(positionWorld.sub(self.at.xyz).mul(self.inv.xyz).mul(self.inv.xyz)).y
-  const under = smoothstep(-0.6, -0.2, mix(cameraWorldMatrix.mul(vec4(n.view, 0)).y, proxyUp, u.night))
+  const under = smoothstep(-0.6, -0.2, mix(nWorld.y, proxyUp, u.night))
   const base = aboveBase(u, px, slot)
   const height = base.height
   const rim = saturate(u.lineWidth.add(0.5).sub(height.sub(0.11).div(max(length(vec2(dFdx(height), dFdy(height))), 1e-5)))).mul(u.night)

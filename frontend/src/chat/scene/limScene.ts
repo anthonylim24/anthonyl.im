@@ -3309,11 +3309,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     ball.setAttribute('outline', new THREE.BufferAttribute(new Float32Array(ball.attributes.position.count).fill(0.01), 1))
     const idle = () =>
       new Promise<void>((done) => ('requestIdleCallback' in window ? requestIdleCallback(() => done(), { timeout: 2000 }) : setTimeout(done, 60)))
-    const probes = [...itemMats.shaders(), toyShadowMat, miniMat, miniHull, miniShadow]
-    // One material at a time: its first draws build its nodes for every pass, a long task for a batch.
-    for (const m of probes) {
-      await idle()
-      if (gone) break
+    const behind = new THREE.Matrix4().makeTranslation(camera.position.x, camera.position.y, camera.position.z + 4)
+    /** Build and draw one shared material, on a ball behind the camera. */
+    const warmOne = (m: THREE.Material) => async () => {
       const probe = new THREE.Mesh(ball, m)
       probe.frustumCulled = false
       probe.position.set(camera.position.x, camera.position.y, camera.position.z + 4)
@@ -3323,19 +3321,32 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
       scene.remove(probe)
     }
-    ball.dispose()
-    // The ball pit draws instanced, a shader of its own: one ball of each colour and a shadow behind the camera.
-    await idle()
-    if (gone || reducedMotion) return
-    const p = (pit ??= makePit())
-    for (const m of [...p.fills, p.shadows]) {
-      m.count = 1
-      m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(camera.position.x, camera.position.y, camera.position.z + 4))
-      m.instanceMatrix.needsUpdate = true
+    /** The ball pit draws instanced, a shader of its own: one ball of each colour and a shadow behind the camera. */
+    const warmPit = async () => {
+      if (reducedMotion) return
+      const p = (pit ??= makePit())
+      for (const m of [...p.fills, p.shadows]) {
+        m.count = 1
+        m.setMatrixAt(0, behind)
+        m.instanceMatrix.needsUpdate = true
+      }
+      await (post ? post.compile() : renderer.compileAsync(scene, camera)).catch(() => {})
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      if (!p.count) for (const m of [...p.fills, p.shadows]) m.count = 0
     }
-    await (post ? post.compile() : renderer.compileAsync(scene, camera)).catch(() => {})
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-    if (!p.count) for (const m of [...p.fills, p.shadows]) m.count = 0
+    const shared = [...itemMats.shaders(), toyShadowMat, miniMat, miniHull, miniShadow].map(warmOne)
+    // WebGL2 links a program on the main thread and has nothing like WebGPU's parallel compile, so there
+    // the order matters: the pit's instanced shaders are the costliest of the lot and a pour asks for
+    // thousands of balls at once, so they are built first (a pour that beat this warm-up froze the main
+    // thread for six seconds). On WebGPU the compile is off the main thread, so the toys, which arrive
+    // sooner than a typed easter egg, lead.
+    for (const step of webgpu ? [...shared, warmPit] : [warmPit, ...shared]) {
+      // One material at a time while the page is idle: a batch of first draws is one long task.
+      await idle()
+      if (gone) break
+      await step()
+    }
+    ball.dispose()
   }
 
   const drift: Vec3 = [0, 0, 0]
