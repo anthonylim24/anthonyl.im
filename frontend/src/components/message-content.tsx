@@ -130,8 +130,9 @@ const markdownComponents = {
 
 const InThinkLink = createContext(false);
 const thinkComponents: Components = {
-  a: function ThinkLink({ href, title, children }) {
-    return <a href={href} title={title}><InThinkLink.Provider value>{children}</InThinkLink.Provider></a>;
+  a: function ThinkLink({ children, ...props }) {
+    delete props.node;
+    return <a {...props}><InThinkLink.Provider value>{children}</InThinkLink.Provider></a>;
   },
   img: function ThinkImage({ src, alt }) {
     const insideLink = useContext(InThinkLink);

@@ -43,6 +43,17 @@ describe("MessageContent images", () => {
   })
 })
 
+describe("MessageContent footnotes", () => {
+  it("links back to the citation in the think block", () => {
+    render(<MessageContent content={"<think>Timing varies[^timing].\n\n[^timing]: Allow ten minutes.</think>"} />)
+    const citation = screen.getByRole("link", { name: "1" })
+    expect(citation.id).not.toBe("")
+    expect(citation).toHaveAccessibleDescription("Footnotes")
+    const backlink = screen.getByRole("link", { name: "Back to reference 1" })
+    expect(backlink).toHaveAttribute("href", `#${citation.id}`)
+  })
+})
+
 describe("MessageContent code blocks", () => {
   afterEach(() => vi.restoreAllMocks())
 
