@@ -237,7 +237,7 @@ test("Concierge offline scorecard: dates, bookings, hours, sources, routes, prop
     const vs = (r.toolAnswers[0]?.response as Record<string, any>).arrivalVsPlan
     grade("arrival against the plan", "route and time", { walk: vs?.walk, taxi: vs?.taxiOrRideHail }, {
       walk: "15:04, 4 min after the 15:00 start: late",
-      taxi: "14:39, 21 min before the 15:00 start: on time",
+      taxi: "14:39 if the car is there at 14:30: on time only if pickup takes 21 min or less",
     })
   }
 
@@ -415,6 +415,21 @@ test("Concierge latency scorecard: first answer, tool rounds, chips, lookups and
     await routes({ ...leg, mode: "transit", departAt: new Date(later.getTime() + 120_000) })
     await routes({ ...leg, mode: "transit" })
     await routes({ ...leg, mode: "transit" })
+    // Door to door: the walk after the last ride counts toward the arrival.
+    resetConciergeLookupCache()
+    const ride = (async () =>
+      Response.json({
+        routes: [{
+          duration: "1500s", distanceMeters: 3000,
+          legs: [{ steps: [
+            { travelMode: "WALK", staticDuration: "180s" },
+            { travelMode: "TRANSIT", staticDuration: "600s", transitDetails: { stopDetails: { departureTime: "2030-05-11T13:40:00Z", arrivalTime: "2030-05-11T13:55:00Z" }, transitLine: { nameShort: "28E", vehicle: { type: "TRAM" } } } },
+            { travelMode: "WALK", staticDuration: "720s" },
+          ] }],
+        }],
+      })) as unknown as typeof fetch
+    const train = await createGoogleRoutes("fixture", ride)({ ...leg, mode: "transit", departAt: later, timeZone: "Europe/Lisbon" })
+    grade("last walk counted", "route and time", { arrives: train?.arrives, reaches: train?.reaches }, { arrives: "14:55", reaches: "15:07" })
     grade("repeat lookups", "lookup cache", { placesCalls, routesCalls }, { placesCalls: 2, routesCalls: 5 })
   }
 

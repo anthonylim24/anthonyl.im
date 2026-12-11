@@ -224,10 +224,39 @@ describe("get_directions", () => {
     const out = await runGetDirections({ from: "maat", to: "ramiro", dayId: "day-1", departTime: "20:10" }, ctx)
     expect(out.arrivalVsPlan).toMatchObject({
       walk: "20:35, 5 min after the 20:30 start: late",
-      taxiOrRideHail: "20:22, 8 min before the 20:30 start: on time",
+      taxiOrRideHail: "20:22 if the car is there at 20:10: on time only if pickup takes 8 min or less",
     })
     // No departure time and none from the origin's planned end: no guess.
     expect((await runGetDirections({ from: "maat", to: "ramiro", dayId: "day-1" }, ctx)).arrivalVsPlan).toBeUndefined()
+  })
+
+  it("reads a small-hours stop after a late dinner as the next morning", async () => {
+    const trip = makeTrip()
+    const asked: Array<Date | null | undefined> = []
+    trip.days[0]!.items = [
+      { id: "dinner", kind: "reservation", title: "Late dinner", time: "22:00", endTime: "23:55", status: "none", createdBy: "user", location: { name: "Late dinner", source: "user", lat: 38.71, lng: -9.14 } },
+      { id: "show", kind: "place", title: "Fado show", time: "00:30", status: "none", createdBy: "user", location: { name: "Fado show", source: "user", lat: 38.712, lng: -9.13 } },
+    ]
+    const ctx = makeCtx({ trip, routes: async ({ mode, departAt }) => (asked.push(departAt), { mode, minutes: mode === "walk" ? 20 : 8, km: 1 }) })
+    const out = await runGetDirections({ from: "dinner", to: "show", dayId: "day-1" }, ctx)
+    expect((out.arrivalVsPlan as Record<string, string>).walk).toBe("00:15, 15 min before the 00:30 start: on time")
+    expect(asked[0]?.toISOString()).toBe("2026-11-13T23:55:00.000Z")
+    // Asked to leave at 00:20: that is past midnight too, so the walk is late.
+    const after = await runGetDirections({ from: "dinner", to: "show", dayId: "day-1", departTime: "00:20" }, ctx)
+    expect((after.arrivalVsPlan as Record<string, string>).walk).toBe("00:40, 10 min after the 00:30 start: late")
+    expect(asked.at(-1)?.toISOString()).toBe("2026-11-14T00:20:00.000Z")
+  })
+
+  it("keeps the planned time of a stop that Maps had to locate", async () => {
+    const trip = makeTrip()
+    trip.days[0]!.items[1]!.location = { name: "Cervejaria Ramiro", source: "user" }
+    const ctx = makeCtx({
+      trip,
+      geocode: async () => ({ lat: 38.7203, lng: -9.1356 }),
+      routes: async ({ mode }) => ({ mode, minutes: mode === "walk" ? 25 : 12, km: 2 }),
+    })
+    const out = await runGetDirections({ from: "maat", to: "ramiro", dayId: "day-1", departTime: "20:10" }, ctx)
+    expect((out.arrivalVsPlan as Record<string, string>).walk).toBe("20:35, 5 min after the 20:30 start: late")
   })
 
   it("opens the Maps link in the mode the answer leads with", async () => {

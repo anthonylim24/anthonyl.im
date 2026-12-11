@@ -13,6 +13,7 @@ import type { ItineraryItem, Trip, TripDay } from "./types"
 import { fromModel } from "./privateText"
 import { LRU } from "../igPlaces/lru"
 import { isFixed } from "./lodging"
+import { dayEnd, planStarts, splitPlan } from "./dayClock"
 
 // ── Shared shapes ────────────────────────────────────────────────────────
 
@@ -78,6 +79,7 @@ export function normaliseTime(value: unknown): string | undefined {
 }
 
 const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+const DAY_MINUTES = 24 * 60
 const clock = (minutes: number) => {
   const m = ((minutes % 1440) + 1440) % 1440
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`
@@ -384,6 +386,8 @@ export interface RouteSummary {
   steps?: string[]
   departs?: string
   arrives?: string
+  /** Door-to-door arrival: the last ride's arrival plus the walk after it. */
+  reaches?: string
 }
 
 export type RoutesLookup = (args: {
@@ -503,6 +507,12 @@ export function createGoogleRoutes(apiKey: string, fetchImpl: typeof fetch = fet
       const rides = steps.filter((s) => s.transitDetails)
       summary.departs = clockIn(rides[0]?.transitDetails?.stopDetails?.departureTime, timeZone)
       summary.arrives = clockIn(rides[rides.length - 1]?.transitDetails?.stopDetails?.arrivalTime, timeZone)
+      const lastRide = steps.findLastIndex((s) => s.transitDetails)
+      const landed = Date.parse(steps[lastRide]?.transitDetails?.stopDetails?.arrivalTime ?? "")
+      if (!Number.isNaN(landed)) {
+        const walkOn = steps.slice(lastRide + 1).reduce((sum, s) => sum + seconds(s.staticDuration), 0)
+        summary.reaches = clockIn(new Date(landed + walkOn * 1000).toISOString(), timeZone)
+      }
     }
     if (cacheable) routesCache.set(key, summary)
     return summary
@@ -761,11 +771,11 @@ async function resolvePoint(
       .catch(() => [] as RawPlace[])
     const lat = hit?.location?.latitude
     const lng = hit?.location?.longitude
-    if (hit && typeof lat === "number" && typeof lng === "number") return { name: hit.displayName?.text ?? key, point: { lat, lng } }
+    if (hit && typeof lat === "number" && typeof lng === "number") return { name: hit.displayName?.text ?? key, point: { lat, lng }, ...(stop ? { stop } : {}) }
   }
   if (ctx.geocode) {
     const geo = await ctx.geocode(`${key}, ${ctx.trip.destinations[0] ?? ""}`).catch(() => null)
-    if (geo) return { name: key, point: { lat: geo.lat, lng: geo.lng } }
+    if (geo) return { name: key, point: { lat: geo.lat, lng: geo.lng }, ...(stop ? { stop } : {}) }
   }
   return null
 }
@@ -781,9 +791,22 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   if (!from || !to) return { error: `Could not locate ${!from ? "the origin" : "the destination"}. Ask the traveller which place they mean.` }
 
   const day = ctx.trip.days.find((d) => d.id === dayId)
-  const fromEnd = from.stop?.day.id === dayId ? from.stop?.item.endTime : undefined
-  const time = normaliseTime(args.departTime) ?? (day?.id === ctx.todayId ? ctx.clock : fromEnd)
-  const departAt = day && time ? zonedToUtc(day.date, time, ctx.trip.timezone) : null
+  // Stops on the day's own clock: a 00:30 show after a late dinner is the
+  // next morning, minutes past this day's midnight + 1440.
+  const plan = day ? splitPlan(day.items).plan : []
+  const starts = planStarts(plan)
+  const startOf = (p: typeof from) => (p.stop?.day.id === dayId ? starts[plan.indexOf(p.stop!.item)] ?? null : null)
+  const fromStart = startOf(from)
+  const toStart = startOf(to)
+  const fromEnd = fromStart != null ? dayEnd(fromStart, from.stop!.item.endTime) : null
+  const late = Math.max(fromStart ?? 0, toStart ?? 0) >= DAY_MINUTES
+  const onDayClock = (t: string) => clockMinutes(t) + (late && clockMinutes(t) < 6 * 60 ? DAY_MINUTES : 0)
+  const given = normaliseTime(args.departTime) ?? (day?.id === ctx.todayId ? ctx.clock : undefined)
+  const leave = given ? onDayClock(given) : fromEnd
+  const time = leave != null ? clock(leave) : undefined
+  const departAt =
+    day && time ? (zonedToUtc(day.date, time, ctx.trip.timezone) ?? null) : null
+  if (departAt && leave! >= DAY_MINUTES) departAt.setTime(departAt.getTime() + 86_400_000)
   const lookup = (mode: RouteMode) =>
     ctx.routes!({ from: from.point, to: to.point, mode, departAt, timeZone: ctx.trip.timezone, signal: ctx.signal }).catch(() => null)
   const [transit, walk, drive] = await Promise.all([lookup("transit"), lookup("walk"), lookup("drive")])
@@ -823,24 +846,34 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   if (time && day) out.departing = `${weekday(day.date)} ${time}`
   if (walk) out.walk = `${walk.minutes} min (${walk.km} km)`
   if (drive) out.taxiOrRideHail = `${drive.minutes} min driving (${drive.km} km), before waiting time`
-  const starts = to.stop?.day.id === dayId ? to.stop?.item.time : undefined
-  if (time && starts) {
+  if (leave != null && toStart != null) {
     // Do the clock arithmetic here: the model misjudges 15:34 against 15:30.
+    const planned = clock(toStart)
+    const gapTo = (arrives: number) => arrives - toStart
     const fit = (arrives: number) => {
-      const gap = arrives - clockMinutes(starts)
-      const at = clock(arrives)
-      return gap > 0 ? `${at}, ${gap} min after the ${starts} start: late` : `${at}, ${-gap} min before the ${starts} start: on time`
+      const gap = gapTo(arrives)
+      return gap > 0 ? `${clock(arrives)}, ${gap} min after the ${planned} start: late` : `${clock(arrives)}, ${-gap} min before the ${planned} start: on time`
     }
-    const leave = clockMinutes(time)
+    // A timetable clock is the first one at or after leaving.
+    const after = (t: string) => {
+      let at = clockMinutes(t)
+      while (at < leave) at += DAY_MINUTES
+      return at
+    }
+    const ride = transit?.departs ? (transit.reaches ?? transit.arrives) : undefined
+    const byCar = drive ? leave + drive.minutes : null
     out.arrivalVsPlan = {
       ...(walk ? { walk: fit(leave + walk.minutes) } : {}),
-      ...(transit?.departs && transit.arrives
-        ? { publicTransport: fit(clockMinutes(transit.arrives) + (clockMinutes(transit.arrives) < leave ? 24 * 60 : 0)) }
-        : transit
-          ? { publicTransport: fit(leave + transit.minutes) }
-          : {}),
-      ...(drive ? { taxiOrRideHail: fit(leave + drive.minutes) } : {}),
-      note: `${to.name} is planned for ${starts}. If an arrival is late, say so and suggest leaving earlier or shifting the stop.`,
+      ...(transit ? { publicTransport: fit(ride ? after(ride) : leave + transit.minutes) } : {}),
+      ...(byCar != null
+        ? {
+            taxiOrRideHail:
+              gapTo(byCar) > 0
+                ? fit(byCar)
+                : `${clock(byCar)} if the car is there at ${clock(leave)}: on time only if pickup takes ${-gapTo(byCar)} min or less`,
+          }
+        : {}),
+      note: `${to.name} is planned for ${planned}. If an arrival is late, say so and suggest leaving earlier or shifting the stop.`,
     }
   }
   if (transit) {
