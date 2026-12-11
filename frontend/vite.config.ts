@@ -64,6 +64,35 @@ export default defineConfig({
         },
       },
     },
+    // Lim's live scene, as the files its lazy chunk pulls in beyond the page's own and their sizes, in a
+    // meta tag: the stage's bar counts their bytes as each arrives (LimStage.tsx, `importScene`).
+    {
+      name: "lim-scene-files",
+      apply: "build",
+      transformIndexHtml: {
+        order: "post" as const,
+        handler(html: string, ctx: { bundle?: Record<string, { type: string; fileName: string; code?: string; imports?: string[]; isEntry?: boolean; facadeModuleId?: string | null }> }) {
+          const bundle = ctx.bundle
+          if (!bundle) return html
+          const chunks = Object.values(bundle).filter((c) => c.type === "chunk")
+          const graph = (from: string[], into = new Set<string>()) => {
+            for (const name of from) {
+              if (into.has(name)) continue
+              into.add(name)
+              graph(bundle[name]?.imports ?? [], into)
+            }
+            return into
+          }
+          // Already on the page by the time the stage asks: the entry and Lim's page itself.
+          const entry = graph(chunks.filter((c) => c.isEntry || c.facadeModuleId?.endsWith("/src/App.tsx")).map((c) => c.fileName))
+          const root = chunks.find((c) => c.facadeModuleId?.endsWith("/chat/scene/limScene.ts"))
+          if (!root) return html
+          const files = [...graph([root.fileName])].filter((f) => !entry.has(f))
+          const content = files.map((f) => `${f}:${Buffer.byteLength(bundle[f].code ?? "")}`).join(" ")
+          return [{ tag: "meta", attrs: { name: "lim-scene", content }, injectTo: "head" as const }]
+        },
+      },
+    },
     // The commit goes into index.html, the one file with no hash in its name,
     // where lib/sentryClient.ts reads it. In a script it would change that
     // chunk's hash, then the hash of every chunk that names it, on every deploy.

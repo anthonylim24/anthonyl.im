@@ -1123,6 +1123,14 @@ export const stage = stylex.create({
     transitionDuration: '450ms',
   },
   hidden: { opacity: 0, pointerEvents: 'none' },
+  // Carries the drawing onto the live Lim while the two crossfade (`LimStage`).
+  morph: {
+    position: 'absolute',
+    inset: 0,
+    transitionProperty: 'transform',
+    transitionDuration: '450ms',
+    transitionTimingFunction: 'cubic-bezier(0.34, 1.4, 0.64, 1)',
+  },
   floorBand: {
     position: 'absolute',
     left: 0,

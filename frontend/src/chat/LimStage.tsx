@@ -56,8 +56,44 @@ export type StageLoad =
 /** What the live stage draws with, once its GPU is up: the backend, and the look (`toon`) or lit rung it starts on. */
 export type StageRenderer = { backend: 'webgpu' | 'webgl2'; tier: 'toon' | Rung }
 
-/** The share of the load the code download stands for; the scene's steps fill the rest. */
-const CODE_SHARE = 0.15
+/** Lim's height at rest in scene units (head top 0.95 over base -0.8, `limScene.ts`). */
+const LIM_HEIGHT = 1.75
+
+/** The share of the bar the code download stands for (most of the wait on a slow line); the scene's steps fill the rest. */
+const CODE_SHARE = 0.4
+
+/**
+ * Imports the live scene and reports the share of its bytes that has arrived, file by file, from the
+ * list of its files and sizes the build writes into index.html (`lim-scene`, vite.config.ts). The
+ * browser's own download is watched rather than streamed here: a copy fetched first would not serve
+ * the import, which sends an Origin header that the files' `Vary: Origin` keys apart. Without the list
+ * (the dev server) it reports nothing.
+ */
+function importScene(report: (share: number) => void) {
+  const sizes = new Map(
+    (document.querySelector<HTMLMetaElement>('meta[name="lim-scene"]')?.content ?? '')
+      .split(' ')
+      .map((entry) => entry.split(':'))
+      .filter(([file, bytes]) => file && Number(bytes) > 0)
+      .map(([file, bytes]) => [import.meta.env.BASE_URL + file, Number(bytes)] as const),
+  )
+  const total = [...sizes.values()].reduce((sum, bytes) => sum + bytes, 0)
+  let got = 0
+  const watch =
+    total > 0 && typeof PerformanceObserver !== 'undefined'
+      ? new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const bytes = sizes.get(new URL(entry.name).pathname)
+            if (!bytes) continue
+            sizes.delete(new URL(entry.name).pathname)
+            got += bytes
+            report(Math.min(1, got / total))
+          }
+        })
+      : null
+  watch?.observe({ type: 'resource', buffered: true })
+  return import('./scene/limScene').finally(() => watch?.disconnect())
+}
 
 const sceneOf = (state: StageState) => (state.kind === 'ready' || state.kind === 'live' ? state.scene : null)
 
@@ -96,6 +132,9 @@ export function LimStage({
   const hostRef = useRef<HTMLDivElement>(null)
   const slotRef = useRef<HTMLDivElement>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
+  const morphRef = useRef<HTMLDivElement>(null)
+  /** Where the live Lim's head top is on the host, and how many px a scene unit spans there. */
+  const anchorAt = useRef<{ x: number; y: number; unit: number } | null>(null)
   const initial = useRef({ mood, night })
   const [stage, setStageState] = useState<StageState>({ kind: 'drawing' })
   // The imperative handle reads the scene synchronously; this mirrors `stage` and is written only by `setStage`.
@@ -208,7 +247,15 @@ export function LimStage({
     }
     // The scene's code downloads while the probe asks for a GPU: waiting for its answer first cost
     // about 2 s on a slow line. Only a browser with WebGL2 but no accelerated GPU fetches it for nothing.
-    const code = mayRender3D() ? import('./scene/limScene') : null
+    // The bar shows the bytes as they arrive, once the probe has said there will be a scene.
+    let probed = false
+    let fetched = 0
+    const code = mayRender3D()
+      ? importScene((share) => {
+          fetched = share
+          if (probed && last.step === 'code') progress('code', CODE_SHARE * share)
+        })
+      : null
     code?.catch(() => {})
     void (async () => {
       const supported = await canRender3D()
@@ -217,7 +264,8 @@ export function LimStage({
         setStage({ kind: 'failed', reason: 'unsupported' })
         return
       }
-      progress('code', 0)
+      probed = true
+      progress('code', CODE_SHARE * fetched)
       const { createLimScene } = await (code ?? import('./scene/limScene'))
       if (disposed) return
       progress('gpu', CODE_SHARE)
@@ -245,6 +293,7 @@ export function LimStage({
         },
         onScore: (event) => onScoreRef.current?.(event),
         onAnchor: (x, y, unit) => {
+          anchorAt.current = { x, y, unit }
           const a = anchorRef.current
           if (!a) return
           a.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
@@ -295,6 +344,30 @@ export function LimStage({
     if (revealed && live) scene?.enter()
   }, [revealed, live, scene])
 
+  // The hand-off: as the drawing fades it slides and scales onto the live Lim's still first frame, so
+  // the one becomes the other in place rather than crossfading between two Lims.
+  useLayoutEffect(() => {
+    const morph = morphRef.current
+    const host = hostRef.current
+    const art = morph?.querySelector('svg')
+    const at = anchorAt.current
+    if (!morph) return
+    if (!live || reducedMotion || !host || !art || !at) {
+      morph.style.transform = ''
+      return
+    }
+    const box = host.getBoundingClientRect()
+    const r = art.getBoundingClientRect()
+    // LimArt's viewBox is 26 28 188 178: the body spans y 34 to 196 around x 120.
+    const k = r.height / 178
+    const cx = r.left - box.left + (120 - 26) * (r.width / 188)
+    const top = r.top - box.top + (34 - 28) * k
+    const bottom = r.top - box.top + (196 - 28) * k
+    const height = LIM_HEIGHT * at.unit
+    morph.style.transformOrigin = `${cx.toFixed(1)}px ${bottom.toFixed(1)}px`
+    morph.style.transform = `translate(${(at.x - cx).toFixed(1)}px, ${(at.y + height - bottom).toFixed(1)}px) scale(${(height / (bottom - top)).toFixed(3)})`
+  }, [live, reducedMotion])
+
   useEffect(() => {
     scene?.setMood(mood)
   }, [mood, scene])
@@ -313,17 +386,19 @@ export function LimStage({
       <div {...sx(s.fallback, live && s.hidden)}>
         <div {...sx(s.floorBand)} />
         <div {...sx(s.rug)} />
-        <LimArt
-          key={beat.n}
-          mood={mood}
-          shadow
-          {...sx(
-            s.art,
-            !reducedMotion && beat.n === 0 && s.artBreathe,
-            !reducedMotion && beat.n > 0 && (beat.kind === 'hop' ? s.artHop : s.artPoke),
-          )}
-          onPointerDown={pokeDrawing}
-        />
+        <div ref={morphRef} {...sx(s.morph)}>
+          <LimArt
+            key={beat.n}
+            mood={mood}
+            shadow
+            {...sx(
+              s.art,
+              !reducedMotion && beat.n === 0 && s.artBreathe,
+              !reducedMotion && beat.n > 0 && (beat.kind === 'hop' ? s.artHop : s.artPoke),
+            )}
+            onPointerDown={pokeDrawing}
+          />
+        </div>
       </div>
       <div ref={slotRef} {...sx(s.live, live && s.liveShown)} />
       {live && score && (

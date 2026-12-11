@@ -3072,7 +3072,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
    * Waits, without holding the page, until the GPU has carried out what the warm-up sent it. Those
    * calls only queue the work: a GPU still working through it when the canvas is first shown makes
    * that paint wait, with the page frozen and the loading screen stuck at its end. Waiting here keeps
-   * the page live meanwhile (Chat first still answers). Hands over anyway after `GPU_WAIT_MS`.
+   * the page live meanwhile (the chat still answers). Hands over anyway after `GPU_WAIT_MS`.
    */
   const drawn = async () => {
     if (gpuQueue) {
