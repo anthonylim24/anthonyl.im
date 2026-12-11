@@ -5,7 +5,7 @@ import { stage as s, chatbot } from '@/styles/chatbot.stylex'
 import { canRender3D, mayRender3D } from '@/three/canRender3D'
 import { LimArt } from './LimArt'
 import type { Stunt } from './eggs'
-import type { LimMood, LimReaction, LimScene, LimWorld, LoadStep, Score, ScoreEvent } from './scene/limScene'
+import type { BodyBox, LimMood, LimReaction, LimScene, LimWorld, LoadStep, Score, ScoreEvent } from './scene/limScene'
 import type { Graphics, Rung, Tier } from './scene/quality'
 import type { WorldOp } from './world/spec'
 import { loadWorld, saveWorld } from './world/worldApi'
@@ -55,9 +55,6 @@ export type StageLoad =
 
 /** What the live stage draws with, once its GPU is up: the backend, and the look (`toon`) or lit rung it starts on. */
 export type StageRenderer = { backend: 'webgpu' | 'webgl2'; tier: 'toon' | Rung }
-
-/** Lim's height at rest in scene units (head top 0.95 over base -0.8, `limScene.ts`). */
-const LIM_HEIGHT = 1.75
 
 /**
  * The hand-off, in ms: the drawing, face and all, settles onto the live Lim's still first frame
@@ -142,8 +139,8 @@ export function LimStage({
   const slotRef = useRef<HTMLDivElement>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
   const morphRef = useRef<HTMLDivElement>(null)
-  /** Where the live Lim's head top is on the host, and how many px a scene unit spans there. */
-  const anchorAt = useRef<{ x: number; y: number; unit: number } | null>(null)
+  /** The live Lim's silhouette on its first frame, in host px: where the drawing lands. */
+  const bodyAt = useRef<BodyBox | null>(null)
   const initial = useRef({ mood, night })
   const [stage, setStageState] = useState<StageState>({ kind: 'drawing' })
   // The imperative handle reads the scene synchronously; this mirrors `stage` and is written only by `setStage`.
@@ -305,13 +302,13 @@ export function LimStage({
         },
         onScore: (event) => onScoreRef.current?.(event),
         onAnchor: (x, y, unit) => {
-          anchorAt.current = { x, y, unit }
           const a = anchorRef.current
           if (!a) return
           a.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
           a.style.setProperty('--u', `${unit.toFixed(1)}px`)
         },
-        onFirstFrame: () => {
+        onFirstFrame: (body) => {
+          bodyAt.current = body
           // The first frame can land before `createLimScene` resolves.
           painted = true
           const now = stageRef.current
@@ -364,28 +361,31 @@ export function LimStage({
     return () => window.clearTimeout(timer)
   }, [revealed, shown, scene, reducedMotion])
 
-  // The hand-off: the drawing slides and scales onto the live Lim's still first frame, so the fade
-  // that follows swaps one Lim for the same Lim in place.
+  // The hand-off: the drawing's body stretches onto the live Lim's silhouette on its still first frame,
+  // width and height each on its own, so the fade that follows swaps one Lim for the same Lim in place.
   useLayoutEffect(() => {
     const morph = morphRef.current
     const host = hostRef.current
     const art = morph?.querySelector('svg')
-    const at = anchorAt.current
+    const at = bodyAt.current
     if (!morph) return
-    if (!live || reducedMotion || !host || !art || !at) {
-      morph.style.transform = ''
-      return
-    }
+    morph.style.transform = ''
+    if (!live || reducedMotion || !host || !art || !at) return
     const box = host.getBoundingClientRect()
+    const m = morph.getBoundingClientRect()
     const r = art.getBoundingClientRect()
-    // LimArt's viewBox is 26 28 188 178: y 34 and 196 are the live Lim's head top and base, round x 120.
-    const k = r.height / 178
-    const cx = r.left - box.left + (120 - 26) * (r.width / 188)
-    const top = r.top - box.top + (34 - 28) * k
-    const bottom = r.top - box.top + (196 - 28) * k
-    const height = LIM_HEIGHT * at.unit
-    morph.style.transformOrigin = `${cx.toFixed(1)}px ${bottom.toFixed(1)}px`
-    morph.style.transform = `translate(${(at.x - cx).toFixed(1)}px, ${(at.y + height - bottom).toFixed(1)}px) scale(${(height / (bottom - top)).toFixed(3)})`
+    // LimArt's viewBox is 26 28 188 178, fitted to the box and centred; the body's inked edge spans x 21–219, y 34–199.
+    const k = Math.min(r.width / 188, r.height / 178)
+    const x0 = r.left + (r.width - 188 * k) / 2 - m.left
+    const y0 = r.top + (r.height - 178 * k) / 2 - m.top
+    const left = x0 + (21 - 26) * k
+    const top = y0 + (34 - 28) * k
+    const sx = (at.right - at.left) / (198 * k)
+    const sy = (at.bottom - at.top) / (165 * k)
+    const dx = at.left - (left + m.left - box.left)
+    const dy = at.top - (top + m.top - box.top)
+    morph.style.transformOrigin = `${left.toFixed(1)}px ${top.toFixed(1)}px`
+    morph.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`
   }, [live, reducedMotion])
 
   useEffect(() => {

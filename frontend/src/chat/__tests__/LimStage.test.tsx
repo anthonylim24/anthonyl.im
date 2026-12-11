@@ -22,8 +22,8 @@ vi.mock('../scene/limScene', () => ({
     opts.onProgress?.('gpu', 0.2)
     opts.onRenderer?.('webgl2', { look: 'lit', rung: 'lit' })
     opts.onProgress?.('toys', 0.35)
-    if (firstFrame === 'before') opts.onFirstFrame?.()
-    else setTimeout(() => opts.onFirstFrame?.(), 0)
+    if (firstFrame === 'before') opts.onFirstFrame?.({ left: 0, top: 0, right: 100, bottom: 100 })
+    else setTimeout(() => opts.onFirstFrame?.({ left: 0, top: 0, right: 100, bottom: 100 }), 0)
     return scene
   },
 }))

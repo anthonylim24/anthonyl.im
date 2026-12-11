@@ -68,6 +68,9 @@ export type LimReaction = 'key' | 'shout' | 'wink'
 /** What the scene is doing while it comes up, in order. */
 export type LoadStep = 'gpu' | 'toys' | 'light' | 'warm'
 
+/** A screen rectangle in host px. */
+export type BodyBox = { left: number; top: number; right: number; bottom: number }
+
 export type LimSceneOptions = {
   canvas: HTMLCanvasElement
   host: HTMLElement
@@ -78,8 +81,9 @@ export type LimSceneOptions = {
   onEmote?: (word: string) => void
   /** Top of Lim's head in host px, plus px per world unit. */
   onAnchor?: (x: number, y: number, unit: number) => void
-  /** The scene has drawn its first, still frame: it is built and warm, and waits for `enter()`. */
-  onFirstFrame?: () => void
+  /** The scene has drawn its first, still frame: it is built and warm, and waits for `enter()`. `body` is Lim's
+   * silhouette on that frame in host px, for the drawing to land on. */
+  onFirstFrame?: (body: BodyBox) => void
   /** How far the scene has come up: `done` runs from 0 to 1 across the steps. */
   onProgress?: (step: LoadStep, done: number) => void
   /** The GPU context was lost: nothing will draw again. Dispose and show the drawing. */
@@ -872,6 +876,18 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const toHost = (p: Vec3): [number, number] => {
     proj.set(p[0], p[1], p[2]).project(camera)
     return [((proj.x + 1) / 2) * w, ((1 - proj.y) / 2) * h]
+  }
+  const bodyBox = (): BodyBox => {
+    const p = limGeo.attributes.position.array as Float32Array
+    const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+    for (let i = 0; i < p.length; i += 3) {
+      const [x, y] = toHost([p[i], p[i + 1], p[i + 2]])
+      box.left = Math.min(box.left, x)
+      box.right = Math.max(box.right, x)
+      box.top = Math.min(box.top, y)
+      box.bottom = Math.max(box.bottom, y)
+    }
+    return box
   }
 
   // ── Effects ──────────────────────────────────────────────────────
@@ -3155,7 +3171,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     if (first && !rehearsing) {
       first = false
-      opts.onFirstFrame?.()
+      opts.onFirstFrame?.(bodyBox())
     }
   }
 
