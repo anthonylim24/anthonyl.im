@@ -2670,7 +2670,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     shadows.renderOrder = 1
     shadows.userData.strength = u.lit ? 0.22 : 0.3
     scene.add(...fills, shadows)
-    const empty: PitQueue = { pending: 0, rate: PIT_RATE, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, frame: undefined }
+    const empty: PitQueue = { pending: 0, rate: PIT_RATE, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, arrived: false, frame: undefined }
     return {
       ...empty,
       fills, shadows, mats,
@@ -2693,10 +2693,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       color: new THREE.Color(),
       /** This pour has popped the key already. */
       popped: false,
-      /** Reduced motion: the pit is placed settled and then left alone, and drains on a wall-clock timer, and
-       * whether the page has been told the balls are there. */
+      /** Reduced motion: the pit is placed settled and then left alone, and drains on a wall-clock timer. */
       still: false,
-      placed: false,
       drainTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     }
   }
@@ -2795,10 +2793,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         thump(p.centre.x, p.centre.z, 0.5)
       }
       if (got.fresh) showPit(p, got)
-      if (p.still && got.count && !p.placed) {
-        p.placed = true
-        notice('The ball pit is here.')
-      }
+      // The answer that brought the balls of a pit that was empty, every time one does: a pit held off this
+      // notice for the life of the pit object said it once and never again, so every later pour under reduced
+      // motion was filled in silence.
+      if (p.still && p.arrived) notice('The ball pit is here.')
     }
     const now = performance.now() / 1000
     const n = p.still ? placePit(p, p.sim) : dropPit(p, p.sim, now)

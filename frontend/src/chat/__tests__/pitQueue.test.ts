@@ -25,7 +25,7 @@ class FakeWorker {
   terminate() {}
 }
 
-const queue = (): PitQueue => ({ pending: 0, rate: 1, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, frame: undefined })
+const queue = (): PitQueue => ({ pending: 0, rate: 1, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, arrived: false, frame: undefined })
 
 /** Pours `n` balls over the next tenth of a second, as the scene's `pour` does. */
 const pour = (q: PitQueue, n: number, now: number) => {
@@ -257,4 +257,30 @@ describe('a still pit (reduced motion)', () => {
     expect(answers).toBe(1)
   })
 
+  it('reports the balls arriving on every placement, so a pit poured after a drain says it is here too', () => {
+    vi.stubGlobal('Worker', undefined)
+    const sim = startPit(200, 6)
+    const q = queue()
+    const place = (n: number) => {
+      q.pending = n
+      expect(placePit(q, sim)).toBe(n)
+      sim.send(stepFor(q, n, 1 / 60, { settle: 2 }))
+      takePit(q, sim)
+    }
+    place(60)
+    expect(q.count).toBe(60)
+    expect(q.arrived).toBe(true)
+    // The pit already stands: a later answer about the same balls is not news.
+    sim.send(stepFor(q, 0, 1 / 60, { settle: 2 }))
+    takePit(q, sim)
+    expect(q.count).toBe(60)
+    expect(q.arrived).toBe(false)
+    // Tidied away (or drained), then poured again: the page is told the balls are here a second time. Held
+    // against the life of the pit object instead, every pour after the first was filled in silence.
+    emptyPit(q, sim)
+    expect(q.arrived).toBe(false)
+    place(40)
+    expect(q.count).toBe(40)
+    expect(q.arrived).toBe(true)
+  })
 })

@@ -21,6 +21,9 @@ export type PitQueue = {
   count: number
   awake: number
   dropping: number
+  /** The last answer brought the first balls of a pit that was empty: a still stage says the pit is here on
+   * it. A fact of the answer, not of the pit object, so a pit that drained and was poured again says it too. */
+  arrived: boolean
   /** The buffer the last answer brought, to hand back with the next step. */
   frame: Float32Array | undefined
 }
@@ -37,6 +40,7 @@ export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   const got = sim.take()
   if (!got) return null
   q.frame = got.frame
+  q.arrived = !q.count && got.count > 0
   q.count = got.count
   q.awake = got.awake
   // What the step ran out of budget to pour is owed again, as though it had never been handed over, so the
@@ -90,6 +94,7 @@ export function emptyPit(q: PitQueue, sim: PitSim | null) {
   q.count = 0
   q.awake = 0
   q.dropping = 0
+  q.arrived = false
   q.shocks.length = 0
   q.drainAt = Infinity
 }
