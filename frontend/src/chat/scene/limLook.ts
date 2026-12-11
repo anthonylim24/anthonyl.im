@@ -61,6 +61,8 @@ import {
   reflect,
   saturate,
   saturation,
+  screenCoordinate,
+  screenSize,
   screenUV,
   sin,
   smoothstep,
@@ -781,11 +783,19 @@ function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; m
   const toFloor = float(FLOOR_Y).sub(exit.y).div(min(out.y, -1e-3)).clamp(0, FLOOR_REACH)
   const reach = mix(float(BEHIND), toFloor, smoothstep(-0.05, -0.25, out.y))
   const at = mix(screenUV, onScreen(exit.add(out.mul(reach))), smoothstep(0.05, 0.6, depth)).clamp(0.002, 0.998)
-  const copy = new StageCopy(at)
-  // Across the band a lens draws, not along it: up and down the screen, wider where the jelly is milky.
-  const r = vec2(0, float(0.005).add(milk.mul(0.012)))
-  const tap = (k: number) => texture(copy.value, at.add(r.mul(k)).clamp(0.001, 0.999)) as unknown as Node<'vec4'>
-  const stage = (copy as unknown as Node<'vec4'>).mul(0.5).add(tap(1).add(tap(-1)).mul(0.25))
+  // Three taps on a triangle round the point, wider where the jelly is milky, turned a different way at each
+  // pixel (interleaved gradient noise): read up and down the screen only, a hard level edge seen through
+  // (a toy's top, the floor's ring) smeared into a vertical streak.
+  const r = float(0.005).add(milk.mul(0.012))
+  const turn = fract(fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189)).mul(Math.PI * 2)
+  // The radius is a share of the screen's height, so across it is scaled to the same pixels.
+  const tapAt = (k: number) => {
+    const a = turn.add((k * Math.PI * 2) / 3)
+    return at.add(vec2(cos(a).mul(screenSize.y.div(screenSize.x)), sin(a)).mul(r)).clamp(0.001, 0.999)
+  }
+  const copy = new StageCopy(tapAt(0))
+  const tap = (k: number) => texture(copy.value, tapAt(k)) as unknown as Node<'vec4'>
+  const stage = (copy as unknown as Node<'vec4'>).add(tap(1)).add(tap(2)).div(3)
   return stage.rgb.add(page.mul(float(1).sub(stage.a))) as unknown as V3
 }
 
