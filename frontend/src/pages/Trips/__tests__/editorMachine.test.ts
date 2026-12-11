@@ -12,7 +12,7 @@ import {
   type Ready,
   type UndoMark,
 } from "../editorMachine"
-import { moveItemToDay, saveForLater } from "../tripEdits"
+import { ideaToDay, moveItemToDay, saveForLater } from "../tripEdits"
 import type { EnhancementRun, ItineraryItem, Trip, TripAccess } from "../types"
 import { applyDetailsPatch } from "../workspace/tripDetails"
 import { makeItem, makeTrip } from "./tripFixtures"
@@ -170,7 +170,7 @@ describe("editing and saving", () => {
     const dirty = run([rename("Lisbon, renamed")], loaded())
     expect(dirty).toMatchObject({ sync: { k: "dirty" }, doc: { name: "Lisbon, renamed" } })
     const { state, sent } = saving(dirty)
-    expect(state.sync).toEqual({ k: "saving", sent, against: T0, sentWithRefetches: sent, queued: false, fitted: null })
+    expect(state.sync).toEqual({ k: "saving", sent, against: T0, sentWithLocalEdits: sent, queued: false, fitted: null })
     expect(sent.name).toBe("Lisbon, renamed")
   })
 
@@ -475,6 +475,52 @@ describe("someone else's changes", () => {
       const next = editorReducer(merged, { type: "SAVE_CONFLICT", sent, theirs: restored }) as Ready
       expect(itemIds(next, 1)).toEqual(["museum"])
       expect(next.sync.k).toBe("clean")
+    })
+
+    const additions = ["gallery", "park"].map((id) => makeItem({ id }))
+    const ideas = ["lunch", "concert"].map((id) => makeItem({ id }))
+    const edits = {
+      add: additions.map((item) => addTo("day-1", item)),
+      move: [
+        { type: "EDIT", fn: (doc) => ({ ...doc, days: moveItemToDay(doc.days, "day-1", market.id, "day-2") }) },
+        { type: "EDIT", fn: (doc) => ({ ...doc, days: moveItemToDay(doc.days, "day-2", museum.id, "day-1") }) },
+      ],
+      delete: [removeFrom("day-1", market.id), removeFrom("day-2", museum.id)],
+      rename: [
+        rename("Final name"),
+        { type: "EDIT", fn: (doc) => ({ ...doc, days: doc.days.map((d, i) => (i === 0 ? { ...d, title: "Arrival" } : d)) }) },
+      ],
+      placement: ideas.map((idea): EditorEvent => ({ type: "EDIT", fn: (doc) => ideaToDay(doc, idea.id, "day-1") })),
+    } satisfies Record<string, EditorEvent[]>
+
+    describe.each(Object.entries(edits))("queued %s", (_kind, changes) => {
+      it.each([
+        ["none", 0],
+        ["part", 1],
+        ["all", 2],
+      ] as const)("survives a matching 409 after a refetch mirrors %s", (_mirror, count) => {
+        const start = loaded(trip({ ideas }))
+        const editIdeaNotes: EditorEvent = {
+          type: "EDIT",
+          fn: (doc) => ({ ...doc, ideas: doc.ideas!.map((idea) => (idea.id === ideas[0]!.id ? { ...idea, notes: "Arrive early" } : idea)) }),
+        }
+        const { state, sent } = saving(run([editIdeaNotes], start))
+        const queued = run(changes, state) as Ready
+        const server = run(changes.slice(0, count), start) as Ready
+        const incoming = { ...server.doc, updatedAt: T1, timezone: "UTC" }
+        const merged = editorReducer(queued, { type: "LOADED", trip: incoming, access: "owner" }) as Ready
+        expect(merged.base).toEqual(incoming)
+        expect(merged.sync).toMatchObject({ k: "saving", sent })
+
+        const theirs = { ...sent, updatedAt: T2 }
+        const next = editorReducer(merged, { type: "SAVE_CONFLICT", sent, theirs }) as Ready
+        const expected = { ...queued.doc, updatedAt: T2 }
+        expect(next.doc.days).toEqual(expected.days)
+        expect(next.doc.ideas).toEqual(expected.ideas)
+        expect(next.doc.name).toBe(expected.name)
+        expect(next.doc.timezone).toBe(expected.timezone)
+        expect(next.sync).toMatchObject({ k: "saving", against: T2, sent: expected })
+      })
     })
 
     it("heals an older server that overwrote the concierge: the merged copy is sent next", () => {
