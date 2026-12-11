@@ -115,7 +115,7 @@ describe("useInstagramImport", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"))
     vi.useFakeTimers()
     // The re-read request never answers.
-    mockSubmit.mockReturnValue(new Promise(() => {}))
+    mockReextract.mockReturnValue(new Promise(() => {}))
     act(() => {
       void result.current.deepen(job())
     })

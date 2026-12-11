@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { errorMessage } from "../../../effect/errors"
-import { isLive, jobProgress } from "./instagram"
+import { isLive } from "./instagram"
 import {
   deleteJob,
   IgNotConfiguredError,
@@ -36,15 +36,14 @@ function mergeProgress(before: IgJob[], updates: IgJobProgress[]): IgJob[] | und
 type ImportStatus = "loading" | "ready" | "error" | "unconfigured"
 
 /**
- * Jobs for the import sheet. Posts are read quickly first (caption and
- * comments); a post that names nothing there is read again with its video,
- * without the traveller asking. Polls only while something is in flight and
- * the tab is visible.
+ * The inbox polls while something is in flight and the tab is visible.
+ * Caption-to-media continuation belongs to the server, not the sheet.
  */
 export function useInstagramImport(getToken: GetToken, open: boolean) {
   const [jobs, setJobs] = useState<IgJob[]>([])
   const snapshot = useRef<IgJob[]>([])
   const [status, setStatus] = useState<ImportStatus>("loading")
+  const [savedRevision, setSavedRevision] = useState(0)
   /** Imports started here or still working when we found them. Keep their cards through completion. */
   const [sessionIds, setSessionIds] = useState<number[]>([])
   const [, startTransition] = useTransition()
@@ -62,7 +61,6 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
    * list). `DEEPEN_LIMIT_MS` is the backstop when no refresh gets through.
    */
   const [deepening, setDeepening] = useState<ReadonlySet<number>>(() => new Set())
-  const deepened = useRef(new Set<number>())
   /** Re-reads the server has accepted: the next refresh to start settles them. */
   const accepted = useRef(new Set<number>())
   const limits = useRef(new Map<number, ReturnType<typeof setTimeout>>())
@@ -109,11 +107,18 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
       next ??= await listJobs(getToken)
       if (mine !== seq.current) return
       next = next.filter(visible)
+      const previous = new Map(snapshot.current.map((job) => [job.id, job]))
+      const savedChanged = next.some((job) => {
+        const before = previous.get(job.id)
+        return job.status === "done" &&
+          (before?.status !== "done" || before.updated_at !== job.updated_at)
+      })
       snapshot.current = next
       const liveIds = next.filter(isLive).map((job) => job.id)
       const running = [...limits.current.keys()].filter((id) => liveIds.includes(id))
       startTransition(() => {
         setJobs(next)
+        if (savedChanged) setSavedRevision((revision) => revision + 1)
         setSessionIds((ids) => {
           const discovered = liveIds.filter((id) => !ids.includes(id))
           return discovered.length ? [...ids, ...discovered] : ids
@@ -146,9 +151,9 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
     () => sessionIds.flatMap((id) => jobs.find((job) => job.id === id) ?? []),
     [jobs, sessionIds],
   )
-  /** Finished posts from before this sitting, newest first. The sheet decides how many to show. */
+  /** Earlier posts, including unsuccessful reads. */
   const recent = useMemo(
-    () => jobs.filter((job) => !sessionIds.includes(job.id) && jobProgress(job).phase === "done"),
+    () => jobs.filter((job) => !sessionIds.includes(job.id)),
     [jobs, sessionIds],
   )
   const live = jobs.some(isLive) || deepening.size > 0
@@ -169,7 +174,6 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
   /** Read a post again, this time with its video. */
   const deepen = useCallback(
     async (job: IgJob) => {
-      deepened.current.add(job.id)
       setDeepening((current) => new Set(current).add(job.id))
       clearTimeout(limits.current.get(job.id))
       limits.current.set(
@@ -178,8 +182,6 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
       )
       setSessionIds((ids) => (ids.includes(job.id) ? ids : [job.id, ...ids]))
       try {
-        // Re-submitting flips the job to "watch the video"; re-extract runs it.
-        await submitPosts(getToken, [job.url], false)
         await reextractJob(getToken, job.id)
         if (limits.current.has(job.id)) accepted.current.add(job.id)
         await refresh()
@@ -190,15 +192,6 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
     },
     [getToken, refresh, settle],
   )
-
-  // A quick read that finds nothing gets one deeper pass on its own.
-  useEffect(() => {
-    for (const job of session) {
-      if (deepened.current.has(job.id)) continue
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reacts to a server result by starting a second request; its bookkeeping must be set before that request goes out
-      if (jobProgress(job).phase === "empty" && job.skip_video !== false) void deepen(job)
-    }
-  }, [session, deepen])
 
   const submit = useCallback(
     async (urls: string[]) => {
@@ -252,5 +245,5 @@ export function useInstagramImport(getToken: GetToken, open: boolean) {
     [getToken, refresh, settle],
   )
 
-  return { status, session, recent, remove, submitting, pendingUrls, problem, setProblem, deepening, submit, retry, deepen, reload }
+  return { status, session, recent, savedRevision, remove, submitting, pendingUrls, problem, setProblem, deepening, submit, retry, deepen, reload }
 }

@@ -150,9 +150,23 @@ export function createSavePlaces(sb: SupabaseClient) {
       await runConcurrent(rows, (row) => sb.insert('instagram_places', row), recoverable);
       return;
     }
-    const settled = await Promise.allSettled(rows.map((row) =>
-      sb.insert('instagram_places', row, { onConflict: 'post_id,user_id,name' }),
-    ));
+    const settled = await Promise.allSettled(rows.map(async (row) => {
+      try {
+        await sb.insert('instagram_places', row, { onConflict: 'post_id,user_id,name' });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!row.google_place_id || !msg.includes('23505')) throw err;
+        const {
+          post_id, user_id, google_place_id, name: _name, busyness: _busyness,
+          busyness_source: _source, busyness_confidence: _confidence, busyness_due_at: _due,
+          busyness_attempts: _attempts, ...evidence
+        } = row;
+        // A same-post alias can refresh the existing venue; a different
+        // post's conflict remains deduped without changing that post.
+        const updated = await sb.update('instagram_places', evidence, { post_id, user_id, google_place_id }, { select: 'id' });
+        if (!updated.length) throw err;
+      }
+    }));
     const retries: typeof rows = [];
     let succeeded = 0;
     const fatals: unknown[] = [];

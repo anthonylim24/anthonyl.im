@@ -4,6 +4,8 @@
 import { test, expect, describe, beforeEach } from 'bun:test';
 import { PGlite } from '@electric-sql/pglite';
 import { createBusynessEnrichment } from './enrichBusyness';
+import { createQueue } from './queue';
+import type { SupabaseClient } from './supabase';
 import { listExtractedPlaces } from './wire';
 
 const migration = (name: string) =>
@@ -12,6 +14,7 @@ const migrations = await Promise.all([
   migration('20261114_ig_job_lifecycle.sql'),
   migration('20261211_ig_share_whole_extraction.sql'),
   migration('20261212_ig_deferred_busyness.sql'),
+  migration('20261213_ig_import_inbox.sql'),
 ]);
 
 const key = 'https://www.instagram.com/p/A';
@@ -40,6 +43,7 @@ beforeEach(async () => {
       attempts int not null default 0,
       max_attempts int not null default 5,
       last_error text,
+      skip_video boolean not null default false,
       scheduled_for timestamptz not null default now(),
       locked_at timestamptz,
       locked_by text,
@@ -130,6 +134,58 @@ async function job(userId: string) {
 }
 
 const everyPlace = [...extracted].sort().map((name) => ({ name, status: 'extracted' }));
+
+describe('durable import queue on Postgres', () => {
+  test('continued work survives duplicate submits and a stale worker retry', async () => {
+    await db.exec(migrations[3]);
+    const storage: Pick<SupabaseClient, 'rpc' | 'update'> = {
+      async rpc<T>(name: string, args: object = {}): Promise<T> {
+        const entries = Object.entries(args);
+        const params = entries.map(([key], i) => `${key} => $${i + 1}`).join(',');
+        const { rows } = await db.query<T>(`select * from ${name}(${params})`, entries.map(([, value]) => value));
+        return (name === 'ig_share_places_from_other_user' ? 0 : rows) as T;
+      },
+      async update<T>(table: string, patch: object, eq: Record<string, unknown>): Promise<T[]> {
+        const changes = Object.entries(patch);
+        const match = Object.entries(eq);
+        const set = changes.map(([key], i) => `${key} = $${i + 1}`).join(',');
+        const where = match.map(([key], i) => `${key} = $${changes.length + i + 1}`).join(' and ');
+        const { rows } = await db.query<T>(`update ${table} set ${set} where ${where} returning id`,
+          [...changes, ...match].map(([, value]) => value));
+        return rows;
+      },
+    };
+    const queue = createQueue(storage as SupabaseClient, { normalize: (url) => url });
+    const { jobId } = await queue.enqueue('owner', key, { skipVideo: true });
+    const quick = (await queue.claim('worker'))!;
+    expect(quick).toMatchObject({ id: jobId, skipVideo: true });
+    await Promise.all([queue.continueWithMedia(quick), queue.continueWithMedia(quick)]);
+    const full = (await queue.claim('worker'))!;
+    expect(full).toMatchObject({ id: jobId, skipVideo: false, attempts: 1 });
+    await Promise.all([
+      queue.enqueue('owner', key, { skipVideo: true }),
+      queue.continueWithMedia(quick),
+      queue.complete(quick, 123, 'no_named_venue'),
+    ]);
+    expect(await queue.claim('other-worker')).toBeNull();
+    await queue.complete(full, 456, 'evidence_unavailable');
+    expect((await db.query('select id, status, skip_video, post_id, empty_outcome from instagram_jobs')).rows)
+      .toEqual([{ id: jobId, status: 'done', skip_video: false, post_id: 456, empty_outcome: 'evidence_unavailable' }]);
+  });
+
+  test('manual re-read is owner-scoped, queues only once and keeps place evidence', async () => {
+    await db.exec(migrations[3]);
+    await finishedImport('owner');
+    const { rows: [{ id }] } = await db.query<{ id: number }>('select id from instagram_jobs');
+    const readAgain = (user: string) => db.query('select ig_reextract_job($1, $2) as queued', [id, user]);
+    expect((await readAgain('someone else')).rows).toEqual([{ queued: false }]);
+    expect((await readAgain('owner')).rows).toEqual([{ queued: true }]);
+    expect((await readAgain('owner')).rows).toEqual([{ queued: false }]);
+    expect((await db.query('select status, skip_video from instagram_jobs')).rows).toEqual([{ status: 'pending', skip_video: false }]);
+    expect((await db.query('select name from instagram_places where user_id = $1 order by id', ['owner'])).rows)
+      .toEqual(extracted.map((name) => ({ name })));
+  });
+});
 
 describe('ig_share_places_from_other_user on Postgres', () => {
   beforeEach(async () => {

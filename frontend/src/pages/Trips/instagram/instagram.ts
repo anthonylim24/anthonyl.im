@@ -58,7 +58,7 @@ interface JobProgress {
   /** 0–1 along the pipeline; 1 when finished. */
   fraction: number
   label: string
-  /** Shown under a failed job. */
+  /** Shown under a job that did not find usable places. */
   problem?: string
 }
 
@@ -103,14 +103,26 @@ export function describeProblem(error: string | null): string {
   if (/BRIGHT_DATA|not configured|missing .*key/i.test(text)) return "Import isn’t fully set up on this server yet."
   if (/rate|429|quota/i.test(text)) return "Too many posts at once. Give it a minute, then try again."
   if (/timeout|timed out|stale/i.test(text)) return "The post took too long to read."
+  if (/place extraction providers failed/i.test(text)) return "An import service couldn’t finish reading this post. Try again."
   return "This post couldn’t be read."
 }
 
+export const needsVenueReview = (place: IgPlace) =>
+  place.lat == null || place.lng == null || place.geocode_disagree || place.confidence_band === "low"
+
 export function jobProgress(job: IgJob): JobProgress {
   if (job.status === "done" || job.step === "done") {
-    return job.places.length > 0
-      ? { phase: "done", fraction: 1, label: `${job.places.length} ${job.places.length === 1 ? "place" : "places"}` }
-      : { phase: "empty", fraction: 1, label: "No places found" }
+    if (job.places.length > 0) {
+      const count = `${job.places.length} ${job.places.length === 1 ? "place" : "places"}`
+      return { phase: "done", fraction: 1, label: job.places.some(needsVenueReview) ? `${count} · Check venue` : count }
+    }
+    if (job.empty_outcome === "evidence_unavailable") {
+      return { phase: "empty", fraction: 1, label: "Evidence unavailable", problem: "We couldn’t read enough of this post to tell which places it names." }
+    }
+    if (job.empty_outcome === "no_named_venue") {
+      return { phase: "empty", fraction: 1, label: "No named venue", problem: "No specific venue was found in the evidence we read." }
+    }
+    return { phase: "empty", fraction: 1, label: "No places saved", problem: "There are no places saved from this post." }
   }
   if (job.status === "dead" || job.status === "failed") {
     return { phase: "failed", fraction: 1, label: "Couldn’t read it", problem: describeProblem(job.last_error) }
@@ -126,7 +138,7 @@ export function jobProgress(job: IgJob): JobProgress {
   return { phase: "working", fraction: STEP_AT[job.step] ?? 0.05, label: stepLabel(job) }
 }
 
-export const isLive = (job: IgJob) => jobProgress(job).phase === "working"
+export const isLive = (job: IgJob) => job.status === "pending" || job.status === "running"
 
 /** Extractor categories → the categories the itinerary knows. */
 export function placeCategory(category: string | null | undefined): string | undefined {

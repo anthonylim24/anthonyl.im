@@ -20,9 +20,8 @@ export const sky = stylex.create({
     columnGap: { default: "1rem", [PHONE]: "0.75rem" },
     rowGap: "0.125rem",
     margin: 0,
-    minHeight: { default: "6.5rem", [PHONE]: "4rem" },
+    minHeight: { default: "6.5rem", [PHONE]: "5.5rem" },
   },
-  holding: {},
   art: {
     gridArea: "art",
     alignSelf: "center",

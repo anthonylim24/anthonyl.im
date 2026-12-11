@@ -67,7 +67,7 @@ describe('process', () => {
     expect(fetchPost).toHaveBeenCalled();
     expect(upsertPost).toHaveBeenCalled();
     expect(savePlaces).toHaveBeenCalledWith(99, 'u', [enriched]);
-    expect(complete).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 99);
+    expect(complete).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 99, null);
     expect(fail).not.toHaveBeenCalled();
     expect(stepLog).toEqual(['fetching', 'bundling', 'extracting', 'geocoding', 'saving']);
     expect(log).toHaveBeenCalled();
@@ -159,7 +159,7 @@ describe('process', () => {
     expect(extract).toHaveBeenCalledTimes(2);
     // Final result: the comment-path voted place was saved
     expect(savePlaces).toHaveBeenCalledWith(99, 'u', [enriched]);
-    expect(complete).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 99);
+    expect(complete).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 99, null);
     expect(fail).not.toHaveBeenCalled();
   });
 

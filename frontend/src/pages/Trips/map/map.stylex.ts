@@ -3,6 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 // Trips' shared focus ring. A box-shadow, not an outline: the unlayered
 // `.trips :focus-visible { outline: none }` in index.css beats any outline set here.
 const ring = "0 0 0 2px var(--trips-canvas), 0 0 0 4px var(--brand-ring)"
+const SHORT = "@media (max-height: 420px)"
 
 const pulse = stylex.keyframes({
   "0%": { opacity: 0.45 },
@@ -20,6 +21,7 @@ export const mapStyles = stylex.create({
     isolation: "isolate",
   },
   rootAmbient: { backgroundColor: "transparent", overflow: "visible" },
+  leftOverlay: { maxWidth: { default: "calc(100% - 5rem)", [SHORT]: "calc(100% - 7.75rem)" } },
   // Limb shading over the globe (the map draws a flat disc in light mode):
   // a soft terminator bottom-right and a contact shadow underneath.
   shade: {
@@ -36,7 +38,7 @@ export const mapStyles = stylex.create({
     inset: 0,
     opacity: 0,
     transitionProperty: "opacity",
-    transitionDuration: "700ms",
+    transitionDuration: { default: "700ms", "@media (prefers-reduced-motion: reduce)": "0ms" },
     transitionTimingFunction: "var(--trips-ease-out)",
   },
   // A working map replaces its chart the moment it is ready, so a long fade
@@ -113,22 +115,22 @@ export const mapStyles = stylex.create({
     backgroundColor: "color-mix(in srgb, var(--trips-raised) 92%, transparent)",
     boxShadow: "var(--trips-shadow-2)",
     backdropFilter: "blur(10px)",
+    [SHORT]: { display: "grid", gridTemplateColumns: "repeat(2, 2.75rem)" },
   },
   control: {
     display: "grid",
     placeItems: "center",
-    width: "2.25rem",
-    height: "2.25rem",
+    width: "2.75rem",
+    height: "2.75rem",
     borderRadius: "0.625rem",
     color: "var(--trips-ink-secondary)",
     backgroundColor: { default: "transparent", ":hover": "var(--trips-sunken)" },
     cursor: "pointer",
     position: "relative",
     transitionProperty: "background-color, color",
-    transitionDuration: "140ms",
+    transitionDuration: { default: "140ms", "@media (prefers-reduced-motion: reduce)": "0ms" },
     outline: "none",
     boxShadow: { default: "none", ":focus-visible": ring },
-    "::after": { content: '""', position: "absolute", inset: "-4px" },
   },
   controlOn: { color: "var(--brand)" },
   controlRule: {
@@ -136,6 +138,7 @@ export const mapStyles = stylex.create({
     marginBlock: "0.25rem",
     marginInline: "0.375rem",
     backgroundColor: "var(--trips-line)",
+    [SHORT]: { display: "none" },
   },
   // The wishlist's key, set like the map chip opposite it.
   legend: {
@@ -151,7 +154,7 @@ export const mapStyles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     gap: "0.4375rem",
-    minHeight: "2.25rem",
+    minHeight: "2.75rem",
     paddingInlineStart: "0.75rem",
     paddingInlineEnd: "0.875rem",
     borderRadius: "999px",
@@ -164,11 +167,9 @@ export const mapStyles = stylex.create({
     backgroundColor: { default: "transparent", ":hover": "var(--trips-sunken)" },
     cursor: "pointer",
     transitionProperty: "background-color, color",
-    transitionDuration: "140ms",
+    transitionDuration: { default: "140ms", "@media (prefers-reduced-motion: reduce)": "0ms" },
     outline: "none",
     boxShadow: { default: "none", ":focus-visible": ring },
-    // 36 px tall, 44 px to a finger.
-    "::after": { content: '""', position: "absolute", inset: "-4px" },
   },
   legendBtnOff: { color: "var(--trips-ink-secondary)" },
   legendMark: { flexShrink: 0, color: "var(--trips-wish)" },

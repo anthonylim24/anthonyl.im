@@ -236,15 +236,15 @@ describe('queue.complete', () => {
     const update = mock(async () => []);
     const q = createQueue(stubSupabase({ update }), { normalize: (u) => u });
     const job = fromRow({ ...baseRow, status: 'running', locked_at: 't', locked_by: 'w' });
-    await q.complete(job, 99);
+    await q.complete(job, 99, 'no_named_venue');
     expect(update).toHaveBeenCalledWith('instagram_jobs',
-      expect.objectContaining({ status: 'done', step: 'done', post_id: 99, locked_at: null, locked_by: null }),
-      { id: 1, status: 'running' });
+      expect.objectContaining({ status: 'done', step: 'done', post_id: 99, locked_at: null, locked_by: null, empty_outcome: 'no_named_venue' }),
+      { id: 1, status: 'running', locked_by: 'w', attempts: 1, skip_video: false }, { select: 'id' });
   });
   test('does nothing for a job that is not running', async () => {
     const update = mock(async () => []);
     const q = createQueue(stubSupabase({ update }), { normalize: (u) => u });
-    await q.complete(fromRow({ ...baseRow, status: 'pending' }), 99);
+    await q.complete(fromRow({ ...baseRow, status: 'pending' }), 99, null);
     expect(update).not.toHaveBeenCalled();
   });
 });

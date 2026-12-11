@@ -1,4 +1,4 @@
-import { transition, type IgJob, type IgJobStatus, type IgJobStep } from './types';
+import { transition, type IgEmptyOutcome, type IgJob, type IgJobStatus, type IgJobStep } from './types';
 import type { SupabaseClient } from './supabase';
 import { normalizeInstagramUrl } from './normalizeUrl';
 
@@ -15,7 +15,8 @@ export interface Queue {
   claim(workerId: string): Promise<IgJob | null>;
   /** Mark a running job done. A job that is no longer running (reaped,
    *  retried) is left alone: a late worker must not finish someone else's run. */
-  complete(job: IgJob, postId: number): Promise<void>;
+  complete(job: IgJob, postId: number, outcome: IgEmptyOutcome | null): Promise<void>;
+  continueWithMedia(job: IgJob): Promise<void>;
   fail(jobId: number, error: Error, retryable: boolean): Promise<void>;
   /** Hand a running job back because this worker is shutting down: pending
    *  at once, its attempt not counted. Only while this worker still holds it. */
@@ -73,6 +74,9 @@ export function fromRow(r: JobRow): IgJob {
 
 export function createQueue(sb: SupabaseClient, deps: QueueDeps = {}): Queue {
   const normalize = deps.normalize ?? normalizeInstagramUrl;
+  const lease = (job: IgJob) => ({
+    id: job.id, status: 'running', locked_by: job.lockedBy, attempts: job.attempts, skip_video: job.skipVideo,
+  });
 
   async function shareFromOtherUser(userId: string, dedupeKey: string): Promise<number> {
     const result = await sb.rpc<number>('ig_share_places_from_other_user', {
@@ -118,7 +122,7 @@ export function createQueue(sb: SupabaseClient, deps: QueueDeps = {}): Queue {
       return rows.length ? fromRow(rows[0]) : null;
     },
 
-    async complete(job, postId) {
+    async complete(job, postId, outcome) {
       const done = transition(job, { type: 'complete', postId });
       if (!done) {
         console.warn(`[ig-queue] complete ignored for job ${job.id} in state ${job.status}`);
@@ -126,8 +130,18 @@ export function createQueue(sb: SupabaseClient, deps: QueueDeps = {}): Queue {
       }
       await sb.update('instagram_jobs',
         { status: done.status, step: done.step, post_id: done.postId, locked_at: done.lockedAt,
-          locked_by: done.lockedBy, last_error: done.lastError, updated_at: new Date().toISOString() },
-        { id: job.id, status: 'running' });
+          locked_by: done.lockedBy, last_error: done.lastError, empty_outcome: outcome, updated_at: new Date().toISOString() },
+        lease(job), { select: 'id' });
+    },
+
+    async continueWithMedia(job) {
+      if (job.status !== 'running' || !job.skipVideo) return;
+      const now = new Date().toISOString();
+      await sb.update('instagram_jobs', {
+        status: 'pending', step: 'queued', skip_video: false, attempts: 0,
+        step_started_at: null, last_error: null, locked_at: null, locked_by: null,
+        scheduled_for: now, updated_at: now, empty_outcome: null,
+      }, lease(job), { select: 'id' });
     },
 
     async release(job) {
