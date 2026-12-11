@@ -140,29 +140,25 @@ function ensureOriginMainWorktree(): string {
   const scriptPath = join(worktree, "scripts", "clerk-agent-login.ts");
   const worktreeIsOurs = () => gitCommonDir(worktree) === sourceCommon;
 
-  if (existsSync(scriptPath)) {
+  if (existsSync(worktree)) {
     if (!worktreeIsOurs()) refuse("Existing login worktree is not this repository.");
-    const checkout = git(["checkout", "--detach", "--force", expected.stdout], worktree);
-    const clean = git(["status", "--porcelain"], worktree);
-    if (!checkout.ok || !clean.ok || clean.stdout.length > 0) {
-      git(["worktree", "remove", "--force", worktree]);
-      git(["worktree", "prune"]);
+    const before = git(["status", "--porcelain", "--ignored", "--untracked-files=all"], worktree);
+    if (!before.ok || before.stdout.length > 0) {
+      refuse(`Login worktree has local files or changes: ${worktree}. Move them out before retrying.`);
     }
-  } else if (existsSync(worktree)) {
-    git(["worktree", "remove", "--force", worktree]);
-    git(["worktree", "prune"]);
-    if (existsSync(worktree) || isSymlink(worktree)) {
-      refuse(`Could not replace ${worktree}`);
-    }
-  }
-
-  if (!existsSync(scriptPath)) {
+    const checkout = git(["checkout", "--detach", "--no-overwrite-ignore", expected.stdout], worktree);
+    if (!checkout.ok) refuse(checkout.stderr || `Could not update ${worktree}`);
+  } else {
     const added = git(["worktree", "add", "--detach", worktree, expected.stdout]);
     if (!added.ok) refuse(added.stderr || `Could not create ${worktree}`);
   }
 
   if (isSymlink(worktree) || !worktreeIsOurs()) {
     refuse("Login worktree is not this repository.");
+  }
+  const clean = git(["status", "--porcelain", "--ignored", "--untracked-files=all"], worktree);
+  if (!clean.ok || clean.stdout.length > 0 || !existsSync(scriptPath)) {
+    refuse(`Login worktree is not a clean checkout of the helper: ${worktree}`);
   }
   const head = git(["rev-parse", "HEAD"], worktree);
   if (!head.ok || head.stdout !== expected.stdout) {

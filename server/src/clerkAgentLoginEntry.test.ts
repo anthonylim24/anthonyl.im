@@ -116,3 +116,35 @@ describe("--pr", () => {
     15_000,
   );
 });
+
+test("leaves tracked, untracked and ignored files in the cached checkout untouched", () => {
+  const work = join(scratch, "dirty-cache-source");
+  const home = join(scratch, "dirty-cache-home");
+  const cache = join(home, ".cache", "anthonyl-im-agent-login", "main");
+  git(scratch, "init", "-q", "--bare", "-b", "main", "dirty-cache-origin.git");
+  git(scratch, "init", "-q", "-b", "main", work);
+  mkdirSync(join(work, "scripts"), { recursive: true });
+  copyFileSync(join(ROOT, ENTRY), join(work, ENTRY));
+  writeFileSync(join(work, ".gitignore"), "ignored.txt\n");
+  writeFileSync(join(work, "tracked.txt"), "main");
+  git(work, "add", ENTRY, ".gitignore", "tracked.txt");
+  git(work, "commit", "-q", "-m", "main");
+  git(work, "remote", "add", "origin", join(scratch, "dirty-cache-origin.git"));
+  git(work, "push", "-q", "origin", "main");
+  git(work, "worktree", "add", "--detach", cache, "HEAD");
+  git(work, "commit", "-q", "--allow-empty", "-m", "pull request");
+
+  for (const file of ["tracked.txt", "untracked.txt", "ignored.txt"]) {
+    const path = join(cache, file);
+    writeFileSync(path, "local");
+    const out = run([process.execPath, ENTRY, "--redirect", "https://example.com/trips"], {
+      cwd: work,
+      env: { PATH: process.env.PATH ?? "", HOME: home },
+    });
+    expect(out.code).toBe(1);
+    expect(out.stderr).toContain("Login worktree has local files or changes");
+    expect(readFileSync(path, "utf8")).toBe("local");
+    if (file === "tracked.txt") writeFileSync(path, "main");
+    else rmSync(path);
+  }
+}, 30_000);

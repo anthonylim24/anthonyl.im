@@ -24,6 +24,8 @@ Every same-repo pull request from a project member gets a preview of the whole a
 
    Never run the helper inside a fork or any other checkout you do not trust, including to screenshot someone else's pull request: `bun` runs that checkout's `bunfig.toml` preload and loads its `.env` before the helper starts. Run it from your own clean `origin/main` checkout (it then re-runs itself from `~/.cache/anthonyl-im-agent-login/main` whenever the checkout is not a clean `origin/main`, before loading any other repository code), or run that pinned copy from its own directory: `cd ~/.cache/anthonyl-im-agent-login/main && bun scripts/clerk-agent-login.ts --pr <n> --path /trips`.
 
+   If the pinned checkout has local edits or extra files, the helper leaves them in place and refuses to refresh it. Move them somewhere safe before retrying.
+
 4. Upload images with `gh api` and link them from the PR body. Local file paths do not render on GitHub.
 
 5. With no preview (a fork or Dependabot PR, a failed build), fall back to a local `cd frontend && bun run dev` with `VITE_DEV_BEARER` ([`deploy/README.md`](../deploy/README.md)) and say so in the PR.
