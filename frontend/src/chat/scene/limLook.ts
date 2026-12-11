@@ -798,11 +798,18 @@ function jellyFilter(base: V3, { thick, depth }: { thick: F; depth: F }) {
 /**
  * How far this point of Lim sits above its base: the floor by day, and at night the floor or, off it,
  * Lim's lowest point (its proxy box's), so a hop's squash-rippled underside is cut as the rested hem is.
+ * Off the floor at night the height is taken on Lim's proxy ellipsoid, at the point this one stands for
+ * (seen from its middle): the skin's own height crossed the cut ripple by ripple, and the hem and its
+ * ink came out as teeth along the underside. On the floor it is the skin's, so the pressed base still fades.
  */
 function aboveBase(u: LimUniforms, px: Proxies): F {
   const at = px.place.element(0) as unknown as Node<'vec4'>
-  const lowest = at.y.sub(float(1 / MARGIN).div((px.inverse.element(0) as unknown as Node<'vec4'>).y))
-  return positionWorld.y.sub(mix(float(FLOOR_Y), max(lowest, FLOOR_Y), u.night))
+  const inv = (px.inverse.element(0) as unknown as Node<'vec4'>).xyz
+  const lowest = at.y.sub(float(1 / MARGIN).div(inv.y))
+  const base = max(lowest, FLOOR_Y)
+  const onProxy = at.y.add(normalize(positionWorld.sub(at.xyz).mul(inv)).y.div(inv.y.mul(MARGIN)))
+  const aloft = smoothstep(0.02, 0.15, lowest.sub(FLOOR_Y)).mul(u.night)
+  return mix(positionWorld.y.sub(mix(float(FLOOR_Y), base, u.night)), onProxy.sub(base), aloft)
 }
 
 /** The jelly thins to nothing over the last few hundredths of a unit above its base (`aboveBase`): the hem pressed on the floor, or rippled by a hop, is no silhouette. */
@@ -1019,6 +1026,10 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
     mat.roughnessNode = mix(float(0.2), float(0.45), lid)
     const within = mix(s.base, col(PAL.glow), mix(float(0.35), float(0.08), lim.night)).mul(mix(float(0.12), float(0.08), lim.night)).mul(lid)
     mat.emissiveNode = within.add((mat.emissiveNode as V3 | null) ?? vec3(0))
+    // A lid is jelly over the eye: the body drawn behind it shows through, wholly where the ball sinks
+    // into the face (its front cap stands out of the jelly to about half its depth). Opaque to where it
+    // met the face, a shut eye read as a sticker (a flat milky disc by day, an oval of another colour at night).
+    mat.opacityNode = mix(float(1), smoothstep(0.4, 0.95, positionLocal.z).mul(0.75), lid)
     return { mat, u }
   }
   const mat = new THREE.MeshBasicNodeMaterial()
