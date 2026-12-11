@@ -220,6 +220,7 @@ function mergePlan(
   shelved: Shelved,
   side?: Side,
   layoutSide: Side | undefined = side,
+  replayLocalEdit = false,
 ): Merged<MergedPlan> {
   // A day's date is part of the list: new dates re-date days without changing their ids.
   const calendar = (days: readonly TripDay[]) => days.map((d) => `${d.id}@${d.date}`)
@@ -258,7 +259,7 @@ function mergePlan(
   }
   // Keep mine on a clash of days: the traveller's days, each stop where their copy has it.
   const keepPlaces = clash && side === "mine" && layoutFrom === "mine"
-  return { days: onePlacePerStop(base, mine, theirs, days, side ?? "mine", shelved, keepPlaces), layoutFrom }
+  return { days: onePlacePerStop(base, mine, theirs, days, side ?? "mine", shelved, keepPlaces, replayLocalEdit), layoutFrom }
 }
 
 interface Placed {
@@ -305,6 +306,7 @@ function onePlacePerStop(
   side: Side,
   shelved: Shelved,
   keepPlaces = false,
+  replayLocalEdit = false,
 ): TripDay[] {
   const b = placesOf(base)
   const m = placesOf(mine)
@@ -321,7 +323,7 @@ function onePlacePerStop(
     // A day dropped with the stop on it is a change of dates, which the day merge settles.
     if (!kept || kept.day === bs.day || !remover.some((d) => d.id === bs.day)) continue
     const shelvedByRemover = (ms ? shelved.theirs : shelved.mine).has(id)
-    const keptWins = side === keeper && (shelvedByRemover || !sameJson(kept.item, bs.item))
+    const keptWins = side === keeper && (shelvedByRemover || !sameJson(kept.item, bs.item) || (replayLocalEdit && keeper === "mine"))
     if (!keptWins) gone.add(id)
   }
   const settled = new Map<string, Placed>()
@@ -355,9 +357,9 @@ function onePlacePerStop(
 }
 
 function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side: Side, layoutSide?: Side): Trip
-function mergeTrip(base: Trip, mine: Trip, theirs: Trip): Trip | null
-function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide: Side | undefined = side): Trip | null {
-  const plan = mergePlan(base.days, mine.days, theirs.days, shelvedIn(mine, theirs), side, layoutSide)
+function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: undefined, layoutSide?: undefined, replayLocalEdit?: boolean): Trip | null
+function mergeTrip(base: Trip, mine: Trip, theirs: Trip, side?: Side, layoutSide: Side | undefined = side, replayLocalEdit = false): Trip | null {
+  const plan = mergePlan(base.days, mine.days, theirs.days, shelvedIn(mine, theirs), side, layoutSide, replayLocalEdit)
   if (plan === NO_MERGE) return null
   const out: Record<string, unknown> = { ...theirs, days: plan.days }
   const [b, m, t] = [base, mine, theirs] as unknown as Record<string, unknown>[]
@@ -535,6 +537,12 @@ export function differences(a: Trip, b: Trip): number {
 /** `theirs` with the traveller's changes since `base` replayed on top, or null on a real conflict. */
 export function rebaseTrip(base: Trip, mine: Trip, theirs: Trip): Trip | null {
   return mergeTrip(base, mine, theirs)
+}
+
+/** Replay one observed local edit onto the save snapshot. A move can restore
+ * a stop missing from that snapshot, but editing a removed day still clashes. */
+export function replayLocalTripEdit(before: Trip, after: Trip, snapshot: Trip): Trip | null {
+  return mergeTrip(before, after, snapshot, undefined, undefined, true)
 }
 
 /**

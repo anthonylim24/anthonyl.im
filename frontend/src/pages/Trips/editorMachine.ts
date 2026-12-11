@@ -1,5 +1,5 @@
 import { describeSanitized, sanitizeForSave } from "./offline/sanitize"
-import { differences, rebaseTrip, replayTrip, resolveTrip, sameJson, settledBase } from "./tripMerge"
+import { differences, rebaseTrip, replayLocalTripEdit, replayTrip, resolveTrip, sameJson, settledBase } from "./tripMerge"
 import type { UpdateTripPatch } from "./tripsApi"
 import type { EnhancementRun, Trip, TripAccess } from "./types"
 
@@ -41,11 +41,12 @@ export type Sync =
    * the shell sends each request once and an answer to an older request is
    * ignored. `against`: the `updatedAt` the PATCH names as its base.
    * `sentWithLocalEdits`: the sent content plus edits made while this
-   * request was out, without changes imported from the server.
+   * request was out, without changes imported from the server; null if the
+   * edits cannot be replayed without a conflict.
    * `queued`: edits since, to send next. `fitted`: what had to change to fit
    * the server's limits, as a notice (null when nothing did).
    */
-  | { k: "saving"; sent: Trip; against: string; sentWithLocalEdits: Trip; queued: boolean; fitted: string | null }
+  | { k: "saving"; sent: Trip; against: string; sentWithLocalEdits: Trip | null; queued: boolean; fitted: string | null }
   | { k: "saveError"; message: string; failure: "network" | "server" }
   /** `refused`: what the server turned away, so the same content isn't sent again. */
   | { k: "saveError"; message: string; failure: "refused"; refused: Trip }
@@ -261,7 +262,7 @@ function afterEdit(sync: Sync, before: Trip, after: Trip): Sync {
     case "saveError":
       return { k: "dirty" }
     case "saving":
-      return { ...sync, queued: true, sentWithLocalEdits: resolveTrip(before, after, sync.sentWithLocalEdits, "mine") }
+      return { ...sync, queued: true, sentWithLocalEdits: sync.sentWithLocalEdits && replayLocalTripEdit(before, after, sync.sentWithLocalEdits) }
     case "conflict":
       return sync
   }
@@ -435,7 +436,7 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       // Their copy already reached us (and was merged) while the PATCH was out.
       if (theirs.updatedAt <= state.base.updatedAt) return { ...state, sync: send(state) }
       const rebased = sameContent(state.sync.sent, theirs)
-        ? rebaseTrip(state.sync.sent, state.sync.sentWithLocalEdits, theirs)
+        ? state.sync.sentWithLocalEdits && rebaseTrip(state.sync.sent, state.sync.sentWithLocalEdits, theirs)
         : rebaseTrip(state.base, state.doc, withoutOwnSave(state, theirs, state.unanswered))
       if (!rebased) return { ...state, sync: { k: "conflict", theirs } }
       if (sameContent(rebased, theirs)) return merged({ ...state, doc: theirs, base: theirs, sync: { k: "clean" } })

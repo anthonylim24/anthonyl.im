@@ -89,6 +89,8 @@ Never raise the run count, drop a pinned example or loosen an assertion to make 
 - **Model.** Keep mine on a clash of days drops their day and their move with it, and a later longer trip of the traveller's can make a new day with the same id (`freshIds`), which the old "their day is gone at the end" excuse misread as their move lost. The excuse is now noted when the traveller chooses. Pinned example `keptMyDaysThenMadeLonger`.
 - **Fixed.** A 409 can return the exact content the traveller sent when another writer independently made the same edit. The editor carries a separate copy of the sent content with only queued local edits applied (including Undo and Redo). A matching 409 uses that copy rather than inferring queued edits from the working copy after a refetch, which could treat imported changes as local or erase a local edit that the refetch mirrored. Pinned example `movedBackDuringMatchingConflict`; reducer tests cover partial and full mirrors, and a collaborator restoring a deleted stop.
 
+- **Fixed.** Moving a stop that arrived through a refetch can add it back to the sent snapshot. Editing a refetched day that is absent from the snapshot is not a calendar extension: a matching 409 asks which calendar to keep.
+
 ## Bounds and what it does not cover
 
 - 2 days × 2 stops (more as the trip grows), 5,000 runs by default. Short runs are up to 10 steps, long runs up to 40. A pass means no counterexample was found in that space. It is a property check, not an exhaustive proof.
