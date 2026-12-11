@@ -57,7 +57,8 @@ describe('Lim page loading', () => {
     const { unmount } = await renderPage()
     report({ kind: 'ready' })
     expect(bar()).toHaveAttribute('aria-valuetext', "100%, Lim's here!")
-    expect(screen.getByRole('status')).toHaveTextContent("Lim's playground is ready.")
+    // In a live region, so a reader who cannot see the stage is told (the stage has its own region as well).
+    expect(screen.getByText("Lim's playground is ready.")).toHaveAttribute('role', 'status')
     report({ kind: 'loading', step: 'code', done: 0 })
     expect(bar()).toHaveAttribute('aria-valuenow', '100')
     unmount()

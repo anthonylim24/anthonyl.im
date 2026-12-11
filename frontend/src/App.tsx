@@ -169,6 +169,10 @@ function App() {
   const [focused, setFocused] = useState(false);
   const [showJump, setShowJump] = useState(false);
   const [notice, setNotice] = useState("");
+  // What the stage itself has to say ("Filling the ball pit."), in its own live region. Sharing the chat's,
+  // these were lost: the chat's own progress masks a notice while a turn runs, and the end of the turn
+  // overwrites it, so the two notices a ball pit gives a reader who cannot see it never arrived.
+  const [stageNotice, setStageNotice] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [keyboardH, setKeyboardH] = useState<number | null>(null);
   const [played, setPlayed] = useState(false);
@@ -680,7 +684,7 @@ function App() {
           onTier={setTier}
           onWorld={setWorld}
           onScore={onScore}
-          onNotice={setNotice}
+          onNotice={setStageNotice}
           onLoad={onLoad}
         />
         <p
@@ -874,6 +878,9 @@ function App() {
 
       <div role="status" aria-live="polite" {...sx(layout.srOnly)}>
         {announce}
+      </div>
+      <div role="status" aria-live="polite" aria-label="Lim's stage" {...sx(layout.srOnly)}>
+        {stageNotice}
       </div>
     </div>
   );
