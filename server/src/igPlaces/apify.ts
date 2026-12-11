@@ -54,7 +54,8 @@ export function normalizeApifyPost(it: ApifyPost, url: string): PostPayload {
   }
   const locationTag: LocationTag | undefined = it.locationName ? { name: it.locationName } : undefined;
   return {
-    shortcode: it.shortCode ?? shortcodeOf(url),
+    // Only the scraper's own answer says which post this is.
+    shortcode: it.shortCode ?? '',
     url,
     ownerUsername: it.ownerUsername,
     caption: it.caption ?? '',
@@ -111,6 +112,7 @@ export async function tryApify(url: string, f: typeof fetch, token: string | und
       return { error: new NonRetryableError(`apify: post not found (${item.errorDescription ?? item.error})`.slice(0, 200)) };
     }
     const payload = normalizeApifyPost(item, url);
+    if (!payload.shortcode) return { error: new NonRetryableError('apify answered without the post\'s shortcode') };
     if (payload.mediaItems.length === 0 && !payload.caption) {
       return { error: new NonRetryableError('apify returned an empty post') };
     }
