@@ -14,8 +14,10 @@ import { Swarm, type Mover, type SwarmWorld } from './swarm'
 
 /** Darkest a buried ball gets (its tint), from 3 crowding neighbours up to 10. */
 const CROWD_DARK = 0.42
-/** No step covers more than this: a stalled tab picks up where it was instead of jumping. */
+/** No step covers more than this, and a gap is caught up in at most `MAX_CATCH_UP` of them (half a second):
+ * a stalled tab picks up where it was instead of jumping. */
 const MAX_DT = 1 / 30
+const MAX_CATCH_UP = 15
 
 export type PitBody = { c: [number, number, number]; half: [number, number, number]; v: [number, number, number] }
 
@@ -77,34 +79,48 @@ export class PitHost {
     const { swarm } = this
     if (s.shrink <= 0) swarm.clear()
     const before = swarm.count
-    const { drop } = s
-    for (let k = 0; k < drop.n; k++) {
-      const i = swarm.add(drop.minX + Math.random() * (drop.maxX - drop.minX), drop.y + Math.random() * 0.4, drop.minZ + Math.random() * (drop.maxZ - drop.minZ), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, (0.085 + Math.random() * 0.03) * drop.size)
-      swarm.tag[i] = i % this.colours
-    }
-    for (let k = 0; k + 3 < s.shocks.length; k += 4) swarm.shock(s.shocks[k], s.shocks[k + 1], s.shocks[k + 2], s.shocks[k + 3])
     const { movers } = this
     movers.length = s.bodies.length
     for (let m = 0; m < s.bodies.length; m++) {
       const b = s.bodies[m]
       movers[m] = { c: b.c, half: b.half, v: b.v, push: [0, 0, 0], hit: false }
     }
-    for (const c of s.colliders) c.hit = 0
-    swarm.impact = 0
-    swarm.step(Math.min(MAX_DT, s.dt), { ...s.world, colliders: s.colliders, movers })
     const push = new Float32Array(movers.length * 3)
     const hit = new Uint8Array(movers.length)
-    movers.forEach((m, k) => {
-      push.set(m.push, k * 3)
-      hit[k] = m.hit ? 1 : 0
-    })
+    const colliderHit = new Float32Array(s.colliders.length)
+    let impact = 0
+    // A long gap (a slow frame, the page busy) is caught up in steps of at most `MAX_DT`, so the pour and the
+    // settling keep to the wall clock instead of slowing with the frame rate.
+    const steps = Math.min(MAX_CATCH_UP, Math.max(1, Math.ceil(s.dt / MAX_DT - 1e-6)))
+    const dt = Math.min(MAX_DT, s.dt / steps)
+    for (let k = 0; k < steps; k++) {
+      this.drop(s.drop, Math.floor((s.drop.n * (k + 1)) / steps) - Math.floor((s.drop.n * k) / steps))
+      if (k === 0) for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3])
+      for (const c of s.colliders) c.hit = 0
+      swarm.impact = 0
+      swarm.step(dt, { ...s.world, colliders: s.colliders, movers })
+      impact = Math.max(impact, swarm.impact)
+      movers.forEach((m, j) => {
+        push[j * 3] += m.push[0]
+        push[j * 3 + 1] += m.push[1]
+        push[j * 3 + 2] += m.push[2]
+        if (m.hit) hit[j] = 1
+      })
+      s.colliders.forEach((c, j) => (colliderHit[j] = Math.max(colliderHit[j], c.hit)))
+    }
     const fresh = swarm.awake > 0 || s.shrink !== this.shrunk || swarm.count !== before || s.shocks.length > 0 || s.frame === undefined
     this.shrunk = s.shrink
     const frame = s.frame ?? new Float32Array(this.layout.length)
     if (fresh) this.write(frame, s.shrink)
-    return {
-      frame, fresh, count: swarm.count, awake: swarm.awake, impact: swarm.impact, push, hit,
-      colliderHit: Float32Array.from(s.colliders, (c) => c.hit), ms: performance.now() - t0,
+    return { frame, fresh, count: swarm.count, awake: swarm.awake, impact, push, hit, colliderHit, ms: performance.now() - t0 }
+  }
+
+  /** n balls spread evenly over the drop's box. */
+  private drop(d: PitStep['drop'], n: number) {
+    const { swarm } = this
+    for (let k = 0; k < n; k++) {
+      const i = swarm.add(d.minX + Math.random() * (d.maxX - d.minX), d.y + Math.random() * 0.4, d.minZ + Math.random() * (d.maxZ - d.minZ), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, (0.085 + Math.random() * 0.03) * d.size)
+      swarm.tag[i] = i % this.colours
     }
   }
 

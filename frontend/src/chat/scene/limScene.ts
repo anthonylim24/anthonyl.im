@@ -2637,8 +2637,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       size: 1,
       /** When the pit drains (its balls shrink away). */
       drainAt: Infinity,
-      /** Scene time not yet stepped (the worker was still busy). */
-      owed: 0,
+      /** When the last step was sent (wall time, s). */
+      sentAt: performance.now() / 1000,
       /** The bodies the last step was sent, in order, for its pushes. */
       bodies: [] as Jelly[],
       shocks: [] as number[],
@@ -2670,10 +2670,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     active(true)
   }
   /** Takes the worker's last answer (pushes, sounds, the balls' instances), then sends it the next step. */
-  const stepPit = (dt: number) => {
+  const stepPit = () => {
     const p = pit
     if (!p?.sim) return
-    p.owed += dt
     const got = p.sim.take()
     if (got) {
       p.frame = got.frame
@@ -2698,7 +2697,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     if (p.sim.busy || (!p.count && !p.pending)) return
     const now = performance.now() / 1000
-    const n = Math.min(p.pending, Math.floor((now - p.droppedAt) * p.rate), Math.ceil(p.rate / 15))
+    const n = Math.min(p.pending, Math.floor((now - p.droppedAt) * p.rate))
     p.pending -= n
     p.droppedAt = p.pending ? p.droppedAt + n / p.rate : now
     // Lim, the minis and every toy in play are bodies: ellipsoids the balls push out of and push.
@@ -2718,7 +2717,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const minX = goal ? goal.back : -(reach + 0.6)
     const maxX = hoop ? hoop.back + 0.25 : reach + 0.6
     p.sim.send({
-      dt: p.owed,
+      // Wall time since the last step, so the pit keeps time however slow the frames come.
+      dt: Math.min(0.5, now - p.sentAt),
       // Deep enough that balls spill in front of Lim and well behind him, with walls past the stage's sides that
       // lean in, so the heap's edges slope away instead of standing as a wall.
       world: { gravity: ITEM_G * air().gravity, floor: 0, minX, maxX, minZ: PIT_BACK, maxZ: PIT_FRONT, top: topY + 1, lean: 0.6 },
@@ -2731,7 +2731,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       frame: p.frame,
     })
     p.frame = undefined
-    p.owed = 0
+    p.sentAt = now
   }
   /** Copies the worker's instances into the meshes. */
   const showPit = (p: Pit, frame: Float32Array) => {
@@ -3340,7 +3340,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       stepToys(dt)
       tickQuirks(dt)
       collide()
-      stepPit(dt)
+      stepPit()
       referee()
       for (const body of bodies) {
         const hit = walls(body)
