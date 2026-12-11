@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react'
 import { sx } from '@/styles/merge'
+import { canRender3D } from '@/three/canRender3D'
 import { useResolvedBreathflowTheme } from '../platform/useBreathflowTheme'
 import type { Pigment } from '../pigments'
 import { useReducedMotion } from '../platform/useReducedMotion'
@@ -103,16 +104,19 @@ export const BloomCanvas = forwardRef<BloomCanvasHandle, BloomCanvasProps>(funct
       const canvas = document.createElement('canvas')
       canvas.setAttribute('aria-hidden', 'true')
       Object.assign(canvas.style, { width: '100%', height: '100%', display: 'block' })
-      const scene: Promise<BloomScene> = import('./catScene').then(({ createBloomScene }) =>
-        createBloomScene({
+      const scene: Promise<BloomScene> = canRender3D().then(async (supported) => {
+        if (!supported) throw new Error('No usable WebGPU or WebGL2')
+        if (shared.slot.status !== 'loading' || shared.slot.scene !== scene) throw new Error('Bloom was released')
+        const { createBloomScene } = await import('./catScene')
+        return createBloomScene({
           canvas,
           reducedMotion,
           night: latest.current.night,
           pigment: latest.current.pigment,
           onLost: () => sceneLost(scene),
           ...target,
-        }),
-      )
+        })
+      })
       shared.slot = { status: 'loading', canvas, reducedMotion, scene }
       scene.catch((error: unknown) => sceneFailed(scene, error))
     }

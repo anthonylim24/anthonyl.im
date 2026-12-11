@@ -1,5 +1,7 @@
 # Bundle splitting
 
+Lim, Lab and BreathFlow check for a WebGPU adapter or accelerated WebGL2 before fetching the live scene. BreathFlow home shows its controls with the painted wash while the scene starts; the practice screen still hands off when its scene is ready, unavailable or taking too long.
+
 Source of truth: `frontend/vite.config.ts`, where each `codeSplitting` group carries its reason. `frontend/scripts/check-entry-preloads.mjs` fails the build if the entry preloads a lazy-only group; `frontend/scripts/check-stylex-css.mjs` fails it if StyleX's rules miss the entry stylesheet.
 
 Measured: `three-hdr` keeps the chat page from downloading the whole WebGL build (≈ 134 kB gzip) for one loader; `radix-select` is ≈ 16 kB gzip.
