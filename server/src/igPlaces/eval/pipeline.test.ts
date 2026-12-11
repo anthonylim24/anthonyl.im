@@ -29,6 +29,7 @@ const STEP_ORDER: IgJobStep[] = ['fetching', 'bundling', 'extracting', 'geocodin
 
 async function replay(fixture: PipelineFixture, opts: {
   blocking?: boolean; slowMs?: number; mediaUnavailable?: boolean; providersDown?: boolean;
+  groqDown?: boolean; expiredImages?: boolean;
 } = {}) {
   const calls: Record<string, number> = {};
   const stages: IgJobStep[] = [];
@@ -68,7 +69,11 @@ async function replay(fixture: PipelineFixture, opts: {
       if (opts.mediaUnavailable) throw new Error('recorded video unavailable');
       return '/fixture-media/video.mp4';
     },
-    downloadImage: async () => { count('image'); return '/fixture-media/image.jpg'; },
+    downloadImage: async (address) => {
+      count('image');
+      if (address.endsWith('/expired')) throw new Error('image 403');
+      return '/fixture-media/image.jpg';
+    },
     transcribe: async () => { count('speech'); return fixture.speech ?? ''; },
     extractFrames: async () => { count('frames'); return ['/fixture-media/frame.jpg']; },
     ocr: async () => { count('ocr'); return fixture.overlay ?? ''; },
@@ -101,7 +106,7 @@ async function replay(fixture: PipelineFixture, opts: {
     apiKey: 'replay', maxRetries: 0,
     fetch: async (_url, init) => {
       count('groq');
-      if (opts.providersDown) return new Response('unavailable', { status: 503 });
+      if (opts.providersDown || opts.groqDown) return new Response('unavailable', { status: 503 });
       await maybeDeadline('groq', init?.signal);
       const { messages } = JSON.parse(String(init?.body));
       const places = responsePlaces(fixture.groq, messages[1].content);
@@ -155,7 +160,10 @@ async function replay(fixture: PipelineFixture, opts: {
   let emptyOutcome: IgEmptyOutcome | null | undefined;
   let failure: { error: Error; retryable: boolean } | undefined;
   const process = createProcessor({
-    findCachedPost: async () => fixture.cached ? payload : null,
+    findCachedPost: async () => opts.expiredImages ? {
+      ...payload, storedMedia: [{ n: 0, type: 'image' }],
+      mediaItems: payload.mediaItems.map((item) => ({ ...item, url: `${item.url}/expired` })),
+    } : fixture.cached ? payload : null,
     fetchPost: async (_url, cached) => { count(cached ? 'cache' : 'scrape'); return cached ?? payload; },
     upsertPost: async () => 1,
     buildBundle,
@@ -261,6 +269,25 @@ test('failed extraction providers are retryable failures, not empty results', as
   expect(result.completed).toBe(false);
   expect(result.continuation).toBe(false);
   expect(result.saved).toBeUndefined();
+});
+
+test('a text fallback outage does not prevent a reel from reaching the media analyzer', async () => {
+  const fixture = pipelineFixtures.find(({ id }) => id === 'audio-only-reel')!;
+  const quick = await replay({ ...fixture, quick: true }, { groqDown: true });
+  expect(quick.calls.groq).toBe(3);
+  expect(quick.failure).toBeUndefined();
+  expect(quick.continuation).toBe(true);
+  const full = await replay(fixture, { groqDown: true });
+  expect(full.calls.groq).toBeUndefined();
+  expect(scorePipeline(full.saved!, fixture.expected)).toMatchObject({ subjectRecall: 1 });
+});
+
+test('a cached carousel with expired slides and a kept preview refreshes its slide URLs once', async () => {
+  const fixture = pipelineFixtures.find(({ id }) => id === 'carousel-ocr')!;
+  const result = await replay(fixture, { expiredImages: true });
+  expect(result.calls).toEqual({ ...fixture.calls, cache: 1, image: 4 });
+  expect(result.emptyOutcome).toBeNull();
+  expect(scorePipeline(result.saved!, fixture.expected)).toMatchObject({ subjectRecall: 1 });
 });
 
 for (const deadline of ['groq', 'google'] as const) {

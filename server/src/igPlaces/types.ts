@@ -149,6 +149,7 @@ export interface PostPayload {
 export interface ExtractionBundle {
   caption: string;
   mediaRead?: boolean;
+  imageDownloadFailed?: boolean;
   transcript?: string;
   ocr?: string;
   locationTagName?: string;

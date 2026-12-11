@@ -118,6 +118,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
     let transcript: string | undefined;
     let ocr: string | undefined;
     let mediaRead = false;
+    let imageDownloadFailed = false;
     const tmpPaths: string[] = [];
     // Only track dirs that are proper subdirectories of tmpdir (mkdtemp-created).
     // Guard against test mocks that return paths directly under a system tmp root
@@ -323,6 +324,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         }));
         job?.throwIfAborted();
         const okPaths = localPaths.filter((p): p is string => Boolean(p));
+        imageDownloadFailed = okPaths.length !== images.length;
         await log('info', `downloaded ${okPaths.length}/${images.length} image(s) (${Date.now() - tDl}ms)`);
 
         // PRIMARY: Gemini carousel analyzer — uploads every slide and
@@ -352,6 +354,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
               hashtags,
               mentions,
               mediaRead: okPaths.length === images.length,
+              imageDownloadFailed,
               preExtractedPlaces: result.places,
             };
           } catch (err) {
@@ -381,6 +384,7 @@ export function createBundleBuilder(deps: BundleDeps): BundleBuilder {
         transcript,
         ocr,
         mediaRead,
+        imageDownloadFailed,
         locationTagName: post.locationTag?.name,
         hashtags,
         mentions,
