@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight, ChevronRight, ClipboardPaste, PenLine, Plus, Sparkles } from "lucide-react"
 import { sx } from "@/styles/merge"
@@ -25,6 +25,7 @@ import { ForecastChip } from "./ForecastChip"
 import { NowCard, type UpdateDay } from "../live/NowCard"
 import { AiBusy, BriefFields, LONG_DRAFT_HINT, SuggestionsReview } from "./AiPanels"
 import { EMPTY_BRIEF, type DraftBrief, type ReviewProgress } from "./aiBrief"
+import { scrollBehavior } from "./scroll"
 
 /** The longest leg counted as walked. */
 const WALKABLE_M = 1_600
@@ -88,6 +89,7 @@ export function OverviewPanel({
 }) {
   const [brief, setBrief] = useState<DraftBrief>(EMPTY_BRIEF)
   const [handOpen, setHandOpen] = useState(false)
+  const bookingsTitle = useRef<HTMLHeadingElement>(null)
   const today = todayIsoIn(trip.timezone)
   const stats = useMemo(() => {
     let pinned = 0
@@ -127,6 +129,10 @@ export function OverviewPanel({
         canEdit={editable && !locked}
         onUpdateDay={onUpdateDay}
         onOpenRecap={onOpenRecap}
+        onOpenBookings={bookings.length > 0 ? () => {
+          bookingsTitle.current?.focus({ preventScroll: true })
+          bookingsTitle.current?.scrollIntoView({ block: "start", behavior: scrollBehavior() })
+        } : undefined}
       />
       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
 
@@ -251,7 +257,7 @@ export function OverviewPanel({
       {(bookings.length > 0 || canAdd) && (
         <section aria-labelledby="bookings-title">
           <div {...sx(s.sectionHead)}>
-            <h2 id="bookings-title" {...sx(a.display, s.sectionTitle)}>
+            <h2 id="bookings-title" ref={bookingsTitle} tabIndex={-1} {...sx(a.display, s.sectionTitle, s.bookingsTarget)}>
               Bookings
             </h2>
             <span {...sx(a.row)}>
