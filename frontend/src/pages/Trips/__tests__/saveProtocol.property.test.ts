@@ -524,17 +524,17 @@ function settles(world: World) {
   }
 }
 
-/** A change the other writer saved, to a stop or day title the traveller never wrote, is never overwritten. */
+/** A change the other writer saved, to any field the traveller never wrote, is never overwritten. */
 function keepsTheirs(world: World) {
   const { ledger, server } = world
   for (const [slot, token] of ledger.theirs) {
     const [id, field] = slot.split(".") as [string, string]
     if (field === "title" && id.startsWith("s")) {
-      if (ledger.mineTouched.has(id)) continue
+      // Disjoint fields on the same stop merge field-by-field: their title survives our notes edit.
       expect(titleOf(server.trip, id), `their title on ${id}`).toBe(token)
     } else if (field === "notes") {
-      // Both changed the stop: the traveller's version wins whole.
-      if (ledger.mineTouched.has(id)) continue
+      // Same field on the same stop: the traveller's notes win.
+      if (ledger.mine.has(slot)) continue
       expect(notesOf(server.trip, id), `their notes on ${id}`).toBe(token)
     } else if (field === "day") {
       // The move decides the day, unless the traveller moved the stop too, or
