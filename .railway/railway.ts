@@ -37,6 +37,8 @@ const SET_IN_RAILWAY = [
   "APIFY_TOKEN",
   "BRIGHT_DATA_API_KEY",
   "YT_DLP_COOKIES_B64",
+  // The anthonyl.im zone's X-Origin-Auth value (server/src/clientAddress.ts).
+  "CLOUDFLARE_ORIGIN_SECRET",
   // Sentry (docs/observability.md#sentry). Unset, nothing is reported.
   "SENTRY_DSN",
   // Frontend build (the Dockerfile declares each as a build ARG).

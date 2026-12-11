@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { clientAddress } from "./clientAddress";
+import { ORIGIN_AUTH_HEADER, clientAddress } from "./clientAddress";
 import { count, logPath } from "./observability";
 
 export const CLERK_PROXY_PATH = "/__clerk";
@@ -79,6 +79,7 @@ export function clerkProxyHeaders(base: Headers, { secretKey, proxyUrl }: Pick<C
   // cdn-loop header, which Railway's edge drops.
   // The visitor's address travels as X-Forwarded-For, set by the caller.
   for (const name of [...headers.keys()]) if (name.startsWith("cf-")) headers.delete(name);
+  headers.delete(ORIGIN_AUTH_HEADER);
   headers.delete("host");
   headers.set("Clerk-Proxy-Url", proxyUrl);
   headers.set("Clerk-Secret-Key", secretKey);
