@@ -138,7 +138,7 @@ function typing(target: EventTarget | null): boolean {
 function inArrowWidget(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
-    target.closest('[role="tablist"], [role="radiogroup"], [role="menu"], [role="listbox"], [role="slider"], [role="grid"], .trips-map-canvas') !== null
+    target.closest('[role="tablist"], [role="radiogroup"], [role="menu"], [role="listbox"], [role="slider"], [role="grid"]') !== null
   )
 }
 
@@ -415,6 +415,7 @@ function Workspace() {
         return
       }
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+      if (event.target instanceof Element && event.target.closest(".trips-map-canvas")) return
       const at = dayIndex + (event.key === "ArrowRight" ? 1 : -1)
       if (at < -1 || at >= trip.days.length) return
       event.preventDefault()

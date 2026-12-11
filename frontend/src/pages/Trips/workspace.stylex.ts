@@ -790,6 +790,7 @@ export const ws = stylex.create({
   cardTitlePast: { color: "var(--trips-ink-secondary)", fontWeight: 500 },
   cardTitleEmpty: { color: "var(--trips-ink-faint)", fontWeight: 500 },
   cardSub: { display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "0.5rem", rowGap: "0.125rem", fontSize: "0.8125rem", color: "var(--trips-ink-tertiary)" },
+  cardSubLine: { flexBasis: "100%" },
   cardStatus: { minHeight: "1.25rem", paddingInline: "0.5rem" },
   cardAlert: {
     display: "flex",

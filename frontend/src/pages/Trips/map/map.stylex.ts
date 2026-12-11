@@ -3,6 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 // Trips' shared focus ring. A box-shadow, not an outline: the unlayered
 // `.trips :focus-visible { outline: none }` in index.css beats any outline set here.
 const ring = "0 0 0 2px var(--trips-canvas), 0 0 0 4px var(--brand-ring)"
+const SHORT = "@media (max-height: 420px)"
 
 const pulse = stylex.keyframes({
   "0%": { opacity: 0.45 },
@@ -113,6 +114,7 @@ export const mapStyles = stylex.create({
     backgroundColor: "color-mix(in srgb, var(--trips-raised) 92%, transparent)",
     boxShadow: "var(--trips-shadow-2)",
     backdropFilter: "blur(10px)",
+    [SHORT]: { display: "grid", gridTemplateColumns: "repeat(2, 2.75rem)" },
   },
   control: {
     display: "grid",
@@ -135,6 +137,7 @@ export const mapStyles = stylex.create({
     marginBlock: "0.25rem",
     marginInline: "0.375rem",
     backgroundColor: "var(--trips-line)",
+    [SHORT]: { display: "none" },
   },
   // The wishlist's key, set like the map chip opposite it.
   legend: {

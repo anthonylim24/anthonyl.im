@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { deleteTrip, expect, place, seedTrip, test, type Trip } from './fixtures'
 
 test.describe.configure({ timeout: 90_000 })
@@ -6,6 +6,8 @@ test.describe.configure({ timeout: 90_000 })
 const korea = { lat: 37.5665, lng: 126.978 }
 const longTitle = '서울의 오래된 시장과 골목을 천천히 둘러보는 여행 '.repeat(3).trim()
 const longStop = '경복궁에서창덕궁까지이어지는오래된골목길'.repeat(5)
+const spacedStop = '서울의 시장을 천천히 둘러보고 골목을 천천히 걸으며 공원을 천천히 산책하는 여행'
+const longNote = '오래된 건축물을 천천히 둘러본 다음 시장에서 점심을 먹고 골목길을 산책합니다. '.repeat(3).trim()
 const dayUrl = (trip: Trip, index = 0) => `/trips/${trip.id}/day/${trip.days[index].id}`
 
 function dateAhead(days: number) {
@@ -38,9 +40,10 @@ test.describe('narrow touch itinerary', () => {
           title: longTitle,
           city: i < 18 ? '서울' : '부산',
           items: Array.from({ length: 20 }, (_, k) => place(
-            i === 29 && k === 0 ? longStop : `여행의 장소 ${i + 1}.${k + 1}`,
+            i === 29 && k === 0 ? longStop : i === 29 && k === 1 ? spacedStop : `여행의 장소 ${i + 1}.${k + 1}`,
             (i < 18 ? korea.lat : 35.18) + Math.sin(k) * 0.02,
             (i < 18 ? korea.lng : 129.076) + Math.cos(k) * 0.02,
+            i === 29 && k === 1 ? { notes: longNote } : {},
           )),
         })),
       }),
@@ -65,6 +68,29 @@ test.describe('narrow touch itinerary', () => {
         const range = document.createRange()
         range.selectNodeContents(el)
         return [...range.getClientRects()].length
+      })).toBeGreaterThan(1)
+      const spaced = plan.getByText(spacedStop, { exact: true })
+      const notes = plan.getByText(longNote, { exact: true })
+      await expect(spaced).toBeVisible()
+      await expect(notes).toBeVisible()
+      const wrapping = await spaced.evaluate((el) => {
+        const node = el.firstChild!
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const lines = range.getClientRects().length
+        const words = [...(node.textContent ?? '').matchAll(/천천히/g)].map(({ index }) => {
+          range.setStart(node, index!)
+          range.setEnd(node, index! + '천천히'.length)
+          return range.getClientRects().length
+        })
+        return { lines, words }
+      })
+      expect(wrapping.lines).toBeGreaterThan(1)
+      expect(wrapping.words).toEqual([1, 1, 1])
+      expect(await notes.evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return range.getClientRects().length
       })).toBeGreaterThan(1)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
       await info.attach('narrow Korean itinerary', { body: await page.screenshot(), contentType: 'image/png' })
@@ -104,13 +130,17 @@ test.describe('narrow touch itinerary', () => {
   })
 })
 
-test('the focused map keeps arrows, with 44px controls and no entrance fade in reduced motion', async ({ page, request }, info) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
+async function stubTiles(page: Page) {
   await page.route('https://tiles.openfreemap.org/planet', (route) => route.fulfill({
     json: { tilejson: '3.0.0', tiles: ['https://tiles.example.test/{z}/{x}/{y}.pbf'], minzoom: 0, maxzoom: 14 },
   }))
   await page.route('https://tiles.openfreemap.org/fonts/**', (route) => route.fulfill({ status: 204 }))
   await page.route('https://tiles.example.test/**', (route) => route.fulfill({ status: 204 }))
+}
+
+test('the focused map keeps arrows, with 44px controls and no entrance fade in reduced motion', async ({ page, request }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await stubTiles(page)
   const trip = await seedTrip(request, {
     startDate: '2025-10-01',
     endDate: '2025-10-02',
@@ -138,10 +168,43 @@ test('the focused map keeps arrows, with 44px controls and no entrance fade in r
     const before = await map.getAttribute('data-camera')
     await page.keyboard.press('Enter')
     await expect(map).not.toHaveAttribute('data-camera', before ?? '')
+    const pin = map.getByRole('button', { name: 'Market', exact: true })
+    await pin.focus()
+    await page.keyboard.press('Enter')
+    const card = page.getByRole('complementary', { name: 'Selected place' })
+    await expect(card).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(card).toHaveCount(0)
+    await expect(pin).toBeFocused()
     await page.getByRole('link', { name: /^Day 1,/ }).focus()
     await page.keyboard.press('ArrowRight')
     await expect(page.getByRole('region', { name: 'Day 2 plan' })).toBeVisible()
   } finally {
     await deleteTrip(request, trip.id)
   }
+})
+
+test.describe('short landscape map', () => {
+  test.use({ viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+
+  test('can tap wishlist visibility below the camera controls', async ({ page, request }) => {
+    await stubTiles(page)
+    const trip = await seedTrip(request, {
+      startDate: '2025-10-01',
+      endDate: '2025-10-01',
+      patch: () => ({ ideas: [place('Palace', korea.lat, korea.lng)] }),
+    })
+    try {
+      await page.goto(dayUrl(trip))
+      await page.getByRole('radio', { name: 'Map' }).tap({ timeout: 20_000 })
+      await expect(page.getByRole('button', { name: 'Fit all stops' })).toBeVisible()
+      const wishlist = page.getByRole('button', { name: 'Wishlist places on the map: 1' })
+      await target44(wishlist)
+      await expect(wishlist).toHaveAttribute('aria-pressed', 'true')
+      await wishlist.tap()
+      await expect(wishlist).toHaveAttribute('aria-pressed', 'false')
+    } finally {
+      await deleteTrip(request, trip.id)
+    }
+  })
 })
