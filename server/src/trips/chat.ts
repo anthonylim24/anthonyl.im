@@ -31,9 +31,9 @@ import { streamSSE } from "hono/streaming"
 import { redactPrivate } from "./privateText"
 import type { Context } from "hono"
 import { sourcesFromGrounding, type ConciergeSource, type GeminiGrounding, type PlaceGeocoder } from "../geminiGrounding"
-import { mergeGeminiGrounding, readGeminiAgentRound, type GeminiFunctionCall } from "../geminiStream"
+import { mergeGeminiGrounding, readGeminiAgentRound, textFromGeminiParts, type GeminiFunctionCall, type GeminiPart } from "../geminiStream"
 import { fetchGeminiWithTransientRetry } from "../geminiTools"
-import { fetchGeminiModel, GEMINI_BASE, GEMINI_MODEL, geminiThinking } from "../igPlaces/gemini"
+import { GEMINI_BASE, GEMINI_MODEL, geminiThinking } from "../igPlaces/gemini"
 import { LRU } from "../igPlaces/lru"
 import { withSsePings } from "../ssePing"
 import { fetchOpenMeteoWeather, fmtMoney, fmtTotals, type WeatherFetcher } from "./ai"
@@ -613,9 +613,9 @@ export function cleanFollowups(raw: unknown, question: string): string[] {
   return out.slice(0, 3)
 }
 
-/** The 2–3 follow-up chips, on the app model at low thinking (about 2 s,
- *  after the answer has streamed). Best effort: on any failure the reply
- *  simply has no chips. */
+const FOLLOWUPS_MODEL = "gemini-4-hydrogen"
+
+/** Best-effort follow-up chips after the answer has streamed. */
 export async function generateFollowups(args: {
   apiKey: string
   question: string
@@ -627,20 +627,21 @@ export async function generateFollowups(args: {
 }): Promise<string[]> {
   if (args.answer.trim().length < 40) return []
   const prompt = [
-    `A traveller is chatting with the concierge for their trip. ${args.phaseLine}`,
-    `Traveller: ${JSON.stringify(clip(args.question, 400))}`,
-    `Concierge: ${JSON.stringify(clip(args.answer, 1800))}`,
-    args.proposal ? `The concierge also showed a card proposing: ${JSON.stringify(clip(args.proposal, 700))} (the traveller applies it with a button, so do not suggest applying it, and do not ask which places it contains: they are listed).` : "",
-    ``,
-    `Write the 2 or 3 messages this traveller is most likely to send next, in their own voice and language, at most 8 words each.`,
-    `Each must build on this exact answer: name a place, time or option from it, or ask the obvious next practical thing (booking, getting there, an alternative, adding it to a day).`,
-    `The concierge can look up places, hours and routes, and propose changes to the itinerary. It cannot book, call, pay or message anyone, so never suggest that. Do not suggest adding something the answer says is already planned.`,
-    `No generic filler ("Tell me more", "Anything else?", "Thanks"). No repeats of the question. If the concierge declined, deflected or could not help, return [].`,
+    args.phaseLine,
+    `Traveller: ${JSON.stringify(clip(args.question, 300))}`,
+    `Concierge: ${JSON.stringify(clip(args.answer, 1200))}`,
+    args.proposal ? `Proposal: ${JSON.stringify(clip(args.proposal, 400))}. Don't ask to apply it or list its places.` : "",
+    "Write 2–3 next questions in the traveller's voice and language, at most 8 words each. Use a specific place, time, option or practical next step from the answer.",
+    "No filler, repeats, already-planned stops, or requests for the concierge to book, call, pay or message. If it couldn't help, return [].",
   ]
     .filter(Boolean)
     .join("\n")
+  const started = performance.now()
+  const deadline = AbortSignal.timeout(6_000)
+  let stage = "fetch"
+  let outcome = "error"
   try {
-    const res = await fetchGeminiModel(args.fetchImpl ?? fetch, `${GEMINI_BASE}/models/${GEMINI_MODEL}:generateContent`, {
+    const res = await (args.fetchImpl ?? fetch)(`${GEMINI_BASE}/models/${FOLLOWUPS_MODEL}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": args.apiKey },
       body: JSON.stringify({
@@ -653,14 +654,39 @@ export async function generateFollowups(args: {
           thinkingConfig: geminiThinking("low"),
         },
       }),
-      signal: args.signal ? AbortSignal.any([args.signal, AbortSignal.timeout(6_000)]) : AbortSignal.timeout(6_000),
+      signal: args.signal ? AbortSignal.any([args.signal, deadline]) : deadline,
+      redirect: "error",
     })
-    if (!res.ok) return []
-    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
-    const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? ""
-    return cleanFollowups(JSON.parse(text), args.question)
+    if (!res.ok) {
+      outcome = `http_${res.status}`
+      void res.body?.cancel().catch(() => {})
+      return []
+    }
+    stage = "body"
+    const json = (await res.json()) as {
+      candidates?: Array<{ finishReason?: string; content?: { parts?: GeminiPart[] } }>
+      promptFeedback?: { blockReason?: string }
+    }
+    stage = "parse"
+    const candidate = json?.candidates?.[0]
+    if (candidate?.finishReason === "MAX_TOKENS") {
+      outcome = "max_tokens"
+      return []
+    }
+    const text = textFromGeminiParts(candidate?.content?.parts)
+    if (!text.trim()) {
+      outcome = json?.promptFeedback?.blockReason ? "blocked" : "no_text"
+      return []
+    }
+    const payload: unknown = JSON.parse(text)
+    const chips = cleanFollowups(payload, args.question)
+    outcome = !Array.isArray(payload) ? "invalid_shape" : chips.length > 0 ? "ok" : payload.length > 0 ? "filtered" : "empty"
+    return chips
   } catch {
+    outcome = args.signal?.aborted ? "aborted" : deadline.aborted ? "timeout" : stage === "parse" ? "invalid_json" : "error"
     return []
+  } finally {
+    console.info(`[trips-chat] followups=${outcome} stage=${stage} elapsed=${Math.round(performance.now() - started)}ms`)
   }
 }
 

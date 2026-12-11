@@ -1115,14 +1115,23 @@ export const stage = stylex.create({
     userSelect: 'none',
     WebkitUserSelect: 'none',
   },
+  // Hidden once the canvas has faded in over it (`FADE_MS` in `LimStage`): both fade together.
   fallback: {
     position: 'absolute',
     inset: 0,
     opacity: 1,
     transitionProperty: 'opacity',
-    transitionDuration: '450ms',
+    transitionDuration: { default: '260ms', [RM]: '0s' },
   },
   hidden: { opacity: 0, pointerEvents: 'none' },
+  // Carries the drawing onto the live Lim's still first frame before the canvas shows (`MORPH_MS` in `LimStage`).
+  morph: {
+    position: 'absolute',
+    inset: 0,
+    transitionProperty: 'transform',
+    transitionDuration: '320ms',
+    transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  },
   floorBand: {
     position: 'absolute',
     left: 0,
@@ -1164,7 +1173,7 @@ export const stage = stylex.create({
     inset: 0,
     opacity: 0,
     transitionProperty: 'opacity',
-    transitionDuration: '450ms',
+    transitionDuration: { default: '260ms', [RM]: '0s' },
   },
   liveShown: { opacity: 1 },
   anchor: {
