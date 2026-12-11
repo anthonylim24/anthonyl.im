@@ -38,6 +38,7 @@ import { createPost, type Post } from './post'
 import { GIVE_UP_MS, isMobile, median, ours, readFit, saveFit, shed, SOFTEST_DPR, startTier, strike, type Graphics, type Rung, type Strikes, type Tier } from './quality'
 import { Pool, Tuft, heartGeometry, starGeometry } from './fx'
 import { cameraWatch } from './cameraWatch'
+import { reportClientEvent } from '../../lib/telemetry'
 import {
   CONFETTI,
   FACES,
@@ -85,6 +86,8 @@ export type LimSceneOptions = {
   mood: LimMood
   /** A word to float above Lim's head ("boop!", "z", "yum!"). */
   onEmote?: (word: string) => void
+  /** A line for the page to say out loud (its live region): what the stage is doing that a reader cannot see. */
+  onNotice?: (line: string) => void
   /** Top of Lim's head in host px, plus px per world unit. */
   onAnchor?: (x: number, y: number, unit: number) => void
   /** The scene has drawn its first, still frame: it is built and warm, and waits for `enter()`. `body` is Lim's
@@ -335,6 +338,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
   const ink = inkOf(u)
   const emote = (word: string) => opts.onEmote?.(word)
+  const notice = (line: string) => opts.onNotice?.(line)
 
   // ── Lim ──────────────────────────────────────────────────────────
   const limRest = gumdropRest(4)
@@ -2689,8 +2693,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       color: new THREE.Color(),
       /** This pour has popped the key already. */
       popped: false,
-      /** Reduced motion: the pit is placed settled and then left alone, and drains on a wall-clock timer. */
+      /** Reduced motion: the pit is placed settled and then left alone, and drains on a wall-clock timer, and
+       * whether the page has been told the balls are there. */
       still: false,
+      placed: false,
       drainTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     }
   }
@@ -2730,6 +2736,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     p.drainAt = t + PIT_S
     if (reducedMotion) {
       p.still = true
+      // A still pit is worked out whole in one worker message, which takes a couple of seconds at this many
+      // balls and shows nothing while it runs. The page says so, and says when the balls are there.
+      notice('Filling the ball pit.')
       clearTimeout(p.drainTimer)
       p.drainTimer = setTimeout(() => {
         if (!gone && pit) emptyPit(pit, pit.sim)
@@ -2742,8 +2751,13 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         .then(({ startPit }) => {
           if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_COLOURS.length, reducedMotion ? () => stage.requestRender() : undefined)
         })
-        .catch(() => {
+        .catch((err: unknown) => {
+          // The one easter egg that fetches code: say so rather than swallowing it, and let the next pour
+          // try the fetch again.
           if (pit) pit.pending = 0
+          emote('oh no!')
+          notice("Lim's ball pit did not load. Ask again and it will have another go.")
+          reportClientEvent('lim_pit_chunk_failed', 'The ball pit chunk did not load', { error: String(err).slice(0, 200) })
         })
     }
     active(true)
@@ -2776,6 +2790,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         thump(p.centre.x, p.centre.z, 0.5)
       }
       if (got.fresh) showPit(p, got)
+      if (p.still && got.count && !p.placed) {
+        p.placed = true
+        notice('The ball pit is here.')
+      }
     }
     const now = performance.now() / 1000
     const n = p.still ? placePit(p, p.sim) : dropPit(p, p.sim, now)

@@ -116,6 +116,7 @@ export function LimStage({
   onTier,
   onWorld,
   onScore,
+  onNotice,
   onLoad,
   revealed = true,
   ref,
@@ -129,6 +130,8 @@ export function LimStage({
   /** The items or the place changed (also called once when the scene comes up); null once there is no live scene. */
   onWorld?: (world: LimWorld | null) => void
   onScore?: (event: ScoreEvent) => void
+  /** A line the page says in its live region: what the stage is doing that a reader cannot see. */
+  onNotice?: (line: string) => void
   /** Progress while the live stage comes up, then `ready` or `failed`. */
   onLoad?: (load: StageLoad) => void
   /** Whether the page shows the stage. Lim makes its entrance once the scene is ready and this is true. */
@@ -162,6 +165,7 @@ export function LimStage({
 
   const onWorldRef = useRef(onWorld)
   const onScoreRef = useRef(onScore)
+  const onNoticeRef = useRef(onNotice)
   const onTierRef = useRef(onTier)
   const onLoadRef = useRef(onLoad)
   // Auto gave up the lit look mid-visit: the scene is built again on the toon look.
@@ -170,6 +174,7 @@ export function LimStage({
     initial.current = { mood, night }
     onWorldRef.current = onWorld
     onScoreRef.current = onScore
+    onNoticeRef.current = onNotice
     onTierRef.current = onTier
     onLoadRef.current = onLoad
   })
@@ -301,6 +306,7 @@ export function LimStage({
           onWorldRef.current?.(world)
         },
         onScore: (event) => onScoreRef.current?.(event),
+        onNotice: (line) => onNoticeRef.current?.(line),
         onAnchor: (x, y, unit) => {
           const a = anchorRef.current
           if (!a) return

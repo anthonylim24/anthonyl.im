@@ -680,6 +680,7 @@ function App() {
           onTier={setTier}
           onWorld={setWorld}
           onScore={onScore}
+          onNotice={setNotice}
           onLoad={onLoad}
         />
         <p
