@@ -42,7 +42,7 @@ const authProvider = routeUsesAuth(window.location.pathname) ? ClerkShell.prime(
 // paints without it; the app itself never renders unstyled.
 const entryCss = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href*="/assets/index-"]')
 const styled =
-  !entryCss || entryCss.sheet
+  !entryCss || entryCss.sheet || entryCss.dataset.settled !== undefined
     ? Promise.resolve()
     : new Promise<void>((resolve) => {
         entryCss.addEventListener('load', () => resolve(), { once: true })

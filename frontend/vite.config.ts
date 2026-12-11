@@ -60,7 +60,10 @@ export default defineConfig({
         handler(html: string) {
           const link = html.match(/\s*<link rel="stylesheet"[^>]*href="[^"]*\/assets\/index-[^"]+\.css"[^>]*>/)
           if (!link) return html
-          return html.replace(link[0], "").replace(/(\s*)<\/body>/, `$1${link[0].trim()}$1</body>`)
+          // The link marks itself settled, so the entry module, which can run after the link has
+          // already loaded or failed, never waits for an event that has passed (main.tsx, `styled`).
+          const marked = link[0].trim().replace(/>$/, ` onload="this.dataset.settled=''" onerror="this.dataset.settled=''">`)
+          return html.replace(link[0], "").replace(/(\s*)<\/body>/, `$1${marked}$1</body>`)
         },
       },
     },
