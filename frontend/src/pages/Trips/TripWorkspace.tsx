@@ -1443,7 +1443,10 @@ function Workspace() {
           known={{ name: trip.name, access: editor.access, people: trip.collaborators.length }}
           onClose={() => setDialog(null)}
           onChanged={(next) => editor.setCollaborators(next.collaborators)}
-          onLeft={() => navigate("/trips")}
+          onLeft={() => {
+            editor.discard()
+            navigate("/trips")
+          }}
         />
       )}</Presence>
       <Presence when={editable && dialog === "details" && !locked}>{() => (

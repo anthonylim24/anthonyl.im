@@ -591,3 +591,27 @@ describe("the trip's dates after a merge of two date changes", () => {
     expect(out.days[1]!.items[0]!.title).toBe("Theirs")
   })
 })
+
+describe("field-level same-stop merge", () => {
+  const T1 = "2026-01-02T00:00:00Z"
+  it("keeps both edits when two writers touch different fields of the same stop", () => {
+    const base = makeTrip({ days: [day("day-1", [item("a", "Market", { notes: "Old note", time: "09:00" })])] })
+    const mine = makeTrip({ days: [day("day-1", [item("a", "Market", { notes: "Bring cash", time: "09:00" })])] })
+    const theirs = makeTrip({ updatedAt: T1, days: [day("day-1", [item("a", "Time Out Market", { notes: "Old note", time: "10:30" })])] })
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.days[0]!.items[0]).toMatchObject({ id: "a", title: "Time Out Market", notes: "Bring cash", time: "10:30" })
+    // Undoing my notes edit reverts only notes and preserves their title and time.
+    const undone = replayTrip(merged, mine, base)
+    expect(undone.days[0]!.items[0]).toMatchObject({ id: "a", title: "Time Out Market", notes: "Old note", time: "10:30" })
+  })
+
+  it("keeps the traveller's value when both writers change the same field differently", () => {
+    const base = makeTrip({ days: [day("day-1", [item("a", "Market", { notes: "Old" })])] })
+    const mine = makeTrip({ days: [day("day-1", [item("a", "Mine", { notes: "My note" })])] })
+    const theirs = makeTrip({ updatedAt: T1, days: [day("day-1", [item("a", "Theirs", { notes: "Old", time: "11:00" })])] })
+    const merged = rebaseTrip(base, mine, theirs)!
+    expect(merged.days[0]!.items[0]).toMatchObject({ id: "a", title: "Mine", notes: "My note", time: "11:00" })
+    const useTheirs = resolveTrip(base, mine, theirs, "theirs")
+    expect(useTheirs.days[0]!.items[0]).toMatchObject({ id: "a", title: "Theirs", notes: "My note", time: "11:00" })
+  })
+})

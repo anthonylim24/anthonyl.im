@@ -49,10 +49,38 @@ export function useAuthReady(): boolean {
   return useAuth().isLoaded
 }
 
+export const DEV_USER_STORAGE_KEY = 'trips:dev-user'
+const DEV_USER_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/
+
+let lastDevUserRaw: string | null = null
+let lastDevUser: { id: string; name: string | null } | null = null
+
+function readDevUser(): { id: string; name: string | null } | null {
+  if (!DEV_BEARER || typeof sessionStorage === 'undefined') return null
+  try {
+    const raw = sessionStorage.getItem(DEV_USER_STORAGE_KEY)
+    if (!raw) {
+      lastDevUserRaw = null
+      lastDevUser = null
+      return null
+    }
+    if (raw === lastDevUserRaw) return lastDevUser
+    const parsed = JSON.parse(raw) as { id?: unknown; name?: unknown }
+    if (typeof parsed.id !== 'string' || !DEV_USER_ID_RE.test(parsed.id)) return null
+    const name = typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : null
+    lastDevUserRaw = raw
+    lastDevUser = { id: parsed.id, name }
+    return lastDevUser
+  } catch {
+    return null
+  }
+}
+
 /** The signed-in user's id and display name, or nulls when auth is not in
- *  play (dev bearer / Clerk disabled) or still hydrating. */
+ *  play (dev bearer without a dev persona / Clerk disabled) or still hydrating. */
 export function useViewer(): { id: string | null; name: string | null } {
-  if (DEV_BEARER || !CLERK_ENABLED) return NO_VIEWER
+  if (DEV_BEARER) return readDevUser() ?? NO_VIEWER
+  if (!CLERK_ENABLED) return NO_VIEWER
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const { user } = useUser()
   if (!user) return NO_VIEWER
@@ -61,5 +89,8 @@ export function useViewer(): { id: string | null; name: string | null } {
 
 const NO_VIEWER = { id: null, name: null }
 const noopGetToken = async (): Promise<string | null> => null
-const devGetToken = async (): Promise<string | null> => DEV_BEARER
+const devGetToken = async (): Promise<string | null> => {
+  const user = readDevUser()
+  return user ? `${DEV_BEARER}:${user.id}` : DEV_BEARER
+}
 

@@ -139,10 +139,30 @@ function arrange(primary: readonly string[], secondary: readonly string[], survi
   return out
 }
 
-/** An entry both sides hold: the side that changed it, else `side`; new on both sides, `side`'s. */
+/**
+ * An entry both sides hold: merge field-by-field when both changed it so
+ * disjoint edits on the same record (e.g. a stop's title and notes) are both
+ * kept; same-field clashes go to `side`. New on both sides: `side`'s.
+ */
 function pickEntry<T>(base: T | undefined, mine: T, theirs: T, side: Side): T {
   if (base === undefined) return side === "theirs" ? theirs : mine
-  return sameJson(mine, base) ? theirs : sameJson(theirs, base) ? mine : side === "mine" ? mine : theirs
+  if (sameJson(mine, base)) return theirs
+  if (sameJson(theirs, base) || sameJson(mine, theirs)) return mine
+  if (typeof base !== "object" || base === null || typeof mine !== "object" || mine === null || typeof theirs !== "object" || theirs === null) {
+    return side === "mine" ? mine : theirs
+  }
+  const b = base as Record<string, unknown>
+  const m = mine as Record<string, unknown>
+  const t = theirs as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const key of new Set([...Object.keys(b), ...Object.keys(m), ...Object.keys(t)])) {
+    const bv = b[key]
+    const mv = m[key]
+    const tv = t[key]
+    const val = sameJson(mv, bv) ? tv : sameJson(tv, bv) || sameJson(mv, tv) ? mv : side === "mine" ? mv : tv
+    if (val !== undefined) out[key] = val
+  }
+  return out as T
 }
 
 /**

@@ -478,7 +478,8 @@ export function createTripsRouter(deps: TripsRouterDeps) {
         if (attempt > 0) fresh = await deps.store.get(result.trip.id)
         if (!fresh) return c.json({ error: "trip not found" }, 404)
         const access = accessFor(fresh, userId)
-        if (!canEdit(access)) return c.json({ error: "trip not found" }, 404)
+        if (!canView(access)) return c.json({ error: "trip not found" }, 404)
+        if (!canEdit(access)) return c.json({ error: "forbidden" }, 403)
         if (baseUpdatedAt !== undefined && fresh.updatedAt !== baseUpdatedAt) {
           return c.json({ error: "conflict", trip: present(fresh, access) }, 409)
         }
@@ -507,7 +508,8 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       // is now, as it does for a stale `baseUpdatedAt`.
       const latest = await deps.store.get(result.trip.id)
       const access = latest ? accessFor(latest, userId) : "none"
-      if (!latest || !canEdit(access)) return c.json({ error: "trip not found" }, 404)
+      if (!latest || !canView(access)) return c.json({ error: "trip not found" }, 404)
+      if (!canEdit(access)) return c.json({ error: "forbidden" }, 403)
       return c.json({ error: "conflict", trip: present(latest, access) }, 409)
     }
 

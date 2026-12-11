@@ -18,7 +18,7 @@ import {
 } from "./tripsApi"
 import { isDraftRefused, isTripConflict } from "./tripConflict"
 import { READ_TIMEOUT_MS, isNetworkError, isOffline, saveFailure, useOnline } from "./offline/network"
-import { dropDraft, keepDraft, keepDraftNow, keepTrip, readDraft, readTrip, type TripDraft } from "./offline/tripCopies"
+import { dropDraft, dropTrip, keepDraft, keepDraftNow, keepTrip, readDraft, readTrip, type TripDraft } from "./offline/tripCopies"
 import { saveOnLeave } from "./offline/leaveSave"
 import { useShowCopy, useTripsDevice } from "./offline/tripsDevice"
 import { removeItem } from "./tripEdits"
@@ -311,7 +311,13 @@ export function useTripEditor() {
       if (now.s !== "ready" || now.sync.k !== "clean" || !(now.ai.k === "idle" || now.ai.k === "review")) return
       getTrip(readToken, tripDocId, { timeoutMs: READ_TIMEOUT_MS }).then(
         ({ trip: fresh, access: a }) => dispatch({ type: "LOADED", trip: fresh, access: a }),
-        () => undefined, // a missed refresh changes nothing; the next save still checks
+        (err: unknown) => {
+          if (err instanceof HttpStatusError && err.status === 404) {
+            const { store: dStore, owner: dOwner } = deviceRef.current
+            if (dOwner) void dropTrip(dStore, dOwner, tripDocId)
+            dispatch({ type: "ACCESS_LOST", reason: "removed", message: errorText(err) })
+          }
+        },
       )
     }
     document.addEventListener("visibilitychange", onVisible)
@@ -345,6 +351,37 @@ export function useTripEditor() {
       (err: unknown) => {
         if (isTripConflict(err)) {
           dispatch({ type: "SAVE_CONFLICT", sent, theirs: err.trip })
+          return null
+        }
+        if (err instanceof HttpStatusError && err.status === 403) {
+          const { store: dStore, owner: dOwner } = deviceRef.current
+          if (dOwner) void dropDraft(dStore, dOwner, sent.id)
+          void getTrip(readToken, sent.id, { timeoutMs: READ_TIMEOUT_MS }).then(
+            ({ trip: fresh, access: a }) => {
+              if (a === "view") {
+                dispatch({ type: "ACCESS_LOST", reason: "view", trip: fresh })
+              } else {
+                dispatch({ type: "LOADED", trip: fresh, access: a })
+              }
+            },
+            (readErr: unknown) => {
+              if (readErr instanceof HttpStatusError && readErr.status === 404) {
+                if (dOwner) void dropTrip(dStore, dOwner, sent.id)
+                dispatch({ type: "ACCESS_LOST", reason: "removed", message: errorText(readErr) })
+              } else {
+                dispatch({ type: "ACCESS_LOST", reason: "view" })
+              }
+            },
+          )
+          const text = "Your access changed to view only, so your latest edits couldn’t be saved."
+          saveNoticeRef.current = text
+          setNotice(text)
+          return null
+        }
+        if (err instanceof HttpStatusError && err.status === 404) {
+          const { store: dStore, owner: dOwner } = deviceRef.current
+          if (dOwner) void dropTrip(dStore, dOwner, sent.id)
+          dispatch({ type: "ACCESS_LOST", reason: "removed", message: errorText(err) })
           return null
         }
         const message = errorText(err)
@@ -792,6 +829,10 @@ export function useTripEditor() {
   /** The trip is gone (deleted): drop unsaved edits instead of sending them. */
   const discard = useCallback(() => {
     discardedRef.current = true
+    const { store: dStore, owner: dOwner } = deviceRef.current
+    const now = stateRef.current
+    const id = now.s === "ready" || now.s === "copy" ? now.doc.id : null
+    if (dOwner && id) void dropTrip(dStore, dOwner, id)
   }, [])
 
   const publish = useCallback(() => {
