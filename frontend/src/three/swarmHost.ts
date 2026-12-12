@@ -70,8 +70,9 @@ export type PitStep = {
   bodies: readonly PitBody[]
   /** Balls to drop this step, spread evenly over the box (from `y` up), so a big pour lies wide instead of
    * piling up; `size` scales their radii, and `rate` is the balls a second of simulated time the pour runs at,
-   * which is what `n` of them arrive at here (`settle` pours the lot instead). */
-  drop: { n: number; rate: number; minX: number; maxX: number; y: number; minZ: number; maxZ: number; size: number }
+   * which is what `n` of them arrive at here (`settle` pours the lot instead). Past `keep` balls in the pit each
+   * new one takes the oldest one's place, so a pour on a full pit renews it instead of piling past its bed. */
+  drop: { n: number; rate: number; minX: number; maxX: number; y: number; minZ: number; maxZ: number; size: number; keep: number }
   /** Floor thumps as (x, z, power, radius) runs of four. */
   shocks: number[]
   /** 1 while the pit stands, down to 0 as it drains; 0 empties it. */
@@ -219,7 +220,7 @@ export class PitHost {
       const x1 = stray ? w.maxX - r : d.maxX
       const z0 = stray ? w.minZ + r : d.minZ
       const z1 = stray ? w.maxZ - r : d.maxZ
-      const i = swarm.add(x0 + Math.random() * Math.max(0, x1 - x0), d.y + Math.random() * 0.4, z0 + Math.random() * Math.max(0, z1 - z0), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, r)
+      const i = swarm.add(x0 + Math.random() * Math.max(0, x1 - x0), d.y + Math.random() * 0.4, z0 + Math.random() * Math.max(0, z1 - z0), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, r, 0, d.keep)
       swarm.tag[i] = i % this.colours
     }
   }

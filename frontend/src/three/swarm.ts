@@ -180,13 +180,13 @@ export class Swarm {
     this.cellItems = new Int32Array(cap)
   }
 
-  /** A new ball; when the pit is full it takes the oldest one's place. Returns its index. */
-  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, tag = 0): number {
+  /** A new ball; when the pit holds `keep` balls (at most its capacity) it takes the oldest one's place. Returns its index. */
+  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, tag = 0, keep = this.cap): number {
     let i = this.count
-    if (i < this.cap) this.count++
+    if (i < Math.min(this.cap, keep)) this.count++
     else {
       i = 0
-      for (let k = 1; k < this.cap; k++) if (this.born[k] < this.born[i]) i = k
+      for (let k = 1; k < this.count; k++) if (this.born[k] < this.born[i]) i = k
     }
     this.p[i * 3] = x
     this.p[i * 3 + 1] = y
@@ -266,7 +266,11 @@ export class Swarm {
     // renderer is handed thirty of these a message (`MAX_CATCH_UP`), and four small steps each walked all
     // 5,000 balls for a picture that cannot change: measured, a settled 5,000-ball pit answered a 1 s message
     // in 25.4 ms before this and 7.0 ms after.
-    const n = this.awake === 0 ? 1 : Math.min(MAX_STEPS, Math.ceil(dt / SMALL_STEP))
+    // Asleep is read here, not from `awake`, which is the count at the end of the last step: a ball added or
+    // roused since (a pour's first batch, a thump on a settled pit) is moving and needs every small step.
+    let stirred = false
+    for (let i = 0; i < this.count && !stirred; i++) stirred = !this.asleep[i]
+    const n = stirred ? Math.min(MAX_STEPS, Math.ceil(dt / SMALL_STEP)) : 1
     const h = dt / n
     for (let s = 0; s < n; s++) this.small(h, world)
     this.unhang(world)

@@ -294,4 +294,29 @@ describe('Swarm', () => {
     run(s, 2, world())
     expect(Math.max(...s.crowd.subarray(0, s.count))).toBeGreaterThanOrEqual(6)
   })
+
+  it('steps a ball that has just come into a settled pit as finely as any other moving ball', () => {
+    // One ball laid down and put to sleep, so the pit counts nothing awake; then a fresh one dropped in.
+    const fresh = () => {
+      const s = new Swarm(8)
+      s.add(2, 0.1, 0, 0, 0, 0, 0.1)
+      run(s, 4, world())
+      s.add(-2, 3, 0, 0, 0, 0, 0.1)
+      return s
+    }
+    const coarse = fresh()
+    coarse.step(1 / 30, world())
+    const fine = fresh()
+    for (let k = 0; k < 4; k++) fine.step(1 / 120, world())
+    expect(coarse.p[4]).toBeCloseTo(fine.p[4], 4)
+  })
+
+  it('renews the oldest balls once it holds as many as it is told to keep', () => {
+    const s = new Swarm(100)
+    pour(s, 30)
+    for (let i = 0; i < 10; i++) s.add(0, 3, 0, 0, 0, 0, 0.1, 0, 30)
+    expect(s.count).toBe(30)
+    // The first ten poured are the ones gone: their slots now hold balls dropped from y = 3.
+    for (let i = 0; i < 10; i++) expect(s.p[i * 3 + 1]).toBe(3)
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pitBallPx, pitBallSize, pitColourOf, pitCountOf, pitLayout, pitMeshes, pitPalette, pitPour } from './pitLayout'
+import { pitBallPx, pitBallSize, pitColourOf, pitCountOf, pitLayout, pitMeshes, pitPalette, pitPour, pitTopUp } from './pitLayout'
 
 describe('the ball pit frame', () => {
   it('gives every ball of every colour a slot of its own', () => {
@@ -41,6 +41,20 @@ describe('the ball pit frame', () => {
       const bed = pitPour(5000, area, 0.4, perUnit, 12)
       expect(bed).toEqual({ n: 5000, size: pitBallSize(5000, area, 0.4) })
     }
+  })
+
+  it('renews a full pit on a short window when asked again, rather than pouring nothing', () => {
+    const first = pitTopUp(0, 0, 5000, 10000, 22.43, 0.4, 44.57, 12)
+    // The first pour fills the bed, and lies there; the same ask again still brings balls down, and the pit
+    // keeps to its bed, the new ones taking the old ones' places.
+    const again = pitTopUp(first.pending, 0, 5000, 10000, 22.43, 0.4, 44.57, 12)
+    expect(again.pending).toBeGreaterThan(first.pending / 2)
+    expect(again.keep).toBeLessThan(first.pending * 1.2)
+  })
+
+  it('pours what was asked on a stage with room, up to the pit, as the roomy stage always did', () => {
+    expect(pitTopUp(5000, 0, 5000, 10000, 17.67, 0.4, 162.6, 12)).toMatchObject({ pending: 5000, keep: 10000 })
+    expect(pitTopUp(10000, 0, 5000, 10000, 17.67, 0.4, 162.6, 12)).toMatchObject({ pending: 5000, keep: 10000 })
   })
 })
 

@@ -9,7 +9,7 @@ const step = (over: Partial<PitStep> = {}): PitStep => ({
   colliders: [],
   bodies: [lim()],
   // 2,500 a second is a 5,000-ball pour over the two seconds the scene gives one (`PIT_POUR_S`).
-  drop: { n: 0, rate: 2500, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
+  drop: { n: 0, rate: 2500, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1, keep: 10000 },
   shocks: [],
   shrink: 1,
   ...over,
@@ -92,7 +92,7 @@ describe('PitHost', () => {
     vi.spyOn(Math, 'random').mockImplementation(seeded(5))
     const host = new PitHost(2000, 6)
     // Every ball in this one step: where they land is the point here, not when.
-    const s = step({ bodies: [], drop: { n: 2000, rate: 2000 * 60, minX: -1, maxX: 1, y: 3.2, minZ: -1, maxZ: 1, size: 1 } })
+    const s = step({ bodies: [], drop: { n: 2000, rate: 2000 * 60, minX: -1, maxX: 1, y: 3.2, minZ: -1, maxZ: 1, size: 1, keep: 10000 } })
     host.step(s)
     expect(host.swarm.count).toBe(2000)
     let out = 0

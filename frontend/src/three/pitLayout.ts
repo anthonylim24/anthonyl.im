@@ -91,3 +91,15 @@ export const pitPour = (n: number, area: number, fill: number, perUnit: number, 
   const size = Math.min(MAX_SIZE, Math.max(want, leastPx / Math.max(1e-6, pitBallPx(1, perUnit))))
   return { size, n: Math.max(1, Math.min(n, Math.round(n * (want / size) ** 3))) }
 }
+
+/**
+ * A request for `n` more balls on a pit holding `count` with `pending` still to fall: the size they come at, the
+ * balls the bed holds at that size (`keep`, past which each new ball takes the oldest one's place) and the balls
+ * still to pour. On a short window `pitPour` pours a share of what was asked; the request is cut by that share
+ * rather than by the balls already down, so asking again on a full pit renews it instead of pouring nothing.
+ */
+export const pitTopUp = (count: number, pending: number, n: number, cap: number, area: number, fill: number, perUnit: number, leastPx: number) => {
+  const total = Math.max(1, Math.min(cap, count + pending + n))
+  const bed = pitPour(total, area, fill, perUnit, leastPx)
+  return { size: bed.size, keep: bed.n, pending: Math.min(bed.n, pending + Math.round(n * (bed.n / total))) }
+}

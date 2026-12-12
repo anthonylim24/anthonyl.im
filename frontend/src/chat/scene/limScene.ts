@@ -19,7 +19,7 @@ import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
-import { pitColourOf, pitLayout, pitMeshes, pitPalette, pitPour } from '../../three/pitLayout'
+import { pitColourOf, pitLayout, pitMeshes, pitPalette, pitTopUp } from '../../three/pitLayout'
 import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
 import { bodySpeed, dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
@@ -199,7 +199,7 @@ const PIT_SETTLE_S = 12
  * on every stage, and a letterbox keeps bare mat and strays to the sides instead of a pit to the horizon. */
 const PIT_FILL = 0.4
 const PIT_REACH = 2.8
-/** The least of the picture a gumball may cover, in css pixels across (`pitPour`). */
+/** The least of the picture a gumball may cover, in css pixels across (`pitTopUp`). */
 const MIN_BALL_PX = 12
 const MINI = 0.36
 /** Where the backdrop's ground meets its sky, as a fraction of the canvas height (see env.ts). */
@@ -2699,6 +2699,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       sim: null as PitSim | null,
       /** Ball size for this pour: the more balls, the smaller, so the pit lies the same depth (`pitBallSize`). */
       size: 1,
+      /** Balls the bed holds at `size`; past it a new ball takes the oldest one's place (`pitTopUp`). */
+      keep: pitCap,
       /** When the last step was sent (wall time, s). */
       sentAt: performance.now() / 1000,
       /** The bodies the last step was sent, in order, for its pushes, and where each of them was then. */
@@ -2749,12 +2751,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       p.palette = pitPalette(PIT_COLOURS.length, Math.random() * PIT_COLOURS.length, PIT_DOMINANT)
       p.palette.forEach((c, m) => (p.fills[m].material = p.mats[c]))
     }
-    p.pending = Math.min(pitCap, p.pending + Math.max(0, Math.floor(n)))
     // How big a ball of this pour is, and how many of them the bed has room for at that size: on a short
-    // window the balls are held to a size the eye can read as a ball and the rest are not poured (`pitPour`).
-    const bed = pitPour(Math.min(pitCap, p.count + p.pending), pitArea(), PIT_FILL, unit, MIN_BALL_PX)
+    // window the balls are held to a size the eye can read as a ball and the rest are not poured (`pitTopUp`).
+    const bed = pitTopUp(p.count, p.pending, Math.max(0, Math.floor(n)), pitCap, pitArea(), PIT_FILL, unit, MIN_BALL_PX)
     p.size = bed.size
-    p.pending = Math.max(0, bed.n - p.count)
+    p.keep = bed.keep
+    p.pending = bed.pending
     p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
     p.drainAt = t + PIT_S
     // Five thousand gumballs burying the character is the biggest thing that happens on this page, so the
@@ -2857,7 +2859,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       colliders,
       bodies: sent,
       // Over the whole stage, Lim too.
-      drop: { n, rate: p.rate, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size },
+      drop: { n, rate: p.rate, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size, keep: p.keep },
       shocks: p.shocks.splice(0),
       shrink: p.still || t <= p.drainAt ? 1 : Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S),
       frame: p.frame,

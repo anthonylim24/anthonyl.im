@@ -41,7 +41,7 @@ const stepFor = (q: PitQueue, n: number, dt: number, over: Partial<PitStep> = {}
   world: { gravity: 16, floor: 0, minX: -4.6, maxX: 4.6, minZ: -2.6, maxZ: 1.6, top: 4, lean: 0.6 },
   colliders: [],
   bodies: [],
-  drop: { n, rate: q.rate, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
+  drop: { n, rate: q.rate, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1, keep: 10000 },
   shocks: q.shocks.splice(0),
   shrink: 1,
   frame: q.frame,
