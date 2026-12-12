@@ -15,7 +15,8 @@ import { useChat } from "./chat/useChat";
 import { MAKING_STEP_MS, makingLine, moodFor } from "./chat/chatMachine";
 import { Composer, type ComposerHandle } from "./chat/Composer";
 import { Transcript } from "./chat/Transcript";
-import { SUGGESTIONS, followUps, prefillFrom } from "./chat/suggestions";
+import { Starter } from "./chat/Starter";
+import { followUps, prefillFrom } from "./chat/suggestions";
 import { LimStage, type LimStageHandle, type StageLoad } from "./chat/LimStage";
 import { mayRender3D } from "./three/canRender3D";
 import { StageLoader } from "./chat/LimLoader";
@@ -34,7 +35,6 @@ import { ITEMS, PLACES, localIntent, looksLikeWorldRequest, type WorldOp } from 
 import { loadMade, readWorldReply, rememberMade } from "./chat/world/worldApi";
 import "./chat/chat.css";
 
-const CHIP_TINTS = [chatbot.chip1, chatbot.chip2, chatbot.chip3, chatbot.chip4];
 const NIGHT_KEY = "lim-chat-night";
 const KNOWN = {
   items: new Set(Object.values(ITEMS).map((x) => x.spec.name)),
@@ -783,40 +783,13 @@ function App() {
         >
           <div ref={logInnerRef} {...sx(chatbot.logInner)}>
             {empty ? (
-              <div {...sx(chatbot.empty)}>
-                <span {...sx(chatbot.kicker)}>
-                  <span {...sx(chatbot.kickerDot)} aria-hidden="true" /> Squishy and online
-                </span>
-                <h2 {...sx(chatbot.hello)}>
-                  Hi, I'm <span {...sx(chatbot.helloAccent)}>Lim</span>!
-                </h2>
-                <p {...sx(chatbot.intro)}>
-                  <span {...sx(chatbot.long)}>
-                    Anthony's jelly sidekick. Ask me about his work and projects, or bring me a coding question, a recipe hunt, or anything else. I'll answer
-                    as best I can, with only a little wobbling.
-                  </span>
-                  <span {...sx(chatbot.short)}>Ask me about Anthony's work, or anything else at all.</span>
-                </p>
-                <div {...sx(chatbot.chips)}>
-                  {SUGGESTIONS.map(({ text, short, Icon }, i) => (
-                    <button
-                      key={text}
-                      type="button"
-                      onClick={() => ask(text)}
-                      onPointerEnter={(e) => look(e.currentTarget)}
-                      onFocus={(e) => look(e.currentTarget)}
-                      {...sx(chatbot.chip, CHIP_TINTS[i % CHIP_TINTS.length])}
-                      style={{ animationDelay: `${460 + i * 70}ms` }}
-                    >
-                      <span {...sx(chatbot.chipIcon)} aria-hidden="true">
-                        <Icon size={16} strokeWidth={2.2} />
-                      </span>
-                      <span {...sx(chatbot.long)}>{text}</span>
-                      <span {...sx(chatbot.short)}>{short}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <Starter
+                ask={ask}
+                look={look}
+                play={world && !reducedMotion ? (kind, label) => {
+                  stageSays(stageRef.current?.stunt(kind) ? label : "Lim needs a moment.");
+                } : undefined}
+              />
             ) : (
               <Transcript
                 messages={messages}
