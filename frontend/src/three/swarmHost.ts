@@ -64,6 +64,8 @@ const SETTLE_POUR_STEPS = 60
 export type PitBody = { c: [number, number, number]; half: [number, number, number]; v: [number, number, number] }
 
 export type PitStep = {
+  /** The display is still animating quickly, even if the worker has fallen behind. */
+  interactive?: boolean
   dt: number
   world: Omit<SwarmWorld, 'colliders' | 'movers'>
   colliders: readonly Collider[]
@@ -155,8 +157,13 @@ export class PitHost {
     // a pit placed in one frame for a reader who asked for no motion.
     const settle = Math.min(MAX_SETTLE_S, Math.max(0, s.settle ?? 0))
     const cover = settle || Math.min(MAX_CATCH_UP * MAX_DT, Math.max(0, s.dt))
-    const budget = Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
-    const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.ceil(cover / MAX_DT - 1e-6))
+    // A fast display needs intermediate positions. Otherwise a late reply grows
+    // the next budget, letting a collision burst monopolise several more frames.
+    // Leave room for packing and transfer. A running step always completes.
+    const live = !settle && s.interactive
+    const maxStep = live ? 1 / 60 + 0.0005 : MAX_DT
+    const budget = live ? 11 : Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
+    const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.ceil(cover / maxStep - 1e-6))
     const dt = settle ? MAX_DT : Math.min(MAX_DT, cover / steps)
     // The pour arrives at `drop.rate` balls a second of the simulation the message covers, however many balls
     // and however long a gap it was handed, and hands back what it could not afford. Metered instead against

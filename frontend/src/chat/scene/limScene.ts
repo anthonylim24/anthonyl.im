@@ -2892,6 +2892,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // doing so (`MAX_BUDGET_MS`), and it meters the pour against the simulation it covers at `drop.rate`:
       // neither the pour's rate nor the catching up is this page's to cap.
       dt: now - p.sentAt,
+      interactive: !p.still && dt > 0 && dt < 1 / 40,
       // Deep enough that balls spill in front of Lim and well behind him, with walls past the stage's sides that
       // lean in, so the heap's edges slope away instead of standing as a wall.
       world: { gravity: ITEM_G * air().gravity, floor: 0, minX, maxX, minZ: PIT_BACK, maxZ: PIT_FRONT, top: topY + 1, lean: 0.6 },

@@ -195,6 +195,20 @@ describe('PitHost', () => {
     expect(host.step(step({ shrink: 0 })).count).toBe(0)
   })
 
+  it('returns intermediate positions on a fast display and only bills balls actually poured', () => {
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 12))
+    const host = new PitHost(500, 6)
+    const s = step({ dt: 0.1, interactive: true })
+    s.drop.n = 250
+    const reply = host.step(s)
+    expect(reply.simS).toBeCloseTo(1 / 60)
+    expect(reply.poured).toBe(42)
+    expect(reply.count).toBe(reply.poured)
+    // Small timestamp jitter on a regular display must still fit one step.
+    expect(host.step(step({ dt: 0.017, interactive: true })).simS).toBeCloseTo(0.017, 6)
+  })
+
   it('keeps a long gap on the wall clock as far as it can afford, so a slow machine lags instead of crawling', () => {
     // One ball in free fall, nothing in its way: its speed is the gravity times the simulated time it was
     // given, so it reads out exactly how much of its gap each message covered.
