@@ -22,3 +22,14 @@ it('keeps stage tricks local and restores questions when play is unavailable', (
   fireEvent.click(screen.getByText(SUGGESTIONS[0].short))
   expect(ask).toHaveBeenCalledWith(SUGGESTIONS[0].text)
 })
+
+it('keeps the question and a local icon when a sticker cannot load', () => {
+  const ask = vi.fn()
+  render(<Starter ask={ask} look={vi.fn()} />)
+  const button = screen.getByText('Building now').closest('button')!
+  fireEvent.error(button.querySelector('img')!)
+  expect(button.querySelector('img')).toBeNull()
+  expect(button.querySelector('svg')).toBeTruthy()
+  fireEvent.click(button)
+  expect(ask).toHaveBeenCalledWith(SUGGESTIONS[3].text)
+})

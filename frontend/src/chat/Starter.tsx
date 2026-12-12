@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MessageCircle, Gamepad2 } from 'lucide-react'
+import { MessageCircle, Gamepad2, type LucideIcon } from 'lucide-react'
 import { sx } from '@/styles/merge'
 import { chatbot as s } from '@/styles/chatbot.stylex'
 import type { Stunt } from './eggs'
@@ -17,6 +17,15 @@ const acts = [
   ['Confetti', 'party hat', 'party'],
 ] as const
 
+function Sticker({ name, fallback: Icon }: { name: string; fallback: LucideIcon }) {
+  const [failed, setFailed] = useState(false)
+  const art = TOY_ART[name]
+  if (!art || failed) return <Icon aria-hidden="true" {...sx(s.stickerArt, s.stickerFallback)} />
+  return (
+    <img alt="" draggable={false} width="54" height="54" src={art.still} onError={() => setFailed(true)} {...sx(s.stickerArt)} />
+  )
+}
+
 type Props = {
   ask(text: string): void
   look(button: HTMLElement): void
@@ -27,8 +36,8 @@ type Props = {
 export function Starter({ ask, look, play }: Props) {
   const [perform, setPerform] = useState(false)
   const playing = perform && !!play
-  const cards = playing ? acts.map(([label, art, kind]) => ({ text: label, short: label, art, kind }))
-    : SUGGESTIONS.map(({ text, short }, i) => ({ text, short, art: stickers[i], kind: undefined }))
+  const cards = playing ? acts.map(([label, art, kind]) => ({ text: label, short: label, art, kind, Icon: Gamepad2 }))
+    : SUGGESTIONS.map(({ text, short, Icon }, i) => ({ text, short, Icon, art: stickers[i], kind: undefined }))
   return (
     <div {...sx(s.empty)}>
       <div {...sx(s.welcome)}>
@@ -48,8 +57,7 @@ export function Starter({ ask, look, play }: Props) {
         <p {...sx(s.promptHeading)}>Ask about Anthony</p>
       )}
       <div role="group" aria-label={playing ? 'Tricks' : 'Conversation starters'} {...sx(s.stickers)}>
-        {cards.map(({ text, short, art: key, kind }, i) => {
-          const art = TOY_ART[key]
+        {cards.map(({ text, short, art, kind, Icon }, i) => {
           return (
             <button
               key={text}
@@ -60,7 +68,7 @@ export function Starter({ ask, look, play }: Props) {
               onFocus={(event) => look(event.currentTarget)}
               {...sx(s.sticker, tints[i % tints.length])}
             >
-              {art && <img alt="" draggable={false} width="54" height="54" src={art.still} {...sx(s.stickerArt)} />}
+              <Sticker name={art} fallback={Icon} />
               {kind ? text : <><span {...sx(s.long)}>{text}</span><span {...sx(s.short)}>{short}</span></>}
             </button>
           )

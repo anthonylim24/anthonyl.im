@@ -519,6 +519,7 @@ export const chatbot = stylex.create({
     transitionDuration: { default: '320ms', [RM]: '0s' },
     transitionTimingFunction: SPRING,
   },
+  stickerFallback: { padding: '9px' },
   stickerArt: {
     width: { default: '40px', [DESK]: '54px' },
     height: { default: '40px', [DESK]: '54px' },
