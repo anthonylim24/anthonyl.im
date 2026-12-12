@@ -19,7 +19,7 @@ import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
-import { pitBallSize, pitColourOf, pitLayout, pitMeshes, pitPalette } from '../../three/pitLayout'
+import { pitColourOf, pitLayout, pitMeshes, pitPalette, pitPour } from '../../three/pitLayout'
 import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
 import { bodySpeed, dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
@@ -197,6 +197,8 @@ const PIT_SETTLE_S = 12
  * on every stage, and a letterbox keeps bare mat and strays to the sides instead of a pit to the horizon. */
 const PIT_FILL = 0.4
 const PIT_REACH = 2.8
+/** The least of the picture a gumball may cover, in css pixels across (`pitPour`). */
+const MIN_BALL_PX = 12
 const MINI = 0.36
 /** Where the backdrop's ground meets its sky, as a fraction of the canvas height (see env.ts). */
 const HORIZON = 0.47
@@ -793,6 +795,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     topY = camTargetY + vh / 2 - 0.05
     unit = sh / vh
     placeFixtures()
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__limUnit = { unit, vh, sw, sh, wide, reach, halfW, topY, limW: skinBox.w * 2, limScale: lim.scale }
     // Where the floor runs out at the backdrop's horizon, and how steeply the land must fall away behind it.
     const dip = Math.tan(PITCH + Math.atan((0.5 - HORIZON) * 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2))))
     scenery.layout({ groundZ: camBase.z - camBase.y / dip, slope: dip, halfW, dist, wide })
@@ -2735,8 +2738,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       p.palette.forEach((c, m) => (p.fills[m].material = p.mats[c]))
     }
     p.pending = Math.min(pitCap, p.pending + Math.max(0, Math.floor(n)))
+    // How big a ball of this pour is, and how many of them the bed has room for at that size: on a short
+    // window the balls are held to a size the eye can read as a ball and the rest are not poured (`pitPour`).
+    const bed = pitPour(Math.min(pitCap, p.count + p.pending), pitArea(), PIT_FILL, unit, MIN_BALL_PX)
+    p.size = bed.size
+    p.pending = Math.max(0, bed.n - p.count)
     p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
-    p.size = pitBallSize(Math.min(pitCap, p.count + p.pending), pitArea(), PIT_FILL)
     p.drainAt = t + PIT_S
     // Five thousand gumballs burying the character is the biggest thing that happens on this page, so the
     // reader who cannot see it is told it is coming and told when it is there -- whether it pours over two

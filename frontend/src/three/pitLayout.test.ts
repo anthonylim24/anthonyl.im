@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pitBallSize, pitColourOf, pitCountOf, pitLayout, pitMeshes, pitPalette } from './pitLayout'
+import { pitBallPx, pitBallSize, pitColourOf, pitCountOf, pitLayout, pitMeshes, pitPalette, pitPour } from './pitLayout'
 
 describe('the ball pit frame', () => {
   it('gives every ball of every colour a slot of its own', () => {
@@ -20,6 +20,27 @@ describe('the ball pit frame', () => {
     expect(deep(2500)).toBeCloseTo(deep(10000), 3)
     expect(pitBallSize(10, 17.7, 0.4)).toBe(1.2)
     expect(pitBallSize(1e7, 17.7, 0.4)).toBe(0.35)
+  })
+
+  it('pours fewer, bigger balls on a window too short to show a gumball as a thing', () => {
+    // The stage a 640 x 420 window gives is 640 x 150 css px: 45 px to a world unit against 163 on a
+    // 1280 x 800 one, so the same 5,000 balls came out 6.7 px across there. At that size a gumball is grain.
+    const was = pitBallSize(5000, 22.43, 0.4)
+    expect(pitBallPx(was, 44.57)).toBeLessThan(7)
+    const short = pitPour(5000, 22.43, 0.4, 44.57, 12)
+    expect(pitBallPx(short.size, 44.57)).toBeGreaterThan(10)
+    expect(short.n).toBeLessThan(1500)
+    // The same volume of gumballs: the bed lies as deep, in fewer and bigger balls, not in finer ones.
+    expect((short.n * short.size ** 3) / (5000 * was ** 3)).toBeCloseTo(1, 2)
+  })
+
+  it('leaves a stage with room to show its gumballs the pour it was asked for', () => {
+    // 1280 x 800, and the same at 390 x 844 and 1920 x 1080: `PIT_REACH` already keeps the ball's size
+    // against Lim on any stage wide enough, so the band has nothing to say about those.
+    for (const [area, perUnit] of [[17.67, 162.6], [19.13, 84.78], [21.39, 228.57]] as const) {
+      const bed = pitPour(5000, area, 0.4, perUnit, 12)
+      expect(bed).toEqual({ n: 5000, size: pitBallSize(5000, area, 0.4) })
+    }
   })
 })
 
