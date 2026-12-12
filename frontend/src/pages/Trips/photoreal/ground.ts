@@ -49,7 +49,7 @@ export interface Ground {
   resize(): void
   setErrorTarget(target: number): void
   setPalette(palette: GroundPalette): void
-  setSun(dir: { x: number; y: number; z: number }): void
+  setSun(dir: { x: number; y: number; z: number }, dusk: number): void
   /** Text the provider's terms require on screen; "" when none. */
   attribution(): string
   dispose(): void

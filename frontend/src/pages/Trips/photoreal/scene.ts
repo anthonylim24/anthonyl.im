@@ -157,6 +157,11 @@ const NOTHING_GRACE_MS = 36_000
 const UNSNAPPED_GRACE_MS = 5000
 /** Occlusion only means something up close; from high up every pin "hides" behind a hill. */
 const VEIL_RANGE_M = 1400
+const AMBER = new Color(0xffb476)
+const HONEY = new Color(0xffc49a)
+const TWILIGHT = new Color(0x645780)
+const VIOLET = new Color(0x907fa2)
+const COOL = new Color(0xb8c9ed)
 const ORBIT_RATE = 1.5 * DEG
 const ORBIT_SECONDS = 48
 const PIN_GAP_PX = 34
@@ -176,6 +181,10 @@ export class PhotorealScene {
   private readonly quality: AdaptiveQuality
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 0.9)
   private readonly sun = new DirectionalLight(0xffffff, 2.2)
+  private readonly ink = new Color()
+  private readonly lightDir = new Vector3()
+  private lightHeight = 1
+  private lightFade: { start: number; from: Vector3; to: Vector3; fromHeight: number; toHeight: number } | null = null
   private readonly sky: Mesh
   private readonly skyMat: ShaderMaterial
   private readonly fog = new FogExp2(0xffffff, 0.00004)
@@ -501,7 +510,7 @@ export class PhotorealScene {
     const previous = this.selectedId
     this.selectedId = pin ? pin.stop.id : null
     if (previous !== this.selectedId) this.markSelection()
-    this.applySun()
+    this.applySun(previous !== this.selectedId)
     if (this.arrival && !this.ready) {
       // Still arriving: retarget the arrival instead of starting a second flight.
       this.goal = pin ? { kind: "stop", id: pin.stop.id } : { kind: "all" }
@@ -690,34 +699,46 @@ export class PhotorealScene {
     this.you?.setDim(p.dark)
   }
 
-  private applySun() {
+  private applySun(blend = false) {
     const selected = this.pins.find((p) => p.stop.id === this.selectedId)
     let sun = sunAt({ hour: clockHour(selected?.stop.time) ?? this.hour, latDeg: this.opts.anchor.lat, date: this.opts.date })
     // Planning at midnight shouldn't mean a day theme lit by the moon: with
     // the light theme and no sun, borrow a mid-morning one.
     if (sun.belowHorizon && !this.palette.dark) sun = sunAt({ hour: 10.5, latDeg: this.opts.anchor.lat, date: this.opts.date })
+    const to = new Vector3().copy(sun.dir)
+    if (blend && this.ready && !this.opts.reducedMotion && !this.lightDir.equals(to)) {
+      this.lightFade = { start: performance.now(), from: this.lightDir.clone(), to, fromHeight: this.lightHeight, toHeight: sun.height }
+    } else {
+      this.lightFade = null
+      this.lightDir.copy(to)
+      this.lightHeight = sun.height
+      this.paintLight()
+    }
+    this.invalidate()
+  }
+
+  private paintLight() {
     // The clock sets where the light comes from; the theme sets its mood.
     const night = this.palette.dark
-    const dusk = (1 - sun.height) ** 2
-    const warm = new Color("#fffaf2").lerp(new Color("#ffb476"), dusk * 0.8)
+    const dusk = (1 - this.lightHeight) ** 2
     // Grade from the original palette on every selection. Repeated stops
     // must not accumulate tint or leave a seam at the fog horizon.
     const horizon = this.skyMat.uniforms.uHorizon!.value as Color
     horizon.set(this.palette.canvas)
-    if (night) horizon.lerp(new Color(this.palette.ink), 0.09).lerp(new Color("#645780"), dusk * 0.22)
-    else horizon.lerp(new Color("#ffc49a"), dusk * 0.68)
+    if (night) horizon.lerp(this.ink.set(this.palette.ink), 0.09).lerp(TWILIGHT, dusk * 0.22)
+    else horizon.lerp(HONEY, dusk * 0.68)
     this.fog.color.copy(horizon)
     this.renderer.setClearColor(horizon, 1)
-    this.sun.color.copy(night ? new Color("#b9c8e6") : warm)
-    ;(this.skyMat.uniforms.uSun!.value as Vector3).copy(sun.dir)
-    ;(this.skyMat.uniforms.uScatter!.value as Color).copy(this.sun.color).multiplyScalar(night ? 0.045 : 0.19 - 0.1 * sun.height)
+    this.sun.color.set(night ? 0xb9c8e6 : 0xfffaf2)
+    if (!night) this.sun.color.lerp(AMBER, dusk * 0.8)
+    ;(this.skyMat.uniforms.uSun!.value as Vector3).copy(this.lightDir)
+    ;(this.skyMat.uniforms.uScatter!.value as Color).copy(this.sun.color).multiplyScalar(night ? 0.045 : 0.19 - 0.1 * this.lightHeight)
     this.sun.intensity = night ? 1.3 : 2.3
-    this.sun.position.set(sun.dir.x * 6000, sun.dir.y * 6000, sun.dir.z * 6000)
-    this.hemi.color.set(night ? "#5d6a85" : "#f6f8fc").lerp(new Color(night ? "#907fa2" : "#b8c9ed"), dusk * 0.42)
-    this.hemi.groundColor.set(night ? "#1c2028" : "#d9d5cc")
+    this.sun.position.set(this.lightDir.x * 6000, this.lightDir.y * 6000, this.lightDir.z * 6000)
+    this.hemi.color.set(night ? 0x5d6a85 : 0xf6f8fc).lerp(night ? VIOLET : COOL, dusk * 0.42)
+    this.hemi.groundColor.set(night ? 0x1c2028 : 0xd9d5cc)
     this.hemi.intensity = night ? 0.9 : 1.35
-    this.ground?.setSun(sun.dir)
-    this.invalidate()
+    this.ground?.setSun(this.lightDir, dusk)
   }
 
   // ── Camera ──────────────────────────────────────────────────────────────
@@ -1151,6 +1172,18 @@ export class PhotorealScene {
     this.last = now
     this.dirty = false
     let active = false
+
+    if (this.lightFade) {
+      // Both directions stay above the horizon. Normalization keeps the
+      // scattering lobe stable even when morning and evening face away.
+      const fade = this.lightFade
+      const k = easeInOutCubic(Math.max(0, Math.min(1, (now - fade.start) / 900)))
+      this.lightDir.lerpVectors(fade.from, fade.to, k).normalize()
+      this.lightHeight = fade.fromHeight + (fade.toHeight - fade.fromHeight) * k
+      this.paintLight()
+      if (k >= 1) this.lightFade = null
+      else active = true
+    }
 
     if (this.arrival && ground) {
       active = true

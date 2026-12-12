@@ -1,4 +1,4 @@
-import { Raycaster, Vector3, type Material, type Object3D, type WebGLRenderer } from "three"
+import { Color, Raycaster, Vector3, type Material, type Object3D } from "three"
 import { TilesRenderer } from "3d-tiles-renderer"
 import {
   GLTFExtensionsPlugin,
@@ -23,20 +23,13 @@ interface TileNode {
   internal?: { hasRenderableContent?: boolean }
 }
 
-interface TintTarget {
-  color?: { setRGB: (r: number, g: number, b: number) => void }
-  emissive?: { setRGB: (r: number, g: number, b: number) => void }
-  userData: { prelit?: boolean }
-}
-
 /**
  * Photogrammetry is lit by the day it was flown. Flatten every tile
  * material to unlit (albedo through emissive) so our lights can't shade it
  * twice, and give its textures sRGB + anisotropy so facades stay crisp at
- * grazing angles. Returns the materials so the theme can tint them.
+ * grazing angles. New tiles share the same live grade as the existing city.
  */
-function prepareTile(root: Object3D, renderer: WebGLRenderer, into: Set<TintTarget>): void {
-  const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+export function prepareTile(root: Object3D, anisotropy: number, tint: Color): void {
   root.traverse((node) => {
     const material = (node as { material?: Material | Material[] }).material
     if (!material) return
@@ -44,8 +37,8 @@ function prepareTile(root: Object3D, renderer: WebGLRenderer, into: Set<TintTarg
       const m = mat as Material & {
         map?: { isTexture?: boolean; anisotropy: number; colorSpace: string; needsUpdate: boolean } | null
         emissiveMap?: unknown
-        emissive?: { setRGB: (r: number, g: number, b: number) => void }
-        color?: { setRGB: (r: number, g: number, b: number) => void }
+        emissive?: Color
+        color?: Color
         emissiveIntensity?: number
         metalness?: number
         roughness?: number
@@ -59,7 +52,6 @@ function prepareTile(root: Object3D, renderer: WebGLRenderer, into: Set<TintTarg
       }
       if (m.isMeshStandardMaterial && m.map?.isTexture && !m.userData.prelit) {
         m.emissiveMap = m.map
-        m.emissive?.setRGB(1, 1, 1)
         m.emissiveIntensity = 1
         m.color?.setRGB(0, 0, 0)
         m.metalness = 0
@@ -69,7 +61,8 @@ function prepareTile(root: Object3D, renderer: WebGLRenderer, into: Set<TintTarg
       } else if (typeof m.envMapIntensity === "number") {
         m.envMapIntensity = 0
       }
-      into.add(m as unknown as TintTarget)
+      if (m.userData.prelit && m.emissive) m.emissive = tint
+      else if (m.color) m.color = tint
     }
   })
 }
@@ -88,17 +81,19 @@ export function createTilesGround(ctx: GroundContext, apiKey: string): Ground {
   tiles.setResolutionFromRenderer(camera, renderer)
   tiles.errorTarget = 16
 
-  const materials = new Set<TintTarget>()
-  // Night theme: the tiles stay daylight imagery, so pull them down to a
-  // cool dusk instead of leaving a bright city behind dark chrome.
-  let tint: [number, number, number] = [1, 1, 1]
-  const applyTint = (m: TintTarget) => {
-    if (m.userData.prelit) m.emissive?.setRGB(...tint)
-    else m.color?.setRGB(...tint)
+  // One linear-light multiplier for the entire cache. No per-frame
+  // traversal or material registry when the selected hour changes.
+  const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+  const tint = new Color()
+  let night = ctx.palette.dark
+  let warmth = 0
+  const grade = () => {
+    if (night) tint.setRGB(0.44 + 0.045 * warmth, 0.5 - 0.025 * warmth, 0.62)
+    else tint.setRGB(1, 1 - 0.09 * warmth, 1 - 0.2 * warmth)
   }
   const setPalette = (palette: GroundPalette) => {
-    tint = palette.dark ? [0.44, 0.5, 0.62] : [1, 1, 1]
-    materials.forEach(applyTint)
+    night = palette.dark
+    grade()
     ctx.invalidate()
   }
   setPalette(ctx.palette)
@@ -106,20 +101,8 @@ export function createTilesGround(ctx: GroundContext, apiKey: string): Ground {
   let failed = false
   const onModel = (event: { scene?: Object3D }) => {
     if (!event.scene) return
-    const fresh = new Set<TintTarget>()
-    prepareTile(event.scene, renderer, fresh)
-    fresh.forEach((m) => {
-      materials.add(m)
-      applyTint(m)
-    })
+    prepareTile(event.scene, anisotropy, tint)
     ctx.invalidate()
-  }
-  const onDisposeModel = (event: { scene?: Object3D }) => {
-    event.scene?.traverse((node) => {
-      const material = (node as { material?: Material | Material[] }).material
-      if (!material) return
-      for (const mat of Array.isArray(material) ? material : [material]) materials.delete(mat as unknown as TintTarget)
-    })
   }
   // A tile Google refuses (it 404s parts of some cities, Seoul among them)
   // counts as "loaded" to the traversal, which then swaps its parent out for
@@ -153,7 +136,6 @@ export function createTilesGround(ctx: GroundContext, apiKey: string): Ground {
   const listen = tiles.addEventListener.bind(tiles) as (type: string, fn: (event: never) => void) => void
   const unlisten = tiles.removeEventListener.bind(tiles) as (type: string, fn: (event: never) => void) => void
   listen("load-model", onModel)
-  listen("dispose-model", onDisposeModel)
   listen("load-error", onError)
   listen("needs-render", onNeeds)
   listen("needs-update", onNeeds)
@@ -219,7 +201,10 @@ export function createTilesGround(ctx: GroundContext, apiKey: string): Ground {
       if (tiles.errorTarget !== target) tiles.errorTarget = target
     },
     setPalette,
-    setSun: () => {},
+    setSun(_dir, dusk) {
+      warmth = dusk
+      grade()
+    },
     attribution() {
       const seen = new Set<string>()
       for (const entry of tiles.getAttributions() as Array<{ value?: string }>) {
@@ -229,7 +214,6 @@ export function createTilesGround(ctx: GroundContext, apiKey: string): Ground {
     },
     dispose() {
       unlisten("load-model", onModel)
-      unlisten("dispose-model", onDisposeModel)
       unlisten("load-error", onError)
       unlisten("needs-render", onNeeds)
       unlisten("needs-update", onNeeds)
@@ -238,7 +222,6 @@ export function createTilesGround(ctx: GroundContext, apiKey: string): Ground {
       tiles.dispose()
       draco.dispose()
       ktx2.dispose()
-      materials.clear()
     },
   }
 }
