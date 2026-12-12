@@ -25,7 +25,7 @@ class FakeWorker {
   terminate() {}
 }
 
-const queue = (): PitQueue => ({ pending: 0, rate: 1, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, arrived: false, frame: undefined })
+const queue = (): PitQueue => ({ pending: 0, rate: 1, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, filling: false, arrived: false, frame: undefined })
 
 /** Pours `n` balls over the next tenth of a second, as the scene's `pour` does. */
 const pour = (q: PitQueue, n: number, now: number) => {
@@ -255,6 +255,27 @@ describe('a still pit (reduced motion)', () => {
     emptyPit(q, sim)
     expect(placePit(q, sim)).toBeNull()
     expect(answers).toBe(1)
+  })
+
+  it('reports a pour over several steps as arriving when the last of its balls is in, not when the first lands', () => {
+    // The page says "The ball pit is here." on this. The first balls of a 300-ball pour land a frame after it
+    // starts, with the other 290 still in the air, and that is not the pit being here.
+    vi.stubGlobal('Worker', FakeWorker)
+    const sim = startPit(400, 6)
+    const q = queue()
+    let now = 0
+    pour(q, 300, now)
+    const said: number[] = []
+    for (let f = 0; f < 40; f++) {
+      now += 1 / 60
+      frame(q, sim, now)
+      FakeWorker.last?.deliver()
+      takePit(q, sim)
+      if (q.arrived) said.push(q.count)
+    }
+    // Said once, on the answer that brought the three hundredth ball.
+    expect(said).toEqual([300])
+    sim.dispose()
   })
 
   it('reports the balls arriving on every placement, so a pit poured after a drain says it is here too', () => {

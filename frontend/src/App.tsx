@@ -172,7 +172,11 @@ function App() {
   // What the stage itself has to say ("Filling the ball pit."), in its own live region. Sharing the chat's,
   // these were lost: the chat's own progress masks a notice while a turn runs, and the end of the turn
   // overwrites it, so the two notices a ball pit gives a reader who cannot see it never arrived.
-  const [stageNotice, setStageNotice] = useState("");
+  const [stageNotice, setStageNotice] = useState({ line: "", n: 0 });
+  // Each notice is a new element in the region, so the same words twice over (a ball pit that failed to load
+  // and failed again) are announced twice: assistive tech reads a live region when its contents change, and
+  // the same string written into the same node is not a change.
+  const stageSays = useCallback((line: string) => setStageNotice((was) => ({ line, n: was.n + 1 })), []);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [keyboardH, setKeyboardH] = useState<number | null>(null);
   const [played, setPlayed] = useState(false);
@@ -684,7 +688,7 @@ function App() {
           onTier={setTier}
           onWorld={setWorld}
           onScore={onScore}
-          onNotice={setStageNotice}
+          onNotice={stageSays}
           onLoad={onLoad}
         />
         <p
@@ -880,7 +884,7 @@ function App() {
         {announce}
       </div>
       <div role="status" aria-live="polite" aria-label="Lim's stage" {...sx(layout.srOnly)}>
-        {stageNotice}
+        <span key={stageNotice.n}>{stageNotice.line}</span>
       </div>
     </div>
   );

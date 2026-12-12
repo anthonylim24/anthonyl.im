@@ -2675,7 +2675,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     shadows.renderOrder = 1
     shadows.userData.strength = u.lit ? 0.22 : 0.3
     scene.add(...fills, shadows)
-    const empty: PitQueue = { pending: 0, rate: PIT_RATE, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, arrived: false, frame: undefined }
+    const empty: PitQueue = { pending: 0, rate: PIT_RATE, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, filling: false, arrived: false, frame: undefined }
     return {
       ...empty,
       fills, shadows, mats,
@@ -2738,11 +2738,13 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
     p.size = pitBallSize(Math.min(pitCap, p.count + p.pending), pitArea(), PIT_FILL)
     p.drainAt = t + PIT_S
+    // Five thousand gumballs burying the character is the biggest thing that happens on this page, so the
+    // reader who cannot see it is told it is coming and told when it is there -- whether it pours over two
+    // seconds or, under reduced motion, is worked out whole in one worker message that shows nothing for a
+    // couple of seconds while it runs.
+    notice('Filling the ball pit.')
     if (reducedMotion) {
       p.still = true
-      // A still pit is worked out whole in one worker message, which takes a couple of seconds at this many
-      // balls and shows nothing while it runs. The page says so, and says when the balls are there.
-      notice('Filling the ball pit.')
       clearTimeout(p.drainTimer)
       p.drainTimer = setTimeout(() => {
         if (!gone && pit) emptyPit(pit, pit.sim)
@@ -2799,10 +2801,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         thump(p.centre.x, p.centre.z, 0.5)
       }
       if (got.fresh) showPit(p, got)
-      // The answer that brought the balls of a pit that was empty, every time one does: a pit held off this
-      // notice for the life of the pit object said it once and never again, so every later pour under reduced
-      // motion was filled in silence.
-      if (p.still && p.arrived) notice('The ball pit is here.')
+      // The answer that finished the pour, every time one does: a pit held off this notice for the life of
+      // the pit object said it once and never again, so every later pour was filled in silence.
+      if (p.arrived) notice('The ball pit is here.')
     }
     const now = performance.now() / 1000
     const n = p.still ? placePit(p, p.sim) : dropPit(p, p.sim, now)

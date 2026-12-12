@@ -155,6 +155,17 @@ describe('createLimScene warm-up', () => {
 })
 
 describe('the ball pit, which fetches its own code', () => {
+  it('tells a reader who cannot see the stage that a pit is coming, reduced motion or not', async () => {
+    // The stage's one live region. Five thousand gumballs burying the character is the biggest thing that
+    // happens on this page, and it used to be announced only to a reader who had *also* asked for no motion.
+    const { host } = watchedHost()
+    const said: string[] = []
+    const scene = await createLimScene({ ...options(host), onNotice: (line) => said.push(line) })
+    scene.stunt('pit')
+    expect(said).toEqual(['Filling the ball pit.'])
+    scene.dispose()
+  })
+
   it('says so when the chunk does not load, and lets the next pour try again', async () => {
     const { host } = watchedHost()
     const said: string[] = []

@@ -21,8 +21,10 @@ export type PitQueue = {
   count: number
   awake: number
   dropping: number
-  /** The last answer brought the first balls of a pit that was empty: a still stage says the pit is here on
-   * it. A fact of the answer, not of the pit object, so a pit that drained and was poured again says it too. */
+  /** A pour is on: balls have been handed to the simulation and some are still to come. */
+  filling: boolean
+  /** The last answer finished a pour: every ball asked for is in the pit. A fact of the answer, not of the
+   * pit object, so a pit that drained and was poured again says it is here too. */
   arrived: boolean
   /** The buffer the last answer brought, to hand back with the next step. */
   frame: Float32Array | undefined
@@ -61,7 +63,6 @@ export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   const got = sim.take()
   if (!got) return null
   q.frame = got.frame
-  q.arrived = !q.count && got.count > 0
   q.count = got.count
   q.awake = got.awake
   // What the step ran out of budget to pour is owed again, as though it had never been handed over, so the
@@ -72,6 +73,10 @@ export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   q.pending += left
   q.droppedAt -= left / q.rate
   q.dropping = 0
+  // The answer that finished the pour, whether the pour was two seconds of falling balls or one message that
+  // placed them all: the page says the pit is here.
+  q.arrived = q.filling && !q.pending && got.count > 0
+  if (q.arrived) q.filling = false
   if (!got.count) {
     // Drained: the shocks still queued were for balls that are gone (none were waiting on a step in flight).
     q.shocks.length = 0
@@ -87,6 +92,7 @@ export function dropPit(q: PitQueue, sim: PitSim, now: number): number | null {
   q.pending -= n
   q.droppedAt = q.pending ? q.droppedAt + n / q.rate : now
   q.dropping = n
+  if (n > 0) q.filling = true
   return n
 }
 
@@ -100,6 +106,7 @@ export function placePit(q: PitQueue, sim: PitSim): number | null {
   const n = q.pending
   q.pending = 0
   q.dropping = n
+  if (n > 0) q.filling = true
   return n
 }
 
@@ -115,6 +122,7 @@ export function emptyPit(q: PitQueue, sim: PitSim | null) {
   q.count = 0
   q.awake = 0
   q.dropping = 0
+  q.filling = false
   q.arrived = false
   q.shocks.length = 0
   q.drainAt = Infinity
