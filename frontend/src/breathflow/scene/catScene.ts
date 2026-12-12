@@ -83,6 +83,7 @@ import {
   vec4,
 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
+import { KNOTS, YarnThread } from './yarnThread'
 import { Jelly, icosphere, type Vec3 } from '@/three/jelly'
 import { jellyGeometry, syncJellyGeometry } from '@/three/jellyMesh'
 import { bindJellyPointer, type JellyPointer } from '@/three/jellyPointer'
@@ -803,7 +804,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const catBodyMat = new THREE.MeshBasicNodeMaterial()
   {
     const { rest, p, front, fur } = restUnit([0, 0])
-    const chest = paleEdge(0.12, 0.3, length(vec2(p.x.mul(1.2), p.y.sub(-0.05).mul(0.8))).add(raggedPale(rest))).mul(front)
+    // A dry fan brush splits at the ends of the bib. Bend the fibres
+    // out from the neck and soften the fine tips on small canvases.
+    const fan = p.x.mul(p.y.mul(0.9).add(1)).mul(32).add(raggedPale(rest).mul(3))
+    const tips = abs(fract(fan).sub(0.5)).mul(float(1).sub(smoothstep(0.22, 0.7, fwidth(fan))))
+    const bib = length(vec2(p.x.mul(1.28), p.y.sub(0.11).mul(0.77))).add(raggedPale(rest))
+    const chest = paleEdge(0.19, 0.32, bib.add(tips.mul(0.14))).mul(front)
     // Three tapered strokes curl around each flank. Use the same broken
     // pigment edge as the bib, anchored to the jelly before deformation.
     const side = abs(p.x)
@@ -824,12 +830,16 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const forehead = smoothstep(0.45, 0.85, abs(brow.fract().sub(0.5)).mul(2).oneMinus())
       .mul(smoothstep(0.24, 0.36, p.y))
       .mul(float(1).sub(smoothstep(0.1, 0.17, abs(p.x))))
+    const cheeks = abs(p.x).sub(0.32)
+    const slash = p.y.sub(cheeks.mul(0.48)).add(raggedPale(rest).mul(0.5))
+    const flecks = smoothstep(0.01, 0.16, cheeks).mul(float(1).sub(smoothstep(0.005, 0.046, abs(abs(slash.sub(0.05)).sub(0.061)))))
+    const markings = forehead.max(flecks.mul(0.85)).mul(front)
     const jaw = float(1).sub(smoothstep(-0.25, -0.05, p.y))
     const face = float(1).sub(smoothstep(0.8, 1.15, length(vec2(p.x.div(0.34), p.y.add(0.12).div(0.33))))).mul(front).max(jaw)
     let c = paint(pigmentMix(rest), 0.62, { pale: muzzle, occ: OCC.head, fur, face })
-    c = glazeOn(c, uAMass, forehead.mul(0.55).mul(front))
+    c = glazeOn(c, uAMass, markings.mul(0.55))
     // (By moonlight a glaze only glows brighter: the stripes are a little ink.)
-    c = { a: c.a, ink: c.ink.add(mean(aInk).mul(forehead.mul(front).mul(uNight).mul(0.4))) }
+    c = { a: c.a, ink: c.ink.add(mean(aInk).mul(markings.mul(uNight).mul(0.4))) }
 
     // Blush.
     const cheek = (x: number) => float(1).sub(smoothstep(0.04, 0.11, length(vec2(p.x.sub(x), p.y.add(0.1).mul(1.5)))))
@@ -921,7 +931,13 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   // them, and the tail is loaded darker, so they part from the body. By
   // moonlight the paws lean to the masstone like the fur, or the paler glaze
   // glows grey-olive beside it.
-  const pawMat = washMat(mix(uAGlaze, uAMass, uNight.mul(0.6)) as V3, 0.5, { occ: OCC.low, pale: smoothstep(0.6, 0.78, light(screenFur).lit) })
+  const pawMat = new THREE.MeshBasicNodeMaterial()
+  {
+    const paw = paint(mix(uAGlaze, uAMass, uNight.mul(0.6)) as V3, 0.5, { occ: OCC.low, pale: smoothstep(0.6, 0.78, light(screenFur).lit) })
+    const cleft = abs(abs(positionLocal.x).add(positionLocal.y.mul(0.08)).sub(0.23))
+    const toes = float(1).sub(smoothstep(0.01, 0.13, cleft)).mul(smoothstep(-0.08, 0.63, positionLocal.y.negate())).mul(smoothstep(0, 0.3, positionLocal.z))
+    pawMat.fragmentNode = out(over(paw, aInk, toes.mul(0.65), 1))
+  }
   // The tail's fur rides the tail (its length, and round it as a circle, so
   // the wrap has no seam), or its ragged moonlit edge slides as it swishes.
   const tailAlong = attribute<'vec3'>('along', 'vec3')
@@ -1003,6 +1019,22 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const puffGroup = new THREE.Group()
   const toyGroup = new THREE.Group()
   scene.add(catGroup, puffGroup, toyGroup)
+
+  // A tapered brushstroke behind the ball. One dynamic strip feeds
+  // the same paper composite as the wound yarn.
+  const thread = new YarnThread()
+  const strip = new THREE.BufferGeometry()
+  const ribbon = new THREE.BufferAttribute(new Float32Array(KNOTS * 6), 3).setUsage(THREE.DynamicDrawUsage)
+  strip.setAttribute('position', ribbon)
+  const triangles: number[] = []
+  for (let i = 0; i < 2 * (KNOTS - 1); i += 2) triangles.push(i, i+1, i+2, i+2, i+1, i+3)
+  strip.setIndex(triangles)
+  const strandMat = new THREE.MeshBasicNodeMaterial()
+  strandMat.side = THREE.DoubleSide
+  strandMat.fragmentNode = out({ a: mix(A.blush, aInk, 0.42) as V3, ink: float(0.28) })
+  const strand = new THREE.Mesh(strip, strandMat)
+  strand.frustumCulled = false
+  toyGroup.add(strand)
 
   type Soft = {
     jelly: Jelly
@@ -1230,6 +1262,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const j = yarn.jelly
     j.translate(home[0] + YARN_X * U - j.center[0], paperY() + YARN_R * U - j.center[1], home[2] + YARN_Z * U - j.center[2])
     j.v.fill(0)
+    thread.reset(YARN_X, YARN_R)
     j.center[0] = home[0] + YARN_X * U
     j.center[1] = paperY() + YARN_R * U
     j.center[2] = home[2] + YARN_Z * U
@@ -2201,6 +2234,19 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       if (reducedMotion) pose(yarn, [home[0] + YARN_X * U, paperY() + YARN_R * U, home[2] + YARN_Z * U])
       else playYarn(dt, t, phase === 'out' ? sighBell : 0)
       syncJellyGeometry(yarn.geo)
+      thread.advance((yj.center[0] - home[0]) / U, (yj.center[1] - paperY()) / U, reducedMotion ? 0 : dt)
+      strand.position.set(home[0], paperY(), yj.center[2] - 0.04 * U)
+      strand.scale.setScalar(U)
+      for (let i = 0; i < KNOTS; i++) {
+        const a = Math.max(0, i - 1)
+        const b = Math.min(KNOTS - 1, i + 1)
+        const dx = thread.x[b] - thread.x[a]
+        const dy = thread.y[b] - thread.y[a]
+        const w = (0.014 - 0.006 * i / KNOTS) / Math.max(0.001, Math.sqrt(dx * dx + dy * dy))
+        ribbon.setXYZ(i * 2, thread.x[i] + dy * w, thread.y[i] - dx * w, 0)
+        ribbon.setXYZ(i * 2 + 1, thread.x[i] - dy * w, thread.y[i] + dx * w, 0)
+      }
+      ribbon.needsUpdate = true
       shadowAt.set(yj.center[0], yj.center[1], yj.center[2]).project(camera)
       uYarn.value.x = shadowAt.x * 0.5 + 0.5
       uYarn.value.y = Math.max(0, (yj.center[1] - YARN_R * U - paperY()) / U)
@@ -2269,6 +2315,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       for (const m of [yarnMat, catBodyMat, catHeadMat, earMat, earInnerMat, pawMat, tailMat, puffMat, footMat, armMat, airMat, shellMat]) m.dispose()
       sphereGeo.dispose()
       coneGeo.dispose()
+      strip.dispose()
+      strandMat.dispose()
       tailGeo.dispose()
       ;(tailLine.material as THREE.Material).dispose()
       air.dispose()

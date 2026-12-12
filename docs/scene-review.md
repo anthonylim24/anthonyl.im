@@ -18,7 +18,7 @@ The cat and yarn deform in the existing solver. The phase engine still controls 
 
 In wet paint, each shared cell face uses the thinner side's water depth for diffusion. Advection and diffusion together move at most a quarter of the cell per face. Heavy pigment settles into the same cotton valleys shaded by the composite, while the glaze stays mobile. Whisker tips bend behind the roots. Tide and Drone use the rate and direction of breath changes for their bright layer. Rain stays steady and skips breath polling.
 
-The flank strokes follow the undeformed body and the rings follow the tail's length. The iris picks up reflected paper light under the pupil. Each fragment evaluates one eye and three whiskers, with the window reflection on the same side of both eyes. The composite evaluates both day and moonlight optics only during a theme change. Once within 0.0001 of the target, the blend settles exactly at the endpoint.
+The chest wash splits into a fan of fine tips that fade on small screens. Short ink strokes define the cheeks and toes. A loose end follows the yarn ball as a 19-knot strand with fixed 120 Hz steps, paper friction and a resting curl. A single tapered strip carries it through the same paint composite. Reduced motion poses it at rest. The flank strokes follow the undeformed body and the rings follow the tail's length. The iris picks up reflected paper light under the pupil. Each fragment evaluates one eye and three whiskers, with the window reflection on the same side of both eyes. The composite evaluates both day and moonlight optics only during a theme change. Once within 0.0001 of the target, the blend settles exactly at the endpoint.
 
 ### Trips
 
