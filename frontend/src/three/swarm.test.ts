@@ -43,6 +43,36 @@ describe('Swarm', () => {
     expect(s.awake).toBeLessThan(s.count * 0.1)
   })
 
+  it('leaves no two balls of a settled heap sharing much of a volume', () => {
+    // A ball pit's whole read is lots of solid round things touching, so a pair sharing a volume is the one
+    // thing that cannot happen; under the lit shader the intersection shows as a hard flat seam.
+    const s = new Swarm(1200)
+    pour(s, 1200)
+    run(s, 8, world())
+    expect(s.awake).toBe(0)
+    let pairs = 0
+    let sum = 0
+    let worst = 0
+    let deep = 0
+    for (let i = 0; i < s.count; i++) {
+      for (let j = i + 1; j < s.count; j++) {
+        const d = Math.hypot(s.p[i * 3] - s.p[j * 3], s.p[i * 3 + 1] - s.p[j * 3 + 1], s.p[i * 3 + 2] - s.p[j * 3 + 2])
+        const over = (s.r[i] + s.r[j] - d) / Math.min(s.r[i], s.r[j])
+        if (over <= 0) continue
+        pairs++
+        sum += over
+        worst = Math.max(worst, over)
+        if (over > 0.1) deep++
+      }
+    }
+    expect(pairs).toBeGreaterThan(1000)
+    // Two passes alone left this heap a mean 5.25% of a radius interpenetrated, 16.8% of its touching pairs
+    // over a tenth of a radius deep, and a worst pair 113% in -- a ball all but inside another.
+    expect(sum / pairs).toBeLessThan(0.035)
+    expect(deep / pairs).toBeLessThan(0.08)
+    expect(worst).toBeLessThan(0.5)
+  })
+
   it('keeps every ball inside the walls', () => {
     const s = new Swarm(50)
     for (let i = 0; i < 50; i++) s.add(0, 1, 0, (i % 2 ? 1 : -1) * 20, 0, (i % 3) - 1, 0.1)

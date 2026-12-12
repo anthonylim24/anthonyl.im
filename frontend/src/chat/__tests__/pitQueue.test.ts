@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startPit, type PitSim } from '../scene/limPit'
-import { dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from '../scene/pitQueue'
+import { bodySpeed, dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from '../scene/pitQueue'
 import { PitHost, type PitFrame, type PitStep } from '../../three/swarmHost'
 
 /** The ball pit's worker, answering only when the test says the message has come back. */
@@ -282,5 +282,35 @@ describe('a still pit (reduced motion)', () => {
     place(40)
     expect(q.count).toBe(40)
     expect(q.arrived).toBe(true)
+  })
+})
+
+describe("how fast a body went, for the gap the balls are about to cover", () => {
+  const speed = (now: number[], was: number[] | undefined, inst: number[], gap: number) => bodySpeed(now, was, inst, gap, [0, 0, 0])
+
+  it('reads a breath caught at the top of its swell as the nothing it came to over the gap', () => {
+    // Lim breathing: 1.5 cm of swell at 2.6 rad/s, so up to 4 cm a second this instant, and back where he
+    // started a second later. Handed the instant's reading, the simulation holds it for every substep of
+    // that second: a body climbing 4 cm a second for a second shoves the balls sitting on him aside.
+    expect(speed([0, 0.81, 0], [0, 0.81, 0], [0, 0.039, 0], 1)).toEqual([0, 0, 0])
+    // Half a breath on: still slow, because he has hardly gone anywhere.
+    expect(Math.abs(speed([0, 0.818, 0], [0, 0.81, 0], [0, 0.039, 0], 1)[1])).toBeLessThan(0.01)
+  })
+
+  it('still throws the balls off a body that really went somewhere', () => {
+    // A hop: a metre up over the gap, and going up when it was read.
+    expect(speed([0, 1.8, 0], [0, 0.8, 0], [0, 5, 0], 1)[1]).toBeCloseTo(1, 5)
+    // A short gap: the two readings agree, which is every machine that keeps its frame rate.
+    expect(speed([0, 0.9, 0], [0, 0.8, 0], [0, 6, 0], 1 / 60)[1]).toBeCloseTo(6, 5)
+  })
+
+  it('is not fooled by a body set down somewhere else outright', () => {
+    // A pop, a merge, a toy going home: `place` moves a body two units in one frame, and that is not a speed.
+    expect(speed([2, 0.8, 0], [0, 0.8, 0], [0, 0, 0], 1 / 60)).toEqual([0, 0, 0])
+  })
+
+  it('has only the instant to go on for a body the pit has not seen before', () => {
+    expect(speed([0, 0.81, 0], undefined, [0, 0.039, 0], 1)).toEqual([0, 0.039, 0])
+    expect(speed([0, 0.81, 0], [0, 0.4, 0], [0, 0.039, 0], 0)).toEqual([0, 0.039, 0])
   })
 })

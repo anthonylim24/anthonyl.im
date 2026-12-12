@@ -14,9 +14,17 @@ import { BALL_R, BALL_SPREAD, pitLayout } from './pitLayout'
 /** Darkest a buried ball gets (its tint), from 3 crowding neighbours up to 10. */
 const CROWD_DARK = 0.42
 /** A step covers `MAX_DT` while there is time for it, and a gap is caught up over at most `MAX_CATCH_UP` of
- * them (half a second): a stalled tab picks up where it was instead of jumping. */
+ * them (one second): a stalled tab picks up where it was instead of jumping.
+ *
+ * At 15 of them this cap, not the budget below, was what held a slow page's pit to half the clock: measured at
+ * 10,000 balls on 1 s gaps, coverage 0.496 against the half-second it allowed, and raising the budget to
+ * 1,000 ms moved it to 0.500 -- nothing -- while raising this to 30 moved it to 0.958. It is also what let the
+ * pour, the sleep timers and the 20 s drain drift apart from the wall clock on exactly the machines the budget
+ * exists for. The budget still bounds what one message spends, so a box that cannot afford a whole second of
+ * simulation still covers what it can and no more: the same message cost (max 543 ms against 540) for twice
+ * the simulated time. */
 const MAX_DT = 1 / 30
-const MAX_CATCH_UP = 15
+const MAX_CATCH_UP = 30
 /** What one message may spend catching up: the gap it was handed, so a worker thread may use the time between
  * the frames it is feeding, but never under `MIN_BUDGET_MS` (two frames' worth, so a quick page catches up in
  * one go) and never over `MAX_BUDGET_MS`. Unbudgeted, a pit of 10,000 answered one message in up to 37 s here,

@@ -219,6 +219,20 @@ describe('PitHost', () => {
     expect(slow).toBeGreaterThan(quick / 3)
   })
 
+  it('covers a whole second of a page that stalled for one, where the machine can afford it', () => {
+    // A page under a slow renderer hands the pit second-long gaps. Covering half of each left the pour, the
+    // sleep timers and the pit's twenty-second life all drifting apart from the wall clock, and a pit of
+    // 10,000 on second-long gaps never came to rest at all. The budget was never the cap that did it:
+    // measured at 10,000 balls, raising the budget to 1,000 ms moved the coverage from 0.496 to 0.500, and
+    // raising this cap moved it to 0.958.
+    const open = { ...step().world, floor: -1e4, top: 1e4, gravity: 4 }
+    const host = new PitHost(4, 1)
+    host.swarm.add(0, 0, 0, 0, 0, 0, 0.1)
+    expect(host.step(step({ bodies: [], dt: 1, world: open })).simS).toBeCloseTo(1, 2)
+    // And no further: a gap longer than that is a stalled tab, which picks up where it was instead of jumping.
+    expect(host.step(step({ bodies: [], dt: 9, world: open })).simS).toBeCloseTo(1, 2)
+  })
+
   it('spends its budget on the message in hand, however dear the last one was', () => {
     // One contended message, where the renderer and the worker shared the cores, measured 750 ms a small step
     // -- eight times the next one's. A budget predicted from what the last steps cost then held the pit to two

@@ -22,7 +22,7 @@ import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } f
 import { pitBallSize, pitColourOf, pitLayout, pitMeshes, pitPalette } from '../../three/pitLayout'
 import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
-import { dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
+import { bodySpeed, dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
 import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
@@ -2644,6 +2644,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // toys and the fixtures as ellipsoids and colliders, and shove them back a frame later.
   type Pit = ReturnType<typeof makePit>
   let pit: Pit | null = null
+  /** Scratch: a body's velocity this instant, before `bodySpeed` weighs it against the gap. */
+  const inst: Vec3 = [0, 0, 0]
   const makePit = () => {
     const { slots } = pitLayout(pitCap, PIT_MESHES)
     // A gumball covers about 20 px on a desktop stage and less on a phone, so ten segments round is a
@@ -2684,8 +2686,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       size: 1,
       /** When the last step was sent (wall time, s). */
       sentAt: performance.now() / 1000,
-      /** The bodies the last step was sent, in order, for its pushes. */
+      /** The bodies the last step was sent, in order, for its pushes, and where each of them was then. */
       bodies: [] as Jelly[],
+      at: new WeakMap<Jelly, [number, number, number]>(),
       /** The last step's cost in ms, in the worker, and the simulated seconds the pit has run since the pour
        * began against the wall seconds it was given: both read by the dev frame hook. A pit far behind the
        * wall clock is a machine that cannot afford its steps. */
@@ -2807,12 +2810,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // Lim, the minis and every toy in play are bodies: ellipsoids the balls push out of and push.
     p.bodies.length = 0
     const sent: PitBody[] = []
+    // How fast each body goes over the gap the pit is about to cover, which is not the same as how fast it is
+    // going this instant (`bodySpeed`).
+    const gap = Math.max(0, now - p.sentAt)
     for (const body of bodies) {
       const i = info.get(body)!
       if (i.toy && (i.toy.worn || i.toy.eatenAt >= 0)) continue
       const b: PitBody = { c: [0, 0, 0], half: [reachOf(body, i, 1, 0, 0), reachOf(body, i, 0, 1, 0), reachOf(body, i, 0, 0, 1)], v: [0, 0, 0] }
       centreOf(body, i, b.c)
-      body.velocity(b.v)
+      body.velocity(inst)
+      bodySpeed(b.c, p.at.get(body), inst, gap, b.v)
+      p.at.set(body, [b.c[0], b.c[1], b.c[2]])
       p.bodies.push(body)
       sent.push(b)
     }

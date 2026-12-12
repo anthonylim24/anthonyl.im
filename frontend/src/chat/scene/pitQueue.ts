@@ -35,6 +35,27 @@ export type PitQueue = {
  */
 export const pushShare = (simS: number, dt: number) => (simS > 1e-6 ? Math.min(1, Math.max(0, dt) / simS) : 1)
 
+/**
+ * How fast a body went, for the gap the simulation is about to cover: no faster than it is going this instant
+ * (`inst`), and no faster than it actually went from `was` to `now` over `gap` seconds. Written into `out`.
+ *
+ * The simulation holds the velocity it is handed for every substep of that gap, so an instant's reading of
+ * Lim's breath caught at the top of its swell read as a body rising steadily for a whole second and shoved
+ * the balls sitting on him aside, every message; measured in the page at a second a frame, that woke a few
+ * dozen balls a message and a few hundred more through them, and the heap stirred itself back to 240 awake
+ * every eight seconds. Over a gap long enough to matter a breath is as much down as up and comes to nothing,
+ * while a hop still throws the balls off him. The instant's reading is the other half of it: a body can be
+ * set down somewhere else outright (a pop, a merge, a toy going home), and a teleport is not a speed.
+ */
+export function bodySpeed(now: readonly number[], was: readonly number[] | undefined, inst: readonly number[], gap: number, out: number[]) {
+  const mean = was && gap > 1e-4 ? [(now[0] - was[0]) / gap, (now[1] - was[1]) / gap, (now[2] - was[2]) / gap] : null
+  const take = mean && Math.hypot(...mean) < Math.hypot(inst[0], inst[1], inst[2]) ? mean : inst
+  out[0] = take[0]
+  out[1] = take[1]
+  out[2] = take[2]
+  return out
+}
+
 /** Takes the simulation's last answer, if one came, into the queue. */
 export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   const got = sim.take()
