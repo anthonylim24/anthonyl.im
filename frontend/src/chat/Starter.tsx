@@ -9,7 +9,7 @@ import { TOY_ART } from './toyArt'
 const tints = [s.chip3, s.chip1, s.chip4, s.chip2, s.chip1, s.chip3]
 const stickers = ['star', 'crystal', 'heart', 'rocket', 'lantern', 'robot']
 const acts = [
-  ['Backflip', 'rocket', 'flip'],
+  ['Jump', 'rocket', 'jump'],
   ['Ball pit', 'gumball', 'pit'],
   ['Send love', 'heart', 'love'],
   ['Take a nap', 'pillow', 'sleep'],
