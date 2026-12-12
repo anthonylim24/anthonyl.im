@@ -798,7 +798,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     topY = camTargetY + vh / 2 - 0.05
     unit = sh / vh
     placeFixtures()
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__limUnit = { unit, vh, sw, sh, wide, reach, halfW, topY, limW: skinBox.w * 2, limScale: lim.scale }
     // Where the floor runs out at the backdrop's horizon, and how steeply the land must fall away behind it.
     const dip = Math.tan(PITCH + Math.atan((0.5 - HORIZON) * 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2))))
     scenery.layout({ groundZ: camBase.z - camBase.y / dip, slope: dip, halfW, dist, wide })
