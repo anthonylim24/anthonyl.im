@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { Suspense, useCallback, useEffect, useId, useImperativeHandle, type Ref, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import * as stylex from "@stylexjs/stylex"
 import { Box, Heart, Minus, Plus, Scan } from "lucide-react"
 import { sx } from "@/styles/merge"
@@ -7,7 +7,7 @@ import { OverlayBoundary } from "@/components/OverlayBoundary"
 import { useReducedMotion } from "@/hooks/useReducedMotion"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { boxProjection, pinsKey, routesKey, sliceView, spanMeters, type AreaShape, type AtlasPin, type LngLat } from "./geo"
-import type { AtlasMapHandle, FrameOptions } from "./engine"
+import type { AtlasMapHandle, FrameOptions, MapAngles } from "./engine"
 import { ideaHoverHandlers, type IdeaHover, type ReportIdeaHover } from "./ideaHover"
 import { IdeaHoverCard } from "./IdeaHoverCard"
 import { useIdeaHover } from "./useIdeaHover"
@@ -19,6 +19,7 @@ import { mapStyles as s } from "./map.stylex"
 // stands in, so the page never has a hole in it.
 
 export interface AtlasMapProps {
+  readAngles?: Ref<() => MapAngles | undefined>
   pins: readonly AtlasPin[]
   routes?: readonly LngLat[][]
   /** Small non-interactive dots under the pins. */
@@ -83,6 +84,7 @@ function useIdeasShown(): [boolean, (shown: boolean) => void] {
 }
 
 export function AtlasMap({
+  readAngles,
   pins,
   routes,
   dots,
@@ -110,6 +112,7 @@ export function AtlasMap({
   const hostRef = useRef<HTMLDivElement>(null)
   const railRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<AtlasMapHandle | null>(null)
+  useImperativeHandle(readAngles, () => () => handleRef.current?.angles(), [])
   // No WebGL 2 means the static picture from the first paint.
   const [status, setStatus] = useState<"loading" | "ready" | "static">(() => (canRenderMap() ? "loading" : "static"))
   const [tilted, setTilted] = useState(!flat)

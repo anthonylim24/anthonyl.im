@@ -1,3 +1,4 @@
+import type { MapAngles } from "../map/engine"
 import type { LngLat } from "../map/geo"
 
 // Camera maths for the photoreal view. No three.js imports, so it is cheap
@@ -30,6 +31,18 @@ export const TILT_OVERVIEW = 46 * DEG
 export const TILT_STOP = 54 * DEG
 export const TILT_FLAT = 2 * DEG
 export const TILT_MAX = 76 * DEG
+
+/** Keep the chart's compass heading through the cut. Zero pitch makes
+ * lookAt singular, so the flattest view is just off vertical. */
+export function entryPose(goal: Pose, angles?: MapAngles): Pose {
+  return {
+    ...goal,
+    distance: goal.distance * 1.4,
+    bearing: angles ? angles.bearing * DEG : goal.bearing - 12 * DEG,
+    tilt: Math.min(TILT_MAX, Math.max(TILT_FLAT, (angles?.pitch ?? 0) * DEG)),
+  }
+}
+
 export const FOV_DEG = 40
 export const MIN_DISTANCE = 90
 export const MAX_DISTANCE = 60_000

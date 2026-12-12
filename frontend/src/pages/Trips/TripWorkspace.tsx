@@ -27,6 +27,7 @@ import { externalMapsLink } from "@/lib/externalMaps"
 import { useViewer } from "@/lib/safeAuth"
 import { deleteTrip, duplicateTrip } from "./tripsApi"
 import { dayCount, formatClock, formatRange, formatTripDate, plural, resolveAccent, titleCase, todayIsoIn, tripTiming } from "./meta"
+import type { MapAngles } from "./map/engine"
 import { AtlasMap, type AtlasMapProps } from "./map/AtlasMap"
 import { canRenderMap, loadMapEngine } from "./map/mapSupport"
 import { IDEA_PARAM } from "./ideas/contract"
@@ -251,6 +252,7 @@ function Workspace() {
   // Duplicating is two requests (create, then copy the plan in): an app update between them leaves an empty copy.
   useReloadBlock("trips-workspace-action", busy !== null)
   /** The 3D view is open. Opening and closing it redraws only the overlay, not the itinerary under it. */
+  const mapAngles = useRef<(() => MapAngles | undefined) | null>(null)
   const [fly, setFly] = useState(() => liveValue(false))
   /** An overlay failed to open. `stale`: its code is gone because a newer build is live. */
   const [overlayProblem, setOverlayProblem] = useState<{ text: string; stale: boolean } | null>(null)
@@ -1277,6 +1279,7 @@ function Workspace() {
       {(wide || mapOpened) && (
         <div {...sx(s.mapPane, "trips-glass-map")} hidden={!showMap}>
           <HotMap
+            readAngles={mapAngles}
             hot={hot}
             pins={mapPins}
             routes={routes}
@@ -1591,6 +1594,7 @@ function Workspace() {
           <OverlayBoundary onError={overlayFailed("The 3D view", () => fly.set(false))}>
             <Suspense fallback={null}>
               <PhotorealOverlay
+                mapAngles={mapAngles}
                 key={day.id}
                 trip={trip}
                 day={day}

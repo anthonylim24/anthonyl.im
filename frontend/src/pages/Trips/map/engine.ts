@@ -53,7 +53,14 @@ export interface FrameOptions {
   flat?: boolean
 }
 
+/** MapLibre compass heading and tilt from vertical, both in degrees. */
+export interface MapAngles {
+  bearing: number
+  pitch: number
+}
+
 export interface AtlasMapHandle {
+  angles(): MapAngles
   setPins(pins: readonly AtlasPin[]): void
   /**
    * Wishlist pins: their own marker set, drawn over the stops (a hovered,
@@ -1068,6 +1075,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     zoomBy(delta) {
       map.easeTo({ zoom: map.getZoom() + delta, duration: reducedMotion ? 0 : 260 })
     },
+    angles: () => ({ bearing: map.getBearing(), pitch: map.getPitch() }),
     toggleTilt() {
       // From what the camera shows: a flat frame leaves the preference tilted.
       tilted = map.getPitch() <= 5
