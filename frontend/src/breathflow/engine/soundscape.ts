@@ -17,9 +17,9 @@ type ActiveSoundscapeId = Exclude<SoundscapeId, 'off'>
 
 export const SOUNDSCAPES: readonly { id: SoundscapeId; name: string; blurb: string }[] = [
   { id: 'off', name: 'Quiet', blurb: 'Cues only' },
-  { id: 'tide', name: 'Tide', blurb: 'A wave that draws in and washes out with your breath' },
+  { id: 'tide', name: 'Tide', blurb: 'A bright incoming wave and a soft wash as you breathe out' },
   { id: 'rain', name: 'Rain', blurb: 'Steady rain on a window' },
-  { id: 'drone', name: 'Drone', blurb: 'A low open fifth that brightens as you fill' },
+  { id: 'drone', name: 'Drone', blurb: 'A low open fifth with a shimmer that settles on the hold' },
 ]
 
 export function isSoundscapeId(value: unknown): value is SoundscapeId {
@@ -43,14 +43,18 @@ interface BreathMix {
 }
 
 /** How a soundscape should sound at a breath amplitude. Pure, so it is tested without audio. */
-export function breathMix(id: ActiveSoundscapeId, amplitude: number): BreathMix {
+export function breathMix(id: ActiveSoundscapeId, amplitude: number, flow = 1): BreathMix {
   const a = Math.min(1, Math.max(0, amplitude))
+  // Signed breath speed. A long, slow exhale leaves a darker trail
+  // than an inhale at the same volume. Holds leave just the body.
+  const speed = Math.min(1, Math.abs(flow))
+  const bright = flow < 0 ? 0.72 : 1
   switch (id) {
     case 'tide':
       // Foam peaks mid-breath, while the water is moving, and is silent at both ends.
-      return { cutoff: 260 + a * 1500, body: 0.22 + a * 0.6, air: 4 * a * (1 - a) * 0.22 }
+      return { cutoff: 260 + a * 1500 * bright, body: 0.22 + a * 0.6, air: 4 * a * (1 - a) * 0.22 * speed }
     case 'drone':
-      return { cutoff: 240 + a * 900, body: 0.3 + a * 0.45, air: a * 0.12 }
+      return { cutoff: 240 + a * 900 * bright, body: 0.3 + a * 0.45, air: a * 0.12 * speed * bright }
     case 'rain':
       return { cutoff: 7000, body: 0.5, air: 0.35 }
   }
@@ -140,9 +144,17 @@ export function startSoundscape(id: ActiveSoundscapeId, volume: number): Soundsc
     for (const source of sources) source.start(now)
     holdAudio()
 
+    let lastAt = now
+    let last = 0
     const apply = (amplitude: number, glide: number) => {
-      const mix = breathMix(id, amplitude)
       const at = context.currentTime
+      const elapsed = at - lastAt
+      // Full shimmer at a quarter breath per second. Ignore gaps after suspension.
+      const flow = elapsed > 0 && elapsed < 0.5 ? (amplitude - last) * 4 / elapsed : 0
+      last = amplitude
+      lastAt = at
+      const mix = breathMix(id, amplitude, flow)
+      if (id === 'tide') air.filter.frequency.setTargetAtTime(flow < 0 ? 1650 : 2600, at, glide)
       if (id !== 'rain') body.filter.frequency.setTargetAtTime(mix.cutoff, at, glide)
       body.gain.gain.setTargetAtTime(mix.body, at, glide)
       air.gain.gain.setTargetAtTime(mix.air, at, glide)
@@ -152,7 +164,7 @@ export function startSoundscape(id: ActiveSoundscapeId, volume: number): Soundsc
     let stopped = false
     return {
       setBreath: (amplitude) => {
-        if (!stopped) apply(amplitude, 0.18)
+        if (!stopped && id !== 'rain') apply(amplitude, 0.18)
       },
       stop: () => {
         if (stopped) return

@@ -16,6 +16,8 @@ The three refraction taps share one sine and cosine pair. The floor mesh ends at
 
 The cat and yarn deform in the existing solver. The phase engine still controls the chest, head and expression. Home and practice share the same material. The WebGPU fluid simulation, dried WebGL wash, reduced-motion poses and painted fallback remain separate from the phase clock.
 
+In wet paint, each shared cell face uses the thinner side's water depth for diffusion. Advection and diffusion together move at most a quarter of the cell per face. Heavy pigment settles into the same cotton valleys shaded by the composite, while the glaze stays mobile. Whisker tips bend behind the roots. Tide and Drone use the rate and direction of breath changes for their bright layer. Rain stays steady and skips breath polling.
+
 The flank strokes follow the undeformed body and the rings follow the tail's length. The iris picks up reflected paper light under the pupil. Each fragment evaluates one eye and three whiskers, with the window reflection on the same side of both eyes. The composite evaluates both day and moonlight optics only during a theme change. Once within 0.0001 of the target, the blend settles exactly at the endpoint.
 
 ### Trips
