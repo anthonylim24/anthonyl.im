@@ -12,6 +12,17 @@ const deviation = (j: Jelly) => {
 }
 
 describe('Jelly', () => {
+  it('captures a hard landing that crosses the blink threshold during a step', () => {
+    const j = new Jelly(icosphere(1, 2).positions, { floor: 0, gravity: [0, -14, 0], damping: 0.9, substeps: 2 })
+    j.translate(0, 1.1, 0)
+    j.kick(0, -4.4, 0)
+    j.step(1 / 30)
+    expect(j.floorImpact).toBeGreaterThan(4.5)
+    j.translate(0, 2, 0)
+    j.step(1 / 30)
+    expect(j.floorImpact).toBe(0)
+  })
+
   it('builds a closed indexed icosphere', () => {
     const { positions, index } = icosphere(1, 2)
     expect(positions.length / 3).toBe(162)
