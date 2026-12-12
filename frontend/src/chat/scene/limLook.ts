@@ -716,11 +716,18 @@ export function limBodyColor(
   const cheekY = a.eyeY - 0.29
   const cheekX = a.eyeX + 0.24
   // By night the blush glows, and a glow with the day's edge looked stuck on: it fades out over a wider ring.
-  const cheek = (x: number) =>
-    float(1).sub(smoothstep(mix(float(0.05), float(0.03), u.night), mix(float(0.15), float(0.2), u.night), length(vec2(p.x.sub(x), p.y.sub(cheekY).mul(1.4)))))
-  const blush = cheek(-cheekX).add(cheek(cheekX)).mul(u.blush).mul(front)
+  // Peach cheeks are two layers of colour under the clear coat. Mirror
+  // the brush and its three tiny cream flecks with one signed coordinate.
+  const dab = vec2(abs(p.x).sub(cheekX), p.y.sub(cheekY))
+  const oval = length(dab.mul(vec2(1, 1.28)))
+  const cheek = float(1).sub(smoothstep(mix(float(0.08), float(0.05), u.night), mix(float(0.19), float(0.22), u.night), oval))
+  const blush = cheek.mul(u.blush).mul(front)
+  const fleck = min(length(dab.sub(vec2(-0.054, 0.013))), min(length(dab.sub(vec2(0.005, -0.021))), length(dab.sub(vec2(0.058, 0.024)))))
+  const freckles = float(1).sub(smoothstep(0.009, 0.023, fleck)).mul(front).mul(u.blush.min(0.82))
   // By night the lit blush has no milk over it, and at full share it turned magenta under the blue moon.
   c = mix(c, col(PAL.blush), blush.mul(u.lit ? mix(float(0.55), float(0.3), u.night) : 0.78))
+
+  c = mix(c, col('#FFF0CB'), freckles)
 
   // Brows: rounded segments, tilt (radians) + raise per side.
   const brow = (x: number, b: typeof u.browL) => {
@@ -769,7 +776,7 @@ export function limBodyColor(
   const paint = max(max(mouth, brows), max(swirl.mul(back), blush.mul(0.5)))
   // Round each eye: a squash tips the face up into the key's mirror, which then lay across a shut eye's line.
   const eyes = float(1).sub(smoothstep(0.24, 0.34, length(vec2(abs(p.x).sub(a.eyeX), p.y.sub(a.eyeY))))).mul(front)
-  return { color: mix(c, inside, mouth), alpha: saturate(max(jelly, paint)), paint: saturate(paint.add(bub.glint)), eyes, blush, skin: s, bubbles: bub }
+  return { color: mix(c, inside, mouth), alpha: saturate(max(jelly, paint)), paint: saturate(paint.add(bub.glint).add(freckles)), eyes, blush, skin: s, bubbles: bub }
 }
 
 /**
@@ -976,7 +983,8 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // the way out grazes the surface, so ease to the straight ray first: a hard switch cuts sharp shapes
   // into the base, where the rays leave at a slant.
   const cosOut = dot(inward, exitN)
-  const out = normalize(mix(inward, bent, smoothstep(0, 0.3, float(1).sub(cosOut.mul(cosOut).oneMinus().mul(IOR * IOR)))))
+  const critical = float(1).sub(cosOut.mul(cosOut).oneMinus().mul(IOR * IOR))
+  const out = normalize(mix(inward, bent, smoothstep(0, 0.3, critical)))
   // What the bent ray meets: the stage already drawn, read from the screen where the ray's way out points
   // (`seenThrough`). The floor's ring, a toy behind, the page: whatever lies behind Lim shows through it,
   // shifted as a lens shifts it, and frosted the deeper it is seen.
@@ -1049,7 +1057,13 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const graze = pow(facing, 3)
   const touch = contact()
   const nWorld = normalize(cameraWorldMatrix.mul(vec4(n.view, 0)).xyz) as unknown as V3
-  const sheen = mix(s.light, vec3(1), 0.5).mul(graze.mul(mix(float(0.22), float(0.1), u.night))).mul(float(1).sub(body.paint))
+  // The second internal reflection forms a coloured arc just inside
+  // the glass edge. Its width follows the actual exit angle of the ray.
+  const band = float(1).sub(smoothstep(0.01, 0.18, abs(critical.sub(0.11))))
+  const side = saturate(dot(nWorld, px.rim)).add(saturate(dot(nWorld, px.key)).mul(0.72))
+  const fringe = mix(col('#FF9277'), col('#FFF1C0'), smoothstep(-0.03, 0.21, critical))
+  const arcLight = fringe.mul(band.mul(side).mul(touch).mul(smoothstep(0.13, 0.52, facing)).mul(0.47))
+  const sheen = mix(s.light, vec3(1), 0.5).mul(graze.mul(mix(float(0.3), float(0.14), u.night))).add(arcLight).mul(float(1).sub(body.paint))
   // The rim light on the silhouette, in its gel: the studio's edge, cyan while thinking, pink when happy.
   // A reveal's backlight (`back`) through the body: the jelly's thin edge and its depth glow in it.
   // Both are drawn only while the rig is off its calm studio (`rigged`), a branch every pixel takes alike.
@@ -1166,10 +1180,10 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
   // Iris: plum up top, a warm crescent underneath (where the light pools).
   let iris: V3 = mix(col(PAL.irisLight), col(PAL.iris), smoothstep(-0.75, 0.25, q.y.div(IR)))
   const radial = r.div(IR)
-  const fibres = sin(ang.mul(22).add(radial.mul(3))).mul(0.1)
+  const fibres = sin(ang.mul(22).add(radial.mul(3))).mul(0.16)
   const arc = smoothstep(0.54, 0.68, radial).mul(float(1).sub(smoothstep(0.68, 0.86, radial)))
   const honey = arc.mul(saturate(q.y.negate().div(IR)))
-  iris = iris.mul(fibres.add(1)).add(col('#FFBD72').mul(honey.mul(0.38)))
+  iris = iris.mul(fibres.add(1)).add(col('#FFBD72').mul(honey.mul(0.68)))
   iris = mix(iris, col(PAL.pupil), smoothstep(0.74, 1, r.div(IR)))
   c = mix(c, iris, aaStep(r.sub(IR), 0.02).mul(plain))
   c = mix(c, col(PAL.pupil), aaStep(r.sub(PR), 0.02).mul(plain))
@@ -1187,7 +1201,13 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
   // Catch-lights sit on the cornea, so they barely move with the iris.
   const glint = (x: number, y: number, rad: number) =>
     aaStep(length(p.sub(look.mul(0.55)).sub(vec2(x, y))).sub(rad), 0.02)
-  c = mix(c, vec3(1, 1, 1), glint(-0.2, 0.25, 0.17).add(glint(0.2, -0.2, 0.07)).min(1).mul(float(1).sub(u.dizzy)))
+  // A bowed reflection of the skylight, with the smaller reflected
+  // bulb below it. The cornea turns less than the eye behind it.
+  const sky = p.sub(look.mul(0.3))
+  const reflection = length(vec2(sky.x.mul(0.72), sky.y.sub(0.44).add(sky.x.mul(sky.x).mul(0.52)).mul(2.2)))
+  c = mix(c, col('#E9E5FF'), float(1).sub(smoothstep(0.06, 0.44, reflection)).mul(plain).mul(0.32))
+  const spots = glint(-0.2, 0.25, 0.17).add(glint(0.21, -0.2, 0.084)).add(glint(0.055, 0.34, 0.054))
+  c = mix(c, vec3(1, 1, 1), spots.min(1).mul(float(1).sub(u.dizzy)))
 
   // Lids. The top lid can tilt; both close toward a shared seam.
   const tilt = u.tilt.mul(side)
@@ -1411,9 +1431,14 @@ function floorColor(u: LimUniforms, place: FloorPlace, wp: V2, shape: ReturnType
     const thread = float(1).sub(smoothstep(0.014, ea.add(0.019), hem))
     const stitch = smoothstep(-0.5, 0.15, cos(angle.mul(54)))
     const resolved = float(1).sub(smoothstep(0.04, 0.12, ea))
+    // Interlocking loops of two threads cross in the woven border.
+    // Their derivative footprint fades the pattern at distance.
+    const loop = cos(angle.mul(36)).mul(0.056)
+    const seam = abs(abs(r.sub(1.32)).sub(abs(loop)))
+    const braid = float(1).sub(smoothstep(0.008, ea.add(0.017), seam)).mul(resolved).mul(rug)
     const cloth = mix(onRug, ringCol, ring.mul(rug))
     const floss = mix(col('#FFFCED'), col('#AEA3EE'), u.night)
-    return mix(cloth, floss, thread.mul(stitch).mul(resolved).mul(0.88).mul(rug))
+    return mix(cloth, floss, max(thread.mul(stitch).mul(resolved).mul(0.88).mul(rug), braid.mul(0.79)))
   })() as unknown as V3
 }
 

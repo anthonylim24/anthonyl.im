@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowDown, Moon, Plus, Sparkles, Sun, ToyBrick, Volume2, VolumeX } from "lucide-react";
 import { sx } from "@/styles/merge";
@@ -97,28 +97,59 @@ const center = (el: Element) => {
 /* ── Backdrop ───────────────────────────────────────── */
 
 function Backdrop() {
+  const id = useId();
+  const glint = "M16 1C18 11 21 14 31 16C21 18 18 21 16 31C14 21 11 18 1 16C11 14 14 11 16 1Z";
+  const ribbon = "M4 12Q9 1 15 10T26 10T37 10T48 9";
   return (
     <div {...sx(chatbot.backdrop)} aria-hidden="true">
       <span {...sx(chatbot.blob, chatbot.blob1)} />
       <span {...sx(chatbot.blob, chatbot.blob2)} />
       <span {...sx(chatbot.blob, chatbot.blob3)} />
       <span {...sx(chatbot.blob, chatbot.blob4)} />
-      <svg viewBox="0 0 24 24" {...sx(chatbot.doodle, chatbot.doodleSparkle)}>
-        <path d="M12 1.5c.7 5.6 4.9 9.8 10.5 10.5-5.6.7-9.8 4.9-10.5 10.5C11.3 16.9 7.1 12.7 1.5 12 7.1 11.3 11.3 7.1 12 1.5Z" fill="currentColor" />
+      <svg viewBox="0 0 42 36" {...sx(chatbot.doodle, chatbot.doodleSparkle)}>
+        <path d={glint} fill="#EA913A" transform="translate(0 2)" />
+        <path d={glint} fill="currentColor" />
+        <path d="m16 4 1 12-12 0q9-2 11-12" fill="#FFF6AF" />
+        <path d={glint} fill="currentColor" transform="translate(29 1) scale(.4)" />
       </svg>
-      <svg viewBox="0 0 24 24" {...sx(chatbot.doodle, chatbot.doodleRing)}>
-        <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="4" />
+      <svg viewBox="0 0 40 40" {...sx(chatbot.doodle, chatbot.doodleRing)}>
+        <defs>
+          <linearGradient id={id + "ring"} x2=".4" y2="1">
+            <stop stopColor="#E5D8FF" /><stop offset=".48" stopColor="currentColor" /><stop offset="1" stopColor="#9474DB" />
+          </linearGradient>
+        </defs>
+        <g fill="none" strokeWidth="8" transform="rotate(29 20 20)">
+          <ellipse cx="22" cy="20" rx="10" ry="15" stroke="#8263C9" />
+          <ellipse cx="19" cy="20" rx="10" ry="15" stroke={`url(#${id}ring)`} />
+          <path d="M10 14Q12 6 18 6" stroke="#FFF9FF" strokeWidth="2" strokeLinecap="round" />
+        </g>
       </svg>
-      <svg viewBox="0 0 48 16" {...sx(chatbot.doodle, chatbot.doodleSquiggle)}>
-        <path d="M3 8c5-7 9 7 14 0s9 7 14 0 9 7 14 0" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+      <svg viewBox="0 0 52 22" {...sx(chatbot.doodle, chatbot.doodleSquiggle)}>
+        <g fill="none" strokeLinecap="round">
+          <path d={ribbon} stroke="#53AF96" strokeWidth="7" transform="translate(0 2)" />
+          <path d={ribbon} stroke="currentColor" strokeWidth="7" />
+          <path d={ribbon} stroke="#D6FFF0" strokeWidth="1.5" transform="translate(0 -1)" />
+        </g>
       </svg>
-      <svg viewBox="0 0 40 18" {...sx(chatbot.doodle, chatbot.doodlePill)}>
-        <rect x="2" y="2" width="36" height="14" rx="7" fill="currentColor" />
+      <svg viewBox="0 0 52 34" {...sx(chatbot.doodle, chatbot.doodlePill)}>
+        <defs>
+          <linearGradient id={id + "pill"} x2="0" y2="1">
+            <stop stopColor="#FFC7D9" /><stop offset=".4" stopColor="currentColor" /><stop offset="1" stopColor="#E06394" />
+          </linearGradient>
+        </defs>
+        <g transform="rotate(-24 26 17)">
+          <rect x="4" y="8" width="44" height="18" rx="9" fill={`url(#${id}pill)`} />
+          <path d="M16 8Q20 16 14 26H20Q26 16 22 8ZM29 8Q33 16 27 26H33Q39 16 35 8Z" fill="#FFF5DD" opacity=".82" />
+          <path d="M10 13Q12 11 17 11H35" fill="none" stroke="#FFF" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
       </svg>
-      <svg viewBox="0 0 34 12" {...sx(chatbot.doodle, chatbot.doodleDots)}>
-        <circle cx="5" cy="6" r="4" fill="currentColor" />
-        <circle cx="17" cy="6" r="4" fill="currentColor" />
-        <circle cx="29" cy="6" r="4" fill="currentColor" />
+      <svg viewBox="0 0 39 16" {...sx(chatbot.doodle, chatbot.doodleDots)}>
+        <defs>
+          <radialGradient id={id + "pearl"} cx=".3" cy=".24" r=".8">
+            <stop stopColor="#FFFAF4" /><stop offset=".4" stopColor="currentColor" /><stop offset="1" stopColor="#EF7662" />
+          </radialGradient>
+        </defs>
+        {[5, 19, 33].map((x, i) => <circle key={x} cx={x} cy={i === 1 ? 6 : 10} r={i === 1 ? 6 : 5} fill={`url(#${id}pearl)`} />)}
       </svg>
     </div>
   );

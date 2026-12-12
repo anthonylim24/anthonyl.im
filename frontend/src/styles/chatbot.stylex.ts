@@ -162,11 +162,11 @@ export const chatbot = stylex.create({
     animationPlayState: { default: 'running', [RM]: 'paused' },
     opacity: 0.9,
   },
-  doodleSparkle: { top: { default: '10%', [DESK]: '12%' }, left: { default: '8%', [DESK]: '9%' }, width: '30px', color: '#FFC94D' },
-  doodleRing: { top: { default: '16%', [DESK]: '20%' }, left: { default: '78%', [DESK]: '46%' }, width: '34px', color: '#B9A6FF', animationDuration: '9s', animationDelay: '-3s' },
-  doodleSquiggle: { top: { default: '34%', [DESK]: '58%' }, left: { default: '86%', [DESK]: '6%' }, width: '46px', color: '#7FD6B5', animationDuration: '8s', animationDelay: '-5s' },
-  doodlePill: { display: { default: 'none', [DESK]: 'block' }, top: '38%', left: '40%', width: '40px', color: '#FF9FC5', animationDuration: '10s', animationDelay: '-2s' },
-  doodleDots: { display: { default: 'none', [DESK]: 'block' }, top: '8%', left: '30%', width: '34px', color: '#FFB59E', animationDuration: '11s', animationDelay: '-6s' },
+  doodleSparkle: { top: { default: '17%', [DESK]: '12%' }, left: { default: '8%', [DESK]: '9%' }, width: '47px', color: '#FFC94D' },
+  doodleRing: { top: { default: '16%', [DESK]: '20%' }, left: { default: '78%', [DESK]: '46%' }, width: '47px', color: '#B9A6FF', animationDuration: '9s', animationDelay: '-3s' },
+  doodleSquiggle: { top: { default: '34%', [DESK]: '58%' }, left: { default: '86%', [DESK]: '6%' }, width: '52px', color: '#7FD6B5', animationDuration: '8s', animationDelay: '-5s' },
+  doodlePill: { display: { default: 'none', [DESK]: 'block' }, top: '38%', left: '40%', width: '50px', color: '#FF9FC5', animationDuration: '10s', animationDelay: '-2s' },
+  doodleDots: { display: { default: 'none', [DESK]: 'block' }, top: '8%', left: '30%', width: '42px', color: '#FFB59E', animationDuration: '11s', animationDelay: '-6s' },
 
   // ── Header ───────────────────────────────────────────────────────
   top: {
