@@ -98,6 +98,8 @@ export class Jelly {
   touching = 0
   /** Hardest approach speed into a floor or collider since the owner last cleared it. */
   impact = 0
+  /** Fastest downward approach on a floor contact in the last step, before restitution. */
+  floorImpact = 0
 
   private readonly q: Float32Array
   /** Furthest rest particle from the centroid: with `scale`, a bounding sphere. */
@@ -370,6 +372,7 @@ export class Jelly {
   }
 
   step(dt: number) {
+    this.floorImpact = 0
     if (dt <= 0) return
     let n = Math.max(1, this.substeps)
     if (this.maxTravel < Infinity) {
@@ -588,6 +591,7 @@ export class Jelly {
         x[i + 1] = p[i + 1]
         x[i + 2] = p[i + 2]
       }
+      if (contacts > 0) this.floorImpact = Math.max(this.floorImpact, -uy / count)
       this.contacts = contacts
       this.touching = touching
 
