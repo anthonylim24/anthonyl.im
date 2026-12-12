@@ -146,8 +146,9 @@ export class Swarm {
   /** Per ball, the contact that sets its bounce this small step: a unit normal and the least speed along it. */
   private readonly bounce: Float32Array
   private readonly touched: Uint8Array
-  private readonly born: Float64Array
-  private births = 0
+  // FIFO by slot, including when a later request grows a partly recycled bed.
+  private readonly fifo: Uint32Array
+  private oldest = 0
   private steps = 0
   /** Each ball's cell in the grid over the stage: x-major, then y, then z, so a cell's z-neighbours sit side by side. */
   private readonly cell: Int32Array
@@ -184,7 +185,7 @@ export class Swarm {
     this.p0 = new Float32Array(cap * 3)
     this.bounce = new Float32Array(cap * 4)
     this.touched = new Uint8Array(cap)
-    this.born = new Float64Array(cap)
+    this.fifo = new Uint32Array(cap)
     this.cell = new Int32Array(cap)
     this.cellItems = new Int32Array(cap)
     this.neighbours = new Int32Array(cap * 16)
@@ -194,10 +195,13 @@ export class Swarm {
   /** A new ball; when the pit holds `keep` balls (at most its capacity) it takes the oldest one's place. Returns its index. */
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, tag = 0, keep = this.cap): number {
     let i = this.count
-    if (i < Math.min(this.cap, keep)) this.count++
-    else {
-      i = 0
-      for (let k = 1; k < this.count; k++) if (this.born[k] < this.born[i]) i = k
+    if (i < Math.min(this.cap, keep)) {
+      this.fifo[(this.oldest + i) % this.cap] = i
+      this.count++
+    } else {
+      i = this.fifo[this.oldest]
+      this.fifo[(this.oldest + this.count) % this.cap] = i
+      this.oldest = (this.oldest + 1) % this.cap
     }
     this.p[i * 3] = x
     this.p[i * 3 + 1] = y
@@ -213,11 +217,11 @@ export class Swarm {
     this.held[i] = 0
     this.hung[i] = 0
     this.crowd[i] = 0
-    this.born[i] = this.births++
     return i
   }
 
   clear() {
+    this.oldest = 0
     this.count = 0
     this.awake = 0
   }
@@ -294,6 +298,7 @@ export class Swarm {
     const { p, v, r, p0, asleep, touched, bounce, count } = this
     const keep = Math.exp(-DAMPING * h)
     let moving = false
+    let fast2 = 0
     for (let i = 0; i < count; i++) {
       touched[i] = 0
       bounce[i * 4 + 3] = -Infinity
@@ -305,6 +310,8 @@ export class Swarm {
       p0[k + 1] = p[k + 1]
       p0[k + 2] = p[k + 2]
       v[k + 1] -= w.gravity * h
+      const travel2 = (v[k] ** 2 + v[k + 1] ** 2 + v[k + 2] ** 2) * h * h
+      if (travel2 > r[i] * r[i]) fast2 = Math.max(fast2, travel2)
       p[k] += v[k] * keep * h
       p[k + 1] += v[k + 1] * keep * h
       p[k + 2] += v[k + 2] * keep * h
@@ -313,6 +320,7 @@ export class Swarm {
     // sleeping balls are already in, so a step with nothing awake skips the lot.
     if (moving) {
       this.sort(w)
+      if (fast2) this.sweep(Math.sqrt(fast2))
       // Keep all friction passes and the final deep-overlap projection.
       this.grid(true, false)
       for (let q = 1; q < PASSES; q++) this.replay(false)
@@ -642,8 +650,66 @@ export class Swarm {
     return c < 0 ? 0 : c >= n ? n - 1 : c
   }
 
+  // Predicted positions are already sorted. Only a ball travelling farther
+  // than its radius can swap sides with a neighbour that obeys that bound.
+  // Expand the swept box by the longest other flight, then solve relative
+  // motion against the summed radius. Stop closing motion at first impact.
+  private sweep(travel: number) {
+    const { p, p0, r, asleep, size, nx, ny, nz, cellItems, cellStart } = this
+    const margin = size + travel
+    for (let i = 0; i < this.count; i++) {
+      if (asleep[i]) continue
+      const a = 3 * i
+      const ux = p[a] - p0[a], uy = p[a + 1] - p0[a + 1], uz = p[a + 2] - p0[a + 2]
+      if (ux * ux + uy * uy + uz * uz <= r[i] * r[i]) continue
+      const x0 = this.at(Math.min(p[a], p0[a]) - margin, this.gx, nx)
+      const x1 = this.at(Math.max(p[a], p0[a]) + margin, this.gx, nx)
+      const y0 = this.at(Math.min(p[a + 1], p0[a + 1]) - margin, this.gy, ny)
+      const y1 = this.at(Math.max(p[a + 1], p0[a + 1]) + margin, this.gy, ny)
+      const z0 = this.at(Math.min(p[a + 2], p0[a + 2]) - margin, this.gz, nz)
+      const z1 = this.at(Math.max(p[a + 2], p0[a + 2]) + margin, this.gz, nz)
+      for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) {
+          const row = (x * ny + y) * nz
+          for (let e = cellStart[row + z0]; e < cellStart[row + z1 + 1]; e++) {
+            const j = cellItems[e]
+            if (i === j) continue
+            const b = j * 3
+            const start = asleep[j] ? p : p0
+            const dx = start[b] - p0[a], dy = start[b + 1] - p0[a + 1], dz = start[b + 2] - p0[a + 2]
+            const ex = p[b] - p[a], ey = p[b + 1] - p[a + 1], ez = p[b + 2] - p[a + 2]
+            const vx = dx - ex, vy = dy - ey, vz = dz - ez
+            // Pairs still closing at the end of the interval belong to the discrete solver.
+            if (ex * vx + ey * vy + ez * vz >= 0) continue
+            const closing = dx * vx + dy * vy + dz * vz
+            if (closing <= 0) continue
+            const radius = r[i] + r[j]
+            const gap = dx * dx + dy * dy + dz * dz - radius * radius
+            const speed = vx * vx + vy * vy + vz * vz
+            const disc = closing * closing - speed * gap
+            if (disc <= 0) continue
+            const t = Math.max(0, gap / (closing + Math.sqrt(disc)))
+            const cx = dx - t * vx, cy = dy - t * vy, cz = dz - t * vz
+            const length = Math.hypot(cx, cy, cz)
+            if (length < 1e-6) continue
+            const correction = (radius - (cx * ex + cy * ey + cz * ez) / length) / length
+            if (correction <= 0) continue
+            if (asleep[j]) this.rouse(j)
+            const share = r[j] ** 3 / (r[i] ** 3 + r[j] ** 3)
+            p[a] -= cx * correction * share
+            p[a + 1] -= cy * correction * share
+            p[a + 2] -= cz * correction * share
+            p[b] += cx * correction * (1 - share)
+            p[b + 1] += cy * correction * (1 - share)
+            p[b + 2] += cz * correction * (1 - share)
+          }
+        }
+      }
+    }
+  }
+
   private grid(first: boolean, finish: boolean) {
-    const { asleep, count, neighbours, offsets, cell, cellStart, cellItems } = this
+    const { asleep, count, neighbours, offsets, cell, cellStart, cellItems, p, r } = this
     const { nx: gnx, ny: gny, nz: gnz } = this
     let used = 0
     this.reusable = true
@@ -665,6 +731,12 @@ export class Swarm {
             const j = cellItems[e]
             // Awake pairs once (i < j); a sleeping neighbour always.
             if (j === i || (!asleep[j] && j < i)) continue
+            // Reject distant cells before entering the contact solver.
+            const dx0 = p[i * 3] - p[j * 3]
+            const dy0 = p[i * 3 + 1] - p[j * 3 + 1]
+            const dz0 = p[i * 3 + 2] - p[j * 3 + 2]
+            const range = (r[i] + r[j]) * Math.max(NEAR, CROWD_REACH)
+            if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 >= range * range) continue
             // A shell beyond contact catches neighbours pushed together by
             // earlier constraints. Rebuild on every 1/120 s substep.
             if (this.resolvePair(i, j, first, finish)) {
@@ -702,11 +774,25 @@ export class Swarm {
       if (crowd[i] < 255) crowd[i]++
       if (!asleep[j] && crowd[j] < 255) crowd[j]++
     }
-    if (d2 >= min * min || d2 < 1e-12) return d2 < min * min * NEAR * NEAR
+    if (d2 >= min * min) return d2 < min * min * NEAR * NEAR
     const d = Math.sqrt(d2)
-    const nx = ddx / d
-    const ny = ddy / d
-    const nz = ddz / d
+    // A shared spawn point has no normal. Use the previous separation if
+    // available, then a deterministic axis for a perfectly coincident pair.
+    let nx = ddx, ny = ddy, nz = ddz
+    let scale = d
+    if (d < 1e-6) {
+      nx = this.p0[q] - this.p0[k]
+      ny = this.p0[q + 1] - this.p0[k + 1]
+      nz = this.p0[q + 2] - this.p0[k + 2]
+      scale = Math.hypot(nx, ny, nz)
+      if (scale < 1e-6) {
+        nx = scale = 1
+        ny = nz = 0
+      }
+    }
+    nx /= scale
+    ny /= scale
+    nz /= scale
     const pen = min - d
     // The last projection closes only deep seams and never adds friction.
     if (finish && pen < DEEP * Math.min(r[i], r[j])) return true

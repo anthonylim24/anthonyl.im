@@ -15,6 +15,33 @@ const pour = (s: Swarm, n: number, r = 0.1) => {
 const lowest = (s: Swarm) => Math.min(...Array.from({ length: s.count }, (_, i) => s.p[i * 3 + 1] - s.r[i]))
 
 describe('Swarm', () => {
+  it('separates identical spawns and prevents a fast head-on swap', () => {
+    for (const speed of [0, 14]) {
+      const s = new Swarm(5000)
+      const start = speed ? 0.08 : 0
+      s.add(-start, 2, 0, speed, 0, 0, 0.05)
+      s.add(start, 2, 0, -speed, 0, 0, 0.05)
+      for (let i = 2; i < 5000; i++) {
+        s.add(-2.8 + 0.11 * (i % 50), 3 + 0.11 * (Math.floor(i / 50) % 20), 0.11 * Math.floor(i / 1000), 0, 0, 0, 0.05)
+      }
+      for (let i = 0; i < 4; i++) {
+        s.step(1 / 60, world({ gravity: 0 }))
+        expect(s.p[3] - s.p[0]).toBeGreaterThanOrEqual(0.095)
+      }
+    }
+  })
+
+  it('recycles in arrival order even when a partly filled bed grows, wraps and resets', () => {
+    const s = new Swarm(10_000)
+    const insert = (keep: number) => s.add(0, 1, 0, 0, 0, 0, 0.1, 0, keep)
+    expect([insert(2), insert(2), insert(2), insert(3), insert(3)]).toEqual([0, 1, 0, 2, 1])
+    s.clear()
+    let wrong = 0
+    for (let i = 0; i < 1_000_000; i++) if (insert(10_000) !== i % 10_000) wrong++
+    expect(wrong).toBe(0)
+    expect(s.count).toBe(10_000)
+  })
+
   it('handles a compressed cluster larger than the neighbour buffer without losing balls', () => {
     const s = new Swarm(128)
     // Several dozen neighbours per ball, even after the first projections.

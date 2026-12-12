@@ -122,6 +122,7 @@ export class PitHost {
   private readonly layout: ReturnType<typeof pitLayout>
   private readonly movers: Mover[] = []
   private shrunk = 1
+  private backlog = 0
   /** What the last written frame holds: instances per colour then shadows, and the balls' middle. */
   private readonly counts: number[] = []
   private cx = 0
@@ -156,7 +157,13 @@ export class PitHost {
     // `settle` instead runs the whole pour and then the pit to sleep, in this one message and on no budget:
     // a pit placed in one frame for a reader who asked for no motion.
     const settle = Math.min(MAX_SETTLE_S, Math.max(0, s.settle ?? 0))
-    const cover = settle || Math.min(MAX_CATCH_UP * MAX_DT, Math.max(0, s.dt))
+    // Recover brief bursts as contacts settle. Never replay a suspended
+    // tab, a cleared bed, or the initial wait for the worker to load.
+    const owed = s.interactive && before && !settle ? this.backlog : 0
+    const elapsed = Math.min(MAX_CATCH_UP * MAX_DT, Math.max(0, s.dt))
+    // Spend at most one extra tick per reply. This keeps the recovery from
+    // freezing the next frame or delivering a single large collision impulse.
+    const cover = settle || Math.min(MAX_CATCH_UP * MAX_DT, elapsed + Math.min(owed, 1 / 60))
     // A fast display needs intermediate positions. Otherwise a late reply grows
     // the next budget, letting a collision burst monopolise several more frames.
     // Leave room for packing and transfer. A running step always completes.
@@ -199,6 +206,7 @@ export class PitHost {
       // Out of budget, or a settle that is poured and asleep: the rest of the pour goes back to the caller.
       if (settle ? dropped >= s.drop.n && swarm.awake === 0 : performance.now() - t1 > budget) break
     }
+    this.backlog = live && before && swarm.count ? Math.min(0.65, Math.max(0, elapsed + owed - took * dt)) : 0
     // A placed pit is a still pit: whatever is still rolling after its thirty seconds is laid down where it
     // stands, since no later message will come to settle it. Left awake, a handful of strays held the stage
     // off its calm path for as long as the pit stood -- measured, 32 balls of 5,000 -- and that is the one
