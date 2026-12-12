@@ -20,8 +20,6 @@ import {
   type WebGLRenderTarget,
 } from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
-import { Line2 } from "three/examples/jsm/lines/Line2.js"
-import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js"
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js"
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js"
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js"
@@ -196,7 +194,7 @@ export class PhotorealScene {
     casingDim: LineMaterial
   }
   private readonly routeGroup = new Group()
-  private legs: Array<{ geo: LineGeometry; casing: Line2; main: Line2; ghost: Line2 }> = []
+  private readonly routeGeometry: LineSegmentsGeometry[] = []
   private ground: Ground | null = null
   private palette: GroundPalette
   private pins: Pin[] = []
@@ -428,9 +426,9 @@ export class PhotorealScene {
    *  only once their stops stand on the ground, stalled a later frame in the
    *  middle of the arrival flight. A stand-in leg warms their program. */
   private async warmShaders() {
-    const geo = new LineGeometry()
+    const geo = new LineSegmentsGeometry()
     geo.setPositions([0, 0, 0, 1, 0, 0])
-    const leg = new Line2(geo, this.lineMats.main)
+    const leg = new LineSegments2(geo, this.lineMats.main)
     this.routeGroup.add(leg)
     try {
       await Promise.race([this.renderer.compileAsync(this.scene, this.camera), new Promise((resolve) => setTimeout(resolve, WARM_MAX_MS))])
@@ -462,6 +460,13 @@ export class PhotorealScene {
       const name = document.createElement("span")
       name.className = "photoreal-pin__name"
       name.textContent = stop.title
+      if (!stop.parked && stop.time && clockHour(stop.time) !== null) {
+        const clock = document.createElement("span")
+        clock.className = "photoreal-pin__time"
+        clock.textContent = stop.time
+        name.prepend(clock)
+        button.setAttribute("aria-label", `Stop ${stop.label} at ${stop.time}: ${stop.title}`)
+      }
       name.setAttribute("aria-hidden", "true")
       button.append(body, name)
       button.addEventListener("click", () => this.opts.onSelect(stop.id))
@@ -486,9 +491,7 @@ export class PhotorealScene {
     if (this.selectedId && !this.pins.some((p) => p.stop.id === this.selectedId)) this.selectedId = null
     if (this.ready || this.arrival) this.applySun()
     this.snapWanted = true
-    this.routeStale = true
     this.markSelection()
-    this.invalidate()
   }
 
   /** Select a stop and fly to it; `null` returns to the whole day. */
@@ -497,7 +500,7 @@ export class PhotorealScene {
     const pin = id ? this.pins.find((p) => p.stop.id === id) : undefined
     const previous = this.selectedId
     this.selectedId = pin ? pin.stop.id : null
-    this.markSelection()
+    if (previous !== this.selectedId) this.markSelection()
     this.applySun()
     if (this.arrival && !this.ready) {
       // Still arriving: retarget the arrival instead of starting a second flight.
@@ -695,13 +698,22 @@ export class PhotorealScene {
     if (sun.belowHorizon && !this.palette.dark) sun = sunAt({ hour: 10.5, latDeg: this.opts.anchor.lat, date: this.opts.date })
     // The clock sets where the light comes from; the theme sets its mood.
     const night = this.palette.dark
-    const warm = new Color("#fffaf2").lerp(new Color("#ffd9ae"), (1 - sun.height) * 0.45)
+    const dusk = (1 - sun.height) ** 2
+    const warm = new Color("#fffaf2").lerp(new Color("#ffb476"), dusk * 0.8)
+    // Grade from the original palette on every selection. Repeated stops
+    // must not accumulate tint or leave a seam at the fog horizon.
+    const horizon = this.skyMat.uniforms.uHorizon!.value as Color
+    horizon.set(this.palette.canvas)
+    if (night) horizon.lerp(new Color(this.palette.ink), 0.09).lerp(new Color("#645780"), dusk * 0.22)
+    else horizon.lerp(new Color("#ffc49a"), dusk * 0.68)
+    this.fog.color.copy(horizon)
+    this.renderer.setClearColor(horizon, 1)
     this.sun.color.copy(night ? new Color("#b9c8e6") : warm)
     ;(this.skyMat.uniforms.uSun!.value as Vector3).copy(sun.dir)
     ;(this.skyMat.uniforms.uScatter!.value as Color).copy(this.sun.color).multiplyScalar(night ? 0.045 : 0.19 - 0.1 * sun.height)
     this.sun.intensity = night ? 1.3 : 2.3
     this.sun.position.set(sun.dir.x * 6000, sun.dir.y * 6000, sun.dir.z * 6000)
-    this.hemi.color.set(night ? "#5d6a85" : "#f6f8fc")
+    this.hemi.color.set(night ? "#5d6a85" : "#f6f8fc").lerp(new Color(night ? "#907fa2" : "#b8c9ed"), dusk * 0.42)
     this.hemi.groundColor.set(night ? "#1c2028" : "#d9d5cc")
     this.hemi.intensity = night ? 0.9 : 1.35
     this.ground?.setSun(sun.dir)
@@ -840,8 +852,8 @@ export class PhotorealScene {
     if (fly && this.opts.reducedMotion) this.applyPose(arrival.pose)
     else if (fly) {
       const stop = this.goal?.kind === "stop"
-      // A short settle from a little higher and off-axis: enough to arrive, not enough to need other tiles.
-      this.applyPose({ ...arrival.pose, distance: arrival.pose.distance * 1.4, tilt: Math.max(TILT_FLAT, arrival.pose.tilt - 14 * DEG), bearing: arrival.pose.bearing - 16 * DEG })
+      // Start near the flat map and ease down to the planned view.
+      this.applyPose({ ...arrival.pose, distance: arrival.pose.distance * 1.4, tilt: TILT_FLAT, bearing: arrival.pose.bearing - 12 * DEG })
       this.fly(arrival.pose, 2.4, easeOutQuart, false, () => {
         if (stop) this.orbitUntil = performance.now() + ORBIT_SECONDS * 1000
       })
@@ -857,27 +869,37 @@ export class PhotorealScene {
       if (on) pin.button.setAttribute("aria-current", "true")
       else pin.button.removeAttribute("aria-current")
     }
-    const at = this.routed().findIndex((p) => p.stop.id === this.selectedId)
-    this.legs.forEach((leg, i) => {
-      // Leg i runs from stop i to stop i + 1.
-      const hot = at >= 0 && (i === at || i === at - 1)
-      // With a stop selected, its own legs lead and the rest of the day recedes.
-      const dim = at >= 0 && !hot
-      leg.main.material = hot ? this.lineMats.mainHot : dim ? this.lineMats.mainDim : this.lineMats.main
-      leg.casing.material = hot ? this.lineMats.casingHot : dim ? this.lineMats.casingDim : this.lineMats.casing
-      leg.ghost.visible = leg.main.visible && !dim
-      leg.main.renderOrder = hot ? 16 : 14
-      leg.casing.renderOrder = hot ? 15 : 13
-    })
+    this.routeStale = true
     this.invalidate()
   }
 
   private clearLegs() {
-    for (const leg of this.legs) {
-      this.routeGroup.remove(leg.casing, leg.main, leg.ghost)
-      leg.geo.dispose()
+    this.routeGroup.clear()
+    for (const geo of this.routeGeometry) geo.dispose()
+    this.routeGeometry.length = 0
+  }
+
+  // Independent segment pairs keep disjoint legs separate. Share one buffer
+  // across the enamel, casing and occluded silhouette of each visual weight.
+  private routeBatch(segments: number[], weight: "normal" | "hot" | "dim") {
+    if (!segments.length) return
+    const geo = new LineSegmentsGeometry().setPositions(segments)
+    this.routeGeometry.push(geo)
+    const line = (material: LineMaterial, order: number) => {
+      const mesh = new LineSegments2(geo, material)
+      mesh.frustumCulled = false
+      mesh.renderOrder = order
+      this.routeGroup.add(mesh)
     }
-    this.legs = []
+    const mats = this.lineMats
+    if (weight !== "dim") line(mats.ghost, 12)
+    if (weight === "hot") {
+      line(mats.casingHot, 15)
+      line(mats.mainHot, 16)
+    } else {
+      line(weight === "dim" ? mats.casingDim : mats.casing, 13)
+      line(weight === "dim" ? mats.mainDim : mats.main, 14)
+    }
   }
 
   /** The numbered stops, in order: what the route and the tour run through. */
@@ -890,10 +912,12 @@ export class PhotorealScene {
     this.clearLegs()
     const seen = new Set<string>()
     const route = this.routed()
+    const at = route.findIndex((pin) => pin.stop.id === this.selectedId)
+    const foreground: number[] = []
+    const background: number[] = []
     for (let i = 0; i + 1 < route.length; i++) {
       const a = route[i]!
       const b = route[i + 1]!
-      const geo = new LineGeometry()
       const key = [a.stop.id, b.stop.id].sort().join("|")
       const length = Math.hypot(b.local.x - a.local.x, b.local.z - a.local.z)
       // Same pair twice (out and back) or two stops on one spot: nothing to draw.
@@ -901,19 +925,15 @@ export class PhotorealScene {
       const grounded = this.drawUnsnapped || (a.snapped && b.snapped)
       const skip = seen.has(key) || length < 4 || !grounded
       seen.add(key)
-      geo.setPositions(arcPoints({ x: a.local.x, y: a.floor + 3, z: a.local.z }, { x: b.local.x, y: b.floor + 3, z: b.local.z }, 40))
-      const casing = new Line2(geo, this.lineMats.casing)
-      const main = new Line2(geo, this.lineMats.main)
-      const ghost = new Line2(geo, this.lineMats.ghost)
-      ghost.renderOrder = 12
-      for (const mesh of [casing, main, ghost]) {
-        mesh.frustumCulled = false
-        mesh.visible = !skip
+      if (skip) continue
+      const points = arcPoints({ x: a.local.x, y: a.floor + 3, z: a.local.z }, { x: b.local.x, y: b.floor + 3, z: b.local.z }, 40)
+      const out = at < 0 || i === at || i === at - 1 ? foreground : background
+      for (let j = 3; j < points.length; j += 3) {
+        out.push(points[j - 3]!, points[j - 2]!, points[j - 1]!, points[j]!, points[j + 1]!, points[j + 2]!)
       }
-      this.routeGroup.add(ghost, casing, main)
-      this.legs.push({ geo, casing, main, ghost })
     }
-    this.markSelection()
+    this.routeBatch(background, "dim")
+    this.routeBatch(foreground, at < 0 ? "normal" : "hot")
   }
 
   private snapOne(index: number) {
@@ -964,7 +984,7 @@ export class PhotorealScene {
       const lift = Math.min(150, Math.max(5, distance * 0.05)) * small
       pin.head.set(pin.local.x, pin.floor + lift, pin.local.z)
       const radius = Math.min(60, Math.max(2.4, distance * 0.012)) * (pin.stop.id === this.selectedId ? 1.5 : small)
-      this.marks.set(index++, pin.local.x, pin.floor + 0.7, pin.local.z, radius)
+      this.marks.set(index++, pin.local.x, pin.floor + 0.7, pin.local.z, radius, pin.stop.id === this.selectedId)
       if (positions) {
         positions[at++] = pin.local.x
         positions[at++] = pin.floor + 0.7
