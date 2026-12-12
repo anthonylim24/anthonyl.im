@@ -1680,6 +1680,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     toy.jelly.gravity = toyGravity(toy)
     bodies.push(toy.jelly)
     wakeToy(toy)
+    if (reducedMotion) {
+      seat(toy)
+      place(toy.jelly, toy.geo, 1, toy.slot, toy.half[1] + 0.02, toy.depth)
+      return
+    }
     toy.jelly.kick((Math.random() < 0.5 ? -1 : 1) * 2.4, 3.2, 0)
   }
   const wear = (toy: Toy) => {
@@ -1720,6 +1725,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
   /** Send an item up in an arc that comes down over Lim's head. */
   const lob = (toy: Toy) => {
+    wakeToy(toy)
+    follow(toy)
     const g = Math.max(2, -toyGravity(toy)[1] || ITEM_G * air().gravity)
     lim.attach(headTopRest, tmp2)
     const peak = Math.min(topY - toy.r - 0.1, tmp2[1] + 1.25)
@@ -4134,8 +4141,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         // No performance, just the outcome (where there is one).
         if (action === 'remove' && toy.worn) {
           unwear(toy)
-          seat(toy)
-          place(toy.jelly, toy.geo, 1, toy.slot, toy.half[1] + 0.02, toy.depth)
         } else if (action === 'remove') removeToy(toy, false)
         else if (action === 'wear' && (toy.has('hat') || toy.has('glasses'))) wear(toy)
         else if (action === 'eat' && toy.has('edible')) {
