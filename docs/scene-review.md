@@ -30,9 +30,9 @@ Stop footprints now share one instanced plane and a derivative-filtered distance
 
 ### Lab, Little Bite and Home
 
-Lab's glass drop and satellites catch the same moving window on their deformed normals. Four octaves of ink noise now run in a band around the scroll transition. The existing pigment core, spring motion and painted fallback stay intact.
+Lab's glass drop and satellites catch the same moving window on their deformed normals. Four octaves of ink noise now run in a band around the scroll transition. A folded ink surface displaces at the vertices and fine contours resolve at the pixels. A tapered sheet of pigment curls around it in the transmission pass. The drop projects a shadow and a broken crescent of concentrated light onto the ridged card.
 
-Little Bite keeps the baked cutouts, flat quad and subdivided curl. The paper backing has short fibres in sheet coordinates. The shader skips four bevel samples where the roll has turned away. The renderer skips the back draw when even the farthest padded corner cannot turn past 90 degrees. The other page folds and stamps remain DOM artwork.
+Little Bite keeps the baked cutouts, flat quad and subdivided curl. The backing shows short fibres and a trace of the reversed print. Two warm strips bend around the ink relief, which uses the same four samples as the bevel. The shader skips four bevel samples where the roll has turned away. The renderer skips the back draw when even the farthest padded corner cannot turn past 90 degrees. The other page folds and stamps remain DOM artwork.
 
 The static home page has no live 3D renderer. It retains its existing loading cost.
 

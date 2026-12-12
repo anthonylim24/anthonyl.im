@@ -190,12 +190,20 @@ const vec3 WARM = vec3(1.0, 0.95, 0.86);
 const vec2 TUBE = vec2(0.766, -0.643);
 /** The laminate's mirror of the lamp: its soft halo and its spine, as light added at the middle. */
 const float HALO = 0.07;
-const float SPINE = 0.75;
+const float SPINE = 0.58;
 /** How wide the die-cut edge rolls, in css px: wide enough to read as a rim the lamp catches. */
 const float ROLL = 2.6;
 
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+// Use the same four bevel samples to emboss the print under the
+// laminate. Mask the shadow out of the relief at the die-cut edge.
+float heightAt(vec2 p, float lod) {
+  vec4 ink = textureLod(u_face, p, lod);
+  float sheet = smoothstep(0.34, 0.92, ink.a);
+  float value = dot(ink.rgb, vec3(0.24, 0.65, 0.11));
+  return sheet * (0.94 + 0.06 * value);
 }
 float sheetOf(float a) { return smoothstep(0.34, 0.92, a); }
 
@@ -210,7 +218,11 @@ vec2 bandAt(vec3 n) {
   vec2 hit = v_pos.xy + r.xy * (u_light.z - v_pos.z) / r.z - u_light.xy;
   vec2 k = vec2(dot(hit, vec2(-TUBE.y, TUBE.x)), dot(hit, TUBE)) / u_band;
   float q = dot(k, k);
-  return vec2(exp(-0.5 * q), exp(-6.0 * q)) * smoothstep(0.02, 0.3, r.z);
+  // Two long warm strips behind a common diffuser. The embossing
+  // bends them independently over the raised ink when the lamp moves.
+  float strip = abs(abs(k.x) - 0.215);
+  float spine = exp(-26.0 * strip * strip - 5.5 * k.y * k.y);
+  return vec2(exp(-0.5 * q), spine) * smoothstep(0.02, 0.3, r.z);
 }
 
 /**
@@ -245,8 +257,8 @@ void main() {
     vec2 px = 1.0 / (u_half * 2.0);
     vec2 stepUv = ROLL * px;
     float lod = log2(max(1.0, ROLL * u_faceSize.x * px.x)) + 1.0;
-    float ax = sheetOf(textureLod(u_face, v_uv + vec2(stepUv.x, 0.0), lod).a) - sheetOf(textureLod(u_face, v_uv - vec2(stepUv.x, 0.0), lod).a);
-    float ay = sheetOf(textureLod(u_face, v_uv + vec2(0.0, stepUv.y), lod).a) - sheetOf(textureLod(u_face, v_uv - vec2(0.0, stepUv.y), lod).a);
+    float ax = heightAt(v_uv + vec2(stepUv.x, 0.0), lod) - heightAt(v_uv - vec2(stepUv.x, 0.0), lod);
+    float ay = heightAt(v_uv + vec2(0.0, stepUv.y), lod) - heightAt(v_uv - vec2(0.0, stepUv.y), lod);
     vec2 slope = vec2(ax, ay) / 2.0;
     vec2 tilt = vec2(slope.x * u_rot.x - slope.y * u_rot.y, slope.x * u_rot.y + slope.y * u_rot.x);
     n = normalize(n + vec3(-tilt, 0.0) * (1.0 - smoothstep(0.0, 0.5, v_theta)));
@@ -270,7 +282,12 @@ void main() {
     float shade = 0.8 + 0.2 * clamp(lit, 0.0, 1.0);
     // Short paper fibres stay attached to the sheet while it turns.
     float fibre = hash(floor(v_local * vec2(0.34, 1.15))) - 0.5;
-    color = u_back * (shade + 0.035 * fibre);
+    // The adhesive side picks up a little of the reversed print,
+    // especially along the thin sunlit edge of a fold.
+    float grazing = 1.0 - clamp(n.z, 0.0, 1.0);
+    float through = (0.055 + 0.105 * grazing) * sheet;
+    color = mix(u_back, base, through) * (shade + 0.046 * fibre);
+    color += WARM * (0.085 * grazing * grazing);
     alpha = sheet;
   } else {
     // On the page the face is the baked image, contact shadow and all; lifted, only the sheet.
