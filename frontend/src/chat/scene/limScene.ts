@@ -29,7 +29,7 @@ import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
 import { Weather, backdropMaterial, createPlaceUniforms, easePlace } from './env'
-import { bodyRest, createItemMaterials, jellyLook, modelLook, smooth, type ToyLook } from './items'
+import { buildItemModel, bodyRest, createItemMaterials, jellyLook, modelLook, smooth, type ToyLook } from './items'
 import { MODELED, catalogKey, itemBounds, loadToyMesh, toyMeshNow } from './toyMesh'
 import { QUIRKS, clink, tapTraits, tickTraits, type QuirkToy, type Stage } from './quirks'
 import { Fixture, fixtureKind } from './fixtures'
@@ -1411,6 +1411,59 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
 
   // ── Feeding ──────────────────────────────────────────────────────
+  // Keep only presentation geometry. The real toy leaves the solver and the
+  // inventory as usual. These opaque meshes enter the gel's existing stage copy.
+  const meals: { model: ReturnType<typeof buildItemModel>; born: number; radius: number }[] = []
+  let mealFrame = 0
+  const digest = () => {
+    const meal = meals.shift()
+    meal?.model.group.removeFromParent()
+    meal?.model.dispose()
+  }
+  const swallow = (toy: Toy) => {
+    if (meals.length === 3) digest()
+    const mesh = toy.key && toyMeshNow(toy.key)
+    const model = mesh && toy.key ? modelLook(ITEMS[toy.key].spec, mesh, toy.rest, u, itemMats) : buildItemModel(toy.spec, itemMats)
+    model.group.matrixAutoUpdate = true
+    const bounds = new THREE.Box3().setFromObject(model.group)
+    const radius = bounds.getBoundingSphere(new THREE.Sphere()).radius
+    const offset = bounds.getCenter(new THREE.Vector3())
+    for (const child of model.group.children) child.position.sub(offset)
+    scene.add(model.group)
+    meals.push({ model, born: t, radius: Math.max(radius, 0.01) })
+    // Several actions in one chat response can share a presentation frame.
+    // Present the final inventory once more when there is no animation loop.
+    if (reducedMotion && !mealFrame) {
+      mealFrame = requestAnimationFrame(() => {
+        mealFrame = 0
+        if (!gone) stage.requestRender()
+      })
+    }
+  }
+  const floatMeals = () => {
+    while (meals.length && t - meals[0].born >= 9) digest()
+    const { x, z, lo, h, w } = skinBox
+    const unit = Math.min(w, h * 0.55)
+    for (const slot of u.meals) slot.value.set(0, 0, 0, 0)
+    for (let i = 0; i < meals.length; i++) {
+      const { model, born, radius } = meals[i]
+      const age = reducedMotion ? 2 : t - born
+      const dive = THREE.MathUtils.smoothstep(age, 0, 0.75)
+      const fade = 1 - THREE.MathUtils.smoothstep(age, 7, 9)
+      const phase = age * 1.7 + i * 2.4
+      const lane = (i - (meals.length - 1) / 2) * 0.36
+      const group = model.group
+      group.visible = !popped
+      group.scale.setScalar((unit * (meals.length === 1 ? 0.28 : 0.19) * fade) / radius)
+      group.position.set(
+        x + w * (lane + Math.sin(phase) * (meals.length === 1 ? 0.32 : 0.065)),
+        lo + h * (0.43 - dive * 0.17 + Math.cos(phase) * 0.04),
+        z + unit * (0.46 - dive * 0.23 + 0.05 * Math.sin(phase)),
+      )
+      group.rotation.set(0.2 * Math.cos(phase), 0.54 * Math.sin(age + i), -0.42 * Math.sin(phase))
+      u.meals[i].value.set(group.position.x, group.position.y, group.position.z, unit * fade * (meals.length === 1 ? 1 : 0.72))
+    }
+  }
   const eat = (toy: Toy) => {
     quirkOf(toy)?.eaten?.(quirkStage, asQuirk(toy))
     toy.eatenAt = t
@@ -1419,6 +1472,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const inPlay = bodies.indexOf(toy.jelly)
     if (inPlay >= 0) bodies.splice(inPlay, 1)
     later(0.26, () => {
+      if (!toys.includes(toy)) return
+      swallow(toy)
       toy.look.group.visible = toy.shadow.mesh.visible = false
       toy.eatenAt = -1
       toy.backAt = toy.renew ? t + 6 + Math.random() * 3 : Infinity
@@ -3675,6 +3730,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       u.rot.value.setFromMatrix4(rotM4.makeRotationFromQuaternion(quat.set(...lim.rotation)))
       updateShadow(limShadow, lim, 3.4 * lim.scale, 0.62)
     }
+    floatMeals()
     lim.velocity(drift)
     airPockets.step(u.air, t, popped || reducedMotion ? 0 : dt, drift, u.rot.value.elements)
     updateFace(dt)
@@ -3724,6 +3780,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   /** Let go of everything: the host's listeners, the passes, the stage and its GPU, every mesh. */
   const teardown = () => {
     gone = true
+    cancelAnimationFrame(mealFrame)
     pit?.sim?.dispose()
     clearTimeout(pit?.drainTimer)
     clearTimeout(cheerTimer)
@@ -4158,6 +4215,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
           u.tint.value.set(toy.hex)
           u.tintLevel.value = 3
           u.tintAmt.value = 0.56
+          swallow(toy)
           // The clock is stopped, so nothing grows back: a starter bean is gone like anything else.
           removeToy(toy, false)
         }
@@ -4172,6 +4230,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     },
     clear(what) {
       if (what !== 'place') {
+        while (meals.length) digest()
         for (const toy of [...toys]) removeToy(toy, true)
         for (const f of [...fixtures]) removeFixture(f, true)
       }

@@ -81,7 +81,7 @@ import {
 import type { Node } from 'three/webgpu'
 import type { Vec3 } from '../../three/jelly'
 import type { Paint } from '../world/spec'
-import { createProxies, MARGIN, shadeFloor, surfaceLight, type Proxies } from './proxies'
+import { createProxies, GEL_IOR, MARGIN, shadeFloor, surfaceLight, type Proxies } from './proxies'
 
 export type F = Node<'float'>
 export type V2 = Node<'vec2'>
@@ -181,6 +181,7 @@ export function createLimUniforms(night: boolean, lit = false) {
     lit,
     night: uniform(night ? 1 : 0),
     time: uniform(0),
+    meals: Array.from({ length: 3 }, () => uniform(new THREE.Vector4())),
     air: BUBBLES.map(() => uniform(new THREE.Vector4())),
     sad: uniform(0),
     /** How far Lim's squash is from settled (0 at rest, 1 a landing's): its base is rippled while this is up (`aboveBase`). */
@@ -816,7 +817,7 @@ export function limBodyColor(
 type Slot = number | Node<'int'>
 
 /** Gelatin bends light about as much as water (1.33); a little less keeps the stage behind Lim the right way up. */
-const IOR = 1.29
+const IOR = GEL_IOR
 
 /**
  * How far toward white the jelly's milk scatters the room's light by day (`limJelly`): milky jelly
@@ -881,6 +882,7 @@ const DETAIL = 1.5
 
 /** How much of the bend the stage seen through keeps: whole, a ball of jelly shows the sky in its lower half and the floor round Lim never. */
 const LENS = 0.4
+const F0 = ((IOR - 1) / (IOR + 1)) ** 2
 
 /** How far past the jelly a ray heading down may go before it meets the floor; further, it shows the floor's far side as the near. */
 const FLOOR_REACH = 1.6
@@ -920,7 +922,7 @@ class StageCopy extends THREE.ViewportSharedTextureNode {
  * Where the canvas is clear the page shows behind it, in its own colour (`page`). One copy: the two
  * further taps read its texture, since each further node of its kind copies the screen again.
  */
-function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; milk: F }): V3 {
+function seenThrough(exit: V3, out: V3, page: V3, interior: F, { depth, milk }: { depth: F; milk: F }): V3 {
   const onScreen = (p: V3) => {
     const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p, 1))
     const ndc = clip.xy.div(max(clip.w, 1e-3))
@@ -932,7 +934,7 @@ function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; m
   // Three taps on a triangle round the point, wider where the jelly is milky, turned a different way at each
   // pixel (interleaved gradient noise): read up and down the screen only, a hard level edge seen through
   // (a toy's top, the floor's ring) smeared into a vertical streak.
-  const r = float(0.003).add(milk.mul(0.006))
+  const r = mix(float(0.003).add(milk.mul(0.006)), float(0.0011), interior)
   const turn = fract(fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189)).mul(Math.PI * 2)
   // The radius is a share of the screen's height, so across it is scaled to the same pixels.
   // Rotate the same vector ±120° instead of evaluating three sin/cos pairs.
@@ -1024,7 +1026,19 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const { milk, clear } = jellyFilter(s.base, { thick, depth: way.deep })
   // Read from near the unbent chord's far end: bent whole, the lower body's ray leaves high on the back and
   // reads the far floor and the page, so the mat behind Lim never showed.
-  const stage = seenThrough(mix(way.behind, exit, LENS), normalize(mix(eye, out, LENS)), page, { depth: way.depth, milk })
+  // During a swallow focus on the contents, about a third of the way
+  // down the refracted chord. Keep one stage copy and the same three taps.
+  let interior: F = float(0)
+  if (slot === 0) {
+    for (const meal of u.meals) {
+      const delta = meal.xyz.sub(positionWorld)
+      const miss = length(cross(delta, inward)).div(max(meal.w, 0.001))
+      interior = max(interior, smoothstep(0, 0.15, meal.w).mul(smoothstep(0.23, 0.445, miss).oneMinus()))
+    }
+  }
+  const origin = mix(mix(way.behind, exit, LENS), positionWorld.add(inward.mul(thick.div(way.grow).mul(0.32))), interior)
+  const direction = normalize(mix(mix(eye, out, LENS), eye, interior))
+  const stage = seenThrough(origin, direction, page, interior, { depth: way.depth, milk })
   // At night the stage behind is the moon's violet, and multiplied through coral jelly it came out maroon,
   // the floor's violet bleeding into the lower body: by night the jelly takes the stage's light, not its hue.
   const grey = (c: V3) => mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), u.night.mul(NIGHT_GREY))
@@ -1076,7 +1090,10 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // The studio is three analytic emitters. Stretch the strip in elevation,
   // leaving a narrow white line inside a wider coloured shoulder.
   const light = normalize(cameraViewMatrix.mul(vec4(px.key, 0)).xyz)
-  const pane = softbox(light, n.spec, float(0.045), spread).mul(0.027)
+  const fresnel = pow(facing, 5).mul(1 - F0).add(F0)
+  const specular = ggx({ lightDirection: light, f0: vec3(F0), f90: float(1), roughness: float(0.31), normalView: n.spec })
+    .mul(saturate(dot(n.spec, light))).mul(px.keyColor)
+  const pane = softbox(light, n.spec, float(0.045), spread).mul(0.022)
   const r = reflect(positionViewDirection.negate(), n.spec)
   const strip = vec3(r.x.sub(0.87).mul(5), r.y.sub(0.46).mul(2.7), r.z.add(0.15).mul(9))
   const falloff = dot(strip, strip)
@@ -1086,7 +1103,7 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const pearl = pow(saturate(dot(r, vec3(-0.84, 0.46, 0.28))), 76)
   const pin = pow(saturate(dot(r, normalize(vec3(-0.67, 0.66, 0.34)))), 650)
   const lights = vec3(dome.add(rail.mul(1.1)).add(pearl.mul(2)).add(pin.mul(2.4)))
-  const glint = lights.add(px.keyColor.mul(pane.mul(1.48))).add(mix(col('#FFF2C3'), col('#B4E6FF'), u.night).mul(ribbon))
+  const glint = lights.add(specular).add(px.keyColor.mul(pane.mul(1.48))).add(mix(col('#FFF2C3'), col('#B4E6FF'), u.night).mul(ribbon))
   const edgeLight = mix(s.light, col('#FFF0CD'), 0.55).mul(side.mul(1.4).add(key.mul(0.65))).mul(graze)
     .add(vec3(smoothstep(0.42, 0.82, facing).mul(fill).mul(fill).mul(1.75)))
   const band = smoothstep(0.02, 0.23, critical).mul(float(1).sub(smoothstep(0.23, 0.42, critical)))
@@ -1107,7 +1124,12 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // body's milk takes the room's light, and the environment that gives most of it has no gel of its own.
   const rigLight = mix(vec3(1), px.pool as unknown as V3, 0.6)
   const own = output.rgb.mul(rigLight).mul(mix(float(0.7), float(1), touch)).mul(float(1).sub(bub.dark.mul(0.3)))
-  const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(through.mul(backdrop).div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
+  const transmission = through.mul(backdrop).mul(fresnel.oneMinus()).div(EXPOSURE)
+  // Shorter absorption path to floating food. Paint and reflections remain on top.
+  const inner = stage.mul(max(s.base, vec3(0.02)).pow(thick.mul(0.09))).div(EXPOSURE)
+  const window = interior.mul(bare).mul(fresnel.oneMinus()).mul(0.83)
+  const radiance = mix(own.add(transmission), inner.add(sheen).add(air), window)
+  const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(radiance, 0), 1)) as unknown as Node<'vec4'>
   const seen = vec4(toned.rgb, 1)
   const edge = edgeDistance()
   // The base is rippled, by the floor at rest and by the squash at a hop, and a line there drew each
