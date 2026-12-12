@@ -920,7 +920,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const par = { x: 0, y: 0 }
   const f: Face & { blink: number } = { ...FACES[mood], browL: [...FACES[mood].browL], browR: [...FACES[mood].browR], blink: 0 }
   let wasAirborne = false
-  let lastVy = 0
   let brace = 0
   const vbar: Vec3 = [0, 0, 0]
   const prevV: Vec3 = [0, 0, 0]
@@ -2448,8 +2447,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       ? smooth((fall - 3) / 4) * smooth(1 - gap / (fall * 0.16))
       : 0
     brace = ease(brace, flinch, flinch > brace ? 38 : 12, dt)
-    if (wasAirborne && !airborne && lastVy < -2.5) {
-      const impact = -lastVy
+    if (wasAirborne && lim.floorImpact > 2.5) {
+      const impact = lim.floorImpact
       squash.v += Math.min(6.5, impact * 0.62)
       tuft.flick(0, -impact * 0.7, 0)
       if (impact > 4.5) {
@@ -2463,7 +2462,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     lift = ease(lift, airborne || flip ? 1 : 0, airborne || flip ? 14 : 40, dt)
     wasAirborne = airborne
-    lastVy = vbar[1]
 
     // Squash & stretch: sprung, and stretched along the fall while airborne.
     const droop = mood === 'sad' ? FACES.sad.droop : sleep === 'asleep' ? 0.07 : 0
