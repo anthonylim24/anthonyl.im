@@ -35,13 +35,29 @@ type Tone = {
   f: [number, number][]
   gain: number
   dur: number
+  pan?: number
   attack?: number
   delay?: number
   /** Vibrato: [rate Hz, depth Hz]. */
   wobble?: [number, number]
 }
 
-const tone = ({ type = 'sine', f, gain, dur, attack = 0.005, delay = 0, wobble }: Tone) => {
+// Share nine fixed positions. Overlapping hits never drag a ringing note across the stage.
+const positions = new Map<number, StereoPannerNode>()
+function output(ac: AudioContext, bus: GainNode, pan: number) {
+  const slot = Math.round(Math.max(-1, Math.min(1, pan)) * 4)
+  if (!slot || !ac.createStereoPanner) return bus
+  let node = positions.get(slot)
+  if (!node || node.context !== ac) {
+    node = ac.createStereoPanner()
+    node.pan.value = slot * 0.2
+    node.connect(bus)
+    positions.set(slot, node)
+  }
+  return node
+}
+
+const tone = ({ type = 'sine', f, gain, dur, attack = 0.005, delay = 0, pan = 0, wobble }: Tone) => {
   const ac = ensure()
   if (!ac || !master) return
   const t0 = ac.currentTime + delay
@@ -63,12 +79,12 @@ const tone = ({ type = 'sine', f, gain, dur, attack = 0.005, delay = 0, wobble }
   g.gain.setValueAtTime(0.0001, t0)
   g.gain.exponentialRampToValueAtTime(gain, t0 + attack)
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
-  osc.connect(g).connect(master)
+  osc.connect(g).connect(output(ac, master, pan))
   osc.start(t0)
   osc.stop(t0 + dur + 0.02)
 }
 
-const hiss = (gain: number, dur: number, freq: number, delay = 0, kind: BiquadFilterType = 'lowpass') => {
+const hiss = (gain: number, dur: number, freq: number, delay = 0, kind: BiquadFilterType = 'lowpass', pan = 0) => {
   const ac = ensure()
   if (!ac || !master || !noise) return
   const t0 = ac.currentTime + delay
@@ -80,7 +96,7 @@ const hiss = (gain: number, dur: number, freq: number, delay = 0, kind: BiquadFi
   filter.frequency.value = freq
   g.gain.setValueAtTime(gain, t0)
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
-  src.connect(filter).connect(g).connect(master)
+  src.connect(filter).connect(g).connect(output(ac, master, pan))
   src.start(t0)
   src.stop(t0 + dur + 0.02)
 }
@@ -121,14 +137,14 @@ export const sound = {
     tone({ type: 'triangle', f: [[0, f0], [0.07, f0 * 2.1], [0.34, f0 * 0.9]], gain: 0.16 + a * 0.2, dur: 0.36, wobble: [27, 34] })
   },
   /** Soft floor landing. */
-  thud(amt = 0.5) {
+  thud(amt = 0.5, pan = 0) {
     const a = Math.min(1, Math.max(0.1, amt))
-    tone({ f: [[0, 120], [0.12, 52]], gain: 0.2 + a * 0.3, dur: 0.16 })
-    hiss(0.08 + a * 0.1, 0.09, 700)
+    tone({ pan, f: [[0, 120], [0.12, 52]], gain: 0.2 + a * 0.3, dur: 0.16 })
+    hiss(0.08 + a * 0.1, 0.09, 700, 0, 'lowpass', pan)
   },
-  squeak() {
+  squeak(pan = 0) {
     const f0 = (820 + Math.random() * 260) * voice
-    tone({ f: [[0, f0], [0.05, f0 * 1.7], [0.13, f0 * 1.25]], gain: 0.16, dur: 0.15, wobble: [38, 60] })
+    tone({ pan, f: [[0, f0], [0.05, f0 * 1.7], [0.13, f0 * 1.25]], gain: 0.16, dur: 0.15, wobble: [38, 60] })
   },
   pop() {
     tone({ f: [[0, 520], [0.07, 90]], gain: 0.5, dur: 0.1 })
@@ -145,9 +161,9 @@ export const sound = {
   burp() {
     tone({ type: 'sawtooth', f: [[0, 96 * voice], [0.22, 62 * voice]], gain: 0.12, dur: 0.26, wobble: [31, 16] })
   },
-  bonk(amt = 0.6) {
-    tone({ type: 'triangle', f: [[0, 260], [0.09, 120]], gain: 0.2 + amt * 0.2, dur: 0.12 })
-    hiss(0.12, 0.04, 1800)
+  bonk(amt = 0.6, pan = 0) {
+    tone({ type: 'triangle', pan, f: [[0, 260], [0.09, 120]], gain: 0.2 + amt * 0.2, dur: 0.12 })
+    hiss(0.12, 0.04, 1800, 0, 'lowpass', pan)
   },
   chime() {
     ;[659, 831, 988, 1319].forEach((f, i) => tone({ f: [[0, f], [0.3, f]], gain: 0.1, dur: 0.42, delay: i * 0.07 }))
