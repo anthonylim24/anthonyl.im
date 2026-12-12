@@ -48,3 +48,7 @@ The play buttons use the same scene commands as the toy box, without sending cha
 ### Experimental jelly renderer
 
 The lit body and its miniatures use a custom unlit material that integrates light in the shader. It traces a second chord through the squashed proxy ellipsoid for the internal reflection, evaluates the studio highlights analytically and reuses the existing three stage taps. The floor, toys, eyes, postprocessing and low tier retain their own lighting. This approximation omits arbitrary environment reflections on the body.
+
+### Experimental conversation starter
+
+The opening sheet uses the existing Blender stills for question buttons. Show tricks switches the same area to six local stage actions. This switch appears only with an active world and motion enabled. Choosing a question submits its full wording, including when a phone shows just the short label. The post-reply suggestions retain their compact form.
