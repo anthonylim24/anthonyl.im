@@ -1413,14 +1413,18 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // ── Feeding ──────────────────────────────────────────────────────
   // Keep only presentation geometry. The real toy leaves the solver and the
   // inventory as usual. These opaque meshes enter the gel's existing stage copy.
-  const meals: { model: ReturnType<typeof buildItemModel>; born: number; radius: number }[] = []
+  const meals: { model: ReturnType<typeof buildItemModel>; born: number; radius: number; name: string }[] = []
   let mealFrame = 0
-  const digest = () => {
-    const meal = meals.shift()
+  const digest = (index = 0) => {
+    const [meal] = meals.splice(index, 1)
     meal?.model.group.removeFromParent()
     meal?.model.dispose()
   }
   const swallow = (toy: Toy) => {
+    // A static meal never ages out. Refresh repeated foods in place so
+    // feeding the renewable bean cannot accumulate copies on a still stage.
+    const duplicate = reducedMotion ? meals.findIndex(meal => meal.name === toy.spec.name) : -1
+    if (duplicate >= 0) digest(duplicate)
     if (meals.length === 3) digest()
     const mesh = toy.key && toyMeshNow(toy.key)
     const model = mesh && toy.key ? modelLook(ITEMS[toy.key].spec, mesh, toy.rest, u, itemMats) : buildItemModel(toy.spec, itemMats)
@@ -1430,7 +1434,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const offset = bounds.getCenter(new THREE.Vector3())
     for (const child of model.group.children) child.position.sub(offset)
     scene.add(model.group)
-    meals.push({ model, born: t, radius: Math.max(radius, 0.01) })
+    meals.push({ model, name: toy.spec.name, born: t, radius: Math.max(radius, 0.01) })
     // Several actions in one chat response can share a presentation frame.
     // Present the final inventory once more when there is no animation loop.
     if (reducedMotion && !mealFrame) {
@@ -1457,7 +1461,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       group.scale.setScalar((unit * (meals.length === 1 ? 0.28 : 0.19) * fade) / radius)
       group.position.set(
         x + w * (lane + Math.sin(phase) * (meals.length === 1 ? 0.32 : 0.065)),
-        lo + h * (0.43 - dive * 0.17 + Math.cos(phase) * 0.04),
+        lo + h * (0.43 - dive * (meals.length === 3 && i === 1 ? 0.235 : 0.17) + Math.cos(phase) * 0.04),
         z + unit * (0.46 - dive * 0.23 + 0.05 * Math.sin(phase)),
       )
       group.rotation.set(0.2 * Math.cos(phase), 0.54 * Math.sin(age + i), -0.42 * Math.sin(phase))
