@@ -123,7 +123,7 @@ export function HomePage() {
           />
           <div {...sx(home.heroGrid)}>
             <div {...sx(home.heroCopy)}>
-              <motion.p {...enter(reducedMotion, 0)} {...sx(wc.eyebrow)}>
+              <motion.p {...enter(reducedMotion, 0)} {...sx(wc.eyebrow, home.dayLine)}>
                 {now.toLocaleDateString(undefined, { weekday: 'long' })} · BreathFlow
               </motion.p>
               <motion.h1 id="bf-greeting" {...enter(reducedMotion, 0.06)} {...sx('bf-display', wc.pageTitle, home.greeting)}>
@@ -132,7 +132,7 @@ export function HomePage() {
               <motion.div {...enter(reducedMotion, 0.12)}>
                 {isFirstRun ? (
                   <p {...sx(wc.lede, home.lede)}>
-                    One guided breathing session is enough to feel the shift. About 5 minutes.
+                    About {Math.round(windowSeconds / 60)} minutes, or start with one.
                   </p>
                 ) : (
                   <div {...sx(home.streakRow)}>
@@ -147,7 +147,15 @@ export function HomePage() {
                 )}
               </motion.div>
 
-              <motion.div {...enter(reducedMotion, 0.18)} {...sx(home.choosers)}>
+              <Link to={QUICK_PATH} {...sx(btn.base, btn.secondary, home.minute)}>
+                <svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true">
+                  <path fill="currentColor" opacity=".12" d="M2 16Q0 8 7 5T21 2Q32 4 31 14T23 25Q11 29 5 22Z" />
+                  <path fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
+                    d="M2 16Q7 18 11 10T18 11Q23 22 32 12M7 20Q12 20 14 16M21 20Q27 20 30 17" />
+                </svg>
+                Breathe now · 1 min
+              </Link>
+              <motion.div {...enter(reducedMotion, 0.18)} {...sx(home.choosers)} style={{ '--bf-ink': pigment.mass } as CSSProperties}>
                 <LayoutGroup id="home-goal">
                   <div role="group" aria-label="Goal" {...sx(home.chipRow)}>
                     {GOALS.map((option) => (
@@ -156,6 +164,7 @@ export function HomePage() {
                         active={goal === option.id}
                         onClick={() => setGoal(option.id)}
                         label={option.label}
+                        fitPhone
                         layoutId="home-goal-ink"
                       />
                     ))}
@@ -171,6 +180,8 @@ export function HomePage() {
                         label={`${option.label} · ${Math.round(option.seconds / 60)} min`}
                         layoutId="home-length-ink"
                         compact
+                        shortLabel={`${Math.round(option.seconds / 60)} min`}
+                        fitPhone
                       />
                     ))}
                   </div>
@@ -201,8 +212,8 @@ export function HomePage() {
               />
               {!reducedMotion && (
                 <p aria-hidden="true" {...sx(home.hint)}>
-                  <span {...sx(home.hintFine)}>Poke the cat, or drag it. Toss the yarn.</span>
-                  <span {...sx(home.hintTouch)}>Tap or drag the cat. Toss the yarn.</span>
+                  <span {...sx(home.hintFine)}>Drag the cat or toss the yarn.</span>
+                  <span {...sx(home.hintTouch)}>Tap the cat or toss the yarn.</span>
                   <span {...sx(wc.italic, home.hintPigment)}>{pigment.name}</span>
                 </p>
               )}
@@ -310,7 +321,7 @@ function RecommendedBlock({ ranked, reducedMotion }: { ranked: RankedProtocol; r
       style={{ '--bf-ink': paint.mass, '--bf-mass': paint.mass, '--bf-glaze': paint.glaze } as CSSProperties}
     >
       <p {...sx(wc.eyebrow)}>Recommended now</p>
-      <div {...sx(home.recTitleRow)}>
+      <div aria-live="polite" aria-atomic="true" {...sx(home.recTitleRow)}>
         <motion.h2
           key={protocol.id}
           initial={reducedMotion ? false : { opacity: 0, y: 8 }}
@@ -336,7 +347,7 @@ function RecommendedBlock({ ranked, reducedMotion }: { ranked: RankedProtocol; r
         <Link to={startPath} {...sx(btn.base, btn.primary, home.beginBtn)}>
           Begin
         </Link>
-        <Link to={QUICK_PATH} {...sx(btn.base, btn.secondary)}>
+        <Link to={QUICK_PATH} {...sx(btn.base, btn.secondary, home.wideMinute)}>
           Breathe now · 1 min
         </Link>
       </div>
