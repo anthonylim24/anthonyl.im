@@ -180,3 +180,23 @@
   0%, 100% { transform: scale(0.82); opacity: 0.5; }
   50% { transform: scale(1.08); opacity: 1; }
 }
+
+.bf-paper-cat {
+  --bf-cat-paper: #fff7eb;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: color-mix(in srgb, var(--bf-mass) 55%, #251b30);
+  filter: url(#bf-ragged);
+  pointer-events: none;
+}
+.dark .bf-paper-cat {
+  --bf-cat-paper: #e4d7eb;
+  color: #30223e;
+}
+.bf-cat-chest {
+  transform-origin: 50% 80%;
+  transform: scale(calc(1 + var(--bf-amp, 0) * .06), calc(1 + var(--bf-amp, 0) * .15));
+}
+.bf-cat-head { transform: translateY(calc(var(--bf-amp, 0) * -5%)); }
