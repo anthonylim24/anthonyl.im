@@ -173,7 +173,14 @@ const floorTerms = (px: Bodies, p: V3) =>
         const cover = float(1).div(max(pen.mul(pen), 1)).mul(smoothstep(-0.25, 0.25, along))
         const shade = float(1).sub(smoothstep(float(1).sub(pen), pen.add(1), miss)).mul(cover)
         lit.mulAssign(mix(vec3(1), tone.mul(at.w), shade))
-        caustic.addAssign(exp(miss.mul(miss).mul(-1 / (0.45 * 0.45))).mul(cover).mul(at.w))
+        // Refracted sunlight bunches at the edge of the focus. The
+        // second lobe spreads with height and follows the proxy squash.
+        If(at.w.greaterThan(0), () => {
+          const centre = exp(miss.mul(miss).mul(-1 / (0.45 * 0.45)))
+          const edge = miss.sub(pen.mul(0.48).add(0.54))
+          const bow = exp(edge.mul(edge).mul(-48)).mul(0.85)
+          caustic.addAssign(centre.add(bow).mul(cover).mul(at.w))
+        })
         // The body's solid angle from `p`, weighted by how squarely the floor faces it, gone by `REACH`.
         const toward = at.xyz.sub(p)
         const unit = toward.div(length(toward))
