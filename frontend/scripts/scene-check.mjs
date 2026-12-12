@@ -109,7 +109,7 @@ async function city(still) {
   const { PhotorealScene } = await import('/src/pages/Trips/photoreal/scene.ts')
   const anchor = { lng: -9.135, lat: 38.71 }
   const stops = Array.from({ length: 24 }, (_, i) => ({
-    title: 'Stop ' + (i + 1), label: String(i + 1), id: String(i), time: '16:30',
+    title: 'Stop ' + (i + 1), label: String(i + 1), id: String(i), time: '16:30', category: 'museum',
     lng: anchor.lng + 0.0007 * (i % 6), lat: anchor.lat + 0.0008 * Math.floor(i / 6),
   }))
   const noop = () => {}

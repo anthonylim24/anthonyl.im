@@ -6,6 +6,9 @@ import {
   cameraPosition,
   chooseBearing,
   DEG,
+  entryPose,
+  TILT_FLAT,
+  TILT_MAX,
   fitDistance,
   flightSeconds,
   headingBetween,
@@ -244,4 +247,12 @@ describe("route arcs", () => {
     expect(pts.slice(-3)).toEqual([400, 30, 300])
     expect(pts[4 * 3 + 1]).toBeCloseTo(20 + arcLift(500))
   })
+})
+
+it("inherits the chart heading and stays inside the orbit pitch limits", () => {
+  const goal = { x: 1, y: 2, z: 3, distance: 500, bearing: 0, tilt: 54 * DEG }
+  expect(entryPose(goal, { bearing: -14, pitch: 52 })).toEqual({ ...goal, distance: 700, bearing: -14 * DEG, tilt: 52 * DEG })
+  expect(entryPose(goal, { bearing: 0, pitch: 0 }).tilt).toBe(TILT_FLAT)
+  expect(entryPose(goal, { bearing: 0, pitch: 90 }).tilt).toBe(TILT_MAX)
+  expect(entryPose(goal).bearing).toBe(-12 * DEG)
 })

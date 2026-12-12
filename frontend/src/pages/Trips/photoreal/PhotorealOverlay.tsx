@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type PointerEvent as ReactPointerEvent } from "react"
 import { createPortal } from "react-dom"
 import { Box, ChevronLeft, ChevronRight, ExternalLink, Footprints, LocateFixed, Pause, Pencil, Play, Route, Scan, Square, X } from "lucide-react"
 import { stylex, sx } from "@/styles/merge"
@@ -8,6 +8,7 @@ import { externalMapsLink } from "@/lib/externalMaps"
 import { a } from "../atlas.stylex"
 import { useIsDark } from "../map/mapSupport"
 import { IgGlyph } from "../instagram/IgGlyph"
+import type { MapAngles } from "../map/engine"
 import { centroid, type LngLat } from "../map/geo"
 import { formatClock, formatTripDate, itemIcon, plural, resolveAccent, titleCase } from "../meta"
 import type { Trip, TripDay } from "../types"
@@ -43,6 +44,7 @@ export interface PhotorealOverlayProps {
   /** 1-based. */
   dayNumber: number
   initialStopId?: string
+  mapAngles?: RefObject<(() => MapAngles | undefined) | null>
   onClose: () => void
   /** Present when the viewer can edit: close and open that stop's editor. */
   onEditStop?: (itemId: string) => void
@@ -85,7 +87,7 @@ function locate(): Promise<LngLat> {
 /** `empty`: no located stop to stand on yet. `failed`: the engine gave up and has been disposed. */
 type ViewStatus = "empty" | "loading" | "ready" | "failed"
 
-export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, onClose, onEditStop }: PhotorealOverlayProps) {
+export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, mapAngles, onClose, onEditStop }: PhotorealOverlayProps) {
   const stops = useMemo(() => dayStops(day), [day])
   // Places parked under "To schedule" (Instagram imports, mostly): on the map, off the route.
   const parked = useMemo(() => parkedStops(day), [day])
@@ -137,7 +139,7 @@ export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, 
   }
   const sceneStops = useMemo<SceneStop[]>(
     () =>
-      [...stops, ...parked].map((s) => ({ id: s.id, label: s.label, title: s.title, lat: s.lat, lng: s.lng, time: s.item.time, parked: s.parked })),
+      [...stops, ...parked].map((s) => ({ id: s.id, label: s.label, title: s.title, lat: s.lat, lng: s.lng, time: s.item.time, category: s.item.location?.category || s.item.reservation?.type, parked: s.parked })),
     [stops, parked],
   )
   const latest = useRef({ sceneStops, selectedId, wide })
@@ -233,6 +235,7 @@ export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, 
           timezone: trip.timezone,
           date: day.date,
           insets: measure(),
+          mapAngles: mapAngles?.current?.(),
           initialStopId: first.selectedId,
           onSelect: (id) => pick(id),
           onReady: () => {
@@ -283,7 +286,7 @@ export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, 
     }
     // One engine per open; later changes flow through the effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reducedMotion, located])
+  }, [reducedMotion, located, mapAngles])
 
   useEffect(() => {
     sceneRef.current?.setStops(sceneStops)

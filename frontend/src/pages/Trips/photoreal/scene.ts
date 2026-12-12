@@ -31,6 +31,7 @@ import {
   cameraPosition,
   chooseBearing,
   DEG,
+  entryPose,
   easeInOutCubic,
   easeOutQuart,
   fitDistance,
@@ -55,6 +56,8 @@ import { detectTier } from "./deviceTier"
 import type { Ground, GroundPalette } from "./ground"
 import { clockHour, hourIn, sunAt } from "./sun"
 import { stackLabel } from "./stops"
+import type { MapAngles } from "../map/engine"
+import { Landmark } from "./landmark"
 import { SurveyMarks } from "./surveyMarks"
 import { refreshYouAnchor } from "./terrainAnchor"
 import { YouPin, YOU_PIN_HEIGHT } from "./youPin"
@@ -72,6 +75,7 @@ export interface SceneStop extends LngLat {
   title: string
   /** "HH:MM", lights the scene for that hour when the stop is selected. */
   time?: string
+  category?: string
   /** A place on the day but not on its route: a small hollow pin, no number, no arcs. */
   parked?: boolean
 }
@@ -90,6 +94,7 @@ export interface SceneOptions {
   pinLayer: HTMLElement
   /** An element inside the `.trips` token scope, for reading colours. */
   tokens: HTMLElement
+  mapAngles?: MapAngles
   anchor: LngLat
   apiKey?: string
   reducedMotion: boolean
@@ -188,6 +193,7 @@ export class PhotorealScene {
   private readonly sky: Mesh
   private readonly skyMat: ShaderMaterial
   private readonly fog = new FogExp2(0xffffff, 0.00004)
+  private readonly landmark = new Landmark()
   private readonly marks = new SurveyMarks()
   private stemGeo = new LineSegmentsGeometry()
   private stemCount = -1
@@ -344,7 +350,7 @@ export class PhotorealScene {
     this.stems.frustumCulled = false
     this.stems.renderOrder = 22
     this.stems.visible = false
-    this.scene.add(this.routeGroup, this.marks.mesh, this.stems)
+    this.scene.add(this.routeGroup, this.marks.mesh, this.landmark.mesh, this.stems)
 
     const controls = new OrbitControls(this.camera, canvas)
     controls.enableDamping = true
@@ -645,6 +651,7 @@ export class PhotorealScene {
     this.you?.dispose()
     this.env?.dispose()
     this.marks.dispose()
+    this.landmark.dispose()
     this.stemGeo.dispose()
     this.stemMat.dispose()
     Object.values(this.lineMats).forEach((m) => m.dispose())
@@ -873,8 +880,7 @@ export class PhotorealScene {
     if (fly && this.opts.reducedMotion) this.applyPose(arrival.pose)
     else if (fly) {
       const stop = this.goal?.kind === "stop"
-      // Start near the flat map and ease down to the planned view.
-      this.applyPose({ ...arrival.pose, distance: arrival.pose.distance * 1.4, tilt: TILT_FLAT, bearing: arrival.pose.bearing - 12 * DEG })
+      this.applyPose(entryPose(arrival.pose, this.opts.mapAngles))
       this.fly(arrival.pose, 2.4, easeOutQuart, false, () => {
         if (stop) this.orbitUntil = performance.now() + ORBIT_SECONDS * 1000
       })
@@ -884,6 +890,7 @@ export class PhotorealScene {
   // ── Stops: pins, stems, rings, route ────────────────────────────────────
 
   private markSelection() {
+    this.landmark.select(this.pins.find((p) => p.stop.id === this.selectedId)?.stop.category)
     for (const pin of this.pins) {
       const on = pin.stop.id === this.selectedId
       pin.button.classList.toggle("atlas-pin--active", on)
@@ -1002,7 +1009,15 @@ export class PhotorealScene {
     for (const pin of this.pins) {
       const distance = Math.hypot(cam.x - pin.local.x, cam.y - pin.floor, cam.z - pin.local.z)
       const small = pin.stop.parked && pin.stop.id !== this.selectedId ? 0.6 : 1
-      const lift = Math.min(150, Math.max(5, distance * 0.05)) * small
+      const badge = this.landmark.mesh
+      const showBadge = badge.visible && pin.stop.id === this.selectedId
+      const size = Math.min(90, Math.max(3, distance * 0.029))
+      const lift = Math.min(150, Math.max(5, distance * 0.05)) * small + (showBadge ? size * 2 : 0)
+      if (showBadge) {
+        badge.position.set(pin.local.x, pin.floor + size * 0.65, pin.local.z)
+        badge.scale.setScalar(size)
+        badge.rotation.y = Math.atan2(cam.x - pin.local.x, cam.z - pin.local.z) - 0.28
+      }
       pin.head.set(pin.local.x, pin.floor + lift, pin.local.z)
       const radius = Math.min(60, Math.max(2.4, distance * 0.012)) * (pin.stop.id === this.selectedId ? 1.5 : small)
       this.marks.set(index++, pin.local.x, pin.floor + 0.7, pin.local.z, radius, pin.stop.id === this.selectedId)
