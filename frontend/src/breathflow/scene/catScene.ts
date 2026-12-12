@@ -339,6 +339,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const uMouth = uniform(0)
   const uBlush = uniform(0.2)
   const uWhisker = uniform(0)
+  const uBend = uniform(0)
+  let whiskerTip = 0
   const uSquint = uniform(0)
   /** The pool under the cat: x in screen UV, and how far the body is lifted (cat units). */
   const uShadowX = uniform(0.5)
@@ -817,7 +819,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   {
     const { rest, p, front, fur } = restUnit([0, 0])
     const muzzle = paleEdge(0.1, 0.2, length(vec2(abs(p.x).sub(0.07).mul(0.9), p.y.add(0.13))).add(raggedPale(rest))).mul(front)
-    const forehead = smoothstep(0.62, 0.8, abs(p.x.mul(14).fract().sub(0.5)).mul(2).oneMinus())
+    // Comb the stripes out from the brow. Brush edges stay in rest space.
+    const brow = p.x.mul(p.y.mul(8).add(10)).add(raggedPale(rest).mul(2))
+    const forehead = smoothstep(0.45, 0.85, abs(brow.fract().sub(0.5)).mul(2).oneMinus())
       .mul(smoothstep(0.24, 0.36, p.y))
       .mul(float(1).sub(smoothstep(0.1, 0.17, abs(p.x))))
     const jaw = float(1).sub(smoothstep(-0.25, -0.05, p.y))
@@ -894,10 +898,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // Whiskers: three a side, lifting on the inhale.
     let whisk: F = float(0)
     const wx = abs(p.x).sub(0.26)
+    const width = float(0.0075).sub(wx.mul(0.014))
+    const root = p.y.add(0.11).sub(wx.mul(uWhisker))
+    const tip = wx.mul(wx).mul(uBend)
     for (const k of [-1, 0, 1]) {
-      const a = uWhisker.add(k * 0.17)
-      const wy = p.y.add(0.11 - k * 0.012).sub(wx.mul(a))
-      whisk = whisk.add(aaStep(abs(wy).sub(0.0055), 0.005))
+      const wy = root.sub(wx.mul(k * 0.17)).sub(k * 0.012).sub(tip.mul(1 - k * 0.25))
+      whisk = whisk.add(aaStep(abs(wy).sub(width), 0.004))
     }
     whisk = whisk.mul(smoothstep(0, 0.03, wx)).mul(float(1).sub(smoothstep(0.26, 0.34, wx)))
     c = over(c, aInk.mul(0.85), whisk.min(1).mul(0.85).mul(smoothstep(0, 0.25, normalize(rest).z)), 1)
@@ -1764,6 +1770,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       toScreen: (q) => gridAt.add(q.mul(mainScale)),
       centre: toMain(mainAt(spread)),
       edge: (p) => bloomEdge(p, 0).d,
+      tooth: (p) => paperAt(vec2(p.x.div(uAspect), p.y)).g,
       swirl: (p) => noise(p.mul(2.4).add(drift.mul(4))).r,
       // The paper starts with the stain the last exhale left: as far as the
       // breath settles, at half the load.
@@ -2004,6 +2011,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     uMouth.value = f.mouth
     uBlush.value = f.blush
     uWhisker.value = f.whisker
+    // The roots follow the expression. Flexible tips catch up a beat later.
+    whiskerTip = ease(whiskerTip, f.whisker, 6, dt)
+    uBend.value = (whiskerTip - f.whisker) * 3.2 - 0.24 + f.puff * 0.14
 
     const shiver = sample.hold && !reducedMotion ? 0.012 * Math.sin(clock * 9.5) + 0.005 * Math.sin(clock * 15.1) : 0
     const sway = reducedMotion ? 0 : 0.01 * Math.sin(clock * 1.3) + 0.006 * Math.sin(clock * 2.3 + 1.1)
