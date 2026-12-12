@@ -19,10 +19,10 @@ import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
-import { pitBallSize, pitColourOf, pitLayout, pitPalette } from '../../three/pitLayout'
+import { pitColourOf, pitLayout, pitMeshes, pitPalette, pitTopUp } from '../../three/pitLayout'
 import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
-import { dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
+import { bodySpeed, dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
 import { sound } from '../sound'
 import type { Stunt } from '../eggs'
 import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
@@ -58,6 +58,8 @@ import {
   inkOf,
   limBodyColor,
   limJelly,
+  miniCastNode,
+  miniLook,
   paintStage,
   plastic,
   rippleMaterial,
@@ -171,8 +173,10 @@ const MAX_ITEMS = 6
 const PIT_CAP_WEBGPU = 10000
 const PIT_CAP_WEBGL = 4000
 const PIT_COLOURS = ['#9FD3FF', '#FF8FA8', '#FFD25E', '#B7F0A6', '#C7B6FF', '#FFB48A']
-/** Meshes of the six a pour's own colour takes, so the pit has a colour to throw at the fill (`pitPalette`). */
+/** Meshes a pour's own colour takes, so the pit has a colour to throw at the fill (`pitPalette`). The pit
+ * draws one mesh for each of the other five as well, so the dominant is extra rather than instead: `PIT_MESHES`. */
 const PIT_DOMINANT = 2
+const PIT_MESHES = pitMeshes(PIT_COLOURS.length, PIT_DOMINANT)
 const PIT_RATE = 300
 const PIT_POUR_S = 2
 const PIT_FULL_SIZE = 3000
@@ -195,6 +199,8 @@ const PIT_SETTLE_S = 12
  * on every stage, and a letterbox keeps bare mat and strays to the sides instead of a pit to the horizon. */
 const PIT_FILL = 0.4
 const PIT_REACH = 2.8
+/** The least of the picture a gumball may cover, in css pixels across (`pitTopUp`). */
+const MIN_BALL_PX = 12
 const MINI = 0.36
 /** Where the backdrop's ground meets its sky, as a fraction of the canvas height (see env.ts). */
 const HORIZON = 0.47
@@ -435,10 +441,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // outline draws after it, so Lim's own depth hides all of the shell but the band round its edge.
   const pu = createPlaceUniforms()
   const floorPlace = { amount: pu.amount, sky: pu.skyBottom, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }
-  /** Lim's body, or the minis' (`slot`: which proxy is each body's own, `limJelly`): the lit look's jelly, or the toon look's gel. */
-  const bodyMaterial = (n: typeof limN, slot: Parameters<typeof limJelly>[4] = 0): THREE.NodeMaterial => {
-    if (u.proxies) return limJelly(u, u.proxies, n, anchors, slot)
-    const body = limBodyColor(u, n, anchors)
+  /** Lim's body, or the minis' (`slot`: which proxy is each body's own, `limJelly`; `cast`: which of the
+   * litter it is, which gives it its own tint and mouth): the lit look's jelly, or the toon look's gel. */
+  const bodyMaterial = (n: typeof limN, slot: Parameters<typeof limJelly>[4] = 0, cast: Parameters<typeof limJelly>[5] = float(0)): THREE.NodeMaterial => {
+    if (u.proxies) return limJelly(u, u.proxies, n, anchors, slot, cast)
+    const body = limBodyColor(u, n, anchors, 1, cast)
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true })
     m.colorNode = body.color
     m.opacityNode = body.alpha
@@ -1242,13 +1249,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
 
   // ── Mini Lims (the poke-combo easter egg) ────────────────────────
-  type Mini = { jelly: Jelly; geo: THREE.BufferGeometry; parts: THREE.Object3D[]; eyes: THREE.Group[]; shadow: Shadow; nextHop: number }
+  type Mini = { jelly: Jelly; geo: THREE.BufferGeometry; parts: THREE.Object3D[]; eyes: THREE.Group[]; shadow: Shadow; nextHop: number; scale: number; eyeK: number; lid: number; rests: Vec3[] }
   let minis: Mini[] | null = null
   // Their materials exist from the start, so the stage builds them while it loads. The minis are Lim's own
   // jelly (`limJelly`), all of them one mesh and one draw: each vertex carries its mini's proxy slot (the minis
   // fill the proxies first, in order), which gives each its own chord, hem and outline.
   const miniN = { local: normalize(normalView), view: normalize(normalView), spec: normalize(normalView) }
-  const miniMat = bodyMaterial(miniN, attribute('slot', 'float').add(0.5).toInt())
+  const miniSlot = attribute('slot', 'float')
+  const miniMat = bodyMaterial(miniN, miniSlot.add(0.5).toInt(), miniCastNode(miniSlot))
   const miniHull = hullMaterial(ink, 0.02)
   miniHull.visible = !u.lit
   const miniShadow = shadowMaterial(u, PAL.top)
@@ -1257,26 +1265,35 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const minisBody: THREE.Mesh[] = []
   const buildMinis = (): Mini[] => {
     const rest = gumdropRest(2)
-    const built = Array.from({ length: MINIS }, () => {
+    const built = Array.from({ length: MINIS }, (_, i) => {
+      // Which of the litter this one is (`miniLook`): its build, its eyes, and the `cast` the material works
+      // out from the slot it carries in its vertices, which gives it its tint and its mouth.
+      const look = miniLook(i)
+      const scale = MINI * look.build
       const jelly = new Jelly(rest.positions, {
         stiffness: 0.2, beta: 0.3, damping: 1.2, gravity: [0, -16, 0], floor: 0, friction: 0.4, substeps: 2,
       })
       jelly.upright = 0.14
-      jelly.scale = MINI
+      jelly.scale = scale
       const geo = skinnedJellyGeometry(jelly, rest.index)
-      const miniEyes = [0, 1].map((i) => {
+      const miniEyes = [0, 1].map((k) => {
         const group = new THREE.Group()
         const rim = new THREE.Mesh(sphere, eyeHullMat)
         rim.scale.setScalar(1.13)
-        group.add(new THREE.Mesh(sphere, eyeMats[i].mat), rim)
+        group.add(new THREE.Mesh(sphere, eyeMats[k].mat), rim)
         return group
       })
       const shadow = makeShadow(miniShadow)
       const parts = [...miniEyes, shadow.mesh]
       for (const p of parts) p.visible = false
       scene.add(...miniEyes)
-      info.set(jelly, { r: MINI, m: 1 })
-      return { jelly, geo, parts, eyes: miniEyes, shadow, nextHop: 0 }
+      info.set(jelly, { r: scale, m: 1 })
+      return {
+        jelly, geo, parts, eyes: miniEyes, shadow, nextHop: 0, scale,
+        eyeK: look.eye,
+        lid: look.lid,
+        rests: eyeRests.map((e) => [e[0] * look.apart, e[1] + 0.02 * look.cast, e[2]] as Vec3),
+      }
     })
     const verts = built[0].geo.attributes.position.count
     const merged = new THREE.BufferGeometry()
@@ -1334,10 +1351,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     for (const m of minisBody) m.visible = true
     minis.forEach((m, i) => {
       const a = (i / MINIS) * Math.PI * 2
-      place(m.jelly, m.geo, MINI, cx + Math.cos(a) * 0.4, Math.max(0.4, cy) + Math.sin(a) * 0.3, cz * 0.5)
+      place(m.jelly, m.geo, m.scale, cx + Math.cos(a) * 0.4, Math.max(0.4, cy) + Math.sin(a) * 0.3, cz * 0.5)
       m.jelly.kick(Math.cos(a) * 4.5, 4.5 + Math.random() * 3 + Math.sin(a) * 2, (Math.random() - 0.5) * 2)
       m.nextHop = t + 0.9 + Math.random() * 0.6
-      m.jelly.scale = MINI
+      m.jelly.scale = m.scale
       for (const p of m.parts) p.visible = true
       bodies.push(m.jelly)
     })
@@ -2642,8 +2659,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // toys and the fixtures as ellipsoids and colliders, and shove them back a frame later.
   type Pit = ReturnType<typeof makePit>
   let pit: Pit | null = null
+  /** Scratch: a body's velocity this instant, before `bodySpeed` weighs it against the gap. */
+  const inst: Vec3 = [0, 0, 0]
   const makePit = () => {
-    const { slots } = pitLayout(pitCap, PIT_COLOURS.length)
+    const { slots } = pitLayout(pitCap, PIT_MESHES)
     // A gumball covers about 20 px on a desktop stage and less on a phone, so ten segments round is a
     // silhouette whose flats sag half a pixel: at fourteen by ten the pit cost 252 triangles a ball for them.
     const geo = new THREE.SphereGeometry(1, 10, 8)
@@ -2651,8 +2670,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // material, so nothing is recoloured in place (`itemMats` hands the same material to every part of a
     // colour, toys included).
     const mats = PIT_COLOURS.map((hex) => itemMats.fill({ color: hex }))
-    const fills = mats.map((mat) => {
-      const mesh = new THREE.InstancedMesh(geo, mat, slots)
+    const first = pitPalette(PIT_COLOURS.length, 0, PIT_DOMINANT)
+    const fills = first.map((c) => {
+      const mesh = new THREE.InstancedMesh(geo, mats[c], slots)
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       // Each ball's shade: darker the more balls crowd round it, so a pile has depth.
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(slots * 3).fill(1), 3)
@@ -2670,19 +2690,22 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     shadows.renderOrder = 1
     shadows.userData.strength = u.lit ? 0.22 : 0.3
     scene.add(...fills, shadows)
-    const empty: PitQueue = { pending: 0, rate: PIT_RATE, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, arrived: false, frame: undefined }
+    const empty: PitQueue = { pending: 0, rate: PIT_RATE, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, filling: false, arrived: false, frame: undefined }
     return {
       ...empty,
       fills, shadows, mats,
       /** Which colour each mesh draws this pour (`pitPalette`), the pour's own colour first. */
-      palette: PIT_COLOURS.map((_, c) => c),
+      palette: first,
       sim: null as PitSim | null,
       /** Ball size for this pour: the more balls, the smaller, so the pit lies the same depth (`pitBallSize`). */
       size: 1,
+      /** Balls the bed holds at `size`; past it a new ball takes the oldest one's place (`pitTopUp`). */
+      keep: pitCap,
       /** When the last step was sent (wall time, s). */
       sentAt: performance.now() / 1000,
-      /** The bodies the last step was sent, in order, for its pushes. */
+      /** The bodies the last step was sent, in order, for its pushes, and where each of them was then. */
       bodies: [] as Jelly[],
+      at: new WeakMap<Jelly, [number, number, number]>(),
       /** The last step's cost in ms, in the worker, and the simulated seconds the pit has run since the pour
        * began against the wall seconds it was given: both read by the dev frame hook. A pit far behind the
        * wall clock is a machine that cannot afford its steps. */
@@ -2728,15 +2751,21 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       p.palette = pitPalette(PIT_COLOURS.length, Math.random() * PIT_COLOURS.length, PIT_DOMINANT)
       p.palette.forEach((c, m) => (p.fills[m].material = p.mats[c]))
     }
-    p.pending = Math.min(pitCap, p.pending + Math.max(0, Math.floor(n)))
+    // How big a ball of this pour is, and how many of them the bed has room for at that size: on a short
+    // window the balls are held to a size the eye can read as a ball and the rest are not poured (`pitTopUp`).
+    const bed = pitTopUp(p.count, p.pending, Math.max(0, Math.floor(n)), pitCap, pitArea(), PIT_FILL, unit, MIN_BALL_PX)
+    p.size = bed.size
+    p.keep = bed.keep
+    p.pending = bed.pending
     p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
-    p.size = pitBallSize(Math.min(pitCap, p.count + p.pending), pitArea(), PIT_FILL)
     p.drainAt = t + PIT_S
+    // Five thousand gumballs burying the character is the biggest thing that happens on this page, so the
+    // reader who cannot see it is told it is coming and told when it is there -- whether it pours over two
+    // seconds or, under reduced motion, is worked out whole in one worker message that shows nothing for a
+    // couple of seconds while it runs.
+    notice('Filling the ball pit.')
     if (reducedMotion) {
       p.still = true
-      // A still pit is worked out whole in one worker message, which takes a couple of seconds at this many
-      // balls and shows nothing while it runs. The page says so, and says when the balls are there.
-      notice('Filling the ball pit.')
       clearTimeout(p.drainTimer)
       p.drainTimer = setTimeout(() => {
         if (!gone && pit) emptyPit(pit, pit.sim)
@@ -2747,7 +2776,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!p.sim) {
       import('./limPit')
         .then(({ startPit }) => {
-          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_COLOURS.length, reducedMotion ? () => stage.requestRender() : undefined)
+          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_MESHES, reducedMotion ? () => stage.requestRender() : undefined)
         })
         .catch((err: unknown) => {
           // The one easter egg that fetches code: say so rather than swallowing it, and let the next pour
@@ -2793,10 +2822,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         thump(p.centre.x, p.centre.z, 0.5)
       }
       if (got.fresh) showPit(p, got)
-      // The answer that brought the balls of a pit that was empty, every time one does: a pit held off this
-      // notice for the life of the pit object said it once and never again, so every later pour under reduced
-      // motion was filled in silence.
-      if (p.still && p.arrived) notice('The ball pit is here.')
+      // The answer that finished the pour, every time one does: a pit held off this notice for the life of
+      // the pit object said it once and never again, so every later pour was filled in silence.
+      if (p.arrived) notice('The ball pit is here.')
     }
     const now = performance.now() / 1000
     const n = p.still ? placePit(p, p.sim) : dropPit(p, p.sim, now)
@@ -2804,12 +2832,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // Lim, the minis and every toy in play are bodies: ellipsoids the balls push out of and push.
     p.bodies.length = 0
     const sent: PitBody[] = []
+    // How fast each body goes over the gap the pit is about to cover, which is not the same as how fast it is
+    // going this instant (`bodySpeed`).
+    const gap = Math.max(0, now - p.sentAt)
     for (const body of bodies) {
       const i = info.get(body)!
       if (i.toy && (i.toy.worn || i.toy.eatenAt >= 0)) continue
       const b: PitBody = { c: [0, 0, 0], half: [reachOf(body, i, 1, 0, 0), reachOf(body, i, 0, 1, 0), reachOf(body, i, 0, 0, 1)], v: [0, 0, 0] }
       centreOf(body, i, b.c)
-      body.velocity(b.v)
+      body.velocity(inst)
+      bodySpeed(b.c, p.at.get(body), inst, gap, b.v)
+      p.at.set(body, [b.c[0], b.c[1], b.c[2]])
       p.bodies.push(body)
       sent.push(b)
     }
@@ -2826,7 +2859,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       colliders,
       bodies: sent,
       // Over the whole stage, Lim too.
-      drop: { n, rate: p.rate, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size },
+      drop: { n, rate: p.rate, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size, keep: p.keep },
       shocks: p.shocks.splice(0),
       shrink: p.still || t <= p.drainAt ? 1 : Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S),
       frame: p.frame,
@@ -2838,7 +2871,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
   /** Copies the worker's instances into the meshes: only the balls it says are worth drawing. */
   const showPit = (p: Pit, got: PitFrame) => {
-    const at = pitLayout(pitCap, PIT_COLOURS.length)
+    const at = pitLayout(pitCap, PIT_MESHES)
     p.fills.forEach((mesh, c) => {
       const n = got.counts[c] ?? 0
       ;(mesh.instanceMatrix.array as Float32Array).set(got.frame.subarray(at.matrices(c), at.matrices(c) + n * 16))
@@ -2846,7 +2879,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       mesh.count = n
       mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
     })
-    const shadows = got.counts[PIT_COLOURS.length] ?? 0
+    const shadows = got.counts[PIT_MESHES] ?? 0
     ;(p.shadows.instanceMatrix.array as Float32Array).set(got.frame.subarray(at.shadows, at.shadows + shadows * 16))
     p.shadows.count = shadows
     p.shadows.instanceMatrix.needsUpdate = true
@@ -3158,13 +3191,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       syncJellyGeometry(m.geo)
       position.array.set(m.geo.attributes.position.array, i * m.geo.attributes.position.array.length)
       normal.array.set(m.geo.attributes.normal.array, i * m.geo.attributes.normal.array.length)
-      updateShadow(m.shadow, m.jelly, 3.1 * MINI, 0.36)
+      updateShadow(m.shadow, m.jelly, 3.1 * m.scale, 0.36)
       quat.set(...m.jelly.rotation)
-      m.eyes.forEach((eye, i) => {
-        m.jelly.attach(eyeRests[i], tmp)
+      m.eyes.forEach((eye, k) => {
+        m.jelly.attach(m.rests[k], tmp)
         eye.position.set(tmp[0], tmp[1] + up, tmp[2])
         eye.quaternion.copy(quat)
-        eye.scale.set(EYE_R * MINI, EYE_R * MINI, EYE_R * MINI * 0.72)
+        const r = EYE_R * m.scale * m.eyeK
+        eye.scale.set(r, r * m.lid, r * 0.72)
       })
     }
     position.needsUpdate = normal.needsUpdate = before.needsUpdate = true
@@ -3439,7 +3473,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
      * WebGPU builds the pit's seven programs off the main thread, so one draw warms the lot. WebGL2 links
      * each of them on the main thread as it is first drawn, and seven in one draw is one long task of most
      * of a second with a dead chat input behind it, so there they take a frame each with an idle gate
-     * between them — the same budget, in slices a page can answer between.
+     * between them — the same budget, in slices a page can answer between. (Eight meshes, seven programs:
+     * the dominant's two meshes share one material.)
      */
     const warmPitSteps = () => {
       if (reducedMotion) return []

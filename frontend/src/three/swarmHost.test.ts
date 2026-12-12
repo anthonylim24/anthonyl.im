@@ -9,7 +9,7 @@ const step = (over: Partial<PitStep> = {}): PitStep => ({
   colliders: [],
   bodies: [lim()],
   // 2,500 a second is a 5,000-ball pour over the two seconds the scene gives one (`PIT_POUR_S`).
-  drop: { n: 0, rate: 2500, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
+  drop: { n: 0, rate: 2500, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1, keep: 10000 },
   shocks: [],
   shrink: 1,
   ...over,
@@ -92,7 +92,7 @@ describe('PitHost', () => {
     vi.spyOn(Math, 'random').mockImplementation(seeded(5))
     const host = new PitHost(2000, 6)
     // Every ball in this one step: where they land is the point here, not when.
-    const s = step({ bodies: [], drop: { n: 2000, rate: 2000 * 60, minX: -1, maxX: 1, y: 3.2, minZ: -1, maxZ: 1, size: 1 } })
+    const s = step({ bodies: [], drop: { n: 2000, rate: 2000 * 60, minX: -1, maxX: 1, y: 3.2, minZ: -1, maxZ: 1, size: 1, keep: 10000 } })
     host.step(s)
     expect(host.swarm.count).toBe(2000)
     let out = 0
@@ -217,6 +217,20 @@ describe('PitHost', () => {
     // seventh, which is slow motion, and a pour that slow never came to rest.
     expect(slow).toBeLessThan(quick * 0.9)
     expect(slow).toBeGreaterThan(quick / 3)
+  })
+
+  it('covers a whole second of a page that stalled for one, where the machine can afford it', () => {
+    // A page under a slow renderer hands the pit second-long gaps. Covering half of each left the pour, the
+    // sleep timers and the pit's twenty-second life all drifting apart from the wall clock, and a pit of
+    // 10,000 on second-long gaps never came to rest at all. The budget was never the cap that did it:
+    // measured at 10,000 balls, raising the budget to 1,000 ms moved the coverage from 0.496 to 0.500, and
+    // raising this cap moved it to 0.958.
+    const open = { ...step().world, floor: -1e4, top: 1e4, gravity: 4 }
+    const host = new PitHost(4, 1)
+    host.swarm.add(0, 0, 0, 0, 0, 0, 0.1)
+    expect(host.step(step({ bodies: [], dt: 1, world: open })).simS).toBeCloseTo(1, 2)
+    // And no further: a gap longer than that is a stalled tab, which picks up where it was instead of jumping.
+    expect(host.step(step({ bodies: [], dt: 9, world: open })).simS).toBeCloseTo(1, 2)
   })
 
   it('spends its budget on the message in hand, however dear the last one was', () => {

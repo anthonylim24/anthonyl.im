@@ -21,8 +21,10 @@ export type PitQueue = {
   count: number
   awake: number
   dropping: number
-  /** The last answer brought the first balls of a pit that was empty: a still stage says the pit is here on
-   * it. A fact of the answer, not of the pit object, so a pit that drained and was poured again says it too. */
+  /** A pour is on: balls have been handed to the simulation and some are still to come. */
+  filling: boolean
+  /** The last answer finished a pour: every ball asked for is in the pit. A fact of the answer, not of the
+   * pit object, so a pit that drained and was poured again says it is here too. */
   arrived: boolean
   /** The buffer the last answer brought, to hand back with the next step. */
   frame: Float32Array | undefined
@@ -35,12 +37,32 @@ export type PitQueue = {
  */
 export const pushShare = (simS: number, dt: number) => (simS > 1e-6 ? Math.min(1, Math.max(0, dt) / simS) : 1)
 
+/**
+ * How fast a body went, for the gap the simulation is about to cover: no faster than it is going this instant
+ * (`inst`), and no faster than it actually went from `was` to `now` over `gap` seconds. Written into `out`.
+ *
+ * The simulation holds the velocity it is handed for every substep of that gap, so an instant's reading of
+ * Lim's breath caught at the top of its swell read as a body rising steadily for a whole second and shoved
+ * the balls sitting on him aside, every message; measured in the page at a second a frame, that woke a few
+ * dozen balls a message and a few hundred more through them, and the heap stirred itself back to 240 awake
+ * every eight seconds. Over a gap long enough to matter a breath is as much down as up and comes to nothing,
+ * while a hop still throws the balls off him. The instant's reading is the other half of it: a body can be
+ * set down somewhere else outright (a pop, a merge, a toy going home), and a teleport is not a speed.
+ */
+export function bodySpeed(now: readonly number[], was: readonly number[] | undefined, inst: readonly number[], gap: number, out: number[]) {
+  const mean = was && gap > 1e-4 ? [(now[0] - was[0]) / gap, (now[1] - was[1]) / gap, (now[2] - was[2]) / gap] : null
+  const take = mean && Math.hypot(...mean) < Math.hypot(inst[0], inst[1], inst[2]) ? mean : inst
+  out[0] = take[0]
+  out[1] = take[1]
+  out[2] = take[2]
+  return out
+}
+
 /** Takes the simulation's last answer, if one came, into the queue. */
 export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   const got = sim.take()
   if (!got) return null
   q.frame = got.frame
-  q.arrived = !q.count && got.count > 0
   q.count = got.count
   q.awake = got.awake
   // What the step ran out of budget to pour is owed again, as though it had never been handed over, so the
@@ -51,6 +73,10 @@ export function takePit(q: PitQueue, sim: PitSim): PitFrame | null {
   q.pending += left
   q.droppedAt -= left / q.rate
   q.dropping = 0
+  // The answer that finished the pour, whether the pour was two seconds of falling balls or one message that
+  // placed them all: the page says the pit is here.
+  q.arrived = q.filling && !q.pending && got.count > 0
+  if (q.arrived) q.filling = false
   if (!got.count) {
     // Drained: the shocks still queued were for balls that are gone (none were waiting on a step in flight).
     q.shocks.length = 0
@@ -66,6 +92,7 @@ export function dropPit(q: PitQueue, sim: PitSim, now: number): number | null {
   q.pending -= n
   q.droppedAt = q.pending ? q.droppedAt + n / q.rate : now
   q.dropping = n
+  if (n > 0) q.filling = true
   return n
 }
 
@@ -79,6 +106,7 @@ export function placePit(q: PitQueue, sim: PitSim): number | null {
   const n = q.pending
   q.pending = 0
   q.dropping = n
+  if (n > 0) q.filling = true
   return n
 }
 
@@ -94,6 +122,7 @@ export function emptyPit(q: PitQueue, sim: PitSim | null) {
   q.count = 0
   q.awake = 0
   q.dropping = 0
+  q.filling = false
   q.arrived = false
   q.shocks.length = 0
   q.drainAt = Infinity

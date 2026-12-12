@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startPit, type PitSim } from '../scene/limPit'
-import { dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from '../scene/pitQueue'
+import { bodySpeed, dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from '../scene/pitQueue'
 import { PitHost, type PitFrame, type PitStep } from '../../three/swarmHost'
 
 /** The ball pit's worker, answering only when the test says the message has come back. */
@@ -25,7 +25,7 @@ class FakeWorker {
   terminate() {}
 }
 
-const queue = (): PitQueue => ({ pending: 0, rate: 1, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, arrived: false, frame: undefined })
+const queue = (): PitQueue => ({ pending: 0, rate: 1, droppedAt: 0, drainAt: Infinity, shocks: [], count: 0, awake: 0, dropping: 0, filling: false, arrived: false, frame: undefined })
 
 /** Pours `n` balls over the next tenth of a second, as the scene's `pour` does. */
 const pour = (q: PitQueue, n: number, now: number) => {
@@ -41,7 +41,7 @@ const stepFor = (q: PitQueue, n: number, dt: number, over: Partial<PitStep> = {}
   world: { gravity: 16, floor: 0, minX: -4.6, maxX: 4.6, minZ: -2.6, maxZ: 1.6, top: 4, lean: 0.6 },
   colliders: [],
   bodies: [],
-  drop: { n, rate: q.rate, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1 },
+  drop: { n, rate: q.rate, minX: -3.7, maxX: 3.7, y: 3.2, minZ: -2.4, maxZ: 1.4, size: 1, keep: 10000 },
   shocks: q.shocks.splice(0),
   shrink: 1,
   frame: q.frame,
@@ -257,6 +257,27 @@ describe('a still pit (reduced motion)', () => {
     expect(answers).toBe(1)
   })
 
+  it('reports a pour over several steps as arriving when the last of its balls is in, not when the first lands', () => {
+    // The page says "The ball pit is here." on this. The first balls of a 300-ball pour land a frame after it
+    // starts, with the other 290 still in the air, and that is not the pit being here.
+    vi.stubGlobal('Worker', FakeWorker)
+    const sim = startPit(400, 6)
+    const q = queue()
+    let now = 0
+    pour(q, 300, now)
+    const said: number[] = []
+    for (let f = 0; f < 40; f++) {
+      now += 1 / 60
+      frame(q, sim, now)
+      FakeWorker.last?.deliver()
+      takePit(q, sim)
+      if (q.arrived) said.push(q.count)
+    }
+    // Said once, on the answer that brought the three hundredth ball.
+    expect(said).toEqual([300])
+    sim.dispose()
+  })
+
   it('reports the balls arriving on every placement, so a pit poured after a drain says it is here too', () => {
     vi.stubGlobal('Worker', undefined)
     const sim = startPit(200, 6)
@@ -282,5 +303,35 @@ describe('a still pit (reduced motion)', () => {
     place(40)
     expect(q.count).toBe(40)
     expect(q.arrived).toBe(true)
+  })
+})
+
+describe("how fast a body went, for the gap the balls are about to cover", () => {
+  const speed = (now: number[], was: number[] | undefined, inst: number[], gap: number) => bodySpeed(now, was, inst, gap, [0, 0, 0])
+
+  it('reads a breath caught at the top of its swell as the nothing it came to over the gap', () => {
+    // Lim breathing: 1.5 cm of swell at 2.6 rad/s, so up to 4 cm a second this instant, and back where he
+    // started a second later. Handed the instant's reading, the simulation holds it for every substep of
+    // that second: a body climbing 4 cm a second for a second shoves the balls sitting on him aside.
+    expect(speed([0, 0.81, 0], [0, 0.81, 0], [0, 0.039, 0], 1)).toEqual([0, 0, 0])
+    // Half a breath on: still slow, because he has hardly gone anywhere.
+    expect(Math.abs(speed([0, 0.818, 0], [0, 0.81, 0], [0, 0.039, 0], 1)[1])).toBeLessThan(0.01)
+  })
+
+  it('still throws the balls off a body that really went somewhere', () => {
+    // A hop: a metre up over the gap, and going up when it was read.
+    expect(speed([0, 1.8, 0], [0, 0.8, 0], [0, 5, 0], 1)[1]).toBeCloseTo(1, 5)
+    // A short gap: the two readings agree, which is every machine that keeps its frame rate.
+    expect(speed([0, 0.9, 0], [0, 0.8, 0], [0, 6, 0], 1 / 60)[1]).toBeCloseTo(6, 5)
+  })
+
+  it('is not fooled by a body set down somewhere else outright', () => {
+    // A pop, a merge, a toy going home: `place` moves a body two units in one frame, and that is not a speed.
+    expect(speed([2, 0.8, 0], [0, 0.8, 0], [0, 0, 0], 1 / 60)).toEqual([0, 0, 0])
+  })
+
+  it('has only the instant to go on for a body the pit has not seen before', () => {
+    expect(speed([0, 0.81, 0], undefined, [0, 0.039, 0], 1)).toEqual([0, 0.039, 0])
+    expect(speed([0, 0.81, 0], [0, 0.4, 0], [0, 0.039, 0], 0)).toEqual([0, 0.039, 0])
   })
 })

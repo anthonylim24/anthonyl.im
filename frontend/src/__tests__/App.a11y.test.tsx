@@ -97,4 +97,22 @@ describe('chatbot accessibility', () => {
     // overwritten by its end: what a reader who cannot see the stage is told about the pit never arrived.
     await waitFor(() => expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain('Filling the ball pit.'))
   })
+
+  it("announces the stage's notice again when the stage says the same thing twice", async () => {
+    // A ball pit that failed to load and failed again writes the same words into the region. Written into the
+    // same node, that is no change at all, and assistive tech reads a live region when its contents change.
+    show()
+    const stage = screen.getByRole('status', { name: "Lim's stage" })
+    const changes: string[] = []
+    new MutationObserver(() => changes.push(stage.textContent ?? '')).observe(stage, { childList: true, characterData: true, subtree: true })
+
+    fireEvent.change(screen.getByLabelText('Ask about Anthony'), { target: { value: 'ball pit!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    await waitFor(() => expect(changes).toHaveLength(1))
+    fireEvent.change(screen.getByLabelText('Ask about Anthony'), { target: { value: 'ball pit!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    await waitFor(() => expect(changes).toHaveLength(2))
+
+    expect(changes).toEqual(['Filling the ball pit.', 'Filling the ball pit.'])
+  })
 })

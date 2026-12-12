@@ -15,19 +15,30 @@ export const pitLayout = (cap: number, colours: number) => {
 export const pitCountOf = (count: number, colours: number, c: number) => Math.max(0, Math.ceil((count - c) / colours))
 
 /**
- * Which colour each of the pit's meshes draws: `many` of them the pour's own, the rest the others in turn.
+ * Which colour each of the pit's meshes draws: `many` of them the pour's own, then every other colour once.
+ * So there are `pitMeshes(colours, many)` meshes, not `colours` of them.
  *
  * Equal parts of six pastels is a pit with no colour. Its mean is the beige left over once the six cancel,
  * and that beige's hue is noise -- drop any one of the six and it swings 350 degrees -- so a fill gelled
  * towards it carried the same tint whatever the pit. A pour takes one of the six for a third of its balls
  * instead, and the fill carries that colour (`pitColourOf`).
+ *
+ * The dominant's extra meshes are its own, never another colour's: fitted into `colours` meshes, `many` of
+ * them the dominant's, only `colours - many` were left for the `colours - 1` others and the last of them was
+ * bound to no mesh at all, so a six-colour pit drew five of its pastels and the sixth could tint the fill
+ * only on the one pour in six where it was itself the dominant.
  */
 export const pitPalette = (colours: number, dominant: number, many: number) => {
   const d = ((Math.floor(dominant) % colours) + colours) % colours
-  const own = Math.max(1, Math.min(colours - 1, many))
-  const rest = Array.from({ length: colours }, (_, i) => i).filter((i) => i !== d)
-  return Array.from({ length: colours }, (_, i) => (i < own ? d : rest[(i - own) % rest.length]))
+  const own = pitOwn(colours, many)
+  const rest = Array.from({ length: colours - 1 }, (_, i) => (d + 1 + i) % colours)
+  return [...Array.from({ length: own }, () => d), ...rest]
 }
+
+const pitOwn = (colours: number, many: number) => Math.max(1, Math.min(colours - 1, Math.floor(many)))
+
+/** How many instanced meshes a pit of `colours` colours draws, `many` of them the pour's own colour. */
+export const pitMeshes = (colours: number, many: number) => pitOwn(colours, many) + colours - 1
 
 /** The pit's colour: the one whose meshes hold the most of the balls the frame draws. A tie goes to the
  * pour's own colour, which `pitPalette` puts first. */
@@ -59,3 +70,36 @@ const MAX_SIZE = 1.2
  */
 export const pitBallSize = (n: number, area: number, fill: number) =>
   Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.cbrt((area * fill) / (Math.max(1, n) * BALL_VOLUME))))
+
+/** A ball of this `size` is this many css pixels across, on a stage of `perUnit` pixels to the world unit. */
+export const pitBallPx = (size: number, perUnit: number) => 2 * (BALL_R + BALL_SPREAD / 2) * size * perUnit
+
+/**
+ * How many balls of what size to pour: `n` of them sized to lie `fill` deep over `area`, then held to cover
+ * at least `leastPx` of the picture, spending the balls that no longer fit on the depth of the bed instead of
+ * the fineness of its grain.
+ *
+ * `area` bounds how wide a pour spreads, so on a stage with room the ball keeps its size against Lim however
+ * big the window is. It says nothing about a *short* window, where the whole picture shrinks: the stage a
+ * 640 x 420 window gives is 640 x 150 css pixels, and the same 5,000 balls came out 6.7 px across there
+ * against 22.5 px on a 1280 x 800 one. At 6.7 px a gumball is not a thing any more, it is grain, and the
+ * pit's whole charm is that each ball is a thing. The same volume of gumballs, fewer and bigger, is a pit;
+ * five thousand of them is a texture.
+ */
+export const pitPour = (n: number, area: number, fill: number, perUnit: number, leastPx: number) => {
+  const want = pitBallSize(n, area, fill)
+  const size = Math.min(MAX_SIZE, Math.max(want, leastPx / Math.max(1e-6, pitBallPx(1, perUnit))))
+  return { size, n: Math.max(1, Math.min(n, Math.round(n * (want / size) ** 3))) }
+}
+
+/**
+ * A request for `n` more balls on a pit holding `count` with `pending` still to fall: the size they come at, the
+ * balls the bed holds at that size (`keep`, past which each new ball takes the oldest one's place) and the balls
+ * still to pour. On a short window `pitPour` pours a share of what was asked; the request is cut by that share
+ * rather than by the balls already down, so asking again on a full pit renews it instead of pouring nothing.
+ */
+export const pitTopUp = (count: number, pending: number, n: number, cap: number, area: number, fill: number, perUnit: number, leastPx: number) => {
+  const total = Math.max(1, Math.min(cap, count + pending + n))
+  const bed = pitPour(total, area, fill, perUnit, leastPx)
+  return { size: bed.size, keep: bed.n, pending: Math.min(bed.n, pending + Math.round(n * (bed.n / total))) }
+}
