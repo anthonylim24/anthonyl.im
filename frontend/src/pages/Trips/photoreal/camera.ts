@@ -198,13 +198,21 @@ export function mixPose(from: Pose, to: Pose, k: number, t: number): Pose {
   const travel = Math.hypot(to.x - from.x, to.z - from.z)
   const cruise = Math.max(from.distance, to.distance)
   const lift = Math.max(0, Math.min(travel * 0.6, 2200) - (cruise - Math.min(from.distance, to.distance)) * 0.5)
+  // Track a shallow dolly curve through turns. Pull back toward a plan
+  // view at cruise, then settle into the destination pitch. Both offsets
+  // have zero velocity at either end and vanish for an in-place orbit.
+  const arc = Math.sin(Math.PI * t) ** 2
+  const turn = angleDelta(from.bearing, to.bearing)
+  const bend = Math.sin(turn) * Math.min(0.09, 150 / Math.max(1, travel)) * arc
+  const pitch = from.tilt + (to.tilt - from.tilt) * k
+  const pull = Math.min(12 * DEG, Math.max(0, pitch - TILT_FLAT), travel / Math.max(1, cruise) * 0.18)
   return {
-    x: from.x + (to.x - from.x) * k,
+    x: from.x + (to.x - from.x) * k - (to.z - from.z) * bend,
     y: from.y + (to.y - from.y) * k,
-    z: from.z + (to.z - from.z) * k,
-    distance: from.distance + (to.distance - from.distance) * k + lift * Math.sin(Math.PI * t) ** 2,
-    bearing: from.bearing + angleDelta(from.bearing, to.bearing) * k,
-    tilt: from.tilt + (to.tilt - from.tilt) * k,
+    z: from.z + (to.z - from.z) * k + (to.x - from.x) * bend,
+    distance: from.distance + (to.distance - from.distance) * k + lift * arc,
+    bearing: from.bearing + turn * k,
+    tilt: pitch - pull * arc,
   }
 }
 

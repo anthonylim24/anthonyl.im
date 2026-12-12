@@ -211,6 +211,16 @@ describe("flights", () => {
     expect(Math.abs(angleDelta(mid.bearing, Math.PI))).toBeLessThan(1 * DEG)
   })
 
+  it("banks the path into a turn and opens the view at cruise", () => {
+    const from: Pose = { x: 0, y: 0, z: 0, distance: 600, bearing: 0, tilt: 54 * DEG }
+    const to = { ...from, x: 8000, bearing: 90 * DEG }
+    const mid = mixPose(from, to, 0.5, 0.5)
+    expect(mid.z).toBeCloseTo(150)
+    expect(mid.tilt).toBeCloseTo(42 * DEG)
+    expect(mixPose(from, { ...to, bearing: -to.bearing }, 0.5, 0.5).z).toBeCloseTo(-mid.z)
+    expect(mixPose(from, { ...to, x: 0 }, 0.5, 0.5).tilt).toBe(from.tilt)
+  })
+
   it("does not lift when only zooming in on the spot", () => {
     const from: Pose = { x: 0, y: 0, z: 0, distance: 4000, bearing: 0, tilt: 14 * DEG }
     const to: Pose = { ...from, distance: 1500, tilt: 46 * DEG }

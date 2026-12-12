@@ -1726,6 +1726,14 @@ html.dark .trips .maplibregl-ctrl-attrib-button {
   opacity: 1;
 }
 
+.photoreal-pin__time {
+  margin-inline-end: 8px;
+  padding-inline-end: 8px;
+  border-inline-end: 1px solid var(--trips-line);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
 .photoreal-pin__name {
   position: absolute;
   left: calc(100% + 12px);
