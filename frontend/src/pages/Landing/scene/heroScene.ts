@@ -11,6 +11,7 @@
 import * as THREE from 'three/webgpu'
 import {
   Fn,
+  If,
   abs,
   color,
   cross,
@@ -28,6 +29,7 @@ import {
   normalize,
   pass,
   positionGeometry,
+  positionViewDirection,
   pow,
   reflect,
   screenUV,
@@ -240,6 +242,16 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
   glass.positionNode = soft.position
   glass.normalNode = transformNormalToView(paintedNormal(soft.normal, normalTex, 0.55, uPaint))
 
+  // A tall reflected window moves with the same key as the paint.
+  // Use the displaced surface, so a poke stretches the reflection too.
+  const windowLight = (normal: V3) => {
+    const ray = reflect(positionViewDirection.negate(), normalize(normal))
+    const delta = ray.sub(uLight).mul(vec3(5, 2.1, 3))
+    const d2 = dot(delta, delta)
+    return vec3(1, 0.98, 0.94).mul(exp(d2.mul(-0.85)).mul(0.16).add(float(1).sub(smoothstep(0.34, 0.62, d2)).mul(0.42)))
+  }
+  glass.emissiveNode = windowLight(transformNormalToView(soft.normal))
+
   const RADIUS_GEO = narrow() ? [128, 96] : [192, 144]
   const droplet = new THREE.Mesh(new THREE.SphereGeometry(1, RADIUS_GEO[0], RADIUS_GEO[1]), glass)
   scene.add(droplet)
@@ -280,6 +292,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const s = softSurface(satRadial, vec3(0, 1, 0), float(0))
     satGlass.positionNode = s.position
     satGlass.normalNode = transformNormalToView(s.normal)
+    satGlass.emissiveNode = windowLight(transformNormalToView(s.normal))
   }
   const satGeo = new THREE.SphereGeometry(1, 64, 48)
   const satellites = [
@@ -308,9 +321,14 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     // grows with scroll, a thin ultramarine bleed ahead of it, and a band of
     // pigment just inside. A sliver of ink always holds the bottom edge.
     const yb = float(1).sub(st.y)
-    const n = mx_fractal_noise_float(vec3(st.x.mul(uAspect).mul(2.4), st.y.mul(2.4), T.mul(0.035)), 4, 2, 0.5)
-    const front = uDissolve.mul(1.25).add(0.05).add(n.mul(uDissolve.mul(0.1).add(0.035)))
-    const e = yb.sub(front)
+    // Only the advancing edge needs four octaves of noise. Leave room
+    // on either side for the noise envelope, bleed and pigment band.
+    const width = uDissolve.mul(0.1).add(0.035)
+    const e = yb.sub(uDissolve.mul(1.25).add(0.05)).toVar()
+    If(abs(e).lessThan(width.mul(3).add(0.04)), () => {
+      const n = mx_fractal_noise_float(vec3(st.x.mul(uAspect).mul(2.4), st.y.mul(2.4), T.mul(0.035)), 4, 2, 0.5)
+      e.subAssign(n.mul(width))
+    })
     const ink = float(1).sub(smoothstep(-0.002, 0.002, e))
     const bleed = float(1).sub(smoothstep(0, 0.018, e)).mul(float(1).sub(ink)).mul(0.22)
     const band = smoothstep(-0.03, -0.002, e).mul(ink)

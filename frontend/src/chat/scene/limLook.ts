@@ -896,7 +896,7 @@ function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; m
     return vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5))
   }
   const toFloor = float(FLOOR_Y).sub(exit.y).div(min(out.y, -1e-3)).clamp(0, FLOOR_REACH)
-  const reach = mix(float(BEHIND), toFloor, smoothstep(-0.05, -0.25, out.y))
+  const reach = mix(float(BEHIND), toFloor, smoothstep(0.05, 0.25, out.y.negate()))
   const at = mix(screenUV, onScreen(exit.add(out.mul(reach))), smoothstep(0.05, 0.6, depth)).clamp(0.002, 0.998)
   // Three taps on a triangle round the point, wider where the jelly is milky, turned a different way at each
   // pixel (interleaved gradient noise): read up and down the screen only, a hard level edge seen through
@@ -904,13 +904,18 @@ function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; m
   const r = float(0.003).add(milk.mul(0.006))
   const turn = fract(fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189)).mul(Math.PI * 2)
   // The radius is a share of the screen's height, so across it is scaled to the same pixels.
-  const tapAt = (k: number) => {
-    const a = turn.add((k * Math.PI * 2) / 3)
-    return at.add(vec2(cos(a).mul(screenSize.y.div(screenSize.x)), sin(a)).mul(r)).clamp(0.001, 0.999)
+  // Rotate the same vector ±120° instead of evaluating three sin/cos pairs.
+  const x = cos(turn)
+  const y = sin(turn)
+  const radius = vec2(screenSize.y.div(screenSize.x), 1).mul(r)
+  const tapAt = (v: V2) => at.add(v.mul(radius)).clamp(0.001, 0.999)
+  const copy = new StageCopy(tapAt(vec2(x, y)))
+  const tap = (side: number) => {
+    const s = side * Math.sqrt(3) / 2
+    const v = vec2(x.mul(-0.5).sub(y.mul(s)), y.mul(-0.5).add(x.mul(s)))
+    return texture(copy.value, tapAt(v)) as unknown as Node<'vec4'>
   }
-  const copy = new StageCopy(tapAt(0))
-  const tap = (k: number) => texture(copy.value, tapAt(k)) as unknown as Node<'vec4'>
-  const stage = (copy as unknown as Node<'vec4'>).add(tap(1)).add(tap(2)).div(3)
+  const stage = (copy as unknown as Node<'vec4'>).add(tap(1)).add(tap(-1)).div(3)
   return stage.rgb.add(page.mul(float(1).sub(stage.a))) as unknown as V3
 }
 
@@ -1023,15 +1028,22 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   m.colorNode = mix(milky.mul(mix(float(0.06), float(1), milk)), body.color, body.paint).mul(hold)
   // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
   // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
-  const focus = pow(saturate(dot(exitN, px.key.negate())), 28).mul(float(1).sub(exp(thick.mul(-1.2)))).mul(float(1).sub(body.paint))
+  // The broad focus breaks into a brighter crescent around its edge.
+  // Use the refracted exit normal so it rolls with the squash and the key.
+  const alignment = saturate(dot(exitN, px.key.negate()))
+  const caustic = smoothstep(0.885, 0.955, alignment).mul(float(1).sub(smoothstep(0.955, 0.985, alignment)))
+  const focus = pow(alignment, 28).add(caustic.mul(0.48)).mul(float(1).sub(exp(thick.mul(-1.2)))).mul(float(1).sub(body.paint))
   const pool = warm.mul(px.keyColor).mul(focus.mul(mix(float(1.4), float(0.6), u.night)))
   // At night the jelly glows from inside just within its outline, where little jelly lies between the
   // eye and the light behind, as a back-lit sweet's edge does; its middle stays as dark as the night.
   // Not through the face painted on it, which would wash out. The band follows the unbent chord, which
   // falls to nothing at the outline (the bent one never falls below about a radius, so a glow by it
   // barely showed and Lim's edge sank into the night).
-  const thin = smoothstep(0.05, 0.35, way.depth).mul(float(1).sub(smoothstep(0.35, 1.1, way.depth))).mul(0.3)
-  const inner = mix(s.base, col(PAL.glow), 0.5).mul(u.night).mul(thin).mul(float(1).sub(body.paint).mul(1.1))
+  const thin = smoothstep(0.05, 0.35, way.deep).mul(float(1).sub(smoothstep(0.35, 1.1, way.deep))).mul(0.3)
+  // Thin jelly also transmits the studio rim by day. Use size-corrected
+  // depth so a miniature gets a lit edge instead of a lit centre.
+  const rimFacing = saturate(dot(exitN, px.rim))
+  const inner = mix(s.base, col(PAL.glow), 0.5).mul(mix(rimFacing, float(1), u.night)).mul(thin).mul(float(1).sub(body.paint).mul(1.1))
   // The cheeks sit where the night jelly is darkest, and a blush there read as a bruise: by night it glows
   // faintly, a milky pink, from inside. A beaming face's fuller blush glows no brighter than the face.
   const flush = mix(col(PAL.blush), vec3(1), 0.5).mul(body.blush.min(0.6).mul(u.night).mul(0.17))
@@ -1160,7 +1172,11 @@ export function createEyeMaterial(lim: LimUniforms, side: number) {
 
   // Iris: plum up top, a warm crescent underneath (where the light pools).
   let iris: V3 = mix(col(PAL.irisLight), col(PAL.iris), smoothstep(-0.75, 0.25, q.y.div(IR)))
-  iris = iris.mul(sin(ang.mul(22)).mul(0.06).add(1))
+  const radial = r.div(IR)
+  const fibres = sin(ang.mul(22).add(radial.mul(3))).mul(0.1)
+  const arc = smoothstep(0.54, 0.68, radial).mul(float(1).sub(smoothstep(0.68, 0.86, radial)))
+  const honey = arc.mul(saturate(q.y.negate().div(IR)))
+  iris = iris.mul(fibres.add(1)).add(col('#FFBD72').mul(honey.mul(0.38)))
   iris = mix(iris, col(PAL.pupil), smoothstep(0.74, 1, r.div(IR)))
   c = mix(c, iris, aaStep(r.sub(IR), 0.02).mul(plain))
   c = mix(c, col(PAL.pupil), aaStep(r.sub(PR), 0.02).mul(plain))
@@ -1342,7 +1358,9 @@ export const FLOOR_Y = -0.045
 
 /** The studio rug's radius in world units, scaled by its spread (`rugGrow`), and its scalloped edge in the same units. */
 function rugShape(u: LimUniforms, wp: V2) {
-  return { r: length(wp).div(max(u.rugGrow, 0.01)), edge: float(1.6).add(cos(atan(wp.y, wp.x).mul(18)).mul(0.035)) }
+  const angle = atan(wp.y, wp.x)
+  const scale = max(u.rugGrow, 0.01)
+  return { r: length(wp).div(scale), edge: float(1.6).add(cos(angle.mul(18)).mul(0.035)), angle, scale }
 }
 
 /** The dot grid's cell offset at `wp` (from the cell's middle) and how far that is. */
@@ -1355,16 +1373,16 @@ function dotCell(wp: V2) {
  * The floor's own colour at `wp` (world x, z) before any light: the studio's rug and dots, or the place's
  * ground, each edge as soft as a pixel.
  */
-export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2): V3 {
+function floorColor(u: LimUniforms, place: FloorPlace, wp: V2, shape: ReturnType<typeof rugShape>, cell: ReturnType<typeof dotCell>): V3 {
   return Fn(() => {
     // Patterns fade out toward the horizon before they can shimmer.
     const far = smoothstep(-6, -1.5, wp.y)
-    const { r, edge } = rugShape(u, wp)
+    const { r, edge, angle } = shape
     const ea = fwidth(r).mul(1.5)
     const rug = float(1).sub(smoothstep(edge.sub(ea), edge.add(ea), r))
     const ring = smoothstep(1.16, 1.18, r).mul(float(1).sub(smoothstep(1.24, 1.26, r)))
     const grid = wp.mul(1.5)
-    const { dd } = dotCell(wp)
+    const { dd } = cell
     const aa = fwidth(dd).mul(1.2)
     const dots = float(1).sub(smoothstep(float(0.085).sub(aa), float(0.085).add(aa), dd)).mul(far)
     const dotCol = mix(col('#F7CDBF'), col('#3B3170'), u.night).toVar()
@@ -1394,7 +1412,15 @@ export function floorColor(u: LimUniforms, place: FloorPlace, wp: V2): V3 {
     const rugCol = mix(mix(col('#C8F0E0'), col('#3D3474'), u.night), place.rug as unknown as V3, place.amount)
     const ringCol = mix(mix(col('#A6E3CA'), col('#4F4592'), u.night), (place.rug as unknown as V3).mul(0.86), place.amount)
     const onRug = mix(c, rugCol, rug.mul(mix(float(1), float(0.82), u.disco)))
-    return mix(onRug, ringCol, ring.mul(rug))
+    // A running stitch just inside the scallops. Filter both axes and
+    // fade to plain fabric when the advancing hem is smaller than a pixel.
+    const hem = abs(r.sub(edge).add(0.115))
+    const thread = float(1).sub(smoothstep(0.014, ea.add(0.019), hem))
+    const stitch = smoothstep(-0.5, 0.15, cos(angle.mul(54)))
+    const resolved = float(1).sub(smoothstep(0.04, 0.12, ea))
+    const cloth = mix(onRug, ringCol, ring.mul(rug))
+    const floss = mix(col('#FFFCED'), col('#AEA3EE'), u.night)
+    return mix(cloth, floss, thread.mul(stitch).mul(resolved).mul(0.88).mul(rug))
   })() as unknown as V3
 }
 
@@ -1412,12 +1438,12 @@ function ramp(a: number, b: number, x: F): { v: F; d: F } {
  * drawn, worked out in closed form at the pixel (each part is a smoothstep, whose slope is known): no
  * texture, no pass, no second sample.
  */
-function floorShade(u: LimUniforms, px: Proxies, place: FloorPlace, wp: V2, c: V3): V3 {
+function floorShade(u: LimUniforms, px: Proxies, place: FloorPlace, wp: V2, c: V3, shape: ReturnType<typeof rugShape>, cell: ReturnType<typeof dotCell>): V3 {
   const toKey = normalize(vec2(px.key.x, px.key.z).add(vec2(1e-4, 0)))
-  const { r, edge } = rugShape(u, wp)
+  const { r, edge } = shape
   // How fast the rug's radius and a dot's grow toward the key.
-  const dr = dot(normalize(wp.add(vec2(1e-4, 0))), toKey).div(max(u.rugGrow, 0.01))
-  const { off, dd } = dotCell(wp)
+  const dr = dot(normalize(wp.add(vec2(1e-4, 0))), toKey).div(shape.scale)
+  const { off, dd } = cell
   const ddr = dot(off.div(max(dd, 1e-3)), toKey).mul(1.5)
   const tuft = ramp(0.02, 0.11, dd)
   const mat = ramp(-0.05, 0.02, r.sub(edge))
@@ -1475,8 +1501,10 @@ export function floorMaterial(u: LimUniforms, place: FloorPlace) {
     mat.roughnessNode = float(0.06)
   }
   const wp = positionWorld.xz as V2
-  const c = floorColor(u, place, wp)
-  mat.colorNode = u.proxies ? shadeFloor(u.proxies, wp, floorShade(u, u.proxies, place, wp, c), floorLook(u)) : c
+  const shape = rugShape(u, wp)
+  const cell = dotCell(wp)
+  const c = floorColor(u, place, wp, shape, cell)
+  mat.colorNode = u.proxies ? shadeFloor(u.proxies, wp, floorShade(u, u.proxies, place, wp, c, shape, cell), floorLook(u)) : c
   mat.opacityNode = floorOpacity(wp)
   return mat
 }

@@ -38,7 +38,7 @@ const LIGHT: Palette = {
   building: "#dedbd1",
   buildingTop: "#f6f4ee",
   label: "#22262b",
-  labelMuted: "#6c7178",
+  labelMuted: "#4b525b",
   labelWater: "#5f8494",
   halo: "rgba(241,240,235,0.9)",
   horizon: "#dfe9ee",
@@ -58,7 +58,7 @@ const DARK: Palette = {
   building: "#232930",
   buildingTop: "#39414b",
   label: "#b9b7b1",
-  labelMuted: "#7b8089",
+  labelMuted: "#abb5c2",
   labelWater: "#4f7183",
   halo: "rgba(11,13,16,0.6)",
   horizon: "#1b2a3a",
@@ -138,7 +138,14 @@ export function buildMapStyle(dark: boolean, opts: { labels?: boolean } = {}): S
       "fog-ground-blend": 0.4,
       "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, dark ? 0.9 : 0.6, 5, dark ? 0.6 : 0.35, 7, 0],
     },
-    light: { anchor: "viewport", position: [1.4, 210, 38], intensity: dark ? 0.35 : 0.5, color: "#ffffff" },
+    // Raking light only at street scale, where the chart has room
+    // for relief. Keep the compass and street labels independent of it.
+    light: {
+      anchor: "viewport",
+      position: [1.4, 210, 48],
+      intensity: ["interpolate", ["linear"], ["zoom"], 13.2, 0.25, 15, dark ? 0.42 : 0.56],
+      color: dark ? "#d6e6ff" : "#fff6e9",
+    },
     glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     sources: {
       omt: {
@@ -248,7 +255,17 @@ export function buildMapStyle(dark: boolean, opts: { labels?: boolean } = {}): S
             14.2,
             ["coalesce", ["get", "render_height"], 6],
           ],
-          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          // Raised floors must rise with their roofs. A fixed base can
+          // otherwise sit above the interpolated roof during a zoom.
+          "fill-extrusion-base": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            13.2,
+            0,
+            14.2,
+            ["coalesce", ["get", "render_min_height"], 0],
+          ],
           "fill-extrusion-opacity": dark ? 0.92 : 0.9,
           "fill-extrusion-vertical-gradient": true,
         },
@@ -278,12 +295,12 @@ export function buildMapStyle(dark: boolean, opts: { labels?: boolean } = {}): S
           "symbol-placement": "line",
           "text-field": NAME as never,
           "text-font": REGULAR,
-          "text-size": 10.5,
+          "text-size": 12,
           "text-letter-spacing": 0.04,
         },
-        paint: { "text-color": p.labelMuted, "text-halo-color": p.halo, "text-halo-width": 1.2 },
+        paint: { "text-color": p.labelMuted, "text-halo-color": p.halo, "text-halo-width": 1.6 },
       },
-      place("place-hood", ["suburb", "neighbourhood", "quarter"], [[11, 9.5], [15, 12]], {
+      place("place-hood", ["suburb", "neighbourhood", "quarter"], [[11, 10], [15, 13]], {
         minzoom: 11,
         color: p.labelMuted,
         upper: true,

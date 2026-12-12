@@ -573,11 +573,13 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
   easePlace(pu, site, 1)
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(40, 30),
+    // Stop where floorOpacity reaches zero. Transparent fragments
+    // beyond the fade still cost a full floor shader and write depth.
+    new THREE.PlaneGeometry(24, 25.5),
     floorMaterial(u, floorPlace),
   )
   floor.rotation.x = -Math.PI / 2
-  floor.position.z = 3
+  floor.position.z = 5.25 // z = -7.5 … 18
   floor.position.y = FLOOR_Y
   const setRung = (rung: Rung) => post?.setRung(rung)
   scene.add(floor)

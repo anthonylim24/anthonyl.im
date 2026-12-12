@@ -73,6 +73,7 @@ import {
   sin,
   cos,
   smoothstep,
+  step,
   texture,
   uniform,
   uv,
@@ -801,7 +802,14 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   {
     const { rest, p, front, fur } = restUnit([0, 0])
     const chest = paleEdge(0.12, 0.3, length(vec2(p.x.mul(1.2), p.y.sub(-0.05).mul(0.8))).add(raggedPale(rest))).mul(front)
-    catBodyMat.fragmentNode = out(paint(pigmentMix(rest), 0.62, { pale: chest, occ: OCC.body, fur, soft: float(0.6) }))
+    // Three tapered strokes curl around each flank. Use the same broken
+    // pigment edge as the bib, anchored to the jelly before deformation.
+    const side = abs(p.x)
+    const band = p.y.add(side.mul(side).mul(0.48)).add(raggedPale(rest).mul(0.3))
+    const taper = smoothstep(0.3, 0.56, side).mul(smoothstep(-0.24, -0.14, band)).mul(float(1).sub(smoothstep(0.23, 0.29, band)))
+    const stripes = smoothstep(0.22, 0.48, abs(fract(band.mul(6)).sub(0.5))).mul(taper)
+    const coat = paint(pigmentMix(rest), 0.62, { pale: chest, occ: OCC.body, fur, soft: float(0.6) })
+    catBodyMat.fragmentNode = out(glazeOn(coat, uAMass, stripes.mul(0.28)))
   }
 
   // Cat head: wash + forehead stripes, pale muzzle, painted face.
@@ -830,8 +838,10 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // as light (their colours, not their absorbance) so their edges don't
     // turn green. Shut, the eye is an arc (‿ relaxed or ∩ happy).
     const aPupil = aInk.mul(1.5).add(0.8) as V3
-    for (const cx of [-0.235, 0.235]) {
-      const q = p.sub(vec2(cx, 0.06))
+    // Fold at the nose. Each fragment shades just its own eye, keeping
+    // the signed offset so both eyes reflect the same upper-left window.
+    {
+      const q = p.sub(vec2(mix(-0.235, 0.235, step(0, p.x)), 0.06))
       const ry = uOpen.max(1).mul(0.115)
       const e = length(vec2(q.x.div(0.098), q.y.div(ry))).sub(1)
       const lidY = mix(ry.mul(-1.1), ry.mul(1.15), saturate(uOpen)).sub(ry.mul(0.45).mul(q.x.div(0.098).pow(2)))
@@ -844,11 +854,15 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       const lines = max(rim, lidLine)
       // The lid's shadow on the top of the iris.
       const shadow = smoothstep(-0.05, 0.08, q.y).mul(0.4).add(smoothstep(-0.05, 0, q.y.sub(lidY)).mul(0.5))
-      const T = mix(mix(exp(A.iris.mul(shadow.add(0.85)).negate()), exp(aPupil.negate()), pupil), exp(aInk.negate()), lines)
+      // The lower iris catches a sliver of paper light under the pupil.
+      const crescent = smoothstep(0.12, 0.78, q.y.negate().div(ry)).mul(float(1).sub(smoothstep(-0.34, -0.08, e)))
+      const T = mix(mix(exp(A.iris.mul(shadow.add(0.85).sub(crescent.mul(0.43))).negate()), exp(aPupil.negate()), pupil), exp(aInk.negate()), lines)
       const aEye = log(T.max(1e-4)).negate() as V3
       const area = max(crisp(e.sub(0.1)).mul(under), lidLine.mul(float(1).sub(shut)))
       c = over(c, aEye, area.mul(front), max(pupil, lines))
-      const spark = crisp(length(q.sub(vec2(-0.028, ry.mul(0.42)))).sub(0.022)).mul(crisp(e)).mul(under)
+      const window = crisp(length(q.sub(vec2(-0.028, ry.mul(0.42)))).sub(0.024))
+      const bounce = crisp(length(q.sub(vec2(0.035, ry.mul(-0.36)))).sub(0.011))
+      const spark = max(window, bounce).mul(crisp(e)).mul(under)
       c = over(c, glint, spark.mul(front))
       // The arc is gone before the opening eye shows, or for a frame it hangs
       // over the eye like a worried brow.
@@ -879,14 +893,13 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
 
     // Whiskers: three a side, lifting on the inhale.
     let whisk: F = float(0)
-    for (const s of [-1, 1]) {
-      for (const k of [-1, 0, 1]) {
-        const a = uWhisker.add(k * 0.17)
-        const wx = p.x.mul(s).sub(0.26)
-        const wy = p.y.add(0.11 - k * 0.012).sub(wx.mul(a)) // y along the line
-        whisk = whisk.add(aaStep(abs(wy).sub(0.0055), 0.005).mul(smoothstep(0, 0.03, wx)).mul(float(1).sub(smoothstep(0.26, 0.34, wx))))
-      }
+    const wx = abs(p.x).sub(0.26)
+    for (const k of [-1, 0, 1]) {
+      const a = uWhisker.add(k * 0.17)
+      const wy = p.y.add(0.11 - k * 0.012).sub(wx.mul(a))
+      whisk = whisk.add(aaStep(abs(wy).sub(0.0055), 0.005))
     }
+    whisk = whisk.mul(smoothstep(0, 0.03, wx)).mul(float(1).sub(smoothstep(0.26, 0.34, wx)))
     c = over(c, aInk.mul(0.85), whisk.min(1).mul(0.85).mul(smoothstep(0, 0.25, normalize(rest).z)), 1)
     catHeadMat.fragmentNode = out(c)
   }
@@ -908,7 +921,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const tailAlong = attribute<'vec3'>('along', 'vec3')
   const tailTurn = tailAlong.y.mul(Math.PI * 2)
   const tailFur = varying(vec2(tailAlong.x.mul(0.25).add(cos(tailTurn).mul(0.08)), sin(tailTurn).mul(0.08))) as V2
-  const tailMat = washMat(mix(uAGlaze, uAMass, 0.45) as V3, 0.82, { occ: OCC.low, fur: tailFur })
+  const rings = smoothstep(0.16, 0.32, abs(fract(tailAlong.x.add(0.18)).sub(0.5)))
+  const tailMat = washMat(mix(uAGlaze, uAMass, 0.45) as V3, rings.mul(0.36).add(0.66), { occ: OCC.low, fur: tailFur })
 
   // Puffball: a glossy bubblegum-pink ball with Kirby's face: tall navy eyes
   // that turn blue toward the bottom under a big glint, rosy oval cheeks just
@@ -1730,7 +1744,16 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
 
     const vd = length(st.sub(0.5).mul(vec2(1, 0.9)))
     const vig = mix(1, mix(0.9, 0.78, uNight), smoothstep(0.42, 0.98, vd).mul(uVignette))
-    return vec4(mix(day, night, uNight).mul(vig), 1)
+    // Uniform branches. Only the theme crossfade needs both full-screen
+    // optical models. Keep the texture reads and derivatives shared.
+    const sheet = vec3(0).toVar()
+    If(uNight.lessThan(1), () => {
+      sheet.assign(day)
+    })
+    If(uNight.greaterThan(0), () => {
+      sheet.assign(mix(sheet, night, uNight))
+    })
+    return vec4(sheet.mul(vig), 1)
   }
   // The main bloom runs as wet paint where the GPU can compute and nobody
   // asked for stillness; `?quality=base|high` forces a tier (for comparing).
@@ -1871,6 +1894,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     absorbance(massColor, uAMass.value)
     absorbance(glazeColor, uAGlaze.value)
     uNight.value += (nightTarget - uNight.value) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 4))
+    if (Math.abs(nightTarget - uNight.value) < 1e-4) uNight.value = nightTarget
     catNear.setResolutionScale(1 / (16 * renderer.getPixelRatio()))
     uBreath.value += (a - uBreath.value) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 6))
     if (sim && dt > 0) {

@@ -14,6 +14,7 @@ import * as THREE from 'three/webgpu'
 import {
   float,
   Fn,
+  If,
   metalness,
   mix,
   mrt,
@@ -114,23 +115,29 @@ function upsample(glass: TextureNode, marks: TextureNode, depth: TextureNode, ca
     const at = uv()
     const near = reference('near', 'float', camera)
     const far = reference('far', 'float', camera)
-    const z = (p: Node<'vec2'>) => perspectiveDepthToViewZ(depth.sample(p).r, near, far)
-    const spread = glass.sample(at).level(float(2)).a.mul(BLUR_PER_UNIT).add(1).min(BLUR_MAX).toVar()
-    const lod = spread.log2().toVar()
-    const step = vec2(spread).div(vec2(textureSize(depth) as unknown as Node<'uvec2'>).mul(scale))
-    const here = z(at).toVar()
-    const sum = vec3(0).toVar()
-    const weight = float(0).toVar()
-    for (const [x, y] of TAPS) {
-      const p = at.add(step.mul(vec2(x, y))).toVar()
-      const reflects = shine(marks.sample(p)).greaterThan(0).select(float(1), float(0))
-      const flush = float(1).sub(z(p).sub(here).abs().div(here.abs().mul(spread.mul(0.04)))).clamp(0, 1)
-      const w = reflects.mul(flush).toVar()
-      sum.addAssign(glass.sample(p).level(lod).rgb.mul(w))
-      weight.addAssign(w)
-    }
-    const inside = shine(marks).greaterThan(0).select(float(1), float(0))
-    return sum.div(weight.max(1e-4)).mul(weight.mul(0.25).smoothstep(0.25, 1)).mul(inside)
+    const z = (p: Node<'vec2'>) => perspectiveDepthToViewZ(depth.sample(p).level(float(0)).r, near, far)
+    // Most pixels (sky, jelly, matte toys) cannot reflect. Skip all
+    // fourteen dependent reads there. Explicit mip levels inside the
+    // branch avoid implicit derivatives across a silhouette.
+    const reflection = vec3(0).toVar()
+    If(shine(marks).greaterThan(0), () => {
+      const spread = glass.sample(at).level(float(2)).a.mul(BLUR_PER_UNIT).add(1).min(BLUR_MAX).toVar()
+      const lod = spread.log2().toVar()
+      const step = vec2(spread).div(vec2(textureSize(depth) as unknown as Node<'uvec2'>).mul(scale))
+      const here = z(at).toVar()
+      const sum = vec3(0).toVar()
+      const weight = float(0).toVar()
+      for (const [x, y] of TAPS) {
+        const p = at.add(step.mul(vec2(x, y))).toVar()
+        const reflects = shine(marks.sample(p).level(float(0))).greaterThan(0).select(float(1), float(0))
+        const flush = float(1).sub(z(p).sub(here).abs().div(here.abs().mul(spread.mul(0.04)))).clamp(0, 1)
+        const w = reflects.mul(flush).toVar()
+        sum.addAssign(glass.sample(p).level(lod).rgb.mul(w))
+        weight.addAssign(w)
+      }
+      reflection.assign(sum.div(weight.max(1e-4)).mul(weight.mul(0.25).smoothstep(0.25, 1)))
+    })
+    return reflection
   })() as unknown as Node<'vec3'>
 }
 
