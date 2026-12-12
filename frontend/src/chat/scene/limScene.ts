@@ -58,6 +58,8 @@ import {
   inkOf,
   limBodyColor,
   limJelly,
+  miniCastNode,
+  miniLook,
   paintStage,
   plastic,
   rippleMaterial,
@@ -439,10 +441,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   // outline draws after it, so Lim's own depth hides all of the shell but the band round its edge.
   const pu = createPlaceUniforms()
   const floorPlace = { amount: pu.amount, sky: pu.skyBottom, floor: pu.floor, dots: pu.dots, rug: pu.rug, pattern: pu.pattern }
-  /** Lim's body, or the minis' (`slot`: which proxy is each body's own, `limJelly`): the lit look's jelly, or the toon look's gel. */
-  const bodyMaterial = (n: typeof limN, slot: Parameters<typeof limJelly>[4] = 0): THREE.NodeMaterial => {
-    if (u.proxies) return limJelly(u, u.proxies, n, anchors, slot)
-    const body = limBodyColor(u, n, anchors)
+  /** Lim's body, or the minis' (`slot`: which proxy is each body's own, `limJelly`; `cast`: which of the
+   * litter it is, which gives it its own tint and mouth): the lit look's jelly, or the toon look's gel. */
+  const bodyMaterial = (n: typeof limN, slot: Parameters<typeof limJelly>[4] = 0, cast: Parameters<typeof limJelly>[5] = float(0)): THREE.NodeMaterial => {
+    if (u.proxies) return limJelly(u, u.proxies, n, anchors, slot, cast)
+    const body = limBodyColor(u, n, anchors, 1, cast)
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true })
     m.colorNode = body.color
     m.opacityNode = body.alpha
@@ -1247,13 +1250,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
 
   // ── Mini Lims (the poke-combo easter egg) ────────────────────────
-  type Mini = { jelly: Jelly; geo: THREE.BufferGeometry; parts: THREE.Object3D[]; eyes: THREE.Group[]; shadow: Shadow; nextHop: number }
+  type Mini = { jelly: Jelly; geo: THREE.BufferGeometry; parts: THREE.Object3D[]; eyes: THREE.Group[]; shadow: Shadow; nextHop: number; scale: number; eyeK: number; lid: number; rests: Vec3[] }
   let minis: Mini[] | null = null
   // Their materials exist from the start, so the stage builds them while it loads. The minis are Lim's own
   // jelly (`limJelly`), all of them one mesh and one draw: each vertex carries its mini's proxy slot (the minis
   // fill the proxies first, in order), which gives each its own chord, hem and outline.
   const miniN = { local: normalize(normalView), view: normalize(normalView), spec: normalize(normalView) }
-  const miniMat = bodyMaterial(miniN, attribute('slot', 'float').add(0.5).toInt())
+  const miniSlot = attribute('slot', 'float')
+  const miniMat = bodyMaterial(miniN, miniSlot.add(0.5).toInt(), miniCastNode(miniSlot))
   const miniHull = hullMaterial(ink, 0.02)
   miniHull.visible = !u.lit
   const miniShadow = shadowMaterial(u, PAL.top)
@@ -1262,26 +1266,35 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const minisBody: THREE.Mesh[] = []
   const buildMinis = (): Mini[] => {
     const rest = gumdropRest(2)
-    const built = Array.from({ length: MINIS }, () => {
+    const built = Array.from({ length: MINIS }, (_, i) => {
+      // Which of the litter this one is (`miniLook`): its build, its eyes, and the `cast` the material works
+      // out from the slot it carries in its vertices, which gives it its tint and its mouth.
+      const look = miniLook(i)
+      const scale = MINI * look.build
       const jelly = new Jelly(rest.positions, {
         stiffness: 0.2, beta: 0.3, damping: 1.2, gravity: [0, -16, 0], floor: 0, friction: 0.4, substeps: 2,
       })
       jelly.upright = 0.14
-      jelly.scale = MINI
+      jelly.scale = scale
       const geo = skinnedJellyGeometry(jelly, rest.index)
-      const miniEyes = [0, 1].map((i) => {
+      const miniEyes = [0, 1].map((k) => {
         const group = new THREE.Group()
         const rim = new THREE.Mesh(sphere, eyeHullMat)
         rim.scale.setScalar(1.13)
-        group.add(new THREE.Mesh(sphere, eyeMats[i].mat), rim)
+        group.add(new THREE.Mesh(sphere, eyeMats[k].mat), rim)
         return group
       })
       const shadow = makeShadow(miniShadow)
       const parts = [...miniEyes, shadow.mesh]
       for (const p of parts) p.visible = false
       scene.add(...miniEyes)
-      info.set(jelly, { r: MINI, m: 1 })
-      return { jelly, geo, parts, eyes: miniEyes, shadow, nextHop: 0 }
+      info.set(jelly, { r: scale, m: 1 })
+      return {
+        jelly, geo, parts, eyes: miniEyes, shadow, nextHop: 0, scale,
+        eyeK: look.eye,
+        lid: look.lid,
+        rests: eyeRests.map((e) => [e[0] * look.apart, e[1] + 0.02 * look.cast, e[2]] as Vec3),
+      }
     })
     const verts = built[0].geo.attributes.position.count
     const merged = new THREE.BufferGeometry()
@@ -1339,10 +1352,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     for (const m of minisBody) m.visible = true
     minis.forEach((m, i) => {
       const a = (i / MINIS) * Math.PI * 2
-      place(m.jelly, m.geo, MINI, cx + Math.cos(a) * 0.4, Math.max(0.4, cy) + Math.sin(a) * 0.3, cz * 0.5)
+      place(m.jelly, m.geo, m.scale, cx + Math.cos(a) * 0.4, Math.max(0.4, cy) + Math.sin(a) * 0.3, cz * 0.5)
       m.jelly.kick(Math.cos(a) * 4.5, 4.5 + Math.random() * 3 + Math.sin(a) * 2, (Math.random() - 0.5) * 2)
       m.nextHop = t + 0.9 + Math.random() * 0.6
-      m.jelly.scale = MINI
+      m.jelly.scale = m.scale
       for (const p of m.parts) p.visible = true
       bodies.push(m.jelly)
     })
@@ -3177,13 +3190,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       syncJellyGeometry(m.geo)
       position.array.set(m.geo.attributes.position.array, i * m.geo.attributes.position.array.length)
       normal.array.set(m.geo.attributes.normal.array, i * m.geo.attributes.normal.array.length)
-      updateShadow(m.shadow, m.jelly, 3.1 * MINI, 0.36)
+      updateShadow(m.shadow, m.jelly, 3.1 * m.scale, 0.36)
       quat.set(...m.jelly.rotation)
-      m.eyes.forEach((eye, i) => {
-        m.jelly.attach(eyeRests[i], tmp)
+      m.eyes.forEach((eye, k) => {
+        m.jelly.attach(m.rests[k], tmp)
         eye.position.set(tmp[0], tmp[1] + up, tmp[2])
         eye.quaternion.copy(quat)
-        eye.scale.set(EYE_R * MINI, EYE_R * MINI, EYE_R * MINI * 0.72)
+        const r = EYE_R * m.scale * m.eyeK
+        eye.scale.set(r, r * m.lid, r * 0.72)
       })
     }
     position.needsUpdate = normal.needsUpdate = before.needsUpdate = true

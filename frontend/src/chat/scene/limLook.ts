@@ -599,14 +599,43 @@ function skin(u: LimUniforms, base: V3, reach: F) {
   }
 }
 
+/**
+ * Which of the litter a mini Lim is. The six are one model, one mesh and one draw (`limJelly`), and left at
+ * that they read as a model copied six times rather than as six little characters. Each carries its own
+ * number instead -- `cast`, about -1 to 1 -- and everything about it follows from that one number: how big
+ * it is, how wide its mouth sits and which way it curves, how warm its jelly is, and (its own, since its
+ * eyes are its own meshes) how big its eyes are, how far apart they sit and how far its lids come down.
+ *
+ * The material works the same number out from the slot each mini carries in its vertices, so the scene and
+ * the shader agree about which mini is which: `miniCastNode` is `cast` in TSL.
+ */
+const MINI_CAST = 2.4
+const MINI_CAST0 = 0.9
+export const miniCastNode = (slot: F) => sin(slot.mul(MINI_CAST).add(MINI_CAST0))
+export const miniLook = (i: number) => {
+  const cast = Math.sin(i * MINI_CAST + MINI_CAST0)
+  return {
+    cast,
+    /** Times `MINI`: the smallest of the six is about four fifths of the biggest. */
+    build: 1 + 0.22 * cast,
+    /** Times the eye's own radius, and how far down the lid comes over it. */
+    eye: 1 + 0.18 * Math.cos(i * 1.9 + 0.4),
+    lid: 1 - 0.24 * (0.5 + 0.5 * Math.sin(i * 3.1 + 1.2)),
+    /** Times the gap between Lim's own eyes. */
+    apart: 1 + 0.16 * Math.cos(i * 1.7),
+  }
+}
+
 type FaceAnchors = { restC: Vec3; eyeX: number; eyeY: number }
 
 /** Lim's skin at this point of the body: coral, warmer up top, paler on the belly, with a bean's tint blooming out from the belly. */
-function bodySkin(u: LimUniforms, view: V3, a: FaceAnchors) {
+function bodySkin(u: LimUniforms, view: V3, a: FaceAnchors, cast: F) {
   const rest = attribute('rest', 'vec3') as unknown as V3
   const rn = normalize(rest.sub(vec3(...a.restC)))
   const front = smoothstep(0.3, 0.55, rn.z).mul(smoothstep(0.3, 0.55, view.z))
-  let base: V3 = mix(col(PAL.bottom), col(PAL.top), smoothstep(-0.8, 0.9, rest.y))
+  // `cast` is 0 for Lim and each mini's own number for a mini: the same jelly, mixed a shade warmer or
+  // cooler, so a litter of six reads as six of them rather than one copied six times.
+  let base: V3 = mix(col(PAL.bottom), col(PAL.top), smoothstep(-0.8, 0.9, rest.y)).mul(vec3(1, 1, 1).add(vec3(0.1, -0.015, -0.1).mul(cast)))
   const belly = float(1).sub(smoothstep(0.22, 0.62, length(vec2(rest.x.mul(0.85), rest.y.add(0.42))))).mul(front)
   base = mix(base, col(PAL.belly), belly.mul(0.55))
   // The tint spreads from the belly outward (a bloom, not a waterline).
@@ -665,12 +694,14 @@ export function limBodyColor(
   n: { view: V3; spec: V3 },
   a: FaceAnchors,
   window = 1,
+  /** 0 for Lim; a mini's own number, about -1 to 1, which gives it its own tint and its own mouth. */
+  cast: F = float(0),
 ): { color: V3; alpha: F; paint: F; eyes: F; blush: F; skin: ReturnType<typeof skin>; bubbles: ReturnType<typeof bubbles> } {
   const rest = attribute('rest', 'vec3') as unknown as V3
   const rn = normalize(rest.sub(vec3(...a.restC)))
   const front = smoothstep(0.3, 0.55, rn.z).mul(smoothstep(0.3, 0.55, n.view.z))
   const p = rest.xy as V2
-  const s = bodySkin(u, n.view, a)
+  const s = bodySkin(u, n.view, a, cast)
   // The highlight keeps off the face: nothing glossy crosses a brow or an eye.
   const gloss = float(1).sub(front.mul(float(1).sub(smoothstep(a.eyeY + 0.43, a.eyeY + 0.5, rest.y))))
   let c = u.lit ? s.base : gel(n.view, n.spec, { ...s, window, gloss })
@@ -715,13 +746,16 @@ export function limBodyColor(
   // tongue show once it opens.
   const mx = p.x.sub(u.mouthX)
   const my = p.y.sub(a.eyeY - 0.33)
-  const q = mx.div(u.mouthW)
+  // A mini's mouth keeps Lim's own shape and every expression he wears, pitched its own way: a wider grin
+  // one side of the litter, a smaller pout the other.
+  const mouthW = u.mouthW.mul(float(1).add(cast.mul(0.22)))
+  const q = mx.div(mouthW)
   const ex = max(float(1).sub(q.mul(q)), 0)
-  const mid = u.mouthCurve.mul(mx.mul(mx))
+  const mid = u.mouthCurve.add(cast.mul(0.5)).mul(mx.mul(mx))
   const top = mid.add(0.022).add(u.mouthOpen.mul(ex).mul(0.28))
   const bot = mid.sub(0.022).sub(u.mouthOpen.mul(ex))
-  const lens = max(abs(mx).sub(u.mouthW), max(my.sub(top), bot.sub(my)))
-  const oRx = u.mouthW.mul(0.85).add(0.03)
+  const lens = max(abs(mx).sub(mouthW), max(my.sub(top), bot.sub(my)))
+  const oRx = mouthW.mul(0.85).add(0.03)
   const oRy = u.mouthOpen.mul(0.62).add(0.03)
   const oY = my.add(u.mouthOpen.mul(0.36))
   const round = length(vec2(mx.div(oRx), oY.div(oRy))).sub(1).mul(min(oRx, oRy))
@@ -928,8 +962,8 @@ const hem = ({ height, skin }: { height: F; skin: F }) => smoothstep(0.045, 0.11
  * the key and rim forward (Henyey–Greenstein), so it glows when lit from behind. The paint, the bubbles
  * and the softbox highlights sit on top.
  */
-export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 }, a: FaceAnchors, slot: Slot = 0): THREE.MeshPhysicalNodeMaterial {
-  const body = limBodyColor(u, n, a)
+export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 }, a: FaceAnchors, slot: Slot = 0, cast: F = float(0)): THREE.MeshPhysicalNodeMaterial {
+  const body = limBodyColor(u, n, a, 1, cast)
   const s = body.skin
   // This body's mean half-axis (world), from its proxy: an embiggened Lim mirrors a window as big as itself.
   const axes = (px.inverse.element(slot) as unknown as Node<'vec4'>).xyz
