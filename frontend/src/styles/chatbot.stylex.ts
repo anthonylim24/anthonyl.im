@@ -14,6 +14,8 @@ const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
 const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
 const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 
+const waitForCheer = stylex.keyframes({ from: { visibility: 'hidden' }, to: { visibility: 'visible' } })
+
 const popIn = stylex.keyframes({
   '0%': { opacity: 0, transform: 'translateY(10px) scale(0.94)' },
   '60%': { opacity: 1, transform: 'translateY(-2px) scale(1.02)' },
@@ -323,32 +325,44 @@ export const chatbot = stylex.create({
     // Desktop: the floor dissolves before it reaches the chat panel.
     maskImage: { default: 'none', [DESK]: 'linear-gradient(to right, #000 calc(100% - 72px), transparent)' },
   },
-  stageCaption: {
-    // Short phones: the stage is too low for a caption to clear Lim.
-    display: { default: 'inline-flex', '@media (max-width: 1023px) and (max-height: 640px)': 'none' },
+  afterCheer: {
+    animationName: waitForCheer,
+    animationTimingFunction: 'step-end',
+    animationDuration: '1.8s',
+  },
+  tricks: {
+    width: 'max-content',
+    display: { default: 'flex', '@media (max-width: 1023px) and (max-height: 670px)': 'none' },
     position: 'absolute',
     left: '50%',
-    // Phones: up in the sky, under the header, clear of Lim and the toys.
     top: { default: '62px', [DESK]: 'auto' },
-    bottom: { default: 'auto', [DESK]: '26px' },
+    bottom: { default: 'auto', [DESK]: '18px' },
     transform: 'translateX(-50%)',
+    gap: '6px',
+  },
+  tricksTucked: { display: { default: 'none', [DESK]: 'flex' } },
+  trick: {
+    ...focusRing,
+    display: 'inline-flex',
     alignItems: 'center',
-    gap: '8px',
-    paddingBlock: '6px',
-    paddingInline: '14px',
+    gap: '3px',
+    paddingInlineStart: '5px',
+    paddingInlineEnd: '11px',
+    minHeight: '44px',
     borderRadius: '999px',
-    backgroundColor: 'color-mix(in srgb, var(--chat-card) 72%, transparent)',
-    color: 'var(--chat-mid)',
+    backgroundColor: 'var(--chat-card)',
+    boxShadow: '0 2px 0 var(--chat-card-line), 0 5px 12px #46241612',
+    color: 'var(--chat-text)',
     fontFamily: DISPLAY,
     fontWeight: 500,
-    fontSize: { default: '13px', [DESK]: '14.5px' },
-    whiteSpace: 'nowrap',
-    pointerEvents: 'none',
-    opacity: 1,
-    transitionProperty: 'opacity',
-    transitionDuration: '300ms',
+    fontSize: '14px',
+    cursor: 'pointer',
+    transform: { default: null, ':hover': { default: null, [HOVER]: 'translateY(-3px)' }, ':active': 'scale(0.96)', [RM]: 'none' },
+    transitionProperty: 'transform',
+    transitionTimingFunction: SPRING,
+    transitionDuration: { default: '240ms', [RM]: '0ms' },
   },
-  stageCaptionHidden: { opacity: 0 },
+  trickOn: { boxShadow: 'inset 0 0 0 2px currentColor' },
 
   // ── Panel ────────────────────────────────────────────────────────
   panel: {
