@@ -1677,6 +1677,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const unwear = (toy: Toy) => {
     if (!toy.worn) return
     toy.worn = null
+    if (toy.key === 'sunglasses') toy.jelly.scale = 1
     changed()
     toy.jelly.anchor = null
     toy.jelly.upright = 0
@@ -1690,10 +1691,18 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     toy.jelly.kick((Math.random() < 0.5 ? -1 : 1) * 2.4, 3.2, 0)
   }
+  // The catalog shades have long arms. Their lenses project below the bridge
+  // from the elevated camera, so lift the bridge and fit the pair over both eyes.
+  const wearTarget = (toy: Toy, out: Vec3) => {
+    if (toy.worn === 'hat') return onSkin([0, 0.84 + toy.half[1], 0.02], out)
+    const lift = toy.key === 'sunglasses' ? 0.21 : 0.01
+    return onSkin([0, anchors.eyeY + lift, eyeL.p[2] + 0.2], out)
+  }
   const wear = (toy: Toy) => {
     const slot = toy.has('hat') ? 'hat' : 'glasses'
     for (const other of toys) if (other.worn === slot) unwear(other)
     toy.worn = slot
+    if (toy.key === 'sunglasses') toy.jelly.scale = 1.38
     changed()
     wakeToy(toy)
     onTop(toy, false)
@@ -1704,7 +1713,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     toy.jelly.upright = 0.5
     if (reducedMotion) {
       // Nothing will spring it into place: put it there.
-      lim.attach(slot === 'hat' ? [0, 0.84 + toy.half[1], 0.02] : [0, anchors.eyeY + 0.01, eyeL.p[2] + 0.2], tmp)
+      wearTarget(toy, tmp)
       place(toy.jelly, toy.geo, 1, tmp[0], tmp[1], tmp[2])
       return
     }
@@ -2944,7 +2953,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       if (toy.eatenAt >= 0) toy.jelly.scale = Math.max(0.05, 1 - (t - toy.eatenAt) / 0.24)
       if (toy.worn && toy.jelly.anchor) {
         // Worn things are sprung to their spot on Lim, so they wobble along.
-        onSkin(toy.worn === 'hat' ? [0, 0.84 + toy.half[1], 0.02] : [0, anchors.eyeY + 0.01, eyeL.p[2] + 0.2], toy.jelly.anchor.target)
+        wearTarget(toy, toy.jelly.anchor.target)
         for (let k = 0; k < 4; k++) toy.jelly.uprightTarget[k] = lim.rotation[k]
       }
       if (toy.has('glowing') && t > toy.nextFx && !reducedMotion) {
