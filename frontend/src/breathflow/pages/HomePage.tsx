@@ -211,7 +211,7 @@ export function HomePage() {
                 reducedMotion={reducedMotion}
               />
               {!reducedMotion && (
-                <p aria-hidden="true" {...sx(home.hint)}>
+                <p aria-hidden="true" {...sx(home.hint, !live && wc.hidden)}>
                   <span {...sx(home.hintFine)}>Drag the cat or toss the yarn.</span>
                   <span {...sx(home.hintTouch)}>Tap the cat or toss the yarn.</span>
                   <span {...sx(wc.italic, home.hintPigment)}>{pigment.name}</span>

@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode, type Ref } from 
 import { sx } from '@/styles/merge'
 import type { Pigment } from '../pigments'
 import { wc } from '../styles/watercolor.stylex'
+import { PaperCat } from './PaperCat'
 import type { BreathSample } from './breathDrive'
 
 interface BloomAnchorProps {
@@ -79,6 +80,7 @@ export function BloomAnchor({ ref, pigment, read, stroke = null, live, reducedMo
   return (
     <div ref={setRefs} {...sx(wc.anchor, style)} style={vars}>
       <div aria-hidden="true" {...sx('bf-painted-bloom', live && wc.hidden)} />
+      {!live && !children && <PaperCat />}
       {stroke && !live && (
         <svg aria-hidden="true" viewBox="0 0 200 200" {...sx(wc.strokeSvg)}>
           {stroke === 'box' ? (

@@ -151,7 +151,9 @@ describe('the lab hero scene', () => {
     })
     const live = painted.nextElementSibling!
     await waitFor(() => expect(live.className).toBe(sx(hero.live, hero.liveShown).className))
+    expect(container.querySelector('img[src="/collection/lab.jpg"]')).toBeNull()
     fireEvent(live.querySelector('canvas')!, new Event('webglcontextlost'))
+    expect(container.querySelector('img[src="/collection/lab.jpg"]')).not.toBeNull()
 
     expect(live.querySelector('canvas')).toBeNull()
     expect(painted.className).toBe(sx(hero.still, hero.stillShown).className)
