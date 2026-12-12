@@ -19,6 +19,18 @@ describe('Jelly', () => {
     expect(Math.max(...index)).toBe(161)
   })
 
+  it('dents the contact patch without adding a second shove', () => {
+    const j = new Jelly(icosphere(1, 2).positions)
+    j.kick(2, -1, 3)
+    j.impulse([1, 0, 0], [-4, 1, 2], 0.9, true)
+    const v: [number, number, number] = [0, 0, 0]
+    j.velocity(v)
+    expect(v[0]).toBeCloseTo(2, 5)
+    expect(v[1]).toBeCloseTo(-1, 5)
+    expect(v[2]).toBeCloseTo(3, 5)
+    expect(Math.min(...j.v.filter((_, i) => i % 3 === 0))).toBeLessThan(0)
+  })
+
   it('recovers a pure rotation', () => {
     const c = Math.cos(0.7)
     const s = Math.sin(0.7)

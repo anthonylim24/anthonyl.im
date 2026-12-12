@@ -251,7 +251,8 @@ export class Jelly {
   }
 
   /** Add velocity to particles near `point`, with a smooth falloff over `radius`. */
-  impulse(point: Vec3, velocity: Vec3, radius: number) {
+  impulse(point: Vec3, velocity: Vec3, radius: number, balanced = false) {
+    let total = 0
     const r2 = radius * radius
     for (let i = 0; i < this.count; i++) {
       const dx = this.x[i * 3] - point[0]
@@ -260,9 +261,15 @@ export class Jelly {
       const d2 = dx * dx + dy * dy + dz * dz
       if (d2 >= r2) continue
       const w = (1 - d2 / r2) ** 2
+      total += w
       this.v[i * 3] += velocity[0] * w
       this.v[i * 3 + 1] += velocity[1] * w
       this.v[i * 3 + 2] += velocity[2] * w
+    }
+    // Contact resolution already supplied the net impulse. Keep only the ripple.
+    if (balanced && total > 0) {
+      const mean = -total / this.count
+      this.kick(velocity[0] * mean, velocity[1] * mean, velocity[2] * mean)
     }
   }
 

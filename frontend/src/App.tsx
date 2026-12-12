@@ -10,7 +10,6 @@ import { reportClientEvent } from "./lib/telemetry";
 import { syncThemeColor } from "./lib/themeColor";
 import { bootShare } from "./lib/bootScreen";
 import { chatbot } from "./styles/chatbot.stylex";
-import { captionAfterCheer } from "./styles/limLoader.stylex";
 import { layout } from "./styles/common.stylex";
 import { useChat } from "./chat/useChat";
 import { MAKING_STEP_MS, makingLine, moodFor } from "./chat/chatMachine";
@@ -179,7 +178,6 @@ function App() {
   const stageSays = useCallback((line: string) => setStageNotice((was) => ({ line, n: was.n + 1 })), []);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [keyboardH, setKeyboardH] = useState<number | null>(null);
-  const [played, setPlayed] = useState(false);
   const [toyOpen, setToyOpen] = useState(false);
   const [made, setMade] = useState(loadMade);
   // Lim's world as the live scene has it; null until (unless) the 3D scene is up, and again if it goes.
@@ -534,8 +532,7 @@ function App() {
   const look = useCallback((el: Element) => stageRef.current?.lookAt(...center(el)), []);
 
   const empty = messages.length === 0;
-  // The loading bar has the caption's spot while the stage loads.
-  const captionHidden = focused || !empty || played || loader.phase === "loading";
+  const tricks = reducedMotion ? ["duck", "crown", "sunglasses"] : ["gumball", "crown", "disco ball"];
 
   /* ── Stage grip (phones) ── */
 
@@ -637,9 +634,10 @@ function App() {
           onClick={toggleSound}
           {...sx(chatbot.iconButton)}
           aria-label="Lim's sounds"
+          aria-description="Also enables tap feedback on supported touchscreens."
           aria-pressed={soundOn}
           aria-keyshortcuts={SHORTCUTS.sound.label}
-          title={`Lim's sounds (${SHORTCUTS.sound.label})`}
+          title={`Lim's sounds and touch feedback (${SHORTCUTS.sound.label})`}
         >
           {soundOn ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
         </button>
@@ -679,7 +677,7 @@ function App() {
         </div>
       </header>
 
-      <div ref={stageAreaRef} {...sx(chatbot.stageArea)} aria-hidden="true" onPointerDown={() => setPlayed(true)}>
+      <div ref={stageAreaRef} {...sx(chatbot.stageArea)}>
         <LimStage
           ref={stageRef}
           mood={mood}
@@ -691,15 +689,37 @@ function App() {
           onNotice={stageSays}
           onLoad={onLoad}
         />
-        <p
-          {...sx(
-            chatbot.stageCaption,
-            captionHidden ? chatbot.stageCaptionHidden : loader.phase === "gone" && loader.arrived && captionAfterCheer.late,
-          )}
-        >
-          psst — poke me, fling me, or feed me a bean
-        </p>
-        <StageLoader state={loader} />
+        {loader.phase === "gone" && (
+          <div {...sx(loader.arrived && chatbot.afterCheer)}>
+            {world && !world.score && empty && !focused && (
+              <div role="group" aria-label="Play with Lim" {...sx(chatbot.tricks, shownShare < 0.42 && chatbot.tricksTucked)}>
+                {tricks.map((key) => {
+                  const spec = ITEMS[key].spec;
+                  const here = world.items.some((item) => item.name === spec.name);
+                  const dance = key === "disco ball";
+                  const bounce = key === "gumball";
+                  const label = dance ? "Dance" : bounce ? "Bounce" : key === "sunglasses" ? "Shades" : key === "crown" ? "Crown" : "Duck";
+                  const on = key === "duck" ? here : !!world.worn?.includes(spec.name);
+                  const play = () => {
+                    const action = bounce ? "bounce" : on ? "remove" : "wear";
+                    const ok = dance
+                      ? stageRef.current?.stunt("dance")
+                      : stageRef.current?.apply([here ? { op: "act", action, target: spec.name } : { op: "item", spec, then: bounce ? "bounce" : undefined }]);
+                    stageSays(!ok ? "Lim needs a moment." : dance ? "Lim is dancing!" : bounce ? "Lim is bouncing the ball!" : on ? `Removed ${spec.name}.` : `Gave Lim a ${spec.name}.`);
+                  };
+                  return (
+                    <button key={key} type="button" onClick={play} onFocus={(event) => look(event.currentTarget)}
+                      aria-pressed={dance || bounce ? undefined : on} {...sx(chatbot.trick, on && chatbot.trickOn)}>
+                      <img alt="" draggable={false} width={32} height={32} src={TOY_ART[key]?.still} />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+        <div aria-hidden="true"><StageLoader state={loader} /></div>
       </div>
 
       <main ref={mainRef} id="chat-main" tabIndex={-1} {...sx(chatbot.panel)}>

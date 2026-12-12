@@ -52,7 +52,7 @@ export const pill = stylex.create({
     right: 0,
     marginInline: 'auto',
     width: { default: 'min(250px, calc(100% - 48px))', [DESK]: 'min(300px, calc(100% - 64px))' },
-    // Where the stage's caption sits: up in the sky on phones, along the floor on a desk.
+    // Where the play buttons sit: up in the sky on phones, along the floor on a desk.
     top: { default: '62px', [DESK]: 'auto' },
     bottom: { default: 'auto', [DESK]: '30px' },
     display: 'grid',
@@ -137,6 +137,3 @@ export const pill = stylex.create({
   },
   percent: { fontFamily: BODY, fontWeight: 600, fontSize: '12.5px', fontVariantNumeric: 'tabular-nums', color: 'var(--chat-mid)' },
 })
-
-/** The stage's caption comes back only once the arrival cheer has faded. */
-export const captionAfterCheer = stylex.create({ late: { transitionDelay: '1.8s' } })

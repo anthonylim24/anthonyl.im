@@ -4,6 +4,8 @@ Read before changing `frontend/src/chat/`, `server/src/lim/` or `POST /api/invok
 
 Code: `frontend/src/App.tsx` (page shell) and `frontend/src/chat/`.
 
+The play buttons use the same scene commands as the toy box, without sending chat messages. With reduced motion they offer only still props. The sound switch also enables brief touch feedback where supported. Impact and poke sounds share fixed stereo positions across the stage.
+
 ## Lim's world (items and places)
 
 - **The eval.** Last full runs of `bun scripts/eval-lim-world.ts`: Neon 127/127 (November 2026; median reply about 5 s); Hydrogen 127/127 (November 2026, with the sports rule, part paint and place scenery in the prompt). Re-run both before relying on a prompt change. Run `--route-only` after editing `INTENT_QUESTION`; last route-only runs: 121–122/124, median ~85 ms, no misses in the held-out sets; the misses send toy orders to Hydrogen ("Lim deserves a medal"), which handles them.

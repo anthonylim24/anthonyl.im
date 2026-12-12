@@ -823,6 +823,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let grabbed = false
   let grabbedAt = 0
   let held: Toy | null = null
+  const tracking = { toy: null as Toy | null, until: 0, vx: 0, vy: 0, interest: 0 }
+  const follow = (toy: Toy) => {
+    if (reducedMotion) return
+    tracking.toy = toy
+    tracking.until = t + 1.6
+    tracking.vx = tracking.vy = 0
+  }
+  const stereo = (x: number) => (x - shiftX) / halfW
   let errand: { toy: Toy; then: () => void; by: number; x: number } | null = null
   let keepy: { toy: Toy; count: number; until: number; cool: number } | null = null
   const tally: Score = { you: Math.max(0, Math.round(opts.world?.score?.you ?? 0)), lim: Math.max(0, Math.round(opts.world?.score?.lim ?? 0)) }
@@ -1666,17 +1674,24 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const unwear = (toy: Toy) => {
     if (!toy.worn) return
     toy.worn = null
+    changed()
     toy.jelly.anchor = null
     toy.jelly.upright = 0
     toy.jelly.gravity = toyGravity(toy)
     bodies.push(toy.jelly)
     wakeToy(toy)
+    if (reducedMotion) {
+      seat(toy)
+      place(toy.jelly, toy.geo, 1, toy.slot, toy.half[1] + 0.02, toy.depth)
+      return
+    }
     toy.jelly.kick((Math.random() < 0.5 ? -1 : 1) * 2.4, 3.2, 0)
   }
   const wear = (toy: Toy) => {
     const slot = toy.has('hat') ? 'hat' : 'glasses'
     for (const other of toys) if (other.worn === slot) unwear(other)
     toy.worn = slot
+    changed()
     wakeToy(toy)
     onTop(toy, false)
     const b = bodies.indexOf(toy.jelly)
@@ -1710,6 +1725,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
   /** Send an item up in an arc that comes down over Lim's head. */
   const lob = (toy: Toy) => {
+    wakeToy(toy)
+    follow(toy)
     const g = Math.max(2, -toyGravity(toy)[1] || ITEM_G * air().gravity)
     lim.attach(headTopRest, tmp2)
     const peak = Math.min(topY - toy.r - 0.1, tmp2[1] + 1.25)
@@ -1850,6 +1867,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       look.at = -10
     }
     gaze()
+    if (action !== 'remove') follow(toy)
     if (action === 'remove') {
       // Something Lim is wearing comes off; anything else goes back in the box.
       if (toy.worn) {
@@ -2138,16 +2156,19 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // wild pointer instead of creasing where the grabbed patch ends.
     grabRadius: 1.2,
     maxStretch: (body) => (body === lim ? 1.2 : Infinity),
-    onPoke(body) {
+    onPoke(body, point, pointerType) {
+      const side = THREE.MathUtils.clamp((point[0] - body.center[0]) / body.radius, -1, 1)
+      if (pointerType === 'touch' && sound.on && !reducedMotion) navigator.vibrate?.(8)
       active(true)
       const toy = info.get(body)?.toy
       if (toy) {
         wakeToy(toy)
         toy.by = 'you'
         toy.from = body.center[0]
-        body.kick((Math.random() - 0.5) * 1.5, 3 + Math.random() * 1.5, 0)
-        body.spin(0, 0, (Math.random() - 0.5) * 9)
-        sound.squeak()
+        follow(toy)
+        body.kick(-side * 2.4, 4.5 - Math.abs(side), 0)
+        body.spin(0, 0, side * 7)
+        sound.squeak(stereo(point[0]))
         const q = asQuirk(toy)
         tapTraits(quirkStage, q)
         quirkOf(toy)?.tap?.(quirkStage, q)
@@ -2155,7 +2176,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       }
       if (body !== lim) {
         body.kick(0, 3.5, 0)
-        sound.squeak()
+        sound.squeak(stereo(point[0]))
         return
       }
       pokedUntil = t + 0.55
@@ -2165,8 +2186,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // Giggle: a couple of quick side-to-side shivers.
       for (let k = 0; k < 3; k++) later(0.06 + k * 0.09, () => lim.kick(k % 2 ? -1.1 : 1.1, k === 0 ? 1.6 : 0, 0))
       squash.v += 3
-      tuft.flick((Math.random() - 0.5) * 4, 2, 0)
-      sound.squeak()
+      tuft.flick(-side * 4, 2, 0)
+      sound.squeak(stereo(point[0]))
       // The third poke in a row knocks off whatever Lim is wearing.
       if (pokes.length === 3) for (const toy of toys) unwear(toy)
       // Keep poking and Lim puffs up… and up… and pops.
@@ -2211,6 +2232,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       const toy = info.get(body)?.toy
       if (!toy || snatched) return
       held = null
+      follow(toy)
       toy.from = toy.jelly.center[0]
       wakeToy(toy)
       const near = Math.hypot(toy.jelly.center[0] - mouthAt[0], toy.jelly.center[1] - mouthAt[1])
@@ -2316,11 +2338,16 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         lim.attach(headTopRest, tmp)
         lim.impulse(tmp, [(Math.random() < 0.5 ? -1 : 1) * 2.2, 0, 0], 1.1)
       } else if (roll < 0.56) squash.v += 4
-      else if (roll < 0.68) tuft.flick((Math.random() - 0.5) * 7, 3, 0)
-      else if (roll < 0.8) {
+      else if (roll < 0.68) {
+        // Glance up just before the tuft springs loose.
+        wander.x = 0
+        wander.y = 0.8
+        wander.until = t + 0.65
+        later(0.16, () => tuft.flick((Math.random() - 0.5) * 7, 3, 0))
+      } else if (roll < 0.8 && toys.length) {
         // Notice a toy.
         const toy = toys[Math.floor(Math.random() * toys.length)]
-        if (!toy) return
+        follow(toy)
         wander.x = THREE.MathUtils.clamp((toy.jelly.center[0] - lim.center[0]) / 1.4, -1, 1)
         wander.y = -0.55
         wander.until = t + 1.6
@@ -2418,7 +2445,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         ripple(lim.center[0], lim.center[2], 2.6 + impact * 0.16)
         shock(lim.center[0], lim.center[2], impact * 0.42)
         shake += Math.min(0.06, impact * 0.0045)
-        sound.thud(impact / 11)
+        sound.thud(impact / 11, stereo(lim.center[0]))
       }
     }
     lift = ease(lift, airborne || flip ? 1 : 0, airborne || flip ? 14 : 40, dt)
@@ -2562,8 +2589,13 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         const py = ca[1] + ny * (ra - pen * wa)
         const pz = ca[2] + nz * (ra - pen * wa)
         // Bounce apart, rub, and let the rub turn them about their real lever arms (Lim keeps itself upright, so it only shoves).
+        const soft = ia.toy?.has('soft') || ib.toy?.has('soft')
+        const elastic = ia.toy?.has('bouncy') || ib.toy?.has('bouncy')
         const j = bodyImpulse(A, B, nx, ny, nz, {
-          wa, wb, ra, rb, restitution: 0.5, friction: 0.45, spinA: A !== lim, spinB: B !== lim,
+          wa, wb, ra, rb,
+          restitution: soft ? 0.24 : elastic ? 0.64 : 0.5,
+          friction: soft ? 0.6 : elastic ? 0.32 : 0.45,
+          spinA: A !== lim, spinB: B !== lim,
         })
         if (j <= 0) continue
         if (A === lim && ib.toy && j > 2) quirkOf(ib.toy)?.hit?.(quirkStage, asQuirk(ib.toy), 'lim', j)
@@ -2578,12 +2610,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         // Something small hitting Lim leaves a dent that rings, not a shove.
         if (A === lim && ib.toy?.has('prickly') && j > 1 && t - lastOuch > 1.4 && !grabbed) ouch(ib.toy)
         if (A === lim && j > 2) {
-          lim.impulse([px, py, pz], [-nx * j * 0.9, -ny * j * 0.9, -nz * j * 0.9], 0.9)
+          lim.impulse([px, py, pz], [-nx * j * 0.9, -ny * j * 0.9, -nz * j * 0.9], 0.9, true)
           if (j > 7 && t - lastBonk > 0.3 && !grabbed) {
             lastBonk = t
             setAct('hit', 0.38)
             sparkle(px, py, pz + 0.3, 5)
-            sound.bonk(Math.min(1, j / 14))
+            sound.bonk(Math.min(1, j / 14), stereo(px))
           }
         }
       }
@@ -2921,6 +2953,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       }
       toy.jelly.step(dt)
       toy.jelly.velocity(tmp)
+      if (toy === tracking.toy) {
+        tracking.vx = tmp[0]
+        tracking.vy = tmp[1]
+      }
       const calm = toy.jelly.contacts > 0 && Math.hypot(tmp[0], tmp[1], tmp[2]) < 0.06 && toy !== held && toy.eatenAt < 0 && !toy.worn
       toy.still = calm ? toy.still + dt : 0
       if (toy.still > 0.7) toy.asleep = true
@@ -3030,6 +3066,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     }
     let gx = 0
     let gy = 0
+    let interest = 0
+    const watched = tracking.toy
+    if (watched && (t >= tracking.until || watched.asleep || watched.worn || watched.eatenAt >= 0 || !toys.includes(watched))) tracking.toy = null
     if (sleep === 'asleep' || t < dizzyUntil) {
       gy = -0.2
     } else if (grabbed && (t - grabbedAt) % 3.6 > 1.1 && (t - grabbedAt) % 3.6 < 2.4) {
@@ -3040,6 +3079,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       gx = chewSide * 0.7
       gy = -0.35
     } else if (held) {
+      interest = 1
       ;[gx, gy] = toward(held.jelly.center[0], held.jelly.center[1], 1.1)
     } else if (mood === 'thinking') {
       // A 2.4 s loop: stare up-left, then a quick dart up-right and back.
@@ -3052,6 +3092,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       ;[gx, gy] = toward(call.x, 0, 1.4)
     } else if (mood === 'talking' && t - look.at > 0.6) {
       gx = Math.sin(t * 1.3) * 0.08
+    } else if (tracking.toy && !grabbed && (mood === 'idle' || mood === 'happy')) {
+      // Lead by one eye response time, with a short leash for fast throws.
+      const c = tracking.toy.jelly.center
+      const lead = Math.min(0.075, 0.55 / Math.max(1, Math.hypot(tracking.vx, tracking.vy)))
+      ;[gx, gy] = toward(c[0] + tracking.vx * lead, c[1] + tracking.vy * lead, 1.15)
+      interest = Math.max(0, 1 - Math.hypot(c[0] - eyeMid[0], c[1] - eyeMid[1]) / 3)
     } else if (t - look.at < (mood === 'typing' ? 6 : 2.5)) {
       const [ex, ey] = toHost(eyeMid)
       const dx = (look.clientX - hostRect.left - ex) / (unit * 3)
@@ -3069,6 +3115,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       jitter.y = (Math.random() - 0.5) * 0.06
       nextSaccade = t + 0.5 + Math.random() * 1.6
     }
+    tracking.interest = ease(tracking.interest, interest, 10, dt)
     look.x = ease(look.x, gx + jitter.x, 16, dt)
     look.y = ease(look.y, gy + jitter.y, 16, dt)
 
@@ -3150,8 +3197,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       eye.scale.set(EYE_R * sxEye * facing, EYE_R * syEye * facing, EYE_R * 0.72 * facing)
       const e = eyeMats[i].u
       const wink = i === 1 && t < winkUntil ? 0 : 1
-      e.look.value.set(look.x * 0.3, look.y * 0.27 + (mood === 'sad' ? -0.04 : 0))
-      e.pupil.value = f.pupil
+      e.look.value.set(look.x * 0.3 + (i === 0 ? 1 : -1) * tracking.interest * 0.045, look.y * 0.27 + (mood === 'sad' ? -0.04 : 0))
+      e.pupil.value = f.pupil * (1 + tracking.interest * 0.075)
       e.lidTop.value = f.lidTop * open * wink
       e.lidBot.value = f.lidBot * open * wink
       e.seam.value = f.seam
@@ -4094,8 +4141,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         // No performance, just the outcome (where there is one).
         if (action === 'remove' && toy.worn) {
           unwear(toy)
-          seat(toy)
-          place(toy.jelly, toy.geo, 1, toy.slot, toy.half[1] + 0.02, toy.depth)
         } else if (action === 'remove') removeToy(toy, false)
         else if (action === 'wear' && (toy.has('hat') || toy.has('glasses'))) wear(toy)
         else if (action === 'eat' && toy.has('edible')) {
