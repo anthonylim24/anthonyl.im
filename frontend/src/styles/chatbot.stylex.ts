@@ -335,8 +335,8 @@ export const chatbot = stylex.create({
     display: { default: 'flex', '@media (max-width: 1023px) and (max-height: 670px)': 'none' },
     position: 'absolute',
     left: '50%',
-    top: { default: '62px', [DESK]: 'auto' },
-    bottom: { default: 'auto', [DESK]: '18px' },
+    // Leave the whole arc above Lim clear and stay outside the grip’s 14px hit extension.
+    bottom: '18px',
     transform: 'translateX(-50%)',
     gap: '6px',
   },
@@ -1055,6 +1055,12 @@ const heheRise = stylex.keyframes({
   '25%': { opacity: 1, transform: 'translate(-50%, -12px) scale(1.12) rotate(4deg)' },
   '100%': { opacity: 0, transform: 'translate(-50%, -64px) scale(1) rotate(-4deg)' },
 })
+const countPop = stylex.keyframes({
+  '0%': { opacity: 0, transform: 'translateX(-50%) scale(0.5) rotate(-12deg)' },
+  '22%': { opacity: 1, transform: 'translate(-50%, -8px) scale(1.15) rotate(8deg)' },
+  '65%': { opacity: 1, transform: 'translate(-50%, -10px) scale(1) rotate(4deg)' },
+  '100%': { opacity: 0, transform: 'translate(-50%, -20px) scale(0.85)' },
+})
 const breathe = stylex.keyframes({
   '0%, 100%': { transform: 'translateX(-50%) scale(1, 1)' },
   '50%': { transform: 'translateX(-50%) scale(1.025, 0.975)' },
@@ -1256,6 +1262,15 @@ export const stage = stylex.create({
     animationDuration: '1.1s',
     animationTimingFunction: EASE,
     animationFillMode: 'both',
+  },
+  // Park the count beside the action, away from the moving head, crown and ball.
+  bounceCount: {
+    left: { default: '86%', [DESK]: 'calc(86% - 62px)' },
+    bottom: '32%',
+    fontSize: { default: '28px', [DESK]: '36px' },
+    animationName: countPop,
+    animationDuration: '800ms',
+    fontVariantNumeric: 'tabular-nums',
   },
   // Alternate sides so back-to-back words don't stack on each other.
   heheAlt: { marginLeft: 'calc(var(--u, 120px) * 0.4)' },
