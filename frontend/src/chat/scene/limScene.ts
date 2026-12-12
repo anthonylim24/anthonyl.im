@@ -18,6 +18,7 @@ import { createStage } from '../../three/stage'
 import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
+import { QueuePressure } from '../../three/queuePressure'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
 import { pitColourOf, pitLayout, pitMeshes, pitPalette, pitTopUp } from '../../three/pitLayout'
 import type { PitBody, PitFrame } from '../../three/swarmHost'
@@ -290,7 +291,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const born = performance.now()
   // What each recent frame cost the main thread and the GPU, so a capped display is not taken for a slow one.
   const cpuMs: number[] = []
-  const gpuMs: number[] = []
   const note = (into: number[], ms: number) => {
     into.push(ms)
     if (into.length > 60) into.shift()
@@ -308,7 +308,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // Auto would rather draw Lim softer than change how Lim is drawn (`SOFTEST_DPR`).
     crawl: graphics === 'auto' ? { ms: GIVE_UP_MS, dpr: SOFTEST_DPR } : undefined,
     shed: (slow) => {
-      if (!ours(Math.max(median(cpuMs), median(gpuMs)), slow.median)) return true
+      if (!ours(Math.max(median(cpuMs), pressure.median()), slow.median)) return true
       if (graphics !== 'auto') return false
       const judged = strike(strikes, performance.now(), born, slow.median)
       strikes = judged.strikes
@@ -330,6 +330,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true
   const pitCap = webgpu ? PIT_CAP_WEBGPU : PIT_CAP_WEBGL
   const gpuQueue = (renderer.backend as { device?: GPUDevice }).device?.queue
+  const pressure = new QueuePressure(gpuQueue)
   tier = startTier(graphics, { webgpu, still: reducedMotion, phone: mobile }, readFit())
   opts.onRenderer?.(webgpu ? 'webgpu' : 'webgl2', tier)
 
@@ -3692,7 +3693,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!rehearsing) paint()
     const sent = performance.now()
     note(cpuMs, sent - began)
-    void gpuQueue?.onSubmittedWorkDone().then(() => note(gpuMs, performance.now() - sent))
+    if (!rehearsing && !reducedMotion) pressure.sample()
     if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.awake ?? 0, pit?.count ?? 0, pit?.simS ?? 0, pit?.pending ?? 0])
     if (opts.onAnchor) {
       lim.attach(headTopRest, tmp)

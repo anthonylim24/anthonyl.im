@@ -49,3 +49,21 @@ Baseline was e28463d4. Chromium on Apple M1 Max, 1280 × 800, device pixel ratio
 BreathFlow's ranges overlap. These short samples measure active GPU work on one laptop. They do not establish a phone frame rate, startup time or battery saving. The existing scripts in frontend/scripts cover longer Lim and BreathFlow scenarios.
 
 The four-stop Lisbon fixture in the local model city drew 22 calls before and 15 after, with all three legs visible. The eight footprint draws became one. The absolute count depends on the ground and visible legs. The MapLibre check used real Manhattan vector tiles. The Fly the day check used the procedural ground without a Google key, so production tile streaming and imagery remain unmeasured. Little Bite was checked during a peel without a GPU timing claim.
+
+## Repeating the scene checks
+
+From `frontend`, start Vite with `bun run dev`. Run on the same machine and with the same viewport for baseline and candidate. Choose a separate directory for each capture.
+
+```sh
+node scripts/scene-check.mjs --out test-results/before
+node scripts/scene-check.mjs --out test-results/after --baseline test-results/before --enforce
+node scripts/scene-check.mjs --phone --out test-results/phone
+```
+
+Supply scene names such as `lim breath` to limit a run. The default includes `lab`, `vinyl` and a local `trips` fixture with 24 synthetic stops. Use `--url` for another Vite origin. The Trips fixture needs the development modules and model ground. The other scenes can run against previews.
+
+The JSON records the viewport, canvas backing sizes and sample counts. The active run measures WebGPU timestamp spans across synchronous passes or WebGL draw calls per active frame. The visual run compares fixed-clock, reduced-motion screenshots except for vinyl, where the interactive canvas needs motion enabled. A change to more than 1.5% of pixels with summed RGB difference above 90 fails the comparison. Check intentional changes visually before replacing a baseline.
+
+With `--enforce`, p95 limits are 12 ms for Lim, 8 ms for BreathFlow and 10 ms for Lab. Vinyl has a 36-draw limit and the selected route has 12. These are review budgets for the reference laptop. Missing GPU samples fail enforcement. For devices without timestamp queries, omit enforcement and keep the report with the images. `--phone` emulates 390 × 844 at 2× on the host GPU. Use `--cdp` with a connected Chromium test browser endpoint and a reachable test origin for measurements on hardware. The runner opens fresh contexts.
+
+At runtime Lim and Lab sample WebGPU queue completion every fifth frame with at most one outstanding request. Queue latency includes waiting and callback delay. Lab steps down only with both sustained slow frames and queue pressure. Six windows with spare capacity allow a smaller step upward, bounded by the original pixel ratio.
