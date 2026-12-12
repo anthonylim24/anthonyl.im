@@ -48,7 +48,7 @@ type JellyPointerOptions = {
    * a fast pointer instead of tearing. Default: no limit.
    */
   maxStretch?: number | ((body: Jelly) => number)
-  onPoke?: (body: Jelly, point: Vec3) => void
+  onPoke?: (body: Jelly, point: Vec3, pointerType: string) => void
   onGrab?: (body: Jelly) => void
   onRelease?: (body: Jelly) => void
 }
@@ -177,11 +177,11 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
     return { body: edge, point: ray.ray.at(edgeT, new THREE.Vector3()), around: new THREE.Vector3(x[edgeI], x[edgeI + 1], x[edgeI + 2]) }
   }
 
-  const poke = (body: Jelly, point: THREE.Vector3, strength = 1) => {
+  const poke = (body: Jelly, point: THREE.Vector3, pointerType: string, strength = 1) => {
     const dir = ray.ray.direction
     const s = pokeStrength * strength * body.radius
     body.impulse([point.x, point.y, point.z], [dir.x * s, dir.y * s, dir.z * s], body.radius * 0.7)
-    opts.onPoke?.(body, [point.x, point.y, point.z])
+    opts.onPoke?.(body, [point.x, point.y, point.z], pointerType)
   }
 
   const onMove = (e: PointerEvent) => {
@@ -215,7 +215,7 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
     const found = pick()
     if (!found) return
     if (e.pointerType === 'touch' && !opts.touchDrag) {
-      poke(found.body, found.point, 0.9)
+      poke(found.body, found.point, e.pointerType, 0.9)
       return
     }
     e.preventDefault()
@@ -257,7 +257,7 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
     const { body, start, moved } = drag
     body.unpinAll()
     // A cancelled pointer (the browser or the system took it) was never a tap.
-    if (moved < drag.tapMove && e.type === 'pointerup') poke(body, start)
+    if (moved < drag.tapMove && e.type === 'pointerup') poke(body, start, e.pointerType)
     opts.onRelease?.(body)
     drag = null
     host.style.cursor = ''
