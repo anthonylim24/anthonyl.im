@@ -569,6 +569,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
   const queue = (renderer.backend as { device?: GPUDevice }).device?.queue
   const pressure = new QueuePressure(queue)
   const intervals: number[] = []
+  let windowMs = 0
   let spare = 0
   const frame = () => {
     const now = performance.now()
@@ -577,12 +578,16 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     last = now
     step(reducedMotion ? 0 : dt)
     pipeline.render()
-    if (queue && !reducedMotion && ceiling > 1 && !firstFrame && elapsed > 0 && elapsed < 100) {
+    if (queue && !reducedMotion && ceiling > 1 && !firstFrame && elapsed > 0) {
       pressure.sample()
       intervals.push(elapsed)
-      if (intervals.length === 90) {
-        const ms = intervals.sort((a, b) => a - b)[45]
+      // A stalled display still needs relief. Limit the weight of a
+      // single hitch, keeping at least 15 samples in a slow window.
+      windowMs += Math.min(elapsed, 100)
+      if (windowMs >= 1500 || intervals.length >= 90) {
+        const ms = intervals.sort((a, b) => a - b)[intervals.length >> 1]
         intervals.length = 0
+        windowMs = 0
         const busy = pressure.median()
         spare = busy > 0 && busy < 7 && ms < 18 ? spare + 1 : 0
         const current = renderer.getPixelRatio()
@@ -607,6 +612,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const want = onScreen && document.visibilityState === 'visible' && !reducedMotion
     if (want === running) return
     running = want
+    windowMs = 0
     intervals.length = 0
     spare = 0
     pressure.reset()
