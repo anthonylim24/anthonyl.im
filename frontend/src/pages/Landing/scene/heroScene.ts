@@ -8,6 +8,7 @@
  * make it lean toward you. Scrolling lifts it with inertia and floods the frame
  * with ink so the hero hands off to the dark section below.
  */
+import { heroDensity, QueuePressure } from '../../../three/queuePressure'
 import * as THREE from 'three/webgpu'
 import {
   Fn,
@@ -151,7 +152,8 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     onDeviceLost.call(renderer, info)
     onLost()
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, narrow() ? 1.5 : 1.75))
+  const ceiling = Math.min(window.devicePixelRatio, narrow() ? 1.5 : 1.75)
+  renderer.setPixelRatio(ceiling)
   renderer.toneMapping = THREE.NoToneMapping
   // three loses a WebGL2 fallback's context only when it made the canvas
   // itself; this one is ours, so hand the context back here. Browsers cap
@@ -564,12 +566,39 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
 
   for (const sat of satellites) sat.pos.copy(home).addScaledVector(sat.home, R)
 
+  const queue = (renderer.backend as { device?: GPUDevice }).device?.queue
+  const pressure = new QueuePressure(queue)
+  const intervals: number[] = []
+  let windowMs = 0
+  let spare = 0
   const frame = () => {
     const now = performance.now()
-    const dt = Math.min(1 / 30, (now - last) / 1000)
+    const elapsed = now - last
+    const dt = Math.min(1 / 30, elapsed / 1000)
     last = now
     step(reducedMotion ? 0 : dt)
     pipeline.render()
+    if (queue && !reducedMotion && ceiling > 1 && !firstFrame && elapsed > 0) {
+      pressure.sample()
+      intervals.push(elapsed)
+      // A stalled display still needs relief. Limit the weight of a
+      // single hitch, keeping at least 15 samples in a slow window.
+      windowMs += Math.min(elapsed, 100)
+      if (windowMs >= 1500 || intervals.length >= 90) {
+        const ms = intervals.sort((a, b) => a - b)[intervals.length >> 1]
+        intervals.length = 0
+        windowMs = 0
+        const busy = pressure.median()
+        spare = busy > 0 && busy < 7 && ms < 18 ? spare + 1 : 0
+        const current = renderer.getPixelRatio()
+        const next = heroDensity(current, ceiling, ms, busy, spare)
+        if (next !== current) {
+          spare = 0
+          pressure.reset()
+          renderer.setPixelRatio(next)
+        }
+      }
+    }
     if (firstFrame) {
       firstFrame = false
       onFirstFrame()
@@ -583,6 +612,10 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const want = onScreen && document.visibilityState === 'visible' && !reducedMotion
     if (want === running) return
     running = want
+    windowMs = 0
+    intervals.length = 0
+    spare = 0
+    pressure.reset()
     last = performance.now()
     renderer.setAnimationLoop(want ? frame : null)
   }
