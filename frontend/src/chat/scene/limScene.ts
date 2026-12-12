@@ -19,7 +19,7 @@ import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
-import { pitBallSize, pitColourOf, pitLayout, pitPalette } from '../../three/pitLayout'
+import { pitBallSize, pitColourOf, pitLayout, pitMeshes, pitPalette } from '../../three/pitLayout'
 import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
 import { dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
@@ -171,8 +171,10 @@ const MAX_ITEMS = 6
 const PIT_CAP_WEBGPU = 10000
 const PIT_CAP_WEBGL = 4000
 const PIT_COLOURS = ['#9FD3FF', '#FF8FA8', '#FFD25E', '#B7F0A6', '#C7B6FF', '#FFB48A']
-/** Meshes of the six a pour's own colour takes, so the pit has a colour to throw at the fill (`pitPalette`). */
+/** Meshes a pour's own colour takes, so the pit has a colour to throw at the fill (`pitPalette`). The pit
+ * draws one mesh for each of the other five as well, so the dominant is extra rather than instead: `PIT_MESHES`. */
 const PIT_DOMINANT = 2
+const PIT_MESHES = pitMeshes(PIT_COLOURS.length, PIT_DOMINANT)
 const PIT_RATE = 300
 const PIT_POUR_S = 2
 const PIT_FULL_SIZE = 3000
@@ -2643,7 +2645,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   type Pit = ReturnType<typeof makePit>
   let pit: Pit | null = null
   const makePit = () => {
-    const { slots } = pitLayout(pitCap, PIT_COLOURS.length)
+    const { slots } = pitLayout(pitCap, PIT_MESHES)
     // A gumball covers about 20 px on a desktop stage and less on a phone, so ten segments round is a
     // silhouette whose flats sag half a pixel: at fourteen by ten the pit cost 252 triangles a ball for them.
     const geo = new THREE.SphereGeometry(1, 10, 8)
@@ -2651,8 +2653,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // material, so nothing is recoloured in place (`itemMats` hands the same material to every part of a
     // colour, toys included).
     const mats = PIT_COLOURS.map((hex) => itemMats.fill({ color: hex }))
-    const fills = mats.map((mat) => {
-      const mesh = new THREE.InstancedMesh(geo, mat, slots)
+    const first = pitPalette(PIT_COLOURS.length, 0, PIT_DOMINANT)
+    const fills = first.map((c) => {
+      const mesh = new THREE.InstancedMesh(geo, mats[c], slots)
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       // Each ball's shade: darker the more balls crowd round it, so a pile has depth.
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(slots * 3).fill(1), 3)
@@ -2675,7 +2678,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       ...empty,
       fills, shadows, mats,
       /** Which colour each mesh draws this pour (`pitPalette`), the pour's own colour first. */
-      palette: PIT_COLOURS.map((_, c) => c),
+      palette: first,
       sim: null as PitSim | null,
       /** Ball size for this pour: the more balls, the smaller, so the pit lies the same depth (`pitBallSize`). */
       size: 1,
@@ -2747,7 +2750,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!p.sim) {
       import('./limPit')
         .then(({ startPit }) => {
-          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_COLOURS.length, reducedMotion ? () => stage.requestRender() : undefined)
+          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_MESHES, reducedMotion ? () => stage.requestRender() : undefined)
         })
         .catch((err: unknown) => {
           // The one easter egg that fetches code: say so rather than swallowing it, and let the next pour
@@ -2838,7 +2841,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   }
   /** Copies the worker's instances into the meshes: only the balls it says are worth drawing. */
   const showPit = (p: Pit, got: PitFrame) => {
-    const at = pitLayout(pitCap, PIT_COLOURS.length)
+    const at = pitLayout(pitCap, PIT_MESHES)
     p.fills.forEach((mesh, c) => {
       const n = got.counts[c] ?? 0
       ;(mesh.instanceMatrix.array as Float32Array).set(got.frame.subarray(at.matrices(c), at.matrices(c) + n * 16))
@@ -2846,7 +2849,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       mesh.count = n
       mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
     })
-    const shadows = got.counts[PIT_COLOURS.length] ?? 0
+    const shadows = got.counts[PIT_MESHES] ?? 0
     ;(p.shadows.instanceMatrix.array as Float32Array).set(got.frame.subarray(at.shadows, at.shadows + shadows * 16))
     p.shadows.count = shadows
     p.shadows.instanceMatrix.needsUpdate = true
@@ -3439,7 +3442,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
      * WebGPU builds the pit's seven programs off the main thread, so one draw warms the lot. WebGL2 links
      * each of them on the main thread as it is first drawn, and seven in one draw is one long task of most
      * of a second with a dead chat input behind it, so there they take a frame each with an idle gate
-     * between them — the same budget, in slices a page can answer between.
+     * between them — the same budget, in slices a page can answer between. (Eight meshes, seven programs:
+     * the dominant's two meshes share one material.)
      */
     const warmPitSteps = () => {
       if (reducedMotion) return []

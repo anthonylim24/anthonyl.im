@@ -15,19 +15,30 @@ export const pitLayout = (cap: number, colours: number) => {
 export const pitCountOf = (count: number, colours: number, c: number) => Math.max(0, Math.ceil((count - c) / colours))
 
 /**
- * Which colour each of the pit's meshes draws: `many` of them the pour's own, the rest the others in turn.
+ * Which colour each of the pit's meshes draws: `many` of them the pour's own, then every other colour once.
+ * So there are `pitMeshes(colours, many)` meshes, not `colours` of them.
  *
  * Equal parts of six pastels is a pit with no colour. Its mean is the beige left over once the six cancel,
  * and that beige's hue is noise -- drop any one of the six and it swings 350 degrees -- so a fill gelled
  * towards it carried the same tint whatever the pit. A pour takes one of the six for a third of its balls
  * instead, and the fill carries that colour (`pitColourOf`).
+ *
+ * The dominant's extra meshes are its own, never another colour's: fitted into `colours` meshes, `many` of
+ * them the dominant's, only `colours - many` were left for the `colours - 1` others and the last of them was
+ * bound to no mesh at all, so a six-colour pit drew five of its pastels and the sixth could tint the fill
+ * only on the one pour in six where it was itself the dominant.
  */
 export const pitPalette = (colours: number, dominant: number, many: number) => {
   const d = ((Math.floor(dominant) % colours) + colours) % colours
-  const own = Math.max(1, Math.min(colours - 1, many))
-  const rest = Array.from({ length: colours }, (_, i) => i).filter((i) => i !== d)
-  return Array.from({ length: colours }, (_, i) => (i < own ? d : rest[(i - own) % rest.length]))
+  const own = pitOwn(colours, many)
+  const rest = Array.from({ length: colours - 1 }, (_, i) => (d + 1 + i) % colours)
+  return [...Array.from({ length: own }, () => d), ...rest]
 }
+
+const pitOwn = (colours: number, many: number) => Math.max(1, Math.min(colours - 1, Math.floor(many)))
+
+/** How many instanced meshes a pit of `colours` colours draws, `many` of them the pour's own colour. */
+export const pitMeshes = (colours: number, many: number) => pitOwn(colours, many) + colours - 1
 
 /** The pit's colour: the one whose meshes hold the most of the balls the frame draws. A tie goes to the
  * pour's own colour, which `pitPalette` puts first. */
