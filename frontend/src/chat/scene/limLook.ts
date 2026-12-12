@@ -320,6 +320,36 @@ type LitOptions = {
   lamp?: V3
 }
 
+/**
+ * The entire pit shares one moulded-plastic shader. Three multiplies the
+ * instance's linear pigment and crowd occlusion into output.rgb. A pair of
+ * broad studio reflections stays visible even on a ten-pixel ball.
+ */
+export function pitMaterial(u: LimUniforms) {
+  const mat = new THREE.MeshBasicNodeMaterial()
+  const n = normalize(normalViewGeometry)
+  const view = positionViewDirection
+  const key = u.proxies ? normalize(cameraViewMatrix.mul(vec4(u.proxies.key, 0)).xyz) : LIGHT
+  const light = saturate(dot(n, key).mul(0.76).add(0.24))
+  const up = saturate(n.y.mul(0.5).add(0.5))
+  const edge = pow(float(1).sub(saturate(dot(n, view))), 3)
+  const half = normalize(key.add(view))
+  const highlight = saturate(dot(n, half))
+  const window = pow(highlight, 68).mul(1.7).add(pow(highlight, 12).mul(0.21))
+  const strip = pow(saturate(dot(n, vec3(0.78, 0.32, 0.53))), 38)
+  // The lip picks up sky, the underside catches a little pink floor light.
+  const sky = mix(col('#FFF4DE'), col('#AFC9FF'), u.night)
+  const room = mix(col('#FFAFA0'), sky, up)
+  const fill = room.mul(up.mul(0.29).add(0.22))
+  const keyTint = u.proxies ? u.proxies.keyColor.mul(0.54) : sky
+  const pigment = saturation(output.rgb, 1.16).max(0)
+  const diffuse = pigment.mul(fill.add(keyTint.mul(light)))
+  const coat = sky.mul(window.add(strip.mul(0.76)).add(edge.mul(up).mul(0.65)))
+  const radiance = diffuse.add(coat).mul(mix(float(1), float(0.68), u.night))
+  mat.outputNode = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(radiance, 1))
+  return mat
+}
+
 /** The Blender studio's view transform (Khronos PBR Neutral, +0.4 EV), applied per lit material so the unlit sky, floor and ink keep their exact colours. */
 const EXPOSURE = 2 ** 0.4
 
