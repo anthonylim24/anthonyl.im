@@ -15,6 +15,27 @@ const pour = (s: Swarm, n: number, r = 0.1) => {
 const lowest = (s: Swarm) => Math.min(...Array.from({ length: s.count }, (_, i) => s.p[i * 3 + 1] - s.r[i]))
 
 describe('Swarm', () => {
+  it('handles a compressed cluster larger than the neighbour buffer without losing balls', () => {
+    const s = new Swarm(128)
+    // Several dozen neighbours per ball, even after the first projections.
+    for (let i = 0; i < s.cap; i++) s.add((i % 8) * 0.002, 1 + Math.floor(i / 8) * 0.002, 0, 0, 0, 0, 0.07)
+    run(s, 1, world())
+    expect(s.count).toBe(128)
+    expect(s.p.every(Number.isFinite)).toBe(true)
+    expect(lowest(s)).toBeGreaterThan(-0.001)
+    expect(s.p.some((x, k) => k % 3 === 0 && Math.abs(x) > 0.25)).toBe(true)
+  })
+
+  it('takes two even steps across a 16.7 ms display interval', () => {
+    const falling = (n: number) => {
+      const s = new Swarm(1)
+      s.add(0, 1, 0, 0, 0, 0, 0.1)
+      for (let i = 0; i < n; i++) s.step(0.0167 / n, world())
+      return s.p[1]
+    }
+    expect(falling(1)).toBe(falling(2))
+  })
+
   it('drops a ball onto the floor, where it comes to rest and sleeps', () => {
     const s = new Swarm(8)
     s.add(0, 2, 0, 0, 0, 0, 0.1)

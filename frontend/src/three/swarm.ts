@@ -50,7 +50,11 @@ export type SwarmWorld = {
 }
 
 const MAX_STEPS = 4
+// Allow half a millisecond of scheduler jitter before adding a substep.
+// Otherwise a 16.7 ms frame pays for three passes and a 16.6 ms frame for two.
 const SMALL_STEP = 1 / 120
+const JITTER = 0.0005
+const NEAR = 1.44
 /** Seconds slow and supported before a ball sleeps, and how slow is slow. */
 const SLEEP_S = 0.2
 const SLEEP_SPEED = 0.3
@@ -150,6 +154,11 @@ export class Swarm {
   private cellStart = new Int32Array(1)
   private readonly cellItems: Int32Array
   /** The grid's cell, a ball across: the biggest live ball's diameter, taken again each sort. */
+  // A substep's grid is immutable. Save close pairs in visit order for
+  // the other projections. Overflow and wake-ups switch back to a grid walk.
+  private readonly neighbours: Int32Array
+  private readonly offsets: Int32Array
+  private reusable = false
   private size = 0.1
   private gx = 0
   private gy = 0
@@ -178,6 +187,8 @@ export class Swarm {
     this.born = new Float64Array(cap)
     this.cell = new Int32Array(cap)
     this.cellItems = new Int32Array(cap)
+    this.neighbours = new Int32Array(cap * 16)
+    this.offsets = new Int32Array(cap + 1)
   }
 
   /** A new ball; when the pit holds `keep` balls (at most its capacity) it takes the oldest one's place. Returns its index. */
@@ -270,7 +281,7 @@ export class Swarm {
     // roused since (a pour's first batch, a thump on a settled pit) is moving and needs every small step.
     let stirred = false
     for (let i = 0; i < this.count && !stirred; i++) stirred = !this.asleep[i]
-    const n = stirred ? Math.min(MAX_STEPS, Math.ceil(dt / SMALL_STEP)) : 1
+    const n = stirred ? Math.min(MAX_STEPS, Math.max(1, Math.ceil((dt - JITTER) / SMALL_STEP))) : 1
     const h = dt / n
     for (let s = 0; s < n; s++) this.small(h, world)
     this.unhang(world)
@@ -302,10 +313,10 @@ export class Swarm {
     // sleeping balls are already in, so a step with nothing awake skips the lot.
     if (moving) {
       this.sort(w)
-      // Two passes: one alone left a heap's balls nudging each other on, too fast to sleep.
-      this.pairs(true)
-      for (let q = 1; q < PASSES; q++) this.pairs(false)
-      this.separate()
+      // Keep all friction passes and the final deep-overlap projection.
+      this.grid(true, false)
+      for (let q = 1; q < PASSES; q++) this.replay(false)
+      this.replay(true)
     }
     for (let i = 0; i < count; i++) {
       if (asleep[i]) {
@@ -631,66 +642,14 @@ export class Swarm {
     return c < 0 ? 0 : c >= n ? n - 1 : c
   }
 
-  /** Every awake ball out of the balls it overlaps; the first pass also counts each one's `crowd`. */
-  /**
-   * Pushes apart the contacts the `pairs` passes left deeper than `DEEP`, and nothing else: no friction (which
-   * repeated over-sticks the heap), no crowding, no bounce. The balls left sharing a volume are the few a
-   * pour buries faster than three passes can separate -- a ball falls more than its own radius in a small
-   * step -- and they are the ones the eye reads as a flat seam through two gumballs.
-   */
-  private separate() {
-    const { p, r, asleep, count, cell, cellStart, cellItems } = this
+  private grid(first: boolean, finish: boolean) {
+    const { asleep, count, neighbours, offsets, cell, cellStart, cellItems } = this
     const { nx: gnx, ny: gny, nz: gnz } = this
+    let used = 0
+    this.reusable = true
     for (let i = 0; i < count; i++) {
+      offsets[i] = used
       if (asleep[i]) continue
-      const k = i * 3
-      const c = cell[i]
-      const iz = c % gnz
-      const iy = ((c - iz) / gnz) % gny
-      const ix = (c - iz - iy * gnz) / (gny * gnz)
-      const z0 = iz > 0 ? -1 : 0
-      const z1 = iz < gnz - 1 ? 1 : 0
-      for (let dx = ix > 0 ? -1 : 0; dx <= (ix < gnx - 1 ? 1 : 0); dx++) {
-        for (let dy = iy > 0 ? -1 : 0; dy <= (iy < gny - 1 ? 1 : 0); dy++) {
-          const row = ((ix + dx) * gny + iy + dy) * gnz + iz
-          const end = cellStart[row + z1 + 1]
-          for (let e = cellStart[row + z0]; e < end; e++) {
-            const j = cellItems[e]
-            if (j === i || (!asleep[j] && j < i)) continue
-            const q = j * 3
-            const ddx = p[q] - p[k]
-            const ddy = p[q + 1] - p[k + 1]
-            const ddz = p[q + 2] - p[k + 2]
-            const min = r[i] + r[j]
-            const d2 = ddx * ddx + ddy * ddy + ddz * ddz
-            if (d2 >= min * min || d2 < 1e-12) continue
-            const d = Math.sqrt(d2)
-            const pen = min - d
-            if (pen < DEEP * Math.min(r[i], r[j])) continue
-            const nx = ddx / d
-            const ny = ddy / d
-            const nz = ddz / d
-            const wi = asleep[j] ? 1 : r[j] ** 3 / (r[i] ** 3 + r[j] ** 3)
-            const wj = asleep[j] ? 0 : r[i] ** 3 / (r[i] ** 3 + r[j] ** 3)
-            p[k] -= nx * pen * wi
-            p[k + 1] -= ny * pen * wi
-            p[k + 2] -= nz * pen * wi
-            if (wj === 0) continue
-            p[q] += nx * pen * wj
-            p[q + 1] += ny * pen * wj
-            p[q + 2] += nz * pen * wj
-          }
-        }
-      }
-    }
-  }
-
-  private pairs(first: boolean) {
-    const { p, v, r, asleep, touched, crowd, count, cell, cellStart, cellItems } = this
-    const { nx: gnx, ny: gny, nz: gnz } = this
-    for (let i = 0; i < count; i++) {
-      if (asleep[i]) continue
-      const k = i * 3
       const c = cell[i]
       const iz = c % gnz
       const iy = ((c - iz) / gnz) % gny
@@ -706,51 +665,79 @@ export class Swarm {
             const j = cellItems[e]
             // Awake pairs once (i < j); a sleeping neighbour always.
             if (j === i || (!asleep[j] && j < i)) continue
-            const q = j * 3
-            const ddx = p[q] - p[k]
-            const ddy = p[q + 1] - p[k + 1]
-            const ddz = p[q + 2] - p[k + 2]
-            const min = r[i] + r[j]
-            const d2 = ddx * ddx + ddy * ddy + ddz * ddz
-            if (first && d2 < min * min * CROWD_REACH * CROWD_REACH) {
-              if (crowd[i] < 255) crowd[i]++
-              if (!asleep[j] && crowd[j] < 255) crowd[j]++
+            // A shell beyond contact catches neighbours pushed together by
+            // earlier constraints. Rebuild on every 1/120 s substep.
+            if (this.resolvePair(i, j, first, finish)) {
+              if (used < neighbours.length) neighbours[used++] = j
+              else this.reusable = false
             }
-            if (d2 >= min * min || d2 < 1e-12) continue
-            const d = Math.sqrt(d2)
-            const nx = ddx / d
-            const ny = ddy / d
-            const nz = ddz / d
-            const pen = min - d
-            touched[i] = touched[i] || 1
-            if (asleep[j]) {
-              // Hit hard, it wakes; otherwise it stands firm and this ball takes all of the correction.
-              const closing = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz
-              if (closing > WAKE_SPEED) this.rouse(j)
-              else {
-                p[k] -= nx * pen
-                p[k + 1] -= ny * pen
-                p[k + 2] -= nz * pen
-                this.rub(i, -1, nx, ny, nz, pen, 1, 0)
-                continue
-              }
-            }
-            touched[j] = touched[j] || 1
-            const mi = r[i] ** 3
-            const mj = r[j] ** 3
-            const wi = mj / (mi + mj)
-            const wj = mi / (mi + mj)
-            p[k] -= nx * pen * wi
-            p[k + 1] -= ny * pen * wi
-            p[k + 2] -= nz * pen * wi
-            p[q] += nx * pen * wj
-            p[q + 1] += ny * pen * wj
-            p[q + 2] += nz * pen * wj
-            this.rub(i, j, nx, ny, nz, pen, wi, wj)
           }
         }
       }
     }
+    offsets[count] = used
+  }
+
+  private replay(finish: boolean) {
+    if (!this.reusable) return this.grid(false, finish)
+    const { offsets, neighbours } = this
+    for (let i = 0; i < this.count; i++) {
+      const end = offsets[i + 1]
+      for (let e = offsets[i]; e < end; e++) {
+        this.resolvePair(i, neighbours[e], false, finish)
+      }
+    }
+  }
+
+  private resolvePair(i: number, j: number, first: boolean, finish: boolean) {
+    const { p, v, r, asleep, touched, crowd } = this
+    const k = i * 3
+    const q = j * 3
+    const ddx = p[q] - p[k]
+    const ddy = p[q + 1] - p[k + 1]
+    const ddz = p[q + 2] - p[k + 2]
+    const min = r[i] + r[j]
+    const d2 = ddx * ddx + ddy * ddy + ddz * ddz
+    if (first && d2 < min * min * CROWD_REACH * CROWD_REACH) {
+      if (crowd[i] < 255) crowd[i]++
+      if (!asleep[j] && crowd[j] < 255) crowd[j]++
+    }
+    if (d2 >= min * min || d2 < 1e-12) return d2 < min * min * NEAR * NEAR
+    const d = Math.sqrt(d2)
+    const nx = ddx / d
+    const ny = ddy / d
+    const nz = ddz / d
+    const pen = min - d
+    // The last projection closes only deep seams and never adds friction.
+    if (finish && pen < DEEP * Math.min(r[i], r[j])) return true
+    if (!finish) touched[i] = touched[i] || 1
+    if (asleep[j]) {
+      // Hit hard, it wakes; otherwise it stands firm and this ball takes all of the correction.
+      const closing = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz
+      if (!finish && closing > WAKE_SPEED) {
+        this.rouse(j)
+        this.reusable = false
+      } else {
+        p[k] -= nx * pen
+        p[k + 1] -= ny * pen
+        p[k + 2] -= nz * pen
+        if (!finish) this.rub(i, -1, nx, ny, nz, pen, 1, 0)
+        return true
+      }
+    }
+    if (!finish) touched[j] = touched[j] || 1
+    const mi = r[i] * r[i] * r[i]
+    const mj = r[j] * r[j] * r[j]
+    const wi = mj / (mi + mj)
+    const wj = mi / (mi + mj)
+    p[k] -= nx * pen * wi
+    p[k + 1] -= ny * pen * wi
+    p[k + 2] -= nz * pen * wi
+    p[q] += nx * pen * wj
+    p[q + 1] += ny * pen * wj
+    p[q + 2] += nz * pen * wj
+    if (!finish) this.rub(i, j, nx, ny, nz, pen, wi, wj)
+    return true
   }
 
   /**

@@ -28,6 +28,9 @@ const colliders = [capsuleCollider([3.4, 0, -0.3], [3.4, 2.4, -0.3], 0.05), toru
 const pct = (xs: number[], p: number) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(p * xs.length))] : 0)
 const stat = (xs: number[]) => ({ median: +pct(xs, 0.5).toFixed(2), p95: +pct(xs, 0.95).toFixed(2) })
 for (const n of COUNTS) {
+  // Replay the same pour across revisions. The benchmark runs in its own process.
+  let seed = Number(args.seed ?? 42)
+  Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
   const host = new PitHost(Math.max(n, 1), 6)
   const rate = Math.max(300, n / 2)
   const pourS = n / rate
@@ -57,8 +60,9 @@ for (const n of COUNTS) {
       world: { gravity: 16, floor: 0, minX: -(REACH + 0.6), maxX: REACH + 0.6, minZ: -2.6, maxZ: 1.6, top: TOP_Y + 1, lean: 0.6 },
       colliders,
       bodies: [lim],
-      drop: { n: due - host.swarm.count, minX: -(REACH - 0.3), maxX: REACH - 0.3, y: TOP_Y + 0.2, minZ: -2.4, maxZ: 1.4, size },
+      drop: { n: due - host.swarm.count, rate, keep: n, minX: -(REACH - 0.3), maxX: REACH - 0.3, y: TOP_Y + 0.2, minZ: -2.4, maxZ: 1.4, size },
       shocks: [],
+      eye: [0, 1.6, 7],
       shrink: 1,
       frame,
     }
@@ -71,6 +75,7 @@ for (const n of COUNTS) {
     if (settleS < 0 && at >= pourS && out.awake < n * 0.01) settleS = +(at - pourS).toFixed(2)
   }
   const s = host.swarm
+  if (SECONDS >= pourS + DT && s.count !== n) throw new Error(`Expected ${n} balls, got ${s.count}`)
   // The heap as a height map over the pit floor, in cells a tenth of a unit across.
   const cell = 0.1
   const nz = Math.ceil(4.2 / cell) + 1
