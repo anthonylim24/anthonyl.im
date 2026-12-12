@@ -207,9 +207,11 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       // Transport across the four faces. Both cells of a face compute the same
       // flux from the same inputs (last step's masks and water), so pigment
       // is conserved.
-      // Same conductance in both directions. Even in a long frame each
-      // face can export at most .20 by advection and .05 by diffusion.
-      const diff = min(float(0.0012).mul(dt).div(CELL * CELL), 0.05)
+      // Diffuse .05 per 60 Hz tick in deep water. Scale with elapsed
+      // time even at 90 Hz and on longer steps (dt <= 1/30).
+      const diff = dt.mul(3)
+      // Leave room for diffusion in the quarter-cell export budget.
+      const limit = min(float(0.2), float(0.25).sub(diff))
       let outM: F = float(0)
       let outG: F = float(0)
       // The stream function at the cell's corners gives each face its swirl
@@ -232,7 +234,7 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
         const v = outward(q.add(vec2(dx * h2, dy * h2)))
         const un = (dx !== 0 ? v.x.mul(dx) : v.y.mul(dy)).add(swirl.div(CELL)).mul(dt).div(CELL)
         const open = step(0.5, min(s.w, n.w)).mul(step(0.02, min(s.x, n.x)))
-        const u = clamp(un, -0.2, 0.2).mul(open)
+        const u = clamp(un, limit.negate(), limit).mul(open)
         const k = diff.mul(open).mul(min(s.x, n.x).mul(2).clamp(0, 1))
         const leaving = max(u, 0).add(k)
         const entering = min(u, 0).sub(k)
