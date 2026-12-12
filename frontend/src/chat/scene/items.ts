@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu'
 import { attribute, normalize, positionLocal } from 'three/tsl'
 import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { syncJellyGeometry } from '../../three/jellyMesh'
-import { PAINTS, type ItemSpec, type Paint, type Part, type Shape } from '../world/spec'
+import { ITEMS, PAINTS, type ItemSpec, type Paint, type Part, type Shape } from '../world/spec'
 import { drawnOnTop, drawnWidth, glassFill, hullMaterial, nearDepth, netMaterial, toyFill, type Drawn, type F, type LimUniforms, type V3 } from './limLook'
 import { ITEM_R, boundsOf, carryMatrix, fitToyMesh, isInk, outlineWidths, type Box, type ToyMesh } from './toyMesh'
 
@@ -450,6 +450,8 @@ export function modelLook(spec: ItemSpec, model: ToyMesh, rest: Rest, u: LimUnif
   // The body's pattern, where the model has no ink of its own to show it.
   const painted = body.ink && own(body.ink) ? { color: body.color } : body
   const fills = model.groups.map((g) => {
+    // Both dark materials otherwise collapse into the same flat ink silhouette.
+    if (spec === ITEMS.sunglasses.spec) return mats.fill({ color: g.color === body.color ? '#35264E' : '#443F91' }, true)
     if (isInk(g.color)) return mats.ink
     if (g.glass && u.lit) return mats.glass(g.color)
     const isBody = g.color === body.color.toUpperCase()
