@@ -23,3 +23,7 @@ The toy concept sheet `art/concepts/toybox.webp`, which each toy in `toys.py` is
 The nine skies were drawn as one set in one conversation so their line weight and scale match: an 18th-century almanac weather vignette, one subject centred with a wide white margin, no faces on the sun or clouds. A new sky needs a row in `CODES` (`wmo.ts`), an entry in `SKIES` and its engraving. Below about 3rem the hatching turns to grey, so small rows keep the Lucide glyph.
 
 Two sky treatments were dropped: a second mask that filled each body and cut the lines out of it (the gaps between rain strokes filled in grey and the skies read as cut-out plates), and plain light lines on dark (the negative).
+
+## Home covers
+
+From `frontend/`, run `node art/collection.mjs http://localhost:5173` against Vite to render the Lim, Lab and BreathFlow covers. The script uses Playwright Chromium with reduced motion, a fixed date and an empty profile. Inspect all three frames before committing them. The map in `public/collection/trips.svg` is an illustration. Little Bite reuses the croissant from its sticker sheet.
