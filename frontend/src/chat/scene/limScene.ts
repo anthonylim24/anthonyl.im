@@ -12,6 +12,7 @@
  * `stunt`, the poke combo that pops Lim into a litter of mini Lims, and
  * feeding).
  */
+import { GelAir } from './gel'
 import * as THREE from 'three/webgpu'
 import { attribute, float, mix, normalView, normalize } from 'three/tsl'
 import { createStage } from '../../three/stage'
@@ -336,6 +337,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 80)
+  const airPockets = new GelAir()
   const u = createLimUniforms(opts.night, tier.look === 'lit')
   let lighting: Lighting | null = null
   if (tier.look === 'lit' && u.proxies) {
@@ -919,6 +921,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const f: Face & { blink: number } = { ...FACES[mood], browL: [...FACES[mood].browL], browR: [...FACES[mood].browR], blink: 0 }
   let wasAirborne = false
   let lastVy = 0
+  let brace = 0
   const vbar: Vec3 = [0, 0, 0]
   const prevV: Vec3 = [0, 0, 0]
   const tmp: Vec3 = [0, 0, 0]
@@ -2437,11 +2440,20 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
 
     // Landing: squash proportional to the impact, dust, a ripple, a thump.
     const airborne = lim.contacts === 0
+    // Squint in anticipation of a hard landing, then open the eyes on
+    // the rebound. A gentle hop or a hand carrying Lim never triggers it.
+    const fall = -vbar[1]
+    const gap = lim.center[1] - 0.8 * lim.scale
+    const flinch = !grabbed && airborne && !reducedMotion && fall > 3
+      ? smooth((fall - 3) / 4) * smooth(1 - gap / (fall * 0.16))
+      : 0
+    brace = ease(brace, flinch, flinch > brace ? 38 : 12, dt)
     if (wasAirborne && !airborne && lastVy < -2.5) {
       const impact = -lastVy
       squash.v += Math.min(6.5, impact * 0.62)
       tuft.flick(0, -impact * 0.7, 0)
       if (impact > 4.5) {
+        if (!grabbed) blinkUntil = Math.max(blinkUntil, t + Math.min(0.115, impact * 0.012))
         puff(lim.center[0], lim.center[2], Math.min(12, Math.round(impact)), Math.min(1.6, impact / 7))
         ripple(lim.center[0], lim.center[2], 2.6 + impact * 0.16)
         shock(lim.center[0], lim.center[2], impact * 0.42)
@@ -3178,7 +3190,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     proj.set(0, 0, 1).applyQuaternion(quat)
     eyeQuat.setFromUnitVectors(proj, CAM_DIR)
     eyeQuat.slerp(NO_TURN, 0.3).multiply(quat)
-    const open = 1 - f.blink
+    const open = (1 - f.blink) * (1 - brace * 0.74)
     eyeInv.copy(eyeQuat).invert()
     eyes.forEach((eye, i) => {
       onSkin(eyeRests[i], tmp)
@@ -3667,6 +3679,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       u.rot.value.setFromMatrix4(rotM4.makeRotationFromQuaternion(quat.set(...lim.rotation)))
       updateShadow(limShadow, lim, 3.4 * lim.scale, 0.62)
     }
+    lim.velocity(drift)
+    airPockets.step(u.air, t, popped || reducedMotion ? 0 : dt, drift, u.rot.value.elements)
     updateFace(dt)
     tuft.scale = topY < 3 ? 0.62 : 1
     tuft.slack = flip || spin ? 0.3 : 1

@@ -5,6 +5,7 @@
  * blush and brows painted in rest space. The eyes are painted spheres with
  * real lids, so a blink is a lid closing and a smile is a cheek pushing up.
  */
+import { BUBBLES } from './gel'
 import * as THREE from 'three/webgpu'
 import {
   abs,
@@ -180,6 +181,7 @@ export function createLimUniforms(night: boolean, lit = false) {
     lit,
     night: uniform(night ? 1 : 0),
     time: uniform(0),
+    air: BUBBLES.map(() => uniform(new THREE.Vector4())),
     sad: uniform(0),
     /** How far Lim's squash is from settled (0 at rest, 1 a landing's): its base is rippled while this is up (`aboveBase`). */
     give: uniform(0),
@@ -642,17 +644,6 @@ function bodySkin(u: LimUniforms, view: V3, a: FaceAnchors, cast: F) {
   return skin(u, base, length(rest.sub(vec3(0, -0.45, 0.55))))
 }
 
-/** Air caught in the jelly, in rest units about its centre: each rises on its own clock and is gone at the top. */
-const BUBBLES = [
-  { x: -0.42, z: 0.12, r: 0.085, speed: 0.045, phase: 0.1 },
-  { x: 0.5, z: -0.04, r: 0.06, speed: 0.06, phase: 0.55 },
-  { x: -0.16, z: -0.36, r: 0.05, speed: 0.072, phase: 0.8 },
-  { x: 0.26, z: 0.3, r: 0.04, speed: 0.083, phase: 0.3 },
-  { x: 0.08, z: -0.12, r: 0.07, speed: 0.05, phase: 0.95 },
-  { x: -0.56, z: -0.18, r: 0.045, speed: 0.066, phase: 0.45 },
-  { x: 0.36, z: 0.42, r: 0.03, speed: 0.09, phase: 0.7 },
-]
-
 /**
  * The bubbles seen from this point of the surface: the view ray is followed into the body in its rest
  * space, so they ride every squash and sit at their true depth as Lim turns. Their bright rim, their
@@ -662,24 +653,26 @@ function bubbles(u: LimUniforms, rest: V3, centre: Vec3) {
   const o = rest.sub(vec3(...centre))
   // `v × M` is Mᵀv: world into rest space.
   const d = normalize(normalize(cameraPosition.sub(positionWorld)).mul(u.rot as unknown as Node<'mat3'>)).negate() as unknown as V3
-  let edge: F = float(0)
-  let fill: F = float(0)
-  let glint: F = float(0)
-  let caught: F = float(0)
-  BUBBLES.forEach((b, i) => {
-    const k = fract(u.time.mul(b.speed).add(b.phase))
-    const r = smoothstep(0, 0.12, k).mul(float(1).sub(smoothstep(0.82, 1, k))).mul(b.r)
-    const c = vec3(sin(u.time.mul(0.9).add(i * 1.7)).mul(0.035).add(b.x), mix(float(-0.62), float(0.5), k), b.z)
-    const q = o.add(d.mul(max(dot(c.sub(o), d), 0))).sub(c)
-    const dist = length(q)
-    const disc = float(1).sub(smoothstep(r.mul(0.82), r, dist))
-    edge = max(edge, smoothstep(r.mul(0.45), r.mul(0.95), dist).mul(disc))
-    fill = max(fill, disc)
-    glint = max(glint, float(1).sub(smoothstep(r.mul(0.14), r.mul(0.3), length(q.xy.sub(vec2(r.mul(-0.38), r.mul(0.4)))))))
-    // An air bubble in jelly is a diverging lens: a dark band just inside its bright rim, where the light
-    // reflects away, and the light from above gathered into a soft crescent low inside it.
-    caught = max(caught, smoothstep(r.mul(0.05), r.mul(0.55), q.y.negate()).mul(disc))
-  })
+  // Find the closest projected disc in radius units. Only shade that
+  // pocket, once, even where two cross. W packs the reciprocal radius.
+  const nearest = Fn(() => {
+    const best = vec4(1, 1, 1, 1).toVar()
+    for (const sphere of u.air) {
+      const delta = o.sub(sphere.xyz)
+      const q = delta.sub(d.mul(min(dot(delta, d), 0))).mul(sphere.w)
+      const r2 = dot(q, q)
+      best.assign(r2.lessThan(best.w).select(vec4(q, r2), best))
+    }
+    return best
+  })()
+  // Turn the ray offset back with the body so the catchlight stays up
+  // toward the studio window even in a somersault.
+  const off = u.rot.mul(nearest.xyz)
+  const dist = sqrt(nearest.w)
+  const fill = float(1).sub(smoothstep(0.82, 1, dist))
+  const edge = smoothstep(0.45, 0.95, dist).mul(fill)
+  const glint = float(1).sub(smoothstep(0.14, 0.32, length(off.xy.sub(vec2(-0.38, 0.4)))))
+  const caught = smoothstep(0.05, 0.55, off.y.negate()).mul(fill)
   // The dark band sits where the rim's ramp is halfway up, about 0.7 of the radius.
   return { edge, fill, glint: glint.mul(fill), dark: edge.mul(float(1).sub(edge)).mul(4), caught }
 }
