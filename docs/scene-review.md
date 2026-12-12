@@ -34,7 +34,7 @@ Lab's glass drop and satellites catch the same moving window on their deformed n
 
 Little Bite keeps the baked cutouts, flat quad and subdivided curl. The backing shows short fibres and a trace of the reversed print. Two warm strips bend around the ink relief, which uses the same four samples as the bevel. The shader skips four bevel samples where the roll has turned away. The renderer skips the back draw when even the farthest padded corner cannot turn past 90 degrees. The other page folds and stamps remain DOM artwork.
 
-The static home page has no live 3D renderer. It retains its existing loading cost.
+The static home page displays five illustrated covers without JavaScript. Three are small stills from the live scenes. See [Home covers](art.md#home-covers) to render them. The cover tilt respects reduced motion.
 
 ## Measurements
 
