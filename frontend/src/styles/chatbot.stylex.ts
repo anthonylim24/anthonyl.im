@@ -223,6 +223,7 @@ export const chatbot = stylex.create({
     color: 'var(--chat-bright)',
   },
   brandSub: {
+    display: { default: 'none', '@media (min-width: 416px)': 'block' },
     fontSize: '12.5px',
     color: 'var(--chat-mid)',
     whiteSpace: 'nowrap',

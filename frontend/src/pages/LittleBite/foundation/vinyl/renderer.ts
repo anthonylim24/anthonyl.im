@@ -237,18 +237,20 @@ void main() {
   float sheet = sheetOf(a);
   bool back = v_theta > HALF_PI;
 
-  // The bevel: the die-cut edge rolls a little, read from the slope of the face's softened alpha.
-  vec2 px = 1.0 / (u_half * 2.0);
-  vec2 stepUv = ROLL * px;
-  float lod = log2(max(1.0, ROLL * u_faceSize.x * px.x)) + 1.0;
-  float ax = sheetOf(textureLod(u_face, v_uv + vec2(stepUv.x, 0.0), lod).a) - sheetOf(textureLod(u_face, v_uv - vec2(stepUv.x, 0.0), lod).a);
-  float ay = sheetOf(textureLod(u_face, v_uv + vec2(0.0, stepUv.y), lod).a) - sheetOf(textureLod(u_face, v_uv - vec2(0.0, stepUv.y), lod).a);
-  vec2 slope = vec2(ax, ay) / 2.0;
-  vec2 tilt = vec2(slope.x * u_rot.x - slope.y * u_rot.y, slope.x * u_rot.y + slope.y * u_rot.x);
-
   vec3 n = normalize(v_normal);
-  if (back) n = -n;
-  else n = normalize(n + vec3(-tilt, 0.0) * (1.0 - smoothstep(0.0, 0.5, v_theta)));
+  if (back) {
+    n = -n;
+  } else if (v_theta < 0.5) {
+    // The bevel: the die-cut edge rolls a little, read from the slope of the face's softened alpha.
+    vec2 px = 1.0 / (u_half * 2.0);
+    vec2 stepUv = ROLL * px;
+    float lod = log2(max(1.0, ROLL * u_faceSize.x * px.x)) + 1.0;
+    float ax = sheetOf(textureLod(u_face, v_uv + vec2(stepUv.x, 0.0), lod).a) - sheetOf(textureLod(u_face, v_uv - vec2(stepUv.x, 0.0), lod).a);
+    float ay = sheetOf(textureLod(u_face, v_uv + vec2(0.0, stepUv.y), lod).a) - sheetOf(textureLod(u_face, v_uv - vec2(0.0, stepUv.y), lod).a);
+    vec2 slope = vec2(ax, ay) / 2.0;
+    vec2 tilt = vec2(slope.x * u_rot.x - slope.y * u_rot.y, slope.x * u_rot.y + slope.y * u_rot.x);
+    n = normalize(n + vec3(-tilt, 0.0) * (1.0 - smoothstep(0.0, 0.5, v_theta)));
+  }
   vec3 L = normalize(u_light - v_pos);
   float flatLit = max(L.z, 0.05);
   float lit = clamp(dot(n, L) / flatLit, 0.0, 1.3);
@@ -266,7 +268,9 @@ void main() {
   if (back) {
     // Paper backing: matte, shaded by how it curves away from the light, as the Closing mark's is.
     float shade = 0.8 + 0.2 * clamp(lit, 0.0, 1.0);
-    color = u_back * shade;
+    // Short paper fibres stay attached to the sheet while it turns.
+    float fibre = hash(floor(v_local * vec2(0.34, 1.15))) - 0.5;
+    color = u_back * (shade + 0.035 * fibre);
     alpha = sheet;
   } else {
     // On the page the face is the baked image, contact shadow and all; lifted, only the sheet.
@@ -542,7 +546,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
         if (!curled) continue
         drawShadow(s, 'lifted')
         drawFace(s, 1)
-        drawFace(s, 2)
+        // Before a quarter turn even the far corner faces the viewer.
+        // Bound the entire padded mesh, including translucent edge texels.
+        const { nx, ny, d, radius } = s.curl
+        const far = (Math.abs(nx) * s.halfW + Math.abs(ny) * s.halfH) * (1 + 2 * s.bleed)
+        if (far - d >= radius * Math.PI / 2) drawFace(s, 2)
       }
       gl.bindVertexArray(null)
     },
