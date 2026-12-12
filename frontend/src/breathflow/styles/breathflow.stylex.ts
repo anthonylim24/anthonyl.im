@@ -316,6 +316,16 @@ export const bf = stylex.create({
       },
     },
   },
+  longChipLabel: { display: { default: 'inline', '@media (max-width: 599px)': 'none' } },
+  shortChipLabel: { display: { default: 'none', '@media (max-width: 599px)': 'inline' } },
+  inkChipPhone: {
+    '@media (max-width: 599px)': {
+      fontSize: '0.8125rem',
+      paddingLeft: '0.25rem',
+      paddingRight: '0.25rem',
+      flexGrow: 1,
+    },
+  },
   inkChip: {
     position: 'relative',
     isolation: 'isolate',

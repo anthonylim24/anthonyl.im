@@ -46,16 +46,24 @@ export const home = stylex.create({
     zIndex: 1,
     order: { default: -1, [DESKTOP]: 0 },
     justifySelf: 'center',
-    width: { default: 'min(80vw, 21rem)', [DESKTOP]: 'min(100%, 34rem)' },
+    width: { default: 'min(80vw, max(13rem, 31svh), 21rem)', [DESKTOP]: 'min(100%, 34rem)' },
   },
+  dayLine: { display: { default: 'none', [DESKTOP]: 'block' } },
+  minute: {
+    display: { default: 'inline-flex', [DESKTOP]: 'none' },
+    marginTop: '1rem',
+    width: '100%',
+    backgroundColor: 'color-mix(in srgb, var(--bw-surface) 56%, transparent)',
+  },
+  wideMinute: { display: { default: 'none', [DESKTOP]: 'inline-flex' } },
   greeting: {
-    marginTop: '0.75rem',
+    marginTop: { default: '0.25rem', [DESKTOP]: '0.75rem' },
   },
   greetingDot: {
     color: 'var(--bf-mass)',
   },
   lede: {
-    marginTop: '1rem',
+    marginTop: { default: '0.5rem', [DESKTOP]: '1rem' },
   },
   streakRow: {
     display: 'flex',
@@ -65,7 +73,7 @@ export const home = stylex.create({
     rowGap: '0.75rem',
   },
   choosers: {
-    marginTop: '1.75rem',
+    marginTop: { default: '1rem', [DESKTOP]: '1.75rem' },
     display: 'flex',
     flexDirection: 'column',
     gap: '0.5rem',
@@ -73,10 +81,10 @@ export const home = stylex.create({
   chipRow: {
     display: 'flex',
     flexWrap: 'wrap',
-    gap: '0.4rem',
+    gap: { default: '0.25rem', [DESKTOP]: '0.4rem' },
   },
   recommended: {
-    marginTop: '1.75rem',
+    marginTop: { default: '1rem', [DESKTOP]: '1.75rem' },
     padding: { default: '1.25rem', '@media (min-width: 640px)': '1.6rem' },
     borderRadius: '1.6rem',
     backgroundColor: 'color-mix(in srgb, var(--bw-surface) 72%, transparent)',
@@ -111,13 +119,14 @@ export const home = stylex.create({
     gap: '0.6rem',
   },
   beginBtn: {
-    minWidth: '9.5rem',
+    minWidth: { default: '100%', [DESKTOP]: '9.5rem' },
   },
   hint: {
     marginTop: '0.25rem',
     display: 'flex',
     justifyContent: 'center',
     gap: '0.6rem',
+    flexWrap: 'wrap',
     fontSize: '0.75rem',
     color: 'var(--bw-text-tertiary)',
   },
@@ -128,6 +137,7 @@ export const home = stylex.create({
     display: { default: 'inline', '@media (hover: hover) and (pointer: fine)': 'none' },
   },
   hintPigment: {
+    display: { default: 'none', '@media (min-width: 900px)': 'inline' },
     fontFamily: '"Fraunces", "Fraunces Fallback", ui-serif, Georgia, serif',
   },
 

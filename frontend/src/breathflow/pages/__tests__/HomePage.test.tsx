@@ -75,6 +75,10 @@ describe('HomePage', () => {
     const card = screen.getByLabelText('Recommended session')
     expect(card).toHaveTextContent('4-7-8 Downshift')
     expect(card).toHaveTextContent('25 rounds')
+    expect(screen.getByText(/About 8 minutes/)).toBeInTheDocument()
+    for (const reset of screen.getAllByRole('link', { name: /Breathe now · 1 min/ })) {
+      expect(reset).toHaveAttribute('href', expect.stringContaining('technique=cyclic_sighing&rounds=6&autostart=1'))
+    }
   })
 
   it('shows the recovery notice when Perform is selected during the window', () => {
