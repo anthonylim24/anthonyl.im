@@ -41,6 +41,8 @@ type JellyOptions = {
    */
   maxStray?: number
   substeps?: number
+  /** Fixed-rate compliant solve for the dense lead body. Overrides substeps. */
+  fixedElastic?: boolean
   /** Share of the approach speed given back by a bounce (0 = none; the floor and each collider scale it). */
   restitution?: number
 }
@@ -48,6 +50,16 @@ type JellyOptions = {
 const EPS = 1e-9
 const NO_COLLIDERS: readonly Collider[] = []
 const MAX_STEPS = 8
+const TICK = 1 / 120
+
+// Implicit elastic constraint with unit particle mass. Calibrate compliance
+// against the old three projections per 60 Hz frame, then use the actual
+// substep duration squared. A stiffness of zero leaves a particle free.
+function elasticPull(stiffness: number, h: number) {
+  const rest = Math.cbrt(1 - Math.min(0.999, Math.max(0, stiffness)))
+  const spring = (1 - rest) * (180 * h) ** 2
+  return spring / (rest + spring)
+}
 
 export class Jelly {
   readonly count: number
@@ -131,7 +143,11 @@ export class Jelly {
   private readonly sR = [0, 0, 0, 0, 0, 0, 0, 0, 0]
   private readonly sGoal: [number, number, number, number] = [0, 0, 0, 1]
 
+  private readonly fixedElastic: boolean
+  private remainder = 0
+
   constructor(rest: ArrayLike<number>, opts: JellyOptions = {}) {
+    this.fixedElastic = opts.fixedElastic ?? false
     this.count = Math.floor(rest.length / 3)
     this.x = Float32Array.from(rest)
     this.v = new Float32Array(this.count * 3)
@@ -373,8 +389,23 @@ export class Jelly {
 
   step(dt: number) {
     this.floorImpact = 0
-    if (dt <= 0) return
-    let n = Math.max(1, this.substeps)
+    if (!(dt > 0) || !Number.isFinite(dt)) return
+    if (!this.fixedElastic) return this.integrate(dt, Math.max(1, this.substeps))
+
+    // Keep fractional time. Bound catch-up after a stall, and run travel
+    // checks per tick so a fast-moving body still gets collision subdivisions.
+    this.remainder += Math.min(dt, MAX_STEPS * TICK)
+    const ticks = Math.floor(this.remainder / TICK + 1e-9)
+    this.remainder -= ticks * TICK
+    if (this.maxTravel === Infinity && !this.anchor) {
+      if (ticks) this.integrate(ticks * TICK, ticks)
+    } else {
+      for (let i = 0; i < ticks; i++) this.integrate(TICK, 1)
+    }
+  }
+
+  private integrate(dt: number, steps: number) {
+    let n = steps
     if (this.maxTravel < Infinity) {
       // Small steps: never further than `maxTravel` at a time, so thin things are not stepped over.
       this.velocity(this.sVbar)
@@ -382,7 +413,7 @@ export class Jelly {
       n = Math.min(MAX_STEPS, Math.max(n, Math.ceil(far / this.maxTravel)))
     }
     const h = dt / n
-    const pull = 1 - Math.pow(1 - Math.min(0.999, this.stiffness), h * 60)
+    const pull = this.fixedElastic ? elasticPull(this.stiffness, h) : 1 - Math.pow(1 - Math.min(0.999, this.stiffness), h * 60)
     const rightBy = this.upright > 0 ? 1 - Math.pow(1 - Math.min(0.999, this.upright), h * 60) : 0
     const goalRot = this.sGoal
     const keep = Math.exp(-this.damping * h)
@@ -492,9 +523,11 @@ export class Jelly {
 
       for (const [i, pin] of this.pins) {
         const j = i * 3
-        p[j] += (pin.target[0] - p[j]) * pin.k
-        p[j + 1] += (pin.target[1] - p[j + 1]) * pin.k
-        p[j + 2] += (pin.target[2] - p[j + 2]) * pin.k
+        // A pin is a local attachment, specified per 1/180 s projection.
+        const weight = this.fixedElastic ? 1 - (1 - Math.min(1, pin.k)) ** (180 * h) : pin.k
+        p[j] += (pin.target[0] - p[j]) * weight
+        p[j + 1] += (pin.target[1] - p[j + 1]) * weight
+        p[j + 2] += (pin.target[2] - p[j + 2]) * weight
       }
 
       // Contacts: out of every collider, then the floor (which always wins).
