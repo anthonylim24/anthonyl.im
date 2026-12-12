@@ -89,7 +89,7 @@ export type LimSceneOptions = {
   night: boolean
   mood: LimMood
   /** A word to float above Lim's head ("boop!", "z", "yum!"). */
-  onEmote?: (word: string) => void
+  onEmote?: (word: string, kind?: 'bounce') => void
   /** A line for the page to say out loud (its live region): what the stage is doing that a reader cannot see. */
   onNotice?: (line: string) => void
   /** Top of Lim's head in host px, plus px per world unit. */
@@ -2089,7 +2089,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         tuft.flick(0, 4, 0)
         lob(toy)
         sound.boing(0.5)
-        emote(`${keepy.count}!`)
+        opts.onEmote?.(`${keepy.count}!`, 'bounce')
         if (keepy.count >= 5) {
           keepy = null
           later(0.5, () => {

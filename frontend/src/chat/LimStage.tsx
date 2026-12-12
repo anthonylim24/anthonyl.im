@@ -153,7 +153,7 @@ export function LimStage({
     setStageState(next)
   }, [])
   const [beat, setBeat] = useState<{ kind: 'hop' | 'poke'; n: number }>({ kind: 'hop', n: 0 })
-  const [pop, setPop] = useState<{ n: number; word: string } | null>(null)
+  const [pop, setPop] = useState<{ n: number; word: string; kind?: 'bounce' } | null>(null)
   // Shown only while there is something to score in.
   const [score, setScore] = useState<Score | null>(null)
   const reducedMotion = useReducedMotion()
@@ -179,8 +179,8 @@ export function LimStage({
     onLoadRef.current = onLoad
   })
 
-  const emote = useCallback((word: string) => {
-    setPop((p) => ({ n: (p?.n ?? 0) + 1, word }))
+  const emote = useCallback((word: string, kind?: 'bounce') => {
+    setPop((p) => ({ n: (p?.n ?? 0) + 1, word, kind }))
   }, [])
 
   useImperativeHandle(ref, () => {
@@ -435,6 +435,9 @@ export function LimStage({
           <span>Lim</span>
         </div>
       )}
+      {pop?.kind === 'bounce' && !reducedMotion && (
+        <span key={pop.n} {...sx(s.hehe, s.bounceCount)}>{pop.word}</span>
+      )}
       <div ref={anchorRef} {...sx(s.anchor, !live && s.anchorStatic)}>
         {mood === 'thinking' && (
           <div {...sx(s.thought)}>
@@ -447,7 +450,7 @@ export function LimStage({
             </div>
           </div>
         )}
-        {pop && !reducedMotion && (
+        {pop && !pop.kind && !reducedMotion && (
           <span key={pop.n} {...sx(s.hehe, pop.n % 2 === 1 && s.heheAlt, pop.word === 'z' && s.zed)}>
             {pop.word}
           </span>
