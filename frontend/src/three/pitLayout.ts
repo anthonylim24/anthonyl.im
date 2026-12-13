@@ -15,17 +15,17 @@ export const pitLayout = (cap: number, colours: number) => {
 export const pitCountOf = (count: number, colours: number, c: number) => Math.max(0, Math.ceil((count - c) / colours))
 
 /**
- * Which colour each of the pit's meshes draws: `many` of them the pour's own, then every other colour once.
- * So there are `pitMeshes(colours, many)` meshes, not `colours` of them.
+ * Which colour each worker batch carries: `many` of them the pour's own, then every other colour once.
+ * So there are `pitMeshes(colours, many)` batches, not `colours` of them.
  *
  * Equal parts of six pastels is a pit with no colour. Its mean is the beige left over once the six cancel,
  * and that beige's hue is noise -- drop any one of the six and it swings 350 degrees -- so a fill gelled
  * towards it carried the same tint whatever the pit. A pour takes one of the six for a third of its balls
  * instead, and the fill carries that colour (`pitColourOf`).
  *
- * The dominant's extra meshes are its own, never another colour's: fitted into `colours` meshes, `many` of
+ * The dominant's extra batches are its own, never another colour's: fitted into `colours` batches, `many` of
  * them the dominant's, only `colours - many` were left for the `colours - 1` others and the last of them was
- * bound to no mesh at all, so a six-colour pit drew five of its pastels and the sixth could tint the fill
+ * bound to no batch at all, so a six-colour pit drew five of its pastels and the sixth could tint the fill
  * only on the one pour in six where it was itself the dominant.
  */
 export const pitPalette = (colours: number, dominant: number, many: number) => {
@@ -37,10 +37,10 @@ export const pitPalette = (colours: number, dominant: number, many: number) => {
 
 const pitOwn = (colours: number, many: number) => Math.max(1, Math.min(colours - 1, Math.floor(many)))
 
-/** How many instanced meshes a pit of `colours` colours draws, `many` of them the pour's own colour. */
+/** How many batches the worker writes for `colours` colours, `many` of them the pour's own colour. */
 export const pitMeshes = (colours: number, many: number) => pitOwn(colours, many) + colours - 1
 
-/** The pit's colour: the one whose meshes hold the most of the balls the frame draws. A tie goes to the
+/** The pit's colour: the one whose batches hold the most of the balls the frame draws. A tie goes to the
  * pour's own colour, which `pitPalette` puts first. */
 export const pitColourOf = (palette: readonly number[], drawn: readonly number[]) => {
   const by = new Map<number, number>()
@@ -102,4 +102,33 @@ export const pitTopUp = (count: number, pending: number, n: number, cap: number,
   const total = Math.max(1, Math.min(cap, count + pending + n))
   const bed = pitPour(total, area, fill, perUnit, leastPx)
   return { size: bed.size, keep: bed.n, pending: Math.min(bed.n, pending + Math.round(n * (bed.n / total))) }
+}
+
+/** Compact the visible instances, preserving each worker batch's colour and occlusion. */
+export function packPit(
+  layout: ReturnType<typeof pitLayout>,
+  { frame, counts }: { frame: Float32Array; counts: readonly number[] },
+  palette: readonly number[],
+  pigments: readonly { r: number; g: number; b: number }[],
+  matrices: Float32Array,
+  colours: Float32Array,
+) {
+  let total = 0
+  for (let c = 0; c < palette.length; c++) {
+    const n = counts[c] ?? 0
+    if (!n) continue
+    const start = layout.matrices(c)
+    matrices.set(frame.subarray(start, start + n * 16), total * 16)
+    const tint = pigments[palette[c]]
+    const shades = layout.tints(c)
+    for (let i = 0; i < n; i++) {
+      const k = (total + i) * 3
+      const shade = frame[shades + 3 * i]
+      colours[k] = tint.r * shade
+      colours[k + 1] = tint.g * shade
+      colours[k + 2] = tint.b * shade
+    }
+    total += n
+  }
+  return total
 }
