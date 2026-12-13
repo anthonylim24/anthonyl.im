@@ -44,8 +44,8 @@ describe('the days of the stack', () => {
   const now = new Date(2026, 11, 9)
   const days = sampleDays(now)
 
-  it('is today in tomato, then two days gone by in ink', () => {
-    expect(PAGE_KEYS.map((key) => days[key].tone)).toEqual(['tomato', 'ink', 'ink'])
+  it('is today in violet, then two days gone by in ink', () => {
+    expect(PAGE_KEYS.map((key) => days[key].tone)).toEqual(['violet', 'ink', 'ink'])
   })
 
   it('prints 517, 1,577 and 1,743', () => {
@@ -62,7 +62,7 @@ describe('the days of the stack', () => {
       { name: 'Lunch', foods: ['rice', 'chicken-curry'] },
       { name: 'Snack', foods: ['cupcake'] },
     ])
-    expect([today.key, today.tone, today.eyebrow, today.weekday]).toEqual(['today', 'tomato', 'Today', 'Wednesday'])
+    expect([today.key, today.tone, today.eyebrow, today.weekday]).toEqual(['today', 'violet', 'Today', 'Wednesday'])
     expect(visitorToday(now, TODAY_START).meals).toEqual(days.today.meals)
     const all = visitorToday(now, FOOD_ORDER)
     expect(dayTotals(all.meals.flatMap((meal) => meal.foods)).kcal).toBe(2369)

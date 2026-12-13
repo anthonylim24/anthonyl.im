@@ -31,7 +31,7 @@ import {
  * Home Screen (storyboard 7): the app's four widgets as what they are, the page's own fields, at
  * about their real size on a phone and half as large again on a wide screen, laid out as a Home
  * Screen lays them out. Coded recreations of Widgets/*.swift: same places, same type sizes, same
- * crops, every length a share of `--u`, the side of a small widget. Small type on tomato is white
+ * crops, every length a share of `--u`, the side of a small widget. Small type on violet is white
  * where the app sets cream at 74 percent, so it passes AA here.
  *
  * The four the body names, each once, as one block of a Home Screen with straight edges: two
@@ -99,17 +99,17 @@ export function Widgets() {
           <ul {...sx(styles.shelf)}>
             <li {...sx(styles.cell, styles.cellWide)}>
               <div
-                {...sx(styles.widget, styles.medium, styles.tomato)}
+                {...sx(styles.widget, styles.medium, styles.violet)}
                 role="img"
                 aria-label={`${WIDGETS.names.today}, ${monthName(now)}. ${figure} kilocalories${pair.length > 0 ? `: ${pair.map((food) => FOODS[food].name).join(', ')}` : ''}`}
               >
                 <Spread foods={pair} places={TODAY_MEDIUM} first={TURN.today} shelf={shelf} />
                 <div {...sx(styles.todayText, styles.todayTextWide)}>
-                  <p {...sx(styles.eyebrow, styles.onTomato)}>
+                  <p {...sx(styles.eyebrow, styles.onViolet)}>
                     {WIDGETS.todayEyebrow} · {monthName(now)}
                   </p>
                   <p {...sx(styles.figure, styles.figureMedium, long && styles.figureMediumLong)}>{figure}</p>
-                  <p {...sx(styles.line, styles.onTomato)}>kcal</p>
+                  <p {...sx(styles.line, styles.onViolet)}>kcal</p>
                 </div>
               </div>
             </li>
@@ -132,14 +132,14 @@ export function Widgets() {
                   />
                 )}
                 <div {...sx(styles.lastText)}>
-                  <p {...sx(styles.eyebrow, tone.tomato)}>{WIDGETS.names.last}</p>
+                  <p {...sx(styles.eyebrow, tone.violet)}>{WIDGETS.names.last}</p>
                   <p {...sx(styles.lastName)}>{last ? FOODS[last].name : WIDGETS.lastNone}</p>
                 </div>
               </div>
             </li>
 
             <li {...sx(styles.cell, styles.orderAdd)}>
-              <div {...sx(styles.widget, styles.small, styles.tomato)} role="img" aria-label={WIDGETS.names.add}>
+              <div {...sx(styles.widget, styles.small, styles.violet)} role="img" aria-label={WIDGETS.names.add}>
                 <span {...sx(styles.disc)}>
                   <CameraDisc />
                 </span>
@@ -234,7 +234,7 @@ function Spread({ foods, places, first, shelf }: { foods: readonly FoodId[]; pla
   )
 }
 
-/** Seven days on an ink field, ending on today, which stands on the one tomato mark (`WeekField`). */
+/** Seven days on an ink field, ending on today, which stands on the one violet mark (`WeekField`). */
 function WeekField({ now, today, shelf }: { now: Date; today: FoodId | undefined; shelf: Shelf }) {
   const week = sampleWeek(now).map((day) => (day.current ? { ...day, top: today } : day))
   const letters = weekLetters(now)
@@ -357,15 +357,15 @@ const styles = stylex.create({
     borderRadius: u(22),
     overflow: 'hidden',
     isolation: 'isolate',
-    fontFamily: 'var(--lb-serif)',
+    fontFamily: 'var(--lb-body)',
     fontSynthesis: 'none',
     textAlign: 'start',
     cursor: 'default',
   },
   small: { width: 'var(--u)' },
   medium: { width: 'var(--m)' },
-  tomato: {
-    backgroundColor: 'var(--lb-tomato)',
+  violet: {
+    backgroundColor: 'var(--lb-accent)',
     color: 'var(--lb-cream)',
     '--lb-ghost-ink': 'var(--lb-cream)',
   },
@@ -380,7 +380,7 @@ const styles = stylex.create({
     color: 'var(--lb-ink)',
     boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--lb-ink) 12%, transparent)',
   },
-  onTomato: { color: 'var(--lb-on-tomato)' },
+  onViolet: { color: 'var(--lb-on-violet)' },
 
   placed: {
     position: 'absolute',
@@ -416,7 +416,7 @@ const styles = stylex.create({
     margin: 0,
     fontOpticalSizing: 'none',
     fontVariationSettings: '"opsz" 60',
-    fontWeight: 900,
+    fontWeight: 800,
     fontVariantNumeric: 'lining-nums tabular-nums',
     letterSpacing: '-0.035em',
     lineHeight: 0.98,
@@ -429,7 +429,7 @@ const styles = stylex.create({
   line: {
     margin: 0,
     fontSize: u(13),
-    fontWeight: 600,
+    fontWeight: 700,
     lineHeight: 1.25,
     whiteSpace: 'nowrap',
   },
@@ -454,10 +454,10 @@ const styles = stylex.create({
   weekNote: {
     margin: 0,
     fontSize: u(11),
-    fontWeight: 600,
+    fontWeight: 700,
     lineHeight: 1.2,
     whiteSpace: 'nowrap',
-    color: 'rgba(253, 244, 227, 0.74)',
+    color: 'rgba(255, 250, 239, 0.74)',
   },
   weekDays: {
     position: 'absolute',
@@ -480,8 +480,8 @@ const styles = stylex.create({
     paddingBottom: u(10),
   },
   // Today's food laps its neighbours from above.
-  dayToday: { zIndex: 1, color: 'var(--lb-on-tomato)' },
-  // The one tomato mark: a tab rising from the widget's foot.
+  dayToday: { zIndex: 1, color: 'var(--lb-on-violet)' },
+  // The one violet mark: a tab rising from the widget's foot.
   tab: {
     position: 'absolute',
     top: 0,
@@ -490,7 +490,7 @@ const styles = stylex.create({
     right: u(2),
     borderTopLeftRadius: u(14),
     borderTopRightRadius: u(14),
-    backgroundColor: 'var(--lb-tomato)',
+    backgroundColor: 'var(--lb-accent)',
   },
   dayLetter: {
     position: 'relative',
@@ -501,7 +501,7 @@ const styles = stylex.create({
   dayNumeral: {
     position: 'relative',
     fontSize: u(15),
-    fontWeight: 900,
+    fontWeight: 800,
     lineHeight: 1.2,
     fontVariantNumeric: 'lining-nums tabular-nums',
   },
@@ -532,7 +532,7 @@ const styles = stylex.create({
     fontOpticalSizing: 'none',
     fontVariationSettings: '"opsz" 60',
     fontSize: 'calc(var(--u) * 0.19)',
-    fontWeight: 900,
+    fontWeight: 800,
     letterSpacing: '-0.02em',
     lineHeight: 1.08,
     color: 'var(--lb-cream)',

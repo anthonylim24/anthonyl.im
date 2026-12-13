@@ -1,6 +1,6 @@
 name: PR Preview
 
-# Railway builds a preview for each same-repo pull request: a temporary
+# Railway builds a preview for each eligible same-repo pull request: a temporary
 # environment running the PR's whole image (site and API) on its own
 # `*.up.railway.app` address, deleted when the PR is merged or closed. Railway
 # does the building, the GitHub deployment record and the cleanup; nothing
@@ -10,8 +10,7 @@ name: PR Preview
 # head commit, then fails if the preview could accept production sign-ins.
 #
 # Intentionally NOT part of pr-gate. A slow or failed preview must not block
-# a merge. Forks and Dependabot get no preview (Railway deploys only project
-# members' pull requests, and "Bot PR Environments" stays off).
+# a merge. Bot authors get development Clerk sign-in in a separate project.
 #
 # Canonical agent guide: docs/pr-previews.md
 
@@ -41,7 +40,6 @@ concurrency:
 
 permissions:
   contents: read
-  deployments: read
   pull-requests: read
 
 env:
@@ -53,7 +51,6 @@ jobs:
     name: preview
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # The PR's author, not github.actor: Railway decides by the author too.
     if: >
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'
@@ -87,27 +84,16 @@ jobs:
             exit 0
           fi
           echo "url=$(jq -r .url preview.json)" >> "$GITHUB_OUTPUT"
-          echo "clerk=$(jq -r '.clerk // "unknown"' preview.json)" >> "$GITHUB_OUTPUT"
 
       # A preview runs a pull request's code. With the production Clerk key it
       # would accept a real session's token; the server refuses that key in a
       # preview environment (server/src/railwayEnv.ts) and reports what it uses.
-      - name: Check the preview is off production sign-in
+      - name: Check preview routes and development sign-in
         if: steps.wait.outputs.skipped != 'true'
         env:
           PREVIEW_URL: ${{ steps.wait.outputs.url }}
-          PREVIEW_CLERK: ${{ steps.wait.outputs.clerk }}
         run: |
           set -euo pipefail
-          case "$PREVIEW_CLERK" in
-            development)
-              echo "[preview] $PREVIEW_URL signs in with the development Clerk instance" ;;
-            off)
-              echo "::warning::$PREVIEW_URL has no usable Clerk key, so Trips cannot sign in. Set the development instance's CLERK_SECRET_KEY on Railway's preview environment (docs/pr-previews.md)." ;;
-            *)
-              echo "::error::$PREVIEW_URL reports Clerk '$PREVIEW_CLERK'. A preview must never verify production sign-ins."
-              exit 1 ;;
-          esac
           # Railway's edge can keep sending some requests to the deployment
           # it is replacing for a few seconds after the new one reports the
           # right commit, so one wrong answer is not a failure yet.
@@ -123,12 +109,30 @@ jobs:
           }
           page_ok() { [ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$1" || true)" = "200" ]; }
           noindex() { curl -sSI --max-time 20 "$1" | tr -d '\r' | grep -iq '^x-robots-tag:.*noindex'; }
-          for path in / /lab /breathwork /trips; do
+          preview_ok() {
+            curl -fsS --max-time 20 "$PREVIEW_URL/health" |
+              jq -e --arg sha "$PR_SHA" '.preview == true and .commit == $sha and .backgroundJobs == false and .clerk == "development"' >/dev/null
+          }
+          clerk_ready() {
+            curl -sS --max-time 20 "$PREVIEW_URL/health/ready" | jq -e '.checks.clerk.ok == true' >/dev/null
+          }
+          # A runtime key alone cannot enable the sign-in form. Vite must
+          # also have built the client with the development publishable key.
+          clerk_client() {
+            local entry
+            entry="$(curl -fsS --max-time 20 "$PREVIEW_URL/sign-in" | grep -oE 'src="/assets/index-[A-Za-z0-9_-]+\.js"' | cut -d '"' -f 2)" || return 1
+            [[ "$entry" =~ ^/assets/index-[A-Za-z0-9_-]+\.js$ ]] || return 1
+            curl -fsS --max-time 20 "$PREVIEW_URL$entry" | grep -E 'pk_test_[A-Za-z0-9_-]{25,}' >/dev/null
+          }
+          check "Expected the exact preview commit with development Clerk and workers off" preview_ok
+          check "Clerk signing keys are unavailable" clerk_ready
+          check "The sign-in client is missing its development Clerk key" clerk_client
+          for path in / /lab /littlebite /breathwork /trips /sign-in; do
             check "${PREVIEW_URL}${path} did not answer 200" page_ok "${PREVIEW_URL}${path}"
           done
           check "$PREVIEW_URL is missing X-Robots-Tag: noindex" noindex "$PREVIEW_URL/"
           {
             echo "### Preview"
             echo ""
-            echo "$PREVIEW_URL (commit \`${PR_SHA:0:7}\`, Clerk: $PREVIEW_CLERK)"
+            echo "$PREVIEW_URL (commit \`${PR_SHA:0:7}\`, Clerk: development)"
           } >> "$GITHUB_STEP_SUMMARY"

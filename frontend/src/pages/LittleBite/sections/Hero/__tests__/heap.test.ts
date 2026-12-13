@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { FOODS } from '../../../foundation/content'
-import { FOOD_IDS, STICKERS, stickerAspect } from '../../../foundation/stickers'
+import { FOOD_IDS, stickerAspect } from '../../../foundation/stickers'
 import { turnedHalf } from '../../../foundation/vinyl/geometry'
-import { CASCADE_WAVE_MS, HEAP_NARROW, HEAP_SHORT, HEAP_TABLET, HEAP_TALL, HEAP_WIDE, cascade, type HeapPlace, type HeapTable } from '../heap'
+import { CASCADE_WAVE_MS, HEAP, cascade, type HeapPlace, type HeapTable } from '../heap'
 
 /** A place's box in the heap's frame, in px of a box `width` wide. */
 function rectOf(table: HeapTable, place: HeapPlace, width = 1000) {
@@ -41,7 +40,8 @@ function overlap(a: ReturnType<typeof rectOf>, b: ReturnType<typeof rectOf>) {
   return x > 0 && y > 0 ? x * y : 0
 }
 
-describe.each([HEAP_WIDE, HEAP_TABLET, HEAP_NARROW, HEAP_TALL, HEAP_SHORT])('the $name heap', (table) => {
+describe('the journal stickers', () => {
+  const table = HEAP
   const rects = table.places.map((place) => ({ place, rect: rectOf(table, place) }))
 
   it('puts each food in it once, with its own height in the heap', () => {
@@ -83,19 +83,12 @@ describe.each([HEAP_WIDE, HEAP_TABLET, HEAP_NARROW, HEAP_TALL, HEAP_SHORT])('the
     expect(table.invite.reach).toBeLessThan(0.3)
   })
 
-  it('stands the croissant and the latte across the field’s lower edge', () => {
-    const edge = table.edge * rects[0].rect.height
-    for (const id of ['croissant', 'latte']) {
-      const found = rects.find(({ place }) => place.id === id)
-      expect(found?.rect.top).toBeLessThan(edge)
-      expect(found?.rect.bottom).toBeGreaterThan(edge)
-    }
-  })
-
-  it('is one heap: every sticker laps another', () => {
+  it('frames the phone without covering the centre of the journal or another sticker', () => {
     for (const a of rects) {
-      const laps = rects.some((b) => b !== a && overlap(a.rect, b.rect) > 0)
-      expect(laps, a.place.id).toBe(true)
+      expect(a.rect.right <= 395 || a.rect.left >= 605, a.place.id).toBe(true)
+      for (const b of rects) {
+        if (a !== b) expect(overlap(a.rect, b.rect)).toBe(0)
+      }
     }
   })
 
@@ -112,29 +105,8 @@ describe.each([HEAP_WIDE, HEAP_TABLET, HEAP_NARROW, HEAP_TALL, HEAP_SHORT])('the
   })
 })
 
-describe('the tables', () => {
-  it('show all nine foods from 600px, seven on a long phone, five on a phone and four in a row on a short one', () => {
-    expect(HEAP_WIDE.places).toHaveLength(FOOD_IDS.length)
-    expect(HEAP_TABLET.places).toEqual(HEAP_WIDE.places)
-    expect(HEAP_TALL.places).toHaveLength(7)
-    expect(HEAP_NARROW.places).toHaveLength(5)
-    expect(HEAP_SHORT.places).toHaveLength(4)
-    expect(HEAP_TALL.aspect).toBeLessThan(HEAP_NARROW.aspect)
-    expect(HEAP_SHORT.aspect).toBeGreaterThan(HEAP_NARROW.aspect)
-    for (const place of HEAP_WIDE.places) expect(STICKERS[place.id]).toBeDefined()
-  })
-
-  it('give the whole meal room by what each food weighs: the heavier half is the larger, on the whole', () => {
-    const area = (place: HeapPlace) => place.width * place.width * (1 / stickerAspect(place.id))
-    const byKcal = [...HEAP_WIDE.places].sort((a, b) => FOODS[b.id].kcal - FOODS[a.id].kcal)
-    const half = Math.floor(byKcal.length / 2)
-    const mean = (places: HeapPlace[]) => places.reduce((sum, place) => sum + area(place), 0) / places.length
-    expect(mean(byKcal.slice(0, half))).toBeGreaterThan(mean(byKcal.slice(-half)))
-  })
-})
-
 describe('cascade', () => {
   it('is the croissant, the latte 200 ms later, then the rest a wave apart', () => {
-    expect(cascade(HEAP_WIDE.places)).toEqual([0, 200, ...Array.from({ length: 7 }, (_, i) => 200 + (i + 1) * CASCADE_WAVE_MS)])
+    expect(cascade(HEAP.places)).toEqual([0, 200, 200 + CASCADE_WAVE_MS])
   })
 })

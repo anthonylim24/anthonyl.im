@@ -40,7 +40,7 @@ import {
  * white, a little lower at night, so it never glares.
  *
  * Under it, where the corner lifts, the day's figure is printed as a small level stamp: cream on a
- * block of tomato, so it reads on the field and on the paper alike. The figure stands in the
+ * block of violet, so it reads on the field and on the paper alike. The figure stands in the
  * stamp's lower right, nearest the corner, under its line: the resting peel hides it, and a pull of
  * a third of the disc uncovers it. (Closing says it for assistive tech.)
  *
@@ -52,7 +52,7 @@ import {
 const SILHOUETTE = markSilhouette()
 const REST = markFoldDepth(PEEL_REST)
 const HOT = markFoldDepth(PEEL_HOT)
-const INK = '#17130F'
+const INK = '#432778'
 /** The fold's normal, toward the lifted corner. */
 const NORMAL = Math.SQRT1_2
 
@@ -218,7 +218,7 @@ const styles = stylex.create({
   /*
    * The stamp, in the box's px like everything here; its type is set in screen px (`--stamp-*`,
    * per breakpoint) and divided by the mark's scale, so it reads the same size on every screen.
-   * Small type on tomato is white; the figure is large and bold, so it may be cream.
+   * Small type on violet is white; the figure is large and bold, so it may be cream.
    */
   stamp: {
     '--stamp-figure': { default: '18px', '@media (min-width: 600px)': '21px', '@media (min-width: 1100px)': '24px' },
@@ -232,17 +232,17 @@ const styles = stylex.create({
     paddingBottom: 'calc(4px / var(--mark-k))',
     paddingInline: 'calc(6px / var(--mark-k))',
     borderRadius: 'calc(6px / var(--mark-k))',
-    backgroundColor: 'var(--lb-tomato)',
-    fontFamily: 'var(--lb-serif)',
+    backgroundColor: 'var(--lb-accent)',
+    fontFamily: 'var(--lb-body)',
     fontSynthesis: 'none',
     whiteSpace: 'nowrap',
   },
   stampFigure: {
-    fontFamily: 'var(--lb-serif-display)',
+    fontFamily: 'var(--lb-display)',
     fontOpticalSizing: 'none',
     fontVariationSettings: '"opsz" 60',
     fontSize: 'calc(var(--stamp-figure) / var(--mark-k))',
-    fontWeight: 900,
+    fontWeight: 800,
     fontVariantNumeric: 'lining-nums tabular-nums',
     letterSpacing: '-0.02em',
     lineHeight: 0.9,
@@ -252,7 +252,7 @@ const styles = stylex.create({
     fontSize: 'calc(var(--stamp-line) / var(--mark-k))',
     fontWeight: 700,
     lineHeight: 1.2,
-    color: 'var(--lb-on-tomato)',
+    color: 'var(--lb-on-violet)',
   },
   // The visitor's stickers, cut to the disc's silhouette (the same shape the fold's flap takes).
   heap: {

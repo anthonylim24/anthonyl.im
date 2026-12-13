@@ -36,7 +36,7 @@ const styles = stylex.create({
     aspectRatio: '390 / 844',
     padding: '8px',
     borderRadius: '44px',
-    backgroundColor: { default: '#17130F', '@media (prefers-color-scheme: dark)': '#3A342E' },
+    backgroundColor: { default: '#432778', '@media (prefers-color-scheme: dark)': '#3A342E' },
   },
   screen: {
     position: 'relative',

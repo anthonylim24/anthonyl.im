@@ -11,9 +11,14 @@
 
 const GITHUB_API = "https://api.github.com";
 const RAILWAY_HOST_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.up\.railway\.app$/;
-const RAILWAY_URL_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.up\.railway\.app\b/gi;
+const RAILWAY_URL_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.up\.railway\.app(?=$|[/?#\s)"'<>\]|,])/gi;
 
 export const DEFAULT_PREVIEW_REPO = "anthonylim24/anthonyl.im";
+
+// Railway can post both projects on the same PR. Select the project from
+// Railway's comment metadata before reading any URLs, even during rollout.
+const MEMBER_PROJECT = "6a76f13c-b1e8-405e-a11e-6758b90a300b";
+const BOT_PROJECT = "5a83faa7-e639-498e-a4c9-94072a067904";
 
 /**
  * The host Railway usually generates for a pull request's environment:
@@ -88,13 +93,14 @@ async function github<T>(path: string, deps: Deps): Promise<T | null> {
       ...(deps.token ? { Authorization: `Bearer ${deps.token}` } : {}),
     },
   });
-  if (!res.ok) return null;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GitHub returned HTTP ${res.status} for ${path}`);
   return (await res.json()) as T;
 }
 
 function pullRequest(pr: number, deps: Deps) {
   const repo = deps.repo ?? DEFAULT_PREVIEW_REPO;
-  return github<{ state?: string; head?: { sha?: string } }>(`/repos/${repo}/pulls/${pr}`, deps);
+  return github<{ state?: string; head?: { sha?: string }; user?: { type?: string } }>(`/repos/${repo}/pulls/${pr}`, deps);
 }
 
 /** The pull request's head commit. */
@@ -104,21 +110,31 @@ export async function pullRequestHead(pr: number, deps: Deps = {}): Promise<stri
 }
 
 /**
- * Candidate addresses for a pull request's preview: every Railway address in
- * the comments Railway's bot leaves on the pull request, the usual generated
- * host first when the bot names it. A person's comment is never read. Empty
- * until Railway's bot has posted an address.
+ * Only use the full project for callers such as the Clerk sign-in helper.
+ * The preview waiter opts into the isolated project for bot-authored PRs.
  */
-export async function findPreviewUrls(opts: { pr: number } & Deps): Promise<string[]> {
+export async function findPreviewUrls(opts: { pr: number; botAuthor?: boolean } & Deps): Promise<string[]> {
   const repo = opts.repo ?? DEFAULT_PREVIEW_REPO;
-  const comments = await github<Array<{ body?: string; user?: { login?: string; type?: string } }>>(
-    `/repos/${repo}/issues/${opts.pr}/comments?per_page=100`,
-    opts,
-  );
+  const path = `/repos/${repo}/issues/${opts.pr}/comments?per_page=100`;
+  type Comment = { body?: string; user?: { login?: string; type?: string } };
   const found = new Set<string>();
-  for (const comment of comments ?? []) {
-    if (comment.user?.type !== "Bot" || !/^railway/i.test(comment.user.login ?? "")) continue;
-    for (const origin of railwayOriginsIn(comment.body ?? "")) found.add(origin);
+  const project = opts.botAuthor ? BOT_PROJECT : MEMBER_PROJECT;
+  for (let page = 1; ; page++) {
+    const comments = await github<Comment[]>(page === 1 ? path : `${path}&page=${page}`, opts);
+    if (!comments) break;
+    for (const comment of comments) {
+      if (comment.user?.type !== "Bot" || comment.user.login !== "railway-app[bot]") continue;
+      const [legacy, ...sections] = (comment.body ?? "").split('<!-- railway-project-id="');
+      // Before Railway added project markers, only the member project existed.
+      if (!sections.length && !opts.botAuthor) {
+        for (const origin of railwayOriginsIn(legacy)) found.add(origin);
+      }
+      for (const section of sections) {
+        if (!section.startsWith(`${project}"`)) continue;
+        for (const origin of railwayOriginsIn(section)) found.add(origin);
+      }
+    }
+    if (comments.length < 100) break;
   }
   const usual = `https://${previewHostForPr(opts.pr)}`;
   return found.has(usual) ? [usual, ...[...found].filter((origin) => origin !== usual)] : [...found];
@@ -159,7 +175,11 @@ export async function waitForPreview(
   for (;;) {
     const signal = AbortSignal.timeout(10_000);
     const poll = { ...opts, signal };
-    const pull = await pullRequest(opts.pr, poll).catch(() => null);
+    let lookupError: string | undefined;
+    const pull = await pullRequest(opts.pr, poll).catch((err) => {
+      lookupError = err instanceof Error ? err.message : String(err);
+      return null;
+    });
     if (pull?.state === "closed") {
       throw new ObsoletePreviewError(`preview not ready for PR ${opts.pr}: the pull request is closed. Railway removes closed PR previews.`);
     }
@@ -168,19 +188,32 @@ export async function waitForPreview(
     }
     sha ??= pull?.head?.sha;
     try {
-      if (!sha) {
+      if (lookupError && !(fixed && sha)) {
+        lastError = lookupError;
+      } else if (!sha) {
         lastError = `could not read the head commit of PR ${opts.pr} from GitHub`;
+      } else if (!fixed && !pull?.user?.type) {
+        lastError = `could not read the author of PR ${opts.pr} from GitHub`;
       } else {
-        const candidates = fixed ? [fixed] : await findPreviewUrls(poll);
+        const candidates = fixed ? [fixed] : await findPreviewUrls({ ...poll, botAuthor: pull?.user?.type === "Bot" });
         if (candidates.length === 0) lastError = "Railway's bot has not posted the preview's address yet";
         for (const url of candidates) {
-          const res = await fetchImpl(`${url}/health`, { cache: "no-store", signal });
-          if (!res.ok) {
-            lastError = `${url}/health answered ${res.status}`;
+          // A previous deployment can be asleep, offline or serving an HTML
+          // error page. Give each posted origin its own chance to answer.
+          let health: PreviewHealth;
+          try {
+            const res = await fetchImpl(`${url}/health`, {
+              cache: "no-store",
+              redirect: "error",
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            health = (await res.json()) as PreviewHealth;
+          } catch (error) {
+            lastError = `${url}/health: ${error instanceof Error ? error.message : String(error)}`;
             continue;
           }
-          const health = (await res.json()) as PreviewHealth;
-          if (health.preview !== true) {
+          if (health?.preview !== true) {
             lastError = `${url}/health does not say it is a preview`;
           } else if (typeof health.commit !== "string") {
             lastError = `${url}/health reports no commit`;
@@ -200,7 +233,6 @@ export async function waitForPreview(
 
   throw new Error(
     `preview not ready for PR ${opts.pr} (${lastError}). ` +
-      "Railway builds a preview only for a same-repository pull request from a project member, " +
-      "and only while PR Environments is on (docs/pr-previews.md).",
+      "Check PR Environments in the Railway project for this PR author (docs/pr-previews.md).",
   );
 }

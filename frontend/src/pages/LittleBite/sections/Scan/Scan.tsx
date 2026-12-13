@@ -89,7 +89,7 @@ function useShortStage(probe: React.RefObject<HTMLElement | null>): boolean {
   return short
 }
 
-/** `2 / 3`: which step, in tomato. Seen, not read: the list says which step is current. */
+/** `2 / 3`: which step, in violet. Seen, not read: the list says which step is current. */
 function Folio({ step }: { step: number }) {
   return (
     <p {...sx(scan.folio)} aria-hidden="true">

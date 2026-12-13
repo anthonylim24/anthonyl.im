@@ -1,5 +1,5 @@
 import { test, expect, describe, mock } from 'bun:test';
-import { createClerkAuth } from './clerkAuth';
+import { checkPreviewClerkKeys, createClerkAuth } from './clerkAuth';
 import { Hono } from 'hono';
 
 describe('createClerkAuth', () => {
@@ -58,16 +58,34 @@ describe('createClerkVerifier', () => {
   function signingKey(kid: string) {
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const jwk = { ...publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' };
-    const sign = (sub: string) => {
+    const sign = (sub: string, azp?: string) => {
       const now = Math.floor(Date.now() / 1000);
       return signJwt(
-        { sub, iat: now, nbf: now - 5, exp: now + 60, iss: 'https://clerk.anthonyl.im' },
+        { sub, azp, iat: now, nbf: now - 5, exp: now + 60, iss: 'https://clerk.anthonyl.im' },
         privateKey.export({ format: 'pem', type: 'pkcs8' }) as string,
         { algorithm: 'RS256', header: { kid, typ: 'JWT', cat: 'cl_B7d4PD111AAA' } },
       );
     };
     return { jwk, sign };
   }
+
+  test('preview readiness requires a reachable, usable signing key set', async () => {
+    const key = signingKey('ins_preview');
+    let response = Response.json({ keys: [key.jwk] });
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => response });
+    const check = () => checkPreviewClerkKeys(AbortSignal.timeout(2000), { clerkPreviewJwksUrl: server.url.href });
+    try {
+      await check();
+      response = Response.json({ keys: [] });
+      await expect(check()).rejects.toThrow('no signing keys');
+      response = Response.json({ keys: [{ kid: 'invalid' }] });
+      await expect(check()).rejects.toThrow();
+      response = new Response(null, { status: 404 });
+      await expect(check()).rejects.toThrow('404');
+    } finally {
+      await server.stop(true);
+    }
+  });
 
   test('verifies a session token and fetches the signing keys only once', async () => {
     const key = signingKey('ins_1');
@@ -77,6 +95,23 @@ describe('createClerkVerifier', () => {
     expect(await verify(await key.sign('user_a'))).toEqual({ sub: 'user_a' });
     expect(await verify(await key.sign('user_b'))).toEqual({ sub: 'user_b' });
     expect(fetchJwks).toHaveBeenCalledTimes(1);
+  });
+
+  test('Railway previews require their own origin even when sharing a Clerk instance', async () => {
+    const { createClerkVerifier } = await import('./clerkAuth');
+    const key = signingKey('ins_preview');
+    const env = { RAILWAY_ENVIRONMENT_NAME: 'pr-7', RAILWAY_PUBLIC_DOMAIN: 'member-pr-7.up.railway.app' };
+    const verify = createClerkVerifier(async () => [key.jwk], { env });
+    const local = await key.sign('user_a', `https://${env.RAILWAY_PUBLIC_DOMAIN}`);
+    expect(await verify(local)).toEqual({ sub: 'user_a' });
+    const other = await key.sign('user_a', 'https://bot-pr-7.up.railway.app');
+    await expect(verify(other)).rejects.toThrow();
+    await expect(verify(await key.sign('user_a'))).rejects.toThrow();
+
+    const withoutDomain = createClerkVerifier(async () => [key.jwk], {
+      env: { RAILWAY_ENVIRONMENT_NAME: 'preview' },
+    });
+    await expect(withoutDomain(local)).rejects.toThrow('Missing Railway preview domain');
   });
 
   test('a token from a rotated key fetches the keys again', async () => {

@@ -605,9 +605,9 @@ const styles = stylex.create({
       insetBlock: 'min(0px, (100% - 44px) / 2)',
     },
   },
-  // On the sheet the ring is the page's tomato. On the wall a sticker lies half on the tomato
+  // On the sheet the ring is the page's violet. On the wall a sticker lies half on the violet
   // field and half on paper, so its ring is ink, which reads on both (4.1:1 and 15.6:1).
-  ringOnSheet: { outlineColor: 'var(--lb-tomato)' },
+  ringOnSheet: { outlineColor: 'var(--lb-accent)' },
   ringOnWall: { outlineColor: 'var(--lb-ink)' },
   grabbable: {
     cursor: { default: 'pointer', '@media (hover: hover) and (pointer: fine)': 'grab' },

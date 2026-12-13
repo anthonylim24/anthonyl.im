@@ -60,7 +60,7 @@ function expectOneStage(width: number, height: number) {
   // The words sit under the bar, on the field, and the figure fits their width.
   expect(layout.words.y, at).toBeGreaterThanOrEqual(BAR)
   expect(bottom(layout.words), at).toBeLessThanOrEqual(layout.edge + EPS)
-  expect(layout.figure * 2.2, at).toBeLessThanOrEqual(layout.words.width + EPS)
+  expect(layout.figure * 2.8, at).toBeLessThanOrEqual(layout.words.width + EPS)
 
   // The field's edge crosses the wall.
   expect(layout.wall.y, at).toBeLessThan(layout.edge)

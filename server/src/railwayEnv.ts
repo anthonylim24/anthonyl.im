@@ -1,3 +1,5 @@
+import { parsePublishableKey } from "@clerk/shared/keys";
+
 // What Railway tells the process about where it runs. Railway sets these on
 // every deployment; in local dev they are all unset.
 
@@ -35,11 +37,25 @@ export function clerkInstanceKind(secretKey: string | undefined): ClerkInstanceK
 /**
  * The Clerk secret this process may verify sign-ins with. A preview
  * environment refuses a production key: with one, a token lifted from a real
- * session would be accepted by code from a pull request. Without a key every
- * Clerk-gated route answers 401, which is the safe way to be misconfigured.
+ * session would be accepted by code from a pull request.
  */
 export function clerkSecretFor(env: Env = process.env): string | undefined {
   const key = env.CLERK_SECRET_KEY?.trim() || undefined;
   if (isPreviewEnvironment(env) && clerkInstanceKind(key) === "production") return undefined;
   return key;
+}
+
+/**
+ * Isolated previews can verify Clerk sessions with the same development
+ * instance the frontend uses, without a secret that can administer users.
+ * Only the configured publishable key determines where to fetch public keys.
+ */
+export function previewClerkJwksUrl(env: Env = process.env): string | undefined {
+  if (!isPreviewEnvironment(env) || env.CLERK_PREVIEW_PUBLIC_VERIFICATION !== "true") return;
+  if (env.CLERK_SECRET_KEY?.trim()) return;
+  const key = env.VITE_CLERK_PUBLISHABLE_KEY?.trim();
+  if (!key?.startsWith("pk_test_")) return;
+  const host = parsePublishableKey(key)?.frontendApi;
+  if (!host || !/^[a-z0-9-]+\.clerk\.accounts\.dev$/.test(host)) return;
+  return `https://${host}/.well-known/jwks.json`;
 }
