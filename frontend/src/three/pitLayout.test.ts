@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pitBallPx, pitBallSize, pitColourOf, pitCountOf, pitLayout, pitMeshes, pitPalette, pitPour, pitTopUp } from './pitLayout'
+import { packPit, pitBallPx, pitBallSize, pitColourOf, pitCountOf, pitLayout, pitMeshes, pitPalette, pitPour, pitTopUp } from './pitLayout'
 
 describe('the ball pit frame', () => {
   it('gives every ball of every colour a slot of its own', () => {
@@ -91,4 +91,21 @@ describe("a pour's own colour", () => {
     expect(pitColourOf(p, [1, 1, 400, 2, 2, 2, 2, 410])).toBe(p[2])
     expect(pitColourOf(p, [0, 0, 0, 0, 0, 0, 0, 0])).toBe(4)
   })
+})
+
+it('packs only live slots and keeps palette order and crowd shading across empty batches', () => {
+  const layout = pitLayout(6, 3)
+  const frame = new Float32Array(layout.length).fill(NaN)
+  frame.fill(1, layout.matrices(0), layout.matrices(0) + 16)
+  frame.fill(2, layout.matrices(2), layout.matrices(2) + 32)
+  frame.set([0.5, 0.5, 0.5], layout.tints(0))
+  frame.set([1, 1, 1, 0.75, 0.75, 0.75], layout.tints(2))
+  const pigments = [{ r: 1, g: 0, b: 0 }, { r: 0, g: 1, b: 1 }]
+  const matrices = new Float32Array(48)
+  const colours = new Float32Array(9)
+  const pack = (counts: number[]) => packPit(layout, { frame, counts }, [1, 1, 0], pigments, matrices, colours)
+  expect(pack([1, 0, 2, 3])).toBe(3)
+  expect(matrices.every((v, i) => v === (i < 16 ? 1 : 2))).toBe(true)
+  expect([...colours]).toEqual([0, 0.5, 0.5, 1, 0, 0, 0.75, 0, 0])
+  expect(pack([])).toBe(0)
 })

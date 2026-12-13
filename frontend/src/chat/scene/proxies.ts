@@ -28,6 +28,7 @@ type I = Node<'int'>
 export const MAX_PROXIES = 16
 /** The ellipsoid inside a box misses its corners: a little larger, so a body's edge still shades. */
 export const MARGIN = 1.12
+export const GEL_IOR = 1.29
 /** Past this distance (in body radii) a body neither shades the floor nor lights it, unless its shadow falls there. */
 const REACH = 4
 /** How much of the key and sky a body's side throws back onto a lit surface (times the surface's albedo). */
@@ -176,8 +177,13 @@ const floorTerms = (px: Bodies, p: V3) =>
         // Refracted sunlight bunches at the edge of the focus. The
         // second lobe spreads with height and follows the proxy squash.
         If(at.w.greaterThan(0), () => {
-          const centre = exp(miss.mul(miss).mul(-1 / (0.45 * 0.45)))
-          const edge = miss.sub(pen.mul(0.48).add(0.54))
+          // Paraxial ball-lens focus in proxy radii, measured down the key
+          // beam. A finite emitter softens the cusp at the focal plane.
+          const focus = GEL_IOR / (2 * (GEL_IOR - 1) * MARGIN)
+          const offset = along.div(focus).sub(1)
+          const width = offset.mul(offset).mul(0.31).add(0.058)
+          const centre = exp(miss.mul(miss).negate().div(width)).mul(float(0.24).div(width))
+          const edge = miss.sub(pen.mul(0.48).add(0.48)).add(offset.mul(0.13))
           const bow = exp(edge.mul(edge).mul(-48)).mul(0.85)
           caustic.addAssign(centre.add(bow).mul(cover).mul(at.w))
         })

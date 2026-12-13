@@ -81,7 +81,7 @@ import {
 import type { Node } from 'three/webgpu'
 import type { Vec3 } from '../../three/jelly'
 import type { Paint } from '../world/spec'
-import { createProxies, MARGIN, shadeFloor, surfaceLight, type Proxies } from './proxies'
+import { createProxies, GEL_IOR, MARGIN, shadeFloor, surfaceLight, type Proxies } from './proxies'
 
 export type F = Node<'float'>
 export type V2 = Node<'vec2'>
@@ -181,6 +181,7 @@ export function createLimUniforms(night: boolean, lit = false) {
     lit,
     night: uniform(night ? 1 : 0),
     time: uniform(0),
+    meals: Array.from({ length: 3 }, () => uniform(new THREE.Vector4())),
     air: BUBBLES.map(() => uniform(new THREE.Vector4())),
     sad: uniform(0),
     /** How far Lim's squash is from settled (0 at rest, 1 a landing's): its base is rippled while this is up (`aboveBase`). */
@@ -318,6 +319,36 @@ type LitOptions = {
   softbox?: F
   /** Light of its own (a lamp at night), added after the view transform so the view transform cannot grey it. */
   lamp?: V3
+}
+
+/**
+ * The entire pit shares one moulded-plastic shader. Three multiplies the
+ * instance's linear pigment and crowd occlusion into output.rgb. A pair of
+ * broad studio reflections stays visible even on a ten-pixel ball.
+ */
+export function pitMaterial(u: LimUniforms) {
+  const mat = new THREE.MeshBasicNodeMaterial()
+  const n = normalize(normalViewGeometry)
+  const view = positionViewDirection
+  const key = u.proxies ? normalize(cameraViewMatrix.mul(vec4(u.proxies.key, 0)).xyz) : LIGHT
+  const light = saturate(dot(n, key).mul(0.76).add(0.24))
+  const up = saturate(n.y.mul(0.5).add(0.5))
+  const edge = pow(float(1).sub(saturate(dot(n, view))), 3)
+  const half = normalize(key.add(view))
+  const highlight = saturate(dot(n, half))
+  const window = pow(highlight, 68).mul(1.7).add(pow(highlight, 12).mul(0.21))
+  const strip = pow(saturate(dot(n, vec3(0.78, 0.32, 0.53))), 38)
+  // The lip picks up sky, the underside catches a little pink floor light.
+  const sky = mix(col('#FFF4DE'), col('#AFC9FF'), u.night)
+  const room = mix(col('#FFAFA0'), sky, up)
+  const fill = room.mul(up.mul(0.29).add(0.22))
+  const keyTint = u.proxies ? u.proxies.keyColor.mul(0.54) : sky
+  const pigment = saturation(output.rgb, 1.16).max(0)
+  const diffuse = pigment.mul(fill.add(keyTint.mul(light)))
+  const coat = sky.mul(window.add(strip.mul(0.76)).add(edge.mul(up).mul(0.65)))
+  const radiance = diffuse.add(coat).mul(mix(float(1), float(0.68), u.night))
+  mat.outputNode = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(radiance, 1))
+  return mat
 }
 
 /** The Blender studio's view transform (Khronos PBR Neutral, +0.4 EV), applied per lit material so the unlit sky, floor and ink keep their exact colours. */
@@ -786,7 +817,7 @@ export function limBodyColor(
 type Slot = number | Node<'int'>
 
 /** Gelatin bends light about as much as water (1.33); a little less keeps the stage behind Lim the right way up. */
-const IOR = 1.2
+const IOR = GEL_IOR
 
 /**
  * How far toward white the jelly's milk scatters the room's light by day (`limJelly`): milky jelly
@@ -795,8 +826,8 @@ const IOR = 1.2
 const MILK_WHITE = 0.25
 
 /** How fast the jelly clouds along the unbent chord (`jellyFilter`), and how fast it absorbs to its colour along the bent one. */
-const MILK = 0.14
-const ABSORB = 0.75
+const MILK = 0.18
+const ABSORB = 0.92
 
 /** How much of its hue the night stage keeps through the jelly (`limJelly`), and how brightly the night jelly glows from inside. */
 const NIGHT_GREY = 0.9
@@ -832,6 +863,7 @@ function crossing(px: Proxies, view: V3, slot: Slot) {
   const grow = max(float(LIM_HALF).mul(inv.x.add(inv.y).add(inv.z)).div(3), 1)
   return {
     thick: thick.mul(grow), depth, deep: depth.mul(grow), inward, exit: at.add(far.div(inv)), exitN: normalize(far.mul(inv)), eye: toWorld(eye),
+    far, inv, grow,
     behind: at.add(o.add(straight.mul(depth)).div(inv)),
   }
 }
@@ -850,6 +882,7 @@ const DETAIL = 1.5
 
 /** How much of the bend the stage seen through keeps: whole, a ball of jelly shows the sky in its lower half and the floor round Lim never. */
 const LENS = 0.4
+const F0 = ((IOR - 1) / (IOR + 1)) ** 2
 
 /** How far past the jelly a ray heading down may go before it meets the floor; further, it shows the floor's far side as the near. */
 const FLOOR_REACH = 1.6
@@ -889,7 +922,7 @@ class StageCopy extends THREE.ViewportSharedTextureNode {
  * Where the canvas is clear the page shows behind it, in its own colour (`page`). One copy: the two
  * further taps read its texture, since each further node of its kind copies the screen again.
  */
-function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; milk: F }): V3 {
+function seenThrough(exit: V3, out: V3, page: V3, interior: F, { depth, milk }: { depth: F; milk: F }): V3 {
   const onScreen = (p: V3) => {
     const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p, 1))
     const ndc = clip.xy.div(max(clip.w, 1e-3))
@@ -901,7 +934,7 @@ function seenThrough(exit: V3, out: V3, page: V3, { depth, milk }: { depth: F; m
   // Three taps on a triangle round the point, wider where the jelly is milky, turned a different way at each
   // pixel (interleaved gradient noise): read up and down the screen only, a hard level edge seen through
   // (a toy's top, the floor's ring) smeared into a vertical streak.
-  const r = float(0.003).add(milk.mul(0.006))
+  const r = mix(float(0.003).add(milk.mul(0.006)), float(0.0011), interior)
   const turn = fract(fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189)).mul(Math.PI * 2)
   // The radius is a share of the screen's height, so across it is scaled to the same pixels.
   // Rotate the same vector ±120° instead of evaluating three sin/cos pairs.
@@ -963,19 +996,20 @@ const hem = ({ height, skin }: { height: F; skin: F }) => smoothstep(0.045, 0.11
  * the body (Lim's proxy ellipsoid gives the chord) and bends out again; what it then meets (the floor
  * and its ring, a toy behind, the page) is read from one copy of the stage already drawn, where the
  * ray lands on screen (`seenThrough`), and shows as much as the jelly lets through. On the way the jelly absorbs (Beer–Lambert: deep coral where it is thick, nearly
- * clear at the rim), clouds (a milky share that takes the studio's light like a surface) and scatters
- * the key and rim forward (Henyey–Greenstein), so it glows when lit from behind. The paint, the bubbles
+ * clear at the rim), clouds (a milky share that takes the studio's light like a surface) and traces
+ * a second chord for internally reflected light, so it glows when lit from behind. The paint, the bubbles
  * and the softbox highlights sit on top.
  */
-export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 }, a: FaceAnchors, slot: Slot = 0, cast: F = float(0)): THREE.MeshPhysicalNodeMaterial {
+export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 }, a: FaceAnchors, slot: Slot = 0, cast: F = float(0)): THREE.MeshBasicNodeMaterial {
   const body = limBodyColor(u, n, a, 1, cast)
   const s = body.skin
   // This body's mean half-axis (world), from its proxy: an embiggened Lim mirrors a window as big as itself.
   const axes = (px.inverse.element(slot) as unknown as Node<'vec4'>).xyz
   const spread = float(3 / MARGIN).div(axes.x.add(axes.y).add(axes.z)).div(LIM_HALF).clamp(1, 2.2)
-  const m = plastic(u, body.color, { normal: n.view, rough: 0.3, coatRough: 0.03, from: 1, softbox: spread })
-  // The face is painted under the coat, not on it: the coat's mirror thins over the paint, so no highlight lies across a brow or an eye.
-  m.clearcoatNode = float(1).sub(max(body.paint, body.eyes))
+  // Integrate the surface and volume into one radiance estimate. No Three
+  // physical lighting loop, environment lookup or clearcoat pass on the body.
+  const m = new THREE.MeshBasicNodeMaterial()
+  const bare = float(1).sub(max(body.paint, body.eyes))
   const way = crossing(px, n.view, slot)
   const { thick, inward, exit, exitN, eye } = way
   const bent = refract(inward, exitN.negate(), IOR)
@@ -992,7 +1026,19 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const { milk, clear } = jellyFilter(s.base, { thick, depth: way.deep })
   // Read from near the unbent chord's far end: bent whole, the lower body's ray leaves high on the back and
   // reads the far floor and the page, so the mat behind Lim never showed.
-  const stage = seenThrough(mix(way.behind, exit, LENS), normalize(mix(eye, out, LENS)), page, { depth: way.depth, milk })
+  // During a swallow focus on the contents, about a third of the way
+  // down the refracted chord. Keep one stage copy and the same three taps.
+  let interior: F = float(0)
+  if (slot === 0) {
+    for (const meal of u.meals) {
+      const delta = meal.xyz.sub(positionWorld)
+      const miss = length(cross(delta, inward)).div(max(meal.w, 0.001))
+      interior = max(interior, smoothstep(0, 0.15, meal.w).mul(smoothstep(0.23, 0.445, miss).oneMinus()))
+    }
+  }
+  const origin = mix(mix(way.behind, exit, LENS), positionWorld.add(inward.mul(thick.div(way.grow).mul(0.32))), interior)
+  const direction = normalize(mix(mix(eye, out, LENS), eye, interior))
+  const stage = seenThrough(origin, direction, page, interior, { depth: way.depth, milk })
   // At night the stage behind is the moon's violet, and multiplied through coral jelly it came out maroon,
   // the floor's violet bleeding into the lower body: by night the jelly takes the stage's light, not its hue.
   const grey = (c: V3) => mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), u.night.mul(NIGHT_GREY))
@@ -1007,90 +1053,73 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // A bubble's dark band hides some of what is behind it as well as darkening the jelly's own light.
   const bub = body.bubbles
   const through = clear.mul(float(1).sub(body.paint)).mul(float(1).sub(bub.dark.mul(0.45)))
-  // Forward scattering: light crossing a moderate depth of jelly toward the eye.
-  const hg = (toLight: V3, g: number) => {
-    const cos = dot(toLight, eye)
-    return float(1 - g * g).div(pow(float(1 + g * g).sub(cos.mul(2 * g)), 1.5)).mul(1 / (4 * Math.PI))
-  }
-  const scatter = float(1).sub(exp(thick.mul(-1.4))).mul(exp(thick.mul(-0.55))).mul(float(1).sub(body.paint))
-  // Scattered inside the jelly, the light takes the jelly's own colour (a bean's tint included), warmed toward
-  // its glow by day. At night the glow is the moon's violet, and at a third it stained the lower body magenta.
-  const warm = mix(s.base, s.glow, mix(float(0.35), float(0.08), u.night))
-  const glow = px.keyColor.mul(hg(px.key, 0.35)).add(px.rimColor.mul(hg(px.rim, 0.55))).mul(warm).mul(scatter).mul(1.4)
-  // By day the milk scatters the room's light back paler than the colour the jelly absorbs to, as milky
-  // jelly does (a quarter of the way to white, so a bean's tint keeps its hue): in the body's own colour
-  // Lim read redder and darker than the coral it is. At night it stays as dark as the night.
-  const milky = mix(body.color, vec3(1), mix(float(MILK_WHITE), float(0), u.night))
-  // At night the room's light falls on the jelly's milk as it does by day, which washed the body pale
-  // under the moon: green is held down, so night stays night. Against the violet stage a coral held
-  // in blue read tomato, and with blue raised the lower body leaned mauve: red and blue are held alike,
-  // and Lim reads as pink jelly under the moon. The colour and the glows are held, not the highlights, which turned cream.
-  const hold = mix(vec3(1), vec3(0.98, 0.87, 0.98), u.night)
-  m.colorNode = mix(milky.mul(mix(float(0.06), float(1), milk)), body.color, body.paint).mul(hold)
-  // The key's light, bent by the whole body, gathers on the far wall opposite it: a warm pool low in
-  // the front, seen through the jelly, as a gummy sweet's glow sits under its highlight.
-  // The broad focus breaks into a brighter crescent around its edge.
-  // Use the refracted exit normal so it rolls with the squash and the key.
-  const alignment = saturate(dot(exitN, px.key.negate()))
-  const caustic = smoothstep(0.885, 0.955, alignment).mul(float(1).sub(smoothstep(0.955, 0.985, alignment)))
-  const focus = pow(alignment, 28).add(caustic.mul(0.48)).mul(float(1).sub(exp(thick.mul(-1.2)))).mul(float(1).sub(body.paint))
-  const pool = warm.mul(px.keyColor).mul(focus.mul(mix(float(1.4), float(0.6), u.night)))
-  // At night the jelly glows from inside just within its outline, where little jelly lies between the
-  // eye and the light behind, as a back-lit sweet's edge does; its middle stays as dark as the night.
-  // Not through the face painted on it, which would wash out. The band follows the unbent chord, which
-  // falls to nothing at the outline (the bent one never falls below about a radius, so a glow by it
-  // barely showed and Lim's edge sank into the night).
-  const thin = smoothstep(0.05, 0.35, way.deep).mul(float(1).sub(smoothstep(0.35, 1.1, way.deep))).mul(0.3)
-  // Thin jelly also transmits the studio rim by day. Use size-corrected
-  // depth so a miniature gets a lit edge instead of a lit centre.
-  const rimFacing = saturate(dot(exitN, px.rim))
-  const inner = mix(s.base, col(PAL.glow), 0.5).mul(mix(rimFacing, float(1), u.night)).mul(thin).mul(float(1).sub(body.paint).mul(1.1))
-  // The cheeks sit where the night jelly is darkest, and a blush there read as a bruise: by night it glows
-  // faintly, a milky pink, from inside. A beaming face's fuller blush glows no brighter than the face.
-  const flush = mix(col(PAL.blush), vec3(1), 0.5).mul(body.blush.min(0.6).mul(u.night).mul(0.17))
-  // Light that has crossed the deepest jelly comes out as a soft warm core, as a gummy sweet glows in
-  // its middle; and the skin brightens toward its outline, where it mirrors more of the room (Fresnel).
-  const core = warm.mul(smoothstep(1.1, 2, way.depth).mul(mix(float(0.16), float(0.07), u.night))).mul(float(1).sub(body.paint))
-  // How far the surface turns from the eye, how high it stands off the floor, and where it faces in the
-  // room (for the lights that come from the room and not from the eye): each worked out once for the terms below.
+  // Secondary chord after specular reflection on the back wall. Trace
+  // in unit ellipsoid coordinates, then transform its normal by inverse transpose.
+  const bounce = reflect(inward, exitN).mul(way.inv)
+  const chord = max(dot(way.far, bounce).mul(-2).div(max(dot(bounce, bounce), 1e-6)), 0)
+  const secondN = normalize(way.far.add(bounce.mul(chord)).mul(way.inv))
+  const path = thick.add(chord.mul(way.grow))
+  const trapped = float(1).sub(smoothstep(-0.05, 0.38, critical))
+  const warm = mix(s.base, s.glow, 0.25)
+  const scatter = float(1).sub(exp(thick.mul(-1.4))).mul(float(1).sub(body.paint))
   const facing = float(1).sub(saturate(dot(n.view, positionViewDirection)))
   const graze = pow(facing, 3)
   const touch = contact()
   const nWorld = normalize(cameraWorldMatrix.mul(vec4(n.view, 0)).xyz) as unknown as V3
-  // The second internal reflection forms a coloured arc just inside
-  // the glass edge. Its width follows the actual exit angle of the ray.
-  const band = float(1).sub(smoothstep(0.01, 0.18, abs(critical.sub(0.11))))
-  const side = saturate(dot(nWorld, px.rim)).add(saturate(dot(nWorld, px.key)).mul(0.72))
-  const fringe = mix(col('#FF9277'), col('#FFF1C0'), smoothstep(-0.03, 0.21, critical))
-  const arcLight = fringe.mul(band.mul(side).mul(touch).mul(smoothstep(0.13, 0.52, facing)).mul(0.47))
-  const sheen = mix(s.light, vec3(1), 0.5).mul(graze.mul(mix(float(0.3), float(0.14), u.night))).add(arcLight).mul(float(1).sub(body.paint))
-  // The rim light on the silhouette, in its gel: the studio's edge, cyan while thinking, pink when happy.
-  // A reveal's backlight (`back`) through the body: the jelly's thin edge and its depth glow in it.
-  // Both are drawn only while the rig is off its calm studio (`rigged`), a branch every pixel takes alike.
-  const rigged = Fn(() => {
-    const v = vec3(0).toVar()
-    If(px.rigged.greaterThan(0), () => {
-      const backLit = (px.back as unknown as V3).mul(warm.add(0.4)).mul(graze.add(scatter.mul(0.5)))
-      const edgeLit = px.rimColor.mul(graze.mul(graze.pow(0.34)).mul(mix(float(0.16), float(0.06), u.night))).mul(touch).mul(px.rigged)
-      v.assign(backLit.add(edgeLit).mul(float(1).sub(body.paint)))
-    })
-    return v
-  })() as unknown as V3
-  // By night the outline sank into the violet backdrop: a moonlit rim, lavender toward the skin, holds the
-  // silhouette without an ink line. It is light, so it follows the light: brightest where the grazing skin
-  // faces the rim light behind the stage or the moon itself, and a trace where both have turned away. A
-  // plain Fresnel haloed evenly all round and read as a glow outline drawn on rather than as a light.
-  // It fades where Lim meets the floor, which is no silhouette.
-  const lit = saturate(dot(nWorld, px.rim)).mul(0.8).add(saturate(dot(nWorld, px.key)).mul(0.4)).add(0.15)
-  const moonRim = mix(s.rim, s.base, 0.35).mul(graze.mul(facing).mul(lit).mul(u.night.mul(NIGHT_RIM)).mul(touch)).mul(float(1).sub(body.paint))
-  // By night the stage behind is dark, and the jelly that showed it read as a dark cherry: the body glows
-  // softly pink from inside, as a sweet does under the moon, lit through its depth and not through its face.
-  const moon = mix(s.base, col(PAL.rim), 0.2).mul(u.night.mul(NIGHT_GLOW)).mul(float(1).sub(body.paint))
+  const fill = saturate(nWorld.y.mul(0.5).add(0.5))
+  const key = saturate(dot(nWorld, px.key).mul(0.58).add(0.42))
+  const side = saturate(dot(nWorld, px.rim))
+  const litMilk = mix(col('#FFBFA0'), col('#FFF4FC'), fill).mul(0.31).add(px.keyColor.mul(key.mul(0.55)))
+  const density = milk.mul(0.84).add(0.055)
+  const diffuse = mix(mix(body.color, vec3(1), float(MILK_WHITE).mul(u.night.oneMinus())).mul(density), body.color, body.paint)
+  // Gather nearby lamp radiance and contact shade once per vertex, like
+  // the toys. Skip the main body’s own proxy when it occupies slot zero.
+  const near = vertexStage(surfaceLight(px, positionWorld, normalWorld, slot === 0 ? 1 : 0)) as unknown as Node<'vec4'>
+  const studio = litMilk.mul(mix(float(1), float(0.69), u.night)).mul(near.a.mul(0.55).oneMinus())
+  const skinLight = diffuse.mul(studio.add(near.rgb))
+
+  // A soft sunset through the second interface. Backlighting is strongest
+  // near total internal reflection, attenuated over both segments.
+  const back = pow(saturate(dot(secondN, px.key)), 5).mul(px.keyColor)
+    .add(px.rimColor.mul(pow(saturate(dot(secondN, px.rim)), 3)))
+  const reflected = back.mul(exp(path.mul(-0.57))).mul(trapped.mul(1.4).add(0.24)).mul(warm).mul(bare)
+  const align = saturate(dot(exitN, px.key.negate()))
+  const sun = smoothstep(0.86, 0.99, align)
+  const crescent = sun.mul(sun.oneMinus()).mul(4)
+  const pool = warm.mul(px.keyColor).mul(sun.mul(0.46).add(crescent.mul(0.54))).mul(scatter)
+  const core = warm.mul(scatter).mul(mix(float(0.16), float(0.085), u.night))
+  const flush = col(PAL.blush).mul(body.blush.mul(0.12))
+  const moon = mix(s.base, col(PAL.rim), 0.24).mul(u.night.mul(NIGHT_GLOW)).mul(body.paint.oneMinus())
+
+  // The studio is three analytic emitters. Stretch the strip in elevation,
+  // leaving a narrow white line inside a wider coloured shoulder.
+  const light = normalize(cameraViewMatrix.mul(vec4(px.key, 0)).xyz)
+  const fresnel = pow(facing, 5).mul(1 - F0).add(F0)
+  const specular = ggx({ lightDirection: light, f0: vec3(F0), f90: float(1), roughness: float(0.31), normalView: n.spec })
+    .mul(saturate(dot(n.spec, light))).mul(px.keyColor)
+  const pane = softbox(light, n.spec, float(0.045), spread).mul(0.022)
+  const r = reflect(positionViewDirection.negate(), n.spec)
+  const strip = vec3(r.x.sub(0.87).mul(5), r.y.sub(0.46).mul(2.7), r.z.add(0.15).mul(9))
+  const falloff = dot(strip, strip)
+  const ribbon = exp(falloff.negate()).mul(0.39).add(exp(falloff.mul(-5)).mul(1.6))
+  const dome = smoothstep(0.42, 0.95, r.y).mul(0.11)
+  const rail = exp(r.y.sub(0.86).mul(r.y.sub(0.86)).mul(-360)).mul(smoothstep(0.04, 0.48, r.x)).mul(smoothstep(-0.3, 0.4, r.z))
+  const pearl = pow(saturate(dot(r, vec3(-0.84, 0.46, 0.28))), 76)
+  const pin = pow(saturate(dot(r, normalize(vec3(-0.67, 0.66, 0.34)))), 650)
+  const lights = vec3(dome.add(rail.mul(1.1)).add(pearl.mul(2)).add(pin.mul(2.4)))
+  const glint = lights.add(specular).add(px.keyColor.mul(pane.mul(1.48))).add(mix(col('#FFF2C3'), col('#B4E6FF'), u.night).mul(ribbon))
+  const edgeLight = mix(s.light, col('#FFF0CD'), 0.55).mul(side.mul(1.4).add(key.mul(0.65))).mul(graze)
+    .add(vec3(smoothstep(0.42, 0.82, facing).mul(fill).mul(fill).mul(1.75)))
+  const band = smoothstep(0.02, 0.23, critical).mul(float(1).sub(smoothstep(0.23, 0.42, critical)))
+  const edgeTint = mix(col('#FF8859'), col('#FFEC9B'), saturate(critical.mul(3)))
+  const sheen = glint.add(edgeLight).add(edgeTint.mul(band.mul(facing).mul(0.28))).mul(bare).mul(touch)
+  const rigged = (px.back as unknown as V3).mul(warm.add(0.4)).mul(graze.add(scatter.mul(0.5))).mul(px.rigged).mul(bare)
+  const moonRim = s.rim.mul(graze.mul(u.night).mul(NIGHT_RIM)).mul(bare)
   // The bubbles as light, not only as the milk's colour (which thin jelly barely shows): a bright rim, the
   // crescent of light each gathers low inside it, and the glint, a little softer at night.
   const airLight = mix(s.light, vec3(1), 0.6).mul(bub.edge.mul(0.3).add(bub.caught.mul(0.28))).add(vec3(bub.glint.mul(0.55)))
   const air = airLight.mul(mix(float(1), float(0.6), u.night)).mul(float(1).sub(body.paint.sub(bub.glint).max(0)))
-  m.emissiveNode = glow.add(pool).add(inner).add(flush).add(core).add(sheen).add(rigged).add(moonRim).add(moon).add(air).add((m.emissiveNode as V3 | null) ?? vec3(0)).mul(hold)
+  m.colorNode = skinLight.add(reflected).add(pool).add(flush).add(core).add(sheen).add(rigged).add(moonRim).add(moon).add(air)
   // Everything the eye gets from this pixel is tone-mapped as one, the stage seen through included, so the
   // sum cannot clip a channel and turn coral to tomato. The stage is a display colour already: divided by
   // the exposure, it comes out as it went in. Where Lim sits on the floor the line gives way to a soft
@@ -1099,7 +1128,12 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   // body's milk takes the room's light, and the environment that gives most of it has no gel of its own.
   const rigLight = mix(vec3(1), px.pool as unknown as V3, 0.6)
   const own = output.rgb.mul(rigLight).mul(mix(float(0.7), float(1), touch)).mul(float(1).sub(bub.dark.mul(0.3)))
-  const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(own.add(through.mul(backdrop).div(EXPOSURE)), 0), 1)) as unknown as Node<'vec4'>
+  const transmission = through.mul(backdrop).mul(fresnel.oneMinus()).div(EXPOSURE)
+  // Shorter absorption path to floating food. Paint and reflections remain on top.
+  const inner = stage.mul(max(s.base, vec3(0.02)).pow(thick.mul(0.09))).div(EXPOSURE)
+  const window = interior.mul(bare).mul(fresnel.oneMinus()).mul(0.83)
+  const radiance = mix(own.add(transmission), inner.add(sheen).add(air), window)
+  const toned = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(max(radiance, 0), 1)) as unknown as Node<'vec4'>
   const seen = vec4(toned.rgb, 1)
   const edge = edgeDistance()
   // The base is rippled, by the floor at rest and by the squash at a hop, and a line there drew each

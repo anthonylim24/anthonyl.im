@@ -3,8 +3,7 @@
  * buffers its owner draws from. It runs in a worker (`swarmWorker.ts`) so the page's thread only copies
  * numbers, or inline where workers are missing; either way the owner sees the same `PitStep` / `PitFrame`.
  *
- * The balls draw as one instanced mesh per colour. Ball i is colour `i % colours`, slot `floor(i / colours)` of
- * that colour's mesh, so a ball keeps its slot for life and nothing is compacted per frame.
+ * The worker groups visible balls by palette index. The scene packs the groups into one instanced draw.
  * The frame's layout is `pitLayout.ts`.
  */
 import type { Collider } from './physics'
