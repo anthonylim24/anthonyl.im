@@ -22,7 +22,7 @@ import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { QueuePressure } from '../../three/queuePressure'
 import { bodyImpulse, reachAlong, shapeCentre, type BodyShape, type Collider } from '../../three/physics'
-import { packPit, pitColourOf, pitLayout, pitMeshes, pitPalette, pitTopUp } from '../../three/pitLayout'
+import { packPit, pitColourOf, pitFill, pitLayout, pitMeshes, pitPalette, pitTopUp } from '../../three/pitLayout'
 import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
 import { bodySpeed, dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
@@ -172,8 +172,8 @@ const MINIS = 6
 /** The ball pit: most balls at once on WebGPU and on WebGL2 (a full pit recycles its oldest), their colours, the
  * least balls a pour drops a second and how long the rest takes (the pour is timed by the wall clock), the pit
  * size the rig reads as full, the pit floor's back and front, and how long the balls stay before they shrink
- * away, over `PIT_DRAIN_S`. A typed "ball pit" pours half the pit. */
-const PIT_CAP_WEBGPU = 10000
+ * away, over `PIT_DRAIN_S`. A typed "ball pit" pours 5,000 on WebGPU or 2,000 on WebGL. */
+const PIT_CAP_WEBGPU = 12000
 const PIT_CAP_WEBGL = 4000
 const PIT_COLOURS = ['#9FD3FF', '#FF8FA8', '#FFD25E', '#B7F0A6', '#C7B6FF', '#FFB48A']
 /** Two worker batches share the dominant colour. All batches draw together. */
@@ -189,17 +189,8 @@ const PIT_DRAIN_S = 1.2
 /** Under reduced motion the pit is poured and settled inside one worker message, over this much of its own
  * time: the whole pour and its settling (about 3 s at 5,000 balls) with room to spare. */
 const PIT_SETTLE_S = 12
-/** How deep the balls' own volume would lie if it melted flat over the pit's floor. Loose-packed they stand
- * about 1.6 times that and the heap crowns higher still, so a pour of any size settles as a bed around Lim's
- * waist with his face clear: the balls are sized to fill it (`pitBallSize`), however many are poured.
- *
- * `PIT_REACH` is how far to the sides of Lim the pit is poured, whatever the stage: the balls do not spread
- * over the floor they are sized against, they pile where they land, so a wider stage at the same `fill` means
- * bigger balls in the same heap and a deeper bed. Measured, 5,000 balls: the bed stands 0.83 against Lim on
- * the 2.08-reach stage a 1280 x 800 window gives, and 1.36 -- over his eyes -- on the 7.18-reach strip a
- * 640 x 420 window gives, where its floor is three times the area. Bounded, the same pour stands 0.83 to 0.93
- * on every stage, and a letterbox keeps bare mat and strays to the sides instead of a pit to the horizon. */
-const PIT_FILL = 0.4
+/** Limit the pit floor on wide screens so the volume calculated for it
+ * does not bury Lim on wide, short stages. */
 const PIT_REACH = 2.8
 /** The least of the picture a gumball may cover, in css pixels across (`pitTopUp`). */
 const MIN_BALL_PX = 12
@@ -2762,7 +2753,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const layout = pitLayout(pitCap, PIT_BATCHES)
     const colours = PIT_COLOURS.map((hex) => new THREE.Color(hex))
     const first = pitPalette(PIT_COLOURS.length, 0, PIT_DOMINANT)
-    const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), pitMaterial(u), pitCap)
+    // The worker points local +Z at the eye. Keep a small lip past the
+    // equator for camera motion between replies. The curved shell still
+    // writes real depth, with 16 silhouette segments and only 80 triangles.
+    const shell = new THREE.SphereGeometry(1, 16, 3, 0, Math.PI * 2, 0, Math.PI / 2 + 0.04).rotateX(Math.PI / 2)
+    const balls = new THREE.InstancedMesh(shell, pitMaterial(u), pitCap)
     balls.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     balls.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(pitCap * 3), 3)
     balls.instanceColor.setUsage(THREE.DynamicDrawUsage)
@@ -2832,12 +2827,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!p.pending) p.droppedAt = performance.now() / 1000
     if (!p.pending) p.popped = false
     // A pit that is starting from nothing gets its own colour; one being topped up keeps the colour it has.
-    if (!p.pending && !p.count) {
+    if (!p.pending && !p.count && !p.dropping) {
+      p.sentAt = p.droppedAt
       p.palette = pitPalette(PIT_COLOURS.length, Math.random() * PIT_COLOURS.length, PIT_DOMINANT)
     }
     // How big a ball of this pour is, and how many of them the bed has room for at that size: on a short
     // window the balls stay large enough to see and new arrivals replace older ones sooner.
-    const bed = pitTopUp(p.count, p.pending, Math.max(0, Math.floor(n)), pitCap, pitArea(), PIT_FILL, unit, MIN_BALL_PX)
+    const total = Math.min(pitCap, p.count + p.pending + Math.floor(n))
+    const bed = pitTopUp(p.count, p.pending, Math.floor(n), pitCap, pitArea(), pitFill(total, pitCap), unit, MIN_BALL_PX)
     p.size = bed.size
     p.keep = bed.keep
     // One bounded live bed with a streaming backlog. Reduced motion only
@@ -2862,7 +2859,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!p.sim) {
       import('./limPit')
         .then(({ startPit }) => {
-          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_BATCHES, reducedMotion ? () => stage.requestRender() : undefined)
+          if (gone || !pit || pit.sim) return
+          pit.sim = startPit(pitCap, PIT_BATCHES, reducedMotion ? () => stage.requestRender() : undefined)
+          // The first still frame ran before this chunk loaded. Send the
+          // pending bed now, then draw it once when the worker replies.
+          if (reducedMotion && pit.pending) stage.requestRender()
         })
         .catch((err: unknown) => {
           // The one easter egg that fetches code: say so rather than swallowing it, and let the next pour
@@ -2945,11 +2946,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       interactive: !p.still && dt > 0 && dt < 1 / 40,
       // Deep enough that balls spill in front of Lim and well behind him, with walls past the stage's sides that
       // lean in, so the heap's edges slope away instead of standing as a wall.
-      world: { gravity: ITEM_G * air().gravity, floor: 0, minX, maxX, minZ: PIT_BACK, maxZ: PIT_FRONT, top: topY + 1, lean: 0.6 },
+      world: { gravity: ITEM_G * air().gravity, floor: 0, minX, maxX, minZ: PIT_BACK, maxZ: PIT_FRONT, top: topY + 1, lean: 0.4 },
       colliders,
       bodies: sent,
-      // Over the whole stage, Lim too.
-      drop: { n, rate: p.rate, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size, keep: p.keep },
+      // Leave space at the front for the loose edge to spread below Lim’s face.
+      drop: { n, rate: p.rate, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.75, size: p.size, keep: p.keep },
       shocks: p.shocks.splice(0),
       shrink: p.still || p.filling || p.pending || t <= p.drainAt ? 1 : Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S),
       frame: p.frame,
@@ -3754,7 +3755,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const sent = performance.now()
     note(cpuMs, sent - began)
     if (!rehearsing && !reducedMotion) pressure.sample()
-    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.awake ?? 0, pit?.count ?? 0, pit?.simS ?? 0, pit ? pit.pending + pit.dropping : 0])
+    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.awake ?? 0, pit?.count ?? 0, pit?.simS ?? 0, pit ? pit.pending + pit.dropping : 0, pit?.size ?? 0, pit?.keep ?? 0])
     if (opts.onAnchor) {
       lim.attach(headTopRest, tmp)
       const [ax, ay] = toHost(tmp)
@@ -3998,7 +3999,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     stunt(kind) {
       // A ball pit is a thing on the stage, not a move: under reduced motion it is placed settled, no pour.
       if (kind === 'pit' && reducedMotion) {
-        pour(pitCap / 2)
+        pour(Math.min(5000, pitCap / 2))
         emote('ball pit!')
         return stillSmile()
       }
@@ -4019,7 +4020,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         emote('party!')
       } else if (kind === 'pop') later(0.3, pop)
       else if (kind === 'pit') {
-        pour(pitCap / 2)
+        pour(Math.min(5000, pitCap / 2))
         jump(0, 3.6, 0)
         setAct('whee', 2)
         sound.chime()
