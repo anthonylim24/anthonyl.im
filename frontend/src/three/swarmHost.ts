@@ -169,9 +169,12 @@ export class PitHost {
     const live = !settle && s.interactive
     // A dense refill can owe two refreshes at once. Three swept 90 Hz
     // ticks fit that gap while retaining all four contact projections.
-    // Bound this recovery to one pair of refreshes, even with older debt.
+    // If those ticks themselves left a full substep unpaid, allow one
+    // 60 Hz recovery tick per refresh plus the single owed tick. Keeping
+    // the same 90 Hz limit under debt only recovered 1.5 ms per reply.
     const pressured = live && swarm.awake > 2500 && elapsed < 0.04 && cover >= 0.029
-    const maxStep = pressured ? 1 / 90 + 0.0005 : live ? 1 / 60 + 0.0005 : MAX_DT
+    const hz = !pressured ? 120 : owed >= 1 / 120 ? 60 : 90
+    const maxStep = live ? 1 / (hz === 90 ? 90 : 60) + 0.0005 : MAX_DT
     const windowS = pressured ? Math.min(cover, 3 * maxStep) : cover
     const replyBudget = pressured ? 19 : elapsed >= 0.029 && elapsed <= 0.037 ? 14.5 : 11
     const budget = live ? replyBudget : Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
@@ -198,7 +201,7 @@ export class PitHost {
       dropped = due
       for (const c of s.colliders) c.hit = 0
       swarm.impact = 0
-      swarm.step(dt, { ...s.world, colliders: s.colliders, movers }, pressured)
+      swarm.step(dt, { ...s.world, colliders: s.colliders, movers }, hz)
       impact = Math.max(impact, swarm.impact)
       movers.forEach((m, j) => {
         push[j * 3] += m.push[0]

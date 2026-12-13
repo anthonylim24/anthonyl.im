@@ -52,7 +52,6 @@ export type SwarmWorld = {
 const MAX_STEPS = 4
 // Allow half a millisecond of scheduler jitter before adding a substep.
 // Otherwise a 16.7 ms frame pays for three passes and a 16.6 ms frame for two.
-const SMALL_STEP = 1 / 120
 const JITTER = 0.0005
 const SWEEP_RATIO2 = 0.8 ** 2
 const NEAR = 1.18
@@ -283,7 +282,7 @@ export class Swarm {
     }
   }
 
-  step(dt: number, world: SwarmWorld, pressured = false) {
+  step(dt: number, world: SwarmWorld, hz: 60 | 90 | 120 = 120) {
     if (!this.count || dt <= 0) return
     for (const m of world.movers) {
       m.push[0] = m.push[1] = m.push[2] = 0
@@ -298,7 +297,7 @@ export class Swarm {
     // roused since (a pour's first batch, a thump on a settled pit) is moving and needs every small step.
     let stirred = false
     for (let i = 0; i < this.count && !stirred; i++) stirred = !this.asleep[i]
-    const interval = pressured ? 1 / 90 : SMALL_STEP
+    const interval = 1 / hz
     const n = stirred ? Math.min(MAX_STEPS, Math.max(1, Math.ceil((dt - JITTER) / interval))) : 1
     const h = dt / n
     for (let s = 0; s < n; s++) this.small(h, world)

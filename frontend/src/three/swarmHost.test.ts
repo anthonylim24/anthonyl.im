@@ -102,10 +102,17 @@ describe('PitHost', () => {
     const reply = host.step({ ...s, dt: 2 / 60 })
     expect(reply.simS).toBeCloseTo(2 / 60, 6)
     expect(tick).toHaveBeenCalledTimes(3)
-    for (const [dt, , pressured] of tick.mock.calls) {
+    for (const [dt, , hz] of tick.mock.calls) {
       expect(dt).toBeCloseTo(1 / 90, 6)
-      expect(pressured).toBe(true)
+      expect(hz).toBe(90)
     }
+    // Two 10 ms ticks exceed the recovery budget and leave a third unpaid.
+    vi.mocked(performance.now).mockImplementation(() => (clock += 10))
+    expect(host.step({ ...s, dt: 2 / 60 }).simS).toBeCloseTo(2 / 90, 6)
+    tick.mockClear()
+    vi.mocked(performance.now).mockImplementation(() => (clock += 6))
+    expect(host.step({ ...s, dt: 2 / 60 }).simS).toBeCloseTo(2 / 60 + 1 / 90, 6)
+    expect(tick.mock.calls.map(call => call[2])).toEqual([60, 60, 60])
   })
 
   it('can recover one missed refresh without stopping after a 12 ms tick', () => {
