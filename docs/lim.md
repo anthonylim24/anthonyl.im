@@ -53,3 +53,7 @@ Lim's main body advances in 120 Hz ticks, carrying fractional time and limiting 
 ### Stage capacity and profiling
 
 Up to 12 individual toys (eight on a narrow stage) share the stage with two fixtures. Repeated ball-pit requests queue arrivals beyond the live bed. Run `node scripts/pit-check.mjs http://localhost:5173 3` in `frontend` against Vite for the 5,000-ball WebGPU check and a separate 10,000-ball refill stress run.
+
+### Experimental conversation starter
+
+The opening sheet uses the existing Blender stills for question buttons. Show tricks switches the same area to six local stage actions. This switch appears only with an active world and motion enabled. Choosing a question submits its full wording, including when a phone shows just the short label. The post-reply suggestions retain their compact form.
