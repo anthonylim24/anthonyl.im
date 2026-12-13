@@ -16,7 +16,8 @@ import { GelAir } from './gel'
 import * as THREE from 'three/webgpu'
 import { attribute, float, mix, normalView, normalize } from 'three/tsl'
 import { createStage } from '../../three/stage'
-import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
+import { gumdropRest } from './gumdrop'
+import { Jelly, type Vec3 } from '../../three/jelly'
 import { skinJelly, skinnedJellyGeometry, syncJellyGeometry } from '../../three/jellyMesh'
 import { bindJellyPointer } from '../../three/jellyPointer'
 import { QueuePressure } from '../../three/queuePressure'
@@ -27,7 +28,7 @@ import type { PitSim } from './limPit'
 import { bodySpeed, dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
 import { sound } from '../sound'
 import type { Stunt } from '../eggs'
-import { ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
+import { ITEMS, MAX_ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
 import { Weather, backdropMaterial, createPlaceUniforms, easePlace } from './env'
 import { buildItemModel, bodyRest, createItemMaterials, jellyLook, modelLook, smooth, type ToyLook } from './items'
 import { MODELED, catalogKey, itemBounds, loadToyMesh, toyMeshNow } from './toyMesh'
@@ -168,7 +169,6 @@ const G = 14
 /** Items fall a little faster than Lim: small things read better snappy. */
 const ITEM_G = 16
 const MINIS = 6
-const MAX_ITEMS = 6
 /** The ball pit: most balls at once on WebGPU and on WebGL2 (a full pit recycles its oldest), their colours, the
  * least balls a pour drops a second and how long the rest takes (the pour is timed by the wall clock), the pit
  * size the rig reads as full, the pit floor's back and front, and how long the balls stay before they shrink
@@ -209,23 +209,6 @@ const HORIZON = 0.47
 const ROUND: Record<Shape, number> = { ball: 1, bean: 1, drop: 0.85, heart: 0.8, star: 0.7, cone: 0.6, disc: 0.6, ring: 0.6, cylinder: 0.5, box: 0.25 }
 
 const POKE_WORDS = ['hehe!', 'boop!', 'eep!', 'squish!', 'tee-hee', 'wobble!', 'again!']
-
-/** Gumdrop: a squat sphere, wider and flat at the base. */
-function gumdropRest(detail: number): { positions: Float32Array; index: Uint32Array } {
-  const { positions, index } = icosphere(1, detail)
-  for (let i = 0; i < positions.length; i += 3) {
-    const y = positions[i + 1]
-    const widen = 1 + 0.16 * ((1 - y) / 2) ** 1.6
-    // The base flattens through a smooth curve, not a crease: no corner to
-    // show when Lim squashes, puffs up or turns over.
-    let ny = y * 0.95
-    if (ny < -0.5) ny = -0.5 - 0.36 * Math.tanh((-0.5 - ny) / 0.36)
-    positions[i] *= widen
-    positions[i + 1] = ny
-    positions[i + 2] *= widen * 0.92
-  }
-  return { positions, index }
-}
 
 /** Rest-space surface point (and its outward direction) nearest a direction. */
 function surfacePoint(rest: Float32Array, dir: Vec3): { p: Vec3; n: Vec3 } {
@@ -356,6 +339,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const LIM_STIFF = 0.085
   const LIM_BETA = 0.3
   const lim = new Jelly(limRest.positions, {
+    fixedElastic: true,
     stiffness: LIM_STIFF,
     beta: LIM_BETA,
     damping: 0.9,
@@ -2843,7 +2827,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
    * wall-clock time, as `stillSmile` is.
    */
   const pour = (n: number) => {
-    if (gone) return
+    if (gone || !Number.isFinite(n) || n < 1) return
     const p = (pit ??= makePit())
     if (!p.pending) p.droppedAt = performance.now() / 1000
     if (!p.pending) p.popped = false
@@ -2852,12 +2836,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       p.palette = pitPalette(PIT_COLOURS.length, Math.random() * PIT_COLOURS.length, PIT_DOMINANT)
     }
     // How big a ball of this pour is, and how many of them the bed has room for at that size: on a short
-    // window the balls are held to a size the eye can read as a ball and the rest are not poured (`pitTopUp`).
+    // window the balls stay large enough to see and new arrivals replace older ones sooner.
     const bed = pitTopUp(p.count, p.pending, Math.max(0, Math.floor(n)), pitCap, pitArea(), PIT_FILL, unit, MIN_BALL_PX)
     p.size = bed.size
     p.keep = bed.keep
-    p.pending = bed.pending
-    p.rate = Math.max(PIT_RATE, p.pending / PIT_POUR_S)
+    // One bounded live bed with a streaming backlog. Reduced motion only
+    // needs the final bed. Never pack the whole backlog into one message.
+    p.pending = reducedMotion ? bed.pending : Math.min(Number.MAX_SAFE_INTEGER, p.pending + Math.floor(n))
+    p.rate = Math.max(PIT_RATE, Math.min(p.pending, p.keep, 5000) / PIT_POUR_S)
     p.drainAt = t + PIT_S
     // Five thousand gumballs burying the character is the biggest thing that happens on this page, so the
     // reader who cannot see it is told it is coming and told when it is there -- whether it pours over two
@@ -2924,7 +2910,10 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       if (got.fresh) showPit(p, got)
       // The answer that finished the pour, every time one does: a pit held off this notice for the life of
       // the pit object said it once and never again, so every later pour was filled in silence.
-      if (p.arrived) notice('The ball pit is here.')
+      if (p.arrived) {
+        p.drainAt = t + PIT_S
+        notice('The ball pit is here.')
+      }
     }
     const now = performance.now() / 1000
     const n = p.still ? placePit(p, p.sim) : dropPit(p, p.sim, now)
@@ -2953,6 +2942,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // doing so (`MAX_BUDGET_MS`), and it meters the pour against the simulation it covers at `drop.rate`:
       // neither the pour's rate nor the catching up is this page's to cap.
       dt: now - p.sentAt,
+      interactive: !p.still && dt > 0 && dt < 1 / 40,
       // Deep enough that balls spill in front of Lim and well behind him, with walls past the stage's sides that
       // lean in, so the heap's edges slope away instead of standing as a wall.
       world: { gravity: ITEM_G * air().gravity, floor: 0, minX, maxX, minZ: PIT_BACK, maxZ: PIT_FRONT, top: topY + 1, lean: 0.6 },
@@ -2961,7 +2951,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // Over the whole stage, Lim too.
       drop: { n, rate: p.rate, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size, keep: p.keep },
       shocks: p.shocks.splice(0),
-      shrink: p.still || t <= p.drainAt ? 1 : Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S),
+      shrink: p.still || p.filling || p.pending || t <= p.drainAt ? 1 : Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S),
       frame: p.frame,
       eye: [camera.position.x, camera.position.y, camera.position.z],
       ...(p.still ? { settle: PIT_SETTLE_S } : {}),
@@ -3764,7 +3754,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const sent = performance.now()
     note(cpuMs, sent - began)
     if (!rehearsing && !reducedMotion) pressure.sample()
-    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.awake ?? 0, pit?.count ?? 0, pit?.simS ?? 0, pit?.pending ?? 0])
+    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.awake ?? 0, pit?.count ?? 0, pit?.simS ?? 0, pit ? pit.pending + pit.dropping : 0])
     if (opts.onAnchor) {
       lim.attach(headTopRest, tmp)
       const [ax, ay] = toHost(tmp)
@@ -4127,9 +4117,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         return
       }
       // Room for one more: the oldest thing not being worn makes way.
-      const live = toys.filter((toy) => toy.backAt < 0)
-      // A narrow stage has two seats' worth of floor: fewer things before the oldest makes way.
-      if (live.length >= (reach < 3 ? 4 : MAX_ITEMS)) removeToy(live.find((toy) => !toy.worn && toy !== held) ?? live[0], true)
+      // Reserve the slot of a bean that will grow back. Otherwise a full
+      // stage exceeds the saved and chat inventory limits when it returns.
+      const occupied = toys.filter((toy) => toy.backAt !== Infinity)
+      if (occupied.length >= (reach < 3 ? 8 : MAX_ITEMS)) {
+        const oldest = occupied.find((toy) => onStage(toy) && toy !== held)
+        if (!oldest) {
+          notice('All the toys are busy. Try again in a moment.')
+          return
+        }
+        removeToy(oldest, true)
+      }
       // With motion reduced nothing falls: it is simply there, on the floor.
       const toy = addToy(spec, spec.name === 'jelly bean', spec.traits.includes('floaty') ? 1.4 : reducedMotion ? 0 : topY + 0.5)
       active(true)

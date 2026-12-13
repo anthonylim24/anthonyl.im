@@ -12,6 +12,8 @@
  * Mirrored on the server in `server/src/lim/world.ts`.
  */
 
+export const MAX_ITEMS = 12
+
 export const SHAPES = ['ball', 'box', 'cylinder', 'cone', 'disc', 'drop', 'star', 'heart', 'bean', 'ring'] as const
 export type Shape = (typeof SHAPES)[number]
 

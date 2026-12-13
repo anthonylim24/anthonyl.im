@@ -136,7 +136,7 @@ describe("POST /api/invoke", () => {
     const res = await makeApp().request("/api/invoke", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: long, messages, world: { items: Array(8).fill("\u0001".repeat(32)), place: "\u0001".repeat(32), weather: "\u0001".repeat(16) } }),
+      body: JSON.stringify({ prompt: long, messages, world: { items: Array(14).fill("\u0001".repeat(32)), place: "\u0001".repeat(32), weather: "\u0001".repeat(16) } }),
     });
     expect(res.status).toBe(200);
     await res.text();
@@ -175,7 +175,11 @@ describe("POST /api/invoke", () => {
   });
 
   test("bounds the world it is sent", async () => {
-    expect((await systemFor({ prompt: "x", world: { items: Array(9).fill("a"), place: "studio" } })).status).toBe(400);
+    const items = [...Array(12).fill("apple"), "hoop", "goal"];
+    const full = await systemFor({ prompt: "x", world: { items, place: "studio" } });
+    expect(full.status).toBe(200);
+    expect(full.system).toContain(JSON.stringify(items));
+    expect((await systemFor({ prompt: "x", world: { items: [...items, "bean"], place: "studio" } })).status).toBe(400);
     expect((await systemFor({ prompt: "x", world: { items: ["a".repeat(33)], place: "studio" } })).status).toBe(400);
     expect((await systemFor({ prompt: "x", world: { items: [], place: "p".repeat(33) } })).status).toBe(400);
   });

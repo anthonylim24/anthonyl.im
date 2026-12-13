@@ -50,7 +50,11 @@ export type SwarmWorld = {
 }
 
 const MAX_STEPS = 4
+// Allow half a millisecond of scheduler jitter before adding a substep.
+// Otherwise a 16.7 ms frame pays for three passes and a 16.6 ms frame for two.
 const SMALL_STEP = 1 / 120
+const JITTER = 0.0005
+const NEAR = 1.44
 /** Seconds slow and supported before a ball sleeps, and how slow is slow. */
 const SLEEP_S = 0.2
 const SLEEP_SPEED = 0.3
@@ -142,14 +146,20 @@ export class Swarm {
   /** Per ball, the contact that sets its bounce this small step: a unit normal and the least speed along it. */
   private readonly bounce: Float32Array
   private readonly touched: Uint8Array
-  private readonly born: Float64Array
-  private births = 0
+  // FIFO by slot, including when a later request grows a partly recycled bed.
+  private readonly fifo: Uint32Array
+  private oldest = 0
   private steps = 0
   /** Each ball's cell in the grid over the stage: x-major, then y, then z, so a cell's z-neighbours sit side by side. */
   private readonly cell: Int32Array
   private cellStart = new Int32Array(1)
   private readonly cellItems: Int32Array
   /** The grid's cell, a ball across: the biggest live ball's diameter, taken again each sort. */
+  // A substep's grid is immutable. Save close pairs in visit order for
+  // the other projections. Overflow and wake-ups switch back to a grid walk.
+  private readonly neighbours: Int32Array
+  private readonly offsets: Int32Array
+  private reusable = false
   private size = 0.1
   private gx = 0
   private gy = 0
@@ -175,18 +185,23 @@ export class Swarm {
     this.p0 = new Float32Array(cap * 3)
     this.bounce = new Float32Array(cap * 4)
     this.touched = new Uint8Array(cap)
-    this.born = new Float64Array(cap)
+    this.fifo = new Uint32Array(cap)
     this.cell = new Int32Array(cap)
     this.cellItems = new Int32Array(cap)
+    this.neighbours = new Int32Array(cap * 16)
+    this.offsets = new Int32Array(cap + 1)
   }
 
   /** A new ball; when the pit holds `keep` balls (at most its capacity) it takes the oldest one's place. Returns its index. */
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, tag = 0, keep = this.cap): number {
     let i = this.count
-    if (i < Math.min(this.cap, keep)) this.count++
-    else {
-      i = 0
-      for (let k = 1; k < this.count; k++) if (this.born[k] < this.born[i]) i = k
+    if (i < Math.min(this.cap, keep)) {
+      this.fifo[(this.oldest + i) % this.cap] = i
+      this.count++
+    } else {
+      i = this.fifo[this.oldest]
+      this.fifo[(this.oldest + this.count) % this.cap] = i
+      this.oldest = (this.oldest + 1) % this.cap
     }
     this.p[i * 3] = x
     this.p[i * 3 + 1] = y
@@ -202,11 +217,11 @@ export class Swarm {
     this.held[i] = 0
     this.hung[i] = 0
     this.crowd[i] = 0
-    this.born[i] = this.births++
     return i
   }
 
   clear() {
+    this.oldest = 0
     this.count = 0
     this.awake = 0
   }
@@ -270,7 +285,7 @@ export class Swarm {
     // roused since (a pour's first batch, a thump on a settled pit) is moving and needs every small step.
     let stirred = false
     for (let i = 0; i < this.count && !stirred; i++) stirred = !this.asleep[i]
-    const n = stirred ? Math.min(MAX_STEPS, Math.ceil(dt / SMALL_STEP)) : 1
+    const n = stirred ? Math.min(MAX_STEPS, Math.max(1, Math.ceil((dt - JITTER) / SMALL_STEP))) : 1
     const h = dt / n
     for (let s = 0; s < n; s++) this.small(h, world)
     this.unhang(world)
@@ -283,6 +298,7 @@ export class Swarm {
     const { p, v, r, p0, asleep, touched, bounce, count } = this
     const keep = Math.exp(-DAMPING * h)
     let moving = false
+    let fast2 = 0
     for (let i = 0; i < count; i++) {
       touched[i] = 0
       bounce[i * 4 + 3] = -Infinity
@@ -294,6 +310,8 @@ export class Swarm {
       p0[k + 1] = p[k + 1]
       p0[k + 2] = p[k + 2]
       v[k + 1] -= w.gravity * h
+      const travel2 = (v[k] ** 2 + v[k + 1] ** 2 + v[k + 2] ** 2) * h * h
+      if (travel2 > r[i] * r[i]) fast2 = Math.max(fast2, travel2)
       p[k] += v[k] * keep * h
       p[k + 1] += v[k + 1] * keep * h
       p[k + 2] += v[k + 2] * keep * h
@@ -302,10 +320,11 @@ export class Swarm {
     // sleeping balls are already in, so a step with nothing awake skips the lot.
     if (moving) {
       this.sort(w)
-      // Two passes: one alone left a heap's balls nudging each other on, too fast to sleep.
-      this.pairs(true)
-      for (let q = 1; q < PASSES; q++) this.pairs(false)
-      this.separate()
+      if (fast2) this.sweep(Math.sqrt(fast2))
+      // Keep all friction passes and the final deep-overlap projection.
+      this.grid(true, false)
+      for (let q = 1; q < PASSES; q++) this.replay(false)
+      this.replay(true)
     }
     for (let i = 0; i < count; i++) {
       if (asleep[i]) {
@@ -631,66 +650,72 @@ export class Swarm {
     return c < 0 ? 0 : c >= n ? n - 1 : c
   }
 
-  /** Every awake ball out of the balls it overlaps; the first pass also counts each one's `crowd`. */
-  /**
-   * Pushes apart the contacts the `pairs` passes left deeper than `DEEP`, and nothing else: no friction (which
-   * repeated over-sticks the heap), no crowding, no bounce. The balls left sharing a volume are the few a
-   * pour buries faster than three passes can separate -- a ball falls more than its own radius in a small
-   * step -- and they are the ones the eye reads as a flat seam through two gumballs.
-   */
-  private separate() {
-    const { p, r, asleep, count, cell, cellStart, cellItems } = this
-    const { nx: gnx, ny: gny, nz: gnz } = this
-    for (let i = 0; i < count; i++) {
+  // Predicted positions are already sorted. Only a ball travelling farther
+  // than its radius can swap sides with a neighbour that obeys that bound.
+  // Expand the swept box by the longest other flight, then solve relative
+  // motion against the summed radius. Stop closing motion at first impact.
+  private sweep(travel: number) {
+    const { p, p0, r, asleep, size, nx, ny, nz, cellItems, cellStart } = this
+    const margin = size + travel
+    for (let i = 0; i < this.count; i++) {
       if (asleep[i]) continue
-      const k = i * 3
-      const c = cell[i]
-      const iz = c % gnz
-      const iy = ((c - iz) / gnz) % gny
-      const ix = (c - iz - iy * gnz) / (gny * gnz)
-      const z0 = iz > 0 ? -1 : 0
-      const z1 = iz < gnz - 1 ? 1 : 0
-      for (let dx = ix > 0 ? -1 : 0; dx <= (ix < gnx - 1 ? 1 : 0); dx++) {
-        for (let dy = iy > 0 ? -1 : 0; dy <= (iy < gny - 1 ? 1 : 0); dy++) {
-          const row = ((ix + dx) * gny + iy + dy) * gnz + iz
-          const end = cellStart[row + z1 + 1]
-          for (let e = cellStart[row + z0]; e < end; e++) {
+      const a = 3 * i
+      const ux = p[a] - p0[a], uy = p[a + 1] - p0[a + 1], uz = p[a + 2] - p0[a + 2]
+      if (ux * ux + uy * uy + uz * uz <= r[i] * r[i]) continue
+      const x0 = this.at(Math.min(p[a], p0[a]) - margin, this.gx, nx)
+      const x1 = this.at(Math.max(p[a], p0[a]) + margin, this.gx, nx)
+      const y0 = this.at(Math.min(p[a + 1], p0[a + 1]) - margin, this.gy, ny)
+      const y1 = this.at(Math.max(p[a + 1], p0[a + 1]) + margin, this.gy, ny)
+      const z0 = this.at(Math.min(p[a + 2], p0[a + 2]) - margin, this.gz, nz)
+      const z1 = this.at(Math.max(p[a + 2], p0[a + 2]) + margin, this.gz, nz)
+      for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) {
+          const row = (x * ny + y) * nz
+          for (let e = cellStart[row + z0]; e < cellStart[row + z1 + 1]; e++) {
             const j = cellItems[e]
-            if (j === i || (!asleep[j] && j < i)) continue
-            const q = j * 3
-            const ddx = p[q] - p[k]
-            const ddy = p[q + 1] - p[k + 1]
-            const ddz = p[q + 2] - p[k + 2]
-            const min = r[i] + r[j]
-            const d2 = ddx * ddx + ddy * ddy + ddz * ddz
-            if (d2 >= min * min || d2 < 1e-12) continue
-            const d = Math.sqrt(d2)
-            const pen = min - d
-            if (pen < DEEP * Math.min(r[i], r[j])) continue
-            const nx = ddx / d
-            const ny = ddy / d
-            const nz = ddz / d
-            const wi = asleep[j] ? 1 : r[j] ** 3 / (r[i] ** 3 + r[j] ** 3)
-            const wj = asleep[j] ? 0 : r[i] ** 3 / (r[i] ** 3 + r[j] ** 3)
-            p[k] -= nx * pen * wi
-            p[k + 1] -= ny * pen * wi
-            p[k + 2] -= nz * pen * wi
-            if (wj === 0) continue
-            p[q] += nx * pen * wj
-            p[q + 1] += ny * pen * wj
-            p[q + 2] += nz * pen * wj
+            if (i === j) continue
+            const b = j * 3
+            const start = asleep[j] ? p : p0
+            const dx = start[b] - p0[a], dy = start[b + 1] - p0[a + 1], dz = start[b + 2] - p0[a + 2]
+            const ex = p[b] - p[a], ey = p[b + 1] - p[a + 1], ez = p[b + 2] - p[a + 2]
+            const vx = dx - ex, vy = dy - ey, vz = dz - ez
+            // Pairs still closing at the end of the interval belong to the discrete solver.
+            if (ex * vx + ey * vy + ez * vz >= 0) continue
+            const closing = dx * vx + dy * vy + dz * vz
+            if (closing <= 0) continue
+            const radius = r[i] + r[j]
+            const gap = dx * dx + dy * dy + dz * dz - radius * radius
+            const speed = vx * vx + vy * vy + vz * vz
+            const disc = closing * closing - speed * gap
+            if (disc <= 0) continue
+            const t = Math.max(0, gap / (closing + Math.sqrt(disc)))
+            const cx = dx - t * vx, cy = dy - t * vy, cz = dz - t * vz
+            const length = Math.hypot(cx, cy, cz)
+            if (length < 1e-6) continue
+            const correction = (radius - (cx * ex + cy * ey + cz * ez) / length) / length
+            if (correction <= 0) continue
+            if (asleep[j]) this.rouse(j)
+            const share = r[j] ** 3 / (r[i] ** 3 + r[j] ** 3)
+            p[a] -= cx * correction * share
+            p[a + 1] -= cy * correction * share
+            p[a + 2] -= cz * correction * share
+            p[b] += cx * correction * (1 - share)
+            p[b + 1] += cy * correction * (1 - share)
+            p[b + 2] += cz * correction * (1 - share)
           }
         }
       }
     }
   }
 
-  private pairs(first: boolean) {
-    const { p, v, r, asleep, touched, crowd, count, cell, cellStart, cellItems } = this
+  private grid(first: boolean, finish: boolean) {
+    const { asleep, count, neighbours, offsets, cell, cellStart, cellItems, p, r } = this
     const { nx: gnx, ny: gny, nz: gnz } = this
+    let used = 0
+    this.reusable = true
     for (let i = 0; i < count; i++) {
+      offsets[i] = used
       if (asleep[i]) continue
-      const k = i * 3
       const c = cell[i]
       const iz = c % gnz
       const iy = ((c - iz) / gnz) % gny
@@ -706,51 +731,104 @@ export class Swarm {
             const j = cellItems[e]
             // Awake pairs once (i < j); a sleeping neighbour always.
             if (j === i || (!asleep[j] && j < i)) continue
-            const q = j * 3
-            const ddx = p[q] - p[k]
-            const ddy = p[q + 1] - p[k + 1]
-            const ddz = p[q + 2] - p[k + 2]
-            const min = r[i] + r[j]
-            const d2 = ddx * ddx + ddy * ddy + ddz * ddz
-            if (first && d2 < min * min * CROWD_REACH * CROWD_REACH) {
-              if (crowd[i] < 255) crowd[i]++
-              if (!asleep[j] && crowd[j] < 255) crowd[j]++
+            // Reject distant cells before entering the contact solver.
+            const dx0 = p[i * 3] - p[j * 3]
+            const dy0 = p[i * 3 + 1] - p[j * 3 + 1]
+            const dz0 = p[i * 3 + 2] - p[j * 3 + 2]
+            const range = (r[i] + r[j]) * Math.max(NEAR, CROWD_REACH)
+            if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 >= range * range) continue
+            // A shell beyond contact catches neighbours pushed together by
+            // earlier constraints. Rebuild on every 1/120 s substep.
+            if (this.resolvePair(i, j, first, finish)) {
+              if (used < neighbours.length) neighbours[used++] = j
+              else this.reusable = false
             }
-            if (d2 >= min * min || d2 < 1e-12) continue
-            const d = Math.sqrt(d2)
-            const nx = ddx / d
-            const ny = ddy / d
-            const nz = ddz / d
-            const pen = min - d
-            touched[i] = touched[i] || 1
-            if (asleep[j]) {
-              // Hit hard, it wakes; otherwise it stands firm and this ball takes all of the correction.
-              const closing = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz
-              if (closing > WAKE_SPEED) this.rouse(j)
-              else {
-                p[k] -= nx * pen
-                p[k + 1] -= ny * pen
-                p[k + 2] -= nz * pen
-                this.rub(i, -1, nx, ny, nz, pen, 1, 0)
-                continue
-              }
-            }
-            touched[j] = touched[j] || 1
-            const mi = r[i] ** 3
-            const mj = r[j] ** 3
-            const wi = mj / (mi + mj)
-            const wj = mi / (mi + mj)
-            p[k] -= nx * pen * wi
-            p[k + 1] -= ny * pen * wi
-            p[k + 2] -= nz * pen * wi
-            p[q] += nx * pen * wj
-            p[q + 1] += ny * pen * wj
-            p[q + 2] += nz * pen * wj
-            this.rub(i, j, nx, ny, nz, pen, wi, wj)
           }
         }
       }
     }
+    offsets[count] = used
+  }
+
+  private replay(finish: boolean) {
+    if (!this.reusable) return this.grid(false, finish)
+    const { offsets, neighbours } = this
+    for (let i = 0; i < this.count; i++) {
+      const end = offsets[i + 1]
+      for (let e = offsets[i]; e < end; e++) {
+        this.resolvePair(i, neighbours[e], false, finish)
+      }
+    }
+  }
+
+  private resolvePair(i: number, j: number, first: boolean, finish: boolean) {
+    const { p, v, r, asleep, touched, crowd } = this
+    const k = i * 3
+    const q = j * 3
+    const ddx = p[q] - p[k]
+    const ddy = p[q + 1] - p[k + 1]
+    const ddz = p[q + 2] - p[k + 2]
+    const min = r[i] + r[j]
+    const d2 = ddx * ddx + ddy * ddy + ddz * ddz
+    if (first && d2 < min * min * CROWD_REACH * CROWD_REACH) {
+      if (crowd[i] < 255) crowd[i]++
+      if (!asleep[j] && crowd[j] < 255) crowd[j]++
+    }
+    if (d2 >= min * min) return d2 < min * min * NEAR * NEAR
+    const d = Math.sqrt(d2)
+    // A shared spawn point has no normal. Use the previous separation if
+    // available, then a deterministic axis for a perfectly coincident pair.
+    let nx = ddx, ny = ddy, nz = ddz
+    let scale = d
+    if (d < 1e-6) {
+      nx = this.p0[q] - this.p0[k]
+      ny = this.p0[q + 1] - this.p0[k + 1]
+      nz = this.p0[q + 2] - this.p0[k + 2]
+      scale = Math.hypot(nx, ny, nz)
+      if (scale < 1e-6) {
+        // Position-based velocities come from p - p0. Two balls starting
+        // together need space, not a launch impulse from the correction.
+        const share = asleep[j] ? 1 : r[j] ** 3 / (r[i] ** 3 + r[j] ** 3)
+        this.p0[k] -= (min - d) * share
+        this.p0[q] += (min - d) * (1 - share)
+        nx = scale = 1
+        ny = nz = 0
+      }
+    }
+    nx /= scale
+    ny /= scale
+    nz /= scale
+    const pen = min - d
+    // The last projection closes only deep seams and never adds friction.
+    if (finish && pen < DEEP * Math.min(r[i], r[j])) return true
+    if (!finish) touched[i] = touched[i] || 1
+    if (asleep[j]) {
+      // Hit hard, it wakes; otherwise it stands firm and this ball takes all of the correction.
+      const closing = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz
+      if (!finish && closing > WAKE_SPEED) {
+        this.rouse(j)
+        this.reusable = false
+      } else {
+        p[k] -= nx * pen
+        p[k + 1] -= ny * pen
+        p[k + 2] -= nz * pen
+        if (!finish) this.rub(i, -1, nx, ny, nz, pen, 1, 0)
+        return true
+      }
+    }
+    if (!finish) touched[j] = touched[j] || 1
+    const mi = r[i] * r[i] * r[i]
+    const mj = r[j] * r[j] * r[j]
+    const wi = mj / (mi + mj)
+    const wj = mi / (mi + mj)
+    p[k] -= nx * pen * wi
+    p[k + 1] -= ny * pen * wi
+    p[k + 2] -= nz * pen * wi
+    p[q] += nx * pen * wj
+    p[q + 1] += ny * pen * wj
+    p[q + 2] += nz * pen * wj
+    if (!finish) this.rub(i, j, nx, ny, nz, pen, wi, wj)
+    return true
   }
 
   /**
