@@ -20,7 +20,7 @@ const DT = 1 / Number(args.hz ?? 60)
 // `layout` works them out at 1280 × 800. Lim's crown stands at 1.61.
 const REACH = Number(args.reach ?? 2.08)
 const TOP_Y = 3.885
-const FILL = 0.4
+const FILL = 0.30
 const LIM_TOP = 1.61
 
 const lim: PitBody = { c: [0, 0.81, 0], half: [0.62, 0.8, 0.57], v: [0, 0, 0] }
@@ -60,7 +60,7 @@ for (const n of COUNTS) {
       world: { gravity: 16, floor: 0, minX: -(REACH + 0.6), maxX: REACH + 0.6, minZ: -2.6, maxZ: 1.6, top: TOP_Y + 1, lean: 0.4 },
       colliders,
       bodies: [lim],
-      drop: { n: due - host.swarm.count, rate, keep: n, minX: -(REACH - 0.3), maxX: REACH - 0.3, y: TOP_Y + 0.2, minZ: -2.4, maxZ: 1.4, size },
+      drop: { n: due - host.swarm.count, rate, keep: n, minX: -(REACH - 0.3), maxX: REACH - 0.3, y: TOP_Y + 0.2, minZ: -2.4, maxZ: 0.85, size },
       shocks: [],
       eye: [0, 1.6, 7],
       shrink: 1,

@@ -30,6 +30,8 @@ try {
       ['pile', 0, 2400, 5000],
       ['refill', 5000, 2350, 10000],
       ['mixed', 0, 2400, 10000],
+      ['overflow', 5000, 2350, 12000],
+      ['recycled', 0, 2400, 12000],
       ['deep', 12000, 2400, 0],
       ['cascade', 0, 2750, 12000],
       ['full', 0, 2400, 12000],
@@ -42,7 +44,8 @@ try {
         window.samples.length = 0
         window.sceneStats.spans.length = 0
         window.sceneStats.active = true
-        if (count) window.__lim.pour(count)
+        if (count === 5000) window.__lim.stunt('pit')
+        else if (count) window.__lim.pour(count)
       }, add)
       await page.waitForTimeout(duration)
       const result = await page.evaluate(() => {
@@ -64,7 +67,7 @@ try {
       }
       if (result.gpu >= 10 || result.display >= 19 || result.updates >= 35 || result.coverage < 0.95 ||
         (expected && (result.n !== expected || result.pending)) ||
-        (['pile', 'mixed', 'full'].includes(phase) && result.minLive !== expected)) process.exitCode = 1
+        (['pile', 'mixed', 'recycled', 'full'].includes(phase) && result.minLive !== expected)) process.exitCode = 1
     }
     await page.context().close()
   }

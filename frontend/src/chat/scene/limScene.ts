@@ -199,7 +199,7 @@ const PIT_SETTLE_S = 12
  * the 2.08-reach stage a 1280 x 800 window gives, and 1.36 -- over his eyes -- on the 7.18-reach strip a
  * 640 x 420 window gives, where its floor is three times the area. Bounded, the same pour stands 0.83 to 0.93
  * on every stage, and a letterbox keeps bare mat and strays to the sides instead of a pit to the horizon. */
-const PIT_FILL = 0.4
+const PIT_FILL = 0.30
 const PIT_REACH = 2.8
 /** The least of the picture a gumball may cover, in css pixels across (`pitTopUp`). */
 const MIN_BALL_PX = 12
@@ -2953,8 +2953,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       world: { gravity: ITEM_G * air().gravity, floor: 0, minX, maxX, minZ: PIT_BACK, maxZ: PIT_FRONT, top: topY + 1, lean: 0.4 },
       colliders,
       bodies: sent,
-      // Over the whole stage, Lim too.
-      drop: { n, rate: p.rate, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.2, size: p.size, keep: p.keep },
+      // Leave space at the front for the loose edge to spread below Lim’s face.
+      drop: { n, rate: p.rate, minX: minX + 0.9, maxX: maxX - 0.9, y: topY + 0.2, minZ: PIT_BACK + 0.2, maxZ: PIT_FRONT - 0.75, size: p.size, keep: p.keep },
       shocks: p.shocks.splice(0),
       shrink: p.still || p.filling || p.pending || t <= p.drainAt ? 1 : Math.max(0, 1 - (t - p.drainAt) / PIT_DRAIN_S),
       frame: p.frame,
