@@ -149,7 +149,7 @@ app.get("/health", (c) =>
     backgroundJobs: config.igWorkerEnabled || config.tripsReviewWorkerEnabled,
     // In a preview (docs/pr-previews.md): that it is one, and which kind of
     // Clerk instance it signs in with. scripts/wait-for-preview.ts reads both.
-    ...(preview ? { preview: true, clerk: previewClerk } : {}),
+    ...(preview ? { preview: true, clerk: publicHost ? previewClerk : "off" } : {}),
   })
 );
 

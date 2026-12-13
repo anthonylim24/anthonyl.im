@@ -100,7 +100,8 @@ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } 
     app.route("/api/ig-media", createIgMediaRouter({ read: igMedia.read }))
   }
 
-  if (auth.secretKey || auth.verifyToken || auth.devBearer) {
+  // Public-key previews have no import queue or provider credentials.
+  if (auth.secretKey || auth.devBearer) {
     app.use("/api/instagram/*", createClerkAuth(auth))
     app.route(
       "/api/instagram",

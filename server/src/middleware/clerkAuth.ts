@@ -3,6 +3,7 @@ import { createPublicKey } from 'node:crypto';
 import { verifyToken as clerkVerify } from '@clerk/backend';
 import { decodeJwt } from '@clerk/backend/jwt';
 import { secretsEqual } from '../agentTasks';
+import { isPreviewEnvironment, railwayPublicHost } from '../railwayEnv';
 
 type SigningKey = JsonWebKey & { kid: string };
 
@@ -28,8 +29,19 @@ export function createClerkVerifier(
     missCooldownMs = 10_000,
     refreshAfterMs = 5 * 60_000,
     now = Date.now,
-  }: { missCooldownMs?: number; refreshAfterMs?: number; now?: () => number } = {},
+    env = process.env,
+  }: {
+    missCooldownMs?: number;
+    refreshAfterMs?: number;
+    now?: () => number;
+    env?: Record<string, string | undefined>;
+  } = {},
 ) {
+  // Both preview projects use one Clerk instance. Only trust a session
+  // issued for this deployment's own origin, supplied by Railway.
+  const preview = isPreviewEnvironment(env);
+  const host = railwayPublicHost(env);
+  const authorizedParties = preview && host ? [`https://${host}`] : undefined;
   let pems = new Map<string, string>();
   let fetchedAt = -Infinity;
   let triedAt = -Infinity;
@@ -66,8 +78,9 @@ export function createClerkVerifier(
   }
 
   return async (token: string): Promise<{ sub: string }> => {
+    if (preview && !authorizedParties) throw new Error('Missing Railway preview domain');
     const { kid } = decodeJwt(token).header;
-    const payload = await clerkVerify(token, { jwtKey: await pemFor(kid) });
+    const payload = await clerkVerify(token, { jwtKey: await pemFor(kid), authorizedParties });
     return { sub: payload.sub };
   };
 }
