@@ -7,6 +7,8 @@
  */
 export const STATIC_PAGES = {
   "/home": "home.html",
+  "/littlebite/privacy": "littlebite/privacy.html",
+  "/littlebite/support": "littlebite/support.html",
   "/privacy": "privacy.html",
   "/terms": "terms.html",
   "/sms-consent": "sms-consent.html",

@@ -1,0 +1,218 @@
+:root {
+  color-scheme: light dark;
+  --paper: #fffbf0;
+  --header: var(--paper);
+  --ink: #1135ae;
+  --body: #243969;
+  --tint: #e1edff;
+  --rule: #bdd7fe;
+  --display: "Bricolage Grotesque", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #081332;
+    --header: #0e35ad;
+    --ink: #fff8e6;
+    --body: #d9e1ef;
+    --tint: #142958;
+    --rule: #38538c;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--body);
+  font: 500 1.125rem/1.65 "DM Sans", system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: var(--ink);
+  font-weight: 700;
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+a:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+header {
+  background: var(--header);
+  border-bottom: 4px double var(--rule);
+}
+
+header nav, .page, footer {
+  width: min(90%, 42rem);
+  margin-inline: auto;
+}
+
+header nav, footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem clamp(0.75rem, 3vw, 2rem);
+  padding-block: 1rem;
+  font-size: 1rem;
+}
+
+nav a, footer a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.brand {
+  min-width: 44px;
+  margin-right: auto;
+  gap: 0.4rem;
+  font: 800 1.75rem/1 var(--display);
+  letter-spacing: -0.04em;
+  text-decoration: none;
+}
+
+.brand img {
+  display: block;
+  border-radius: 23%;
+}
+
+.page {
+  margin-block: clamp(2rem, 5vw, 4rem);
+}
+
+.plate {
+  box-sizing: border-box;
+  width: 24%;
+  aspect-ratio: 1;
+  height: auto;
+  float: right;
+  margin-left: 3%;
+  padding: 4%;
+  object-fit: contain;
+  background: url("/littlebite/plate.webp") center / contain no-repeat;
+}
+
+h1, h2 {
+  color: var(--ink);
+  font: 800 clamp(1.65rem, 3.2vw, 2.25rem)/1.12 var(--display);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2rem, 10.3vw, 4.5rem);
+  line-height: 1;
+  margin: 0 0 1.5rem;
+}
+
+h1 + p {
+  clear: both;
+}
+
+.date {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+h2, #contents {
+  margin: 2.5rem 0 1rem;
+  border-top: 2px solid var(--ink);
+  padding-top: 1.25rem;
+  scroll-margin-top: 1rem;
+}
+
+h3 {
+  color: var(--ink);
+  font-size: 1.25rem;
+  line-height: 1.35;
+  margin: 1.5rem 0 0.25rem;
+}
+
+p, li {
+  margin: 0 0 1rem;
+}
+
+ul {
+  padding-inline-start: 1.25em;
+}
+
+#contents {
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+#contents strong {
+  display: block;
+  margin-bottom: 0.5rem;
+  font: 800 1.5rem var(--display);
+}
+
+#contents a {
+  border-bottom: 1px solid var(--rule);
+  text-decoration: none;
+}
+
+#contents a:hover, #contents a:focus-visible {
+  background: var(--tint);
+}
+
+footer {
+  justify-content: space-between;
+  border-top: 4px double var(--rule);
+  padding-bottom: 2rem;
+}
+
+@media (max-width: 29rem) {
+  .brand span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+@media (min-width: 64rem) {
+  header nav, .page, footer {
+    width: min(90%, 66rem);
+  }
+
+  .page {
+    display: grid;
+    grid-template-columns: minmax(0, 42rem) minmax(14rem, 1fr);
+    gap: 7%;
+  }
+
+  #contents {
+    align-self: start;
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100svh - 4rem);
+    overflow-y: auto;
+    margin: 0;
+    padding: 1rem 0.5rem 0.5rem;
+  }
+}
+
+@media print {
+  header, footer, #contents, .plate {
+    display: none;
+  }
+
+  .page {
+    display: block;
+    width: 100%;
+    margin: 0;
+  }
+
+  h2, h3 {
+    break-after: avoid;
+  }
+}
