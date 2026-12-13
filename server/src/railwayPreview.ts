@@ -182,6 +182,8 @@ export async function waitForPreview(
     try {
       if (!sha) {
         lastError = `could not read the head commit of PR ${opts.pr} from GitHub`;
+      } else if (!fixed && !pull?.user?.type) {
+        lastError = `could not read the author of PR ${opts.pr} from GitHub`;
       } else {
         const candidates = fixed ? [fixed] : await findPreviewUrls({ ...poll, botAuthor: pull?.user?.type === "Bot" });
         if (candidates.length === 0) lastError = "Railway's bot has not posted the preview's address yet";

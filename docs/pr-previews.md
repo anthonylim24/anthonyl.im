@@ -7,7 +7,7 @@ Every same-repo pull request from a project member gets a preview of the whole a
 Railway can post two projects on the same pull request. The preview helper reads the PR author's GitHub account type and selects the matching project ID from Railway's comment. The account that pushed the latest commit can differ from the author.
 
 - Human authors use `anthonyl.im` for development Clerk sign-in and the full API. The screenshot login helper reads only this project's address.
-- Bot authors, including Devin and Dependabot, use `anthonyl-im-bot-previews`. Public pages work here. CI requires `/health` to report `clerk: "off"`. Use the local fallback for Trips and other features requiring credentials.
+- Bot authors use `anthonyl-im-bot-previews`. Public pages work here. CI requires `/health` to report `clerk: "off"` and skips Dependabot PRs even when Railway builds them. Use the local fallback for Trips and other features requiring credentials.
 
 ## Agent workflow (screenshots)
 
@@ -35,7 +35,7 @@ Railway can post two projects on the same pull request. The preview helper reads
 
 4. Upload images with `gh api` and link them from the PR body. Local file paths do not render on GitHub.
 
-5. With no preview (a fork or Dependabot PR, a failed build), fall back to a local `cd frontend && bun run dev` with `VITE_DEV_BEARER` ([`deploy/README.md`](../deploy/README.md)) and say so in the PR.
+5. With no usable preview (a fork, a failed build or a bot PR needing sign-in), fall back to a local `cd frontend && bun run dev` with `VITE_DEV_BEARER` ([`deploy/README.md`](../deploy/README.md)) and say so in the PR.
 
 Never sign the screenshot user in to production `/trips` for screenshots.
 

@@ -112,7 +112,7 @@ describe("findPreviewUrls", () => {
 
 describe("waitForPreview", () => {
   const github = {
-    "/pulls/7": { head: { sha: SHA } },
+    "/pulls/7": { user: { type: "User" }, head: { sha: SHA } },
     [COMMENTS]: [{ body: `Deployed to ${URL_A}`, user: RAILWAY }],
   };
 
@@ -129,6 +129,12 @@ describe("waitForPreview", () => {
     const result = await waitForPreview({ pr: 7, fetchImpl: impl, timeoutMs: 0 });
     expect(result).toEqual({ pr: 7, url: BOT_URL, commit: SHA, clerk: "off" });
     expect(calls).not.toContain(`${URL_A}/health`);
+  });
+
+  test("never defaults to the member project when GitHub fails to return the author", async () => {
+    const { impl, calls } = fakeFetch({ ...github, "/pulls/7": 503 });
+    await expect(waitForPreview({ pr: 7, sha: SHA, fetchImpl: impl, timeoutMs: 0 })).rejects.toThrow(/author/);
+    expect(calls).toHaveLength(1);
   });
 
   test("resolves once /health reports the head commit", async () => {
