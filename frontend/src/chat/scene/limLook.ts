@@ -1108,8 +1108,18 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const ribbon = exp(falloff.negate()).mul(0.39).add(exp(falloff.mul(-5)).mul(1.6))
   const dome = smoothstep(0.42, 0.95, r.y).mul(0.11)
   const rail = exp(r.y.sub(0.86).mul(r.y.sub(0.86)).mul(-360)).mul(smoothstep(0.04, 0.48, r.x)).mul(smoothstep(-0.3, 0.4, r.z))
-  const pearl = pow(saturate(dot(r, vec3(-0.84, 0.46, 0.28))), 76)
-  const pin = pow(saturate(dot(r, normalize(vec3(-0.67, 0.66, 0.34)))), 650)
+  // A pixel covers a cone of reflected directions. Match its per-axis
+  // variance (two tangent axes, box variance 1/12) with a wider, dimmer
+  // cosine lobe so the small studio lights do not blink between pixels.
+  const dx = dFdx(r)
+  const dy = dFdy(r)
+  const variance = dot(dx, dx).add(dot(dy, dy)).div(24).min(0.04)
+  const catchlight = (direction: V3, power: number) => {
+    const weight = float(1).div(variance.mul(power).add(1))
+    return pow(saturate(dot(r, normalize(direction))), weight.mul(power)).mul(weight)
+  }
+  const pearl = catchlight(vec3(-0.84, 0.46, 0.28), 76)
+  const pin = catchlight(vec3(-0.67, 0.66, 0.34), 650)
   const lights = vec3(dome.add(rail.mul(1.1)).add(pearl.mul(2)).add(pin.mul(2.4)))
   const glint = lights.add(specular).add(px.keyColor.mul(pane.mul(1.48))).add(mix(col('#FFF2C3'), col('#B4E6FF'), u.night).mul(ribbon))
   const edgeLight = mix(s.light, col('#FFF0CD'), 0.55).mul(side.mul(1.4).add(key.mul(0.65))).mul(graze)

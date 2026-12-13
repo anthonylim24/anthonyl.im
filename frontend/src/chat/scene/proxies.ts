@@ -148,6 +148,7 @@ const floorTerms = (px: Bodies, p: V3) =>
     const lit = vec3(1).toVar()
     const hidden = float(0).toVar()
     const caustic = float(0).toVar()
+    const visibility = float(1).toVar()
     const bounce = vec3(0).toVar()
     const lamp = vec3(0).toVar()
     Loop({ start: int(0), end: px.count, type: 'int', condition: '<' }, ({ i }: { i: I }) => {
@@ -186,6 +187,10 @@ const floorTerms = (px: Bodies, p: V3) =>
           const edge = miss.sub(pen.mul(0.48).add(0.48)).add(offset.mul(0.13))
           const bow = exp(edge.mul(edge).mul(-48)).mul(0.85)
           caustic.addAssign(centre.add(bow).mul(cover).mul(at.w))
+        }).Else(() => {
+          // An opaque toy interrupts focused key light too. Apply the
+          // product after the loop so drawing order cannot change it.
+          visibility.mulAssign(float(1).sub(shade))
         })
         // The body's solid angle from `p`, weighted by how squarely the floor faces it, gone by `REACH`.
         const toward = at.xyz.sub(p)
@@ -197,7 +202,7 @@ const floorTerms = (px: Bodies, p: V3) =>
         bounce.addAssign(tone.mul(px.keyColor.mul(litSide).add(px.sky)).mul(share.mul(float(1).sub(at.w))))
       })
     })
-    return FloorTerms(vec4(lit, hidden), vec4(bounce, caustic), vec4(lamp.mul(FLOOR_LAMP), 0))
+    return FloorTerms(vec4(lit, hidden), vec4(bounce, caustic.mul(visibility)), vec4(lamp.mul(FLOOR_LAMP), 0))
   })()
 
 /** Texels of the floor's light map: about 6 cm each over a desktop stage, finer over a phone's. Even a toy's penumbra is wider. */

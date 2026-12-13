@@ -52,10 +52,14 @@ const WATER_WAVES_GLSL = /* glsl */ `
   float c2 = cos(uv2.x * 6.2831853 + 1.3) * sin(uv2.y * 6.2831853);
   float s3 = sin(uv3.x * 6.2831853 + 2.1) * cos(uv3.y * 6.2831853);
   float c3 = cos(uv3.x * 6.2831853 + 2.1) * sin(uv3.y * 6.2831853);
+  // Fade each octave before its projected wavelength goes below two pixels.
+  vec2 footprint = fwidth(p);
+  vec3 cycles = (footprint.x + footprint.y) * vec3(0.11, 0.27, 0.63);
+  vec3 weight = vec3(0.52, 0.32, 0.14) * (1.0 - smoothstep(vec3(0.22), vec3(0.5), cycles));
   vec3 wN = normalize(vec3(
-    -(s1 * 0.52 + s2 * 0.32 + s3 * 0.14) * uWaveAmp,
+    -dot(vec3(s1, s2, s3), weight) * uWaveAmp,
     1.0,
-    -(c1 * 0.52 + c2 * 0.32 + c3 * 0.14) * uWaveAmp
+    -dot(vec3(c1, c2, c3), weight) * uWaveAmp
   ));
   vec3 vN = normalize((viewMatrix * vec4(wN, 0.0)).xyz);
   normal = normalize(mix(normal, vN, clamp(uWaveAmp, 0.0, 1.0)));
@@ -95,10 +99,12 @@ function createPuddleAlpha(): CanvasTexture {
     size / 2,
     size / 2,
   )
-  g.addColorStop(0, "rgba(255,255,255,1)")
-  g.addColorStop(0.45, "rgba(255,255,255,0.92)")
-  g.addColorStop(0.72, "rgba(255,255,255,0.4)")
-  g.addColorStop(1, "rgba(255,255,255,0)")
+  // MeshPhysicalMaterial reads alphaMap.g. Transparent white leaves
+  // that channel white all the way to the edge of the circle.
+  g.addColorStop(0, "#ffffff")
+  g.addColorStop(0.45, "#ebebeb")
+  g.addColorStop(0.72, "#666666")
+  g.addColorStop(1, "#000000")
   ctx.fillStyle = g
   ctx.fillRect(0, 0, size, size)
   const tex = new CanvasTexture(canvas)
@@ -114,7 +120,7 @@ function injectWaterWaves(
   time: { value: number },
   amp: number,
 ) {
-  material.customProgramCacheKey = () => "you-pin-water-v1"
+  material.customProgramCacheKey = () => "you-pin-water-v2"
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time
     shader.uniforms.uWaveAmp = { value: amp }

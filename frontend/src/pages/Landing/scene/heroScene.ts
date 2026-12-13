@@ -19,6 +19,7 @@ import {
   dot,
   exp,
   float,
+  fwidth,
   length,
   max,
   mix,
@@ -266,7 +267,11 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const ray = reflect(positionViewDirection.negate(), normalize(normal))
     const delta = ray.sub(uLight).mul(vec3(5, 2.1, 3))
     const d2 = dot(delta, delta)
-    const sash = smoothstep(0.04, 0.12, abs(delta.x.add(delta.y.mul(0.21))))
+    const crossbar = delta.x.add(delta.y.mul(0.21))
+    const blur = max(0.04, fwidth(crossbar).mul(0.5))
+    // Integrate both edges so the reflected sash fades as it narrows.
+    const edge = (x: number) => smoothstep(blur.negate(), blur, crossbar.add(x))
+    const sash = float(1).sub(edge(0.08).sub(edge(-0.08)))
     const pane = float(1).sub(smoothstep(0.55, 0.83, d2)).mul(sash.mul(0.62).add(0.38))
     const grazing = float(1).sub(dot(normalize(normal), positionViewDirection).clamp(0, 1))
     const rim = grazing.mul(grazing).mul(grazing)
@@ -294,9 +299,11 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const f = mx_fractal_noise_float(q.add(warp.mul(0.86)).add(t), 2, 2, 0.5)
     coreMat.positionNode = positionGeometry.mul(f.mul(0.29).add(1)).add(warp.mul(0.12))
     const ink = varying(f.add(normalGeometry.y.mul(0.7)).add(warp.x.mul(0.35)))
-    const wave = ink.mul(15).add(ink.mul(7).sin().mul(0.83)).sin()
-    const ridge = smoothstep(0.8, 1, wave).mul(smoothstep(-0.72, 0.55, ink))
-    const wash = smoothstep(-0.55, 0.65, ink.add(wave.mul(0.18)))
+    const phase = ink.mul(15).add(ink.mul(7).sin().mul(0.83))
+    const unresolved = smoothstep(0.6, Math.PI, fwidth(phase))
+    const wave = phase.sin()
+    const ridge = mix(smoothstep(0.8, 1, wave), 0.14, unresolved).mul(smoothstep(-0.72, 0.55, ink))
+    const wash = smoothstep(-0.55, 0.65, ink.add(wave.mul(float(1).sub(unresolved)).mul(0.18)))
     const body = mix(color('#070e68'), color('#3048ff'), wash)
     coreMat.colorNode = mix(body, color('#c4d5ff'), ridge.mul(0.84))
   }
