@@ -28,7 +28,7 @@ describe('the sample day', () => {
     const totals = dayTotals(meals.flatMap((meal) => meal.foods))
     expect(totals).toEqual({ kcal: 1154, protein: 51, carbs: 129, fat: 47 })
     expect(goalLineText(totals.kcal, goal)).toBe('846 left of 2,000')
-    expect(sampleWeek().at(-2)?.top).toBe('rice')
+    expect(sampleWeek().find((day) => day.key === 'yesterday')?.top).toBe('rice')
   })
 
   it('counts a food once however often it is listed, and ignores an unknown id', () => {
