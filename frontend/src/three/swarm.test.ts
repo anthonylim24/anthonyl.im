@@ -27,6 +27,10 @@ describe('Swarm', () => {
       for (let i = 0; i < 4; i++) {
         s.step(1 / 60, world({ gravity: 0 }))
         expect(s.p[3] - s.p[0]).toBeGreaterThanOrEqual(0.095)
+        if (speed === 0) {
+          expect(s.p[3] - s.p[0]).toBeCloseTo(0.1, 5)
+          expect(Math.abs(s.v[0]) + Math.abs(s.v[3])).toBeLessThan(1e-4)
+        }
       }
     }
   })

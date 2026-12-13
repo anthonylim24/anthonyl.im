@@ -786,6 +786,11 @@ export class Swarm {
       nz = this.p0[q + 2] - this.p0[k + 2]
       scale = Math.hypot(nx, ny, nz)
       if (scale < 1e-6) {
+        // Position-based velocities come from p - p0. Two balls starting
+        // together need space, not a launch impulse from the correction.
+        const share = asleep[j] ? 1 : r[j] ** 3 / (r[i] ** 3 + r[j] ** 3)
+        this.p0[k] -= (min - d) * share
+        this.p0[q] += (min - d) * (1 - share)
         nx = scale = 1
         ny = nz = 0
       }
