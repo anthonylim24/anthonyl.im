@@ -53,7 +53,7 @@ Lim's main body advances in 120 Hz ticks, carrying fractional time and limiting 
 
 ### Stage capacity and profiling
 
-Up to 12 individual toys (eight on a narrow stage) share the stage with two fixtures. Repeated ball-pit requests queue arrivals beyond the live bed. Run `node scripts/pit-check.mjs http://localhost:5173 3` in `frontend` against Vite for the 5,000-ball WebGPU check and a separate 10,000-ball refill stress run.
+Up to 12 individual toys (eight on a narrow stage) share the stage with two fixtures. Saved worlds and chat requests accept the same 14 entries, including reserved slots for returning beans in storage. Repeated ball-pit requests queue arrivals beyond the live bed. Run `node scripts/pit-check.mjs http://localhost:5173 3` in `frontend` against Vite for the 5,000-ball WebGPU check and a separate 10,000-ball refill stress run.
 
 ### Experimental jelly renderer
 
