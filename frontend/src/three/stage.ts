@@ -201,8 +201,20 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
   /** The window has been unfocused and untouched for `REST_MS`. */
   let resting = false
   let restTimer = 0
+  // A worker can answer after the host has gone offscreen. Keep just
+  // one invalidation for still scenes, which have no loop on return.
+  let pendingStill = false
+  const visible = () => Boolean(frame && host) && onScreen && !resting && document.visibilityState === 'visible' && lost === null
+  const request = () => {
+    if (running) pace(60)
+    else if (visible()) {
+      pendingStill = false
+      tick()
+    } else if (reducedMotion) pendingStill = true
+  }
   const sync = () => {
-    const want = Boolean(frame) && onScreen && !resting && document.visibilityState === 'visible' && !reducedMotion && lost === null
+    if (pendingStill && visible()) request()
+    const want = !reducedMotion && visible()
     if (want === running) return
     running = want
     last = lastCall = performance.now()
@@ -210,7 +222,11 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
     settle = 30
     renderer.setAnimationLoop(want ? loop : null)
   }
-  const io = new IntersectionObserver(([entry]) => {
+  const io = new IntersectionObserver(entries => {
+    // Rehoming the canvas can leave a stale notification in this batch.
+    let entry: IntersectionObserverEntry | undefined
+    for (const item of entries) if (item.target === host) entry = item
+    if (!entry) return
     onScreen = entry.isIntersecting
     sync()
   })
@@ -233,7 +249,7 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
   if (rest) stir()
   const ro = new ResizeObserver(() => {
     resize()
-    if (!running) tick()
+    if (!running) request()
   })
   ro.observe(initialHost)
   resize()
@@ -244,13 +260,10 @@ export async function createStage({ canvas, host: initialHost, reducedMotion, ma
     size,
     start(fn) {
       frame = fn
-      tick()
+      request()
       sync()
     },
-    requestRender() {
-      if (!running) tick()
-      else pace(60)
-    },
+    requestRender: request,
     pace,
     onResize(fn) {
       resizers.push(fn)

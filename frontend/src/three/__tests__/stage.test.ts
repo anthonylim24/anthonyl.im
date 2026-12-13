@@ -62,6 +62,49 @@ describe('createStage', () => {
     stage.dispose()
   })
 
+  it('coalesces still frames while detached, hidden or offscreen and ignores a stale observer', async () => {
+    let observe!: (entries: { target: HTMLElement; isIntersecting: boolean }[]) => void
+    vi.stubGlobal('IntersectionObserver', class extends Observer {
+      constructor(callback: typeof observe) {
+        super()
+        observe = callback
+      }
+    })
+    vi.stubGlobal('ResizeObserver', Observer)
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const host = document.createElement('div')
+    const next = document.createElement('div')
+    const canvas = document.createElement('canvas')
+    const stage = await createStage({ canvas, host, reducedMotion: true })
+    const draw = vi.fn()
+    stage.start(draw)
+    stage.setHost(null)
+    stage.requestRender()
+    stage.setHost(next)
+    observe([{ target: host, isIntersecting: true }])
+    stage.requestRender()
+    expect(draw).toHaveBeenCalledOnce()
+    state.mockReturnValue('hidden')
+    observe([{ target: host, isIntersecting: false }, { target: next, isIntersecting: true }])
+    stage.requestRender()
+    expect(draw).toHaveBeenCalledOnce()
+    state.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(draw).toHaveBeenCalledTimes(2)
+    expect(draw).toHaveBeenLastCalledWith(0)
+    observe([{ target: next, isIntersecting: false }])
+    stage.requestRender()
+    stage.requestRender()
+    expect(draw).toHaveBeenCalledTimes(2)
+    observe([{ target: next, isIntersecting: true }])
+    expect(draw).toHaveBeenCalledTimes(3)
+    canvas.dispatchEvent(new Event('webglcontextlost'))
+    stage.requestRender()
+    expect(draw).toHaveBeenCalledTimes(3)
+    expect(gpu.loop).toBeNull()
+    stage.dispose()
+  })
+
   it('gives its WebGL2 context back once the renderer has let go of it', async () => {
     vi.stubGlobal('IntersectionObserver', Observer)
     vi.stubGlobal('ResizeObserver', Observer)
