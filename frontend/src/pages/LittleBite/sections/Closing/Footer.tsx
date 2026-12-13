@@ -9,12 +9,10 @@ import { text, tone } from '../../foundation/type.stylex'
  * The footer (direction 3.9): fine print on paper under one thin rule, nothing boxed. From 900px
  * three columns of the grid: the disclaimer, the credits, then who made it at the trailing edge;
  * under 900px the three stack.
- * `Privacy policy` and `Support` join the last column only once those pages are published: give
- * them an address here and they appear. Until then nothing links to nothing.
  */
 const PUBLISHED: readonly { label: string; href: string }[] = [
-  // { label: FOOTER.privacyPolicy, href: '…' },
-  // { label: FOOTER.support, href: '…' },
+  { label: FOOTER.privacyPolicy, href: '/littlebite/privacy' },
+  { label: FOOTER.support, href: '/littlebite/support' },
 ]
 
 export function Footer() {
@@ -67,12 +65,10 @@ const styles = stylex.create({
     justifyContent: { default: 'flex-start', [LARGE]: 'flex-end' },
     columnGap: '20px',
   },
-  // A 44px target that takes no more room than its line: the padding is given back by the margin.
   link: {
     display: 'inline-flex',
     alignItems: 'center',
     minHeight: '44px',
-    marginBlock: '-12px',
     textDecorationLine: 'underline',
     textDecorationThickness: '1px',
     textUnderlineOffset: '3px',

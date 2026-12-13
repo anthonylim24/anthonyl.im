@@ -312,11 +312,11 @@ export const PRIVACY = {
   rows: [
     { name: 'Scans', value: 'On your iPhone' },
     { name: 'Journal', value: 'On your iPhone' },
-    { name: 'Model download', value: '1.7 GB, once' },
-    { name: 'Cloud AI', value: 'Off by default' },
+    { name: 'Model download', value: '2.4 GB, once' },
+    { name: 'Cloud AI', value: 'Not in TestFlight' },
     { name: 'Apple Health', value: 'Optional, write-only' },
   ],
-  note: 'We receive nothing from the app. Scanning works offline after the download. Cloud AI uses your own Gemini key and is not offered in the EEA, Switzerland or the UK.',
+  note: 'When you search for a packaged food or scan its barcode, the words or the barcode go to our service to be looked up.',
 } as const
 
 export const PAGE_TURN = {
@@ -369,7 +369,6 @@ export const FOOTER = {
   madeBy: 'Made by Anthony Lim.',
   madeByHref: '/',
   credits: 'Meal photo by Andy Li (Wikimedia Commons, CC0), retouched. Plate and demo stickers made for this page. iPhone screen from Little Bite.',
-  /** Shown only once those pages are published. */
   privacyPolicy: 'Privacy policy',
   support: 'Support',
 } as const
