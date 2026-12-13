@@ -96,6 +96,8 @@ nav a, footer a {
   margin-left: 3%;
   padding: 4%;
   object-fit: contain;
+  border-radius: 50%;
+  box-shadow: 0 3px 6px #08133226;
   background: url("/littlebite/plate.webp") center / contain no-repeat;
 }
 
