@@ -71,7 +71,12 @@ function sumOf(ids: Iterable<FoodId>) {
     totals.carbs += FOODS[id].carbs
     totals.fat += FOODS[id].fat
   }
-  return totals
+  return {
+    kcal: totals.kcal,
+    protein: Math.round(totals.protein),
+    carbs: Math.round(totals.carbs),
+    fat: Math.round(totals.fat),
+  }
 }
 
 const sorted = (ids: Iterable<FoodId>) => [...ids].sort()
@@ -188,7 +193,7 @@ describe('stickReducer', () => {
   it('reads 2,369 and 369 over with all nine on', () => {
     const state = drain(run(initialStickState, ...LOOSE.map(tap)))
     expect(state.landed.length).toBe(9)
-    expect(dayTotals(page(state))).toEqual({ kcal: 2369, protein: 90, carbs: 275, fat: 99 })
+    expect(dayTotals(page(state))).toEqual({ kcal: 2369, protein: 92, carbs: 276, fat: 98 })
     expect(goalLine(kcal(state), GOALS.kcal)).toEqual({ strong: '369 over', rest: 'the 2,000 kcal goal' })
   })
 

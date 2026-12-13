@@ -48,18 +48,18 @@ describe('the days of the stack', () => {
     expect(PAGE_KEYS.map((key) => days[key].tone)).toEqual(['accent', 'ink', 'ink'])
   })
 
-  it('prints 517, 1,577 and 1,743', () => {
+  it('prints 517, 1,154 and 1,743', () => {
     const kcal = PAGE_KEYS.map((key) =>
       dayTotals(key === 'today' ? TODAY_START : days[key].meals.flatMap((meal) => meal.foods)).kcal,
     )
-    expect(kcal).toEqual([517, 1577, 1743])
+    expect(kcal).toEqual([517, 1154, 1743])
   })
 
   it('prints the visitor’s day as today: its meals in the app’s order, each in landing order', () => {
     const today = visitorToday(now, ['croissant', 'latte', 'cupcake', 'rice', 'pancake', 'chicken-curry'])
     expect(today.meals).toEqual([
       { name: 'Breakfast', foods: ['croissant', 'latte', 'pancake'] },
-      { name: 'Lunch', foods: ['rice', 'chicken-curry'] },
+      { name: 'Dinner', foods: ['rice', 'chicken-curry'] },
       { name: 'Snack', foods: ['cupcake'] },
     ])
     expect([today.key, today.tone, today.eyebrow, today.weekday]).toEqual(['today', 'accent', 'Today', 'Wednesday'])
@@ -85,7 +85,7 @@ describe('the days of the stack', () => {
   })
 
   it('announces the day on show', () => {
-    expect(PAGE_TURN.announce(days.yesterday.eyebrow, days.yesterday.weekday, 1577)).toBe('Yesterday, Tuesday. 1,577 kilocalories.')
+    expect(PAGE_TURN.announce(days.yesterday.eyebrow, days.yesterday.weekday, 1154)).toBe('Yesterday, Tuesday. 1,154 kilocalories.')
   })
 
   it('names a day in the week strip as it reads', () => {

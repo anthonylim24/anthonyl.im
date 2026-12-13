@@ -85,5 +85,6 @@ const styles = stylex.create({
     paddingInline: 'clamp(12px, 3vw, 22px)',
     fontSize: 'clamp(14px, 3.8vw, 16px)',
     backgroundColor: { default: 'var(--lb-breakfast)', ':hover': 'var(--lb-dinner)' },
+    color: { default: 'inherit', ':hover': 'var(--lb-ink)' },
   },
 })
