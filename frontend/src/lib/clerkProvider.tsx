@@ -14,7 +14,7 @@ export function ClerkShell({ children }: { children: ReactNode }) {
       proxyUrl={CLERK_PROXY_URL}
       signInUrl="/sign-in"
       signUpUrl="/sign-up"
-      afterSignOutUrl="/breathwork"
+      afterSignOutUrl="/trips"
     >
       <AnalyticsIdentity />
       {children}

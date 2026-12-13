@@ -47,16 +47,16 @@ describe('ClerkShell', () => {
     const { ClerkShell } = await import('../clerkProvider')
     render(
       <ClerkShell>
-        <main>BreathFlow</main>
+        <main>Trips</main>
       </ClerkShell>,
     )
 
     const provider = screen.getByTestId('clerk-provider')
-    expect(provider).toHaveAttribute('data-after-sign-out-url', '/breathwork')
+    expect(provider).toHaveAttribute('data-after-sign-out-url', '/trips')
     expect(provider).toHaveAttribute('data-publishable-key', 'pk_test_123')
     expect(provider).toHaveAttribute('data-proxy-url', 'https://anthonyl.im/__clerk')
     expect(provider).toHaveAttribute('data-sign-in-url', '/sign-in')
-    expect(screen.getByText('BreathFlow')).toBeInTheDocument()
+    expect(screen.getByText('Trips')).toBeInTheDocument()
   })
 
   it('ties analytics to the signed-in user once Clerk has loaded, and forgets them after sign-out', async () => {
