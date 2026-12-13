@@ -123,11 +123,11 @@ describe("waitForPreview", () => {
         { user: RAILWAY, body: MEMBER_COMMENT },
         { user: RAILWAY, body: BOT_COMMENT },
       ],
-      [`${BOT_URL}/health`]: { preview: true, commit: SHA, clerk: "off" },
+      [`${BOT_URL}/health`]: { preview: true, commit: SHA, clerk: "development" },
       [`${URL_A}/health`]: { preview: true, commit: SHA, clerk: "development" },
     });
     const result = await waitForPreview({ pr: 7, fetchImpl: impl, timeoutMs: 0 });
-    expect(result).toEqual({ pr: 7, url: BOT_URL, commit: SHA, clerk: "off" });
+    expect(result).toEqual({ pr: 7, url: BOT_URL, commit: SHA, clerk: "development" });
     expect(calls).not.toContain(`${URL_A}/health`);
   });
 

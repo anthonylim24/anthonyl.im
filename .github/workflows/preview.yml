@@ -10,7 +10,7 @@ name: PR Preview
 # head commit, then fails if the preview could accept production sign-ins.
 #
 # Intentionally NOT part of pr-gate. A slow or failed preview must not block
-# a merge. Bot authors get a credential-free preview in a separate project.
+# a merge. Bot authors get development Clerk sign-in in a separate project.
 #
 # Canonical agent guide: docs/pr-previews.md
 
@@ -98,13 +98,11 @@ jobs:
         run: |
           set -euo pipefail
           case "$PR_AUTHOR_TYPE:$PREVIEW_CLERK" in
-            Bot:off)
-              echo "[preview] $PREVIEW_URL has sign-in disabled for a bot PR" ;;
-            Bot:*)
-              echo "::error::Bot previews must have Clerk disabled."
-              exit 1 ;;
             *:development)
               echo "[preview] $PREVIEW_URL signs in with the development Clerk instance" ;;
+            Bot:*)
+              echo "::error::Bot previews require development Clerk sign-in. Check the preview publishable key and public verification setting."
+              exit 1 ;;
             *:off)
               echo "::warning::$PREVIEW_URL has no usable Clerk key, so Trips cannot sign in. Set the development instance's CLERK_SECRET_KEY on Railway's preview environment (docs/pr-previews.md)." ;;
             *)

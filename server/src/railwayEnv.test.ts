@@ -3,6 +3,7 @@ import {
   clerkInstanceKind,
   clerkSecretFor,
   isPreviewEnvironment,
+  previewClerkJwksUrl,
   railwayPublicHost,
 } from "./railwayEnv";
 
@@ -29,6 +30,31 @@ describe("clerkSecretFor", () => {
     expect(clerkSecretFor({ RAILWAY_ENVIRONMENT_NAME: "pr-1", CLERK_SECRET_KEY: " sk_test_x " })).toBe("sk_test_x");
     expect(clerkSecretFor({ RAILWAY_ENVIRONMENT_NAME: "pr-1", CLERK_SECRET_KEY: "sk_live_x" })).toBeUndefined();
     expect(clerkSecretFor({ RAILWAY_ENVIRONMENT_NAME: "pr-1" })).toBeUndefined();
+  });
+});
+
+describe("previewClerkJwksUrl", () => {
+  const host = "example-123.clerk.accounts.dev";
+  const env = {
+    RAILWAY_ENVIRONMENT_NAME: "anthonyl.im-pr-7",
+    CLERK_PREVIEW_PUBLIC_VERIFICATION: "true",
+    VITE_CLERK_PUBLISHABLE_KEY: `pk_test_${btoa(host + "$")}`,
+  };
+
+  test("uses the development frontend's public signing keys in opted-in previews", () => {
+    expect(previewClerkJwksUrl(env)).toBe(`https://${host}/.well-known/jwks.json`);
+    expect(previewClerkJwksUrl({ ...env, CLERK_PREVIEW_PUBLIC_VERIFICATION: undefined })).toBeUndefined();
+    expect(previewClerkJwksUrl({ ...env, CLERK_SECRET_KEY: "sk_test_example" })).toBeUndefined();
+    expect(previewClerkJwksUrl({ ...env, CLERK_SECRET_KEY: "sk_live_example" })).toBeUndefined();
+  });
+
+  test("requires a Railway preview and a Clerk development domain", () => {
+    for (const name of [undefined, "production"]) {
+      expect(previewClerkJwksUrl({ ...env, RAILWAY_ENVIRONMENT_NAME: name })).toBeUndefined();
+    }
+    for (const key of [undefined, "pk_test_invalid", `pk_live_${btoa(host + "$")}`, `pk_test_${btoa("clerk.example.com$")}`]) {
+      expect(previewClerkJwksUrl({ ...env, VITE_CLERK_PUBLISHABLE_KEY: key })).toBeUndefined();
+    }
   });
 });
 

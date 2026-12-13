@@ -7,7 +7,7 @@ Every same-repo pull request from a project member gets a preview of the whole a
 Railway can post two projects on the same pull request. The preview helper reads the PR author's GitHub account type and selects the matching project ID from Railway's comment. The account that pushed the latest commit can differ from the author.
 
 - Human authors use `anthonyl.im` for development Clerk sign-in and the full API. The screenshot login helper reads only this project's address.
-- Bot authors use `anthonyl-im-bot-previews`. Public pages work here. CI requires `/health` to report `clerk: "off"` and skips Dependabot PRs even when Railway builds them. Use the local fallback for Trips and other features requiring credentials.
+- Bot authors use `anthonyl-im-bot-previews`. Sign in with the same development Clerk account. Trips stores data in memory for the life of the preview process. CI requires `/health` to report `clerk: "development"` and skips Dependabot PRs even when Railway builds them.
 
 ## Agent workflow (screenshots)
 
@@ -19,7 +19,7 @@ Railway can post two projects on the same pull request. The preview helper reads
 
 2. Public routes (`/`, `/lab`, `/littlebite`, `/breathwork`) need nothing more.
 
-3. For Clerk-gated routes (`/trips` and every trip under it), apply a screenshot-user session first. Read the helper's header: it lists what it will and will not send.
+3. For Clerk-gated routes (`/trips` and every trip under it), use the sign-in form on isolated previews. On member previews you can also use the screenshot-user helper.
 
    ```bash
    CLERK_SECRET_KEY=<development instance key> bun scripts/clerk-agent-login.ts --pr <n> --path /trips
@@ -35,7 +35,7 @@ Railway can post two projects on the same pull request. The preview helper reads
 
 4. Upload images with `gh api` and link them from the PR body. Local file paths do not render on GitHub.
 
-5. With no usable preview (a fork, a failed build or a bot PR needing sign-in), fall back to a local `cd frontend && bun run dev` with `VITE_DEV_BEARER` ([`deploy/README.md`](../deploy/README.md)) and say so in the PR.
+5. With no usable preview (a fork or a failed build), fall back to a local `cd frontend && bun run dev` with `VITE_DEV_BEARER` ([`deploy/README.md`](../deploy/README.md)) and say so in the PR.
 
 Never sign the screenshot user in to production `/trips` for screenshots.
 
@@ -53,4 +53,6 @@ Both projects use PR Environments with base `preview`, a Railway-provided domain
 
 Leave service watch paths empty. CI checks the latest commit of an eligible PR even when its last push touches only documentation. Filtering those pushes leaves the preview serving an older commit.
 
-Enable bot PRs only on `anthonyl-im-bot-previews`. Its `bot-preview` service follows `main` with the repo Dockerfile, health check `/health` and app sleeping enabled. Keep this project credential-free. Its only custom variables are `IG_WORKER_ENABLED`, `TRIPS_REVIEW_WORKER` and `VITE_ENABLE_SERVICE_WORKER`, all set to `false`. Railway can also build an isolated copy of member PRs here.
+Enable bot PRs only on `anthonyl-im-bot-previews`. Its `bot-preview` service follows `main` with the repo Dockerfile, health check `/health` and app sleeping enabled. Railway can also build an isolated copy of member PRs here.
+
+Set `VITE_CLERK_PUBLISHABLE_KEY` to the development instance's publishable key and `CLERK_PREVIEW_PUBLIC_VERIFICATION=true` in the isolated base. The API verifies sessions with the [instance's public signing keys](https://clerk.com/docs/guides/sessions/manual-jwt-verification). Leave server secrets and the Clerk proxy URL unset. Set `IG_WORKER_ENABLED`, `TRIPS_REVIEW_WORKER` and `VITE_ENABLE_SERVICE_WORKER` to `false`.

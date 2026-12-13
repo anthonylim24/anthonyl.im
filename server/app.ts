@@ -138,6 +138,7 @@ const distPath = resolve(import.meta.dir, "../frontend/dist");
 // Instagram worker or the review sweep, so a check after a rollback can tell
 // that the restored variables switched them off (docs/railway.md).
 const DEPLOYED_COMMIT = process.env.APP_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || null;
+const previewClerk = config.clerkPreviewJwksUrl ? "development" : clerkInstanceKind(config.clerkSecretKey) ?? "off";
 app.get("/health", (c) =>
   c.json({
     status: "ok",
@@ -148,7 +149,7 @@ app.get("/health", (c) =>
     backgroundJobs: config.igWorkerEnabled || config.tripsReviewWorkerEnabled,
     // In a preview (docs/pr-previews.md): that it is one, and which kind of
     // Clerk instance it signs in with. scripts/wait-for-preview.ts reads both.
-    ...(preview ? { preview: true, clerk: clerkInstanceKind(config.clerkSecretKey) ?? "off" } : {}),
+    ...(preview ? { preview: true, clerk: previewClerk } : {}),
   })
 );
 
@@ -166,6 +167,9 @@ if (config.clerkSecretKey) {
       headers: clerkProxyHeaders(new Headers(), { secretKey: config.clerkSecretKey, proxyUrl: config.clerkProxyUrl }),
     }),
   );
+}
+if (config.clerkPreviewJwksUrl) {
+  readinessChecks.push(httpCheck("clerk", config.clerkPreviewJwksUrl));
 }
 if (config.supabaseUrl && config.supabaseServiceKey) {
   readinessChecks.push(

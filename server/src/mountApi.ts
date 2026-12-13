@@ -1,6 +1,6 @@
 import type { Context, Hono, Next } from "hono"
 import { config } from "./config"
-import { createClerkAuth, verifyClerkOptional } from "./middleware/clerkAuth"
+import { createClerkAuth, createPreviewClerkVerifier, verifyClerkOptional } from "./middleware/clerkAuth"
 import { createRateLimit, userOrClientKey } from "./middleware/rateLimit"
 import invokeRouter from "./routes/invoke"
 import { createIgMediaRouter } from "./routes/igMedia"
@@ -36,12 +36,14 @@ async function streamHeaders(c: Context, next: Next) {
   await next()
 }
 
-const verifyAuth = (authHeader: string | undefined) =>
-  verifyClerkOptional(authHeader, {
-    secretKey: config.clerkSecretKey,
-    devBearer: config.igDevBearer,
-    devUserId: config.igDevUserId,
-  })
+const auth = {
+  secretKey: config.clerkSecretKey,
+  verifyToken: config.clerkPreviewJwksUrl ? createPreviewClerkVerifier(config.clerkPreviewJwksUrl) : undefined,
+  devBearer: config.igDevBearer,
+  devUserId: config.igDevUserId,
+}
+
+const verifyAuth = (authHeader: string | undefined) => verifyClerkOptional(authHeader, auth)
 
 /**
  * Every `/api/*` route, ending in the JSON 404. Mount a route that must come
@@ -98,11 +100,8 @@ export function mountApi(app: Hono): { reviewWorker: ReviewWorker | undefined } 
     app.route("/api/ig-media", createIgMediaRouter({ read: igMedia.read }))
   }
 
-  if (config.clerkSecretKey || config.igDevBearer) {
-    app.use(
-      "/api/instagram/*",
-      createClerkAuth({ secretKey: config.clerkSecretKey, devBearer: config.igDevBearer, devUserId: config.igDevUserId }),
-    )
+  if (auth.secretKey || auth.verifyToken || auth.devBearer) {
+    app.use("/api/instagram/*", createClerkAuth(auth))
     app.route(
       "/api/instagram",
       createInstagramPlacesRouter({

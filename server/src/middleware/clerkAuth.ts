@@ -6,9 +6,9 @@ import { secretsEqual } from '../agentTasks';
 
 type SigningKey = JsonWebKey & { kid: string };
 
-async function fetchClerkJwks(secretKey: string): Promise<SigningKey[]> {
-  const res = await fetch('https://api.clerk.com/v1/jwks', {
-    headers: { Authorization: `Bearer ${secretKey}` },
+async function fetchClerkJwks(url: string, secretKey?: string): Promise<SigningKey[]> {
+  const res = await fetch(url, {
+    headers: secretKey ? { Authorization: `Bearer ${secretKey}` } : undefined,
     signal: AbortSignal.timeout(5_000),
   });
   if (!res.ok) throw new Error(`Clerk JWKS answered ${res.status}`);
@@ -77,8 +77,15 @@ const verifiers = new Map<string, (token: string) => Promise<{ sub: string }>>()
 function clerkVerifierFor(secretKey: string | undefined) {
   if (!secretKey) return async (): Promise<{ sub: string }> => { throw new Error('CLERK_SECRET_KEY is not set'); };
   let verify = verifiers.get(secretKey);
-  if (!verify) verifiers.set(secretKey, (verify = createClerkVerifier(() => fetchClerkJwks(secretKey))));
+  if (!verify) {
+    verify = createClerkVerifier(() => fetchClerkJwks('https://api.clerk.com/v1/jwks', secretKey));
+    verifiers.set(secretKey, verify);
+  }
   return verify;
+}
+
+export function createPreviewClerkVerifier(jwksUrl: string) {
+  return createClerkVerifier(() => fetchClerkJwks(jwksUrl));
 }
 
 export interface ClerkAuthDeps {
