@@ -7,20 +7,19 @@
 // end up over Lim's crown, which is what buries him.
 //
 //   bun scripts/swarm-bench.ts [--counts 1200,5000,10000] [--seconds 10] [--hz 60] [--sway 1] [--reach 2.08]
-//   (--sway: Lim sways through the pit)
+//   (--sway: Lim sways through the pit. --interactive 1 --hz 30 exercises recovery between display frames.)
 import { PitHost, type PitBody, type PitStep } from '../src/three/swarmHost'
-import { pitBallSize } from '../src/three/pitLayout'
+import { pitBallSize, pitFill } from '../src/three/pitLayout'
 import { capsuleCollider, torusCollider } from '../src/three/physics'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce<[string, string][]>((pairs, a, i, all) => (a.startsWith('--') ? [...pairs, [a.slice(2), all[i + 1]]] : pairs), []))
 const COUNTS = (args.counts ?? '1200,5000,10000').split(',').map(Number)
 const SECONDS = Number(args.seconds ?? 10)
 const DT = 1 / Number(args.hz ?? 60)
-// The page's constants (limScene.ts): PIT_RATE, PIT_POUR_S, PIT_FILL, PIT_BACK, PIT_FRONT; reach and topY as
+// The page's constants (limScene.ts): PIT_RATE, PIT_POUR_S, PIT_BACK, PIT_FRONT; reach and topY as
 // `layout` works them out at 1280 × 800. Lim's crown stands at 1.61.
 const REACH = Number(args.reach ?? 2.08)
 const TOP_Y = 3.885
-const FILL = 0.30
 const LIM_TOP = 1.61
 
 const lim: PitBody = { c: [0, 0.81, 0], half: [0.62, 0.8, 0.57], v: [0, 0, 0] }
@@ -35,7 +34,7 @@ for (const n of COUNTS) {
   const rate = Math.max(300, Math.min(2500, n / 2))
   const pourS = n / rate
   // The pit floor is the ellipse the walls frame, which is what the page sizes a pour to fill.
-  const size = pitBallSize(n, (Math.PI * 2 * (REACH + 0.6) * 4.2) / 4, FILL)
+  const size = pitBallSize(n, (Math.PI * 2 * (REACH + 0.6) * 4.2) / 4, pitFill(n, 12000))
   const pouring: number[] = []
   const settling: number[] = []
   const settled: number[] = []
@@ -57,6 +56,7 @@ for (const n of COUNTS) {
     }
     const step: PitStep = {
       dt: DT,
+      interactive: args.interactive === '1',
       world: { gravity: 16, floor: 0, minX: -(REACH + 0.6), maxX: REACH + 0.6, minZ: -2.6, maxZ: 1.6, top: TOP_Y + 1, lean: 0.4 },
       colliders,
       bodies: [lim],

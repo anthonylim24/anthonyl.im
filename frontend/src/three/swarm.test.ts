@@ -368,6 +368,18 @@ describe('Swarm', () => {
     expect(s.p[1]).toBeCloseTo(0.1, 2)
   })
 
+  it('attenuates a floor impact through the bed and leaves distant sleepers alone', () => {
+    const s = new Swarm(4)
+    for (const x of [0, 0.95, 1]) s.add(x, 2.1, 0, 0, 0, 0, 0.1)
+    s.rest()
+    s.add(0, 3.2, 0, 0, -1, 0, 0.1)
+    s.shock(0, 0, 5, 1, 2)
+    expect(s.v[1]).toBeGreaterThan(3)
+    expect(s.asleep[1]).toBe(1)
+    expect(s.asleep[2]).toBe(1)
+    expect(s.v[10]).toBe(-1)
+  })
+
   it('a shock throws the balls near it up and leaves the far ones asleep', () => {
     const s = new Swarm(400)
     pour(s, 400)

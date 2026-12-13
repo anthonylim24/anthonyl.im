@@ -253,18 +253,21 @@ export class Swarm {
   }
 
   /**
-   * A thump on the floor at (x, z): every ball within `radius` wakes and is thrown up and out, hardest at the
-   * middle. `power` is the throw's speed there.
+   * A floor impact loses strength through the depth of the bed. Leave
+   * sleepers at the fringe alone when the kick cannot overcome static grip.
    */
-  shock(x: number, z: number, power: number, radius: number) {
+  shock(x: number, z: number, power: number, radius: number, floor = 0) {
+    if (radius <= 0) return
     const { p, v } = this
     for (let i = 0; i < this.count; i++) {
       const k = i * 3
       const dx = p[k] - x
       const dz = p[k + 2] - z
-      const d = Math.hypot(dx, dz)
-      if (d > radius) continue
+      const height = Math.max(0, p[k + 1] - this.r[i] - floor)
+      const d = Math.sqrt(dx * dx + dz * dz + height * height)
+      if (d >= radius) continue
       const f = power * (1 - d / radius) ** 2
+      if (this.asleep[i] && f < SLEEP_SPEED) continue
       this.rouse(i)
       const out = d > 1e-4 ? (f * 0.6) / d : 0
       v[k] += dx * out
@@ -273,7 +276,7 @@ export class Swarm {
     }
   }
 
-  step(dt: number, world: SwarmWorld) {
+  step(dt: number, world: SwarmWorld, pressured = false) {
     if (!this.count || dt <= 0) return
     for (const m of world.movers) {
       m.push[0] = m.push[1] = m.push[2] = 0
@@ -288,7 +291,8 @@ export class Swarm {
     // roused since (a pour's first batch, a thump on a settled pit) is moving and needs every small step.
     let stirred = false
     for (let i = 0; i < this.count && !stirred; i++) stirred = !this.asleep[i]
-    const n = stirred ? Math.min(MAX_STEPS, Math.max(1, Math.ceil((dt - JITTER) / SMALL_STEP))) : 1
+    const interval = pressured ? 1 / 90 : SMALL_STEP
+    const n = stirred ? Math.min(MAX_STEPS, Math.max(1, Math.ceil((dt - JITTER) / interval))) : 1
     const h = dt / n
     for (let s = 0; s < n; s++) this.small(h, world)
     this.unhang(world)

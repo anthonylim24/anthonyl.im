@@ -55,6 +55,12 @@ export const pitColourOf = (palette: readonly number[], drawn: readonly number[]
   return best
 }
 
+/** Depth of the pour's solid volume over its floor. Leave room for
+ * refills on large stages. Replacing the oldest balls in an overfilled
+ * bed otherwise disturbs the whole pile. Live radii stay fixed. */
+export const pitFill = (total: number, cap: number) =>
+  0.3 * Math.min(1, Math.max(5000, total) / Math.min(8000, cap))
+
 /** A ball's radius runs from `BALL_R` to `BALL_R + BALL_SPREAD`, times the pour's `size`. */
 export const BALL_R = 0.085
 export const BALL_SPREAD = 0.03

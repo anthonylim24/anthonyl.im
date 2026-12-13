@@ -167,13 +167,16 @@ export class PitHost {
     // the next budget, letting a collision burst monopolise several more frames.
     // Leave room for packing and transfer. A running step always completes.
     const live = !settle && s.interactive
-    const maxStep = live ? 1 / 60 + 0.0005 : MAX_DT
-    // After one missed 60 Hz deadline, let a slightly expensive first
-    // tick finish its partner. Longer gaps keep the short reply budget.
-    const replyBudget = elapsed >= 0.029 && elapsed <= 0.037 ? 14.5 : 11
+    // A dense refill can owe two refreshes at once. Three swept 90 Hz
+    // ticks fit that gap while retaining all four contact projections.
+    // Bound this recovery to one pair of refreshes, even with older debt.
+    const pressured = live && swarm.awake > 2500 && elapsed < 0.04 && cover >= 0.029
+    const maxStep = pressured ? 1 / 90 + 0.0005 : live ? 1 / 60 + 0.0005 : MAX_DT
+    const windowS = pressured ? Math.min(cover, 3 * maxStep) : cover
+    const replyBudget = pressured ? 19 : elapsed >= 0.029 && elapsed <= 0.037 ? 14.5 : 11
     const budget = live ? replyBudget : Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
-    const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.ceil(cover / maxStep - 1e-6))
-    const dt = settle ? MAX_DT : Math.min(MAX_DT, cover / steps)
+    const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.ceil(windowS / maxStep - 1e-6))
+    const dt = settle ? MAX_DT : Math.min(MAX_DT, windowS / steps)
     // The pour arrives at `drop.rate` balls a second of the simulation the message covers, however many balls
     // and however long a gap it was handed, and hands back what it could not afford. Metered instead against
     // the share of its gap the message covered, a quota holding what an earlier message could not pour poured
@@ -184,7 +187,7 @@ export class PitHost {
     // `settle` keeps its whole-pour window: every ball it was handed, over its first `SETTLE_POUR_STEPS`.
     const perS = settle ? s.drop.n / Math.min(settle, SETTLE_POUR_STEPS * MAX_DT) : Math.max(0, s.drop.rate)
     // Shocks throw the balls already down, before this step's pour adds any.
-    for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3])
+    for (let q = 0; q + 3 < s.shocks.length; q += 4) swarm.shock(s.shocks[q], s.shocks[q + 1], s.shocks[q + 2], s.shocks[q + 3], s.world.floor)
     const t1 = performance.now()
     let took = 0
     let dropped = 0
@@ -195,7 +198,7 @@ export class PitHost {
       dropped = due
       for (const c of s.colliders) c.hit = 0
       swarm.impact = 0
-      swarm.step(dt, { ...s.world, colliders: s.colliders, movers })
+      swarm.step(dt, { ...s.world, colliders: s.colliders, movers }, pressured)
       impact = Math.max(impact, swarm.impact)
       movers.forEach((m, j) => {
         push[j * 3] += m.push[0]

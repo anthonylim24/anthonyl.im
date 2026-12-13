@@ -89,6 +89,25 @@ describe('PitHost', () => {
     }
   })
 
+  it('uses three swept ticks to recover a dense bed over two refreshes', () => {
+    const host = new PitHost(3000, 1)
+    for (let i = 0; i < 2600; i++) {
+      host.swarm.add((i % 65) * 0.1 - 3, 2, Math.floor(i / 65) * 0.1 - 2.5, 0, 0, 0, 0.04)
+    }
+    const s = step({ bodies: [], interactive: true })
+    host.step(s)
+    const tick = vi.spyOn(host.swarm, 'step')
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 8))
+    const reply = host.step({ ...s, dt: 2 / 60 })
+    expect(reply.simS).toBeCloseTo(2 / 60, 6)
+    expect(tick).toHaveBeenCalledTimes(3)
+    for (const [dt, , pressured] of tick.mock.calls) {
+      expect(dt).toBeCloseTo(1 / 90, 6)
+      expect(pressured).toBe(true)
+    }
+  })
+
   it('can recover one missed refresh without stopping after a 12 ms tick', () => {
     let clock = 0
     vi.spyOn(performance, 'now').mockImplementation(() => (clock += 12))
