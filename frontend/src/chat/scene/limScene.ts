@@ -2859,7 +2859,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     if (!p.sim) {
       import('./limPit')
         .then(({ startPit }) => {
-          if (!gone && pit && !pit.sim) pit.sim = startPit(pitCap, PIT_BATCHES, reducedMotion ? () => stage.requestRender() : undefined)
+          if (gone || !pit || pit.sim) return
+          pit.sim = startPit(pitCap, PIT_BATCHES, reducedMotion ? () => stage.requestRender() : undefined)
+          // The first still frame ran before this chunk loaded. Send the
+          // pending bed now, then draw it once when the worker replies.
+          if (reducedMotion && pit.pending) stage.requestRender()
         })
         .catch((err: unknown) => {
           // The one easter egg that fetches code: say so rather than swallowing it, and let the next pour

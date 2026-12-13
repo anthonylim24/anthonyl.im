@@ -74,6 +74,31 @@ try {
     }
     await page.context().close()
   }
+  // The very first still pour must work with a cold worker chunk. No
+  // animation loop is available to send it or pick up a late reply.
+  for (const webgl of [false, true]) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+    page.on('pageerror', e => {
+      console.error(e)
+      process.exitCode = 1
+    })
+    await page.addInitScript(force => {
+      if (force) Object.defineProperty(navigator, 'gpu', { get: () => undefined })
+      localStorage.setItem('lim-graphics', 'high')
+      window.__limFrame = (_, split) => { window.lastPit = split }
+    }, webgl)
+    await page.goto(process.argv[2] ?? 'http://localhost:5173/')
+    await page.waitForFunction(() => window.__lim?.pour)
+    await page.evaluate(() => window.__lim.pour(12000))
+    const expected = webgl ? 4000 : 12000
+    await page.waitForFunction(n => window.lastPit?.[5] === n && window.lastPit[4] === 0, expected, { timeout: 20000 })
+    const time = await page.evaluate(() => window.lastPit[6])
+    await page.waitForTimeout(1200)
+    const [, , , worker, awake, n, sim, pending] = await page.evaluate(() => window.lastPit)
+    console.log(JSON.stringify({ reducedMotion: true, webgl, n, awake, pending, worker }))
+    if (n !== expected || awake || pending || sim !== time || !(time > 0)) throw Error('Still pit changed after placement')
+    await page.context().close()
+  }
 } finally {
   await browser.close()
 }
