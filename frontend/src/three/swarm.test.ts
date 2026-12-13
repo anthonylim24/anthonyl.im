@@ -15,6 +15,18 @@ const pour = (s: Swarm, n: number, r = 0.1) => {
 const lowest = (s: Swarm) => Math.min(...Array.from({ length: s.count }, (_, i) => s.p[i * 3 + 1] - s.r[i]))
 
 describe('Swarm', () => {
+  it('deflects a swept graze without waking the heavier ball under it', () => {
+    const s = new Swarm(2)
+    s.add(0, 0.061, 0, 0, 0, 0, 0.061)
+    s.rest()
+    s.add(-0.019, 0.1644, 0, 4.55, 0, 0, 0.043)
+    s.step(1 / 120, world({ gravity: 0 }))
+    expect(s.v[4]).toBeGreaterThan(0.1)
+    expect(s.asleep[0]).toBe(1)
+    expect(s.p[0]).toBe(0)
+    expect(s.p[1]).toBeCloseTo(0.061, 6)
+  })
+
   it('deflects a glancing pair even when each travels less than one radius', () => {
     const s = new Swarm(12000)
     s.add(-0.022, 2, 0, 5.5, 0, 0, 0.05)

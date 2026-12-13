@@ -70,6 +70,13 @@ const SETTLE_SPEED = 1
 const HELD_REACH = 1
 /** A sleeping ball hit harder than this wakes; softer, it stands firm. */
 const WAKE_SPEED = 1.6
+// Compare the normal speed transferred in an elastic impact, with mass
+// proportional to volume. Swept and discrete contacts share the threshold.
+function wakesOnImpact(ri: number, rj: number, closing: number) {
+  const incoming = ri * ri * ri
+  const resting = rj * rj * rj
+  return 2 * incoming * closing > WAKE_SPEED * (incoming + resting)
+}
 const FLOOR_BOUNCE = 0.55
 const MOVER_BOUNCE = 0.4
 /** Approaches slower than this do not bounce. */
@@ -729,7 +736,17 @@ export class Swarm {
             if (length < 1e-6) continue
             const correction = (radius - (cx * ex + cy * ey + cz * ez) / length) / length
             if (correction <= 0) continue
-            if (asleep[j]) this.rouse(j)
+            if (asleep[j]) {
+              const normalSpeed = (this.v[a] * cx + this.v[a + 1] * cy + this.v[a + 2] * cz) / length
+              if (!wakesOnImpact(r[i], r[j], normalSpeed)) {
+                // A sleeping neighbour takes none of the separation.
+                p[a] -= cx * correction
+                p[a + 1] -= cy * correction
+                p[a + 2] -= cz * correction
+                continue
+              }
+              this.rouse(j)
+            }
             const share = r[j] ** 3 / (r[i] ** 3 + r[j] ** 3)
             p[a] -= cx * correction * share
             p[a + 1] -= cy * correction * share
@@ -840,11 +857,7 @@ export class Swarm {
     if (asleep[j]) {
       // Hit hard, it wakes; otherwise it stands firm and this ball takes all of the correction.
       const closing = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz
-      // Use the normal speed transferred in an elastic impact. A small
-      // refill ball cannot wake a heavy buried neighbour like a peer can.
-      const incoming = r[i] * r[i] * r[i]
-      const resting = r[j] * r[j] * r[j]
-      if (!finish && 2 * incoming * closing > WAKE_SPEED * (incoming + resting)) {
+      if (!finish && wakesOnImpact(r[i], r[j], closing)) {
         this.rouse(j)
         // The next substep rebuilds the neighbourhood around the awakened ball.
       } else {
