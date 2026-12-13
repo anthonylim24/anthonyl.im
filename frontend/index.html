@@ -147,6 +147,12 @@
 
         const favicon = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
         if (favicon) favicon.setAttribute('href', assetBase + '/favicon-littlebite.svg');
+        const pngIcon = document.querySelector('link[rel="icon"][type="image/png"]');
+        if (pngIcon) pngIcon.setAttribute('href', assetBase + '/icons/littlebite-192.png');
+        const touchIcon = document.querySelector('link[rel="apple-touch-icon"]');
+        if (touchIcon) touchIcon.setAttribute('href', assetBase + '/apple-touch-icon-littlebite.png');
+        const chrome = document.querySelector('meta[name="theme-color"]');
+        if (chrome) chrome.content = window.matchMedia('(prefers-color-scheme: dark)').matches ? '#0E35AD' : '#FFFBF0';
 
         document.title = title;
         setRouteMeta('name', 'description', description);
@@ -433,9 +439,10 @@
 
     <template id="boot-littlebite" data-label="Loading Little Bite" data-exit-ms="200" data-fonts="Bricolage Grotesque|DM Sans">
       <style>
-        .boot[data-world="littlebite"] { background: #E3DBFF; color: #432778; }
+        .boot[data-world="littlebite"] { background: #FFFBF0; color: #1135AE; }
+        .boot[data-world="littlebite"][data-theme="dark"] { background: #0E35AD; color: #FFF8E6; }
         .boot[data-world="littlebite"][data-state="leaving"] { animation: boot-out 200ms ease both; }
-        .boot[data-world="littlebite"] .boot-retry { background: #FFFAEF; color: #432778; }
+        .boot[data-world="littlebite"] .boot-retry { background: #E1EDFF; color: #1135AE; }
         .bp-steps { font: 700 16px/1.4 system-ui, sans-serif; }
         .boot[data-fonts] .bp-steps { font-family: 'DM Sans', system-ui, sans-serif; }
       </style>

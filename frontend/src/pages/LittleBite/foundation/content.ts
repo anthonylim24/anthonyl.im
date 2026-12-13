@@ -58,7 +58,7 @@ export const GOALS: Goals = { kcal: 2000, protein: 100, carbs: 250, fat: 65 }
 /** Same shape as `DayData` in DayPage.tsx (kept here so content has no component imports). */
 export interface DayContent {
   key: string
-  tone: 'violet' | 'ink'
+  tone: 'accent' | 'ink'
   eyebrow: string
   weekday: string
   goal: number
@@ -97,7 +97,7 @@ export function sampleDays(now: Date = new Date()): SampleDays {
   return {
     today: {
       key: 'today',
-      tone: 'violet',
+      tone: 'accent',
       eyebrow: 'Today',
       weekday: weekdayName(now, 0),
       goal: GOALS.kcal,
@@ -105,7 +105,7 @@ export function sampleDays(now: Date = new Date()): SampleDays {
     },
     todayFull: {
       key: 'today-full',
-      tone: 'violet',
+      tone: 'accent',
       eyebrow: 'Today',
       weekday: weekdayName(now, 0),
       goal: GOALS.kcal,
@@ -369,7 +369,7 @@ export const FOOTER = {
   disclaimer: 'Calories and nutrients are estimates from photos, not medical or dietary advice.',
   madeBy: 'Made by Anthony Lim.',
   madeByHref: '/',
-  credits: 'Meal photo by Andy Li (Wikimedia Commons, CC0), retouched. Demo stickers made for this page. iPhone screen from Little Bite.',
+  credits: 'Meal photo by Andy Li (Wikimedia Commons, CC0), retouched. Plate and demo stickers made for this page. iPhone screen from Little Bite.',
   /** Shown only once those pages are published. */
   privacyPolicy: 'Privacy policy',
   support: 'Support',

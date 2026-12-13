@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
 
-type Surface = 'lilac' | 'custard' | 'peach' | 'mint' | 'sky' | 'paper' | 'accent' | 'ink-field'
+type Surface = 'hero' | 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'paper' | 'accent' | 'ink-field'
 
 /** Overlap the join by a pixel so fractional zoom never exposes the page behind it. */
 export function Wave({ from, to, flip = false }: { from: Surface; to: Surface; flip?: boolean }) {

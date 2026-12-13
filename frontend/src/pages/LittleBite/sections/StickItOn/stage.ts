@@ -6,7 +6,7 @@ import type { Point } from './stickState'
 /*
  * Where everything in Stick it on lies, as a pure function of the stage's size. The stage is one
  * small viewport tall (taller only where the least of everything still does not fit), and the top
- * bar covers its first 56px. On it: the violet field from the top down to `edge`, holding the
+ * bar covers its first 56px. On it: the accent field from the top down to `edge`, holding the
  * day's words (eyebrow, the giant figure, the goal line and the macros); the wall, which the
  * field's edge crosses; and the backing sheet at the foot.
  *

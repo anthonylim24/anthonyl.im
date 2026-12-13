@@ -28,17 +28,17 @@ export default function LittleBiteBelowFold() {
   return (
     <div {...sx(ground.paper)}>
       <div {...sx(styles.breakfast)}><Scan /></div>
-      <Wave from="custard" to="peach" flip />
+      <Wave from="breakfast" to="lunch" flip />
       <div {...sx(styles.lunch)}><Features /></div>
-      <Wave from="peach" to="accent" />
+      <Wave from="lunch" to="accent" />
       <StickItOn />
       <Wave from="paper" to="ink-field" flip />
       <Privacy />
-      <Wave from="ink-field" to="mint" />
+      <Wave from="ink-field" to="dinner" />
       <div {...sx(styles.dinner)}><PageTurn /></div>
-      <Wave from="mint" to="sky" flip />
+      <Wave from="dinner" to="snack" flip />
       <div {...sx(styles.snack)}><Widgets /></div>
-      <Wave from="sky" to="paper" />
+      <Wave from="snack" to="paper" />
       <Streak />
       <Wave from="paper" to="accent" flip />
       <Closing />
@@ -47,8 +47,8 @@ export default function LittleBiteBelowFold() {
 }
 
 const styles = stylex.create({
-  breakfast: { backgroundColor: 'var(--lb-custard)' },
-  lunch: { backgroundColor: 'var(--lb-peach)' },
-  dinner: { backgroundColor: 'var(--lb-mint)' },
-  snack: { backgroundColor: 'var(--lb-sky)' },
+  breakfast: { backgroundColor: 'var(--lb-breakfast)' },
+  lunch: { backgroundColor: 'var(--lb-lunch)' },
+  dinner: { backgroundColor: 'var(--lb-dinner)' },
+  snack: { backgroundColor: 'var(--lb-snack)' },
 })

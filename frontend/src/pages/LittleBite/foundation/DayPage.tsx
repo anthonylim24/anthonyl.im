@@ -31,7 +31,7 @@ import { layout } from '@/styles/common.stylex'
 
 export interface DayData {
   key: string
-  tone: 'violet' | 'ink'
+  tone: 'accent' | 'ink'
   eyebrow: string
   weekday: string
   goal: number
@@ -217,7 +217,7 @@ function WeekStrip({
           <li key={day.key} {...sx(styles.weekDay, styles.weekDayPressable)}>
             <button
               type="button"
-              {...sx(styles.weekButton, tone === 'violet' ? ring.violet : ring.ink)}
+              {...sx(styles.weekButton, tone === 'accent' ? ring.accent : ring.ink)}
               style={hit}
               aria-label={day.label}
               aria-current={day.current ? 'date' : undefined}
@@ -477,7 +477,7 @@ export function DayPage({ day, landed, week, onDay, figureSize, slotRef, renderS
     const tail = laid ? laid.heap.edge - laid.heap.top + HEAP_GAP[dense ? 'dense' : 'roomy'] : 0
     return (
       <div ref={pageRef} {...sx(styles.sheet)} style={vars} data-day-page={day.key} data-tone={day.tone}>
-        <div ref={fieldRef} {...sx(styles.sheetField, styles.heapField, day.tone === 'violet' ? styles.violet : styles.ink)} style={fieldStyle}>
+        <div ref={fieldRef} {...sx(styles.sheetField, styles.heapField, day.tone === 'accent' ? styles.accent : styles.ink)} style={fieldStyle}>
           <div {...sx(styles.eyebrowRow, dense && styles.eyebrowRowDense)}>
             <p {...sx(text.eyebrow, styles.note)}>{day.eyebrow}</p>
           </div>
@@ -515,7 +515,7 @@ export function DayPage({ day, landed, week, onDay, figureSize, slotRef, renderS
 
   return (
     <div {...sx(styles.sheet)} style={vars} data-day-page={day.key} data-tone={day.tone}>
-      <div {...sx(styles.sheetField, day.tone === 'violet' ? styles.violet : styles.ink)}>
+      <div {...sx(styles.sheetField, day.tone === 'accent' ? styles.accent : styles.ink)}>
         <div {...sx(styles.eyebrowRow)}>
           <p {...sx(text.eyebrow, styles.note)}>{day.eyebrow}</p>
         </div>
@@ -549,14 +549,14 @@ export function DayPage({ day, landed, week, onDay, figureSize, slotRef, renderS
 }
 
 const styles = stylex.create({
-  violet: {
+  accent: {
     backgroundColor: 'var(--lb-accent)',
     '--lb-field-note': '#FFFFFF',
   },
   ink: {
     backgroundColor: 'var(--lb-ink-field)',
-    '--lb-field-note': 'rgba(255, 250, 239, 0.86)',
-    '--lb-ghost-ink': '#FFFAEF',
+    '--lb-field-note': 'rgba(255, 248, 230, 0.86)',
+    '--lb-ghost-ink': '#FFF8E6',
   },
   note: { color: 'var(--lb-field-note)' },
   away: { visibility: 'hidden' },
@@ -633,7 +633,7 @@ const styles = stylex.create({
     height: '3px',
     marginTop: '7px',
     marginBottom: '5px',
-    backgroundColor: 'rgba(255, 250, 239, 0.3)',
+    backgroundColor: 'rgba(255, 248, 230, 0.3)',
   },
   macroFill: {
     position: 'absolute',
@@ -712,12 +712,12 @@ const styles = stylex.create({
   },
   weekCurrent: {
     backgroundColor: 'var(--lb-cream)',
-    color: '#432778',
+    color: '#1135AE',
   },
   // A day the strip cannot turn to: smaller, fainter, and not something to grab.
   weekDayQuiet: { cursor: 'default' },
   weekTopQuiet: { opacity: 0.5, transform: 'scale(0.7)' },
-  weekNumeralQuiet: { fontWeight: 500, opacity: 0.6 },
+  weekNumeralQuiet: { fontWeight: 500, opacity: 0.8 },
   /* A day that has a page is a button at least 44px wide. Where its column is narrower, the
      buttons of a run share a block 44px a day centred on the run (hitRuns places each through
      --lb-hit-l / -r) and each face is moved back over its own column. The strip is the query

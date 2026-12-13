@@ -38,7 +38,7 @@ Each app's first paint is a small scene in its own world, drawn in `index.html` 
 |-------|----------|----------------|--------|--------|
 | `/` Lim | Sorbet studio: cream, night indigo | Fredoka / Inter | Coral | Squash, stretch and bounce |
 | `/lab` | Bone card, ink | Archivo / Fragment Mono | Ultramarine | Taut springs, ink dissolve |
-| `/littlebite` | Sorbet meal colours on warm cream | Bricolage Grotesque / DM Sans | Violet | Stickers pressed on, peeled and turned |
+| `/littlebite` | Porcelain, painted blue on ivory | Bricolage Grotesque / DM Sans | Ultramarine | Stickers pressed on, peeled and turned |
 | `/breathwork` | Cotton paper, ink-blue at night | Fraunces / Geist | The technique's pigment | Wet paint spreading at the pace of a breath |
 | `/trips` | Chart paper | Instrument Serif / Inter, Fragment Mono for data | Signal orange for chrome, the trip's own accent for identity | Camera flights, springy pins |
 
@@ -57,16 +57,16 @@ Code: `frontend/src/pages/Landing/`.
 
 Code: `frontend/src/pages/LittleBite/`. The page advertises an iPhone food journal that is not out yet; it says "Coming soon" plainly and makes no claim the app's store listing does not.
 
-- **Material:** Sorbet. A lilac hero frames the iPhone journal with peelable food stickers. Broad waves lead through custard, peach, mint and sky on warm cream, with deeper meal colours on dark paper at night.
+- **Material:** Porcelain. A blue floral plate frames the iPhone journal and reappears under earned stickers. Broad waves connect breakfast blue, toasted beige, dinner blue and mist on ivory. At night the header turns ultramarine and the journal sits on navy.
 - **Type:** Bricolage Grotesque ExtraBold for the wordmark, display lines and giant figures. DM Sans Medium and Bold for copy and controls.
-- **Accent:** purple ink (`#432778`) and camera violet (`#6843B2`). The smiling bitten circle identifies the app.
+- **Accent:** ultramarine ink (`#1135AE`) and camera blue (`#103AD5`). The smiling bitten circle identifies the app.
 - **Stickers:** food cutouts generated for the page and credited as such in the footer (the croissant and latte are studio shots laid into the sample photo, the croissant on its emptied plate, so the Scan cuts like for like) with a baked white die-cut edge and a separate lift shadow, so lifting is opacity and transform only. Only the phone, stickers, name tags and small stamps lean; type, rules and fields sit level.
 - **Words:** one display line a section, at most one line of support, and no eyebrow taglines; a sentence that restates the picture beside it is cut. Level caps are app UI, leaning caps are stamps. Rules are 2px under a head and 1px between rows; fine print is 14px regular.
 - **Motion:** nothing on an idle page moves. A sticker is pressed on, peeled, carried, or a page is turned. Each set piece (the hero's sticker heap, the scroll-driven Scan, the playable Stick it on, the page turn) fits alone in one viewport, so what is touched and what answers are on screen together, and may hold one still invitation: a corner resting slightly lifted until first use.
 - **Light:** fields are flat; only lifted things show light. The hero's stickers are vinyl drawn in WebGL2 (a lazy chunk; the DOM stickers are the fallback): a quiet sheen that follows the pointer, and a real curl with paper backing when one is peeled.
 - **The visitor's day:** what is stuck on in Stick it on is printed back by the widgets and the closing mark (`foundation/visitorDay.ts`).
 - **Reduced motion:** every word, figure and sticker stays; travel, scale and scroll-pinning go. The only animation left is a 0.3 s fade.
-- **Layout shift:** every sticker's place is printed as a ghost before its image exists, and the giant settings sit in boxes of fixed height. The boot screen and browser chrome share the hero's lilac.
+- **Layout shift:** every sticker's place is printed as a ghost before its image exists, and the giant settings sit in boxes of fixed height. The boot screen and browser chrome follow the hero in both themes.
 - **Anti-references:** no WebGL beyond the hero's sticker material, no glow or plastic glare, no tape or torn edges, no hype words. Do not borrow BreathFlow's Fraunces or the Trips atlas.
 
 ---

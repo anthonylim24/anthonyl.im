@@ -605,10 +605,12 @@ const styles = stylex.create({
       insetBlock: 'min(0px, (100% - 44px) / 2)',
     },
   },
-  // On the sheet the ring is the page's violet. On the wall a sticker lies half on the violet
-  // field and half on paper, so its ring is ink, which reads on both (4.1:1 and 15.6:1).
-  ringOnSheet: { outlineColor: 'var(--lb-accent)' },
-  ringOnWall: { outlineColor: 'var(--lb-ink)' },
+  ringOnSheet: { outlineColor: 'var(--lb-ink)' },
+  // A sticker straddles blue and paper, so the ring needs both a light and a dark edge.
+  ringOnWall: {
+    outlineColor: 'var(--lb-cream)',
+    boxShadow: { default: 'none', ':focus-visible': '0 0 0 3px var(--lb-ink-field)' },
+  },
   grabbable: {
     cursor: { default: 'pointer', '@media (hover: hover) and (pointer: fine)': 'grab' },
   },

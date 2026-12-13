@@ -221,9 +221,9 @@ const WIDE = '@media (min-width: 1100px)'
 const MID = '@media (min-width: 600px)'
 
 // Label stock is printed: the same in both themes, with the ink of a printed label.
-const STOCK = '#FFFAEF'
-const STOCK_INK = '#432778'
-const STOCK_MUTED = '#604D77'
+const STOCK = '#FFFBF0'
+const STOCK_INK = '#1135AE'
+const STOCK_MUTED = '#324978'
 // A hairline round the stock and the tight contact shadow under it, as a baked sticker has.
 const ON_PAPER = '0 0 0 1px rgba(23, 19, 15, 0.1), 0 1px 1px rgba(23, 19, 15, 0.16), 0 3px 6px rgba(23, 19, 15, 0.1)'
 
@@ -379,7 +379,7 @@ const styles = stylex.create({
     left: '3.6em',
     top: 0,
   },
-  // A small stamp: its word inside one rule, leaning, in the violet of "today".
+  // A small stamp: its word inside one rule, leaning, in the accent of "today".
   stamp: {
     position: 'absolute',
     right: '-0.4em',
@@ -392,7 +392,7 @@ const styles = stylex.create({
     borderColor: 'currentColor',
     borderRadius: '0.35em',
     backgroundColor: 'var(--lb-paper)',
-    color: 'var(--lb-violet-text)',
+    color: 'var(--lb-accent-text)',
     fontSize: '0.72em',
     transform: 'rotate(4deg)',
   },

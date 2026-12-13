@@ -5,13 +5,13 @@ import { frame } from './tokens.stylex'
 
 /*
  * A field is printed flat: one solid colour, hard straight edges, edge to edge, no tooth.
- * Violet means today / go. Ink means a day gone by, or nothing about time.
+ * Accent means today / go. Ink means a day gone by, or nothing about time.
  * Its content keeps the page margins; `edge` children stand centred on its lower edge,
  * half on the field and half on whatever follows (the field reserves no room for that half).
  */
 
 export interface FieldProps {
-  tone: 'violet' | 'ink'
+  tone: 'accent' | 'ink'
   as?: 'header' | 'section' | 'div'
   /** CSS min-height of the field, e.g. 'max(78svh, 600px)'. */
   minHeight?: string
@@ -31,7 +31,7 @@ export function Field({ tone, as = 'div', minHeight, children, edge, bare = fals
   return (
     <Tag
       ref={ref as Ref<HTMLDivElement>}
-      {...sx(styles.field, tone === 'violet' ? styles.violet : styles.ink)}
+      {...sx(styles.field, tone === 'accent' ? styles.accent : styles.ink)}
       style={minHeight ? { minHeight } : undefined}
       data-field={tone}
       {...rest}
@@ -55,8 +55,8 @@ const styles = stylex.create({
     flexDirection: 'column',
     color: 'var(--lb-cream)',
   },
-  violet: { backgroundColor: 'var(--lb-accent)' },
-  ink: { backgroundColor: 'var(--lb-ink-field)', '--lb-ghost-ink': '#FFFAEF' },
+  accent: { backgroundColor: 'var(--lb-accent)' },
+  ink: { backgroundColor: 'var(--lb-ink-field)', '--lb-ghost-ink': '#FFF8E6' },
   content: {
     position: 'relative',
     flexGrow: 1,
