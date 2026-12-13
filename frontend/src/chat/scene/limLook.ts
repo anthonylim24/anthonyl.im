@@ -1072,7 +1072,11 @@ export function limJelly(u: LimUniforms, px: Proxies, n: { view: V3; spec: V3 },
   const litMilk = mix(col('#FFBFA0'), col('#FFF4FC'), fill).mul(0.31).add(px.keyColor.mul(key.mul(0.55)))
   const density = milk.mul(0.84).add(0.055)
   const diffuse = mix(mix(body.color, vec3(1), float(MILK_WHITE).mul(u.night.oneMinus())).mul(density), body.color, body.paint)
-  const skinLight = diffuse.mul(litMilk).mul(mix(float(1), float(0.69), u.night))
+  // Gather nearby lamp radiance and contact shade once per vertex, like
+  // the toys. Skip the main body’s own proxy when it occupies slot zero.
+  const near = vertexStage(surfaceLight(px, positionWorld, normalWorld, slot === 0 ? 1 : 0)) as unknown as Node<'vec4'>
+  const studio = litMilk.mul(mix(float(1), float(0.69), u.night)).mul(near.a.mul(0.55).oneMinus())
+  const skinLight = diffuse.mul(studio.add(near.rgb))
 
   // A soft sunset through the second interface. Backlighting is strongest
   // near total internal reflection, attenuated over both segments.
