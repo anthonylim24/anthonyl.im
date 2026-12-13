@@ -46,11 +46,12 @@
         const GEIST = 'Geist:wght@400;500;600';
         const INSTRUMENT_SERIF = 'Instrument+Serif:ital@0;1';
         const INTER = 'Inter:wght@400;500;600';
-        const SOURCE_SERIF_4 = 'Source+Serif+4:opsz,wght@8..60,400..900';
+        const BRICOLAGE = 'Bricolage+Grotesque:opsz,wght@12..96,800';
+        const DM_SANS = 'DM+Sans:wght@500;700';
         const sheets = {
           lim: [FREDOKA, INTER],
           lab: [ARCHIVO, FRAGMENT_MONO, INTER],
-          littlebite: [SOURCE_SERIF_4, INTER],
+          littlebite: [BRICOLAGE, DM_SANS, INTER],
           breathwork: [FRAUNCES, GEIST, INTER],
           // Cormorant Garamond is the display face's fallback (Vietnamese, Cyrillic); sign-in wears Trips' type.
           trips: [CORMORANT, FRAGMENT_MONO, INSTRUMENT_SERIF, INTER],
@@ -430,61 +431,15 @@
       </p>
     </template>
 
-    <!-- Little Bite: the hero's tomato field at the hero's own height over the paper, the step text where the
-         hero prints its eyebrow and the wordmark where the hero sets it, so the page arrives without a seam.
-         Keep the field's heights, the margins and the wordmark's size in step with pages/LittleBite (Hero). -->
-    <template id="boot-littlebite" data-label="Loading Little Bite" data-exit-ms="200" data-fonts="Source Serif 4">
+    <template id="boot-littlebite" data-label="Loading Little Bite" data-exit-ms="200" data-fonts="Bricolage Grotesque|DM Sans">
       <style>
-        .boot[data-world="littlebite"] { display: block; background: #F2EBDD; color: #17130F; }
-        .boot[data-world="littlebite"][data-theme="dark"] { background: #161311; color: #F7F2EA; }
-        /* The hero's --field (Hero.tsx): under 900px the field ends where the heap's box (its table's aspect --a and
-           edge --e, heap.ts) crosses it, the box filling the room under the copy (--copy); from 900px it holds the
-           wordmark, a gap and the copy, and the heap's drop (--drop) when its box is held to its width, at most
-           max(200px, 16svh), which also opens over the eyebrow row. */
-        .bp-field {
-          --safe: env(safe-area-inset-top, 0px); --m: 20px; --a: 1.4; --e: 0.45;
-          --box: calc(min(100vw, 1312px + 2 * var(--m)) - 2 * var(--m));
-          --copy: calc(var(--safe) + 128px + 59.04vw + 1.92 * clamp(40px, 5.6vw, 84px));
-          --h: max(110px, min(calc(min(var(--box), 760px) / var(--a)), calc(100svh - 32px - var(--copy))));
-          position: absolute; inset: 0 0 auto; height: calc(100svh - 24px - max(0px, calc(var(--h) * (1 - var(--e)))));
-          padding: var(--safe) var(--m) 0; background: #D63817; color: #FFFFFF;
-        }
-        .bp-box { max-width: 1312px; margin-inline: auto; container-type: inline-size; }
-        .bp-steps { height: 56px; align-items: center; font: 700 12px/1.2 ui-serif, Georgia, serif; letter-spacing: 0.14em; text-transform: uppercase; }
-        .bp-mark { display: none; height: 1.64em; font-size: 36vw; line-height: 0.82; letter-spacing: -0.035em; white-space: nowrap; color: #FDF4E3; }
-        .boot[data-fonts] .bp-steps { font-family: 'Source Serif 4', ui-serif, Georgia, serif; font-weight: 800; }
-        .boot[data-fonts] .bp-mark { display: block; font-family: 'Source Serif 4', ui-serif, Georgia, serif; font-weight: 700; font-variation-settings: 'opsz' 60; }
+        .boot[data-world="littlebite"] { background: #E3DBFF; color: #432778; }
         .boot[data-world="littlebite"][data-state="leaving"] { animation: boot-out 200ms ease both; }
-        /* A long phone's heap, then a short phone's one-row heap (heap.ts). */
-        @media (max-width: 599px) and (max-aspect-ratio: 10/19) { .bp-field { --a: 1.05; --e: 0.55; } }
-        @media (max-width: 599px) and (max-height: 619px) { .bp-field { --a: 2.4; --e: 0.5; } }
-        /* Too narrow for the stamp beside the button: its own row under it. */
-        @media (max-width: 359px) { .bp-field { --copy: calc(var(--safe) + 179px + 59.04vw + 1.92 * clamp(40px, 5.6vw, 84px)); } }
-        @media (min-width: 600px) {
-          .bp-field { --m: 32px; --a: 1.3; --e: 0.77; --copy: calc(var(--safe) + 128px + 1.92 * clamp(40px, 5.6vw, 84px) + 0.237 * var(--box)); }
-          .bp-mark { height: 0.82em; font-size: calc(100cqw / 3.46); } .bp-mark br { display: none; }
-        }
-        @media (min-width: 900px) {
-          .bp-field {
-            --wm: calc(var(--box) / 3.46); --share: 0.56;
-            --room: calc(100svh - 24px - var(--safe) - 56px - 0.72 * var(--wm));
-            --drop: min(calc(var(--room) - min(var(--room), calc(var(--box) * var(--share) / var(--a)))), max(200px, 16svh));
-            height: calc(var(--safe) + 56px + 0.82 * var(--wm) + clamp(64px, calc(0.2 * var(--wm)), 88px)
-              + 1.92 * min(clamp(40px, 5.6vw, 84px), 10svh) + 68px + clamp(20px, calc(12svh - 58px), 72px) + var(--drop));
-          }
-          .bp-field .bp-steps { margin-top: var(--drop); }
-        }
-        @media (min-width: 1100px) { .bp-field { --m: 64px; --share: 0.6; } }
-        /* Reload on a paper pill, so it reads whether the field reaches it or not. */
-        .boot[data-world="littlebite"] .boot-retry { background: #F2EBDD; color: #17130F; }
-        .boot[data-world="littlebite"][data-theme="dark"] .boot-retry { background: #161311; color: #F7F2EA; }
+        .boot[data-world="littlebite"] .boot-retry { background: #FFFAEF; color: #432778; }
+        .bp-steps { font: 700 16px/1.4 system-ui, sans-serif; }
+        .boot[data-fonts] .bp-steps { font-family: 'DM Sans', system-ui, sans-serif; }
       </style>
-      <div class="bp-field">
-        <div class="bp-box">
-          <p class="boot-steps bp-steps"><span data-step="start">Printing the page</span><span data-step="code">Printing the page</span><span data-step="auth">Printing the page</span></p>
-          <p class="bp-mark" aria-hidden="true">little <br>bite</p>
-        </div>
-      </div>
+      <p class="boot-steps bp-steps"><span data-step="start">Opening Little Bite</span><span data-step="code">Opening Little Bite</span><span data-step="auth">Opening Little Bite</span></p>
     </template>
 
     <!-- BreathFlow: drops of pigment bloom wet-in-wet on cotton paper while a brush lays the wash; the wash

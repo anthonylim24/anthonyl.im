@@ -22,13 +22,13 @@ const SHORT = '@media (min-width: 900px) and (max-height: 820px)'
 /** The fixed top bar the stage must clear. */
 const BAR = 'calc(56px + env(safe-area-inset-top, 0px))'
 /** The step's line. Under 900px its box is two lines and 16px over the photo. */
-const STEP = 'clamp(36px, 4.2vw, 60px)'
+const STEP = 'min(9vw, clamp(36px, 4.2vw, 60px))'
 const HEAD = `calc(2 * ${STEP} + 16px)`
 /**
  * From 900px every step is one line: STEP, or less where the lead (100cqw) is too narrow for the
- * longest step (11.4em in the display cut's widest fallback) beside the folio and its gap (52px).
+ * longest step in Bricolage ExtraBold beside the folio and its gap (52px).
  */
-const STEP_WIDE = `min(${STEP}, (100cqw - 52px) / 11.5)`
+const STEP_WIDE = `min(${STEP}, (100cqw - 52px) / 14)`
 /** From 900px, the most the one-line box can be. */
 const HEAD_WIDE = `(${STEP} + 16px)`
 /**
@@ -178,7 +178,7 @@ export const scan = stylex.create({
   },
   folio: {
     margin: 0,
-    fontFamily: 'var(--lb-serif)',
+    fontFamily: 'var(--lb-body)',
     fontOpticalSizing: 'auto',
     fontSynthesis: 'none',
     fontSize: '13px',
@@ -187,19 +187,19 @@ export const scan = stylex.create({
     letterSpacing: '0.02em',
     fontVariantNumeric: 'lining-nums tabular-nums',
     whiteSpace: 'nowrap',
-    color: 'var(--lb-tomato-text)',
+    color: 'var(--lb-violet-text)',
   },
   stepTitle: {
     margin: 0,
-    fontFamily: 'var(--lb-serif-display)',
+    fontFamily: 'var(--lb-display)',
     fontStyle: 'normal',
     fontSynthesis: 'none',
     fontOpticalSizing: 'none',
     fontVariationSettings: '"opsz" 60',
-    fontWeight: 700,
+    fontWeight: 800,
     fontSize: `var(--lb-step, ${STEP})`,
     lineHeight: 1,
-    letterSpacing: '-0.025em',
+    letterSpacing: '-0.005em',
     textWrap: 'balance',
     color: 'var(--lb-ink)',
   },
@@ -241,7 +241,7 @@ export const scan = stylex.create({
     borderRadius: { default: '28px 28px 0 0', [LARGE]: '28px' },
     '--lb-scan-figure': {
       default: 'clamp(72px, calc((100svh - 520px) * 0.4), 104px)',
-      [LARGE]: 'min(56cqi, 236px, 25svh)',
+      [LARGE]: 'min(46cqi, 236px, 25svh)',
     },
     // From 900px the stickers land large: the meal's row is half again as tall, and the field
     // takes the sheet's spare height, so the figure stands just over the landing.
@@ -400,9 +400,9 @@ export const print = stylex.create({
     borderRadius: '6px',
     // Label stock is the same in both themes: it is printed, and it lies on a photo.
     backgroundColor: '#FDFAF4',
-    color: '#17130F',
-    fontFamily: 'var(--lb-serif)',
-    fontWeight: 600,
+    color: '#432778',
+    fontFamily: 'var(--lb-body)',
+    fontWeight: 700,
     fontSize: { default: '13px', [LARGE]: '15px' },
     lineHeight: 1.3,
     whiteSpace: 'nowrap',
@@ -417,9 +417,9 @@ export const print = stylex.create({
     padding: { default: '5px 10px', [LARGE]: '7px 12px' },
     borderRadius: '12px',
     backgroundColor: 'rgba(14, 13, 12, 0.82)',
-    color: '#FDF4E3',
-    fontFamily: 'var(--lb-serif)',
-    fontWeight: 600,
+    color: '#FFFAEF',
+    fontFamily: 'var(--lb-body)',
+    fontWeight: 700,
     fontSize: { default: '13px', [LARGE]: '15px' },
     lineHeight: 1.3,
     whiteSpace: 'nowrap',

@@ -117,7 +117,7 @@ describe('the boot screen index.html paints', () => {
   })
 
   it('names web faces only under [data-fonts], and lists them on the template', () => {
-    const webFace = /Fragment Mono|Instrument Serif|Source Serif|Archivo|Fraunces|Geist|Inter\b/
+    const webFace = /Fragment Mono|Instrument Serif|Bricolage Grotesque|DM Sans|Archivo|Fraunces|Geist|Inter\b/
     const page = new DOMParser().parseFromString(indexHtml.slice(indexHtml.indexOf('</head>')), 'text/html')
     const headCss = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).find((css) => css!.includes('.boot {'))!
     const sources = [

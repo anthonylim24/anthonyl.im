@@ -49,10 +49,10 @@ export function CountText({
   )
 }
 
-/** Small capitals over a setting. White on tomato, cream on ink, muted ink on paper. */
-export function Eyebrow({ children, on = 'paper', id }: { children: ReactNode; on?: 'tomato' | 'ink' | 'paper'; id?: string }) {
+/** Small capitals over a setting. White on violet, cream on ink, muted ink on paper. */
+export function Eyebrow({ children, on = 'paper', id }: { children: ReactNode; on?: 'violet' | 'ink' | 'paper'; id?: string }) {
   return (
-    <p id={id} {...sx(text.eyebrow, on === 'tomato' ? tone.onTomato : on === 'ink' ? tone.cream : tone.muted)}>
+    <p id={id} {...sx(text.eyebrow, on === 'violet' ? tone.onViolet : on === 'ink' ? tone.cream : tone.muted)}>
       {children}
     </p>
   )
@@ -133,7 +133,7 @@ export function SectionHead({
   eyebrow?: string
   title: string
   figure?: ReactNode
-  on?: 'paper' | 'ink' | 'tomato'
+  on?: 'paper' | 'ink' | 'violet'
 }) {
   const field = on !== 'paper'
   return (
@@ -197,5 +197,5 @@ const styles = stylex.create({
     paddingBottom: '0.12em',
     whiteSpace: 'nowrap',
   },
-  unit: { fontWeight: 600 },
+  unit: { fontWeight: 700 },
 })

@@ -31,7 +31,7 @@ import { layout } from '@/styles/common.stylex'
 
 export interface DayData {
   key: string
-  tone: 'tomato' | 'ink'
+  tone: 'violet' | 'ink'
   eyebrow: string
   weekday: string
   goal: number
@@ -217,7 +217,7 @@ function WeekStrip({
           <li key={day.key} {...sx(styles.weekDay, styles.weekDayPressable)}>
             <button
               type="button"
-              {...sx(styles.weekButton, tone === 'tomato' ? ring.tomato : ring.ink)}
+              {...sx(styles.weekButton, tone === 'violet' ? ring.violet : ring.ink)}
               style={hit}
               aria-label={day.label}
               aria-current={day.current ? 'date' : undefined}
@@ -477,7 +477,7 @@ export function DayPage({ day, landed, week, onDay, figureSize, slotRef, renderS
     const tail = laid ? laid.heap.edge - laid.heap.top + HEAP_GAP[dense ? 'dense' : 'roomy'] : 0
     return (
       <div ref={pageRef} {...sx(styles.sheet)} style={vars} data-day-page={day.key} data-tone={day.tone}>
-        <div ref={fieldRef} {...sx(styles.sheetField, styles.heapField, day.tone === 'tomato' ? styles.tomato : styles.ink)} style={fieldStyle}>
+        <div ref={fieldRef} {...sx(styles.sheetField, styles.heapField, day.tone === 'violet' ? styles.violet : styles.ink)} style={fieldStyle}>
           <div {...sx(styles.eyebrowRow, dense && styles.eyebrowRowDense)}>
             <p {...sx(text.eyebrow, styles.note)}>{day.eyebrow}</p>
           </div>
@@ -515,7 +515,7 @@ export function DayPage({ day, landed, week, onDay, figureSize, slotRef, renderS
 
   return (
     <div {...sx(styles.sheet)} style={vars} data-day-page={day.key} data-tone={day.tone}>
-      <div {...sx(styles.sheetField, day.tone === 'tomato' ? styles.tomato : styles.ink)}>
+      <div {...sx(styles.sheetField, day.tone === 'violet' ? styles.violet : styles.ink)}>
         <div {...sx(styles.eyebrowRow)}>
           <p {...sx(text.eyebrow, styles.note)}>{day.eyebrow}</p>
         </div>
@@ -549,14 +549,14 @@ export function DayPage({ day, landed, week, onDay, figureSize, slotRef, renderS
 }
 
 const styles = stylex.create({
-  tomato: {
-    backgroundColor: 'var(--lb-tomato)',
+  violet: {
+    backgroundColor: 'var(--lb-accent)',
     '--lb-field-note': '#FFFFFF',
   },
   ink: {
     backgroundColor: 'var(--lb-ink-field)',
-    '--lb-field-note': 'rgba(253, 244, 227, 0.86)',
-    '--lb-ghost-ink': '#FDF4E3',
+    '--lb-field-note': 'rgba(255, 250, 239, 0.86)',
+    '--lb-ghost-ink': '#FFFAEF',
   },
   note: { color: 'var(--lb-field-note)' },
   away: { visibility: 'hidden' },
@@ -568,10 +568,10 @@ const styles = stylex.create({
     minHeight: 'var(--lb-sheet-eyebrow, 44px)',
   },
   weekday: {
-    fontFamily: 'var(--lb-serif)',
+    fontFamily: 'var(--lb-display)',
     fontOpticalSizing: 'none',
     fontVariationSettings: '"opsz" 60',
-    fontWeight: 700,
+    fontWeight: 800,
     fontSize: 'clamp(28px, 9.6cqi, 38px)',
     letterSpacing: '-0.022em',
     lineHeight: 1,
@@ -590,7 +590,7 @@ const styles = stylex.create({
     whiteSpace: 'nowrap',
     color: 'var(--lb-field-note)',
   },
-  goalStrong: { fontWeight: 900, color: 'var(--lb-field-note)' },
+  goalStrong: { fontWeight: 800, color: 'var(--lb-field-note)' },
 
   macros: {
     display: 'grid',
@@ -620,11 +620,11 @@ const styles = stylex.create({
   },
   macroGrams: {
     fontSize: '17px',
-    fontWeight: 900,
+    fontWeight: 800,
     fontVariantNumeric: 'lining-nums tabular-nums',
   },
   macroGoal: {
-    fontWeight: 600,
+    fontWeight: 700,
     fontSize: '12px',
   },
   macroLine: {
@@ -633,7 +633,7 @@ const styles = stylex.create({
     height: '3px',
     marginTop: '7px',
     marginBottom: '5px',
-    backgroundColor: 'rgba(253, 244, 227, 0.3)',
+    backgroundColor: 'rgba(255, 250, 239, 0.3)',
   },
   macroFill: {
     position: 'absolute',
@@ -712,12 +712,12 @@ const styles = stylex.create({
   },
   weekCurrent: {
     backgroundColor: 'var(--lb-cream)',
-    color: '#17130F',
+    color: '#432778',
   },
   // A day the strip cannot turn to: smaller, fainter, and not something to grab.
   weekDayQuiet: { cursor: 'default' },
   weekTopQuiet: { opacity: 0.5, transform: 'scale(0.7)' },
-  weekNumeralQuiet: { fontWeight: 400, opacity: 0.6 },
+  weekNumeralQuiet: { fontWeight: 500, opacity: 0.6 },
   /* A day that has a page is a button at least 44px wide. Where its column is narrower, the
      buttons of a run share a block 44px a day centred on the run (hitRuns places each through
      --lb-hit-l / -r) and each face is moved back over its own column. The strip is the query
@@ -828,12 +828,12 @@ const styles = stylex.create({
   },
   mealKcal: {
     margin: 0,
-    fontWeight: 900,
+    fontWeight: 800,
     fontVariantNumeric: 'lining-nums tabular-nums',
     whiteSpace: 'nowrap',
     color: 'var(--lb-field-note, inherit)',
   },
-  mealUnit: { fontWeight: 600 },
+  mealUnit: { fontWeight: 700 },
   rows: {
     display: 'flex',
     flexDirection: 'column',
@@ -918,7 +918,7 @@ const styles = stylex.create({
   macrosDense: { marginTop: '10px' },
   mealHeadDense: { marginTop: '12px' },
   mealsKcal: {
-    fontWeight: 900,
+    fontWeight: 800,
     fontVariantNumeric: 'lining-nums tabular-nums',
   },
   heap: {

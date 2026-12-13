@@ -5,7 +5,7 @@ import type { FoodId, Meal } from './stickers'
  * direction (section 3), which quotes the store listing; edit claims here and nowhere else.
  */
 
-/** Null until the app is on the App Store. Non-null switches the hero status, the top bar pill and the closing. */
+/** Null until the app is on the App Store. Non-null switches the top bar pill and the closing. */
 export const APP_STORE_URL: string | null = null
 
 /* ── The sample data ─────────────────────────────────────────── */
@@ -58,7 +58,7 @@ export const GOALS: Goals = { kcal: 2000, protein: 100, carbs: 250, fat: 65 }
 /** Same shape as `DayData` in DayPage.tsx (kept here so content has no component imports). */
 export interface DayContent {
   key: string
-  tone: 'tomato' | 'ink'
+  tone: 'violet' | 'ink'
   eyebrow: string
   weekday: string
   goal: number
@@ -97,7 +97,7 @@ export function sampleDays(now: Date = new Date()): SampleDays {
   return {
     today: {
       key: 'today',
-      tone: 'tomato',
+      tone: 'violet',
       eyebrow: 'Today',
       weekday: weekdayName(now, 0),
       goal: GOALS.kcal,
@@ -105,7 +105,7 @@ export function sampleDays(now: Date = new Date()): SampleDays {
     },
     todayFull: {
       key: 'today-full',
-      tone: 'tomato',
+      tone: 'violet',
       eyebrow: 'Today',
       weekday: weekdayName(now, 0),
       goal: GOALS.kcal,
@@ -244,14 +244,14 @@ export const TOP_BAR = {
 } as const
 
 export const HERO = {
-  eyebrow: 'An iPhone food journal',
-  wordmark: 'little bite',
   wordmarkLabel: 'Little Bite',
-  subtitle: 'Your meals, cut into stickers.',
+  title: 'Your meals,',
+  middle: 'cut into',
+  end: 'stickers.',
+  subtitle: 'Snap a photo and Little Bite turns each food into a sticker for your iPhone journal.',
   button: 'See it cut a meal',
   buttonHref: '#scan',
-  /** A stamp beside the button. */
-  status: 'Coming soon',
+  screen: 'Little Bite on iPhone showing the week, energy, macros, and stickers for breakfast and dinner.',
   /** With APP_STORE_URL set. */
   statusLive: 'Get Little Bite on the App Store',
 } as const
@@ -369,7 +369,7 @@ export const FOOTER = {
   disclaimer: 'Calories and nutrients are estimates from photos, not medical or dietary advice.',
   madeBy: 'Made by Anthony Lim.',
   madeByHref: '/',
-  credits: 'Meal photo by Andy Li (Wikimedia Commons, CC0), retouched. Stickers made for this page, not by the app.',
+  credits: 'Meal photo by Andy Li (Wikimedia Commons, CC0), retouched. Demo stickers made for this page. iPhone screen from Little Bite.',
   /** Shown only once those pages are published. */
   privacyPolicy: 'Privacy policy',
   support: 'Support',

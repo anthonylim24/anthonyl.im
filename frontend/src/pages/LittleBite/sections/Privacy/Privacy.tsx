@@ -118,7 +118,7 @@ const styles = stylex.create({
     position: 'relative',
     boxSizing: 'border-box',
     width: '100%',
-    paddingBlock: 'clamp(64px, 9vw, 136px)',
+    paddingBlock: 'clamp(60px, 6vw, 100px)',
   },
   grid: {
     rowGap: '40px',
@@ -178,7 +178,7 @@ const styles = stylex.create({
     paddingBlock: { default: '11px 12px', [LARGE]: 'clamp(12px, 1.1vw, 16px)' },
   },
   entry: {
-    fontFamily: 'var(--lb-serif)',
+    fontFamily: 'var(--lb-body)',
     fontOpticalSizing: 'auto',
     fontSynthesis: 'none',
     fontSize: 'clamp(20px, 1.8vw, 26px)',
@@ -186,7 +186,7 @@ const styles = stylex.create({
     lineHeight: 1.2,
     color: 'var(--lb-cream)',
   },
-  name: { fontWeight: 600 },
+  name: { fontWeight: 700 },
   value: {
     marginLeft: 'auto',
     fontWeight: 700,

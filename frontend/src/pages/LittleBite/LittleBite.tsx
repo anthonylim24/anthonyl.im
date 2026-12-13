@@ -7,7 +7,8 @@ import { lazyRetry } from '@/lib/lazyRetry'
 import { LITTLEBITE_ROUTE_METADATA } from '@/lib/routeMetadata'
 import { syncThemeColor } from '@/lib/themeColor'
 import { lbAsset } from './foundation/stickers'
-import { LB_HEX, ground, tokens } from './foundation/tokens.stylex'
+import { LILAC, tokens } from './foundation/tokens.stylex'
+import { Wave } from './foundation/Wave'
 import { Hero } from './sections/Hero/Hero'
 import { TopBar } from './sections/TopBar'
 
@@ -21,7 +22,7 @@ const LittleBiteBelowFold = lazyRetry(() => import('./LittleBiteBelowFold'))
 const LAYER_FIX = `
 .littlebite, .littlebite * { border-color: revert-layer; }
 .littlebite :focus-visible { outline: revert-layer; outline-offset: revert-layer; }
-.littlebite ::selection { background: #D63817; color: #FFFFFF; }
+.littlebite ::selection { background: #6843B2; color: #FFFFFF; }
 `
 
 // The two paper tiles, through the asset base so a PR preview resolves them.
@@ -41,8 +42,7 @@ export function LittleBite() {
     }
   }, [])
   useEffect(() => {
-    // The browser chrome is the hero's field in both themes: fields are printed, so tomato never changes.
-    syncThemeColor('light', { light: LB_HEX.tomato, dark: LB_HEX.tomato })
+    syncThemeColor('light', { light: LILAC, dark: LILAC })
   }, [])
 
   return (
@@ -50,10 +50,11 @@ export function LittleBite() {
       <style href="littlebite-layer" precedence="littlebite">
         {LAYER_FIX}
       </style>
-      <div {...sx(tokens.root, ground.paper, styles.root, 'littlebite')} style={TILES} data-world="littlebite">
+      <div {...sx(tokens.root, styles.root, 'littlebite')} style={TILES} data-world="littlebite">
         <TopBar />
         <main>
           <Hero />
+          <div {...sx(styles.join)}><Wave from="lilac" to="custard" /></div>
           <Suspense fallback={<div id="scan" aria-hidden="true" />}>
             <LittleBiteBelowFold />
           </Suspense>
@@ -64,13 +65,18 @@ export function LittleBite() {
 }
 
 const styles = stylex.create({
+  join: { marginTop: 'clamp(-112px, -7vw, -42px)' },
   root: {
     position: 'relative',
     minHeight: '100svh',
     // `clip`, never `hidden`: a scrolling ancestor would silently break the sticky stages.
     overflowX: 'clip',
-    fontFamily: 'var(--lb-serif)',
+    fontFamily: 'var(--lb-body)',
     fontSize: '17px',
+    fontWeight: 500,
+    paddingTop: 'clamp(8px, 2svh, 24px)',
+    backgroundColor: 'var(--lb-lilac)',
+    color: 'var(--lb-ink)',
     lineHeight: 1.5,
     fontSynthesis: 'none',
     WebkitFontSmoothing: 'antialiased',

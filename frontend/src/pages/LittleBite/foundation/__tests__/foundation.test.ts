@@ -27,7 +27,7 @@ describe('the sample day', () => {
   it('names the days from the clock', () => {
     const days = sampleDays(new Date(2026, 11, 9)) // a Wednesday
     expect([days.today.weekday, days.yesterday.weekday, days.twoDaysAgo.weekday]).toEqual(['Wednesday', 'Tuesday', 'Monday'])
-    expect([days.today.tone, days.yesterday.tone]).toEqual(['tomato', 'ink'])
+    expect([days.today.tone, days.yesterday.tone]).toEqual(['violet', 'ink'])
     const week = sampleWeek(new Date(2026, 11, 9), 'yesterday')
     expect(week.map((day) => day.numeral)).toEqual(['3', '4', '5', '6', '7', '8', '9'])
     expect(week.filter((day) => day.current).map((day) => day.key)).toEqual(['yesterday'])

@@ -25,7 +25,7 @@ export interface ButtonOrLinkProps extends AriaAttributes {
   onBlur?: () => void
   disabled?: boolean
   /** The ground it is printed on, for its colours and its focus ring. */
-  on?: 'tomato' | 'ink' | 'paper'
+  on?: 'violet' | 'ink' | 'paper'
   /** A 32px face inside the 44px hit area (the top bar's pill). */
   small?: boolean
   id?: string
@@ -74,26 +74,26 @@ function Control({
   )
 }
 
-const ringFor = (on: ButtonOrLinkProps['on'], fallback: 'tomato' | 'paper') => ring[on ?? fallback]
+const ringFor = (on: ButtonOrLinkProps['on'], fallback: 'violet' | 'paper') => ring[on ?? fallback]
 
 /** An action on a field: a cream pill with ink words. */
 export function FieldTag(props: ButtonOrLinkProps) {
   return (
     <Control
       {...props}
-      look={[text.label, styles.base, styles.pill, styles.fieldTag, props.small && styles.small, ringFor(props.on, 'tomato')]}
+      look={[text.label, styles.base, styles.pill, styles.fieldTag, props.small && styles.small, ringFor(props.on, 'violet')]}
     />
   )
 }
 
-/** The primary button on paper: a flat tomato block with white words. Pressed, it darkens and sinks a little. */
+/** The primary button on paper: a flat violet block with white words. Pressed, it darkens and sinks a little. */
 export function StickerButton(props: ButtonOrLinkProps) {
   return <Control {...props} look={[text.label, styles.base, styles.block, styles.sticker, ringFor(props.on, 'paper')]} />
 }
 
 /** The second button: its words inside one 1.5px rule. Ink on paper, cream on a field. */
 export function Stamp(props: ButtonOrLinkProps) {
-  const field = props.on === 'tomato' || props.on === 'ink'
+  const field = props.on === 'violet' || props.on === 'ink'
   return (
     <Control
       {...props}
@@ -181,7 +181,7 @@ const styles = stylex.create({
   },
   fieldTag: {
     backgroundColor: { default: 'var(--lb-cream)', ':active': '#F1E4CB' },
-    color: '#17130F',
+    color: '#432778',
     opacity: { default: 1, ':disabled': 0.5 },
   },
   small: {
@@ -197,8 +197,8 @@ const styles = stylex.create({
     },
   },
   sticker: {
-    backgroundColor: { default: 'var(--lb-tomato)', ':active': 'var(--lb-tomato-deep)', ':disabled': 'var(--lb-tomato)' },
-    color: 'var(--lb-on-tomato)',
+    backgroundColor: { default: 'var(--lb-accent)', ':active': 'var(--lb-ink-field)', ':disabled': 'var(--lb-accent)' },
+    color: 'var(--lb-on-violet)',
     opacity: { default: 1, ':disabled': 0.5 },
   },
   stamp: {
@@ -243,8 +243,8 @@ const styles = stylex.create({
     paddingInline: '20px',
     paddingBlock: '14px',
     borderRadius: '14px',
-    backgroundColor: { default: '#1C1A17', '@media (prefers-color-scheme: dark)': '#F7F2EA' },
-    color: { default: '#F2EBDD', '@media (prefers-color-scheme: dark)': '#161311' },
+    backgroundColor: { default: '#432778', '@media (prefers-color-scheme: dark)': '#FFFAEF' },
+    color: { default: '#FFFAEF', '@media (prefers-color-scheme: dark)': '#211830' },
     textAlign: 'center',
   },
 })

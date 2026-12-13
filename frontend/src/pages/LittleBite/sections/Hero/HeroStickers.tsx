@@ -15,7 +15,7 @@ import { bootCover, leanFor, pageSeen } from './heroLogic'
 import type { VinylHeapHandle } from './VinylHeap'
 
 /*
- * The hero's sticker heap (direction 3.1), standing across the field's lower edge.
+ * The hero's sticker heap (direction 3.1), framing the journal.
  *
  * First frame: every place in the table is printed as a ghost, the size its sticker will be. When
  * every face has decoded and the eye has had a beat with the wordmark, the stickers are pressed on:
@@ -180,7 +180,7 @@ export function HeroStickers({
           <HeroSticker
             key={`${table.name}:${place.id}`}
             place={place}
-            sizes={placeSizes(table, place)}
+            sizes={placeSizes(place)}
             state={renderer === 'vinyl' || index >= shown ? 'ghost' : 'down'}
             bounds={bounds}
             interactive={renderer === 'dom' && fine}
@@ -407,36 +407,17 @@ function HeroSticker({
 /** Above every place in a table while it is in the hand. */
 const HELD_Z = 20
 
-/*
- * The zone is the part of the heap's box above the field's edge. Under 900px it follows the copy,
- * at the field's foot (pushed down across the edge when the copy needs the room); from 900px it
- * hangs from the wordmark's baseline to the field's foot. The box hangs from its top; `--heap-*`
- * are set on the hero (`Hero.tsx`).
- */
 const styles = stylex.create({
   zone: {
-    // The invitation's backing: the Closing mark's stock, a little lower on the night paper.
-    '--hero-back': { default: '#FBF8F2', '@media (prefers-color-scheme: dark)': '#E4DDD1' },
-    position: { default: 'relative', '@media (min-width: 900px)': 'absolute' },
-    flexShrink: 0,
-    // Not on the absolute zone from 900px, where it would align the box itself.
-    alignSelf: { default: 'flex-end', '@media (min-width: 900px)': 'auto' },
-    // Under 900px the copy stands this far over the box (the 8px of `--heap-h`'s 32px that is not paper).
-    marginTop: { default: '8px', '@media (min-width: 900px)': 0 },
-    width: 'var(--heap-w)',
-    height: 'var(--heap-above)',
-    // From 900px it hangs from the wordmark, or lower when it is held to its width (`--heap-drop`).
-    top: { default: null, '@media (min-width: 900px)': 'calc(var(--heap-top) + var(--heap-drop))' },
-    right: { default: null, '@media (min-width: 900px)': 'var(--lb-margin)' },
+    '--hero-back': 'var(--lb-cream)',
+    position: 'absolute',
+    inset: 0,
     zIndex: 2,
     pointerEvents: 'none',
   },
   box: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    width: '100%',
-    height: 'var(--heap-h)',
+    inset: 0,
     pointerEvents: 'none',
   },
   place: {
