@@ -1,5 +1,5 @@
 // Cost of the ball pit's physics (`src/three/swarmHost.ts`, what the page's worker runs), with no browser in the
-// way: N balls poured round Lim as the page pours them (N / 2 a second, 300 at least), stepped at 60 Hz in the
+// way: N balls poured round Lim as the page pours them (N / 2 a second, between 300 and 2,500), stepped at 60 Hz in the
 // page's pit on a 1280 × 800 desktop stage, where the chat panel leaves the stage 2.08 units of reach either
 // side of Lim. Reports ms per step (the step plus writing every ball's instance) while they pour, the 2 s after
 // and once settled; when they settle (fewer than 1% awake), counted from the pour's end; how many are awake 2 s
@@ -32,7 +32,7 @@ for (const n of COUNTS) {
   let seed = Number(args.seed ?? 42)
   Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
   const host = new PitHost(Math.max(n, 1), 6)
-  const rate = Math.max(300, n / 2)
+  const rate = Math.max(300, Math.min(2500, n / 2))
   const pourS = n / rate
   // The pit floor is the ellipse the walls frame, which is what the page sizes a pour to fill.
   const size = pitBallSize(n, (Math.PI * 2 * (REACH + 0.6) * 4.2) / 4, FILL)
@@ -57,7 +57,7 @@ for (const n of COUNTS) {
     }
     const step: PitStep = {
       dt: DT,
-      world: { gravity: 16, floor: 0, minX: -(REACH + 0.6), maxX: REACH + 0.6, minZ: -2.6, maxZ: 1.6, top: TOP_Y + 1, lean: 0.6 },
+      world: { gravity: 16, floor: 0, minX: -(REACH + 0.6), maxX: REACH + 0.6, minZ: -2.6, maxZ: 1.6, top: TOP_Y + 1, lean: 0.4 },
       colliders,
       bodies: [lim],
       drop: { n: due - host.swarm.count, rate, keep: n, minX: -(REACH - 0.3), maxX: REACH - 0.3, y: TOP_Y + 0.2, minZ: -2.4, maxZ: 1.4, size },
@@ -89,7 +89,30 @@ for (const n of COUNTS) {
     if (at < top.length && y > top[at]) top[at] = y
     if (Math.abs(x) < 0.62 && Math.abs(z) < 0.57 && y > LIM_TOP) overLim++
   }
+  // Independent of the solver's own grid, after the timed section.
+  // Sliding along x limits how many pairs need a full distance check.
+  const ids = Array.from({ length: s.count }, (_, i) => i).sort((a, b) => s.p[a * 3] - s.p[b * 3])
+  const biggest = s.r.reduce((a, b) => Math.max(a, b), 0)
+  const overlaps = []
+  for (let a = 0; a < ids.length; a++) {
+    const i = ids[a]
+    for (let b = a + 1; b < ids.length; b++) {
+      const j = ids[b]
+      const dx = s.p[j * 3] - s.p[i * 3]
+      if (dx > s.r[i] + biggest) break
+      const dy = s.p[j * 3 + 1] - s.p[i * 3 + 1]
+      const dz = s.p[j * 3 + 2] - s.p[i * 3 + 2]
+      const penetration = s.r[i] + s.r[j] - Math.sqrt(dx * dx + dy * dy + dz * dz)
+      if (penetration > 0) overlaps.push(penetration / Math.min(s.r[i], s.r[j]))
+    }
+  }
+  const contacts = {
+    pairs: overlaps.length,
+    mean: +(overlaps.reduce((a, b) => a + b, 0) / Math.max(1, overlaps.length)).toFixed(4),
+    p95: +pct(overlaps, 0.95).toFixed(4),
+    deep: overlaps.filter(x => x > 0.25).length,
+  }
   const used = [...top].filter((h) => h > 0)
   const heap = { peak: +pct(used, 1).toFixed(2), p90: +pct(used, 0.9).toFixed(2), median: +pct(used, 0.5).toFixed(2), overLim }
-  console.log(JSON.stringify({ n, pourS, size: +size.toFixed(3), pourMs: stat(pouring), settlingMs: stat(settling), settledMs: stat(settled), settleS, awake2s, awakeEnd: s.awake, heap }))
+  console.log(JSON.stringify({ n, pourS, size: +size.toFixed(3), pourMs: stat(pouring), settlingMs: stat(settling), settledMs: stat(settled), settleS, awake2s, awakeEnd: s.awake, heap, contacts }))
 }

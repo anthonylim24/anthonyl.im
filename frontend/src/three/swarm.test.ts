@@ -15,6 +15,56 @@ const pour = (s: Swarm, n: number, r = 0.1) => {
 const lowest = (s: Swarm) => Math.min(...Array.from({ length: s.count }, (_, i) => s.p[i * 3 + 1] - s.r[i]))
 
 describe('Swarm', () => {
+  it('deflects a glancing pair even when each travels less than one radius', () => {
+    const s = new Swarm(12000)
+    s.add(-0.022, 2, 0, 5.5, 0, 0, 0.05)
+    s.add(0.022, 2.091, 0, -5.5, 0, 0, 0.05)
+    for (let i = 2; i < s.cap; i++) {
+      s.add(-2.8 + 0.11 * (i % 50), 3 + 0.11 * (Math.floor(i / 50) % 20), 0.11 * (Math.floor(i / 1000) - 6), 0, 0, 0, 0.05)
+    }
+    s.step(1 / 120, world({ gravity: 0 }))
+    expect(s.v[1]).toBeLessThan(-0.1)
+    expect(s.v[4]).toBeGreaterThan(0.1)
+    expect(s.v[1] + s.v[4]).toBeCloseTo(0, 3)
+    expect(Math.hypot(s.p[3] - s.p[0], s.p[4] - s.p[1])).toBeGreaterThanOrEqual(0.0999)
+  })
+
+  it('releases compression between sleepers without pushing one into a post', () => {
+    const s = new Swarm(6)
+    const post = capsuleCollider([0, 0, 0], [0, 1, 0], 0.1)
+    s.add(0.2, 0.1, 0, 0, 0, 0, 0.1)
+    s.add(0.36, 0.1, 0, 0, 0, 0, 0.1)
+    s.add(0.51, 0.1, 0, 0, 0, 0, 0.1)
+    s.add(-1, 0.1, 0, 0, 0, 0, 0.1)
+    s.add(-2, 0.1, 0, 0, 0, 0, 0.1)
+    s.rest()
+    s.add(2, 2, 0, 0, 0, 0, 0.1)
+    s.step(1 / 120, world({ colliders: [post] }))
+    expect(s.p[0]).toBeGreaterThanOrEqual(0.19999)
+    expect(s.v[0]).toBe(0)
+    s.step(1 / 60, world({ colliders: [post] }))
+    expect(s.p[6]).toBeGreaterThan(0.51)
+  })
+
+  it('keeps a midair cluster away from the heap constraint', () => {
+    const s = new Swarm(4)
+    for (const x of [1.4, 1.59]) for (const z of [0, 0.19]) s.add(x, 4, z, 0, -1, 0, 0.1)
+    s.step(1 / 120, world({ lean: 0.6 }))
+    for (let i = 0; i < 4; i++) expect(s.p[i * 3]).toBeGreaterThan(1.35)
+  })
+
+  it('scales the impulse into a stationary body with ball volume', () => {
+    const impulse = (radius: number) => {
+      const s = new Swarm(1)
+      const m: Mover = { c: [0, 1, 0], half: [0.5, 0.5, 0.5], v: [0, 0, 0], push: [0, 0, 0], hit: false }
+      s.add(-0.5 - radius - 0.01, 1, 0, 3, 0, 0, radius)
+      s.step(1 / 120, world({ movers: [m], gravity: 0 }))
+      return m.push[0]
+    }
+    expect(impulse(0.1)).toBeGreaterThan(0)
+    expect(impulse(0.1) / impulse(0.05)).toBeCloseTo(8, 4)
+  })
+
   it('separates identical spawns and prevents a fast head-on swap', () => {
     for (const speed of [0, 14]) {
       const s = new Swarm(5000)

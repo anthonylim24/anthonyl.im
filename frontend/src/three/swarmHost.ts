@@ -168,7 +168,10 @@ export class PitHost {
     // Leave room for packing and transfer. A running step always completes.
     const live = !settle && s.interactive
     const maxStep = live ? 1 / 60 + 0.0005 : MAX_DT
-    const budget = live ? 11 : Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
+    // After one missed 60 Hz deadline, let a slightly expensive first
+    // tick finish its partner. Longer gaps keep the short reply budget.
+    const replyBudget = elapsed >= 0.029 && elapsed <= 0.037 ? 14.5 : 11
+    const budget = live ? replyBudget : Math.min(MAX_BUDGET_MS, Math.max(MIN_BUDGET_MS, s.dt * 1000))
     const steps = settle ? Math.ceil(settle / MAX_DT) : Math.max(1, Math.ceil(cover / maxStep - 1e-6))
     const dt = settle ? MAX_DT : Math.min(MAX_DT, cover / steps)
     // The pour arrives at `drop.rate` balls a second of the simulation the message covers, however many balls
@@ -227,6 +230,9 @@ export class PitHost {
   /** n balls spread evenly over the drop's box, bar the `STRAY` few that come down anywhere on the stage. */
   private drop(d: PitStep['drop'], n: number, w: PitStep['world']) {
     const { swarm } = this
+    // Spread very dense bursts vertically to avoid spawning overlapping spheres.
+    const area = (d.maxX - d.minX) * (d.maxZ - d.minZ)
+    const depth = Math.max(0.4, Math.min(d.y - w.floor, n * ((2 * BALL_R + BALL_SPREAD) * d.size) ** 3 / Math.max(area, 0.01)))
     for (let k = 0; k < n; k++) {
       const stray = Math.random() < STRAY
       const r = (BALL_R + Math.random() * BALL_SPREAD) * d.size
@@ -234,7 +240,7 @@ export class PitHost {
       const x1 = stray ? w.maxX - r : d.maxX
       const z0 = stray ? w.minZ + r : d.minZ
       const z1 = stray ? w.maxZ - r : d.maxZ
-      const i = swarm.add(x0 + Math.random() * Math.max(0, x1 - x0), d.y + Math.random() * 0.4, z0 + Math.random() * Math.max(0, z1 - z0), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, r, 0, d.keep)
+      const i = swarm.add(x0 + Math.random() * Math.max(0, x1 - x0), d.y + 0.4 - Math.random() * depth, z0 + Math.random() * Math.max(0, z1 - z0), (Math.random() - 0.5) * 1.5, -1 - Math.random() * 2, 0, r, 0, d.keep)
       swarm.tag[i] = i % this.colours
     }
   }
@@ -270,7 +276,24 @@ export class PitHost {
       const y = p[i * 3 + 1]
       const z = p[i * 3 + 2]
       out.fill(0, o, o + 16)
-      out[o] = out[o + 5] = out[o + 10] = rad
+      // Rotate the visible hemisphere about its centre. The columns are
+      // right, up and towards the eye, each scaled by the sphere radius.
+      const dx = eye ? eye[0] - x : 0
+      const dy = eye ? eye[1] - y : 0
+      const dz = eye ? eye[2] - z : 1
+      const horizontal = Math.sqrt(dx * dx + dz * dz)
+      const length = Math.sqrt(horizontal * horizontal + dy * dy)
+      const rx = horizontal ? dz / horizontal : 1
+      const rz = horizontal ? -dx / horizontal : 0
+      const scale = length ? rad / length : 0
+      out[o] = rx * rad
+      out[o + 2] = rz * rad
+      out[o + 4] = rz * dy * scale
+      out[o + 5] = length ? horizontal * scale : rad
+      out[o + 6] = -rx * dy * scale
+      out[o + 8] = dx * scale
+      out[o + 9] = dy * scale
+      out[o + 10] = length ? dz * scale : rad
       out[o + 12] = x
       out[o + 13] = y
       out[o + 14] = z
