@@ -705,35 +705,42 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       key = mix(key, smoothstep(0.25, 0.7, lit), face)
       shadow = mix(shadow, float(1).sub(smoothstep(0.3, 0.6, lit)), face)
     }
+    // Cotton fibres scatter at grazing angles. Lift the same grain the
+    // pigment settled into and keep contact shadows free of highlights.
+    const open = float(1).sub(saturate(occ))
+    const fibre = float(1).sub(facing).mul(float(1).sub(facing))
+      .mul(smoothstep(0.36, 0.86, lit)).mul(grain.mul(0.7).add(0.65))
+    const sheen = L.spec.add(fibre.mul(0.68)).mul(open)
+    const bounce = L.bounce.mul(shadow).mul(open)
     const day = float(0.42)
-      .add(L.shadow.mul(0.48))
+      .add(shadow.mul(0.48))
       .add(L.core.mul(0.2))
       .add(L.pool.mul(0.42))
-      .sub(L.bounce.mul(L.shadow).mul(0.3))
+      .sub(bounce.mul(0.3))
       .add(occ.mul(0.65))
     // By moonlight contact shade keeps to the contact line (spread up the
     // face it reads as a dirty beard), and pale fur in it still catches the key.
     const occN = occ.mul(occ)
-    const value = float(1).sub(shadow.mul(0.5)).sub(L.core.mul(0.22)).sub(occN.mul(0.55)).add(L.bounce.mul(L.shadow).mul(0.12))
+    const value = float(1).sub(shadow.mul(0.5)).sub(L.core.mul(0.22)).sub(occN.mul(0.55)).add(bounce.mul(0.12))
     // (The glow saturates with density, so the lit side's lift must come
     // from the key, not from a higher floor.)
     const night = value
       .mul(0.36)
       .add(key.mul(float(1).sub(occN.mul(float(1).sub(pl)))).mul(0.7))
-      .add(L.rim.mul(0.35))
-      .add(L.spec.mul(0.2))
+      .add(L.rim.mul(open).mul(0.35))
+      .add(sheen.mul(0.2))
     // Pale fur is lifted toward the paper by day, and the sheen with it (by
     // at most half): one lifted passage, so where they meet neither lifts
     // twice. By moonlight pale fur is the brighter fur: a little more
     // pigment, glowing a paler tint, which the composite reads from a
     // negative ink.
-    const lift = max(pl.mul(0.72), L.spec.mul(0.5))
+    const lift = max(pl.mul(0.72), sheen.mul(0.5))
     const paleBy = mix(float(1).sub(lift), pl.mul(0.45).add(1), uNight)
     const d = b.mul(mix(day, night, uNight)).mul(paleBy).add(grain.sub(0.5).mul(0.14)).max(0.01)
     const byDay = b.mul(float(1).sub(uNight))
     const a = aPig
       .mul(d)
-      .add(A.ochre.mul(L.bounce.mul(L.shadow).mul(0.22).mul(byDay)))
+      .add(A.ochre.mul(bounce.mul(0.22).mul(byDay)))
       .add(A.ultra.mul(L.core.add(occ.mul(0.5)).mul(0.07).mul(byDay)))
     return { a, ink: pl.add(key.mul(0.5)).min(1).mul(uNight).mul(-0.5) }
   }
@@ -1003,7 +1010,14 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const yarnMat = new THREE.MeshBasicNodeMaterial()
   {
     const n = normalize(attribute<'vec3'>('rest', 'vec3'))
-    const strands = (axis: V3) => float(1).sub(smoothstep(0.08, 0.42, abs(dot(n, normalize(axis)).mul(15).sin())))
+    const strands = (axis: V3) => {
+      const phase = dot(n, normalize(axis)).mul(15)
+      // Filter the continuous phase before the sine folds it. Below two
+      // pixels per strand, retain the mean ink coverage of one winding.
+      const width = fwidth(phase)
+      const line = float(1).sub(smoothstep(0.08, 0.42, abs(phase.sin())))
+      return mix(line, 0.162, smoothstep(0.36, Math.PI / 2, width))
+    }
     const top = smoothstep(0.25, 0.4, dot(n, normalize(vec3(0.45, 0.5, 0.74))))
     const wound = mix(strands(vec3(0.3, 1, 0.2) as V3), strands(vec3(1, -0.35, 0.3) as V3), top)
     yarnMat.fragmentNode = out(over(paint(mix(A.blush, uAMass, 0.3) as V3, 0.72, { occ: OCC.floor }), aInk.mul(0.8), wound.mul(0.42), 1))

@@ -237,12 +237,18 @@ vec3 brighten(vec3 c, vec3 add) {
 }
 
 void main() {
+  // Take derivatives before the curl separates into nonuniform layers.
+  // Scale both axes by exp2(-0.35) for the print's existing mip bias.
+  vec2 dx = dFdx(v_uv) * 0.784584;
+  vec2 dy = dFdy(v_uv) * 0.784584;
+  vec2 span = fwidth(v_local);
+  float detail = 1.0 - smoothstep(1.0, 2.4, max(span.x, span.y));
   // 0: lying flat; 1: the front of the curl; 2: past a quarter turn, its back up; 3: all of an uncurled sticker.
   if (u_layer < 0.5) { if (v_s > 0.0) discard; }
   else if (u_layer < 1.5) { if (v_s <= 0.0 || v_theta > HALF_PI) discard; }
   else if (u_layer < 2.5) { if (v_theta <= HALF_PI) discard; }
 
-  vec4 face = texture(u_face, v_uv, -0.35);
+  vec4 face = textureGrad(u_face, v_uv, dx, dy);
   float a = face.a;
   if (a < 0.002) discard;
   vec3 base = face.rgb / max(a, 0.002);
@@ -267,7 +273,7 @@ void main() {
   float flatLit = max(L.z, 0.05);
   float lit = clamp(dot(n, L) / flatLit, 0.0, 1.3);
   // Vinyl grain, a css pixel fine: it breaks the sheen up a little, never the print.
-  float grain = 0.92 + 0.16 * hash(floor(v_local * 0.9));
+  float grain = 1.0 + detail * 0.16 * (hash(floor(v_local * 0.9)) - 0.5);
 
   // The curl's silhouette: fade the last device pixel before the sheet turns edge-on.
   float rim = 1.0;
@@ -281,7 +287,7 @@ void main() {
     // Paper backing: matte, shaded by how it curves away from the light, as the Closing mark's is.
     float shade = 0.8 + 0.2 * clamp(lit, 0.0, 1.0);
     // Short paper fibres stay attached to the sheet while it turns.
-    float fibre = hash(floor(v_local * vec2(0.34, 1.15))) - 0.5;
+    float fibre = detail * (hash(floor(v_local * vec2(0.34, 1.15))) - 0.5);
     // The adhesive side picks up a little of the reversed print,
     // especially along the thin sunlit edge of a fold.
     float grazing = 1.0 - clamp(n.z, 0.0, 1.0);

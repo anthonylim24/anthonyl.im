@@ -113,12 +113,18 @@ async function run(name, still) {
         window.city?.select('10')
       })
       if (name === 'vinyl') {
-        const { width, height } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
-        const x = width * (width < 700 ? 0.39 : 0.68)
-        const y = height * (width < 700 ? 0.76 : 0.68)
+        // Follow the actual die-cut across the desktop and phone layouts.
+        const sticker = page.locator('header [data-place="croissant"]')
+        await sticker.scrollIntoViewIfNeeded()
+        const box = await sticker.boundingBox()
+        if (!box) throw Error('Missing croissant sticker')
+        const x = box.x + box.width / 2
+        const y = box.y + box.height / 2
+        await page.evaluate(() => { window.sceneStats.draws.length = 0 })
         await page.mouse.move(x, y)
         await page.mouse.down()
-        await page.mouse.move(x + width * 0.12, y - height * 0.1, { steps: 40 })
+        await page.mouse.move(x + box.width * 0.8, y - box.height * 0.4, { steps: 40 })
+        if (!await page.evaluate(() => window.sceneStats.draws.length)) failures.push('vinyl: no draws during drag')
         await page.mouse.up()
       }
       await page.waitForTimeout(3000)
