@@ -2,6 +2,13 @@
 
 Every same-repo pull request from a project member gets a preview of the whole app (site and API): a temporary Railway PR environment running the pull request's image on a generated `*.up.railway.app` address, at the production paths. Railway builds and deletes it; `.github/workflows/preview.yml` only checks the result and is not a merge gate. The workflow stops waiting when GitHub reports that the PR closed or its head changed. How a preview differs from production in code: `server/src/railwayEnv.ts`. Finding and waiting for one: `server/src/railwayPreview.ts`, which takes the address only from Railway's bot comment on the pull request.
 
+## Choosing the preview
+
+Railway can post two projects on the same pull request. The preview helper reads the PR author's GitHub account type and selects the matching project ID from Railway's comment. The account that pushed the latest commit can differ from the author.
+
+- Human authors use `anthonyl.im` for development Clerk sign-in and the full API. The screenshot login helper reads only this project's address.
+- Bot authors, including Devin and Dependabot, use `anthonyl-im-bot-previews`. Public pages work here. CI requires `/health` to report `clerk: "off"`. Use the local fallback for Trips and other features requiring credentials.
+
 ## Agent workflow (screenshots)
 
 1. Wait for the preview and read its address from the script, never by typing it. Each push builds the whole image, so the default timeout is 15 minutes. If GitHub reports that the PR is closed (including after a merge), the script stops with an error rather than waiting for a preview Railway is tearing down.
@@ -32,7 +39,7 @@ Every same-repo pull request from a project member gets a preview of the whole a
 
 Never sign the screenshot user in to production `/trips` for screenshots.
 
-## What a preview is not
+## Data access in the full preview
 
 - **Not isolated from production data.** It talks to the production Supabase project as a development-instance user. Those user ids differ from production's, so a preview user sees no real trips, but what it writes lands in the production database. BreathFlow cloud sync does not work there unless the development Clerk instance is added to Supabase's third-party auth.
 - **Not sandboxed on the server side.** It holds the `preview` environment's variables, which include the production Supabase service key and the AI provider keys. That is why previews are for project members' same-repo pull requests only. Do not turn on Bot PR Environments or add fork previews without giving `preview` credentials of its own.
@@ -42,4 +49,6 @@ Never sign the screenshot user in to production `/trips` for screenshots.
 
 `preview` is a persistent Railway environment that exists only to be forked. It differs from production in: the development instance's `CLERK_SECRET_KEY` and `VITE_CLERK_PUBLISHABLE_KEY`, no `VITE_CLERK_PROXY_URL`, `VITE_ENABLE_SERVICE_WORKER=false`, and both background-job flags `false`. Its service needs a Railway-provided domain (a PR environment gets one only when its base has one) and has app sleeping on.
 
-Project settings: PR Environments on, base environment `preview`, Bot PR Environments off, and "Wait for CI" off for `preview` (the check waits for the deployment, so each would wait for the other).
+Both projects use PR Environments with base `preview`, a Railway-provided domain and "Wait for CI" off (the check waits for the deployment). Keep [Bot PR Environments](https://docs.railway.com/environments#bot-pr-environments) off on `anthonyl.im`.
+
+Enable bot PRs only on `anthonyl-im-bot-previews`. Its `bot-preview` service follows `main` with the repo Dockerfile, health check `/health` and app sleeping enabled. Keep this project credential-free. Its only custom variables are `IG_WORKER_ENABLED`, `TRIPS_REVIEW_WORKER` and `VITE_ENABLE_SERVICE_WORKER`, all set to `false`. Railway can also build an isolated copy of member PRs here.

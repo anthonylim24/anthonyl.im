@@ -1,6 +1,6 @@
 name: PR Preview
 
-# Railway builds a preview for each same-repo pull request: a temporary
+# Railway builds a preview for each eligible same-repo pull request: a temporary
 # environment running the PR's whole image (site and API) on its own
 # `*.up.railway.app` address, deleted when the PR is merged or closed. Railway
 # does the building, the GitHub deployment record and the cleanup; nothing
@@ -10,8 +10,7 @@ name: PR Preview
 # head commit, then fails if the preview could accept production sign-ins.
 #
 # Intentionally NOT part of pr-gate. A slow or failed preview must not block
-# a merge. Forks and Dependabot get no preview (Railway deploys only project
-# members' pull requests, and "Bot PR Environments" stays off).
+# a merge. Bot authors get a credential-free preview in a separate project.
 #
 # Canonical agent guide: docs/pr-previews.md
 
@@ -41,7 +40,6 @@ concurrency:
 
 permissions:
   contents: read
-  deployments: read
   pull-requests: read
 
 env:
@@ -53,10 +51,7 @@ jobs:
     name: preview
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # The PR's author, not github.actor: Railway decides by the author too.
-    if: >
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login != 'dependabot[bot]'
+    if: github.event.pull_request.head.repo.full_name == github.repository
     steps:
       # The base branch's copy of the script: the job reads a token, so it
       # does not run the pull request's code.
@@ -97,12 +92,18 @@ jobs:
         env:
           PREVIEW_URL: ${{ steps.wait.outputs.url }}
           PREVIEW_CLERK: ${{ steps.wait.outputs.clerk }}
+          PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
         run: |
           set -euo pipefail
-          case "$PREVIEW_CLERK" in
-            development)
+          case "$PR_AUTHOR_TYPE:$PREVIEW_CLERK" in
+            Bot:off)
+              echo "[preview] $PREVIEW_URL has sign-in disabled for a bot PR" ;;
+            Bot:*)
+              echo "::error::Bot previews must have Clerk disabled."
+              exit 1 ;;
+            *:development)
               echo "[preview] $PREVIEW_URL signs in with the development Clerk instance" ;;
-            off)
+            *:off)
               echo "::warning::$PREVIEW_URL has no usable Clerk key, so Trips cannot sign in. Set the development instance's CLERK_SECRET_KEY on Railway's preview environment (docs/pr-previews.md)." ;;
             *)
               echo "::error::$PREVIEW_URL reports Clerk '$PREVIEW_CLERK'. A preview must never verify production sign-ins."
@@ -123,7 +124,7 @@ jobs:
           }
           page_ok() { [ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$1" || true)" = "200" ]; }
           noindex() { curl -sSI --max-time 20 "$1" | tr -d '\r' | grep -iq '^x-robots-tag:.*noindex'; }
-          for path in / /lab /breathwork /trips; do
+          for path in / /lab /littlebite /breathwork /trips; do
             check "${PREVIEW_URL}${path} did not answer 200" page_ok "${PREVIEW_URL}${path}"
           done
           check "$PREVIEW_URL is missing X-Robots-Tag: noindex" noindex "$PREVIEW_URL/"

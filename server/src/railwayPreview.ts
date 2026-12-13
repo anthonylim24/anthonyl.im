@@ -15,6 +15,11 @@ const RAILWAY_URL_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.up\.railway\.app\b/gi;
 
 export const DEFAULT_PREVIEW_REPO = "anthonylim24/anthonyl.im";
 
+// Railway can post both projects on the same PR. Select the project from
+// Railway's comment metadata before reading any URLs, even during rollout.
+const MEMBER_PROJECT = "6a76f13c-b1e8-405e-a11e-6758b90a300b";
+const BOT_PROJECT = "5a83faa7-e639-498e-a4c9-94072a067904";
+
 /**
  * The host Railway usually generates for a pull request's environment:
  * `<service>-<environment>`, each reduced to letters, digits and hyphens, so
@@ -94,7 +99,7 @@ async function github<T>(path: string, deps: Deps): Promise<T | null> {
 
 function pullRequest(pr: number, deps: Deps) {
   const repo = deps.repo ?? DEFAULT_PREVIEW_REPO;
-  return github<{ state?: string; head?: { sha?: string } }>(`/repos/${repo}/pulls/${pr}`, deps);
+  return github<{ state?: string; head?: { sha?: string }; user?: { type?: string } }>(`/repos/${repo}/pulls/${pr}`, deps);
 }
 
 /** The pull request's head commit. */
@@ -104,21 +109,28 @@ export async function pullRequestHead(pr: number, deps: Deps = {}): Promise<stri
 }
 
 /**
- * Candidate addresses for a pull request's preview: every Railway address in
- * the comments Railway's bot leaves on the pull request, the usual generated
- * host first when the bot names it. A person's comment is never read. Empty
- * until Railway's bot has posted an address.
+ * Only use the full project for callers such as the Clerk sign-in helper.
+ * The preview waiter opts into the isolated project for bot-authored PRs.
  */
-export async function findPreviewUrls(opts: { pr: number } & Deps): Promise<string[]> {
+export async function findPreviewUrls(opts: { pr: number; botAuthor?: boolean } & Deps): Promise<string[]> {
   const repo = opts.repo ?? DEFAULT_PREVIEW_REPO;
   const comments = await github<Array<{ body?: string; user?: { login?: string; type?: string } }>>(
     `/repos/${repo}/issues/${opts.pr}/comments?per_page=100`,
     opts,
   );
   const found = new Set<string>();
+  const project = opts.botAuthor ? BOT_PROJECT : MEMBER_PROJECT;
   for (const comment of comments ?? []) {
-    if (comment.user?.type !== "Bot" || !/^railway/i.test(comment.user.login ?? "")) continue;
-    for (const origin of railwayOriginsIn(comment.body ?? "")) found.add(origin);
+    if (comment.user?.type !== "Bot" || comment.user.login !== "railway-app[bot]") continue;
+    const [legacy, ...sections] = (comment.body ?? "").split('<!-- railway-project-id="');
+    // Before Railway added project markers, only the member project existed.
+    if (!sections.length && !opts.botAuthor) {
+      for (const origin of railwayOriginsIn(legacy)) found.add(origin);
+    }
+    for (const section of sections) {
+      if (!section.startsWith(`${project}"`)) continue;
+      for (const origin of railwayOriginsIn(section)) found.add(origin);
+    }
   }
   const usual = `https://${previewHostForPr(opts.pr)}`;
   return found.has(usual) ? [usual, ...[...found].filter((origin) => origin !== usual)] : [...found];
@@ -171,7 +183,7 @@ export async function waitForPreview(
       if (!sha) {
         lastError = `could not read the head commit of PR ${opts.pr} from GitHub`;
       } else {
-        const candidates = fixed ? [fixed] : await findPreviewUrls(poll);
+        const candidates = fixed ? [fixed] : await findPreviewUrls({ ...poll, botAuthor: pull?.user?.type === "Bot" });
         if (candidates.length === 0) lastError = "Railway's bot has not posted the preview's address yet";
         for (const url of candidates) {
           const res = await fetchImpl(`${url}/health`, { cache: "no-store", signal });
@@ -200,7 +212,6 @@ export async function waitForPreview(
 
   throw new Error(
     `preview not ready for PR ${opts.pr} (${lastError}). ` +
-      "Railway builds a preview only for a same-repository pull request from a project member, " +
-      "and only while PR Environments is on (docs/pr-previews.md).",
+      "Check PR Environments in the Railway project for this PR author (docs/pr-previews.md).",
   );
 }
