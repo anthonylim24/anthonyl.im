@@ -345,7 +345,7 @@ export class Swarm {
           this.pen(i, w)
         }
       }
-      if (fast2) this.sweep(Math.sqrt(fast2))
+      if (fast2) this.sweep(Math.sqrt(fast2), h)
       // Keep all friction passes and the final deep-overlap projection.
       this.grid(true, false)
       for (let q = 1; q < PASSES; q++) this.replay(false)
@@ -696,7 +696,7 @@ export class Swarm {
   // to catch glancing blows before a head-on swap becomes possible.
   // Expand the swept box by the longest other flight, then solve relative
   // motion against the summed radius. Stop closing motion at first impact.
-  private sweep(travel: number) {
+  private sweep(travel: number, h: number) {
     const { p, p0, r, asleep, size, nx, ny, nz, cellItems, cellStart } = this
     const margin = size + travel
     for (let i = 0; i < this.count; i++) {
@@ -737,7 +737,8 @@ export class Swarm {
             const correction = (radius - (cx * ex + cy * ey + cz * ez) / length) / length
             if (correction <= 0) continue
             if (asleep[j]) {
-              const normalSpeed = (this.v[a] * cx + this.v[a + 1] * cy + this.v[a + 2] * cz) / length
+              // Prior hits change the predicted path before velocities are rebuilt.
+              const normalSpeed = (vx * cx + vy * cy + vz * cz) / (length * h)
               if (!wakesOnImpact(r[i], r[j], normalSpeed)) {
                 // A sleeping neighbour takes none of the separation.
                 p[a] -= cx * correction
