@@ -9,22 +9,22 @@ export function TopBar() {
   return (
     <nav {...sx(styles.bar)} aria-label={TOP_BAR.name}>
       <div {...sx(frame.container, styles.row)}>
-        <a href={`#${SECTION_IDS.hero}`} {...sx(styles.link, styles.brand, ring.lilac)}>
+        <a href={`#${SECTION_IDS.hero}`} {...sx(styles.link, styles.brand, ring.hero)}>
           <picture>
-            <source media="(prefers-color-scheme: dark)" srcSet={lbAsset('icon-dark.webp')} />
-            <img {...sx(styles.icon)} src={lbAsset('icon.webp')} width={144} height={144} alt="" />
+            <source media="(prefers-color-scheme: dark)" srcSet={lbAsset('icon-dark.webp?v=porcelain-1')} />
+            <img {...sx(styles.icon)} src={lbAsset('icon.webp?v=porcelain-1')} width={144} height={144} alt="" />
           </picture>
           {TOP_BAR.name}
         </a>
         <div {...sx(styles.links)}>
-          <a href={`#${SECTION_IDS.scan}`} {...sx(styles.link, ring.lilac)}>How it works</a>
-          <a href={`#${SECTION_IDS.stickItOn}`} {...sx(styles.link, ring.lilac)}>Try it</a>
-          <a href={`#${SECTION_IDS.privacy}`} {...sx(styles.link, ring.lilac)}>Privacy</a>
+          <a href={`#${SECTION_IDS.scan}`} {...sx(styles.link, ring.hero)}>How it works</a>
+          <a href={`#${SECTION_IDS.stickItOn}`} {...sx(styles.link, ring.hero)}>Try it</a>
+          <a href={`#${SECTION_IDS.privacy}`} {...sx(styles.link, ring.hero)}>Privacy</a>
         </div>
         <a
           href={APP_STORE_URL ?? TOP_BAR.pillHref}
           {...(APP_STORE_URL === null ? {} : { target: '_blank', rel: 'noreferrer' })}
-          {...sx(styles.link, styles.pill, ring.lilac)}
+          {...sx(styles.link, styles.pill, ring.hero)}
         >
           {APP_STORE_URL === null ? TOP_BAR.pill : TOP_BAR.pillLive}
           <ArrowDownRight size={18} strokeWidth={2.5} aria-hidden />
@@ -40,8 +40,8 @@ const styles = stylex.create({
     top: 0,
     zIndex: 30,
     paddingTop: 'env(safe-area-inset-top, 0px)',
-    backgroundColor: 'var(--lb-lilac)',
-    color: 'var(--lb-ink-field)',
+    backgroundColor: 'var(--lb-hero)',
+    color: 'var(--lb-ink)',
   },
   row: {
     display: 'flex',
@@ -63,7 +63,7 @@ const styles = stylex.create({
     borderRadius: '999px',
     fontWeight: 700,
     fontSize: '16px',
-    color: { default: 'inherit', ':hover': 'var(--lb-accent)' },
+    color: { default: 'inherit', ':hover': 'var(--lb-accent-text)' },
     textDecorationLine: 'none',
   },
   brand: {
@@ -84,6 +84,7 @@ const styles = stylex.create({
     columnGap: '6px',
     paddingInline: 'clamp(12px, 3vw, 22px)',
     fontSize: 'clamp(14px, 3.8vw, 16px)',
-    backgroundColor: { default: 'var(--lb-cream)', ':hover': 'white' },
+    backgroundColor: { default: 'var(--lb-breakfast)', ':hover': 'var(--lb-dinner)' },
+    color: { default: 'inherit', ':hover': 'var(--lb-ink)' },
   },
 })

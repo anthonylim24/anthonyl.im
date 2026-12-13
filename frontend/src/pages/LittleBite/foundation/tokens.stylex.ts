@@ -1,9 +1,10 @@
 import * as stylex from '@stylexjs/stylex'
 
-// Sorbet on the journal's warm stock. The shell reads the same lilac for
-// the browser chrome, while day sheets and actions share the camera violet.
+// The browser chrome follows the journal header, including a live theme change.
 const DARK = '@media (prefers-color-scheme: dark)'
-export const LILAC = '#E3DBFF'
+const IVORY = '#FFFBF0'
+const ULTRAMARINE = '#0E35AD'
+export const HERO_COLORS = { light: IVORY, dark: ULTRAMARINE }
 
 /** Spacing steps in px: the app's `Space`, extended for the web. */
 export const SPACE = [4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 160] as const
@@ -14,29 +15,29 @@ export const RADIUS = { photo: 22, sheet: 28, widget: 22, label: 12, pill: 999 }
 export const tokens = stylex.create({
   root: {
     colorScheme: 'light dark',
-    '--lb-lilac': LILAC,
-    '--lb-accent': '#6843B2',
-    '--lb-violet-text': { default: '#6037A2', [DARK]: '#CCB6FF' },
-    '--lb-ink-field': '#432778',
-    '--lb-cream': '#FFFAEF',
-    '--lb-on-violet': '#FFFFFF',
-    '--lb-custard': { default: '#FFF4D4', [DARK]: '#432F24' },
-    '--lb-peach': { default: '#FFD8CE', [DARK]: '#482D3B' },
-    '--lb-mint': { default: '#BCF1DA', [DARK]: '#193838' },
-    '--lb-sky': { default: '#CEE6FF', [DARK]: '#272F4A' },
-    '--lb-paper': { default: '#FFFAEF', [DARK]: '#211830' },
-    '--lb-paper-deep': { default: '#E3DBFF', [DARK]: '#312246' },
-    '--lb-card': { default: '#FFFAEF', [DARK]: '#39294F' },
-    '--lb-ink': { default: '#432778', [DARK]: '#FFFAEF' },
-    '--lb-ink-muted': { default: '#604D77', [DARK]: '#E3DBFF' },
+    '--lb-hero': { default: IVORY, [DARK]: ULTRAMARINE },
+    '--lb-accent': '#103AD5',
+    '--lb-accent-text': { default: '#103AD5', [DARK]: '#BDD7FE' },
+    '--lb-ink-field': '#102769',
+    '--lb-cream': '#FFF8E6',
+    '--lb-on-accent': '#FFFFFF',
+    '--lb-breakfast': { default: '#E1EDFF', [DARK]: '#142958' },
+    '--lb-lunch': { default: '#F5E4CB', [DARK]: '#312D41' },
+    '--lb-dinner': { default: '#BDD7FE', [DARK]: '#183679' },
+    '--lb-snack': { default: '#D9E1EF', [DARK]: '#192644' },
+    '--lb-paper': { default: IVORY, [DARK]: '#081332' },
+    '--lb-paper-deep': { default: '#D9E1EF', [DARK]: '#142958' },
+    '--lb-card': { default: IVORY, [DARK]: '#142958' },
+    '--lb-ink': { default: '#1135AE', [DARK]: '#FFF8E6' },
+    '--lb-ink-muted': { default: '#324978', [DARK]: '#D9E1EF' },
     '--lb-edge': { default: '#FFFFFF', [DARK]: '#F3EEE6' },
-    '--lb-protein': { default: '#B7576C', [DARK]: '#D07C8C' },
-    '--lb-carbs': { default: '#AC7C26', [DARK]: '#BF9752' },
-    '--lb-fat': { default: '#3C878F', [DARK]: '#61A6A9' },
-    '--lb-protein-text': { default: '#973750', [DARK]: '#D07C8C' },
-    '--lb-carbs-text': { default: '#835A0E', [DARK]: '#BF9752' },
-    '--lb-fat-text': { default: '#186974', [DARK]: '#61A6A9' },
-    '--lb-camera': '#0E0D0C',
+    '--lb-protein': { default: '#C03B72', [DARK]: '#FFA4C6' },
+    '--lb-carbs': { default: '#975900', [DARK]: '#FFCD75' },
+    '--lb-fat': { default: '#0C786F', [DARK]: '#75D9DD' },
+    '--lb-protein-text': { default: '#962252', [DARK]: '#FFA4C6' },
+    '--lb-carbs-text': { default: '#794400', [DARK]: '#FFCD75' },
+    '--lb-fat-text': { default: '#005D58', [DARK]: '#75D9DD' },
+    '--lb-viewfinder-shade': '#081332',
     '--lb-rule': '2px',
     '--lb-rule-thin': '1px',
     '--lb-body': '"DM Sans", system-ui, sans-serif',
@@ -63,7 +64,7 @@ export const ground = stylex.create({
     color: 'var(--lb-ink)',
   },
   paperDeep: { backgroundColor: 'var(--lb-paper-deep)', color: 'var(--lb-ink)' },
-  violet: { backgroundColor: 'var(--lb-accent)', color: 'var(--lb-cream)' },
+  accent: { backgroundColor: 'var(--lb-accent)', color: 'var(--lb-cream)' },
   ink: { backgroundColor: 'var(--lb-ink-field)', color: 'var(--lb-cream)' },
   card: { backgroundColor: 'var(--lb-card)', color: 'var(--lb-ink)' },
 })
@@ -107,19 +108,19 @@ export const frame = stylex.create({
   ruleOnField: { backgroundColor: 'var(--lb-cream)', opacity: 0.3 },
 })
 
-/** The focus ring: 3px solid, 3px off. Violet on paper, cream on the violet and ink fields. */
+/** The focus ring: 3px solid, 3px off. Accent on paper, cream on the accent and ink fields. */
 export const ring = stylex.create({
-  lilac: {
+  hero: {
     outlineStyle: { default: 'none', ':focus-visible': 'solid' },
     outlineWidth: '3px',
     outlineOffset: '3px',
-    outlineColor: 'var(--lb-ink-field)',
+    outlineColor: 'var(--lb-ink)',
   },
   paper: {
     outlineStyle: { default: 'none', ':focus-visible': 'solid' },
     outlineWidth: '3px',
     outlineOffset: '3px',
-    outlineColor: 'var(--lb-violet-text)',
+    outlineColor: 'var(--lb-accent-text)',
   },
   ink: {
     outlineStyle: { default: 'none', ':focus-visible': 'solid' },
@@ -127,7 +128,7 @@ export const ring = stylex.create({
     outlineOffset: '3px',
     outlineColor: 'var(--lb-cream)',
   },
-  violet: {
+  accent: {
     outlineStyle: { default: 'none', ':focus-visible': 'solid' },
     outlineWidth: '3px',
     outlineOffset: '3px',

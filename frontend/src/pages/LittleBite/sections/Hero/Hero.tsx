@@ -25,27 +25,19 @@ export function Hero() {
             </span>
           </h1>
           <p {...sx(styles.subtitle)}>{HERO.subtitle}</p>
-          <a href={HERO.buttonHref} {...sx(styles.button, ring.lilac)}>
+          <a href={HERO.buttonHref} {...sx(styles.button, ring.hero)}>
             {HERO.button}
             <ArrowDown size={21} strokeWidth={2.5} aria-hidden />
           </a>
         </div>
         <div {...sx(styles.art)}>
-          <svg viewBox="0 0 600 640" aria-hidden="true" {...sx(styles.doodles)}>
-            <g fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round">
-              <path d="M58 55l-19 -21m50 6l-4 -35m33 39l9 -21M562 341l23 -16m-15 43l24 2m-30 20l15 10" />
-            </g>
-            <g fill="var(--lb-cream)">
-              <path d="M516 103q6 37 35 40q-31 4 -35 41q-7 -37 -36 -41q30 -6 36 -40M558 88q2 18 17 20q-15 3 -17 21q-3 -18 -18 -21q15 -2 18 -20" />
-              <path d="M75 318q6 35 32 39q-26 6 -32 39q-4 -33 -31 -39q27 -4 31 -39" />
-            </g>
-          </svg>
+          <img {...sx(styles.plate)} src={lbAsset('plate.webp')} width={944} height={944} alt="" draggable={false} />
           <div {...sx(styles.phone)}>
             <picture>
-              <source media="(prefers-color-scheme: dark)" srcSet={lbAsset('journal-dark.webp')} />
+              <source media="(prefers-color-scheme: dark)" srcSet={lbAsset('journal-dark.webp?v=porcelain-1')} />
               <img
                 {...sx(styles.screen)}
-                src={lbAsset('journal.webp')}
+                src={lbAsset('journal.webp?v=porcelain-1')}
                 width={768}
                 height={1670}
                 fetchPriority="high"
@@ -67,8 +59,8 @@ const styles = stylex.create({
   root: {
     position: 'relative',
     scrollMarginTop: 'calc(80px + env(safe-area-inset-top, 0px))',
-    backgroundColor: 'var(--lb-lilac)',
-    color: 'var(--lb-ink-field)',
+    backgroundColor: 'var(--lb-hero)',
+    color: 'var(--lb-ink)',
   },
   inner: {
     position: 'relative',
@@ -102,7 +94,7 @@ const styles = stylex.create({
     top: '104%',
     left: '1%',
     width: '94%',
-    color: '#FFFAEF',
+    color: 'var(--lb-accent-text)',
   },
   subtitle: {
     maxWidth: '22em',
@@ -119,12 +111,12 @@ const styles = stylex.create({
     alignItems: 'center',
     columnGap: '16px',
     borderRadius: '999px',
-    backgroundColor: { default: 'var(--lb-ink-field)', ':hover': 'var(--lb-accent)' },
+    backgroundColor: { default: 'var(--lb-ink)', ':hover': 'var(--lb-accent-text)' },
     paddingInline: '26px',
     minHeight: { default: '50px', [WIDE]: '62px' },
     fontSize: 'clamp(17px, 1.4vw, 20px)',
     fontWeight: 700,
-    color: 'var(--lb-cream)',
+    color: 'var(--lb-hero)',
     textDecorationLine: 'none',
     transitionProperty: 'background-color, transform',
     transitionDuration: { default: '220ms', '@media (prefers-reduced-motion: reduce)': '0s' },
@@ -137,11 +129,15 @@ const styles = stylex.create({
     marginInline: { default: '-5vw', [WIDE]: 0 },
     aspectRatio: '600 / 640',
   },
-  doodles: {
+  plate: {
     position: 'absolute',
-    inset: 0,
-    width: '100%',
-    color: 'var(--lb-accent)',
+    width: '92%',
+    height: 'auto',
+    left: '4%',
+    top: '7%',
+    borderRadius: '50%',
+    boxShadow: '0 2px 4px #08133226, 0 14px 32px -8px #08133240',
+    pointerEvents: 'none',
   },
   phone: {
     position: 'absolute',
@@ -151,8 +147,8 @@ const styles = stylex.create({
     padding: '1.3%',
     borderRadius: '17% / 8%',
     transform: 'rotate(6deg)',
-    backgroundColor: '#191320',
-    boxShadow: '0 0 0 2px #98909d, 0 0 0 3px #2d2239, 0 6px 12px #43277821, 0 30px 50px -16px #43277861',
+    backgroundColor: '#090D18',
+    boxShadow: '0 0 0 2px #A1A8B4, 0 0 0 3px #223358, 0 6px 12px #08133221, 0 30px 50px -16px #08133261',
   },
   screen: {
     display: 'block',

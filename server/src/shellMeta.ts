@@ -44,10 +44,10 @@ export const appPreviews = {
     title: "Little Bite: your meals, cut into stickers",
     description:
       "An iPhone food journal you fill with stickers. Photograph a meal and each food is cut out, named and counted. Coming soon.",
-    imagePathOrUrl: card("littlebite"),
+    imagePathOrUrl: "/og-littlebite.jpg?v=porcelain-1",
     installName: "Little Bite",
-    touchIcon: "/apple-touch-icon.png",
-    imageAlt: "The words “little bite” in cream on a tomato field, with a croissant sticker and a latte sticker",
+    touchIcon: "/apple-touch-icon-littlebite.png",
+    imageAlt: "Little Bite in ultramarine on ivory beside a painted plate with croissant and latte stickers",
   },
   chatbot: {
     title: "Lim — Ask Anthony Lim's AI",

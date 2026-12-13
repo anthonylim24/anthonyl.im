@@ -7,7 +7,7 @@ import { lazyRetry } from '@/lib/lazyRetry'
 import { LITTLEBITE_ROUTE_METADATA } from '@/lib/routeMetadata'
 import { syncThemeColor } from '@/lib/themeColor'
 import { lbAsset } from './foundation/stickers'
-import { LILAC, tokens } from './foundation/tokens.stylex'
+import { HERO_COLORS, tokens } from './foundation/tokens.stylex'
 import { Wave } from './foundation/Wave'
 import { Hero } from './sections/Hero/Hero'
 import { TopBar } from './sections/TopBar'
@@ -22,7 +22,7 @@ const LittleBiteBelowFold = lazyRetry(() => import('./LittleBiteBelowFold'))
 const LAYER_FIX = `
 .littlebite, .littlebite * { border-color: revert-layer; }
 .littlebite :focus-visible { outline: revert-layer; outline-offset: revert-layer; }
-.littlebite ::selection { background: #6843B2; color: #FFFFFF; }
+.littlebite ::selection { background: #BDD7FE; color: #081332; }
 `
 
 // The two paper tiles, through the asset base so a PR preview resolves them.
@@ -42,7 +42,11 @@ export function LittleBite() {
     }
   }, [])
   useEffect(() => {
-    syncThemeColor('light', { light: LILAC, dark: LILAC })
+    const scheme = window.matchMedia('(prefers-color-scheme: dark)')
+    const sync = () => syncThemeColor(scheme.matches ? 'dark' : 'light', HERO_COLORS)
+    sync()
+    scheme.addEventListener('change', sync)
+    return () => scheme.removeEventListener('change', sync)
   }, [])
 
   return (
@@ -54,7 +58,7 @@ export function LittleBite() {
         <TopBar />
         <main>
           <Hero />
-          <div {...sx(styles.join)}><Wave from="lilac" to="custard" /></div>
+          <div {...sx(styles.join)}><Wave from="hero" to="breakfast" /></div>
           <Suspense fallback={<div id="scan" aria-hidden="true" />}>
             <LittleBiteBelowFold />
           </Suspense>
@@ -75,7 +79,7 @@ const styles = stylex.create({
     fontSize: '17px',
     fontWeight: 500,
     paddingTop: 'clamp(8px, 2svh, 24px)',
-    backgroundColor: 'var(--lb-lilac)',
+    backgroundColor: 'var(--lb-hero)',
     color: 'var(--lb-ink)',
     lineHeight: 1.5,
     fontSynthesis: 'none',

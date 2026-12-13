@@ -115,10 +115,10 @@ export const tone = stylex.create({
   muted: { color: 'var(--lb-ink-muted)' },
   /** Large type on a field. */
   cream: { color: 'var(--lb-cream)' },
-  /** Small type on violet. */
-  onViolet: { color: 'var(--lb-on-violet)' },
+  /** Small type on accent. */
+  onAccent: { color: 'var(--lb-on-accent)' },
   /** Body on the ink field: cream at 82 percent. */
-  creamSoft: { color: 'rgba(255, 250, 239, 0.82)' },
-  /** Violet words on paper. */
-  violet: { color: 'var(--lb-violet-text)' },
+  creamSoft: { color: 'rgba(255, 248, 230, 0.82)' },
+  /** Accent words on paper. */
+  accent: { color: 'var(--lb-accent-text)' },
 })

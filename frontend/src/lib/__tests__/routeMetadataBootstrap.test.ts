@@ -141,7 +141,9 @@ describe('route metadata bootstrap', () => {
       scripted ? `${path.match(/^\/preview\/pr\/\d+/)?.[0] ?? ''}${expected.favicon}` : '/favicon-chat.svg',
     )
     expect(document.head.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href')).toBe(
-      expected === TRIPS_ROUTE_METADATA ? `${path.match(/^\/preview\/pr\/\d+/)?.[0] ?? ''}/apple-touch-icon-trips.png` : '/apple-touch-icon.png',
+      expected === TRIPS_ROUTE_METADATA || expected === LITTLEBITE_ROUTE_METADATA
+        ? `${path.match(/^\/preview\/pr\/\d+/)?.[0] ?? ''}${expected.touchIcon}`
+        : '/apple-touch-icon.png',
     )
   })
 

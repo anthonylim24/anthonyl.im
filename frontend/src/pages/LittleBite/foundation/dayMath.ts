@@ -13,7 +13,13 @@ export function dayTotals(landed: readonly FoodId[]): { kcal: number; protein: n
     totals.carbs += food.carbs
     totals.fat += food.fat
   }
-  return totals
+  // The journal rounds after summing. Rounding each food loses two grams of protein in the pictured day.
+  return {
+    kcal: totals.kcal,
+    protein: Math.round(totals.protein),
+    carbs: Math.round(totals.carbs),
+    fat: Math.round(totals.fat),
+  }
 }
 
 /**

@@ -23,15 +23,15 @@ export interface Food {
 }
 
 export const FOODS: Record<FoodId, Food> = {
-  croissant: { id: 'croissant', name: 'Croissant', kcal: 457, protein: 9, carbs: 52, fat: 24, meal: 'Breakfast', pageTilt: -6 },
-  latte: { id: 'latte', name: 'Latte', kcal: 60, protein: 4, carbs: 6, fat: 2, meal: 'Breakfast', pageTilt: 5 },
-  pancake: { id: 'pancake', name: 'Pancake', kcal: 243, protein: 6, carbs: 30, fat: 10, meal: 'Breakfast', pageTilt: -5 },
-  'scrambled-eggs': { id: 'scrambled-eggs', name: 'Scrambled eggs', kcal: 105, protein: 7, carbs: 1, fat: 8, meal: 'Breakfast', pageTilt: 4 },
-  bacon: { id: 'bacon', name: 'Bacon', kcal: 278, protein: 21, carbs: 1, fat: 21, meal: 'Breakfast', pageTilt: -3 },
-  'chicken-curry': { id: 'chicken-curry', name: 'Chicken curry', kcal: 118, protein: 7, carbs: 7, fat: 7, meal: 'Lunch', pageTilt: 6 },
-  rice: { id: 'rice', name: 'Rice', kcal: 410, protein: 8, carbs: 89, fat: 1, meal: 'Lunch', pageTilt: -4 },
-  'beef-noodle-soup': { id: 'beef-noodle-soup', name: 'Beef noodle soup', kcal: 423, protein: 26, carbs: 47, fat: 14, meal: 'Dinner', pageTilt: 5 },
-  cupcake: { id: 'cupcake', name: 'Cupcake', kcal: 275, protein: 2, carbs: 42, fat: 12, meal: 'Snack', pageTilt: -6 },
+  croissant: { id: 'croissant', name: 'Croissant', kcal: 457, protein: 9.234206, carbs: 51.576419, fat: 23.648576, meal: 'Breakfast', pageTilt: -6 },
+  latte: { id: 'latte', name: 'Latte', kcal: 60, protein: 3.935452, carbs: 6.092248, fat: 2.254832, meal: 'Breakfast', pageTilt: 5 },
+  pancake: { id: 'pancake', name: 'Pancake', kcal: 243, protein: 6.37285, carbs: 30.359192, fat: 10.406409, meal: 'Breakfast', pageTilt: -5 },
+  'scrambled-eggs': { id: 'scrambled-eggs', name: 'Scrambled eggs', kcal: 105, protein: 7.061835, carbs: 1.138093, fat: 7.775794, meal: 'Breakfast', pageTilt: 4 },
+  bacon: { id: 'bacon', name: 'Bacon', kcal: 278, protein: 21.481594, carbs: 1.091311, fat: 20.562595, meal: 'Breakfast', pageTilt: -3 },
+  'chicken-curry': { id: 'chicken-curry', name: 'Chicken curry', kcal: 118, protein: 7.157836, carbs: 7.224112, fat: 7.157836, meal: 'Dinner', pageTilt: 6 },
+  rice: { id: 'rice', name: 'Rice', kcal: 410, protein: 8.49546, carbs: 89.090962, fat: 0.89091, meal: 'Dinner', pageTilt: -4 },
+  'beef-noodle-soup': { id: 'beef-noodle-soup', name: 'Beef noodle soup', kcal: 423, protein: 25.735356, carbs: 47.431951, fat: 14.041736, meal: 'Lunch', pageTilt: 5 },
+  cupcake: { id: 'cupcake', name: 'Cupcake', kcal: 275, protein: 2.222652, carbs: 41.948635, fat: 11.582832, meal: 'Snack', pageTilt: -6 },
 }
 
 /** The nine foods in the order they are eaten. */
@@ -58,7 +58,7 @@ export const GOALS: Goals = { kcal: 2000, protein: 100, carbs: 250, fat: 65 }
 /** Same shape as `DayData` in DayPage.tsx (kept here so content has no component imports). */
 export interface DayContent {
   key: string
-  tone: 'violet' | 'ink'
+  tone: 'accent' | 'ink'
   eyebrow: string
   weekday: string
   goal: number
@@ -86,7 +86,7 @@ export interface SampleDays {
   today: DayContent
   /** Today as Stick it on plays it: all nine foods have a place. 2,369 when all are down. */
   todayFull: DayContent
-  /** 1,577, printed in ink. */
+  /** 1,154, printed in ink. */
   yesterday: DayContent
   /** 1,743, printed in ink. */
   twoDaysAgo: DayContent
@@ -97,7 +97,7 @@ export function sampleDays(now: Date = new Date()): SampleDays {
   return {
     today: {
       key: 'today',
-      tone: 'violet',
+      tone: 'accent',
       eyebrow: 'Today',
       weekday: weekdayName(now, 0),
       goal: GOALS.kcal,
@@ -105,14 +105,14 @@ export function sampleDays(now: Date = new Date()): SampleDays {
     },
     todayFull: {
       key: 'today-full',
-      tone: 'violet',
+      tone: 'accent',
       eyebrow: 'Today',
       weekday: weekdayName(now, 0),
       goal: GOALS.kcal,
       meals: [
         { name: 'Breakfast', foods: ['croissant', 'latte', 'pancake', 'scrambled-eggs', 'bacon'] },
-        { name: 'Lunch', foods: ['chicken-curry', 'rice'] },
-        { name: 'Dinner', foods: ['beef-noodle-soup'] },
+        { name: 'Lunch', foods: ['beef-noodle-soup'] },
+        { name: 'Dinner', foods: ['chicken-curry', 'rice'] },
         { name: 'Snack', foods: ['cupcake'] },
       ],
     },
@@ -124,8 +124,7 @@ export function sampleDays(now: Date = new Date()): SampleDays {
       goal: GOALS.kcal,
       meals: [
         { name: 'Breakfast', foods: ['pancake', 'scrambled-eggs', 'bacon'] },
-        { name: 'Lunch', foods: ['chicken-curry', 'rice'] },
-        { name: 'Dinner', foods: ['beef-noodle-soup'] },
+        { name: 'Dinner', foods: ['chicken-curry', 'rice'] },
       ],
     },
     twoDaysAgo: {
@@ -136,8 +135,8 @@ export function sampleDays(now: Date = new Date()): SampleDays {
       goal: GOALS.kcal,
       meals: [
         { name: 'Breakfast', foods: ['croissant', 'latte'] },
-        { name: 'Lunch', foods: ['chicken-curry', 'rice'] },
-        { name: 'Dinner', foods: ['beef-noodle-soup'] },
+        { name: 'Lunch', foods: ['beef-noodle-soup'] },
+        { name: 'Dinner', foods: ['chicken-curry', 'rice'] },
         { name: 'Snack', foods: ['cupcake'] },
       ],
     },
@@ -152,7 +151,7 @@ export interface WeekDay {
 }
 
 /** Each day's largest food, oldest first, ending on today. The three newest match the three sample days. */
-const WEEK_TOPS: readonly (FoodId | undefined)[] = ['pancake', 'rice', undefined, 'cupcake', 'croissant', 'beef-noodle-soup', 'croissant']
+const WEEK_TOPS: readonly (FoodId | undefined)[] = ['pancake', 'rice', undefined, 'cupcake', 'croissant', 'rice', 'croissant']
 const WEEK_KEYS = ['6-days-ago', '5-days-ago', '4-days-ago', '3-days-ago', 'two-days-ago', 'yesterday', 'today'] as const
 
 /** The largest food of a day, as its place in the week strip shows it. */
@@ -251,7 +250,7 @@ export const HERO = {
   subtitle: 'Snap a photo and Little Bite turns each food into a sticker for your iPhone journal.',
   button: 'See it cut a meal',
   buttonHref: '#scan',
-  screen: 'Little Bite on iPhone showing the week, energy, macros, and stickers for breakfast and dinner.',
+  screen: 'Little Bite on iPhone showing 1,154 kcal for the day, with 626 at breakfast and 528 at dinner.',
   /** With APP_STORE_URL set. */
   statusLive: 'Get Little Bite on the App Store',
 } as const
@@ -328,7 +327,7 @@ export const PAGE_TURN = {
   more: (count: number) => `and ${count} more`,
   /** A day in the week strip: `Yesterday, Tuesday 8`. */
   dayLabel: (eyebrow: string, weekday: string, numeral: string) => `${eyebrow}, ${weekday} ${numeral}`,
-  /** Live region: `Yesterday, Tuesday. 1,577 kilocalories.` */
+  /** Live region: `Yesterday, Tuesday. 1,154 kilocalories.` */
   announce: (eyebrow: string, weekday: string, kcal: number) =>
     `${eyebrow}, ${weekday}. ${kcal.toLocaleString('en-US')} kilocalories.`,
 } as const
@@ -369,7 +368,7 @@ export const FOOTER = {
   disclaimer: 'Calories and nutrients are estimates from photos, not medical or dietary advice.',
   madeBy: 'Made by Anthony Lim.',
   madeByHref: '/',
-  credits: 'Meal photo by Andy Li (Wikimedia Commons, CC0), retouched. Demo stickers made for this page. iPhone screen from Little Bite.',
+  credits: 'Meal photo by Andy Li (Wikimedia Commons, CC0), retouched. Plate and demo stickers made for this page. iPhone screen from Little Bite.',
   /** Shown only once those pages are published. */
   privacyPolicy: 'Privacy policy',
   support: 'Support',

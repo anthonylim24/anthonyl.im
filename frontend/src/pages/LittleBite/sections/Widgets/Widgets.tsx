@@ -31,7 +31,7 @@ import {
  * Home Screen (storyboard 7): the app's four widgets as what they are, the page's own fields, at
  * about their real size on a phone and half as large again on a wide screen, laid out as a Home
  * Screen lays them out. Coded recreations of Widgets/*.swift: same places, same type sizes, same
- * crops, every length a share of `--u`, the side of a small widget. Small type on violet is white
+ * crops, every length a share of `--u`, the side of a small widget. Small type on accent is white
  * where the app sets cream at 74 percent, so it passes AA here.
  *
  * The four the body names, each once, as one block of a Home Screen with straight edges: two
@@ -99,17 +99,17 @@ export function Widgets() {
           <ul {...sx(styles.shelf)}>
             <li {...sx(styles.cell, styles.cellWide)}>
               <div
-                {...sx(styles.widget, styles.medium, styles.violet)}
+                {...sx(styles.widget, styles.medium, styles.accent)}
                 role="img"
                 aria-label={`${WIDGETS.names.today}, ${monthName(now)}. ${figure} kilocalories${pair.length > 0 ? `: ${pair.map((food) => FOODS[food].name).join(', ')}` : ''}`}
               >
                 <Spread foods={pair} places={TODAY_MEDIUM} first={TURN.today} shelf={shelf} />
                 <div {...sx(styles.todayText, styles.todayTextWide)}>
-                  <p {...sx(styles.eyebrow, styles.onViolet)}>
+                  <p {...sx(styles.eyebrow, styles.onAccent)}>
                     {WIDGETS.todayEyebrow} · {monthName(now)}
                   </p>
                   <p {...sx(styles.figure, styles.figureMedium, long && styles.figureMediumLong)}>{figure}</p>
-                  <p {...sx(styles.line, styles.onViolet)}>kcal</p>
+                  <p {...sx(styles.line, styles.onAccent)}>kcal</p>
                 </div>
               </div>
             </li>
@@ -132,14 +132,14 @@ export function Widgets() {
                   />
                 )}
                 <div {...sx(styles.lastText)}>
-                  <p {...sx(styles.eyebrow, tone.violet)}>{WIDGETS.names.last}</p>
+                  <p {...sx(styles.eyebrow, tone.accent)}>{WIDGETS.names.last}</p>
                   <p {...sx(styles.lastName)}>{last ? FOODS[last].name : WIDGETS.lastNone}</p>
                 </div>
               </div>
             </li>
 
             <li {...sx(styles.cell, styles.orderAdd)}>
-              <div {...sx(styles.widget, styles.small, styles.violet)} role="img" aria-label={WIDGETS.names.add}>
+              <div {...sx(styles.widget, styles.small, styles.accent)} role="img" aria-label={WIDGETS.names.add}>
                 <span {...sx(styles.disc)}>
                   <CameraDisc />
                 </span>
@@ -234,7 +234,7 @@ function Spread({ foods, places, first, shelf }: { foods: readonly FoodId[]; pla
   )
 }
 
-/** Seven days on an ink field, ending on today, which stands on the one violet mark (`WeekField`). */
+/** Seven days on an ink field, ending on today, which stands on the one accent mark (`WeekField`). */
 function WeekField({ now, today, shelf }: { now: Date; today: FoodId | undefined; shelf: Shelf }) {
   const week = sampleWeek(now).map((day) => (day.current ? { ...day, top: today } : day))
   const letters = weekLetters(now)
@@ -364,7 +364,7 @@ const styles = stylex.create({
   },
   small: { width: 'var(--u)' },
   medium: { width: 'var(--m)' },
-  violet: {
+  accent: {
     backgroundColor: 'var(--lb-accent)',
     color: 'var(--lb-cream)',
     '--lb-ghost-ink': 'var(--lb-cream)',
@@ -380,7 +380,7 @@ const styles = stylex.create({
     color: 'var(--lb-ink)',
     boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--lb-ink) 12%, transparent)',
   },
-  onViolet: { color: 'var(--lb-on-violet)' },
+  onAccent: { color: 'var(--lb-on-accent)' },
 
   placed: {
     position: 'absolute',
@@ -457,7 +457,7 @@ const styles = stylex.create({
     fontWeight: 700,
     lineHeight: 1.2,
     whiteSpace: 'nowrap',
-    color: 'rgba(255, 250, 239, 0.74)',
+    color: 'rgba(255, 248, 230, 0.74)',
   },
   weekDays: {
     position: 'absolute',
@@ -480,8 +480,8 @@ const styles = stylex.create({
     paddingBottom: u(10),
   },
   // Today's food laps its neighbours from above.
-  dayToday: { zIndex: 1, color: 'var(--lb-on-violet)' },
-  // The one violet mark: a tab rising from the widget's foot.
+  dayToday: { zIndex: 1, color: 'var(--lb-on-accent)' },
+  // The one accent mark: a tab rising from the widget's foot.
   tab: {
     position: 'absolute',
     top: 0,

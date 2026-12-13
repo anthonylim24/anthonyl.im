@@ -30,7 +30,7 @@ export const TODAY_MEDIUM: readonly Place[] = [
 export const LAST_BITE: Place = { x: 0.62, y: 0.8, side: 0.98 }
 /**
  * Seven days: one sticker to a day's column, inside it. A column is inset by `WEEK_INSET` of a
- * small widget's side on each hand (today's violet tab fills exactly that), and a sticker's longer
+ * small widget's side on each hand (today's accent tab fills exactly that), and a sticker's longer
  * edge is the inset column less `WEEK_CLEAR` px, so two neighbours never touch. It is never taller
  * than `WEEK_SIDE` of the widget, the room between the day's letter and its numeral.
  */

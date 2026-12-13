@@ -187,7 +187,7 @@ export const scan = stylex.create({
     letterSpacing: '0.02em',
     fontVariantNumeric: 'lining-nums tabular-nums',
     whiteSpace: 'nowrap',
-    color: 'var(--lb-violet-text)',
+    color: 'var(--lb-accent-text)',
   },
   stepTitle: {
     margin: 0,
@@ -363,7 +363,7 @@ export const print = stylex.create({
     objectFit: 'cover',
   },
   dim: {
-    backgroundColor: 'var(--lb-camera)',
+    backgroundColor: 'var(--lb-viewfinder-shade)',
     opacity: 0,
   },
   lines: {
@@ -399,8 +399,8 @@ export const print = stylex.create({
     padding: { default: '2px 8px', [LARGE]: '3px 10px' },
     borderRadius: '6px',
     // Label stock is the same in both themes: it is printed, and it lies on a photo.
-    backgroundColor: '#FDFAF4',
-    color: '#432778',
+    backgroundColor: '#FFFBF0',
+    color: '#1135AE',
     fontFamily: 'var(--lb-body)',
     fontWeight: 700,
     fontSize: { default: '13px', [LARGE]: '15px' },
@@ -417,7 +417,7 @@ export const print = stylex.create({
     padding: { default: '5px 10px', [LARGE]: '7px 12px' },
     borderRadius: '12px',
     backgroundColor: 'rgba(14, 13, 12, 0.82)',
-    color: '#FFFAEF',
+    color: '#FFF8E6',
     fontFamily: 'var(--lb-body)',
     fontWeight: 700,
     fontSize: { default: '13px', [LARGE]: '15px' },

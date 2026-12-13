@@ -5,7 +5,7 @@ import { layout } from '@/styles/common.stylex'
 import { SECTION_IDS, STREAK } from '../../foundation/content'
 import { stagger, useInViewOnce, useLbMotion, wait } from '../../foundation/motion'
 import { Sticker, type StickerHandle } from '../../foundation/Sticker'
-import { STICKERS, STREAK_IDS } from '../../foundation/stickers'
+import { lbAsset, STICKERS, STREAK_IDS } from '../../foundation/stickers'
 import { frame } from '../../foundation/tokens.stylex'
 import { Measure, SectionHead } from '../../foundation/Type'
 import { text, tone } from '../../foundation/type.stylex'
@@ -71,7 +71,10 @@ export function Streak() {
         <div {...sx(styles.measure)}>
           <ul ref={row} {...sx(styles.row)}>
             {CELLS.map((cell, index) => (
-              <li key={cell.id} {...sx(styles.cell)}>
+              <li key={cell.id} {...sx(styles.cell, cell.earned && styles.earned)}>
+                {cell.earned && (
+                  <img {...sx(styles.plate)} alt="" loading="lazy" src={lbAsset('plate.webp')} width={944} height={944} />
+                )}
                 <span {...sx(styles.shape)} style={{ '--w': cell.width } as CSSProperties}>
                   {cell.earned ? (
                     <span
@@ -173,16 +176,28 @@ const styles = stylex.create({
     padding: 0,
   },
   cell: {
+    position: 'relative',
+    aspectRatio: '1',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     minWidth: 0,
   },
+  earned: { padding: '14%' },
+  plate: {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    borderRadius: '50%',
+    boxShadow: '0 3px 6px #08133226',
+    pointerEvents: 'none',
+  },
   // The die-cut's level box: `--w` is its share of the cell's width.
   shape: {
     position: 'relative',
     display: 'block',
-    width: 'calc(var(--cell) * var(--w))',
+    width: 'calc(100% * var(--w))',
   },
   // A press lands on the badge, a pan goes on to the page.
   badge: {

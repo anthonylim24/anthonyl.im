@@ -19,7 +19,7 @@ import { browserShareEnv, pageAddress, sharePage } from './share'
  * Coming soon, and the footer (direction 3.9). The honest call to action: the app is not on the
  * App Store, so the one thing to do here is pass the page on.
  *
- * Top to bottom: the violet field (the giant word, then the button) with the
+ * Top to bottom: the accent field (the giant word, then the button) with the
  * mark standing across its lower edge; the paper the mark's lower half stands on; then the
  * footer. A strip of screenshots, when there is one, goes between those last two (see STRIP).
  *
@@ -78,7 +78,7 @@ export function Closing() {
   return (
     <section id={id} aria-labelledby={`${id}-title`} {...sx(styles.section)}>
       <Field
-        tone="violet"
+        tone="accent"
         minHeight={FIELD_MIN}
         edge={
           <>
@@ -95,13 +95,13 @@ export function Closing() {
           <div {...sx(styles.action)}>
             {APP_STORE_URL === null ? (
               <>
-                <FieldTag on="violet" onClick={() => void share()} {...warm}>
+                <FieldTag on="accent" onClick={() => void share()} {...warm}>
                   {CLOSING.button}
                 </FieldTag>
                 <Copied stamp={toast} />
               </>
             ) : (
-              <FieldTag on="violet" href={APP_STORE_URL} {...warm}>
+              <FieldTag on="accent" href={APP_STORE_URL} {...warm}>
                 {HERO.statusLive}
               </FieldTag>
             )}
@@ -202,7 +202,7 @@ const styles = stylex.create({
     borderStyle: 'solid',
     borderColor: 'currentColor',
     borderRadius: '10px',
-    color: 'var(--lb-on-violet)',
+    color: 'var(--lb-on-accent)',
     whiteSpace: 'nowrap',
   },
   // The paper the mark's lower part stands on: the footer's rule is 64px under the disc (which is

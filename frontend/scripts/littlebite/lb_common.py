@@ -4,17 +4,18 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw
 
-# id, name, kcal, protein, carbs, fat, meal, tilt, widths   (direction section 3 and 6.3)
+# Keep fractional grams from Little Bite’s week fixture until the day is summed.
+# id, name, kcal, protein, carbs, fat, meal, tilt, widths
 FOODS = [
-    ("croissant", "Croissant", 457, 9, 52, 24, "Breakfast", -7, [320, 640, 1040]),
-    ("latte", "Latte", 60, 4, 6, 2, "Breakfast", 6, [320, 640, 760]),
-    ("pancake", "Pancake", 243, 6, 30, 10, "Breakfast", -5, [320, 640, 960]),
-    ("scrambled-eggs", "Scrambled eggs", 105, 7, 1, 8, "Breakfast", 4, [320, 640, 960]),
-    ("bacon", "Bacon", 278, 21, 1, 21, "Breakfast", -3, [320, 640, 960]),
-    ("chicken-curry", "Chicken curry", 118, 7, 7, 7, "Lunch", 6, [320, 640, 960]),
-    ("rice", "Rice", 410, 8, 89, 1, "Lunch", -4, [320, 640, 960]),
-    ("beef-noodle-soup", "Beef noodle soup", 423, 26, 47, 14, "Dinner", 5, [320, 640, 960]),
-    ("cupcake", "Cupcake", 275, 2, 42, 12, "Snack", -6, [320, 640, 960]),
+    ("croissant", "Croissant", 457, 9.234206, 51.576419, 23.648576, "Breakfast", -7, [320, 640, 1040]),
+    ("latte", "Latte", 60, 3.935452, 6.092248, 2.254832, "Breakfast", 6, [320, 640, 760]),
+    ("pancake", "Pancake", 243, 6.37285, 30.359192, 10.406409, "Breakfast", -5, [320, 640, 960]),
+    ("scrambled-eggs", "Scrambled eggs", 105, 7.061835, 1.138093, 7.775794, "Breakfast", 4, [320, 640, 960]),
+    ("bacon", "Bacon", 278, 21.481594, 1.091311, 20.562595, "Breakfast", -3, [320, 640, 960]),
+    ("chicken-curry", "Chicken curry", 118, 7.157836, 7.224112, 7.157836, "Dinner", 6, [320, 640, 960]),
+    ("rice", "Rice", 410, 8.49546, 89.090962, 0.89091, "Dinner", -4, [320, 640, 960]),
+    ("beef-noodle-soup", "Beef noodle soup", 423, 25.735356, 47.431951, 14.041736, "Lunch", 5, [320, 640, 960]),
+    ("cupcake", "Cupcake", 275, 2.222652, 41.948635, 11.582832, "Snack", -6, [320, 640, 960]),
 ]
 # days, tilt (the first three are the storyboard's -4, +3, -5; neighbours alternate sign)
 STREAKS = [(3, -4), (7, 3), (14, -5), (30, 4), (100, -3), (365, 5)]

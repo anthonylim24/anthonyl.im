@@ -47,14 +47,14 @@ describe("injectPreviewMeta", () => {
     }
   });
 
-  test("gives Trips its own Home Screen icon, and the other apps the shared one", () => {
+  test("gives Trips and Little Bite their own Home Screen icons", () => {
     for (const [path, icon] of [
       ["/trips", "/apple-touch-icon-trips.png"],
       ["/trips/tokyo/day/1", "/apple-touch-icon-trips.png"],
       ["/", "/apple-touch-icon.png"],
       ["/breathwork/session", "/apple-touch-icon.png"],
       ["/lab", "/apple-touch-icon.png"],
-      ["/littlebite", "/apple-touch-icon.png"],
+      ["/littlebite", "/apple-touch-icon-littlebite.png"],
     ] as const) {
       const links = [...render(path).matchAll(/<link rel="apple-touch-icon"[^>]*href="([^"]*)"/g)].map((m) => m[1]);
       expect(links).toEqual([icon]);
