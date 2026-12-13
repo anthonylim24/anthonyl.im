@@ -5,6 +5,7 @@ import { config } from "./src/config";
 import { REVIEW_SWEEP_MS } from "./src/trips/reviewWorker";
 import { onShutdown } from "./src/shutdown";
 import { clientKey, createRateLimit } from "./src/middleware/rateLimit";
+import { checkPreviewClerkKeys } from "./src/middleware/clerkAuth";
 import { bootIgWorker } from "./src/igPlaces/wire";
 import { createAgentSessionRouter } from "./src/routes/agentSession";
 import { parseAgentOnBehalfOf, parseAllowedRedirectHosts } from "./src/agentTasks";
@@ -161,15 +162,14 @@ const readinessChecks: HealthCheck[] = [
     },
   },
 ];
-if (config.clerkSecretKey) {
+if (preview && previewClerk === "development") {
+  readinessChecks.push({ name: "clerk", run: (signal) => checkPreviewClerkKeys(signal, config) });
+} else if (config.clerkSecretKey) {
   readinessChecks.push(
     httpCheck("clerk", `${CLERK_FRONTEND_API}/v1/environment`, {
       headers: clerkProxyHeaders(new Headers(), { secretKey: config.clerkSecretKey, proxyUrl: config.clerkProxyUrl }),
     }),
   );
-}
-if (config.clerkPreviewJwksUrl) {
-  readinessChecks.push(httpCheck("clerk", config.clerkPreviewJwksUrl));
 }
 if (config.supabaseUrl && config.supabaseServiceKey) {
   readinessChecks.push(

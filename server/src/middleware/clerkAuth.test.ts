@@ -1,5 +1,5 @@
 import { test, expect, describe, mock } from 'bun:test';
-import { createClerkAuth } from './clerkAuth';
+import { checkPreviewClerkKeys, createClerkAuth } from './clerkAuth';
 import { Hono } from 'hono';
 
 describe('createClerkAuth', () => {
@@ -68,6 +68,24 @@ describe('createClerkVerifier', () => {
     };
     return { jwk, sign };
   }
+
+  test('preview readiness requires a reachable, usable signing key set', async () => {
+    const key = signingKey('ins_preview');
+    let response = Response.json({ keys: [key.jwk] });
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => response });
+    const check = () => checkPreviewClerkKeys(AbortSignal.timeout(2000), { clerkPreviewJwksUrl: server.url.href });
+    try {
+      await check();
+      response = Response.json({ keys: [] });
+      await expect(check()).rejects.toThrow('no signing keys');
+      response = Response.json({ keys: [{ kid: 'invalid' }] });
+      await expect(check()).rejects.toThrow();
+      response = new Response(null, { status: 404 });
+      await expect(check()).rejects.toThrow('404');
+    } finally {
+      await server.stop(true);
+    }
+  });
 
   test('verifies a session token and fetches the signing keys only once', async () => {
     const key = signingKey('ins_1');

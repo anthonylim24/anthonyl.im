@@ -50,6 +50,7 @@ describe("railwayOrigin", () => {
   test("railwayOriginsIn pulls each address out of a comment once", () => {
     expect(railwayOriginsIn(`Deployed to [site](${URL_A}) and ${URL_A}/health, not https://example.com`)).toEqual([URL_A]);
     expect(railwayOriginsIn("nothing here")).toEqual([]);
+    expect(railwayOriginsIn(`${URL_A}.example.com ${URL_A}:8443 ${URL_A}@example.com`)).toEqual([]);
   });
 });
 
@@ -65,6 +66,14 @@ test("previewHostForPr is the host Railway generates for the PR environment", ()
 });
 
 describe("findPreviewUrls", () => {
+  test("finds Railway on later pages of a long review", async () => {
+    const { impl } = fakeFetch({
+      [COMMENTS]: Array(100).fill({ body: "review" }),
+      [`${COMMENTS}&page=2`]: [{ user: RAILWAY, body: BOT_COMMENT }],
+    });
+    expect(await findPreviewUrls({ pr: 7, botAuthor: true, fetchImpl: impl })).toEqual([BOT_URL]);
+  });
+
   test("the Clerk helper only sees the member project, even when the isolated build finishes first", async () => {
     const { impl } = fakeFetch({ [COMMENTS]: [{ user: RAILWAY, body: BOT_COMMENT }] });
     expect(await findPreviewUrls({ pr: 7, fetchImpl: impl })).toEqual([]);
@@ -132,9 +141,28 @@ describe("waitForPreview", () => {
   });
 
   test("never defaults to the member project when GitHub fails to return the author", async () => {
-    const { impl, calls } = fakeFetch({ ...github, "/pulls/7": 503 });
+    const { impl, calls } = fakeFetch({ ...github, "/pulls/7": { head: { sha: SHA } } });
     await expect(waitForPreview({ pr: 7, sha: SHA, fetchImpl: impl, timeoutMs: 0 })).rejects.toThrow(/author/);
     expect(calls).toHaveLength(1);
+  });
+
+  test("retains GitHub errors when reading the author", async () => {
+    const { impl } = fakeFetch({ ...github, "/pulls/7": 503 });
+    await expect(waitForPreview({ pr: 7, sha: SHA, fetchImpl: impl, timeoutMs: 0 })).rejects.toThrow(/GitHub returned HTTP 503/);
+  });
+
+  test("a broken first deployment cannot prevent a working preview from being checked", async () => {
+    const next = "https://renamed-pr-7.up.railway.app";
+    const { impl } = fakeFetch({
+      ...github,
+      [COMMENTS]: [{ user: RAILWAY, body: `${MEMBER_COMMENT} [Web](${next})` }],
+      [`${next}/health`]: { preview: true, commit: SHA },
+    });
+    const fetchImpl = (async (...args: Parameters<typeof fetch>) => {
+      if (String(args[0]) === `${URL_A}/health`) return new Response("<html>offline</html>");
+      return impl(...args);
+    }) as typeof fetch;
+    expect(await waitForPreview({ pr: 7, fetchImpl, timeoutMs: 0 })).toMatchObject({ url: next });
   });
 
   test("reports a failed comment lookup separately from a missing Railway address", async () => {

@@ -7,7 +7,9 @@ Every same-repo pull request from a project member gets a preview of the whole a
 Railway can post two projects on the same pull request. The preview helper reads the PR author's GitHub account type and selects the matching project ID from Railway's comment. The account that pushed the latest commit can differ from the author.
 
 - Human authors use `anthonyl.im` for development Clerk sign-in and the full API. The screenshot login helper reads only this project's address.
-- Bot authors use `anthonyl-im-bot-previews`. Sign in with the same development Clerk account. Trips stores data in memory for the life of the preview process. Instagram imports are unavailable. CI requires `/health` to report `clerk: "development"` and skips Dependabot PRs even when Railway builds them.
+- Bot authors use `anthonyl-im-bot-previews`. Sign in with the same development Clerk account. Trips stores data in memory for the life of the preview process. Instagram imports are unavailable.
+
+CI checks both projects for the exact commit, disabled background jobs and development Clerk sign-in. It checks the publishable key in the browser bundle and uses `/health/ready` to confirm the server can fetch and parse Clerk's signing keys. CI skips Dependabot PRs even when Railway builds them.
 
 Both projects require the session's authorized party (`azp`) to match the HTTPS origin of the deployment's `RAILWAY_PUBLIC_DOMAIN`. Sign in separately on each preview. A preview without a public domain reports Clerk as off.
 

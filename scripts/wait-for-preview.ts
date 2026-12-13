@@ -11,7 +11,8 @@
  * GitHub allows 60 requests an hour.
  * Prints `{ pr, url, commit, clerk }` on success. Exit 1 on timeout; the
  * default is 15 minutes, since each push builds the whole image.
- * Clerk-gated `/trips` pages need `bun scripts/clerk-agent-login.ts`.
+ * Sign in to `/trips` with development Clerk. Member previews also support
+ * `bun scripts/clerk-agent-login.ts`.
  * docs/pr-previews.md has the rest.
  */
 import { ObsoletePreviewError, waitForPreview } from "../server/src/railwayPreview";

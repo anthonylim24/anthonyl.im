@@ -11,7 +11,7 @@
 
 const GITHUB_API = "https://api.github.com";
 const RAILWAY_HOST_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.up\.railway\.app$/;
-const RAILWAY_URL_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.up\.railway\.app\b/gi;
+const RAILWAY_URL_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.up\.railway\.app(?=$|[/?#\s)"'<>\]|,])/gi;
 
 export const DEFAULT_PREVIEW_REPO = "anthonylim24/anthonyl.im";
 
@@ -115,23 +115,26 @@ export async function pullRequestHead(pr: number, deps: Deps = {}): Promise<stri
  */
 export async function findPreviewUrls(opts: { pr: number; botAuthor?: boolean } & Deps): Promise<string[]> {
   const repo = opts.repo ?? DEFAULT_PREVIEW_REPO;
-  const comments = await github<Array<{ body?: string; user?: { login?: string; type?: string } }>>(
-    `/repos/${repo}/issues/${opts.pr}/comments?per_page=100`,
-    opts,
-  );
+  const path = `/repos/${repo}/issues/${opts.pr}/comments?per_page=100`;
+  type Comment = { body?: string; user?: { login?: string; type?: string } };
   const found = new Set<string>();
   const project = opts.botAuthor ? BOT_PROJECT : MEMBER_PROJECT;
-  for (const comment of comments ?? []) {
-    if (comment.user?.type !== "Bot" || comment.user.login !== "railway-app[bot]") continue;
-    const [legacy, ...sections] = (comment.body ?? "").split('<!-- railway-project-id="');
-    // Before Railway added project markers, only the member project existed.
-    if (!sections.length && !opts.botAuthor) {
-      for (const origin of railwayOriginsIn(legacy)) found.add(origin);
+  for (let page = 1; ; page++) {
+    const comments = await github<Comment[]>(page === 1 ? path : `${path}&page=${page}`, opts);
+    if (!comments) break;
+    for (const comment of comments) {
+      if (comment.user?.type !== "Bot" || comment.user.login !== "railway-app[bot]") continue;
+      const [legacy, ...sections] = (comment.body ?? "").split('<!-- railway-project-id="');
+      // Before Railway added project markers, only the member project existed.
+      if (!sections.length && !opts.botAuthor) {
+        for (const origin of railwayOriginsIn(legacy)) found.add(origin);
+      }
+      for (const section of sections) {
+        if (!section.startsWith(`${project}"`)) continue;
+        for (const origin of railwayOriginsIn(section)) found.add(origin);
+      }
     }
-    for (const section of sections) {
-      if (!section.startsWith(`${project}"`)) continue;
-      for (const origin of railwayOriginsIn(section)) found.add(origin);
-    }
+    if (comments.length < 100) break;
   }
   const usual = `https://${previewHostForPr(opts.pr)}`;
   return found.has(usual) ? [usual, ...[...found].filter((origin) => origin !== usual)] : [...found];
@@ -172,7 +175,11 @@ export async function waitForPreview(
   for (;;) {
     const signal = AbortSignal.timeout(10_000);
     const poll = { ...opts, signal };
-    const pull = await pullRequest(opts.pr, poll).catch(() => null);
+    let lookupError: string | undefined;
+    const pull = await pullRequest(opts.pr, poll).catch((err) => {
+      lookupError = err instanceof Error ? err.message : String(err);
+      return null;
+    });
     if (pull?.state === "closed") {
       throw new ObsoletePreviewError(`preview not ready for PR ${opts.pr}: the pull request is closed. Railway removes closed PR previews.`);
     }
@@ -181,7 +188,9 @@ export async function waitForPreview(
     }
     sha ??= pull?.head?.sha;
     try {
-      if (!sha) {
+      if (lookupError && !(fixed && sha)) {
+        lastError = lookupError;
+      } else if (!sha) {
         lastError = `could not read the head commit of PR ${opts.pr} from GitHub`;
       } else if (!fixed && !pull?.user?.type) {
         lastError = `could not read the author of PR ${opts.pr} from GitHub`;
@@ -189,13 +198,22 @@ export async function waitForPreview(
         const candidates = fixed ? [fixed] : await findPreviewUrls({ ...poll, botAuthor: pull?.user?.type === "Bot" });
         if (candidates.length === 0) lastError = "Railway's bot has not posted the preview's address yet";
         for (const url of candidates) {
-          const res = await fetchImpl(`${url}/health`, { cache: "no-store", signal });
-          if (!res.ok) {
-            lastError = `${url}/health answered ${res.status}`;
+          // A previous deployment can be asleep, offline or serving an HTML
+          // error page. Give each posted origin its own chance to answer.
+          let health: PreviewHealth;
+          try {
+            const res = await fetchImpl(`${url}/health`, {
+              cache: "no-store",
+              redirect: "error",
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            health = (await res.json()) as PreviewHealth;
+          } catch (error) {
+            lastError = `${url}/health: ${error instanceof Error ? error.message : String(error)}`;
             continue;
           }
-          const health = (await res.json()) as PreviewHealth;
-          if (health.preview !== true) {
+          if (health?.preview !== true) {
             lastError = `${url}/health does not say it is a preview`;
           } else if (typeof health.commit !== "string") {
             lastError = `${url}/health reports no commit`;

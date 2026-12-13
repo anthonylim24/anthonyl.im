@@ -7,13 +7,38 @@ import { isPreviewEnvironment, railwayPublicHost } from '../railwayEnv';
 
 type SigningKey = JsonWebKey & { kid: string };
 
-async function fetchClerkJwks(url: string, secretKey?: string): Promise<SigningKey[]> {
+const CLERK_JWKS_URL = 'https://api.clerk.com/v1/jwks';
+
+async function fetchClerkJwks(url: string, secretKey?: string, signal = AbortSignal.timeout(5_000)): Promise<SigningKey[]> {
   const res = await fetch(url, {
     headers: secretKey ? { Authorization: `Bearer ${secretKey}` } : undefined,
-    signal: AbortSignal.timeout(5_000),
+    redirect: 'error',
+    signal,
   });
   if (!res.ok) throw new Error(`Clerk JWKS answered ${res.status}`);
   return ((await res.json()) as { keys: SigningKey[] }).keys;
+}
+
+function signingPems(keys: SigningKey[]) {
+  if (!Array.isArray(keys)) throw new Error('Invalid Clerk signing keys');
+  const pems = new Map<string, string>();
+  for (const key of keys) {
+    if (!key.kid) throw new Error('Clerk signing key has no ID');
+    const publicKey = createPublicKey({ key, format: 'jwk' });
+    pems.set(key.kid, publicKey.export({ type: 'spki', format: 'pem' }) as string);
+  }
+  return pems;
+}
+
+// Readiness must exercise the same key source and parsing as sign-in.
+export async function checkPreviewClerkKeys(
+  signal: AbortSignal,
+  { clerkSecretKey, clerkPreviewJwksUrl }: { clerkSecretKey?: string; clerkPreviewJwksUrl?: string },
+) {
+  const url = clerkSecretKey ? CLERK_JWKS_URL : clerkPreviewJwksUrl;
+  if (!url) throw new Error('Missing Clerk configuration');
+  const keys = await fetchClerkJwks(url, clerkSecretKey, signal);
+  if (!signingPems(keys).size) throw new Error('Clerk returned no signing keys');
 }
 
 // @clerk/backend empties its key cache every 5 minutes when it verifies with
@@ -52,10 +77,7 @@ export function createClerkVerifier(
     triedAt = now();
     fetching = fetchJwks()
       .then((keys) => {
-        pems = new Map(keys.map((key) => [
-          key.kid,
-          createPublicKey({ key, format: 'jwk' }).export({ type: 'spki', format: 'pem' }) as string,
-        ]));
+        pems = signingPems(keys);
         fetchedAt = now();
       })
       .finally(() => { fetching = null; });
@@ -91,7 +113,7 @@ function clerkVerifierFor(secretKey: string | undefined) {
   if (!secretKey) return async (): Promise<{ sub: string }> => { throw new Error('CLERK_SECRET_KEY is not set'); };
   let verify = verifiers.get(secretKey);
   if (!verify) {
-    verify = createClerkVerifier(() => fetchClerkJwks('https://api.clerk.com/v1/jwks', secretKey));
+    verify = createClerkVerifier(() => fetchClerkJwks(CLERK_JWKS_URL, secretKey));
     verifiers.set(secretKey, verify);
   }
   return verify;
