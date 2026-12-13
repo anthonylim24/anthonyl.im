@@ -2835,6 +2835,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     // window the balls stay large enough to see and new arrivals replace older ones sooner.
     const total = Math.min(pitCap, p.count + p.pending + Math.floor(n))
     const bed = pitTopUp(p.count, p.pending, Math.floor(n), pitCap, pitArea(), pitFill(total, pitCap), unit, MIN_BALL_PX)
+    p.size = bed.size
+    p.keep = bed.keep
     // One bounded live bed with a streaming backlog. Reduced motion only
     // needs the final bed. Never pack the whole backlog into one message.
     p.pending = reducedMotion ? bed.pending : Math.min(Number.MAX_SAFE_INTEGER, p.pending + Math.floor(n))
@@ -3749,7 +3751,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const sent = performance.now()
     note(cpuMs, sent - began)
     if (!rehearsing && !reducedMotion) pressure.sample()
-    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.awake ?? 0, pit?.count ?? 0, pit?.simS ?? 0, pit ? pit.pending + pit.dropping : 0])
+    if (import.meta.env.DEV) (window as { __limFrame?: (info: unknown, split: number[]) => void }).__limFrame?.(renderer.info.render, [simmed - began, drawn - simmed, sent - drawn, pit?.ms ?? 0, pit?.awake ?? 0, pit?.count ?? 0, pit?.simS ?? 0, pit ? pit.pending + pit.dropping : 0, pit?.size ?? 0, pit?.keep ?? 0])
     if (opts.onAnchor) {
       lim.attach(headTopRest, tmp)
       const [ax, ay] = toHost(tmp)

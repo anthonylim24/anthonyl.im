@@ -57,6 +57,7 @@ try {
         return {
           gpu: p95(window.sceneStats.spans), display: gap(frames), updates: gap(updates),
           coverage: 1000 * delta(7) / delta(0), n: frames.at(-1)[6], pending: frames.at(-1)[8],
+          size: frames.at(-1)[9], capacity: frames.at(-1)[10],
           peakAwake: Math.max(...frames.map(r => r[5])), minLive: Math.min(...frames.map(r => r[6])),
           errors: window.sceneStats.errors.slice(0, 2),
         }
@@ -65,7 +66,9 @@ try {
       if (result.errors.length || result.gpu == null || result.display == null || result.updates == null || !Number.isFinite(result.coverage)) {
         throw Error('Invalid sample. Check WebGPU timestamps and use a development build.')
       }
-      if (result.gpu >= 10 || result.display >= 19 || result.updates >= 35 || result.coverage < 0.95 ||
+      const capacity = expected || 12000
+      if (!(result.size > 0 && result.size < 1) || result.capacity !== capacity ||
+        result.gpu >= 10 || result.display >= 19 || result.updates >= 35 || result.coverage < 0.95 ||
         (expected && (result.n !== expected || result.pending)) ||
         (['pile', 'mixed', 'recycled', 'full'].includes(phase) && result.minLive !== expected)) process.exitCode = 1
     }
