@@ -309,7 +309,7 @@ export function TripsLayout() {
           </span>
           {CLERK_ENABLED && !DEV_BEARER && !copyMode ? (
             <span {...sx(s.account)}>
-              <UserButton afterSignOutUrl="/" />
+              <UserButton />
             </span>
           ) : null}
         </div>

@@ -8,7 +8,9 @@ vi.mock('@clerk/clerk-react', () => ({
   SignedIn: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   SignedOut: () => null,
   SignInButton: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  SignOutButton: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  SignOutButton: ({ children, redirectUrl }: { children: React.ReactNode; redirectUrl?: string }) => (
+    <span data-testid="sign-out" data-redirect={redirectUrl}>{children}</span>
+  ),
   useUser: () => ({ user: { fullName: 'Breath', imageUrl: '', primaryEmailAddress: { emailAddress: 'b@example.com' } } }),
 }))
 
@@ -84,6 +86,11 @@ describe('Clear all data, signed in', () => {
 })
 
 describe('Account sync status', () => {
+  it('returns to BreathFlow after sign-out', () => {
+    render(<SettingsAccount />)
+    expect(screen.getByTestId('sign-out')).toHaveAttribute('data-redirect', '/breathwork')
+  })
+
   it.each([
     [{ tag: 'pulling', userId: 'u', seq: 1, attempt: 0, conflicts: 0 }, 'Syncing…'],
     [{ ...ready, dirty: true }, 'Syncing…'],
