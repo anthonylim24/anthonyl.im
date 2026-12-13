@@ -137,6 +137,11 @@ describe("waitForPreview", () => {
     expect(calls).toHaveLength(1);
   });
 
+  test("reports a failed comment lookup separately from a missing Railway address", async () => {
+    const { impl } = fakeFetch({ ...github, [COMMENTS]: 403 });
+    await expect(waitForPreview({ pr: 7, fetchImpl: impl, timeoutMs: 0 })).rejects.toThrow(/GitHub returned HTTP 403/);
+  });
+
   test("resolves once /health reports the head commit", async () => {
     let polls = 0;
     const { impl } = fakeFetch(github);

@@ -93,7 +93,8 @@ async function github<T>(path: string, deps: Deps): Promise<T | null> {
       ...(deps.token ? { Authorization: `Bearer ${deps.token}` } : {}),
     },
   });
-  if (!res.ok) return null;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GitHub returned HTTP ${res.status} for ${path}`);
   return (await res.json()) as T;
 }
 

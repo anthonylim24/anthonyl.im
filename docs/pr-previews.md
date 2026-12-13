@@ -51,4 +51,6 @@ Never sign the screenshot user in to production `/trips` for screenshots.
 
 Both projects use PR Environments with base `preview`, a Railway-provided domain and "Wait for CI" off (the check waits for the deployment). Keep [Bot PR Environments](https://docs.railway.com/environments#bot-pr-environments) off on `anthonyl.im`.
 
+Leave service watch paths empty. CI checks the latest commit of an eligible PR even when its last push touches only documentation. Filtering those pushes leaves the preview serving an older commit.
+
 Enable bot PRs only on `anthonyl-im-bot-previews`. Its `bot-preview` service follows `main` with the repo Dockerfile, health check `/health` and app sleeping enabled. Keep this project credential-free. Its only custom variables are `IG_WORKER_ENABLED`, `TRIPS_REVIEW_WORKER` and `VITE_ENABLE_SERVICE_WORKER`, all set to `false`. Railway can also build an isolated copy of member PRs here.
