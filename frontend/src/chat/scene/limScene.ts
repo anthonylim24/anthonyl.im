@@ -4119,9 +4119,15 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // Room for one more: the oldest thing not being worn makes way.
       // Reserve the slot of a bean that will grow back. Otherwise a full
       // stage exceeds the saved and chat inventory limits when it returns.
-      const live = toys.filter((toy) => toy.backAt !== Infinity)
-      // A narrow stage has two seats' worth of floor: fewer things before the oldest makes way.
-      if (live.length >= (reach < 3 ? 8 : MAX_ITEMS)) removeToy(live.find((toy) => !toy.worn && toy !== held) ?? live[0], true)
+      const occupied = toys.filter((toy) => toy.backAt !== Infinity)
+      if (occupied.length >= (reach < 3 ? 8 : MAX_ITEMS)) {
+        const oldest = occupied.find((toy) => onStage(toy) && toy !== held)
+        if (!oldest) {
+          notice('All the toys are busy. Try again in a moment.')
+          return
+        }
+        removeToy(oldest, true)
+      }
       // With motion reduced nothing falls: it is simply there, on the floor.
       const toy = addToy(spec, spec.name === 'jelly bean', spec.traits.includes('floaty') ? 1.4 : reducedMotion ? 0 : topY + 0.5)
       active(true)
