@@ -52,16 +52,16 @@ export type SwarmWorld = {
 const MAX_STEPS = 4
 // Allow half a millisecond of scheduler jitter before adding a substep.
 // Otherwise a 16.7 ms frame pays for three passes and a 16.6 ms frame for two.
-const SMALL_STEP = 1 / 120
 const JITTER = 0.0005
-const NEAR = 1.44
+const SWEEP_RATIO2 = 0.8 ** 2
+const NEAR = 1.18
 /** Seconds slow and supported before a ball sleeps, and how slow is slow. */
-const SLEEP_S = 0.2
+const SLEEP_S = 0.13
 const SLEEP_SPEED = 0.3
 /** A ball that has kept touching something, never faster than `SETTLE_SPEED`, for `SETTLE_S` sleeps too: the
  * bottom of a deep heap is squeezed by the weight on it and never quite goes still, which kept a pit of thousands
  * awake (and costing a frame's worth a step) for good. */
-const SETTLE_S = 1
+const SETTLE_S = 0.45
 const SETTLE_SPEED = 1
 /** A ball that has kept touching something and stayed within `HELD_REACH` of its radius of one spot for
  * `SETTLE_S` sleeps as well: one wedged between sleeping neighbours is pushed back and forth by them, a centimetre
@@ -69,6 +69,13 @@ const SETTLE_SPEED = 1
 const HELD_REACH = 1
 /** A sleeping ball hit harder than this wakes; softer, it stands firm. */
 const WAKE_SPEED = 1.6
+// Compare the normal speed transferred in an elastic impact, with mass
+// proportional to volume. Swept and discrete contacts share the threshold.
+function wakesOnImpact(ri: number, rj: number, closing: number) {
+  const incoming = ri * ri * ri
+  const resting = rj * rj * rj
+  return 2 * incoming * closing > WAKE_SPEED * (incoming + resting)
+}
 const FLOOR_BOUNCE = 0.55
 const MOVER_BOUNCE = 0.4
 /** Approaches slower than this do not bounce. */
@@ -80,6 +87,7 @@ const DAMPING = 0.25
 const MAX_SPEED = 14
 /** One ball's mass, against a soft body's mass of 1 per unit of its own (Lim is 6). */
 const BALL_MASS = 0.04
+const REFERENCE_RADIUS = 0.1
 /** A body whose surface comes at a ball slower than this is resting there: it does not wake the ball. */
 const MOVER_REST = 0.45
 /** A ball must come at a body faster than this to push it. */
@@ -113,7 +121,7 @@ const CONE_SOFT = 0.18
  * Measured in the page at 1280 x 800, a 5,000-ball pour: the pit reaches `awake == 0` where it used to bottom
  * out at 29 and climb back to 197. And the pour settles in 5 wall seconds against 11.5. */
 const PASSES = 3
-const DEEP = 0.08
+const DEEP = 0.025
 
 export class Swarm {
   readonly cap: number
@@ -150,13 +158,14 @@ export class Swarm {
   private readonly fifo: Uint32Array
   private oldest = 0
   private steps = 0
+  private relaxCursor = 0
   /** Each ball's cell in the grid over the stage: x-major, then y, then z, so a cell's z-neighbours sit side by side. */
   private readonly cell: Int32Array
   private cellStart = new Int32Array(1)
   private readonly cellItems: Int32Array
   /** The grid's cell, a ball across: the biggest live ball's diameter, taken again each sort. */
   // A substep's grid is immutable. Save close pairs in visit order for
-  // the other projections. Overflow and wake-ups switch back to a grid walk.
+  // the other projections. Overflow switches back to a grid walk.
   private readonly neighbours: Int32Array
   private readonly offsets: Int32Array
   private reusable = false
@@ -250,18 +259,21 @@ export class Swarm {
   }
 
   /**
-   * A thump on the floor at (x, z): every ball within `radius` wakes and is thrown up and out, hardest at the
-   * middle. `power` is the throw's speed there.
+   * A floor impact loses strength through the depth of the bed. Leave
+   * sleepers at the fringe alone when the kick cannot overcome static grip.
    */
-  shock(x: number, z: number, power: number, radius: number) {
+  shock(x: number, z: number, power: number, radius: number, floor = 0) {
+    if (radius <= 0) return
     const { p, v } = this
     for (let i = 0; i < this.count; i++) {
       const k = i * 3
       const dx = p[k] - x
       const dz = p[k + 2] - z
-      const d = Math.hypot(dx, dz)
-      if (d > radius) continue
+      const height = Math.max(0, p[k + 1] - this.r[i] - floor)
+      const d = Math.sqrt(dx * dx + dz * dz + height * height)
+      if (d >= radius) continue
       const f = power * (1 - d / radius) ** 2
+      if (this.asleep[i] && f < SLEEP_SPEED) continue
       this.rouse(i)
       const out = d > 1e-4 ? (f * 0.6) / d : 0
       v[k] += dx * out
@@ -270,7 +282,7 @@ export class Swarm {
     }
   }
 
-  step(dt: number, world: SwarmWorld) {
+  step(dt: number, world: SwarmWorld, hz: 60 | 90 | 120 = 120) {
     if (!this.count || dt <= 0) return
     for (const m of world.movers) {
       m.push[0] = m.push[1] = m.push[2] = 0
@@ -285,7 +297,8 @@ export class Swarm {
     // roused since (a pour's first batch, a thump on a settled pit) is moving and needs every small step.
     let stirred = false
     for (let i = 0; i < this.count && !stirred; i++) stirred = !this.asleep[i]
-    const n = stirred ? Math.min(MAX_STEPS, Math.max(1, Math.ceil((dt - JITTER) / SMALL_STEP))) : 1
+    const interval = 1 / hz
+    const n = stirred ? Math.min(MAX_STEPS, Math.max(1, Math.ceil((dt - JITTER) / interval))) : 1
     const h = dt / n
     for (let s = 0; s < n; s++) this.small(h, world)
     this.unhang(world)
@@ -311,7 +324,7 @@ export class Swarm {
       p0[k + 2] = p[k + 2]
       v[k + 1] -= w.gravity * h
       const travel2 = (v[k] ** 2 + v[k + 1] ** 2 + v[k + 2] ** 2) * h * h
-      if (travel2 > r[i] * r[i]) fast2 = Math.max(fast2, travel2)
+      if (travel2 > SWEEP_RATIO2 * r[i] * r[i]) fast2 = Math.max(fast2, travel2)
       p[k] += v[k] * keep * h
       p[k + 1] += v[k + 1] * keep * h
       p[k + 2] += v[k + 2] * keep * h
@@ -320,7 +333,18 @@ export class Swarm {
     // sleeping balls are already in, so a step with nothing awake skips the lot.
     if (moving) {
       this.sort(w)
-      if (fast2) this.sweep(Math.sqrt(fast2))
+      // As the bed settles, release residual compression without converting
+      // it into speed. Visit one slice before the floor and body constraints,
+      // only while the grid is fresh. A fully sleeping bed stays frozen.
+      if (this.awake < count / 5) {
+        for (let i = this.relaxCursor++ & 31; i < count; i += 32) {
+          if (!asleep[i]) continue
+          this.touching(i, false, 0)
+          for (const c of w.colliders) if (c.on) this.collider(i, c)
+          this.pen(i, w)
+        }
+      }
+      if (fast2) this.sweep(Math.sqrt(fast2), h)
       // Keep all friction passes and the final deep-overlap projection.
       this.grid(true, false)
       for (let q = 1; q < PASSES; q++) this.replay(false)
@@ -449,6 +473,7 @@ export class Swarm {
   /**
    * Whether at least `need` balls touch ball i, on the grid the last small step laid; with `below`, only
    * balls under it or level with it count (a ball above holds nothing up).
+   * With zero requested, relax all deep sleeping contacts instead.
    */
   private touching(i: number, below: boolean, need: number) {
     const { p, r, cell, cellStart, cellItems } = this
@@ -472,7 +497,15 @@ export class Swarm {
           const reach = (ri + r[j]) * 1.05
           const ddx = p[q] - p[k]
           const ddz = p[q + 2] - p[k + 2]
-          if (ddx * ddx + dyj * dyj + ddz * ddz < reach * reach && ++found >= need) return true
+          const d2 = ddx * ddx + dyj * dyj + ddz * ddz
+          if (need) {
+            if (d2 < reach * reach && ++found >= need) return true
+          } else if (this.asleep[j] && d2 > 0 && d2 < (ri + r[j] - DEEP * Math.min(ri, r[j])) ** 2) {
+            const shift = 0.5 * ((ri + r[j]) / Math.sqrt(d2) - 1)
+            p[k] -= ddx * shift
+            p[k + 1] += dyj * shift
+            p[k + 2] -= ddz * shift
+          }
         }
       }
     }
@@ -561,7 +594,13 @@ export class Swarm {
     if (held <= 0) return
     const k = i * 3
     const ri = this.r[i]
-    const shrink = (w.lean ?? 0) * Math.max(0, p[k + 1] - ri - w.floor) + ri
+    // The slope belongs to the bed. Applying it to a mid-air contact
+    // squeezed the rain into a point above the heap, injecting energy.
+    const height = Math.max(0, p[k + 1] - ri - w.floor)
+    const extent = Math.min(w.maxX - w.minX, w.maxZ - w.minZ)
+    const weight = Math.min(1, 3 - (height * 4) / extent)
+    if (weight <= 0) return
+    const shrink = (w.lean ?? 0) * height + ri
     const ax = Math.max(0.05, (w.maxX - w.minX) / 2 - shrink)
     const az = Math.max(0.05, (w.maxZ - w.minZ) / 2 - shrink)
     const dx = p[k] - (w.minX + w.maxX) / 2
@@ -570,7 +609,9 @@ export class Swarm {
     if (rho <= 1) return
     // A ball just past the slope is barely moved and the rim comes out ragged; one thrown well past it is
     // taken in full.
-    const bite = held * Math.min(1, (rho - 1) / CONE_SOFT)
+    // A projection becomes velocity on the next tick. Limit the slope's
+    // correction so a high refill cannot kick a resting layer back out.
+    const bite = Math.min(weight * held * Math.min(1, (rho - 1) / CONE_SOFT), 0.008 / (rho - 1))
     p[k] -= dx * (1 - 1 / rho) * bite
     p[k + 2] -= dz * (1 - 1 / rho) * bite
     const nx = -dx / (ax * ax)
@@ -650,18 +691,18 @@ export class Swarm {
     return c < 0 ? 0 : c >= n ? n - 1 : c
   }
 
-  // Predicted positions are already sorted. Only a ball travelling farther
-  // than its radius can swap sides with a neighbour that obeys that bound.
+  // Predicted positions are already sorted. Start sweeping at 80% of a radius
+  // to catch glancing blows before a head-on swap becomes possible.
   // Expand the swept box by the longest other flight, then solve relative
   // motion against the summed radius. Stop closing motion at first impact.
-  private sweep(travel: number) {
+  private sweep(travel: number, h: number) {
     const { p, p0, r, asleep, size, nx, ny, nz, cellItems, cellStart } = this
     const margin = size + travel
     for (let i = 0; i < this.count; i++) {
       if (asleep[i]) continue
       const a = 3 * i
       const ux = p[a] - p0[a], uy = p[a + 1] - p0[a + 1], uz = p[a + 2] - p0[a + 2]
-      if (ux * ux + uy * uy + uz * uz <= r[i] * r[i]) continue
+      if (ux * ux + uy * uy + uz * uz <= SWEEP_RATIO2 * r[i] * r[i]) continue
       const x0 = this.at(Math.min(p[a], p0[a]) - margin, this.gx, nx)
       const x1 = this.at(Math.max(p[a], p0[a]) + margin, this.gx, nx)
       const y0 = this.at(Math.min(p[a + 1], p0[a + 1]) - margin, this.gy, ny)
@@ -694,7 +735,18 @@ export class Swarm {
             if (length < 1e-6) continue
             const correction = (radius - (cx * ex + cy * ey + cz * ez) / length) / length
             if (correction <= 0) continue
-            if (asleep[j]) this.rouse(j)
+            if (asleep[j]) {
+              // Prior hits change the predicted path before velocities are rebuilt.
+              const normalSpeed = (vx * cx + vy * cy + vz * cz) / (length * h)
+              if (!wakesOnImpact(r[i], r[j], normalSpeed)) {
+                // A sleeping neighbour takes none of the separation.
+                p[a] -= cx * correction
+                p[a + 1] -= cy * correction
+                p[a + 2] -= cz * correction
+                continue
+              }
+              this.rouse(j)
+            }
             const share = r[j] ** 3 / (r[i] ** 3 + r[j] ** 3)
             p[a] -= cx * correction * share
             p[a + 1] -= cy * correction * share
@@ -805,9 +857,9 @@ export class Swarm {
     if (asleep[j]) {
       // Hit hard, it wakes; otherwise it stands firm and this ball takes all of the correction.
       const closing = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz
-      if (!finish && closing > WAKE_SPEED) {
+      if (!finish && wakesOnImpact(r[i], r[j], closing)) {
         this.rouse(j)
-        this.reusable = false
+        // The next substep rebuilds the neighbourhood around the awakened ball.
       } else {
         p[k] -= nx * pen
         p[k + 1] -= ny * pen
@@ -955,9 +1007,10 @@ export class Swarm {
     // threw the pit back at him.
     if (vn < 0 && own < -PUSH_MIN) {
       const dv = -(1 + MOVER_BOUNCE) * vn
-      m.push[0] -= nx * dv * BALL_MASS
-      m.push[1] -= ny * dv * BALL_MASS
-      m.push[2] -= nz * dv * BALL_MASS
+      const mass = BALL_MASS * (ri / REFERENCE_RADIUS) ** 3
+      m.push[0] -= nx * dv * mass
+      m.push[1] -= ny * dv * mass
+      m.push[2] -= nz * dv * mass
     }
     this.bounceOff(i, nx, ny, nz, mvn + Math.max(0, -vn) * MOVER_BOUNCE)
     m.hit = true

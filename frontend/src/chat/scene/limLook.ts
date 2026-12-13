@@ -333,19 +333,23 @@ export function pitMaterial(u: LimUniforms) {
   const key = u.proxies ? normalize(cameraViewMatrix.mul(vec4(u.proxies.key, 0)).xyz) : LIGHT
   const light = saturate(dot(n, key).mul(0.76).add(0.24))
   const up = saturate(n.y.mul(0.5).add(0.5))
-  const edge = pow(float(1).sub(saturate(dot(n, view))), 3)
-  const half = normalize(key.add(view))
-  const highlight = saturate(dot(n, half))
-  const window = pow(highlight, 68).mul(1.7).add(pow(highlight, 12).mul(0.21))
-  const strip = pow(saturate(dot(n, vec3(0.78, 0.32, 0.53))), 38)
+  // Coloured plastic under a colourless dielectric coat (IOR 1.5).
+  // A broad GGX lobe survives subpixel motion. The reflected studio strip
+  // gives even the smallest spheres a readable cartoon catchlight.
+  const edge = float(1).sub(saturate(dot(n, view)))
+  const fresnel = pow(edge, 5).mul(0.96).add(0.04)
+  const spec = ggx({ lightDirection: key, normalView: n, roughness: float(0.37), f0: vec3(0.04), f90: float(1) })
+  const reflection = reflect(view.negate(), n)
+  const strip = pow(saturate(dot(reflection, normalize(vec3(0.88, 0.44, -0.18)))), 13)
   // The lip picks up sky, the underside catches a little pink floor light.
   const sky = mix(col('#FFF4DE'), col('#AFC9FF'), u.night)
   const room = mix(col('#FFAFA0'), sky, up)
   const fill = room.mul(up.mul(0.29).add(0.22))
   const keyTint = u.proxies ? u.proxies.keyColor.mul(0.54) : sky
   const pigment = saturation(output.rgb, 1.16).max(0)
-  const diffuse = pigment.mul(fill.add(keyTint.mul(light)))
-  const coat = sky.mul(window.add(strip.mul(0.76)).add(edge.mul(up).mul(0.65)))
+  const diffuse = pigment.mul(fill.add(keyTint.mul(light))).mul(fresnel.oneMinus())
+  const softbox = spec.mul(keyTint).mul(saturate(dot(n, key))).mul(8)
+  const coat = softbox.add(sky.mul(strip.mul(0.92).add(fresnel.mul(up).mul(1.25))))
   const radiance = diffuse.add(coat).mul(mix(float(1), float(0.68), u.night))
   mat.outputNode = toneMapping(THREE.NeutralToneMapping, float(EXPOSURE), vec4(radiance, 1))
   return mat

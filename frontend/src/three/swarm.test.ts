@@ -15,6 +15,80 @@ const pour = (s: Swarm, n: number, r = 0.1) => {
 const lowest = (s: Swarm) => Math.min(...Array.from({ length: s.count }, (_, i) => s.p[i * 3 + 1] - s.r[i]))
 
 describe('Swarm', () => {
+  it('wakes a sleeper when a swept hit launches a stationary neighbour into it', () => {
+    const s = new Swarm(3)
+    s.add(0.081, 0.02, -0.022, 0, 0, 0, 0.02)
+    s.rest()
+    s.add(0, 0.02, 0, 13, 0, 0, 0.02)
+    s.add(0.045, 0.02, 0.001, 0, 0, 0, 0.02)
+    s.step(1 / 120, world({ gravity: 0 }))
+    expect(s.asleep[0]).toBe(0)
+    expect(s.v[0]).toBeGreaterThan(0)
+    expect(s.v[2]).toBeLessThan(0)
+  })
+
+  it('deflects a swept graze without waking the heavier ball under it', () => {
+    const s = new Swarm(2)
+    s.add(0, 0.061, 0, 0, 0, 0, 0.061)
+    s.rest()
+    s.add(-0.019, 0.1644, 0, 4.55, 0, 0, 0.043)
+    s.step(1 / 120, world({ gravity: 0 }))
+    expect(s.v[4]).toBeGreaterThan(0.1)
+    expect(s.asleep[0]).toBe(1)
+    expect(s.p[0]).toBe(0)
+    expect(s.p[1]).toBeCloseTo(0.061, 6)
+  })
+
+  it('deflects a glancing pair even when each travels less than one radius', () => {
+    const s = new Swarm(12000)
+    s.add(-0.022, 2, 0, 5.5, 0, 0, 0.05)
+    s.add(0.022, 2.091, 0, -5.5, 0, 0, 0.05)
+    for (let i = 2; i < s.cap; i++) {
+      s.add(-2.8 + 0.11 * (i % 50), 3 + 0.11 * (Math.floor(i / 50) % 20), 0.11 * (Math.floor(i / 1000) - 6), 0, 0, 0, 0.05)
+    }
+    s.step(1 / 120, world({ gravity: 0 }))
+    expect(s.v[1]).toBeLessThan(-0.1)
+    expect(s.v[4]).toBeGreaterThan(0.1)
+    expect(s.v[1] + s.v[4]).toBeCloseTo(0, 3)
+    expect(Math.hypot(s.p[3] - s.p[0], s.p[4] - s.p[1])).toBeGreaterThanOrEqual(0.0999)
+  })
+
+  it('releases compression between sleepers without pushing one into a post', () => {
+    const s = new Swarm(6)
+    const post = capsuleCollider([0, 0, 0], [0, 1, 0], 0.1)
+    s.add(0.2, 0.1, 0, 0, 0, 0, 0.1)
+    s.add(0.36, 0.1, 0, 0, 0, 0, 0.1)
+    s.add(0.51, 0.1, 0, 0, 0, 0, 0.1)
+    s.add(-1, 0.1, 0, 0, 0, 0, 0.1)
+    s.add(-2, 0.1, 0, 0, 0, 0, 0.1)
+    s.rest()
+    s.add(2, 2, 0, 0, 0, 0, 0.1)
+    s.step(1 / 120, world({ colliders: [post] }))
+    expect(s.p[0]).toBeGreaterThanOrEqual(0.19999)
+    expect(s.v[0]).toBe(0)
+    s.step(1 / 60, world({ colliders: [post] }))
+    expect(s.p[6]).toBeGreaterThan(0.51)
+  })
+
+  it('keeps a midair cluster away from the heap constraint', () => {
+    const s = new Swarm(4)
+    for (const x of [1.4, 1.59]) for (const z of [0, 0.19]) s.add(x, 4, z, 0, -1, 0, 0.1)
+    s.step(1 / 120, world({ lean: 0.6 }))
+    for (let i = 0; i < 4; i++) expect(s.p[i * 3]).toBeGreaterThan(1.35)
+  })
+
+  it('scales the impulse into a stationary body with ball volume', () => {
+    const impulse = (radius: number) => {
+      const s = new Swarm(1)
+      const m: Mover = { c: [0, 1, 0], half: [0.5, 0.5, 0.5], v: [0, 0, 0], push: [0, 0, 0], hit: false }
+      s.add(-0.5 - radius - 0.01, 1, 0, 3, 0, 0, radius)
+      s.step(1 / 120, world({ movers: [m], gravity: 0 }))
+      return m.push[0]
+    }
+    expect(impulse(0.1)).toBeGreaterThan(0)
+    expect(impulse(0.1) / impulse(0.05)).toBeCloseTo(8, 4)
+  })
+
   it('separates identical spawns and prevents a fast head-on swap', () => {
     for (const speed of [0, 14]) {
       const s = new Swarm(5000)
@@ -316,6 +390,18 @@ describe('Swarm', () => {
     ;(s as unknown as { hung: Uint8Array }).hung[0] = 2
     run(s, 2, world())
     expect(s.p[1]).toBeCloseTo(0.1, 2)
+  })
+
+  it('attenuates a floor impact through the bed and leaves distant sleepers alone', () => {
+    const s = new Swarm(4)
+    for (const x of [0, 0.95, 1]) s.add(x, 2.1, 0, 0, 0, 0, 0.1)
+    s.rest()
+    s.add(0, 3.2, 0, 0, -1, 0, 0.1)
+    s.shock(0, 0, 5, 1, 2)
+    expect(s.v[1]).toBeGreaterThan(3)
+    expect(s.asleep[1]).toBe(1)
+    expect(s.asleep[2]).toBe(1)
+    expect(s.v[10]).toBe(-1)
   })
 
   it('a shock throws the balls near it up and leaves the far ones asleep', () => {

@@ -73,6 +73,57 @@ describe('PitHost', () => {
     }
   })
 
+  it('points the curved shell at the eye with a right-handed, uniformly scaled basis', () => {
+    const host = new PitHost(1, 1)
+    host.swarm.add(0, 1, 0, 0, 0, 0, 0.1)
+    for (const eye of [[2, 4, 6], [0, 5, 0], [-2, 1, -6]] as const) {
+      const { frame: m } = host.step(step({ bodies: [], dt: 0, eye: [...eye] }))
+      const distance = Math.hypot(eye[0], eye[1] - 1, eye[2])
+      for (let k = 0; k < 3; k++) {
+        expect(Math.hypot(m[4 * k], m[4 * k + 1], m[4 * k + 2])).toBeCloseTo(0.1, 6)
+        expect(m[8 + k]).toBeCloseTo((eye[k] - m[12 + k]) * 0.1 / distance, 6)
+        const a = (k + 1) % 3
+        const b = (k + 2) % 3
+        expect(m[a] * m[4 + b] - m[b] * m[4 + a]).toBeCloseTo(m[8 + k] * 0.1, 6)
+      }
+    }
+  })
+
+  it('uses three swept ticks to recover a dense bed over two refreshes', () => {
+    const host = new PitHost(3000, 1)
+    for (let i = 0; i < 2600; i++) {
+      host.swarm.add((i % 65) * 0.1 - 3, 2, Math.floor(i / 65) * 0.1 - 2.5, 0, 0, 0, 0.04)
+    }
+    const s = step({ bodies: [], interactive: true })
+    host.step(s)
+    const tick = vi.spyOn(host.swarm, 'step')
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 8))
+    const reply = host.step({ ...s, dt: 2 / 60 })
+    expect(reply.simS).toBeCloseTo(2 / 60, 6)
+    expect(tick).toHaveBeenCalledTimes(3)
+    for (const [dt, , hz] of tick.mock.calls) {
+      expect(dt).toBeCloseTo(1 / 90, 6)
+      expect(hz).toBe(90)
+    }
+    // Two 10 ms ticks exceed the recovery budget and leave a third unpaid.
+    vi.mocked(performance.now).mockImplementation(() => (clock += 10))
+    expect(host.step({ ...s, dt: 2 / 60 }).simS).toBeCloseTo(2 / 90, 6)
+    tick.mockClear()
+    vi.mocked(performance.now).mockImplementation(() => (clock += 6))
+    expect(host.step({ ...s, dt: 2 / 60 }).simS).toBeCloseTo(2 / 60 + 1 / 90, 6)
+    expect(tick.mock.calls.map(call => call[2])).toEqual([60, 60, 60])
+  })
+
+  it('can recover one missed refresh without stopping after a 12 ms tick', () => {
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 12))
+    const host = new PitHost(100, 1)
+    const s = step({ dt: 2 / 60, interactive: true })
+    s.drop.n = 80
+    expect(host.step(s).simS).toBeCloseTo(2 / 60, 6)
+  })
+
   it('pours at the rate it was given, however much of its gap it covers', () => {
     // A machine where a small step costs a tenth of a second, handed a long gap: it covers a seventh of the
     // gap, so it pours a seventh of the 1.4 s of balls that gap owed at its rate. Metered against its
