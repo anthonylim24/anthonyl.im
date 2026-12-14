@@ -6,6 +6,56 @@ test.describe('Orbit journey', () => {
     await page.addInitScript(() => localStorage.setItem('trips-orbit', 'on'))
   })
 
+  test('builds a trip step by step and keeps edits when revisiting dates', async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/trips/new')
+    const next = page.getByRole('button', { name: 'Continue', exact: true })
+    await next.click()
+    await expect(page.getByText('Add at least one place to plan around.')).toBeVisible()
+    await page.getByRole('combobox', { name: 'Destinations' }).fill('Lisbon')
+    await page.getByRole('option', { name: /^Lisbon Lisbon District, Portugal$/ }).click()
+    await next.click()
+    await page.getByRole('button', { name: '1 week' }).click()
+    await next.click()
+    const title = page.getByRole('textbox', { name: /^Name/ })
+    await title.fill('A week in Lisbon')
+    await page.getByRole('button', { name: 'Draft with AI' }).click()
+    await page.getByRole('button', { name: 'Plan myself' }).click()
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(page.getByRole('button', { name: '1 week' })).toHaveAttribute('aria-pressed', 'true')
+    await next.click()
+    await expect(title).toHaveValue('A week in Lisbon')
+    const created = page.waitForResponse(r => new URL(r.url()).pathname === '/api/trips' && r.status() === 201)
+    await page.getByRole('button', { name: 'Create trip', exact: true }).click()
+    const { trip } = await (await created).json()
+    try {
+      await expect(page.getByRole('textbox', { name: 'Trip name' })).toHaveValue('A week in Lisbon')
+      expect((await readTrip(request, trip.id)).days).toHaveLength(7)
+    } finally {
+      await deleteTrip(request, trip.id)
+    }
+  })
+
+  test('edits a stop alongside the map and returns to the schedule', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const trip = await seedTrip(request, {
+      patch: trip => ({ days: trip.days.map((day, i) => i ? day : { ...day, items: [place('Castle', 38.71, -9.13)] }) }),
+    })
+    try {
+      await page.goto(`/trips/${trip.id}/day/${trip.days[0].id}`)
+      await page.getByRole('button', { name: /^Castle/ }).first().click()
+      const editor = page.getByRole('dialog', { name: /Edit stop/ })
+      await editor.getByRole('textbox', { name: 'Name', exact: true }).fill('Castle tour')
+      await editor.getByRole('button', { name: 'Add status' }).click()
+      await expect(editor.getByRole('combobox', { name: 'Status' })).toBeVisible()
+      await editor.getByRole('button', { name: 'Done' }).click()
+      await expect(editor).toBeHidden()
+      await expect.poll(async () => (await readTrip(request, trip.id)).days[0].items[0]?.title).toBe('Castle tour')
+    } finally {
+      await deleteTrip(request, trip.id)
+    }
+  })
+
   test('downloads a day postcard with a private caption without editing the trip', async ({ page, request }) => {
     const trip = await seedTrip(request)
     try {

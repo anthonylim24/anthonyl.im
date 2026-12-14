@@ -226,7 +226,7 @@ function Workspace() {
   const orbit = useLook() === "orbit"
   const roomy = useMedia(INLINE_EDITOR_QUERY, true)
   const [dayView, setDayView] = useDayView()
-  const surface: EditorSurface = roomy && dayView === "list" ? "inline" : "sheet"
+  const surface: EditorSurface = !orbit && roomy && dayView === "list" ? "inline" : "sheet"
   const idle = useIdle()
   // Probing for the 3D view creates a WebGL context: never on the way to first paint.
   const photorealReady = idle && photorealAvailable()
@@ -489,7 +489,8 @@ function Workspace() {
   const placesForSearch = useMemo(() => tripPlaces(trip), [trip])
 
   const journey = orbit && !dayId && tab === "itinerary"
-  const board = journey && wide && !split
+  const tools = orbit && !dayId && (tab === "budget" || tab === "checklist" || tab === "essentials")
+  const board = wide && (tools || (journey && !split))
   const journeyIds = useMemo(() => journey && trip ? trip.days.flatMap(locatedItems).map(item => item.id) : [], [journey, trip])
   const pins = useMemo(() => (!trip ? [] : day ? dayPins(day, fresh) : tripPins(trip)), [trip, day, fresh])
   // Where the traveller wakes up and sleeps, drawn on the day map as its
@@ -981,7 +982,7 @@ function Workspace() {
       : undefined
 
   const page = (
-    <div {...sx(s.root, "trips-workspace")} data-trip-accent={accent} data-board={board || undefined}>
+    <div {...sx(s.root, "trips-workspace")} data-trip-accent={accent} data-board={board || undefined} data-orbit-day={(orbit && !!dayId) || undefined}>
       {/* On a phone the map covers the list: what it covers leaves the Tab order too. */}
       <div {...sx(s.pane, "trips-pane")} ref={paneRef} inert={!wide && view === "map"}>
         {/* The page's heading. The name is a field while editing and the
@@ -1122,7 +1123,7 @@ function Workspace() {
           </header>
         )}
 
-        {!journey && <DayRail
+        {(!orbit || dayId) && <DayRail
           trip={trip}
           basePath={basePath}
           dayId={dayId}
@@ -1225,7 +1226,7 @@ function Workspace() {
               ) : (
                 <OverlayBoundary onError={overlayFailed(`The ${tabLabel(open)} tab`, () => setTab("itinerary"))}>
                   <Suspense fallback={<PanelLoading />}>
-                    <div {...sx(s.content)}>
+                    <div {...sx(s.content, tools && "orbit-tools")}>
                       {open === "budget" && (
                         <BudgetPanel
                           trip={trip}

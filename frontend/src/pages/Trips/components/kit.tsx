@@ -283,7 +283,7 @@ export function Modal({
       sendFocus={sendFocus}
       described={!!description}
       onOpenAutoFocus={focusDialog ? focusSelf : undefined}
-      content={[a.dialog, wide && a.dialogWide, "trips-ui-sheet"]}
+      content={[a.dialog, wide && a.dialogWide, "trips-ui-sheet", "trips-modal", wide && "trips-modal-wide"]}
     >
       <div {...sx(a.dialogHead, scrolled && a.dialogHeadRuled, "trips-dialog-head")}>
         <div {...sx(a.stack)}>
@@ -294,7 +294,7 @@ export function Modal({
           <X size={18} strokeWidth={1.75} aria-hidden />
         </DialogPrimitive.Close>
       </div>
-      <div {...sx(a.dialogBody)} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}>
+      <div {...sx(a.dialogBody, "trips-modal-body")} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}>
         {children}
       </div>
       {footer && <div {...sx(a.dialogFoot, "trips-dialog-foot")}>{footer}</div>}

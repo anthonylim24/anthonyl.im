@@ -28,6 +28,8 @@ import { applyLook, clearLook, useLook } from "./orbit/look"
 import { LookToggle } from "./orbit/LookToggle"
 import "./orbit/orbit.css"
 import "./orbit/journey.css"
+import "./orbit/controls.css"
+import { OrbitNav } from "./orbit/OrbitNav"
 
 const DEV_BEARER: string | null =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_DEV_BEARER) || null
@@ -262,6 +264,12 @@ export function TripsLayout() {
     }
   }, [])
 
+  const account = CLERK_ENABLED && !DEV_BEARER && !copyMode ? (
+    <span {...sx(s.account)}>
+      <UserButton />
+    </span>
+  ) : null
+
   return (
     <MotionConfig reducedMotion="user">
     <CommandProvider>
@@ -269,42 +277,35 @@ export function TripsLayout() {
       <a href="#trips-main" {...sx(s.skip)}>
         Skip to content
       </a>
-      <header {...sx(s.header, "trips-topbar")}>
-        <div {...sx(s.headerSide)}>
-          {!atIndex && (
-            <Link to="/trips" {...sx(a.iconBtn)} aria-label="Back to all trips">
-              <ArrowLeft size={18} strokeWidth={1.75} aria-hidden />
+      {look === "orbit" ? <OrbitNav home={atIndex} create={!creating && !copyMode} account={account} /> : (
+        <header {...sx(s.header, "trips-topbar")}>
+          <div {...sx(s.headerSide)}>
+            {!atIndex && (
+              <Link to="/trips" {...sx(a.iconBtn)} aria-label="Back to all trips">
+                <ArrowLeft size={18} strokeWidth={1.75} aria-hidden />
+              </Link>
+            )}
+            <Link to="/trips" {...sx(stylex.defaultMarker(), s.brand, "trips-home")} aria-label="Trips home">
+              <CompassMark style={s.brandMark} />
+              <span {...sx(s.brandText)}>Trips</span>
             </Link>
-          )}
-          <Link to="/trips" {...sx(stylex.defaultMarker(), s.brand, "trips-home")} aria-label="Trips home">
-            {look === "orbit" ? (
-              <svg width="34" height="32" viewBox="0 0 36 32" fill="none" strokeWidth="1.8" aria-hidden>
-                <circle cx="18" cy="16" r="12" stroke="currentColor" />
-                <ellipse cx="18" cy="16" rx="19" ry="5" transform="rotate(-36 18 16)" stroke="var(--brand)" />
-              </svg>
-            ) : <CompassMark style={s.brandMark} />}
-            <span {...sx(s.brandText)}>Trips</span>
-          </Link>
-        </div>
-        <div {...sx(s.headerSide)}>
-          {!creating && !copyMode && (
-            <Link to="/trips/new" {...sx(a.btn, a.btnGhost, a.btnSm)} aria-label="New trip">
-              <Plus size={16} strokeWidth={1.75} aria-hidden />
-              <span {...sx(s.newLabel)}>New trip</span>
-            </Link>
-          )}
-          <CommandButton />
-          <LookToggle />
-          <span {...sx("trip-tap-44")}>
-            <ThemeToggle key={look} style={s.themeToggle} />
-          </span>
-          {CLERK_ENABLED && !DEV_BEARER && !copyMode ? (
-            <span {...sx(s.account)}>
-              <UserButton />
+          </div>
+          <div {...sx(s.headerSide)}>
+            {!creating && !copyMode && (
+              <Link to="/trips/new" {...sx(a.btn, a.btnGhost, a.btnSm)} aria-label="New trip">
+                <Plus size={16} strokeWidth={1.75} aria-hidden />
+                <span {...sx(s.newLabel)}>New trip</span>
+              </Link>
+            )}
+            <CommandButton />
+            <LookToggle />
+            <span {...sx("trip-tap-44")}>
+              <ThemeToggle key={look} style={s.themeToggle} />
             </span>
-          ) : null}
-        </div>
-      </header>
+            {account}
+          </div>
+        </header>
+      )}
       <TripsAuthGate store={store}>
         {({ owner, mode }) => (
           <TripsDeviceContext.Provider value={{ store, owner: store === noStore ? null : owner, mode, showCopy, leftUnsaved }}>

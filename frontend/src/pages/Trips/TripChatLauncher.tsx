@@ -1,6 +1,7 @@
+import { useLook } from "./orbit/look"
 import { Suspense, useCallback, useRef, useState } from "react"
 import { motion, useReducedMotion } from "motion/react"
-import { MessageCircle } from "lucide-react"
+import { MessageCircle, Sparkles } from "lucide-react"
 import { OverlayBoundary } from "@/components/OverlayBoundary"
 import { lazyRetry } from "@/lib/lazyRetry"
 import { sx } from "@/styles/merge"
@@ -16,6 +17,7 @@ const TripChatPanel = lazyRetry(() => import("./TripChat").then((m) => ({ defaul
 const FAB_SPRING = { type: "spring", stiffness: 400, damping: 28 } as const
 
 export function TripChatLauncher() {
+  const orbit = useLook() === "orbit"
   const { tripId, dayId } = useTripChatRoute()
   const reduce = useReducedMotion()
   const [open, setOpen] = useState(false)
@@ -53,7 +55,7 @@ export function TripChatLauncher() {
           transition={reduce ? { duration: 0.15 } : FAB_SPRING}
           {...sx(s.fab, "trips-fab", shown ? s.hidden : undefined, "trips-ui-pill")}
         >
-          <MessageCircle {...sx(s.icon)} strokeWidth={1.75} aria-hidden />
+          {orbit ? <><Sparkles size={20} aria-hidden /><span>Ask</span></> : <MessageCircle {...sx(s.icon)} strokeWidth={1.75} aria-hidden />}
         </motion.button>
       ) : null}
       {wanted ? (

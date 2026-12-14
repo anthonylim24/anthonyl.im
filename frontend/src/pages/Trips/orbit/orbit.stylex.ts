@@ -49,7 +49,7 @@ export const orbit = stylex.create({
     gap: ".625rem",
     paddingInline: "1.5rem",
     minHeight: "3rem",
-    borderRadius: "2rem",
+    borderRadius: "5px",
     backgroundColor: { default: "var(--trips-action)", ":hover": "#ffd098" },
     color: "#061329",
     fontWeight: 650,

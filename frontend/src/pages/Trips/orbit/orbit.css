@@ -42,10 +42,10 @@
   --trips-shadow-2: 0 0 0 1px var(--trips-line), 0 12px 32px -18px var(--trips-shadow);
   --trips-shadow-3: 0 0 0 1px var(--trips-line), 0 28px 80px -18px var(--trips-shadow);
   --trips-scrim: rgb(1 10 25 / .55);
-  --trips-radius: 1rem;
-  --trips-radius-sm: .75rem;
-  --trips-radius-lg: 1.5rem;
-  --trips-field-radius: .875rem;
+  --trips-radius: 9px;
+  --trips-radius-sm: 6px;
+  --trips-radius-lg: 12px;
+  --trips-field-radius: 4px;
   --trips-display: "Inter", "Inter Fallback", system-ui, sans-serif;
   --trips-heading-spacing: -.048em;
   --trips-heading-weight: 560;
@@ -157,7 +157,7 @@
 
     /* Planning desk. The day rail stays sticky in its own scroll container. */
     & .trips-pane { background-color:var(--trips-canvas); }
-    & :is(.trips-work-head,.trips-compact,.trips-create > header,.trip-chat-panel > header) {
+    & :is(.trips-work-head,.trips-compact,.trip-chat-panel > header) {
       background:radial-gradient(ellipse 100% 130% at 92% -30%,var(--orbit-glow),transparent),var(--trips-surface);
     }
     & .trips-work-head { padding-block:1.375rem 1.125rem; gap:.55rem; }
@@ -240,19 +240,6 @@
     & .trips-panel .trips-ideaRow {border-radius:var(--trips-radius);background-color:var(--trips-surface);padding:.75rem;}
     & .trips-panel article.trips-card {border-radius:var(--trips-radius-lg);}
     & .trips-sheet {background-color:var(--trips-canvas);}
-    & .trips-create {gap:1.5rem;padding-top:0;max-width:40rem;}
-    & .trips-create > header {margin-inline:-1.25rem;padding:1.75rem 1.25rem;border-bottom:1px solid var(--trips-line);}
-    & .trips-create h1 {font-size:clamp(2.4rem,4vw,3.25rem);}
-    & .trips-step {gap:.75rem;counter-increment:trip-step;}
-    & .trips-create {counter-reset:trip-step;}
-    & .trips-step > :first-child::before {
-      content:counter(trip-step,decimal-leading-zero);
-      font:500 .75rem var(--trips-mono);
-      color:var(--brand);
-      margin-inline-end:.75rem;
-    }
-    & .trips-step > :first-child { color:var(--trips-ink); font-weight:600; letter-spacing:-.02em; }
-    & .trips-submit { background:var(--trips-canvas); }
     & .trips-map {background:var(--trips-sunken);}
     & .trips-ui-dock {background:var(--trips-surface);border-color:var(--trips-line);}
     & .trips-fab {background:var(--trips-action);color:var(--trips-on-action);box-shadow:0 8px 24px -8px var(--trips-shadow);}
@@ -275,7 +262,6 @@
     margin:0;
     min-height:0;
   }
-  :root[data-trips-look="orbit"] .trips-create > header {margin-inline:-2.25rem;padding-inline:2.25rem;}
 }
 @media (max-width: 540px), (min-width:1024px) and (max-width:1280px) {
   :root[data-trips-look="orbit"] .trips-ui-tabs {padding:.875rem .875rem 0;gap:.375rem;}
@@ -302,7 +288,7 @@
 /* The orbit lines sit behind content. They never take focus or intercept taps. */
 @media screen {
   :root[data-trips-look="orbit"] {
-    & :is(.trips-work-head,.trips-create > header,.trips-now,.trips-dialog-head,.trip-chat-panel > header) {
+    & :is(.trips-work-head,.trips-now,.trips-dialog-head,.trip-chat-panel > header) {
       background-image:
         radial-gradient(circle at 88% 6%, var(--brand) 0 3px,transparent 3.5px),
         radial-gradient(ellipse 13rem 8rem at 88% -7.28rem,transparent 99%,var(--trips-line-strong) 100%,transparent 101%),

@@ -341,7 +341,7 @@ export const ItemCard = memo(function ItemCard({
             }}
           >
             {/* Empty for an Anytime stop, so every title keeps one indent. */}
-            <span {...sx(s.cardTimeCol)}>
+            <span {...sx(s.cardTimeCol, "trips-clock")}>
               {item.time && (
                 <>
                   <span {...sx(s.cardTime, past && s.cardTimePast, skipped && s.cardTimeSkipped)}>{formatClock(item.time)}</span>
@@ -349,13 +349,13 @@ export const ItemCard = memo(function ItemCard({
                 </>
               )}
             </span>
-            <span {...sx(s.cardText)}>
+            <span {...sx(s.cardText, "trips-stop-text")}>
               {item.time && (
-                <span {...sx(s.cardTimeTop, skipped && s.cardTimeSkipped)}>
+                <span {...sx(s.cardTimeTop, "trips-short-time", skipped && s.cardTimeSkipped)}>
                   {start !== null && end !== null && end !== start ? clockRange(start, end) : formatClock(item.time)}
                 </span>
               )}
-              <span {...sx(s.cardTitle, a.wrapName, past && s.cardTitlePast, !item.title && s.cardTitleEmpty, skipped && s.cardTitleSkipped)}>
+              <span {...sx(s.cardTitle, "trips-stop-title", a.wrapName, past && s.cardTitlePast, !item.title && s.cardTitleEmpty, skipped && s.cardTitleSkipped)}>
                 {item.title || (item.kind === "note" ? "Empty note" : "Untitled stop")}
               </span>
               {(category || sub || chip || lovedMark) && (

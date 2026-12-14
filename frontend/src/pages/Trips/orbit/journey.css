@@ -13,7 +13,7 @@
     background-size:100% 100%;
     z-index:-2;
   }
-  & :is(.orbit-day-cover,.trips-work-head,.trips-create > header) {
+  & :is(.orbit-day-cover,.trips-work-head) {
     position:relative;
     isolation:isolate;
     color:#fff8ee;
@@ -65,12 +65,20 @@
       padding-inline:.85rem;
       color:#fff8ee;
       border:1px solid #ffffff47;
-      border-radius:10rem;
+      border-radius:5px;
       background:#071422b5;
       font-weight:550;
       font-size:.84rem;
       cursor:pointer;
       &:hover {background:#162d47;}
+    }
+    & > button {
+      border-color:transparent;
+      background:none;
+      box-shadow:none;
+      padding-inline:.625rem;
+      &:first-child {margin-left:-.625rem;}
+      &:hover {background:#0b172cba;}
     }
     & > button[aria-haspopup] {padding-inline:.5rem;}
     & .orbit-modes button {display:inline-flex;}
@@ -158,7 +166,7 @@
       width:min(100%,16rem);
       padding-inline:1rem;
       min-height:44px;
-      border-radius:3rem;
+      border-radius:5px;
       border:1px solid var(--trips-line-strong);
       &:focus-within {outline:2px solid var(--brand);}
     }
@@ -246,12 +254,6 @@
   & .orbit-progress {
     overflow-wrap:anywhere;
     & input {accent-color:var(--trips-action);min-height:44px;width:100%;cursor:ew-resize;}
-  }
-  & .trips-create > header {
-    padding-block:2rem;
-    min-height:11rem;
-    justify-content:center;
-    & h1 {font:400 clamp(3rem,5vw,4.75rem)/1.05 var(--orbit-serif);letter-spacing:-.02em;}
   }
   & .trips-dayHead :is(.trips-day-title-input,h2) {
     font-family:var(--orbit-serif);
