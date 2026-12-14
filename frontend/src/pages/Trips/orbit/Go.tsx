@@ -1,3 +1,5 @@
+import { Inbox } from "./inbox/Inbox"
+import { FlightTracker } from "./flights/FlightTracker"
 import { exportCalendar } from "../calendar/calendarMenu"
 import { bookingReminder } from "./bookingReminder"
 import { useState, useRef, useEffect } from "react"
@@ -31,7 +33,7 @@ function Directions({item}:{item:ItineraryItem}) {
   return href ? <a {...sx(a.focusable,"voy-choice")} href={href} target="_blank" rel="noreferrer">Open in Maps ↗</a> : null
 }
 
-function Pass({item,trip,day,base}:Pick<JourneyTools,"trip"|"base"> & {day:TripDay;item:ItineraryItem}) {
+function Pass({item,trip,day,base,online,token}:Pick<JourneyTools,"trip"|"base"|"token"|"online"> & {day:TripDay;item:ItineraryItem}) {
   const [visible,show] = useState(false)
   useEffect(()=>{
     if (!visible) return
@@ -40,9 +42,6 @@ function Pass({item,trip,day,base}:Pick<JourneyTools,"trip"|"base"> & {day:TripD
     document.addEventListener("visibilitychange", hide)
     return ()=>{ clearTimeout(timer); document.removeEventListener("visibilitychange", hide) }
   },[visible])
-  const number = item.reservation?.number?.trim().toUpperCase()
-  const flight = item.reservation?.type?.toLowerCase() === "flight" && number && /^[A-Z0-9]{2,3} ?[0-9]{1,4}$/.test(number)
-    ? "https://www.google.com/search?q=" + encodeURIComponent(number + " flight status " + day.date) : null
   const status = item.status === "skipped" ? "Skipped" : item.reservation?.status ?? (item.status === "none" ? "Check status" : item.status)
   return <article className="ph-no-capture">
     <header><small>{bookingTypeLabel(item.reservation?.type)}</small>
@@ -54,9 +53,11 @@ function Pass({item,trip,day,base}:Pick<JourneyTools,"trip"|"base"> & {day:TripD
         <span>{dayZone(trip,day)}</span>
       </time>
     </div>
+    {item.status!=="skipped" && item.reservation?.type.trim().toLowerCase()==="flight" && <FlightTracker
+      key={JSON.stringify([item.id,item.reservation.number,day.date,item.reservation.from,item.reservation.to])}
+      online={online} token={token} tripId={trip.id} dayId={day.id} date={day.date} itemId={item.id} number={item.reservation.number}/>}
     {item.reservation && <Choice active={visible} onClick={()=>show(!visible)}>{visible ? "Hide details" : "Show booking details"}</Choice>}
     {visible && <div className="voy-private"><BookingSummary item={item} day={day} trip={trip}/>
-      {flight && <a {...sx(a.focusable,"voy-choice")} href={flight} target="_blank" rel="noreferrer">Search Google for flight status ↗</a>}
       <p>Hides automatically after 90 seconds.</p></div>}
     <div className="voy-row">
       <Link {...sx(a.focusable,"voy-choice")} to={base+"/day/"+day.id+"#stop-"+encodeURIComponent(item.id)}>On itinerary →</Link>
@@ -66,19 +67,20 @@ function Pass({item,trip,day,base}:Pick<JourneyTools,"trip"|"base"> & {day:TripD
   </article>
 }
 
-export function Wallet({trip,base,editable,online,importBookings}:JourneyTools){
+export function Wallet({trip,base,editable,online,importBookings,token}:JourneyTools){
   const [query,filter] = useState("")
   const bookings = trip.days.flatMap(day=>day.items.filter(i=>i.reservation || i.kind==="reservation" || i.status==="booked").map(item=>({item,day})))
   const shown = bookings.filter(({day,item})=>[item.title,day.city,day.date,item.reservation?.provider,bookingTypeLabel(item.reservation?.type)]
     .join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return <>
     <div className="voy-row"><p>{bookings.length} {bookings.length === 1 ? "booking" : "bookings"} · Shared with trip members{!online && " · Offline copy"}</p>
-      {online && editable && <Choice onClick={importBookings}>Import confirmations</Choice>}
+      {online && editable && <Choice onClick={()=>importBookings()}>Import confirmations</Choice>}
     </div>
+    {editable && <Inbox clientId={import.meta.env.VITE_GOOGLE_INBOX_CLIENT_ID} trip={trip} online={online} onReview={importBookings}/>}
     {bookings.length>1 && <input type="search" {...sx(a.focusable,"voy-input ph-no-capture")} value={query} onChange={e=>filter(e.target.value)}
       aria-label="Search bookings" placeholder="Search by name, city or provider"/>}
     <div className="voy-tickets">
-      {shown.map(({day,item})=><Pass key={item.id} trip={trip} base={base} day={day} item={item}/>)}
+      {shown.map(({day,item})=><Pass key={item.id} online={online} token={token} trip={trip} base={base} day={day} item={item}/>)}
     </div>
     {shown.some(({item})=>item.time && item.status!=="skipped") && <p>Calendar reminders use “Travel booking” and the scheduled time. Booking details stay out of the file.</p>}
     {!bookings.length ? <p>Bookings added to any day will appear here.</p> : !shown.length && <p role="status">No matching bookings.</p>}

@@ -1,3 +1,4 @@
+import { HistoryProvider } from "./orbit/history/HistoryProvider"
 import { useTravelStyle } from "./orbit/useTravelStyle"
 import { VoyageNav, type Chapter } from "./orbit/VoyageNav"
 import { Postcard } from "./orbit/Postcard"
@@ -735,7 +736,7 @@ function Workspace() {
 
   // An overlay that fails to load or throws takes only itself down: close
   // it, keep the itinerary, and say what to do.
-  const [pasting, setPasting] = useState(false)
+  const [pasting, setPasting] = useState<string | null>(null)
   const [studio, setStudio] = useState(false)
   const [recapOpen, setRecapOpen] = useState(false)
   const addPasted = (entries: BookingEntry[]) => {
@@ -1176,7 +1177,7 @@ function Workspace() {
               <Voyage profile={styleProfile} key={trip.id + chapter + searchParams.get("play")} chapter={chapter} play={searchParams.get("play")==="1"}
                 trip={trip} base={basePath} token={editor.readToken} editable={editable && !locked}
                 online={!onDevice} edit={editor.edit} forecast={forecast.byDay}
-                share={() => setDialog("share")} importBookings={() => setPasting(true)}
+                share={() => setDialog("share")} importBookings={(text = "") => setPasting(text)}
                 instagram={() => openInstagram([])} recap={() => setRecapOpen(true)}
                 studio={() => setStudio(true)} />
             </Suspense>
@@ -1255,7 +1256,7 @@ function Workspace() {
                   onDismissRun={editor.dismissRun}
                   onStopAi={editor.stopAi}
                   onAddBooking={addBookingByHand}
-                  onPasteBookings={() => setPasting(true)}
+                  onPasteBookings={() => setPasting("")}
                   onUpdateDay={(dayId, change, undo) => editor.setDays((days) => days.map((d) => (d.id === dayId ? change(d) : d)), undo)}
                   onOpenRecap={() => setRecapOpen(true)}
                 />
@@ -1627,10 +1628,10 @@ function Workspace() {
           </Suspense>
         </OverlayBoundary>
       )}</Presence>
-      <Presence when={editable && pasting}>{() => (
-        <OverlayBoundary onError={overlayFailed("Paste a confirmation", () => setPasting(false))}>
+      <Presence when={editable && pasting !== null}>{() => (
+        <OverlayBoundary onError={overlayFailed("Paste a confirmation", () => setPasting(null))}>
           <Suspense fallback={null}>
-            <PasteBookingsSheet trip={trip} getToken={editor.readToken} onClose={() => setPasting(false)} onAdd={addPasted} />
+            <PasteBookingsSheet initialText={pasting ?? ""} trip={trip} getToken={editor.readToken} onClose={() => setPasting(null)} onAdd={addPasted} />
           </Suspense>
         </OverlayBoundary>
       )}</Presence>
@@ -1727,7 +1728,9 @@ function Workspace() {
       )}
     </div>
   )
-  return <TripPlacesContext.Provider value={placesForSearch}>{page}</TripPlacesContext.Provider>
+  return <TripPlacesContext.Provider value={placesForSearch}>
+    <HistoryProvider owner={orbit ? viewer.id : null} tripId={trip.id}>{page}</HistoryProvider>
+  </TripPlacesContext.Provider>
 }
 
 /** The map reads the hovered stop itself: a hover lights a pin without redrawing the page. */

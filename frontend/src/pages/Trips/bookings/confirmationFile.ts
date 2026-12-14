@@ -2,7 +2,7 @@ import PostalMime from "postal-mime"
 import { Parser } from "htmlparser2"
 
 // Parse text tokens only. Never mount email HTML or load remote images.
-function visibleText(html: string) {
+export function visibleText(html: string) {
   const chunks: string[] = []
   const omit = new Set(["head", "style", "script", "template", "noscript", "svg", "iframe"])
   const breaks = new Set(["br", "p", "tr", "div", "li", "h1", "h2", "h3"])

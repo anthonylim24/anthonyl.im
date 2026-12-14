@@ -1,7 +1,7 @@
 // @vitest-environment node
 import type { CaptureResult } from 'posthog-js'
 import { describe, expect, it } from 'vitest'
-import { appAt, maskInput, prepareEvent } from '../posthogClient'
+import { appAt, maskInput, prepareEvent, replayRequest } from '../posthogClient'
 
 const event = (name: string, properties: Record<string, unknown>): CaptureResult => ({
   uuid: 'u',
@@ -91,5 +91,25 @@ describe('maskInput', () => {
     expect(maskInput('hunter2', field('password'))).toBe('*******')
     const shown = { type: 'text', hasAttribute: (name: string) => name === 'data-rr-is-password' } as unknown as HTMLElement
     expect(maskInput('hunter2', shown)).toBe('*******')
+  })
+})
+
+describe('private inbox data', () => {
+  it('drops Gmail and consent traffic from the network recording', () => {
+    for (const host of ['gmail.googleapis.com', 'accounts.google.com', 'oauth2.googleapis.com']) {
+      expect(replayRequest({ name: 'https://' + host + '/path', headers: { Authorization: 'secret' } })).toBeNull()
+    }
+    expect(replayRequest({ name: '/api/trips/example/bookings/parse', body: 'private' })).toBeNull()
+    const paste = { hasAttribute: () => false, closest: (selector: string) => selector === '.ph-no-capture' } as unknown as HTMLElement
+    expect(maskInput('inbox', paste)).toBe('*****')
+    expect(replayRequest({ name: 'https://example.org/path?q=1' })).toEqual({ name: 'https://example.org/path?[query]' })
+  })
+
+  it('scrubs message ids from resource spans even without a hostname', () => {
+    const sent = prepareEvent(event('$snapshot', {
+      $snapshot_data: { type: 5, data: { url: 'https://gmail.googleapis.com/gmail/v1/users/me/messages/privateId?format=full',
+        path: '/gmail/v1/users/me/messages/privateId' } },
+    }))
+    expect(JSON.stringify(sent)).not.toMatch(/gmail|privateId|format=full/)
   })
 })

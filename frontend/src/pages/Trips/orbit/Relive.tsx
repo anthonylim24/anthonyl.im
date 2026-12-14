@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { ChevronLeft, ChevronRight, Download, Heart, Maximize, Minimize, Pause, Play, Volume2, VolumeX } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { HttpStatusError } from "@/effect/errors"
@@ -284,6 +285,7 @@ export function Film({ trip, token, online, autoPlay = false }: JourneyTools & {
 export function Journal({ trip, token, online, editable, edit, studio, recap }: JourneyTools) {
   const albumOwner = useViewer().id
   const [id, setId] = useState("")
+  const [params, move] = useSearchParams()
   const scenes = storyboard(trip)
   const scene = scenes.find(s => s.day.id === id) ?? scenes[0]
   if (!scene) return <p>Add a day to start your journal.</p>
@@ -323,6 +325,13 @@ export function Journal({ trip, token, online, editable, edit, studio, recap }: 
           </button>)}
       </div>
     </div>
-    <div className="voy-row"><Choice onClick={recap}>Trip recap & print</Choice><Choice onClick={studio}>Make a postcard</Choice></div>
+    <div className="voy-row">
+      {albumOwner && <Choice onClick={() => {
+        const next = new URLSearchParams(params)
+        next.set("tool", "history")
+        next.delete("play")
+        move(next, { replace: true })
+      }}>Private GPS history</Choice>}
+      <Choice onClick={recap}>Trip recap & print</Choice><Choice onClick={studio}>Make a postcard</Choice></div>
   </section>
 }

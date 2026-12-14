@@ -1,0 +1,76 @@
+:root[data-trips-look="orbit"] {
+  & .trail-recording {
+    position:fixed;
+    z-index:40;
+    left:50%;
+    transform:translateX(-50%);
+    bottom:calc(1rem + env(safe-area-inset-bottom));
+    display:flex;
+    align-items:center;
+    gap:.75rem;
+    color:#fff5e4;
+    background:#09192b;
+    border:1px solid #ffbc80;
+    box-shadow:0 12px 30px #0004;
+    border-radius:2rem;
+    white-space:nowrap;
+    padding:.2rem .2rem .2rem 1rem;
+    font-size:.85rem;
+    & span::before {content:"";display:inline-block;width:.5rem;height:.5rem;background:#ffbc80;border-radius:100%;margin-right:.45rem;}
+    & button {cursor:pointer;min-height:44px;padding:0 .85rem;background:#ffbc80;color:#09192b;border-radius:2rem;font-weight:600;}
+  }
+  & .trail-panel {
+    display:grid;
+    grid-template-columns:minmax(16rem,1fr) minmax(0,1.65fr);
+    gap:clamp(1.25rem,4vw,4rem);
+    align-items:start;
+    & small {font:var(--voy-caption);letter-spacing:.06em;text-transform:uppercase;overflow-wrap:anywhere;}
+    & .voy-choice {min-height:44px;min-width:44px;}
+  }
+  & .trail-controls {
+    display:grid;
+    gap:.95rem;
+    & small {color:var(--voy-accent);}
+  }
+  & .trail-confirm {display:grid;gap:.85rem;padding:1rem;background:var(--voy-tint);border-left:2px solid var(--voy-accent);}
+  & .trail-chart, & .trail-empty {
+    overflow:hidden;
+    border:1px solid var(--voy-edge);
+    border-radius:var(--voy-cut);
+    background:var(--voy-paper);
+  }
+  & .trail-screen, & .trail-empty {
+    color:#fff6e6;
+    background:radial-gradient(ellipse at 60% 10%,#1d4265,transparent 82%),
+      repeating-linear-gradient(0deg,#afcced0d 0 1px,transparent 1px 24px),
+      repeating-linear-gradient(90deg,#afcced0d 0 1px,transparent 1px 24px),#07162b;
+    & small, & svg {color:#ffce95;}
+    & h3 {color:inherit;overflow-wrap:anywhere;}
+  }
+  & .trail-screen svg {display:block;width:100%;}
+  & .trail-caption {overflow-wrap:anywhere;padding:1rem clamp(1rem,2vw,2rem) 1.45rem;display:grid;gap:.4rem;}
+  & .trail-empty {
+    display:grid;
+    text-align:center;
+    justify-items:center;
+    place-content:center;
+    min-height:22rem;
+    gap:1rem;
+    padding:2rem;
+    & p {color:#bed1ea;max-width:34ch;}
+  }
+  & .trail-deck {
+    padding:1.1rem;
+    & input {display:block;accent-color:var(--voy-accent);min-height:44px;width:100%;cursor:pointer;}
+    & .voy-row {gap:.4rem;}
+    & .voy-row small {margin-left:auto;}
+  }
+  @media(max-width:860px) {
+    & .trail-panel {grid-template-columns:minmax(0,1fr);}
+    & .trail-empty {min-height:15rem;}
+    & .trail-recording {bottom:calc(4.8rem + env(safe-area-inset-bottom));}
+  }
+}
+@media print {
+  .trail-recording,.trail-panel {display:none!important;}
+}

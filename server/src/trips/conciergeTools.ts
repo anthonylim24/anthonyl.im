@@ -455,7 +455,7 @@ export function summariseTransitSteps(steps: RawRouteStep[], timeZone?: string):
     const departs = clockIn(transit.stopDetails?.departureTime, timeZone)
     out.push(
       `${label}${transit.headsign ? ` toward ${transit.headsign}` : ""}: ${transit.stopDetails?.departureStop?.name ?? "?"} → ${transit.stopDetails?.arrivalStop?.name ?? "?"}` +
-        ` (${transit.stopCount ?? "?"} stops, ${Math.max(1, Math.round(seconds(step.staticDuration) / 60))} min${departs ? `, departs ${departs}` : ""})`,
+        ` (${transit.stopCount ?? "?"} ${transit.stopCount === 1 ? "stop" : "stops"}, ${Math.max(1, Math.round(seconds(step.staticDuration) / 60))} min${departs ? `, departs ${departs}` : ""})`,
     )
   }
   flushWalk()

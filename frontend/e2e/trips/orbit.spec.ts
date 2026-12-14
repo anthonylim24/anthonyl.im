@@ -276,3 +276,59 @@ test('Orbit Wallet opens saved email locally and waits for review', async ({page
     await expect(dialog).not.toBeVisible()
   } finally { await deleteTrip(request,trip.id) }
 })
+
+test('Orbit experiences keeps GPS local across chapters, pauses, persists and clears it', async ({ page, request }) => {
+  const id = 'dev-orbit-trail-' + Date.now()
+  const headers = { Authorization: 'Bearer ' + DEV_BEARER + ':' + id }
+  const created = await request.post('/api/trips', { headers, data: {
+    name: 'Oslo', destinations: ['Oslo'], timezone: 'Europe/Oslo', startDate: '2027-03-01', endDate: '2027-03-03',
+  } })
+  expect(created.ok()).toBeTruthy()
+  const { trip } = await created.json()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const leaked: string[] = []
+  page.on('request', req => {
+    if (/59\.9123456|10\.7987654/.test(req.url() + (req.postData() ?? ''))) leaked.push(req.url())
+  })
+  await page.addInitScript(user => {
+    sessionStorage.setItem('trips:dev-user', JSON.stringify({ id: user, name: 'Test' }))
+    localStorage.setItem('trips-orbit', 'on')
+    let count = 0
+    Object.defineProperty(navigator, 'geolocation', { value: {
+      watchPosition(emit: PositionCallback) {
+        document.documentElement.dataset.watches = String(++count)
+        return window.setTimeout(() => emit({
+          coords: { latitude: 59.9123456, longitude: 10.7987654, accuracy: 6 },
+          timestamp: Date.now(),
+        } as GeolocationPosition), 20)
+      },
+      clearWatch(watch: number) { window.clearTimeout(watch) },
+    } })
+  }, id)
+  try {
+    await page.goto('/trips/' + trip.id + '?experience=relive&tool=history')
+    await button('Record path').click()
+    await expect(page.locator('html')).not.toHaveAttribute('data-watches', '1')
+    await button('Start recording').click()
+    const marker = page.getByRole('slider', { name: 'History position' })
+    await expect(marker).toBeVisible()
+    await button('Pause GPS').click()
+    await button('Resume GPS').click()
+    await expect(page.locator('html')).toHaveAttribute('data-watches', '2')
+    await button('Plan').click()
+    await expect(page.getByRole('searchbox', { name: 'Find a day or stop' })).toBeVisible()
+    await button('Stop GPS').click()
+    await button('Relive').click()
+    await button('History').click()
+    await page.reload()
+    await expect(marker).toBeVisible()
+    await expect(button('Stop GPS')).toHaveCount(0)
+    await button('Clear history').click()
+    await button('Delete history').click()
+    await expect(page.getByText('History cleared from this browser.')).toBeVisible()
+    await page.reload()
+    await expect(button('Record path')).toBeEnabled()
+    await expect(marker).toHaveCount(0)
+    expect(leaked).toEqual([])
+  } finally { await request.delete('/api/trips/' + trip.id, { headers }) }
+})

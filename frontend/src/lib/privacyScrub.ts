@@ -19,9 +19,13 @@ const INVITE_TOKEN = new RegExp(
 // An absolute URL's query, or a relative path's (`/rest/v1/trips?id=eq.…`).
 const URL_QUERY = /((?:https?:\/\/|\/)[^\s"'?#]*)\?[^\s"']*/gi
 
+// Google resource timings can carry a Gmail message id in the path, even
+// when no query or header is recorded. A span may also hold just the path.
+const MAIL_RESOURCE = /(?:https?:\/\/gmail\.googleapis\.com)?\/gmail\/v1\/users\/[^\s"'?#]+/gi
+
 /** An invite token is a key to a trip, and a query string can hold one, a row id or an API key. */
 export const scrubText = (value: string): string =>
-  value.replace(URL_QUERY, "$1?[query]").replace(INVITE_TOKEN, "$1[token]")
+  value.replace(URL_QUERY, "$1?[query]").replace(INVITE_TOKEN, "$1[token]").replace(MAIL_RESOURCE, "[mail]")
 
 // Stack frames name our own files and quote our own source; the rest describes the SDK and the build.
 const KEPT_AS_IS = new Set(["stacktrace", "debug_meta", "sdk", "modules"])

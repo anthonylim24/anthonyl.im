@@ -16,7 +16,7 @@ export interface JourneyTools {
   edit: (fn: (doc: Trip) => Trip, mark?: UndoMark) => void
   forecast: ReadonlyMap<string, DayForecast>
   share: () => void
-  importBookings: () => void
+  importBookings: (text?: string) => void
   instagram: () => void
   recap: () => void
   studio: () => void

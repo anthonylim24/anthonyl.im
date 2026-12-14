@@ -13,12 +13,13 @@ import { Rehearse } from "./Rehearse"
 import { Taste } from "./Taste"
 import { Canvas, Gallery, Room } from "./Dream"
 
+const History=lazyRetry(()=>import("./history/History"))
 const Film=lazyRetry(()=>import("./Relive").then(m=>({default:m.Film})))
 const Journal=lazyRetry(()=>import("./Relive").then(m=>({default:m.Journal})))
 const chapters={
   dream:["Discover","Canvas","Together","Travel style"],
   go:["Briefing","Time travel","Wallet","Replan","Surprise me"],
-  relive:["Journal","Film"],
+  relive:["Journal","Film","History"],
 } as const
 
 export default function Voyage(props:JourneyTools & {chapter:Exclude<Chapter,"plan">;play:boolean;profile:ReturnType<typeof useTravelStyle>}) {
@@ -70,6 +71,7 @@ export default function Voyage(props:JourneyTools & {chapter:Exclude<Chapter,"pl
       {tab==="Time travel" && day && <Rehearse {...props} day={day} key={day.id}/>}
       {tab==="Replan" && day && <Replan {...props} day={day} key={day.id}/>}
       {tab==="Surprise me" && day && <Surprise {...props} day={day} key={day.id}/>}
+      {tab==="History" && <History {...props}/>}
       {tab==="Film" && <Film {...props} autoPlay={play}/>}
       {tab==="Journal" && <Journal {...props}/>}
     </section>

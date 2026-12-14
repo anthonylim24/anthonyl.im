@@ -33,6 +33,7 @@ import { bookingWhen } from "./lines"
 type Step = { k: "paste"; error: string | null } | { k: "reading" } | { k: "review"; drafts: BookingDraft[] }
 
 export interface PasteBookingsSheetProps {
+  initialText?: string
   trip: Trip
   getToken: GetToken
   onClose: () => void
@@ -42,8 +43,8 @@ export interface PasteBookingsSheetProps {
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 
-export function PasteBookingsSheet({ trip, getToken, onClose, onAdd }: PasteBookingsSheetProps) {
-  const [text, setText] = useState("")
+export function PasteBookingsSheet({ initialText = "", trip, getToken, onClose, onAdd }: PasteBookingsSheetProps) {
+  const [text, setText] = useState(initialText)
   const [step, setStep] = useState<Step>({ k: "paste", error: null })
   const reading = useRef<AbortController | null>(null)
   const fieldId = useId()
@@ -77,7 +78,7 @@ export function PasteBookingsSheet({ trip, getToken, onClose, onAdd }: PasteBook
 
   // Reading, the paste is disabled; in review there is no text field: an app
   // update would see no draft and could reload away the read and the picks.
-  useReloadBlock("trips-paste-bookings", opening || step.k !== "paste")
+  useReloadBlock("trips-paste-bookings", opening || !!text || step.k !== "paste")
 
   // Closing mid-read drops the answer: its owner is gone.
   useEffect(() => () => reading.current?.abort(), [])
@@ -159,7 +160,7 @@ export function PasteBookingsSheet({ trip, getToken, onClose, onAdd }: PasteBook
       {step.k === "review" ? (
         <Review trip={trip} drafts={drafts} picked={entries.length} onUpdate={update} />
       ) : (
-        <div {...sx(a.stack, "ph-no-capture")}>
+        <div {...sx(a.stack, "ph-no-capture sentry-block")}>
           {orbit && <div className="orbit-import">
             <input {...sx(a.focusable)} ref={upload} type="file" hidden accept=".eml,.txt" onChange={event => {
               const file = event.currentTarget.files?.[0]
@@ -239,7 +240,7 @@ function Review({
     )
   }
   return (
-    <div {...sx(a.stack)}>
+    <div {...sx(a.stack, "ph-no-capture sentry-block")}>
       <p role="status" {...sx(a.body)}>
         {drafts.length === 1 ? "Found 1 booking." : `Found ${drafts.length} bookings.`} {picked > 0 ? "Check the details, then add the ones that are ticked." : "Tick the ones to add."}
       </p>

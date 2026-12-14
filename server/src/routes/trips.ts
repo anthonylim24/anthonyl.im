@@ -7,6 +7,8 @@ import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { applySuggestions, generateItinerary, type AppliedSuggestions, type Geocoder, type LlmCall, type WeatherFetcher } from "../trips/ai"
 import { createGoogleRoutes, type RoutesLookup } from "../trips/conciergeTools"
+import { createFlightLookup, type FlightLookup } from "../trips/flights/aviationstack"
+import { flightNumber, inLiveWindow } from "../trips/flights/contract"
 import { checkJourney, routeCheck } from "../trips/routeCheck"
 import { streamTripChat } from "../trips/chat"
 import { createBookingParserFromKeys, type BookingParser } from "../trips/bookingParse"
@@ -80,6 +82,7 @@ export interface TripsRouterDeps {
   /** Each concierge message is a tool loop of paid calls: 30 per 10 min per user by default. */
   chatRateLimit?: MiddlewareHandler
   routes?: RoutesLookup | null
+  flightLookup?: FlightLookup | null
   /** A review is minutes of grounded model calls, one live per trip but any
    *  number of trips: 20 per 10 min per user by default. */
   enhanceRateLimit?: MiddlewareHandler
@@ -937,6 +940,32 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     })
   })
 
+
+  const flights = deps.flightLookup !== undefined ? deps.flightLookup :
+    config.aviationstackApiKey ? createFlightLookup(config.aviationstackApiKey) : null
+  const flightLimit = createRateLimit({ windowMs: 10 * 60_000, max: 24, keyPrefix: "trips-flight", key: userOrClientKey })
+  trips.post("/:id/flight-status", flightLimit, async c => {
+    c.header("Cache-Control","private, no-store")
+    const access = await loadTrip(c,c.req.param("id"))
+    if ("error" in access) return access.error
+    const parsed = z.object({
+      dayId:z.string().max(256), itemId:z.string().max(256), date:z.string().length(10), number:z.string().max(7),
+    }).strict().safeParse(await c.req.json().catch(()=>null))
+    if (!parsed.success) return c.json({error:"Invalid flight"},400)
+    const {dayId,itemId,date,number} = parsed.data
+    const day = access.trip.days.find(d=>d.id===dayId)
+    const item = day?.items.find(i=>i.id===itemId)
+    const reservation = item?.reservation
+    if (!day || day.date!==date || item?.status==="skipped" || reservation?.type.trim().toLowerCase()!=="flight" ||
+        flightNumber(reservation.number)!==number) return c.json({error:"Flight changed. Reload the trip."},409)
+    if (!inLiveWindow(date)) return c.json({reason:"outside"})
+    if (!flights) return c.json({reason:"disabled"})
+    try {
+      return c.json(await flights({number,date,from:reservation.from,to:reservation.to}))
+    } catch {
+      return c.json({error:"Flight status unavailable"},503)
+    }
+  })
 
   const routes = deps.routes !== undefined ? deps.routes : config.googleMapsApiKey ? createGoogleRoutes(config.googleMapsApiKey) : null
   const directionsLimit = createRateLimit({ windowMs: 10 * 60_000, max: 30, keyPrefix: "trips-route", key: userOrClientKey })
