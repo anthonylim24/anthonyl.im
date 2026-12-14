@@ -57,10 +57,8 @@ import { useHolidays } from "./holidays"
 import { rememberTripAccent } from "./bootAccent"
 import { Menu, Modal, Spinner, type MenuItem } from "./components/kit"
 import { Presence } from "./components/presence"
-import { ShareDialog } from "./components/ShareDialog"
-import { AiSheet, type AiRequest } from "./workspace/AiPanels"
+import type { AiRequest } from "./workspace/AiPanels"
 import { briefToRequest, reviewProgress, type DraftBrief } from "./workspace/aiBrief"
-import { DayPanel } from "./workspace/DayPanel"
 import { TripPlacesContext } from "./workspace/tripPlacesContext"
 import { dayBias, tripPlaces } from "./searchArea"
 import { useDayView } from "./workspace/dayView"
@@ -100,6 +98,9 @@ const IdeaOverlay = lazyRetry(() => import("./ideas/IdeaOverlay").then((m) => ({
 const IdeaPreview = lazyRetry(() => import("./ideas/IdeaPreview").then((m) => ({ default: m.IdeaPreview })))
 const ChangesSheet = lazyRetry(() => import("./changes/ChangesSheet").then((m) => ({ default: m.ChangesSheet })))
 const DetailsDialog = lazyRetry(() => import("./workspace/DetailsDialog").then((m) => ({ default: m.DetailsDialog })))
+const DayPanel = lazyRetry(() => import("./workspace/DayPanel").then((m) => ({ default: m.DayPanel })))
+const ShareDialog = lazyRetry(() => import("./components/ShareDialog").then((m) => ({ default: m.ShareDialog })))
+const AiSheet = lazyRetry(() => import("./workspace/AiPanels").then((m) => ({ default: m.AiSheet })))
 
 /** Notices that describe a problem: announced as alerts and never auto-dismissed. */
 const PROBLEM = /couldn|didn|isn’t|not |fail|error/i
@@ -226,6 +227,9 @@ function Workspace() {
   useEffect(() => {
     if (idle && !wide && canRenderMap()) void loadMapEngine().catch(() => undefined)
   }, [idle, wide])
+  useEffect(() => {
+    if (idle) DayPanel.preload()
+  }, [idle])
   const [view, setView] = useState<"list" | "map">("list")
   const [dialog, setDialog] = useState<Dialog>(null)
   /** The stop or day under the pointer, in the list or on the map. Read by the cards and pins it names, not by this page. */
@@ -1077,6 +1081,7 @@ function Workspace() {
           trip={trip}
           basePath={basePath}
           dayId={dayId}
+          onPreloadDay={DayPanel.preload}
           end={
             dayId && (
               <span {...sx(s.railEnd)}>
@@ -1104,43 +1109,47 @@ function Workspace() {
             </Link>
           </div>
         ) : day ? (
-          <DayPanel
-            key={day.id}
-            trip={trip}
-            day={day}
-            dayIndex={dayIndex}
-            basePath={basePath}
-            editable={editable}
-            locked={locked}
-            enhancing={reviewRun !== null}
-            progress={reviewing}
-            applying={ai.k === "applying"}
-            run={editor.activeRun && editor.activeRun.scope === "day" && editor.activeRun.dayId === day.id ? editor.activeRun : null}
-            skipReasons={editor.skipReasons}
-            dayOptions={editor.dayOptions}
-            recentIds={editor.recentIds}
-            hot={hot}
-            activeId={activeId}
-            edit={edit?.dayId === day.id ? edit : null}
-            dayView={dayView}
-            onDayView={setDayView}
-            surface={surface}
-            near={near}
-            onChange={editor.setDays}
-            onEditTrip={editor.edit}
-            onDelete={editor.deleteItem}
-            onAdded={onAdded}
-            onLocate={locate}
-            onAskAi={(prompt) => setDialog({ ai: "day", prompt })}
-            onClear={() => setDialog("clear")}
-            onApplyRun={editor.applyActiveRun}
-            onDismissRun={editor.dismissRun}
-            onStopAi={editor.stopAi}
-            onPhotoreal={photorealReady ? () => fly.set(true) : undefined}
-            onInstagram={openInstagram}
-            sky={daySky(day, forecast)}
-            holidays={holidays.get(day.id)}
-          />
+          <OverlayBoundary onError={overlayFailed(`Day ${dayIndex + 1}`, () => navigate(basePath))}>
+            <Suspense fallback={<PanelLoading />}>
+              <DayPanel
+                key={day.id}
+                trip={trip}
+                day={day}
+                dayIndex={dayIndex}
+                basePath={basePath}
+                editable={editable}
+                locked={locked}
+                enhancing={reviewRun !== null}
+                progress={reviewing}
+                applying={ai.k === "applying"}
+                run={editor.activeRun && editor.activeRun.scope === "day" && editor.activeRun.dayId === day.id ? editor.activeRun : null}
+                skipReasons={editor.skipReasons}
+                dayOptions={editor.dayOptions}
+                recentIds={editor.recentIds}
+                hot={hot}
+                activeId={activeId}
+                edit={edit?.dayId === day.id ? edit : null}
+                dayView={dayView}
+                onDayView={setDayView}
+                surface={surface}
+                near={near}
+                onChange={editor.setDays}
+                onEditTrip={editor.edit}
+                onDelete={editor.deleteItem}
+                onAdded={onAdded}
+                onLocate={locate}
+                onAskAi={(prompt) => setDialog({ ai: "day", prompt })}
+                onClear={() => setDialog("clear")}
+                onApplyRun={editor.applyActiveRun}
+                onDismissRun={editor.dismissRun}
+                onStopAi={editor.stopAi}
+                onPhotoreal={photorealReady ? () => fly.set(true) : undefined}
+                onInstagram={openInstagram}
+                sky={daySky(day, forecast)}
+                holidays={holidays.get(day.id)}
+              />
+            </Suspense>
+          </OverlayBoundary>
         ) : (
           <OverviewTabs
             tab={tab}
@@ -1163,7 +1172,10 @@ function Workspace() {
                   skipReasons={editor.skipReasons}
                   dayOptions={editor.dayOptions}
                   onDraft={(brief) => void draft(brief)}
-                  onHoverDay={(id) => hot.set(id ? `${DAY_PIN}${id}` : null)}
+                  onHoverDay={(id) => {
+                    if (id) DayPanel.preload()
+                    hot.set(id ? `${DAY_PIN}${id}` : null)
+                  }}
                   onApplyRun={editor.applyActiveRun}
                   onDismissRun={editor.dismissRun}
                   onStopAi={editor.stopAi}
@@ -1440,19 +1452,23 @@ function Workspace() {
       </div>
 
       <Presence when={dialog === "share"}>{() => (
-        <ShareDialog
-          open
-          tripId={trip.id}
-          getToken={editor.readToken}
-          viewerId={viewer.id}
-          known={{ name: trip.name, access: editor.access, people: trip.collaborators.length }}
-          onClose={() => setDialog(null)}
-          onChanged={(next) => editor.setCollaborators(next.collaborators)}
-          onLeft={() => {
-            editor.discard()
-            navigate("/trips")
-          }}
-        />
+        <OverlayBoundary onError={overlayFailed("Sharing", () => setDialog(null))}>
+          <Suspense fallback={null}>
+            <ShareDialog
+              open
+              tripId={trip.id}
+              getToken={editor.readToken}
+              viewerId={viewer.id}
+              known={{ name: trip.name, access: editor.access, people: trip.collaborators.length }}
+              onClose={() => setDialog(null)}
+              onChanged={(next) => editor.setCollaborators(next.collaborators)}
+              onLeft={() => {
+                editor.discard()
+                navigate("/trips")
+              }}
+            />
+          </Suspense>
+        </OverlayBoundary>
       )}</Presence>
       <Presence when={editable && dialog === "details" && !locked}>{() => (
         <OverlayBoundary onError={overlayFailed("Trip details", () => setDialog(null))}>
@@ -1471,15 +1487,21 @@ function Workspace() {
           </Suspense>
         </OverlayBoundary>
       )}</Presence>
-      <AiSheet
-        open={typeof dialog === "object" && dialog !== null}
-        scope={typeof dialog === "object" && dialog !== null ? dialog.ai : "trip"}
-        prompt={typeof dialog === "object" && dialog !== null ? dialog.prompt : undefined}
-        dayLabel={day ? day.title || formatTripDate(day.date, trip.timezone, { weekday: "long" }) : undefined}
-        hasItems={hasItems}
-        onClose={() => setDialog(null)}
-        onRun={runAi}
-      />
+      <Presence when={typeof dialog === "object" && dialog !== null ? dialog : null}>{(aiDialog) => (
+        <OverlayBoundary onError={overlayFailed("AI assistant", () => setDialog(null))}>
+          <Suspense fallback={null}>
+            <AiSheet
+              open
+              scope={aiDialog.ai}
+              prompt={aiDialog.prompt}
+              dayLabel={day ? day.title || formatTripDate(day.date, trip.timezone, { weekday: "long" }) : undefined}
+              hasItems={hasItems}
+              onClose={() => setDialog(null)}
+              onRun={runAi}
+            />
+          </Suspense>
+        </OverlayBoundary>
+      )}</Presence>
       <Presence when={editable && instagram}>{(instagram) => (
         <OverlayBoundary onError={overlayFailed("Instagram import", () => setInstagram(null))}>
         <Suspense fallback={null}>

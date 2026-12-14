@@ -63,12 +63,15 @@ export function DayRail({
   basePath,
   dayId,
   end,
+  onPreloadDay,
 }: {
   trip: Trip
   basePath: string
   dayId: string | undefined
   /** After the days, outside the scroller (a day page's trip menu on phones). */
   end?: ReactNode
+  /** Called when hovering or focusing a day link so the day panel chunk can preload. */
+  onPreloadDay?: () => void
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [clipped, setClipped] = useState<Clipped>("none")
@@ -122,6 +125,8 @@ export function DayRail({
             aria-current={d.id === dayId ? "page" : undefined}
             data-today={d.date === today ? "" : undefined}
             aria-label={`Day ${index + 1}, ${formatTripDate(d.date, trip.timezone, { weekday: "long", month: "long" })}${d.date === today ? ", today" : ""}, ${plural(d.items.length, "item")}`}
+            onMouseEnter={onPreloadDay}
+            onFocus={onPreloadDay}
           >
             {d.date === today && <span {...sx(s.railToday)} aria-hidden />}
             <span

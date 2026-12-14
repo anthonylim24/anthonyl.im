@@ -1,4 +1,5 @@
-import { memo, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { memo, Suspense, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { lazyRetry } from "@/lib/lazyRetry"
 import { isToSchedule, TO_SCHEDULE } from "../map/geo"
 import {
   Bookmark,
@@ -43,8 +44,12 @@ import { ws as s } from "../workspace.stylex"
 import { ItemIcon } from "../ItemIcon"
 import { weatherKind } from "../forecast"
 import { streetFirst } from "../ideas/address"
-import { StopActions, StopDayPicker, StopDetails, StopEditor } from "./StopEditor"
 import { stopEdits, type EditorSurface } from "./stopEdits"
+
+const StopEditor = lazyRetry(() => import("./StopEditor").then((m) => ({ default: m.StopEditor })))
+const StopActions = lazyRetry(() => import("./StopEditor").then((m) => ({ default: m.StopActions })))
+const StopDetails = lazyRetry(() => import("./StopEditor").then((m) => ({ default: m.StopDetails })))
+const StopDayPicker = lazyRetry(() => import("./StopEditor").then((m) => ({ default: m.StopDayPicker })))
 
 /** A clash with an earlier stop, and that stop's map number (else its title) to name it by: "Overlaps ②". */
 export type CardConflict = ConflictAlert & { otherNumber: number | null; otherTitle: string }
@@ -445,7 +450,11 @@ export const ItemCard = memo(function ItemCard({
         )}
 
         <Presence when={picking}>
-          {(mode) => <StopDayPicker mode={mode} item={item} dayId={dayId} dayOptions={dayOptions} edits={edits} onClose={() => setPicking(null)} />}
+          {(mode) => (
+            <Suspense fallback={null}>
+              <StopDayPicker mode={mode} item={item} dayId={dayId} dayOptions={dayOptions} edits={edits} onClose={() => setPicking(null)} />
+            </Suspense>
+          )}
         </Presence>
 
         {open && (
@@ -459,14 +468,16 @@ export const ItemCard = memo(function ItemCard({
               closeEditor()
             }}
           >
-            {editable ? (
-              <>
-                <StopEditor item={item} trip={trip} day={day} locked={locked} near={near} currency={currency} edits={edits} startAt={startAt} />
-                <StopActions item={item} index={index} count={count} locked={locked} edits={edits} onDelete={() => onDelete(dayId, item, index)} />
-              </>
-            ) : (
-              <StopDetails item={item} trip={trip} day={day} />
-            )}
+            <Suspense fallback={null}>
+              {editable ? (
+                <>
+                  <StopEditor item={item} trip={trip} day={day} locked={locked} near={near} currency={currency} edits={edits} startAt={startAt} />
+                  <StopActions item={item} index={index} count={count} locked={locked} edits={edits} onDelete={() => onDelete(dayId, item, index)} />
+                </>
+              ) : (
+                <StopDetails item={item} trip={trip} day={day} />
+              )}
+            </Suspense>
           </div>
         )}
       </div>

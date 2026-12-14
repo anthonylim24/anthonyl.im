@@ -34,3 +34,38 @@ if (banned.length) {
   console.error('Something in the entry graph imports them statically; see docs/bundles.md.')
   process.exit(1)
 }
+
+// TripWorkspace must not statically pull hidden panels, dialogs, editors,
+// AI panels, Select / radix-select, or budget math into the initial overview graph.
+const WORKSPACE_ENTRY = 'src/pages/Trips/TripWorkspace.tsx'
+const WORKSPACE_LAZY_ONLY = [
+  'radix-select',
+  'Select',
+  'AiPanels',
+  'budget',
+  'DayPanel',
+  'DayTimeline',
+  'StopEditor',
+  'AddBookingDialog',
+  'ShareDialog',
+]
+const manifest = JSON.parse(readFileSync('dist/.vite/manifest.json', 'utf8'))
+if (!manifest[WORKSPACE_ENTRY]) {
+  console.error(`dist/.vite/manifest.json is missing ${WORKSPACE_ENTRY}`)
+  process.exit(1)
+}
+const workspaceStatic = new Set()
+const walkWorkspace = (key) => {
+  if (workspaceStatic.has(key)) return
+  workspaceStatic.add(key)
+  for (const imp of manifest[key]?.imports ?? []) walkWorkspace(imp)
+}
+walkWorkspace(WORKSPACE_ENTRY)
+const workspaceBanned = [...workspaceStatic]
+  .map((key) => manifest[key]?.file)
+  .filter((file) => file && WORKSPACE_LAZY_ONLY.some((name) => group(file) === name))
+if (workspaceBanned.length) {
+  console.error(`${WORKSPACE_ENTRY} statically imports lazy-only chunks: ${workspaceBanned.join(', ')}`)
+  console.error('Keep DayPanel, dialogs, editors, AI panels, Select/radix-select, and budget lazy via lazyRetry.')
+  process.exit(1)
+}
