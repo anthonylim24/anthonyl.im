@@ -1,8 +1,9 @@
 // server/src/igPlaces/sharePlaces.pg.test.ts
 // ig_share_places_from_other_user against a real Postgres (PGlite), defined
 // by the migrations in the order production applied them.
-import { test, expect, describe, beforeEach } from 'bun:test';
+import { test, expect, describe, beforeAll, beforeEach, afterEach } from 'bun:test';
 import { PGlite } from '@electric-sql/pglite';
+import { snapshotDatabase } from './__fixtures__/pglite';
 import { createBusynessEnrichment } from './enrichBusyness';
 import { createQueue } from './queue';
 import type { SupabaseClient } from './supabase';
@@ -21,9 +22,21 @@ const key = 'https://www.instagram.com/p/A';
 const extracted = ['Cafe Mallory', 'Rival Restaurant', 'Night Market'];
 
 let db: PGlite;
+let baseSnapshot: Blob;
 
-beforeEach(async () => {
-  db = new PGlite();
+beforeAll(async () => {
+  baseSnapshot = await snapshotDatabase(prepareBase);
+});
+
+beforeEach(() => {
+  db = new PGlite({ loadDataDir: baseSnapshot });
+});
+
+afterEach(async () => {
+  await db.close();
+});
+
+async function prepareBase(db: PGlite) {
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     create schema extensions;
@@ -88,7 +101,7 @@ beforeEach(async () => {
     create unique index on public.instagram_places (post_id, user_id, name);
   `);
   await db.exec(migrations[0]);
-});
+}
 
 /** A finished import of the post by `userId`, with the places it extracted. */
 async function finishedImport(userId: string): Promise<number> {

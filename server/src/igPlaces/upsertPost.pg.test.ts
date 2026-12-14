@@ -1,8 +1,9 @@
 // server/src/igPlaces/upsertPost.pg.test.ts
 // upsertPost against a real Postgres (PGlite) running ig_upsert_post as the
 // migration defines it.
-import { test, expect, describe, beforeEach } from 'bun:test';
+import { test, expect, describe, beforeAll, beforeEach, afterEach } from 'bun:test';
 import { PGlite } from '@electric-sql/pglite';
+import { snapshotDatabase } from './__fixtures__/pglite';
 import { upsertPostFactory } from './savePlaces';
 import type { SupabaseClient } from './supabase';
 import type { PostPayload } from './types';
@@ -19,9 +20,21 @@ const payload: PostPayload = {
 const full: PostPayload = { ...payload, ownerUsername: 'author', locationTag: { name: 'Seoul' } as any };
 
 let db: PGlite;
+let baseSnapshot: Blob;
 
-beforeEach(async () => {
-  db = new PGlite();
+beforeAll(async () => {
+  baseSnapshot = await snapshotDatabase(prepareBase);
+});
+
+beforeEach(() => {
+  db = new PGlite({ loadDataDir: baseSnapshot });
+});
+
+afterEach(async () => {
+  await db.close();
+});
+
+async function prepareBase(db: PGlite) {
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     create table public.instagram_posts (
@@ -42,7 +55,7 @@ beforeEach(async () => {
     );
   `);
   await db.exec(migration);
-});
+}
 
 const sqlValue = (v: unknown) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v);
 
