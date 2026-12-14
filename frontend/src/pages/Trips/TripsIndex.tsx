@@ -1,4 +1,5 @@
 import {
+  Suspense,
   memo,
   useDeferredValue,
   useEffect,
@@ -11,7 +12,10 @@ import {
   type SetStateAction,
 } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowRight, Copy, MoreHorizontal, Plus, RotateCcw, Search, Share2, Sparkles, Trash2, Users, X } from "lucide-react"
+import { ArrowRight, Copy, Orbit as OrbitIcon, MoreHorizontal, Plus, RotateCcw, Search, Share2, Sparkles, Trash2, Users, X } from "lucide-react"
+import { OverlayBoundary } from "@/components/OverlayBoundary"
+import { lazyRetry } from "@/lib/lazyRetry"
+import { reportClientEvent } from "@/lib/telemetry"
 import { stylex, sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
@@ -40,6 +44,17 @@ import { foldText } from "./command/commands"
 import { tripListCommands } from "./command/tripCommands"
 import { useRegisterCommands } from "./command/commandHooks"
 import { idx as s } from "./index.stylex"
+
+const Orbit = lazyRetry(() => import("./orbit/Orbit"))
+const ORBIT_KEY = "trips-orbit"
+
+function prefersOrbit() {
+  try {
+    return localStorage.getItem(ORBIT_KEY) === "on"
+  } catch {
+    return false
+  }
+}
 
 type LoadState =
   | { status: "loading" }
@@ -110,11 +125,11 @@ function deferGlobe(): boolean {
  * so the ambient globe (MapLibre, tiles, WebGL) never competes with a phone's
  * first paint of the trip list. Always true where `deferGlobe` says not to wait.
  */
-function useGlobeReady(ref: RefObject<HTMLElement | null>): boolean {
+function useGlobeReady(ref: RefObject<HTMLElement | null>, orbit: boolean): boolean {
   const [ready, setReady] = useState(() => !deferGlobe())
   useEffect(() => {
     const element = ref.current
-    if (ready || !element) return
+    if (orbit || ready || !element) return
     let cancelIdle = () => {}
     const observer = new IntersectionObserver(
       (entries) => {
@@ -129,7 +144,7 @@ function useGlobeReady(ref: RefObject<HTMLElement | null>): boolean {
       observer.disconnect()
       cancelIdle()
     }
-  }, [ready, ref])
+  }, [ready, ref, orbit])
   return ready
 }
 
@@ -299,7 +314,18 @@ export function TripsIndex() {
   const [stills, setStills] = useState<Record<string, string>>(() => Object.fromEntries(drawnStills))
   const now = useNow(COUNTDOWN_STEP_MS)
   const globeRef = useRef<HTMLDivElement>(null)
-  const globeReady = useGlobeReady(globeRef)
+  const [orbit, setOrbit] = useState(prefersOrbit)
+  const globeReady = useGlobeReady(globeRef, orbit)
+  function chooseOrbit(enabled: boolean) {
+    setOrbit(enabled)
+    setHot(null)
+    try {
+      if (enabled) localStorage.setItem(ORBIT_KEY, "on")
+      else localStorage.removeItem(ORBIT_KEY)
+    } catch {
+      // The toggle still works when the browser blocks storage.
+    }
+  }
   /** The days of the trip under way, read when someone reaches for the "Now" link. */
   const [liveDoc, setLiveDoc] = useState<{ id: string; doc: Pick<Trip, "timezone" | "days"> } | null>(null)
   const liveFetch = useRef<{ id: string; promise: Promise<Pick<Trip, "timezone" | "days"> | null> } | null>(null)
@@ -445,6 +471,7 @@ export function TripsIndex() {
     })).filter((group) => group.rows.length > 0)
   }, [filtered])
 
+  const orbitTrips = useMemo(() => groups.flatMap(group => group.rows.map(row => row.trip)), [groups])
   const pins = useMemo<AtlasPin[]>(
     () =>
       filtered.flatMap(({ trip }) =>
@@ -536,7 +563,27 @@ export function TripsIndex() {
   const cardActions = useMemo<CardActions>(() => ({ share, duplicate: copy, remove: askDelete }), [share, copy, askDelete])
 
   return (
-    <div {...sx(s.page)}>
+    <>
+    <div {...sx(orbit && s.night)}>
+    <div {...sx(s.page, s.heroPage)}>
+      <div {...sx(s.viewBar)}>
+        <button type="button" {...sx(s.orbitToggle, orbit && s.orbitOn)} aria-pressed={orbit} aria-label="Orbit experimental view" onClick={() => chooseOrbit(!orbit)}>
+          <OrbitIcon size={18} aria-hidden />
+          Orbit <span {...sx(s.experimental)}>Experimental</span>
+          <span {...sx(s.track, orbit && s.trackOn)} aria-hidden><span {...sx(s.knob, orbit && s.knobOn)} /></span>
+        </button>
+      </div>
+      {orbit ? (
+        <OverlayBoundary onError={(error) => {
+          reportClientEvent("trips_orbit_failed", error.message)
+          chooseOrbit(false)
+          setToast("Orbit couldn’t load. Showing the standard view.")
+        }}>
+          <Suspense fallback={<p role="status" {...sx(s.loadingOrbit)}>Loading Orbit…</p>}>
+            {trips && <Orbit trips={orbitTrips} onDevice={onDevice} href={tripHref} still={trip => stills[stillKey(trip)]} />}
+          </Suspense>
+        </OverlayBoundary>
+      ) : (
       <section {...sx(s.hero)} aria-labelledby="trips-hero-title">
         <div {...sx(s.heroCopy)}>
           <p {...sx(a.eyebrow)}>
@@ -618,7 +665,10 @@ export function TripsIndex() {
           )}
         </div>
       </section>
-
+      )}
+    </div>
+    </div>
+    <div {...sx(s.page)}>
       {state.status === "loading" && (
         <div role="status" aria-label="Loading trips">
           {/* The same shape as the loaded head (figures, search), so the cards
@@ -839,5 +889,6 @@ export function TripsIndex() {
         </div>
       )}
     </div>
+    </>
   )
 }

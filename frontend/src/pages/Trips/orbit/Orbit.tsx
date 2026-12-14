@@ -1,0 +1,210 @@
+import { useEffect, useRef, useState } from "react"
+import { Link } from "react-router-dom"
+import { ArrowUpRight, ChevronLeft, ChevronRight, Globe2, Plus, Sparkles } from "lucide-react"
+import { sx } from "@/styles/merge"
+import { useLatestCallback } from "@/hooks/useLatestCallback"
+import { TripCover } from "../components/TripCover"
+import { dayCount, formatRange, plural, resolveAccent } from "../meta"
+import type { TripSummary } from "../types"
+import { locationOf, paint } from "./globe"
+import { orbit as s } from "./orbit.stylex"
+
+interface Props {
+  trips: TripSummary[]
+  onDevice: boolean
+  href: (trip: TripSummary) => string
+  still: (trip: TripSummary) => string | undefined
+}
+
+const rest = { lng: -18, lat: 21 }
+
+function Globe({ trips, selected, select }: { trips: TripSummary[]; selected?: TripSummary; select: (id: string) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const camera = useRef((selected && locationOf(selected)) ?? rest)
+  const pick = useLatestCallback(select)
+  const [fallback, setFallback] = useState(false)
+  useEffect(() => {
+    const node = canvas.current
+    const ctx = node?.getContext("2d")
+    if (!node || !ctx) {
+      setFallback(true)
+      return
+    }
+    const target = selected && locationOf(selected)
+    const from = camera.current
+    const delta = (target?.lng ?? from.lng) - from.lng
+    const turn = delta - 360 * Math.round(delta / 360)
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)")
+    let frame = 0
+    let pins: ReturnType<typeof paint> = []
+    let start: { x: number; y: number; lng: number; lat: number } | undefined
+    const draw = () => {
+      pins = paint(ctx, camera.current, trips, selected)
+    }
+    const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(draw) : null
+    resize?.observe(node)
+    const began = performance.now()
+    const move = (now: number) => {
+      const t = reduce.matches || document.hidden || !target ? 1 : Math.min(1, (now - began) / 720)
+      const k = 1 - (1 - t) ** 3
+      if (target) camera.current = { lng: from.lng + turn * k, lat: from.lat + (target.lat - from.lat) * k }
+      draw()
+      if (t < 1) frame = requestAnimationFrame(move)
+    }
+    const down = (e: PointerEvent) => {
+      if (!e.isPrimary || e.button !== 0) return
+      cancelAnimationFrame(frame)
+      node.setPointerCapture(e.pointerId)
+      start = { x: e.clientX, y: e.clientY, ...camera.current }
+    }
+    const drag = (e: PointerEvent) => {
+      if (!start || !node.hasPointerCapture(e.pointerId)) return
+      const scale = 160 / node.clientWidth
+      camera.current = {
+        lng: start.lng + (start.x - e.clientX) * scale,
+        lat: Math.max(-90, Math.min(90, start.lat + (e.clientY - start.y) * scale)),
+      }
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(draw)
+    }
+    const up = (e: PointerEvent) => {
+      if (!start || !node.hasPointerCapture(e.pointerId)) return
+      const tap = Math.hypot(start.x - e.clientX, start.y - e.clientY) < 6
+      start = undefined
+      if (!tap) return
+      const box = node.getBoundingClientRect()
+      const scale = box.width / 1400
+      const x = e.clientX - box.left - box.width / 2,
+        y = e.clientY - box.top - box.height / 2
+      const pin = pins.find((p) => Math.hypot(x - p.x * scale, y - p.y * scale) <= 22)
+      if (pin) pick(pin.id)
+    }
+    if (target && (turn || target.lat !== from.lat)) move(began)
+    else draw()
+    node.addEventListener("pointerdown", down)
+    node.addEventListener("pointermove", drag)
+    node.addEventListener("pointerup", up)
+    return () => {
+      cancelAnimationFrame(frame)
+      resize?.disconnect()
+      node.removeEventListener("pointerdown", down)
+      node.removeEventListener("pointermove", drag)
+      node.removeEventListener("pointerup", up)
+    }
+  }, [selected, trips, pick])
+  return fallback ? (
+    <Globe2 {...sx(s.canvas)} strokeWidth={0.4} aria-hidden />
+  ) : (
+    <canvas
+      ref={canvas}
+      width={1400}
+      height={1400}
+      {...sx(s.canvas)}
+      role="img"
+      aria-label="Trip globe. Drag to rotate or select a trip below."
+    />
+  )
+}
+
+export default function Orbit({ trips, onDevice, href, still }: Props) {
+  const [id, setId] = useState<string | null>(null)
+  const index = Math.max(
+    0,
+    trips.findIndex((t) => t.id === id),
+  )
+  const trip = trips[index]
+  const rail = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = rail.current
+    const button = el?.children[index] as HTMLElement | undefined
+    if (!el || !button) return
+    const left = button.offsetLeft
+    if (left < el.scrollLeft || left + button.offsetWidth > el.scrollLeft + el.clientWidth)
+      el.scrollLeft = left - (el.clientWidth - button.offsetWidth) / 2
+  }, [index, trips])
+  const step = (offset: number) => setId(trips[(index + offset + trips.length) % trips.length].id)
+  return (
+    <div {...sx(s.content)}>
+      <div {...sx(s.stage)}>
+        <div {...sx(s.info)}>
+          <div aria-live="polite" aria-atomic="true">
+            <p {...sx(s.kicker)}>
+              {trip
+                ? [
+                    String(index + 1).padStart(2, "0") + " / " + String(trips.length).padStart(2, "0"),
+                    trip.destinations.join(" · "),
+                  ]
+                    .filter(Boolean)
+                    .join("   —   ")
+                : "Personal atlas"}
+            </p>
+            <h1 {...sx(s.title, trip && trip.name.length > 12 && s.long)}>{trip?.name ?? "Where to next?"}</h1>
+            {trip && (
+              <p {...sx(s.date)}>
+                {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
+                {!locationOf(trip) && " · No map location"}
+              </p>
+            )}
+          </div>
+          <div {...sx(s.actions)}>
+            {trip ? (
+              <Link {...sx(s.primary)} to={href(trip)}>
+                View trip <ArrowUpRight size={18} aria-hidden />
+              </Link>
+            ) : (
+              !onDevice && (
+                <Link {...sx(s.primary)} to="/trips/new">
+                  <Plus size={18} aria-hidden /> Plan a trip
+                </Link>
+              )
+            )}
+            {!onDevice && (
+              <Link {...sx(s.secondary)} to="/trips/new?ai=1">
+                <Sparkles size={16} aria-hidden /> Draft one with AI
+              </Link>
+            )}
+          </div>
+        </div>
+        <Globe trips={trips} selected={trip} select={setId} />
+      </div>
+      {trip && (
+        <div {...sx(s.dock)}>
+          {trips.length > 1 && (
+            <button type="button" aria-label="Previous trip" {...sx(s.arrow)} onClick={() => step(-1)}>
+              <ChevronLeft size={20} />
+            </button>
+          )}
+          <div ref={rail} {...sx(s.rail)}>
+            {trips.map((t) => (
+              <button
+                type="button"
+                key={t.id}
+                data-trip-accent={resolveAccent(t.accent)}
+                aria-pressed={trip === t}
+                {...sx(s.item, t === trip && s.active)}
+                onClick={() => setId(t.id)}
+              >
+                <span {...sx(s.thumb)}>
+                  <TripCover
+                    seed={t.id}
+                    points={t.points?.length ? t.points.map(([lng, lat]) => ({ lng, lat })) : t.center ? [t.center] : []}
+                    still={still(t)}
+                  />
+                </span>
+                <span {...sx(s.label)}>
+                  <span {...sx(s.name)}>{t.name}</span>
+                  <span {...sx(s.range)}>{formatRange(t.startDate, t.endDate)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          {trips.length > 1 && (
+            <button type="button" aria-label="Next trip" {...sx(s.arrow)} onClick={() => step(1)}>
+              <ChevronRight size={20} />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

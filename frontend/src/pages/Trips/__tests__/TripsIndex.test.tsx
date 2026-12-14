@@ -144,6 +144,33 @@ describe("TripsIndex", () => {
     vi.clearAllMocks()
   })
 
+  it("opts into Orbit locally, keeps unlocated trips reachable and restores the atlas", async () => {
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
+    try {
+      const page = renderIndex()
+      const toggle = () => screen.getByRole("button", { name: "Orbit experimental view" })
+      expect(toggle()).toHaveAttribute("aria-pressed", "false")
+      fireEvent.click(toggle())
+      const view = () => screen.findByRole("link", { name: "View trip" })
+      expect(await view()).toHaveAttribute("href", "/trips/seoul")
+      fireEvent.click(screen.getByRole("button", { name: "Next trip" }))
+      expect(await view()).toHaveAttribute("href", "/trips/lisbon-2026")
+      fireEvent.click(screen.getByRole("button", { name: /Kyoto Autumn/, pressed: false }))
+      expect(await view()).toHaveAttribute("href", "/trips/kyoto")
+      expect(screen.getByText(/No map location/)).toBeInTheDocument()
+      page.unmount()
+      renderIndex()
+      expect(toggle()).toHaveAttribute("aria-pressed", "true")
+      await view()
+      fireEvent.click(toggle())
+      expect(screen.getByRole("heading", { name: /Where to next/ })).toBeInTheDocument()
+      expect(localStorage.getItem("trips-orbit")).toBeNull()
+    } finally {
+      canvas.mockRestore()
+      localStorage.removeItem("trips-orbit")
+    }
+  })
+
   it("shows a loading state, then cards bucketed by timing", async () => {
     let resolve: (trips: TripSummary[]) => void = () => {}
     mockListTrips.mockReturnValue(new Promise<TripSummary[]>((r) => (resolve = r)))
