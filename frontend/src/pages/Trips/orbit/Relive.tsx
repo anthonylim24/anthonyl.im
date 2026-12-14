@@ -1,30 +1,40 @@
 import { useEffect, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, Download, Heart, Maximize, Minimize, Pause, Play, Volume2, VolumeX } from "lucide-react"
 import { sx } from "@/styles/merge"
-import { useViewer } from "@/lib/safeAuth"
+import { HttpStatusError } from "@/effect/errors"
+import { useViewer, useAuthReady } from "@/lib/safeAuth"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { a } from "../atlas.stylex"
 import { useMedia } from "../useMedia"
 import { formatTripDate } from "../meta"
 import { LIMITS } from "../limits"
 import { Choice, Still } from "./Tools"
-import { albumPhoto, resizePhoto } from "./album"
-import { storyboard, trailer, videoFormat } from "./film"
+import { albumPhoto, resizePhoto, cloudAlbum, cloudPreview, type CloudAlbum } from "./album"
+import { storyboard, trailer, videoFormat, playScore } from "./film"
 import type { JourneyTools } from "./voyage"
 import "./relive.css"
 
 type Scene = ReturnType<typeof storyboard>[number]
 const digits = (n: number) => String(n).padStart(2, "0")
 
-function Portrait({ scene, owner, trip, album = false }: { scene: Scene; owner: string | null; trip: string; album?: boolean }) {
+function Portrait({ scene, owner, trip, album = false, token, online }: Pick<JourneyTools, "token" | "online"> & {
+  scene: Scene; owner: string | null; trip: string; album?: boolean
+}) {
   const { day, hero } = scene
   const input = useRef<HTMLInputElement>(null)
-  const [local, setLocal] = useState<string>()
+  const [local, setLocal] = useState<{ url: string; blob: Blob }>()
+  const [cloud, setCloud] = useState<CloudAlbum | "failed">()
+  const [viewCloud, showCloud] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, say] = useState("")
   const key = JSON.stringify([owner, trip, day.id])
   const [version, bump] = useState(0)
+  const [refresh, reload] = useState(0)
+  const ready = useAuthReady()
+  const sequence = useRef(0)
+  const [confirm, ask] = useState<"replace" | "delete" | "remove">()
   useReloadBlock("orbit-album", busy)
+
   useEffect(() => {
     if (!owner) return
     let live = true
@@ -32,27 +42,71 @@ function Portrait({ scene, owner, trip, album = false }: { scene: Scene; owner: 
     void albumPhoto(key).then(blob => {
       if (!live) return
       url = blob ? URL.createObjectURL(blob) : undefined
-      setLocal(url)
-    }, () => { if (live && album) say("Photo storage unavailable.") })
+      setLocal(blob && url ? { url, blob } : undefined)
+    }, () => { if (live && album) say("Browser storage unavailable.") })
     return () => {
       live = false
       if (url) URL.revokeObjectURL(url)
     }
   }, [owner, key, version, album])
+
+  useEffect(() => {
+    if (!owner || !ready || !online) return
+    const seq = ++sequence.current
+    let live = true
+    void cloudAlbum(token, trip, day.id, owner).then(
+      result => { if (live && seq === sequence.current) setCloud(result) },
+      () => { if (live && seq === sequence.current) setCloud("failed") },
+    )
+    return () => { live = false }
+  }, [ready, online, owner, token, trip, day.id, refresh])
+
+  const available = cloud && cloud !== "failed" && cloud.available
+  const synced = available ? cloud.photo : null
+  const showingSync = !!synced && (!local || viewCloud)
+  const src = showingSync ? "data:image/jpeg;base64," + synced.jpeg : local?.url
+
   async function change(file: File | null) {
     setBusy(true)
+    ask(undefined)
     try {
       await albumPhoto(key, file ? await resizePhoto(file) : null)
+      showCloud(false)
       bump(v => v + 1)
-      say(file ? "Saved in this browser." : "Photo removed.")
+      say(file ? "Saved in this browser." : "Browser copy removed.")
     } catch {
-      say("Couldn’t update this photo. Try a JPEG, PNG or WebP under 20 MB.")
+      say(file ? "Try a JPEG, PNG or WebP under 20 MB." : "Couldn’t remove the browser copy.")
     } finally {
       setBusy(false)
     }
   }
+
+  async function sync(remove: boolean) {
+    if (!owner || !online || !available || (!remove && !local)) return
+    const seq = ++sequence.current
+    ask(undefined)
+    setBusy(true)
+    try {
+      const jpeg = remove ? null : await cloudPreview(local!.blob)
+      const result = await cloudAlbum(token, trip, day.id, owner, { jpeg, expected: synced?.revision ?? null })
+      if (seq !== sequence.current) return
+      setCloud(result)
+      showCloud(!remove)
+      say(!result.available ? "Sync unavailable." : remove ? "Account copy deleted." : "Saved privately to your account.")
+    } catch (e) {
+      if (seq !== sequence.current) return
+      say(e instanceof HttpStatusError && e.status === 409
+        ? "Changed on another device. Check the latest copy before trying again."
+        : "Couldn’t confirm sync. Check the account copy before trying again.")
+      setCloud(undefined)
+      reload(v => v + 1)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return <>
-    {local ? <img className="voy-photo" src={local} alt="Your day photograph"/> :
+    {src ? <img className="voy-photo" src={src} alt="Your day photograph"/> :
       <Still item={hero} city={day.city ?? ""} seed={day.id} />}
     {album && owner && <div className="reel-upload">
       <input type="file" hidden {...sx(a.focusable)} ref={input} accept="image/jpeg,image/png,image/webp"
@@ -61,9 +115,30 @@ function Portrait({ scene, owner, trip, album = false }: { scene: Scene; owner: 
           e.target.value = ""
           if (file) void change(file)
         }}/>
-      <Choice disabled={busy} onClick={() => input.current?.click()}>{local ? "Replace photo" : "Add photo"}</Choice>
-      {local && <Choice disabled={busy} onClick={() => void change(null)}>Remove photo</Choice>}
-      <span role="status">{busy ? "Saving…" : message}</span>
+      {confirm ? <>
+        <span>{confirm === "remove" ? "Remove from this browser?" : confirm === "replace"
+          ? "Replace your account photo with this browser copy?" : "Delete the account copy for all your devices?"}</span>
+        <Choice disabled={busy || (confirm !== "remove" && !online)}
+          onClick={() => void (confirm === "remove" ? change(null) : sync(confirm === "delete"))}>Confirm</Choice>
+        <Choice onClick={() => ask(undefined)}>Cancel</Choice>
+      </> : <>
+        {local && synced && <Choice disabled={busy} onClick={() => { say(""); showCloud(!viewCloud) }}>
+          {showingSync ? "View browser copy" : "View account copy"}
+        </Choice>}
+        {!showingSync && <Choice disabled={busy} onClick={() => input.current?.click()}>{local ? "Replace photo" : "Add photo"}</Choice>}
+        {showingSync && !local && <Choice disabled={busy} onClick={() => input.current?.click()}>Add browser copy</Choice>}
+        {local && !showingSync && <>
+          {available && online && <Choice disabled={busy} onClick={() => synced ? ask("replace") : void sync(false)}>
+            {synced ? "Update account copy" : "Sync to my account"}
+          </Choice>}
+          <Choice disabled={busy} onClick={() => ask("remove")}>Remove photo</Choice>
+        </>}
+        {showingSync && <Choice disabled={busy || !online} onClick={() => ask("delete")}>Delete account copy</Choice>}
+        {online && cloud === "failed" && <Choice disabled={busy} onClick={() => reload(v => v+1)}>Retry sync</Choice>}
+      </>}
+      <span role="status">{busy ? "Saving…" : message || (src ? (showingSync ? "Account copy" : "Browser copy") : "Private photo")}
+        {!online ? " · Offline" : cloud === "failed" ? " · Couldn’t check sync" : cloud && !cloud.available ? " · Sync unavailable" : ""}
+      </span>
     </div>}
   </>
 }
@@ -80,55 +155,45 @@ function Chart({ route }: Pick<Scene, "route">) {
 }
 
 function Score({ context, index }: { context: AudioContext; index: number }) {
-  useEffect(() => {
-    const base = [146.83, 130.81, 98, 110][index % 4]!
-    const notes = [1, 1.5, 2, 3, 4.5].map((ratio, n) => {
-      const oscillator = context.createOscillator()
-      const envelope = context.createGain()
-      const start = context.currentTime + n * .29
-      oscillator.frequency.value = base * ratio
-      envelope.gain.setValueAtTime(.00001, start)
-      envelope.gain.linearRampToValueAtTime(.036 / (n + 1), start + .38)
-      envelope.gain.exponentialRampToValueAtTime(.00001, start + 5)
-      oscillator.connect(envelope).connect(context.destination)
-      oscillator.start(start)
-      oscillator.stop(start + 5)
-      return oscillator
-    })
-    return () => { for (const note of notes) note.disconnect() }
-  }, [context, index])
+  useEffect(() => playScore(context, context.destination, index), [context, index])
   return null
 }
 
-function ExportFilm({ trip }: Pick<JourneyTools, "trip">) {
+function ExportFilm({ trip, pause }: Pick<JourneyTools, "trip"> & { pause: () => void }) {
+  const [score, includeScore] = useState(false)
   const [status, setStatus] = useState("")
   const [working, setWorking] = useState(false)
   const active = useRef<AbortController | null>(null)
   const type = videoFormat()
   useReloadBlock("orbit-film", working)
   useEffect(() => () => active.current?.abort(), [])
-  if (!type) return null
+  if (!type) return <p>Video downloads need a browser with canvas recording. You can still play the whole film here.</p>
   const save = async () => {
     if (working) { active.current?.abort(); return }
+    pause()
+    setStatus("Preparing film…")
     const ctrl = new AbortController()
     active.current = ctrl
     setWorking(true)
     try {
-      await trailer(trip, type, ctrl.signal, pct => setStatus("Rendering · " + pct + "%"))
-      setStatus(ctrl.signal.aborted ? "Export canceled." : "Trailer saved.")
+      await trailer(trip, type, ctrl.signal, pct => setStatus("Rendering · " + pct + "%"), score)
+      setStatus(ctrl.signal.aborted ? "Export canceled." : "Film download started.")
     } catch {
-      setStatus("Video export unavailable in this browser.")
+      setStatus(ctrl.signal.aborted ? "Export canceled." : "Keep the tab visible. If export still fails, try without sound.")
     } finally {
       setWorking(false)
     }
   }
   return <div className="reel-export">
-    <Choice onClick={() => void save()}><Download size={17} aria-hidden />{working ? "Cancel export" : "Save illustrated trailer"}</Choice>
-    <p role="status">{status || "Silent video with your trip name, cities and illustrated covers. Keep this tab visible during export."}</p>
+    {typeof AudioContext !== "undefined" && <Choice active={score} disabled={working} onClick={() => includeScore(!score)}>
+      {score ? <Volume2 size={16} aria-hidden/> : <VolumeX size={16} aria-hidden/>} Include music
+    </Choice>}
+    <Choice onClick={() => void save()}><Download size={17} aria-hidden />{working ? "Cancel export" : "Save illustrated film"}</Choice>
+    <p role="status">{status || "Includes every day, your trip name and cities. Photos and journal entries stay private. Keep this tab visible."}</p>
   </div>
 }
 
-export function Film({ trip, autoPlay = false }: JourneyTools & { autoPlay?: boolean }) {
+export function Film({ trip, token, online, autoPlay = false }: JourneyTools & { autoPlay?: boolean }) {
   const reduced = useMedia("(prefers-reduced-motion: reduce)")
   const [playing, play] = useState(() => autoPlay && !reduced)
   const [position, seek] = useState(0)
@@ -186,7 +251,7 @@ export function Film({ trip, autoPlay = false }: JourneyTools & { autoPlay?: boo
     {playing && audio && <Score context={audio} index={index}/>}
     <div ref={stage} className="reel-stage">
       <div className="reel-plate" key={JSON.stringify([albumOwner, trip.id, day.id])}>
-        <Portrait scene={scene} owner={albumOwner} trip={trip.id}/>
+        <Portrait online={online} token={token} scene={scene} owner={albumOwner} trip={trip.id}/>
         <Chart route={scene.route}/>
         <div className="reel-caption" aria-live={playing ? "off" : "polite"}>
           <small>Day {digits(index + 1)} &nbsp; / &nbsp; {formatTripDate(day.date)}</small>
@@ -212,11 +277,11 @@ export function Film({ trip, autoPlay = false }: JourneyTools & { autoPlay?: boo
     </div>
     {fullError && <p role="status">Fullscreen unavailable in this window.</p>}
     {soundError && <p role="status">Audio unavailable in this browser.</p>}
-    <ExportFilm trip={trip}/>
+    <ExportFilm trip={trip} pause={() => play(false)}/>
   </section>
 }
 
-export function Journal({ trip, editable, edit, studio, recap }: JourneyTools) {
+export function Journal({ trip, token, online, editable, edit, studio, recap }: JourneyTools) {
   const albumOwner = useViewer().id
   const [id, setId] = useState("")
   const scenes = storyboard(trip)
@@ -232,9 +297,9 @@ export function Journal({ trip, editable, edit, studio, recap }: JourneyTools) {
     <div className="reel-spread">
       <div>
         <div className="reel-frame" key={JSON.stringify([albumOwner, trip.id, day.id])}>
-          <Portrait scene={scene} owner={albumOwner} trip={trip.id} album/>
+          <Portrait online={online} token={token} scene={scene} owner={albumOwner} trip={trip.id} album/>
         </div>
-        {albumOwner && <p>One photo per day, saved only in this browser. It also appears in your preview.</p>}
+        {albumOwner && <p>Photos start in this browser. Sync a resized copy to your other devices privately. Removing a day or leaving the trip removes its account photos.</p>}
       </div>
       <div className="reel-page">
         <small>{formatTripDate(day.date, trip.timezone, { year: "numeric" })}</small>

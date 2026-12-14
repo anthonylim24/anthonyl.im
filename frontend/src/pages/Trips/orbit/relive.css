@@ -202,3 +202,31 @@
     & .reel-deck button:nth-last-child(2) {margin-left:auto;}
   }
 }
+
+:root[data-trips-look="orbit"] {
+  & .reel-spread .reel-upload {
+    padding:.85rem;
+    gap:.45rem;
+    background:linear-gradient(180deg,#07152ac9,#020d20fa);
+    backdrop-filter:blur(.65rem);
+    & button {min-height:44px;overflow-wrap:anywhere;}
+    & span {flex-basis:100%;line-height:1.45;color:#fdf0df;}
+  }
+  & .reel-journal .reel-frame {
+    height:auto;
+    min-height:17rem;
+    overflow:visible;
+    & > :is(.voy-photo,.orbit-art) {overflow:hidden;}
+  }
+  & .reel-export .voy-choice[aria-pressed=true] {
+    border-color:var(--voy-accent);
+    color:var(--voy-accent);
+  }
+  & .reel-deck .voy-choice:disabled {opacity:.55;}
+  & .reel-days {scroll-snap-type:x proximity;}
+  & .reel-days button {scroll-snap-align:start;}
+  @media(max-width:480px) {
+    & .reel-journal .reel-frame {aspect-ratio:4/5;}
+    & .reel-export .voy-choice {flex:auto;}
+  }
+}

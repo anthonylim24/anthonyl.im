@@ -1,79 +1,134 @@
+import { exportCalendar } from "../calendar/calendarMenu"
+import { bookingReminder } from "./bookingReminder"
 import { useState, useRef, useEffect } from "react"
 import { Link } from "react-router-dom"
 import { sx } from "@/styles/merge"
 import { externalMapsHref } from "@/lib/externalMaps"
 import { a } from "../atlas.stylex"
 import { BookingSummary } from "../bookings/BookingSummary"
+import { bookingTypeLabel } from "../bookings/kinds"
+import { clockText } from "../live/liveTrip"
+import { forecastLine, FAHRENHEIT } from "../forecast"
+import { useRouteCheck } from "./useRouteCheck"
+import { Hours } from "./Hours"
 import { formatClock, formatTripDate } from "../meta"
 import { isLocated } from "../map/geo"
 import { liveState } from "../live/liveTrip"
 import { useNow } from "../live/useNow"
 import { dayFull, ideaToDay, addItem, makeItem, saveForLater, ideasFull } from "../tripEdits"
-import { dayZone } from "../dayClock"
+import { dayZone, wallClock } from "../dayClock"
 import { Choice, Still } from "./Tools"
-import { delayPlan, detours, fixed, type JourneyTools } from "./voyage"
+import { delayPlan, detours, fixed, swapForRain, type JourneyTools } from "./voyage"
 import type { ItineraryItem, TripDay } from "../types"
 import { searchPlaces } from "../geocode"
 import { LIMITS } from "../limits"
 import { themeOf } from "../ideas/themes"
-import { splitDay } from "../map/geo"
+import { splitDay, distanceMeters } from "../map/geo"
+import "./go.css"
 
 function Directions({item}:{item:ItineraryItem}) {
   const href = item.location && externalMapsHref(item.location)
   return href ? <a {...sx(a.focusable,"voy-choice")} href={href} target="_blank" rel="noreferrer">Open in Maps ↗</a> : null
 }
 
-export function Wallet({trip,editable,online,importBookings}:JourneyTools){
+function Pass({item,trip,day,base}:Pick<JourneyTools,"trip"|"base"> & {day:TripDay;item:ItineraryItem}) {
+  const [visible,show] = useState(false)
+  useEffect(()=>{
+    if (!visible) return
+    const hide = ()=>show(false)
+    const timer = window.setTimeout(hide,90_000)
+    document.addEventListener("visibilitychange", hide)
+    return ()=>{ clearTimeout(timer); document.removeEventListener("visibilitychange", hide) }
+  },[visible])
+  const number = item.reservation?.number?.trim().toUpperCase()
+  const flight = item.reservation?.type?.toLowerCase() === "flight" && number && /^[A-Z0-9]{2,3} ?[0-9]{1,4}$/.test(number)
+    ? "https://www.google.com/search?q=" + encodeURIComponent(number + " flight status " + day.date) : null
+  const status = item.status === "skipped" ? "Skipped" : item.reservation?.status ?? (item.status === "none" ? "Check status" : item.status)
+  return <article className="ph-no-capture">
+    <header><small>{bookingTypeLabel(item.reservation?.type)}</small>
+      <strong>{status}</strong></header>
+    <div className="voy-stub">
+      <div><small>{formatTripDate(day.date)}</small><h3>{item.title}</h3></div>
+      <time dateTime={day.date + (item.time ? "T"+item.time : "")}>
+        <strong>{formatClock(item.time) || "All day"}</strong>
+        <span>{dayZone(trip,day)}</span>
+      </time>
+    </div>
+    {item.reservation && <Choice active={visible} onClick={()=>show(!visible)}>{visible ? "Hide details" : "Show booking details"}</Choice>}
+    {visible && <div className="voy-private"><BookingSummary item={item} day={day} trip={trip}/>
+      {flight && <a {...sx(a.focusable,"voy-choice")} href={flight} target="_blank" rel="noreferrer">Search Google for flight status ↗</a>}
+      <p>Hides automatically after 90 seconds.</p></div>}
+    <div className="voy-row">
+      <Link {...sx(a.focusable,"voy-choice")} to={base+"/day/"+day.id+"#stop-"+encodeURIComponent(item.id)}>On itinerary →</Link>
+      {item.time && item.status!=="skipped" && <Choice onClick={()=>void exportCalendar(bookingReminder(trip,day,item))}>Save calendar reminder</Choice>}
+      <Directions item={item}/>
+    </div>
+  </article>
+}
+
+export function Wallet({trip,base,editable,online,importBookings}:JourneyTools){
+  const [query,filter] = useState("")
   const bookings = trip.days.flatMap(day=>day.items.filter(i=>i.reservation || i.kind==="reservation" || i.status==="booked").map(item=>({item,day})))
+  const shown = bookings.filter(({day,item})=>[item.title,day.city,day.date,item.reservation?.provider,bookingTypeLabel(item.reservation?.type)]
+    .join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return <>
-    <div className="voy-row"><p>{bookings.length} {bookings.length === 1 ? "booking" : "bookings"} · {online ? "Shared with trip members" : "Saved copy"}</p>
+    <div className="voy-row"><p>{bookings.length} {bookings.length === 1 ? "booking" : "bookings"} · Shared with trip members{!online && " · Offline copy"}</p>
       {online && editable && <Choice onClick={importBookings}>Import confirmations</Choice>}
     </div>
+    {bookings.length>1 && <input type="search" {...sx(a.focusable,"voy-input ph-no-capture")} value={query} onChange={e=>filter(e.target.value)}
+      aria-label="Search bookings" placeholder="Search by name, city or provider"/>}
     <div className="voy-tickets">
-      {bookings.map(({day,item})=><article key={item.id}>
-        <header><small>{item.reservation?.type || "Booking"} · {item.reservation?.status ?? item.status}</small>
-          <strong>{item.reservation?.number}</strong></header>
-        <h3>{item.title}</h3>
-        <p>{formatTripDate(day.date)} {formatClock(item.time)} · {dayZone(trip,day)}</p>
-        <BookingSummary item={item} day={day} trip={trip}/>
-        <Directions item={item}/>
-      </article>)}
+      {shown.map(({day,item})=><Pass key={item.id} trip={trip} base={base} day={day} item={item}/>)}
     </div>
-    {!bookings.length && <p>Bookings added to any day will appear here.</p>}
+    {shown.some(({item})=>item.time && item.status!=="skipped") && <p>Calendar reminders use “Travel booking” and the scheduled time. Booking details stay out of the file.</p>}
+    {!bookings.length ? <p>Bookings added to any day will appear here.</p> : !shown.length && <p role="status">No matching bookings.</p>}
   </>
 }
 
-export function Briefing({trip,base,forecast}:JourneyTools){
+export function Briefing(props:JourneyTools){
+  const {trip,base,forecast,online,token} = props
   const now=useNow()
   const state=liveState(trip,now)
   const live=state.phase==="during" ? state : null
   const day=live?.day ?? (state.phase==="after" ? trip.days[trip.days.length-1] : trip.days[0])
-  if(!day)return null
+  const from = live?.from
+  const to = live?.next?.item
+  const route = useRouteCheck(props, day && live?.travel && from && isLocated(from) && to && isLocated(to)
+    ? {dayId:day.id,from:from.location,to:to.location,mode:live.travel.mode} : undefined)
+  if(!day || (live && !live.day))return <p>There is no itinerary for today. Open Plan to choose another day.</p>
+  const leaveIn = live?.minutesToNext != null && route.result ? live.minutesToNext-route.result.minutes : null
+  const departure = live && leaveIn != null ? clockText(wallClock(now.getTime()+leaveIn*60000,live.zone).minutes) : null
   const sky=forecast.get(day.id)
   const planned = splitDay(day).planned.filter(i => i.kind !== "section" && i.status !== "skipped")
   const first = live?.next?.item ?? (!live ? planned[0] : null)
+  const destinationDay = live?.next?.day ?? day
   return <>
   <section className="voy-brief">
     <div>
       <small>{live ? "Local time" : state.phase==="after" ? "Last day" : "First day"} · {day.city || trip.name}</small>
       <h3>{live ? formatClock(live.clock) : formatTripDate(day.date)}</h3>
       {state.phase==="before" && <p>{state.label}</p>}
-      {sky && <p>{sky.lowC}–{sky.highC}°C · {sky.rainChance}% chance of rain</p>}
+      {sky && <p>{forecastLine(sky,FAHRENHEIT)}</p>}
       {live?.current && <p>Now · {live.current.item.title}</p>}
       {live && <progress max={1} value={live.progress} aria-label="Day progress"/>}
       <Link {...sx(a.focusable,"voy-choice")} to={base+"/day/"+day.id}>Open day →</Link>
     </div>
     <div className="voy-destination">
-      <Still item={first?.kind === "place" ? first : undefined} city={day.city || trip.destinations[0] || ""} seed={day.id}/>
-      <small>{live?.next?.when==="tomorrow" ? "Tomorrow" : live ? "Up next" : "On the itinerary"} {first?.time && " · "+formatClock(first.time)}</small>
+      <Still item={first?.kind === "place" ? first : undefined} city={destinationDay.city || trip.destinations[0] || ""} seed={destinationDay.id}/>
+      <small>{live?.next?.when==="tomorrow" ? "Tomorrow" : live ? "Up next" : "On the itinerary"} {first?.time && " · "+formatClock(first.time)+" · "+dayZone(trip,destinationDay)}</small>
       <h3>{first?.title || "Open time"}</h3>
-      {live?.leaveBy && <p>Leave {live.leaveIn != null && live.leaveIn <= 0 ? "now" : "around "+formatClock(live.leaveBy)} · estimated {live.travel?.label}</p>}
+      {live?.leaveBy && <p>{departure && leaveIn != null
+        ? live.travel?.mode === "transit" ? (leaveIn<0 ? "Leaving now may be too late" : "Checked for departure now") : leaveIn<=0 ? "Leave now" : "Leave around "+formatClock(departure)
+        : "Estimate · Leave "+(live.leaveIn != null && live.leaveIn <= 0 ? "now" : "around "+formatClock(live.leaveBy))+" · "+live.travel?.label}
+        {" from "+from?.title}</p>}
+      {route.controls}
+      {online && first?.kind === "place" && <Hours item={first} token={token}/>}
       {first && <><p>{first.location?.address}</p><Directions item={first}/></>}
     </div>
   </section>
   {planned.length>0 && <div className="voy-roster">
     <small>{formatTripDate(day.date)} · {planned.length} plans</small>
-    {planned.map(i=><Link {...sx(a.focusable)} key={i.id} to={base+"/day/"+day.id+"#item-"+i.id}>
+    {planned.map(i=><Link {...sx(a.focusable)} key={i.id} to={base+"/day/"+day.id+"#stop-"+encodeURIComponent(i.id)}>
       <time>{i.time ? formatClock(i.time) : "Anytime"}</time><span>{i.title}</span>
       <span>{live?.current?.item.id===i.id ? "Now" : first===i ? "Next" : "↗"}</span>
     </Link>)}
@@ -81,68 +136,97 @@ export function Briefing({trip,base,forecast}:JourneyTools){
   </>
 }
 
-export function Replan({day,editable,edit,trip,forecast}:JourneyTools & {day:TripDay}){
+export function Replan({day,editable,edit,trip,forecast,online,token}:JourneyTools & {day:TripDay}){
   const [id,select]=useState("")
   const [delay,setDelay]=useState(30)
   const [message,setMessage]=useState("")
   const [intent,setIntent]=useState("Delay")
-  const flexible=splitDay(day).planned.filter(i=>i.kind==="place" && !fixed(i) && i.time && i.status!=="skipped")
+  const [swap,pickSwap]=useState("")
+  const flexible=splitDay(day).planned.filter(i=>i.kind==="place" && !fixed(i) && i.status!=="skipped" && (intent!=="Delay" || i.time))
   const sky=forecast.get(day.id)
   const start=flexible.find(i=>i.id===id) ?? flexible[0]
-  const changes=delayPlan(day,start?.id ?? "",delay)
+  const changes=intent==="Delay" ? delayPlan(day,start?.id ?? "",delay,dayZone(trip,day)) : []
+  const alternatives = intent==="Rain plan" && start ? (trip.ideas ?? [])
+    .filter(i=>i.kind==="place" && !fixed(i) && i.status!=="skipped" && /museum|gallery|indoor|theat(er|re)|cinema|aquarium/i.test(i.title+" "+i.location?.category))
+    .map(i=>({item:i,meters:isLocated(i) && isLocated(start) ? distanceMeters(i.location,start.location):null}))
+    .sort((x,y)=>(x.meters ?? Infinity)-(y.meters ?? Infinity)).slice(0,5) : []
+  const substitute = alternatives.find(option=>option.item.id===swap)?.item
   return <>
     <div className="voy-row">{["Delay","Rain plan","Take it easy"].map(mode=>
-      <Choice key={mode} active={intent===mode} onClick={()=>{setIntent(mode);setMessage("")}}>{mode}</Choice>)}</div>
+      <Choice key={mode} active={intent===mode} onClick={()=>{setIntent(mode);setMessage("");pickSwap("")}}>{mode}</Choice>)}</div>
     {intent==="Delay" ? <p>Choose the first stop to move. Bookings and completed stops stay fixed.</p> :
       <p>{intent==="Rain plan" ? (sky ? sky.rainChance+"% chance of rain. " : "")+"Select an outdoor stop to save for later." : "Choose a stop to take off the schedule and keep in your wishlist."}</p>}
-    <div className="voy-row">{flexible.map(i=><Choice key={i.id} active={start===i} onClick={()=>{select(i.id);setMessage("")}}>{i.title}</Choice>)}</div>
+    <div className="voy-row">{flexible.map(i=><Choice key={i.id} active={start===i} onClick={()=>{select(i.id);setMessage("");pickSwap("")}}>{i.title}</Choice>)}</div>
     {start && intent!=="Delay" ? <>
-      <div className="voy-line"><span>{formatClock(start.time)} · {start.title}</span>→ Wishlist</div>
-      {intent==="Rain plan" && <p>Indoor ideas to check nearby · {trip.ideas?.filter(i=>/museum|gallery|indoor|theat(er|re)/i.test(i.title+" "+i.location?.category)).map(i=>i.title).slice(0,3).join(" · ") || "Search for museums or galleries in Discover."}</p>}
-      {editable && <Choice disabled={ideasFull(trip)} onClick={()=>{
-        edit(doc=>saveForLater(doc,day.id,start.id),{label:"Saved for later",toast:true})
+      <div className="voy-line"><span>{start.time ? formatClock(start.time)+" · " : ""}{start.title}</span>→ Wishlist</div>
+      {intent==="Rain plan" && (alternatives.length ? <>
+        <p>Choose a possible indoor replacement for this slot. Distances are straight-line estimates from {start.title}.</p>
+        <div className="voy-row">
+          {alternatives.map(({item,meters})=><Choice key={item.id} active={item===substitute} onClick={()=>pickSwap(item===substitute ? "" : item.id)}>
+            {item.title}{meters!=null && " · "+(meters/1000).toFixed(1)+" km"}
+          </Choice>)}
+        </div>
+        {online && substitute && <Hours item={substitute} token={token}/>}
+      </> : <p>Save a museum or gallery in Discover to swap it into this slot.</p>)}
+      {editable && (substitute ? <Choice onClick={()=>{
+        edit(doc=>swapForRain(doc,day.id,start.id,substitute.id),{label:"Swapped plans",toast:true})
+        pickSwap("")
+        setMessage(substitute.title+" replaced "+start.title+".")
+      }}>Replace with {substitute.title}</Choice> : <Choice disabled={ideasFull(trip)} onClick={()=>{
+        edit(doc=>doc.days.find(d=>d.id===day.id)?.items.some(i=>i.id===start.id && !fixed(i)) ? saveForLater(doc,day.id,start.id) : doc,{label:"Saved for later",toast:true})
         setMessage(start.title+" moved to wishlist.")
-      }}>{ideasFull(trip) ? "Wishlist full" : "Move to wishlist"}</Choice>}
-      <p role="status">{message}</p>
+      }}>{ideasFull(trip) ? "Wishlist full" : "Move to wishlist"}</Choice>)}
     </> : start ? <>
       <label className="voy-slider">Delay by {delay} min<input {...sx(a.focusable)} type="range" value={delay} min="5" max="180" step="5" onChange={e=>{setDelay(+e.target.value);setMessage("")}}/></label>
       {message ? <p role="status">{message}</p> : changes.length ? <>
         {changes.map(i=><div key={i.id} className="voy-line"><span>{i.title}</span><s>{formatClock(day.items.find(j=>j.id===i.id)?.time)}</s><strong>{formatClock(i.time)}</strong></div>)}
         <p>Check travel time and opening hours before applying.</p>
+        {online && <Hours item={start} token={token}/>}
         {editable && <Choice onClick={()=>{
           edit(doc=>({...doc,days:doc.days.map(d=>{
             if(d.id!==day.id)return d
-            const update=delayPlan(d,start.id,delay)
+            const update=delayPlan(d,start.id,delay,dayZone(doc,d))
+            if (changes.length!==update.length || changes.some((i,n)=>i.id!==update[n]?.id || i.time!==update[n]?.time || i.endTime!==update[n]?.endTime)) return d
             return {...d,items:d.items.map(i=>update.find(j=>i.id===j.id) ?? i)}
           })}),{label:"Adjusted schedule",toast:true})
           setMessage("Schedule adjusted. Use Undo to restore the previous times.")
         }}>Apply new times</Choice>}
-      </> : <p role="status">This shift crosses midnight or conflicts with another stop. Try a shorter delay.</p>}
-    </> : <p>Add a time to a flexible stop to preview changes.</p>}
+      </> : <p role="status">This shift changes the day, skips a clock change or conflicts with another stop. Try a shorter delay.</p>}
+    </> : !message && <p>{intent==="Delay" ? "Add a time to a flexible stop to preview changes." : "There are no flexible stops left on this day."}</p>}
+    {(intent!=="Delay" || !start) && message && <p role="status">{message}</p>}
   </>
 }
 
-export function Surprise({trip,day,token,online,editable,edit,forecast}:JourneyTools & {day:TripDay}){
+export function Surprise(props:JourneyTools & {day:TripDay}){
+  const {trip,day,token,online,editable,edit,forecast}=props
   const [mood,setMood]=useState("")
   const [budget,setBudget]=useState(120)
   const [index,setIndex]=useState(0)
   const [gps,setGps]=useState<{lat:number;lng:number}>()
   const [status,say]=useState("")
   const [nearby,setNearby]=useState<ItineraryItem[]>([])
+  const [locating,locate] = useState(false)
+  const locationRequest = useRef(0)
   const ctrl=useRef<AbortController | null>(null)
-  useEffect(()=>()=>ctrl.current?.abort(),[])
+  useEffect(()=>()=>{ctrl.current?.abort();locationRequest.current++},[])
   const now=useNow()
   const live=liveState(trip,now)
   const today=live.phase==="during" && live.day?.id===day.id ? live : null
   const current=today?.current?.item
   const next=today?.next?.when==="today" ? today.next.item : undefined
-  const origin=gps ?? (current && isLocated(current) ? current.location : splitDay(day).planned.filter(isLocated)[0]?.location ?? trip.center)
+  const anchor = current && isLocated(current) ? current : today?.from && isLocated(today.from) ? today.from
+    : splitDay(day).planned.filter(i=>i.status!=="skipped").find(isLocated)
+  const origin=gps ?? anchor?.location ?? trip.center
+  const finish=next && isLocated(next) ? next.location : origin
   const rain=forecast.get(day.id)?.rainChance
   const wet=rain!==undefined && rain>=60
   const available=Math.min(budget,today?.minutesToNext ?? budget)
-  const choices=origin ? detours([...trip.ideas ?? [],...nearby],origin,available,mood,next && isLocated(next) ? next.location : origin) : []
+  const choices=origin ? detours([...trip.ideas ?? [],...nearby],origin,available,mood,finish) : []
   if(wet && !mood)choices.sort((a,b)=>Number(themeOf(a.item)==="nature")-Number(themeOf(b.item)==="nature"))
   const hit=choices[index%choices.length]
+  const route=useRouteCheck(props, hit && origin && finish ? {dayId:day.id, from:origin, to:hit.item.location, onward:finish, mode:"walk"} : undefined)
+  const walk = route.result?.minutes ?? hit?.walk ?? 0
+  const visit = available-walk-15
   const moods=[["","Anything"],["food","Eat"],["nature","Outdoors"],["sights","Culture"]]
   async function find(){
     if (!origin) return
@@ -154,35 +238,44 @@ export function Surprise({trip,day,token,online,editable,edit,forecast}:JourneyT
       const results=await searchPlaces(({food:"cafe",nature:"park",sights:"museum"} as Record<string,string>)[mood] ?? "attractions",origin,request.signal,token)
       if(request.signal.aborted)return
       setNearby(results.places.map(p=>({kind:"place",id:p.id,title:p.name,status:"none",createdBy:"user",
-        location:{source:"user",name:p.name,lat:p.lat,lng:p.lng,address:p.address,category:p.category}})))
+        location:{source:"user",name:p.name,lat:p.lat,lng:p.lng,address:p.address,category:p.category?.slice(0,40),placeId:p.placeId?.slice(0,256)}})))
+      setIndex(0)
       say("Search complete. Only places that fit the walking estimate are shown.")
     }catch{if(!request.signal.aborted)say("Place search unavailable. Try again.")}
   }
   return <>
-    <div className="voy-row">{moods.map(([key,label])=><Choice key={key} active={mood===key} onClick={()=>{setMood(key!);setIndex(0)}}>{label}</Choice>)}</div>
+    <div className="voy-row">{moods.map(([key,label])=><Choice key={key} active={mood===key} onClick={()=>{ctrl.current?.abort();setNearby([]);setMood(key!);setIndex(0);say("")}}>{label}</Choice>)}</div>
     <label className="voy-slider">I have {budget} minutes<input {...sx(a.focusable)} type="range" min={30} max={240} step={15} value={budget} onChange={e=>setBudget(+e.target.value)}/></label>
     {rain!==undefined && <p>{rain}% chance of rain{wet && !mood ? " · Outdoor suggestions shown last" : ""}</p>}
-    <p>{gps ? "From your location" : origin ? "From the current stop, first pin or trip center" : "Choose your location to start"} · {available} min available · {next && isLocated(next) ? "finishing at "+next.title : "round trip"}</p>
+    <p>{gps ? "From your location" : anchor ? "From "+anchor.title : origin ? "From the trip center" : "Choose your location to start"} · {available} min available · {next && isLocated(next) ? "finishing at "+next.title : "round trip"}</p>
     <div className="voy-row">
       {gps ? <Choice onClick={()=>{ctrl.current?.abort();setGps(undefined);setNearby([]);say("")}}>Forget location</Choice> :
-        <Choice onClick={()=>{
+        <Choice disabled={locating} onClick={()=>{
           if(!navigator.geolocation){say("Location unavailable.");return}
-          navigator.geolocation.getCurrentPosition(p=>{ctrl.current?.abort();setNearby([]);setGps({lat:p.coords.latitude,lng:p.coords.longitude});say("")},()=>say("Location unavailable."))
-        }}>Use my location</Choice>}
+          const sequence=++locationRequest.current
+          locate(true)
+          navigator.geolocation.getCurrentPosition(p=>{
+            if(sequence!==locationRequest.current)return
+            locate(false);ctrl.current?.abort();setNearby([]);setGps({lat:p.coords.latitude,lng:p.coords.longitude});say("")
+          },()=>{if(sequence===locationRequest.current){locate(false);say("Location unavailable.")}},{timeout:10_000})
+        }}>{locating ? "Locating…" : "Use my location"}</Choice>}
       {online && origin && <Choice onClick={()=>void find()}>Search around me</Choice>}
     </div>
+    {gps && <p>Place search uses a nearby area. Checking a route shares your position with Google Maps.</p>}
     <p role="status">{status}</p>
     {hit ? <div className="voy-ticket">
-      <small>{hit.walk} min walking · up to {hit.visit} min there</small>
+      <small>{walk} min walking · {visit < 20 ? "Too little time" : "up to "+visit+" min there"}</small>
       <h3>{hit.item.title}</h3><p>{hit.item.location.address}</p>
-      <p>Rough distance estimate with a 15 min buffer. Check the route and opening hours.</p>
+      <p>{route.result ? "Walking route" : "Rough distance estimate"} with a 15 min buffer.</p>
+      {route.controls}
+      {online && <Hours item={hit.item} token={token}/>}
       <div className="voy-row"><Directions item={hit.item}/>
         {choices.length>1 && <Choice onClick={()=>setIndex(index+1)}>Another idea</Choice>}
-        {editable && <Choice disabled={dayFull(day)} onClick={()=>{
+        {editable && <Choice disabled={dayFull(day) || visit < 20 || route.pending} onClick={()=>{
           const item=hit.item
           const place=makeItem("place",item.title.slice(0,LIMITS.itemTitle))
           place.location={name:item.location.name.slice(0,LIMITS.locationName),source:"user",
-            lat:item.location.lat,lng:item.location.lng,address:item.location.address?.slice(0,LIMITS.address)}
+            lat:item.location.lat,lng:item.location.lng,category:item.location.category,placeId:item.location.placeId,address:item.location.address?.slice(0,LIMITS.address)}
           edit(doc=>{
             const target=doc.days.find(d=>d.id===day.id)
             if(!target || dayFull(target))return doc

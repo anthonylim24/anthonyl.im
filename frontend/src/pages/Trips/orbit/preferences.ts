@@ -1,4 +1,5 @@
-export const tastes = ["Late starts", "Early mornings", "Slow travel", "Full days", "Architecture", "Cafés", "Local food", "Art", "Nature", "Photography", "Quiet places", "Public transit"]
+import { tastes } from "../../../../../server/src/trips/travelStyle"
+export { tastes, validStyle } from "../../../../../server/src/trips/travelStyle"
 
 export function readTastes(user: string | null): string[] {
   if (!user) return []

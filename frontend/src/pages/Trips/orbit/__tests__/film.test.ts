@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { makeItem, makeTrip } from "../../__tests__/tripFixtures"
-import { storyboard, trace } from "../film"
+import { storyboard, trace, filmTitles } from "../film"
 import { TO_SCHEDULE } from "../../map/geo"
 
 describe("Orbit travel films", () => {
@@ -21,6 +21,17 @@ describe("Orbit travel films", () => {
     expect(scenes[0]?.hero?.title).toBe("View")
     expect(scenes[0]?.route).toEqual([{ x: 80, y: 80 }, { x: 80, y: 80 }])
     expect(scenes[1]?.route).toEqual([])
+  })
+
+  it("exports every day, but only the trip and city titles", () => {
+    const trip = makeTrip()
+    trip.days = Array.from({ length: 60 }, (_, i) => ({
+      ...trip.days[0]!, city: "City " + i, journal: "private", title: "private",
+    }))
+    const titles = filmTitles(trip)
+    expect(titles).toHaveLength(61)
+    expect(titles[60]).toBe("City 59")
+    expect(titles).not.toContain("private")
   })
 
   it("traces the short route across the date line and preserves north up", () => {

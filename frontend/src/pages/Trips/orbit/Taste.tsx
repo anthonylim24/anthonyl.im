@@ -1,37 +1,67 @@
 import { useState } from "react"
+import { Check, Cloud, Compass, Moon, Sunrise, TrainFront, Coffee, Trees, Camera, Landmark, Palette, Utensils, Footprints, Route, Leaf } from "lucide-react"
 import { useViewer } from "@/lib/safeAuth"
-import { readTastes, tastes } from "./preferences"
+import { tastes } from "./preferences"
 import { Choice } from "./Tools"
 import type { Trip } from "../types"
+import type { useTravelStyle } from "./useTravelStyle"
 import { themeOf, themeLabel } from "../ideas/themes"
 
-export function Taste({ trip }: {trip: Trip}) {
-  const {id} = useViewer()
-  const [saved, setSaved] = useState(() => readTastes(id))
-  const [error,setError] = useState(false)
+const icons = [Moon, Sunrise, Footprints, Route, Landmark, Coffee, Utensils, Palette, Trees, Camera, Leaf, TrainFront]
+const statuses = {
+  loading: "Checking your account…",
+  saved: "Saved to your account",
+  device: "Your choices stay on this device until you save.",
+  saving: "Saving your travel style…",
+  unavailable: "Couldn’t check your account. Reconnect before saving.",
+  retry: "Couldn’t save. Your selection is still here.",
+  uncached: "Saved online. Allow browser storage to use these choices in Ask.",
+}
+
+export function Taste({ trip, profile, online }: {trip: Trip; profile: ReturnType<typeof useTravelStyle>; online: boolean}) {
+  const { id } = useViewer()
+  const [draft, select] = useState<string[] | null>(null)
+  const {current, save, refresh} = profile
+  const choices = draft ?? current?.choices ?? []
   const highlights = trip.days.flatMap(d => d.items.filter(i => i.highlight))
   const likes = new Set(highlights.map(themeOf))
-  function persist(next:string[]){
-    if (!id) return
-    try {
-      if (next.length) localStorage.setItem("orbit-tastes:"+id,JSON.stringify(next))
-      else localStorage.removeItem("orbit-tastes:"+id)
-      setSaved(next)
-      setError(false)
-    } catch {setError(true)}
-  }
-  return <div className="voy-taste">
-    <small>Private to your account on this browser</small>
-    <h3>How do you like to travel?</h3>
-    <p>Select preferences to include with new Orbit concierge questions. Clear them anytime. Your travel companions won’t see this profile.</p>
-    {likes.size>0 && <p>Based on your trip highlights · {[...likes].map(themeLabel).join(" · ")}</p>}
-    <div className="voy-row">
-      {tastes.map((label,i)=><Choice key={label} active={saved.includes(label)} disabled={!id}
-        onClick={()=>persist(saved.includes(label) ? saved.filter(l=>l!==label) : [...saved.filter(l=>i>=4 || l!==tastes[i^1]),label])}>{label}</Choice>)}
-    </div>
-    <div className="voy-row">
-      <Choice disabled={!saved.length} onClick={()=>persist([])}>Clear preferences</Choice>
-      <span role="status">{error ? "Storage unavailable" : !id ? "Sign in to save preferences" : saved.length ? "Saved · Use Ask for a personal recommendation" : "No preferences shared"}</span>
+  const blocked = !id || !current || current.status === "saving" || current.status === "loading"
+  const changed = current && (current.status !== "saved" || choices.length !== current.choices.length || choices.some(c => !current.choices.includes(c)))
+
+  return <div className="voy-style">
+    <aside>
+      <small><Compass size={18} aria-hidden/> Personal settings</small>
+      <h3>Set your own pace</h3>
+      <p>Save your preferences across devices. Ask includes them in new Orbit concierge questions. Your travel companions can’t see your profile.</p>
+      {likes.size>0 && <p>Trip highlights · {[...likes].map(themeLabel).join(" · ")}</p>}
+    </aside>
+    <div className="voy-style-fields">
+      {["Start the day", "Pace", "Interests & transport"].map((label, group) =>
+        <fieldset key={label} disabled={blocked}>
+          <legend>{label}</legend>
+          <div className="voy-row">
+            {tastes.map((taste,i) => {
+              if (Math.min(2,Math.floor(i/2)) !== group) return null
+              const Icon = icons[i]!
+              const active = choices.includes(taste)
+              return <Choice key={taste} active={active} onClick={() => select(active
+                ? choices.filter(c => c !== taste)
+                : [...choices.filter(c => i >= 4 || c !== tastes[i^1]),taste])}>
+                <Icon size={17} aria-hidden/>{taste}{active && <Check size={15} aria-hidden/>}
+              </Choice>
+            })}
+          </div>
+        </fieldset>
+      )}
+      <div className="voy-row">
+        <Choice disabled={blocked || !online || !changed || current?.status==="unavailable"} onClick={()=>void save(choices)}>
+          <Cloud size={18} aria-hidden/>Save travel style
+        </Choice>
+        <Choice disabled={blocked || !choices.length} onClick={()=>select([])}>Clear selection</Choice>
+        {current?.status==="unavailable" && <Choice onClick={refresh}>Retry</Choice>}
+      </div>
+      <p role="status">{!id ? "Sign in to save preferences" : !online ? "Reconnect to save your travel style." :
+        changed && draft && current.status==="saved" ? "Unsaved changes" : statuses[current?.status ?? "loading"]}</p>
     </div>
   </div>
 }

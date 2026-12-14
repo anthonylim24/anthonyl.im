@@ -2,8 +2,8 @@ import type { Trip, TripDay, ItineraryItem } from "../types"
 import type { UndoMark } from "../editorMachine"
 import type { GetToken } from "../tripsApi"
 import type { DayForecast } from "../forecast"
-import { clockMinutes } from "../dayClock"
-import { dayFull, ideaToDay, moveItemToDay } from "../tripEdits"
+import { clockMinutes, dayStarts, dayEnd, zonedEpoch, wallClock } from "../dayClock"
+import { dayFull, ideaToDay, moveItemToDay, saveForLater } from "../tripEdits"
 import { isLocated, distanceMeters, splitDay } from "../map/geo"
 import { themeOf } from "../ideas/themes"
 
@@ -37,29 +37,38 @@ export const displayTime = (t: number) => [Math.floor(t/60)%24,t%60].map(x => St
 
 // Move a contiguous block, never a reservation. Don't create a collision
 // with the next appointment or silently roll a stop onto a different date.
-export function delayPlan(day: TripDay, id: string, delay: number) {
+export function delayPlan(day: TripDay, id: string, delay: number, zone = day.timezone || "UTC") {
   const { planned } = splitDay(day)
   const at = planned.findIndex(i => i.id === id)
-  if (at < 0 || delay <= 0) return []
+  if (at < 0 || !Number.isInteger(delay) || delay <= 0) return []
+  const starts = dayStarts(planned)
+  if (starts[at] == null) return []
   const rows: ItineraryItem[] = []
   let previous = -1
-  for (const item of planned.slice(at)) {
-    const start = clockMinutes(item.time)
-    if (start === null || item.status === "skipped") continue
-    if (start < previous) return []
+  const shiftsCleanly = (minute:number) => minute+delay < 1440 &&
+    zonedEpoch(day.date, minute+delay, zone)-zonedEpoch(day.date, minute, zone) === delay*60_000 &&
+    wallClock(zonedEpoch(day.date, minute+delay, zone),zone).minutes === minute+delay
+  for (let i=at; i<planned.length; i++) {
+    const item = planned[i]!
     if (fixed(item)) break
-    const end = clockMinutes(item.endTime)
-    if (end !== null && end < start) return []
+    const start = starts[i]
+    if (start == null || item.status === "skipped") continue
+    if (start < previous || !shiftsCleanly(start)) return []
+    const end = dayEnd(start,item.endTime)
+    if (end != null && !shiftsCleanly(end)) return []
     previous = end ?? start
-    if (previous + delay >= 1440) return []
     rows.push({ ...item, time: displayTime(start+delay), endTime: end === null ? undefined : displayTime(end+delay) })
   }
-  const moved = new Set(rows.map(i => i.id))
-  for (const item of planned) {
-    const t = clockMinutes(item.time)
-    if (t === null || moved.has(item.id) || item.status === "skipped") continue
-    const end = clockMinutes(item.endTime) ?? t+1
-    if (end < t || rows.some(row => {
+  const moved = new Map(rows.map(i => [i.id,i]))
+  const after = dayStarts(planned.map(i=>moved.get(i.id) ?? i))
+  for (const [index,item] of planned.entries()) {
+    const t = starts[index]
+    if (t == null) continue
+    // A start crossing noon can silently turn a later 05:30 into next day.
+    if (after[index] !== t + (moved.has(item.id) ? delay : 0)) return []
+    if (moved.has(item.id) || item.status === "skipped") continue
+    const end = dayEnd(t,item.endTime) ?? t+1
+    if (rows.some(row => {
       const start = clockMinutes(row.time)!
       return t < (clockMinutes(row.endTime) ?? start+1) && end > start
         || (t >= start-delay && t <= start)
@@ -70,10 +79,27 @@ export function delayPlan(day: TripDay, id: string, delay: number) {
 
 export function detours(ideas: ItineraryItem[], here: {lat:number;lng:number}, minutes: number, mood: string, next = here) {
   return ideas.filter(isLocated).flatMap(i => {
-    if (i.status === "skipped" || (mood && themeOf(i) !== mood)) return []
+    if (i.kind !== "place" || fixed(i) || i.status === "skipped" || (mood && themeOf(i) !== mood)) return []
     const meters = distanceMeters(here,i.location) + distanceMeters(i.location,next)
     const walk = Math.ceil(meters * 1.35 / 70)
     const visit = minutes - walk - 15
     return visit >= 20 ? [{ item:i, walk, visit }] : []
   }).sort((a,b) => a.walk-b.walk)
+}
+
+
+// Preserve the time slot and each place’s own id, links, notes and price.
+// Re-read both stops so a shared booking can never become a wishlist idea.
+export function swapForRain(doc: Trip, dayId: string, stopId: string, ideaId: string) {
+  const day = doc.days.find(d=>d.id===dayId)
+  if (!day || stopId===ideaId) return doc
+  const stop = splitDay(day).planned.find(i=>i.id===stopId)
+  const idea = doc.ideas?.find(i=>i.id===ideaId)
+  if (!stop || !idea || [stop,idea].some(i=>i.kind!=="place" || fixed(i) || i.status==="skipped")) return doc
+  if (doc.days.some(d=>d.items.some(i=>i.id===ideaId))) return doc
+  const without = {...doc,ideas:doc.ideas!.filter(i=>i.id!==ideaId)}
+  const saved = saveForLater(without,dayId,stopId)
+  if (saved===without) return doc
+  const replacement:ItineraryItem = {...idea, time:stop.time, endTime:stop.endTime, fromWishlist:true}
+  return {...doc,ideas:saved.ideas,days:doc.days.map(d=>d!==day ? d : {...d,items:d.items.map(i=>i===stop ? replacement : i)})}
 }

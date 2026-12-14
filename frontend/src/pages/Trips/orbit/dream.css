@@ -91,18 +91,106 @@
       & .voy-row {flex-wrap:nowrap;overflow:auto;padding:.25rem;}
       & .voy-choice {flex-shrink:0;max-width:min(17rem,100%);white-space:normal;overflow-wrap:anywhere;}
     }
-    & .voy-line.dream-vote {
-      display:grid;
-      grid-template-columns:minmax(0,1fr) auto auto;
-      gap:.5rem;
-      & > :first-child {justify-self:start;text-align:left;white-space:normal;overflow-wrap:anywhere;}
-      & > :last-child {min-width:44px;min-height:44px;}
-      & > span {color:var(--voy-accent);font-size:.8rem;text-align:right;}
-      @media (max-width:500px) {
-        grid-template-columns:minmax(0,1fr) auto;
-        & > span {grid-column:1;text-align:left;}
-        & > :last-child {grid-area:1 / 2 / 3 / 3;}
+    & .dream-search {
+      display:flex;
+      flex-wrap:wrap;
+      gap:.75rem;
+      align-items:center;
+      & label {
+        display:flex;
+        flex:1 1 20rem;
+        align-items:center;
+        gap:.75rem;
+        min-width:0;
+        max-width:44rem;
+        padding:0 1rem;
+        background:var(--voy-paper);
+        border:1px solid var(--voy-edge);
+        border-radius:var(--voy-cut);
+        color:var(--voy-accent);
       }
+      & input {min-width:0;width:100%;border:0;color:var(--voy-text);}
+    }
+    & .dream-added {display:flex;gap:.5rem;align-items:center;min-height:44px;color:var(--voy-accent);}
+    & .voy-print {overflow-wrap:anywhere;}
+    & .dream-move > [role=combobox] {width:9rem;min-height:46px;}
+    & .voy-canvas {
+      scroll-snap-type:x proximity;
+      & section {
+        scroll-snap-align:start;
+        overflow-wrap:anywhere;
+        grid-template-columns:minmax(0,1fr);
+        &[data-eligible=true] {border-color:var(--voy-accent);}
+        & > .voy-choice {cursor:pointer;background:var(--voy-tint);color:var(--voy-accent);}
+      }
+    }
+    & .dream-stop {
+      display:grid;
+      grid-template-columns:minmax(0,1fr);
+      border-radius:var(--voy-cut);
+      border:1px solid var(--voy-edge);
+      &:has([aria-pressed=true]) {border-color:var(--voy-accent);color:var(--voy-accent);background:var(--voy-tint);}
+      &:has(button:disabled) {border-style:dashed;}
+      & button {
+        display:grid;
+        text-align:left;
+        gap:.4rem;
+        min-height:48px;
+        padding:.75em;
+        cursor:grab;
+        &:disabled {cursor:default;}
+        &:enabled:hover {background:var(--voy-tint);}
+      }
+      & a {display:flex;align-items:center;min-height:44px;gap:.5rem;padding:0 .75em;color:var(--voy-accent);}
+    }
+    & .dream-room-head {
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      flex-wrap:wrap;
+      gap:1rem;
+      padding:clamp(1rem,2vw,2rem);
+      border-left:2px solid var(--voy-accent);
+      background:var(--voy-paper);
+      & > div:first-child {display:grid;gap:.75rem;}
+      & small {display:flex;align-items:center;gap:.5rem;color:var(--voy-accent);}
+    }
+    & .dream-vote-filters {
+      & input {margin-inline-start:auto;max-width:20rem;}
+      @media (max-width:500px) {
+        gap:.35rem;
+        & .voy-choice {padding:.5rem;font-size:.82rem;}
+      }
+    }
+    & .dream-ballot {
+      display:grid;
+      grid-template-columns:repeat(auto-fill,minmax(min(100%,21rem),1fr));
+      gap:.875rem;
+    }
+    & .dream-vote {
+      display:grid;
+      grid-template-columns:minmax(0,1fr) auto;
+      align-items:center;
+      gap:.5rem;
+      padding:.5rem;
+      background:var(--voy-paper);
+      border:1px solid var(--voy-rule);
+      border-radius:var(--voy-cut);
+      &[data-match=true] {border-color:var(--voy-accent);}
+      & .dream-focus {
+        display:grid;
+        gap:.3rem;
+        padding:.75rem;
+        text-align:left;
+        overflow-wrap:anywhere;
+        min-height:48px;
+        cursor:pointer;
+        &[aria-pressed=true], &:hover {background:var(--voy-tint);}
+        & span:first-child {font-size:1.15rem;font-weight:550;}
+        & span:nth-child(2) {font-size:.86rem;color:var(--voy-sub);}
+        & small {color:var(--voy-accent);}
+      }
+      & > .voy-choice {min-width:48px;min-height:48px;padding:.65rem;border-radius:50%;}
     }
   }
 }

@@ -9,3 +9,7 @@ Source of truth: `server/src/config.ts` (server) and `frontend/.env.example` (fr
 ### Trips AI
 
 With `GEMINI_API_KEY`, eligible single-day drafts first try Maps grounding with `gemini-4-hydrogen` at low effort. An unusable result falls back to the normal planner within the request budget. Setting `GEMINI_MODEL` or passing an explicit planner model disables that first attempt. The opt-in photo landmark lookup also requires `GEMINI_API_KEY`.
+
+### Orbit travel tools
+
+`GOOGLE_MAPS_API_KEY` with Routes enabled powers optional route checks. Regular opening hours use the existing place details service. When a provider is unavailable, Orbit labels estimates and links out for directions. Durable Together votes, travel style and private journal copies use the Trips Supabase connection. Local memory mode lasts only for the server process.

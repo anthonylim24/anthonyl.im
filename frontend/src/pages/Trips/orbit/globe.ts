@@ -85,7 +85,7 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
   }
   ctx.globalAlpha = 1
   // Connect consecutive trip centers. These are links in time, not flight records.
-  const ordered = trips.slice().sort((a,b) => a.startDate.localeCompare(b.startDate))
+  const ordered = trips
   ctx.strokeStyle = "#ffcb86c0"
   ctx.lineWidth = 2.5
   ctx.setLineDash([8, 8])

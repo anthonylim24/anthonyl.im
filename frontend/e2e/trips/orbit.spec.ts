@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { deleteTrip, expect, note, place, readTrip, seedTrip, test } from './fixtures'
+import { DEV_BEARER, deleteTrip, expect, note, place, readTrip, seedTrip, test } from './fixtures'
 
 test.describe('Orbit journey', () => {
   test.beforeEach(async ({ page }) => {
@@ -196,5 +196,55 @@ test.describe('Orbit experiences', () => {
         await expect(page.getByRole('searchbox',{name:'Find a day or stop'})).toBeVisible()
       } finally { await deleteTrip(request,trip.id) }
     })
+  }
+})
+
+test('Orbit experiences restore private travel style, journal photos and a day link across reloads', async ({page,request}) => {
+  test.setTimeout(90_000)
+  const id = 'dev-orbit-' + Date.now()
+  const headers = { Authorization: 'Bearer ' + DEV_BEARER + ':' + id }
+  const created = await request.post('/api/trips', {headers, data:{
+    name:'Porto', destinations:['Porto'], timezone:'Europe/Lisbon', startDate:'2027-03-01', endDate:'2027-03-03',
+  }})
+  expect(created.ok()).toBeTruthy()
+  const {trip} = await created.json()
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  await page.addInitScript(user=>{
+    sessionStorage.setItem('trips:dev-user',JSON.stringify({id:user,name:'Test'}))
+    localStorage.setItem('trips-orbit','on')
+  },id)
+  try {
+    await page.goto('/trips/'+trip.id+'?experience=dream&tool=travel-style')
+    await button('Early mornings').click()
+    await button('Late starts').click()
+    await expect(button('Early mornings')).toHaveAttribute('aria-pressed','false')
+    await button('Art').click()
+    await button('Save travel style').click()
+    await expect(page.getByText('Saved to your account')).toBeVisible()
+    await page.evaluate(user=>localStorage.removeItem('orbit-tastes:'+user),id)
+    await page.reload()
+    await expect(button('Art')).toHaveAttribute('aria-pressed','true')
+    await button('Go').click()
+    await button('Time travel').click()
+    const day = page.getByRole('button',{name:/Day 2 /i})
+    await day.click()
+    await expect(page).toHaveURL(/date=2027-03-02/)
+    await page.reload()
+    await expect(day).toHaveAttribute('aria-pressed','true',{timeout:15000})
+    await button('Relive').click()
+    await page.locator('.reel-upload input[type=file]').setInputFiles('public/apple-touch-icon-trips.png')
+    await button('Sync to my account').click()
+    await expect(button('Delete account copy')).toBeVisible()
+    await button('View browser copy').click()
+    await button('Remove photo').click()
+    await button('Confirm').click()
+    await expect(button('Add browser copy')).toBeVisible()
+    await page.reload()
+    await expect(page.getByAltText('Your day photograph')).toBeVisible()
+    await button('Delete account copy').click()
+    await button('Confirm').click()
+    await expect(button('Add photo')).toBeVisible()
+  } finally {
+    await request.delete('/api/trips/'+trip.id,{headers})
   }
 })

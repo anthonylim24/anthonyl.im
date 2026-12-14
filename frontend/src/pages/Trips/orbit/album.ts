@@ -1,4 +1,7 @@
-// A small, device-only album. Never add images to the synced trip document.
+import { requestJson, type GetToken } from "@/effect/http"
+import { runPromise } from "@/effect/runtime"
+
+// Private copies live outside the shared trip document.
 // Re-encoding strips EXIF metadata, including GPS and the original filename.
 export async function resizePhoto(file: File, maxEdge = 1600): Promise<Blob> {
   if (file.size > 20 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error("Unsupported image")
@@ -37,4 +40,28 @@ export async function albumPhoto(key: string, update?: Blob | null) {
   } finally {
     db.close()
   }
+}
+
+type CloudCopy = { jpeg: string; revision: string }
+export type CloudAlbum = { available: false } | { available: true; photo: CloudCopy | null }
+
+export function cloudAlbum(token: GetToken, trip: string, day: string, owner: string, change?: {
+  expected: string | null; jpeg: string | null
+}) {
+  const path = `/api/trips/${encodeURIComponent(trip)}/journal/${encodeURIComponent(day)}`
+  return runPromise(requestJson<CloudAlbum>(token, path, {
+    method: change ? "POST" : "GET",
+    headers: { "X-Journal-Owner": owner },
+    body: change && JSON.stringify(change),
+  }, { timeoutMs: 15_000 }))
+}
+
+export async function cloudPreview(local: Blob) {
+  const encoded = await resizePhoto(new File([local], "journal.jpg", { type: "image/jpeg" }), 768)
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(reader.error)
+    reader.onload = () => resolve(String(reader.result).split(",")[1]!)
+    reader.readAsDataURL(encoded)
+  })
 }

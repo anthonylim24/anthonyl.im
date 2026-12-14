@@ -1,3 +1,4 @@
+import { useTravelStyle } from "./orbit/useTravelStyle"
 import { VoyageNav, type Chapter } from "./orbit/VoyageNav"
 import { Postcard } from "./orbit/Postcard"
 import { useLook } from "./orbit/look"
@@ -226,6 +227,7 @@ function Workspace() {
   const viewer = useViewer()
   const wide = useMedia(WIDE_QUERY, true)
   const orbit = useLook() === "orbit"
+  const styleProfile = useTravelStyle(orbit ? viewer.id : null, editor.readToken, editor.copy === null)
   const roomy = useMedia(INLINE_EDITOR_QUERY, true)
   const [dayView, setDayView] = useDayView()
   const surface: EditorSurface = !orbit && roomy && dayView === "list" ? "inline" : "sheet"
@@ -295,6 +297,8 @@ function Workspace() {
     setSplit(false)
     replaceClosing(params => {
       params.delete("tab")
+      params.delete("tool")
+      params.delete("date")
       params.set("experience", next)
       if (play) params.set("play","1")
       else params.delete("play")
@@ -308,6 +312,8 @@ function Workspace() {
     (next: OverviewTab) =>
       replaceClosing((params) => {
         params.delete("experience")
+        params.delete("tool")
+        params.delete("date")
         params.delete("play")
         if (next === "itinerary") params.delete("tab")
         else params.set("tab", next)
@@ -1167,7 +1173,7 @@ function Workspace() {
         {exploring ? (
           <OverlayBoundary onError={overlayFailed("The trip experience", () => openChapter("plan"))}>
             <Suspense fallback={<PanelLoading />}>
-              <Voyage key={chapter + location.key} chapter={chapter} play={searchParams.get("play")==="1"}
+              <Voyage profile={styleProfile} key={trip.id + chapter + searchParams.get("play")} chapter={chapter} play={searchParams.get("play")==="1"}
                 trip={trip} base={basePath} token={editor.readToken} editable={editable && !locked}
                 online={!onDevice} edit={editor.edit} forecast={forecast.byDay}
                 share={() => setDialog("share")} importBookings={() => setPasting(true)}

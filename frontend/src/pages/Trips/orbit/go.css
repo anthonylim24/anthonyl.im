@@ -1,0 +1,62 @@
+@media screen {
+  :root[data-trips-look="orbit"] {
+    & .voy-route-check {
+      width:100%;
+      display:grid;
+      grid-template-columns:minmax(0,1fr);
+      align-items:start;
+      justify-items:start;
+      margin-top:.55rem;
+      overflow-wrap:anywhere;
+      & [role=status]:not(:empty) {
+        margin-top:.65rem;
+        padding:.25rem 0 .25rem .85rem;
+        border-left:2px solid var(--voy-accent);
+      }
+      & ol, & ul {
+        padding-top:.4rem;
+        line-height:1.7;
+        font-size:.86rem;
+        font-variant-numeric:tabular-nums;
+      }
+      & summary {
+        min-height:44px;
+        cursor:pointer;
+        color:var(--voy-accent);
+        padding:.75rem 0;
+      }
+    }
+    & .voy-brief .voy-destination .voy-route-check { margin:0; }
+    & .voy-tickets { align-items:start; }
+    & .voy-tickets header {align-items:center;}
+    & .voy-tickets header strong {font-size:.875rem;text-transform:capitalize;}
+    & .voy-private {
+      width:100%;
+      border-block:1px dashed var(--voy-rule);
+      padding:1rem 0;
+      & > p {margin-top:.75rem;font-size:.82rem;}
+      & button,& a {min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;}
+    }
+    & .voy-warning {color:var(--voy-accent);font-weight:550;}
+    & .voy-route-check .voy-row {gap:.45rem;}
+    & .voy-route-check .voy-choice {padding-inline:.75rem;}
+  }
+}
+@media print {
+  .voy-private {display:none;}
+}
+
+:root[data-trips-look="orbit"] {
+  & .voy-tickets article {container-type:inline-size;}
+  & .voy-stub {
+    width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(9rem,28%);align-items:center;gap:1.5rem;
+    & small {display:block;margin-bottom:.45rem;color:var(--voy-sub);}
+    & time {display:grid;gap:.5rem;border-left:1px dashed var(--voy-edge);padding-left:1.5rem;}
+    & time strong {font:400 clamp(2rem,5cqi,3.4rem)/1 var(--voy-display);}
+    & time span {font:var(--voy-caption);color:var(--voy-sub);}
+  }
+  @container (max-width:32rem) {
+    & .voy-stub {grid-template-columns:minmax(0,1fr);gap:.9rem;}
+    & .voy-stub time {border:0;padding-left:0;}
+  }
+}

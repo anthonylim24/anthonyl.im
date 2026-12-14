@@ -1,9 +1,13 @@
+import { validStyle } from "../trips/travelStyle"
+import { registerJournalRoutes } from "./tripJournal"
 import { z } from "zod"
 import { createLandmarkModel, isPhotoPreview, landmarkSuggestion, MAX_LANDMARK_BYTES, type LandmarkModel } from "../trips/photoLandmark"
-import { createBallots } from "../trips/ballots"
+import { visitRoom } from "../trips/ballots"
 import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { applySuggestions, generateItinerary, type AppliedSuggestions, type Geocoder, type LlmCall, type WeatherFetcher } from "../trips/ai"
+import { createGoogleRoutes, type RoutesLookup } from "../trips/conciergeTools"
+import { checkJourney, routeCheck } from "../trips/routeCheck"
 import { streamTripChat } from "../trips/chat"
 import { createBookingParserFromKeys, type BookingParser } from "../trips/bookingParse"
 import { insertByTime, sortByTime } from "../trips/dayClock"
@@ -75,6 +79,7 @@ export interface TripsRouterDeps {
   generateRateLimit?: MiddlewareHandler
   /** Each concierge message is a tool loop of paid calls: 30 per 10 min per user by default. */
   chatRateLimit?: MiddlewareHandler
+  routes?: RoutesLookup | null
   /** A review is minutes of grounded model calls, one live per trip but any
    *  number of trips: 20 per 10 min per user by default. */
   enhanceRateLimit?: MiddlewareHandler
@@ -348,6 +353,12 @@ export function createTripsRouter(deps: TripsRouterDeps) {
 
   const loadForEdit = (c: Context) => loadTrip(c, c.req.param("id") ?? "", true)
 
+  registerJournalRoutes(trips, {
+    store: deps.store.journalPhotos,
+    user: userIdOf,
+    load: c => loadTrip(c, c.req.param("id") ?? ""),
+  })
+
   registerBookingRoutes(trips, {
     parse:
       deps.parseBookings !== undefined
@@ -370,6 +381,21 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     outlineMs: deps.areaOutlineMs,
     // Viewers see the tab too: the areas say nothing the trip does not.
     load: (c) => loadTrip(c, c.req.param("id") ?? ""),
+  })
+
+  trips.get("/me/travel-style", async c => {
+    c.header("Cache-Control", "private, no-store")
+    if (c.req.header("X-Style-Owner") !== userIdOf(c)) return c.json({ error: "Account changed" }, 403)
+    const choices = await deps.store.travelStyle(userIdOf(c))
+    return c.json({ choices: validStyle(choices) ? choices : null })
+  })
+
+  trips.put("/me/travel-style", async c => {
+    c.header("Cache-Control", "private, no-store")
+    if (c.req.header("X-Style-Owner") !== userIdOf(c)) return c.json({ error: "Account changed" }, 403)
+    const choices: unknown = await c.req.json().catch(() => null)
+    if (!validStyle(choices)) return c.json({ error: "Invalid travel style" }, 400)
+    return c.json({ choices: await deps.store.travelStyle(userIdOf(c), choices) })
   })
 
   // ── Sharing: join by invite link ───────────────────────────────────────
@@ -474,7 +500,6 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     }
   })
 
-  const ballots = createBallots()
   const roomLimit = createRateLimit({ windowMs: 60_000, max: 90, keyPrefix: "trips-room", key: userOrClientKey })
   trips.post("/:id/room", roomLimit, async c => {
     const result = await loadTrip(c, c.req.param("id"))
@@ -482,11 +507,13 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     const parsed = z.object({
       focus: z.string().max(256).optional(),
       picks: z.array(z.string().max(256)).max(100).optional(),
-    }).safeParse(await c.req.json().catch(() => null))
+      vote: z.object({ id: z.string().min(1).max(256), heart: z.boolean() }).optional(),
+    }).strict().refine(data => !data.picks || !data.vote).safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return c.json({ error: "Invalid ballot" }, 400)
     const body = parsed.data
     c.header("Cache-Control", "no-store")
-    return c.json(ballots(result.trip, userIdOf(c), body.picks, body.focus))
+    const state = await visitRoom(deps.store.visitRoom, result.trip, userIdOf(c), body)
+    return state ? c.json(state) : c.json({ error: "trip not found" }, 404)
   })
 
   trips.get("/:id", async (c) => {
@@ -910,6 +937,26 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     })
   })
 
+
+  const routes = deps.routes !== undefined ? deps.routes : config.googleMapsApiKey ? createGoogleRoutes(config.googleMapsApiKey) : null
+  const directionsLimit = createRateLimit({ windowMs: 10 * 60_000, max: 30, keyPrefix: "trips-route", key: userOrClientKey })
+  trips.post("/:id/route-check", directionsLimit, async c => {
+    c.header("Cache-Control", "no-store")
+    const access = await loadTrip(c, c.req.param("id"))
+    if ("error" in access) return access.error
+    const parsed = routeCheck.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: "Invalid directions" }, 400)
+    const day = access.trip.days.find(d => d.id === parsed.data.dayId)
+    if (!day) return c.json({ error: "Unknown day" }, 400)
+    if (!routes) return c.json({ error: "Route lookup unavailable" }, 503)
+    try {
+      const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(9_000)])
+      const route = await checkJourney(parsed.data, routes, day.timezone || access.trip.timezone, signal)
+      return c.json({ route })
+    } catch {
+      return c.json({ error: "Route lookup unavailable" }, 503)
+    }
+  })
 
   // ── AI: concierge chat (SSE) ───────────────────────────────────────────
 

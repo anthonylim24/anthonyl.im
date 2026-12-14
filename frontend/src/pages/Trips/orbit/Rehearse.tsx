@@ -4,11 +4,13 @@ import { sx } from "@/styles/merge"
 import { useReducedMotion } from "@/hooks/useReducedMotion"
 import { a } from "../atlas.stylex"
 import { dayZone, zonedEpoch } from "../dayClock"
-import { dayPins, dayRoute } from "../map/geo"
+import { dayPins, dayRoute, isLocated } from "../map/geo"
 import { AtlasMap } from "../map/AtlasMap"
 import { formatClock, addDays, formatTripDate } from "../meta"
 import { FAHRENHEIT, forecastLine, formatTemp, weatherKind } from "../forecast"
 import type { TripDay } from "../types"
+import { useRouteCheck } from "./useRouteCheck"
+import { Hours } from "./Hours"
 import { Choice } from "./Tools"
 import { solarAltitude } from "./sun"
 import { dayLight, moment, schedule } from "./rehearsal"
@@ -20,7 +22,12 @@ const clock = (t: number) => formatClock(displayTime(t)) + (t >= 1440 ? " +" + M
 const plotY = (angle: number) => 52 - angle * .5
 const position = (minute: number, limit: number) => 100 * minute / limit + "%"
 
-export function Rehearse({ trip, day, forecast }: JourneyTools & { day: TripDay }) {
+function useSolarCurve(date:string, zone:string, lat:number|undefined, lng:number|undefined, limit:number) {
+  return useMemo(() => lat != null && lng != null ? dayLight(date, zone, {lat,lng}, limit)
+    .map(p => (400 * p.minute / limit).toFixed(2) + "," + plotY(p.angle).toFixed(2)).join(" ") : "", [date, zone, lat, lng, limit])
+}
+
+export function Rehearse({trip,day,forecast,token,online}: JourneyTools & { day: TripDay }) {
   const pins = useMemo(() => dayPins(day), [day])
   const routes = useMemo(() => [dayRoute(day)], [day])
   const timed = useMemo(() => schedule(day), [day])
@@ -35,8 +42,14 @@ export function Rehearse({ trip, day, forecast }: JourneyTools & { day: TripDay 
   const { previous, next, active, travel, dot } = moment(timed, minute)
   const zone = dayZone(trip, day)
   const origin = pins.find(p => p.variant === "stop") ?? trip.center
-  const curve = useMemo(() => origin ? dayLight(day.date, zone, origin, limit)
-    .map(p => (400 * p.minute / limit).toFixed(2) + "," + plotY(p.angle).toFixed(2)).join(" ") : "", [day.date, zone, origin, limit])
+  const curve = useSolarCurve(day.date,zone,origin?.lat,origin?.lng,limit)
+  const from = previous?.item, to = next?.item
+  const route = useRouteCheck({trip,token,online}, travel && from && to && isLocated(from) && isLocated(to) &&
+    (travel.mode === "walk" || previous.end != null)
+    ? { dayId:day.id, from:from.location, to:to.location, mode:travel.mode,
+        departAt:travel.mode === "transit" && previous.end != null ? zonedEpoch(day.date,previous.end,zone) : undefined }
+    : undefined)
+  const gap = next && previous?.end != null ? Math.round((zonedEpoch(day.date,next.t,zone) - zonedEpoch(day.date,previous.end,zone))/60_000) : null
   const light = origin ? solarAltitude(zonedEpoch(day.date, minute, zone), origin.lat, origin.lng) : null
   const sky = minute < 1440 ? forecast.get(day.id) : undefined
   const hour = sky?.hours?.find(h => h.time.slice(0,2) === displayTime(minute).slice(0,2))
@@ -130,7 +143,10 @@ export function Rehearse({ trip, day, forecast }: JourneyTools & { day: TripDay 
           <h4>{now ? active.map(s => s.item.title).join(" · ") : dot ? "Toward "+next?.item.title :
             previous && previous.end === null ? previous.item.title : next ? "Until "+clock(next.t) : "No more timed stops"}</h4>
           {next && <p>Next · {clock(next.t)} · {next.item.title}</p>}
-          {travel && <p>Estimated {travel.label} from {travel.from.title}</p>}
+          {travel && <p>{route.result ? "From " : "Estimated "+travel.label+" from "}{travel.from.title}{gap != null && " · "+Math.max(0,gap)+" min available"}</p>}
+          {travel && gap != null && gap < (route.result?.minutes ?? travel.minutes) && <p className="voy-warning">Allow more travel time before {next?.item.title}.</p>}
+          {!playing && route.controls}
+          {!playing && online && target?.item.kind === "place" && <Hours item={target.item} token={token}/>}
         </div>
       </div>
     </section>

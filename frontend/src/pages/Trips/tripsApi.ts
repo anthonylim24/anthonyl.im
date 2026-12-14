@@ -613,12 +613,18 @@ export interface RoomState {
   matches: { id: string; votes: number }[]
 }
 
-export const joinRoom = (getToken: GetToken, id: string, focus?: string, picks?: string[], signal?: AbortSignal) =>
+export const joinRoom = (getToken: GetToken, id: string, focus?: string, vote?: { id: string; heart: boolean }, signal?: AbortSignal) =>
   request<RoomState>(getToken, `/${encodeURIComponent(id)}/room`, {
-    method: "POST", body: JSON.stringify({ focus, picks }), signal,
+    method: "POST", body: JSON.stringify({ focus, vote }), signal,
   })
 
 export const photoLandmark = (getToken: GetToken, id: string, preview: Blob, signal: AbortSignal) =>
   request<{ suggestion: {name:string; city:string} | null }>(getToken, `/${encodeURIComponent(id)}/photo-landmark`, {
     method: "POST", headers: { "Content-Type": "image/jpeg" }, body: preview, signal,
   })
+
+export function travelStyle(token: GetToken, owner: string, choices?: string[]) {
+  return request<{ choices: string[] | null }>(token, "/me/travel-style", choices ? {
+    method: "PUT", body: JSON.stringify(choices), headers: { "Content-Type": "application/json", "X-Style-Owner": owner },
+  } : { headers: { "X-Style-Owner": owner } }, readOptions({ timeoutMs: READ_TIMEOUT_MS }))
+}

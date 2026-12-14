@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowUpRight, ChevronLeft, ChevronRight, Globe2, Plus, Sparkles } from "lucide-react"
 import { sx } from "@/styles/merge"
@@ -79,9 +79,28 @@ function Globe({ trips, selected, select }: { trips: TripSummary[]; selected?: T
       const scale = box.width / 1400
       const x = e.clientX - box.left - box.width / 2,
         y = e.clientY - box.top - box.height / 2
-      const pin = pins.find((p) => Math.hypot(x - p.x * scale, y - p.y * scale) <= 22)
+      const distance = (p: typeof pins[number]) => Math.hypot(x - p.x * scale, y - p.y * scale)
+      const pin = pins.filter(p => distance(p) <= 22).sort((a,b) => distance(a)-distance(b))[0]
       if (pin) pick(pin.id)
     }
+    const reset = () => {
+      if (!target) return
+      cancelAnimationFrame(frame)
+      camera.current = target
+      draw()
+    }
+    const rotate = (event: KeyboardEvent) => {
+      const dx = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0
+      const dy = event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0
+      if (!dx && !dy && event.key !== "Home") return
+      event.preventDefault()
+      if (event.key === "Home") return reset()
+      cancelAnimationFrame(frame)
+      camera.current = {lng: camera.current.lng + dx*15, lat: Math.max(-90, Math.min(90, camera.current.lat + dy*15))}
+      draw()
+    }
+    node.addEventListener("keydown", rotate)
+    node.addEventListener("dblclick", reset)
     if (target && (turn || target.lat !== from.lat)) move(began)
     else draw()
     node.addEventListener("pointerdown", down)
@@ -91,6 +110,8 @@ function Globe({ trips, selected, select }: { trips: TripSummary[]; selected?: T
       cancelAnimationFrame(frame)
       clearInterval(refresh)
       resize?.disconnect()
+      node.removeEventListener("keydown", rotate)
+      node.removeEventListener("dblclick", reset)
       node.removeEventListener("pointerdown", down)
       node.removeEventListener("pointermove", drag)
       node.removeEventListener("pointerup", up)
@@ -104,8 +125,9 @@ function Globe({ trips, selected, select }: { trips: TripSummary[]; selected?: T
       width={1400}
       height={1400}
       {...sx(s.canvas)}
-      role="img"
-      aria-label="Trip globe. Drag to rotate or select a trip below."
+      role="group"
+      tabIndex={0}
+      aria-label="Trip globe. Drag or use arrow keys to rotate. Home or double-click to recenter. Choose trips below."
     />
   )
 }
@@ -133,7 +155,11 @@ export default function Orbit({ trips, onDevice, href }: Props) {
     trips.findIndex((t) => t.id === id),
   )
   const trip = trips[index]
-  const chronological = trips.slice().sort((a,b) => a.startDate.localeCompare(b.startDate))
+  const chronological = useMemo(() => trips.slice().sort((a,b) => a.startDate.localeCompare(b.startDate)), [trips])
+  const stamp = (iso:string) => {
+    const date = new Date(iso+"T12:00:00Z")
+    return Number.isFinite(date.getTime()) ? date.toLocaleDateString("en",{month:"short",year:"numeric",timeZone:"UTC"}) : iso
+  }
   const coord = trip && locationOf(trip)
   const traveling = trip && tripTiming(trip).phase === "now"
   const rail = useRef<HTMLDivElement>(null)
@@ -200,15 +226,15 @@ export default function Orbit({ trips, onDevice, href }: Props) {
             )}
           </div>
         </div>
-        <Globe trips={trips} selected={trip} select={setId} />
+        <Globe trips={chronological} selected={trip} select={setId} />
       </div>
       {trip && trips.length > 1 && (
         <label className="voy-years">
-          <time>{chronological[0]?.startDate.slice(0,4)}</time>
+          <time>{stamp(chronological[0]!.startDate)}</time>
           <input type="range" {...sx(s.range)} min={0} max={trips.length-1} value={chronological.indexOf(trip)}
             aria-label="Travel history" aria-valuetext={trip.name + " · " + trip.startDate}
             onChange={e => setId(chronological[Number(e.target.value)]!.id)} />
-          <time>{chronological[chronological.length-1]?.startDate.slice(0,4)}</time>
+          <time>{stamp(chronological[chronological.length-1]!.startDate)}</time>
         </label>
       )}
       {trip && (

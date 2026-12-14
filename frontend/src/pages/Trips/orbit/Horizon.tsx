@@ -50,6 +50,31 @@ export function Horizon({chapter}:{chapter:Chapter}){
       {Array.from({length:42},(_,i)=><path key={i} d={`M${1040+Math.sin(i*177)*i*1.9} ${286+i*1.55}h${17+i*41%51}`} opacity={1-i/54}/>)}
     </g>
     <path d="M0 350V228L560 242L822 307L920 322L650 350M1400 350V210L1222 298L1140 321L1250 350" fill={deep}/>
+    {chapter === "dream" && <g fill={deep}>
+      <g className="voy-sail">
+        <path d="M1028 286h61l-10 6h-42zM1061 281v-63l-29 63zm4-50v50h18z"/>
+        <path d="M1062 218v68" stroke={deep} strokeWidth="2"/>
+        <path d="M1037 297h40m-35 5h26m-15 5h18" stroke={deep} strokeWidth="1.8" opacity=".65"/>
+      </g>
+      <path d="M835 255l13-31v31zm16 0v-25l8 25zm-18 3h28l-6 4h-17z"/>
+    </g>}
+    {chapter === "go" && <g fill={deep}>
+      <path d="M1198 298l8-94h19l9 91zM1200 205v-5h31v5zm2-24 13-12 14 12z"/>
+      <path d="M1206 182h19v18h-19z" fill={sun} stroke={deep} strokeWidth="4"/>
+      <path d="M1215 191 860 134v105z" fill={sun} opacity=".17"/>
+      <path d="M1215 170v-11m0 57v9m0 19v10" stroke={sun} strokeWidth="3"/>
+      <path d="M1168 304v-33l12-9 18 10v27zM1233 296v-28l18-13 17 10v34z"/>
+    </g>}
+    {chapter === "relive" && <g fill={deep}>
+      {Array.from({length:25},(_,i)=>{
+        const x=1093+12*i
+        const y=277-2*i-(i*73%39)
+        return <g key={x}><path d={`M${x} 304V${y}l6-5 7 5V304Z`}/>
+          <path d={`M${x+3} ${y+5}v3m5 3v4`} stroke={sun} opacity={i%3 ? .8 : .25} strokeWidth="2"/></g>
+      })}
+      <path d="M1155 276v-79l6-22 7 22v79zM1270 234v-58q15-35 30 0v58z"/>
+      <path d="M1159 200v11m5-11v11m121-45v-21" stroke={sun} strokeWidth="2"/>
+    </g>}
     <g fill="none" stroke={deep} strokeWidth="2" strokeLinecap="round">
       <path d="M1190 91q12 0 15 8q6-11 18-11M1240 84q8-2 12 4q4-7 10-7M1215 109q7 0 10 5q5-7 11-7"/>
     </g>

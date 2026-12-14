@@ -2630,3 +2630,22 @@ describe("Orbit planning rooms", () => {
     expect(await (await visit("test-token",{})).json()).toEqual({mine:["garden"],online:1,watching:[],matches:[]})
   })
 })
+
+test("travel style is private, bounded, and can be cleared across devices", async () => {
+  const { app } = makeApp()
+  const path = "/api/trips/me/travel-style"
+  const mineHeaders = { ...AUTH, "X-Style-Owner": "user-1" }
+  const set = (value: unknown) => app.request(path, { method:"PUT", headers:mineHeaders, body:JSON.stringify(value) })
+  expect((await app.request(path)).status).toBe(401)
+  expect((await app.request(path, {headers:{...mineHeaders,Authorization:"Bearer other-token"}})).status).toBe(403)
+  for (const value of [["Art", "Art"], ["Late starts", "Early mornings"], ["instructions"], { userId:"user-2" }]) {
+    expect((await set(value)).status).toBe(400)
+  }
+  expect((await set(["Art"])).status).toBe(200)
+  const mine = await app.request(path, { headers: mineHeaders })
+  expect(mine.headers.get("cache-control")).toContain("no-store")
+  expect(await mine.json()).toEqual({choices:["Art"]})
+  expect(await (await app.request(path, {headers:{Authorization:"Bearer other-token", "X-Style-Owner":"user-2"}})).json()).toEqual({choices:null})
+  expect((await set([])).status).toBe(200)
+  expect(await (await app.request(path, { headers: mineHeaders })).json()).toEqual({choices:[]})
+})

@@ -496,7 +496,7 @@ export function createGoogleRoutes(apiKey: string, fetchImpl: typeof fetch = fet
       routes?: Array<{ duration?: string; distanceMeters?: number; legs?: Array<{ steps?: RawRouteStep[] }> }>
     }
     const route = json.routes?.[0]
-    if (!route) return null
+    if (!route || seconds(route.duration) <= 0) return null
     const summary: RouteSummary = {
       mode,
       minutes: Math.max(1, Math.round(seconds(route.duration) / 60)),

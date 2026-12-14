@@ -50,13 +50,33 @@ export function videoFormat() {
   return ["video/webm", "video/mp4"].find(type => MediaRecorder.isTypeSupported(type))
 }
 
+export function playScore(context: AudioContext, destination: AudioNode, index: number) {
+  const base = [146.83, 130.81, 98, 110][index % 4]!
+  const notes = [1, 1.5, 2, 3, 4.5].map((ratio, n) => {
+    const oscillator = context.createOscillator()
+    const envelope = context.createGain()
+    const start = context.currentTime + n * .29
+    oscillator.frequency.value = base * ratio
+    envelope.gain.setValueAtTime(.00001, start)
+    envelope.gain.linearRampToValueAtTime(.036 / (n + 1), start + .38)
+    envelope.gain.exponentialRampToValueAtTime(.00001, start + 5)
+    oscillator.connect(envelope).connect(destination)
+    oscillator.start(start)
+    oscillator.stop(start + 5)
+    return oscillator
+  })
+  return () => { for (const note of notes) note.disconnect() }
+}
+
+export function filmTitles(trip: Trip) {
+  return [trip.name, ...trip.days.map(day => day.city || trip.destinations[0] || trip.name)]
+}
+
 // The share cut deliberately uses only original illustrations and chapter
 // titles. Never record the screen, journal, booking details or private photos.
-export async function trailer(trip: Trip, type: string, signal: AbortSignal, report: (pct: number) => void) {
-  const days = storyboard(trip)
-  const count = Math.min(9, days.length)
-  const titles = [trip.name, ...Array.from({ length: count }, (_, n) =>
-    days[Math.round(n * (days.length - 1) / Math.max(1, count - 1))]!.day.city || trip.destinations[0] || trip.name)]
+export async function trailer(trip: Trip, type: string, signal: AbortSignal, report: (pct: number) => void, score = false) {
+  const titles = filmTitles(trip)
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
   const canvas = document.createElement("canvas")
   canvas.width = 1280
   canvas.height = 720
@@ -67,7 +87,16 @@ export async function trailer(trip: Trip, type: string, signal: AbortSignal, rep
   const art = scene.getContext("2d")
   if (!ctx || !art) throw new Error("Canvas unavailable")
   const stream = canvas.captureStream(24)
+  let sound: AudioContext | undefined
+  let track: MediaStreamAudioDestinationNode | undefined
   try {
+    if (score) {
+      sound = new AudioContext()
+      track = sound.createMediaStreamDestination()
+      stream.addTrack(track.stream.getAudioTracks()[0]!)
+      await sound.resume()
+    }
+    if (signal.aborted) return
     const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 4_000_000 })
     const chunks: Blob[] = []
     await new Promise<void>((resolve, reject) => {
@@ -76,10 +105,21 @@ export async function trailer(trip: Trip, type: string, signal: AbortSignal, rep
         cancelAnimationFrame(frame)
         if (recorder.state !== "inactive") recorder.stop()
       }
+      const hidden = () => {
+        if (document.hidden) {
+          stop()
+          reject(new Error("Recording interrupted"))
+        }
+      }
       signal.addEventListener("abort", stop, { once: true })
+      document.addEventListener("visibilitychange", hidden)
+      const cleanup = () => {
+        signal.removeEventListener("abort", stop)
+        document.removeEventListener("visibilitychange", hidden)
+      }
       recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
-      recorder.onstop = () => { signal.removeEventListener("abort", stop); resolve() }
-      recorder.onerror = () => { stop(); reject(new Error("Recording unavailable")) }
+      recorder.onstop = () => { cleanup(); resolve() }
+      recorder.onerror = () => { cleanup(); stop(); reject(new Error("Recording unavailable")) }
       let last = -1
       const start = performance.now()
       const render = () => {
@@ -89,13 +129,14 @@ export async function trailer(trip: Trip, type: string, signal: AbortSignal, rep
         const t = position - n
         try {
           if (n !== last) {
+            if (sound && track) playScore(sound, track, n)
             art.save()
             drawLandscape(art, 1280, 720, trip.id, n)
             art.restore()
             last = n
             report(Math.round(n / titles.length * 100))
           }
-          const drift = 30 * t
+          const drift = reduced ? 0 : 30 * t
           ctx.drawImage(scene, -drift, -drift * .56, 1280 + drift * 2, 720 + drift * 1.12)
           const shade = ctx.createLinearGradient(0, 180, 0, 720)
           shade.addColorStop(0, "transparent")
@@ -104,23 +145,26 @@ export async function trailer(trip: Trip, type: string, signal: AbortSignal, rep
           ctx.fillRect(0, 0, 1280, 720)
           ctx.fillStyle = "#ffcf96"
           ctx.font = "500 24px monospace"
-          ctx.fillText(n ? "D A Y   " + String(1 + Math.round((n - 1) * (days.length - 1) / Math.max(1, count - 1))).padStart(2,"0") : "O R B I T", 76, 493)
+          ctx.fillText(n ? "D A Y   " + String(n).padStart(2,"0") : "O R B I T", 76, 493)
           ctx.fillStyle = "#fff6e4"
           ctx.font = '400 115px "Instrument Serif", Georgia, serif'
-          ctx.fillText(titles[n]!, 72, 623 - 22 * t, 1136)
+          ctx.fillText(titles[n]!, 72, reduced ? 610 : 623 - 22 * t, 1136)
           ctx.fillRect(76, 657, 1128 * position / titles.length, 2)
-          ctx.fillStyle = "rgba(3,12,26," + Math.max(0, 1 - Math.min(t, 1 - t) * 8) + ")"
+          ctx.fillStyle = "rgba(3,12,26," + (reduced ? 0 : Math.max(0, 1 - Math.min(t, 1 - t) * 8)) + ")"
           ctx.fillRect(0, 0, 1280, 720)
           frame = requestAnimationFrame(render)
         } catch (error) { stop(); reject(error) }
       }
-      recorder.start()
-      render()
+      try {
+        recorder.start(1000)
+        render()
+      } catch (error) { cleanup(); reject(error) }
     })
     if (signal.aborted) return
     if (!chunks.length) throw new Error("Recording unavailable")
-    download(new Blob(chunks, { type }), "orbit-trailer." + type.split("/")[1])
+    download(new Blob(chunks, { type }), "orbit-film." + type.split("/")[1])
   } finally {
+    void sound?.close()
     stream.getTracks().forEach(track => track.stop())
   }
 }

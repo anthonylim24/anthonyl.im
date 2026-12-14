@@ -1,4 +1,6 @@
-import { useState } from "react"
+import { useEffect, useRef } from "react"
+import { useSearchParams } from "react-router-dom"
+import type { useTravelStyle } from "./useTravelStyle"
 import { useViewer } from "@/lib/safeAuth"
 import { lazyRetry } from "@/lib/lazyRetry"
 import { formatTripDate, todayIsoIn } from "../meta"
@@ -19,31 +21,50 @@ const chapters={
   relive:["Journal","Film"],
 } as const
 
-export default function Voyage(props:JourneyTools & {chapter:Exclude<Chapter,"plan">;play:boolean}) {
+export default function Voyage(props:JourneyTools & {chapter:Exclude<Chapter,"plan">;play:boolean;profile:ReturnType<typeof useTravelStyle>}) {
   const {chapter,trip,play,online}=props
   const sections=chapters[chapter]
-  const [tab,select]=useState<string>(play ? "Film" : sections[0])
-  const [index,choose]=useState(()=>Math.max(0,trip.days.findIndex(d=>d.date===todayIsoIn(trip.timezone))))
-  const day=trip.days[index] ?? trip.days[0]
+  const [params, replace] = useSearchParams()
+  const slug = (label:string) => label.toLowerCase().replace(/ /g, "-")
+  const tab = play ? "Film" : sections.find(label => slug(label) === params.get("tool")) ?? sections[0]
+  const date = params.get("date") ?? todayIsoIn(trip.timezone)
+  const day = trip.days.find(d => d.date === date) ?? trip.days[0]
+  function update(key: string, value: string) {
+    const next = new URLSearchParams(params)
+    next.delete("play")
+    next.set(key, value)
+    replace(next, {replace:true, preventScrollReset:true})
+  }
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const active = root.current?.querySelectorAll<HTMLElement>('.voy-tabs [aria-pressed=true], .voy-days [aria-pressed=true]')
+    active?.forEach(button => {
+      const rail = button.parentElement
+      if (!rail) return
+      const edge = rail.getBoundingClientRect()
+      const box = button.getBoundingClientRect()
+      if (box.left < edge.left || box.right > edge.right) rail.scrollLeft += box.left-edge.left-(rail.clientWidth-box.width)/2
+    })
+  }, [tab, day?.id])
   const viewer=useViewer()
   const perDay=tab==="Time travel" || tab==="Replan" || tab==="Surprise me"
-  return <div className="voy-root">
+  return <div className="voy-root" ref={root}>
     <header className="voy-hero">
       <Horizon chapter={chapter}/>
-      <small>{trip.name} · {trip.days.length} days</small>
-      <h2>{tab}</h2>
+      <small>{trip.name} · {trip.days.length} {trip.days.length===1?"day":"days"}</small>
+      <h2 aria-live="polite">{tab}</h2>
     </header>
     <nav className="voy-tabs" aria-label={chapter+" tools"}>
-      {sections.map(label=><Choice key={label} onClick={()=>select(label)} active={tab===label}>{label}</Choice>)}
+      {sections.map(label=><Choice key={label} onClick={()=>update("tool",slug(label))} active={tab===label}>{label}</Choice>)}
     </nav>
     <section className="voy-sheet" key={tab} aria-label={tab}>
       {perDay && day && <div className="voy-days" role="group" aria-label="Choose a day">
-        {trip.days.map((d,i)=><Choice active={d===day} key={d.id} onClick={()=>choose(i)}><small>Day {i+1}</small>{formatTripDate(d.date)}</Choice>)}
+        {trip.days.map((d,i)=><Choice active={d===day} key={d.id} onClick={()=>update("date",d.date)}><small>Day {i+1}</small>{formatTripDate(d.date)}</Choice>)}
       </div>}
       {tab==="Discover" && <Gallery {...props}/>}
       {tab==="Canvas" && <Canvas {...props}/>}
-      {tab==="Travel style" && <Taste key={viewer.id} trip={trip}/>}
-      {tab==="Together" && (online ? <Room {...props}/> : <p>Connect to the internet to join your group.</p>)}
+      {tab==="Travel style" && <Taste key={viewer.id} trip={trip} profile={props.profile} online={online}/>}
+      {tab==="Together" && <Room {...props}/>}
       {tab==="Briefing" && <Briefing {...props}/>}
       {tab==="Wallet" && <Wallet {...props}/>}
       {tab==="Time travel" && day && <Rehearse {...props} day={day} key={day.id}/>}
