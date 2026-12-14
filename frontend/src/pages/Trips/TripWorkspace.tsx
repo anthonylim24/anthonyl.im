@@ -1,3 +1,4 @@
+import { VoyageNav, type Chapter } from "./orbit/VoyageNav"
 import { Postcard } from "./orbit/Postcard"
 import { useLook } from "./orbit/look"
 import { applyDetailsPatch, detailsUndo } from "./workspace/tripDetails"
@@ -98,6 +99,7 @@ const EssentialsPanel = lazyRetry(() => import("./prep/EssentialsPanel").then((m
 const AreasPanel = lazyRetry(() => import("./areas/AreasPanel").then((m) => ({ default: m.AreasPanel })))
 const InstagramSheet = lazyRetry(() => import("./instagram/InstagramSheet").then((m) => ({ default: m.InstagramSheet })))
 const PasteBookingsSheet = lazyRetry(() => import("./bookings/PasteBookingsSheet").then((m) => ({ default: m.PasteBookingsSheet })))
+const Voyage = lazyRetry(() => import("./orbit/VoyagePanel"))
 const PostcardStudio = lazyRetry(() => import("./orbit/PostcardStudio"))
 const TripRecap = lazyRetry(() => import("./recap/TripRecap").then((m) => ({ default: m.TripRecap })))
 const IdeaOverlay = lazyRetry(() => import("./ideas/IdeaOverlay").then((m) => ({ default: m.IdeaOverlay })))
@@ -284,13 +286,29 @@ function Workspace() {
   const [instagram, setInstagram] = useState<{ urls: string[] } | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const ideaNav = useIdeaNav()
-  const tab = readOverviewTab(searchParams.get("tab"))
+  const requested = searchParams.get("experience")
+  const chapter: Chapter = orbit && !dayId && (requested === "dream" || requested === "go" || requested === "relive") ? requested : "plan"
+  const exploring = chapter !== "plan"
+  const tab = readOverviewTab(exploring ? null : searchParams.get("tab"))
+  const openChapter = (next: Chapter, play = false) => {
+    setView("list")
+    setSplit(false)
+    replaceClosing(params => {
+      params.delete("tab")
+      params.set("experience", next)
+      if (play) params.set("play","1")
+      else params.delete("play")
+      return params
+    })
+  }
   // A tab replaces the entry; a wishlist place open on it closes with it, its
   // own entry gone back from first, so the visit keeps one entry.
   const { replaceClosing } = ideaNav
   const setTab = useCallback(
     (next: OverviewTab) =>
       replaceClosing((params) => {
+        params.delete("experience")
+        params.delete("play")
         if (next === "itinerary") params.delete("tab")
         else params.set("tab", next)
         return params
@@ -417,7 +435,7 @@ function Workspace() {
     if (wide) paneRef.current?.scrollTo({ top: 0 })
     else window.scrollTo({ top: 0 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dayId, trip?.id])
+  }, [dayId, trip?.id, chapter])
 
   useEffect(() => {
     if (!trip) return
@@ -445,7 +463,7 @@ function Workspace() {
   // undo history, and so does an open dialog. Undo steps through the plan
   // (days and dates), so it only listens where the plan is on screen: a day,
   // or the overview's Itinerary tab, never Budget or Checklist.
-  const planOnScreen = Boolean(dayId) || tab === "itinerary"
+  const planOnScreen = !exploring && (Boolean(dayId) || tab === "itinerary")
   useEffect(() => {
     if (!editable || !planOnScreen) return
     const onKey = (event: KeyboardEvent) => {
@@ -488,9 +506,9 @@ function Workspace() {
   // What "near the trip" means for those searches: any of its places or towns, so its second city counts too.
   const placesForSearch = useMemo(() => tripPlaces(trip), [trip])
 
-  const journey = orbit && !dayId && tab === "itinerary"
+  const journey = orbit && !exploring && !dayId && tab === "itinerary"
   const tools = orbit && !dayId && (tab === "budget" || tab === "checklist" || tab === "essentials")
-  const board = wide && (tools || (journey && !split))
+  const board = wide && (exploring || tools || (journey && !split))
   const journeyIds = useMemo(() => journey && trip ? trip.days.flatMap(locatedItems).map(item => item.id) : [], [journey, trip])
   const pins = useMemo(() => (!trip ? [] : day ? dayPins(day, fresh) : tripPins(trip)), [trip, day, fresh])
   // Where the traveller wakes up and sleeps, drawn on the day map as its
@@ -889,7 +907,7 @@ function Workspace() {
   const accent = resolveAccent(trip.appearance?.accent)
   const timing = tripTiming(trip)
   const owner = editor.access === "owner"
-  const showMap = wide ? !board : view === "map"
+  const showMap = !exploring && (wide ? !board : view === "map")
   const preview = (id: string) => {
     previewFocus.current = !activeId
     if (wide) setSplit(true)
@@ -984,11 +1002,12 @@ function Workspace() {
   const page = (
     <div {...sx(s.root, "trips-workspace")} data-trip-accent={accent} data-board={board || undefined} data-orbit-day={(orbit && !!dayId) || undefined}>
       {/* On a phone the map covers the list: what it covers leaves the Tab order too. */}
-      <div {...sx(s.pane, "trips-pane")} ref={paneRef} inert={!wide && view === "map"}>
+      <div {...sx(s.pane, "trips-pane")} ref={paneRef} inert={!wide && showMap}>
         {/* The page's heading. The name is a field while editing and the
             compact header hides on a phone, so this one is for screen readers;
             a read-only overview shows its own below. */}
-        {(dayId || editable) && <h1 {...sx(layout.srOnly)}>{day ? `Day ${dayIndex + 1} · ${trip.name || "Trip"}` : trip.name || "Trip"}</h1>}
+        {orbit && !dayId && <VoyageNav chapter={chapter} select={openChapter} movie={() => openChapter("relive", true)}/>}
+        {(dayId || editable || exploring) && <h1 {...sx(layout.srOnly)}>{day ? `Day ${dayIndex + 1} · ${trip.name || "Trip"}` : trip.name || "Trip"}</h1>}
         {dayId ? (
           <header {...sx(s.headCompact, s.headCompactHide, "trips-compact")}>
             <Link to={basePath} {...sx(s.compactTitle, a.truncate)} title="Back to the trip overview">
@@ -1017,7 +1036,7 @@ function Workspace() {
             )}
           </header>
         ) : (
-          <header {...sx(s.head, "trips-work-head")}>
+          <header {...sx(s.head, "trips-work-head")} hidden={exploring}>
             {orbit && <Postcard seed={trip.id} />}
             <p {...sx(a.eyebrow)}>
               <span {...sx(s.tripText)}>{timing.phase === "past" ? "Travelled" : timing.label}</span>
@@ -1145,7 +1164,18 @@ function Workspace() {
           }
         />}
 
-        {dayId && !day ? (
+        {exploring ? (
+          <OverlayBoundary onError={overlayFailed("The trip experience", () => openChapter("plan"))}>
+            <Suspense fallback={<PanelLoading />}>
+              <Voyage key={chapter + location.key} chapter={chapter} play={searchParams.get("play")==="1"}
+                trip={trip} base={basePath} token={editor.readToken} editable={editable && !locked}
+                online={!onDevice} edit={editor.edit} forecast={forecast.byDay}
+                share={() => setDialog("share")} importBookings={() => setPasting(true)}
+                instagram={() => openInstagram([])} recap={() => setRecapOpen(true)}
+                studio={() => setStudio(true)} />
+            </Suspense>
+          </OverlayBoundary>
+        ) : dayId && !day ? (
           <div {...sx(s.content)} role="alert">
             <h2 {...sx(a.display, s.dayTitle)}>That day isn’t on this trip</h2>
             <p {...sx(a.body)}>The dates may have changed since this link was made.</p>
@@ -1327,7 +1357,7 @@ function Workspace() {
         </div>
       )}
 
-      {!board && (wide || mapOpened) && (
+      {!exploring && !board && (wide || mapOpened) && (
         <div {...sx(s.mapPane, "trips-map")} hidden={!showMap}>
           <HotMap
             readAngles={mapAngles}
@@ -1476,7 +1506,7 @@ function Workspace() {
         </div>
       )}
 
-      <div {...sx(s.bar, "trips-ui-dock")}>
+      <div {...sx(s.bar, "trips-ui-dock")} data-exploring={exploring || undefined}>
         {!wide && saveLine("bar")}
         <div {...sx(share.segment, s.barSegment, "trips-ui-segment")} role="radiogroup" aria-label="View" onKeyDown={onViewKey}>
           <button

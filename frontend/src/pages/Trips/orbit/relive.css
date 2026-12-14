@@ -1,0 +1,204 @@
+:root[data-trips-look="orbit"] {
+  & :is(.reel, .reel-journal) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:1.2rem;
+    min-width:0;
+    color:var(--voy-text);
+    & small {
+      font:500 .73rem/1.5 var(--trips-mono);
+      letter-spacing:.12em;
+      text-transform:uppercase;
+    }
+    & h3 {
+      font:400 clamp(2.4rem,4.5vw,5rem)/1.03 var(--voy-display);
+      letter-spacing:-.035em;
+      overflow-wrap:anywhere;
+      text-wrap:balance;
+      color:inherit;
+      margin:0;
+    }
+    & :is(.reel-frame, .reel-plate) {
+      position:relative;
+      isolation:isolate;
+      overflow:hidden;
+      background:#101a30;
+      & :is(img.voy-photo, .orbit-art) {
+        position:absolute;
+        inset:0;
+        width:100%;
+        height:100%;
+        object-fit:cover;
+        z-index:0;
+      }
+    }
+    & button svg {flex-shrink:0;}
+  }
+  & .reel-stage {
+    overflow:hidden;
+    background:#050d19;
+    padding-block:clamp(.6rem,1.75vw,1.8rem);
+  }
+  & .reel .reel-plate {
+    min-height:clamp(23rem,48svh,44rem);
+    display:flex;
+    align-items:flex-end;
+    justify-content:space-between;
+    color:#fff6e9;
+    padding:clamp(1.3rem,4vw,4rem);
+    &::after {
+      content:"";
+      position:absolute;
+      inset:0;
+      background:linear-gradient(0deg,#020917f5,#070e1f44 74%),linear-gradient(90deg,#08173066,transparent);
+      pointer-events:none;
+    }
+    & .reel-caption {
+      position:relative;
+      z-index:1;
+      width:100%;
+      & small {color:#ffcf94;}
+      & h3 {
+        font-size:clamp(3rem,7vw,7.4rem);
+        margin:.5rem 0;
+        max-width:82%;
+      }
+      & p {color:inherit;overflow-wrap:anywhere;font-size:.95rem;text-wrap:pretty;}
+    }
+  }
+  & .reel-chart {
+    position:absolute;
+    z-index:1;
+    top:7%;
+    right:4%;
+    color:#ffce92;
+    background:#041025b8;
+    border-radius:50%;
+    width:clamp(5rem,10vw,9rem);
+  }
+  & .reel-deck, & .reel-days, & .reel-export, & .reel-upload {
+    display:flex;
+    gap:.7rem;
+    align-items:center;
+    flex-wrap:wrap;
+  }
+  & .reel-deck {
+    & input {flex:1;min-width:5rem;min-height:44px;accent-color:var(--voy-accent);cursor:pointer;}
+    & button {min-width:44px;min-height:44px;padding-inline:.75rem;}
+  }
+  & .reel-export, & .reel-journal {
+    & p {font-size:.875rem;color:var(--trips-ink-secondary);line-height:1.55;}
+  }
+  & .reel-export {
+    padding-top:1rem;
+    border-top:1px solid var(--voy-rule);
+    & p {flex:1 1 18rem;}
+  }
+  & .reel-days {
+    flex-wrap:nowrap;
+    overflow:auto;
+    padding:.3rem;
+    & button {flex-shrink:0;}
+  }
+  & .reel-spread {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:clamp(1.5rem,4vw,4.5rem);
+    padding:clamp(1rem,2.5vw,3rem);
+    background:var(--voy-paper);
+    border:1px solid var(--voy-rule);
+    & > div {min-width:0;}
+    & .reel-frame {
+      aspect-ratio:4/5;
+      margin-bottom:.75rem;
+      display:flex;
+      align-items:flex-end;
+    }
+    & .reel-upload {
+      position:relative;
+      width:100%;
+      color:#fff;
+      padding:3rem 1rem 1rem;
+      background:linear-gradient(0deg,#020d20ee,transparent);
+      & button {background:#0b1c31df;color:#fff;border:1px solid #ffffff59;}
+      & button:hover {background:#0b1c31;}
+      & span {font-size:.85rem;}
+    }
+    & .reel-page {
+      & small {color:var(--voy-accent);}
+      & h3 {margin:.55rem 0 1.5rem;}
+      & label {font-size:.875rem;color:var(--trips-ink-secondary);}
+      & textarea {
+        display:block;
+        margin:.5rem 0 1.5rem;
+        resize:vertical;
+        width:100%;
+        color:var(--voy-text);
+        font-size:1rem;
+        line-height:2rem;
+        background:repeating-linear-gradient(transparent 0 calc(2rem - 1px),var(--voy-rule) calc(2rem - 1px) 2rem);
+      }
+      & p {white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:1rem;}
+      & button {
+        display:flex;
+        width:100%;
+        align-items:center;
+        text-align:left;
+        min-height:44px;
+        padding:.65rem 0;
+        gap:1rem;
+        overflow-wrap:anywhere;
+        border-top:1px solid var(--voy-rule);
+        cursor:pointer;
+        &[aria-pressed=true] svg {color:var(--voy-accent);}
+        &:hover {color:var(--voy-accent);}
+      }
+    }
+  }
+  @media (max-width:760px) {
+    & .reel-spread {grid-template-columns:minmax(0,1fr);}
+    & .reel-spread .reel-frame {aspect-ratio:5/4;}
+    & .reel-deck {
+      gap:.35rem;
+      & button {padding-inline:.5rem;}
+      & small {margin-left:auto;letter-spacing:0;}
+      & input {order:1;flex-basis:100%;}
+    }
+    & .reel .reel-plate .reel-caption {padding-top:6rem;}
+    & .reel .reel-plate .reel-caption h3 {max-width:100%;font-size:clamp(2.5rem,9vw,4rem);}
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    & .reel[data-playing=true] {
+      & .reel-plate {animation:reel-open .75s ease-out both;}
+      & .reel-plate :is(img.voy-photo,.orbit-art) {animation:reel-camera 6.5s ease-out both;}
+      & .reel-caption {animation:reel-words 1s .15s ease-out both;}
+      & .reel-chart polyline {stroke-dasharray:1;animation:reel-ink 4s .65s ease-in-out both;}
+    }
+    & .reel-frame {animation:reel-open .3s ease-out both;}
+  }
+}
+@keyframes reel-open {from {opacity:0;}}
+@keyframes reel-words {from {opacity:0;transform:translateY(.6rem);}}
+@keyframes reel-camera {from {transform:scale(1.075);} to {transform:scale(1);}}
+@keyframes reel-ink {from {stroke-dashoffset:1;} to {stroke-dashoffset:0;}}
+
+:root[data-trips-look="orbit"] {
+  @media (min-width:1024px) {
+    & .reel:not(:fullscreen) .reel-deck {padding-right:5.25rem;}
+  }
+  & .reel:fullscreen {
+    overflow:auto;
+    align-content:stretch;
+    grid-template-rows:minmax(0,1fr) auto;
+    background:var(--trips-canvas);
+    padding-bottom:env(safe-area-inset-bottom);
+    & .reel-stage {padding:0;overflow:auto;}
+    & .reel-plate {min-height:100%;}
+    & .reel-deck {padding:0 clamp(.5rem,2vw,2.25rem) 1rem;}
+    & .reel-export {display:none;}
+  }
+  @media (max-width:445px) {
+    & .reel-deck small {display:none;}
+    & .reel-deck button:nth-last-child(2) {margin-left:auto;}
+  }
+}

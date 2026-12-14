@@ -2606,3 +2606,27 @@ describe("write body size", () => {
     expect(res.status).toBe(413)
   })
 })
+
+describe("Orbit planning rooms", () => {
+  test("exposes aggregate matches, validates membership and leaves the itinerary untouched", async () => {
+    const {app,store} = makeApp()
+    const {id} = await createSharedTrip(app,store,[{userId:"user-2",role:"viewer"}])
+    const stored = (await store.get(id))!
+    const trip = {...stored,ideas:[{ id:"garden", title:"Garden", kind:"place" as const, status:"none" as const, createdBy:"user" as const }]}
+    expect(await store.updateIfUnchanged(trip,stored.updatedAt)).toBe(true)
+    const visit = (token:string,body:unknown) => app.request("/api/trips/"+id+"/room",{
+      method:"POST",headers:{...AUTH,Authorization:"Bearer "+token},body:JSON.stringify(body),
+    })
+    expect((await visit("unknown",{})).status).toBe(401)
+    expect((await visit("test-token",{picks:[1]})).status).toBe(400)
+    expect(await (await visit("test-token",{picks:["garden","garden","missing"],focus:"garden"})).json())
+      .toEqual({mine:["garden"],online:1,watching:["garden"],matches:[]})
+    expect(await (await visit("other-token",{})).json()).toEqual({mine:[],online:2,watching:["garden"],matches:[]})
+    expect(await (await visit("other-token",{picks:["garden"]})).json())
+      .toEqual({mine:["garden"],online:2,watching:["garden"],matches:[{id:"garden",votes:2}]})
+    expect(await store.get(id)).toEqual(trip)
+    expect(await store.updateIfUnchanged({...trip,collaborators:[]},trip.updatedAt)).toBe(true)
+    expect((await visit("other-token",{})).status).toBe(404)
+    expect(await (await visit("test-token",{})).json()).toEqual({mine:["garden"],online:1,watching:[],matches:[]})
+  })
+})

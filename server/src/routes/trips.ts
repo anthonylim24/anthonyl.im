@@ -1,3 +1,6 @@
+import { z } from "zod"
+import { createLandmarkModel, isPhotoPreview, landmarkSuggestion, MAX_LANDMARK_BYTES, type LandmarkModel } from "../trips/photoLandmark"
+import { createBallots } from "../trips/ballots"
 import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { applySuggestions, generateItinerary, type AppliedSuggestions, type Geocoder, type LlmCall, type WeatherFetcher } from "../trips/ai"
@@ -77,6 +80,7 @@ export interface TripsRouterDeps {
   enhanceRateLimit?: MiddlewareHandler
   /** Reads bookings out of a pasted confirmation. Undefined: built from the server's Gemini / Groq keys; null: not available (503). */
   parseBookings?: BookingParser | null
+  landmarkModel?: LandmarkModel | null
   /** Recommends days for a wishlist idea. Undefined: Gemini 4 Hydrogen from the server's Gemini key, or the distance ranking alone without one. */
   suggestDays?: DaySuggester
   /** The Neighborhoods tab. Undefined: built from the server's Gemini / Groq / Maps keys; null: not available (503). */
@@ -445,6 +449,44 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       return made
     })
     return c.json({ trip }, 201)
+  })
+
+  const identify = deps.landmarkModel !== undefined ? deps.landmarkModel :
+    config.geminiApiKey ? createLandmarkModel(config.geminiApiKey) : null
+  const photoLimit = createRateLimit({ windowMs: 10 * 60_000, max: 12, keyPrefix: "trips-photo", key: userOrClientKey })
+  trips.post("/:id/photo-landmark", photoLimit, bodyLimit({
+    maxSize: MAX_LANDMARK_BYTES,
+    onError: c => c.json({ error: "Photo preview too large" }, 413),
+  }), async c => {
+    const access = await loadForEdit(c)
+    if ("error" in access) return access.error
+    c.header("Cache-Control", "no-store")
+    if (!identify) return c.json({ error: "Photo lookup unavailable" }, 503)
+    if (c.req.header("content-type") !== "image/jpeg") return c.json({ error: "JPEG preview required" }, 415)
+    const jpeg = new Uint8Array(await c.req.arrayBuffer())
+    if (!isPhotoPreview(jpeg)) return c.json({ error: "Invalid photo preview" }, 400)
+    try {
+      const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(15_000)])
+      return c.json({ suggestion: landmarkSuggestion(await identify(jpeg, signal)) })
+    } catch {
+      // Never log image data or provider diagnostics that could echo it.
+      return c.json({ error: "Photo lookup unavailable" }, 503)
+    }
+  })
+
+  const ballots = createBallots()
+  const roomLimit = createRateLimit({ windowMs: 60_000, max: 90, keyPrefix: "trips-room", key: userOrClientKey })
+  trips.post("/:id/room", roomLimit, async c => {
+    const result = await loadTrip(c, c.req.param("id"))
+    if ("error" in result) return result.error
+    const parsed = z.object({
+      focus: z.string().max(256).optional(),
+      picks: z.array(z.string().max(256)).max(100).optional(),
+    }).safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: "Invalid ballot" }, 400)
+    const body = parsed.data
+    c.header("Cache-Control", "no-store")
+    return c.json(ballots(result.trip, userIdOf(c), body.picks, body.focus))
   })
 
   trips.get("/:id", async (c) => {

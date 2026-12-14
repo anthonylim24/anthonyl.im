@@ -1,3 +1,4 @@
+import { sun } from "./sun"
 import encoded from "./land.txt?raw"
 import type { LngLat } from "../map/geo"
 import type { TripSummary } from "../types"
@@ -71,15 +72,36 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
     }
     ctx.stroke()
   }
-  ctx.fillStyle = "#b1d6ef"
+  const light = sun(Date.now())
   for (const v of mesh) {
     const [x, y, z] = project(...v)
     if (z < 0.025) continue
     const d = 2.8 + z * 1.8
-    ctx.globalAlpha = Math.min(1, 0.45 + z * 0.52 - y / 1550)
+    const incidence = v[0]*light[0]+v[1]*light[1]+v[2]*light[2]
+    const day = Math.max(0, Math.min(1, incidence * 4 + .5))
+    ctx.fillStyle = day > .5 ? "#cdf0ff" : "#80abe4"
+    ctx.globalAlpha = (.42 + day * .58) * Math.min(1, .5 + z * .52 - y / 1550)
     ctx.fillRect(x, y, d, d)
   }
   ctx.globalAlpha = 1
+  // Connect consecutive trip centers. These are links in time, not flight records.
+  const ordered = trips.slice().sort((a,b) => a.startDate.localeCompare(b.startDate))
+  ctx.strokeStyle = "#ffcb86c0"
+  ctx.lineWidth = 2.5
+  ctx.setLineDash([8, 8])
+  for (let i = 1; i < ordered.length; i++) {
+    const start = locationOf(ordered[i-1]!)
+    const end = locationOf(ordered[i]!)
+    if (!start || !end) continue
+    const [x,y,z] = point(start.lng,start.lat)
+    const [u,v,w] = point(end.lng,end.lat)
+    if (z <= 0 || w <= 0) continue
+    ctx.beginPath()
+    ctx.moveTo(x,y)
+    ctx.quadraticCurveTo((x+u)/2,(y+v)/2 - .24*Math.hypot(x-u,y-v),u,v)
+    ctx.stroke()
+  }
+  ctx.setLineDash([])
   // Draw only itinerary legs whose endpoints face the viewer.
   let previous: Vector | undefined
   ctx.lineWidth = 4

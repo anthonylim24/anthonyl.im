@@ -918,6 +918,44 @@ export async function runProposeChanges(
   const rejected: string[] = []
   const dayOf = (id: unknown) => (typeof id === "string" ? ctx.trip.days.find((d) => d.id === id) : undefined)
 
+  // Resolve independent venue lookups concurrently. Validation and duplicate
+  // checks still run in proposal order, regardless of provider latency.
+  const resolved = new Map<number, ConciergeCardPlace | undefined>()
+  const pending = new Map<string, Promise<ConciergeCardPlace | undefined>>()
+  const queue = rawChanges.entries()
+  async function worker() {
+    for (const [index, raw] of queue) {
+      if (ctx.signal?.aborted) return
+      if (!raw || typeof raw !== "object") continue
+      const change = raw as Record<string, unknown>
+      if (str(change.op) !== "add") continue
+      const day = change.dayId == null ? dayOf(ctx.dayId) ?? dayOf(ctx.todayId) : dayOf(change.dayId)
+      const name = str(change.name)
+      const address = str(change.address)
+      if (!day || !name || ctx.places.has(str(change.ref) ?? "") || onTrip(ctx.trip, name) ||
+          [...ctx.places.values()].some(p => sameVenue(p.name, name))) continue
+      const key = JSON.stringify([day.id, name, address])
+      const lookup = pending.get(key) ?? (async (): Promise<ConciergeCardPlace | undefined> => {
+        if (ctx.searchPlaces) {
+          const anchor = defaultAnchor(ctx, day.id)
+          const [hit] = await ctx
+            .searchPlaces({ query: [name, address].filter(Boolean).join(", "), center: anchor?.point ?? null, radiusMeters: 15_000, limit: 1, signal: ctx.signal })
+            .catch(() => [] as RawPlace[])
+          const card = hit ? toCardPlace(hit) : null
+          if (card && sameVenue(card.name, name)) return card
+        }
+        if (ctx.geocode && !ctx.signal?.aborted) {
+          const geo = await ctx.geocode([name, address, day.city ?? ctx.trip.destinations[0]].filter(Boolean).join(", ")).catch(() => null)
+          if (geo) return { ref: `n:${norm(name)}`, name, address: address ?? geo.address, lat: geo.lat, lng: geo.lng, placeId: geo.placeId }
+        }
+        return undefined
+      })()
+      pending.set(key, lookup)
+      resolved.set(index, await lookup)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, rawChanges.length) }, worker))
+
   for (const [index, raw] of rawChanges.entries()) {
     if (!raw || typeof raw !== "object") continue
     const change = raw as Record<string, unknown>
@@ -944,18 +982,7 @@ export async function runProposeChanges(
       }
       if (!place && name) {
         place = [...ctx.places.values()].find((p) => sameVenue(p.name, name))
-        if (!place && ctx.searchPlaces) {
-          const anchor = defaultAnchor(ctx, day.id)
-          const [hit] = await ctx
-            .searchPlaces({ query: [name, str(change.address)].filter(Boolean).join(", "), center: anchor?.point ?? null, radiusMeters: 15_000, limit: 1, signal: ctx.signal })
-            .catch(() => [] as RawPlace[])
-          const card = hit ? toCardPlace(hit) : null
-          if (card && sameVenue(card.name, name)) place = card
-        }
-        if (!place && ctx.geocode) {
-          const geo = await ctx.geocode([name, str(change.address), day.city ?? ctx.trip.destinations[0]].filter(Boolean).join(", ")).catch(() => null)
-          if (geo) place = { ref: `n:${norm(name)}`, name, address: str(change.address) ?? geo.address, lat: geo.lat, lng: geo.lng, placeId: geo.placeId }
-        }
+        if (!place) place = resolved.get(index)
       }
       if (!place) {
         rejected.push(`${label}: could not find that venue. Look it up with find_places and pass its ref.`)

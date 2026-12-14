@@ -605,3 +605,20 @@ export const applySuggestions = (getToken: GetToken, id: string, runId: string, 
     `/${encodeURIComponent(id)}/enhancements/${encodeURIComponent(runId)}/apply`,
     { method: "POST", body: JSON.stringify({ suggestionIds }) },
   )
+
+export interface RoomState {
+  mine: string[]
+  online: number
+  watching: string[]
+  matches: { id: string; votes: number }[]
+}
+
+export const joinRoom = (getToken: GetToken, id: string, focus?: string, picks?: string[], signal?: AbortSignal) =>
+  request<RoomState>(getToken, `/${encodeURIComponent(id)}/room`, {
+    method: "POST", body: JSON.stringify({ focus, picks }), signal,
+  })
+
+export const photoLandmark = (getToken: GetToken, id: string, preview: Blob, signal: AbortSignal) =>
+  request<{ suggestion: {name:string; city:string} | null }>(getToken, `/${encodeURIComponent(id)}/photo-landmark`, {
+    method: "POST", headers: { "Content-Type": "image/jpeg" }, body: preview, signal,
+  })

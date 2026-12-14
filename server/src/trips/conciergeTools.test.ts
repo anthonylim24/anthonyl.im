@@ -379,3 +379,21 @@ describe("propose_changes", () => {
     expect(miss.proposal).toBeNull()
   })
 })
+
+it("overlaps independent additions, resolves repeated venues once and keeps proposal order", async () => {
+  let active = 0, peak = 0, calls = 0
+  const ctx = makeCtx({ geocode: async query => {
+    calls++
+    peak = Math.max(peak, ++active)
+    await new Promise(resolve => setTimeout(resolve, query.includes("Rosa") ? 20 : 1))
+    active--
+    return { lat: 38.7, lng: -9.1 }
+  } })
+  const changes = ["Rosa Gardens", "Rosa Gardens", "Lemon Theatre", "Silver Bridge", "Night Bakery", "Salt Museum"]
+    .map(name => ({ op: "add", dayId: ctx.trip.days[0]!.id, name }))
+  const { proposal } = await runProposeChanges({ changes }, ctx)
+  expect(peak).toBeGreaterThan(1)
+  expect(peak).toBeLessThanOrEqual(4)
+  expect(calls).toBe(5)
+  expect(proposal?.changes.map(c => c.id)).toEqual(["c1", "c3", "c4", "c5", "c6"])
+})

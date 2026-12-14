@@ -1,0 +1,108 @@
+@media screen {
+  :root[data-trips-look="orbit"] {
+    & .dream-photos {
+      display:grid;
+      grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+      background:var(--voy-paper);
+      border:1px solid var(--voy-rule);
+      border-radius:var(--trips-radius);
+      overflow:hidden;
+      & > img {
+        width:100%;
+        height:100%;
+        min-height:18rem;
+        max-height:36rem;
+        object-fit:contain;
+        background:#050e1a;
+      }
+      & > div {
+        min-width:0;
+        display:flex;
+        flex-direction:column;
+        align-items:flex-start;
+        justify-content:center;
+        padding:clamp(1rem,3vw,2.5rem);
+        gap:1rem;
+      }
+      & h3 {font:400 clamp(2rem,3vw,3rem)/1 var(--voy-display);}
+      & form {width:100%;}
+      & .dream-recognize {
+        display:grid;
+        justify-items:start;
+        gap:.75rem;
+        border-top:1px solid var(--voy-rule);
+        padding-top:1rem;
+        overflow-wrap:anywhere;
+      }
+      & .dream-strip {
+        display:flex;
+        overflow:auto;
+        width:100%;
+        gap:.375rem;
+        padding:.25rem;
+        scroll-snap-type:x proximity;
+        & button {
+          flex:none;
+          border:2px solid transparent;
+          padding:2px;
+          cursor:pointer;
+          scroll-snap-align:start;
+          &[aria-pressed=true] {border-color:var(--voy-accent);}
+          &:hover {background:var(--trips-wash);}
+        }
+        & img {width:3.25rem;height:3.25rem;object-fit:cover;}
+      }
+      @media (max-width:700px) {
+        grid-template-columns:minmax(0,1fr);
+        & > img {height:30svh;min-height:10rem;}
+      }
+    }
+    & .dream-actions {
+      justify-content:space-between;
+      & form {
+        flex:1 1 22rem;
+        display:grid;
+        grid-template-columns:minmax(0,1fr) auto;
+        max-width:40rem;
+      }
+    }
+    & .dream-zoom {
+      display:flex;
+      gap:.5rem;
+      align-items:center;
+      & button {padding:.5rem;}
+      & output {font:var(--voy-caption);min-width:3.25rem;text-align:center;}
+    }
+    @media (max-width:500px) {
+      & .dream-import {
+        gap:.35rem;
+        & button {padding-inline:.5rem;font-size:.8rem;}
+      }
+      & .dream-actions {gap:.5rem;}
+      & .dream-actions form {max-width:100%;}
+    }
+    & .dream-clusters {
+      display:grid;
+      grid-template-columns:minmax(0,1fr);
+      gap:.75rem;
+      padding:1rem;
+      border-left:2px solid var(--voy-accent);
+      background:var(--voy-paper);
+      & .voy-row {flex-wrap:nowrap;overflow:auto;padding:.25rem;}
+      & .voy-choice {flex-shrink:0;max-width:min(17rem,100%);white-space:normal;overflow-wrap:anywhere;}
+    }
+    & .voy-line.dream-vote {
+      display:grid;
+      grid-template-columns:minmax(0,1fr) auto auto;
+      gap:.5rem;
+      & > :first-child {justify-self:start;text-align:left;white-space:normal;overflow-wrap:anywhere;}
+      & > :last-child {min-width:44px;min-height:44px;}
+      & > span {color:var(--voy-accent);font-size:.8rem;text-align:right;}
+      @media (max-width:500px) {
+        grid-template-columns:minmax(0,1fr) auto;
+        & > span {grid-column:1;text-align:left;}
+        & > :last-child {grid-area:1 / 2 / 3 / 3;}
+      }
+    }
+  }
+}

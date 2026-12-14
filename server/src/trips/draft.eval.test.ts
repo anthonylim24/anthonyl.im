@@ -3,9 +3,10 @@
 // a retry asks for, how parts overlap, and how much geocoding is left once
 // the last part lands, alongside the quality the faster path must keep.
 import { expect, test } from "bun:test"
-import { generateItinerary, type LlmCall } from "./ai"
+import { createGeminiLlm, fillMissingCoordinates, generateItinerary, type LlmCall } from "./ai"
 import { OUTLINE_SYSTEM } from "./prompts"
-import type { Trip } from "./types"
+import type { ItineraryItem, Trip } from "./types"
+import { GEMINI_MODEL } from "../igPlaces/gemini"
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const tripOf = (days: number): Trip => {
@@ -146,4 +147,94 @@ test("Draft latency scorecard: thin-day retries, part overlap and geocoding off 
 
   console.log("[trips-draft-latency]", JSON.stringify({ scores, ms }))
   expect(failures).toEqual([])
+})
+
+const pin = (title: string, lat: number) => ({ ...stop(title), location: { name: title, lat, lng: -9.13 } })
+const dayAnswer = (...items: (ReturnType<typeof stop> & { endTime?: string })[]) => {
+  const day = { items: items.map((item, index) => ({ ...item, time: index ? "13:30" : "09:30" })) }
+  return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ days: [day] }) }] } }] })
+}
+const complete = () => dayAnswer(pin("Tile Workshop", 38.71), pin("Sandwich Market", 38.72))
+
+function geminiFixture(first: () => Response, model?: string) {
+  const requests: { url: string; thinking: string; tools: unknown; latLng?: unknown }[] = []
+  const send = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body))
+    requests.push({ url: String(url), thinking: body.generationConfig.thinkingConfig.thinkingLevel, tools: body.tools, latLng: body.toolConfig?.retrievalConfig?.latLng })
+    return requests.length === 1 ? first() : complete()
+  }) as typeof fetch
+  const llm = createGeminiLlm("fixture", send, { model })
+  return { requests, llm }
+}
+
+test("a single blank day keeps Maps grounding and respects explicit model choice", async () => {
+  const { requests, llm } = geminiFixture(complete)
+  const plan = await generateItinerary({ trip: { ...tripOf(1), center: { lat: 38.72, lng: -9.13 } }, llm })
+  expect(requests[0]?.latLng).toEqual({ latitude: 38.72, longitude: -9.13 })
+  expect(plan.incompleteDays).toEqual([])
+  expect(requests).toHaveLength(1)
+  expect(requests[0]?.tools).toEqual([{ googleMaps: {} }])
+  const override = process.env.GEMINI_MODEL?.trim()
+  expect(requests[0]?.url).toContain("/models/" + (override || "gemini-4-hydrogen") + ":")
+  expect(requests[0]?.thinking).toBe(override ? "medium" : "low")
+  const explicit = geminiFixture(complete, "chosen-model")
+  await generateItinerary({ trip: tripOf(1), llm: explicit.llm })
+  expect(explicit.requests[0]?.url).toContain("/models/chosen-model:")
+  expect(explicit.requests[0]?.thinking).toBe("medium")
+})
+
+test("multi-day schedules, fixed bookings and detailed constraints use the full planner", async () => {
+  const fixed = tripOf(1)
+  fixed.days[0]!.items.push({ id: "b", kind: "reservation", title: "Flight home", time: "20:20", status: "booked", createdBy: "user" })
+  for (const input of [
+    { trip: tripOf(2) },
+    { trip: fixed },
+    { trip: { ...tripOf(1), destinations: ["Lisbon", "Sintra"] } },
+    { trip: tripOf(1), preferences: { mobility: "Step-free routes only" } },
+    { trip: tripOf(1), prompt: "Must get to the train by 13:30" },
+  ]) {
+    const { requests, llm } = geminiFixture(complete)
+    await generateItinerary({ ...input, llm })
+    expect(requests.every(r => r.url.includes(`/models/${GEMINI_MODEL}:`) && r.thinking === "medium")).toBe(true)
+  }
+})
+
+test("a missing model, incomplete grounding or duplicate venue restores the full Maps planner", async () => {
+  if (process.env.GEMINI_MODEL?.trim()) return // Explicit choice bypasses lighter model selection.
+  for (const first of [
+    () => new Response("not found", { status: 404 }),
+    () => dayAnswer(stop("Missing pin"), pin("Garden", 38.70)),
+    () => dayAnswer(pin("Garden", 38.70), pin("Garden", 38.70)),
+    () => dayAnswer(pin("Garden", 38.70)),
+    () => dayAnswer(pin("Wrong city", 45.23), pin("Garden", 38.70)),
+    () => dayAnswer({ ...pin("Tour", 38.71), endTime: "14:00" }, pin("Garden", 38.70)),
+  ]) {
+    const { requests, llm } = geminiFixture(first)
+    const plan = await generateItinerary({ trip: { ...tripOf(1), center: { lat: 38.72, lng: -9.13 } }, llm })
+    expect(plan.days[0]?.items.map(i => i.title)).toEqual(["Tile Workshop", "Sandwich Market"])
+    expect(requests.map(r => r.thinking)).toEqual(["low", "medium"])
+    expect(requests[1]?.url).toContain(`/models/${GEMINI_MODEL}:`)
+    expect(requests[1]?.tools).toEqual([{ googleMaps: {} }])
+  }
+})
+
+test("a blocked single-day request does not retry with another model", async () => {
+  const { requests, llm } = geminiFixture(() => Response.json({ promptFeedback: { blockReason: "SAFETY" } }))
+  await expect(generateItinerary({ trip: tripOf(1), llm })).rejects.toThrow("blocked")
+  expect(requests).toHaveLength(1)
+})
+
+test("a slow geocoder does not stall a seventh place, and identical queries share one answer", async () => {
+  const items: ItineraryItem[] = ["Slow", "B", "C", "D", "E", "F", "G", "G"].map((title, i) => ({
+    id: String(i), kind: "place", title, location: { name: title, source: "ai" }, status: "none", createdBy: "ai",
+  }))
+  const order: string[] = []
+  await fillMissingCoordinates(items, async query => {
+    if (query === "Slow") await sleep(20)
+    order.push(query)
+    return { lat: 38.72, lng: -9.13 }
+  })
+  expect(order.indexOf("G")).toBeLessThan(order.indexOf("Slow"))
+  expect(order.filter(q => q === "G")).toHaveLength(1)
+  expect(items.every(i => i.location?.lat === 38.72)).toBe(true)
 })

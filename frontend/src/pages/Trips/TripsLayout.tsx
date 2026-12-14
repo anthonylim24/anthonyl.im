@@ -29,6 +29,7 @@ import { LookToggle } from "./orbit/LookToggle"
 import "./orbit/orbit.css"
 import "./orbit/journey.css"
 import "./orbit/controls.css"
+import "./orbit/voyage.css"
 import { OrbitNav } from "./orbit/OrbitNav"
 
 const DEV_BEARER: string | null =

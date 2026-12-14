@@ -153,3 +153,48 @@ test.describe('Orbit journey', () => {
     }
   })
 })
+
+test.describe('Orbit experiences', () => {
+  for (const width of [390, 1440]) {
+    test(`moves an idea, votes, replans and records the journey at ${width}px`, async ({page,request})=>{
+      test.setTimeout(90_000)
+      await page.setViewportSize({width,height:860})
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await page.addInitScript(()=>localStorage.setItem('trips-orbit','on'))
+      const trip = await seedTrip(request, {
+        patch: t => ({
+          days: t.days.map((day,i)=>i ? day : {...day,items:[place('Sunrise walk',38.71,-9.14,{time:'09:00',endTime:'09:30'})]}),
+          ideas: [place('Garden view',38.71,-9.141)],
+        }),
+      })
+      const button=(name:string)=>page.getByRole('button',{name,exact:true})
+      try {
+        await page.goto('/trips/'+trip.id)
+        await button('Dream').click()
+        await button('Together').click()
+        const heart=button('Vote for Garden view')
+        await heart.click()
+        await expect(page.getByText('1 here now')).toBeVisible()
+        await expect(heart).toHaveAttribute('aria-pressed','true')
+        await button('Canvas').click()
+        await page.getByRole('button',{name:/place Garden view/i}).click()
+        await button('Move here').first().click()
+        await expect.poll(async ()=>(await readTrip(request,trip.id)).days[0].items.length).toBe(2)
+        await button('Go').click()
+        await button('Time travel').click()
+        await expect(page.getByRole('slider').first()).toBeVisible()
+        await button('Replan').click()
+        await button('Apply new times').click()
+        await expect.poll(async ()=>(await readTrip(request,trip.id)).days[0].items[0]?.time).toBe('09:30')
+        await button('Relive').click()
+        await page.getByRole('region',{name:'Trip journal'}).getByRole('textbox').fill('A brilliant morning.')
+        await expect.poll(async ()=>(await readTrip(request,trip.id)).days[0].journal).toBe('A brilliant morning.')
+        await button('Film').click()
+        await expect(page.getByRole('slider',{name:'Film scene'})).toBeVisible()
+        await expect(page.getByRole('region',{name:'Trip film'})).toHaveAttribute('data-playing','false')
+        await button('Plan').click()
+        await expect(page.getByRole('searchbox',{name:'Find a day or stop'})).toBeVisible()
+      } finally { await deleteTrip(request,trip.id) }
+    })
+  }
+})

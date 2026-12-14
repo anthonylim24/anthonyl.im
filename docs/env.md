@@ -5,3 +5,7 @@ Source of truth: `server/src/config.ts` (server) and `frontend/.env.example` (fr
 `CLERK_SECRET_KEY` also needs the production Clerk instance set up to match:
 - The instance's domain must have the same proxy URL as `CLERK_PROXY_URL`.
 - `paths.sign_in` / `paths.sign_up` must stay `/sign-in` / `/sign-up`. Google sign-in finishes at `/sign-in#/sso-callback`, and the sign-in modal takes that base from the instance's display config, not from `ClerkProvider`'s `signInUrl`; any other path falls back to the `accounts.` Account Portal, which some networks block.
+
+### Trips AI
+
+With `GEMINI_API_KEY`, eligible single-day drafts first try Maps grounding with `gemini-4-hydrogen` at low effort. An unusable result falls back to the normal planner within the request budget. Setting `GEMINI_MODEL` or passing an explicit planner model disables that first attempt. The opt-in photo landmark lookup also requires `GEMINI_API_KEY`.

@@ -5,7 +5,7 @@ import { sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { Postcard } from "./Postcard"
 import { formatCoord } from "../map/geo"
-import { dayCount, formatRange, plural, resolveAccent } from "../meta"
+import { dayCount, formatRange, plural, resolveAccent, tripTiming } from "../meta"
 import type { TripSummary } from "../types"
 import { locationOf, paint } from "./globe"
 import { orbit as s } from "./orbit.stylex"
@@ -43,6 +43,9 @@ function Globe({ trips, selected, select }: { trips: TripSummary[]; selected?: T
     }
     const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(draw) : null
     resize?.observe(node)
+    const refresh = setInterval(() => {
+      if (!document.hidden && node.getBoundingClientRect().bottom > 0) draw()
+    }, 60_000)
     const began = performance.now()
     const move = (now: number) => {
       const t = reduce.matches || document.hidden || !target ? 1 : Math.min(1, (now - began) / 720)
@@ -86,6 +89,7 @@ function Globe({ trips, selected, select }: { trips: TripSummary[]; selected?: T
     node.addEventListener("pointerup", up)
     return () => {
       cancelAnimationFrame(frame)
+      clearInterval(refresh)
       resize?.disconnect()
       node.removeEventListener("pointerdown", down)
       node.removeEventListener("pointermove", drag)
@@ -129,7 +133,9 @@ export default function Orbit({ trips, onDevice, href }: Props) {
     trips.findIndex((t) => t.id === id),
   )
   const trip = trips[index]
+  const chronological = trips.slice().sort((a,b) => a.startDate.localeCompare(b.startDate))
   const coord = trip && locationOf(trip)
+  const traveling = trip && tripTiming(trip).phase === "now"
   const rail = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = rail.current
@@ -177,8 +183,8 @@ export default function Orbit({ trips, onDevice, href }: Props) {
           )}
           <div {...sx(s.actions)}>
             {trip ? (
-              <Link {...sx(s.primary)} to={href(trip)}>
-                View trip <ArrowUpRight size={18} aria-hidden />
+              <Link {...sx(s.primary)} to={href(trip)+(traveling ? "?experience=go" : "")}>
+                {traveling ? "Today’s briefing" : "View trip"} <ArrowUpRight size={18} aria-hidden />
               </Link>
             ) : (
               !onDevice && (
@@ -196,6 +202,15 @@ export default function Orbit({ trips, onDevice, href }: Props) {
         </div>
         <Globe trips={trips} selected={trip} select={setId} />
       </div>
+      {trip && trips.length > 1 && (
+        <label className="voy-years">
+          <time>{chronological[0]?.startDate.slice(0,4)}</time>
+          <input type="range" {...sx(s.range)} min={0} max={trips.length-1} value={chronological.indexOf(trip)}
+            aria-label="Travel history" aria-valuetext={trip.name + " · " + trip.startDate}
+            onChange={e => setId(chronological[Number(e.target.value)]!.id)} />
+          <time>{chronological[chronological.length-1]?.startDate.slice(0,4)}</time>
+        </label>
+      )}
       {trip && (
         <div {...sx(s.dock)}>
           {trips.length > 1 && (

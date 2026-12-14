@@ -64,6 +64,21 @@ import { tripLatLngHint } from "./latLngHint"
 
 export { tripLatLngHint }
 
+// A model round can ask for the same route or place twice. Share only the
+// pending provider request within this turn (one abort signal), so each tool
+// still computes its own hours, position, timing and citation allowance.
+function shareLookup<Input, Output>(lookup: (input: Input) => Promise<Output>) {
+  const pending = new Map<string, Promise<Output>>()
+  return (input: Input) => {
+    const key = JSON.stringify(input)
+    const existing = pending.get(key)
+    if (existing) return existing
+    const request = lookup(input).finally(() => pending.delete(key))
+    pending.set(key, request)
+    return request
+  }
+}
+
 const MAX_NOTE = 400
 const MAX_TITLE = 80
 const MAX_ITEMS_PER_OVERVIEW_DAY = 8
@@ -821,8 +836,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
       await withSsePings(
         () => stream.writeSSE({ event: "ping", data: "" }),
         (async () => {
-          const forecast = fetchWeather ? await tripForecast(args.trip, phase.today, fetchWeather) : []
-          forecastMs = Date.now() - started
+          const weather = fetchWeather ? tripForecast(args.trip, phase.today, fetchWeather) : []
           const ctx: ConciergeToolContext = {
             trip: args.trip,
             dayId: args.dayId,
@@ -830,8 +844,8 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
             clock: phase.clock,
             location: args.location ?? null,
             currentStop: phase.phase === "during" ? planPosition(today, phase.clock).current : null,
-            searchPlaces,
-            routes,
+            searchPlaces: searchPlaces && shareLookup(searchPlaces),
+            routes: routes && shareLookup(routes),
             geocode: args.geocode,
             signal: upstreamSignal,
             places: new Map(),
@@ -845,13 +859,16 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
             }
           }
 
+          const history = buildChatHistory(args.messages)
+          const forecast = await weather
+          forecastMs = Date.now() - started
           const systemInstruction = buildTripChatSystemInstruction(args.trip, args.dayId, now, {
             location: args.location,
             forecast,
             tools: caps,
           })
           const contents: Array<Record<string, unknown>> = [
-            ...buildChatHistory(args.messages),
+            ...history,
             { role: "user", parts: [{ text: args.prompt }] },
           ]
           const ladder = toolLadder(caps)

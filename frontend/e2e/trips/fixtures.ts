@@ -182,7 +182,7 @@ export async function serverTrip(
 
 /** Requests that would reach a model. None of them may leave the page. */
 const AI_REQUESTS: { method: string; path: RegExp }[] = [
-  { method: 'POST', path: /^\/api\/trips\/[^/]+\/(generate|enhance|chat)$/ },
+  { method: 'POST', path: /^\/api\/trips\/[^/]+\/(generate|enhance|chat|photo-landmark)$/ },
   { method: 'POST', path: /^\/api\/trips\/[^/]+\/enhancements\/[^/]+\/apply$/ },
   { method: 'POST', path: /^\/api\/instagram(\/.*)?$/ },
   { method: 'POST', path: /^\/api\/invoke$/ },
