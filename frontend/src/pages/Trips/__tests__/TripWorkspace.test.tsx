@@ -388,7 +388,7 @@ describe("TripWorkspace", () => {
 
       expect(await screen.findByRole("heading", { name: "Let AI draft all 2 days" })).toBeInTheDocument()
       expect(screen.getByRole("link", { name: "I’ll add stops myself" })).toHaveAttribute("href", "/trips/lisbon/day/day-1")
-      fireEvent.click(screen.getByRole("radio", { name: "Packed" }))
+      fireEvent.click(await screen.findByRole("radio", { name: "Packed" }))
       fireEvent.click(screen.getByRole("button", { name: "Coffee" }))
       fireEvent.click(screen.getByRole("button", { name: "Draft itinerary" }))
 
@@ -655,7 +655,7 @@ describe("TripWorkspace", () => {
         renderWorkspace("/trips/lisbon/day/day-1")
         const timeline = within(await screen.findByRole("region", { name: "Day 1 timeline" }))
         fireEvent.click(timeline.getByRole("button", { name: "Edit Mystery cafe" }))
-        expect(within(screen.getByRole("dialog", { name: "Edit stop" })).getByRole("textbox", { name: "Name" })).toHaveValue("Mystery cafe")
+        expect(within(await screen.findByRole("dialog", { name: "Edit stop" })).getByRole("textbox", { name: "Name" })).toHaveValue("Mystery cafe")
       })
 
       it("offers no edit to a viewer", async () => {
@@ -838,7 +838,7 @@ describe("TripWorkspace", () => {
 
       // The sheet, not its first field, takes the focus: no keyboard over the map yet.
       fireEvent.click(card.getByRole("button", { name: "Edit stop" }))
-      const dialog = screen.getByRole("dialog", { name: "Edit booking" })
+      const dialog = await screen.findByRole("dialog", { name: "Edit booking" })
       expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue("Fado dinner")
       expect(dialog).toHaveFocus()
       expect(views.getByRole("radio", { name: "Map", hidden: true })).toHaveAttribute("aria-checked", "true")
@@ -1084,6 +1084,7 @@ describe("TripWorkspace", () => {
       const openMarket = async () => {
         const row = await screen.findByRole("button", { name: /^(?!More for).*Time Out Market/, expanded: false })
         fireEvent.click(row)
+        await screen.findByRole("textbox", { name: /^Starts/ })
         return row
       }
       // The error message sits inside the <label>, so it joins the field's name while shown.
@@ -1212,7 +1213,7 @@ describe("TripWorkspace", () => {
           .map((li) => within(li).getAllByRole("button", { expanded: false })[0]!.textContent)
 
       fireEvent.click(await screen.findByRole("button", { name: "Bring cash" }))
-      fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
 
       expect(plan().queryByText("Bring cash")).toBeNull()
       expect(plan().getAllByRole("listitem")).toHaveLength(3)
@@ -1231,7 +1232,7 @@ describe("TripWorkspace", () => {
     it("renumbers the markers when a pinned stop is removed", async () => {
       renderWorkspace("/trips/lisbon/day/day-1")
       fireEvent.click(await screen.findByRole("button", { name: /^(?!More for).*Time Out Market/, expanded: false }))
-      fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
 
       expect(screen.queryByRole("button", { name: "Show Time Out Market on the map" })).toBeNull()
       expect(screen.getByRole("button", { name: "Show Fado dinner on the map" })).toHaveTextContent("1")
@@ -1242,7 +1243,7 @@ describe("TripWorkspace", () => {
     it("moves focus to the next stop after a delete", async () => {
       renderWorkspace("/trips/lisbon/day/day-1")
       fireEvent.click(await screen.findByRole("button", { name: "Bring cash" }))
-      fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
       expect(document.activeElement).toHaveTextContent("Mystery cafe")
     })
 
@@ -1250,7 +1251,7 @@ describe("TripWorkspace", () => {
       renderWorkspace("/trips/lisbon/day/day-1")
       const plan = () => within(screen.getByRole("region", { name: "Day 1 plan" }))
       fireEvent.click(await screen.findByRole("button", { name: "Bring cash" }))
-      fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
       expect(plan().queryByText("Bring cash")).toBeNull()
 
       fireEvent.keyDown(screen.getByRole("textbox", { name: "Day title" }), { key: "z", metaKey: true })
@@ -1282,7 +1283,7 @@ describe("TripWorkspace", () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       renderWorkspace("/trips/lisbon/day/day-1")
       fireEvent.click(await screen.findByRole("button", { name: "Bring cash" }))
-      fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
       const toast = () => screen.queryByText("Removed “Bring cash”")
 
       await act(async () => {
@@ -1557,7 +1558,7 @@ describe("TripWorkspace", () => {
     it("keeps the same workspace when only the day changes", async () => {
       renderWithNav("/trips/lisbon/day/day-1", "/trips/lisbon/day/day-2")
       fireEvent.click(await screen.findByRole("button", { name: "Bring cash" }))
-      fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
       fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }))
 
       expect(await screen.findByText("Nothing planned yet")).toBeInTheDocument()
@@ -1610,12 +1611,12 @@ describe("TripWorkspace", () => {
       renderWorkspace("/trips/lisbon/day/day-1")
 
       fireEvent.click(await screen.findByRole("button", { name: "Bring cash" }))
-      fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
       const undo = () => within(screen.getByText("Removed “Bring cash”").closest('[role="status"]') as HTMLElement).getByRole("button", { name: "Undo" })
       expect(undo()).toBeEnabled()
 
       fireEvent.click(screen.getByRole("button", { name: "Ideas for this day" }))
-      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Suggest stops" }))
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Suggest stops" }))
       await waitFor(() => expect(mockEnhanceTrip).toHaveBeenCalledTimes(1))
 
       expect(undo()).toBeDisabled()
@@ -1648,7 +1649,7 @@ describe("TripWorkspace", () => {
       renderWorkspace("/trips/lisbon")
 
       fireEvent.click(await screen.findByRole("button", { name: "Improve with AI" }))
-      fireEvent.click(within(screen.getByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
 
       expect((await screen.findAllByText("Added a place to stay.")).length).toBeGreaterThan(0)
       expect(screen.queryByRole("button", { name: "Adjust plan" })).toBeNull()
@@ -1676,7 +1677,7 @@ describe("TripWorkspace", () => {
 
       fireEvent.click(await screen.findByRole("button", { name: "More trip options" }))
       fireEvent.click(screen.getByRole("menuitem", { name: "Improve whole trip with AI" }))
-      fireEvent.click(within(screen.getByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
 
       expect(await screen.findByRole("textbox", { name: "Trip name" })).toBeDisabled()
       await waitFor(() => expect(mockEnhanceTrip).toHaveBeenCalledTimes(1))
@@ -1768,7 +1769,7 @@ describe("TripWorkspace", () => {
       renderWorkspace("/trips/lisbon")
 
       fireEvent.click(await screen.findByRole("button", { name: "Improve with AI" }))
-      fireEvent.click(within(screen.getByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
       fireEvent.click(await screen.findByRole("button", { name: "Apply 1 change" }))
 
       const sheet = await screen.findByRole("dialog", { name: "What changed" })
@@ -1856,12 +1857,12 @@ describe("TripWorkspace", () => {
       renderWorkspace("/trips/lisbon/day/day-1")
 
       fireEvent.click(await screen.findByRole("button", { name: "Ideas for this day" }))
-      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Suggest stops" }))
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Suggest stops" }))
       await waitFor(() => expect(mockEnhanceTrip).toHaveBeenCalledTimes(1))
       expect(screen.getByRole("textbox", { name: "Day title" })).toBeDisabled()
       const signal = mockEnhanceTrip.mock.calls[0]![5] as AbortSignal
 
-      fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Stop" }))
       expect(signal.aborted).toBe(true)
       expect(screen.getByRole("textbox", { name: "Day title" })).toBeEnabled()
 
@@ -1882,7 +1883,7 @@ describe("TripWorkspace", () => {
     /** "Improve with AI" → "Review trip"; returns the progress callback the page handed to the API. */
     async function startTripReview() {
       fireEvent.click(await screen.findByRole("button", { name: "Improve with AI" }))
-      fireEvent.click(within(screen.getByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
       await waitFor(() => expect(mockEnhanceTrip).toHaveBeenCalledTimes(1))
       return mockEnhanceTrip.mock.calls[0]![6] as (run: EnhancementRun) => void
     }
@@ -1893,7 +1894,7 @@ describe("TripWorkspace", () => {
       renderWorkspace("/trips/lisbon")
       const onProgress = await startTripReview()
 
-      expect(screen.getByText("Starting the review…")).toHaveAttribute("role", "status")
+      expect(await screen.findByText("Starting the review…")).toHaveAttribute("role", "status")
       act(() => onProgress(live({ state: "queued", attempt: 0, maxAttempts: 3 })))
       expect(screen.getByText("Starting the review…")).toBeInTheDocument()
       act(() => onProgress(working))
@@ -2040,7 +2041,7 @@ describe("TripWorkspace", () => {
 
       mockEnhanceTrip.mockRejectedValueOnce(new TypeError("Failed to fetch"))
       fireEvent.click(screen.getByRole("button", { name: "Improve with AI" }))
-      fireEvent.click(within(screen.getByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
       expect(await screen.findByText("Couldn’t reach the server to start the AI review. Check your connection and try again.")).toBeInTheDocument()
 
       mockEnhanceTrip.mockResolvedValueOnce({
@@ -2048,7 +2049,7 @@ describe("TripWorkspace", () => {
         applied: [],
       })
       fireEvent.click(screen.getByRole("button", { name: "Improve with AI" }))
-      fireEvent.click(within(screen.getByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
       const failed = "The AI review failed before it could add places. Nothing in your itinerary changed, so you can run it again."
       expect((await screen.findAllByText(failed)).length).toBeGreaterThan(0)
     })
