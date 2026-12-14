@@ -50,6 +50,7 @@ vi.mock("../map/AtlasMap", () => ({
   ),
 }))
 
+import { LookToggle } from "../orbit/LookToggle"
 import { TripsIndex } from "../TripsIndex"
 
 // "Today" is 15 Jun 2026 for every test (Date only; timers stay real).
@@ -98,7 +99,7 @@ function renderIndex(path = "/trips") {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/trips" element={<TripsIndex />} />
+        <Route path="/trips" element={<><LookToggle /><TripsIndex /></>} />
         <Route path="*" element={<Path />} />
       </Routes>
     </MemoryRouter>,

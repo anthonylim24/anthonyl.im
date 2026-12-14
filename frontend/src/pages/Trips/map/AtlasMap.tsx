@@ -1,3 +1,4 @@
+import { useLook } from "../orbit/look"
 import { Suspense, useCallback, useEffect, useId, useImperativeHandle, type Ref, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import * as stylex from "@stylexjs/stylex"
 import { Box, Heart, Minus, Plus, Scan } from "lucide-react"
@@ -118,6 +119,7 @@ export function AtlasMap({
   const [tilted, setTilted] = useState(!flat)
   const reducedMotion = useReducedMotion()
   const dark = useIsDark()
+  const orbit = useLook() === "orbit"
   const select = useLatestCallback((id: string) => onSelect?.(id))
   const hover = useLatestCallback((id: string | null) => onHover?.(id))
   const selectIdea = useLatestCallback((id: string) => onSelectIdea?.(id))
@@ -131,9 +133,9 @@ export function AtlasMap({
   const reportPinHover = useLatestCallback((next: IdeaHover | null, how?: "leave") => {
     if (pinPreview) reportIdeaHover(next, how)
   })
-  const latest = useRef({ pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, area })
+  const latest = useRef({ pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, orbit, area })
   useLayoutEffect(() => {
-    latest.current = { pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, area }
+    latest.current = { pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, orbit, area }
   })
   const framedRef = useRef(false)
 
@@ -181,6 +183,7 @@ export function AtlasMap({
         const now = latest.current
         handle = createAtlasMap(host, {
           dark: now.dark,
+          orbit: now.orbit,
           reducedMotion,
           ambient,
           flat,
@@ -264,8 +267,8 @@ export function AtlasMap({
     handleRef.current?.setHot(hotId)
   }, [hotId])
   useEffect(() => {
-    handleRef.current?.setDark(dark)
-  }, [dark])
+    handleRef.current?.setDark(dark, orbit)
+  }, [dark, orbit])
   useEffect(() => {
     handleRef.current?.setArea(area)
   }, [area])
@@ -287,7 +290,7 @@ export function AtlasMap({
       {(showControls || showLegend) && (
         <div ref={railRef} {...sx(s.rail)}>
           {showControls && (
-            <div {...sx(s.controls, "trips-glass-pill")}>
+            <div {...sx(s.controls, "trips-ui-pill")}>
               <button type="button" {...sx(s.control)} aria-label="Zoom in" onClick={() => handleRef.current?.zoomBy(1)}>
                 <Plus size={16} strokeWidth={1.75} aria-hidden />
               </button>
@@ -311,7 +314,7 @@ export function AtlasMap({
           )}
           {/* The wishlist's key: what the hearts are, and a switch to hide them. */}
           {showLegend && (
-            <div {...sx(s.legend, "trips-glass-pill")}>
+            <div {...sx(s.legend, "trips-ui-pill")}>
               <button
                 type="button"
                 {...sx(s.legendBtn, !ideasShown && s.legendBtnOff)}

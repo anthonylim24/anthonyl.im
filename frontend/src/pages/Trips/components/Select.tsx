@@ -100,7 +100,7 @@ export function Select<V extends string>({
             align="start"
             sideOffset={6}
             collisionPadding={8}
-            {...sx(st.content, "trips-glass-sheet")}
+            {...sx(st.content, "trips-ui-sheet")}
           >
             <SelectPrimitive.ScrollUpButton {...sx(st.scroll)}>
               <ChevronUp size={16} strokeWidth={1.75} aria-hidden />

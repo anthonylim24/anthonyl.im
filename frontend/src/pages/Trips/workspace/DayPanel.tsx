@@ -197,7 +197,7 @@ function LegRow({ leg, wet }: { leg: Leg; wet: number | null }) {
   return (
     <div {...sx(s.item)} aria-hidden>
       <div {...sx(s.gutter)} style={{ paddingTop: 0 }}>
-        <span {...sx(s.gutterLine)} />
+        <span {...sx(s.gutterLine, "trips-gutterLine")} />
       </div>
       <p {...sx(s.leg)}>
         <span {...sx(s.legGlyph)}>{leg.mode === "overlap" ? <TimerOff size={12} strokeWidth={2} aria-hidden /> : <ModeIcon mode={leg.mode} />}</span>
@@ -594,7 +594,7 @@ export function DayPanel({
 
   return (
     <div {...sx(s.content)} key={day.id} ref={rootRef}>
-      <header {...sx(s.dayHead)}>
+      <header {...sx(s.dayHead, "trips-dayHead")}>
         {/* "·" + a no-break space: a wrapped line never ends on a separator. */}
         <p {...sx(a.eyebrow, s.dayEyebrow)}>
           <Link to={basePath} {...sx(s.eyebrowTrip, a.truncate)} aria-label={`${trip.name || "Trip"}, trip overview`}>
@@ -768,7 +768,7 @@ export function DayPanel({
             {list.done && (
               <li key="done" {...sx(s.item, s.foldRow)}>
                 <div {...sx(s.gutter)} style={{ paddingTop: 0 }} aria-hidden>
-                  <span {...sx(s.gutterLine)} />
+                  <span {...sx(s.gutterLine, "trips-gutterLine")} />
                 </div>
                 <DoneFold skipped={list.done.skipped} count={list.done.stops.length} from={list.done.from} to={list.done.to} open={foldOpen} onToggle={toggleFold} />
               </li>
@@ -1019,7 +1019,7 @@ function DayViewSwitch({ view, onChange }: { view: "list" | "timeline"; onChange
     <div
       role="radiogroup"
       aria-label="Day layout"
-      {...sx(share.segment, s.viewSwitch, "trips-glass-segment")}
+      {...sx(share.segment, s.viewSwitch, "trips-ui-segment")}
       onKeyDown={(event) => {
         if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return
         // Keep the workspace's ←/→ day keys from also firing.

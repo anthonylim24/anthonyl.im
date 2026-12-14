@@ -11,16 +11,18 @@ export const CARD_WIDTH = 1200
 export const CARD_HEIGHT = 630
 
 // The atlas faces (`--trips-display`, `--trips-mono` and the body in index.css).
-const DISPLAY = '"Instrument Serif", "Cormorant Garamond", "Iowan Old Style", Georgia, serif'
+const ATLAS_DISPLAY = '"Instrument Serif", "Cormorant Garamond", "Iowan Old Style", Georgia, serif'
 const MONO = '"Fragment Mono", ui-monospace, "SF Mono", Menlo, monospace'
 const SANS = '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif'
 
-// Light atlas inks: the card is paper whatever the theme.
-const PAPER = "#faf9f6"
-const INK = "#14171a"
-const INK_2 = "#4d5259"
-const INK_3 = "#696e75"
-const LINE = "rgba(20, 23, 26, 0.16)"
+const ATLAS = {
+  PAPER: "#faf9f6", INK: "#14171a", INK_2: "#4d5259", INK_3: "#696e75",
+  LINE: "rgba(20, 23, 26, 0.16)", DISPLAY: ATLAS_DISPLAY, CHART_BASE: "#f1f0eb",
+}
+const ORBIT = {
+  PAPER: "#050e1a", INK: "#edf6ff", INK_2: "#c2d6ed", INK_3: "#ffbc80",
+  LINE: "rgba(172,209,255,.25)", DISPLAY: SANS, CHART_BASE: "#102a49",
+}
 
 const LEFT = 80
 const TEXT_WIDTH = 600
@@ -71,13 +73,14 @@ function tracked(ctx: CanvasRenderingContext2D, spacing: string) {
 }
 
 /** The engraved chart: a slice of graticule, the route as a fine line, the places as accent dots. */
-function drawChart(ctx: CanvasRenderingContext2D, recap: Recap) {
+function drawChart(ctx: CanvasRenderingContext2D, recap: Recap, palette: typeof ATLAS) {
+  const { PAPER, LINE, INK_2, CHART_BASE } = palette
   const { x, y, w, h } = CHART
   ctx.save()
   ctx.beginPath()
   ctx.roundRect(x, y, w, h, 18)
   ctx.clip()
-  ctx.fillStyle = "#f1f0eb"
+  ctx.fillStyle = CHART_BASE
   ctx.fillRect(x, y, w, h)
 
   ctx.strokeStyle = LINE
@@ -144,7 +147,9 @@ function splitLine(ctx: CanvasRenderingContext2D, text: string, width: number): 
 }
 
 /** Paint the card. */
-export function drawRecapCard(ctx: CanvasRenderingContext2D, recap: Recap) {
+export function drawRecapCard(ctx: CanvasRenderingContext2D, recap: Recap, orbit = false) {
+  const palette = orbit ? ORBIT : ATLAS
+  const { PAPER, INK, INK_2, INK_3, LINE, DISPLAY } = palette
   const lines = recapCardLines(recap)
   ctx.fillStyle = PAPER
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
@@ -152,7 +157,7 @@ export function drawRecapCard(ctx: CanvasRenderingContext2D, recap: Recap) {
   ctx.lineWidth = 1
   ctx.strokeRect(28.5, 28.5, CARD_WIDTH - 57, CARD_HEIGHT - 57)
 
-  drawChart(ctx, recap)
+  drawChart(ctx, recap, palette)
 
   ctx.textBaseline = "alphabetic"
   ctx.textAlign = "left"
@@ -191,8 +196,9 @@ export function drawRecapCard(ctx: CanvasRenderingContext2D, recap: Recap) {
       ctx.stroke()
     }
     ctx.fillStyle = INK
-    ctx.font = `400 72px ${DISPLAY}`
-    ctx.fillText(figure.value, x, 366)
+    ctx.font = `400 ${orbit ? 48 : 72}px ${DISPLAY}`
+    if (orbit) ctx.fillText(figure.value, x, 366, 120)
+    else ctx.fillText(figure.value, x, 366)
     const valueWidth = ctx.measureText(figure.value).width
     ctx.fillStyle = INK_3
     tracked(ctx, "2px")
@@ -201,7 +207,7 @@ export function drawRecapCard(ctx: CanvasRenderingContext2D, recap: Recap) {
     ctx.fillText(label, x, 400)
     const labelWidth = ctx.measureText(label).width
     tracked(ctx, "0px")
-    x += Math.max(valueWidth, labelWidth) + 56
+    x += orbit ? 150 : Math.max(valueWidth, labelWidth) + 56
   })
 
   let y = 476
@@ -240,7 +246,8 @@ export function recapFileName(name: string): string {
  * Draw the card and hand it to the system share sheet where files can be
  * shared (phones); otherwise save it as a PNG. Never throws.
  */
-export async function shareRecapCard(recap: Recap): Promise<ShareOutcome> {
+export async function shareRecapCard(recap: Recap, orbit = false): Promise<ShareOutcome> {
+  const DISPLAY = orbit ? SANS : ATLAS_DISPLAY
   try {
     await Promise.all([document.fonts.load(`400 92px ${DISPLAY}`), document.fonts.load(`400 20px ${MONO}`)]).catch(() => undefined)
     const canvas = document.createElement("canvas")
@@ -248,7 +255,7 @@ export async function shareRecapCard(recap: Recap): Promise<ShareOutcome> {
     canvas.height = CARD_HEIGHT
     const ctx = canvas.getContext("2d")
     if (!ctx) return "failed"
-    drawRecapCard(ctx, recap)
+    drawRecapCard(ctx, recap, orbit)
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"))
     if (!blob) return "failed"
 

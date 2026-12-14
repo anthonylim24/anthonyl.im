@@ -51,7 +51,7 @@ export function TripChatLauncher() {
           whileHover={reduce || shown ? undefined : { scale: 1.06 }}
           whileTap={reduce || shown ? undefined : { scale: 0.94 }}
           transition={reduce ? { duration: 0.15 } : FAB_SPRING}
-          {...sx(s.fab, shown ? s.hidden : undefined, "trips-glass-pill")}
+          {...sx(s.fab, "trips-fab", shown ? s.hidden : undefined, "trips-ui-pill")}
         >
           <MessageCircle {...sx(s.icon)} strokeWidth={1.75} aria-hidden />
         </motion.button>

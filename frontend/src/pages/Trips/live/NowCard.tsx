@@ -64,7 +64,7 @@ export function NowCard({
   const update = canEdit ? onUpdateDay : undefined
 
   return (
-    <section {...sx(s.card)} aria-labelledby={titleId}>
+    <section {...sx(s.card, "trips-now")} aria-labelledby={titleId}>
       {state.phase === "before" && <Before trip={trip} basePath={basePath} state={state} titleId={titleId} />}
       {state.phase === "during" && (
         <During trip={trip} basePath={basePath} state={state} titleId={titleId} sky={sky} canEdit={canEdit} update={update} onOpenBookings={onOpenBookings} />
@@ -77,7 +77,7 @@ export function NowCard({
 /** The trip-accent date tile: a short word over a serif numeral. */
 function DateTile({ top, num, label }: { top: string; num: string; label: string }) {
   return (
-    <span {...sx(s.tile)} role="img" aria-label={label}>
+    <span {...sx(s.tile, "trips-date-disc")} role="img" aria-label={label}>
       <span {...sx(s.tileTop)} aria-hidden>
         {top}
       </span>
@@ -120,7 +120,7 @@ function Before({ trip, basePath, state, titleId }: { trip: Trip; basePath: stri
           <p {...sx(a.eyebrow)} aria-hidden>
             Starts{state.count ? " in" : ""}
           </p>
-          <p {...sx(s.countRow)} aria-hidden>
+          <p {...sx(s.countRow, "trips-countdown")} aria-hidden>
             {state.count ? (
               <>
                 <span {...sx(a.display, s.countNum)}>{state.count.value}</span>

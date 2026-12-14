@@ -1,3 +1,4 @@
+import { useLook } from "./orbit/look"
 import { applyDetailsPatch, detailsUndo } from "./workspace/tripDetails"
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
@@ -106,7 +107,7 @@ const PROBLEM = /couldn|didn|isn’t|not |fail|error/i
 const WIDE_QUERY = "(min-width: 1024px)"
 const MAP_PADDING = { top: 84, right: 72, bottom: 96, left: 72 }
 const MAP_PADDING_NARROW = { top: 76, right: 36, bottom: 120, left: 36 }
-/** A neighborhood on a phone's map: clear of its key (top left), the map's buttons (top right) and, in Liquid Glass, the dock over the map's foot. */
+/** A neighborhood on a phone's map: clear of its key (top left), the map's buttons (top right) and the dock over the map's foot. */
 const AREA_PADDING_NARROW = { top: 84, right: 64, bottom: 96, left: 24 }
 /** One empty set of wishlist pins, so the map does not redraw its markers each render. */
 const NO_PINS: ReturnType<typeof ideaPins> = []
@@ -217,6 +218,7 @@ function Workspace() {
   const location = useLocation()
   const viewer = useViewer()
   const wide = useMedia(WIDE_QUERY, true)
+  const orbit = useLook() === "orbit"
   const roomy = useMedia(INLINE_EDITOR_QUERY, true)
   const [dayView, setDayView] = useDayView()
   const surface: EditorSurface = roomy && dayView === "list" ? "inline" : "sheet"
@@ -823,9 +825,9 @@ function Workspace() {
 
   if (editor.state.s === "loading") {
     return (
-      <div {...sx(s.root)} role="status" aria-label="Loading trip">
-        <div {...sx(s.pane)}>
-          <div {...sx(s.head)}>
+      <div {...sx(s.root, "trips-workspace")} role="status" aria-label="Loading trip">
+        <div {...sx(s.pane, "trips-pane")}>
+          <div {...sx(s.head, "trips-work-head")}>
             <div {...sx(a.skeleton)} style={{ height: "0.875rem", width: "9rem" }} />
             <div {...sx(a.skeleton, s.skeletonTitle)} />
             <div {...sx(a.skeleton)} style={{ height: "1rem", width: "14rem" }} />
@@ -836,7 +838,7 @@ function Workspace() {
             ))}
           </div>
         </div>
-        {wide && <div {...sx(s.mapPane, a.skeleton)} />}
+        {wide && <div {...sx(s.mapPane, "trips-map", a.skeleton)} />}
       </div>
     )
   }
@@ -953,15 +955,15 @@ function Workspace() {
       : undefined
 
   const page = (
-    <div {...sx(s.root)} data-trip-accent={accent}>
+    <div {...sx(s.root, "trips-workspace")} data-trip-accent={accent}>
       {/* On a phone the map covers the list: what it covers leaves the Tab order too. */}
-      <div {...sx(s.pane)} ref={paneRef} inert={!wide && view === "map"}>
+      <div {...sx(s.pane, "trips-pane")} ref={paneRef} inert={!wide && view === "map"}>
         {/* The page's heading. The name is a field while editing and the
             compact header hides on a phone, so this one is for screen readers;
             a read-only overview shows its own below. */}
         {(dayId || editable) && <h1 {...sx(layout.srOnly)}>{day ? `Day ${dayIndex + 1} · ${trip.name || "Trip"}` : trip.name || "Trip"}</h1>}
         {dayId ? (
-          <header {...sx(s.headCompact, s.headCompactHide)}>
+          <header {...sx(s.headCompact, s.headCompactHide, "trips-compact")}>
             <Link to={basePath} {...sx(s.compactTitle, a.truncate)} title="Back to the trip overview">
               {trip.name}
             </Link>
@@ -988,7 +990,7 @@ function Workspace() {
             )}
           </header>
         ) : (
-          <header {...sx(s.head)}>
+          <header {...sx(s.head, "trips-work-head")}>
             <p {...sx(a.eyebrow)}>
               <span {...sx(s.tripText)}>{timing.phase === "past" ? "Travelled" : timing.label}</span>
               {trip.destinations.join(" · ").toLowerCase() === trip.name.trim().toLowerCase()
@@ -1035,8 +1037,9 @@ function Workspace() {
                 </span>
               )}
               {!editable && <span {...sx(a.chip)}>View only</span>}
+              {wide && orbit && saveLine("header")}
             </div>
-            <div {...sx(s.headActions)}>
+            <div {...sx(s.headActions, "trips-work-actions")}>
               {!onDevice && (
                 <button type="button" {...sx(a.btn, a.btnSecondary, a.btnSm)} onClick={() => setDialog("share")}>
                   <Share2 size={14} strokeWidth={1.75} aria-hidden />
@@ -1068,7 +1071,7 @@ function Workspace() {
                   items={menu}
                 />
               )}
-              {wide && saveLine("header")}
+              {wide && !orbit && saveLine("header")}
             </div>
           </header>
         )}
@@ -1277,7 +1280,7 @@ function Workspace() {
       )}
 
       {(wide || mapOpened) && (
-        <div {...sx(s.mapPane, "trips-glass-map")} hidden={!showMap}>
+        <div {...sx(s.mapPane, "trips-map")} hidden={!showMap}>
           <HotMap
             readAngles={mapAngles}
             hot={hot}
@@ -1317,7 +1320,7 @@ function Workspace() {
             {areaMap.area && areaMap.shape ? (
               <AreaKey ref={areaKeyRef} name={areaMap.area.name} shape={areaMap.shape} onClear={clearArea} />
             ) : (
-              <p {...sx(s.mapChip, mapStyles.leftOverlay, "trips-glass-pill")}>
+              <p {...sx(s.mapChip, mapStyles.leftOverlay, "trips-ui-pill")}>
                 <span {...sx(a.truncate)}>
                   {[
                     day ? `Day ${dayIndex + 1}` : "All days",
@@ -1330,13 +1333,13 @@ function Workspace() {
               </p>
             )}
             {day && photorealReady && pins.length > 0 && (
-              <button type="button" {...sx(s.flyBtn)} onClick={() => fly.set(true)} title="Fly through this day in photoreal 3D">
+              <button type="button" {...sx(s.flyBtn, "trips-fly")} onClick={() => fly.set(true)} title="Fly through this day in photoreal 3D">
                 <Orbit size={15} strokeWidth={1.75} aria-hidden />
                 Fly in 3D
               </button>
             )}
             {active && (
-              <aside ref={measureCard} {...sx(s.placeCard, "trips-glass-sheet")} aria-label="Selected place">
+              <aside ref={measureCard} {...sx(s.placeCard, "trips-ui-sheet")} aria-label="Selected place">
                 <PlacePhoto key={active.item.id} item={active.item} city={active.day.city ?? trip.destinations[0] ?? ""} />
                 <div {...sx(a.between)} style={{ alignItems: "flex-start" }}>
                   <div {...sx(a.stack)} style={{ gap: "0.25rem" }}>
@@ -1408,9 +1411,9 @@ function Workspace() {
         </div>
       )}
 
-      <div {...sx(s.bar, "trips-glass-bar trips-glass-dock")}>
+      <div {...sx(s.bar, "trips-ui-dock")}>
         {!wide && saveLine("bar")}
-        <div {...sx(share.segment, s.barSegment, "trips-glass-segment")} role="radiogroup" aria-label="View" onKeyDown={onViewKey}>
+        <div {...sx(share.segment, s.barSegment, "trips-ui-segment")} role="radiogroup" aria-label="View" onKeyDown={onViewKey}>
           <button
             type="button"
             role="radio"

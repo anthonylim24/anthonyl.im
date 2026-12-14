@@ -132,9 +132,13 @@ The March 2025 audit is historical: BreathFlow was rebuilt in `frontend/src/brea
 
 ---
 
-## Trips home — Orbit experiment
+## Trips — Orbit experiment
 
-The Orbit switch on `/trips` replaces the opening atlas with a midnight-blue globe, amber selection and a strip of trip covers. It starts off and remembers the choice on this device independently of the theme and Liquid Glass. Drag the globe or select a trip to explore. Pins use the trip center or first located stop, and trips without coordinates remain in the strip. The searchable list and itinerary workspace stay available.
+Atlas is the default. The Orbit switch in the Trips header and the command palette change the entire app on this device. Orbit starts in dark mode. Each design remembers its own light, dark or system preference. The retired Liquid Glass preference has no effect.
+
+Orbit pairs midnight blue or ice-blue surfaces with amber controls, fine orbital lines and Inter headings. Carry that palette through loading, signing in, planning, maps, dialogs, the concierge and recap cards. Keep printouts on white paper.
+
+Drag the globe or choose a trip from the cover strip. Pins use the trip center or first located stop. Trips without coordinates remain in the strip and searchable library.
 
 ## Design Context: photoreal 3D view — "Fly the day"
 

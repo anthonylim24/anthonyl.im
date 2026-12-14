@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { Route, Heart, Map, Wallet, ListChecks, Info } from "lucide-react"
+import { useLook } from "../orbit/look"
 import * as Tabs from "@radix-ui/react-tabs"
 import { layout } from "@/styles/common.stylex"
 import { sx } from "@/styles/merge"
@@ -6,6 +8,7 @@ import { ws as s } from "../workspace.stylex"
 import { OVERVIEW_TABS, readOverviewTab, type OverviewTab } from "./overviewTab"
 import { clippedEnds, scrollBehavior, type Clipped } from "./scroll"
 
+const ICONS = { itinerary: Route, wishlist: Heart, neighborhoods: Map, budget: Wallet, checklist: ListChecks, essentials: Info }
 const FADE = { none: null, start: s.tabsFadeStart, end: s.tabsFadeEnd, both: s.tabsFadeBoth } as const
 /** How far past the end fade the open tab is brought, so its label reads whole. */
 const CLEAR = 40
@@ -34,6 +37,7 @@ export function OverviewTabs({
   only?: readonly OverviewTab[]
   render: (tab: OverviewTab) => ReactNode
 }) {
+  const orbit = useLook() === "orbit"
   const tabs = only ? OVERVIEW_TABS.filter((t) => only.includes(t.id)) : OVERVIEW_TABS
   // The tab marked at once on a press: the URL that `tab` follows changes in a
   // transition, which keeps the old tab on screen while a panel's code loads.
@@ -82,14 +86,16 @@ export function OverviewTabs({
     >
       <Tabs.List
         ref={listRef}
-        {...sx(s.tabs, FADE[clipped], "trips-glass-tabs")}
+        {...sx(s.tabs, FADE[clipped], "trips-ui-tabs")}
         aria-label="Trip overview"
         onScroll={(event) => setClipped(clippedEnds(event.currentTarget))}
       >
         {tabs.map((t) => {
+          const Icon = ICONS[t.id]
           const badge = badges?.[t.id]
           return (
             <Tabs.Trigger key={t.id} value={t.id} {...sx(s.tab, chosen === t.id && s.tabOn)}>
+              {orbit && <Icon size={16} strokeWidth={1.8} aria-hidden />}
               {t.label}
               {badge && (
                 <>
@@ -104,7 +110,7 @@ export function OverviewTabs({
         })}
       </Tabs.List>
       {tabs.map((t) => (
-        <Tabs.Content key={t.id} value={t.id} {...sx(s.tabPanel)}>
+        <Tabs.Content key={t.id} value={t.id} {...sx(s.tabPanel, "trips-panel")} data-panel={t.id}>
           {chosen === t.id && render(t.id)}
         </Tabs.Content>
       ))}

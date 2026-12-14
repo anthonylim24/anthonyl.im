@@ -299,7 +299,7 @@ export const ItemCard = memo(function ItemCard({
   return (
     <div {...sx(s.item)} id={`item-${item.id}`} ref={rowRef}>
       <div {...sx(s.gutter)}>
-        <span {...sx(s.gutterLine)} aria-hidden />
+        <span {...sx(s.gutterLine, "trips-gutterLine")} aria-hidden />
         {pinned ? (
           <button
             type="button"

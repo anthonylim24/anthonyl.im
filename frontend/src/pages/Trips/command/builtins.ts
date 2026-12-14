@@ -1,5 +1,5 @@
-import { Droplet, Keyboard, LayoutGrid, Map as MapIcon, Monitor, Moon, Plus, Sun } from "lucide-react"
-import type { Look } from "../glass/look"
+import { Orbit, Keyboard, LayoutGrid, Map as MapIcon, Monitor, Moon, Plus, Sun } from "lucide-react"
+import type { Look } from "../orbit/look"
 import type { Theme } from "../themePreference"
 import type { Command } from "./commands"
 
@@ -11,7 +11,7 @@ interface BuiltInDeps {
   /** The stored theme choice when the palette opened. */
   theme: Theme
   setTheme: (theme: Theme) => void
-  /** The look in use: the atlas or Liquid Glass. */
+  /** The look in use: the atlas or Orbit. */
   look: Look
   setLook: (look: Look) => void
   /** On the trips list, where `n` starts a new trip. */
@@ -25,7 +25,7 @@ const THEMES: ReadonlyArray<{ theme: Theme; title: string; icon: Command["icon"]
 ]
 
 const LOOKS: ReadonlyArray<{ look: Look; title: string; icon: Command["icon"]; keywords: string[] }> = [
-  { look: "glass", title: "Use the Liquid Glass look", icon: Droplet, keywords: ["look", "appearance", "glass", "ios", "translucent", "style"] },
+  { look: "orbit", title: "Use Orbit (experimental)", icon: Orbit, keywords: ["look", "appearance", "globe", "style"] },
   { look: "atlas", title: "Use the atlas look", icon: MapIcon, keywords: ["look", "appearance", "paper", "classic", "style"] },
 ]
 

@@ -153,7 +153,7 @@ export function DateRange({
           role="dialog"
           aria-label={`Choose ${label.toLowerCase()}`}
           // `trips-pop`: the closing animation in index.css.
-          {...sx(r.panel, "trips-pop", "trips-glass-sheet")}
+          {...sx(r.panel, "trips-pop", "trips-ui-sheet")}
           ref={panelRef}
           {...leave.bind}
         >

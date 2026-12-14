@@ -9,7 +9,7 @@ import serpent from "./art/serpent.webp"
 export function TripsNotFound() {
   return (
     <div {...sx(s.gate)}>
-      <div {...sx(s.gateInner)}>
+      <div {...sx(s.gateInner, "trips-gate")}>
         <Engraving src={serpent} />
         <p {...sx(a.eyebrow)}>404 · Off the map</p>
         <h1 {...sx(a.display, s.gateTitle)}>

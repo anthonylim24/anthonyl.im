@@ -2,8 +2,8 @@ import * as stylex from "@stylexjs/stylex"
 
 const phone = "@media (max-width: 799px)"
 const focus = "inset 0 0 0 3px #5eaaff"
-const gold = "#ffbc80"
-const white = "#ebf6ff"
+const accent = "var(--brand)"
+const ink = "var(--trips-ink)"
 
 export const orbit = stylex.create({
   content: { paddingBottom: "2rem" },
@@ -14,7 +14,7 @@ export const orbit = stylex.create({
   },
   canvas: {
     width: "100%",
-    maxWidth: { default: "74svh", [phone]: "45svh" },
+    maxWidth: { default: "min(74svh, 43rem)", [phone]: "45svh" },
     aspectRatio: "1",
     height: "auto",
     justifySelf: "center",
@@ -23,7 +23,8 @@ export const orbit = stylex.create({
     [phone]: { gridRowStart: 1 },
   },
   info: { textAlign: { default: "left", [phone]: "center" }, overflowWrap: "anywhere", paddingBlock: "1rem" },
-  kicker: { fontFamily: "monospace", color: gold, fontSize: "0.8125rem", letterSpacing: ".1em", textTransform: "uppercase" },
+  prompt: { fontSize: "1.125rem", color: "var(--trips-ink-secondary)", marginBottom: ".75rem" },
+  kicker: { fontFamily: "monospace", color: accent, fontSize: "0.8125rem", letterSpacing: ".1em", textTransform: "uppercase" },
   title: {
     fontWeight: 500,
     fontSize: { default: "clamp(3rem,6.5vw,6rem)", [phone]: "clamp(2rem,11vw,4rem)" },
@@ -33,7 +34,7 @@ export const orbit = stylex.create({
     textWrap: "balance",
   },
   long: { fontSize: { default: "clamp(2.25rem,4.3vw,4.5rem)", [phone]: "clamp(1.75rem,8vw,3rem)" } },
-  date: { color: "#c1d4e8", fontSize: ".9375rem", letterSpacing: ".025em" },
+  date: { color: "var(--trips-ink-secondary)", fontSize: ".9375rem", letterSpacing: ".025em" },
   actions: {
     display: "flex",
     alignItems: "center",
@@ -49,7 +50,7 @@ export const orbit = stylex.create({
     paddingInline: "1.5rem",
     minHeight: "3rem",
     borderRadius: "2rem",
-    backgroundColor: { default: gold, ":hover": white },
+    backgroundColor: { default: "var(--trips-action)", ":hover": "#ffd098" },
     color: "#061329",
     fontWeight: 650,
     ":focus-visible": { boxShadow: focus },
@@ -60,7 +61,7 @@ export const orbit = stylex.create({
     gap: ".5rem",
     minHeight: "2.75rem",
     paddingInline: ".375rem",
-    color: { default: white, ":hover": gold },
+    color: { default: ink, ":hover": accent },
     fontSize: ".875rem",
     ":focus-visible": { boxShadow: focus },
   },
@@ -81,7 +82,7 @@ export const orbit = stylex.create({
     width: "2.75rem",
     flexShrink: 0,
     borderRadius: "50%",
-    backgroundColor: { default: "#16293e", ":hover": "#27415d" },
+    backgroundColor: { default: "var(--trips-surface)", ":hover": "var(--trips-wash)" },
     ":focus-visible": { boxShadow: focus },
   },
   item: {
@@ -91,26 +92,26 @@ export const orbit = stylex.create({
     textAlign: { default: "left", [phone]: "center" },
     gap: { default: ".875rem", [phone]: ".5rem" },
     paddingBlock: "1rem",
-    paddingInline: ".5rem",
+    paddingInline: { default: ".5rem", [phone]: ".125rem" },
     borderTopWidth: "1px",
     borderTopStyle: "solid",
-    borderTopColor: "#51617a",
+    borderTopColor: "var(--trips-line-strong)",
     flexGrow: 1,
-    flexBasis: { default: "21%", [phone]: "30%" },
+    flexBasis: { default: "calc(25% - .75rem)", [phone]: "calc((100% - .5rem) / 3)" },
     flexShrink: 0,
-    minWidth: { default: "13rem", [phone]: "min(100%,5rem)" },
-    color: { default: white, ":hover": gold },
+    minWidth: { default: "12rem", [phone]: 0 },
+    color: { default: ink, ":hover": accent },
     ":focus-visible": { boxShadow: focus },
   },
-  active: { color: gold, borderTopColor: gold },
+  active: { color: accent, borderTopColor: accent },
   thumb: {
     position: "relative",
-    width: "3.25rem",
+    width: { default: "3.25rem", [phone]: "min(100%,3.25rem)" },
     height: "3.625rem",
     borderRadius: ".5rem",
     overflow: "hidden",
     flexShrink: 0,
-    backgroundColor: "#213750",
+    backgroundColor: "var(--trips-sunken)",
   },
   label: { maxWidth: "100%", display: "grid", gap: ".3rem", minWidth: 0 },
   name: {
@@ -118,7 +119,10 @@ export const orbit = stylex.create({
     fontWeight: 600,
     overflow: "hidden",
     textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
+    whiteSpace: { default: "nowrap", [phone]: "normal" },
+    overflowWrap: "anywhere",
+    lineHeight: 1.3,
+    [phone]: { maxHeight: "2.6em" },
   },
-  range: { [phone]: { display: "none" }, fontSize: ".75rem", color: "#bfd0e4" },
+  range: { [phone]: { display: "none" }, fontSize: ".75rem", color: "var(--trips-ink-secondary)" },
 })

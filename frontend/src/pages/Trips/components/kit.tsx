@@ -150,7 +150,7 @@ export function Menu({
       role="menu"
       aria-label={label}
       // `trips-pop`: the closing animation in index.css.
-      {...sx(a.menu, "trips-glass-sheet", "trips-pop")}
+      {...sx(a.menu, "trips-ui-sheet", "trips-pop")}
       // Fixed, at the spot `placeMenu` finds; scrolls if taller than the room.
       style={FLOATING}
       ref={menuRef}
@@ -283,9 +283,9 @@ export function Modal({
       sendFocus={sendFocus}
       described={!!description}
       onOpenAutoFocus={focusDialog ? focusSelf : undefined}
-      content={[a.dialog, wide && a.dialogWide, "trips-glass-sheet"]}
+      content={[a.dialog, wide && a.dialogWide, "trips-ui-sheet"]}
     >
-      <div {...sx(a.dialogHead, scrolled && a.dialogHeadRuled)}>
+      <div {...sx(a.dialogHead, scrolled && a.dialogHeadRuled, "trips-dialog-head")}>
         <div {...sx(a.stack)}>
           <DialogPrimitive.Title {...sx(a.dialogTitle, a.wrap)}>{title}</DialogPrimitive.Title>
           {description && <DialogPrimitive.Description {...sx(a.body)}>{description}</DialogPrimitive.Description>}

@@ -322,11 +322,11 @@ export function TripCreate() {
   )
 
   return (
-    <div {...sx(ws.root)}>
-      <div {...sx(ws.pane)}>
+    <div {...sx(ws.root, "trips-workspace")}>
+      <div {...sx(ws.pane, "trips-pane")}>
         <form
           id={formId}
-          {...sx(c.form)}
+          {...sx(c.form, "trips-create")}
           onSubmit={(event) => void submit(event)}
           onKeyDown={(event) => {
             // Enter that confirms an IME composition (Korean, Japanese) must not create the trip.
@@ -347,7 +347,7 @@ export function TripCreate() {
           )}
 
           <section>
-            <div {...sx(c.stepBody)}>
+            <div {...sx(c.stepBody, "trips-step")}>
               <label htmlFor={`${formId}-where`} {...sx(c.stepLabel)}>
                 Destinations
               </label>
@@ -393,7 +393,7 @@ export function TripCreate() {
           </section>
 
           <section>
-            <div {...sx(c.stepBody)}>
+            <div {...sx(c.stepBody, "trips-step")}>
               <span {...sx(c.stepLabel)}>Dates</span>
               <DateRange
                 start={startDate}
@@ -428,7 +428,7 @@ export function TripCreate() {
           </section>
 
           <section>
-            <div {...sx(c.stepBody)}>
+            <div {...sx(c.stepBody, "trips-step")}>
               <label htmlFor={`${formId}-name`} {...sx(c.stepLabel)}>
                 Name <span {...sx(a.muted)} style={{ fontWeight: 400 }}>· optional</span>
               </label>
@@ -475,7 +475,7 @@ export function TripCreate() {
             </p>
           )}
 
-          <div {...sx(c.submitRow, c.submitSticky)}>
+          <div {...sx(c.submitRow, c.submitSticky, "trips-submit")}>
             <button type="submit" {...sx(a.btn, a.btnPrimary)} disabled={busy}>
               {busy ? <Spinner /> : useAi ? <Sparkles size={16} strokeWidth={1.75} aria-hidden /> : <ArrowRight size={16} strokeWidth={1.75} aria-hidden />}
               {busy ? (phase.k === "drafting" ? "Drafting…" : "Creating…") : useAi ? "Create and draft itinerary" : "Create trip"}
@@ -499,7 +499,7 @@ export function TripCreate() {
         </form>
       </div>
 
-      {wide && <div {...sx(ws.mapPane)}>{map}</div>}
+      {wide && <div {...sx(ws.mapPane, "trips-map")}>{map}</div>}
     </div>
   )
 }

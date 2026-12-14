@@ -127,6 +127,7 @@ export default function Orbit({ trips, onDevice, href, still }: Props) {
     <div {...sx(s.content)}>
       <div {...sx(s.stage)}>
         <div {...sx(s.info)}>
+          {trip && <h1 {...sx(s.prompt)}>Where to next?</h1>}
           <div aria-live="polite" aria-atomic="true">
             <p {...sx(s.kicker)}>
               {trip
@@ -138,7 +139,11 @@ export default function Orbit({ trips, onDevice, href, still }: Props) {
                     .join("   —   ")
                 : "Personal atlas"}
             </p>
-            <h1 {...sx(s.title, trip && trip.name.length > 12 && s.long)}>{trip?.name ?? "Where to next?"}</h1>
+            {trip ? (
+              <h2 {...sx(s.title, trip.name.length > 12 && s.long)}>{trip.name}</h2>
+            ) : (
+              <h1 {...sx(s.title)}>Where to next?</h1>
+            )}
             {trip && (
               <p {...sx(s.date)}>
                 {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
@@ -184,7 +189,7 @@ export default function Orbit({ trips, onDevice, href, still }: Props) {
                 {...sx(s.item, t === trip && s.active)}
                 onClick={() => setId(t.id)}
               >
-                <span {...sx(s.thumb)}>
+                <span {...sx(s.thumb, "trips-orbit-cover")}>
                   <TripCover
                     seed={t.id}
                     points={t.points?.length ? t.points.map(([lng, lat]) => ({ lng, lat })) : t.center ? [t.center] : []}

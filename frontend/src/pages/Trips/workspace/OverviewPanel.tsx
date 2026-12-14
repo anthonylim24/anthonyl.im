@@ -136,7 +136,7 @@ export function OverviewPanel({
       />
       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
 
-      <dl {...sx(s.stats)}>
+      <dl {...sx(s.stats, "trips-stats")}>
         {[
           { label: "Places", value: String(stats.stops), unit: "" },
           // Only worth a tile when some stops still need a pin.
@@ -177,7 +177,7 @@ export function OverviewPanel({
       )}
 
       {empty && editable && !drafting && (
-        <section {...sx(s.aiCard)} aria-labelledby="draft-title">
+        <section {...sx(s.aiCard, "trips-aiCard")} aria-labelledby="draft-title">
           <p {...sx(a.eyebrow, a.accentText)}>
             <Sparkles size={12} strokeWidth={2} aria-hidden style={{ display: "inline", verticalAlign: "-1px", marginRight: 6 }} />
             Start with a draft
@@ -207,7 +207,7 @@ export function OverviewPanel({
             Day by day
           </h2>
         </div>
-        <ol {...sx(s.dayList)}>
+        <ol {...sx(s.dayList, "trips-dayList")}>
           {trip.days.map((day, index) => {
             const stops = day.items.filter((i) => i.kind !== "section" && i.title)
             const preview = stops.slice(0, 3).map((i) => i.title)
@@ -215,7 +215,7 @@ export function OverviewPanel({
               <li key={day.id}>
                 <Link
                   to={`${basePath}/day/${day.id}`}
-                  {...sx(s.dayRow)}
+                  {...sx(s.dayRow, "trips-dayRow")}
                   onMouseEnter={() => onHoverDay(day.id)}
                   onMouseLeave={() => onHoverDay(null)}
                   onFocus={() => onHoverDay(day.id)}
@@ -283,7 +283,7 @@ export function OverviewPanel({
             <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {bookings.map(({ day, item }) => (
                 <li key={item.id}>
-                  <Link to={`${basePath}/day/${day.id}#item-${item.id}`} {...sx(s.booking)}>
+                  <Link to={`${basePath}/day/${day.id}#item-${item.id}`} {...sx(s.booking, "trips-booking")}>
                     <span {...sx(s.iconTile)}>
                       <ItemIcon kind="reservation" reservationType={item.reservation?.type} size={16} strokeWidth={1.75} aria-hidden />
                     </span>

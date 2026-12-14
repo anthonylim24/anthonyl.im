@@ -310,7 +310,7 @@ export function BudgetPanel({ trip, editable, locked, viewer, onEdit, onOpenItem
 
   return (
     <div {...sx(b.root)}>
-      <div {...sx(b.section)}>
+      <div {...sx(b.section, "trips-section")}>
         <BudgetHead
           summary={summary}
           budget={trip.budget}
@@ -418,7 +418,7 @@ function EmptyBudget({
 }) {
   const titleId = useId()
   return (
-    <section aria-labelledby={titleId} {...sx(b.empty)}>
+    <section aria-labelledby={titleId} {...sx(b.empty, "trips-empty")}>
       <p {...sx(a.eyebrow)}>Budget</p>
       <h2 id={titleId} {...sx(a.display, b.emptyTitle)}>
         Nothing <em {...sx(a.italic)}>spent</em> yet
@@ -462,7 +462,7 @@ function CategoryLedger({ summary }: { summary: BudgetSummary }) {
   const figure = (amount: number) =>
     amount === 0 ? <span {...sx(b.nil)}>–</span> : formatMoney(amount, summary.currency, { compact: true })
   return (
-    <section aria-labelledby={titleId} {...sx(b.section)}>
+    <section aria-labelledby={titleId} {...sx(b.section, "trips-section")}>
       <h2 id={titleId} {...sx(a.display, ws.sectionTitle)}>
         By category
       </h2>
@@ -617,7 +617,7 @@ function SpentSection({
   )
 
   return (
-    <section aria-labelledby={titleId} {...sx(b.section)}>
+    <section aria-labelledby={titleId} {...sx(b.section, "trips-section")}>
       <div {...sx(b.sectionHead)}>
         <div {...sx(b.headTitle)}>
           <h2 id={titleId} {...sx(a.display, ws.sectionTitle)}>
@@ -725,7 +725,7 @@ function PlannedSection({
   const titleId = useId()
   const paid = new Set(expenses.map((e) => e.itemId).filter(Boolean))
   return (
-    <section aria-labelledby={titleId} {...sx(b.section)}>
+    <section aria-labelledby={titleId} {...sx(b.section, "trips-section")}>
       <h2 id={titleId} {...sx(a.display, ws.sectionTitle)}>
         Planned from your stops
       </h2>
@@ -809,7 +809,7 @@ function SettleUp({
     return person ? personLabel(person, viewer) : "Someone"
   }
   return (
-    <section aria-labelledby={titleId} {...sx(b.section)}>
+    <section aria-labelledby={titleId} {...sx(b.section, "trips-section")}>
       <h2 id={titleId} {...sx(a.display, ws.sectionTitle)}>
         Settle up
       </h2>

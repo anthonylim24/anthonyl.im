@@ -43,14 +43,14 @@ export const a = stylex.create({
   // ── Type ──────────────────────────────────────────────
   display: {
     fontFamily: "var(--trips-display)",
-    fontWeight: 400,
-    letterSpacing: "-0.015em",
+    fontWeight: "var(--trips-heading-weight, 400)",
+    letterSpacing: "var(--trips-heading-spacing, -0.015em)",
     lineHeight: 1,
     color: "var(--trips-ink)",
     margin: 0,
     textWrap: "balance",
   },
-  italic: { fontStyle: "italic" },
+  italic: { fontStyle: "var(--trips-em, italic)" },
   eyebrow: {
     fontFamily: "var(--trips-mono)",
     fontSize: "0.6875rem",
@@ -118,15 +118,15 @@ export const a = stylex.create({
     [REDUCE]: { transitionDuration: "0ms" },
   },
   btnPrimary: {
-    backgroundColor: "var(--trips-ink)",
-    color: "var(--trips-canvas)",
+    backgroundColor: "var(--trips-action, var(--trips-ink))",
+    color: "var(--trips-on-action, var(--trips-canvas))",
     [HOVER]: {
       ":hover": { transform: "translateY(-1px)", boxShadow: "var(--trips-shadow-2)" },
     },
   },
   btnAccent: {
     backgroundColor: "var(--brand-fill)",
-    color: "var(--ta-on)",
+    color: "var(--trips-on-action, var(--ta-on))",
     [HOVER]: {
       ":hover": { transform: "translateY(-1px)", boxShadow: "var(--trips-shadow-2)" },
     },

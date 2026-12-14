@@ -12,7 +12,8 @@ import {
   type SetStateAction,
 } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowRight, Copy, Orbit as OrbitIcon, MoreHorizontal, Plus, RotateCcw, Search, Share2, Sparkles, Trash2, Users, X } from "lucide-react"
+import { ArrowRight, Copy, MoreHorizontal, Plus, RotateCcw, Search, Share2, Sparkles, Trash2, Users, X } from "lucide-react"
+import { leaveOrbit, useLook } from "./orbit/look"
 import { OverlayBoundary } from "@/components/OverlayBoundary"
 import { lazyRetry } from "@/lib/lazyRetry"
 import { reportClientEvent } from "@/lib/telemetry"
@@ -46,16 +47,6 @@ import { useRegisterCommands } from "./command/commandHooks"
 import { idx as s } from "./index.stylex"
 
 const Orbit = lazyRetry(() => import("./orbit/Orbit"))
-const ORBIT_KEY = "trips-orbit"
-
-function prefersOrbit() {
-  try {
-    return localStorage.getItem(ORBIT_KEY) === "on"
-  } catch {
-    return false
-  }
-}
-
 type LoadState =
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -207,7 +198,7 @@ const TripCard = memo(function TripCard({
       : []
   return (
     <article
-      {...sx(stylex.defaultMarker(), s.card)}
+      {...sx(stylex.defaultMarker(), s.card, "trips-library-card")}
       style={{ animationDelay: `${Math.min(order, 8) * 60}ms` }}
       data-trip-accent={resolveAccent(trip.accent)}
       onMouseEnter={enter}
@@ -221,9 +212,9 @@ const TripCard = memo(function TripCard({
         onFocus={enter}
         onBlur={leave}
       />
-      <div {...sx(s.cardCover)}>
+      <div {...sx(s.cardCover, "trips-library-cover")}>
         <TripCover seed={trip.id} points={coverPoints} still={still} />
-        <div {...sx(s.cardBadges)}>
+        <div {...sx(s.cardBadges, "trips-library-badges")}>
           <span {...sx(s.badge)}>
             {live && <span {...sx(s.liveDot)} aria-hidden />}
             {when}
@@ -231,14 +222,14 @@ const TripCard = memo(function TripCard({
           {trip.status === "draft" && <span {...sx(s.badge)}>Draft</span>}
         </div>
       </div>
-      <div {...sx(s.cardBody)}>
-        <Title {...sx(a.display, s.cardTitle, a.wrapName)}>{trip.name}</Title>
+      <div {...sx(s.cardBody, "trips-library-body")}>
+        <Title {...sx(a.display, s.cardTitle, a.wrapName, "trips-library-title")}>{trip.name}</Title>
         <p {...sx(a.small)}>
           {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
         </p>
         {line ? <p {...sx(a.small, a.wrap)}>{line}</p> : null}
       </div>
-      <div {...sx(s.cardFoot)}>
+      <div {...sx(s.cardFoot, "trips-library-foot")}>
         <span {...sx(a.row, a.small)}>
           {plural(trip.placeCount ?? 0, "place")}
           <span aria-hidden>·</span>
@@ -251,7 +242,7 @@ const TripCard = memo(function TripCard({
             "Only you"
           )}
         </span>
-        <span {...sx(s.cardMenu)}>
+        <span {...sx(s.cardMenu, "trips-library-menu")}>
           {actions === null ? null : actions === "working" ? (
             <span {...sx(a.iconBtn)} role="status" aria-label="Working">
               <Spinner />
@@ -314,18 +305,8 @@ export function TripsIndex() {
   const [stills, setStills] = useState<Record<string, string>>(() => Object.fromEntries(drawnStills))
   const now = useNow(COUNTDOWN_STEP_MS)
   const globeRef = useRef<HTMLDivElement>(null)
-  const [orbit, setOrbit] = useState(prefersOrbit)
+  const orbit = useLook() === "orbit"
   const globeReady = useGlobeReady(globeRef, orbit)
-  function chooseOrbit(enabled: boolean) {
-    setOrbit(enabled)
-    setHot(null)
-    try {
-      if (enabled) localStorage.setItem(ORBIT_KEY, "on")
-      else localStorage.removeItem(ORBIT_KEY)
-    } catch {
-      // The toggle still works when the browser blocks storage.
-    }
-  }
   /** The days of the trip under way, read when someone reaches for the "Now" link. */
   const [liveDoc, setLiveDoc] = useState<{ id: string; doc: Pick<Trip, "timezone" | "days"> } | null>(null)
   const liveFetch = useRef<{ id: string; promise: Promise<Pick<Trip, "timezone" | "days"> | null> } | null>(null)
@@ -387,7 +368,7 @@ export function TripsIndex() {
   // their chart until the picture arrives (and for good without WebGL). The
   // map waits for an idle moment, so it never competes with the list's first
   // paint or the globe's.
-  const stillKey = (trip: TripSummary) => `${trip.id}:${trip.updatedAt}:${dark ? "d" : "l"}`
+  const stillKey = (trip: TripSummary) => `${trip.id}:${trip.updatedAt}:${dark ? "d" : "l"}:${orbit ? "orbit" : "atlas"}`
   useEffect(() => {
     if (!trips || !canRenderMap()) return
     const todo = trips
@@ -407,7 +388,7 @@ export function TripsIndex() {
         cancel = renderStills(todo, dark, (key, url) => {
           keepStill(key, url)
           setStills((current) => ({ ...current, [key]: url }))
-        })
+        }, orbit)
       })
     }, 1500)
     return () => {
@@ -417,7 +398,7 @@ export function TripsIndex() {
     }
     // `stills` is read, not a trigger: finished pictures must not restart the queue.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trips, dark])
+  }, [trips, dark, orbit])
   // Recomputed on each clock step, so a trip that starts at midnight moves to
   // "Happening now" along with its chip. The chip is the precise countdown;
   // long-past trips (no countdown) keep their month.
@@ -564,19 +545,12 @@ export function TripsIndex() {
 
   return (
     <>
-    <div {...sx(orbit && s.night)}>
+    <div {...sx(orbit && s.orbitStage)}>
     <div {...sx(s.page, s.heroPage)}>
-      <div {...sx(s.viewBar)}>
-        <button type="button" {...sx(s.orbitToggle, orbit && s.orbitOn)} aria-pressed={orbit} aria-label="Orbit experimental view" onClick={() => chooseOrbit(!orbit)}>
-          <OrbitIcon size={18} aria-hidden />
-          Orbit <span {...sx(s.experimental)}>Experimental</span>
-          <span {...sx(s.track, orbit && s.trackOn)} aria-hidden><span {...sx(s.knob, orbit && s.knobOn)} /></span>
-        </button>
-      </div>
       {orbit ? (
         <OverlayBoundary onError={(error) => {
           reportClientEvent("trips_orbit_failed", error.message)
-          chooseOrbit(false)
+          leaveOrbit()
           setToast("Orbit couldn’t load. Showing the standard view.")
         }}>
           <Suspense fallback={<p role="status" {...sx(s.loadingOrbit)}>Loading Orbit…</p>}>
@@ -673,14 +647,14 @@ export function TripsIndex() {
         <div role="status" aria-label="Loading trips">
           {/* The same shape as the loaded head (figures, search), so the cards
               below don't shift when it fills in. */}
-          <div {...sx(s.listHead)}>
+          <div {...sx(s.listHead, "trips-library-head")}>
             <div {...sx(s.listLead)}>
               <h2 {...sx(a.display, s.listTitle)}>Your trips</h2>
               <span {...sx(a.skeleton, s.figuresSkeleton)} aria-hidden />
             </div>
             <span {...sx(a.skeleton, s.search, s.searchSkeleton)} aria-hidden />
           </div>
-          <div {...sx(s.bucket, s.grid)}>
+          <div {...sx(s.bucket, s.grid, "trips-library-grid")}>
             {[0, 1, 2].map((i) => (
               <div key={i} {...sx(a.skeleton, s.skeletonCard)} />
             ))}
@@ -727,7 +701,7 @@ export function TripsIndex() {
 
       {trips && trips.length > 0 && (
         <section aria-labelledby="trips-list-title">
-          <div {...sx(s.listHead)}>
+          <div {...sx(s.listHead, "trips-library-head")}>
             <div {...sx(s.listLead)}>
               <h2 id="trips-list-title" {...sx(a.display, s.listTitle)}>
                 Your trips
@@ -798,7 +772,7 @@ export function TripsIndex() {
                     <span {...sx(s.bucketRule)} aria-hidden />
                   </div>
                 )}
-                <ul {...sx(s.grid, filtered.length <= 2 && s.gridFew)}>
+                <ul {...sx(s.grid, filtered.length <= 2 && s.gridFew, "trips-library-grid")}>
                   {rows.map(({ trip, timing, chip }, order) => (
                     <li key={trip.id}>
                       <TripCard
@@ -815,7 +789,7 @@ export function TripsIndex() {
                   ))}
                   {index === groups.length - 1 && !searching && !onDevice && (
                     <li>
-                      <Link to="/trips/new" {...sx(s.newCard)}>
+                      <Link to="/trips/new" {...sx(s.newCard, "trips-library-add")}>
                         <span {...sx(s.newCardPlus)}>
                           <Plus size={20} strokeWidth={1.75} aria-hidden />
                         </span>

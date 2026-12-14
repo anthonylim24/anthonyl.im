@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
+import orbitCss from "../orbit/orbit.css?raw"
 import indexCss from "../../../index.css?raw"
-import { contrast, hexToLinear, luminance } from "../glass/palette"
+import { contrast, hexToLinear, luminance } from "./contrast"
 
 // Signal orange's text tone sits on its own 10% tint ("Improve with AI", the
 // accent chips, an on tool) as well as on the paper. Both must clear 4.5:1
@@ -8,11 +9,11 @@ import { contrast, hexToLinear, luminance } from "../glass/palette"
 // as shipped.
 
 /** The declarations of the first rule whose selector list starts with `selector`. */
-function block(selector: string): string {
-  const at = indexCss.indexOf(`${selector}`)
+function block(selector: string, css = indexCss): string {
+  const at = css.indexOf(`${selector}`)
   if (at < 0) throw new Error(`No rule for ${selector}`)
-  const open = indexCss.indexOf("{", at)
-  return indexCss.slice(open + 1, indexCss.indexOf("}", open))
+  const open = css.indexOf("{", at)
+  return css.slice(open + 1, css.indexOf("}", open))
 }
 
 function token(css: string, name: string): string {
@@ -21,7 +22,10 @@ function token(css: string, name: string): string {
   return found[1]!.trim()
 }
 
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+function rgb(hex: string) {
+  const full = hex.length === 4 ? hex.replace(/[a-f0-9]/gi, "$&$&") : hex
+  return [1, 3, 5].map(i => parseInt(full.slice(i, i + 2), 16))
+}
 const toHex = (c: number[]) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`
 
 /** `rgb(r g b / a)` laid over an opaque hex, the way the browser composites it (in sRGB). */
@@ -51,5 +55,24 @@ describe("signal orange text", () => {
 
   it("is the trip accent's default too", () => {
     expect(token(light, "--ta")).toBe(token(light, "--brand"))
+  })
+})
+
+describe("Orbit contrast", () => {
+  const root = ':root[data-trips-look="orbit"]'
+  it.each([root, ':root.dark[data-trips-look="orbit"]'])("keeps amber legible in %s", selector => {
+    const palette = block(selector, orbitCss)
+    const theme = block(selector + " .trips:not(", orbitCss)
+    const accent = token(palette, "--orbit-path")
+    const soft = token(theme, "--brand-soft")
+    for (const ground of [token(palette, "--orbit-space"), token(palette, "--orbit-panel"), token(theme, "--trips-raised")]) {
+      expect(ratio(accent, ground)).toBeGreaterThanOrEqual(4.5)
+      expect(ratio(accent, over(soft, ground))).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it("keeps primary button labels legible", () => {
+    const palette = block(root, orbitCss)
+    expect(ratio(token(palette, "--orbit-deep"), token(palette, "--orbit-highlight"))).toBeGreaterThanOrEqual(4.5)
   })
 })
