@@ -338,3 +338,20 @@
     }
   }
 }
+:root[data-trips-look="orbit"] .orbit-import {
+  display:grid;
+  gap:.6rem;
+  padding:1rem;
+  background:var(--orbit-halo);
+  border:1px dashed var(--orbit-border);
+  border-radius:.65rem;
+  & button {
+    display:inline-flex;align-items:center;gap:.55rem;justify-content:center;
+    justify-self:start;min-height:46px;padding:.625rem .9rem;cursor:pointer;
+    background:var(--orbit-highlight);color:var(--orbit-deep);
+    border-radius:.45rem;font-weight:600;
+    &:disabled {opacity:.6;cursor:default;}
+    &:focus-visible {outline:2px solid var(--orbit-path);outline-offset:3px;}
+  }
+  & p {font-size:.88rem;line-height:1.5;}
+}

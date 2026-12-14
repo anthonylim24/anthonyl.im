@@ -248,3 +248,31 @@ test('Orbit experiences restore private travel style, journal photos and a day l
     await request.delete('/api/trips/'+trip.id,{headers})
   }
 })
+
+test('Orbit Wallet opens saved email locally and waits for review', async ({page,request}) => {
+  const trip = await seedTrip(request)
+  const calls: string[] = []
+  page.on('request', req => {
+    if (/bookings\/parse|track-this-email/.test(req.url())) calls.push(req.url())
+  })
+  try {
+    await page.setViewportSize({width:390,height:844})
+    await page.addInitScript(()=>localStorage.setItem('trips-orbit','on'))
+    await page.goto('/trips/'+trip.id+'?experience=go&tool=wallet')
+    await page.getByRole('button',{name:'Import confirmations'}).click()
+    const dialog = page.getByRole('dialog',{name:'Import confirmations'})
+    const text = dialog.getByLabel('Confirmation email or page')
+    await text.fill('Train to Porto')
+    await dialog.locator('input[type=file]').setInputFiles({
+      name:'demo.eml',mimeType:'message/rfc822',buffer:Buffer.from([
+        'Subject: Flight receipt','To: secret@example.com','Content-Type: text/html; charset=utf-8','',
+        '<img src="https://example.org/track-this-email"><p>Departure at 09:45</p>',
+      ].join('\r\n')),
+    })
+    await expect(text).toHaveValue('Train to Porto\n\nFlight receipt\n\nDeparture at 09:45')
+    await expect(dialog.getByRole('button',{name:'Find bookings'})).toBeEnabled()
+    expect(calls).toEqual([])
+    await dialog.getByRole('button',{name:'Cancel'}).click()
+    await expect(dialog).not.toBeVisible()
+  } finally { await deleteTrip(request,trip.id) }
+})
