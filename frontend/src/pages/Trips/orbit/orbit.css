@@ -126,19 +126,11 @@
       margin:1rem 0;
     }
 
-    & .trips-orbit-cover {
+    & :is(.trips-orbit-cover,.trips-library-cover) {
+      isolation:isolate;
       background-color:var(--orbit-glow);
       border:1px solid var(--trips-line-strong);
     }
-    & .trips-orbit-cover::after {
-      content:"";
-      position:absolute;
-      inset:0;
-      background:radial-gradient(circle at center,currentColor 0 3px,transparent 3.5px 8px,currentColor 8.5px 9px,transparent 9.5px);
-    }
-    & .trips-orbit-cover > svg {opacity:.5;}
-    & .trips-orbit-cover > img {filter:brightness(1.25);}
-    /* A map thumbnail beside each trip in the library. */
     & .trips-library-head { border-top:1px solid var(--trips-line); padding-top:2rem; }
     & .trips-library-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,28rem),1fr)); gap:1rem; }
     & .trips-library-card {

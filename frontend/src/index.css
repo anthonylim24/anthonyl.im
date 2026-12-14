@@ -922,7 +922,7 @@ html.dark[data-trips-scroll] {
 /* Below 768px every input is pinned to 16px so iOS doesn't zoom on focus.
    The editable trip and day titles are headings, so they opt back out. */
 .trips .trips-title-input {
-  font-size: clamp(2.25rem, 9vw, 3.25rem) !important;
+  font-size: var(--orbit-title-size, clamp(2.25rem, 9vw, 3.25rem)) !important;
 }
 
 .trips .trips-day-title-input {

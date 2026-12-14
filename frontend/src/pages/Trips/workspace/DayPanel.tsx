@@ -1,3 +1,5 @@
+import { useLook } from "../orbit/look"
+import { Postcard } from "../orbit/Postcard"
 import { TonightLine } from "../bookings/TonightLine"
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { flushSync } from "react-dom"
@@ -287,6 +289,7 @@ export function DayPanel({
   const aroundToday = Math.abs(daysBetween(day.date, zoneToday)) <= 1
   const now = useNow(60_000, aroundToday)
   const dayClock = aroundToday ? dayNow(trip, day, now) : null
+  const orbit = useLook() === "orbit"
   const isToday = dayClock !== null
   const clock = dayClock === null ? null : clockText(dayClock)
   const list = sameDayList(day, dayClock)
@@ -614,6 +617,7 @@ export function DayPanel({
         </p>
         <div {...sx(s.dayHeadTop)}>
           <div {...sx(s.dayHeadMain)}>
+            {orbit && <div className="orbit-day-banner"><Postcard seed={trip.id} edition={dayIndex + 1} /></div>}
             {editable ? (
               <textarea
                 rows={1}
@@ -664,7 +668,7 @@ export function DayPanel({
             onRework={editable && !locked ? rework : undefined}
           />
         </div>
-        <div {...sx(a.rowWrap)} style={{ columnGap: "0.875rem" }}>
+        <div {...sx(a.rowWrap, orbit && "orbit-day-controls")} style={orbit ? undefined : { columnGap: "0.875rem" }}>
           {day.items.length > 0 && <DayViewSwitch view={dayView} onChange={setDayView} />}
           {editable && (
             <button

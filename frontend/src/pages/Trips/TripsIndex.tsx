@@ -1,3 +1,4 @@
+import { Postcard } from "./orbit/Postcard"
 import {
   Suspense,
   memo,
@@ -147,6 +148,7 @@ interface CardActions {
 
 const TripCard = memo(function TripCard({
   trip,
+  orbit,
   live,
   when,
   order,
@@ -156,6 +158,7 @@ const TripCard = memo(function TripCard({
   grouped,
 }: {
   trip: TripSummary
+  orbit: boolean
   /** The trip is under way. */
   live: boolean
   /** The countdown chip ("In 23 days"), or the month for long-past trips. */
@@ -213,7 +216,7 @@ const TripCard = memo(function TripCard({
         onBlur={leave}
       />
       <div {...sx(s.cardCover, "trips-library-cover")}>
-        <TripCover seed={trip.id} points={coverPoints} still={still} />
+        {orbit ? <Postcard seed={trip.id} /> : <TripCover seed={trip.id} points={coverPoints} still={still} />}
         <div {...sx(s.cardBadges, "trips-library-badges")}>
           <span {...sx(s.badge)}>
             {live && <span {...sx(s.liveDot)} aria-hidden />}
@@ -368,9 +371,9 @@ export function TripsIndex() {
   // their chart until the picture arrives (and for good without WebGL). The
   // map waits for an idle moment, so it never competes with the list's first
   // paint or the globe's.
-  const stillKey = (trip: TripSummary) => `${trip.id}:${trip.updatedAt}:${dark ? "d" : "l"}:${orbit ? "orbit" : "atlas"}`
+  const stillKey = (trip: TripSummary) => `${trip.id}:${trip.updatedAt}:${dark ? "d" : "l"}`
   useEffect(() => {
-    if (!trips || !canRenderMap()) return
+    if (orbit || !trips || !canRenderMap()) return
     const todo = trips
       .filter((trip) => (trip.points?.length || trip.center) && !stills[stillKey(trip)])
       .map((trip) => ({
@@ -388,7 +391,7 @@ export function TripsIndex() {
         cancel = renderStills(todo, dark, (key, url) => {
           keepStill(key, url)
           setStills((current) => ({ ...current, [key]: url }))
-        }, orbit)
+        })
       })
     }, 1500)
     return () => {
@@ -554,7 +557,7 @@ export function TripsIndex() {
           setToast("Orbit couldn’t load. Showing the standard view.")
         }}>
           <Suspense fallback={<p role="status" {...sx(s.loadingOrbit)}>Loading Orbit…</p>}>
-            {trips && <Orbit trips={orbitTrips} onDevice={onDevice} href={tripHref} still={trip => stills[stillKey(trip)]} />}
+            {trips && <Orbit trips={orbitTrips} onDevice={onDevice} href={tripHref} />}
           </Suspense>
         </OverlayBoundary>
       ) : (
@@ -777,6 +780,7 @@ export function TripsIndex() {
                     <li key={trip.id}>
                       <TripCard
                         trip={trip}
+                        orbit={orbit}
                         live={timing.phase === "now"}
                         when={chip ?? timing.label}
                         order={order}

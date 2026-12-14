@@ -1,0 +1,105 @@
+import { readFile } from 'node:fs/promises'
+import { deleteTrip, expect, note, place, readTrip, seedTrip, test } from './fixtures'
+
+test.describe('Orbit journey', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('trips-orbit', 'on'))
+  })
+
+  test('downloads a day postcard with a private caption without editing the trip', async ({ page, request }) => {
+    const trip = await seedTrip(request)
+    try {
+      await page.goto(`/trips/${trip.id}`)
+      await page.getByRole('button', { name: 'More trip options' }).click()
+      await page.getByRole('menuitem', { name: 'Make a postcard' }).click()
+      const studio = page.getByRole('dialog', { name: 'Make a postcard' })
+      await studio.getByRole('combobox', { name: 'Illustration' }).click()
+      await page.getByRole('option', { name: /^Day 2/ }).click()
+      await studio.getByRole('textbox', { name: 'Caption' }).fill('See you next summer')
+      await studio.getByRole('checkbox', { name: 'Include dates' }).check()
+      await expect(studio.getByRole('img')).toHaveAccessibleName(/See you next summer.*2027/)
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        studio.getByRole('button', { name: 'Save PNG' }).click(),
+      ])
+      expect(download.suggestedFilename()).toBe('orbit-day-2.png')
+      const png = await readFile(await download.path())
+      expect(png.readUInt32BE(16)).toBe(1800)
+      expect(png.readUInt32BE(20)).toBe(1200)
+      expect((await readTrip(request, trip.id)).updatedAt).toBe(trip.updatedAt)
+    } finally {
+      await deleteTrip(request, trip.id)
+    }
+  })
+
+  for (const width of [390, 1366]) {
+    test(`filters days, traces a route across days and opens the selected stop at ${width}px`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height: 860 })
+      const trip = await seedTrip(request, {
+        patch: trip => ({
+          days: trip.days.map((day, i) => ({
+            ...day,
+            items: i === 0 ? [place('Castle', 38.71, -9.13), note('Buy tickets')] :
+              i === 1 ? [place('Tower', 38.69, -9.21)] : [],
+          })),
+        }),
+      })
+      try {
+        await page.goto(`/trips/${trip.id}`)
+        const search = page.getByRole('searchbox', { name: 'Find a day or stop' })
+        await search.fill('tickets')
+        const days = page.getByRole('navigation', { name: 'Days' })
+        await expect(days.getByRole('article')).toHaveCount(1)
+        await expect(days.getByText('Buy tickets')).toBeVisible()
+        await page.getByRole('button', { name: 'Clear search' }).click()
+        await expect(days.getByRole('article')).toHaveCount(trip.days.length)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+        await page.getByRole('button', { name: 'Trace route', exact: true }).click()
+        const card = page.getByRole('complementary', { name: 'Selected place' })
+        await expect(card.getByRole('heading', { name: 'Castle' })).toBeVisible()
+        const slider = card.getByRole('slider')
+        await slider.press('End')
+        await expect(card.getByRole('heading', { name: 'Tower' })).toBeVisible()
+        await card.getByRole('button', { name: 'Previous stop' }).click()
+        await expect(slider).toHaveValue('1')
+        await card.getByRole('button', { name: 'Next stop' }).click()
+        await card.getByRole('link', { name: 'Open day 2' }).click()
+        await expect(page).toHaveURL(new RegExp('/day/' + trip.days[1].id + '#item-'))
+      } finally {
+        await deleteTrip(request, trip.id)
+      }
+    })
+  }
+
+  test('compares days with gaps, collisions and overnight stops, then starts a new plan', async ({ page, request }) => {
+    const trip = await seedTrip(request, {
+      patch: trip => ({
+        days: [
+          { ...trip.days[0], items: [
+            place('Market', 38.71, -9.13, { time: '09:00', endTime: '10:00' }),
+            place('Picnic', 38.71, -9.13, { time: '12:00', endTime: '13:00' }),
+          ] },
+          { ...trip.days[1], items: [
+            place('Dinner', 38.7, -9.1, { time: '21:00', endTime: '23:00' }),
+            place('Music', 38.7, -9.1, { time: '22:30', endTime: '01:00' }),
+          ] },
+          ...trip.days.slice(2),
+        ],
+      }),
+    })
+    try {
+      await page.goto(`/trips/${trip.id}`)
+      await page.getByRole('button', { name: 'Compare pace' }).click()
+      const days = page.getByRole('navigation', { name: 'Days' })
+      await expect(days.getByText(/2 h.*free/)).toBeVisible()
+      await expect(days.getByText('Overlaps Dinner')).toBeVisible()
+      await expect(days.getByText(/1:00 AM \(\+1\)/)).toBeVisible()
+      await expect(days.getByText('No timed stops').first()).toBeVisible()
+      await page.getByRole('button', { name: 'Day cards' }).click()
+      await days.getByRole('link', { name: 'Add to day 3', exact: true }).click()
+      await expect(page.getByRole('combobox', { name: 'Add a place, note or link' })).toBeFocused()
+    } finally {
+      await deleteTrip(request, trip.id)
+    }
+  })
+})

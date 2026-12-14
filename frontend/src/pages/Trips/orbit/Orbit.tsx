@@ -3,7 +3,8 @@ import { Link } from "react-router-dom"
 import { ArrowUpRight, ChevronLeft, ChevronRight, Globe2, Plus, Sparkles } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
-import { TripCover } from "../components/TripCover"
+import { Postcard } from "./Postcard"
+import { formatCoord } from "../map/geo"
 import { dayCount, formatRange, plural, resolveAccent } from "../meta"
 import type { TripSummary } from "../types"
 import { locationOf, paint } from "./globe"
@@ -13,7 +14,6 @@ interface Props {
   trips: TripSummary[]
   onDevice: boolean
   href: (trip: TripSummary) => string
-  still: (trip: TripSummary) => string | undefined
 }
 
 const rest = { lng: -18, lat: 21 }
@@ -106,13 +106,30 @@ function Globe({ trips, selected, select }: { trips: TripSummary[]; selected?: T
   )
 }
 
-export default function Orbit({ trips, onDevice, href, still }: Props) {
+function LocalTime({ zone }: { zone: string }) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30_000)
+    return () => clearInterval(timer)
+  }, [])
+  let label: string
+  try {
+    const time = new Intl.DateTimeFormat("en", { timeZone: zone, hour: "numeric", minute: "2-digit", timeZoneName: "short" })
+    label = time.format(now)
+  } catch {
+    return null
+  }
+  return <time dateTime={now.toISOString()}>{label}</time>
+}
+
+export default function Orbit({ trips, onDevice, href }: Props) {
   const [id, setId] = useState<string | null>(null)
   const index = Math.max(
     0,
     trips.findIndex((t) => t.id === id),
   )
   const trip = trips[index]
+  const coord = trip && locationOf(trip)
   const rail = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = rail.current
@@ -125,8 +142,9 @@ export default function Orbit({ trips, onDevice, href, still }: Props) {
   const step = (offset: number) => setId(trips[(index + offset + trips.length) % trips.length].id)
   return (
     <div {...sx(s.content)}>
-      <div {...sx(s.stage)}>
-        <div {...sx(s.info)}>
+      <div {...sx(s.stage, "orbit-globe")}>
+        <div {...sx(s.info, "orbit-pass")}>
+          <Postcard seed={trip?.id ?? "voyage"} />
           {trip && <h1 {...sx(s.prompt)}>Where to next?</h1>}
           <div aria-live="polite" aria-atomic="true">
             <p {...sx(s.kicker)}>
@@ -151,6 +169,12 @@ export default function Orbit({ trips, onDevice, href, still }: Props) {
               </p>
             )}
           </div>
+          {trip && (
+            <div className="orbit-stamp">
+              {coord && <span>{formatCoord(coord)}</span>}
+              <LocalTime zone={trip.timezone} />
+            </div>
+          )}
           <div {...sx(s.actions)}>
             {trip ? (
               <Link {...sx(s.primary)} to={href(trip)}>
@@ -190,11 +214,7 @@ export default function Orbit({ trips, onDevice, href, still }: Props) {
                 onClick={() => setId(t.id)}
               >
                 <span {...sx(s.thumb, "trips-orbit-cover")}>
-                  <TripCover
-                    seed={t.id}
-                    points={t.points?.length ? t.points.map(([lng, lat]) => ({ lng, lat })) : t.center ? [t.center] : []}
-                    still={still(t)}
-                  />
+                  <Postcard seed={t.id} />
                 </span>
                 <span {...sx(s.label)}>
                   <span {...sx(s.name)}>{t.name}</span>

@@ -27,6 +27,7 @@ import { useOnline } from "./offline/network"
 import { applyLook, clearLook, useLook } from "./orbit/look"
 import { LookToggle } from "./orbit/LookToggle"
 import "./orbit/orbit.css"
+import "./orbit/journey.css"
 
 const DEV_BEARER: string | null =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_DEV_BEARER) || null

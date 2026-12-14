@@ -1,3 +1,5 @@
+import { Postcard } from "./orbit/Postcard"
+import { useLook } from "./orbit/look"
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowRight, Sparkles, Square } from "lucide-react"
@@ -148,6 +150,7 @@ export function TripCreate() {
   const badRange = endDate < startDate
   const days = badRange ? 0 : dayCount(startDate, endDate)
   const tooLong = days > LIMITS.days
+  const orbit = useLook() === "orbit"
   const finalName = name.trim() || autoName(places)
   const head = places[0]
   // The question stands while the first place is still the one that couldn't be found.
@@ -335,9 +338,10 @@ export function TripCreate() {
           noValidate
         >
           <header {...sx(a.stack)}>
+            {orbit && <Postcard seed={autoName(places) || "voyage"} />}
             <p {...sx(a.eyebrow)}>New trip</p>
             <h1 {...sx(a.display, c.title)}>
-              Where <span {...sx(a.italic)}>to?</span>
+              {orbit && finalName ? finalName : <>Where <span {...sx(a.italic)}>to?</span></>}
             </h1>
           </header>
           {!wide && <div {...sx(c.strip)}>{map}</div>}

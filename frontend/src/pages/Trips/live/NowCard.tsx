@@ -64,7 +64,7 @@ export function NowCard({
   const update = canEdit ? onUpdateDay : undefined
 
   return (
-    <section {...sx(s.card, "trips-now")} aria-labelledby={titleId}>
+    <section {...sx(s.card, "trips-now")} aria-labelledby={titleId} data-phase={state.phase}>
       {state.phase === "before" && <Before trip={trip} basePath={basePath} state={state} titleId={titleId} />}
       {state.phase === "during" && (
         <During trip={trip} basePath={basePath} state={state} titleId={titleId} sky={sky} canEdit={canEdit} update={update} onOpenBookings={onOpenBookings} />

@@ -136,9 +136,12 @@ The March 2025 audit is historical: BreathFlow was rebuilt in `frontend/src/brea
 
 Atlas is the default. The Orbit switch in the Trips header and the command palette change the entire app on this device. Orbit starts in dark mode. Each design remembers its own light, dark or system preference. The retired Liquid Glass preference has no effect.
 
-Orbit pairs midnight blue or ice-blue surfaces with amber controls, fine orbital lines and Inter headings. Carry that palette through loading, signing in, planning, maps, dialogs, the concierge and recap cards. Keep printouts on white paper.
+Orbit pairs midnight or ice blue with amber controls. Inter handles navigation, Instrument Serif carries the travel poster titles, and small monospaced labels mark time and place. The screen-printed landscapes are original illustrations derived from the trip ID and day number. They are decorative. The globe and maps use real trip coordinates.
 
-Drag the globe or choose a trip from the cover strip. Pins use the trip center or first located stop. Trips without coordinates remain in the strip and searchable library.
+- **Explore.** Turn the globe or choose a cover to see the trip dates and local clock. Pins use the trip center or first located stop. Trips without coordinates stay in the cover strip and searchable library.
+- **Plan.** Start with the full itinerary. Search across days, open a stop or add one directly from its day. Compare pace puts whole matching days on one local-time scale. It uses the timeline’s estimates for travel and stop duration, highlights schedule conflicts, and shows the longest gap of at least 15 minutes.
+- **Travel.** Trace route steps through pinned stops across days and skips parked and skipped stops. Use the range control or previous and next buttons. The calendar rail is available in the day editor. The mobile dock switches between the list and the map.
+- **Remember.** In the trip menu, Make a postcard saves a local 1800 × 1200 PNG. Pick a trip or day illustration, edit the caption, and optionally include dates. The choice stays in the dialog and leaves the itinerary unchanged. The recap remains a separate summary. Paper exports use a white background.
 
 ## Design Context: photoreal 3D view — "Fly the day"
 
