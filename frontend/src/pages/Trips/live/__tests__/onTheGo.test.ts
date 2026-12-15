@@ -102,7 +102,7 @@ describe("withStatus", () => {
 })
 
 describe("directions", () => {
-  it("walks a short leg from the stop before, in the traveller's maps app", () => {
+  it("walks a short leg from the stop before, in the traveler's maps app", () => {
     // Bukchon to the palace is about 1.1 km.
     expect(legMode(bukchon, palace)).toBe("walk")
     const google = directionsTo(palace, bukchon, ANDROID)!

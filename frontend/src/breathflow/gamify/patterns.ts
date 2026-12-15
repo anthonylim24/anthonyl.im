@@ -14,7 +14,7 @@ export interface WeekTotal {
   sessions: number
 }
 
-/** Minutes practised in each of the last `weeks` Monday-start weeks, oldest first (the last is this week). */
+/** Minutes practiced in each of the last `weeks` Monday-start weeks, oldest first (the last is this week). */
 export function getWeeklyMinutes(sessions: readonly CompletedSession[], weeks = 8, now: Date = new Date()): WeekTotal[] {
   const thisMonday = getLocalDayStart(getLocalWeekStartKey(now))
   const seconds = new Map<string, { seconds: number; sessions: number }>()

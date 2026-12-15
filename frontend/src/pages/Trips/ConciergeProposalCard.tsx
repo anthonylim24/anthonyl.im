@@ -20,7 +20,7 @@ const EYEBROW: Record<ProposalState, string> = {
 }
 
 /**
- * What the concierge wants to change, as a card the traveller reviews.
+ * What the concierge wants to change, as a card the traveler reviews.
  * Nothing changes until Apply; a batch can be applied in part; Undo puts
  * the touched days back as they were.
  */

@@ -7,7 +7,7 @@ const litter = Array.from({ length: MINIS }, (_, i) => miniLook(i))
 describe('the litter of mini Lims', () => {
   it('gives each of the six a build of its own', () => {
     // One model, one mesh, one draw: left at that, a burst reads as copy-paste rather than six little
-    // characters. The six used to be one size, one face and one colour, laid out in a ring.
+    // characters. The six used to be one size, one face and one color, laid out in a ring.
     const builds = litter.map((m) => m.build)
     expect(new Set(builds.map((b) => b.toFixed(3))).size).toBe(MINIS)
     // Plainly different sizes, and none of them a speck or a second Lim.

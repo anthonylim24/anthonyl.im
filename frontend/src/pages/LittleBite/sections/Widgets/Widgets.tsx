@@ -172,7 +172,7 @@ function Placed({
   style,
 }: {
   id: FoodId
-  /** Where its level box stands and how wide it is; the stylesheet centres it there. */
+  /** Where its level box stands and how wide it is; the stylesheet centers it there. */
   box: CSSProperties
   sizes: string
   tilt: number
@@ -294,7 +294,7 @@ const styles = stylex.create({
   },
   /* Under 900px the head, then the shelf. From 900px the shelf takes columns 1 to 7 and the head
      8 to 12, standing on the shelf's foot: its rule on the line the widgets end on, and on the
-     container's right margin. (The page turn before it is the other way round, its head on the
+     container's right margin. (The page turn before it is the other way around, its head on the
      sheet's top.) */
   layout: {
     display: { default: 'flex', [BESIDE]: 'grid' },
@@ -322,7 +322,7 @@ const styles = stylex.create({
   /*
    * A Home Screen's grid, filled edge to edge. Two columns of small widgets on a phone (about the
    * 170pt of a real one): Today, then Last bite and Add food, then Seven days. From 600px three
-   * columns: Today and Last bite, then Seven days and Add food, so no two fields of one colour
+   * columns: Today and Last bite, then Seven days and Add food, so no two fields of one color
    * touch. From 600px it fills its box exactly: the container's width under the words, columns 1
    * to 7 beside them.
    */
@@ -479,7 +479,7 @@ const styles = stylex.create({
     paddingTop: u(8),
     paddingBottom: u(10),
   },
-  // Today's food laps its neighbours from above.
+  // Today's food laps its neighbors from above.
   dayToday: { zIndex: 1, color: 'var(--lb-on-accent)' },
   // The one accent mark: a tab rising from the widget's foot.
   tab: {
@@ -537,7 +537,7 @@ const styles = stylex.create({
     lineHeight: 1.08,
     color: 'var(--lb-cream)',
   },
-  // side = 70 percent of the height; centre at (W - 0.37 side, H - 0.24 side); turned 6 degrees.
+  // side = 70 percent of the height; center at (W - 0.37 side, H - 0.24 side); turned 6 degrees.
   disc: {
     position: 'absolute',
     left: '74.1%',

@@ -3,7 +3,7 @@ import { makeItem } from "../tripEdits"
 import type { ItineraryItem, Trip, TripDay, TripLocation } from "../types"
 import type { IgJob, IgMedia, IgPlace } from "./instagramApi"
 
-// Pure rules for the Instagram import: recognising links, reading a job's
+// Pure rules for the Instagram import: recognizing links, reading a job's
 // progress, choosing a day for a place, and turning a place into a stop.
 
 const IG_HOSTS = new Set(["instagram.com", "www.instagram.com", "m.instagram.com"])
@@ -251,7 +251,7 @@ const NEAR_TRIP_M = 200_000
 
 /**
  * Where a trip is: every pinned stop and wishlist place, and the trip's own
- * centre. Empty for a trip with nowhere on the map yet, and then nothing
+ * center. Empty for a trip with nowhere on the map yet, and then nothing
  * can be said to be elsewhere.
  */
 export function tripGround(trip: Pick<Trip, "days" | "ideas" | "center">): LngLat[] {

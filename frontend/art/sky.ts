@@ -1,7 +1,7 @@
 /**
  * The nine sky engravings as one alpha mask each, from one ink-on-white concept:
  * framed the same way for every sky (the drawing's bounds, squared, with an even
- * margin) and levelled so thin strokes still read at 6rem. The page fills the mask
+ * margin) and leveled so thin strokes still read at 6rem. The page fills the mask
  * with its secondary ink, so the same lines serve light and dark paper.
  *
  * Pure pixel work on single-channel buffers; `render.ts` decodes and encodes with ffmpeg.
@@ -9,7 +9,7 @@
 
 export const WORK = 512
 
-/** Ink coverage from a grey pixel: paper (and the faint paper grain) is clear. */
+/** Ink coverage from a gray pixel: paper (and the faint paper grain) is clear. */
 const coverage = (grey: number) => Math.max(0, Math.min(255, (255 - grey) * 1.12 - 18))
 
 /** Bounds of the drawing: rows and columns with a few inked pixels, so specks don't count. */
@@ -73,7 +73,7 @@ function strokeTone(ink: Float32Array): number {
  */
 export function level(ink: Float32Array, tone = 0.5, weight = 0): Float32Array {
   const heavy = weight > 0 ? spread(ink, 1) : ink
-  // Stretch first so the darkest strokes reach full ink (the concepts' black is a soft grey).
+  // Stretch first so the darkest strokes reach full ink (the concepts' black is a soft gray).
   const drawn = [...ink].filter((a) => a > 0.04).sort((x, y) => x - y)
   const top = drawn[Math.floor(drawn.length * 0.995)] ?? 1
   const base = ink.map((a, i) => Math.min(1, Math.max(a, heavy[i]! * weight) / top))
@@ -87,7 +87,7 @@ export function level(ink: Float32Array, tone = 0.5, weight = 0): Float32Array {
   return base.map((a) => Math.pow(a, gamma))
 }
 
-/** Grey dilation (max over a square of radius r), separable. */
+/** Gray dilation (max over a square of radius r), separable. */
 function spread(src: Float32Array, r: number): Float32Array {
   const pass = (from: Float32Array, dx: number, dy: number) => {
     const to = new Float32Array(from.length)

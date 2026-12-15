@@ -122,7 +122,7 @@ describe("tripCommands", () => {
   it("offers today while the trip is under way, read in the trip's zone when it runs", () => {
     const navigate = vi.fn()
     const lisbon = { ...trip(), timezone: "Europe/Lisbon" }
-    // 23:30 on 10 July in Lisbon: still day 1 there.
+    // 23:30 on July 10 in Lisbon: still day 1 there.
     let clock = Date.parse("2026-07-10T22:30:00Z")
     const now = () => clock
     const commands = tripCommands({ trip: lisbon, basePath: "/trips/lisbon", navigate, now })

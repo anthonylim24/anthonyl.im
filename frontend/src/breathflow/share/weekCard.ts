@@ -12,7 +12,7 @@ interface WeekCard {
   levelTitle: string
   /** Oldest first, ending today. */
   days: readonly WeekDay[]
-  /** The week's most practised technique, if any. */
+  /** The week's most practiced technique, if any. */
   technique: string | null
   pigment: Pigment
   night: boolean

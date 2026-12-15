@@ -603,7 +603,7 @@ describe("the stop's own menu", () => {
     expect(itemsOf(state, "day-2").map((i) => i.id)).toEqual(["lunch", "tram", "park", "reel"])
   })
 
-  it("copies a stop to the days ticked, keeping the original where it was", async () => {
+  it("copies a stop to the days checked, keeping the original where it was", async () => {
     const three = tripOf(days(FUTURE.concat("2099-07-12"), [[lunch], [tram], []]), { endDate: "2099-07-12" })
     const state = renderDay(three, "day-1")
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^More for / }))

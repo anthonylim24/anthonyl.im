@@ -19,7 +19,7 @@ import type { Jelly, Vec3 } from './jelly'
 
 export type Collider = {
   kind: 'capsule' | 'box' | 'torus'
-  /** Centre (box, torus) or one end (capsule). */
+  /** Center (box, torus) or one end (capsule). */
   a: Vec3
   /** The other end (capsule) or the half extents before rounding (box). */
   b: Vec3
@@ -152,7 +152,7 @@ type ContactOptions = {
   /** Share of the correction each body takes (inverse-mass fractions; they sum to 1). */
   wa: number
   wb: number
-  /** Distance from each centre to the contact point. */
+  /** Distance from each center to the contact point. */
   ra: number
   rb: number
   restitution: number
@@ -175,10 +175,10 @@ type ContactOptions = {
  */
 export type BodyShape = { centre: Vec3; half: Vec3; round: number }
 
-/** Where `shape`'s centre is now: carried by the body's goal (its turn, squash and scale). */
+/** Where `shape`'s center is now: carried by the body's goal (its turn, squash and scale). */
 export const shapeCentre = (jelly: Jelly, shape: BodyShape, out: Vec3): Vec3 => jelly.attach(shape.centre, out)
 
-/** How far `shape`, as the body now carries it, reaches from its centre along the unit direction n. */
+/** How far `shape`, as the body now carries it, reaches from its center along the unit direction n. */
 export function reachAlong(jelly: Jelly, shape: BodyShape, nx: number, ny: number, nz: number): number {
   const { m, squash, scale } = jelly
   const sx = squash[0] * scale * nx

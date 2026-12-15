@@ -463,7 +463,7 @@ describe('createGeminiVideoTranscriber', () => {
     }
   });
 
-  test('a job cancelled while a transient 5xx waits to retry stops at once, with no second call', async () => {
+  test('a job canceled while a transient 5xx waits to retry stops at once, with no second call', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'gemini-test-'));
     const path = join(dir, 'video.mp4');
     await writeFile(path, new Uint8Array(64));

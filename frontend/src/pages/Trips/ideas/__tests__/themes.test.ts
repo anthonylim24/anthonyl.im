@@ -23,7 +23,7 @@ describe("THEMES", () => {
 })
 
 describe("themeOf", () => {
-  it("keeps the traveller's own pick over anything it could infer", () => {
+  it("keeps the traveler's own pick over anything it could infer", () => {
     expect(themeOf(place("Gwangjang Market", "market", { theme: "shopping" }))).toBe("shopping")
     expect(themeOf(place("Mystery", undefined, { theme: "nature" }))).toBe("nature")
   })
@@ -159,7 +159,7 @@ describe("themeFromName", () => {
 
   it.each([
     "Starfield Library",
-    "Myeongdong Kyoja", // a restaurant, not the neighbourhood: "dong" inside a word
+    "Myeongdong Kyoja", // a restaurant, not the neighborhood: "dong" inside a word
     "Gildong's",
     "Dongdaemun DDP",
     "Barcelona",
@@ -219,7 +219,7 @@ describe("themeFromCategory", () => {
 })
 
 describe("inferredTheme", () => {
-  it("is what the idea would be without the traveller's pick", () => {
+  it("is what the idea would be without the traveler's pick", () => {
     expect(inferredTheme(place("Tosokchon", "restaurant", { theme: "nightlife" }))).toBe("food")
   })
 })

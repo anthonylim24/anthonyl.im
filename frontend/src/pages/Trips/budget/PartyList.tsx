@@ -8,7 +8,7 @@ import type { TripPerson } from "../types"
 import { NAME_MAX, personLabel, type Viewer } from "./budget"
 import { b } from "./budget.stylex"
 
-/** Who's travelling: the people costs are split between. */
+/** Who's traveling: the people costs are split between. */
 export function PartyList({
   people,
   viewer,
@@ -39,7 +39,7 @@ export function PartyList({
     <section aria-labelledby={titleId} {...sx(b.section)}>
       <div {...sx(b.sectionHead)}>
         <h2 id={titleId} {...sx(a.display, ws.sectionTitle)}>
-          Who’s travelling
+          Who’s traveling
         </h2>
         <span {...sx(a.small)}>Costs are split between these people.</span>
       </div>

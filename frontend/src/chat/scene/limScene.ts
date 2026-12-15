@@ -169,14 +169,14 @@ const G = 14
 /** Items fall a little faster than Lim: small things read better snappy. */
 const ITEM_G = 16
 const MINIS = 6
-/** The ball pit: most balls at once on WebGPU and on WebGL2 (a full pit recycles its oldest), their colours, the
+/** The ball pit: most balls at once on WebGPU and on WebGL2 (a full pit recycles its oldest), their colors, the
  * least balls a pour drops a second and how long the rest takes (the pour is timed by the wall clock), the pit
  * size the rig reads as full, the pit floor's back and front, and how long the balls stay before they shrink
  * away, over `PIT_DRAIN_S`. A typed "ball pit" pours 5,000 on WebGPU or 2,000 on WebGL. */
 const PIT_CAP_WEBGPU = 12000
 const PIT_CAP_WEBGL = 4000
 const PIT_COLOURS = ['#9FD3FF', '#FF8FA8', '#FFD25E', '#B7F0A6', '#C7B6FF', '#FFB48A']
-/** Two worker batches share the dominant colour. All batches draw together. */
+/** Two worker batches share the dominant color. All batches draw together. */
 const PIT_DOMINANT = 2
 const PIT_BATCHES = pitMeshes(PIT_COLOURS.length, PIT_DOMINANT)
 const PIT_RATE = 300
@@ -542,7 +542,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   /**
    * The night light (`u.night`): the studio's, the place's, or between them as far as the sky has faded
    * in (`pu.amount`). Snapped to the place while its sky was still fading in over a night page, the stage
-   * lit for day under a sky the page's night showed through grey, with the sun a brown disc.
+   * lit for day under a sky the page's night showed through gray, with the sun a brown disc.
    */
   const nightLight = () => {
     if (site) placeDark = air().dark
@@ -680,7 +680,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       /** Who sent it on its way last, and from where (a long shot is worth more). */
       by: null as 'you' | 'lim' | null,
       from: 0,
-      /** Its centre a frame ago: a score is a crossing. */
+      /** Its center a frame ago: a score is a crossing. */
       prev: [0, 0, 0] as Vec3,
       scoredAt: -9,
       memo: {} as Record<string, number>,
@@ -1475,11 +1475,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         })
       }
       later(1.1, () => {
-        // The gulp: a swallow down, and the belly swells where the colour starts.
+        // The gulp: a swallow down, and the belly swells where the color starts.
         squash.v += 2.6
         size.v += 0.9
         sound.gulp()
-        // The colour rises from the belly as the bean goes down.
+        // The color rises from the belly as the bean goes down.
         u.tint.value.set(toy.hex)
         u.tintLevel.value = 0.1
         tintGoal = 0.56
@@ -1508,7 +1508,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       })
       later(2.8, () => {
         if (sleep !== 'awake' || popped) return
-        // A burp, and the embarrassment afterwards.
+        // A burp, and the embarrassment afterward.
         squash.v -= 4
         lim.kick(0, 1.6, 0)
         setAct('ooh', 0.5)
@@ -2321,7 +2321,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const busy = grabbed || mood === 'thinking' || mood === 'talking' || Boolean(dance || flip || spin) || t < dizzyUntil
     if (call && t > call.until) call = null
 
-    // Home: centre stage, a step toward the chat while you type (where there's room), or
+    // Home: center stage, a step toward the chat while you type (where there's room), or
     // wherever the floor was last tapped.
     const homeX = call ? call.x : reach >= 3.1 && (mood === 'typing' || mood === 'talking') ? 0.3 : 0
     const homeZ = call ? call.z : 0
@@ -2433,7 +2433,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const goo = grabbed ? Math.max(0, 1 - shaken / 0.45) : 0
     const firm = flip || spin ? 1 : 0
     // The grabbed patch can't turn with the body, so in hand Lim is held
-    // facing you: no folding round the grip, and the face stays in view.
+    // facing you: no folding around the grip, and the face stays in view.
     if (!flip && !spin) lim.upright = grabbed ? 0.6 : UPRIGHT
     lim.beta = flip ? 0.04 : LIM_BETA + (0.44 - LIM_BETA) * goo
     lim.stiffness = LIM_STIFF + (0.07 - LIM_STIFF) * goo + (0.3 - LIM_STIFF) * firm
@@ -2567,7 +2567,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
 
   const ca: Vec3 = [0, 0, 0]
   const cb: Vec3 = [0, 0, 0]
-  /** Where a body's shape is centred now, and how far it reaches along n (Lim: a low, wide ball). */
+  /** Where a body's shape is centered now, and how far it reaches along n (Lim: a low, wide ball). */
   const reachOf = (body: Jelly, i: { r: number; shape?: BodyShape }, nx: number, ny: number, nz: number) => {
     if (i.shape) return reachAlong(body, i.shape, nx, ny, nz)
     if (body !== lim) return i.r
@@ -2698,7 +2698,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       if (x[i + 2] < minZ) minZ = x[i + 2]
       if (x[i + 2] > maxZ) maxZ = x[i + 2]
     }
-    // A body wider than the stage (big Lim on a phone) just centres.
+    // A body wider than the stage (big Lim on a phone) just centers.
     const dx = maxX - minX > R - L ? (L + R) / 2 - (minX + maxX) / 2 : minX < L ? L - minX : maxX > R ? R - maxX : 0
     // Lim's ceiling is lower: the tuft needs the headroom. A shot at the hoop may arc out of frame.
     const top = body === lim ? topY - 0.62 : hoop ? topY + 1.4 : topY
@@ -2774,7 +2774,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     return {
       ...empty,
       balls, shadows, colours, layout,
-      /** Which colour each worker batch draws this pour (`pitPalette`), the pour's own colour first. */
+      /** Which color each worker batch draws this pour (`pitPalette`), the pour's own color first. */
       palette: first,
       sim: null as PitSim | null,
       /** Ball size for this pour: the more balls, the smaller, so the pit lies the same depth (`pitBallSize`). */
@@ -2791,7 +2791,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
        * wall clock is a machine that cannot afford its steps. */
       ms: 0,
       simS: 0,
-      /** The balls' centre (world) and mean colour, for the studio rig: the key follows a pour, the fill takes its colour. */
+      /** The balls' center (world) and mean color, for the studio rig: the key follows a pour, the fill takes its color. */
       centre: new THREE.Vector3(0, 0, (PIT_BACK + PIT_FRONT) / 2),
       color: new THREE.Color(),
       /** This pour has popped the key already. */
@@ -2826,7 +2826,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const p = (pit ??= makePit())
     if (!p.pending) p.droppedAt = performance.now() / 1000
     if (!p.pending) p.popped = false
-    // A pit that is starting from nothing gets its own colour; one being topped up keeps the colour it has.
+    // A pit that is starting from nothing gets its own color; one being topped up keeps the color it has.
     if (!p.pending && !p.count && !p.dropping) {
       p.sentAt = p.droppedAt
       p.palette = pitPalette(PIT_COLOURS.length, Math.random() * PIT_COLOURS.length, PIT_DOMINANT)
@@ -2970,7 +2970,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   /** Copies the worker's instances into the meshes: only the balls it says are worth drawing. */
   const showPit = (p: Pit, got: PitFrame) => {
     // Pack the worker's palette runs into a single draw. Fold crowd shade
-    // into linear colour while copying, with no per-ball Three objects.
+    // into linear color while copying, with no per-ball Three objects.
     const { balls, layout: at } = p
     const matrices = balls.instanceMatrix.array as Float32Array
     const colours = balls.instanceColor!.array as Float32Array
@@ -2981,8 +2981,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     ;(p.shadows.instanceMatrix.array as Float32Array).set(got.frame.subarray(at.shadows, at.shadows + shadows * 16))
     p.shadows.count = shadows
     uploadPrefix(p.shadows.instanceMatrix, shadows)
-    // Where the balls are, which the worker worked out as it wrote them, and the colour the pit shows most
-    // of, from the per-batch counts the worker already returned: a ball colour, not the mean of all six.
+    // Where the balls are, which the worker worked out as it wrote them, and the color the pit shows most
+    // of, from the per-batch counts the worker already returned: a ball color, not the mean of all six.
     p.centre.set(got.cx, 0, got.cz)
     p.color.set(PIT_COLOURS[pitColourOf(p.palette, got.counts)])
   }
@@ -3196,7 +3196,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     lean.roll = ease(lean.roll, -lean.yaw * 0.3 + (dance?.lean ?? 0) + sway + (t < chewUntil ? -chewSide * 0.07 : 0) + (t < hugUntil ? hugSide * 0.2 : 0), dance ? 14 : 5, dt)
     // Flips and pirouettes are rigid turns of the whole body (so nothing
     // twists or creases), with the upright target turning in step. The flip
-    // is an aerial cartwheel: Lim's face stays toward you all the way round.
+    // is an aerial cartwheel: Lim's face stays toward you all the way around.
     let flipAngle = 0
     if (flip) {
       const k = (t - flip.t0) / flip.dur
@@ -3236,7 +3236,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     onSkin(mouthRest, mouthAt)
     quat.set(...lim.rotation)
     // Eyes counter-turn most of the way back toward the camera as the head
-    // yaws or pitches (as eyes do), so the iris never slides off round the
+    // yaws or pitches (as eyes do), so the iris never slides off around the
     // side and leaves a blank white; they still roll with the body.
     proj.set(0, 0, 1).applyQuaternion(quat)
     eyeQuat.setFromUnitVectors(proj, CAM_DIR)
@@ -3349,7 +3349,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         }
         return put(lo, hi, color, through, lamp)
       }
-      // The jelly lets about half the key through, in its own colour.
+      // The jelly lets about half the key through, in its own color.
       limTone.set(PAL.top).lerp(u.tint.value, u.tintAmt.value as number)
       if (popped && minis) for (const m of minis) body(m.geo.attributes.position.array, limTone, 0.5)
       else body(limGeo.attributes.position.array, limTone, 0.5)

@@ -41,13 +41,13 @@ export const PRESS_LIFT = (PRESS.from.liftOpacity - PRESS.rest.liftOpacity) / 0.
 export const HELD_SCALE = 1.1
 /**
  * Under a fine pointer, a sticker that is down rises a little off the page: `<Sticker>`'s
- * `lifted` (face 1.06, its shadow at 0.26 and 6 px down), a hair smaller so a lapped neighbour
+ * `lifted` (face 1.06, its shadow at 0.26 and 6 px down), a hair smaller so a lapped neighbor
  * is not swallowed.
  */
 export const HOVER = { scale: 1.05, lift: 0.5 } as const
 
 export interface Pose {
-  /** Centre in scene px. */
+  /** Center in scene px. */
   x: Spring
   y: Spring
   scale: Spring
@@ -82,7 +82,7 @@ export function restingPose(at: Vec, kind: PhaseKind): Pose {
 }
 
 export interface PoseInput {
-  /** Where the phase wants the centre, scene px. */
+  /** Where the phase wants the center, scene px. */
   target: Vec
   /** Degrees to lean while held (`leanFor` of the pointer's velocity). */
   lean: number

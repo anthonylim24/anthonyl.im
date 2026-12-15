@@ -8,8 +8,8 @@ import type { EnhancementRun, EnhancementSuggestion, RunQueueInfo } from "../typ
 import { makeItem, makeTrip } from "./tripFixtures"
 
 const days = [
-  { id: "day-1", label: "Day 1 · Fri 10 Jul" },
-  { id: "day-2", label: "Day 2 · Sat 11 Jul" },
+  { id: "day-1", label: "Day 1 · Fri, Jul 10" },
+  { id: "day-2", label: "Day 2 · Sat, Jul 11" },
 ]
 
 const base: EnhancementRun = {
@@ -150,7 +150,7 @@ describe("SuggestionsReview and the wishlist", () => {
     expect(screen.getByText("Castle 9:00 AM · Tram 10:30 AM · Lunch 12:30 PM · Tiles 3:00 PM …")).toBeInTheDocument()
   })
 
-  it("says why a suggestion couldn’t be applied and leaves it unticked", () => {
+  it("says why a suggestion couldn’t be applied and leaves it unchecked", () => {
     const sintra = add("s1", "Sintra")
     const market = add("s2", "Time Out Market")
     render(

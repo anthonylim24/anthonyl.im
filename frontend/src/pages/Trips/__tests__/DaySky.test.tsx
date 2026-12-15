@@ -77,7 +77,7 @@ describe("DaySky", () => {
       const figure = screen.getByRole("figure")
       expect(figure).toHaveTextContent("Typical for late December")
       expect(figure).toHaveTextContent("based on the last 3 years, not a forecast")
-      expect(figure).toHaveTextContent("Mostly grey · Rain on 4 days in 10")
+      expect(figure).toHaveTextContent("Mostly gray · Rain on 4 days in 10")
       expect(figure).toHaveTextContent(/About ≈\s?(7|45)°, low (0|32)°/)
       expect(figure).not.toHaveTextContent("Forecast")
       expect(figure).not.toHaveTextContent("chance")

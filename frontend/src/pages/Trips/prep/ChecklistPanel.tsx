@@ -66,7 +66,7 @@ export function ChecklistPanel({
   /** Who can be assigned an entry; defaults to `trip.party`. Assignment shows from two people. */
   people?: TripPerson[]
   /**
-   * ISO2 of where the traveller lives, for adapter and passport suggestions.
+   * ISO2 of where the traveler lives, for adapter and passport suggestions.
    * Undefined: read from the viewer's time zone. Null: unknown (suggest generically).
    */
   homeCountry?: string | null

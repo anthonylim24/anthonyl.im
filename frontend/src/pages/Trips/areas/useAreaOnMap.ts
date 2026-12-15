@@ -7,7 +7,7 @@ import { loadAreaOutline } from "./areasApi"
 import type { AreaGeometry, Neighborhood } from "./contract"
 
 interface AreaOnMap {
-  /** The area the traveller asked to see, while it can be drawn. */
+  /** The area the traveler asked to see, while it can be drawn. */
   area: Neighborhood | null
   /** What the map draws: the stops' shape at once, OpenStreetMap's outline when it arrives; with the stops named. */
   shape: AreaShape | null

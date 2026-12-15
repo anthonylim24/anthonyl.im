@@ -48,7 +48,7 @@ function Board({flight}:{flight:FlightSnapshot}) {
   const pos = flight.position
   return <>
     <div className="voy-flight-head">
-      <strong>{flight.status === "active" ? "In progress" : flight.status}</strong>
+      <strong>{flight.status === "active" ? "In progress" : flight.status === "cancelled" ? "Canceled" : flight.status}</strong>
       <span>Checked {localTime(flight.checked)}</span>
     </div>
     <div className="voy-flight-endpoints">

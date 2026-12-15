@@ -1,5 +1,5 @@
 // Glassy "you" droplet on a small water puddle, shown only when the
-// traveller is actually near the day's stops.
+// traveler is actually near the day's stops.
 //
 // The pin is a water-IOR MeshPhysicalMaterial (transmission, clearcoat,
 // chromatic dispersion) so the photogrammetry refracts through the bulb.

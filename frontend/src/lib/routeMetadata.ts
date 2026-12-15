@@ -28,7 +28,7 @@ export const LITTLEBITE_ROUTE_METADATA = {
 } as const
 
 export const BREATHFLOW_ROUTE_METADATA = {
-  title: 'BreathFlow — Guided breathing with a watercolour cat',
+  title: 'BreathFlow — Guided breathing with a watercolor cat',
   // Same text as appPreviews.breathwork in server/src/shellMeta.ts (the injected preview tags).
   description: 'Research-backed breathing — box breathing, cyclic sighing, 4-7-8, resonance and more — paced by a hand-painted cat that breathes with you.',
   favicon: '/favicon-breath.svg',

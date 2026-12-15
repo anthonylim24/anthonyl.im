@@ -8,7 +8,7 @@ import type { Trip, TripAccess } from "../trips/types"
 
 // POST /api/trips/:id/bookings/parse — read the bookings out of a pasted
 // confirmation. Nothing is written: the client shows what was found and adds
-// only what the traveller ticks. Registered on the trips router, so the
+// only what the traveler ticks. Registered on the trips router, so the
 // Clerk gate and the router's own rate limit run first.
 
 type Loaded = { trip: Trip; access: TripAccess } | { error: Response }

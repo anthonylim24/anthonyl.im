@@ -412,7 +412,7 @@ interface SessionSetupProps {
     customDurations?: CustomPhaseDurations | undefined
   }) => void
   onStart: () => void
-  /** Start takes focus back when a session is cancelled or discarded. */
+  /** Start takes focus back when a session is canceled or discarded. */
   startRef: Ref<HTMLButtonElement>
   reducedMotion: boolean
   pigment: Pigment
@@ -866,7 +866,7 @@ function ActiveSession({
   const cancel = useCallback(() => send({ type: 'CANCEL' }), [send])
 
   // Space pauses and resumes from anywhere except a focused control, which
-  // keeps its own native Space behaviour. Escape ends (or cancels the
+  // keeps its own native Space behavior. Escape ends (or cancels the
   // lead-in) and M mutes.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -907,7 +907,7 @@ function ActiveSession({
     carryMs: clock?.carryMs ?? 0,
   })
   const read = clock ? engineRead : readRest
-  // The ambience fades in through the lead-in and rests while paused.
+  // The ambiance fades in through the lead-in and rests while paused.
   useSoundscape(mode === 'leadIn' || running, read)
   const tick = leadIn ? `ready:${leadIn.secondsLeft}` : `${phaseIndex}:${seconds}:${mode}`
   const progress = leadIn || totalSeconds <= 0 ? 0 : Math.min(1, elapsed / totalSeconds)
@@ -1018,7 +1018,7 @@ function ActiveSession({
             {...sx('bf-display', wc.italic, ss.phaseWord)}
           >
             {word}
-            {/* The cat's face is the centrepiece, so the count sits beside the word. */}
+            {/* The cat's face is the centerpiece, so the count sits beside the word. */}
             {count !== null && <span aria-hidden="true" {...sx(ss.count)}>{count}</span>}
           </motion.p>
           <motion.p

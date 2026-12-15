@@ -10,7 +10,7 @@ export interface StopLink {
   label: string
 }
 
-/** Sites people recognise by name rather than by host. */
+/** Sites people recognize by name rather than by host. */
 const SITES: ReadonlyArray<{ test: (url: URL) => boolean; label: string }> = [
   { test: (u) => host(u) === "instagram.com", label: "Instagram" },
   {
@@ -56,7 +56,7 @@ export function stopLink(raw: string): StopLink | null {
 const NOT_WEB = /^(javascript|data|vbscript|file|blob|about|mailto|tel|sms|ftp):/i
 
 /**
- * What the traveller typed, as a link to save: "tabelog.com/…" gains
+ * What the traveler typed, as a link to save: "tabelog.com/…" gains
  * https://, anything that is not an https web address is refused (null).
  */
 export function normalizeLink(text: string): string | null {

@@ -1,12 +1,12 @@
 import type { ItineraryItem, Trip, TripDay } from "./types"
 
-// Three-way merge of a trip document. `base` is the version the traveller's
+// Three-way merge of a trip document. `base` is the version the traveler's
 // edits started from, `mine` is the editor's working copy, `theirs` is what
 // the server holds now (the concierge, a collaborator, an AI run).
 //
-// `rebaseTrip` replays the traveller's changes onto `theirs` and gives up
+// `rebaseTrip` replays the traveler's changes onto `theirs` and gives up
 // (null) when that can't be done without silently dropping somebody's work.
-// `resolveTrip` is the same merge after the traveller has answered "Keep
+// `resolveTrip` is the same merge after the traveler has answered "Keep
 // mine" or "Use theirs": everything that merges cleanly still merges, and
 // only the parts that truly clash go to the side they chose. One merge with
 // an optional side, so the two can never drift apart.
@@ -14,13 +14,13 @@ import type { ItineraryItem, Trip, TripDay } from "./types"
 // Rules, per day:
 // - a day only one side touched takes that side's version;
 // - for a day both touched (or both added: the same longer trip makes the
-//   same day), items merge by id: the traveller's edit to an
+//   same day), items merge by id: the traveler's edit to an
 //   item wins, items they added and items the other side added are both
-//   kept, an item the other side deleted goes unless the traveller edited it,
-//   an item the traveller deleted stays deleted (with "Use theirs", their
+//   kept, an item the other side deleted goes unless the traveler edited it,
+//   an item the traveler deleted stays deleted (with "Use theirs", their
 //   edit or deletion wins instead);
 // - a stop is on one day: moved by one side, it goes where it was moved
-//   (moved by both, the traveller's day, or the chosen side's), carrying the
+//   (moved by both, the traveler's day, or the chosen side's), carrying the
 //   edit the item rule picks. A move is not an edit: a stop one side deleted
 //   while the other moved it follows the delete rule above. Saving it for
 //   later, and putting an idea on a day, are moves (off or onto the days),
@@ -30,11 +30,11 @@ import type { ItineraryItem, Trip, TripDay } from "./types"
 //   the chosen side's list of days wins together with its dates, so the days
 //   always match the trip's start and end. A stop on a day that list dropped
 //   goes back where the other side has it, a day or the wishlist. With "Keep
-//   mine" the traveller's copy also keeps every stop on the day it shows it
+//   mine" the traveler's copy also keeps every stop on the day it shows it
 //   on, whoever moved it: a stop they moved and moved back is where they
 //   want it, and the days around a move of the other side's are not theirs;
 // - a stop is on a day or on the wishlist, never both: when the other side
-//   scheduled a wishlist idea the traveller was editing (an AI review that
+//   scheduled a wishlist idea the traveler was editing (an AI review that
 //   finished after they pressed Stop), the stop stays on its day and their
 //   edits to the idea move onto it.
 
@@ -209,7 +209,7 @@ function mergeExpense<T>(base: T | undefined, mine: T, theirs: T, side: Side): T
 /**
  * Merge a list of records by id. Never a conflict: an entry both sides
  * changed, or one side deleted while the other edited it, goes to `side`
- * (the traveller's by default, which is what a rebase wants).
+ * (the traveler's by default, which is what a rebase wants).
  */
 export function mergeItems<T extends { id: string }>(
   base: readonly T[],
@@ -324,7 +324,7 @@ function mergePlan(
     if (merged === NO_MERGE) return NO_MERGE
     days.push(merged.date === date ? merged : { ...merged, date })
   }
-  // Keep mine on a clash of days: the traveller's days, each stop where their copy has it.
+  // Keep mine on a clash of days: the traveler's days, each stop where their copy has it.
   const keepPlaces = clash && side === "mine" && layoutFrom === "mine"
   return { days: onePlacePerStop(base, mine, theirs, days, side ?? "mine", shelved, keepPlaces, replayLocalEdit), layoutFrom }
 }
@@ -356,7 +356,7 @@ function placesOf(days: readonly TripDay[]): Map<string, Placed> {
  * merge put it on that day, else after the stop it followed there. When that
  * day is gone (the other side's list of days won), it goes back to the day
  * the other side has it on. With `keepPlaces` (Keep mine on a clash of days)
- * the traveller's day wins for every stop both sides have on a day, even one
+ * the traveler's day wins for every stop both sides have on a day, even one
  * only the other side moved.
  *
  * On its new day a moved stop looks new to the day merge, which keeps it
@@ -547,9 +547,9 @@ const DAY_ONLY = new Set(["id", "time", "endTime", "highlight"])
 
 /**
  * Take off the wishlist every idea that is also on a day, carrying the
- * traveller's edits to it (from `base` to `mine`) onto that stop. In a merge
+ * traveler's edits to it (from `base` to `mine`) onto that stop. In a merge
  * an edit beats a delete, so without this an idea someone else scheduled
- * comes back as soon as the traveller touches it (or undoes an edit to it),
+ * comes back as soon as the traveler touches it (or undoes an edit to it),
  * and the trip lists it twice.
  */
 function scheduledOnce<T extends Pick<Trip, "days" | "ideas">>(base: Pick<Trip, "ideas">, mine: Pick<Trip, "ideas">, trip: T): T {
@@ -623,7 +623,7 @@ export function differences(a: Trip, b: Trip): number {
   return n
 }
 
-/** `theirs` with the traveller's changes since `base` replayed on top, or null on a real conflict. */
+/** `theirs` with the traveler's changes since `base` replayed on top, or null on a real conflict. */
 export function rebaseTrip(base: Trip, mine: Trip, theirs: Trip): Trip | null {
   return mergeTrip(base, mine, theirs)
 }
@@ -635,10 +635,10 @@ export function replayLocalTripEdit(before: Trip, after: Trip, snapshot: Trip): 
 }
 
 /**
- * Settle a conflict the traveller has decided: the same merge as
+ * Settle a conflict the traveler has decided: the same merge as
  * `rebaseTrip`, with every true clash going to `side`. "Keep mine" still
  * keeps the stops someone else added on other days; "Use theirs" still
- * keeps the traveller's edits that clash with nothing.
+ * keeps the traveler's edits that clash with nothing.
  */
 export function resolveTrip(base: Trip, mine: Trip, theirs: Trip, side: Side): Trip {
   return mergeTrip(base, mine, theirs, side)
@@ -648,7 +648,7 @@ export function resolveTrip(base: Trip, mine: Trip, theirs: Trip, side: Side): T
  * What the merges after a resolution start from: `theirs`, with every stop
  * the resolution took off a day of theirs that is gone (Keep mine on a clash
  * of days) where `resolved` put it. Nobody moved that stop; measured from
- * `theirs`, the traveller would seem to have, and that move would beat a
+ * `theirs`, the traveler would seem to have, and that move would beat a
  * later real move of theirs.
  */
 export function settledBase(theirs: Trip, resolved: Trip): Trip {
@@ -679,7 +679,7 @@ export function settledBase(theirs: Trip, resolved: Trip): Trip {
  * since. A newer change that clashes with the step loses that field to the
  * step, but a clash over the list of days keeps the document's list, with its
  * dates: what `doc` holds beyond `from` is someone else's work (or the side
- * the traveller chose for it), and a step never takes that back.
+ * the traveler chose for it), and a step never takes that back.
  */
 export function replayTrip(doc: Trip, from: Trip, to: Trip): Trip {
   return mergeTrip(from, to, doc, "mine", "theirs")

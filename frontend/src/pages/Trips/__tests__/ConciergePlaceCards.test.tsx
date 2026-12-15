@@ -53,10 +53,10 @@ describe("ConciergePlaceCards", () => {
 
   it("adds to the suggested day and time, and drops the time on another day", () => {
     const onAdd = renderCards()
-    fireEvent.click(screen.getByRole("button", { name: "Add A Marítima do Restelo to Fri 13 Nov · 12:30" }))
+    fireEvent.click(screen.getByRole("button", { name: "Add A Marítima do Restelo to Fri, Nov 13 · 12:30" }))
     expect(onAdd).toHaveBeenCalledWith(place, "day-1")
-    pickOption(screen.getByRole("combobox", { name: "Day for A Marítima do Restelo" }), /^Sat 14 Nov/)
-    fireEvent.click(screen.getByRole("button", { name: "Add A Marítima do Restelo to Sat 14 Nov" }))
+    pickOption(screen.getByRole("combobox", { name: "Day for A Marítima do Restelo" }), /^Sat, Nov 14/)
+    fireEvent.click(screen.getByRole("button", { name: "Add A Marítima do Restelo to Sat, Nov 14" }))
     expect(onAdd).toHaveBeenLastCalledWith(place, "day-2")
   })
 

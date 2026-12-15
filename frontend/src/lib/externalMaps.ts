@@ -149,7 +149,7 @@ function placeParam(target: ExternalMapsTarget): string | undefined {
 }
 
 /**
- * Turn-by-turn directions in the traveller's maps app: Apple Maps on Apple
+ * Turn-by-turn directions in the traveler's maps app: Apple Maps on Apple
  * devices for a single leg, Google Maps otherwise and for any route with
  * stops on the way (Apple's URL scheme has no waypoints). Undefined when the
  * destination has neither a pin nor a name.

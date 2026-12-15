@@ -32,7 +32,7 @@ describe('the floor light map', () => {
     px.floor.bake(renderer)
     expect(bakes()).toBe(1)
 
-    // A body that moved, a second body, the key swinging round, its colour, the stage's own light, and the
+    // A body that moved, a second body, the key swinging round, its color, the stage's own light, and the
     // floor the map covers: each is a map the stage has not got.
     body(1.9)
     px.floor.bake(renderer)

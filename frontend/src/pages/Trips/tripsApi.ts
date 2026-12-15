@@ -127,7 +127,7 @@ const updateTripEffect = Effect.fn("TripsService.update")(function* (
   }
   if (res.status === 400) {
     // `readErrorMessage` would keep only `error` ("invalid update"); the
-    // `issues` say which field, which is what the traveller needs to fix it.
+    // `issues` say which field, which is what the traveler needs to fix it.
     const body = yield* parseJson<unknown>(res).pipe(Effect.orElseSucceed(() => null))
     return yield* Effect.fail(new TripRefusedError({ message: describeRefusal(body) }))
   }
@@ -263,7 +263,7 @@ export async function duplicateTrip(getToken: GetToken, source: Trip): Promise<T
   const byDate = new Map(source.days.map((d) => [d.date, d]))
   const stamp = () => `it-${crypto.randomUUID().slice(0, 8)}`
   // A copy is a template for another trip: the plan, budget and lists come
-  // along; ticks, journals, highlights and bookings made are cleared, and
+  // along; checkmarks, journals, highlights and bookings made are cleared, and
   // money already spent stays with the original.
   try {
     return await updateTrip(getToken, created.id, {

@@ -31,7 +31,7 @@ import { SCAN_FOODS, STAGES, TIMELINE, raiseAt, registeredBox, stageIndexAt, typ
 
 /** A stage shorter than this gets the still panels. */
 const MIN_STAGE = 620
-/** Arm anyway after this long, so a lost image never leaves the page at nought. */
+/** Arm anyway after this long, so a lost image never leaves the page at zero. */
 const ARM_TIMEOUT_MS = 6000
 
 /**
@@ -172,7 +172,7 @@ function ScanTrack({ load }: { load: boolean }) {
       stageEl.style.setProperty('--lb-scan-gap', '0px')
       const need = Math.round(sheet.offsetHeight - lead.offsetHeight)
       stageEl.style.setProperty('--lb-scan-gap', `${need > 0 && need <= MAX_GAP ? need : 0}px`)
-      // The stage is as tall as what it holds, and rests centred under the bar.
+      // The stage is as tall as what it holds, and rests centered under the bar.
       stageEl.style.setProperty('--lb-scan-h', `${stageEl.offsetHeight}px`)
     } else {
       stageEl.style.removeProperty('--lb-scan-gap')

@@ -112,7 +112,7 @@ export function DayRail({
 
   return (
     <nav {...sx(s.rail, "trips-ui-rail")} aria-label="Days">
-      {/* Outside the scroller, so centring a late day never pushes it off. */}
+      {/* Outside the scroller, so centering a late day never pushes it off. */}
       <Link to={basePath} {...sx(s.railItem, s.railAll, !dayId && s.railItemOn)} aria-current={!dayId ? "page" : undefined}>
         <LayoutGrid size={15} strokeWidth={1.75} aria-hidden />
         Overview

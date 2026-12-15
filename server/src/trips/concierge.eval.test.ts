@@ -1,6 +1,6 @@
 // Concierge scorecard: replays whole answers through `streamTripChat` with a
 // scripted model and fake Places, Routes and weather, then grades what the
-// traveller would get (dates, bookings, hours, sources, routes, proposals,
+// traveler would get (dates, bookings, hours, sources, routes, proposals,
 // fallbacks) and where the time went. Deterministic, so it gates CI: it
 // checks orchestration, not live model accuracy.
 import { afterEach, beforeEach, expect, test } from "bun:test"
@@ -342,7 +342,7 @@ test("Concierge latency scorecard: first answer, tool rounds, chips, lookups and
     )
     ms.threeLookupsTools = r.timing.rounds[0]?.toolsMs ?? null
     grade("three lookups", "lookups run together", { calls: places.queries.length, parallel: (r.timing.rounds[0]?.toolsMs ?? Infinity) < 500 }, { calls: 3, parallel: true })
-    // The traveller sees a status line before the lookups finish.
+    // The traveler sees a status line before the lookups finish.
     grade("three lookups", "status before tools", (r.timing.firstEventMs ?? Infinity) < (r.timing.firstTokenMs ?? 0), true)
   }
 

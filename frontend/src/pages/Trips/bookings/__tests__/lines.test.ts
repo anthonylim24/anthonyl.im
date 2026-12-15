@@ -33,9 +33,9 @@ describe("bookingLines", () => {
 
   it("reads a stay's nights and check-out", () => {
     const stay = booking({ type: "hotel", status: "confirmed", endDate: "2026-12-24" }, { time: "15:00", endTime: "11:00" })
-    expect(bookingLines(stay, { trip, day })).toEqual(["4 nights · Check-out Thu 24 Dec, 11:00"])
+    expect(bookingLines(stay, { trip, day })).toEqual(["4 nights · Check-out Thu, Dec 24, 11:00"])
     const oneNight = booking({ type: "Hotel check-in", status: "confirmed", endDate: "2026-12-21", provider: "Booking.com" })
-    expect(bookingLines(oneNight, { trip, day })).toEqual(["1 night · Check-out Mon 21 Dec", "Booked with Booking.com"])
+    expect(bookingLines(oneNight, { trip, day })).toEqual(["1 night · Check-out Mon, Dec 21", "Booked with Booking.com"])
   })
 
   it("reads a car's pick-up and drop-off", () => {
@@ -43,7 +43,7 @@ describe("bookingLines", () => {
       { type: "car", status: "confirmed", provider: "Hertz", from: "OGG", to: "Kahului Airport", endDate: "2026-12-26" },
       { time: "10:00", endTime: "10:00" },
     )
-    expect(bookingLines(car, { trip, day })).toEqual(["Hertz · pick up at OGG", "Drop off at Kahului Airport · Sat 26 Dec, 10:00"])
+    expect(bookingLines(car, { trip, day })).toEqual(["Hertz · pick up at OGG", "Drop off at Kahului Airport · Sat, Dec 26, 10:00"])
   })
 
   it("reads a train", () => {

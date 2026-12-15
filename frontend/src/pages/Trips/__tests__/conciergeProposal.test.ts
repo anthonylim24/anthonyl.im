@@ -48,7 +48,7 @@ describe("applyProposal", () => {
     expect(result.added.c1).toEqual({ dayId: "fri", itemId: added.id })
   })
 
-  it("applies only what was ticked, and undo puts the days back", () => {
+  it("applies only what was checked, and undo puts the days back", () => {
     const before = days()
     const result = applyProposal(before, proposal, new Set(["c4"]))
     expect(order(result.days, "fri")).toEqual(["15:00 museum", "20:30 dinner"])
@@ -80,13 +80,13 @@ describe("proposal copy", () => {
       op: "set_time",
       lead: "20:00",
       title: "Dinner",
-      detail: "Fri 13 Nov · was 20:30",
+      detail: "Fri, Nov 13 · was 20:30",
     })
-    expect(describeChange({ id: "c", op: "move", itemId: "museum", title: "Museum", fromDayId: "fri", toDayId: "sat" }, list).detail).toBe("Fri 13 Nov → Sat 14 Nov")
+    expect(describeChange({ id: "c", op: "move", itemId: "museum", title: "Museum", fromDayId: "fri", toDayId: "sat" }, list).detail).toBe("Fri, Nov 13 → Sat, Nov 14")
     // A one-day batch names the day in the heading, not on every row.
     expect(describeChange({ id: "c", op: "remove", dayId: "fri", itemId: "x", title: "X" }, list, "fri").detail).toBe("")
     expect(proposalDay({ id: "p", summary: "s", changes: [{ id: "c", op: "remove", dayId: "fri", itemId: "x", title: "X" }] }, list)?.id).toBe("fri")
-    expect(dayShort({ date: "2026-11-14" })).toBe("Sat 14 Nov")
+    expect(dayShort({ date: "2026-11-14" })).toBe("Sat, Nov 14")
     const one: ConciergeProposal = { id: "p", summary: "s", changes: [{ id: "c", op: "remove", dayId: "fri", itemId: "x", title: "X" }] }
     expect(applyLabel(one, 1)).toBe("Remove it")
     const many: ConciergeProposal = { ...one, changes: [...one.changes, { ...one.changes[0]!, id: "d" }] }

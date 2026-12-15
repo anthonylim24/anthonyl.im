@@ -26,7 +26,7 @@ interface BloomCanvasProps {
   vignette?: boolean
   /** Nothing of the page is drawn over the scene (full screen): it lights the paper's tooth itself. */
   ownPaper?: boolean
-  /** The progress stroke the scene brushes round the anchor (BloomAnchor draws it while the scene can't). */
+  /** The progress stroke the scene brushes around the anchor (BloomAnchor draws it while the scene can't). */
   stroke?: 'ring' | 'box' | null
   /** Re-render one frame when this changes (reduced motion renders on demand). */
   tick?: unknown

@@ -1,7 +1,7 @@
 // Honest travel-time guesses from straight-line distance. There is no
 // routing behind these: a speed per distance band plus a fixed overhead
 // (waiting for a train, getting out of the city, airport time). Anything
-// past a walk is labelled "~" and never names a line or a road.
+// past a walk is labeled "~" and never names a line or a road.
 
 export type TravelMode = "walk" | "transit" | "road" | "flight"
 

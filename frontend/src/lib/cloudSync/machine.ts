@@ -15,7 +15,7 @@
  * wrote (`version`); when another device wrote since, it merges again
  * (`PUSH_CONFLICT`), a few times before it backs off like a failure. `seq`
  * increases with every pull started, so a late answer to an abandoned pull
- * (signed out, retried, a different account) is recognised and dropped.
+ * (signed out, retried, a different account) is recognized and dropped.
  */
 
 export type SyncState =

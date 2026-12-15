@@ -162,7 +162,7 @@ describe("applyDetailsPatch", () => {
     expect(next.ideas).toHaveLength(200)
   })
 
-  it("sets the time zone and centre a new first destination brings", () => {
+  it("sets the time zone and center a new first destination brings", () => {
     const next = applyDetailsPatch(trip, { destinations: ["Tokyo", "Lisbon"], timezone: "Asia/Tokyo", center: { lat: 35.69, lng: 139.69 } })
     expect(next).toMatchObject({ destinations: ["Tokyo", "Lisbon"], timezone: "Asia/Tokyo", center: { lat: 35.69, lng: 139.69 } })
   })

@@ -30,7 +30,7 @@ beforeEach(() => clearPlaceDetailsCache())
 afterEach(() => vi.restoreAllMocks())
 
 describe("ideaPreview", () => {
-  it("says what the place is, where, and the traveller's first note", () => {
+  it("says what the place is, where, and the traveler's first note", () => {
     expect(ideaPreview(market(), trip)).toEqual({
       name: "Gwangjang Market",
       theme: "food",
@@ -42,7 +42,7 @@ describe("ideaPreview", () => {
     })
   })
 
-  it("files it under the traveller's own category", () => {
+  it("files it under the traveler's own category", () => {
     expect(ideaPreview(market({ theme: "shopping" }), trip).theme).toBe("shopping")
   })
 
@@ -79,7 +79,7 @@ describe("streetLine", () => {
     expect(streetLine("1 Rua Augusta, Baixa, Lisboa, Portugal", null, "Arco")).toBe("1 Rua Augusta, Baixa")
   })
 
-  it("never prints the country or a postcode as the street, whichever way round the address is", () => {
+  it("never prints the country or a postal code as the street, whichever way around the address is", () => {
     expect(streetLine("Japan, 〒150-0041 Tokyo, Shibuya, Jinnan, 1-chōme−22−7 岩本ビル B1F", "Tokyo", "ICHIRAN Shibuya")).toBe("1-chōme−22−7 岩本ビル B1F, Jinnan")
     expect(streetLine("Japan, 〒150-0041 Tokyo, Shibuya, Jinnan, 1-chōme−22−7", null, "ICHIRAN Shibuya")).toBe("1-chōme−22−7, Jinnan")
     expect(streetLine("1 Kinkakujichō, Kita Ward, Kyoto, 603-8361, Japan", null, "Kinkaku-ji")).toBe("1 Kinkakujichō, Kita Ward")

@@ -36,7 +36,7 @@ export function loaderReducer(state: LoaderState, event: LoaderEvent): LoaderSta
   if (state.phase === 'gone') return state
   if (event.type === 'ready') return { phase: 'gone', arrived: true }
   if (event.type === 'failed') return { phase: 'gone', arrived: false }
-  // A rebuild starts its count again; the bar never runs backwards.
+  // A rebuild starts its count again; the bar never runs backward.
   const done = Math.max(state.done, state.from + (1 - state.from) * Math.min(event.done, 1))
   return done === state.done && event.step === state.step ? state : { ...state, step: event.step, done }
 }

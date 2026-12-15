@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { packPit, pitBallPx, pitBallSize, pitColourOf, pitCountOf, pitLayout, pitMeshes, pitPalette, pitPour, pitTopUp } from './pitLayout'
 
 describe('the ball pit frame', () => {
-  it('gives every ball of every colour a slot of its own', () => {
+  it('gives every ball of every color a slot of its own', () => {
     const at = pitLayout(10, 3)
     expect(at.slots).toBe(4)
-    // Colour 0's matrices, then its tints, then colour 1's: no two colours share a float.
+    // Color 0's matrices, then its tints, then color 1's: no two colors share a float.
     expect(at.matrices(0)).toBe(0)
     expect(at.tints(0)).toBe(4 * 16)
     expect(at.matrices(1)).toBe(4 * 19)
@@ -58,8 +58,8 @@ describe('the ball pit frame', () => {
   })
 })
 
-describe("a pour's own colour", () => {
-  it('gives the pour one colour for a third of its balls and still draws every other colour', () => {
+describe("a pour's own color", () => {
+  it('gives the pour one color for a third of its balls and still draws every other color', () => {
     const p = pitPalette(6, 3, 2)
     expect(p.filter((c) => c === 3)).toHaveLength(2)
     // Every one of the six shows, and the pour's own only in the meshes that are its own.
@@ -72,8 +72,8 @@ describe("a pour's own colour", () => {
     expect(pitPalette(6, 0, 99).filter((c) => c === 0)).toHaveLength(5)
   })
 
-  it('leaves no pastel off the stage, whichever colour the pour takes for its own', () => {
-    // The whole point of the pit's palette: a six-colour ball pit shows six colours, every pour.
+  it('leaves no pastel off the stage, whichever color the pour takes for its own', () => {
+    // The whole point of the pit's palette: a six-color ball pit shows six colors, every pour.
     for (let d = 0; d < 6; d++) {
       const p = pitPalette(6, d, 2)
       expect(new Set(p)).toEqual(new Set([0, 1, 2, 3, 4, 5]))
@@ -83,11 +83,11 @@ describe("a pour's own colour", () => {
     for (const many of [1, 2, 3, 5]) expect(pitPalette(6, 2, many)).toHaveLength(pitMeshes(6, many))
   })
 
-  it('reads the pit as the colour it shows most of, not as the mean of all of them', () => {
+  it('reads the pit as the color it shows most of, not as the mean of all of them', () => {
     const p = pitPalette(6, 4, 2)
-    // An even draw: the pour's own colour holds two meshes of the seven, so it leads.
+    // An even draw: the pour's own color holds two meshes of the seven, so it leads.
     expect(pitColourOf(p, [100, 100, 100, 100, 100, 100, 100, 700])).toBe(4)
-    // A draw the camera left almost none of that colour in: the pit reads as what is actually on screen.
+    // A draw the camera left almost none of that color in: the pit reads as what is actually on screen.
     expect(pitColourOf(p, [1, 1, 400, 2, 2, 2, 2, 410])).toBe(p[2])
     expect(pitColourOf(p, [0, 0, 0, 0, 0, 0, 0, 0])).toBe(4)
   })

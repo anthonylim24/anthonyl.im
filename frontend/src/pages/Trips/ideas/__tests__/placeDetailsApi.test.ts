@@ -396,7 +396,7 @@ describe("prefetchPlaceDetails", () => {
     await expect(prefetchPlaceDetails(getToken, byId)).rejects.toBeInstanceOf(PlaceDetailsError)
     expect(await prefetchPlaceDetails(getToken, byId, Date.now() + 59_000)).toBeNull()
     expect(spy).toHaveBeenCalledTimes(1)
-    // Opening the details still asks: the traveller asked.
+    // Opening the details still asks: the traveler asked.
     await loadPlaceDetails(getToken, byId).catch(() => null)
     expect(spy).toHaveBeenCalledTimes(2)
     await prefetchPlaceDetails(getToken, byId, Date.now() + 61_000).catch(() => null)

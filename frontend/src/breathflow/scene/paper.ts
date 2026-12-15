@@ -4,11 +4,11 @@
  * BreathFlow's page already wears a paper tooth: `.bf-paper` in
  * styles/watercolor.css, an SVG fractal-noise height field lit from the upper
  * left, multiplied over everything. The scene builds its paper from that same
- * SVG, rasterised by the same browser, so pigment settles into exactly the
+ * SVG, rasterized by the same browser, so pigment settles into exactly the
  * valleys the page shades and the painted area and the page read as one sheet.
  *
  *  - R: the lit tooth, as `.bf-paper` paints it (sRGB, before its opacity).
- *  - G: fine height (fibres; 0.5 mean): where granulating pigment settles.
+ *  - G: fine height (fibers; 0.5 mean): where granulating pigment settles.
  *  - B: broad height (0.5 mean): the sheet's slow undulation.
  */
 import * as THREE from 'three/webgpu'
@@ -19,7 +19,7 @@ export const PAPER_TILE = 320
 export const PAPER_REGION = "x='0' y='0' width='100%' height='100%'"
 export const PAPER_TURBULENCE = "type='fractalNoise' baseFrequency='0.042' numOctaves='5' seed='11' stitchTiles='stitch'"
 export const PAPER_LIGHT = "<feDiffuseLighting lighting-color='#fffaf0' surfaceScale='1.25' diffuseConstant='1.08'><feDistantLight azimuth='225' elevation='58'/></feDiffuseLighting>"
-/** The light's colour, to put the tint back on the lit channel. */
+/** The light's color, to put the tint back on the lit channel. */
 export const PAPER_LIGHT_TINT: [number, number, number] = [1, 0xfa / 255, 0xf0 / 255]
 
 const svg = (filter: string, attrs = '') =>
@@ -76,7 +76,7 @@ function normalise(f: Float32Array, spread: number): Uint8Array {
 
 /**
  * The paper at `scale` texels per CSS px (the device pixel ratio, so the
- * tooth lines up with the page's own, which the browser rasterises per
+ * tooth lines up with the page's own, which the browser rasterizes per
  * device pixel).
  */
 export async function paperTexture(scale: number): Promise<THREE.DataTexture> {

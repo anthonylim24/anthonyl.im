@@ -21,7 +21,7 @@ export interface Slot {
 
 /**
  * How a block gets from its before slot to its after one:
- * - `still`: nothing to show (or a lane or length nudged by a neighbour).
+ * - `still`: nothing to show (or a lane or length nudged by a neighbor).
  * - `travel`: a new clock; it springs along the ruler and leaves a ghost.
  * - `enter`: added; drops in from above.
  * - `rise`: arrived from another day (or gained a time); rises in.

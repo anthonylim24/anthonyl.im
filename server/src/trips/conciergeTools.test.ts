@@ -70,7 +70,7 @@ function makeCtx(over: Partial<ConciergeToolContext> = {}): ConciergeToolContext
 }
 
 describe("small helpers", () => {
-  it("normalises clock times and rejects nonsense", () => {
+  it("normalizes clock times and rejects nonsense", () => {
     expect(normaliseTime("8:05")).toBe("08:05")
     expect(normaliseTime("20h30")).toBe("20:30")
     expect(normaliseTime("25:00")).toBeUndefined()
@@ -167,7 +167,7 @@ describe("find_places", () => {
     const stop = trip.days[0]!.items[0]!
     expect(defaultAnchor(makeCtx({ trip, todayId: "day-1", location: { lat: 1, lng: 2 }, currentStop: stop }))).toEqual({ name: "you", point: { lat: 1, lng: 2 } })
     expect(defaultAnchor(makeCtx({ trip, todayId: "day-1", currentStop: stop }))?.name).toBe("MAAT")
-    // Another day: the traveller's position today says nothing about it.
+    // Another day: the traveler's position today says nothing about it.
     expect(defaultAnchor(makeCtx({ trip, todayId: "day-1", location: { lat: 1, lng: 2 } }), "day-2")?.name).not.toBe("you")
   })
 

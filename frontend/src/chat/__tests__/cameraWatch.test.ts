@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { cameraWatch } from '../scene/cameraWatch'
 
 describe('cameraWatch', () => {
-  it('counts a camera easing back to centre as moving until it holds still', () => {
+  it('counts a camera easing back to center as moving until it holds still', () => {
     const camera = new THREE.PerspectiveCamera()
     const moved = cameraWatch()
     let par = 1

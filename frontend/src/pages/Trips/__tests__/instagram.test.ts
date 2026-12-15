@@ -183,7 +183,7 @@ describe("where a trip is", () => {
   const honolulu = { lat: 21.31, lng: -157.86 }
   const spot = (id: number, post_id: number, lat: number | null, lng: number | null) => ({ id, post_id, lat, lng })
 
-  it("is its pinned stops, its wishlist and its centre", () => {
+  it("is its pinned stops, its wishlist and its center", () => {
     const trip = makeTrip({ center: honolulu })
     trip.days[0]!.items = [makeItem({ location: { name: "Waikiki", lat: 21.28, lng: -157.83, source: "user" } }), makeItem({ title: "No pin" })]
     trip.ideas = [makeItem({ location: { name: "Hanauma Bay", lat: 21.27, lng: -157.69, source: "user" } })]

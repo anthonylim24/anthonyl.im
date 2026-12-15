@@ -34,7 +34,7 @@ it("saves a stop moved after a refetch schedules a locally removed idea", () => 
   expect(next.sync.sent.ideas).toEqual([])
 })
 
-it("asks before restoring a collaborator's removed day that the traveller titled", () => {
+it("asks before restoring a collaborator's removed day that the traveler titled", () => {
   const trip = makeTrip()
   const { saving, sent } = startSave(trip)
   const extended = { ...trip, endDate: "2026-07-12", days: [...trip.days, { id: "day-3", date: "2026-07-12", items: [] }], updatedAt: T1 }

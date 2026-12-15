@@ -58,7 +58,7 @@ const STORE_PREFIX = "trips-climate-v1:"
 
 // ── Dates ────────────────────────────────────────────────────────────────
 
-/** The same calendar date `years` from `iso` (negative: back). 29 February lands on the 28th in a common year. */
+/** The same calendar date `years` from `iso` (negative: back). February 29 lands on the 28th in a common year. */
 export function shiftYears(iso: string, years: number): string {
   const year = Number(iso.slice(0, 4)) + years
   const md = iso.slice(5)
@@ -167,7 +167,7 @@ export function timeOfYear(date: string): string {
 const USUAL: Record<SkyId, string> = {
   clear: "Mostly clear",
   "partly-cloudy": "Sun and cloud",
-  cloudy: "Mostly grey",
+  cloudy: "Mostly gray",
   fog: "Often foggy",
   drizzle: "Often drizzly",
   rain: "Often rainy",
@@ -178,7 +178,7 @@ const USUAL: Record<SkyId, string> = {
 
 /**
  * The typical sky and how often it is wet, in words that cannot pass for a
- * forecast: "Mostly grey", "Rain on 4 days in 10". Wet days are named from 30%;
+ * forecast: "Mostly gray", "Rain on 4 days in 10". Wet days are named from 30%;
  * under 10% the dryness is worth saying.
  */
 export function typicalWords(day: Pick<TypicalDay, "code" | "rainChance">): { sky: string; wet: string | null } {

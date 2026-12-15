@@ -59,13 +59,13 @@ export const appPreviews = {
     imageAlt: "Lim, a glossy coral jelly with big eyes, sitting on a mint rug beside jelly beans",
   },
   breathwork: {
-    title: "BreathFlow — Guided breathing with a watercolour cat",
+    title: "BreathFlow — Guided breathing with a watercolor cat",
     description:
       "Research-backed breathing — box breathing, cyclic sighing, 4-7-8, resonance and more — paced by a hand-painted cat that breathes with you.",
     imagePathOrUrl: card("breathwork"),
     installName: "BreathFlow",
     touchIcon: "/apple-touch-icon.png",
-    imageAlt: "A violet watercolour cat sitting in splashes of paint beside the BreathFlow wordmark",
+    imageAlt: "A violet watercolor cat sitting in splashes of paint beside the BreathFlow wordmark",
   },
   trips: {
     title: "Trips — Plan trips on a map",

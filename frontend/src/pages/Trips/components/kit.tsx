@@ -63,7 +63,7 @@ export function Menu({
   const wrapRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuId = useId()
-  /** The button and the menu: the menu is portalled, so it is not inside the wrapper. */
+  /** The button and the menu: the menu is portaled, so it is not inside the wrapper. */
   const inside = (node: Node | null) => Boolean(node && (wrapRef.current?.contains(node) || menuRef.current?.contains(node)))
 
   useEffect(() => {

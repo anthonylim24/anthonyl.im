@@ -104,7 +104,7 @@ export function shapeMesh(shape: Shape, detail: number): Mesh {
   return mesh
 }
 
-/** The body part's rest shape in world units, centred on the origin. */
+/** The body part's rest shape in world units, centered on the origin. */
 export function bodyRest(spec: ItemSpec): Mesh & { radius: number; half: Vec3; lift: number } {
   const part = spec.parts[0]
   const R = ITEM_R * spec.size
@@ -126,7 +126,7 @@ export function bodyRest(spec: ItemSpec): Mesh & { radius: number; half: Vec3; l
   return { positions, index: base.index, radius: Math.max(0.12, (half[0] + half[1] + half[2]) / 3), half, lift: Math.min(1.2, low - part.scale[1]) * R }
 }
 
-/** Darker, slightly cooler version of a colour for the shadow side. */
+/** Darker, slightly cooler version of a color for the shadow side. */
 function shadeOf(hex: string): string {
   const c = new THREE.Color(hex)
   const hsl = { h: 0, s: 0, l: 0 }
@@ -166,12 +166,12 @@ function rigidGeometry(shape: Shape): THREE.BufferGeometry {
   return geo
 }
 
-/** A part's colours: its own, and a painted pattern in a second colour. */
+/** A part's colors: its own, and a painted pattern in a second color. */
 type Paintwork = Pick<Part, 'color' | 'paint' | 'ink'>
 
 /**
  * Every material a toy, a hoop or a goal is drawn with, shared across the stage. There is one shader
- * per kind of surface (a fill per paint pattern, glass, ink, the outlines, a net); a colour or a width
+ * per kind of surface (a fill per paint pattern, glass, ink, the outlines, a net); a color or a width
  * is data on a cheap material instance, so nothing new compiles when a toy arrives. `shaders()` lists
  * one material per shader for the stage to draw once while it loads. A model's geometry never changes
  * (its body moves it by matrix), so every toy of a kind shares one, built once.
@@ -179,7 +179,7 @@ type Paintwork = Pick<Part, 'color' | 'paint' | 'ink'>
 export type ItemMaterials = {
   /**
    * A part's fill. A `soft` body paints its pattern in rest space, so the pattern turns with the jelly; a `lamp`
-   * lights up at night; a `gummy` one is a sweet's body, its colour deepening through its thickness.
+   * lights up at night; a `gummy` one is a sweet's body, its color deepening through its thickness.
    */
   fill(part: Paintwork, soft?: boolean, lamp?: boolean, gummy?: boolean): THREE.Material
   glass(hex: string): THREE.Material
@@ -440,7 +440,7 @@ export function jellyLook(spec: ItemSpec, skin: THREE.BufferGeometry, mats: Item
 
 /**
  * The toy as its Blender model (`toyMesh.ts`), in the same gel and ink: one fill per catalog
- * colour, ink parts in ink, the body's paint where the model has no pattern of its own.
+ * color, ink parts in ink, the body's paint where the model has no pattern of its own.
  */
 export function modelLook(spec: ItemSpec, model: ToyMesh, rest: Rest, u: LimUniforms, mats: ItemMaterials): ToyLook {
   // The body's turn and squash are the group's matrix (`carryMatrix`).

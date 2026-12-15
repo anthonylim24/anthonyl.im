@@ -542,7 +542,7 @@ describe("review worker: slots", () => {
   })
 })
 
-describe("review worker: stopped by the traveller", () => {
+describe("review worker: stopped by the traveler", () => {
   const stoppedRun = { status: "error", error: "Stopped before it finished.", outcomeReason: "This AI review was stopped before it finished." }
 
   test("a review under way is aborted and failed for good, adding nothing", async () => {
@@ -560,7 +560,7 @@ describe("review worker: stopped by the traveller", () => {
     expect(await w.cancel(tripId, runId)).toMatchObject({ ...stoppedRun, queue: { state: "done", attempt: 1 } })
     expect(signal?.aborted).toBe(true)
     expect(await titles()).toEqual([])
-    expect(lines.at(-1)).toMatch(/stopped by the traveller \d+ms$/)
+    expect(lines.at(-1)).toMatch(/stopped by the traveler \d+ms$/)
     advance(60_000)
     await w.sweep()
     await idle(w)

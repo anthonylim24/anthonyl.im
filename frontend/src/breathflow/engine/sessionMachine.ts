@@ -107,8 +107,8 @@ export function reduceSession(config: EngineConfig, session: Session, event: Ses
     case 'CANCEL':
       if (session.tag !== 'leadIn') return same
       return session.resumeAt
-        ? [background(session.resumeAt), [{ type: 'hush' }, { type: 'announce', text: 'Cancelled. Still paused.' }]]
-        : [SETUP, [{ type: 'hush' }, { type: 'announce', text: 'Cancelled.' }]]
+        ? [background(session.resumeAt), [{ type: 'hush' }, { type: 'announce', text: 'Canceled. Still paused.' }]]
+        : [SETUP, [{ type: 'hush' }, { type: 'announce', text: 'Canceled.' }]]
     case 'TICK':
       return session.tag === 'running' ? tick(config, session, event.now) : same
     case 'PAUSE': {
@@ -134,7 +134,7 @@ export function reduceSession(config: EngineConfig, session: Session, event: Ses
       if (session.tag === 'leadIn') {
         return session.resumeAt
           ? [background(session.resumeAt), [{ type: 'hush' }]]
-          : [SETUP, [{ type: 'hush' }, { type: 'announce', text: 'Cancelled.' }]]
+          : [SETUP, [{ type: 'hush' }, { type: 'announce', text: 'Canceled.' }]]
       }
       return same
     case 'VISIBLE':

@@ -53,7 +53,7 @@ vi.mock("../map/AtlasMap", () => ({
 import { LookToggle } from "../orbit/LookToggle"
 import { TripsIndex } from "../TripsIndex"
 
-// "Today" is 15 Jun 2026 for every test (Date only; timers stay real).
+// "Today" is Jun 15, 2026 for every test (Date only; timers stay real).
 const NOW = new Date("2026-06-15T12:00:00Z")
 
 const live = makeSummary({
@@ -123,7 +123,7 @@ describe("TripsIndex", () => {
     vi.setSystemTime(NOW)
     mockListTrips.mockResolvedValue([done, later, soon, live])
     mockDeleteTrip.mockResolvedValue({ ok: true })
-    // Seoul's days; 12:00 UTC on 15 Jun is 21:00 on day 3 there.
+    // Seoul's days; 12:00 UTC on Jun 15 is 21:00 on day 3 there.
     mockGetTrip.mockResolvedValue({
       trip: makeTrip({
         id: "seoul",
@@ -236,7 +236,7 @@ describe("TripsIndex", () => {
   })
 
   it("counts down in the trip's own time zone", async () => {
-    // 12:00 UTC on 15 Jun is already 16 Jun in Auckland, still 15 Jun in Honolulu.
+    // 12:00 UTC on Jun 15 is already Jun 16 in Auckland, still Jun 15 in Honolulu.
     mockListTrips.mockResolvedValue([
       makeSummary({ id: "akl", name: "Auckland", startDate: "2026-06-16", endDate: "2026-06-20", timezone: "Pacific/Auckland" }),
       makeSummary({ id: "hnl", name: "Honolulu", startDate: "2026-06-16", endDate: "2026-06-20", timezone: "Pacific/Honolulu" }),
@@ -329,7 +329,7 @@ describe("TripsIndex", () => {
     expect(screen.getByRole("link", { name: /Now: Seoul Now/ })).toHaveAttribute("href", "/trips/seoul")
   })
 
-  it("pins only trips that have a centre, and a pin opens its trip", async () => {
+  it("pins only trips that have a center, and a pin opens its trip", async () => {
     renderIndex()
     const globe = await screen.findByRole("region", { name: /Globe with 3 trips pinned/ })
     expect(within(globe).getAllByRole("button").map((b) => b.textContent)).toEqual([

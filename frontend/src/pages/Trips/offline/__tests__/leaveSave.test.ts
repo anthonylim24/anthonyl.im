@@ -7,7 +7,7 @@ import { saveOnLeave } from "../leaveSave"
 const base = makeTrip({ updatedAt: "2026-01-01T00:00:00.000Z" })
 const stamped = (trip: Trip, at: string) => ({ ...trip, updatedAt: at })
 
-describe("saving as the traveller leaves", () => {
+describe("saving as the traveler leaves", () => {
   it("sends the edits against the copy they were made from", async () => {
     const doc = { ...base, name: "Renamed" }
     const update = vi.fn(async (trip: Trip) => stamped(trip, "2026-01-02T00:00:00.000Z"))

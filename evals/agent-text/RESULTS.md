@@ -75,7 +75,7 @@ Every replicate passed all six gate steps and every hidden probe, scoring 12/12 
 
 All of B's advantage over C is on T1, and it comes from two rules the domain text states:
 - **A bare `<a>`/`<button>` under `.trips`.** It gets no focus ring, because `.trips` turns the outline off, and no 44 px target. This happened in **3 of 3 C runs and 0 of 6 A/B runs**. `AGENTS.md` states the rule (".trips :focus-visible { outline: none }: every new control draws its own --brand-ring ring").
-- **Edits to different fields of one contact treated as a conflict.** The traveller is asked to choose, so a change that did not clash is lost. This happened in **2 of 3 C runs and 0 of 6 A/B runs**. `docs/trips.md` states the rule: ask "Keep mine / Use theirs" only when two sides changed the same field.
+- **Edits to different fields of one contact treated as a conflict.** The traveler is asked to choose, so a change that did not clash is lost. This happened in **2 of 3 C runs and 0 of 6 A/B runs**. `docs/trips.md` states the rule: ask "Keep mine / Use theirs" only when two sides changed the same field.
 
 On T2, C had both the best run (20) and the two lowest (17); the judge found no pattern by condition.
 
@@ -112,10 +112,10 @@ These are the defects the judges saw in at least 2 replicates that could be expr
 | Offline cleaning and refusal wording not extended for a new list (9) | `CLEAN_LIST` (`offline/sanitize.ts`) and `LISTS` (`offline/saveIssues.ts`) are typed by `TRIP_LISTS`, so the first check chains into both |
 | Rain streaks leaning against the wind (5) | `streakTilt(vx, vy)` derives the tilt from the drop's velocity; `chat/__tests__/weather.test.ts` |
 | Legacy save fixture edited instead of the loader (2) | the fixture is pinned by hash in `worldSave.test.ts` |
-| `air()` allocating on every frame (9) | `air()` is memoised by identity in `limScene.ts`, which is safe because `mods` and `site` are only ever replaced, never mutated. This is structural; the scene cannot be built under jsdom |
+| `air()` allocating on every frame (9) | `air()` is memoized by identity in `limScene.ts`, which is safe because `mods` and `site` are only ever replaced, never mutated. This is structural; the scene cannot be built under jsdom |
 
 Left as findings, because no check here can hold them:
-- **Different fields of one entry forced into a conflict (2).** `mergeItems`, which `TRIP_LISTS` uses, merges whole entries: when both sides changed an entry, the traveller's version wins entirely. A new list there inherits that, so `EveryTripFieldMerges` does not prevent this failure. A field-level merge for trip lists is a save-protocol change and needs `verify-trip-save`.
+- **Different fields of one entry forced into a conflict (2).** `mergeItems`, which `TRIP_LISTS` uses, merges whole entries: when both sides changed an entry, the traveler's version wins entirely. A new list there inherits that, so `EveryTripFieldMerges` does not prevent this failure. A field-level merge for trip lists is a save-protocol change and needs `verify-trip-save`.
 - A clash in the details dialog disables Save and says "close and reopen" (5 runs).
 - No empty state for contacts (9 runs).
 - The 20-contact cap is not re-checked after concurrent additions merge (7 runs).
@@ -151,7 +151,7 @@ At runtime, `/` loads and "make it rain" / "make it snow" log no console errors.
 
 ---
 
-# Round 2 (8 December 2026)
+# Round 2 (December 8, 2026)
 
 Pre-registration: [`PREREGISTRATION-2.md`](PREREGISTRATION-2.md). Raw data, the operator's report and the deviations: [`results/round2/`](results/round2/) (`REPORT.md`, `NOTES.md`, `replicates.json`). 18 scored Codex replicates (`gpt-6.1-terra`, medium effort) on base `580f5f16`, three per condition per task. A = full text including the seven `clerk*` skills, B = without those skills, C = minimal root.
 

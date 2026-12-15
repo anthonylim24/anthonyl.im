@@ -256,7 +256,7 @@ export const ws = stylex.create({
     minWidth: 0,
     gap: "0.375rem",
     // The rail rests with a whole day 12px in from its start edge (snap, and
-    // DayRail's quantised scroll), so the strip before it only ever holds the
+    // DayRail's quantized scroll), so the strip before it only ever holds the
     // gap and the empty padding of the day before: nothing is cut mid-glyph
     // against the rule. The same 12px at rest keeps the first day's ring inside.
     // `--rail-tail` (DayRail's fitTail) lets the last resting place be whole too.
@@ -303,7 +303,7 @@ export const ws = stylex.create({
   railAll: { paddingInline: "0.875rem", flexDirection: "row", gap: "0.4375rem", fontSize: "0.8125rem", fontWeight: 600 },
   railDow: { fontFamily: "var(--trips-mono)", fontSize: "0.6875rem", letterSpacing: "0.08em", textTransform: "uppercase" },
   railNum: { fontFamily: "var(--trips-display)", fontSize: "1.375rem", lineHeight: 1 },
-  /** Text in the trip's own colour (status eyebrow). */
+  /** Text in the trip's own color (status eyebrow). */
   tripText: { color: "var(--ta)" },
   railToday: {
     position: "absolute",
@@ -355,7 +355,7 @@ export const ws = stylex.create({
   },
   tab: {
     flexShrink: 0,
-    // Centred, not on a baseline: the count's pill would lift a label with one
+    // Centered, not on a baseline: the count's pill would lift a label with one
     // above the labels without.
     display: "inline-flex",
     alignItems: "center",
@@ -476,7 +476,7 @@ export const ws = stylex.create({
   },
   dayDateNum: { fontFamily: "var(--trips-display)", fontSize: "1.5rem", lineHeight: 0.9 },
   /**
-   * Today's tile: "Today" in place of the weekday, ringed in the trip's colour.
+   * Today's tile: "Today" in place of the weekday, ringed in the trip's color.
    * Not a solid fill: 10px white on most accent fills is under 4.5:1.
    */
   dayDateToday: { boxShadow: "inset 0 0 0 1px var(--ta)" },
@@ -712,7 +712,7 @@ export const ws = stylex.create({
     // A 28px dot with a 44px target.
     "::after": { content: '""', position: "absolute", inset: band44 },
   },
-  // Over by now: a ring in the trip's colour, as on the timeline. Paper inside, so the gutter line stays hidden.
+  // Over by now: a ring in the trip's color, as on the timeline. Paper inside, so the gutter line stays hidden.
   markerPast: {
     backgroundColor: "var(--trips-canvas)",
     color: "var(--ta)",
@@ -804,7 +804,7 @@ export const ws = stylex.create({
     color: "var(--trips-ink)",
   },
   cardRain: { fontWeight: 400, color: "var(--trips-ink-secondary)" },
-  // Soaking or stormy: weight, not colour, says it matters.
+  // Soaking or stormy: weight, not color, says it matters.
   cardRainHeavy: { fontWeight: 600, color: "var(--trips-ink)" },
   // Under the card's row, at its text's indent (past the time column on wide screens).
   cardFoot: {
@@ -890,7 +890,7 @@ export const ws = stylex.create({
     textTransform: "uppercase",
     color: "var(--trips-ink-tertiary)",
   },
-  // A field's surface, not the trip's colour (the glyph keeps that): the place
+  // A field's surface, not the trip's color (the glyph keeps that): the place
   // across the full width, its actions on a line under it.
   pinnedBox: {
     display: "grid",
@@ -907,7 +907,7 @@ export const ws = stylex.create({
     color: "var(--trips-ink)",
   },
   pinnedPlace: { display: "flex", alignItems: "flex-start", gap: "0.5rem", margin: 0, minWidth: 0 },
-  // On the first line's centre (16px glyph, 20px line).
+  // On the first line's center (16px glyph, 20px line).
   pinnedGlyph: { marginTop: "0.125rem" },
   // Two lines at most, so the actions stay close under it.
   pinnedText: {
@@ -1391,7 +1391,7 @@ export const ws = stylex.create({
     [HOVER]: { ":hover": { backgroundColor: "var(--trips-sunken)" } },
   },
   pickLabel: { display: "block", fontSize: "0.9375rem", fontWeight: 600 },
-  // Several days at once (copy a stop): the row is the checkbox's label, so the whole row ticks it.
+  // Several days at once (copy a stop): the row is the checkbox's label, so the whole row toggles it.
   pickRowOff: { cursor: "default", color: "var(--trips-ink-tertiary)" },
   pickBox: { position: "relative", display: "inline-grid", placeItems: "center", flexShrink: 0 },
 

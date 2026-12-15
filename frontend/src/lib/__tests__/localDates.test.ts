@@ -11,7 +11,7 @@ import {
 
 describe('getSessionDayKey', () => {
   it('prefers the day recorded where the session was finished, so a timezone change cannot move it', () => {
-    // Finished late on 1 May in Los Angeles: the timestamp is already 2 May in UTC and further east.
+    // Finished late on May 1 in Los Angeles: the timestamp is already May 2 in UTC and further east.
     expect(getSessionDayKey({ date: '2026-05-02T06:30:00.000Z', localDay: '2026-05-01' })).toBe('2026-05-01')
   })
 

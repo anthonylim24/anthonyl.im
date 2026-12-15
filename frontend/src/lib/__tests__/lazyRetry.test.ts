@@ -12,7 +12,7 @@ describe("isChunkLoadError", () => {
     "error loading dynamically imported module",
     "Failed to load module script: Expected a JavaScript module script but the server responded with a MIME type of \"text/html\".",
     "Unable to preload CSS for /assets/a.css",
-  ])("recognises %s", (message) => {
+  ])("recognizes %s", (message) => {
     expect(isChunkLoadError(new Error(message))).toBe(true)
   })
 

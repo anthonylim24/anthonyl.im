@@ -153,7 +153,7 @@ const results = []
 for (let round = 0; round < ROUNDS; round++) {
   for (const night of [false, true]) {
     if (!SCENES.some((s) => s.startsWith(night ? 'night' : 'day'))) continue
-    // Alternate which server goes first, so drift over the run favours neither.
+    // Alternate which server goes first, so drift over the run favors neither.
     const order = round % 2 ? [...SIDES].reverse() : SIDES
     for (const { server, rung, tag: side } of order) {
       const tag = `${side}-${night ? 'night' : 'day'}`

@@ -367,7 +367,7 @@ describe("clockRange", () => {
   })
 
   it("keeps both halves on a span that runs to or past midnight", () => {
-    // A day done by midnight read "9:30–12:00 AM", which runs backwards.
+    // A day done by midnight read "9:30–12:00 AM", which runs backward.
     expect(clockRange(9 * 60 + 30, 24 * 60)).toBe("9:30 AM–12:00 AM")
     expect(clockRange(22 * 60, 25 * 60 + 30)).toBe("10:00 PM–1:30 AM")
     expect(clockRange(1 * 60, 13 * 60 + 30)).toBe("1:00 AM–1:30 PM")
