@@ -3,7 +3,7 @@ import type { FeatureCollection } from "geojson"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { buildMapStyle } from "./mapStyle"
-import { centroid, distanceMeters, numberedDestination, placeBadges, placeHeart, spanMeters, spreadPins, spreadStops, type AreaShape, type AtlasPin, type LngLat } from "./geo"
+import { centroid, distanceMeters, numberedDestination, placeBadges, placeHearts, spanMeters, spreadPins, spreadStops, type AreaShape, type AtlasPin, type LngLat } from "./geo"
 import { ideaHoverHandlers, type ReportIdeaHover } from "./ideaHover"
 import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 
@@ -648,7 +648,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     const width = container.clientWidth
     const height = container.clientHeight
     // Leave a target's width in both axes so a diagonal pair can unfold.
-    // When an overlay would leave a sliver, placeHeart clears it after zoom.
+    // When an overlay would leave a sliver, placeHearts clears it after zoom.
     const minimum = HEART_REACH * 2
     const margin = (span: number) => Math.max(0, Math.min(FOLD_PADDING, (span - minimum) / 2))
     const dx = margin(width - own.left - own.right)
@@ -814,20 +814,24 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       // The numbered disc plus its outline, including the raised check-in mark.
       bodies.push({ left: x - 16, right: x + 16, top: y - 16 - (pin.lodging ? 32 : 0), bottom: y + 16 })
     }
-    const place = (marker: Marker, x: number, y: number, spreadX: number) => {
-      const at = placeHeart(x + spreadX, y, bodies, mid * 2, height)
+    const visible: { marker: Marker; x: number; y: number; spreadX: number }[] = []
+    shown.forEach((entry, rank) => {
+      if (entry.el.classList.contains("atlas-pin--folded")) return
+      const { x, y } = screen[rank]!
+      visible.push({ marker: entry.marker, x, y, spreadX: spread.get(entry.pin.id) ?? 0 })
+    })
+    for (const entry of folds.values()) {
+      const { x, y } = map.project([entry.at.lng, entry.at.lat])
+      visible.push({ marker: entry.marker, x, y, spreadX: 0 })
+    }
+    const points = visible.map(({ x, y, spreadX }) => ({ x: x + spreadX, y }))
+    placeHearts(points, bodies, mid * 2, height).forEach((at, i) => {
+      const { marker, x, y } = visible[i]!
       const dx = at.x - x
       const dy = at.y - y
       const now = marker.getOffset()
       if (now.x !== dx || now.y !== dy) marker.setOffset([dx, dy])
-    }
-    shown.forEach((entry, rank) => {
-      if (!entry.el.classList.contains("atlas-pin--folded")) place(entry.marker, screen[rank]!.x, screen[rank]!.y, spread.get(entry.pin.id) ?? 0)
     })
-    for (const entry of folds.values()) {
-      const at = map.project([entry.at.lng, entry.at.lat])
-      place(entry.marker, at.x, at.y, 0)
-    }
     if (focused === undefined) return
     const own = ideas.get(focused)
     const now = own?.el.classList.contains("atlas-pin--folded") ? [...folds.values()].find((entry) => entry.ids.includes(focused))?.el : own?.el

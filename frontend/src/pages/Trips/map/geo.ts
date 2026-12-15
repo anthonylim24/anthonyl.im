@@ -462,7 +462,7 @@ export type MapBox = { top: number; right: number; bottom: number; left: number 
 
 /** Each box blocks heart centers within one touch radius of its edges.
  * Reserve the full target so taps inside a neighboring disc stay on it. */
-export function placeHeart(x: number, y: number, occupied: MapBox[], width: number, height: number) {
+function placeHeart(x: number, y: number, occupied: MapBox[], width: number, height: number) {
   const reach = HEART_REACH
   if ((width > 0 && (x < 0 || x > width)) || (height > 0 && (y < 0 || y > height))) return { x, y }
   const gapAt = (column: number) => {
@@ -485,9 +485,35 @@ export function placeHeart(x: number, y: number, occupied: MapBox[], width: numb
       }
     }
   }
-  top ??= y
+  if (top === undefined) return undefined
   occupied.push({ left: left - reach, right: left + reach, top: top - reach, bottom: top + reach })
   return { x: left, y: top }
+}
+
+type HeartPoint = { x: number; y: number }
+
+/** Prefer each projected position. If an early heart splits the only gap,
+ * repack from the top left, filling one column at a time. Only use the
+ * repacked layout when it makes more hearts reachable. */
+export function placeHearts(points: HeartPoint[], obstacles: MapBox[], width: number, height: number): HeartPoint[] {
+  const occupied = [...obstacles]
+  const placed = points.map(({ x, y }) => placeHeart(x, y, occupied, width, height))
+  if (placed.every((point) => point !== undefined)) return placed
+
+  const visible = points.map(({ x, y }, index) => ({ x, y, index }))
+    .filter(({ x, y }) => x >= 0 && x <= width && y >= 0 && y <= height)
+    .sort((a, b) => a.x - b.x || a.y - b.y)
+  const packed = [...points]
+  const boxes = [...obstacles]
+  let count = 0
+  for (const { index } of visible) {
+    const slot = placeHeart(HEART_REACH, HEART_REACH, boxes, width, height)
+    if (!slot) break
+    packed[index] = slot
+    count++
+  }
+  if (count > occupied.length - obstacles.length) return packed
+  return placed.map((p, i) => p ?? points[i]!)
 }
 
 export function numberedDestination(pin: AtlasPin): boolean {

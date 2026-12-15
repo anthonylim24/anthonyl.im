@@ -17,7 +17,7 @@ import {
   spanMeters,
   splitDay,
   placeBadges,
-  placeHeart,
+  placeHearts,
   spreadPins,
   spreadStops,
   DAY_PIN,
@@ -404,8 +404,9 @@ describe("spreadPins", () => {
 
   it("reserves the final positions of wishlist hearts next to a hotel mark and number", () => {
     const occupied = [{ left: 84, right: 116, top: 80, bottom: 144 }]
-    const first = placeHeart(100, 80, occupied, 320, 320).y
-    const second = placeHeart(100, 110, occupied, 320, 320).y
+    const placed = placeHearts([{ x: 100, y: 80 }, { x: 100, y: 110 }], occupied, 320, 320)
+    const first = placed[0]!.y
+    const second = placed[1]!.y
     expect(Math.abs(first - second)).toBeGreaterThanOrEqual(44)
     for (const y of [first, second]) {
       expect(Math.abs(y - 96)).toBeGreaterThanOrEqual(38)
@@ -415,23 +416,20 @@ describe("spreadPins", () => {
 
   it("uses the next column when the gap above a heart is too small for its touch target", () => {
     const occupied = [16, 48, 120, 192].map(y => ({ left: 84, right: 116, top: y - 16, bottom: y + 16 }))
-    placeHeart(100, 264, occupied, 320, 320)
-    const next = placeHeart(100, 48, occupied, 320, 320)
+    const next = placeHearts([{ x: 100, y: 264 }, { x: 100, y: 48 }], occupied, 320, 320)[1]!
     expect(Math.abs(next.x - 100)).toBe(38)
     expect(next.y).toBe(48)
   })
 
   it("separates the full targets of two unfolded hearts pushed above a place card", () => {
     const occupied = [{ left: 8, right: 382, top: 182, bottom: 522 }]
-    const first = placeHeart(159, 200, occupied, 390, 530)
-    const second = placeHeart(159, 270, occupied, 390, 530)
-    expect(first.y).toBe(160)
-    expect(second.y).toBe(116)
+    const placed = placeHearts([{ x: 159, y: 200 }, { x: 159, y: 270 }], occupied, 390, 530)
+    expect(placed.map(({ y }) => y)).toEqual([160, 116])
   })
 
   it("steps sideways when the full column is blocked", () => {
     const occupied = [{ left: 10, right: 90, top: 0, bottom: 320 }]
-    expect(placeHeart(60, 100, occupied, 320, 320)).toEqual({ x: 112, y: 100 })
+    expect(placeHearts([{ x: 60, y: 100 }], occupied, 320, 320)).toEqual([{ x: 112, y: 100 }])
   })
 
   it("keeps the touch target below the day badge and fly button when panned to the top edge", () => {
@@ -439,7 +437,23 @@ describe("spreadPins", () => {
       { top: 12, left: 12, right: 164, bottom: 48 },
       { top: 56, left: 12, right: 120, bottom: 100 },
     ]
-    expect(placeHeart(70, 8, overlays, 390, 724)).toEqual({ x: 70, y: 122 })
+    expect(placeHearts([{ x: 70, y: 8 }], overlays, 390, 724)).toEqual([{ x: 70, y: 122 }])
+  })
+
+  it("repacks hearts side by side in the strip between the day chip, controls and place card", () => {
+    const boxes = [
+      { left: 12, right: 204, top: 12, bottom: 48 },
+      { left: 326, right: 378, top: 12, bottom: 192 },
+      { left: 8, right: 382, top: 85, bottom: 402 },
+    ]
+    const points = [{ x: 265, y: 130 }, { x: 235, y: 130 }]
+    const placed = placeHearts(points, boxes, 390, 410)
+    for (const { x, y } of placed) {
+      expect(x).toBeGreaterThanOrEqual(226)
+      expect(x).toBeLessThanOrEqual(304)
+      expect(y).toBeLessThanOrEqual(63)
+    }
+    expect(placed[0]!.x - placed[1]!.x).toBeGreaterThanOrEqual(44)
   })
 
   it("leaves pins that do not touch where they are", () => {
