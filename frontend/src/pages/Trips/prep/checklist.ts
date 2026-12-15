@@ -218,7 +218,7 @@ export function suggestChecklist(
 
   // Before you go
   if (home && abroad.length > 0) add("todo", "Check visa and entry requirements")
-  if (!domestic) add("todo", "Tell your bank you’re traveling", /tell\s+your\s+bank\s+you['’‘]re\s+travelling\b/i)
+  if (!domestic) add("todo", "Tell your bank you’re traveling", /^\s*tell\s+your\s+bank\s+you['’‘]re\s+travelling[.!?…]*\s*$/i)
   add("todo", "Download offline maps")
   add("todo", "Buy travel insurance")
   if (!domestic) add("todo", "Set up an eSIM or roaming")

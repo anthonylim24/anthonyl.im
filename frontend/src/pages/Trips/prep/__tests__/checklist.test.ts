@@ -249,6 +249,14 @@ describe("suggestChecklist", () => {
     const remaining = texts(trip, [{ text: "Driving licence" }, { text: "Tell your bank you’re travelling" }])
     expect(remaining).not.toContain(license)
     expect(remaining).not.toContain("Tell your bank you’re traveling")
+    expect(texts(trip, [{ text: "  Tell your BANK  you're travelling! " }])).not.toContain("Tell your bank you’re traveling")
+  })
+
+  it("still suggests notifying the bank when a different task mentions the old reminder", () => {
+    const trip = tripWith({ destinations: ["Tokyo"], timezone: "Asia/Tokyo" })
+    const reminder = "Tell your bank you’re traveling"
+    expect(texts(trip, [{ text: "Check whether you need to tell your bank you’re travelling" }], "US")).toContain(reminder)
+    expect(texts(trip, [{ text: "Tell your bank you’re travelling next year" }], "US")).toContain(reminder)
   })
 
   it("adds nothing the second time around", () => {
