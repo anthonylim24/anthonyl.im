@@ -19,7 +19,7 @@ test.describe('Orbit journey', () => {
     await next.click()
     const title = page.getByRole('textbox', { name: /^Name/ })
     await title.fill('A week in Lisbon')
-    await page.getByRole('button', { name: 'Draft with AI' }).click()
+    await page.getByRole('button', { name: 'Suggest an itinerary' }).click()
     await page.getByRole('button', { name: 'Plan myself' }).click()
     await page.getByRole('button', { name: 'Back', exact: true }).click()
     await expect(page.getByRole('button', { name: '1 week' })).toHaveAttribute('aria-pressed', 'true')
@@ -277,7 +277,14 @@ test('Orbit Wallet opens saved email locally and waits for review', async ({page
       ].join('\r\n')),
     })
     await expect(text).toHaveValue('Train to Porto\n\nFlight receipt\n\nDeparture at 09:45')
-    await expect(dialog.getByRole('button',{name:'Find bookings'})).toBeEnabled()
+    const dataTransfer = await page.evaluateHandle(() => {
+      const transfer = new DataTransfer()
+      transfer.items.add(new File(['Arrival at 12:30'], 'arrival.txt', { type: 'text/plain' }))
+      return transfer
+    })
+    await dialog.getByRole('button', { name: 'Open email or text file' }).dispatchEvent('drop', { dataTransfer })
+    await expect(text).toHaveValue('Train to Porto\n\nFlight receipt\n\nDeparture at 09:45\n\nArrival at 12:30')
+    await expect(dialog.getByRole('button',{name:'Extract bookings'})).toBeEnabled()
     expect(calls).toEqual([])
     await dialog.getByRole('button',{name:'Cancel'}).click()
     await expect(dialog).not.toBeVisible()

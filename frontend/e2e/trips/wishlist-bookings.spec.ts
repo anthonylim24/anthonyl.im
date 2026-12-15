@@ -507,7 +507,7 @@ test.describe('bookings by hand', () => {
       await field.fill(text)
 
       const parsed = page.waitForResponse((r) => r.url().endsWith(`/api/trips/${trip.id}/bookings/parse`))
-      await sheet.getByRole('button', { name: 'Find bookings' }).click()
+      await sheet.getByRole('button', { name: 'Extract bookings' }).click()
       const answer = await parsed
       expect(answer.status()).toBe(503)
       expect(((await answer.json()) as { error: string }).error).toBe('ai_not_configured')

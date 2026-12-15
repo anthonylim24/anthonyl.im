@@ -1,3 +1,5 @@
+import { ArrowRight } from "lucide-react"
+import { ItemIcon } from "../ItemIcon"
 import { Inbox } from "./inbox/Inbox"
 import { FlightTracker } from "./flights/FlightTracker"
 import { exportCalendar } from "../calendar/calendarMenu"
@@ -8,7 +10,8 @@ import { sx } from "@/styles/merge"
 import { externalMapsHref } from "@/lib/externalMaps"
 import { a } from "../atlas.stylex"
 import { BookingSummary } from "../bookings/BookingSummary"
-import { bookingTypeLabel } from "../bookings/kinds"
+import { zoneShortName } from "../bookings/lines"
+import { bookingForm, bookingTypeLabel } from "../bookings/kinds"
 import { clockText } from "../live/liveTrip"
 import { forecastLine, FAHRENHEIT } from "../forecast"
 import { useRouteCheck } from "./useRouteCheck"
@@ -18,7 +21,7 @@ import { isLocated } from "../map/geo"
 import { liveState } from "../live/liveTrip"
 import { useNow } from "../live/useNow"
 import { dayFull, makeItem, saveForLater, ideasFull } from "../tripEdits"
-import { dayZone, wallClock } from "../dayClock"
+import { dayZone, validZone, wallClock } from "../dayClock"
 import { Choice, Still } from "./Tools"
 import { addDetour, delayPlan, detours, fixed, swapForRain, type JourneyTools } from "./voyage"
 import type { ItineraryItem, TripDay } from "../types"
@@ -33,6 +36,14 @@ function Directions({item}:{item:ItineraryItem}) {
   return href ? <a {...sx(a.focusable,"voy-choice")} href={href} target="_blank" rel="noreferrer">Open in Maps ↗</a> : null
 }
 
+function Station({ name, date, time, zone }: { name: string; date: string; time?: string; zone: string }) {
+  return <div className="voy-station">
+    <small>{formatTripDate(date)} · {zoneShortName(date, time, zone)}</small>
+    <h3>{name}</h3>
+    {time && <time dateTime={date + "T" + time}>{time}</time>}
+  </div>
+}
+
 function Pass({item,trip,day,date,base,online,token}:Pick<JourneyTools,"trip"|"base"|"token"|"online"> & {day:TripDay;date:string;item:ItineraryItem}) {
   const [visible,show] = useState(false)
   useEffect(()=>{
@@ -43,27 +54,36 @@ function Pass({item,trip,day,date,base,online,token}:Pick<JourneyTools,"trip"|"b
     return ()=>{ clearTimeout(timer); document.removeEventListener("visibilitychange", hide) }
   },[visible])
   const status = item.status === "skipped" ? "Skipped" : item.reservation?.status ?? (item.status === "none" ? "Check status" : item.status)
-  return <article className="ph-no-capture">
-    <header><small>{bookingTypeLabel(item.reservation?.type)}</small>
-      <strong>{status}</strong></header>
-    <div className="voy-stub">
-      <div><small>{formatTripDate(date)}</small><h3>{item.title}</h3></div>
-      <time dateTime={date + (item.time ? "T"+item.time : "")}>
-        <strong>{formatClock(item.time) || "All day"}</strong>
-        <span>{dayZone(trip,day)}</span>
-      </time>
-    </div>
+  const booking = item.reservation
+  const form = bookingForm(booking?.type)
+  const transit = form === "ride" || form === "flight"
+  const zone = dayZone(trip, day)
+  return <article className="ph-no-capture sentry-block">
+    <header>
+      <small>
+        <ItemIcon kind={item.kind} reservationType={booking?.type} size={20} strokeWidth={1.75} aria-hidden />
+        {bookingTypeLabel(booking?.type)}{transit && booking?.number && " · " + booking.number}</small>
+      <strong data-status={status}>{status}</strong>
+    </header>
+    {transit && booking?.from && booking.to ? <div className="voy-route">
+      <Station name={booking.from} date={date} time={item.time} zone={zone}/>
+      <ArrowRight size={24} aria-hidden />
+      <Station name={booking.to} date={booking.endDate || date} time={item.endTime} zone={validZone(booking.endTimezone) || zone}/>
+    </div> : <div className="voy-stub">
+      <Station name={item.title} date={date} zone={zone}/>
+      <time dateTime={date + (item.time ? "T" + item.time : "")}>{item.time || "All day"}</time>
+    </div>}
     {item.status!=="skipped" && item.reservation?.type.trim().toLowerCase()==="flight" && <FlightTracker
       key={JSON.stringify([item.id,item.reservation.number,date,item.reservation.from,item.reservation.to])}
       online={online} token={token} tripId={trip.id} dayId={day.id} date={date} itemId={item.id} number={item.reservation.number}/>}
-    {item.reservation && <Choice active={visible} onClick={()=>show(!visible)}>{visible ? "Hide details" : "Show booking details"}</Choice>}
     {visible && <div className="voy-private"><BookingSummary item={item} day={{...day,date}} trip={trip}/>
       <p>Hides automatically after 90 seconds.</p></div>}
-    <div className="voy-row">
-      <Link {...sx(a.focusable,"voy-choice")} to={base+"/day/"+day.id+"#stop-"+encodeURIComponent(item.id)}>On itinerary →</Link>
-      {item.time && item.status!=="skipped" && <Choice onClick={()=>void exportCalendar(bookingReminder(trip,day,item))}>Save calendar reminder</Choice>}
+    <footer>
+      {booking && <button {...sx(a.focusable)} type="button" aria-expanded={visible} onClick={()=>show(!visible)}>{visible ? "Hide details" : "Details"}</button>}
+      <Link {...sx(a.focusable)} to={base+"/day/"+day.id+"#stop-"+encodeURIComponent(item.id)}>View on itinerary</Link>
+      {item.time && item.status!=="skipped" && <button {...sx(a.focusable)} type="button" onClick={()=>void exportCalendar(bookingReminder(trip,day,item))}>Add to calendar</button>}
       <Directions item={item}/>
-    </div>
+    </footer>
   </article>
 }
 
@@ -74,20 +94,18 @@ export function Wallet({trip,base,editable,online,importBookings,token}:JourneyT
     return day.items.flatMap((item,i)=>item.reservation || item.kind==="reservation" || item.status==="booked"
       ? [{item,day,date:dates[i]!}] : [])
   })
-  const shown = bookings.filter(({day,item,date})=>[item.title,day.city,date,item.reservation?.provider,bookingTypeLabel(item.reservation?.type)]
+  const shown = bookings.filter(({day,item,date})=>[item.title,day.city,date,item.reservation?.provider,item.reservation?.from,item.reservation?.to,item.reservation?.number,bookingTypeLabel(item.reservation?.type)]
     .join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return <>
-    <div className="voy-row"><p>{bookings.length} {bookings.length === 1 ? "booking" : "bookings"} · Shared with trip members{!online && " · Offline copy"}</p>
-      {online && editable && <Choice onClick={()=>importBookings()}>Import confirmations</Choice>}
-    </div>
-    {editable && <Inbox clientId={import.meta.env.VITE_GOOGLE_INBOX_CLIENT_ID} trip={trip} online={online} onReview={importBookings}/>}
+    <p className="voy-wallet-count">{bookings.length} {bookings.length === 1 ? "booking" : "bookings"} · Shared with trip members{!online && " · Offline copy"}</p>
     {bookings.length>1 && <input type="search" {...sx(a.focusable,"voy-input ph-no-capture")} value={query} onChange={e=>filter(e.target.value)}
       aria-label="Search bookings" placeholder="Search by name, city or provider"/>}
-    <div className="voy-tickets">
+    <div className="voy-tickets" aria-live="polite">
       {shown.map(({day,item,date})=><Pass date={date} key={item.id} online={online} token={token} trip={trip} base={base} day={day} item={item}/>)}
     </div>
-    {shown.some(({item})=>item.time && item.status!=="skipped") && <p>Calendar reminders use “Travel booking” and the scheduled time. Booking details stay out of the file.</p>}
+    {shown.some(({item})=>item.time && item.status!=="skipped") && <p className="voy-calendar-note">Calendar entries show only “Travel booking” and the scheduled time.</p>}
     {!bookings.length ? <p>Bookings added to any day will appear here.</p> : !shown.length && <p role="status">No matching bookings.</p>}
+    {editable && <Inbox clientId={import.meta.env.VITE_GOOGLE_INBOX_CLIENT_ID} trip={trip} online={online} onReview={importBookings}/>}
   </>
 }
 

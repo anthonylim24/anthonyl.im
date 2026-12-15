@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react"
-import { Check, Sparkles, Undo2 } from "lucide-react"
+import { Check, Compass, Undo2 } from "lucide-react"
 import type { ConciergeProposal } from "../../lib/conciergeGrounding"
 import { applyLabel, dayShort, describeChange, proposalDay } from "./conciergeProposal"
 import type { ProposalState } from "./tripChatApi"
@@ -84,7 +84,7 @@ export function ConciergeProposalCard({
           {state === "applied" ? (
             <Check {...sx(c.icon12)} strokeWidth={2.5} aria-hidden />
           ) : state === "pending" ? (
-            <Sparkles {...sx(c.icon12)} strokeWidth={2} aria-hidden />
+            <Compass {...sx(c.icon12)} strokeWidth={2} aria-hidden />
           ) : null}
           {EYEBROW[state]}
           {day ? ` · ${dayShort(day)}` : ""}

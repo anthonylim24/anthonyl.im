@@ -2,7 +2,7 @@ import { BuilderPreview, BuilderSteps, PlanChoice } from "./orbit/Builder"
 import { useLook } from "./orbit/look"
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowRight, Sparkles, Square } from "lucide-react"
+import { ArrowRight, Compass, Square } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
@@ -479,7 +479,7 @@ export function TripCreate() {
                 {...sx(c.aiToggle, useAi && c.aiToggleOn)}
                 onClick={() => setUseAi((v) => !v)}
               >
-                <Sparkles size={20} strokeWidth={1.5} aria-hidden {...sx(a.noShrink, a.accentText)} />
+                <Compass size={20} strokeWidth={1.5} aria-hidden {...sx(a.noShrink, a.accentText)} />
                 <span {...sx(a.grow)}>
                   <span {...sx(a.body, a.ink)} style={{ fontWeight: 600, display: "block" }}>
                     Draft the itinerary with AI
@@ -508,7 +508,7 @@ export function TripCreate() {
               <button type="submit" {...sx(a.btn, a.btnPrimary)}>Continue <ArrowRight size={18} aria-hidden /></button>
             ) : (
               <button type="submit" {...sx(a.btn, a.btnPrimary)} disabled={busy}>
-                {busy ? <Spinner /> : useAi ? <Sparkles size={16} strokeWidth={1.75} aria-hidden /> : <ArrowRight size={16} strokeWidth={1.75} aria-hidden />}
+                {busy ? <Spinner /> : <ArrowRight size={16} strokeWidth={1.75} aria-hidden />}
                 {busy ? (phase.k === "drafting" ? "Drafting…" : "Creating…") : useAi ? "Create and draft itinerary" : "Create trip"}
               </button>
             )}

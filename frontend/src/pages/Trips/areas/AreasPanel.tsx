@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { ChevronDown, MapPin, Sparkles } from "lucide-react"
+import { ChevronDown, MapPin, Compass } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { layout } from "@/styles/common.stylex"
 import type { GetToken } from "../../../effect/http"
@@ -111,7 +111,7 @@ export function AreasPanel({ trip, basePath, getToken, shownId, onShow }: AreasP
               {load.k === "loading" ? "Updating…" : plural(areas.length, "neighborhood")}
             </p>
             <p {...sx(ar.aiNote)}>
-              <Sparkles size={13} strokeWidth={1.75} aria-hidden />
+              <Compass size={13} strokeWidth={1.75} aria-hidden />
               Grouped by AI
             </p>
           </div>

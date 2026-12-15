@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { AlertCircle, Check, Sparkles, X } from "lucide-react"
+import { AlertCircle, Check, Compass, X } from "lucide-react"
 import { sx } from "@/styles/merge"
 import type { EnhancementRun, EnhancementSuggestion, SuggestionKind, Trip } from "../types"
 import { EMPTY_BRIEF, FIRST_TRY_HINT, type DraftBrief, type ReviewProgress } from "./aiBrief"
@@ -181,7 +181,7 @@ export function AiSheet({
             </button>
             {hasItems && !confirmReplace ? (
               <button type="button" {...sx(a.btn, a.btnPrimary)} onClick={() => setConfirmReplace(true)}>
-                <Sparkles size={16} strokeWidth={1.75} aria-hidden />
+                <Compass size={16} strokeWidth={1.75} aria-hidden />
                 Replace with a new draft
               </button>
             ) : (
@@ -193,7 +193,7 @@ export function AiSheet({
                   onClose()
                 }}
               >
-                <Sparkles size={16} strokeWidth={1.75} aria-hidden />
+                <Compass size={16} strokeWidth={1.75} aria-hidden />
                 {hasItems ? "Yes, replace my itinerary" : "Draft itinerary"}
               </button>
             )}
@@ -204,7 +204,7 @@ export function AiSheet({
               Cancel
             </button>
             <button type="button" {...sx(a.btn, a.btnPrimary)} onClick={() => submit()}>
-              <Sparkles size={16} strokeWidth={1.75} aria-hidden />
+              <Compass size={16} strokeWidth={1.75} aria-hidden />
               {text.trim() ? "Ask AI" : scope === "day" ? "Suggest stops" : "Review trip"}
             </button>
           </>
@@ -364,7 +364,7 @@ export function SuggestionsReview({
     <section {...sx(s.aiCard)} aria-label="AI suggestions">
       <div {...sx(a.between)}>
         <p {...sx(a.eyebrow, a.accentText)}>
-          <Sparkles size={12} strokeWidth={2} aria-hidden style={{ display: "inline", verticalAlign: "-1px", marginRight: 6 }} />
+          <Compass size={12} strokeWidth={2} aria-hidden style={{ display: "inline", verticalAlign: "-1px", marginRight: 6 }} />
           AI review
         </p>
         <button type="button" {...sx(a.iconBtn, a.iconBtnSm)} aria-label="Dismiss suggestions" onClick={onDismiss}>

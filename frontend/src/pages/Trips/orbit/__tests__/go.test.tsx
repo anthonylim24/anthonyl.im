@@ -119,11 +119,22 @@ describe("Go",()=>{
     expect(text).toContain("083000")
   })
 
+  it("pairs stations with local times and keeps the booking code private",()=>{
+    const item=makeItem({kind:"reservation",time:"17:30",endTime:"20:40",reservation:{
+      type:"train",status:"confirmed",number:"AP 182",from:"Lisbon, Santa Apolónia",to:"Porto, Campanhã",confirmation:"Private code",
+    }})
+    render(<MemoryRouter><Wallet {...props} trip={makeTrip({days:[{...day,items:[item]}]})}/></MemoryRouter>)
+    expect(screen.getByText("Train · AP 182")).toBeVisible()
+    expect(screen.getByText("Lisbon, Santa Apolónia").parentElement).toHaveTextContent("17:30")
+    expect(screen.getByText("Porto, Campanhã").parentElement).toHaveTextContent("20:40")
+    expect(screen.queryByText("Private code")).toBeNull()
+  })
+
   it("hides reservation credentials until revealed and hides them again in background",()=>{
     const item=makeItem({kind:"reservation",title:"Lisbon train",reservation:{type:"train",status:"confirmed",confirmation:"Secret 372"}})
     render(<MemoryRouter><Wallet {...props} trip={makeTrip({days:[{...day,items:[item]}]})}/></MemoryRouter>)
     expect(screen.queryByText("Secret 372")).toBeNull()
-    fireEvent.click(screen.getByRole("button",{name:"Show booking details"}))
+    fireEvent.click(screen.getByRole("button",{name:"Details"}))
     expect(screen.getByText("Secret 372")).toBeVisible()
     fireEvent(document,new Event("visibilitychange"))
     expect(screen.queryByText("Secret 372")).toBeNull()
