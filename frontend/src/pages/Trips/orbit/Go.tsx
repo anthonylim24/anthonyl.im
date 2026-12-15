@@ -1,7 +1,7 @@
 import { Inbox } from "./inbox/Inbox"
 import { FlightTracker } from "./flights/FlightTracker"
 import { exportCalendar } from "../calendar/calendarMenu"
-import { bookingReminder } from "./bookingReminder"
+import { bookingDates, bookingReminder } from "./bookingReminder"
 import { useState, useRef, useEffect } from "react"
 import { Link } from "react-router-dom"
 import { sx } from "@/styles/merge"
@@ -17,10 +17,10 @@ import { formatClock, formatTripDate } from "../meta"
 import { isLocated } from "../map/geo"
 import { liveState } from "../live/liveTrip"
 import { useNow } from "../live/useNow"
-import { dayFull, ideaToDay, addItem, makeItem, saveForLater, ideasFull } from "../tripEdits"
+import { dayFull, makeItem, saveForLater, ideasFull } from "../tripEdits"
 import { dayZone, wallClock } from "../dayClock"
 import { Choice, Still } from "./Tools"
-import { delayPlan, detours, fixed, swapForRain, type JourneyTools } from "./voyage"
+import { addDetour, delayPlan, detours, fixed, swapForRain, type JourneyTools } from "./voyage"
 import type { ItineraryItem, TripDay } from "../types"
 import { searchPlaces } from "../geocode"
 import { LIMITS } from "../limits"
@@ -33,7 +33,7 @@ function Directions({item}:{item:ItineraryItem}) {
   return href ? <a {...sx(a.focusable,"voy-choice")} href={href} target="_blank" rel="noreferrer">Open in Maps ↗</a> : null
 }
 
-function Pass({item,trip,day,base,online,token}:Pick<JourneyTools,"trip"|"base"|"token"|"online"> & {day:TripDay;item:ItineraryItem}) {
+function Pass({item,trip,day,date,base,online,token}:Pick<JourneyTools,"trip"|"base"|"token"|"online"> & {day:TripDay;date:string;item:ItineraryItem}) {
   const [visible,show] = useState(false)
   useEffect(()=>{
     if (!visible) return
@@ -47,17 +47,17 @@ function Pass({item,trip,day,base,online,token}:Pick<JourneyTools,"trip"|"base"|
     <header><small>{bookingTypeLabel(item.reservation?.type)}</small>
       <strong>{status}</strong></header>
     <div className="voy-stub">
-      <div><small>{formatTripDate(day.date)}</small><h3>{item.title}</h3></div>
-      <time dateTime={day.date + (item.time ? "T"+item.time : "")}>
+      <div><small>{formatTripDate(date)}</small><h3>{item.title}</h3></div>
+      <time dateTime={date + (item.time ? "T"+item.time : "")}>
         <strong>{formatClock(item.time) || "All day"}</strong>
         <span>{dayZone(trip,day)}</span>
       </time>
     </div>
     {item.status!=="skipped" && item.reservation?.type.trim().toLowerCase()==="flight" && <FlightTracker
-      key={JSON.stringify([item.id,item.reservation.number,day.date,item.reservation.from,item.reservation.to])}
-      online={online} token={token} tripId={trip.id} dayId={day.id} date={day.date} itemId={item.id} number={item.reservation.number}/>}
+      key={JSON.stringify([item.id,item.reservation.number,date,item.reservation.from,item.reservation.to])}
+      online={online} token={token} tripId={trip.id} dayId={day.id} date={date} itemId={item.id} number={item.reservation.number}/>}
     {item.reservation && <Choice active={visible} onClick={()=>show(!visible)}>{visible ? "Hide details" : "Show booking details"}</Choice>}
-    {visible && <div className="voy-private"><BookingSummary item={item} day={day} trip={trip}/>
+    {visible && <div className="voy-private"><BookingSummary item={item} day={{...day,date}} trip={trip}/>
       <p>Hides automatically after 90 seconds.</p></div>}
     <div className="voy-row">
       <Link {...sx(a.focusable,"voy-choice")} to={base+"/day/"+day.id+"#stop-"+encodeURIComponent(item.id)}>On itinerary →</Link>
@@ -69,8 +69,12 @@ function Pass({item,trip,day,base,online,token}:Pick<JourneyTools,"trip"|"base"|
 
 export function Wallet({trip,base,editable,online,importBookings,token}:JourneyTools){
   const [query,filter] = useState("")
-  const bookings = trip.days.flatMap(day=>day.items.filter(i=>i.reservation || i.kind==="reservation" || i.status==="booked").map(item=>({item,day})))
-  const shown = bookings.filter(({day,item})=>[item.title,day.city,day.date,item.reservation?.provider,bookingTypeLabel(item.reservation?.type)]
+  const bookings = trip.days.flatMap(day=>{
+    const dates = bookingDates(day)
+    return day.items.flatMap((item,i)=>item.reservation || item.kind==="reservation" || item.status==="booked"
+      ? [{item,day,date:dates[i]!}] : [])
+  })
+  const shown = bookings.filter(({day,item,date})=>[item.title,day.city,date,item.reservation?.provider,bookingTypeLabel(item.reservation?.type)]
     .join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return <>
     <div className="voy-row"><p>{bookings.length} {bookings.length === 1 ? "booking" : "bookings"} · Shared with trip members{!online && " · Offline copy"}</p>
@@ -80,7 +84,7 @@ export function Wallet({trip,base,editable,online,importBookings,token}:JourneyT
     {bookings.length>1 && <input type="search" {...sx(a.focusable,"voy-input ph-no-capture")} value={query} onChange={e=>filter(e.target.value)}
       aria-label="Search bookings" placeholder="Search by name, city or provider"/>}
     <div className="voy-tickets">
-      {shown.map(({day,item})=><Pass key={item.id} online={online} token={token} trip={trip} base={base} day={day} item={item}/>)}
+      {shown.map(({day,item,date})=><Pass date={date} key={item.id} online={online} token={token} trip={trip} base={base} day={day} item={item}/>)}
     </div>
     {shown.some(({item})=>item.time && item.status!=="skipped") && <p>Calendar reminders use “Travel booking” and the scheduled time. Booking details stay out of the file.</p>}
     {!bookings.length ? <p>Bookings added to any day will appear here.</p> : !shown.length && <p role="status">No matching bookings.</p>}
@@ -278,11 +282,9 @@ export function Surprise(props:JourneyTools & {day:TripDay}){
           const place=makeItem("place",item.title.slice(0,LIMITS.itemTitle))
           place.location={name:item.location.name.slice(0,LIMITS.locationName),source:"user",
             lat:item.location.lat,lng:item.location.lng,category:item.location.category,placeId:item.location.placeId,address:item.location.address?.slice(0,LIMITS.address)}
-          edit(doc=>{
-            const target=doc.days.find(d=>d.id===day.id)
-            if(!target || dayFull(target))return doc
-            return trip.ideas?.includes(item) ? ideaToDay(doc,item.id,day.id) : {...doc,days:addItem(doc.days,day.id,place)}
-          },{label:"Added detour",toast:true})
+          const before = next && isLocated(next) ? next.id : undefined
+          const ideaId = trip.ideas?.includes(item) ? item.id : undefined
+          edit(doc=>addDetour(doc,day.id,place,ideaId,before),{label:"Added detour",toast:true})
           setNearby(prev=>prev.filter(i=>i!==item))
           say("Added "+item.title+" to "+formatTripDate(day.date)+".")
         }}>Add to day</Choice>}

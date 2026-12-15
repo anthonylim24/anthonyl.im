@@ -41,11 +41,14 @@ test("suppresses additional provider calls when quota runs out",async()=>{
   expect(await lookup({...query,number:"BA23"})).toEqual({reason:"quota"})
   expect(calls).toBe(1)
 })
-test("checks trip membership and exact saved flight before a private status lookup",async()=>{
+test.each([true,false])("checks membership and saved departure date (overnight %s)",async overnight=>{
+  const date = overnight ? new Date(Date.parse(today)-86_400_000).toISOString().slice(0,10) : today
   const store = new MemoryTripStore()
   await store.create({
-    id:"trip-demo",ownerId:"traveller",name:"Trip",startDate:today,endDate:today,timezone:"UTC",collaborators:[],status:"active",tags:[],
-    days:[{id:"d",date:today,items:[{id:"i",kind:"reservation",title:"Personal",status:"booked",createdBy:"user",
+    id:"trip-demo",ownerId:"traveller",name:"Trip",startDate:date,endDate:date,timezone:"UTC",collaborators:[],status:"active",tags:[],
+    days:[{id:"d",date,items:[
+      {id:"dinner",time:"23:00",kind:overnight ? "place" : "section",title:"Dinner",status:"none",createdBy:"user"},
+      {id:"i",time:"01:00",kind:"reservation",title:"Personal",status:"booked",createdBy:"user",
       reservation:{type:"flight",number:"UA 123",status:"confirmed",confirmation:"Secret"}}]}],
     destinations:["London"],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),
   })
@@ -54,10 +57,11 @@ test("checks trip membership and exact saved flight before a private status look
     calls++
     return selectFlight([row],data,Date.now())
   }})
-  const post=(user:string,number:string)=>app.request("/trip-demo/flight-status",{method:"POST",headers:{authorization:user},
-    body:JSON.stringify({itemId:"i",dayId:"d",date:today,number})})
+  const post=(user:string,number:string,departure=today)=>app.request("/trip-demo/flight-status",{method:"POST",headers:{authorization:user},
+    body:JSON.stringify({itemId:"i",dayId:"d",date:departure,number})})
   expect((await post("stranger","UA123")).status).toBe(404)
   expect((await post("traveller","BA123")).status).toBe(409)
+  if(overnight) expect((await post("traveller","UA123",date)).status).toBe(409)
   expect(calls).toBe(0)
   const res=await post("traveller","UA123")
   expect(calls).toBe(1)

@@ -30,3 +30,11 @@ export type FlightSnapshot = {
   checked: number
 }
 export type TrackingResult = { flight: FlightSnapshot } | { reason: "outside" | "ambiguous" | "missing" | "disabled" | "quota" }
+
+/** A small-hours booking can belong to the next civil date on an overnight itinerary. */
+export function departureDate(date: string, start: number | null | undefined) {
+  if (start == null || start < 1440) return date
+  const midnight = new Date(date + "T00:00:00Z")
+  midnight.setUTCDate(midnight.getUTCDate() + 1)
+  return midnight.toISOString().slice(0, 10)
+}

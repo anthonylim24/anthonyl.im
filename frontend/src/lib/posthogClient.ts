@@ -102,7 +102,7 @@ export function maskInput(text: string, element?: HTMLElement): string {
  *  headers and body the recording SDK may gain access to in the future. */
 export function replayRequest<T extends { name: string }>(request: T): T | null {
   if (/^https:\/\/(?:gmail\.googleapis\.com|accounts\.google\.com|oauth2\.googleapis\.com)\//i.test(request.name)) return null
-  if (/\/api\/trips\/[^/]+\/bookings\/parse(?:[?#]|$)/.test(request.name)) return null
+  if (/\/api\/trips\/[^/]+\/(?:bookings\/parse|journal\/[^/?#]+|photo-landmark)(?:[?#]|$)/.test(request.name)) return null
   return { ...request, name: scrubText(request.name) }
 }
 

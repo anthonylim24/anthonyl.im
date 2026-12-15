@@ -1,4 +1,11 @@
+import { departureDate } from "../../../../../server/src/trips/flights/contract"
+import { dayStarts } from "../dayClock"
 import type { ItineraryItem, Trip, TripDay } from "../types"
+
+export function bookingDates(day: TripDay) {
+  return dayStarts(day.items.map(item => item.kind === "section" ? {} : item))
+    .map(start => departureDate(day.date, start))
+}
 
 // Whitelist calendar fields. Even a manually entered title may contain a
 // confirmation code, so a public calendar only gets the generic title.
@@ -11,6 +18,6 @@ export function bookingReminder(trip: Trip, day: TripDay, item: ItineraryItem): 
   }
   return {
     ...trip, name:"Travel booking", slug:"travel-booking",
-    days:[{...day, title:"", items:[reminder]}],
+    days:[{...day, date:bookingDates(day)[day.items.findIndex(i=>i.id===item.id)] ?? day.date, title:"", items:[reminder]}],
   }
 }

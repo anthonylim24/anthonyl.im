@@ -8,11 +8,11 @@ import { bodyLimit } from "hono/body-limit"
 import { applySuggestions, generateItinerary, type AppliedSuggestions, type Geocoder, type LlmCall, type WeatherFetcher } from "../trips/ai"
 import { createGoogleRoutes, type RoutesLookup } from "../trips/conciergeTools"
 import { createFlightLookup, type FlightLookup } from "../trips/flights/aviationstack"
-import { flightNumber, inLiveWindow } from "../trips/flights/contract"
+import { departureDate, flightNumber, inLiveWindow } from "../trips/flights/contract"
 import { checkJourney, routeCheck } from "../trips/routeCheck"
 import { streamTripChat } from "../trips/chat"
 import { createBookingParserFromKeys, type BookingParser } from "../trips/bookingParse"
-import { insertByTime, sortByTime } from "../trips/dayClock"
+import { insertByTime, planStarts, sortByTime } from "../trips/dayClock"
 import { config } from "../config"
 import { createRateLimit, userOrClientKey } from "../middleware/rateLimit"
 import { registerAreaRoutes } from "./tripAreas"
@@ -956,7 +956,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     const day = access.trip.days.find(d=>d.id===dayId)
     const item = day?.items.find(i=>i.id===itemId)
     const reservation = item?.reservation
-    if (!day || day.date!==date || item?.status==="skipped" || reservation?.type.trim().toLowerCase()!=="flight" ||
+    if (!day || !item || departureDate(day.date,planStarts(day.items)[day.items.indexOf(item)])!==date || item.status==="skipped" || reservation?.type.trim().toLowerCase()!=="flight" ||
         flightNumber(reservation.number)!==number) return c.json({error:"Flight changed. Reload the trip."},409)
     if (!inLiveWindow(date)) return c.json({reason:"outside"})
     if (!flights) return c.json({reason:"disabled"})

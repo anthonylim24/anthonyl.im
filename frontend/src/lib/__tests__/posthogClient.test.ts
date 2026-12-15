@@ -100,6 +100,9 @@ describe('private inbox data', () => {
       expect(replayRequest({ name: 'https://' + host + '/path', headers: { Authorization: 'secret' } })).toBeNull()
     }
     expect(replayRequest({ name: '/api/trips/example/bookings/parse', body: 'private' })).toBeNull()
+    for (const path of ['journal/day-1', 'photo-landmark']) {
+      expect(replayRequest({name:'https://example.org/api/trips/example/'+path, body:'private JPEG'})).toBeNull()
+    }
     const paste = { hasAttribute: () => false, closest: (selector: string) => selector === '.ph-no-capture' } as unknown as HTMLElement
     expect(maskInput('inbox', paste)).toBe('*****')
     expect(replayRequest({ name: 'https://example.org/path?q=1' })).toEqual({ name: 'https://example.org/path?[query]' })

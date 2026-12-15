@@ -251,7 +251,7 @@ export function Film({ trip, token, online, autoPlay = false }: JourneyTools & {
   return <section ref={player} className="reel" aria-label="Trip film" data-playing={playing}>
     {playing && audio && <Score context={audio} index={index}/>}
     <div ref={stage} className="reel-stage">
-      <div className="reel-plate" key={JSON.stringify([albumOwner, trip.id, day.id])}>
+      <div className="reel-plate ph-no-capture sentry-block" key={JSON.stringify([albumOwner, trip.id, day.id])}>
         <Portrait online={online} token={token} scene={scene} owner={albumOwner} trip={trip.id}/>
         <Chart route={scene.route}/>
         <div className="reel-caption" aria-live={playing ? "off" : "polite"}>
@@ -298,7 +298,7 @@ export function Journal({ trip, token, online, editable, edit, studio, recap }: 
     </div>
     <div className="reel-spread">
       <div>
-        <div className="reel-frame" key={JSON.stringify([albumOwner, trip.id, day.id])}>
+        <div className="reel-frame ph-no-capture sentry-block" key={JSON.stringify([albumOwner, trip.id, day.id])}>
           <Portrait online={online} token={token} scene={scene} owner={albumOwner} trip={trip.id} album/>
         </div>
         {albumOwner && <p>Photos start in this browser. Sync a resized copy to your other devices privately. Removing a day or leaving the trip removes its account photos.</p>}

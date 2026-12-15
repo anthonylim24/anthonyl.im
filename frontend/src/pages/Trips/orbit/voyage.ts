@@ -3,7 +3,8 @@ import type { UndoMark } from "../editorMachine"
 import type { GetToken } from "../tripsApi"
 import type { DayForecast } from "../forecast"
 import { clockMinutes, dayStarts, dayEnd, zonedEpoch, wallClock } from "../dayClock"
-import { dayFull, ideaToDay, moveItemToDay, saveForLater } from "../tripEdits"
+import { arrival, isoOf, parseDate } from "../calendar/bookingTime"
+import { addItem, dayFull, ideaToDay, moveItemToDay, saveForLater } from "../tripEdits"
 import { isLocated, distanceMeters, splitDay } from "../map/geo"
 import { themeOf } from "../ideas/themes"
 
@@ -41,6 +42,9 @@ export function delayPlan(day: TripDay, id: string, delay: number, zone = day.ti
   const { planned } = splitDay(day)
   const at = planned.findIndex(i => i.id === id)
   if (at < 0 || !Number.isInteger(delay) || delay <= 0) return []
+  const date = parseDate(day.date)
+  if (!date) return []
+  const instant = (minute: number) => zonedEpoch(day.date, minute, zone)
   const starts = dayStarts(planned)
   if (starts[at] == null) return []
   const rows: ItineraryItem[] = []
@@ -60,6 +64,10 @@ export function delayPlan(day: TripDay, id: string, delay: number, zone = day.ti
     rows.push({ ...item, time: displayTime(start+delay), endTime: end === null ? undefined : displayTime(end+delay) })
   }
   const moved = new Map(rows.map(i => [i.id,i]))
+  const shifted = rows.map(row => {
+    const start = clockMinutes(row.time)!
+    return { start: instant(start), previous: instant(start-delay), end: instant(clockMinutes(row.endTime) ?? start+1) }
+  })
   const after = dayStarts(planned.map(i=>moved.get(i.id) ?? i))
   for (const [index,item] of planned.entries()) {
     const t = starts[index]
@@ -67,14 +75,23 @@ export function delayPlan(day: TripDay, id: string, delay: number, zone = day.ti
     // A start crossing noon can silently turn a later 05:30 into next day.
     if (after[index] !== t + (moved.has(item.id) ? delay : 0)) return []
     if (moved.has(item.id) || item.status === "skipped") continue
-    const end = dayEnd(t,item.endTime) ?? t+1
-    if (rows.some(row => {
-      const start = clockMinutes(row.time)!
-      return t < (clockMinutes(row.endTime) ?? start+1) && end > start
-        || (t >= start-delay && t <= start)
-    })) return []
+    const start = instant(t)
+    const landed = arrival(item, { zone, date, minutes: t })
+    const end = landed?.zone
+      ? zonedEpoch(isoOf(landed.date), landed.minutes, landed.zone)
+      : instant(dayEnd(t,item.endTime) ?? t+1)
+    if (shifted.some(row => (start < row.end && end > row.start)
+      || (start >= row.previous && start <= row.start))) return []
   }
   return rows
+}
+
+// Recheck the endpoint in the latest trip before removing a wishlist item.
+export function addDetour(doc: Trip, dayId: string, place: ItineraryItem, ideaId?: string, before?: string) {
+  const target = doc.days.find(d => d.id === dayId)
+  if (!target || dayFull(target)) return doc
+  if (before && !splitDay(target).planned.some(i => i.id === before && i.status !== "skipped")) return doc
+  return ideaId ? ideaToDay(doc,ideaId,dayId,before) : {...doc,days:addItem(doc.days,dayId,place,before)}
 }
 
 export function detours(ideas: ItineraryItem[], here: {lat:number;lng:number}, minutes: number, mood: string, next = here) {

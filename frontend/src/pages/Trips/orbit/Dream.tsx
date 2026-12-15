@@ -174,7 +174,7 @@ function GalleryView({ trip, base, token, editable, edit, online, instagram }: J
   const days = new Map(trip.days.flatMap(day => day.items.map(item => [item.id, day] as const)))
   const busy = term && key!==matches?.key
   return <>
-    <div className="voy-row dream-import">
+    <div className="voy-row dream-import ph-no-capture sentry-block">
       <input ref={input} {...sx(a.srOnly)} type="file" multiple accept="image/jpeg,image/png,image/webp" tabIndex={-1}
         aria-label="Local inspiration photos" onChange={e=>{
           const files=Array.from(e.target.files ?? [])
@@ -188,7 +188,7 @@ function GalleryView({ trip, base, token, editable, edit, online, instagram }: J
       <Choice onClick={()=>input.current?.click()}><Camera size={17} aria-hidden/> {shots.length ? "Replace photos" : "Add photos"}</Choice>
       {online && editable && <Choice onClick={instagram}>Import from Instagram</Choice>}
     </div>
-    {shot && <section className="dream-photos" aria-label="Photo inspiration">
+    {shot && <section className="dream-photos ph-no-capture sentry-block" aria-label="Photo inspiration">
       <img key={shot.url} src={shot.url} alt={shot.place?.title || "Selected inspiration photo"} onError={()=>say("This image could not be decoded.")}/>
       <div>
         <small>Photo {index+1} / {shots.length}</small>
@@ -243,7 +243,7 @@ function GalleryView({ trip, base, token, editable, edit, online, instagram }: J
         const day = added && days.get(added.id)
         const picture = added && shots.find(s=>s.place?.id===added.id)
         const nearest = !day && isLocated(item) ? trip.days.flatMap((d,n) => d.items.filter(isLocated).map(i => ({n,meters:distanceMeters(item.location,i.location)}))).reduce((a,b)=>a.meters<b.meters?a:b,{n:0,meters:Infinity}) : undefined
-        return <article key={item.id} className="voy-print">
+        return <article key={item.id} className="voy-print ph-no-capture sentry-block">
           {picture ? <img src={picture.url} className="voy-photo" alt=""/> : <Still item={item} city={trip.destinations[0] ?? ""} seed={item.title}/>}
           <div><small>{day ? day.date : nearest && nearest.meters<50000 ? "Near day "+(nearest.n+1)+" · "+(nearest.meters/1000).toFixed(1)+" km" : item.location?.category || "Inspiration"}</small>
             <h3>{item.title}</h3><p>{item.location?.address}</p>
