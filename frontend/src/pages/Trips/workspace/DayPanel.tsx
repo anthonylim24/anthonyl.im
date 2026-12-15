@@ -191,18 +191,18 @@ const Sortable = memo(function Sortable(props: SortableProps) {
 
 /**
  * The way into a stop: "940 m · 12 min walk · 1 h 08 free", then "Leave by
- * 3:18 PM" on its own line. `wet`: the WMO code of what falls on the way, drawn
+ * 3:18 PM", wrapping on narrow screens. `wet`: the WMO code of what falls on the way, drawn
  * after the journey as on the timeline.
  */
 function LegRow({ leg, wet }: { leg: Leg; wet: number | null }) {
   const Wet = wet === null ? null : weatherKind(wet).icon
   return (
-    <div {...sx(s.item)} aria-hidden>
-      <div {...sx(s.gutter)} style={{ paddingTop: 0 }}>
+    <div {...sx(s.item)} role="group" aria-label="Travel to this stop">
+      <div {...sx(s.gutter, s.legRail)} aria-hidden>
         <span {...sx(s.gutterLine, "trips-gutterLine")} />
+        <span {...sx(s.legGlyph)}>{leg.mode === "overlap" ? <TimerOff size={14} strokeWidth={2} aria-hidden /> : <ModeIcon mode={leg.mode} />}</span>
       </div>
       <p {...sx(s.leg)}>
-        <span {...sx(s.legGlyph)}>{leg.mode === "overlap" ? <TimerOff size={12} strokeWidth={2} aria-hidden /> : <ModeIcon mode={leg.mode} />}</span>
         <span>
           <Parts
             parts={[

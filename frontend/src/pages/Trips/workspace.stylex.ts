@@ -848,23 +848,32 @@ export const ws = stylex.create({
     ":active": { cursor: "grabbing" },
     [HOVER]: { ":hover": { color: "var(--trips-ink)", backgroundColor: "var(--trips-sunken)" } },
   },
-  // The mode's glyph, then the words; "Leave by" on a second line under the words.
-  // The glyph sits on the first line, not halfway down a leg that wraps.
-  leg: {
+  // A mode interrupts the route line halfway between the two pins.
+  legRail: { paddingTop: 0, justifyContent: "center" },
+  legGlyph: {
+    position: "relative",
     display: "grid",
-    gridTemplateColumns: "auto minmax(0, 1fr)",
-    alignItems: "start",
-    columnGap: "0.375rem",
+    placeItems: "center",
+    width: "1.25rem",
+    height: "1.25rem",
+    backgroundColor: "var(--trips-canvas)",
+    color: "var(--trips-ink-secondary)",
+  },
+  leg: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: "1rem",
     margin: 0,
+    paddingInline: "0.5rem",
     paddingBlock: "0.125rem",
     fontFamily: "var(--trips-mono)",
-    fontSize: "0.6875rem",
+    fontVariantNumeric: "tabular-nums",
+    fontSize: "0.75rem",
     lineHeight: "1rem",
-    letterSpacing: "0.03em",
-    color: "var(--trips-ink-tertiary)",
+    color: "var(--trips-ink-secondary)",
   },
-  legGlyph: { display: "flex", alignItems: "center", height: "1rem" },
-  legLeave: { gridColumn: 2, color: "var(--trips-ink-secondary)" },
+  legLeave: { color: "var(--trips-ink)", fontWeight: 600 },
   legWet: { display: "inline", verticalAlign: "-0.125rem" },
   // Today's finished stops, folded: in the cards' column, spaced like a card.
   // Flush on a phone: the next stop still to come has to clear the tab bar.
