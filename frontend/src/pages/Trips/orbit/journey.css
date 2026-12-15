@@ -193,11 +193,8 @@
     & article {
       min-width:0;
       overflow-wrap:anywhere;
-      background:var(--trips-surface);
-      border-radius:1.25rem;
-      box-shadow:var(--trips-shadow-2);
-      &[data-current] {outline:2px solid var(--brand);}
-      & > p {padding:1rem 1.25rem;font-size:.875rem;color:var(--trips-ink-secondary);}
+      &[data-current] .orbit-day-meta {color:var(--brand);border-color:currentColor;}
+      & > p {padding:1rem .25rem;font-size:.875rem;color:var(--trips-ink-secondary);}
     }
   }
   & .orbit-day-cover {
@@ -207,7 +204,7 @@
     gap:.5rem;
     min-height:8.5rem;
     padding:1.1rem 2.7rem 1.1rem 1.25rem;
-    border-radius:1.25rem 1.25rem 0 0;
+    border-radius:var(--orbit-control);
     &::before {
       background:linear-gradient(0deg,#060f21f5,#071322b5 46%,transparent 90%),linear-gradient(90deg,#07132266,transparent);
       border-radius:inherit;
@@ -219,7 +216,7 @@
     &:hover h3 {text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px;}
   }
   & .orbit-day-meta {
-    padding:.6rem 1.25rem;
+    padding:.6rem .25rem;
     min-height:46px;
     border-bottom:1px solid var(--trips-line);
     font-size:.825rem;
@@ -227,14 +224,13 @@
   & .orbit-stop {
     display:flex;
     align-items:center;
-    margin-inline:.625rem;
     border-bottom:1px solid var(--trips-line);
     & a {
       flex:1;
       display:flex;
       gap:.875rem;
       align-items:center;
-      padding:.7rem;
+      padding:.7rem .25rem;
       min-height:54px;
       border-radius:.75rem;
       font-size:.94rem;
@@ -244,16 +240,17 @@
     & small {
       display:block;
       margin-bottom:.18rem;
-      font:500 .72rem/1.35 var(--trips-mono);
-      color:var(--trips-ink-tertiary);
+      font:400 .8125rem/1.35 var(--trips-mono);
+      color:var(--trips-ink-secondary);
     }
     & svg {flex-shrink:0;color:var(--trips-ink-secondary);}
     & button:hover svg {color:var(--brand);}
   }
-  & .orbit-add {margin:.45rem .6rem;padding-inline:.7rem;font-size:.9rem;font-weight:550;}
+  & .orbit-add {margin-block:.45rem;padding-inline:.25rem;font-size:.9rem;font-weight:550;}
   & .orbit-progress {
+    font:400 .8125rem/1.5 var(--trips-mono);
     overflow-wrap:anywhere;
-    & input {accent-color:var(--trips-action);min-height:44px;width:100%;cursor:ew-resize;}
+    & input {accent-color:var(--brand);min-height:44px;width:100%;cursor:ew-resize;}
   }
   & .trips-dayHead :is(.trips-day-title-input,h2) {
     font-family:var(--orbit-serif);
@@ -278,7 +275,7 @@
 :root[data-trips-look="orbit"] {
   & .orbit-pass {
     padding-left:clamp(1rem,4vw,4rem);
-    & .orbit-when {font-size:1rem;font-weight:550;color:var(--trips-ink-secondary);}
+    & .orbit-when {font:400 .875rem/1.5 var(--trips-mono);color:var(--trips-ink-secondary);}
     & [aria-live] h1 {
       font-family:var(--orbit-serif);
       font-weight:400;
@@ -294,13 +291,11 @@
       gap:.5rem;
       color:var(--trips-ink-secondary);
       margin-top:.75rem;
-      font-size:.9375rem;
+      font:400 .8125rem/1.5 var(--trips-mono);
     }
     & .orbit-stamp {
-      font:400 .6875rem/1.5 var(--trips-mono);
-      letter-spacing:.08em;
-      text-transform:uppercase;
-      gap:1rem;
+      gap:.25rem 1rem;
+      & time {font-size:1.125rem;color:var(--brand);}
     }
   }
   & .trips-library-title {font-size:1.125rem;letter-spacing:-.02em;font-weight:600;}

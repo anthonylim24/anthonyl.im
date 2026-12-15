@@ -92,7 +92,7 @@ export const orbit = stylex.create({
     color: { default: "var(--trips-ink-secondary)", ":hover": ink },
     ":focus-visible": { boxShadow: focus },
   },
-  active: { color: ink, borderBottomColor: ink },
+  active: { color: "var(--brand)", borderBottomColor: "var(--brand)" },
   label: { display: "grid", gap: ".25rem", minWidth: 0 },
   name: {
     fontSize: "1rem",
