@@ -151,7 +151,7 @@ export function Replan({day,editable,edit,trip,forecast,online,token}:JourneyToo
   const flexible=splitDay(day).planned.filter(i=>i.kind==="place" && !fixed(i) && i.status!=="skipped" && (intent!=="Delay" || i.time))
   const sky=forecast.get(day.id)
   const start=flexible.find(i=>i.id===id) ?? flexible[0]
-  const changes=intent==="Delay" ? delayPlan(day,start?.id ?? "",delay,dayZone(trip,day)) : []
+  const changes=intent==="Delay" ? delayPlan(day,start?.id ?? "",delay,dayZone(trip,day),trip) : []
   const alternatives = intent==="Rain plan" && start ? (trip.ideas ?? [])
     .filter(i=>i.kind==="place" && !fixed(i) && i.status!=="skipped" && /museum|gallery|indoor|theat(er|re)|cinema|aquarium/i.test(i.title+" "+i.location?.category))
     .map(i=>({item:i,meters:isLocated(i) && isLocated(start) ? distanceMeters(i.location,start.location):null}))
@@ -191,7 +191,7 @@ export function Replan({day,editable,edit,trip,forecast,online,token}:JourneyToo
         {editable && <Choice onClick={()=>{
           edit(doc=>({...doc,days:doc.days.map(d=>{
             if(d.id!==day.id)return d
-            const update=delayPlan(d,start.id,delay,dayZone(doc,d))
+            const update=delayPlan(d,start.id,delay,dayZone(doc,d),doc)
             if (changes.length!==update.length || changes.some((i,n)=>i.id!==update[n]?.id || i.time!==update[n]?.time || i.endTime!==update[n]?.endTime)) return d
             return {...d,items:d.items.map(i=>update.find(j=>i.id===j.id) ?? i)}
           })}),{label:"Adjusted schedule",toast:true})

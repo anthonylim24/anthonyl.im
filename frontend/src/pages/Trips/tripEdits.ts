@@ -83,7 +83,7 @@ export function setItemTime(days: TripDay[], dayId: string, itemId: string, time
     const at = day.items.findIndex((i) => i.id === itemId)
     if (at < 0) return day
     const item: ItineraryItem = { ...day.items[at]!, time }
-    if (time && at > planEnd(day.items)) return { ...day, items: insertByTime(day.items.filter((_, i) => i !== at), item) }
+    if (time && (at > planEnd(day.items) || firstBookingTime(day.items[at]!, item))) return { ...day, items: insertByTime(day.items.filter((_, i) => i !== at), item) }
     return { ...day, items: day.items.map((existing, i) => (i === at ? item : existing)) }
   })
 }
@@ -99,16 +99,27 @@ export function unparkDay(days: TripDay[], dayId: string): TripDay[] {
   })
 }
 
+// Manual bookings are appended without a departure. Place the first clock
+// value on the chosen date, but respect deliberate ordering on later edits.
+function firstBookingTime(previous: ItineraryItem, item: ItineraryItem) {
+  return item.kind === "reservation" && !previous.time && clockMinutes(item.time) !== null
+}
+
 export function updateItem(
   days: TripDay[],
   dayId: string,
   itemId: string,
   patch: Partial<Omit<ItineraryItem, "id">>,
 ): TripDay[] {
-  return mapDay(days, dayId, (day) => ({
-    ...day,
-    items: day.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)),
-  }))
+  return mapDay(days, dayId, (day) => {
+    const previous = day.items.find(i => i.id === itemId)
+    if (!previous) return day
+    const item = { ...previous, ...patch }
+    const items = firstBookingTime(previous, item)
+      ? insertByTime(day.items.filter(i => i !== previous), item)
+      : day.items.map(i => i === previous ? item : i)
+    return { ...day, items }
+  })
 }
 
 export function removeItem(days: TripDay[], dayId: string, itemId: string): TripDay[] {

@@ -2,7 +2,8 @@ import type { Trip, TripDay, ItineraryItem } from "../types"
 import type { UndoMark } from "../editorMachine"
 import type { GetToken } from "../tripsApi"
 import type { DayForecast } from "../forecast"
-import { clockMinutes, dayStarts, dayEnd, zonedEpoch, wallClock } from "../dayClock"
+import { bookingForm } from "../bookings/kinds"
+import { clockMinutes, dayStarts, validZone, dayEnd, zonedEpoch, wallClock } from "../dayClock"
 import { arrival, isoOf, parseDate } from "../calendar/bookingTime"
 import { addItem, dayFull, ideaToDay, moveItemToDay, saveForLater } from "../tripEdits"
 import { isLocated, distanceMeters, splitDay } from "../map/geo"
@@ -38,7 +39,7 @@ export const displayTime = (t: number) => [Math.floor(t/60)%24,t%60].map(x => St
 
 // Move a contiguous block, never a reservation. Don't create a collision
 // with the next appointment or silently roll a stop onto a different date.
-export function delayPlan(day: TripDay, id: string, delay: number, zone = day.timezone || "UTC") {
+export function delayPlan(day: TripDay, id: string, delay: number, zone = day.timezone || "UTC", trip?: Pick<Trip, "days" | "timezone">) {
   const { planned } = splitDay(day)
   const at = planned.findIndex(i => i.id === id)
   if (at < 0 || !Number.isInteger(delay) || delay <= 0) return []
@@ -68,6 +69,20 @@ export function delayPlan(day: TripDay, id: string, delay: number, zone = day.ti
     const start = clockMinutes(row.time)!
     return { start: instant(start), previous: instant(start-delay), end: instant(clockMinutes(row.endTime) ?? start+1) }
   })
+  // A rental or stay reserves two appointments, leaving the time between free.
+  // Its return can be on this day even when the pickup is on an earlier day.
+  const hits = (time: number) => shifted.some(row => row.previous <= time && time < row.end)
+  for (const source of trip?.days ?? [day]) {
+    for (const item of splitDay(source).planned) {
+      const r = item.reservation
+      if (!r || item.status === "skipped" || !r.endDate || !item.endTime) continue
+      const form = bookingForm(r.type)
+      if (form !== "stay" && form !== "car") continue
+      const minutes = clockMinutes(item.endTime)
+      const endZone = validZone(r.endTimezone) ?? validZone(source.timezone) ?? validZone(trip?.timezone) ?? zone
+      if (minutes !== null && parseDate(r.endDate) && hits(zonedEpoch(r.endDate, minutes, endZone))) return []
+    }
+  }
   const after = dayStarts(planned.map(i=>moved.get(i.id) ?? i))
   for (const [index,item] of planned.entries()) {
     const t = starts[index]
@@ -76,6 +91,13 @@ export function delayPlan(day: TripDay, id: string, delay: number, zone = day.ti
     if (after[index] !== t + (moved.has(item.id) ? delay : 0)) return []
     if (moved.has(item.id) || item.status === "skipped") continue
     const start = instant(t)
+    const form = bookingForm(item.reservation?.type)
+    if (form === "stay" || form === "car") {
+      if (hits(start)) return []
+      const drop = dayEnd(t, item.endTime)
+      if (!item.reservation?.endDate && drop !== null && hits(instant(drop))) return []
+      continue
+    }
     const landed = arrival(item, { zone, date, minutes: t })
     const end = landed?.zone
       ? zonedEpoch(isoOf(landed.date), landed.minutes, landed.zone)

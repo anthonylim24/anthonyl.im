@@ -1,3 +1,5 @@
+import { newBooking } from "../../bookings/addBookings"
+import { addItem, setItemTime, updateItem } from "../../tripEdits"
 import { bookingReminder } from "../bookingReminder"
 import { tripToIcs } from "../../calendar/ics"
 import { MemoryRouter } from "react-router-dom"
@@ -18,6 +20,34 @@ afterEach(()=>{
 })
 
 describe("Go",()=>{
+  it("keeps the selected date for a new early flight and respects deliberate later edits",()=>{
+    const flight = newBooking("flight")
+    const dinner = makeItem({id:"dinner",time:"18:00"})
+    const days = addItem([{...day,items:[dinner]}],day.id,flight)
+    for (const updated of [updateItem(days,day.id,flight.id,{time:"05:00"}),setItemTime(days,day.id,flight.id,"05:00")]) {
+      const result = updated[0]!
+      expect(result.items.map(i=>i.id)).toEqual([flight.id,dinner.id])
+      expect(bookingReminder(props.trip,result,result.items[0]!).days[0]!.date).toBe(day.date)
+    }
+    const late = {...day,items:[dinner,{...flight,time:"01:00"}]}
+    expect(updateItem([late],day.id,flight.id,{time:"01:30"})[0]!.items[1]!.id).toBe(flight.id)
+  })
+
+  it.each(["car","hotel"])("protects both %s appointments without blocking the day between them",type=>{
+    const rental = makeItem({id:"rental",kind:"reservation",time:"09:00",endTime:"10:00",
+      reservation:{type,status:"confirmed",endDate:"2026-07-11"}})
+    const walk = makeItem({id:"walk",time:"13:00",endTime:"14:00"})
+    const first = {...day,items:[rental,walk]}
+    const second = {...props.trip.days[1]!,items:[{...walk,id:"museum",time:"09:00",endTime:"10:00"}]}
+    const trip = makeTrip({days:[first,second]})
+    expect(delayPlan(first,walk.id,30,trip.timezone,trip)).toHaveLength(1)
+    expect(delayPlan(second,"museum",30,trip.timezone,trip)).toEqual([])
+    const collision = {...walk,time:"08:00",endTime:"09:00"}
+    expect(delayPlan({...day,items:[collision,rental]},walk.id,30)).toEqual([])
+    const sameDay = {...rental,endTime:"14:00",reservation:{type,status:"confirmed" as const}}
+    expect(delayPlan({...day,items:[sameDay,walk]},walk.id,30)).toEqual([])
+  })
+
   it.each([false,true])("keeps calendar, Wallet and flight search on the actual departure date (overnight %s)", overnight=>{
     const flight = makeItem({id:"flight",kind:"reservation",time:"01:00",reservation:{type:"flight",status:"confirmed",number:"BA117"}})
     const earlier = makeItem({id:"previous",time:"23:00",kind:overnight ? "place" : "section"})
