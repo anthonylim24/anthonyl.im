@@ -7,6 +7,8 @@ import { LIMITS } from "../limits"
 import { ACCENT_LABEL, dayCount, formatTripDate, plural, resolveAccent, TRIP_ACCENTS } from "../meta"
 import type { Trip, TripAccent, TripStatus } from "../types"
 import { a } from "../atlas.stylex"
+import { create } from "../index.stylex"
+import { useLook } from "../orbit/look"
 import { ws as s } from "../workspace.stylex"
 import { CityField } from "../components/CityField"
 import { composing } from "@/lib/ime"
@@ -91,7 +93,7 @@ interface Choice<T extends string> {
   disabled?: boolean
 }
 
-/** A radio group of option cards: one tab stop, arrows move the choice. */
+/** One tab stop per group, arrows move the choice. */
 function Choices<T extends string>({
   label,
   options,
@@ -103,6 +105,7 @@ function Choices<T extends string>({
   value: T | null
   onChange: (value: T) => void
 }) {
+  const atlas = useLook() === "atlas"
   const groupRef = useRef<HTMLDivElement>(null)
   const enabled = options.filter((option) => !option.disabled)
   const tabStop = value ?? enabled[0]?.value
@@ -128,12 +131,12 @@ function Choices<T extends string>({
             data-value={option.value}
             disabled={option.disabled}
             tabIndex={option.value === tabStop ? 0 : -1}
-            {...sx(d.choice, on && d.choiceOn)}
+            {...sx(d.choice, atlas ? d.planRow : [d.orbitChoice, on && d.choiceOn])}
             onClick={() => onChange(option.value)}
           >
             <span {...sx(d.dot, on && d.dotOn)} aria-hidden />
-            <span {...sx(d.choiceText)}>
-              <span {...sx(d.choiceTitle)}>{option.title}</span>
+            <span {...sx(a.stack, atlas ? d.choiceText : d.orbitChoiceText)}>
+              <span {...sx(d.choiceTitle, atlas && on && create.selected)}>{option.title}</span>
               {option.hint && <span {...sx(d.choiceHint)}>{option.hint}</span>}
             </span>
           </button>
@@ -159,6 +162,7 @@ function DetailsDialogView({
   /** Older callers: the trip with the changes applied to `trip`. Ignored when `onApply` is set. */
   onSave?: (next: Trip) => void
 }) {
+  const atlas = useLook() === "atlas"
   const [session, setSession] = useState(() => startSession(trip))
   const formId = useId()
 
@@ -277,13 +281,13 @@ function DetailsDialogView({
       accent={accent}
       footer={
         <>
-          <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={onClose}>
+          <button type="button" {...sx(a.btn, atlas ? a.btnGhost : a.btnSecondary)} onClick={onClose}>
             Cancel
           </button>
           <button
             type="submit"
             form={formId}
-            {...sx(a.btn, removing ? a.btnDanger : a.btnPrimary)}
+            {...sx(a.btn, removing ? a.btnDanger : a.btnPrimary, atlas && d.action)}
             disabled={invalid || waiting || Boolean(lookup)}
           >
             {saveLabel}
@@ -294,8 +298,7 @@ function DetailsDialogView({
       {open && (
         <form
           id={formId}
-          {...sx(a.stack)}
-          style={{ gap: "1.125rem" }}
+          {...sx(a.stack, atlas ? [d.form, "trips-planner trips-create"] : d.orbitForm)}
           onSubmit={(event) => {
             event.preventDefault()
             save()
@@ -305,7 +308,7 @@ function DetailsDialogView({
             if (event.key === "Enter" && composing(event)) event.preventDefault()
           }}
         >
-          <label>
+          <label {...sx(atlas && "trips-step")}>
             <span {...sx(a.label)}>Name</span>
             <input
               value={form.name}
@@ -315,7 +318,7 @@ function DetailsDialogView({
               onChange={(event) => setForm({ name: event.target.value })}
             />
           </label>
-          <div>
+          <div {...sx(atlas && "trips-step")}>
             <label htmlFor={`${formId}-where`} {...sx(a.label)}>
               Where
             </label>
@@ -338,7 +341,7 @@ function DetailsDialogView({
               {whereNote}
             </p>
           </div>
-          <div>
+          <div {...sx(atlas && "trips-step")}>
             <span {...sx(a.label)}>Dates</span>
             <DateRange
               start={form.startDate}
@@ -380,7 +383,7 @@ function DetailsDialogView({
             )}
             {waiting && <p {...sx(a.hint)}>Choose what happens to your plans to save the new dates.</p>}
             {lostDays.length > 0 && (
-              <div {...sx(d.outside)} role="group" aria-labelledby={`${formId}-lost`}>
+              <div {...sx(atlas ? d.outside : d.orbitOutside)} role="group" aria-labelledby={`${formId}-lost`}>
                 <p id={`${formId}-lost`} {...sx(a.body, a.ink)} style={{ margin: 0, fontWeight: 600 }}>
                   {lostDays.length === 1 ? "This day falls" : `These ${lostDays.length} days fall`} outside the new dates
                 </p>
@@ -388,9 +391,13 @@ function DetailsDialogView({
                   {lostDays.map((day) => {
                     const stops = dayStops(day).length
                     const number = trip.days.indexOf(day) + 1
+                    const title = day.title?.trim()
                     return (
                       <li key={day.id} {...sx(d.lostDay)}>
-                        <span>{[`Day ${number}`, dayLabel(day.date), day.title?.trim()].filter(Boolean).join(" · ")}</span>
+                        <span>
+                          <span {...sx(atlas && d.date)}>Day {number} · {dayLabel(day.date)}</span>
+                          {title && ` · ${title}`}
+                        </span>
                         <span {...sx(d.lostCount)}>{stops > 0 ? plural(stops, "stop") : "No stops"}</span>
                       </li>
                     )
@@ -443,7 +450,7 @@ function DetailsDialogView({
               maxLength={LIMITS.description}
               value={form.description}
               placeholder="Who’s going, what it’s for, anything worth remembering"
-              {...sx(a.field, a.textarea)}
+              {...sx(atlas ? [a.fieldBare, d.line, d.writing] : a.field, a.textarea)}
               onChange={(event) => setForm({ description: event.target.value })}
             />
           </label>

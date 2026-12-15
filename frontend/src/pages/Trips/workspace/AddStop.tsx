@@ -14,6 +14,8 @@ import { makeItem } from "../tripEdits"
 import type { ItineraryItem } from "../types"
 import { a } from "../atlas.stylex"
 import { ws as s } from "../workspace.stylex"
+import { useLook } from "../orbit/look"
+import { d } from "./details.stylex"
 import { Spinner } from "../components/kit"
 import { LIMITS } from "../limits"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
@@ -76,6 +78,7 @@ export function AddStop({
   /** Open the suggestions under the field (it sits at the top of its panel). */
   below?: boolean
 }) {
+  const atlas = useLook() === "atlas"
   const [text, setText] = useState("")
   const [open, setOpen] = useState(false)
   /** The highlighted option; null means the first. */
@@ -221,7 +224,7 @@ export function AddStop({
                     role="option"
                     id={`${listId}-${index}`}
                     aria-selected={index === cursor}
-                    {...sx(s.result, index === cursor && s.resultOn)}
+                    {...sx(s.result, a.focusable, index === cursor && s.resultOn)}
                     onMouseEnter={() => setCursor(index)}
                     onClick={() => commit(option)}
                   >
@@ -255,7 +258,7 @@ export function AddStop({
                   role="option"
                   id={`${listId}-${index}`}
                   aria-selected={index === cursor}
-                  {...sx(s.result, index === cursor && s.resultOn)}
+                  {...sx(s.result, a.focusable, index === cursor && s.resultOn)}
                   onMouseEnter={() => setCursor(index)}
                   onClick={() => commit(option)}
                 >
@@ -274,7 +277,7 @@ export function AddStop({
           })}
         </ul>
       )}
-      <div {...sx(s.composerBox, "trips-composer")}>
+      <div {...sx(atlas ? [a.row, a.muted, d.line, d.composer] : s.composerBox, "trips-composer")}>
         <Search size={18} strokeWidth={1.75} aria-hidden {...sx(a.noShrink)} />
         <input
           ref={inputRef}
@@ -291,7 +294,7 @@ export function AddStop({
           value={text}
           disabled={disabled}
           maxLength={LIMITS.itemTitle}
-          {...sx(a.fieldBare)}
+          {...sx(a.fieldBare, atlas && d.writing)}
           onChange={(event) => {
             setText(event.target.value)
             setOpen(true)
@@ -303,7 +306,7 @@ export function AddStop({
         {loading && <Spinner />}
         <button
           type="button"
-          {...sx(a.iconBtn, a.iconBtnSm)}
+          {...sx(a.iconBtn, !atlas && a.iconBtnSm)}
           aria-label="Add"
           disabled={disabled || !typed}
           onClick={submit}

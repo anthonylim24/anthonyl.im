@@ -3,8 +3,10 @@ import { CalendarDays, Check } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { Modal } from "../components/kit"
+import { useLook } from "../orbit/look"
 import { prep as p } from "../prep/prep.stylex"
 import { ws as s } from "../workspace.stylex"
+import { d } from "./details.stylex"
 
 export interface DayChoice {
   id: string
@@ -56,6 +58,7 @@ export function DayPicker({
   sendFocus?: () => HTMLElement | null
   onClose: () => void
 } & (PickOne | PickMany)) {
+  const atlas = useLook() === "atlas"
   if (mode.onPickMany) {
     return (
       <ManyDays title={title} description={description} choices={choices} lead={lead} onClose={onClose} onPickMany={mode.onPickMany} confirm={mode.confirm} />
@@ -70,14 +73,14 @@ export function DayPicker({
             <button
               type="button"
               disabled={!!choice.off}
-              {...sx(s.pickRow)}
+              {...sx(s.pickRow, atlas && d.day)}
               onClick={() => {
                 mode.onPick(choice.id)
                 onClose()
               }}
             >
-              <CalendarDays size={16} strokeWidth={1.75} aria-hidden {...sx(a.noShrink, a.muted)} />
-              <ChoiceText choice={choice} />
+              {!atlas && <CalendarDays size={16} strokeWidth={1.75} aria-hidden {...sx(a.noShrink, a.muted)} />}
+              <ChoiceText choice={choice} atlas={atlas} />
             </button>
           </li>
         ))}
@@ -86,10 +89,10 @@ export function DayPicker({
   )
 }
 
-function ChoiceText({ choice }: { choice: DayChoice }) {
+function ChoiceText({ choice, atlas }: { choice: DayChoice; atlas: boolean }) {
   return (
     <span {...sx(a.grow)}>
-      <span {...sx(s.pickLabel, a.wrap)}>{choice.label}</span>
+      <span {...sx(s.pickLabel, a.wrap, atlas && d.date)}>{choice.label}</span>
       {(choice.detail || choice.off) && (
         <span {...sx(a.small, a.wrap)} style={{ display: "block" }}>
           {[choice.off, choice.detail].filter(Boolean).join(" · ")}
@@ -114,6 +117,7 @@ function ManyDays({
   lead?: ReactNode
   onClose: () => void
 } & PickMany) {
+  const atlas = useLook() === "atlas"
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set())
   const open = choices.filter((choice) => !choice.off)
   const all = open.length > 0 && open.every((choice) => picked.has(choice.id))
@@ -136,10 +140,10 @@ function ManyDays({
               {all ? "Clear" : "Every day"}
             </button>
           )}
-          <span {...sx(a.grow)} />
+          {!atlas && <span {...sx(a.grow)} />}
           <button
             type="button"
-            {...sx(a.btn, a.btnPrimary)}
+            {...sx(a.btn, a.btnPrimary, atlas && d.action)}
             disabled={picked.size === 0}
             onClick={() => {
               onPickMany(choices.filter((choice) => picked.has(choice.id)).map((choice) => choice.id))
@@ -157,7 +161,7 @@ function ManyDays({
           const on = picked.has(choice.id)
           return (
             <li key={choice.id}>
-              <label {...sx(s.pickRow, !!choice.off && s.pickRowOff)}>
+              <label {...sx(s.pickRow, atlas && d.day, atlas && on && d.picked, !!choice.off && s.pickRowOff)}>
                 <span {...sx(s.pickBox)}>
                   <input
                     type="checkbox"
@@ -168,7 +172,7 @@ function ManyDays({
                   />
                   <Check size={14} strokeWidth={3} aria-hidden {...sx(p.mark, on && p.markOn)} />
                 </span>
-                <ChoiceText choice={choice} />
+                <ChoiceText choice={choice} atlas={atlas} />
               </label>
             </li>
           )
