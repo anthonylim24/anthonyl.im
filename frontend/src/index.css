@@ -783,6 +783,29 @@ body {
    shell's :focus-within ring); the global outline would double it. */
 .trips :focus-visible { outline: none; }
 
+/* The keyboard indicator must paint immediately, even while button shadows transition. */
+.trips :is(.trips-topbar, .trips-invitation, .trips-postcards) :is(a, button):focus-visible,
+.trips .trips-postcards label:focus-within {
+  outline: 2px solid var(--brand-ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.trips .trips-postcards {
+  --trips-ink-tertiary: var(--trips-ink-secondary);
+}
+
+@media (max-width: 639px) {
+  .trips .trips-invitation .atlas-pin--trip .atlas-pin__body {
+    top: calc(100% + 0.375rem);
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+    max-width: 28vw;
+    padding: 0.25rem 0.5rem;
+  }
+}
+
 @media (forced-colors: active) {
   .trips :focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
 }
@@ -1288,6 +1311,8 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   text-align: center;
 }
 
+.atlas-pin--trip::before { inset: -17px; }
+
 .atlas-pin--trip {
   width: 14px;
   height: 14px;
@@ -1485,6 +1510,18 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
 
 .trips .maplibregl-ctrl-attrib-button {
   opacity: 0.55;
+}
+
+.trips .maplibregl-ctrl-attrib-button:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--brand-ring);
+  outline-offset: -2px;
+}
+
+.trips .maplibregl-ctrl-attrib:not([open]) > .maplibregl-ctrl-attrib-button::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
 }
 
 html.dark .trips .maplibregl-ctrl-attrib-button {

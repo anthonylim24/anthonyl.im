@@ -305,7 +305,8 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     center: options.center ? [options.center.lng, options.center.lat] : [12, 24],
     zoom: options.zoom ?? 1.4,
     interactive: true,
-    minZoom: 0.6,
+    // A phone masthead can be narrower than one world tile.
+    minZoom: ambient ? -1.5 : 0.6,
     maxZoom: 18.5,
     maxPitch: 70,
     attributionControl: false,
@@ -1144,11 +1145,13 @@ export function renderStills(
   dark: boolean,
   onStill: (key: string, url: string) => void,
   orbit = false,
+  format: "standard" | "postcard" = "standard",
 ): () => void {
+  const postcard = format === "postcard"
   if (requests.length === 0) return () => {}
   const host = document.createElement("div")
   host.setAttribute("aria-hidden", "true")
-  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${STILL_W}px;height:${STILL_H}px;pointer-events:none;visibility:hidden`
+  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${STILL_W}px;height:${postcard ? 294 : STILL_H}px;pointer-events:none;visibility:hidden`
   document.body.appendChild(host)
   let cancelled = false
   /** The map is gone (drained or canceled); pictures already taken still arrive unless canceled. */
@@ -1157,7 +1160,7 @@ export function renderStills(
     container: host,
     // No basemap labels on covers: the card title names the place, and dots
     // would otherwise sit on top of the city's own label.
-    style: buildMapStyle(dark, { labels: false, orbit }),
+    style: buildMapStyle(dark, { labels: false, orbit, postcard }),
     interactive: false,
     attributionControl: false,
     fadeDuration: 0,
@@ -1213,7 +1216,7 @@ export function renderStills(
         type: "circle",
         source: "still",
         filter: ["!", ["has", "point_count"]],
-        paint: { "circle-radius": 5.5, "circle-color": ["get", "color"], "circle-stroke-color": ring, "circle-stroke-width": 2 },
+        paint: { "circle-radius": postcard ? 10 : 5.5, "circle-color": ["get", "color"], "circle-stroke-color": ring, "circle-stroke-width": postcard ? 4 : 2 },
       })
       map.addLayer({
         id: "still-cluster",

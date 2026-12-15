@@ -168,7 +168,6 @@ export const cmd = stylex.create({
     borderStyle: "solid",
     borderColor: "var(--trips-line-strong)",
     backgroundColor: "var(--trips-surface)",
-    boxShadow: "inset 0 -1px 0 var(--trips-line)",
     fontFamily: "var(--trips-mono)",
     fontSize: "0.6875rem",
     lineHeight: 1,
