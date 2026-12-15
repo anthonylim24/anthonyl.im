@@ -44,11 +44,11 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
     ctx.arc(x, y, radius, 0, Math.PI * 2)
     ctx.fill()
   }
-  circle(0, 0, r, "#102238")
+  circle(0, 0, r, "#14171a")
   ctx.lineWidth = 2
-  ctx.strokeStyle = "#53708b"
+  ctx.strokeStyle = "#7b766e"
   ctx.stroke()
-  ctx.strokeStyle = "#98b6ce44"
+  ctx.strokeStyle = "#f6f0e22b"
   for (let i = -180; i < 180; i += 15) {
     ctx.beginPath()
     for (let j = -180; j <= 180; j += 2) {
@@ -65,7 +65,7 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
     }
     ctx.stroke()
   }
-  ctx.fillStyle = "#7492ae"
+  ctx.fillStyle = "#aca18b"
   for (const v of mesh) {
     const [x, y, z] = project(...v)
     if (z < 0.025) continue
@@ -74,7 +74,7 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
   }
   // Connect consecutive trip centers. These are links in time, not flight records.
   const ordered = trips
-  ctx.strokeStyle = "#ffbc80"
+  ctx.strokeStyle = "#ff9974"
   ctx.lineWidth = 3.5
   for (let i = 1; i < ordered.length; i++) {
     const start = locationOf(ordered[i-1]!)
@@ -91,7 +91,7 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
   // Draw only itinerary legs whose endpoints face the viewer.
   let previous: Vector | undefined
   ctx.lineWidth = 4
-  ctx.strokeStyle = "#ffbf80"
+  ctx.strokeStyle = "#ff8055"
   for (const [lng, lat] of selected?.points ?? []) {
     const next = point(lng, lat)
     if (previous && previous[2] > 0 && next[2] > 0) {
@@ -118,8 +118,9 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
     if (z < 0.06 || visible.some((p) => Math.hypot(x - p.x, y - p.y) < 72)) continue
     visible.push({ id: trip.id, x, y })
     const active = trip === selected
-    circle(x, y, active ? 19 : 13, "#08192b")
-    circle(x, y, active ? 12 : 7, active ? "#ffbc80" : "#eef3f6")
+    circle(x, y, active ? 34 : 18, "#101114")
+    circle(x, y, active ? 24 : 10, active ? "#ff8055" : "#fffaf0")
+    if (active || ctx.canvas.clientWidth < 420) continue
     const label = Array.from(trip.name)
     const title = label.length > 18 ? label.slice(0, 17).join("") + "…" : trip.name
     const width = ctx.measureText(title).width
@@ -127,11 +128,11 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
     if (Math.abs(x) + width / 2 > 690 || top + fontSize > 695) continue
     if (labels.some((l) => Math.abs(l.x - x) < (l.width + width) / 2 + 12 && Math.abs(l.y - top) < fontSize * 1.4)) continue
     labels.push({ x, y: top, width })
-    ctx.strokeStyle = "#071426"
+    ctx.strokeStyle = "#101114"
     ctx.lineWidth = fontSize * 0.22
     ctx.lineJoin = "round"
     ctx.strokeText(title, x, top)
-    ctx.fillStyle = active ? "#ffd098" : "white"
+    ctx.fillStyle = "white"
     ctx.fillText(title, x, top)
   }
   return visible

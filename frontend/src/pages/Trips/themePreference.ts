@@ -29,7 +29,7 @@ export function applyTheme(theme: Theme) {
         : "light"
       : theme
   root.classList.toggle("dark", effective === "dark")
-  syncThemeColor(effective, readLook() === "orbit" ? { dark: "#050e1a", light: "#edf3fa" } : undefined)
+  syncThemeColor(effective, readLook() === "orbit" ? { dark: "#101114", light: "#f6f0e2" } : undefined)
 }
 
 /** Fired on `window` with the chosen `Theme` when something other than the

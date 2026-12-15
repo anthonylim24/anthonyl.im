@@ -1,8 +1,8 @@
 import { HistoryProvider } from "./orbit/history/HistoryProvider"
 import { useTravelStyle } from "./orbit/useTravelStyle"
-import { VoyageNav, type Chapter } from "./orbit/VoyageNav"
+import { VoyageNav } from "./orbit/VoyageNav"
 import { Postcard } from "./orbit/Postcard"
-import { useLook } from "./orbit/look"
+import { chapterNumber, useLook, type Chapter } from "./orbit/look"
 import { applyDetailsPatch, detailsUndo } from "./workspace/tripDetails"
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
@@ -1043,7 +1043,10 @@ function Workspace() {
           </header>
         ) : (
           <header {...sx(s.head, "trips-work-head")} hidden={exploring} data-long-title={orbit && trip.name.length > 24 || undefined}>
-            {orbit && <Postcard seed={trip.id} />}
+            {orbit && !exploring && <div className="orbit-plate" aria-hidden>
+              <Postcard seed={trip.id} destinations={trip.destinations} chapter="plan" />
+              <span>{chapterNumber.plan}</span>
+            </div>}
             <p {...sx(a.eyebrow)}>
               <span {...sx(s.tripText)}>{timing.phase === "past" ? "Traveled" : timing.label}</span>
               {trip.destinations.join(" · ").toLowerCase() === trip.name.trim().toLowerCase()
@@ -1128,8 +1131,8 @@ function Workspace() {
               {journey && (
                 <div className="orbit-modes">
                   {journeyIds.length > 0 && (
-                    <button {...sx(a.focusable)} type="button" onClick={() => preview(journeyIds[0]!)}>
-                      <Route size={17} aria-hidden /> Trace route
+                    <button {...sx(a.focusable)} type="button" aria-label="Trace route" onClick={() => preview(journeyIds[0]!)}>
+                      <Route size={17} aria-hidden /> Trace<span> route</span>
                     </button>
                   )}
                   {wide && (
@@ -1525,7 +1528,7 @@ function Workspace() {
             onClick={() => setView("list")}
           >
             <List size={16} strokeWidth={1.75} aria-hidden />
-            {dayId || (orbit && tab === "itinerary") ? "Itinerary" : "List"}
+            {dayId ? "Itinerary" : "List"}
           </button>
           <button
             type="button"

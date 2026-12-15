@@ -6,6 +6,62 @@ test.describe('Orbit journey', () => {
     await page.addInitScript(() => localStorage.setItem('trips-orbit', 'on'))
   })
 
+  test('keeps the seven calendar columns independently tappable on a narrow phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 })
+    await page.goto('/trips/new')
+    await page.getByRole('combobox', { name: 'Destinations' }).fill('Lisbon')
+    await page.getByRole('option', { name: /^Lisbon Lisbon District, Portugal$/ }).click()
+    const field = page.getByRole('combobox', { name: 'Destinations' })
+    await expect(field).toBeFocused()
+    expect(await field.evaluate(input => input.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: /Change dates/ }).click()
+    const calendar = page.getByRole('dialog', { name: /Choose dates/i })
+    await expect(calendar).toBeVisible()
+    const days = calendar.locator('[data-day]')
+    await expect(days.first()).toBeVisible()
+    const boxes = await days.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()))
+    for (const [i, box] of boxes.entries()) {
+      expect(box.width).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(box.left).toBeGreaterThanOrEqual(0)
+      expect(box.right).toBeLessThanOrEqual(320)
+      if (i && box.top === boxes[i - 1].top) expect(box.left).toBeGreaterThanOrEqual(boxes[i - 1].right)
+    }
+    await days.first().click()
+    await days.first().press('ArrowRight')
+    await expect(days.nth(1)).toBeFocused()
+    await days.nth(1).press('Enter')
+    await expect(calendar).toBeHidden()
+  })
+
+  test('keeps the selected date clear of the day rail fade', async ({ page, request }) => {
+    const trip = await seedTrip(request, { startDate: '2026-12-10', endDate: '2026-12-14' })
+    try {
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        await page.goto(`/trips/${trip.id}/day/${trip.days[0].id}`)
+        const rail = page.locator('.orbit-day-scroll')
+        await expect(rail.getByRole('link')).toHaveCount(5)
+        const rows = await rail.getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().top))
+        expect(new Set(rows).size).toBe(1)
+        await rail.getByRole('link', { name: /^Day 5,/ }).click()
+        const selected = rail.locator('[aria-current="page"] .orbit-day-link')
+        await expect(selected).toContainText('Dec 14')
+        await page.evaluate(() => document.fonts.ready)
+        await expect.poll(() => rail.evaluate(scroller => {
+          const date = scroller.querySelector('[aria-current="page"] .orbit-day-link')!.getBoundingClientRect()
+          const bounds = scroller.getBoundingClientRect()
+          const atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1
+          const fade = atEnd ? 0 : parseFloat(getComputedStyle(scroller).scrollPaddingInlineEnd)
+          return date.left >= bounds.left && date.right <= bounds.right - fade
+        })).toBe(true)
+      }
+    } finally {
+      await deleteTrip(request, trip.id)
+    }
+  })
+
   test('builds a trip step by step and keeps edits when revisiting dates', async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/trips/new')
@@ -87,8 +143,10 @@ test.describe('Orbit journey', () => {
       await page.setViewportSize({ width, height: 860 })
       const trip = await seedTrip(request, {
         patch: trip => ({
+          ideas: [place('Viewpoint', 38.7, -9.15)],
           days: trip.days.map((day, i) => ({
             ...day,
+            title: i === 0 ? 'Alfama from above and the old town' : day.title,
             items: i === 0 ? [place('Castle', 38.71, -9.13), note('Buy tickets')] :
               i === 1 ? [place('Tower', 38.69, -9.21)] : [],
           })),
@@ -107,6 +165,12 @@ test.describe('Orbit journey', () => {
         await page.getByRole('button', { name: 'Trace route', exact: true }).click()
         const card = page.getByRole('complementary', { name: 'Selected place' })
         await expect(card.getByRole('heading', { name: 'Castle' })).toBeVisible()
+        const wishlist = page.getByRole('button', { name: /Wishlist places on the map/ })
+        await expect(wishlist).toBeVisible()
+        await expect.poll(() => wishlist.evaluate(button => {
+          const { left, top, height } = button.getBoundingClientRect()
+          return button.contains(document.elementFromPoint(left + 12, top + height / 2))
+        })).toBe(true)
         const slider = card.getByRole('slider')
         await slider.press('End')
         await expect(card.getByRole('heading', { name: 'Tower' })).toBeVisible()
@@ -182,7 +246,16 @@ test.describe('Orbit experiences', () => {
         await expect.poll(async ()=>(await readTrip(request,trip.id)).days[0].items.length).toBe(2)
         await button('Go').click()
         await button('Time travel').click()
-        await expect(page.getByRole('slider').first()).toBeVisible()
+        const clock = page.getByRole('slider', { name: 'Time travel' })
+        await clock.press('Home')
+        await expect(clock).toHaveAttribute('aria-valuetext', '00:00')
+        await clock.press('End')
+        await expect(clock).toHaveAttribute('aria-valuetext', '23:59')
+        await button('Previous timed stop').click()
+        await clock.press('ArrowRight')
+        await expect(clock).toHaveAttribute('aria-valuetext', '09:01')
+        await button('Jump to Sunrise walk · 09:00').click()
+        await expect(clock).toHaveValue('540')
         await button('Replan').click()
         await button('Apply new times').click()
         await expect.poll(async ()=>(await readTrip(request,trip.id)).days[0].items[0]?.time).toBe('09:30')

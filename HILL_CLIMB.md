@@ -48,6 +48,13 @@
 - Expanded credits needed 68 px. Zeroing their margin still let the opening transition cross Lisbon for one frame. Switching the layout atomically cleared both pins in 192 light and dark frame samples. On desktop, zooming in between distant cities can move both offscreen. Fit all stops brings them back.
 - A bare Today label loses the calendar date. Keep both in the date column. Orbit’s editable desktop cover reads its size from `--orbit-title-size`, so setting font size on the header alone left the input at 92 px.
 
+## Orbit · Illustrated travel book
+
+- Storybook supplies the illustrated chapters, Line 01 connects stops and walking estimates in Plan, and Day Dial follows the local schedule in Go. Blind reviews of the second layout preferred the book 33/40 to 28.5 and the route and dial 34/40 to 30. The combined review scored 32/40 and found the next stop too far down. A compact summary puts details behind a disclosure. Only place photos represent a named stop.
+- Controls scored 9/9/8/7.5 for prototype fidelity, diegetic grouping, Gestalt clarity and ergonomics against 6/6.5/7.5/8. The next judge preferred 9/9/8/8 to 8/7/6/5 after adding calendar marks, filling active symbols and putting time above the title on phones. A shared focus rectangle made Remove and Add another hard to distinguish. Each now takes its own outline.
+- On a 320 px screen the calendar fits seven separate 44 px targets. A 40 px edge fade obscured the final digit of Dec 14 on a 390 px phone. Account for the fade when snapping, and shorten it on smaller phones while fonts load. Repeat the full browser command from Atlas 005 or run just `e2e/trips/orbit.spec.ts`.
+- Chromium checked stop and booking persistence, dial keys, date selection and long titles at 320, 390 and 1280 px. Stock Linux lacked Hangul glyphs. With the Orbit web font fallback, Chromium rendered all 32 Korean characters in the test title at each width.
+
 ## Prior product hill climb
 
 - Current active tier — 1, shared timing and Lisbon sunset

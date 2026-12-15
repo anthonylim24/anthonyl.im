@@ -80,6 +80,7 @@ export function Select<V extends string>({
           !disabled && !open && st.triggerHover,
           open && st.triggerOpen,
           trigger !== undefined && st.triggerCustom,
+          trigger === undefined && shape !== "pill" && "trips-select-field",
           triggerStyle,
         )}
       >
@@ -257,4 +258,3 @@ const st = stylex.create({
   check: { display: "grid", placeItems: "center", flexShrink: 0, width: "1rem", color: "var(--brand)" },
   scroll: { display: "grid", placeItems: "center", height: "1.75rem", color: "var(--trips-ink-tertiary)", cursor: "default" },
 })
-

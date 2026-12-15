@@ -9,15 +9,15 @@
     align-items:center;
     gap:.75rem;
     color:#fff5e4;
-    background:#09192b;
-    border:1px solid #ffbc80;
+    background:#14171a;
+    border:1px solid #ff9974;
     box-shadow:0 12px 30px #0004;
     border-radius:2rem;
     white-space:nowrap;
     padding:.2rem .2rem .2rem 1rem;
     font-size:.85rem;
-    & span::before {content:"";display:inline-block;width:.5rem;height:.5rem;background:#ffbc80;border-radius:100%;margin-right:.45rem;}
-    & button {cursor:pointer;min-height:44px;padding:0 .85rem;background:#ffbc80;color:#09192b;border-radius:2rem;font-weight:600;}
+    & span::before {content:"";display:inline-block;width:.5rem;height:.5rem;background:#ff9974;border-radius:100%;margin-right:.45rem;}
+    & button {cursor:pointer;min-height:44px;padding:0 .85rem;background:#ff9974;color:#14171a;border-radius:2rem;font-weight:600;}
   }
   & .trail-panel {
     display:grid;
@@ -41,10 +41,10 @@
   }
   & .trail-screen, & .trail-empty {
     color:#fff6e6;
-    background:radial-gradient(ellipse at 60% 10%,#1d4265,transparent 82%),
-      repeating-linear-gradient(0deg,#afcced0d 0 1px,transparent 1px 24px),
-      repeating-linear-gradient(90deg,#afcced0d 0 1px,transparent 1px 24px),#07162b;
-    & small, & svg {color:#ffce95;}
+    background:radial-gradient(ellipse at 60% 10%,#302624,transparent 82%),
+      repeating-linear-gradient(0deg,#f6f0e210 0 1px,transparent 1px 24px),
+      repeating-linear-gradient(90deg,#f6f0e210 0 1px,transparent 1px 24px),#101114;
+    & small, & svg {color:#ff9974;}
     & h3 {color:inherit;overflow-wrap:anywhere;}
   }
   & .trail-screen svg {display:block;width:100%;}
@@ -57,7 +57,7 @@
     min-height:22rem;
     gap:1rem;
     padding:2rem;
-    & p {color:#bed1ea;max-width:34ch;}
+    & p {color:#d0c9bc;max-width:34ch;}
   }
   & .trail-deck {
     padding:1.1rem;

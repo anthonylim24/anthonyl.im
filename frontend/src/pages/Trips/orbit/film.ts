@@ -140,10 +140,10 @@ export async function trailer(trip: Trip, type: string, signal: AbortSignal, rep
           ctx.drawImage(scene, -drift, -drift * .56, 1280 + drift * 2, 720 + drift * 1.12)
           const shade = ctx.createLinearGradient(0, 180, 0, 720)
           shade.addColorStop(0, "transparent")
-          shade.addColorStop(1, "#031125f5")
+          shade.addColorStop(1, "#101114f5")
           ctx.fillStyle = shade
           ctx.fillRect(0, 0, 1280, 720)
-          ctx.fillStyle = "#ffcf96"
+          ctx.fillStyle = "#ff9974"
           ctx.font = "500 24px monospace"
           ctx.fillText(n ? "D A Y   " + String(n).padStart(2,"0") : "O R B I T", 76, 493)
           ctx.fillStyle = "#fff6e4"

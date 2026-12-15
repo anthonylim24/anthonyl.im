@@ -1,23 +1,30 @@
 import { memo } from "react"
+import type { Chapter } from "./look"
+import compass from "./prints/compass.webp"
+import train from "./prints/train.webp"
+import cafe from "./prints/cafe.webp"
+import sea from "./prints/sea.webp"
+import lisbon from "./prints/lisbon.webp"
+import castle from "./prints/castle.webp"
+import bakery from "./prints/bakery.webp"
+import guesthouse from "./prints/guesthouse.webp"
 
-// Decorative contours. Keep the same print for each trip and day at any size.
-export const Postcard = memo(function Postcard({ seed, edition = 0 }: { seed: string; edition?: number }) {
-  let bearing = edition * 37
-  for (const char of seed) bearing = (bearing * 31 + char.charCodeAt(0)) % 360
+const travel = { dream: compass, plan: train, go: cafe, relive: sea }
+const portugal = { dream: castle, plan: lisbon, go: bakery, relive: guesthouse }
 
-  return (
-    <svg aria-hidden className="orbit-art" viewBox="0 0 600 360" preserveAspectRatio="xMaxYMid slice" fill="none">
-      <g transform={`translate(470 148) rotate(${bearing})`} stroke="#96b6ce">
-        {Array.from({ length: 56 }, (_, i) => (
-          <path
-            key={i}
-            transform={`rotate(${i * 1.15}) scale(${0.1 + i * 0.103})`}
-            vectorEffect="non-scaling-stroke"
-            strokeOpacity={i % 5 === 0 ? 0.38 : 0.16}
-            d="M-96 12C-110-21-72-24-68-55S-28-116 8-84S37-51 84-49S154-6 106 27S65 36 47 77S-16 110-35 67S-85 48-96 12Z"
-          />
-        ))}
-      </g>
-    </svg>
-  )
+interface PrintProps {
+  seed: string
+  edition?: number
+  destinations?: readonly string[]
+  chapter?: Chapter
+}
+
+// Chapter covers have a fixed plate. Other leaves vary by trip and day.
+export const Postcard = memo(function Postcard({ seed, edition = 0, destinations, chapter }: PrintProps) {
+  const collection = destinations?.some(city => /\b(lisbon|lisboa)\b/i.test(city)) ? portugal : travel
+  const prints = Object.values(collection)
+  let index = edition
+  for (const char of seed) index = (index * 31 + char.charCodeAt(0)) % prints.length
+  return <img className="orbit-art" alt="" draggable={false} decoding="async"
+    src={chapter ? collection[chapter] : prints[index % prints.length]} />
 })

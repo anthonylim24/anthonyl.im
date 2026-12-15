@@ -71,15 +71,15 @@ const ITALIC = ["Noto Sans Italic"]
 
 // Keep the geometry, labels and attribution identical when changing looks.
 const ORBIT_NIGHT: Palette = {
-  ...DARK, space: "#050e1a", land: "#152b43", water: "#071624", green: "#164044", sand: "#2c3940",
-  road: "#26405b", roadMajor: "#415e7c", roadCasing: "#0f2137", rail: "#355371", boundary: "#456286",
-  building: "#1c334d", buildingTop: "#365370", label: "#e2f0ff", labelMuted: "#afc9e5",
-  labelWater: "#7caed8", halo: "rgba(5,14,26,.86)", horizon: "#23527d",
+  ...DARK, space: "#101114", land: "#282728", water: "#0c161d", green: "#263932", sand: "#3b3429",
+  road: "#464442", roadMajor: "#69655f", roadCasing: "#201f1c", rail: "#5a5753", boundary: "#91816a",
+  building: "#363431", buildingTop: "#514f47", label: "#fffaf0", labelMuted: "#d0c9bc",
+  labelWater: "#9ec2c7", halo: "rgba(16,17,20,.86)", horizon: "#44423c",
 }
 const ORBIT_DAY: Palette = {
-  ...LIGHT, space: "#edf3fa", land: "#dce7f2", water: "#9ebfde", green: "#c0dbd3",
-  road: "#eff6ff", roadCasing: "#c4d4e4", building: "#ccdaeb", buildingTop: "#edf4fb",
-  label: "#112c49", labelMuted: "#425b75", labelWater: "#234e75", halo: "#eff6ff", horizon: "#bad6f3",
+  ...LIGHT, space: "#f6f0e2", land: "#ece3d2", water: "#afcace", green: "#cbd5bf",
+  road: "#fffaf0", roadCasing: "#d7cbb5", building: "#dfd5c0", buildingTop: "#fffaf0",
+  label: "#14171a", labelMuted: "#514b42", labelWater: "#264c53", halo: "#fffaf0", horizon: "#ded6c5",
 }
 
 function mapPalette(dark: boolean, orbit = false): Palette {

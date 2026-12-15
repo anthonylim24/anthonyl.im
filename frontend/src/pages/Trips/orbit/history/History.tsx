@@ -50,11 +50,11 @@ function Replay({ points, trip }: Pick<JourneyTools, "trip"> & { points: Fix[] }
           <text textAnchor="middle" fontSize="15">N</text>
           <path d="M0 6L-7 26L0 21L7 26Z"/>
         </g>
-        <path d={steps.join(" ")} fill="none" stroke="#9fb9d9" strokeDasharray="4 5" strokeWidth="2"/>
-        <path d={steps.slice(0,index+1).join(" ")} fill="none" stroke="#ffbc80" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3"/>
-        {chart.map((p,i) => p.start && <circle key={i} cx={p.x} cy={p.y} r="5" fill="#09192b" stroke="#ffe1bd" strokeWidth="2"/>)}
-        <circle cx={marker.x} cy={marker.y} r="18" fill="#ffbc8033" stroke="#ffbc8090"/>
-        <circle cx={marker.x} cy={marker.y} r="7" fill="#ffbc80" stroke="#09192b" strokeWidth="2"/>
+        <path d={steps.join(" ")} fill="none" stroke="#aca596" strokeDasharray="4 5" strokeWidth="2"/>
+        <path d={steps.slice(0,index+1).join(" ")} fill="none" stroke="#ff9974" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3"/>
+        {chart.map((p,i) => p.start && <circle key={i} cx={p.x} cy={p.y} r="5" fill="#14171a" stroke="#ffe1bd" strokeWidth="2"/>)}
+        <circle cx={marker.x} cy={marker.y} r="18" fill="#ff997433" stroke="#ff997490"/>
+        <circle cx={marker.x} cy={marker.y} r="7" fill="#ff9974" stroke="#14171a" strokeWidth="2"/>
       </svg>
       <div className="trail-caption">
         <small>{trip.timezone} · ±{Math.ceil(sample.accuracy)} m</small>

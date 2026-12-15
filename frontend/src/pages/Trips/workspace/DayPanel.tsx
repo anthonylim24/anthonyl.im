@@ -623,7 +623,7 @@ export function DayPanel({
         </p>
         <div {...sx(s.dayHeadTop)}>
           <div {...sx(s.dayHeadMain)}>
-            {orbit && <div className="orbit-day-banner"><Postcard seed={trip.id} edition={dayIndex + 1} /></div>}
+            {orbit && <div className="orbit-day-banner"><Postcard seed={trip.id} destinations={day.city ? [day.city] : trip.destinations} edition={dayIndex + 1} /></div>}
             {editable ? (
               <textarea
                 rows={1}

@@ -1,27 +1,33 @@
 /* Orbit follows the Trips shell onto Radix portals, the concierge and the
    flight controls. Paper exports deliberately keep a white background. */
 :root[data-trips-look="orbit"] {
-  --orbit-control: 12px;
-  --orbit-panel-radius: 20px;
+  --orbit-book: "Gloock", "Instrument Serif", Georgia, "Noto Sans KR", serif;
+  --orbit-prose: "Hedvig Letters Serif", Georgia, "Noto Sans KR", serif;
+  --orbit-rail: "Barlow Condensed", "Arial Narrow", "Noto Sans KR", sans-serif;
+  --orbit-control: 0px;
+  --orbit-sans: "DM Sans", Inter, system-ui, "Noto Sans KR", sans-serif;
+  --orbit-grain: url("./prints/paper.png");
+  --orbit-panel-radius: 6px;
   --orbit-gutter-x: clamp(1.25rem, 4vw, 3rem);
-  --orbit-space: #f9fafb;
-  --orbit-glow: #d8e9fa;
-  --orbit-path: #8a481b;
-  --orbit-highlight: #ffbc80;
-  --orbit-deep: #09192b;
-  --orbit-panel: #f8fbff;
+  --orbit-space: #f6f0e2;
+  --orbit-glow: #eee3cd;
+  --orbit-path: #a6350c;
+  --orbit-highlight: #f0582b;
+  --orbit-deep: #14171a;
+  --orbit-panel: #fffaf0;
   --orbit-glint: rgb(255 255 255 / .65);
-  --orbit-border: #758ba4;
-  --orbit-halo: rgb(41 106 178 / .12);
+  --orbit-border: #817766;
+  --orbit-halo: rgb(168 62 21 / .08);
 }
 :root.dark[data-trips-look="orbit"] {
-  --orbit-space: #0d1522;
-  --orbit-glow: #102a49;
-  --orbit-path: #ffbc80;
-  --orbit-panel: #172232;
-  --orbit-glint: rgb(175 212 255 / .065);
-  --orbit-border: #56728f;
-  --orbit-halo: rgb(120 183 255 / .12);
+  --orbit-grain: none;
+  --orbit-space: #101114;
+  --orbit-glow: #282322;
+  --orbit-path: #ff9974;
+  --orbit-panel: #1b1c1e;
+  --orbit-glint: rgb(255 235 192 / .04);
+  --orbit-border: #897f72;
+  --orbit-halo: rgb(248 107 62 / .08);
 }
 :root[data-trips-look="orbit"][data-trips-scroll] {
   background-color: var(--orbit-space);
@@ -30,16 +36,16 @@
 :root[data-trips-look="orbit"] .trips:not(.trips-print-root,.trips-recap-print-root) {
   --trips-canvas: var(--orbit-space);
   --trips-surface: var(--orbit-panel);
-  --trips-raised: #fff;
-  --trips-sunken: #dce7f3;
-  --trips-ink: #0a213b;
-  --trips-ink-secondary: #354f6c;
-  --trips-ink-tertiary: #445e79;
-  --trips-ink-faint: #55708d;
-  --trips-line: rgb(31 68 108 / .16);
-  --trips-line-strong: rgb(31 68 108 / .37);
-  --trips-wash: rgb(51 106 158 / .1);
-  --trips-selected-edge: #677f99;
+  --trips-raised: #fffaf0;
+  --trips-sunken: #ede6d7;
+  --trips-ink: #14171a;
+  --trips-ink-secondary: #48453f;
+  --trips-ink-tertiary: #5c574e;
+  --trips-ink-faint: #686257;
+  --trips-line: rgb(24 21 14 / .22);
+  --trips-line-strong: rgb(24 21 14 / .48);
+  --trips-wash: rgb(44 37 29 / .07);
+  --trips-selected-edge: #827865;
   --trips-shadow: transparent;
   --trips-shadow-1: 0 0 0 1px var(--trips-line);
   --trips-shadow-2: var(--trips-shadow-1);
@@ -50,12 +56,13 @@
   --trips-radius-sm: 6px;
   --trips-radius-lg: var(--orbit-panel-radius);
   --trips-field-radius: var(--orbit-control);
-  --trips-display: "Inter", "Inter Fallback", system-ui, sans-serif;
-  --trips-heading-spacing: -.048em;
-  --trips-heading-weight: 560;
+  --trips-display: var(--orbit-serif);
+  --trips-heading-spacing: -.015em;
+  --trips-heading-weight: 400;
   --trips-em: normal;
-  --trips-action: var(--orbit-highlight);
-  --trips-on-action: var(--orbit-deep);
+  --trips-action: var(--trips-ink);
+  --trips-on-action: var(--trips-canvas);
+  --trips-on-accent: var(--orbit-deep);
   --brand: var(--orbit-path);
   --brand-ring: var(--orbit-path);
   --brand-fill: var(--orbit-highlight);
@@ -65,22 +72,23 @@
   --ta-soft: var(--brand-soft);
 }
 :root.dark[data-trips-look="orbit"] .trips:not(.trips-print-root,.trips-recap-print-root) {
-  --trips-raised: #142a43;
-  --trips-sunken: #101b2a;
-  --trips-ink: #faf9f6;
-  --trips-ink-secondary: #b5bfce;
-  --trips-ink-tertiary: #a1bad5;
-  --trips-ink-faint: #90a9c4;
-  --trips-line: rgb(172 209 255 / .16);
-  --trips-line-strong: rgb(172 209 255 / .36);
-  --trips-selected-edge: #6887a9;
-  --trips-wash: rgb(146 196 255 / .115);
+  --trips-raised: #252628;
+  --trips-sunken: #141517;
+  --trips-ink: #f6f0e2;
+  --trips-ink-secondary: #d0c9bc;
+  --trips-ink-tertiary: #bcb5a7;
+  --trips-ink-faint: #aca596;
+  --trips-line: rgb(250 234 207 / .22);
+  --trips-line-strong: rgb(250 234 207 / .45);
+  --trips-selected-edge: #a69985;
+  --trips-wash: rgb(255 235 200 / .085);
   --trips-scrim: rgb(0 7 17 / .68);
-  --brand-soft: rgb(255 188 128 / .13);
+  --brand-soft: rgb(255 130 81 / .13);
 }
 @media screen {
   :root[data-trips-look="orbit"] {
-    & .trips-shell {background:var(--orbit-space);}
+    & .trips-shell {background:var(--orbit-space) var(--orbit-grain);}
+    & .trips :is(button,a) {font-family:var(--orbit-sans);}
     & .trips-topbar {
       background:var(--orbit-space);
       backdrop-filter:none;
@@ -91,7 +99,7 @@
     & .trips :is(h1,h2,h3,h4) { text-wrap: balance; overflow-wrap:anywhere; }
     & .trips :is(h1,h2) { letter-spacing: -.005em; font-weight: 560; line-height: 1.12; }
     & .trips :is(h3,h4) { letter-spacing: -.023em; }
-    & .trips :is(button,a,select,[tabindex]):focus-visible {
+    & .trips :is(button,a,select,[tabindex],input,textarea):focus-visible {
       outline: 2px solid var(--brand-ring);
       outline-offset: 2px;
     }
@@ -121,7 +129,7 @@
     & .trips-gate img { display:none; }
     & .trips-gate::before {
       content:""; width:3rem; height:3rem; border-radius:50%;
-      background:radial-gradient(circle at 32% 20%,#7aadd9,#214c79 50%,#06142a 78%);
+      background:var(--orbit-highlight);
       box-shadow:0 0 0 6px var(--orbit-halo),0 0 0 12px var(--orbit-glint);
       margin:1rem 0;
     }
@@ -180,7 +188,6 @@
       color:var(--trips-ink);
     }
     & .trips-ui-rail a[aria-current] span { color:inherit; }
-    & .trips-ui-rail a span:last-child { font-size:1.12rem; font-weight:600; }
     & .trips-ui-tabs {
       display:grid;
       grid-template-columns:repeat(3,minmax(0,1fr));
@@ -287,17 +294,46 @@
   :root[data-trips-look="orbit"] .trips *::after {transition-duration:0s;animation-duration:0s;}
 }
 
-/* The orbit lines sit behind content. They never take focus or intercept taps. */
 @media screen {
   :root[data-trips-look="orbit"] {
-    & :is(.trips-work-head,.trips-now,.trips-dialog-head,.trip-chat-panel > header) {
-      background-image:
-        radial-gradient(circle at 88% 6%, var(--brand) 0 3px,transparent 3.5px),
-        radial-gradient(ellipse 13rem 8rem at 88% -7.28rem,transparent 99%,var(--trips-line-strong) 100%,transparent 101%),
-        radial-gradient(ellipse 16rem 9rem at 88% -7.28rem,transparent 99%,var(--trips-line) 100%,transparent 101%),
-        radial-gradient(ellipse 70% 140% at top right,var(--orbit-glow),transparent);
-    }
     & .trips-now {
+      & .trips-now-current {
+        justify-content:flex-start;
+        & a {display:inline-flex;align-items:center;min-height:44px;}
+        & button {margin-left:auto;background:none;border:0;padding-inline:.5rem;font-weight:500;}
+        & button:hover {color:var(--brand);}
+      }
+      &[data-phase=during] :is(button,nav a) {min-height:44px;}
+      & .orbit-today {
+        display:flex;
+        align-items:center;
+        gap:.375rem .75rem;
+        flex-wrap:wrap;
+        min-height:44px;
+        cursor:pointer;
+        text-align:left;
+        font:.8125rem/1.35 var(--trips-mono);
+        & strong {font:600 .9375rem/1.35 Inter,sans-serif;overflow-wrap:anywhere;}
+        & span:last-child {display:flex;align-items:center;gap:.25rem;margin-left:auto;color:var(--orbit-path);}
+        & svg {transform:rotate(90deg);}
+        &[aria-expanded=true] svg {transform:rotate(-90deg);}
+      }
+      &:has(.orbit-today[aria-expanded=false]) {
+        padding:0;
+        border:0;
+        background:none;
+        gap:0;
+        & .orbit-today {border-bottom:1px solid var(--trips-line);}
+        @media(min-width:900px) {
+          flex-direction:row;
+          align-items:center;
+          flex-wrap:wrap;
+          gap:1.5rem;
+          & .orbit-today {border:0;}
+        }
+      }
+      border-radius:0;
+      border-top:2px solid var(--trips-ink);
       border-color:var(--trips-line);
       gap:.75rem;
       background-color:var(--trips-surface);
