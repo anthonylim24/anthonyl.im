@@ -19,7 +19,7 @@ const rehypePlugins = [rehypeHighlight];
 const THINK_REGEX = /^<think>([\s\S]*?)<\/think>\s*([\s\S]*)$/;
 const CODE_DOTS = ["#FF7E6B", "#FFD978", "#9EE6C8"];
 
-/** Fenced code: candy-coloured card with a language tab and a copy button. */
+/** Fenced code: candy-colored card with a language tab and a copy button. */
 function CodeBlock({ children }: { children?: React.ReactNode }) {
   const preRef = useRef<HTMLPreElement>(null);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -141,7 +141,7 @@ const thinkComponents: Components = {
 };
 
 /**
- * One reply as markdown. Memoised: while a reply streams, only that reply's
+ * One reply as markdown. Memoized: while a reply streams, only that reply's
  * markdown is parsed again, not the whole conversation's.
  */
 const MessageContent = memo(function MessageContent({ content, isStreaming = false }: MessageContentProps) {

@@ -135,7 +135,7 @@ describe("time", () => {
 })
 
 describe("plugs and mains", () => {
-  it("lists the sockets a traveller's plugs don't fit", () => {
+  it("lists the sockets a traveler's plugs don't fit", () => {
     expect(plugsToAdapt(COUNTRIES.US, COUNTRIES.KR)).toEqual(["C", "F"])
     expect(plugsToAdapt(COUNTRIES.DE, COUNTRIES.KR)).toEqual([])
     expect(plugsToAdapt(COUNTRIES.US, COUNTRIES.JP)).toEqual([])

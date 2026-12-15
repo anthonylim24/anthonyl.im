@@ -5,7 +5,7 @@ import type { ItineraryItem, TripDay } from "./types"
 
 // Deterministic reading of a day, computed before any model is asked. The
 // model gets these as facts ("no dinner", "3 h gap after the museum", "9 km
-// hop") so its suggestions are about judgement, not arithmetic, and a few
+// hop") so its suggestions are about judgment, not arithmetic, and a few
 // things (a shorter walking order) can be proposed without a model at all.
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -200,7 +200,7 @@ export function describeSignals(signals: DaySignals): string {
 
 /**
  * A shorter walking order for a day whose stops carry no times (so order is
- * the traveller's only commitment). Keeps the first stop fixed, then always
+ * the traveler's only commitment). Keeps the first stop fixed, then always
  * walks to the nearest unvisited one. Returns null unless the saving is
  * worth a suggestion: at least 25% and 1 km shorter.
  *

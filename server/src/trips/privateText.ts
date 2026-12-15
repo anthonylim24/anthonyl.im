@@ -1,5 +1,5 @@
 /**
- * What a traveller writes for themselves (a trip's description, a stop's
+ * What a traveler writes for themselves (a trip's description, a stop's
  * notes, a day's journal) often holds things that are none of a model's
  * business: a flight's booking code, a hotel's confirmation number, an email
  * address, a phone number, a card or passport number. None of it helps plan
@@ -45,9 +45,9 @@ const PLACEHOLDER = /\[(?:code|email|number)\]/
 
 /**
  * Text a model wrote that repeats a placeholder. It stands for something the
- * traveller wrote and the model never saw, so it must never be saved over
+ * traveler wrote and the model never saw, so it must never be saved over
  * their text (a note the model echoes back would lose the real booking code):
- * such text is dropped and the traveller's own stays.
+ * such text is dropped and the traveler's own stays.
  */
 export function fromModel(text: string | undefined): string | undefined {
   return text !== undefined && PLACEHOLDER.test(text) ? undefined : text

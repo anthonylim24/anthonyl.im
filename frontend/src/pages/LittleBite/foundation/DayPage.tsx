@@ -139,9 +139,9 @@ export function Macros({ totals, dense }: { totals: { protein: number; carbs: nu
 }
 
 /**
- * For each day of the strip that can be pressed: its place `j` in its run of neighbours that can
+ * For each day of the strip that can be pressed: its place `j` in its run of neighbors that can
  * be, and the run's length `k`. A strip day can be narrower than a 44px target; the buttons of a
- * run then tile a block 44px a day, centred on the run, reaching into the plain days beside it,
+ * run then tile a block 44px a day, centered on the run, reaching into the plain days beside it,
  * while each day's face stays over its own column.
  */
 function hitRuns(pressable: readonly boolean[]): ({ j: number; k: number } | null)[] {
@@ -719,7 +719,7 @@ const styles = stylex.create({
   weekTopQuiet: { opacity: 0.5, transform: 'scale(0.7)' },
   weekNumeralQuiet: { fontWeight: 500, opacity: 0.8 },
   /* A day that has a page is a button at least 44px wide. Where its column is narrower, the
-     buttons of a run share a block 44px a day centred on the run (hitRuns places each through
+     buttons of a run share a block 44px a day centered on the run (hitRuns places each through
      --lb-hit-l / -r) and each face is moved back over its own column. The strip is the query
      container, so a column is 100cqi / 7. */
   weekDayPressable: {

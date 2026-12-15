@@ -14,7 +14,7 @@ export interface Starter {
   label: string
   /** What is sent. */
   prompt: string
-  /** Ask for the traveller's position and send it with the prompt. */
+  /** Ask for the traveler's position and send it with the prompt. */
   location?: boolean
 }
 
@@ -39,7 +39,7 @@ interface DayRead {
   hasDinner: boolean
   /** The first gap of 2.5 h or more between timed stops. */
   gap?: { after: ItineraryItem; before: ItineraryItem }
-  /** The stop the traveller is at around lunchtime, if any. */
+  /** The stop the traveler is at around lunchtime, if any. */
   middayStop?: ItineraryItem
 }
 

@@ -1,4 +1,6 @@
+import { Postcard } from "./orbit/Postcard"
 import {
+  Suspense,
   memo,
   useDeferredValue,
   useEffect,
@@ -12,6 +14,10 @@ import {
 } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowRight, Copy, MoreHorizontal, Plus, RotateCcw, Search, Share2, Sparkles, Trash2, Users, X } from "lucide-react"
+import { leaveOrbit, useLook } from "./orbit/look"
+import { OverlayBoundary } from "@/components/OverlayBoundary"
+import { lazyRetry } from "@/lib/lazyRetry"
+import { reportClientEvent } from "@/lib/telemetry"
 import { stylex, sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
@@ -41,6 +47,7 @@ import { tripListCommands } from "./command/tripCommands"
 import { useRegisterCommands } from "./command/commandHooks"
 import { idx as s } from "./index.stylex"
 
+const Orbit = lazyRetry(() => import("./orbit/Orbit"))
 type LoadState =
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -110,11 +117,11 @@ function deferGlobe(): boolean {
  * so the ambient globe (MapLibre, tiles, WebGL) never competes with a phone's
  * first paint of the trip list. Always true where `deferGlobe` says not to wait.
  */
-function useGlobeReady(ref: RefObject<HTMLElement | null>): boolean {
+function useGlobeReady(ref: RefObject<HTMLElement | null>, orbit: boolean): boolean {
   const [ready, setReady] = useState(() => !deferGlobe())
   useEffect(() => {
     const element = ref.current
-    if (ready || !element) return
+    if (orbit || ready || !element) return
     let cancelIdle = () => {}
     const observer = new IntersectionObserver(
       (entries) => {
@@ -129,7 +136,7 @@ function useGlobeReady(ref: RefObject<HTMLElement | null>): boolean {
       observer.disconnect()
       cancelIdle()
     }
-  }, [ready, ref])
+  }, [ready, ref, orbit])
   return ready
 }
 
@@ -141,6 +148,7 @@ interface CardActions {
 
 const TripCard = memo(function TripCard({
   trip,
+  orbit,
   live,
   when,
   order,
@@ -150,6 +158,7 @@ const TripCard = memo(function TripCard({
   grouped,
 }: {
   trip: TripSummary
+  orbit: boolean
   /** The trip is under way. */
   live: boolean
   /** The countdown chip ("In 23 days"), or the month for long-past trips. */
@@ -192,7 +201,7 @@ const TripCard = memo(function TripCard({
       : []
   return (
     <article
-      {...sx(stylex.defaultMarker(), s.card)}
+      {...sx(stylex.defaultMarker(), s.card, "trips-library-card")}
       style={{ animationDelay: `${Math.min(order, 8) * 60}ms` }}
       data-trip-accent={resolveAccent(trip.accent)}
       onMouseEnter={enter}
@@ -206,9 +215,9 @@ const TripCard = memo(function TripCard({
         onFocus={enter}
         onBlur={leave}
       />
-      <div {...sx(s.cardCover)}>
-        <TripCover seed={trip.id} points={coverPoints} still={still} />
-        <div {...sx(s.cardBadges)}>
+      <div {...sx(s.cardCover, "trips-library-cover")}>
+        {orbit ? <Postcard seed={trip.id} /> : <TripCover seed={trip.id} points={coverPoints} still={still} />}
+        <div {...sx(s.cardBadges, "trips-library-badges")}>
           <span {...sx(s.badge)}>
             {live && <span {...sx(s.liveDot)} aria-hidden />}
             {when}
@@ -216,14 +225,14 @@ const TripCard = memo(function TripCard({
           {trip.status === "draft" && <span {...sx(s.badge)}>Draft</span>}
         </div>
       </div>
-      <div {...sx(s.cardBody)}>
-        <Title {...sx(a.display, s.cardTitle, a.wrapName)}>{trip.name}</Title>
+      <div {...sx(s.cardBody, "trips-library-body")}>
+        <Title {...sx(a.display, s.cardTitle, a.wrapName, "trips-library-title")}>{trip.name}</Title>
         <p {...sx(a.small)}>
           {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
         </p>
         {line ? <p {...sx(a.small, a.wrap)}>{line}</p> : null}
       </div>
-      <div {...sx(s.cardFoot)}>
+      <div {...sx(s.cardFoot, "trips-library-foot")}>
         <span {...sx(a.row, a.small)}>
           {plural(trip.placeCount ?? 0, "place")}
           <span aria-hidden>·</span>
@@ -236,7 +245,7 @@ const TripCard = memo(function TripCard({
             "Only you"
           )}
         </span>
-        <span {...sx(s.cardMenu)}>
+        <span {...sx(s.cardMenu, "trips-library-menu")}>
           {actions === null ? null : actions === "working" ? (
             <span {...sx(a.iconBtn)} role="status" aria-label="Working">
               <Spinner />
@@ -299,7 +308,8 @@ export function TripsIndex() {
   const [stills, setStills] = useState<Record<string, string>>(() => Object.fromEntries(drawnStills))
   const now = useNow(COUNTDOWN_STEP_MS)
   const globeRef = useRef<HTMLDivElement>(null)
-  const globeReady = useGlobeReady(globeRef)
+  const orbit = useLook() === "orbit"
+  const globeReady = useGlobeReady(globeRef, orbit)
   /** The days of the trip under way, read when someone reaches for the "Now" link. */
   const [liveDoc, setLiveDoc] = useState<{ id: string; doc: Pick<Trip, "timezone" | "days"> } | null>(null)
   const liveFetch = useRef<{ id: string; promise: Promise<Pick<Trip, "timezone" | "days"> | null> } | null>(null)
@@ -363,7 +373,7 @@ export function TripsIndex() {
   // paint or the globe's.
   const stillKey = (trip: TripSummary) => `${trip.id}:${trip.updatedAt}:${dark ? "d" : "l"}`
   useEffect(() => {
-    if (!trips || !canRenderMap()) return
+    if (orbit || !trips || !canRenderMap()) return
     const todo = trips
       .filter((trip) => (trip.points?.length || trip.center) && !stills[stillKey(trip)])
       .map((trip) => ({
@@ -391,7 +401,7 @@ export function TripsIndex() {
     }
     // `stills` is read, not a trigger: finished pictures must not restart the queue.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trips, dark])
+  }, [trips, dark, orbit])
   // Recomputed on each clock step, so a trip that starts at midnight moves to
   // "Happening now" along with its chip. The chip is the precise countdown;
   // long-past trips (no countdown) keep their month.
@@ -445,6 +455,7 @@ export function TripsIndex() {
     })).filter((group) => group.rows.length > 0)
   }, [filtered])
 
+  const orbitTrips = useMemo(() => groups.flatMap(group => group.rows.map(row => row.trip)), [groups])
   const pins = useMemo<AtlasPin[]>(
     () =>
       filtered.flatMap(({ trip }) =>
@@ -536,7 +547,20 @@ export function TripsIndex() {
   const cardActions = useMemo<CardActions>(() => ({ share, duplicate: copy, remove: askDelete }), [share, copy, askDelete])
 
   return (
-    <div {...sx(s.page)}>
+    <>
+    <div {...sx(orbit && s.orbitStage)}>
+    <div {...sx(s.page, s.heroPage)}>
+      {orbit ? (
+        <OverlayBoundary onError={(error) => {
+          reportClientEvent("trips_orbit_failed", error.message)
+          leaveOrbit()
+          setToast("Orbit couldn’t load. Showing the standard view.")
+        }}>
+          <Suspense fallback={<p role="status" {...sx(s.loadingOrbit)}>Loading Orbit…</p>}>
+            {trips && <Orbit trips={orbitTrips} onDevice={onDevice} href={tripHref} />}
+          </Suspense>
+        </OverlayBoundary>
+      ) : (
       <section {...sx(s.hero)} aria-labelledby="trips-hero-title">
         <div {...sx(s.heroCopy)}>
           <p {...sx(a.eyebrow)}>
@@ -618,19 +642,22 @@ export function TripsIndex() {
           )}
         </div>
       </section>
-
+      )}
+    </div>
+    </div>
+    <div {...sx(s.page)}>
       {state.status === "loading" && (
         <div role="status" aria-label="Loading trips">
           {/* The same shape as the loaded head (figures, search), so the cards
               below don't shift when it fills in. */}
-          <div {...sx(s.listHead)}>
+          <div {...sx(s.listHead, "trips-library-head")}>
             <div {...sx(s.listLead)}>
               <h2 {...sx(a.display, s.listTitle)}>Your trips</h2>
               <span {...sx(a.skeleton, s.figuresSkeleton)} aria-hidden />
             </div>
             <span {...sx(a.skeleton, s.search, s.searchSkeleton)} aria-hidden />
           </div>
-          <div {...sx(s.bucket, s.grid)}>
+          <div {...sx(s.bucket, s.grid, "trips-library-grid")}>
             {[0, 1, 2].map((i) => (
               <div key={i} {...sx(a.skeleton, s.skeletonCard)} />
             ))}
@@ -677,7 +704,7 @@ export function TripsIndex() {
 
       {trips && trips.length > 0 && (
         <section aria-labelledby="trips-list-title">
-          <div {...sx(s.listHead)}>
+          <div {...sx(s.listHead, "trips-library-head")}>
             <div {...sx(s.listLead)}>
               <h2 id="trips-list-title" {...sx(a.display, s.listTitle)}>
                 Your trips
@@ -748,11 +775,12 @@ export function TripsIndex() {
                     <span {...sx(s.bucketRule)} aria-hidden />
                   </div>
                 )}
-                <ul {...sx(s.grid, filtered.length <= 2 && s.gridFew)}>
+                <ul {...sx(s.grid, filtered.length <= 2 && s.gridFew, "trips-library-grid")}>
                   {rows.map(({ trip, timing, chip }, order) => (
                     <li key={trip.id}>
                       <TripCard
                         trip={trip}
+                        orbit={orbit}
                         live={timing.phase === "now"}
                         when={chip ?? timing.label}
                         order={order}
@@ -765,7 +793,7 @@ export function TripsIndex() {
                   ))}
                   {index === groups.length - 1 && !searching && !onDevice && (
                     <li>
-                      <Link to="/trips/new" {...sx(s.newCard)}>
+                      <Link to="/trips/new" {...sx(s.newCard, "trips-library-add")}>
                         <span {...sx(s.newCardPlus)}>
                           <Plus size={20} strokeWidth={1.75} aria-hidden />
                         </span>
@@ -839,5 +867,6 @@ export function TripsIndex() {
         </div>
       )}
     </div>
+    </>
   )
 }

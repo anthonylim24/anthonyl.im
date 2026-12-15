@@ -5,7 +5,7 @@ import type { Thumbs } from './scene/thumbs'
  * The live picture renderer for toys Lim made up, which have no pre-render:
  * made the first time the box opens with one (it shares the 3D scene's chunk,
  * which is loaded by then) and kept. Null until ready, or where there is no
- * GPU: those cards then show a colour swatch.
+ * GPU: those cards then show a color swatch.
  */
 export function useThumbs(open: boolean, night: boolean, reducedMotion: boolean): Thumbs | null {
   const [thumbs, setThumbs] = useState<Thumbs | null>(null)

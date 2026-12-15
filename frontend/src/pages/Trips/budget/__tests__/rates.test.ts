@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-// rates.ts memoises per session, so each test imports a fresh copy.
+// rates.ts memoizes per session, so each test imports a fresh copy.
 async function freshRates() {
   vi.resetModules()
   return (await import("../rates")).loadRates

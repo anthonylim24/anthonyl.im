@@ -349,7 +349,7 @@ test('Copy itinerary puts every day and stop on the clipboard as plain text', as
   }
 })
 
-test('Print itinerary lays out every day for the print dialog and clears it away afterwards', async ({ page, request }) => {
+test('Print itinerary lays out every day for the print dialog and clears it away afterward', async ({ page, request }) => {
   const { trip, dayTwoTitle } = await seedPlan(request)
   try {
     await page.addInitScript(() => {
@@ -497,28 +497,34 @@ test.describe('header chrome', () => {
     }
   })
 
-  test('the Liquid Glass toggle switches the look and keeps it across a reload', async ({ page, request }) => {
+  test('the Orbit toggle switches the look and keeps it across a reload', async ({ page, request }) => {
     const { trip } = await seedPlan(request)
     try {
       await page.goto(`/trips/${trip.id}`)
       const html = page.locator('html')
-      const glass = page.getByRole('button', { name: 'Liquid Glass look' })
+      const orbit = page.getByRole('button', { name: 'Orbit experimental view' })
 
-      await expect(glass).toHaveAttribute('aria-pressed', 'false')
+      await expect(orbit).toHaveAttribute('aria-pressed', 'false')
       await expect(html).not.toHaveAttribute('data-trips-look')
-      await glass.click()
-      await expect(glass).toHaveAttribute('aria-pressed', 'true')
-      await expect(html).toHaveAttribute('data-trips-look', 'glass')
+      await orbit.click()
+      await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+      await expect(html).toHaveAttribute('data-trips-look', 'orbit')
+
+      await page.getByRole('button', { name: /^Theme: Dark/ }).click()
+      await page.getByRole('button', { name: /^Theme: System/ }).click()
+      await page.goto(`/trips/${trip.id}/day/${trip.days[0].id}`)
+      await expect(page.getByRole('button', { name: /^Theme: Light/ })).toBeVisible()
+      await page.reload()
+      await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+      await expect(html).toHaveAttribute('data-trips-look', 'orbit')
+      await expect(page.getByRole('button', { name: /^Theme: Light/ })).toBeVisible()
+      await orbit.click()
+      await expect(page.getByRole('button', { name: /^Theme: System/ })).toBeVisible()
+      await expect(orbit).toHaveAttribute('aria-pressed', 'false')
+      await expect(html).not.toHaveAttribute('data-trips-look')
 
       await page.reload()
-      await expect(glass).toHaveAttribute('aria-pressed', 'true')
-      await expect(html).toHaveAttribute('data-trips-look', 'glass')
-      await glass.click()
-      await expect(glass).toHaveAttribute('aria-pressed', 'false')
-      await expect(html).not.toHaveAttribute('data-trips-look')
-
-      await page.reload()
-      await expect(glass).toHaveAttribute('aria-pressed', 'false')
+      await expect(orbit).toHaveAttribute('aria-pressed', 'false')
     } finally {
       await deleteTrip(request, trip.id)
     }

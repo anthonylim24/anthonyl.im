@@ -27,8 +27,7 @@ export const c = stylex.create({
 
   // ── Scrim ─────────────────────────────────────────────
   // Only behind a modal panel (phone sheet, expanded). A tint, never a blur:
-  // blurring the whole page every frame of the fade cost frames on phones,
-  // and under a glass panel it would be glass over glass.
+  // blurring the whole page every frame of the fade cost frames on phones.
   scrim: {
     position: "fixed",
     inset: 0,
@@ -120,11 +119,11 @@ export const c = stylex.create({
     flexDirection: "column",
     gap: "1.25rem",
     // Text scrolling under the composer fades out instead of being sliced.
-    // A mask, not a painted gradient, so it works on paper and on glass. The
+    // A mask works across both themes. The
     // fade is the bottom padding's height: at rest nothing readable is in it.
     maskImage: "linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent)",
   },
-  // Empty state: set like a page of the atlas, not a centred mascot.
+  // Empty state: set like a page of the atlas, not a centered mascot.
   empty: {
     display: "flex",
     minHeight: "100%",

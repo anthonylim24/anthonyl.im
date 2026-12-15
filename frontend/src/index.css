@@ -533,7 +533,7 @@ input[type="reset"] {
 .landing ::selection { background: #2433E0; color: #EDE8DF; }
 
 /* The global unlayered `* { border-color }` (shadcn legacy) would beat every
-   layered StyleX border colour; hand the landing back to its own layer. */
+   layered StyleX border color; hand the landing back to its own layer. */
 .landing,
 .landing * { border-color: revert-layer; }
 /* The global :focus-visible outline below is unlayered too, and drew every lab
@@ -584,8 +584,8 @@ html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
   --border: 0 0% 9%;
 }
 
-/* ── BreathFlow "Watercolour" tokens: cotton cold-press paper + Payne's grey
-   ink. Pigment colour belongs to the technique (breathflow/pigments.ts); the
+/* ── BreathFlow "Watercolor" tokens: cotton cold-press paper + Payne's gray
+   ink. Pigment color belongs to the technique (breathflow/pigments.ts); the
    chrome stays ink-and-paper so the bloom is the one vivid moment. ── */
 .breathwork {
   color-scheme: light;
@@ -593,7 +593,7 @@ html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
   --accent: 212 23% 29%;
   --border: 34 18% 80%;
 
-  /* Semantic bw tokens: paper neutrals + sepia/grey ink */
+  /* Semantic bw tokens: paper neutrals + sepia/gray ink */
   --bw-canvas: #F7F1E6;
   --bw-surface: #FBF7EF;
   --bw-text: #27231F;
@@ -607,7 +607,7 @@ html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
   --bw-nav-border: rgba(39, 35, 31, 0.12);
   --bw-chart-grid: rgba(39, 35, 31, 0.07);
 
-  /* Single chrome accent: Payne's grey ink */
+  /* Single chrome accent: Payne's gray ink */
   --bw-accent: #3A4A5C;
   --bw-accent-subtle: rgba(58, 74, 92, 0.10);
   --bw-accent-foreground: #FBF7EF;
@@ -638,7 +638,7 @@ html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
   --bw-nav-border: rgba(237, 230, 218, 0.09);
   --bw-chart-grid: rgba(237, 230, 218, 0.07);
 
-  /* Single chrome accent: Payne's grey, lifted for night paper */
+  /* Single chrome accent: Payne's gray, lifted for night paper */
   --bw-accent: #A9BDD2;
   --bw-accent-subtle: rgba(169, 189, 210, 0.14);
   --bw-accent-foreground: #10161F;
@@ -657,7 +657,7 @@ body {
   background-color: inherit;
 }
 
-/* ── BreathFlow base — watercolour: Geist body, Fraunces display.
+/* ── BreathFlow base — watercolor: Geist body, Fraunces display.
    Paper, washes and brush strokes live in breathflow/styles/watercolor.css. ── */
 .breathwork {
   background-color: var(--bw-canvas, #F7F1E6);
@@ -796,7 +796,7 @@ body {
    TRIPS — the atlas
    A cartographer's desk: cool chart paper, hairline rules, serif names set
    like map labels, coordinates in mono, and one live 3D map per page. A
-   trip's accent is the only colour; everything else is ink and paper.
+   trip's accent is the only color; everything else is ink and paper.
    ═══════════════════════════════════════════════════════ */
 
 .trips {
@@ -850,14 +850,14 @@ body {
   --ta-fill: #f0582b;
   --ta-on: #ffffff;
   --ta-soft: rgb(240 88 43 / 0.1);
-  /* Wishlist ("Orchid"): places the traveller might fit in, on the map and in
+  /* Wishlist ("Orchid"): places the traveler might fit in, on the map and in
      its key. Hue 309, about 50° from Poppy (358) and Iris (252), the nearest
      trip accents, and far from the brand; never a trip accent, so a wishlist
      heart never reads as a stop. 6.6:1 on raised, 5.8:1 on canvas: safe for
      text and glyphs. */
   --trips-wish: #a3238f;
   /* Follows the theme Trips is in (html.dark), not the OS: a native checkbox
-     drawn dark on the light theme reads as ticked. */
+     drawn dark on the light theme reads as checked. */
   color-scheme: light;
   background-color: var(--trips-canvas);
   color: var(--trips-ink);
@@ -922,7 +922,7 @@ html.dark[data-trips-scroll] {
 /* Below 768px every input is pinned to 16px so iOS doesn't zoom on focus.
    The editable trip and day titles are headings, so they opt back out. */
 .trips .trips-title-input {
-  font-size: clamp(2.25rem, 9vw, 3.25rem) !important;
+  font-size: var(--orbit-title-size, clamp(2.25rem, 9vw, 3.25rem)) !important;
 }
 
 .trips .trips-day-title-input {
@@ -1176,10 +1176,9 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   transform-origin: 50% 50%;
 }
 
-/* A wishlist place: a hollow paper disc ringed in the wishlist colour with a
-   heart, so it reads apart from a stop without colour (no number, no stem,
-   an outline where stops are filled). Canvas, not raised: raised turns
-   translucent in the Liquid Glass look. */
+/* A wishlist place: a hollow paper disc ringed in the wishlist color with a
+   heart, so it reads apart from a stop without color (no number, no stem,
+   an outline where stops are filled). */
 .atlas-pin--idea::before {
   inset: -9px;
 }
@@ -1200,11 +1199,10 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   fill: currentColor;
 }
 
-/* Where the traveller sleeps, drawn on every day of the stay as the day's
+/* Where the traveler sleeps, drawn on every day of the stay as the day's
    reference point: a paper tile ringed in ink with the hotel glyph. Square
    where stops and wishlist places are round, ink where stops wear the trip
-   accent, so it reads apart from a stop without colour. Canvas, not raised:
-   raised turns translucent in the Liquid Glass look. */
+   accent, so it reads apart from a stop without color. */
 .atlas-pin--hotel .atlas-pin__body {
   width: 28px;
   height: 28px;
@@ -1350,7 +1348,7 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
 }
 
 /* Focus is chrome's to ring, not the trip's: a pale accent fill (amber, the
-   default orange) is under 3:1 on the map paper, and an idea's colour is
+   default orange) is under 3:1 on the map paper, and an idea's color is
    already its own. --brand-ring clears 3:1 on the paper in both themes. */
 .atlas-pin:focus-visible .atlas-pin__body {
   box-shadow: 0 0 0 3px var(--trips-raised), 0 0 0 5px var(--brand-ring);

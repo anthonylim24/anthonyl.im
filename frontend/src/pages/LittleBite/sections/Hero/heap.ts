@@ -20,7 +20,7 @@ export interface HeapTable {
   /**
    * The one still invitation: after the arrival this sticker rests with a corner lifted, until the
    * visitor first touches a sticker. `at` is the corner, as a grab would take it: a point of the
-   * die-cut box from its centre, in fractions of its width and height, before its tilt. `reach` is
+   * die-cut box from its center, in fractions of its width and height, before its tilt. `reach` is
    * how far the fold has come in, as a fraction of the sticker's shorter side.
    */
   invite: { id: FoodId; at: readonly [number, number]; reach: number }

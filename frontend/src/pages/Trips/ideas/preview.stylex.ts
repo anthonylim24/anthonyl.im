@@ -54,7 +54,7 @@ export const pv = stylex.create({
     gap: "0.375rem",
     minWidth: 0,
   },
-  // The wishlist's colour ties the card to its heart pin; the words stay ink.
+  // The wishlist's color ties the card to its heart pin; the words stay ink.
   mark: { flexShrink: 0, color: "var(--trips-wish)" },
   eyebrowText: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
   name: {

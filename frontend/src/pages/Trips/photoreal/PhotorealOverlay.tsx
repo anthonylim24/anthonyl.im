@@ -14,7 +14,6 @@ import { formatClock, formatTripDate, itemIcon, plural, resolveAccent, titleCase
 import type { Trip, TripDay } from "../types"
 import { tilesKey } from "./available"
 import { useStopPhoto, type PhotoState } from "../stopPhoto"
-import "./photoreal.css"
 import { p } from "./photoreal.stylex"
 import { PhotorealScene, type Insets, type SceneStop } from "./scene"
 import {
@@ -119,7 +118,7 @@ export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, 
   const closeRef = useRef<HTMLButtonElement>(null)
   const needleRef = useRef<SVGGElement>(null)
   const progressRef = useRef<HTMLSpanElement>(null)
-  /** How the traveller last acted: decides whether a selection should move keyboard focus. */
+  /** How the traveler last acted: decides whether a selection should move keyboard focus. */
   const keyboardRef = useRef(false)
   const playingRef = useRef(false)
   const plateRef = useRef<HTMLElement>(null)
@@ -306,13 +305,13 @@ export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, 
     return () => observer.disconnect()
   }, [measure, wide, status])
 
-  // ── Dialog behaviour: focus, scroll lock, keys ───────────────────────────
+  // ── Dialog behavior: focus, scroll lock, keys ───────────────────────────
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     const overflow = document.body.style.overflow
     document.body.style.overflow = "hidden"
     // Focus the dialog itself: the keyboard is inside it and Tab lands on Close,
-    // but nothing wears a focus ring until the traveller actually uses the keyboard.
+    // but nothing wears a focus ring until the traveler actually uses the keyboard.
     rootRef.current?.focus({ preventScroll: true })
     return () => {
       document.body.style.overflow = overflow
@@ -435,7 +434,7 @@ export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, 
     return () => window.clearTimeout(timer)
   }, [toast])
 
-  // Photos are looked up by the place's catalogue name ("Time Out Market Lisboa"),
+  // Photos are looked up by the place's catalog name ("Time Out Market Lisboa"),
   // whatever the stop is called in the plan ("Lunch at…" finds portraits, not markets).
   const photoOf = useMemo(
     () =>
@@ -513,7 +512,7 @@ export default function PhotorealOverlay({ trip, day, dayNumber, initialStopId, 
   )
 
   return createPortal(
-    <div className="trips trips-portal photoreal-portal trips-glass-off" data-trip-accent={accent}>
+    <div className="trips trips-portal photoreal-portal" data-trip-accent={accent}>
       <div
         ref={rootRef}
         role="dialog"
@@ -1029,7 +1028,7 @@ function PhoneSheet({
         )}
       </div>
       <div {...sx(p.sheetActions)}>
-        {/* One labelled action leads: the tour when there is one, otherwise the way there. */}
+        {/* One labeled action leads: the tour when there is one, otherwise the way there. */}
         {canTour && (
           <button type="button" {...sx(a.btn, playing ? a.btnSecondary : a.btnPrimary, p.action)} aria-pressed={playing} onClick={onToggleTour}>
             {playing ? <Pause size={15} strokeWidth={2} aria-hidden /> : <Play size={15} strokeWidth={2} aria-hidden />}

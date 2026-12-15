@@ -8,11 +8,11 @@ import type { EnhancementRun, Trip, TripAccess } from "./types"
 // rule about what may happen when lives here, where a test can reach it.
 //
 // Saving: an edit makes the document dirty; 900 ms of quiet starts a save.
-// Saves are serialised: an edit while one is in flight queues the next, and
+// Saves are serialized: an edit while one is in flight queues the next, and
 // an in-flight PATCH is never aborted (the server would finish it anyway, so
 // an older PATCH could land last). Each PATCH names the `updatedAt` it was
 // made against; when someone else wrote first the server answers 409 with
-// its copy, and the traveller's changes are replayed on top of it
+// its copy, and the traveler's changes are replayed on top of it
 // (`rebaseTrip`). Only when that can't be done safely does the editor stop
 // and ask: keep mine, or use theirs (`resolveTrip`, which still keeps
 // everything that doesn't clash).
@@ -336,14 +336,14 @@ function likelyOwnSave(state: Ready, theirs: Trip): Unanswered | null {
   return landed
 }
 
-/** Take the traveller's own save back out of their copy, keeping fields changed since. */
+/** Take the traveler's own save back out of their copy, keeping fields changed since. */
 function withoutOwnSave(state: Ready, theirs: Trip, landed = likelyOwnSave(state, theirs)): Trip {
   return landed ? resolveTrip(landed.sent, state.base, theirs, "theirs") : theirs
 }
 
 /**
  * Someone else's newer copy arrived. Take it, carrying over whatever the
- * traveller hasn't saved; stop and ask only when that can't be done safely.
+ * traveler hasn't saved; stop and ask only when that can't be done safely.
  */
 function rebaseOnto(state: Ready, theirs: Trip): Ready {
   if (state.sync.k === "clean") return merged({ ...state, doc: theirs, base: theirs })
@@ -455,7 +455,7 @@ export function editorReducer(state: Editor, event: EditorEvent): Editor {
       // Edits made while it was out go next, unless they came to nothing (made, then undone).
       const queued = state.sync.queued && (base !== event.saved || !sameContent(fit(state.doc, state.base).trip, event.sent))
       // A blank name is one being typed: the server kept the last one, but
-      // the field stays empty until the traveller writes the new name.
+      // the field stays empty until the traveler writes the new name.
       const doc = state.doc.name.trim() ? event.saved : { ...event.saved, name: state.doc.name }
       const saved: Ready = queued
         ? { ...state, base, sync: { k: "dirty" } }

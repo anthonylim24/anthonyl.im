@@ -1,3 +1,4 @@
+import type { ItemKind } from "./itemKind"
 import { z } from "zod"
 
 // ── Core trip document model ─────────────────────────────────────────────
@@ -43,10 +44,10 @@ export interface TripLocation {
   confidence?: ConfidenceLevel
 }
 
-export type ItemKind = "place" | "note" | "section" | "reservation"
+export type { ItemKind } from "./itemKind"
 
 /** What kind of outing a wishlist idea is: the wishlist's filter and groups.
- *  Stored only when the traveller picks one; otherwise the client infers it
+ *  Stored only when the traveler picks one; otherwise the client infers it
  *  from `location.category`. Keep in step with the frontend `ITEM_THEMES`. */
 export const ITEM_THEMES = ["food", "nature", "sights", "neighborhood", "shopping", "nightlife", "activity", "other"] as const
 export type ItemTheme = (typeof ITEM_THEMES)[number]
@@ -94,11 +95,11 @@ export interface ItineraryItem {
   reservation?: ItineraryReservation
   /** What this stop or booking costs: the planned side of the budget. */
   cost?: Money
-  /** The traveller loved it: kept for the trip's recap. */
+  /** The traveler loved it: kept for the trip's recap. */
   highlight?: boolean
-  /** The traveller's own wishlist category; absent means "infer from the place". */
+  /** The traveler's own wishlist category; absent means "infer from the place". */
   theme?: ItemTheme
-  /** Put on a day from the wishlist, by the traveller or a review. */
+  /** Put on a day from the wishlist, by the traveler or a review. */
   fromWishlist?: true
   createdBy: LocationSource
 }
@@ -129,7 +130,7 @@ export interface TripDay {
   callouts?: DayCallout[]
   /** IANA zone the day is lived in, when it differs from the trip's (a multi-country trip). */
   timezone?: string
-  /** What the traveller wrote about the day, during or after it. */
+  /** What the traveler wrote about the day, during or after it. */
   journal?: string
   items: ItineraryItem[]
 }
@@ -229,7 +230,7 @@ export interface Trip {
   days: TripDay[]
   /** Budget currency and limit. */
   budget?: TripBudget
-  /** Who is travelling (for splitting costs and assigning tasks). */
+  /** Who is traveling (for splitting costs and assigning tasks). */
   party?: TripPerson[]
   expenses?: TripExpense[]
   checklist?: ChecklistItem[]
@@ -363,7 +364,7 @@ export const REVIEW_RETRY_BACKOFF_MS = [5_000, 30_000] as const
 export const QUEUED_RUN_MAX_MS = 30 * 60_000
 /** No attempt starts on a run older than this, so every attempt ends (by its
  *  deadline) before readers call the run failed: a run shown as failed never
- *  writes the trip afterwards. Such a run is failed instead of claimed. */
+ *  writes the trip afterward. Such a run is failed instead of claimed. */
 export const REVIEW_CLAIM_MAX_AGE_MS = QUEUED_RUN_MAX_MS - REVIEW_ATTEMPT_DEADLINE_MS - 60_000
 
 function runBase(run: EnhancementRunBase): EnhancementRunBase {
@@ -431,7 +432,7 @@ export const MAX_TRIP_DAYS = 60
 const DAY_MS = 86_400_000
 
 /** Midnight UTC of a yyyy-mm-dd that names a real day, else null: `Date`
- *  rolls "2026-02-30" over to 2 March rather than refusing it. */
+ *  rolls "2026-02-30" over to March 2 rather than refusing it. */
 function calendarDay(date: string): number | null {
   const t = Date.parse(`${date}T00:00:00Z`)
   return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === date ? t : null
@@ -720,7 +721,7 @@ const chatPriorPlaceSchema = z.object({
 export const tripChatRequestSchema = z.object({
   prompt: z.string().min(1, "Prompt is required").max(2000),
   dayId: z.string().max(64).optional(),
-  /** The traveller's position, only when they chose to share it with this
+  /** The traveler's position, only when they chose to share it with this
    *  message. Used for the answer and never stored. */
   location: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
   messages: z

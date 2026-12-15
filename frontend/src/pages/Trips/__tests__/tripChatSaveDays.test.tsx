@@ -11,6 +11,7 @@ import { makeItem, makeTrip } from "./tripFixtures"
 // concierge reads again and re-applies its change, once.
 
 vi.mock("@/lib/safeAuth", () => ({
+  useViewer: () => ({ id: "u1", name: "Ant" }),
   useGetToken: () => async () => "test-token",
   useAuthReady: () => true,
 }))

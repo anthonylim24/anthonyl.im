@@ -12,7 +12,7 @@ describe('Inflect tracking', () => {
     }
   })
 
-  it('honours the same opt-out signals as PostHog', () => {
+  it('honors the same opt-out signals as PostHog', () => {
     expect(shouldLoadInflect('/', { globalPrivacyControl: true })).toBe(false)
     expect(shouldLoadInflect('/', { doNotTrack: '1' })).toBe(false)
   })

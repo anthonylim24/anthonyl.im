@@ -11,6 +11,7 @@ const { mockGetToken } = vi.hoisted(() => ({
 }))
 
 vi.mock("@/lib/safeAuth", () => ({
+  useViewer: () => ({ id: "u1", name: "Ant" }),
   useGetToken: () => mockGetToken,
   useAuthReady: () => true,
 }))
@@ -452,17 +453,17 @@ describe("TripChat conversation", () => {
     const cards = await within(dialog).findByRole("list", { name: "Suggested places" })
     expect(within(cards).getByText("6 min walk from Senso-ji")).toBeTruthy()
     expect(within(cards).getByText("Open Fri 11:00–22:00")).toBeTruthy()
-    fireEvent.click(within(cards).getByRole("button", { name: "Add Ichiran to Fri 10 Jul · 12:30" }))
+    fireEvent.click(within(cards).getByRole("button", { name: "Add Ichiran to Fri, Jul 10 · 12:30" }))
 
     await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(1))
     expect(stored.days[0]!.items.map((i) => `${i.time} ${i.title}`)).toEqual(["10:00 Senso-ji", "12:30 Ichiran", "20:30 Sushi Dai"])
     expect(stored.days[0]!.items[1]!.location).toMatchObject({ name: "Ichiran", lat: 35.66, source: "ai" })
-    expect(await within(cards).findByText("Added to Fri 10 Jul · 12:30")).toBeTruthy()
+    expect(await within(cards).findByText("Added to Fri, Jul 10 · 12:30")).toBeTruthy()
 
     fireEvent.click(within(cards).getByRole("button", { name: "Undo adding Ichiran" }))
     await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(2))
     expect(stored.days[0]!.items.map((i) => i.title)).toEqual(["Senso-ji", "Sushi Dai"])
-    expect(await within(cards).findByRole("button", { name: "Add Ichiran to Fri 10 Jul · 12:30" })).toBeTruthy()
+    expect(await within(cards).findByRole("button", { name: "Add Ichiran to Fri, Jul 10 · 12:30" })).toBeTruthy()
   })
 
   it("changes nothing until a proposal is applied, then offers Undo", async () => {
@@ -483,7 +484,7 @@ describe("TripChat conversation", () => {
     renderChat("/trips/tokyo/day/day-1")
     const dialog = await ask("tidy friday")
     const card = await within(dialog).findByRole("region", { name: "Tidy Friday" })
-    expect(within(card).getByText("Proposed change · Fri 10 Jul")).toBeTruthy()
+    expect(within(card).getByText("Proposed change · Fri, Jul 10")).toBeTruthy()
     expect(mockUpdateTrip).not.toHaveBeenCalled()
 
     // Leave the removal out of the batch.
@@ -491,7 +492,7 @@ describe("TripChat conversation", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Apply 1 of 2" }))
     await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(1))
     expect(stored.days[0]!.items.map((i) => `${i.time} ${i.title}`)).toEqual(["10:00 Senso-ji", "19:00 Sushi Dai"])
-    expect(await within(card).findByText("Applied · Fri 10 Jul")).toBeTruthy()
+    expect(await within(card).findByText("Applied · Fri, Jul 10")).toBeTruthy()
 
     fireEvent.click(within(card).getByRole("button", { name: "Undo" }))
     await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(2))
@@ -589,7 +590,7 @@ describe("TripChat conversation", () => {
     expect(localStorage.getItem("trips-concierge-v1:tokyo")).toBeNull()
   })
 
-  it("asks for a position only when the traveller turns it on, for one message", async () => {
+  it("asks for a position only when the traveler turns it on, for one message", async () => {
     const getCurrentPosition = vi.fn((ok: (pos: { coords: { latitude: number; longitude: number } }) => void) =>
       ok({ coords: { latitude: 35.71, longitude: 139.79 } }),
     )
@@ -628,18 +629,18 @@ describe("TripChat conversation", () => {
     renderChat("/trips/tokyo/day/day-1")
     const dialog = await ask("ramen?")
     const cards = await within(dialog).findByRole("list", { name: "Suggested places" })
-    fireEvent.click(within(cards).getByRole("button", { name: "Add Ichiran to Fri 10 Jul · 12:30" }))
+    fireEvent.click(within(cards).getByRole("button", { name: "Add Ichiran to Fri, Jul 10 · 12:30" }))
     await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(1))
 
-    const second = within(cards).getByRole("button", { name: "Add Afuri to Fri 10 Jul · 13:30" })
+    const second = within(cards).getByRole("button", { name: "Add Afuri to Fri, Jul 10 · 13:30" })
     expect(second).toBeDisabled()
     release()
     await waitFor(() => expect(second).toBeEnabled())
     fireEvent.click(second)
     await waitFor(() => expect(mockUpdateTrip).toHaveBeenCalledTimes(2))
     expect(stored.days[0]!.items.map((i) => i.title)).toEqual(["Senso-ji", "Ichiran", "Afuri", "Sushi Dai"])
-    expect(await within(cards).findByText("Added to Fri 10 Jul · 13:30")).toBeTruthy()
-    expect(within(cards).getByText("Added to Fri 10 Jul · 12:30")).toBeTruthy()
+    expect(await within(cards).findByText("Added to Fri, Jul 10 · 13:30")).toBeTruthy()
+    expect(within(cards).getByText("Added to Fri, Jul 10 · 12:30")).toBeTruthy()
   })
 
   it("reports a failed add without offering to regenerate the reply, and can be dismissed", async () => {
@@ -647,7 +648,7 @@ describe("TripChat conversation", () => {
     renderChat("/trips/tokyo/day/day-1")
     const dialog = await ask("ramen?")
     const cards = await within(dialog).findByRole("list", { name: "Suggested places" })
-    fireEvent.click(within(cards).getByRole("button", { name: "Add Ichiran to Fri 10 Jul · 12:30" }))
+    fireEvent.click(within(cards).getByRole("button", { name: "Add Ichiran to Fri, Jul 10 · 12:30" }))
 
     const alert = await within(dialog).findByRole("alert")
     expect(alert.textContent).toContain("HTTP 409")
@@ -666,11 +667,11 @@ describe("TripChat conversation", () => {
     renderChat("/trips/tokyo/day/day-1")
     const dialog = await ask("ramen?")
     const cards = await within(dialog).findByRole("list", { name: "Suggested places" })
-    const add = within(cards).getByRole("button", { name: "Add Ichiran to Fri 10 Jul · 12:30" })
+    const add = within(cards).getByRole("button", { name: "Add Ichiran to Fri, Jul 10 · 12:30" })
     fireEvent.click(add)
     await within(dialog).findByRole("alert")
     fireEvent.click(add)
-    expect(await within(cards).findByText("Added to Fri 10 Jul · 12:30")).toBeTruthy()
+    expect(await within(cards).findByText("Added to Fri, Jul 10 · 12:30")).toBeTruthy()
     expect(within(dialog).queryByRole("alert")).toBeNull()
   })
 
@@ -805,9 +806,9 @@ describe("TripChat itinerary links", () => {
     renderWithLocation()
     const dialog = await ask("ramen?")
     const cards = await within(dialog).findByRole("list", { name: "Suggested places" })
-    fireEvent.click(within(cards).getByRole("button", { name: "Add Ichiran to Fri 10 Jul · 12:30" }))
+    fireEvent.click(within(cards).getByRole("button", { name: "Add Ichiran to Fri, Jul 10 · 12:30" }))
 
-    expect(await within(cards).findByText("Already on Fri 10 Jul · 13:00")).toBeTruthy()
+    expect(await within(cards).findByText("Already on Fri, Jul 10 · 13:00")).toBeTruthy()
     expect(mockUpdateTrip).not.toHaveBeenCalled()
     expect(within(cards).queryByRole("button", { name: "Undo adding Ichiran" })).toBeNull()
 
@@ -820,8 +821,8 @@ describe("TripChat itinerary links", () => {
     renderWithLocation("/trips/tokyo")
     const dialog = await ask("ramen?")
     const cards = await within(dialog).findByRole("list", { name: "Suggested places" })
-    fireEvent.click(within(cards).getByRole("button", { name: "Add Ichiran to Fri 10 Jul · 12:30" }))
-    await within(cards).findByText("Added to Fri 10 Jul · 12:30")
+    fireEvent.click(within(cards).getByRole("button", { name: "Add Ichiran to Fri, Jul 10 · 12:30" }))
+    await within(cards).findByText("Added to Fri, Jul 10 · 12:30")
     const added = stored.days[0]!.items.find((i) => i.title === "Ichiran")!
 
     fireEvent.click(within(cards).getByRole("button", { name: "Show Ichiran in the itinerary" }))
@@ -910,7 +911,7 @@ describe("TripChat proposal undo", () => {
     const dialog = await ask("earlier dinner")
     const card = await within(dialog).findByRole("region", { name: "Earlier dinner" })
     fireEvent.click(within(card).getByRole("button", { name: "Apply" }))
-    await within(card).findByText("Applied · Fri 10 Jul")
+    await within(card).findByText("Applied · Fri, Jul 10")
     return { dialog, card }
   }
 

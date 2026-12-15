@@ -65,7 +65,7 @@ export function ChangesSheet({ changes, basePath, accent, reduce, onClose }: Cha
       open
       onClose={onClose}
       accent={accent}
-      content={[a.dialog, a.dialogWide, "trips-glass-sheet"]}
+      content={[a.dialog, a.dialogWide, "trips-ui-sheet"]}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
         titleRef.current?.focus({ preventScroll: true })

@@ -12,7 +12,7 @@ Each surface has its own visual identity; all share the craft principles below.
 
 How to design here, in short:
 
-1. **One living thing, and quiet around it.** Each surface has one centrepiece that responds (Lim, the droplet, the cat, the map) and chrome that stays out of its way. Never two vivid moments in one viewport.
+1. **One living thing, and quiet around it.** Each surface has one centerpiece that responds (Lim, the droplet, the cat, the map) and chrome that stays out of its way. Never two vivid moments in one viewport.
 2. **Worlds do not mix.** Each app owns its material, type pair, single accent and motion character. Nothing is shared between them except the standards below.
 3. **Type carries the hierarchy.** One display face with character, one text face that disappears; contrast in big steps of size, weight and tracking.
 4. **One accent, many tinted neutrals.** The accent means one thing. Dark mode is designed, not inverted.
@@ -26,7 +26,7 @@ Each app's first paint is a small scene in its own world, drawn in `index.html` 
 ### Standards
 
 - **Contrast:** WCAG AA. 4.5:1 for text, 3:1 for control edges and focus rings, in both themes.
-- **Reduced motion:** every transform, pulse and camera move honours `prefers-reduced-motion`, keeping the information and dropping the travel.
+- **Reduced motion:** every transform, pulse and camera move honors `prefers-reduced-motion`, keeping the information and dropping the travel.
 - **Touch targets:** at least 44 × 44 px.
 - **Focus:** a visible ring on every interactive element, in the route's accent.
 - **ARIA:** live regions, proper roles and explicit labels on every dynamic surface (the breathing cat, 3D stop pins, status banners).
@@ -84,9 +84,9 @@ Visitors who open `/` (from the landing page or a shared link). Recruiters, pros
 **Emotional goal:** Delight in the first second (Lim pops in, bounces, shakes it off, looks at you), then a reassuring "this person ships" feeling. The mascot is the demo.
 
 ### Aesthetic Direction
-- **Behaviours:** a gentle drag carries Lim as a teardrop.
+- **Behaviors:** a gentle drag carries Lim as a teardrop.
 - **Easter eggs:** keep them discoverable, never required.
-- **Anti-references:** no purple "AI" gradients, no glowing borders, no rainbow typing indicators. Do not reuse the landing's ultramarine, BreathFlow's watercolour or the Trips atlas.
+- **Anti-references:** no purple "AI" gradients, no glowing borders, no rainbow typing indicators. Do not reuse the landing's ultramarine, BreathFlow's watercolor or the Trips atlas.
 
 ### Per-route Tokens
 `--chat-*` in `frontend/src/chat/chat.css`.
@@ -101,7 +101,7 @@ Code: `frontend/src/breathflow/`.
 Wellness enthusiasts and people seeking anxiety / stress relief. They open BreathFlow when they need to decompress, build a daily breathing habit, or access structured breathwork techniques backed by science. The context is often evening wind-down, pre-performance calm, or mid-day stress breaks — moments that demand a UI that feels immediately calming upon launch.
 
 ### Brand Personality
-**Calm, Scientific, Hand-made.** A precision instrument painted by hand: evidence-based protocols, delivered as a living watercolour. Gamification (XP, levels, wax-seal badges) exists to sustain habit, not to entertain.
+**Calm, Scientific, Hand-made.** A precision instrument painted by hand: evidence-based protocols, delivered as a living watercolor. Gamification (XP, levels, wax-seal badges) exists to sustain habit, not to entertain.
 
 **Emotional goals:** Immediate calm (wet paint spreading slowly on paper) and quiet confidence (the bloom fills exactly as long as the breath).
 
@@ -131,6 +131,21 @@ The `.breathwork` block in `frontend/src/index.css`; technique pigments in `fron
 The March 2025 audit is historical: BreathFlow was rebuilt in `frontend/src/breathflow/`. Do not search for deleted files (`FluidOrb.tsx`, `BreathingSession.tsx`, `pages/Home.tsx`, `components/breathing/`, `sessionStore`).
 
 ---
+
+## Trips — Orbit experiment
+
+Atlas is the default. The Orbit switch in the Trips header and the command palette change the entire app on this device. Orbit starts in dark mode. Each design remembers its own light, dark or system preference. The retired Liquid Glass preference has no effect.
+
+Orbit links retain the chapter, tool and selected date for day-specific Go tools. Orbit pairs midnight or ice blue with amber controls. Inter handles navigation, Instrument Serif carries the travel poster titles, and small monospaced labels mark time and place. The screen-printed landscapes are original illustrations derived from the trip ID and day number. They are decorative. The globe and maps use real trip coordinates.
+
+- **Explore.** Scrub through dated trips on the sunlit globe. Drag or use arrow keys to rotate, then double-click or press Home to recenter. Arcs join trips in date order and do not imply booked routes. An active trip opens on its briefing. Turn the globe or choose a cover to see the trip dates and local clock. Pins use the trip center or first located stop. Trips without coordinates stay in the cover strip and searchable library.
+- **Create.** The desktop rail and phone header open a three-step builder. Choose destinations, adjust dates, then name the trip and choose an empty plan or an AI draft. Switch between cover and map while planning. Earlier steps retain edits.
+- **Dream.** Browse saved places, move ideas between days on Canvas by dragging or selecting, and compare votes in Together. Votes persist privately per member in Supabase. Presence fades after 25 seconds. Save travel style to sync selected preferences to your other devices and include them in Orbit concierge questions. Existing browser-only preferences stay local until saved. Photo discovery reads location locally. Only an explicit request sends a resized image to Gemini for a landmark suggestion to check.
+- **Plan.** Start with the full itinerary. Search across days, open a stop or add one directly from its day. Compare pace puts whole matching days on one local-time scale. It uses the timeline’s estimates for travel and stop duration, highlights schedule conflicts, and shows the longest gap of at least 15 minutes.
+- **Go.** Check the local briefing and Wallet, or play through a day with Time travel. Light and walking times are estimates. Check route requests walking or transit times from Google for supported legs. Check hours shows regular hours when available. Weather appears when a forecast is available. Wallet can open .eml and UTF-8 .txt files up to 3 MB locally. Review the message text before choosing Find bookings to send it to AI. Attachments are excluded. Wallet hides booking details after 90 seconds or when the tab is hidden. Calendar reminders omit names and booking credentials. When configured, Gmail sync checks travel subjects every five minutes while Wallet is visible and authorized. Review opens one message locally. Leaving Wallet clears the queue and session. Track flight requests the public flight number from Aviationstack near departure, checking the date and available airport codes on the server. Updates run every two minutes while visible until the flight ends or tracking stops. Flight status search sends the flight number and date to Google when opened. Replan previews delays before applying them and protects reservations. Surprise me checks how much walking and visiting can fit before the next stop.
+- **Travel.** Trace route steps through pinned stops across days and skips parked and skipped stops. Use the range control or previous and next buttons. On desktop the schedule sits beside the map. A stop opens in a drawer over the schedule. Use the date strip to change days and Overview to return to the board. Budget, Checklist and Essentials use the full desktop workspace. The mobile dock switches between the list and the map.
+- **Relive.** History records movement only after consent while the trip is visible in Orbit. Hiding the page pauses GPS until resumed. Leaving the trip stops recording. Replay and clear the latest 2,000 points per account and trip in this browser. Journal notes are shared with the trip. A daily photo starts on this device. Sync a resized private copy to your account or delete each copy separately. Account photos are removed on loss of trip access or deletion of the day or trip. In supported browsers, export an illustrated movie of all days with optional music. Private photos and journal text stay out of the movie export. Motion respects reduced-motion preferences.
+- **Remember.** In the trip menu, Make a postcard saves a local 1800 × 1200 PNG. Pick a trip or day illustration, edit the caption, and optionally include dates. The choice stays in the dialog and leaves the itinerary unchanged. The recap remains a separate summary. Paper exports use a white background.
 
 ## Design Context: photoreal 3D view — "Fly the day"
 

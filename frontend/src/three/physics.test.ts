@@ -193,7 +193,7 @@ describe('reachAlong', () => {
 })
 
 describe('shapeCentre', () => {
-  it('carries an off-centre shape round with the body', () => {
+  it('carries an off-center shape around with the body', () => {
     const j = body()
     const top: BodyShape = { centre: [0, 0.5, 0], half: [0.2, 0.2, 0.2], round: 1 }
     const at = shapeCentre(j, top, [0, 0, 0])

@@ -9,13 +9,14 @@ import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 
 // Imperative MapLibre wrapper. Lazy-imported by AtlasMap so the map library
 // stays out of the initial Trips chunk. Pins are DOM markers (real buttons:
-// focusable, labelled, styled by `.atlas-pin` in index.css); the route is one
+// focusable, labeled, styled by `.atlas-pin` in index.css); the route is one
 // GeoJSON line layer re-added whenever the style is swapped for the theme.
 
 setWorkerUrl(workerUrl)
 
 export interface AtlasMapOptions {
   dark: boolean
+  orbit?: boolean
   reducedMotion: boolean
   /** Starting camera, used until the first `frame`. */
   center?: LngLat
@@ -79,7 +80,7 @@ export interface AtlasMapHandle {
   setArea(area: AreaShape | null): void
   frame(points: readonly LngLat[], opts?: FrameOptions): void
   flyTo(point: LngLat, zoom: number, opts?: FrameOptions): void
-  setDark(dark: boolean): void
+  setDark(dark: boolean, orbit?: boolean): void
   zoomBy(delta: number): void
   toggleTilt(): boolean
   setSpin(on: boolean): void
@@ -115,7 +116,7 @@ interface FoldEntry {
 const FOLD_PADDING = 64
 /** Numbers the hidden lines that describe wishlist pins, across every map on the page. */
 let noteSeq = 0
-/** How far above its point a stop's body is centred (a 30 px body on a 7 px stem). */
+/** How far above its point a stop's body is centered (a 30 px body on a 7 px stem). */
 const STOP_BODY_RISE = 22
 
 /**
@@ -160,7 +161,7 @@ function heart(): SVGSVGElement {
   return svg
 }
 
-/** Lucide's hotel, stroked: where the traveller sleeps. */
+/** Lucide's hotel, stroked: where the traveler sleeps. */
 const HOTEL = [
   "M10 22v-6.57",
   "M12 11h.01",
@@ -250,6 +251,7 @@ function applyPin(el: HTMLButtonElement, pin: AtlasPin) {
 
 export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions): AtlasMapHandle {
   const { reducedMotion, ambient = false } = options
+  let orbit = options.orbit ?? false
   let dark = options.dark
   let destroyed = false
   let route: readonly LngLat[][] = []
@@ -299,7 +301,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
 
   const map = new MapLibre({
     container,
-    style: buildMapStyle(dark, { labels: !ambient }),
+    style: buildMapStyle(dark, { labels: !ambient, orbit }),
     center: options.center ? [options.center.lng, options.center.lat] : [12, 24],
     zoom: options.zoom ?? 1.4,
     interactive: true,
@@ -1026,7 +1028,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
         const fitOpts = { padding, maxZoom: opts.maxZoom ?? 15.8, bearing: view.bearing }
         if (opts.flat) {
           // MapLibre fits inside the map's own padding plus `padding`, and the move below sets `padding`
-          // on the map again: a pin's padding absorbs the error, an outline lands off-centre and smaller
+          // on the map again: a pin's padding absorbs the error, an outline lands off-center and smaller
           // on each later frame. An area is measured with none on the map, between two jumps that are
           // never drawn, and moves to none (`absolutePadding` would do, but the globe's fit ignores it).
           const was = { center: map.getCenter(), padding: map.getPadding() }
@@ -1043,7 +1045,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       if (!fit) return
       // cameraForBounds fits a top-down view; a tilted camera sees a little
       // further at the top, so sit slightly tighter.
-      // A tilted camera shows more ground above the centre than below it, so
+      // A tilted camera shows more ground above the center than below it, so
       // the pins would ride high over an empty foreground: weight the top.
       const lift = view.pitch > 40 ? Math.round(container.clientHeight * 0.13) : 0
       const target = {
@@ -1067,10 +1069,11 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       if (animate) map.flyTo({ ...target, duration: 2200, essential: true })
       else map.jumpTo(target)
     },
-    setDark(next) {
-      if (next === dark) return
+    setDark(next, nextOrbit = false) {
+      if (next === dark && nextOrbit === orbit) return
+      orbit = nextOrbit
       dark = next
-      map.setStyle(buildMapStyle(dark, { labels: !ambient }), { diff: false })
+      map.setStyle(buildMapStyle(dark, { labels: !ambient, orbit }), { diff: false })
     },
     zoomBy(delta) {
       map.easeTo({ zoom: map.getZoom() + delta, duration: reducedMotion ? 0 : 260 })
@@ -1117,10 +1120,10 @@ export interface StillRequest {
   points: readonly LngLat[]
   /** Used when the trip has no pinned stops yet. */
   center?: LngLat
-  /** The trip's accent fill, as a CSS colour. */
+  /** The trip's accent fill, as a CSS color. */
   color: string
   /**
-   * One label per point, in order ("1", "2"…). Labelled points are drawn as
+   * One label per point, in order ("1", "2"…). Labeled points are drawn as
    * numbered pins and never merged into a count badge.
    */
   labels?: readonly string[]
@@ -1140,6 +1143,7 @@ export function renderStills(
   requests: readonly StillRequest[],
   dark: boolean,
   onStill: (key: string, url: string) => void,
+  orbit = false,
 ): () => void {
   if (requests.length === 0) return () => {}
   const host = document.createElement("div")
@@ -1147,13 +1151,13 @@ export function renderStills(
   host.style.cssText = `position:fixed;left:-10000px;top:0;width:${STILL_W}px;height:${STILL_H}px;pointer-events:none;visibility:hidden`
   document.body.appendChild(host)
   let cancelled = false
-  /** The map is gone (drained or cancelled); pictures already taken still arrive unless cancelled. */
+  /** The map is gone (drained or canceled); pictures already taken still arrive unless canceled. */
   let finished = false
   const map = new MapLibre({
     container: host,
     // No basemap labels on covers: the card title names the place, and dots
     // would otherwise sit on top of the city's own label.
-    style: buildMapStyle(dark, { labels: false }),
+    style: buildMapStyle(dark, { labels: false, orbit }),
     interactive: false,
     attributionControl: false,
     fadeDuration: 0,

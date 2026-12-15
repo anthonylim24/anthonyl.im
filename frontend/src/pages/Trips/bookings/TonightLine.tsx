@@ -7,7 +7,7 @@ import { Parts } from "../workspace/Parts"
 import { bk } from "./bookings.stylex"
 
 /**
- * Where the traveller sleeps tonight, for the day header: "Sleeping at
+ * Where the traveler sleeps tonight, for the day header: "Sleeping at
  * Halekulani · night 2 of 4". On the morning a stay ends with nowhere new
  * booked, it says when to be out instead. Nothing when the trip doesn't say.
  */

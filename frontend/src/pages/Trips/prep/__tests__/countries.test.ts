@@ -4,7 +4,7 @@ import { EXTRA_ZONES, PLACES, isCountryCode, normalizePlace, type CountryCode } 
 import { countryForZone } from "../essentials"
 
 // The facts table is data a person maintains by hand: these checks catch a
-// typo before it reaches a traveller.
+// typo before it reaches a traveler.
 
 const countries = Object.values(COUNTRIES)
 const regions = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" })

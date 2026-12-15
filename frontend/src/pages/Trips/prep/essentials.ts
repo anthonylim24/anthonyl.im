@@ -1,7 +1,7 @@
 import { COUNTRIES, type Country, type Mains } from "./countries"
 import { countryCodeForZone, countryCodesFor, dayCountryCodes, namedZone, type TripDays, type TripPlaces } from "./countryPlaces"
 
-// Which countries a trip goes to, with their facts, and the clock maths the
+// Which countries a trip goes to, with their facts, and the clock math the
 // Essentials panel shows. Pure: data in, data out.
 
 /** The country an IANA zone belongs to, when it is one we know. */
@@ -13,7 +13,7 @@ export function countryForZone(zone: string | undefined): Country | undefined {
 /**
  * The countries a trip goes to, in the order its destinations (then its
  * days' cities) name them. Falls back to the trip's time zone; `[]` when
- * nothing is recognised.
+ * nothing is recognized.
  */
 export function countriesFor(trip: TripPlaces): Country[] {
   return countryCodesFor(trip).map((code) => COUNTRIES[code])
@@ -99,7 +99,7 @@ export function formatMains(mains: Mains): string {
   return `${mains.volts.join(" / ")} V · ${mains.hertz.join(" / ")} Hz`
 }
 
-/** Socket types at the destination that the traveller's plugs don't fit; `[]` when they fit. */
+/** Socket types at the destination that the traveler's plugs don't fit; `[]` when they fit. */
 export function plugsToAdapt(home: Country, destination: Country): readonly string[] {
   if (!home.plugs || !destination.plugs) return []
   const fits = destination.plugs.some((type) => home.plugs?.includes(type))
@@ -115,7 +115,7 @@ function band(mains: Mains | undefined): VoltageBand | null {
   return "mixed"
 }
 
-/** True when home runs on 100–127 V and the destination on 220–240 V, or the other way round. */
+/** True when home runs on 100–127 V and the destination on 220–240 V, or the other way around. */
 export function voltageDiffers(home: Country, destination: Country): boolean {
   const from = band(home.power)
   const to = band(destination.power)

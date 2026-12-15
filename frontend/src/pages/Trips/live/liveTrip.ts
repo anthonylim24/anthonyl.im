@@ -8,7 +8,7 @@ import { stayFor } from "./stays"
 
 // Where a trip stands at a given instant: counting down, under way (what is
 // on now, what is next, when to leave), or done. Pure: every function takes
-// `now`. Clock maths happens in the zone each day is lived in (`dayZone`),
+// `now`. Clock math happens in the zone each day is lived in (`dayZone`),
 // never the machine's, so a phone still set to home time reads Seoul
 // correctly; countdowns are taken between real instants (`zonedEpoch`), so
 // they hold across a daylight-saving night. A day's clock runs past
@@ -45,7 +45,7 @@ const toMinute = (now: Date) => Math.floor(now.getTime() / MINUTE) * MINUTE
 
 interface Until {
   value: number
-  /** Already pluralised: "days", "week". */
+  /** Already pluralized: "days", "week". */
   unit: string
 }
 
@@ -236,7 +236,7 @@ export function travelBetween(from: ItineraryItem, to: ItineraryItem): LiveTrave
 }
 
 /**
- * Where the traveller sets off from for `stops[at]`: the stop before it in
+ * Where the traveler sets off from for `stops[at]`: the stop before it in
  * clock order (done ones count: you were there), when it has a pin. A flight
  * or train before it lands somewhere else, so it is no place to set off from.
  * The day's first timed stop sets off from last night's bed.
@@ -316,7 +316,7 @@ export interface LiveDuring {
   next: LiveNext | null
   /** Minutes until `next` starts, between real instants; null unless `next` is timed today. */
   minutesToNext: number | null
-  /** Where the traveller sets off for `next` today: the pinned stop before it in clock order, or last night's bed. */
+  /** Where the traveler sets off for `next` today: the pinned stop before it in clock order, or last night's bed. */
   from: ItineraryItem | null
   /** Travel to `next` from `from`; null when either has no pin, they are one place, or `next` is not today. */
   travel: LiveTravel | null

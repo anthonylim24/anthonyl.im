@@ -9,7 +9,7 @@ name: Railway deploy check
 # This workflow is the part Railway cannot do: once a deployment is live it
 # checks the public site from outside (deploy/smoke.sh), and when that fails
 # it rolls production back to the previous deployment and opens an issue
-# labelled `deploy`. Railway reports each deployment to GitHub as a
+# labeled `deploy`. Railway reports each deployment to GitHub as a
 # deployment status; that event starts this run. The issue is the alert: a
 # run started by an app notifies nobody by itself.
 #

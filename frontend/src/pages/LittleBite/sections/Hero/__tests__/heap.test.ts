@@ -14,7 +14,7 @@ function rectOf(table: HeapTable, place: HeapPlace, width = 1000) {
   return { left: cx - half.x, right: cx + half.x, top: cy - half.y, bottom: cy + half.y, w, h, height, cx, cy }
 }
 
-/** A point of a place's die-cut box (fractions from its centre, before its tilt), in the heap's frame. */
+/** A point of a place's die-cut box (fractions from its center, before its tilt), in the heap's frame. */
 function pointOf(table: HeapTable, place: HeapPlace, at: readonly [number, number], width = 1000) {
   const { w, h, cx, cy } = rectOf(table, place, width)
   const a = (place.tilt * Math.PI) / 180
@@ -83,7 +83,7 @@ describe('the journal stickers', () => {
     expect(table.invite.reach).toBeLessThan(0.3)
   })
 
-  it('frames the phone without covering the centre of the journal or another sticker', () => {
+  it('frames the phone without covering the center of the journal or another sticker', () => {
     for (const a of rects) {
       expect(a.rect.right <= 395 || a.rect.left >= 605, a.place.id).toBe(true)
       for (const b of rects) {

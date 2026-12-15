@@ -10,7 +10,7 @@ import type { Collider } from './physics'
 import { Swarm, type Mover, type SwarmWorld } from './swarm'
 import { BALL_R, BALL_SPREAD, pitLayout } from './pitLayout'
 
-/** Darkest a buried ball gets (its tint), from 3 crowding neighbours up to 10. */
+/** Darkest a buried ball gets (its tint), from 3 crowding neighbors up to 10. */
 const CROWD_DARK = 0.42
 /** A step covers `MAX_DT` while there is time for it, and a gap is caught up over at most `MAX_CATCH_UP` of
  * them (one second): a stalled tab picks up where it was instead of jumping.
@@ -53,7 +53,7 @@ const MIN_DEPTH = 0.05
 /** How far the camera moves before a settled pit is written again, to see round what covered a ball. */
 const EYE_MOVE = 0.05
 /** This share of a pour misses the drop box and comes down anywhere on the mat. A bed every ball of which is
- * inside one box reads as moulded: a pit is told by the few balls lying alone outside the heap, and the
+ * inside one box reads as molded: a pit is told by the few balls lying alone outside the heap, and the
  * heap's slope (`Swarm`'s `lean`) leaves a lone ball where it fell. */
 const STRAY = 0.025
 /** A `settle` message runs at most this many seconds of simulation, pouring over the first of them. */
@@ -106,7 +106,7 @@ export type PitFrame = {
   hit: Uint8Array
   /** Hardest hit on each collider. */
   colliderHit: Float32Array
-  /** Instances the frame holds, from the front of each colour's slots, then the shadows: what is worth drawing
+  /** Instances the frame holds, from the front of each color's slots, then the shadows: what is worth drawing
    * of `count` balls. */
   counts: number[]
   /** Where the balls are, as the mean of them all, for the studio rig's follow. */
@@ -122,7 +122,7 @@ export class PitHost {
   private readonly movers: Mover[] = []
   private shrunk = 1
   private backlog = 0
-  /** What the last written frame holds: instances per colour then shadows, and the balls' middle. */
+  /** What the last written frame holds: instances per color then shadows, and the balls' middle. */
   private readonly counts: number[] = []
   private cx = 0
   private cz = 0
@@ -164,7 +164,7 @@ export class PitHost {
     // freezing the next frame or delivering a single large collision impulse.
     const cover = settle || Math.min(MAX_CATCH_UP * MAX_DT, elapsed + Math.min(owed, 1 / 60))
     // A fast display needs intermediate positions. Otherwise a late reply grows
-    // the next budget, letting a collision burst monopolise several more frames.
+    // the next budget, letting a collision burst monopolize several more frames.
     // Leave room for packing and transfer. A running step always completes.
     const live = !settle && s.interactive
     // A dense refill can owe two refreshes at once. Three swept 90 Hz
@@ -253,7 +253,7 @@ export class PitHost {
 
   /**
    * Every ball worth drawing: its matrix (a sphere of its radius), its tint (darker the more crowded) and its
-   * shadow (a disc under it, smaller the higher it is). Balls go in from the front of their colour's slots and
+   * shadow (a disc under it, smaller the higher it is). Balls go in from the front of their color's slots and
    * the shadows in from the front of theirs, so the counts returned are all the owner draws.
    *
    * With an `eye`, a ball the balls between it and the eye already cover is left out (`cover`), and so is its
@@ -282,8 +282,8 @@ export class PitHost {
       const y = p[i * 3 + 1]
       const z = p[i * 3 + 2]
       out.fill(0, o, o + 16)
-      // Rotate the visible hemisphere about its centre. The columns are
-      // right, up and towards the eye, each scaled by the sphere radius.
+      // Rotate the visible hemisphere about its center. The columns are
+      // right, up and toward the eye, each scaled by the sphere radius.
       const dx = eye ? eye[0] - x : 0
       const dy = eye ? eye[1] - y : 0
       const dz = eye ? eye[2] - z : 1
@@ -387,7 +387,7 @@ export class PitHost {
       if (w < nearest[b]) nearest[b] = w
     }
     // A ball sits over more than its own bin, so it is only covered where the bins round it are covered too:
-    // the furthest of the nine decides. An empty neighbour (nothing nearer at all) keeps it, which is what a
+    // the furthest of the nine decides. An empty neighbor (nothing nearer at all) keeps it, which is what a
     // ball at the heap's edge is.
     for (let i = 0; i < count; i++) {
       if (bin[i] < 0) {

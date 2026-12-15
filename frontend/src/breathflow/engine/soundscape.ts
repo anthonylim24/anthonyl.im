@@ -1,7 +1,7 @@
 import { getAudioContext, holdAudio, releaseAudio } from './audio'
 
 /**
- * Generative ambience for a session, synthesised with Web Audio (no audio
+ * Generative ambiance for a session, synthesized with Web Audio (no audio
  * files to download). Tide and drone follow the breath: they open as the
  * lungs fill and settle as they empty, so the pacing can be heard with eyes
  * closed. Rain is steady.
@@ -61,7 +61,7 @@ export function breathMix(id: ActiveSoundscapeId, amplitude: number, flow = 1): 
 }
 
 const FADE_SECONDS = 0.9
-/** Ambience sits under the cues: this share of the master volume. */
+/** Ambiance sits under the cues: this share of the master volume. */
 const AMBIENCE_LEVEL = 0.55
 
 let noise: AudioBuffer | null = null
@@ -180,7 +180,7 @@ export function startSoundscape(id: ActiveSoundscapeId, volume: number): Soundsc
       },
     }
   } catch {
-    // Ambience is an enhancement: a broken audio stack degrades to silence.
+    // Ambiance is an enhancement: a broken audio stack degrades to silence.
     return null
   }
 }

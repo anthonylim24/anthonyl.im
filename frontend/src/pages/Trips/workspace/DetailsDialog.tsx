@@ -62,7 +62,7 @@ interface Session {
   form: Form
   /** A zone picked by hand; it wins over the one the first destination brings. */
   zonePicked: string | null
-  /** The traveller's answer to "what happens to my plans"; null until they give one. */
+  /** The traveler's answer to "what happens to my plans"; null until they give one. */
   plan: DatePlan | null
   outside: OutsideStops
   /** Places looked up this session by `placeKey`: a city, or null when none matched. */
@@ -172,7 +172,7 @@ function DetailsDialogView({
   const { base, form } = session
   const setForm = (fields: Partial<Form>) => setSession((current) => ({ ...current, form: { ...current.form, ...fields } }))
 
-  // ── Where: a new first destination brings its map centre and time zone ──
+  // ── Where: a new first destination brings its map center and time zone ──
   const first = form.destinations[0]
   const firstKey = first ? placeKey(first) : ""
   const firstChanged = Boolean(firstKey) && firstKey !== placeKey(base.destinations[0] ?? "")
@@ -227,7 +227,7 @@ function DetailsDialogView({
       : lookup
         ? `Finding ${first} on the map…`
         : firstChanged && !firstCity
-          ? `Couldn’t place “${first}” on the map, so the map centre and time zone stay as they were.`
+          ? `Couldn’t place “${first}” on the map, so the map center and time zone stay as they were.`
           : firstCity && cityZone && cityZone !== base.timezone && !session.zonePicked
             ? `Times now follow ${firstCity.name} time.`
             : ""
@@ -419,8 +419,8 @@ function DetailsDialogView({
             )}
           </div>
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend {...sx(a.label)}>Colour</legend>
-            <div {...sx(s.swatches)} role="radiogroup" aria-label="Trip colour">
+            <legend {...sx(a.label)}>Color</legend>
+            <div {...sx(s.swatches)} role="radiogroup" aria-label="Trip color">
               {TRIP_ACCENTS.map((option) => (
                 <button
                   key={option}

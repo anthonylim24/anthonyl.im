@@ -25,6 +25,6 @@ export function rememberTripAccent(urlId: string, accent: TripAccent): void {
     const kept = Object.entries(saved).slice(-(KEEP - 1))
     localStorage.setItem(BOOT_SCRIPT_KEY, JSON.stringify(Object.fromEntries([...kept, [urlId, accent]])))
   } catch {
-    // Full or blocked storage: the boot screen paints in the Trips colours instead.
+    // Full or blocked storage: the boot screen paints in the Trips colors instead.
   }
 }

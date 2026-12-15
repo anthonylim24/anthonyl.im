@@ -143,7 +143,7 @@ describe("damp", () => {
 })
 
 describe("probing away from the origin", () => {
-  it("casts around the given centre and reports it back", () => {
+  it("casts around the given center and reports it back", () => {
     const seen: Array<[number, number]> = []
     const result = refreshYouAnchor(
       (x, z) => {

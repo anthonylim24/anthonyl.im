@@ -241,7 +241,7 @@ describe("duplicateTrip", () => {
     expect(spy).toHaveBeenCalledTimes(1)
   })
 
-  it("leaves the journey behind: statuses, bookings made, journals, highlights and ticks", async () => {
+  it("leaves the journey behind: statuses, bookings made, journals, highlights and checkmarks", async () => {
     const lived = makeTrip({
       checklist: [{ id: "c1", text: "Passport", done: true, group: "documents", createdAt: "2026-01-01T00:00:00Z" }],
       ideas: [{ id: "idea-1", kind: "place", title: "LX Factory", status: "completed", highlight: true, createdBy: "user" }],

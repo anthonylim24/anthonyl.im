@@ -1,6 +1,6 @@
 // The server refuses a save it can't store with `400 { error, issues }`,
 // where `issues` are zod's (path + code). This turns that answer into one
-// sentence a traveller can act on ("The title of a stop on day 3 is too
+// sentence a traveler can act on ("The title of a stop on day 3 is too
 // long."), never a pipeline message or a JSON path.
 
 import type { TripList } from "../tripMerge"
@@ -59,7 +59,7 @@ const LISTS = {
   ideas: { all: "The wishlist", one: "a wishlist place" },
   expenses: { all: "The list of expenses", one: "an expense" },
   checklist: { all: "The checklist", one: "a checklist item" },
-  party: { all: "The list of travellers", one: "someone in the party" },
+  party: { all: "The list of travelers", one: "someone in the party" },
 } satisfies Record<TripList, { all: string; one: string }>
 const isList = (head: unknown): head is TripList => typeof head === "string" && Object.prototype.hasOwnProperty.call(LISTS, head)
 
@@ -134,7 +134,7 @@ function isIssue(value: unknown): value is Issue {
   return Array.isArray(v.path) && typeof v.code === "string"
 }
 
-/** Server phrases that are not zod issues, in the traveller's words. */
+/** Server phrases that are not zod issues, in the traveler's words. */
 const PLAIN: Record<string, string> = {
   "endDate must be on or after startDate": "The trip can’t end before it starts.",
 }

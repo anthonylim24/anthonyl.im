@@ -29,7 +29,7 @@ export type UpdateDay = (dayId: string, change: (day: TripDay) => TripDay, undo:
  * The top of a trip's overview: what happens next. Before the trip it counts
  * down to the first day and its first booking; during it, it names the stop
  * under way and the next one, with when to leave and how to get there, and
- * the things a traveller reaches for on the move; after it, a one-line
+ * the things a traveler reaches for on the move; after it, a one-line
  * recap. `now` pins the clock (tests, previews); without it the card follows
  * the real time, minute by minute, while the tab is visible. `forecast`
  * (dayId → live forecast) adds today's sky.
@@ -64,7 +64,7 @@ export function NowCard({
   const update = canEdit ? onUpdateDay : undefined
 
   return (
-    <section {...sx(s.card)} aria-labelledby={titleId}>
+    <section {...sx(s.card, "trips-now")} aria-labelledby={titleId} data-phase={state.phase}>
       {state.phase === "before" && <Before trip={trip} basePath={basePath} state={state} titleId={titleId} />}
       {state.phase === "during" && (
         <During trip={trip} basePath={basePath} state={state} titleId={titleId} sky={sky} canEdit={canEdit} update={update} onOpenBookings={onOpenBookings} />
@@ -77,7 +77,7 @@ export function NowCard({
 /** The trip-accent date tile: a short word over a serif numeral. */
 function DateTile({ top, num, label }: { top: string; num: string; label: string }) {
   return (
-    <span {...sx(s.tile)} role="img" aria-label={label}>
+    <span {...sx(s.tile, "trips-date-disc")} role="img" aria-label={label}>
       <span {...sx(s.tileTop)} aria-hidden>
         {top}
       </span>
@@ -100,7 +100,7 @@ const titleOf = (item: ItineraryItem) => item.title || "Untitled"
 
 /**
  * A day, or a stop picked out in its list. `#stop-` keeps a phone on the
- * list (never switches it to the map), which is what a traveller wants.
+ * list (never switches it to the map), which is what a traveler wants.
  */
 const dayLink = (basePath: string, day: TripDay, item?: ItineraryItem) =>
   `${basePath}/day/${day.id}${item ? `#stop-${item.id}` : ""}`
@@ -120,7 +120,7 @@ function Before({ trip, basePath, state, titleId }: { trip: Trip; basePath: stri
           <p {...sx(a.eyebrow)} aria-hidden>
             Starts{state.count ? " in" : ""}
           </p>
-          <p {...sx(s.countRow)} aria-hidden>
+          <p {...sx(s.countRow, "trips-countdown")} aria-hidden>
             {state.count ? (
               <>
                 <span {...sx(a.display, s.countNum)}>{state.count.value}</span>
@@ -446,7 +446,7 @@ function NextStop({
 }
 
 /**
- * What a traveller reaches for on the move, in one quiet row: the rest of the
+ * What a traveler reaches for on the move, in one quiet row: the rest of the
  * day as a route, the way back to the hotel, the trip's essentials, and (for
  * editors) logging what something cost.
  */

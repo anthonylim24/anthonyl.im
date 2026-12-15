@@ -127,7 +127,7 @@ export function clockRange(from: number, to: number, style: "card" | "lane" | "p
   const [timeB, halfB] = trim(b).split(" ")
   if (bare) return `${timeA}–${timeB}`
   // One AM or PM for both ends only inside one half of one day: a span that
-  // runs to midnight (9:30 AM–12:00 AM) or past it keeps both, or it reads backwards.
+  // runs to midnight (9:30 AM–12:00 AM) or past it keeps both, or it reads backward.
   const sameHalf = halfA === halfB && Math.floor(from / (DAY / 2)) === Math.floor(to / (DAY / 2))
   return sameHalf ? `${timeA}–${timeB} ${halfB}` : `${timeA} ${halfA}–${timeB} ${halfB}`
 }
@@ -328,8 +328,8 @@ interface TimeScale {
 
 /**
  * Minutes → pixels, linear at `pxPerMin` except where a short stop or a
- * labelled gap needs more room: that stretch of the ruler grows (and the hour
- * rules with it) instead of blocks overlapping their neighbours. One forward
+ * labeled gap needs more room: that stretch of the ruler grows (and the hour
+ * rules with it) instead of blocks overlapping their neighbors. One forward
  * pass, since every span ends after it starts.
  */
 export function timeScale(start: number, end: number, pxPerMin: number, spans: readonly ScaleSpan[]): TimeScale {

@@ -430,7 +430,7 @@ describe("AI generation endpoint", () => {
   const PROVIDER_ERROR = "gemini 403 https://generativelanguage.googleapis.com/v1beta/models/x?key=AIzaSECRET quota exceeded"
   const DRAFT_FAILED = { error: "generation_failed", message: "The AI couldn’t write a draft just now. Nothing in your itinerary changed, so you can try again." }
 
-  test("a slow draft that fails reports it in the body, in the traveller's words", async () => {
+  test("a slow draft that fails reports it in the body, in the traveler's words", async () => {
     const slow = async () => {
       await new Promise((r) => setTimeout(r, 40))
       throw new Error(PROVIDER_ERROR)
@@ -599,7 +599,7 @@ describe("enhancement endpoints", () => {
     expect(run.outcome).toBe("no_adds_needed")
     expect(run.outcomeReason).toMatch(/overpack|meals|cluster/i)
 
-    // The traveller removes the stop, then accepts the edit: it is skipped, and says why.
+    // The traveler removes the stop, then accepts the edit: it is skipped, and says why.
     await app.request(`/api/trips/${trip.id}`, {
       method: "PATCH",
       headers: AUTH,
@@ -1996,7 +1996,7 @@ describe("slow /generate body", () => {
     const body = (await res.json()) as { trip: { days: Array<{ date: string; items: Array<{ title: string }> }> }; incompleteDays: number[] }
     expect(body.trip.days.map((d) => d.date)).toEqual(["2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12"])
     expect(body.trip.days[1]!.items[0]!.title).toBe("Senso-ji")
-    // Every drafted day is thin (one stop or none). Day 1 is the traveller's
+    // Every drafted day is thin (one stop or none). Day 1 is the traveler's
     // new day, which the draft never touched; by the draft's own count it
     // would be named, and Day 4 would not.
     expect(body.incompleteDays).toEqual([2, 3, 4])
@@ -2032,7 +2032,7 @@ describe("PATCH with baseUpdatedAt", () => {
   })
 
   // The editor knows a landed save whose answer it lost by these fields coming back as sent (`isOwnSave`).
-  test("a save is stored as sent, so a later 409 carrying it is recognisable", async () => {
+  test("a save is stored as sent, so a later 409 carrying it is recognizable", async () => {
     const { app } = makeApp()
     const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: Array<{ id: string; date: string }> }
     const stop = {
@@ -2605,4 +2605,47 @@ describe("write body size", () => {
     const res = await app.request("/api/trips", { method: "POST", headers: AUTH, body })
     expect(res.status).toBe(413)
   })
+})
+
+describe("Orbit planning rooms", () => {
+  test("exposes aggregate matches, validates membership and leaves the itinerary untouched", async () => {
+    const {app,store} = makeApp()
+    const {id} = await createSharedTrip(app,store,[{userId:"user-2",role:"viewer"}])
+    const stored = (await store.get(id))!
+    const trip = {...stored,ideas:[{ id:"garden", title:"Garden", kind:"place" as const, status:"none" as const, createdBy:"user" as const }]}
+    expect(await store.updateIfUnchanged(trip,stored.updatedAt)).toBe(true)
+    const visit = (token:string,body:unknown) => app.request("/api/trips/"+id+"/room",{
+      method:"POST",headers:{...AUTH,Authorization:"Bearer "+token},body:JSON.stringify(body),
+    })
+    expect((await visit("unknown",{})).status).toBe(401)
+    expect((await visit("test-token",{picks:[1]})).status).toBe(400)
+    expect(await (await visit("test-token",{picks:["garden","garden","missing"],focus:"garden"})).json())
+      .toEqual({mine:["garden"],online:1,watching:["garden"],matches:[]})
+    expect(await (await visit("other-token",{})).json()).toEqual({mine:[],online:2,watching:["garden"],matches:[]})
+    expect(await (await visit("other-token",{picks:["garden"]})).json())
+      .toEqual({mine:["garden"],online:2,watching:["garden"],matches:[{id:"garden",votes:2}]})
+    expect(await store.get(id)).toEqual(trip)
+    expect(await store.updateIfUnchanged({...trip,collaborators:[]},trip.updatedAt)).toBe(true)
+    expect((await visit("other-token",{})).status).toBe(404)
+    expect(await (await visit("test-token",{})).json()).toEqual({mine:["garden"],online:1,watching:[],matches:[]})
+  })
+})
+
+test("travel style is private, bounded, and can be cleared across devices", async () => {
+  const { app } = makeApp()
+  const path = "/api/trips/me/travel-style"
+  const mineHeaders = { ...AUTH, "X-Style-Owner": "user-1" }
+  const set = (value: unknown) => app.request(path, { method:"PUT", headers:mineHeaders, body:JSON.stringify(value) })
+  expect((await app.request(path)).status).toBe(401)
+  expect((await app.request(path, {headers:{...mineHeaders,Authorization:"Bearer other-token"}})).status).toBe(403)
+  for (const value of [["Art", "Art"], ["Late starts", "Early mornings"], ["instructions"], { userId:"user-2" }]) {
+    expect((await set(value)).status).toBe(400)
+  }
+  expect((await set(["Art"])).status).toBe(200)
+  const mine = await app.request(path, { headers: mineHeaders })
+  expect(mine.headers.get("cache-control")).toContain("no-store")
+  expect(await mine.json()).toEqual({choices:["Art"]})
+  expect(await (await app.request(path, {headers:{Authorization:"Bearer other-token", "X-Style-Owner":"user-2"}})).json()).toEqual({choices:null})
+  expect((await set([])).status).toBe(200)
+  expect(await (await app.request(path, { headers: mineHeaders })).json()).toEqual({choices:[]})
 })

@@ -2,7 +2,7 @@ import type { StyleSpecification } from "maplibre-gl"
 
 // The Trips basemap: a quiet chart drawn from OpenFreeMap's OpenMapTiles
 // vector tiles (no API key). Two palettes, one layer list. Land is the
-// background colour; water, parks, roads, buildings and labels sit on top.
+// background color; water, parks, roads, buildings and labels sit on top.
 
 interface Palette {
   space: string
@@ -69,13 +69,27 @@ const REGULAR = ["Noto Sans Regular"]
 const BOLD = ["Noto Sans Bold"]
 const ITALIC = ["Noto Sans Italic"]
 
-function mapPalette(dark: boolean): Palette {
+// Keep the geometry, labels and attribution identical when changing looks.
+const ORBIT_NIGHT: Palette = {
+  ...DARK, space: "#050e1a", land: "#152b43", water: "#071624", green: "#164044", sand: "#2c3940",
+  road: "#26405b", roadMajor: "#415e7c", roadCasing: "#0f2137", rail: "#355371", boundary: "#456286",
+  building: "#1c334d", buildingTop: "#365370", label: "#e2f0ff", labelMuted: "#afc9e5",
+  labelWater: "#7caed8", halo: "rgba(5,14,26,.86)", horizon: "#23527d",
+}
+const ORBIT_DAY: Palette = {
+  ...LIGHT, space: "#edf3fa", land: "#dce7f2", water: "#9ebfde", green: "#c0dbd3",
+  road: "#eff6ff", roadCasing: "#c4d4e4", building: "#ccdaeb", buildingTop: "#edf4fb",
+  label: "#112c49", labelMuted: "#425b75", labelWater: "#234e75", halo: "#eff6ff", horizon: "#bad6f3",
+}
+
+function mapPalette(dark: boolean, orbit = false): Palette {
+  if (orbit) return dark ? ORBIT_NIGHT : ORBIT_DAY
   return dark ? DARK : LIGHT
 }
 
-export function buildMapStyle(dark: boolean, opts: { labels?: boolean } = {}): StyleSpecification {
+export function buildMapStyle(dark: boolean, opts: { labels?: boolean; orbit?: boolean } = {}): StyleSpecification {
   const labels = opts.labels !== false
-  const p = mapPalette(dark)
+  const p = mapPalette(dark, opts.orbit)
   const road = (
     id: string,
     classes: string[],

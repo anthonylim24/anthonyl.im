@@ -57,7 +57,7 @@ export interface Recap {
   places: number
   /** Distinct cities of the days begun, in trip order (a day with none: the trip's one destination). */
   cities: string[]
-  /** Metres, straight line, between visited pinned places in order. */
+  /** Meters, straight line, between visited pinned places in order. */
   distance: number
   /** The visited pinned places, in order: the map. */
   points: LngLat[]

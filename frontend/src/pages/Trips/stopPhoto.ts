@@ -15,7 +15,7 @@ const settled = new Map<string, string | null>()
  * restaurant ("Park Hyatt" → Grand Hyatt), and a wrong photo is worse than
  * none. Businesses only get a Google photo.
  */
-export const BUSINESS = /hotel|lodging|hostel|stay|restaurant|meal|food|cafe|coffee|bakery|bar|pub|shop|store|boutique|salon|spa|clinic/i
+export const BUSINESS = /hotel|lodging|hostel|stay|restaurant|meal|food|market|café|cafe|coffee|bakery|bar|pub|shop|store|boutique|salon|spa|clinic/i
 
 /** Whether a picture is there to show. Kept pictures are small and cached, so loading one to find out costs little. */
 function loads(url: string): Promise<boolean> {
@@ -34,8 +34,8 @@ function loads(url: string): Promise<boolean> {
 }
 
 /** The photo, or null when no source has one. Rejects when a source that might have had one gave no answer. */
-async function find(name: string, city: string, lat: number, lng: number, size: number, category?: string, cover?: string | null): Promise<string | null> {
-  // The traveller saved this place from a post: its picture is the one they know it by.
+async function find(name: string, city: string, lat: number, lng: number, size: number, business: boolean, cover?: string | null): Promise<string | null> {
+  // The traveler saved this place from a post: its picture is the one they know it by.
   if (cover && (await loads(cover))) return cover
   let googleFailed = false
   const google = await lookupGooglePlacePhoto({ name, city, lat, lng, maxWidth: size }).catch(() => {
@@ -43,8 +43,8 @@ async function find(name: string, city: string, lat: number, lng: number, size: 
     return null
   })
   if (google) return google
-  if (!(category && BUSINESS.test(category))) {
-    const wiki = await lookupPhoto([name], { size })
+  if (!business) {
+    const wiki = await lookupPhoto([name], { size, point: { lat, lng } })
     if (wiki) return wiki
   }
   if (googleFailed) throw new Error("A photo source gave no answer.")
@@ -57,7 +57,10 @@ export function useStopPhoto(
   size = 800,
 ): PhotoState {
   const cover = stop ? coverFromLinks(stop.links) : null
-  const key = stop ? `${stop.title}|${city}|${stop.lat.toFixed(4)},${stop.lng.toFixed(4)}${cover ? `|${cover}` : ""}` : ""
+  const business = BUSINESS.test(stop?.category ?? "")
+  // A different crop needs a fresh URL. A prior landmark result must never
+  // leak through once the traveler identifies a stop as a business.
+  const key = stop ? JSON.stringify([stop.title, city, stop.lat.toFixed(4), stop.lng.toFixed(4), size, business, cover]) : ""
   const known = key ? settled.get(key) : null
   const [state, setState] = useState<{ key: string; photo: PhotoState }>({ key: "", photo: { status: "none" } })
 
@@ -65,7 +68,7 @@ export function useStopPhoto(
     if (!stop || !key || settled.has(key)) return
     // Until this key's answer lands, the render below reads "loading".
     let cancelled = false
-    void find(stop.title, city, stop.lat, stop.lng, size, stop.category, cover).then(
+    void find(stop.title, city, stop.lat, stop.lng, size, business, cover).then(
       (url) => {
         settled.set(key, url)
         if (!cancelled) setState({ key, photo: url ? { status: "ready", url } : { status: "none" } })
@@ -78,9 +81,9 @@ export function useStopPhoto(
     return () => {
       cancelled = true
     }
-    // `key` covers the stop's identity and position.
+    // The key covers every lookup argument.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, size])
+  }, [key])
 
   if (!stop) return { status: "none" }
   if (known !== undefined && known !== null) return { status: "ready", url: known }

@@ -63,7 +63,7 @@ export function Menu({
   const wrapRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuId = useId()
-  /** The button and the menu: the menu is portalled, so it is not inside the wrapper. */
+  /** The button and the menu: the menu is portaled, so it is not inside the wrapper. */
   const inside = (node: Node | null) => Boolean(node && (wrapRef.current?.contains(node) || menuRef.current?.contains(node)))
 
   useEffect(() => {
@@ -150,7 +150,7 @@ export function Menu({
       role="menu"
       aria-label={label}
       // `trips-pop`: the closing animation in index.css.
-      {...sx(a.menu, "trips-glass-sheet", "trips-pop")}
+      {...sx(a.menu, "trips-ui-sheet", "trips-pop")}
       // Fixed, at the spot `placeMenu` finds; scrolls if taller than the room.
       style={FLOATING}
       ref={menuRef}
@@ -283,9 +283,9 @@ export function Modal({
       sendFocus={sendFocus}
       described={!!description}
       onOpenAutoFocus={focusDialog ? focusSelf : undefined}
-      content={[a.dialog, wide && a.dialogWide, "trips-glass-sheet"]}
+      content={[a.dialog, wide && a.dialogWide, "trips-ui-sheet", "trips-modal", wide && "trips-modal-wide"]}
     >
-      <div {...sx(a.dialogHead, scrolled && a.dialogHeadRuled)}>
+      <div {...sx(a.dialogHead, scrolled && a.dialogHeadRuled, "trips-dialog-head")}>
         <div {...sx(a.stack)}>
           <DialogPrimitive.Title {...sx(a.dialogTitle, a.wrap)}>{title}</DialogPrimitive.Title>
           {description && <DialogPrimitive.Description {...sx(a.body)}>{description}</DialogPrimitive.Description>}
@@ -294,7 +294,7 @@ export function Modal({
           <X size={18} strokeWidth={1.75} aria-hidden />
         </DialogPrimitive.Close>
       </div>
-      <div {...sx(a.dialogBody)} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}>
+      <div {...sx(a.dialogBody, "trips-modal-body")} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}>
         {children}
       </div>
       {footer && <div {...sx(a.dialogFoot, "trips-dialog-foot")}>{footer}</div>}

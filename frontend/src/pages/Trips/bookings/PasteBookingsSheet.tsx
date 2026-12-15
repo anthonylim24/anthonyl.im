@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react"
-import { Check, ChevronDown, Sparkles } from "lucide-react"
+import { importWithRetry } from "@/lib/lazyRetry"
+import { useLook } from "../orbit/look"
+import { Check, ChevronDown, Sparkles, MailOpen } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { errorMessage } from "../../../effect/errors"
@@ -24,37 +26,65 @@ import { bookingTypeLabel } from "./kinds"
 import { bookingWhen } from "./lines"
 
 // "Paste a confirmation": paste an email, the server reads the bookings out
-// of it, and each comes back as a card to check, fix and tick. Nothing is
+// of it, and each comes back as a card to review, fix and select. Nothing is
 // added until "Add N bookings". A lazy chunk: the workspace loads it on
 // first open.
 
 type Step = { k: "paste"; error: string | null } | { k: "reading" } | { k: "review"; drafts: BookingDraft[] }
 
 export interface PasteBookingsSheetProps {
+  initialText?: string
   trip: Trip
   getToken: GetToken
   onClose: () => void
-  /** The ticked bookings, each with the day it goes on. Called once; the sheet closes after. */
+  /** The checked bookings, each with the day it goes on. Called once; the sheet closes after. */
   onAdd: (entries: BookingEntry[]) => void
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 
-export function PasteBookingsSheet({ trip, getToken, onClose, onAdd }: PasteBookingsSheetProps) {
-  const [text, setText] = useState("")
+export function PasteBookingsSheet({ initialText = "", trip, getToken, onClose, onAdd }: PasteBookingsSheetProps) {
+  const [text, setText] = useState(initialText)
   const [step, setStep] = useState<Step>({ k: "paste", error: null })
   const reading = useRef<AbortController | null>(null)
   const fieldId = useId()
+  const orbit = useLook() === "orbit"
+  const upload = useRef<HTMLInputElement>(null)
+  const [opening, setOpening] = useState(false)
+
+  async function openFile(file: File) {
+    const fail = (error: string) => setStep({ k: "paste", error })
+    if (file.size > 3 * 1024 * 1024 || !/\.(eml|txt)$/i.test(file.name)) {
+      fail("Choose an .eml or .txt file up to 3 MB.")
+      return
+    }
+    setOpening(true)
+    try {
+      const { confirmationText } = await importWithRetry(() => import("./confirmationFile"))
+      const content = await confirmationText(await file.arrayBuffer(), /\.eml$/i.test(file.name))
+      const combined = [text.trim(), content].filter(Boolean).join("\n\n")
+      if (!content || content.includes("\0")) fail("No readable message found. Paste the confirmation instead.")
+      else if (combined.length > MAX_PASTE_CHARS) fail("That message won’t fit. Paste just the confirmation details.")
+      else {
+        setText(combined)
+        setStep({ k:"paste", error:null })
+      }
+    } catch {
+      fail("Couldn’t read this file. Paste the confirmation instead.")
+    } finally {
+      setOpening(false)
+    }
+  }
 
   // Reading, the paste is disabled; in review there is no text field: an app
   // update would see no draft and could reload away the read and the picks.
-  useReloadBlock("trips-paste-bookings", step.k !== "paste")
+  useReloadBlock("trips-paste-bookings", opening || !!text || step.k !== "paste")
 
   // Closing mid-read drops the answer: its owner is gone.
   useEffect(() => () => reading.current?.abort(), [])
 
   const read = () => {
-    if (!text.trim() || step.k === "reading") return
+    if (opening || !text.trim() || step.k === "reading") return
     reading.current?.abort()
     const controller = new AbortController()
     reading.current = controller
@@ -110,7 +140,7 @@ export function PasteBookingsSheet({ trip, getToken, onClose, onAdd }: PasteBook
             Cancel
           </button>
         )}
-        <button type="button" {...sx(a.btn, a.btnAccent)} disabled={!text.trim() || step.k === "reading"} onClick={read}>
+        <button type="button" {...sx(a.btn, a.btnAccent)} disabled={opening || !text.trim() || step.k === "reading"} onClick={read}>
           {step.k === "reading" ? <Spinner /> : <Sparkles size={16} strokeWidth={1.75} aria-hidden />}
           {step.k === "reading" ? "Reading…" : "Find bookings"}
         </button>
@@ -123,14 +153,25 @@ export function PasteBookingsSheet({ trip, getToken, onClose, onAdd }: PasteBook
       onClose={onClose}
       wide
       accent={trip.appearance?.accent}
-      title="Paste a confirmation"
+      title={orbit ? "Import confirmations" : "Paste a confirmation"}
       description="A flight, stay, car, train or table. AI reads out the dates, times and codes; nothing is added until you choose."
       footer={footer}
     >
       {step.k === "review" ? (
         <Review trip={trip} drafts={drafts} picked={entries.length} onUpdate={update} />
       ) : (
-        <div {...sx(a.stack)}>
+        <div {...sx(a.stack, "ph-no-capture sentry-block")}>
+          {orbit && <div className="orbit-import">
+            <input {...sx(a.focusable)} ref={upload} type="file" hidden accept=".eml,.txt" onChange={event => {
+              const file = event.currentTarget.files?.[0]
+              event.currentTarget.value = ""
+              if (file) void openFile(file)
+            }}/>
+            <button type="button" {...sx(a.focusable)} disabled={opening || step.k === "reading"} onClick={() => upload.current?.click()}>
+              <MailOpen size={18} aria-hidden/>{opening ? "Opening…" : "Open email or text file"}
+            </button>
+            <p role="status">Open a saved .eml or .txt file up to 3 MB on this device. Review the text below. Only “Find bookings” sends it to AI. Attachments stay private.</p>
+          </div>}
           <div>
             <div {...sx(a.between)}>
               <label htmlFor={fieldId} {...sx(s.miniLabel)}>
@@ -146,7 +187,7 @@ export function PasteBookingsSheet({ trip, getToken, onClose, onAdd }: PasteBook
               id={fieldId}
               value={text}
               maxLength={MAX_PASTE_CHARS}
-              disabled={step.k === "reading"}
+              disabled={opening || step.k === "reading"}
               autoFocus
               rows={8}
               placeholder="Paste the whole email here."
@@ -199,9 +240,9 @@ function Review({
     )
   }
   return (
-    <div {...sx(a.stack)}>
+    <div {...sx(a.stack, "ph-no-capture sentry-block")}>
       <p role="status" {...sx(a.body)}>
-        {drafts.length === 1 ? "Found 1 booking." : `Found ${drafts.length} bookings.`} {picked > 0 ? "Check the details, then add the ones that are ticked." : "Tick the ones to add."}
+        {drafts.length === 1 ? "Found 1 booking." : `Found ${drafts.length} bookings.`} {picked > 0 ? "Check the details, then add the selected ones." : "Select the ones to add."}
       </p>
       <ul {...sx(bk.found)}>
         {drafts.map((draft) => (

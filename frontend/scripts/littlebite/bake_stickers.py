@@ -49,7 +49,7 @@ def _replay(src, name):
 
 
 def load_source(src, sid, name):
-    """-> (rgb HxWx3, alpha HxW, rgb_is_full). rgb_is_full: colour exists outside the alpha too."""
+    """-> (rgb HxWx3, alpha HxW, rgb_is_full). rgb_is_full: color exists outside the alpha too."""
     generated = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources", sid + ".webp")
     if os.path.exists(generated):
         # Art made for this page (see README): a clean cutout, used in place of the 256 px fixture.
@@ -110,7 +110,7 @@ def bake(rgb, alpha, rgb_full, W, tune=(0.004, 0.0)):
     s = L / max(fw, fh)
     b = BORDER * L
     margin = int(round(b + 0.30 * W * SS))             # border + padding + blur room
-    # colour, resized premultiplied so clear pixels do not bleed black in
+    # color, resized premultiplied so clear pixels do not bleed black in
     a_src = alpha[y0:y1, x0:x1]
     c_src = rgb[y0:y1, x0:x1]
     size = (max(1, round(fw * s)), max(1, round(fh * s)))
@@ -151,7 +151,7 @@ def bake(rgb, alpha, rgb_full, W, tune=(0.004, 0.0)):
         A = np.maximum(A, np.clip(gauss(dilate_disc(fill, 2 * SS).astype(np.float32), SS) * 1.5, 0, 1))
     solid = A > 0.5
     if not rgb_full:
-        # extend colour past the old alpha so the cleaned edge and filled holes have something to show
+        # extend color past the old alpha so the cleaned edge and filled holes have something to show
         w0 = np.zeros((H, Wc), np.float32)
         w0[margin:margin + size[1], margin:margin + size[0]] = (a > 0.6)
         have = w0 > 0

@@ -55,7 +55,7 @@ export function IdeaHoverCard({ hover, hold, children }: { hover: IdeaHover; hol
     return () => observer.disconnect()
   }, [hover])
   return (
-    <div ref={ref} role="tooltip" {...sx(s.card, "trips-glass-sheet")} {...hold}>
+    <div ref={ref} role="tooltip" {...sx(s.card, "trips-ui-sheet")} {...hold}>
       {hover.names ? <FoldNames names={hover.names} /> : children}
     </div>
   )

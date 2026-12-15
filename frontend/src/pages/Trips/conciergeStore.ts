@@ -40,9 +40,9 @@ export interface ChatMessage {
   added?: Record<string, AddedPlace>
   followups?: string[]
   error?: string
-  /** The traveller stopped the reply. */
+  /** The traveler stopped the reply. */
   stopped?: boolean
-  /** The traveller's position went with this message. */
+  /** The traveler's position went with this message. */
   sharedLocation?: boolean
 }
 

@@ -127,11 +127,11 @@ test.describe('budget', () => {
     }
   })
 
-  test('travellers added by name join the party, and a removed one stays removed', async ({ page, request }) => {
+  test('travelers added by name join the party, and a removed one stays removed', async ({ page, request }) => {
     const trip = await seedTrip(request, { patch: () => ({ budget: { currency: 'JPY' } }) })
     try {
       await page.goto(`/trips/${trip.id}?tab=budget`)
-      const party = page.getByRole('region', { name: /Who.s travelling/ })
+      const party = page.getByRole('region', { name: /Who.s traveling/ })
       await expect(party.getByRole('textbox', { name: 'Name of Trip owner' })).toBeVisible()
 
       const name = party.getByRole('textbox', { name: 'Name of someone else on the trip' })
@@ -151,7 +151,7 @@ test.describe('budget', () => {
         (t) => JSON.stringify((t.party ?? []).map((p) => p.name)) === '["Ann","Bo"]',
         'the party of Ann and Bo reached the server',
       )
-      expect(new Set(stored.party!.map((p) => p.id)).size, 'each traveller has an id of their own').toBe(2)
+      expect(new Set(stored.party!.map((p) => p.id)).size, 'each traveler has an id of their own').toBe(2)
 
       await page.reload()
       await expect(party.getByRole('textbox', { name: 'Name of Ann' })).toBeVisible()
@@ -247,7 +247,7 @@ test.describe('budget', () => {
     }
   })
 
-  test('settle up squares five travellers in the fewest transfers', async ({ page, request }) => {
+  test('settle up squares five travelers in the fewest transfers', async ({ page, request }) => {
     // Ann is owed ¥6,000 by Bo and Cy, Di ¥4,000 by Ed. Paying the largest debt
     // first takes four transfers (Ed→Ann 4, Bo→Di 3, Cy→Ann 2, Cy→Di 1); three suffice.
     const people = ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((name) => ({ id: `p-${name.toLowerCase()}`, name }))
@@ -309,7 +309,7 @@ test.describe('budget', () => {
 })
 
 test.describe('checklist', () => {
-  test('entries added to each group, ticked, assigned and removed all persist', async ({ page, request }) => {
+  test('entries added to each group, checked, assigned and removed all persist', async ({ page, request }) => {
     const trip = await seedTrip(request, {
       patch: () => ({ party: [{ id: 'p-ann', name: 'Ann' }, { id: 'p-bo', name: 'Bo' }] }),
     })

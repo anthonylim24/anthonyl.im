@@ -61,7 +61,7 @@ export const STAND_IN_KINDS = ["neighborhood", "landmark", "shrine", "palace", "
 /** The Neighborhoods card shows one photo; each more is a paid media call nobody sees. */
 export const AREA_PHOTOS = 1
 const PHOTO_WIDTH_PX = 800
-/** A district's point can sit a couple of kilometres from where a trip spends its time there (Jongno District, 2.2 km; measured). */
+/** A district's point can sit a couple of kilometers from where a trip spends its time there (Jongno District, 2.2 km; measured). */
 const NEAR_MIN_M = 2_500
 const NEAR_SLACK_M = 1_500
 /** A shrine or park is wide: Google's point for Fushimi Inari Taisha is 600 m from its gate (measured). Only a hit with the stop's own name may be this far. */

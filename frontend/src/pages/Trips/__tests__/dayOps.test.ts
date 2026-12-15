@@ -6,7 +6,7 @@ import type { ItineraryItem, TripDay } from "../types"
 
 const stop = (id: string, extra: Partial<ItineraryItem> = {}): ItineraryItem => ({ id, kind: "place", title: id, status: "none", createdBy: "user", ...extra })
 
-/** Kyoto 10–12 July: three planned days, the AI's weather on each date. */
+/** Kyoto July 10–12: three planned days, the AI's weather on each date. */
 function plan(): DayPlan {
   return {
     startDate: "2026-07-10",

@@ -4,7 +4,7 @@
 // memory-store API (seeded with scripts/seed-bench-trips.ts).
 //
 //   node scripts/trips-jank.mjs --target base=http://127.0.0.1:3100 --target head=http://127.0.0.1:3101 \
-//     [--runs 5] [--throttle 4] [--look atlas|glass] [--theme light|dark] [--only a,b] [--json out.json] [--software]
+//     [--runs 5] [--throttle 4] [--look atlas|orbit] [--theme light|dark] [--only a,b] [--json out.json] [--software]
 //
 // Method: one sample = one scenario in a fresh browser context (cold page
 // load, then the scripted interaction), on headless Chromium with the real GPU
@@ -64,8 +64,8 @@ async function seeded(url, includeLarge) {
 
 const RECORDER = ({ look, theme, fromStart }) => {
   try {
-    localStorage.setItem("trips-look", look)
-    localStorage.setItem("korea-theme", theme)
+    localStorage.setItem("trips-orbit", look === "orbit" ? "on" : "off")
+    localStorage.setItem(look === "orbit" ? "trips-orbit-theme" : "korea-theme", theme)
   } catch {}
   const j = (window.__jank = { rec: fromStart, frames: [], loaf: [], cls: 0, events: [], dayPaint: [] })
   const tick = (t) => {

@@ -28,7 +28,7 @@ const NO_PALETTE: CommandPaletteControls = { open: false, setOpen: () => {}, ope
 export function useRegisterCommands(source: string, commands: readonly Command[]): void {
   const registry = useContext(RegistryContext)
   const latest = useRef(commands)
-  // Callers that memoise their list (the workspace does) skip the string build too.
+  // Callers that memoize their list (the workspace does) skip the string build too.
   const signature = useMemo(() => commandsSignature(commands), [commands])
   useLayoutEffect(() => {
     latest.current = commands

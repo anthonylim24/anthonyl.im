@@ -22,6 +22,7 @@ import { analyseDay, describeSignals, shorterRoute, weekday } from "./signals"
 import {
   clockMinutes,
   dayStarts,
+  dayEnd,
   firstOutOfOrder,
   insertByTime,
   moveToTime,
@@ -69,6 +70,8 @@ export type LlmCall = (args: {
   /** How hard the model should think. Drafting and reviewing a plan is
    *  routing + scheduling, so those ask for "medium"; default is "low". */
   effort?: "low" | "medium" | "high"
+  /** Only the first pass of a single blank day can use the lighter Maps model. */
+  simpleDay?: boolean
   /** The caller's whole budget for this call, across every model and tool
    *  mode it tries. Aborting it rejects the call. */
   signal?: AbortSignal
@@ -113,7 +116,7 @@ const GROQ_TOO_LONG = "groq prompt exceeds on-demand token budget"
 
 /** The caller's signal ended an LLM call. Named like the platform's abort
  *  error so `name === "AbortError"` checks see it; the message is safe to
- *  show a traveller, and the signal's reason is kept as `cause`. */
+ *  show a traveler, and the signal's reason is kept as `cause`. */
 export class LlmAbortError extends Error {
   override name = "AbortError"
   constructor(reason?: unknown) {
@@ -217,7 +220,7 @@ export function travelerFacingLlmError(err: unknown): string {
 // retries it. One that cannot (the day is gone, the prompt is refused)
 // returns a failed run instead.
 
-/** Why a review attempt stopped. The message is what the traveller sees;
+/** Why a review attempt stopped. The message is what the traveler sees;
  *  the provider's own error is kept as `cause` for the log. */
 export class ReviewAttemptError extends Error {
   override name = "ReviewAttemptError"
@@ -288,9 +291,32 @@ export function createGroqLlm(apiKey: string): LlmCall {
   }
 }
 
+// A one-city draft must stand on its own. The planner will get another
+// turn with Maps if any of the suggested stops lacks a clear time or pin,
+// appears twice, overlaps another visit or lies outside the local area.
+function usableQuickDay(reply: string, center?: { latitude: number; longitude: number }): boolean {
+  const { days } = salvageItinerary(reply)
+  if (days.length !== 1) return false
+  const places = days[0]!.items.filter((item) => item.kind === "place")
+  if (places.length < 2) return false
+  const venues = venueSet()
+  const starts = dayStarts(places)
+  let freeAt = 0
+  for (const [index, item] of places.entries()) {
+    const start = starts[index]
+    if (start == null || start < freeAt) return false
+    freeAt = Math.max(start + 1, dayEnd(start, item.endTime) ?? 0)
+    const loc = item.location
+    if (loc?.lat == null || loc.lng == null || venues.has(item)) return false
+    if (center && haversineMeters({ lat: center.latitude, lng: center.longitude }, { lat: loc.lat, lng: loc.lng }) > 80_000) return false
+    venues.add(item)
+  }
+  return true
+}
+
 /**
- * Preferred trips LLM: Gemini (GEMINI_MODEL) with the same tool ladder as chat
- * (Search+Maps → Maps → Search → JSON). Maps calls send retrieval latLng
+ * Gemini drafts and reviews use Maps → Search → JSON. Eligible single days
+ * get one lighter Maps pass first. Maps calls send retrieval latLng
  * when the itinerary has coordinates — without that, Gemini often 400s and
  * the old path treated that as a total Gemini failure.
  *
@@ -307,24 +333,26 @@ export function createGeminiLlm(
   opts?: { model?: string },
 ): LlmCall {
   const model = opts?.model ?? GEMINI_MODEL
-  return async ({ system, user, maxTokens, latLng, effort, signal, deadlineAt }) => {
+  const allowQuickDay = opts?.model === undefined && !process.env.GEMINI_MODEL?.trim()
+  return async ({ system, user, maxTokens, latLng, effort, signal, deadlineAt, simpleDay }) => {
     const perRequestMs = effort && effort !== "low" ? 150_000 : 90_000
     const toolConfig = mapsRetrievalConfig(latLng)
-    const run = async (mode: GeminiMode, first: boolean): Promise<string> => {
+    const run = async (mode: GeminiMode, first: boolean, quick = false): Promise<string> => {
       const generationConfig: Record<string, unknown> = {
         temperature: 0.55,
         // Thinking tokens count against this cap: 16k was cutting long
         // drafts off mid-JSON. The model's own default is the ceiling.
         maxOutputTokens: maxTokens ?? 65_536,
-        thinkingConfig: geminiThinking(effort ?? "low"),
+        thinkingConfig: geminiThinking(quick ? "low" : effort ?? "low"),
       }
       // Maps/Search grounding cannot be combined with application/json mime
       // type (Gemini returns 400 INVALID_ARGUMENT). JSON mode is the last retry.
       if (mode === "json") generationConfig.responseMimeType = "application/json"
       const tools = toolsForGeminiMode(mode)
+      const timeout = modeTimeoutMs({ first, perRequestMs, deadlineAt })
       const requestOnce = () =>
         fetchGeminiWithTransientRetry(
-          `${GEMINI_BASE}/models/${model}:generateContent`,
+          `${GEMINI_BASE}/models/${quick ? "gemini-4-hydrogen" : model}:generateContent`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -334,13 +362,13 @@ export function createGeminiLlm(
               ...(toolConfig && toolsIncludeMaps(tools) ? { toolConfig } : {}),
               generationConfig,
             }),
-            signal: requestSignal(signal, modeTimeoutMs({ first, perRequestMs, deadlineAt })),
+            signal: requestSignal(signal, quick ? Math.min(timeout, 45_000) : timeout),
           },
           fetchImpl,
         )
 
       let res = await requestOnce()
-      if (res.status === 429) {
+      if (!quick && res.status === 429) {
         await res.text().catch(() => {})
         const raw = Number(res.headers.get("retry-after"))
         const waitMs = Number.isFinite(raw) && raw > 0 ? Math.min(raw * 1000, 4_000) : 200
@@ -362,6 +390,7 @@ export function createGeminiLlm(
         throw new Error(`gemini blocked: ${j.promptFeedback.blockReason}`)
       }
       const candidate = j.candidates?.[0]
+      if (candidate?.finishReason === "SAFETY") throw new Error("gemini blocked: SAFETY")
       const text = textFromGeminiParts(candidate?.content?.parts)
       if (!text) {
         const reason = candidate?.finishReason ?? "empty"
@@ -371,6 +400,17 @@ export function createGeminiLlm(
     }
 
     throwIfAborted(signal)
+    // A quick day still uses Maps and the same structured reply. Hand an
+    // unavailable model or incomplete answer back to the full Maps ladder.
+    if (allowQuickDay && simpleDay && system === GENERATION_SYSTEM) {
+      try {
+        const reply = await run("maps", true, true)
+        if (usableQuickDay(reply, latLng)) return reply
+      } catch (err) {
+        if (isGeminiBlocked(err)) throw err
+      }
+      throwIfAborted(signal)
+    }
     let lastErr: Error | null = null
     for (const [i, mode] of GEMINI_MODES.entries()) {
       try {
@@ -392,17 +432,16 @@ export function createGeminiLlm(
 }
 
 /**
- * Optional wrapper kept for tests. `createTripsLlm` does not use this:
- * Gemini is used alone when configured. Groq is only selected when
- * Gemini is missing.
+ * If both keys are configured, try Groq after a provider error when the
+ * task fits its token budget.
  */
 export function withLlmFallback(primary: LlmCall, fallback: LlmCall): LlmCall {
   return async (opts) => {
     try {
       return await primary(opts)
     } catch (err) {
-      // The caller stopped the call: a second model would run past its budget.
-      if (opts.signal?.aborted) throw err
+      // A stopped or blocked call must not be retried with another provider.
+      if (opts.signal?.aborted || isGeminiBlocked(err)) throw err
       const msg = err instanceof Error ? err.message : String(err)
       if (!groqFitsTpm(opts)) {
         console.warn(`[trips/ai] primary LLM failed; skipping Groq (prompt exceeds Groq TPM) (${msg})`)
@@ -420,7 +459,7 @@ export function withLlmFallback(primary: LlmCall, fallback: LlmCall): LlmCall {
   }
 }
 
-/** Gemini when configured. Groq only if Gemini is missing — it is not a reliability fallback. */
+/** Choose the only available provider when fewer than two keys are configured. */
 export function pickTripsLlm(gemini: LlmCall | null, groq: LlmCall | null): LlmCall | null {
   return gemini ?? groq ?? null
 }
@@ -905,7 +944,7 @@ type DraftStops = { items: ReadonlyArray<{ kind: string }> }
 const stopCount = (day: DraftStops | undefined) => (day?.items ?? []).filter((item) => item.kind === "place").length
 
 /** Enough stops to be a plan rather than a fragment: fewer earns a retry.
- *  Once the model has planned something for a day, what the traveller
+ *  Once the model has planned something for a day, what the traveler
  *  already booked on it counts too (a wedding, the flight home): such a day
  *  is full with one more stop. A day the model planned nothing for is never
  *  drafted, however much is booked on it: its part failed. Where they sleep
@@ -962,13 +1001,21 @@ export async function generateItinerary(args: {
     .map(([k, v]) => `- ${k}: ${v}`)
     .join("\n")
 
-  // What the traveller has already committed to survives a redraft: the
-  // model plans around it, and it is merged back afterwards.
+  // What the traveler has already committed to survives a redraft: the
+  // model plans around it, and it is merged back afterward.
   const fixedByDate = new Map<string, ItineraryItem[]>()
   for (const day of trip.days) {
     const fixed = day.items.filter(isFixed)
     if (fixed.length) fixedByDate.set(day.date, fixed)
   }
+  // The lightweight model was measured on empty, one-city days. Keep the
+  // full planner for redrafts, multi-city schedules and detailed preferences.
+  const prompt = args.prompt?.trim()
+  const simpleDay =
+    dates.length === 1 && trip.destinations.length === 1 && trip.days.every((day) => day.items.length === 0) &&
+    !trip.description && !trip.ideas?.length && !preferences?.mobility && !preferences?.mustSee && !preferences?.avoid &&
+    !preferences?.lodging && !preferences?.transport && !preferences?.food && (preferences?.interests?.length ?? 0) <= 120 &&
+    (!prompt || prompt === DEFAULT_ITINERARY_PROMPT || (prompt.length <= 160 && !/\d/.test(prompt)))
   const bookedOn = dates.map((date) => (fixedByDate.get(date) ?? []).filter((item) => !isLodging(item)).length)
   const drafted = (day: DraftStops | undefined, dayIndex: number) => dayLooksDrafted(day, bookedOn[dayIndex])
   const fixedLines = dates.flatMap((date, i) =>
@@ -999,13 +1046,15 @@ export async function generateItinerary(args: {
       ? `Where they sleep (start mornings near it, end evenings within an easy ride of it, and say how to get back when the last stop is far):\n${baseLines.join("\n")}`
       : undefined,
     fixedLines.length
-      ? `Already fixed by the traveller. Do NOT output these (they are kept as they are); plan the rest of each day around their time and place:\n${fixedLines.join("\n")}`
+      ? `Already fixed by the traveler. Do NOT output these (they are kept as they are); plan the rest of each day around their time and place:\n${fixedLines.join("\n")}`
       : undefined,
     `Instructions: ${args.prompt?.trim() || DEFAULT_ITINERARY_PROMPT}`,
   ]
     .filter(Boolean)
     .join("\n")
-  const latLng = tripLatLngHint(trip) ?? undefined
+  const latLng = tripLatLngHint(trip) ?? (trip.destinations.length === 1 && trip.center
+    ? { latitude: trip.center.lat, longitude: trip.center.lng }
+    : undefined)
 
   let summary: string | undefined
   let appearance: Trip["appearance"] | undefined
@@ -1048,7 +1097,10 @@ export async function generateItinerary(args: {
       let ok = false
       try {
         const parsed = salvageItinerary(
-          await llm({ system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: "medium", signal: args.time.signal, deadlineAt: args.time.deadlineAt }),
+          await llm({
+            system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: "medium",
+            simpleDay: simpleDay && attempt === 0, signal: args.time.signal, deadlineAt: args.time.deadlineAt,
+          }),
         )
         ok = true
         if (args.keepSummary) {
@@ -1074,6 +1126,7 @@ export async function generateItinerary(args: {
         })
       } catch (err) {
         lastErr = err
+        if (isGeminiBlocked(err)) return
         console.warn(`[trips/ai] ${dayList(want)} attempt ${attempt + 1} failed: ${rawMessage(err)}`)
       } finally {
         timing.calls.push({ days: want.map((i) => i + 1), ms: Date.now() - callStart, ok })
@@ -1250,7 +1303,7 @@ async function draftOutline(args: {
 
 /** Best-effort geocoding for AI places missing coordinates, so every
  *  AI-added place lands in Map Mode rather than existing only as text.
- *  Parallel batches keep long trips under the client/proxy timeout; the
+ *  Parallel workers keep long trips under the client/proxy timeout; the
  *  pass stops at its own 12 s budget or when `signal` aborts, whichever
  *  comes first, and a lookup that answers after that changes nothing. */
 /** `geocode` with at most `limit` lookups in flight across every caller. */
@@ -1261,6 +1314,7 @@ function sharedSlots(geocode: Geocoder, limit: number): Geocoder {
     if (active < limit) active++
     else await new Promise<void>((resolve) => waiting.push(resolve))
     try {
+      if (opts?.signal?.aborted) return null
       return await geocode(query, opts)
     } finally {
       // Hand the slot straight to the next waiter, so no newcomer slips in.
@@ -1287,29 +1341,37 @@ export async function fillMissingCoordinates(
     if (stop.aborted) resolve()
     else stop.addEventListener("abort", () => resolve(), { once: true })
   })
-  for (let i = 0; i < pending.length && !stop.aborted; i += CONCURRENCY) {
-    const batch = pending.slice(i, i + CONCURRENCY)
-    await Promise.race([
-      Promise.all(
-        batch.map(async (item) => {
-          const loc = item.location!
-          try {
-            const hit = await geocode([loc.name, loc.address, destination].filter(Boolean).join(", "), { signal: stop })
-            if (hit && !stop.aborted) {
-              loc.lat = hit.lat
-              loc.lng = hit.lng
-              loc.address = loc.address ?? hit.address
-              loc.placeId = hit.placeId
-              loc.confidence = "medium"
-            }
-          } catch {
-            // leave un-geocoded; UI surfaces missing-coordinate places in list view
-          }
-        }),
-      ),
-      stopped,
-    ])
+  // Let each free slot take the next venue immediately. One slow lookup
+  // must not block the remaining 34 places behind a batch boundary.
+  const byQuery = new Map<string, TripLocation[]>()
+  for (const item of pending) {
+    const loc = item.location!
+    const query = [loc.name, loc.address, destination].filter(Boolean).join(", ")
+    const group = byQuery.get(query) ?? []
+    group.push(loc)
+    byQuery.set(query, group)
   }
+  const queue = byQuery.entries()
+  const worker = async () => {
+    for (const [query, locations] of queue) {
+      if (stop.aborted) return
+      try {
+        const hit = await geocode(query, { signal: stop })
+        if (hit && !stop.aborted) {
+          for (const loc of locations) {
+            loc.lat = hit.lat
+            loc.lng = hit.lng
+            loc.address = loc.address ?? hit.address
+            loc.placeId = hit.placeId
+            loc.confidence = "medium"
+          }
+        }
+      } catch {
+        // Leave the venue in the list without a pin.
+      }
+    }
+  }
+  await Promise.race([Promise.all(Array.from({ length: Math.min(CONCURRENCY, byQuery.size) }, worker)), stopped])
 }
 
 // ── Enhancement ──────────────────────────────────────────────────────────
@@ -1349,8 +1411,8 @@ export function computeTravelLegs(days: TripDay[]): TravelLeg[] {
 }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text)
-/** The traveller's own words on one line, clipped and quoted. */
-/** What the traveller wrote, on one line, without booking codes or contact details. */
+/** The traveler's own words on one line, clipped and quoted. */
+/** What the traveler wrote, on one line, without booking codes or contact details. */
 const quote = (text: string, max: number) => JSON.stringify(clip(redactPrivate(text).trim().replace(/\s+/g, " "), max))
 const hasPoint = (loc: TripLocation | undefined): loc is TripLocation & { lat: number; lng: number } =>
   loc?.lat != null && loc.lng != null
@@ -1408,7 +1470,7 @@ function describeItem(i: ItineraryItem): string {
 
 const MAX_CALLOUTS = 4
 
-/** A day as the reviewing model sees it: what the traveller wrote about it,
+/** A day as the reviewing model sees it: what the traveler wrote about it,
  *  every item with its id, clock, place, booking and cost, then the
  *  computed facts. The day's own time zone is named only when it differs
  *  from the trip's; its saved weather only when no live forecast covers it. */
@@ -1456,7 +1518,7 @@ function describeMoney(trip: Trip): string | undefined {
 }
 
 /** The trip's own context: what it is for, who is going, the money and the
- *  open to-dos. The model treats it as the traveller's preferences. */
+ *  open to-dos. The model treats it as the traveler's preferences. */
 function describeTripContext(trip: Trip): string[] {
   const lines: string[] = []
   if (trip.description?.trim()) lines.push(`  Description: ${quote(trip.description, 600)}`)
@@ -1467,7 +1529,7 @@ function describeTripContext(trip: Trip): string[] {
     const names = party.slice(0, MAX_PARTY_NAMES).map((p) => clip(p.name.trim(), 40))
     const more = party.length - names.length
     lines.push(
-      `  Travelling: ${party.length} ${party.length === 1 ? "person" : "people"} (${names.join(", ")}${more > 0 ? `, +${more} more` : ""})`,
+      `  Traveling: ${party.length} ${party.length === 1 ? "person" : "people"} (${names.join(", ")}${more > 0 ? `, +${more} more` : ""})`,
     )
   }
   const money = describeMoney(trip)
@@ -1479,7 +1541,7 @@ function describeTripContext(trip: Trip): string[] {
     const more = todos.length - shown.length
     lines.push(`  Open to-dos: ${shown.join("; ")}${more > 0 ? ` (+${more} more)` : ""}`)
   }
-  return lines.length ? ["About this trip (the traveller's preferences):", ...lines] : []
+  return lines.length ? ["About this trip (the traveler's preferences):", ...lines] : []
 }
 
 const MAX_WISHLIST = 40
@@ -1517,14 +1579,14 @@ function describeWishlist(trip: Trip, near?: { lat: number; lng: number }): stri
     scheduled > 0 ? `${scheduled} already on a day, not shown` : "",
   ].filter(Boolean)
   return [
-    `Wishlist: places the traveller saved but has not put on any day. Each ideaId is a wishlist id: schedule one with an "add" whose "fromIdeaId" is that id.`,
+    `Wishlist: places the traveler saved but has not put on any day. Each ideaId is a wishlist id: schedule one with an "add" whose "fromIdeaId" is that id.`,
     ...lines,
     ...(left.length ? [`  (${left.join("; ")})`] : []),
   ].join("\n")
 }
 
-/** Where a single-day review is centred: the middle of its located stops,
- *  or where the traveller sleeps that night when none are located. */
+/** Where a single-day review is centered: the middle of its located stops,
+ *  or where the traveler sleeps that night when none are located. */
 function dayCentre(trip: Trip, day: TripDay): { lat: number; lng: number } | undefined {
   const points = day.items.flatMap((i) => (hasPoint(i.location) ? [i.location] : []))
   if (points.length > 0) {
@@ -1637,7 +1699,7 @@ function proposedStop(p: AiProposedItem & { title: string }, confidence: Confide
   }
 }
 
-/** The traveller's saved pin stands; the model only fills what it lacks. */
+/** The traveler's saved pin stands; the model only fills what it lacks. */
 function savedLocation(
   saved: TripLocation | undefined,
   proposed: AiProposedItem["location"],
@@ -1652,7 +1714,7 @@ function savedLocation(
 }
 
 /**
- * A wishlist idea as a stop on a day: the place as the traveller saved it
+ * A wishlist idea as a stop on a day: the place as the traveler saved it
  * (title, pin, cost, links, booking), at the model's time, with the
  * model's note where it wrote one. Mirrors the client's `ideaToDay`, which
  * moves the idea itself, id included, so "already scheduled" is the same
@@ -1803,7 +1865,7 @@ function acceptedSuggestions(args: {
 }
 
 /**
- * The one test every reorder passes before the traveller sees it, the
+ * The one test every reorder passes before the traveler sees it, the
  * model's or our own: applied to the day as it is, it still names two of
  * its stops, and its order agrees with the times it leaves them at. A
  * reorder that fights the clock would be undone by the sort that follows
@@ -2073,7 +2135,7 @@ export interface AppliedSuggestions {
   /** Suggestions whose change now holds, including ones the trip already had. */
   applied: string[]
   skipped: string[]
-  /** Why each skipped suggestion could not land, one sentence for the traveller. */
+  /** Why each skipped suggestion could not land, one sentence for the traveler. */
   skipReasons: Record<string, string>
 }
 
@@ -2116,7 +2178,7 @@ export function applySuggestions(
         if (!day) return DAY_GONE
         // The proposed item keeps its id when it lands, so finding it (or the
         // same venue under a near name) means the stop is already planned: by
-        // a retried apply, or by the traveller meanwhile.
+        // a retried apply, or by the traveler meanwhile.
         const planned = (i: ItineraryItem) => i.id === proposed.id || sameVenue(i, proposed)
         if (day.items.some(planned)) return undefined
         const elsewhere = days.find((d) => d.items.some(planned))
@@ -2203,7 +2265,7 @@ export function applySuggestions(
         const items = reorderDay(day.items, s.proposedOrder ?? [], s.proposedTimes)
         if (!items) return `Fewer than two of its stops are still on ${dayLabel(day)}.`
         // An older review's reorder with no times: sorting would undo it, so
-        // reporting it applied would show the traveller nothing changing.
+        // reporting it applied would show the traveler nothing changing.
         if (outOfOrder(items)) return `Its order doesn't match the times of the stops on ${dayLabel(day)}.`
         day.items = items
         touched.add(day.id)

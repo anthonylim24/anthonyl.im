@@ -1,3 +1,8 @@
+import { HistoryProvider } from "./orbit/history/HistoryProvider"
+import { useTravelStyle } from "./orbit/useTravelStyle"
+import { VoyageNav, type Chapter } from "./orbit/VoyageNav"
+import { Postcard } from "./orbit/Postcard"
+import { useLook } from "./orbit/look"
 import { applyDetailsPatch, detailsUndo } from "./workspace/tripDetails"
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
@@ -10,6 +15,9 @@ import {
   ExternalLink,
   List,
   Map as MapIcon,
+  PanelsTopLeft,
+  Image as Picture,
+  Route,
   MoreHorizontal,
   Orbit,
   Settings2,
@@ -92,6 +100,8 @@ const EssentialsPanel = lazyRetry(() => import("./prep/EssentialsPanel").then((m
 const AreasPanel = lazyRetry(() => import("./areas/AreasPanel").then((m) => ({ default: m.AreasPanel })))
 const InstagramSheet = lazyRetry(() => import("./instagram/InstagramSheet").then((m) => ({ default: m.InstagramSheet })))
 const PasteBookingsSheet = lazyRetry(() => import("./bookings/PasteBookingsSheet").then((m) => ({ default: m.PasteBookingsSheet })))
+const Voyage = lazyRetry(() => import("./orbit/VoyagePanel"))
+const PostcardStudio = lazyRetry(() => import("./orbit/PostcardStudio"))
 const TripRecap = lazyRetry(() => import("./recap/TripRecap").then((m) => ({ default: m.TripRecap })))
 const IdeaOverlay = lazyRetry(() => import("./ideas/IdeaOverlay").then((m) => ({ default: m.IdeaOverlay })))
 // The wishlist's place categories, areas and details cache ride with it, off the first paint;
@@ -107,7 +117,7 @@ const PROBLEM = /couldn|didn|isn’t|not |fail|error/i
 const WIDE_QUERY = "(min-width: 1024px)"
 const MAP_PADDING = { top: 84, right: 72, bottom: 96, left: 72 }
 const MAP_PADDING_NARROW = { top: 76, right: 36, bottom: 120, left: 36 }
-/** A neighborhood on a phone's map: clear of its key (top left), the map's buttons (top right) and, in Liquid Glass, the dock over the map's foot. */
+/** A neighborhood on a phone's map: clear of its key (top left), the map's buttons (top right) and the dock over the map's foot. */
 const AREA_PADDING_NARROW = { top: 84, right: 64, bottom: 96, left: 24 }
 /** One empty set of wishlist pins, so the map does not redraw its markers each render. */
 const NO_PINS: ReturnType<typeof ideaPins> = []
@@ -218,9 +228,11 @@ function Workspace() {
   const location = useLocation()
   const viewer = useViewer()
   const wide = useMedia(WIDE_QUERY, true)
+  const orbit = useLook() === "orbit"
+  const styleProfile = useTravelStyle(orbit ? viewer.id : null, editor.readToken, editor.copy === null)
   const roomy = useMedia(INLINE_EDITOR_QUERY, true)
   const [dayView, setDayView] = useDayView()
-  const surface: EditorSurface = roomy && dayView === "list" ? "inline" : "sheet"
+  const surface: EditorSurface = !orbit && roomy && dayView === "list" ? "inline" : "sheet"
   const idle = useIdle()
   // Probing for the 3D view creates a WebGL context: never on the way to first paint.
   const photorealReady = idle && photorealAvailable()
@@ -228,14 +240,20 @@ function Workspace() {
     if (idle && !wide && canRenderMap()) void loadMapEngine().catch(() => undefined)
   }, [idle, wide])
   const [view, setView] = useState<"list" | "map">("list")
+  const [split, setSplit] = useState(false)
   const [dialog, setDialog] = useState<Dialog>(null)
   /** The stop or day under the pointer, in the list or on the map. Read by the cards and pins it names, not by this page. */
   const [hot, setHot] = useState(() => liveValue<string | null>(null))
   const [activeId, setActiveId] = useState<string | null>(null)
   const [focusId, setFocusId] = useState<string | null>(null)
+  const previewFocus = useRef(false)
   /** Below 1024px the place card spans the foot of the map: a stop flown to lands above it. */
   const [cardInset, setCardInset] = useState(0)
   const measureCard = useCallback((card: HTMLElement | null) => {
+    if (card && previewFocus.current) {
+      previewFocus.current = false
+      card.querySelector<HTMLElement>('input[type="range"],button')?.focus({ preventScroll: true })
+    }
     if (!card || typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(() => {
       const room = (card.offsetParent?.clientHeight ?? 0) - MAP_PADDING_NARROW.top - MIN_MAP_BAND
@@ -272,13 +290,33 @@ function Workspace() {
   const [instagram, setInstagram] = useState<{ urls: string[] } | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const ideaNav = useIdeaNav()
-  const tab = readOverviewTab(searchParams.get("tab"))
+  const requested = searchParams.get("experience")
+  const chapter: Chapter = orbit && !dayId && (requested === "dream" || requested === "go" || requested === "relive") ? requested : "plan"
+  const exploring = chapter !== "plan"
+  const tab = readOverviewTab(exploring ? null : searchParams.get("tab"))
+  const openChapter = (next: Chapter, play = false) => {
+    setView("list")
+    setSplit(false)
+    replaceClosing(params => {
+      params.delete("tab")
+      params.delete("tool")
+      params.delete("date")
+      params.set("experience", next)
+      if (play) params.set("play","1")
+      else params.delete("play")
+      return params
+    })
+  }
   // A tab replaces the entry; a wishlist place open on it closes with it, its
   // own entry gone back from first, so the visit keeps one entry.
   const { replaceClosing } = ideaNav
   const setTab = useCallback(
     (next: OverviewTab) =>
       replaceClosing((params) => {
+        params.delete("experience")
+        params.delete("tool")
+        params.delete("date")
+        params.delete("play")
         if (next === "itinerary") params.delete("tab")
         else params.set("tab", next)
         return params
@@ -287,7 +325,7 @@ function Workspace() {
   )
   /** What this opening of the Instagram import has added: one undo step, one toast. */
   const igRef = useRef({ session: 0, ids: [] as string[], places: 0 })
-  /** Offered after the traveller adds or changes where they sleep. */
+  /** Offered after the traveler adds or changes where they sleep. */
   const [lodgingNudge, setLodgingNudge] = useState<LodgingEntry | null>(null)
   /** Every stay this trip has had while open: one coming back (an undo, a redo, a re-add) is not news. */
   const lodgingRef = useRef<{ tripId: string; entries: LodgingEntry[] } | null>(null)
@@ -377,7 +415,7 @@ function Workspace() {
   }, [nextStep, locked, editor.redo])
 
   // Whatever was open for one day (3D view, "Clear day", the day's AI sheet,
-  // an edit request) does not follow the traveller to another day. A request
+  // an edit request) does not follow the traveler to another day. A request
   // made on the way to a day (the budget, a booking added by hand) is for it.
   const [shownDayId, setShownDayId] = useState(dayId)
   if (shownDayId !== dayId) {
@@ -393,7 +431,7 @@ function Workspace() {
 
   // New day (or back to the overview): nothing selected (adjusted during
   // render) and the page back at the top (the effect below).
-  const viewKey = `${trip?.id ?? ""}|${dayId ?? ""}`
+  const viewKey = `${trip?.id ?? ""}|${dayId ?? ""}|${orbit && !dayId ? tab : ""}`
   const [seenViewKey, setSeenViewKey] = useState(viewKey)
   if (seenViewKey !== viewKey) {
     setSeenViewKey(viewKey)
@@ -405,7 +443,7 @@ function Workspace() {
     if (wide) paneRef.current?.scrollTo({ top: 0 })
     else window.scrollTo({ top: 0 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dayId, trip?.id])
+  }, [dayId, trip?.id, chapter])
 
   useEffect(() => {
     if (!trip) return
@@ -433,7 +471,7 @@ function Workspace() {
   // undo history, and so does an open dialog. Undo steps through the plan
   // (days and dates), so it only listens where the plan is on screen: a day,
   // or the overview's Itinerary tab, never Budget or Checklist.
-  const planOnScreen = Boolean(dayId) || tab === "itinerary"
+  const planOnScreen = !exploring && (Boolean(dayId) || tab === "itinerary")
   useEffect(() => {
     if (!editable || !planOnScreen) return
     const onKey = (event: KeyboardEvent) => {
@@ -467,7 +505,7 @@ function Workspace() {
   // so one airport or side trip cannot pull "near here" out to sea.
   const tripFocus = useMemo<LngLat | null>(() => searchCenter(tripPoints, trip?.center), [tripPoints, trip?.center])
 
-  // Search bias for the composer and every stop's place search. Memoised on
+  // Search bias for the composer and every stop's place search. Memoized on
   // the coordinates: a new object per keystroke would re-render every card.
   const nearNow = trip && day ? dayBias(trip, dayIndex, tripFocus) : tripFocus
   const nearLat = nearNow?.lat ?? null
@@ -476,8 +514,12 @@ function Workspace() {
   // What "near the trip" means for those searches: any of its places or towns, so its second city counts too.
   const placesForSearch = useMemo(() => tripPlaces(trip), [trip])
 
+  const journey = orbit && !exploring && !dayId && tab === "itinerary"
+  const tools = orbit && !dayId && (tab === "budget" || tab === "checklist" || tab === "essentials")
+  const board = wide && (exploring || tools || (journey && !split))
+  const journeyIds = useMemo(() => journey && trip ? trip.days.flatMap(locatedItems).map(item => item.id) : [], [journey, trip])
   const pins = useMemo(() => (!trip ? [] : day ? dayPins(day, fresh) : tripPins(trip)), [trip, day, fresh])
-  // Where the traveller wakes up and sleeps, drawn on the day map as its
+  // Where the traveler wakes up and sleeps, drawn on the day map as its
   // reference point. Never in `pins`: a hotel is not counted, numbered or toured.
   const stays = useMemo(() => (trip && day ? dayStays(trip, dayIndex) : []), [trip, day, dayIndex])
   const mapPins = useMemo(() => (day ? withStays(day, stays, pins) : pins), [day, stays, pins])
@@ -502,7 +544,12 @@ function Workspace() {
     void warmCopy().catch(() => undefined)
     if (editable) DetailsDialog.preload()
   }, [idle, editable])
-  const focusPin = focusId ? mapPins.find((p) => p.id === focusId) : undefined
+  // The wide map normally clusters places into day pins. During a preview
+  // expand just the selected day, even if the trip spans several continents.
+  const previewDay = journey && activeId ? trip?.days.find(d => d.items.some(item => item.id === activeId)) : undefined
+  const previewPins = useMemo(() => previewDay ? dayPins(previewDay) : mapPins, [previewDay, mapPins])
+  const previewRoutes = useMemo(() => previewDay ? [dayRoute(previewDay)] : routes, [previewDay, routes])
+  const focusPin = focusId ? previewPins.find((p) => p.id === focusId) : undefined
   const cardCovers = !wide && focusPin !== undefined && cardInset > MAP_PADDING_NARROW.bottom
   const mapPadding = wide ? MAP_PADDING : cardCovers ? { ...MAP_PADDING_NARROW, bottom: cardInset } : MAP_PADDING_NARROW
   const frameKey = `${day?.id ?? "all"}|${mapPins.map((p) => p.id).join(",")}|${focusPin?.id ?? ""}|${cardCovers ? cardInset : ""}`
@@ -578,13 +625,13 @@ function Workspace() {
   const activeElsewhere = active !== null && (!day || active.day.id !== day.id)
   const activeStay = active && hotelPins.some((pin) => pin.id === active.item.id) ? stays.find((stay) => stay.item.id === active.item.id) : undefined
 
-  // Touring: step through the day's pinned stops from the place card.
+  // Orbit can keep touring across days. Skipped and parked stops stay off the route.
   const tour = useMemo(() => {
-    if (!day || !activeId) return null
-    const ids = locatedItems(day).map((i) => i.id)
+    if (!activeId) return null
+    const ids = day ? locatedItems(day).map((i) => i.id) : journeyIds
     const at = ids.indexOf(activeId)
     return at < 0 ? null : { ids, at }
-  }, [day, activeId])
+  }, [day, activeId, journeyIds])
 
   const locate = useCallback(
     (id: string) => {
@@ -690,7 +737,8 @@ function Workspace() {
 
   // An overlay that fails to load or throws takes only itself down: close
   // it, keep the itinerary, and say what to do.
-  const [pasting, setPasting] = useState(false)
+  const [pasting, setPasting] = useState<string | null>(null)
+  const [studio, setStudio] = useState(false)
   const [recapOpen, setRecapOpen] = useState(false)
   const addPasted = (entries: BookingEntry[]) => {
     if (entries.length === 0) return
@@ -824,9 +872,9 @@ function Workspace() {
 
   if (editor.state.s === "loading") {
     return (
-      <div {...sx(s.root)} role="status" aria-label="Loading trip">
-        <div {...sx(s.pane)}>
-          <div {...sx(s.head)}>
+      <div {...sx(s.root, "trips-workspace")} role="status" aria-label="Loading trip">
+        <div {...sx(s.pane, "trips-pane")}>
+          <div {...sx(s.head, "trips-work-head")}>
             <div {...sx(a.skeleton)} style={{ height: "0.875rem", width: "9rem" }} />
             <div {...sx(a.skeleton, s.skeletonTitle)} />
             <div {...sx(a.skeleton)} style={{ height: "1rem", width: "14rem" }} />
@@ -837,7 +885,7 @@ function Workspace() {
             ))}
           </div>
         </div>
-        {wide && <div {...sx(s.mapPane, a.skeleton)} />}
+        {wide && <div {...sx(s.mapPane, "trips-map", a.skeleton)} />}
       </div>
     )
   }
@@ -867,7 +915,12 @@ function Workspace() {
   const accent = resolveAccent(trip.appearance?.accent)
   const timing = tripTiming(trip)
   const owner = editor.access === "owner"
-  const showMap = wide || view === "map"
+  const showMap = !exploring && (wide ? !board : view === "map")
+  const preview = (id: string) => {
+    previewFocus.current = !activeId
+    if (wide) setSplit(true)
+    locate(id)
+  }
   const sync = editor.sync
   const running = ai.k === "running" ? ai.run : null
   // A review shows on whichever panel is open, with Stop: one taken up after
@@ -910,6 +963,7 @@ function Workspace() {
     ...(editable
       ? [{ label: "Trip details", icon: <Settings2 size={16} strokeWidth={1.75} aria-hidden />, disabled: locked, onSelect: () => setDialog("details") }]
       : []),
+    ...(orbit ? [{ label: "Make a postcard", icon: <Picture size={16} aria-hidden />, onSelect: () => setStudio(true) }] : []),
     calendarMenuItem(trip),
     printMenuItem(printer),
     { label: "Trip recap", icon: <BookOpen size={16} strokeWidth={1.75} aria-hidden />, onSelect: () => setRecapOpen(true) },
@@ -954,15 +1008,16 @@ function Workspace() {
       : undefined
 
   const page = (
-    <div {...sx(s.root)} data-trip-accent={accent}>
+    <div {...sx(s.root, "trips-workspace")} data-trip-accent={accent} data-board={board || undefined} data-orbit-day={(orbit && !!dayId) || undefined}>
       {/* On a phone the map covers the list: what it covers leaves the Tab order too. */}
-      <div {...sx(s.pane)} ref={paneRef} inert={!wide && view === "map"}>
+      <div {...sx(s.pane, "trips-pane")} ref={paneRef} inert={!wide && showMap}>
         {/* The page's heading. The name is a field while editing and the
             compact header hides on a phone, so this one is for screen readers;
             a read-only overview shows its own below. */}
-        {(dayId || editable) && <h1 {...sx(layout.srOnly)}>{day ? `Day ${dayIndex + 1} · ${trip.name || "Trip"}` : trip.name || "Trip"}</h1>}
+        {orbit && !dayId && <VoyageNav chapter={chapter} select={openChapter} movie={() => openChapter("relive", true)}/>}
+        {(dayId || editable || exploring) && <h1 {...sx(layout.srOnly)}>{day ? `Day ${dayIndex + 1} · ${trip.name || "Trip"}` : trip.name || "Trip"}</h1>}
         {dayId ? (
-          <header {...sx(s.headCompact, s.headCompactHide)}>
+          <header {...sx(s.headCompact, s.headCompactHide, "trips-compact")}>
             <Link to={basePath} {...sx(s.compactTitle, a.truncate)} title="Back to the trip overview">
               {trip.name}
             </Link>
@@ -989,9 +1044,10 @@ function Workspace() {
             )}
           </header>
         ) : (
-          <header {...sx(s.head)}>
+          <header {...sx(s.head, "trips-work-head")} hidden={exploring}>
+            {orbit && <Postcard seed={trip.id} />}
             <p {...sx(a.eyebrow)}>
-              <span {...sx(s.tripText)}>{timing.phase === "past" ? "Travelled" : timing.label}</span>
+              <span {...sx(s.tripText)}>{timing.phase === "past" ? "Traveled" : timing.label}</span>
               {trip.destinations.join(" · ").toLowerCase() === trip.name.trim().toLowerCase()
                 ? ""
                 : ` · ${trip.destinations.join(" · ")}`}
@@ -1036,8 +1092,9 @@ function Workspace() {
                 </span>
               )}
               {!editable && <span {...sx(a.chip)}>View only</span>}
+              {wide && orbit && saveLine("header")}
             </div>
-            <div {...sx(s.headActions)}>
+            <div {...sx(s.headActions, "trips-work-actions")}>
               {!onDevice && (
                 <button type="button" {...sx(a.btn, a.btnSecondary, a.btnSm)} onClick={() => setDialog("share")}>
                   <Share2 size={14} strokeWidth={1.75} aria-hidden />
@@ -1069,12 +1126,31 @@ function Workspace() {
                   items={menu}
                 />
               )}
-              {wide && saveLine("header")}
+              {wide && !orbit && saveLine("header")}
+              {journey && (
+                <div className="orbit-modes">
+                  {journeyIds.length > 0 && (
+                    <button {...sx(a.focusable)} type="button" onClick={() => preview(journeyIds[0]!)}>
+                      <Route size={17} aria-hidden /> Trace route
+                    </button>
+                  )}
+                  {wide && (
+                    <button {...sx(a.focusable)} type="button" onClick={() => {
+                      setSplit(!split)
+                      setActiveId(null)
+                      setFocusId(null)
+                    }}>
+                      {split ? <PanelsTopLeft size={17} aria-hidden /> : <MapIcon size={17} aria-hidden />}
+                      {split ? "Full itinerary" : "Show map"}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </header>
         )}
 
-        <DayRail
+        {(!orbit || dayId) && <DayRail
           trip={trip}
           basePath={basePath}
           dayId={dayId}
@@ -1094,9 +1170,20 @@ function Workspace() {
               </span>
             )
           }
-        />
+        />}
 
-        {dayId && !day ? (
+        {exploring ? (
+          <OverlayBoundary onError={overlayFailed("The trip experience", () => openChapter("plan"))}>
+            <Suspense fallback={<PanelLoading />}>
+              <Voyage profile={styleProfile} key={trip.id + chapter + searchParams.get("play")} chapter={chapter} play={searchParams.get("play")==="1"}
+                trip={trip} base={basePath} token={editor.readToken} editable={editable && !locked}
+                online={!onDevice} edit={editor.edit} forecast={forecast.byDay}
+                share={() => setDialog("share")} importBookings={(text = "") => setPasting(text)}
+                instagram={() => openInstagram([])} recap={() => setRecapOpen(true)}
+                studio={() => setStudio(true)} />
+            </Suspense>
+          </OverlayBoundary>
+        ) : dayId && !day ? (
           <div {...sx(s.content)} role="alert">
             <h2 {...sx(a.display, s.dayTitle)}>That day isn’t on this trip</h2>
             <p {...sx(a.body)}>The dates may have changed since this link was made.</p>
@@ -1149,7 +1236,8 @@ function Workspace() {
             badges={tabBadges(trip)}
             render={(open) =>
               open === "itinerary" ? (
-                      <OverviewPanel
+                <OverviewPanel
+                  onPreview={orbit ? preview : undefined}
                   trip={trip}
                   forecast={forecast.byDay}
                   typical={forecast.typical}
@@ -1169,14 +1257,14 @@ function Workspace() {
                   onDismissRun={editor.dismissRun}
                   onStopAi={editor.stopAi}
                   onAddBooking={addBookingByHand}
-                  onPasteBookings={() => setPasting(true)}
+                  onPasteBookings={() => setPasting("")}
                   onUpdateDay={(dayId, change, undo) => editor.setDays((days) => days.map((d) => (d.id === dayId ? change(d) : d)), undo)}
                   onOpenRecap={() => setRecapOpen(true)}
                 />
               ) : (
                 <OverlayBoundary onError={overlayFailed(`The ${tabLabel(open)} tab`, () => setTab("itinerary"))}>
                   <Suspense fallback={<PanelLoading />}>
-                    <div {...sx(s.content)}>
+                    <div {...sx(s.content, tools && "orbit-tools")}>
                       {open === "budget" && (
                         <BudgetPanel
                           trip={trip}
@@ -1277,13 +1365,13 @@ function Workspace() {
         </div>
       )}
 
-      {(wide || mapOpened) && (
-        <div {...sx(s.mapPane, "trips-glass-map")} hidden={!showMap}>
+      {!exploring && !board && (wide || mapOpened) && (
+        <div {...sx(s.mapPane, "trips-map")} hidden={!showMap}>
           <HotMap
             readAngles={mapAngles}
             hot={hot}
-            pins={mapPins}
-            routes={routes}
+            pins={previewPins}
+            routes={previewRoutes}
             frameKey={areaFramed ? areaMap.frameKey : frameKey}
             framePoints={focusPin ? [focusPin] : areaFramed ? areaMap.framePoints : framePoints}
             area={areaMap.shape}
@@ -1292,14 +1380,14 @@ function Workspace() {
             maxZoom={focusPin ? 16.2 : undefined}
             padding={areaFramed && !wide ? AREA_PADDING_NARROW : mapPadding}
             activeId={activeId}
-            dots={dots}
+            dots={previewDay ? [] : dots}
             onSelect={(id) => {
               if (id.startsWith(DAY_PIN)) {
                 navigate(`${basePath}/day/${id.slice(DAY_PIN.length)}`)
                 return
               }
               setActiveId(id)
-              setFocusId(null)
+              setFocusId(previewDay ? id : null)
             }}
             // A drawn neighborhood is the map's one subject: the wishlist steps aside until it is cleared.
             ideaPins={areaMap.shape ? NO_PINS : wishPins}
@@ -1318,12 +1406,12 @@ function Workspace() {
             {areaMap.area && areaMap.shape ? (
               <AreaKey ref={areaKeyRef} name={areaMap.area.name} shape={areaMap.shape} onClear={clearArea} />
             ) : (
-              <p {...sx(s.mapChip, mapStyles.leftOverlay, "trips-glass-pill")}>
+              <p {...sx(s.mapChip, mapStyles.leftOverlay, "trips-ui-pill")}>
                 <span {...sx(a.truncate)}>
                   {[
-                    day ? `Day ${dayIndex + 1}` : "All days",
-                    day?.city,
-                    !day ? (dots.length < tripStops ? `${dots.length} of ${plural(tripStops, "place")}` : plural(tripStops, "place")) : dayStops === 0 ? null : pinnedStops < dayStops ? `${pinnedStops} of ${plural(dayStops, "stop")}` : plural(dayStops, "stop"),
+                    previewDay ? `Day ${activeDayIndex + 1}` : day ? `Day ${dayIndex + 1}` : "All days",
+                    (previewDay ?? day)?.city,
+                    previewDay ? previewDay.title : !day ? (dots.length < tripStops ? `${dots.length} of ${plural(tripStops, "place")}` : plural(tripStops, "place")) : dayStops === 0 ? null : pinnedStops < dayStops ? `${pinnedStops} of ${plural(dayStops, "stop")}` : plural(dayStops, "stop"),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -1331,13 +1419,30 @@ function Workspace() {
               </p>
             )}
             {day && photorealReady && pins.length > 0 && (
-              <button type="button" {...sx(s.flyBtn)} onClick={() => fly.set(true)} title="Fly through this day in photoreal 3D">
+              <button type="button" {...sx(s.flyBtn, "trips-fly")} onClick={() => fly.set(true)} title="Fly through this day in photoreal 3D">
                 <Orbit size={15} strokeWidth={1.75} aria-hidden />
                 Fly in 3D
               </button>
             )}
             {active && (
-              <aside ref={measureCard} {...sx(s.placeCard, "trips-glass-sheet")} aria-label="Selected place">
+              <aside ref={measureCard} {...sx(s.placeCard, "trips-ui-sheet")} aria-label="Selected place">
+                {orbit && tour && (
+                  <div className="orbit-progress" aria-live="polite">
+                    <span>Day {active.dayNumber} · {active.day.title || active.day.city || trip.name}</span>
+                    {tour.ids.length > 1 && (
+                      <input
+                        {...sx(a.focusable)}
+                        type="range"
+                        aria-label="Trace route by stop"
+                        aria-valuetext={`Stop ${tour.at + 1} of ${tour.ids.length}, ${active.item.title}`}
+                        min={1}
+                        max={tour.ids.length}
+                        value={tour.at + 1}
+                        onChange={event => locate(tour.ids[event.target.valueAsNumber - 1]!)}
+                      />
+                    )}
+                  </div>
+                )}
                 <PlacePhoto key={active.item.id} item={active.item} city={active.day.city ?? trip.destinations[0] ?? ""} />
                 <div {...sx(a.between)} style={{ alignItems: "flex-start" }}>
                   <div {...sx(a.stack)} style={{ gap: "0.25rem" }}>
@@ -1409,9 +1514,9 @@ function Workspace() {
         </div>
       )}
 
-      <div {...sx(s.bar, "trips-glass-bar trips-glass-dock")}>
+      <div {...sx(s.bar, "trips-ui-dock")} data-exploring={exploring || undefined}>
         {!wide && saveLine("bar")}
-        <div {...sx(share.segment, s.barSegment, "trips-glass-segment")} role="radiogroup" aria-label="View" onKeyDown={onViewKey}>
+        <div {...sx(share.segment, s.barSegment, "trips-ui-segment")} role="radiogroup" aria-label="View" onKeyDown={onViewKey}>
           <button
             type="button"
             role="radio"
@@ -1513,6 +1618,13 @@ function Workspace() {
           </Suspense>
         </OverlayBoundary>
       )}</Presence>
+      <Presence when={orbit && studio}>{() => (
+        <OverlayBoundary onError={overlayFailed("The postcard", () => setStudio(false))}>
+          <Suspense fallback={null}>
+            <PostcardStudio trip={trip} initialDay={dayIndex} onClose={() => setStudio(false)} />
+          </Suspense>
+        </OverlayBoundary>
+      )}</Presence>
       <Presence when={recapOpen}>{() => (
         <OverlayBoundary onError={overlayFailed("The recap", () => setRecapOpen(false))}>
           <Suspense fallback={null}>
@@ -1527,10 +1639,10 @@ function Workspace() {
           </Suspense>
         </OverlayBoundary>
       )}</Presence>
-      <Presence when={editable && pasting}>{() => (
-        <OverlayBoundary onError={overlayFailed("Paste a confirmation", () => setPasting(false))}>
+      <Presence when={editable && pasting !== null}>{() => (
+        <OverlayBoundary onError={overlayFailed("Paste a confirmation", () => setPasting(null))}>
           <Suspense fallback={null}>
-            <PasteBookingsSheet trip={trip} getToken={editor.readToken} onClose={() => setPasting(false)} onAdd={addPasted} />
+            <PasteBookingsSheet initialText={pasting ?? ""} trip={trip} getToken={editor.readToken} onClose={() => setPasting(null)} onAdd={addPasted} />
           </Suspense>
         </OverlayBoundary>
       )}</Presence>
@@ -1627,7 +1739,9 @@ function Workspace() {
       )}
     </div>
   )
-  return <TripPlacesContext.Provider value={placesForSearch}>{page}</TripPlacesContext.Provider>
+  return <TripPlacesContext.Provider value={placesForSearch}>
+    <HistoryProvider owner={orbit ? viewer.id : null} tripId={trip.id}>{page}</HistoryProvider>
+  </TripPlacesContext.Provider>
 }
 
 /** The map reads the hovered stop itself: a hover lights a pin without redrawing the page. */
@@ -1640,7 +1754,7 @@ function WhenOn({ value, children }: { value: LiveValue<boolean>; children: Reac
   return useLiveValue(value) ? children : null
 }
 
-/** The count of unticked things beside Checklist, read as "3 left". */
+/** The count of unchecked things beside Checklist, read as "3 left". */
 function tabBadges(trip: Trip): Partial<Record<OverviewTab, TabBadge>> {
   const badges: Partial<Record<OverviewTab, TabBadge>> = {}
   const open = (trip.checklist ?? []).filter((item) => !item.done).length

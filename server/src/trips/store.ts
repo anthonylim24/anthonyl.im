@@ -1,3 +1,5 @@
+import { databaseRoom, MemoryRooms, type VisitRoom } from "./ballots"
+import { journalPhotos, MemoryJournal, type JournalPhotos } from "./journalPhotos"
 import { config } from "../config"
 import { createSupabaseClient, type SupabaseClient } from "../igPlaces/supabase"
 import { QUEUED_RUN_MAX_MS, REVIEW_CLAIM_MAX_AGE_MS } from "./types"
@@ -16,6 +18,9 @@ import type {
 // Trips are stored as whole documents (one row per trip, `doc jsonb`).
 
 export interface TripStore {
+  travelStyle(user: string, choices?: string[]): Promise<string[] | null>
+  visitRoom: VisitRoom
+  readonly journalPhotos?: JournalPhotos
   /** The trips `userId` owns or is a collaborator on. */
   listVisible(userId: string): Promise<Trip[]>
   get(id: string): Promise<Trip | null>
@@ -107,6 +112,19 @@ function isNumberedFrom(slug: string, base: string): boolean {
 }
 
 export class MemoryTripStore implements TripStore {
+  readonly journalPhotos = new MemoryJournal(id => this.trips.get(id))
+  private rooms = new MemoryRooms()
+  visitRoom: VisitRoom = async (trip, user, input) => {
+    const current = this.trips.get(trip.id)
+    return current ? this.rooms.visit(current, user, input, this.now()) : []
+  }
+  private styles = new Map<string, string[]>()
+
+  async travelStyle(user: string, choices?: string[]) {
+    if (choices) this.styles.set(user, [...choices])
+    return this.styles.get(user)?.slice() ?? null
+  }
+
   private trips = new Map<string, Trip>()
   private runs = new Map<string, EnhancementRun>()
   private queue = new Map<string, MemoryQueueRow>()
@@ -142,10 +160,13 @@ export class MemoryTripStore implements TripStore {
     const current = this.trips.get(trip.id)
     if (!current || current.updatedAt !== expectedUpdatedAt) return false
     this.trips.set(trip.id, structuredClone(trip))
+    this.journalPhotos.prune(trip.id)
     return true
   }
   async delete(id: string) {
+    this.rooms.delete(id)
     this.trips.delete(id)
+    this.journalPhotos.prune(id)
     for (const [k, run] of this.runs) {
       if (run.tripId !== id) continue
       this.runs.delete(k)
@@ -311,6 +332,7 @@ export class MemoryTripStore implements TripStore {
       const current = this.trips.get(tripWrite.trip.id)
       if (!current || current.updatedAt !== tripWrite.expectedUpdatedAt) return "trip_changed" as const
       this.trips.set(tripWrite.trip.id, structuredClone(tripWrite.trip))
+      this.journalPhotos.prune(tripWrite.trip.id)
     }
     row.state = "done"
     row.lockedBy = null
@@ -362,6 +384,19 @@ function quoteLogicValue(value: string): string {
 }
 
 export class SupabaseTripStore implements TripStore {
+  async travelStyle(user: string, choices?: string[]) {
+    if (choices) {
+      await this.sb.insert("orbit_preferences", { user_id: user, choices }, { onConflict: "user_id" })
+      return choices
+    }
+    const [row] = await this.sb.select<{ choices: string[] }>("orbit_preferences", {
+      select: "choices", eq: { user_id: user }, limit: 1,
+    })
+    return row?.choices ?? null
+  }
+
+  visitRoom: VisitRoom = (trip, user, input) => databaseRoom(this.sb)(trip, user, input)
+  get journalPhotos() { return journalPhotos(this.sb) }
   constructor(private sb: SupabaseClient) {}
 
   async listVisible(userId: string) {

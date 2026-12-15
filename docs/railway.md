@@ -42,7 +42,7 @@ A merge to `main` deploys by itself. Railway is connected to the repository and 
 | 3. Go live | Railway's healthcheck on `/health` | The new deployment takes requests only once it answers. Until then, and if it never does, the previous deployment keeps serving |
 | 4. Check | `railway-verify.yml`, started by the deployment status Railway reports to GitHub | `deploy/smoke.sh` waits for `/health` to report the deployed commit, then checks the pages, the caching headers, a bundle, the API's 401 and the sign-in API on `https://anthonyl.im` |
 | 5. Roll back | `deploy/railway-rollback.sh`, when step 4 fails on the commit just deployed | Asks Railway to put back the newest earlier deployment it can roll back to (image and variables), then runs the check again |
-| 6. Alert | The same workflow | An issue labelled `deploy`, opened when step 4 fails or when Railway reports a deployment as failed. It closes by itself when a later check passes on `main`'s newest commit |
+| 6. Alert | The same workflow | An issue labeled `deploy`, opened when step 4 fails or when Railway reports a deployment as failed. It closes by itself when a later check passes on `main`'s newest commit |
 
 Things to know:
 
@@ -80,8 +80,9 @@ Set these on the service in the Railway dashboard. The file lists them with `pre
 | Variable | Notes |
 |----------|-------|
 | `CLERK_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `APIFY_TOKEN` | Railway holds the only copy of the server secrets. `SUPABASE_URL` is not needed: the server falls back to `VITE_SUPABASE_URL` |
+| `AVIATIONSTACK_API_KEY` | Optional runtime secret for Orbit flight tracking. See [Orbit setup](env.md#orbit-travel-tools). |
 | `GOOGLE_MAPS_API_KEY` | A server key restricted by API with quota caps and no IP restriction |
-| `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_CLERK_PROXY_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_POSTHOG_KEY` (also read by the server for LLM analytics), `VITE_GOOGLE_PLACES_API_KEY`, `VITE_GOOGLE_MAP_TILES_API_KEY`, `VITE_ENABLE_SERVICE_WORKER` | Build-time. Changing one needs a redeploy, since it is baked into the bundle |
+| `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_CLERK_PROXY_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_POSTHOG_KEY` (also read by the server for LLM analytics), `VITE_GOOGLE_INBOX_CLIENT_ID`, `VITE_GOOGLE_PLACES_API_KEY`, `VITE_GOOGLE_MAP_TILES_API_KEY`, `VITE_ENABLE_SERVICE_WORKER` | Build-time. Changing one needs a redeploy, since it is baked into the bundle |
 | `SENTRY_DSN`, `VITE_SENTRY_DSN` | Optional, listed in the file. The DSNs of the server's and the browser's Sentry projects (`sentry dsn list anthonylim/<project>`); a DSN is not a secret. `VITE_SENTRY_DSN` is build-time. Unset, nothing is reported: [`observability.md`](observability.md#sentry) |
 | `SENTRY_AUTH_TOKEN` | Optional and a secret. Build-time only: with it, the frontend build uploads its source maps to the `anthonyl-im-web` Sentry project. A Sentry organization token (Settings → Developer Settings → Organization Tokens), which can upload source maps and nothing else. Unset, the build makes no maps |
 | `JEV_API_KEY`, `CEREBRAS_API_KEY`, `KAKAO_REST_API_KEY`, `BRIGHT_DATA_API_KEY` | Optional keys, listed in the file |
@@ -103,4 +104,4 @@ Never set `IG_DEV_BEARER` or `VITE_DEV_BEARER` there; the server ignores them in
 - **PR previews.** Each pull request gets a Railway PR environment of its own, forked from the `preview` environment: [`pr-previews.md`](pr-previews.md). Any environment not named `production` runs with the background jobs off and refuses a production Clerk key.
 - **A hung server.** The server watches itself: a worker thread asks its own `/health` every minute and, after three failures in a row, kills the process, which Railway then restarts (`server/src/watchdog.ts`; on by default on Railway only, `WATCHDOG=0` turns it off).
 - **Memory.** The ceiling is 2 GB (`limitOverride` in `.railway/railway.ts`; the plan's own limit is 8 GB). A container that passes it is killed and restarted.
-- **Healthcheck.** Railway asks `/health` only while deploying, not afterwards. `.github/workflows/uptime.yml` still probes whatever `anthonyl.im` points at.
+- **Healthcheck.** Railway asks `/health` only while deploying, not afterward. `.github/workflows/uptime.yml` still probes whatever `anthonyl.im` points at.

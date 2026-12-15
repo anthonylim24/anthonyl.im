@@ -3,15 +3,15 @@ import { MAX_NAME_PARTS, nameParts } from "./areaPhotos"
 import type { LatLng } from "./conciergeTools"
 import { foldName } from "./placeDetails"
 
-// The real outline of a neighbourhood, drawn on the trip map when the
-// traveller asks to see the area. OpenStreetMap's Nominatim has one for
+// The real outline of a neighborhood, drawn on the trip map when the
+// traveler asks to see the area. OpenStreetMap's Nominatim has one for
 // about half the areas a trip names (measured: 청담동, 한남동, 해운대구, Le
 // Marais and Bairro Alto have boundaries; Itaewon, Chiado and the West
 // Village are points), and sometimes the wrong one (삼성동 first answers the
 // Samseong-dong in Gwanak-gu, 10 km from the one in Gangnam). So a shape is
 // used only when it is a boundary of a part of a city, not too big, and
 // holds most of the area's stops; otherwise the answer is null and
-// the client draws a soft shape around the stops, labelled as approximate.
+// the client draws a soft shape around the stops, labeled as approximate.
 //
 // Nominatim's usage policy: at most one request a second from the whole
 // server, an identifying User-Agent, and results cached. Requests queue
@@ -77,7 +77,7 @@ export function polygonsOf(geojson: NominatimResult["geojson"]): Ring[][] | null
   return null
 }
 
-/** Ray casting on lng/lat: fine at a neighbourhood's scale. */
+/** Ray casting on lng/lat: fine at a neighborhood's scale. */
 function inRing(point: LatLng, ring: Ring): boolean {
   let inside = false
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

@@ -1,6 +1,6 @@
 // Concierge scorecard: replays whole answers through `streamTripChat` with a
 // scripted model and fake Places, Routes and weather, then grades what the
-// traveller would get (dates, bookings, hours, sources, routes, proposals,
+// traveler would get (dates, bookings, hours, sources, routes, proposals,
 // fallbacks) and where the time went. Deterministic, so it gates CI: it
 // checks orchestration, not live model accuracy.
 import { afterEach, beforeEach, expect, test } from "bun:test"
@@ -342,7 +342,7 @@ test("Concierge latency scorecard: first answer, tool rounds, chips, lookups and
     )
     ms.threeLookupsTools = r.timing.rounds[0]?.toolsMs ?? null
     grade("three lookups", "lookups run together", { calls: places.queries.length, parallel: (r.timing.rounds[0]?.toolsMs ?? Infinity) < 500 }, { calls: 3, parallel: true })
-    // The traveller sees a status line before the lookups finish.
+    // The traveler sees a status line before the lookups finish.
     grade("three lookups", "status before tools", (r.timing.firstEventMs ?? Infinity) < (r.timing.firstTokenMs ?? 0), true)
   }
 
@@ -435,4 +435,27 @@ test("Concierge latency scorecard: first answer, tool rounds, chips, lookups and
 
   console.log("[trips-concierge-latency]", JSON.stringify({ scores, ms }))
   expect(failures).toEqual([])
+})
+
+test("the concierge resolves duplicate searches once and replies to both tool ids", async () => {
+  const places = fakePlaces([ramiro])
+  const args = { query: "dinner", nearItemId: castle.id }
+  const r = await ask([
+    { parts: [call("find_places", args, "a"), call("find_places", args, "b")] },
+    { parts: [say("Cervejaria Ramiro.")] },
+  ], { searchPlaces: places.search })
+  expect(places.queries).toHaveLength(1)
+  expect(r.toolAnswers.map(answer => answer.id)).toEqual(["a", "b"])
+  expect(r.toolAnswers[0]?.response).toEqual(r.toolAnswers[1]?.response)
+})
+
+test("shared Maps results are still checked at each requested time", async () => {
+  const places = fakePlaces([pasteis])
+  const args = { query: "pastry", nearItemId: castle.id, dayId: "d-2" }
+  const r = await ask([
+    { parts: [call("find_places", { ...args, time: "18:00" }, "a"), call("find_places", { ...args, time: "21:00" }, "b")] },
+    { parts: [say("Try the earlier time.")] },
+  ], { searchPlaces: places.search })
+  expect(places.queries).toHaveLength(1)
+  expect(r.toolAnswers.map(answer => answer.response.places[0].openAt)).toEqual(["18:00: open", "21:00: CLOSED"])
 })

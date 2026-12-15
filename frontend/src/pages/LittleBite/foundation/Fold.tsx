@@ -20,7 +20,7 @@ import {
  *
  *   front  the children, clipped to the part still stuck
  *   shade  the shadow the flap casts on the stuck part (a gradient, never a blur)
- *   flap   the lifted part seen from behind: a flat backing colour, mirrored
+ *   flap   the lifted part seen from behind: a flat backing color, mirrored
  *          across the fold line, shaded where it curls
  *
  * Everything is driven by `depth` (and `angle`) through `useTransform`, so a
@@ -96,7 +96,7 @@ export function Fold(props: {
   corner?: Corner
   /** `url(...)` or a bare address of a silhouette, stretched to the box. Omit for a rectangle. */
   mask?: string
-  /** Flap colour. Default `#FBF8F2`. */
+  /** Flap color. Default `#FBF8F2`. */
   back?: string
   children: ReactNode
 }): JSX.Element {

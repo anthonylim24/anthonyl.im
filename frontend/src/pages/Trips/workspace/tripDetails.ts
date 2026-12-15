@@ -3,7 +3,7 @@ import { addDays, daysBetween, dayCount } from "../meta"
 import type { ItineraryItem, Trip, TripAccent, TripCenter, TripDay, TripStatus } from "../types"
 
 // Trip details as a change, not a copy. The dialog works out which fields
-// the traveller touched and hands back a patch; `applyDetailsPatch` lays it
+// the traveler touched and hands back a patch; `applyDetailsPatch` lays it
 // onto whatever the trip is when the save lands, so a stop a collaborator
 // added (or a rename the concierge made) while the dialog was open survives.
 //
@@ -24,7 +24,7 @@ interface DatesChange {
   outside: OutsideStops
 }
 
-/** Only the fields the traveller changed. `description: null` clears it. */
+/** Only the fields the traveler changed. `description: null` clears it. */
 export interface DetailsPatch {
   name?: string
   description?: string | null
@@ -120,7 +120,7 @@ export function fitDays(days: readonly TripDay[], startDate: string, endDate: st
 }
 
 /**
- * Whether the traveller has to choose between "shift" and "keep": only when
+ * Whether the traveler has to choose between "shift" and "keep": only when
  * the two give different plans and there is something on the days to move.
  * Moving only the end date, or re-dating an empty trip, needs no question.
  */

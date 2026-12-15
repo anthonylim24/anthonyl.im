@@ -1,9 +1,5 @@
 import { applyTheme, getInitialTheme, persistTheme, THEME_EVENT, type Theme } from "../themePreference"
 
-// Theme changes made from the palette. The stored choice ("korea-theme" in
-// localStorage, via themePreference) stays the one owner; this module only writes
-// it and tells the page.
-
 /**
  * Fired on `window` with the chosen `Theme` as `detail` after the palette
  * changes the theme, so the header's ThemeToggle can show the new choice.

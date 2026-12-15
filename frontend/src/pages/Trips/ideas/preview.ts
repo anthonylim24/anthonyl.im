@@ -16,7 +16,7 @@ interface IdeaPreview {
   area: string | null
   /** The street part of its address, when that says more than the area and the name. */
   street: string | null
-  /** The first line of the traveller's notes. */
+  /** The first line of the traveler's notes. */
   note: string | null
   /** A photo loaded for its details this session. */
   photo: PlacePhoto | null

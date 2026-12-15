@@ -18,7 +18,7 @@ export interface Food {
   carbs: number
   fat: number
   meal: Meal
-  /** Its lean on a day page's meal rows, degrees. Neighbours alternate. */
+  /** Its lean on a day page's meal rows, degrees. Neighbors alternate. */
   pageTilt: number
 }
 
@@ -185,7 +185,7 @@ export function visitorToday(now: Date, foods: readonly FoodId[]): DayContent {
 
 export interface WallSpot {
   id: FoodId
-  /** Centre of the die-cut, as fractions of the wall box. */
+  /** Center of the die-cut, as fractions of the wall box. */
   x: number
   y: number
   /** Degrees. The same at both breakpoints. */
@@ -202,7 +202,7 @@ export const WALL = {
   large: { aspect: 1.15, base: 0.27 },
 } as const
 
-/** Nine hand-composed spots: three loose rows, each food lapping its neighbours by about a fifth. */
+/** Nine hand-composed spots: three loose rows, each food lapping its neighbors by about a fifth. */
 export const WALL_SPOTS: { small: readonly WallSpot[]; large: readonly WallSpot[] } = {
   // The two carried over from Scan lie across the field's edge, in the middle row.
   small: [
@@ -269,7 +269,7 @@ export const SCAN = {
 export const FEATURES = {
   title: 'Also in the app.',
   /** One line under each object. */
-  rows: ['Type a food by name.', 'Log a favourite again.', 'Set daily goals.', 'Export your journal. Restore it on any iPhone.'],
+  rows: ['Type a food by name.', 'Log a favorite again.', 'Set daily goals.', 'Export your journal. Restore it on any iPhone.'],
   /** The printed object over each row. */
   typed: 'Miso soup',
   again: 'Again',

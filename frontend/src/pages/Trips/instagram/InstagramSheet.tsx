@@ -33,7 +33,7 @@ export interface InstagramSheetProps {
   open: boolean
   onClose: () => void
   trip: Trip
-  /** The day in view, if any: where places go unless the traveller picks another. */
+  /** The day in view, if any: where places go unless the traveler picks another. */
   dayId?: string
   /** Links handed over from the composer: read straight away. */
   initialUrls?: readonly string[]
@@ -275,7 +275,7 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
   const earlier = useMemo(() => imp.recent.filter((job) => job.id !== leaving?.id), [imp.recent, leaving])
   // Imports are for every trip; this trip shows the ones that are where it is.
   const ground = useMemo(() => tripGround(trip), [trip])
-  // Posts read in this sitting always show: the traveller just asked for them.
+  // Posts read in this sitting always show: the traveler just asked for them.
   const elsewherePosts = useMemo(() => placesElsewhere(ground, earlier.flatMap((job) => job.places)), [ground, earlier])
   const placesOf = (job: IgJob) => (showElsewhere ? job.places : job.places.filter((place) => !elsewherePosts.has(place.id)))
   const recent = earlier.filter((job) => showElsewhere || !job.places.length || job.places.some((place) => !elsewherePosts.has(place.id)))
@@ -365,7 +365,7 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
           <p {...sx(s.mapNote)}>
             {plural(pins.length, "place")}
             {hiddenCount > 0 && !showElsewhere ? " near this trip" : ""}
-            {pins.some((pin) => pin.variant === "stop") ? " · ticked are on the trip" : ""}
+            {pins.some((pin) => pin.variant === "stop") ? " · checkmarks show places on the trip" : ""}
           </p>
         )}
       </AtlasMap>
@@ -412,7 +412,7 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
       open={open}
       onClose={onClose}
       accent={accent}
-      content={[a.dialog, s.sheet, "trips-glass-sheet"]}
+      content={[a.dialog, s.sheet, "trips-ui-sheet"]}
       onOpenAutoFocus={(event) => {
         // Typing position on desktop; on phones, and when a link was
         // handed over, don't raise the keyboard over the results.

@@ -118,7 +118,7 @@
         if (window.__routeApp !== 'breathwork') return;
         const assetBase = (location.pathname.match(/^\/preview\/pr\/\d+/) || [''])[0];
 
-        const title = 'BreathFlow — Guided breathing with a watercolour cat';
+        const title = 'BreathFlow — Guided breathing with a watercolor cat';
         const description = 'Research-backed breathing — box breathing, cyclic sighing, 4-7-8, resonance and more — paced by a hand-painted cat that breathes with you.';
         const setRouteMeta = window.__setRouteMeta;
 
@@ -546,6 +546,13 @@
         .boot[data-world="trips"][data-theme="dark"][data-accent="emerald"] { --bt-text: #4FD1AE; }
         .boot[data-world="trips"][data-theme="dark"][data-accent="sky"] { --bt-text: #84B6FF; }
         .boot[data-world="trips"][data-theme="dark"][data-accent="violet"] { --bt-text: #B6A4FF; }
+        .boot[data-world="trips"][data-orbit][data-theme="dark"] { --bt-paper:#050e1a; --bt-ink:#edf6ff; --bt-ink-2:#c2d6ed; --bt-ink-3:#a1bad5; --bt-text:#ffbc80; }
+        .boot[data-world="trips"][data-orbit][data-theme="light"] { --bt-paper:#edf3fa; --bt-ink:#0a213b; --bt-ink-2:#354f6c; --bt-ink-3:#445e79; --bt-text:#8a481b; }
+        .boot[data-world="trips"][data-orbit] .bt-title { font: 550 clamp(28px,6vw,42px)/1.1 system-ui,sans-serif; letter-spacing:-.055em; }
+        .boot[data-orbit] .bt-title em { font-style:normal; }
+        .boot[data-orbit] .bt-desk > *, .boot[data-orbit] .bt-grid { display:none; }
+        .boot[data-orbit] .bt-desk::before { content:""; position:absolute; inset:16px auto auto 50%; width:144px; height:144px; margin-left:-72px; border-radius:50%; background:radial-gradient(circle at 35% 20%,#659bcb,#193a60 50%,#071629 75%); box-shadow:0 0 40px #4883b755, inset 0 0 5px #b4dbff; }
+        .boot[data-orbit] .bt-desk::after { content:""; position:absolute; inset:60px 14px; border:2px solid #ffbc80; border-radius:50%; transform:rotate(-32deg); }
         .bt-grid { position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(var(--bt-line) 1px, transparent 1px), linear-gradient(90deg, var(--bt-line) 1px, transparent 1px); background-size: 48px 48px; background-position: center; -webkit-mask-image: radial-gradient(closest-side, #000 15%, transparent); mask-image: radial-gradient(closest-side, #000 15%, transparent); opacity: 0.6; }
         .bt-stage { gap: 18px; padding: 24px; }
         .bt-eyebrow { font: 400 11px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: 0.16em; text-transform: uppercase; color: var(--bt-ink-3); }
@@ -744,7 +751,7 @@
         const darkFor = (world) => {
           if (world === 'lim') return read('lim-chat-night') === '1';
           if (world === 'trips') {
-            const theme = read('korea-theme');
+            const theme = read('trips-orbit') === 'on' ? read('trips-orbit-theme') || 'dark' : read('korea-theme');
             return theme === 'dark' || ((theme === null || theme === 'system') && systemDark());
           }
           if (world === 'breathwork') {
@@ -782,6 +789,7 @@
           boot.id = 'boot';
           boot.className = 'boot';
           boot.dataset.world = world;
+          if (world === 'trips' && read('trips-orbit') === 'on') boot.dataset.orbit = '';
           boot.dataset.theme = darkFor(world) ? 'dark' : 'light';
           boot.dataset.step = 'start';
           boot.dataset.state = 'showing';

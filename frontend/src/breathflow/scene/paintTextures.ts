@@ -110,7 +110,7 @@ export function noiseTexture(size = 256): THREE.DataTexture {
 }
 
 /**
- * The splatter sheet covers ±EXTENT bloom radii around the bloom centre.
+ * The splatter sheet covers ±EXTENT bloom radii around the bloom center.
  * Nothing is painted inside the body (r < 1.05), nor straight below it,
  * where the session's instructions sit.
  */
@@ -127,7 +127,7 @@ export function splatterTexture(size = 1024, seed = 7): THREE.CanvasTexture {
   const half = size / 2
   const unit = half / SPLATTER_EXTENT // pixels per bloom radius
   const ink = (glaze: boolean, a: number) => (glaze ? `rgba(0,255,0,${a})` : `rgba(255,0,0,${a})`)
-  /** Room for paint at a point (bloom radii from the centre, y down). */
+  /** Room for paint at a point (bloom radii from the center, y down). */
   const clear = (x: number, y: number) => {
     const d = Math.hypot(x, y)
     const below = y > 0 && Math.abs(x) < y * 0.62

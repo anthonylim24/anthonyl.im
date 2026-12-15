@@ -55,7 +55,7 @@ const KEEP_COPY_MS = 1_500
 /** A save that failed for want of an answer is tried again after 5 s, doubling to a minute. */
 const retryDelay = (attempt: number) => Math.min(60_000, 5_000 * 2 ** attempt)
 
-/** What went wrong with a save the traveller left behind, in a few words. */
+/** What went wrong with a save the traveler left behind, in a few words. */
 function leftReason(err: unknown): string {
   if (isTripConflict(err)) return "someone else changed the same thing"
   if (isNetworkError(err)) return "there was no connection"
@@ -133,7 +133,7 @@ export function useTripEditor() {
   const lookRef = useRef(0)
   /** Set once the trip is deleted: nothing left to save. */
   const discardedRef = useRef(false)
-  /** The document an AI run last put in place, so its changes aren't read as the traveller's. */
+  /** The document an AI run last put in place, so its changes aren't read as the traveler's. */
   const aiTripRef = useRef<Trip | null>(null)
   const settleWaiters = useRef(new Set<(s: Editor) => boolean>())
   const device = useTripsDevice()
@@ -748,7 +748,7 @@ export function useTripEditor() {
               reason: /[.!?]$/.test(reason) ? reason : `${reason}.`,
             }
           })
-          // What couldn't be applied stays in review, to tick and try again;
+          // What couldn't be applied stays in review, to select and try again;
           // what was applied leaves the list. Not an undo step: apply never was.
           const kept = failed.length > 0 ? { ...run, appliedSuggestionIds: [...new Set([...run.appliedSuggestionIds, ...applied])] } : null
           return {

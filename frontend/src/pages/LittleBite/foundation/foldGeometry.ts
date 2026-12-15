@@ -21,7 +21,7 @@ export type FoldShape = {
   corner: Pt
   /** Corner-to-opposite-corner distance along `n`. */
   span: number
-  /** How far the fold line has travelled from the corner, in px (`depth × span`). */
+  /** How far the fold line has traveled from the corner, in px (`depth × span`). */
   reach: number
   /** The stuck part of the box. Empty once the line has passed the far corner. */
   front: Pt[]

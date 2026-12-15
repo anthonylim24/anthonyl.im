@@ -99,7 +99,7 @@ export const sky = stylex.create({
     lineHeight: 1.35,
     color: "var(--trips-ink-secondary)",
   },
-  // Centred on the 13px line (the timeline's badge is set for 11px mono).
+  // Centered on the 13px line (the timeline's badge is set for 11px mono).
   badge: { verticalAlign: "0.0625rem" },
   // A phone names the stop by its badge alone, so the line stays one line.
   hitTitle: {

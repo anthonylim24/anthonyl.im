@@ -70,11 +70,16 @@ describe("TripRecap", () => {
     expect(sheet.queryAllByRole("textbox")).toHaveLength(0)
   })
 
-  it("shares the recap as a picture and says what happened", async () => {
-    render(<TripRecap trip={korea()} open onClose={() => {}} now={AFTER} />)
-    fireEvent.click(await screen.findByRole("button", { name: "Share as a picture" }))
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved the picture to your downloads."))
-    expect(shareRecapCard).toHaveBeenCalledWith(expect.objectContaining({ name: "Winter in Korea", places: 3 }))
+  it.each([false, true])("shares a picture in the selected design (Orbit %s)", async orbit => {
+    if (orbit) localStorage.setItem("trips-orbit", "on")
+    try {
+      render(<TripRecap trip={korea()} open onClose={() => {}} now={AFTER} />)
+      fireEvent.click(await screen.findByRole("button", { name: "Share as a picture" }))
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved the picture to your downloads."))
+      expect(shareRecapCard).toHaveBeenCalledWith(expect.objectContaining({ name: "Winter in Korea", places: 3 }), orbit)
+    } finally {
+      localStorage.removeItem("trips-orbit")
+    }
   })
 
   it("prints its own paper copy, named after the trip, and puts the title back after", async () => {

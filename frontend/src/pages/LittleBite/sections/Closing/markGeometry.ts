@@ -4,7 +4,7 @@ import { STICKERS, type FoodId } from '../../foundation/stickers'
 /*
  * The closing's mark as numbers. Pure: no DOM.
  *
- * The mark is the app icon's bitten disc (foundation/BittenMark: a disc of radius 21 centred at
+ * The mark is the app icon's bitten disc (foundation/BittenMark: a disc of radius 21 centered at
  * (31, 33) in a 42-unit box from (10, 12), with three bites out of its upper right). Here it is
  * drawn at `MARK_SIZE` px inside a box padded by `MARK_PAD` on every side, so its contact shadow
  * and hairline have room and `<Fold>` (whose box is its clip) cuts none of them off.
@@ -97,7 +97,7 @@ export function markSilhouette(): string {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 }
 
-/** One of the visitor's stickers on the mark: its die-cut box's centre and width in the padded box's px, and its lean. */
+/** One of the visitor's stickers on the mark: its die-cut box's center and width in the padded box's px, and its lean. */
 export interface HeapSpot {
   id: FoodId
   cx: number
@@ -110,9 +110,9 @@ export interface HeapSpot {
 export const HEAP_MAX = 5
 
 /**
- * The heap for one to five stickers: each sticker's centre as a fraction of the radius from the
- * disc's centre (y down), in landing order, and their long edge before the kilocalorie scale, as
- * a fraction of the radius. Older ones lie round the edge, the latest on top in the middle. Every
+ * The heap for one to five stickers: each sticker's center as a fraction of the radius from the
+ * disc's center (y down), in landing order, and their long edge before the kilocalorie scale, as
+ * a fraction of the radius. Older ones lie around the edge, the latest on top in the middle. Every
  * one stays on the disc and clear of the three bites, which eat its upper right; the lower right
  * runs under the resting peel, so the corner lifts part of the visitor's own page.
  */
