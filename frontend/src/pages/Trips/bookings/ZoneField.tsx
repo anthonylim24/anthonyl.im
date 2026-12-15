@@ -2,6 +2,7 @@ import { useId } from "react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { TimeZoneField } from "../components/TimeZoneField"
+import { create } from "../index.stylex"
 import { ws as s } from "../workspace.stylex"
 import { bk } from "./bookings.stylex"
 import { zoneLabel } from "./choices"
@@ -42,7 +43,7 @@ export function ZoneField({
               type="button"
               aria-pressed={zone === value}
               disabled={disabled}
-              {...sx(a.pill, zone === value && a.pillOn)}
+              {...sx(a.focusable, create.choice, bk.zone, zone === value && create.selected)}
               onClick={() => onChange(zone === value ? undefined : zone)}
             >
               {zoneLabel(zone, date)}
