@@ -4,7 +4,6 @@ import type { useTravelStyle } from "./useTravelStyle"
 import { useViewer } from "@/lib/safeAuth"
 import { lazyRetry } from "@/lib/lazyRetry"
 import { formatTripDate, todayIsoIn } from "../meta"
-import { Horizon } from "./Horizon"
 import { Choice } from "./Tools"
 import type { Chapter } from "./VoyageNav"
 import type { JourneyTools } from "./voyage"
@@ -49,15 +48,19 @@ export default function Voyage(props:JourneyTools & {chapter:Exclude<Chapter,"pl
   }, [tab, day?.id])
   const viewer=useViewer()
   const perDay=tab==="Time travel" || tab==="Replan" || tab==="Surprise me"
-  return <div className="voy-root" ref={root}>
-    <header className="voy-hero">
-      <Horizon chapter={chapter}/>
-      <small>{trip.name} · {trip.days.length} {trip.days.length===1?"day":"days"}</small>
-      <h2 aria-live="polite">{tab}</h2>
-    </header>
+  return <div className="voy-root" data-wallet={tab === "Wallet" || undefined} ref={root}>
     <nav className="voy-tabs" aria-label={chapter+" tools"}>
       {sections.map(label=><Choice key={label} onClick={()=>update("tool",slug(label))} active={tab===label}>{label}</Choice>)}
     </nav>
+    <header className="voy-hero">
+      <div>
+        <p>{trip.name}</p>
+        <h2 aria-live="polite">{tab}</h2>
+      </div>
+      {tab === "Wallet" && online && props.editable && (
+        <Choice onClick={() => props.importBookings()}>Import confirmations</Choice>
+      )}
+    </header>
     <section className="voy-sheet" key={tab} aria-label={tab}>
       {perDay && day && <div className="voy-days" role="group" aria-label="Choose a day">
         {trip.days.map((d,i)=><Choice active={d===day} key={d.id} onClick={()=>update("date",d.date)}><small>Day {i+1}</small>{formatTripDate(d.date)}</Choice>)}

@@ -13,7 +13,7 @@ import {
   type SetStateAction,
 } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowRight, Copy, MoreHorizontal, Plus, RotateCcw, Search, Share2, Sparkles, Trash2, Users, X } from "lucide-react"
+import { ArrowRight, Copy, MoreHorizontal, Plus, RotateCcw, Search, Share2, Compass, Trash2, Users, X } from "lucide-react"
 import { leaveOrbit, useLook } from "./orbit/look"
 import { OverlayBoundary } from "@/components/OverlayBoundary"
 import { lazyRetry } from "@/lib/lazyRetry"
@@ -207,7 +207,7 @@ const TripCard = memo(function TripCard({
       onMouseEnter={enter}
       onMouseLeave={leave}
     >
-      <span {...sx(s.cardLift)} aria-hidden />
+      {!orbit && <span {...sx(s.cardLift)} aria-hidden />}
       <Link
         to={tripHref(trip)}
         {...sx(s.cardLink)}
@@ -557,7 +557,7 @@ export function TripsIndex() {
           setToast("Orbit couldn’t load. Showing the standard view.")
         }}>
           <Suspense fallback={<p role="status" {...sx(s.loadingOrbit)}>Loading Orbit…</p>}>
-            {trips && <Orbit trips={orbitTrips} onDevice={onDevice} href={tripHref} />}
+            {trips && <Orbit trips={orbitTrips} onDevice={onDevice || !!sharedPost} href={tripHref} />}
           </Suspense>
         </OverlayBoundary>
       ) : (
@@ -580,8 +580,8 @@ export function TripsIndex() {
                 Plan a trip
               </Link>
               <Link to="/trips/new?ai=1" {...sx(a.btn, a.btnSecondary)}>
-                <Sparkles size={16} strokeWidth={1.75} aria-hidden />
-                Draft one with AI
+                <Compass size={16} strokeWidth={1.75} aria-hidden />
+                Suggest an itinerary
               </Link>
             </div>
           )}
@@ -683,7 +683,7 @@ export function TripsIndex() {
         </div>
       )}
 
-      {trips && trips.length === 0 && (
+      {(!orbit || sharedPost) && trips && trips.length === 0 && (
         <div {...sx(s.empty)}>
           <h2 {...sx(a.display, s.emptyTitle)}>
             A blank <span {...sx(a.italic)}>map.</span>

@@ -2,7 +2,7 @@ import { Fragment, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { motion } from "motion/react"
-import { AlertCircle, ArrowDownUp, ArrowRightLeft, Clock, Minus, PencilLine, Plus, RotateCcw, Sparkles, X, type LucideIcon } from "lucide-react"
+import { AlertCircle, ArrowDownUp, ArrowRightLeft, Clock, Minus, PencilLine, Plus, RotateCcw, Compass, X, type LucideIcon } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { DialogFrame } from "../components/kit"
@@ -74,7 +74,7 @@ export function ChangesSheet({ changes, basePath, accent, reduce, onClose }: Cha
       <div {...sx(c.head)}>
         <div {...sx(c.headText)}>
           <p {...sx(a.eyebrow, a.accentText, c.eyebrow)}>
-            <Sparkles size={12} strokeWidth={2} aria-hidden />
+            <Compass size={12} strokeWidth={2} aria-hidden />
             AI review · applied
           </p>
           <DialogPrimitive.Title ref={titleRef} tabIndex={-1} {...sx(c.title)}>

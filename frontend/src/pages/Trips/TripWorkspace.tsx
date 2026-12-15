@@ -22,7 +22,6 @@ import {
   Orbit,
   Settings2,
   Share2,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react"
@@ -946,8 +945,8 @@ function Workspace() {
     ...(editable && dayId
       ? [
           {
-            label: "Improve whole trip with AI",
-            icon: <Sparkles size={16} strokeWidth={1.75} aria-hidden />,
+            label: orbit ? "Review the itinerary" : "Improve whole trip with AI",
+            icon: <Route size={16} strokeWidth={1.75} aria-hidden />,
             disabled: locked,
             onSelect: () => setDialog({ ai: "trip" }),
           },
@@ -1106,8 +1105,8 @@ function Workspace() {
               )}
               {editable && (
                 <button type="button" {...sx(a.btn, a.btnSoft, a.btnSm)} disabled={locked} onClick={() => setDialog({ ai: "trip" })}>
-                  <Sparkles size={14} strokeWidth={1.75} aria-hidden />
-                  {hasItems ? "Improve with AI" : "Draft with AI"}
+                  <Route size={14} strokeWidth={1.75} aria-hidden />
+                  {orbit ? (hasItems ? "Review itinerary" : "Suggest an itinerary") : (hasItems ? "Improve with AI" : "Draft with AI")}
                 </button>
               )}
               {editable && (
