@@ -31,16 +31,30 @@
         cursor:pointer;
         &:hover {background:var(--trips-wash);}
       }
-      & > :first-child {margin-right:auto;padding:0;font-size:1.375rem;font-weight:650;letter-spacing:-.04em;}
+      & > :first-child {padding:0;font-size:1.375rem;font-weight:650;letter-spacing:-.04em;}
+      & .orbit-chapter {
+        display:flex;
+        align-items:center;
+        height:100%;
+        margin-inline:.5rem;
+        font-size:.9375rem;
+        font-weight:600;
+        color:var(--brand);
+        box-shadow:inset 0 -2px;
+      }
+      & > .orbit-plus, & > :first-child + button, & > .orbit-chapter + button {margin-left:auto;}
       & .orbit-plus {background:var(--trips-surface);padding-inline:1rem;}
-      @media(max-width:639px) {
+      @media(max-width:719px) {
         gap:0;
         padding-inline:.75rem;
+        & .orbit-chapter {margin-inline:.25rem;}
         & > :is(a,button):not(:first-child) {padding:0;}
         & > :is(a,button):not(:first-child) > span {display:none;}
       }
-      @media(max-width:359px) {
+      @media(max-width:389px) {
         & > :first-child span {display:none;}
+        & .orbit-chapter {margin-inline:0;font-size:.875rem;}
+        padding-inline:.5rem;
       }
     }
     @media(max-width:639px) {
@@ -175,7 +189,7 @@
     & .trips-ui-rail {
       box-shadow:none;
       & a {width:auto;min-width:max-content;padding-inline:.875rem;border-radius:0;}
-      & a[aria-current] {background:var(--brand-soft);color:var(--brand);box-shadow:inset 0 -2px;}
+      & a[aria-current] {background:none;color:var(--brand);box-shadow:inset 0 -2px;}
       & a .orbit-day-link {
         display:grid;
         gap:.1rem;
@@ -185,9 +199,9 @@
       }
     }
     & .orbit-day-controls {
-      & .trips-ui-segment {padding:0;background:none;box-shadow:none;gap:.75rem;}
+      & [role=radiogroup] {padding:0;background:none;box-shadow:none;gap:.75rem;}
       & button {border:0;border-radius:0;background:none;padding-inline:.375rem;min-height:44px;}
-      & .trips-ui-segment [aria-checked=true] {color:var(--brand);box-shadow:inset 0 -2px;background:none;}
+      & [aria-checked=true] {color:var(--brand);box-shadow:inset 0 -2px;background:none;}
     }
     & [data-orbit-day] {
       & .trips-card {

@@ -22,8 +22,10 @@ import { formatClock, formatTripDate } from "../meta"
 import { isLocated } from "../map/geo"
 import { liveState } from "../live/liveTrip"
 import { useNow } from "../live/useNow"
+import { sunsetPlan } from "../timing"
+import { clockLabel, stopTitle } from "../timeline/timeline"
 import { dayFull, makeItem, saveForLater, ideasFull } from "../tripEdits"
-import { clockMinutes, dayZone, validZone, wallClock } from "../dayClock"
+import { clockMinutes, dayZone, validZone, wallClock, zonedEpoch } from "../dayClock"
 import { Choice, Still } from "./Tools"
 import { addDetour, delayPlan, detours, fixed, swapForRain, type JourneyTools } from "./voyage"
 import type { ItineraryItem, TripDay } from "../types"
@@ -131,6 +133,44 @@ export function Wallet({trip,base,editable,online,importBookings,token}:JourneyT
   </>
 }
 
+function SunsetBrief({ tools, day, item, minute, timing }: {
+  tools: JourneyTools; day: TripDay; item: ItineraryItem; minute: number
+  timing: NonNullable<ReturnType<typeof sunsetPlan>>
+}) {
+  const [extra, stay] = useState(0)
+  const zone = dayZone(tools.trip, day)
+  const { sunset, travel, cushion } = timing
+  const plan = timing.preview(extra)
+  const { leave, arrive, margin } = plan
+  const route = useRouteCheck(tools, isLocated(travel.from) && isLocated(item) ? {
+    dayId: day.id, from: travel.from.location, to: item.location, mode: travel.mode,
+    departAt: travel.mode === "transit" ? zonedEpoch(day.date, leave, zone) : undefined,
+  } : undefined, travel.mode === "transit" ? "Check transit times →" : "Check walking time →")
+  const remaining = leave - minute
+  const checked = route.result && sunset - leave - route.result.minutes - cushion
+  return <div className="voy-sunset">
+    <small>Sunset · {clockLabel(sunset)}{timing.estimated && " (est.)"}</small>
+    <h3>{remaining ? "Leave in " + remaining + " min" : "Leave now"}</h3>
+    <strong>{stopTitle(item)}</strong>
+    <p>From {stopTitle(travel.from)} · ~{travel.label} + {cushion} min cushion</p>
+    <div className="voy-solar" role="status" aria-atomic="true">
+      <span>Leave <b>{clockLabel(leave)}</b></span>
+      <span>Arrive <b>{clockLabel(arrive)}</b></span>
+      <span>Sunset <b>{clockLabel(sunset)}</b></span>
+      <strong>{margin > 0 ? margin + " min before sunset" : plan.issue}</strong>
+    </div>
+    <p>What if we stay longer?</p>
+    <div className="voy-row">{[5, 10, 15, 20].map(n =>
+      <Choice key={n} active={extra === n} onClick={() => stay(extra === n ? 0 : n)}>+{n}</Choice>)}</div>
+    {(plan.ripple || (margin > 0 && plan.issue)) && <p>{[plan.ripple, margin > 0 && plan.issue].filter(Boolean).join(" · ")}</p>}
+    {tools.editable && plan.canMove && <Choice onClick={() =>
+      tools.edit(doc => ({ ...doc, days: plan.apply(doc.days) }), { label: "Moved sunset visit" })
+    }>Move visit to {clockLabel(arrive)}</Choice>}
+    {route.controls}
+    {checked != null && <p role="status">Checked route with cushion · {Math.abs(checked)} min {checked > 0 ? "before" : "past"} sunset</p>}
+  </div>
+}
+
 export function Briefing(props:JourneyTools){
   const {trip,base,forecast,online,token} = props
   const now=useNow()
@@ -148,9 +188,10 @@ export function Briefing(props:JourneyTools){
   const planned = splitDay(day).planned.filter(i => i.kind !== "section" && i.status !== "skipped")
   const first = live?.next?.item ?? (!live ? planned[0] : null)
   const destinationDay = live?.next?.day ?? day
+  const sunset = live && to && day === destinationDay && sunsetPlan(day, to, live.zone, sky?.sunset, live.now)
   return <>
   <section className="voy-brief">
-    <div>
+    {sunset ? <SunsetBrief key={JSON.stringify([day.id, to.id, to.time])} tools={props} day={day} item={to} minute={live.now} timing={sunset}/> : <div className="voy-local">
       <small>{live ? "Local time" : state.phase==="after" ? "Last day" : "First day"} · {day.city || trip.name}</small>
       <h3>{live ? formatClock(live.clock) : formatTripDate(day.date)}</h3>
       {state.phase==="before" && <p>{state.label}</p>}
@@ -158,16 +199,19 @@ export function Briefing(props:JourneyTools){
       {live?.current && <p>Now · {live.current.item.title}</p>}
       {live && <progress max={1} value={live.progress} aria-label="Day progress"/>}
       <Link {...sx(a.focusable,"voy-choice")} to={base+"/day/"+day.id}>Open day →</Link>
-    </div>
+    </div>}
     <div className="voy-destination">
       <Still item={first?.kind === "place" ? first : undefined} city={destinationDay.city || trip.destinations[0] || ""} seed={destinationDay.id}/>
       <small>{live?.next?.when==="tomorrow" ? "Tomorrow" : live ? "Up next" : "On the itinerary"} {first?.time && " · "+formatClock(first.time)+" · "+dayZone(trip,destinationDay)}</small>
       <h3>{first?.title || "Open time"}</h3>
-      {live?.leaveBy && <p>{departure && leaveIn != null
+      {!sunset && live?.leaveBy && <p>{departure && leaveIn != null
         ? live.travel?.mode === "transit" ? (leaveIn<0 ? "Leaving now may be too late" : "Checked for departure now") : leaveIn<=0 ? "Leave now" : "Leave around "+formatClock(departure)
         : "Estimate · Leave "+(live.leaveIn != null && live.leaveIn <= 0 ? "now" : "around "+formatClock(live.leaveBy))+" · "+live.travel?.label}
         {" from "+from?.title}</p>}
-      {route.controls}
+      {sunset ? <>
+        <p>{formatClock(live.clock)}{sky && " · " + forecastLine(sky,FAHRENHEIT)}</p>
+        <Link {...sx(a.focusable,"voy-choice")} to={base+"/day/"+day.id}>Open day →</Link>
+      </> : route.controls}
       {online && first?.kind === "place" && <Hours item={first} token={token}/>}
       {first && <><p>{first.location?.address}</p><Directions item={first}/></>}
     </div>

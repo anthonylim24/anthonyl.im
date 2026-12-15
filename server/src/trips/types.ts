@@ -82,7 +82,12 @@ export interface Money {
   currency: string
 }
 
+export const STOP_INTENTS = ["sunset", "early", "lunch", "fixed"] as const
+export type StopIntent = (typeof STOP_INTENTS)[number]
+
 export interface ItineraryItem {
+  intent?: StopIntent
+  cushionMinutes?: number
   id: string
   kind: ItemKind
   title: string
@@ -526,6 +531,8 @@ const reservationUrl = z
   .transform((url) => (isUnsafeLink(url) ? undefined : url))
 
 export const itemSchema = z.object({
+  intent: z.enum(STOP_INTENTS).optional(),
+  cushionMinutes: z.number().int().min(0).max(60).optional(),
   id: z.string().min(1).max(64),
   kind: z.enum(["place", "note", "section", "reservation"]),
   title: z.string().max(300),

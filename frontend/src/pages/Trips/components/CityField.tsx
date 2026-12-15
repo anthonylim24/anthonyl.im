@@ -29,6 +29,8 @@ const NO_SEARCH: Search = { query: "", attempt: 0, results: [], failed: false }
 export function CityField({
   id,
   values,
+  mapped,
+  numbered,
   onAdd,
   onRemove,
   autoFocus,
@@ -38,6 +40,9 @@ export function CityField({
 }: {
   id?: string
   values: readonly string[]
+  /** Which tokens have corresponding pins on the destination map. */
+  mapped?: readonly boolean[]
+  numbered?: boolean
   onAdd: (name: string, city?: CityResult) => void
   onRemove: (index: number) => void
   autoFocus?: boolean
@@ -55,6 +60,7 @@ export function CityField({
   const listId = useId()
   const wrapRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const inputWidth = mapped ? "6.5rem" : "8rem"
   const typed = text.trim()
   const searching = typed.length >= 2
   const answered = searching && search.query === typed && search.attempt === attempt
@@ -158,7 +164,13 @@ export function CityField({
       >
         {values.map((value, index) => (
           <span key={`${value}-${index}`} {...sx(s.token)}>
+            {mapped?.[index] && (
+              <span className={numbered ? "trips-stop-number" : "trips-stop-dot"} aria-hidden>
+                {numbered && index + 1}
+              </span>
+            )}
             {value}
+            {mapped && <span {...sx(a.srOnly)}>{mapped[index] ? ", on map" : ", not mapped"}</span>}
             <button
               type="button"
               {...sx(s.tokenX)}
@@ -190,7 +202,7 @@ export function CityField({
           value={text}
           placeholder={values.length === 0 ? placeholder : "Add another"}
           {...sx(a.fieldBare)}
-          style={{ flex: "1 1 8rem", minWidth: "8rem", minHeight: "2rem" }}
+          style={{ flex: `1 1 ${inputWidth}`, minWidth: inputWidth, minHeight: "2rem" }}
           onChange={(event) => {
             setText(event.target.value)
             setOpen(true)

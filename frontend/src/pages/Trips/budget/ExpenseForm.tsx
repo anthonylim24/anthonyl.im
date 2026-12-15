@@ -3,6 +3,8 @@ import { Check, Trash2 } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { Select } from "../components/Select"
+import { create as c } from "../index.stylex"
+import { useLook } from "../orbit/look"
 import { ws } from "../workspace.stylex"
 import { holdEnterWhileComposing } from "@/lib/ime"
 import { formatTripDate } from "../meta"
@@ -63,6 +65,7 @@ export function ExpenseForm({
   onRemove?: () => void
 }) {
   const id = useId()
+  const orbit = useLook() === "orbit"
   const [fields, setFields] = useState(initial)
   const [error, setError] = useState<"amount" | "split" | null>(null)
   const amountRef = useRef<HTMLInputElement>(null)
@@ -127,7 +130,7 @@ export function ExpenseForm({
   const amountError = error === "amount" || amount.bad
   return (
     <form
-      {...sx(b.form, b.formCard)}
+      {...sx(b.form, b.expenseForm)}
       aria-label={existing ? `Edit “${existing}”` : "Log an expense"}
       noValidate
       onSubmit={submit}
@@ -191,10 +194,10 @@ export function ExpenseForm({
       </div>
 
       <div {...sx(b.span2)}>
-        <span id={`${id}-category`} {...sx(b.groupLabel)}>
+        <span id={`${id}-category`} {...sx(ws.miniLabel)}>
           Category
         </span>
-        <div ref={categoriesRef} role="radiogroup" aria-labelledby={`${id}-category`} {...sx(b.choices)} onKeyDown={onCategoryKey}>
+        <div ref={categoriesRef} role="radiogroup" aria-labelledby={`${id}-category`} {...sx(orbit ? b.choices : b.categories)} onKeyDown={onCategoryKey}>
           {EXPENSE_CATEGORIES.map((category) => {
             const on = fields.category === category
             const Icon = CATEGORY_ICON[category]
@@ -207,10 +210,10 @@ export function ExpenseForm({
                 tabIndex={on ? 0 : -1}
                 data-category={category}
                 disabled={disabled}
-                {...sx(a.pill, on && a.pillOn)}
+                {...sx(a.focusable, orbit ? a.pill : c.choice, on && (orbit ? a.pillOn : c.selected))}
                 onClick={() => set({ category })}
               >
-                <Icon size={15} strokeWidth={1.75} aria-hidden />
+                {orbit && <Icon size={15} strokeWidth={1.75} aria-hidden />}
                 {CATEGORY_LABEL[category]}
               </button>
             )
@@ -248,7 +251,7 @@ export function ExpenseForm({
 
       {people.length > 1 && (
         <div {...sx(b.span2)}>
-          <span id={`${id}-split`} {...sx(b.groupLabel)}>
+          <span id={`${id}-split`} {...sx(ws.miniLabel)}>
             Split between
           </span>
           <div role="group" aria-labelledby={`${id}-split`} aria-describedby={error === "split" ? `${id}-split-error` : undefined} {...sx(b.choices)}>
@@ -261,11 +264,11 @@ export function ExpenseForm({
                   role="checkbox"
                   aria-checked={on}
                   disabled={disabled}
-                  {...sx(a.pill, on && a.pillOn)}
+                  {...sx(a.pill, c.interest, b.split, on && (orbit ? a.pillOn : c.interestOn))}
                   onClick={() => toggleShare(person.id)}
                 >
                   {on && <Check size={14} strokeWidth={2} aria-hidden />}
-                  <span {...sx(a.truncate)} style={{ maxWidth: "12rem" }}>
+                  <span {...sx(a.wrapName)}>
                     {personLabel(person, viewer)}
                   </span>
                 </button>

@@ -295,10 +295,27 @@ describe("the map engine's wishlist folds", () => {
     handle.setIdeaPins([idea("on", -9.1), idea("clear", -9.3)])
     expect(offsetOf("on").dy).toBe(0)
     handle.setPins([stop("s1", "1", -9.1)])
-    expect(offsetOf("on").dy).toBe(12)
+    // The heart starts 12 px below the stop center. Leave 38 px between
+    // centers so the 44 px touch target clears the entire numbered disc.
+    expect(offsetOf("on").dy).toBe(26)
     expect(offsetOf("clear").dy).toBe(0)
     handle.setPins([])
     expect(offsetOf("on").dy).toBe(0)
+  })
+
+  it("keeps a displaced heart below the wishlist toggle after a pan", () => {
+    const key = document.createElement("div")
+    key.getBoundingClientRect = () => new DOMRect(230, 134, 120, 44)
+    const { container, handle } = setup({ overlays: () => [key] })
+    Object.defineProperties(container, { clientWidth: { value: 320 }, clientHeight: { value: 320 } })
+    container.getBoundingClientRect = () => new DOMRect(40, 56, 320, 320)
+    camera.view = { lng: -9.2, lat: 38.7, zoom: null }
+    // The stop center is at y=138, 16 px below the key. Moving the heart
+    // up to y=100 would put it behind the toggle at y=78–122.
+    handle.setPins([stop("s1", "1", -9.1)])
+    handle.setIdeaPins([{ ...idea("near", -9.1), lat: 38.73 }])
+    const heart = markers.find((m) => m.el.dataset.ideaId === "near")!
+    expect(heart.dy).toBeCloseTo(46)
   })
 
   it.each([
@@ -321,6 +338,28 @@ describe("the map engine's wishlist folds", () => {
     fold(container)!.click()
     // Past the map's own 72 px all round.
     expect(camera.fitPadding).toEqual(padding)
+  })
+
+  it.each([120, 294])("opens a north-south pair above a tall phone card with %i px of camera padding", (bottom) => {
+    const card = document.createElement("aside")
+    card.getBoundingClientRect = () => new DOMRect(8, 175, 374, 347)
+    const { container, handle } = setup({ overlays: () => [card] })
+    Object.defineProperties(container, { clientWidth: { value: 390 }, clientHeight: { value: 530 } })
+    for (const fn of mapEvents.get("resize") ?? []) fn()
+    camera.padding = { top: 76, right: 36, bottom, left: 36 }
+    camera.zoom = 11
+    handle.setIdeaPins([idea("north", -9.12), { ...idea("south", -9.12), lat: 38.7 }])
+    fold(container)!.click()
+    const eased = camera.eased as { center: { lng: number; lat: number }; zoom: number }
+    camera.view = { ...eased.center, zoom: eased.zoom }
+    moveEnd()
+    expect(fold(container)).toBeNull()
+    for (const marker of markers.filter((m) => m.el.dataset.ideaId)) {
+      const lat = marker.el.dataset.ideaId === "north" ? 38.71 : 38.7
+      const y = drawn([-9.12, lat], 390, 530).y + marker.dy
+      expect(y).toBeLessThanOrEqual(175 - 22)
+      expect(y).toBeGreaterThanOrEqual(22)
+    }
   })
 
   it("zooms out from the top-down fit until a tilted camera shows the hearts inside the room", () => {
@@ -385,6 +424,21 @@ describe("the map engine's wishlist folds", () => {
     expect(fold(container)).toBeNull()
     const offsets = markers.filter((m) => !m.removed && m.el.dataset.ideaId).map((m) => m.dx)
     expect(new Set(offsets).size).toBe(2)
+  })
+
+  it("focuses a visible member when the first place has no slot after unfolding", () => {
+    const { container, handle } = setup()
+    Object.defineProperties(container, { clientWidth: { value: 90 }, clientHeight: { value: 50 } })
+    for (const fn of mapEvents.get("resize") ?? []) fn()
+    camera.view = { lng: 0, lat: 38.71, zoom: 10 }
+    camera.zoom = 11
+    handle.setIdeaPins([idea("a", 0), { ...idea("b", -.03), lat: 38.725 }, { ...idea("c", -.031), lat: 38.695 }])
+    fold(container)!.focus()
+    camera.zoom = 16
+    camera.view.zoom = null
+    moveEnd()
+    expect(container.querySelector<HTMLElement>('[data-idea-id="a"]')!.style.display).toBe("none")
+    expect(document.activeElement).toBe(container.querySelector('[data-idea-id="b"]'))
   })
 
   it("keeps keyboard focus on the place it was on as hearts fold and unfold", () => {

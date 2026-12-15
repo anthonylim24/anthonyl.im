@@ -55,3 +55,20 @@ it("lets go of the map when its GL context dies, and draws the chart instead", a
   view.unmount()
   expect(handle.destroy).toHaveBeenCalledTimes(1)
 })
+
+it("measures workspace overlays alongside the map controls when the map is ready", async () => {
+  engine.options = null
+  const view = render(
+    <AtlasMap pins={pins("Market")} frameKey="k" label="Map of day 1">
+      <p data-map-overlay>Day 1</p>
+      <button data-map-overlay>Fly in 3D</button>
+    </AtlasMap>,
+  )
+  await waitFor(() => expect(engine.options).not.toBeNull())
+  act(() => engine.options!.onReady!())
+  const overlays = Array.from(engine.options!.overlays!())
+  expect(overlays).toContain(view.getByText("Day 1"))
+  expect(overlays).toContain(view.getByText("Fly in 3D"))
+  expect(overlays.some((el) => el.contains(view.getByRole("button", { name: "Zoom in" })))).toBe(true)
+  view.unmount()
+})

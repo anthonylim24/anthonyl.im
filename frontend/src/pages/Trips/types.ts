@@ -47,7 +47,12 @@ export interface Money {
   currency: string
 }
 
+export const STOP_INTENTS = ["sunset", "early", "lunch", "fixed"] as const
+export type StopIntent = (typeof STOP_INTENTS)[number]
+
 export interface ItineraryItem {
+  intent?: StopIntent
+  cushionMinutes?: number
   id: string
   kind: ItemKind
   title: string

@@ -467,9 +467,7 @@ function CategoryLedger({ summary }: { summary: BudgetSummary }) {
         By category
       </h2>
       <div>
-        <div {...sx(b.ledgerHead)} aria-hidden>
-          <span />
-          <span />
+        <div {...sx(b.ledgerRow)} aria-hidden>
           <span {...sx(b.figures, b.figureHead)}>
             <span>Planned</span>
             <span>Spent</span>
@@ -477,12 +475,8 @@ function CategoryLedger({ summary }: { summary: BudgetSummary }) {
         </div>
         <ul {...sx(b.list)}>
           {summary.byCategory.map((line) => {
-            const Icon = CATEGORY_ICON[line.category]
             return (
-              <li key={line.category} {...sx(b.catRow)}>
-                <span {...sx(ws.iconTile)}>
-                  <Icon size={16} strokeWidth={1.75} aria-hidden />
-                </span>
+              <li key={line.category} {...sx(b.ledgerRow)}>
                 <span {...sx(b.catBody)}>
                   <span {...sx(b.rowTitle)}>{CATEGORY_LABEL[line.category]}</span>
                   <span {...sx(b.bar)} aria-hidden>
@@ -643,7 +637,7 @@ function SpentSection({
           <div key={group.date ?? "none"}>
             <div {...sx(b.groupHead)}>
               <h3 {...sx(a.eyebrow)}>{dayLabel(group.date)}</h3>
-              <span {...sx(a.mono, a.muted)}>{formatMoney(total, currency)}</span>
+              <span {...sx(b.money, a.muted)}>{formatMoney(total, currency)}</span>
             </div>
             <ul {...sx(b.list)}>
               {group.expenses.map((expense) => {
@@ -654,12 +648,8 @@ function SpentSection({
                     </li>
                   )
                 }
-                const Icon = CATEGORY_ICON[expense.category]
                 const content = (
                   <>
-                    <span {...sx(ws.iconTile)}>
-                      <Icon size={16} strokeWidth={1.75} aria-hidden />
-                    </span>
                     <span {...sx(b.rowText)}>
                       <span {...sx(b.rowTitle, a.wrap)}>{titleOf(expense)}</span>
                       <span {...sx(a.small, a.wrap)}>{who(expense)}</span>
@@ -757,13 +747,13 @@ function PlannedSection({
                   <button
                     type="button"
                     aria-label={`Open “${title}” on day ${index + 1}`}
-                    {...sx(b.row, b.rowButton)}
+                    {...sx(b.row, b.stopRow, b.rowButton)}
                     onClick={() => onOpenItem(day.id, item.id)}
                   >
                     {content}
                   </button>
                 ) : (
-                  <div {...sx(b.row)}>{content}</div>
+                  <div {...sx(b.row, b.stopRow)}>{content}</div>
                 )}
                 {paid.has(item.id) ? (
                   <span {...sx(a.chip, a.chipOk, b.trailing)}>Paid</span>

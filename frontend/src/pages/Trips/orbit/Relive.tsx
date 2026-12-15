@@ -297,12 +297,6 @@ export function Journal({ trip, token, online, editable, edit, studio, recap }: 
       </Choice>)}
     </div>
     <div className="reel-spread">
-      <div>
-        <div className="reel-frame ph-no-capture sentry-block" key={JSON.stringify([albumOwner, trip.id, day.id])}>
-          <Portrait online={online} token={token} scene={scene} owner={albumOwner} trip={trip.id} album/>
-        </div>
-        {albumOwner && <p>Photos start in this browser. Sync a resized copy to your other devices privately. Removing a day or leaving the trip removes its account photos.</p>}
-      </div>
       <div className="reel-page">
         <small>{formatTripDate(day.date, trip.timezone, { year: "numeric" })}</small>
         <h3>{title}</h3>
@@ -323,6 +317,12 @@ export function Journal({ trip, token, online, editable, edit, studio, recap }: 
             }) }), { label: "Updated favorites" })}>
             <Heart size={17} aria-hidden fill={item.highlight ? "currentColor" : "none"}/>{item.title}
           </button>)}
+      </div>
+      <div>
+        <div className="reel-frame ph-no-capture sentry-block" key={JSON.stringify([albumOwner, trip.id, day.id])}>
+          <Portrait online={online} token={token} scene={scene} owner={albumOwner} trip={trip.id} album/>
+        </div>
+        {albumOwner && <p>Photos start in this browser. Sync a resized copy to your other devices privately. Removing a day or leaving the trip removes its account photos.</p>}
       </div>
     </div>
     <div className="voy-row">

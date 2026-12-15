@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Globe2, Plus } from "lucide-react"
+import { ArrowRight, ChevronLeft, ChevronRight, Globe2, Plus } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
@@ -184,7 +184,6 @@ export default function Orbit({ trips, onDevice, href }: Props) {
             {places && places.toLowerCase() !== trip?.name.toLowerCase() && <p className="orbit-places">{places}</p>}
             {trip && (
               <p className="orbit-trip-dates">
-                <CalendarDays size={18} aria-hidden />
                 {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
                 {!coord && " · No map location"}
               </p>
@@ -192,8 +191,8 @@ export default function Orbit({ trips, onDevice, href }: Props) {
           </div>
           {trip && (
             <div className="orbit-stamp">
-              {coord && <span>{formatCoord(coord)}</span>}
               <LocalTime zone={trip.timezone} />
+              {coord && <span>{formatCoord(coord)}</span>}
             </div>
           )}
           <div {...sx(s.actions)}>

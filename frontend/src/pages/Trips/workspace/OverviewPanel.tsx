@@ -5,7 +5,7 @@ import { ArrowRight, ChevronRight, ClipboardPaste, PenLine, Plus, Compass } from
 import { lazyRetry } from "@/lib/lazyRetry"
 import { sx } from "@/styles/merge"
 import { formatTripDate, todayIsoIn } from "../meta"
-import { dayRoute, distanceMeters, isLocated } from "../map/geo"
+import { dayRoute, distanceMeters, isLocated, locatedItems } from "../map/geo"
 import { walkingStat } from "../reservationView"
 import type { EnhancementRun, ItineraryItem, Trip } from "../types"
 import { Menu, type MenuItem } from "../components/kit"
@@ -150,27 +150,29 @@ export function OverviewPanel({
       />
       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
 
-      <dl {...sx(s.stats, "trips-stats")}>
-        {[
-          { label: "Places", value: String(stats.stops), unit: "" },
-          // Only worth a tile when some stops still need a pin.
-          stats.pinned < stats.stops
-            ? { label: "On the map", value: String(stats.pinned), unit: `of ${stats.stops}` }
-            : cities > 1
-              ? { label: "Cities", value: String(cities), unit: "" }
-              : { label: "Days", value: String(trip.days.length), unit: "" },
-          { label: "Bookings", value: String(stats.bookings), unit: "" },
-          { label: "Walking", ...walkingStat(stats.meters) },
-        ].map((stat, i) => (
-          <div key={stat.label} {...sx(s.stat, i === 0 && s.statFirst, i === 2 && s.statRowStart, i >= 2 && s.statSecondRow)}>
-            <dt {...sx(a.eyebrow)}>{stat.label}</dt>
-            <dd {...sx(s.statValue)} style={{ margin: 0 }}>
-              {stat.value}
-              {stat.unit && <span {...sx(a.mono, a.muted)}> {stat.unit}</span>}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {(!empty || multiCity) && (
+        <dl {...sx(s.stats, "trips-stats")}>
+          {[
+            { label: "Places", value: String(stats.stops), unit: "" },
+            // Only worth a tile when some stops still need a pin.
+            stats.pinned < stats.stops
+              ? { label: "On the map", value: String(stats.pinned), unit: `of ${stats.stops}` }
+              : cities > 1
+                ? { label: "Cities", value: String(cities), unit: "" }
+                : { label: "Days", value: String(trip.days.length), unit: "" },
+            { label: "Bookings", value: String(stats.bookings), unit: "" },
+            { label: "Walking", ...walkingStat(stats.meters) },
+          ].map((stat, i) => (
+            <div key={stat.label} {...sx(s.stat, i === 0 && s.statFirst, i === 2 && s.statRowStart, i >= 2 && s.statSecondRow)}>
+              <dt {...sx(a.eyebrow)}>{stat.label}</dt>
+              <dd {...sx(s.statValue)} style={{ margin: 0 }}>
+                {stat.value}
+                {stat.unit && <span {...sx(a.mono, a.muted)}> {stat.unit}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       {drafting && (
         <Suspense fallback={null}>
@@ -198,15 +200,11 @@ export function OverviewPanel({
 
       {empty && editable && !drafting && (
         <section {...sx(s.aiCard, "trips-aiCard")} aria-labelledby="draft-title">
-          <p {...sx(a.eyebrow, a.accentText)}>
-            <Compass size={12} strokeWidth={2} aria-hidden style={{ display: "inline", verticalAlign: "-1px", marginRight: 6 }} />
-            Start with a draft
-          </p>
           <h2 id="draft-title" {...sx(a.display, s.aiTitle)}>
             Let AI draft {trip.days.length === 1 ? "the day" : `all ${trip.days.length} days`}
           </h2>
           <Suspense fallback={null}>
-            <BriefFields brief={brief} onChange={setBrief} disabled={locked} />
+            <BriefFields brief={brief} onChange={setBrief} disabled={locked} postcard={!onPreview} />
           </Suspense>
           <div {...sx(a.rowWrap)}>
             <button type="button" {...sx(a.btn, a.btnPrimary)} disabled={locked} onClick={() => onDraft(brief)}>
@@ -234,13 +232,14 @@ export function OverviewPanel({
       ) : (
       <section aria-labelledby="days-title">
         <div {...sx(s.sectionHead)}>
-          <h2 id="days-title" {...sx(a.display, s.sectionTitle)}>
+          <h2 id="days-title" {...sx(a.display, s.sectionTitle, s.sectionTarget)}>
             Day by day
           </h2>
         </div>
         <ol {...sx(s.dayList, "trips-dayList")}>
           {trip.days.map((day, index) => {
             const stops = day.items.filter((i) => i.kind !== "section" && i.title)
+            const mapped = locatedItems(day).length > 0
             const preview = stops.slice(0, 3).map((i) => i.title)
             return (
               <li key={day.id}>
@@ -252,16 +251,21 @@ export function OverviewPanel({
                   onFocus={() => onHoverDay(day.id)}
                   onBlur={() => onHoverDay(null)}
                 >
-                  <span {...sx(s.dayDate, day.date === today && s.dayDateToday)}>
-                    <span {...sx(a.mono)} style={{ fontSize: "0.625rem", letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                      {day.date === today ? "Today" : formatTripDate(day.date, trip.timezone, { weekday: "short", month: undefined, day: undefined })}
-                    </span>
-                    <span {...sx(s.dayDateNum)}>
-                      {formatTripDate(day.date, trip.timezone, { weekday: undefined, month: undefined, day: "numeric" })}
+                  <span {...sx(s.dayDate, day.date === today && s.tripText)}>
+                    {mapped && (
+                      <span {...sx(s.marker, s.dayPin, day.date === today && s.dayPinToday)} role="img" aria-label={`Day ${index + 1} on the map`}>
+                        {index + 1}
+                      </span>
+                    )}
+                    <span {...sx(s.railDow)}>
+                      {day.date === today
+                        ? `Today ${formatTripDate(day.date, trip.timezone, { weekday: undefined, month: undefined })}`
+                        : formatTripDate(day.date, trip.timezone, { weekday: "short", month: undefined })}
                     </span>
                   </span>
                   <span {...sx(a.stack)} style={{ gap: "0.1875rem" }}>
                     <span {...sx(s.dayRowTitle, s.dayRowTitleClamp)}>{day.title || `Day ${index + 1}`}</span>
+                    {day.city && multiCity && <span {...sx(a.small, a.wrapName)}>{day.city}</span>}
                     <span {...sx(a.small, a.truncate)}>
                       {preview.length > 0
                         ? `${preview.join(" · ")}${stops.length > preview.length ? ` · +${stops.length - preview.length}` : ""}`
@@ -270,7 +274,6 @@ export function OverviewPanel({
                   </span>
                   <span {...sx(a.row)}>
                     {weather(day.id)}
-                    {day.city && multiCity && <span {...sx(a.chip)}>{day.city}</span>}
                     <ChevronRight size={18} strokeWidth={1.75} aria-hidden {...sx(a.muted)} />
                   </span>
                 </Link>
@@ -284,11 +287,13 @@ export function OverviewPanel({
       {(bookings.length > 0 || canAdd) && (
         <section aria-labelledby="bookings-title">
           <div {...sx(s.sectionHead)}>
-            <h2 id="bookings-title" ref={bookingsTitle} tabIndex={-1} {...sx(a.display, s.sectionTitle, s.bookingsTarget)}>
-              Bookings
-            </h2>
-            <span {...sx(a.row)}>
+            <div {...sx(a.row)}>
+              <h2 id="bookings-title" ref={bookingsTitle} tabIndex={-1} {...sx(a.display, s.sectionTitle, s.sectionTarget)}>
+                Bookings
+              </h2>
               {bookings.length > 0 && <span {...sx(a.mono, a.muted)}>{bookings.length}</span>}
+            </div>
+            <span {...sx(a.row)}>
               {canAdd && (
                 <Menu
                   label="Add booking"

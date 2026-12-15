@@ -16,7 +16,6 @@ export const c = stylex.create({
     paddingBottom: "0.5rem",
   },
   headText: { display: "flex", flexDirection: "column", gap: "0.5rem", minWidth: 0 },
-  eyebrow: { display: "inline-flex", alignItems: "center", gap: "0.375rem" },
   part: { whiteSpace: "nowrap" },
   // Focused on open so a screen reader starts at the top; not a control, so no ring.
   title: {
@@ -127,6 +126,9 @@ export const c = stylex.create({
     columnGap: "0.75rem",
     alignItems: "start",
     paddingBlock: "0.5rem",
+    borderTopWidth: { default: "1px", ":first-child": 0 },
+    borderTopStyle: "solid",
+    borderTopColor: "var(--trips-line)",
   },
   glyph: {
     display: "grid",
@@ -137,6 +139,14 @@ export const c = stylex.create({
     color: "var(--trips-ink-secondary)",
   },
   rowText: { display: "flex", flexDirection: "column", gap: "0.1875rem", minWidth: 0 },
+  change: {
+    "@media (min-width: 640px)": {
+      display: "grid",
+      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+      alignItems: "baseline",
+      columnGap: "1rem",
+    },
+  },
   rowName: {
     fontFamily: "var(--trips-display)",
     fontSize: "1.1875rem",
@@ -145,7 +155,7 @@ export const c = stylex.create({
     color: "var(--trips-ink)",
   },
   rowNameGone: { color: "var(--trips-ink-secondary)", textDecorationLine: "line-through", textDecorationThickness: "1px" },
-  rowDetail: { color: "var(--trips-ink-secondary)" },
+  rowDetail: { color: "var(--trips-ink-secondary)", fontSize: "0.8125rem", lineHeight: 1.5 },
   rowNote: { alignSelf: "center" },
 
   skips: {

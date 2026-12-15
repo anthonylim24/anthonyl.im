@@ -29,7 +29,7 @@ import {
 } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { daysBetween, formatClock, formatTripDate, plural, todayIsoIn } from "../meta"
-import { dayRoute, isLocated, isToSchedule, routeMeters, splitDay, type LngLat } from "../map/geo"
+import { dayRoute, isLocated, isStop, isToSchedule, routeMeters, splitDay, type LngLat } from "../map/geo"
 import { dayZone } from "../dayClock"
 import { LIMITS } from "../limits"
 import { formatDistance } from "../reservationView"
@@ -43,7 +43,7 @@ import type { DayOption } from "../useTripEditor"
 import type { UndoMark } from "../editorMachine"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { a } from "../atlas.stylex"
-import { share, ws as s } from "../workspace.stylex"
+import { ws as s } from "../workspace.stylex"
 import { Menu, type MenuItem } from "../components/kit"
 import { calendarMenuItem } from "../calendar/calendarMenu"
 import { DaySky } from "./DaySky"
@@ -53,9 +53,11 @@ import { clockText, dayNow, nowSlot } from "../live/liveTrip"
 import { useNow } from "../live/useNow"
 import type { DayTimelineProps } from "../timeline/DayTimeline"
 import { ModeIcon } from "../timeline/ModeIcon"
+import { timetable } from "../timeline/timeline.stylex"
 import { useHolds, useLiveValue, type LiveValue } from "./liveValue"
 import { DoneFold } from "../timeline/DoneFold"
-import { stopTitle } from "../timeline/timeline"
+import { clockLabel, stopTitle } from "../timeline/timeline"
+import { sunsetPlan } from "../timing"
 import { suggestStart } from "../timeline/suggestStart"
 import type { DayView } from "./dayView"
 import { scrollBehavior } from "./scroll"
@@ -188,7 +190,7 @@ const Sortable = memo(function Sortable(props: SortableProps) {
       style={{ position: "relative", listStyle: "none" }}
       whileDrag={{ scale: 1.02, zIndex: 5 }}
     >
-      {leg && <LegRow leg={leg} wet={legWet} />}
+      {leg && <LegRow leg={leg} wet={legWet} atlas={card.atlas} />}
       <ItemCard {...card} hot={hot} onHover={hotSource.set} onGrip={onGrip} />
     </Reorder.Item>
   )
@@ -196,18 +198,19 @@ const Sortable = memo(function Sortable(props: SortableProps) {
 
 /**
  * The way into a stop: "940 m · 12 min walk · 1 h 08 free", then "Leave by
- * 3:18 PM" on its own line. `wet`: the WMO code of what falls on the way, drawn
+ * 3:18 PM", wrapping on narrow screens. `wet`: the WMO code of what falls on the way, drawn
  * after the journey as on the timeline.
  */
-function LegRow({ leg, wet }: { leg: Leg; wet: number | null }) {
+function LegRow({ leg, wet, atlas }: { leg: Leg; wet: number | null; atlas: boolean }) {
   const Wet = wet === null ? null : weatherKind(wet).icon
+  const warning = atlas && leg.mode === "overlap" && timetable.conflict
   return (
-    <div {...sx(s.item)} aria-hidden>
-      <div {...sx(s.gutter)} style={{ paddingTop: 0 }}>
-        <span {...sx(s.gutterLine, "trips-gutterLine")} />
+    <div {...sx(s.item)} role="group" aria-label="Travel to this stop">
+      <div {...sx(s.gutter, s.legRail)} aria-hidden>
+        <span {...sx(s.gutterLine, atlas && timetable.path, "trips-gutterLine")} />
+        <span {...sx(s.legGlyph, warning)}>{leg.mode === "overlap" ? <TimerOff size={14} strokeWidth={2} aria-hidden /> : <ModeIcon mode={leg.mode} />}</span>
       </div>
-      <p {...sx(s.leg)}>
-        <span {...sx(s.legGlyph)}>{leg.mode === "overlap" ? <TimerOff size={12} strokeWidth={2} aria-hidden /> : <ModeIcon mode={leg.mode} />}</span>
+      <p {...sx(s.leg, atlas && timetable.leg, warning)}>
         <span>
           <Parts
             parts={[
@@ -299,7 +302,10 @@ export function DayPanel({
   const clock = dayClock === null ? null : clockText(dayClock)
   const list = sameDayList(day, dayClock)
   const slot = isToday ? nowSlot(day, trip, now) : null
-  const nowLine = slot === null || clock === null ? null : <NowLine key="now-line" time={formatClock(clock)} />
+  const nowLine = slot === null || clock === null ? null : <NowLine key="now-line" time={formatClock(clock)} atlas={!orbit} />
+  // After the last timed stop the marker can sit before an untimed or skipped row.
+  const upcoming = slot === null ? undefined : day.items[slot]
+  const nextId = upcoming?.time && isStop(upcoming) && !list.past.has(upcoming.id) ? upcoming.id : undefined
   const prev = dayIndex > 0 ? trip.days[dayIndex - 1] : undefined
   const next = dayIndex < trip.days.length - 1 ? trip.days[dayIndex + 1] : undefined
   const route = useMemo(() => dayRoute(day), [day])
@@ -673,12 +679,12 @@ export function DayPanel({
             onRework={editable && !locked ? rework : undefined}
           />
         </div>
-        <div {...sx(a.rowWrap, orbit && "orbit-day-controls")} style={orbit ? undefined : { columnGap: "0.875rem" }}>
-          {day.items.length > 0 && <DayViewSwitch view={dayView} onChange={setDayView} />}
+        <div {...sx(a.rowWrap, !orbit && s.dayControls, orbit && "orbit-day-controls")}>
+          {day.items.length > 0 && <DayViewSwitch view={dayView} onChange={setDayView} atlas={!orbit} />}
           {editable && (
             <button
               type="button"
-              {...sx(a.btn, a.btnSm, s.ideasBtn)}
+              {...sx(a.btn, day.items.length || orbit ? a.btnGhost : a.btnPrimary, s.ideasBtn)}
               aria-label={day.items.length === 0 ? undefined : "Ideas for this day"}
               disabled={locked}
               onClick={() => onAskAi()}
@@ -691,7 +697,7 @@ export function DayPanel({
             <Menu
               label={`More for day ${dayIndex + 1}`}
               trigger={<MoreHorizontal size={18} strokeWidth={1.75} aria-hidden />}
-              triggerStyle={[a.iconBtn, a.iconBtnSm]}
+              triggerStyle={[a.iconBtn]}
               items={menu}
             />
           )}
@@ -746,6 +752,23 @@ export function DayPanel({
         {spoken}
       </p>
       <section aria-label={`Day ${dayIndex + 1} plan`}>
+        {day.date >= zoneToday && day.items.map(item => {
+          const plan = sunsetPlan(day, item, dayZone(trip, day), forecast?.sunset, dayClock)
+          if (!plan?.miss || !item.time) return null
+          return <aside key={item.id} {...sx(s.callout, s.sunset, a.wrap)}>
+            <span {...sx(a.eyebrow)}>Sunset · {clockLabel(plan.sunset)}{plan.estimated && " (est.)"}</span>
+            <h3 {...sx(a.display, a.ink, s.sunsetTitle)}>Catch the sunset?</h3>
+            <p>{stopTitle(item)} at {formatClock(item.time)} misses sunset.</p>
+            <p>Leave {stopTitle(plan.travel.from)} at {clockLabel(plan.leave)} · ~{plan.travel.label} + {plan.cushion} min cushion</p>
+            <p>{plan.margin > 0 && <strong>{plan.margin} min before sunset. </strong>}{plan.ripple}</p>
+            {plan.issue && <strong>{plan.issue}</strong>}
+            {editable && plan.canMove && <button type="button" disabled={locked} {...sx(a.btn, a.btnPrimary, a.focusable)}
+              onClick={() => {
+                onChange(plan.apply, { label: "Moved sunset visit" })
+                setSpoken(stopTitle(item) + " moved to " + clockLabel(plan.arrive))
+              }}>Move visit to {clockLabel(plan.arrive)}</button>}
+          </aside>
+        })}
         {day.items.length === 0 ? (
           <div {...sx(s.emptyDay)}>
             <p {...sx(a.body, a.ink)} style={{ fontWeight: 600 }}>
@@ -758,6 +781,8 @@ export function DayPanel({
             <HotTimeline
               trip={trip}
               day={day}
+              atlas={!orbit}
+              nextId={nextId}
               activeId={activeId}
               hot={hot}
               now={dayClock ?? undefined}
@@ -783,7 +808,7 @@ export function DayPanel({
             {list.done && (
               <li key="done" {...sx(s.item, s.foldRow)}>
                 <div {...sx(s.gutter)} style={{ paddingTop: 0 }} aria-hidden>
-                  <span {...sx(s.gutterLine, "trips-gutterLine")} />
+                  <span {...sx(s.gutterLine, !orbit && timetable.path, "trips-gutterLine")} />
                 </div>
                 <DoneFold skipped={list.done.skipped} count={list.done.stops.length} from={list.done.from} to={list.done.to} open={foldOpen} onToggle={toggleFold} />
               </li>
@@ -801,6 +826,8 @@ export function DayPanel({
                   : []),
                 <Sortable
                   key={item.id}
+                  atlas={!orbit}
+                  upNext={!orbit && item.id === nextId}
                   item={item}
                   trip={item.kind === "reservation" ? trip : undefined}
                   day={item.kind === "reservation" ? day : undefined}
@@ -1031,12 +1058,12 @@ const VIEWS = [
 ] as const
 
 /** List or Timeline: a two-way radio group, arrow keys move between them. */
-function DayViewSwitch({ view, onChange }: { view: "list" | "timeline"; onChange: (view: "list" | "timeline") => void }) {
+function DayViewSwitch({ view, onChange, atlas }: { view: DayView; onChange: (view: DayView) => void; atlas: boolean }) {
   return (
     <div
       role="radiogroup"
       aria-label="Day layout"
-      {...sx(share.segment, s.viewSwitch, "trips-ui-segment")}
+      {...sx(s.viewSwitch)}
       onKeyDown={(event) => {
         if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return
         // Keep the workspace's ←/→ day keys from also firing.
@@ -1056,9 +1083,9 @@ function DayViewSwitch({ view, onChange }: { view: "list" | "timeline"; onChange
           aria-checked={view === id}
           tabIndex={view === id ? 0 : -1}
           onClick={() => onChange(id)}
-          {...sx(share.segmentBtn, s.viewSwitchBtn, view === id && share.segmentOn)}
+          {...sx(s.viewSwitchBtn, view === id && (atlas ? timetable.selected : s.viewSelected))}
         >
-          <Icon size={14} strokeWidth={1.75} aria-hidden />
+          {!atlas && <Icon size={14} strokeWidth={1.75} aria-hidden />}
           {label}
         </button>
       ))}

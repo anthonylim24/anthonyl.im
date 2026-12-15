@@ -62,7 +62,7 @@ export function OverviewTabs({
     return () => observer.disconnect()
   }, [tabs.length])
 
-  // A phone shows four tabs; the open one is scrolled clear of the fade.
+  // Keep the open tab clear of the fade on scrollable strips.
   useEffect(() => {
     const el = listRef.current
     const on = el?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
@@ -86,7 +86,7 @@ export function OverviewTabs({
     >
       <Tabs.List
         ref={listRef}
-        {...sx(s.tabs, FADE[clipped], "trips-ui-tabs")}
+        {...sx(s.tabs, !orbit && s.atlasTabs, FADE[clipped], "trips-ui-tabs")}
         aria-label="Trip overview"
         onScroll={(event) => setClipped(clippedEnds(event.currentTarget))}
       >

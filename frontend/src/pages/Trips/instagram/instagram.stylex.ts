@@ -74,7 +74,6 @@ export const ig = stylex.create({
     marginTop: "0.5rem",
     maxWidth: "26rem",
   },
-  // Paste box: one pill, the link inside, actions on the right.
   paste: {
     display: "flex",
     alignItems: "center",
@@ -83,6 +82,12 @@ export const ig = stylex.create({
     marginInline: "1.5rem",
     marginTop: "1.125rem",
     [PHONE]: { minHeight: "2.875rem", marginTop: "0.75rem" },
+  },
+  pasteLine: {
+    boxShadow: "inset 0 -1px var(--trips-line-strong)",
+    ":focus-within": { boxShadow: "inset 0 0 0 2px var(--brand-ring)" },
+  },
+  pastePill: {
     paddingInline: "1rem 0.375rem",
     borderRadius: "999px",
     backgroundColor: "var(--trips-raised)",
@@ -163,16 +168,19 @@ export const ig = stylex.create({
     // A scroller child with overflow hidden has no automatic min-height, so
     // without this the cards squash to fit the list instead of scrolling.
     flexShrink: 0,
-    borderRadius: "var(--trips-radius)",
-    backgroundColor: "var(--trips-raised)",
-    boxShadow: "var(--trips-shadow-1), inset 0 0 0 1px var(--trips-line)",
-    overflow: "hidden",
     animationName: rise,
     animationDuration: "320ms",
     animationTimingFunction: "var(--trips-ease-out)",
     animationFillMode: "backwards",
     [REDUCE]: { animationName: "none" },
   },
+  card: {
+    borderRadius: "var(--trips-radius)",
+    backgroundColor: "var(--trips-raised)",
+    boxShadow: "var(--trips-shadow-1), inset 0 0 0 1px var(--trips-line)",
+    overflow: "hidden",
+  },
+  entry: { borderTopWidth: "1px", borderTopStyle: "solid", borderTopColor: "var(--trips-line-strong)" },
   postHead: {
     display: "flex",
     alignItems: "center",
@@ -304,6 +312,7 @@ export const ig = stylex.create({
     [REDUCE]: { animationName: "none" },
   },
   placeHot: { backgroundColor: "var(--trips-surface)" },
+  highlight: { backgroundColor: "var(--ta-soft)" },
   placeFirst: { borderTopWidth: 0 },
   tile: {
     display: "grid",
@@ -332,8 +341,7 @@ export const ig = stylex.create({
   },
   flags: { display: "flex", flexWrap: "wrap", gap: "0.375rem", marginTop: "0.375rem" },
   placeActions: { display: "flex", alignItems: "center", gap: "0.125rem", flexShrink: 0, minHeight: "2.25rem" },
-  // Saved rows carry two actions: on a phone they drop under the text so
-  // the name and address keep the full width.
+  // Drop actions under the text so the name and address keep the full width.
   placeWrap: { [PHONE]: { display: "grid", gridTemplateColumns: "2.25rem minmax(0, 1fr)", columnGap: "0.75rem", rowGap: "0.25rem" } },
   placeActionsWide: { [PHONE]: { gridColumnStart: "2", justifyContent: "space-between", marginLeft: "-0.5rem" } },
   added: {

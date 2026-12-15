@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Plane, Radar } from "lucide-react"
+import { Radar } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { HttpStatusError } from "@/effect/errors"
 import { requestJson } from "@/effect/http"
@@ -38,9 +38,9 @@ function AirportTime({airport,label}:{airport:Airport;label:string}) {
     <small>{label}</small>
     <strong>{airport.code}</strong>
     {time && <span>{airport.actual ? "Actual" : airport.estimated ? "Expected" : "Scheduled"}<br/>{localTime(time,airport.zone)}</span>}
-    {airport.delay && <span>Delayed {airport.delay} min</span>}
-    {airport.terminal && <span>Terminal {airport.terminal}</span>}
-    {airport.gate && <span>Gate {airport.gate}</span>}
+    {airport.delay && <span className="voy-flight-delay">Delayed {airport.delay} min</span>}
+    {airport.terminal && <span className="voy-flight-terminal">Terminal {airport.terminal}</span>}
+    {airport.gate && <span className="voy-flight-gate">Gate {airport.gate}</span>}
   </div>
 }
 
@@ -53,7 +53,6 @@ function Board({flight}:{flight:FlightSnapshot}) {
     </div>
     <div className="voy-flight-endpoints">
       <AirportTime airport={flight.departure} label="Departure"/>
-      <Plane size={18} aria-hidden/>
       <AirportTime airport={flight.arrival} label="Arrival"/>
     </div>
     {pos ? <>

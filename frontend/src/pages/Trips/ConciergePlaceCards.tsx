@@ -19,6 +19,7 @@ import { c } from "./chat.stylex"
 import { sx } from "@/styles/merge"
 
 export function ConciergePlaceCards({
+  orbit = false,
   places,
   days,
   defaultDayId,
@@ -32,6 +33,7 @@ export function ConciergePlaceCards({
   onPhotos,
   onShow,
 }: {
+  orbit?: boolean
   places: ConciergePlace[]
   days: TripDay[]
   defaultDayId?: string
@@ -56,6 +58,7 @@ export function ConciergePlaceCards({
         return (
           <ConciergePlaceCard
             key={key}
+            orbit={orbit}
             place={place}
             days={days}
             city={city}
@@ -76,6 +79,7 @@ export function ConciergePlaceCards({
 }
 
 function ConciergePlaceCard({
+  orbit,
   place,
   days,
   city,
@@ -89,6 +93,7 @@ function ConciergePlaceCard({
   onPhotos,
   onShow,
 }: {
+  orbit: boolean
   place: ConciergePlace
   days: TripDay[]
   city?: string
@@ -114,7 +119,7 @@ function ConciergePlaceCard({
   const kind = place.category && place.category !== "venue" && place.category !== "other" ? titleCase(place.category) : null
 
   return (
-    <li {...sx(c.card)}>
+    <li {...sx(orbit ? c.orbitCard : c.entry, orbit ? c.cardPadding : c.placePadding)}>
       <div {...sx(c.cardTop)}>
         <ConciergePhotoThumb
           name={place.name}
@@ -126,7 +131,7 @@ function ConciergePlaceCard({
           onOpen={(url) => onPhotos(place, url)}
         />
         <div {...sx(c.cardBody)}>
-          <p {...sx(c.cardTitle)}>{place.name}</p>
+          <p {...sx(orbit ? c.cardTitle : c.entryTitle)}>{place.name}</p>
           {place.rating != null || place.price || kind ? (
             <p {...sx(c.cardMeta)}>
               {place.rating != null ? (
@@ -203,10 +208,10 @@ function ConciergePlaceCard({
                 onClick={() => onAdd(place, dayId)}
                 aria-busy={adding}
                 aria-label={adding ? `Adding ${place.name}` : `Add ${place.name} to ${slot}`}
-                {...sx(a.btn, a.btnSm, a.btnPrimary, c.action, c.actionGrow)}
+                {...sx(a.btn, a.btnSm, orbit ? a.btnPrimary : a.btnSecondary, c.actionGrow)}
               >
                 <Plus {...sx(c.icon14)} strokeWidth={2} aria-hidden />
-                <span {...sx(a.truncate)}>{adding ? "Adding…" : `Add to ${slot}`}</span>
+                <span {...sx(c.slot)}>{adding ? "Adding…" : `Add to ${slot}`}</span>
               </button>
               {days.length > 1 ? (
                 <Select

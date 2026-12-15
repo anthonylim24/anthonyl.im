@@ -7,7 +7,7 @@ import { layout } from "@/styles/common.stylex"
 import { OverlayBoundary } from "@/components/OverlayBoundary"
 import { useReducedMotion } from "@/hooks/useReducedMotion"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
-import { boxProjection, pinsKey, routesKey, sliceView, spanMeters, type AreaShape, type AtlasPin, type LngLat } from "./geo"
+import { boxProjection, numberedDestination, pinsKey, placeBadges, routesKey, sliceView, spanMeters, type AreaShape, type AtlasPin, type LngLat } from "./geo"
 import type { AtlasMapHandle, FrameOptions, MapAngles } from "./engine"
 import { ideaHoverHandlers, type IdeaHover, type ReportIdeaHover } from "./ideaHover"
 import { IdeaHoverCard } from "./IdeaHoverCard"
@@ -54,6 +54,8 @@ export interface AtlasMapProps {
   bare?: boolean
   /** Start top-down rather than tilted into the buildings. */
   flat?: boolean
+  /** Basemap labels can crowd out the destination pins on thumbnails. */
+  labels?: boolean
   label: string
   children?: ReactNode
 }
@@ -107,11 +109,11 @@ export function AtlasMap({
   maxZoom,
   bare = false,
   flat = false,
+  labels = true,
   label,
   children,
 }: AtlasMapProps) {
   const hostRef = useRef<HTMLDivElement>(null)
-  const railRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<AtlasMapHandle | null>(null)
   useImperativeHandle(readAngles, () => () => handleRef.current?.angles(), [])
   // No WebGL 2 means the static picture from the first paint.
@@ -133,9 +135,10 @@ export function AtlasMap({
   const reportPinHover = useLatestCallback((next: IdeaHover | null, how?: "leave") => {
     if (pinPreview) reportIdeaHover(next, how)
   })
-  const latest = useRef({ pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, orbit, area })
+  const flatPreview = bare && flat
+  const latest = useRef({ pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, orbit, area, flatPreview })
   useLayoutEffect(() => {
-    latest.current = { pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, orbit, area }
+    latest.current = { pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, orbit, area, flatPreview }
   })
   const framedRef = useRef(false)
 
@@ -144,7 +147,13 @@ export function AtlasMap({
     if (!handle) return
     const now = latest.current
     const points = now.framePoints ?? now.pins
-    if (points.length > 0) handle.frame(points, { animate, padding: now.padding, maxZoom: now.maxZoom, flat: now.area !== null })
+    if (points.length > 0) handle.frame(points, {
+      animate,
+      padding: now.padding,
+      maxZoom: now.maxZoom,
+      // A top-down preview has no tilt controls. Fit it with absolute padding on every move.
+      flat: now.area !== null || now.flatPreview,
+    })
     else if (now.restCenter) handle.flyTo(now.restCenter, now.restZoom ?? 4, { animate, padding: now.padding })
   }
 
@@ -187,6 +196,7 @@ export function AtlasMap({
           reducedMotion,
           ambient,
           flat,
+          labels,
           center: now.restCenter,
           zoom: now.restZoom,
           onSelect: select,
@@ -200,7 +210,9 @@ export function AtlasMap({
             setStatus("static")
           },
           onTilt: setTilted,
-          overlays: () => railRef.current?.children ?? [],
+          // The workspace supplies the day label, fly button and selected
+          // place alongside the map's own controls. Measure each separately.
+          overlays: () => host.parentElement?.querySelectorAll("[data-map-overlay], .maplibregl-ctrl-attrib") ?? [],
           onReady: () => {
             if (cancelled) return
             // The chart's pins, one of which may be previewed, give way to the map's.
@@ -238,7 +250,7 @@ export function AtlasMap({
     }
     // The engine is created once; later prop changes flow through the effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ambient, reducedMotion])
+  }, [ambient, labels, reducedMotion])
 
   // Pages rebuild pins on every edit (a keystroke in a stop's notes makes a
   // new array). MapLibre is only told when what it draws has changed.
@@ -253,7 +265,7 @@ export function AtlasMap({
   // never rebuilds the stops' markers or moves the camera.
   useEffect(() => {
     handleRef.current?.setIdeaPins(latest.current.ideas)
-  }, [ideaKey])
+  }, [ideaKey, status, activeId, padding?.bottom])
   useEffect(() => {
     handleRef.current?.setRoute(latest.current.routes ?? [])
   }, [routeKey])
@@ -288,9 +300,9 @@ export function AtlasMap({
       )}
       {status === "ready" && ambient && <span {...sx(s.shade)} aria-hidden />}
       {(showControls || showLegend) && (
-        <div ref={railRef} {...sx(s.rail)}>
+        <div {...sx(s.rail)}>
           {showControls && (
-            <div {...sx(s.controls, "trips-ui-pill")}>
+            <div data-map-overlay {...sx(s.controls, "trips-ui-pill")}>
               <button type="button" {...sx(s.control)} aria-label="Zoom in" onClick={() => handleRef.current?.zoomBy(1)}>
                 <Plus size={16} strokeWidth={1.75} aria-hidden />
               </button>
@@ -314,7 +326,7 @@ export function AtlasMap({
           )}
           {/* The wishlist's key: what the hearts are, and a switch to hide them. */}
           {showLegend && (
-            <div {...sx(s.legend, "trips-ui-pill")}>
+            <div data-map-overlay {...sx(s.legend, "trips-ui-pill")}>
               <button
                 type="button"
                 {...sx(s.legendBtn, !ideasShown && s.legendBtnOff)}
@@ -386,6 +398,13 @@ function StaticChart({
     return () => observer.disconnect()
   }, [])
   const shown = (box && sliceView(box.width, box.height, CHART_W, CHART_H)) ?? { left: 0, top: 0, right: CHART_W, bottom: CHART_H }
+  // Fit the numbered postcard to the visible chart in CSS pixels. A fixed
+  // viewBox would crop the outer badges or shrink their type on phones.
+  const numbered = pins.length > 1 && pins.every(numberedDestination)
+  const fit = numbered && box && boxProjection(pins, box.width, box.height, 16)
+  const badges = fit && box
+    ? placeBadges(pins.map((pin) => ({ ...fit(pin), id: pin.id, rank: Number(pin.label) })), box.width, box.height)
+    : []
   const placed = project
     ? ideas.flatMap((idea) => {
         const at = project(idea)
@@ -412,8 +431,8 @@ function StaticChart({
         {Array.from({ length: 7 }, (_, i) => (
           <line key={`h${i}`} x1={0} y1={i * 50} x2={CHART_W} y2={i * 50} {...sx(s.chartRule)} />
         ))}
-        {route.length > 1 && <polyline points={route.map((p) => `${p.x},${p.y}`).join(" ")} {...sx(s.chartRoute)} />}
-        {points.map((p, i) =>
+        {!numbered && route.length > 1 && <polyline points={route.map((p) => `${p.x},${p.y}`).join(" ")} {...sx(s.chartRoute)} />}
+        {!numbered && points.map((p, i) =>
           pins[i]!.variant === "hotel" ? (
             <rect key={pins[i]!.id} x={p.x - 5} y={p.y - 5} width={10} height={10} rx={2.5} {...sx(s.chartHotel)} />
           ) : (
@@ -421,6 +440,17 @@ function StaticChart({
           ),
         )}
       </svg>
+      {numbered && (
+        <svg {...sx(s.chart)} aria-hidden>
+          <polyline points={badges.map(({ x, y }) => `${x},${y}`).join(" ")} {...sx(s.chartRoute)} />
+          {badges.map(({ id, x, y, rank }) => (
+            <g key={id} transform={`translate(${x} ${y})`}>
+              <circle r={10} fill="var(--brand)" stroke="var(--trips-raised)" strokeWidth={2} />
+              <text textAnchor="middle" dominantBaseline="central" fill="var(--trips-canvas)" fontFamily="var(--trips-mono)" fontSize={12} fontWeight={600}>{rank}</text>
+            </g>
+          ))}
+        </svg>
+      )}
       {placed.length > 0 && (
         // Same viewBox and slice as the chart, so the two layers line up exactly.
         <svg {...sx(s.chart)} viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="xMidYMid slice">

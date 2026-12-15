@@ -1046,7 +1046,7 @@ function Workspace() {
             )}
           </header>
         ) : (
-          <header {...sx(s.head, "trips-work-head")} hidden={exploring}>
+          <header {...sx(s.head, "trips-work-head")} hidden={exploring} data-long-title={orbit && trip.name.length > 24 || undefined}>
             {orbit && <Postcard seed={trip.id} />}
             <p {...sx(a.eyebrow)}>
               <span {...sx(s.tripText)}>{timing.phase === "past" ? "Traveled" : timing.label}</span>
@@ -1098,19 +1098,19 @@ function Workspace() {
             </div>
             <div {...sx(s.headActions, "trips-work-actions")}>
               {!onDevice && (
-                <button type="button" {...sx(a.btn, a.btnSecondary, a.btnSm)} onClick={() => setDialog("share")}>
+                <button type="button" {...sx(a.btn, orbit ? a.btnSecondary : a.btnGhost, a.btnSm, !orbit && s.headAction)} onClick={() => setDialog("share")}>
                   <Share2 size={14} strokeWidth={1.75} aria-hidden />
                   Share
                 </button>
               )}
               {editable && (
-                <button type="button" {...sx(a.btn, a.btnSoft, a.btnSm)} disabled={locked} onClick={() => setDialog({ ai: "trip" })}>
+                <button type="button" {...sx(a.btn, orbit ? a.btnSoft : a.btnGhost, a.btnSm, !orbit && s.headAction)} disabled={locked} onClick={() => setDialog({ ai: "trip" })}>
                   <Route size={14} strokeWidth={1.75} aria-hidden />
                   {orbit ? (hasItems ? "Review itinerary" : "Suggest an itinerary") : (hasItems ? "Improve with AI" : "Draft with AI")}
                 </button>
               )}
               {editable && (
-                <button type="button" {...sx(a.btn, a.btnSecondary, a.btnSm, s.wideOnly)} disabled={locked} onClick={() => openInstagram([])}>
+                <button type="button" {...sx(a.btn, orbit ? a.btnSecondary : a.btnGhost, a.btnSm, !orbit && s.headAction, s.wideOnly)} disabled={locked} onClick={() => openInstagram([])}>
                   <IgGlyph size={14} />
                   From Instagram
                 </button>
@@ -1124,7 +1124,7 @@ function Workspace() {
                   label="More trip options"
                   align="start"
                   trigger={<MoreHorizontal size={18} strokeWidth={1.75} aria-hidden />}
-                  triggerStyle={[a.iconBtn, a.iconBtnSm]}
+                  triggerStyle={orbit ? [a.iconBtn, a.iconBtnSm] : [a.iconBtn]}
                   items={menu}
                 />
               )}
@@ -1160,11 +1160,11 @@ function Workspace() {
           end={
             dayId && (
               <span {...sx(s.railEnd)}>
-                <span {...sx(s.railRule)} aria-hidden />
+                {orbit && <span {...sx(s.railRule)} aria-hidden />}
                 <Menu
                   label="Share and trip options"
                   trigger={<MoreHorizontal size={18} strokeWidth={1.75} aria-hidden />}
-                  triggerStyle={[a.iconBtn, a.iconBtnSm]}
+                  triggerStyle={[a.iconBtn]}
                   items={[
                     ...(onDevice ? [] : [{ label: "Share", icon: <Share2 size={16} strokeWidth={1.75} aria-hidden />, onSelect: () => setDialog("share") }]),
                     ...menu,
@@ -1416,7 +1416,7 @@ function Workspace() {
             {areaMap.area && areaMap.shape ? (
               <AreaKey ref={areaKeyRef} name={areaMap.area.name} shape={areaMap.shape} onClear={clearArea} />
             ) : (
-              <p {...sx(s.mapChip, mapStyles.leftOverlay, "trips-ui-pill")}>
+              <p data-map-overlay {...sx(s.mapChip, mapStyles.leftOverlay, "trips-ui-pill")}>
                 <span {...sx(a.truncate)}>
                   {[
                     previewDay ? `Day ${activeDayIndex + 1}` : day ? `Day ${dayIndex + 1}` : "All days",
@@ -1429,13 +1429,13 @@ function Workspace() {
               </p>
             )}
             {day && photorealReady && pins.length > 0 && (
-              <button type="button" {...sx(s.flyBtn, "trips-fly")} onClick={() => fly.set(true)} title="Fly through this day in photoreal 3D">
+              <button type="button" data-map-overlay {...sx(s.flyBtn, "trips-fly")} onClick={() => fly.set(true)} title="Fly through this day in photoreal 3D">
                 <Orbit size={15} strokeWidth={1.75} aria-hidden />
                 Fly in 3D
               </button>
             )}
             {active && (
-              <aside ref={measureCard} {...sx(s.placeCard, "trips-ui-sheet")} aria-label="Selected place">
+              <aside ref={measureCard} data-map-overlay {...sx(s.placeCard, "trips-ui-sheet")} aria-label="Selected place">
                 {orbit && tour && (
                   <div className="orbit-progress" aria-live="polite">
                     <span>Day {active.dayNumber} · {active.day.title || active.day.city || trip.name}</span>
@@ -1537,8 +1537,7 @@ function Workspace() {
             onClick={() => setView("list")}
           >
             <List size={16} strokeWidth={1.75} aria-hidden />
-            {/* The overview's other tabs are lists too, not the itinerary. */}
-            {dayId || tab === "itinerary" ? "Itinerary" : "List"}
+            {dayId || (orbit && tab === "itinerary") ? "Itinerary" : "List"}
           </button>
           <button
             type="button"

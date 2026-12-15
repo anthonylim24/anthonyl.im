@@ -10,6 +10,8 @@ import { Modal } from "../components/kit"
 import { Presence } from "../components/presence"
 import { useClaimEscape } from "../components/escape"
 import { Select } from "../components/Select"
+import { STOP_INTENTS, type StopIntent } from "../types"
+import { DEFAULT_CUSHION, intentLabel } from "../timing"
 import { DayPicker } from "./DayPicker"
 import { composing } from "@/lib/ime"
 import { normalizeLink, stopLink, withLink } from "./stopLinks"
@@ -27,6 +29,7 @@ import { stopTitle } from "../timeline/timeline"
 import { startReason, type StartSuggestion } from "../timeline/suggestStart"
 import { a } from "../atlas.stylex"
 import { ws as s } from "../workspace.stylex"
+import { d } from "./details.stylex"
 import { usePlaceSearch } from "./usePlaceSearch"
 import { streetFirst } from "../ideas/address"
 
@@ -73,6 +76,7 @@ export function StopDayPicker({
 }
 
 const STATUSES: ItemStatus[] = ["none", "booked", "optional", "needs_review", "completed", "skipped"]
+const writing = [a.fieldBare, d.line, d.writing]
 
 interface StopEditorProps {
   item: ItineraryItem
@@ -146,7 +150,7 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
           // Only a stop with nothing to call it opens on its name: on a phone a focused field raises the keyboard.
           autoFocus={!item.title}
           maxLength={LIMITS.itemTitle}
-          {...sx(a.field, a.textarea, s.nameField, a.wrapName, "trips-stop-name")}
+          {...sx(orbit ? a.field : writing, a.textarea, s.nameField, a.wrapName, "trips-stop-name")}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !composing(event)) event.preventDefault()
           }}
@@ -154,21 +158,23 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
         />
       </label>
       {item.kind !== "reservation" && shows("time") && (
-        <>
-          <div {...mark("time")}>
+        <div {...sx(orbit ? d.contents : [s.span2, s.sheetEditor, "trips-create"])}>
+          <div {...mark("time")} {...sx(!orbit && [a.mono, "trips-step"])}>
             <TimeField label="Starts" value={item.time} disabled={locked} onChange={edits.setTime} />
           </div>
           {orbit || item.endTime || endOpen ? (
-            <TimeField
-              label="Ends"
-              value={item.endTime}
-              disabled={locked}
-              autoFocus={endOpen && !item.endTime}
-              onChange={(endTime) => {
-                patch({ endTime })
-                if (!endTime) setEndOpen(false)
-              }}
-            />
+            <div {...sx(!orbit && [a.mono, "trips-step"])}>
+              <TimeField
+                label="Ends"
+                value={item.endTime}
+                disabled={locked}
+                autoFocus={endOpen && !item.endTime}
+                onChange={(endTime) => {
+                  patch({ endTime })
+                  if (!endTime) setEndOpen(false)
+                }}
+              />
+            </div>
           ) : (
             <div {...sx(s.addEnd)}>
               <button type="button" {...sx(a.btn, a.btnGhost, a.btnSm)} disabled={locked} onClick={() => setEndOpen(true)}>
@@ -196,7 +202,7 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
               </span>
             </div>
           )}
-        </>
+        </div>
       )}
       {item.kind === "reservation" && trip && day && (
         <div {...sx(s.span2)} {...mark("details")}>
@@ -219,8 +225,28 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
             rows={1}
             maxLength={LIMITS.notes}
             placeholder="Hours, what to order, who said go…"
-            {...sx(a.field, a.textarea, s.notesField)}
+            {...sx(orbit ? a.field : writing, a.textarea, s.notesField)}
             onChange={(event) => patch({ notes: event.target.value || undefined })}
+          />
+        </label>
+      )}
+      {shows("intent") && (
+        <label {...sx(!orbit && item.intent ? s.span2Narrow : s.span2)} {...mark("intent")}>
+          <span {...sx(s.miniLabel)}>Stop intent</span>
+          <Select<StopIntent | "">
+            label="Stop intent" disabled={locked} value={item.intent ?? ""}
+            options={[{ value: "", label: "No intent" }, ...STOP_INTENTS.map(value => ({ value, label: intentLabel[value] }))]}
+            onChange={value => patch({ intent: value || undefined, cushionMinutes: value ? item.cushionMinutes : undefined })}
+          />
+        </label>
+      )}
+      {item.intent && (
+        <label {...sx(s.span2Narrow)}>
+          <span {...sx(s.miniLabel)}>Travel cushion</span>
+          <Select label="Travel cushion" disabled={locked} value={String(item.cushionMinutes ?? DEFAULT_CUSHION)}
+            options={Array.from(new Set([0, 5, 10, 15, 20, 30, 45, 60, item.cushionMinutes ?? DEFAULT_CUSHION]))
+              .sort((a, b) => a - b).map(minutes => ({ value: String(minutes), label: minutes + " min" }))}
+            onChange={value => patch({ cushionMinutes: Number(value) })}
           />
         </label>
       )}
@@ -249,9 +275,9 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
       {chips.length > 0 && (
         <div {...sx(s.fieldChips, orbit && "orbit-extras")}>
           {chips.map((field) => {
-            const Icon = { time: Clock, notes: StickyNote, status: Flag, cost: Wallet, links: Link2, details: CalendarDays, booking: CalendarDays, location: MapPin }[field]
+            const Icon = { intent: Flag, time: Clock, notes: StickyNote, status: Flag, cost: Wallet, links: Link2, details: CalendarDays, booking: CalendarDays, location: MapPin }[field]
             return (
-              <button key={field} type="button" {...sx(orbit ? a.focusable : s.fieldChip)} disabled={locked} onClick={() => ask(field)}>
+              <button key={field} type="button" {...sx(orbit ? a.focusable : [s.fieldChip, d.addField])} disabled={locked} onClick={() => ask(field)}>
                 {orbit ? <Icon size={18} aria-hidden /> : <Plus size={14} strokeWidth={1.75} aria-hidden />}
                 {FIELD_CHIP[field]}
                 {orbit && <Plus size={16} aria-hidden />}
@@ -579,6 +605,7 @@ export function StopSheet({
 }
 
 function LocationField({ item, near, locked, edits }: { item: ItineraryItem; near: LngLat | null; locked: boolean; edits: StopEdits }) {
+  const atlas = useLook() === "atlas"
   const pinned = isPinned(item)
   const [searching, setSearching] = useState(false)
   // The search closed: Change replaces it, and takes the focus it had.
@@ -654,7 +681,7 @@ function LocationField({ item, near, locked, edits }: { item: ItineraryItem; nea
         placeholder={pinned ? "Search for a different place" : "Search to pin this on the map"}
         aria-label="Search for a place to pin"
         maxLength={LIMITS.locationName}
-        {...sx(a.field)}
+        {...sx(atlas ? writing : a.field)}
         onFocus={() => {
           if (!searching) {
             setQuery(item.location?.name || item.title)
@@ -697,7 +724,7 @@ function LocationField({ item, near, locked, edits }: { item: ItineraryItem; nea
             <li key={place.id}>
               <button
                 type="button"
-                {...sx(s.result)}
+                {...sx(s.result, a.focusable)}
                 onClick={() => {
                   edits.patch({
                     title: item.title || place.name,
@@ -744,6 +771,7 @@ function LocationField({ item, near, locked, edits }: { item: ItineraryItem; nea
 }
 
 function LinksField({ links, disabled, onChange }: { links: string[] | undefined; disabled: boolean; onChange: (links: string[]) => void }) {
+  const atlas = useLook() === "atlas"
   const id = useId()
   const [draft, setDraft] = useState("")
   const [bad, setBad] = useState(false)
@@ -804,7 +832,7 @@ function LinksField({ links, disabled, onChange }: { links: string[] | undefined
           placeholder={full ? `${LIMITS.links} links is the most a stop holds` : "Paste a link"}
           aria-invalid={bad || undefined}
           aria-describedby={bad ? `${id}-error` : undefined}
-          {...sx(a.field)}
+          {...sx(atlas ? writing : a.field)}
           onChange={(event) => {
             setDraft(event.target.value)
             setBad(false)

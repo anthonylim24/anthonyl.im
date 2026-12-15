@@ -3,14 +3,13 @@
     display:grid;
     grid-template-columns:minmax(0,1fr);
     gap:.85rem;
-    padding:clamp(1rem,2.5vw,2rem);
-    border:1px solid var(--voy-rule);
-    border-inline-start:2px solid var(--voy-accent);
-    background:var(--voy-paper);
-    border-radius:var(--voy-cut);
+    padding-block:1.25rem;
+    border-block:1px solid var(--voy-rule);
     overflow-wrap:anywhere;
     & h4 {display:flex;align-items:center;gap:.75rem;margin-inline-end:auto;}
     & h4 svg, & small {color:var(--voy-accent);}
+    & small, & [role=status] {font-variant-numeric:tabular-nums;}
+    & li small {font:var(--voy-caption);}
     & p:empty, & ol:empty {display:none;}
     & a {display:inline-flex;align-items:center;min-height:44px;color:var(--voy-accent);}
     & li {

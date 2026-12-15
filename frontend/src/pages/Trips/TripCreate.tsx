@@ -2,7 +2,7 @@ import { BuilderPreview, BuilderSteps, PlanChoice } from "./orbit/Builder"
 import { useLook } from "./orbit/look"
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowRight, Compass, Square } from "lucide-react"
+import { ArrowRight, Square } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
@@ -11,7 +11,7 @@ import { useGetToken } from "@/lib/safeAuth"
 import { track } from "@/lib/analytics"
 import { createTrip, generateItinerary, updateTrip } from "./tripsApi"
 import { isDraftRefused } from "./tripConflict"
-import { addDays, dayCount, TRIP_ACCENTS } from "./meta"
+import { addDays, dayCount, plural, TRIP_ACCENTS } from "./meta"
 import { AtlasMap } from "./map/AtlasMap"
 import type { AtlasPin } from "./map/geo"
 import { searchCities, type CityResult } from "./geocode"
@@ -149,6 +149,10 @@ export function TripCreate() {
   useReloadBlock("trips-create", busy)
   const badRange = endDate < startDate
   const days = badRange ? 0 : dayCount(startDate, endDate)
+  const selectedLength = LENGTHS.find((length) => length.days === days)
+  const startYear = startDate.slice(0, 4)
+  const endYear = endDate.slice(0, 4)
+  const years = startYear === endYear ? startYear : `${startYear}–${endYear}`
   const tooLong = days > LIMITS.days
   const [step, setStep] = useState(0)
   const orbit = useLook() === "orbit"
@@ -158,13 +162,23 @@ export function TripCreate() {
   // A place found on the map can still lack a zone this browser knows (an empty one, or a newer IANA name).
   const askZone =
     unplaced !== null && head !== undefined && !validZone(head.city?.timezone) && placeKey(head.name) === placeKey(unplaced)
-  const pins = useMemo<AtlasPin[]>(
-    () =>
-      places.flatMap((p) =>
-        p.city ? [{ id: p.city.id, lat: p.city.lat, lng: p.city.lng, title: p.name, variant: "trip" as const }] : [],
-      ),
-    [places],
-  )
+  const compactMap = !wide && !orbit
+  const numbered = !orbit && places.filter((place) => place.city).length > 1
+  const pins = useMemo(() => {
+    const result: AtlasPin[] = []
+    places.forEach(({ city, name }, index) => {
+      if (!city) return
+      result.push({
+        id: city.id,
+        lat: city.lat,
+        lng: city.lng,
+        title: name,
+        variant: compactMap && numbered ? "dot" : "trip",
+        label: numbered ? String(index + 1) : undefined,
+      })
+    })
+    return result
+  }, [places, compactMap, numbered])
 
   useEffect(() => {
     if (phase.k !== "drafting") return
@@ -205,6 +219,7 @@ export function TripCreate() {
     if (submitting.current) return
     if (!places.length) {
       setStep(0)
+      if (!orbit) document.getElementById(`${formId}-where`)?.focus()
       return
     }
     if (askZone && !zone) {
@@ -217,6 +232,7 @@ export function TripCreate() {
     }
     if (badRange || tooLong) {
       setStep(1)
+      if (!orbit) event.currentTarget.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.focus()
       return
     }
     if (!finalName) return
@@ -328,11 +344,16 @@ export function TripCreate() {
       pins={pins}
       frameKey={pins.map((p) => p.id).join(",")}
       restCenter={{ lat: 24, lng: 10 }}
-      restZoom={1.5}
+      restZoom={compactMap ? -0.5 : 1.5}
       bare={!wide}
+      flat={compactMap}
+      labels={!compactMap}
       maxZoom={11.6}
-      padding={wide ? { top: 120, right: 120, bottom: 120, left: 120 } : { top: 40, right: 60, bottom: 40, left: 60 }}
-      label={pins.length > 0 ? `Map showing ${places.map((p) => p.name).join(", ")}` : "World map. It flies to each destination you add."}
+      // Keep the numbered pins above the three lines of expanded map credits.
+      padding={compactMap
+        ? { top: 16, right: 16, bottom: numbered ? 68 : 16, left: 16 }
+        : wide ? { top: 120, right: 120, bottom: 120, left: 120 } : { top: 40, right: 60, bottom: 40, left: 60 }}
+      label={pins.length > 0 ? `Map showing ${pins.map((pin) => pin.title).join(", ")}` : "World map"}
     >
       {busy && wide && (
         <p {...sx(c.mapNote)} role="presentation">
@@ -344,7 +365,7 @@ export function TripCreate() {
   )
 
   return (
-    <div {...sx(!orbit && ws.root, orbit ? "orbit-build" : "trips-workspace")}>
+    <div {...sx(!orbit && ws.root, orbit ? "orbit-build" : "trips-workspace trips-planner")}>
       {orbit && <BuilderPreview map={map} name={finalName} start={startDate} end={endDate} step={step} />}
       <div {...sx(!orbit && ws.pane, orbit ? "orbit-page" : "trips-pane")}>
         <form
@@ -358,14 +379,17 @@ export function TripCreate() {
           noValidate
         >
           {orbit ? <BuilderSteps step={step} back={setStep} busy={busy} /> : (
-            <header {...sx(a.stack)}>
-              <p {...sx(a.eyebrow)}>New trip</p>
+            <header {...sx(a.between, c.intro)}>
               <h1 {...sx(a.display, c.title)}>
                 Where <span {...sx(a.italic)}>to?</span>
               </h1>
+              {compactMap && (
+                <div {...sx(c.preview, pins.length > 15 && c.tallPreview, pins.length === 0 && "trips-preview-world")}>
+                  {map}
+                </div>
+              )}
             </header>
           )}
-          {!orbit && !wide && <div {...sx(c.strip)}>{map}</div>}
 
           {sharedPost && (
             <p {...sx(a.notice)}>Creating the trip adds the places from the Instagram post you shared.</p>
@@ -381,8 +405,10 @@ export function TripCreate() {
                 autoFocus
                 disabled={busy}
                 values={places.map((p) => p.name)}
+                mapped={orbit ? undefined : places.map((p) => Boolean(p.city))}
+                numbered={numbered}
                 invalid={touched && places.length === 0}
-                placeholder="Lisbon, Kyoto, Patagonia…"
+                placeholder={orbit ? "Lisbon, Kyoto, Patagonia…" : "Add a city or region"}
                 onAdd={(placeName, city) => setPlaces((current) => [...current, { name: placeName, city }])}
                 onRemove={(index) => setPlaces((current) => current.filter((_, i) => i !== index))}
               />
@@ -391,7 +417,7 @@ export function TripCreate() {
                   Add at least one place to plan around.
                 </p>
               ) : (
-                <p {...sx(a.small)}>Add every destination. The first sets the time zone.</p>
+                <p {...sx(a.small)}>{orbit ? "Add every destination. The first sets the time zone." : "The first stop sets the time zone."}</p>
               )}
               {askZone && (
                 <div {...sx(a.stack)} style={{ gap: "0.5rem", marginTop: "0.25rem" }}>
@@ -417,27 +443,31 @@ export function TripCreate() {
             </div>
           </section>
 
-          <section hidden={orbit && step !== 1}>
+          <section hidden={orbit && step !== 1} aria-labelledby={`${formId}-dates`}>
             <div {...sx(c.stepBody, orbit ? "orbit-answer" : "trips-step")}>
-              <span {...sx(c.stepLabel)}>Dates</span>
+              <span id={`${formId}-dates`} {...sx(c.stepLabel)}>
+                Dates
+                {!orbit && years !== today.slice(0, 4) && <span {...sx(a.muted)} style={{ fontWeight: 400 }}> · {years}</span>}
+              </span>
               <DateRange
                 start={startDate}
                 end={badRange ? startDate : endDate}
                 disabled={busy}
                 invalid={tooLong}
+                showDayCount={selectedLength?.label !== plural(days, "day")}
                 onChange={(from, to) => {
                   setStartDate(from)
                   setEndDate(to)
                 }}
               />
-              <div {...sx(a.rowWrap)} role="group" aria-label="Trip length">
+              <div {...sx(orbit ? a.rowWrap : c.lengths)} role="group" aria-label="Trip length">
                 {LENGTHS.map((length) => (
                   <button
                     key={length.label}
                     type="button"
                     disabled={busy}
                     aria-pressed={days === length.days}
-                    {...sx(a.pill, days === length.days && a.pillOn)}
+                    {...sx(orbit ? a.pill : c.choice, selectedLength === length && (orbit ? a.pillOn : c.selected))}
                     onClick={() => setEndDate(addDays(startDate, length.days - 1))}
                   >
                     {length.label}
@@ -462,7 +492,7 @@ export function TripCreate() {
                 value={name}
                 maxLength={LIMITS.tripName}
                 disabled={busy}
-                placeholder={autoName(places) || "Defaults to the destination"}
+                placeholder={autoName(places) || (orbit ? "Defaults to the destination" : "We’ll name it after your stops")}
                 {...sx(a.field)}
                 onChange={(event) => setName(event.target.value)}
               />
@@ -476,16 +506,15 @@ export function TripCreate() {
                 role="switch"
                 aria-checked={useAi}
                 disabled={busy}
-                {...sx(c.aiToggle, useAi && c.aiToggleOn)}
+                {...sx(c.aiToggle)}
                 onClick={() => setUseAi((v) => !v)}
               >
-                <Compass size={20} strokeWidth={1.5} aria-hidden {...sx(a.noShrink, a.accentText)} />
                 <span {...sx(a.grow)}>
                   <span {...sx(a.body, a.ink)} style={{ fontWeight: 600, display: "block" }}>
                     Draft the itinerary with AI
                   </span>
                   <span {...sx(a.small)} style={{ display: "block" }}>
-                    Takes a minute or two. You can edit all of it.
+                    1–2 minutes · Edit anytime
                   </span>
                 </span>
                 <span {...sx(c.switch, useAi && c.switchOn)} aria-hidden>
@@ -493,7 +522,7 @@ export function TripCreate() {
                 </span>
               </button>
             )}
-            {useAi && <BriefFields brief={brief} onChange={setBrief} disabled={busy} />}
+            {useAi && <BriefFields brief={brief} onChange={setBrief} disabled={busy} postcard={!orbit} />}
           </section>
 
           {error && (
@@ -502,13 +531,13 @@ export function TripCreate() {
             </p>
           )}
 
-          <div {...sx(!orbit && c.submitRow, !orbit && c.submitSticky, orbit ? "orbit-proceed" : "trips-submit")}>
+          <div {...sx(!orbit && c.submitRow, !orbit && busy && c.progress, orbit ? "orbit-proceed" : "trips-submit")}>
             {orbit && step > 0 && <button type="button" {...sx(a.btn, a.btnGhost)} disabled={busy} onClick={() => setStep(step - 1)}>Back</button>}
             {orbit && step < 2 ? (
               <button type="submit" {...sx(a.btn, a.btnPrimary)}>Continue <ArrowRight size={18} aria-hidden /></button>
             ) : (
               <button type="submit" {...sx(a.btn, a.btnPrimary)} disabled={busy}>
-                {busy ? <Spinner /> : <ArrowRight size={16} strokeWidth={1.75} aria-hidden />}
+                {busy ? <Spinner /> : orbit && <ArrowRight size={16} strokeWidth={1.75} aria-hidden />}
                 {busy ? (phase.k === "drafting" ? "Drafting…" : "Creating…") : useAi ? "Create and draft itinerary" : "Create trip"}
               </button>
             )}
@@ -531,7 +560,7 @@ export function TripCreate() {
         </form>
       </div>
 
-      {!orbit && wide && <div {...sx(ws.mapPane, "trips-map")}>{map}</div>}
+      {!orbit && wide && <div {...sx(c.mapPane, "trips-map")}>{map}</div>}
     </div>
   )
 }

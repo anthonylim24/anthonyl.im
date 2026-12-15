@@ -111,14 +111,14 @@ export function DayRail({
   const orbit = useLook() === "orbit"
 
   return (
-    <nav {...sx(s.rail, "trips-ui-rail")} aria-label="Days">
+    <nav {...sx(s.rail, !orbit && dayId && s.compactRail, "trips-ui-rail")} aria-label="Days">
       {/* Outside the scroller, so centering a late day never pushes it off. */}
       <Link to={basePath} {...sx(s.railItem, s.railAll, !dayId && s.railItemOn)} aria-current={!dayId ? "page" : undefined}>
-        <LayoutGrid size={15} strokeWidth={1.75} aria-hidden />
+        {orbit && <LayoutGrid size={15} strokeWidth={1.75} aria-hidden />}
         Overview
       </Link>
       <span {...sx(s.railRule)} aria-hidden />
-      <div ref={scrollerRef} {...sx(s.railScroll, FADE[clipped])} onScroll={(event) => setClipped(clippedEnds(event.currentTarget))}>
+      <div ref={scrollerRef} {...sx(s.railScroll, !orbit && dayId && s.compactScroll, FADE[clipped])} onScroll={(event) => setClipped(clippedEnds(event.currentTarget))}>
         {trip.days.map((d, index) => (
           <Link
             key={d.id}

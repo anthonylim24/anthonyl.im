@@ -24,7 +24,7 @@ function sourceLabel(source: ConciergeSource): string {
   }
 }
 
-function ConciergeSourceChips({ sources }: { sources: ConciergeSource[] }) {
+function ConciergeSources({ sources, orbit }: { sources: ConciergeSource[]; orbit: boolean }) {
   if (sources.length === 0) return null
   return (
     <div {...sx(c.sources)} role="group" aria-label="Sources">
@@ -38,7 +38,7 @@ function ConciergeSourceChips({ sources }: { sources: ConciergeSource[] }) {
           target="_blank"
           rel="noopener noreferrer"
           title={source.kind === "maps" ? `Route on Google Maps: ${source.title}` : source.title}
-          {...sx(c.sourceChip)}
+          {...sx(c.source, orbit ? c.sourceChip : c.sourceLink)}
         >
           <span {...sx(c.sourceText)}>{source.kind === "maps" ? "Route on Google Maps" : sourceLabel(source)}</span>
           <ArrowUpRight {...sx(c.icon12)} strokeWidth={1.75} aria-hidden />
@@ -93,6 +93,7 @@ export interface AssistantActions {
 }
 
 interface AssistantMessageProps {
+  orbit: boolean
   message: ChatMessage
   trip: Trip | null
   dayId?: string
@@ -117,6 +118,7 @@ interface AssistantMessageProps {
 }
 
 export const AssistantMessage = memo(function AssistantMessage({
+  orbit,
   message: m,
   trip,
   dayId,
@@ -149,6 +151,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 
         {m.proposal && trip ? (
           <ConciergeProposalCard
+            orbit={orbit}
             proposal={m.proposal}
             days={trip.days}
             state={m.proposalState ?? "pending"}
@@ -167,6 +170,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 
         {m.places?.length && trip ? (
           <ConciergePlaceCards
+            orbit={orbit}
             places={m.places}
             days={trip.days}
             defaultDayId={dayId}
@@ -182,7 +186,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           />
         ) : null}
 
-        {m.sources?.length ? <ConciergeSourceChips sources={m.sources} /> : null}
+        {m.sources?.length ? <ConciergeSources sources={m.sources} orbit={orbit} /> : null}
 
         {m.stopped && !m.error ? <p {...sx(c.note)}>Stopped.</p> : null}
 

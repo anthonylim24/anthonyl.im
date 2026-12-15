@@ -26,6 +26,25 @@ async function target44(locator: Locator) {
 test.describe('narrow touch itinerary', () => {
   test.use({ viewport: { width: 320, height: 740 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
 
+  test('all Atlas overview tabs fit without swiping', async ({ page, request }) => {
+    const trip = await seedTrip(request, { name: longTitle })
+    try {
+      await page.goto(`/trips/${trip.id}`)
+      const list = page.getByRole('tablist', { name: 'Trip overview' })
+      const tabs = list.getByRole('tab')
+      await expect(tabs).toHaveCount(6)
+      await page.evaluate(() => document.fonts.ready)
+      expect(await list.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      for (const tab of await tabs.all()) await target44(tab)
+      await tabs.first().press('End')
+      await expect(tabs.last()).toBeFocused()
+      await tabs.last().press('Enter')
+      await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+    } finally {
+      await deleteTrip(request, trip.id)
+    }
+  })
+
   test('reaches the last day of a 600-stop trip and wraps long Korean text', async ({ page, request }, info) => {
     await page.addInitScript(() => Reflect.deleteProperty(window, 'WebGL2RenderingContext'))
     const trip = await seedTrip(request, {
@@ -170,6 +189,35 @@ async function stubTiles(page: Page) {
   await page.route('https://tiles.openfreemap.org/fonts/**', (route) => route.fulfill({ status: 204 }))
   await page.route('https://tiles.example.test/**', (route) => route.fulfill({ status: 204 }))
 }
+
+test('only mapped days have numbers and the hotel mark clears its stop number', async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await stubTiles(page)
+  const stay = place('Shinjuku Hotel', 35.6949, 139.7019, {
+    kind: 'reservation',
+    status: 'booked',
+    reservation: { type: 'hotel', status: 'confirmed', endDate: '2027-03-03' },
+  })
+  const trip = await seedTrip(request, {
+    patch: (trip) => ({
+      days: trip.days.map((day, index) => index === 1 ? { ...day, items: [stay] } : day),
+    }),
+  })
+  try {
+    await page.goto(`/trips/${trip.id}`)
+    const days = page.getByRole('region', { name: 'Day by day' })
+    await expect(days.getByRole('img', { name: /on the map/ })).toHaveText(['2'])
+    await days.getByRole('link').nth(1).click()
+    const pin = page.locator('.atlas-pin__body:has(.atlas-pin__mark)')
+    await expect(pin).toHaveText('1')
+    const gap = await pin.evaluate(el =>
+      el.getBoundingClientRect().top - el.querySelector('.atlas-pin__mark')!.getBoundingClientRect().bottom,
+    )
+    expect(gap).toBeGreaterThan(0)
+  } finally {
+    await deleteTrip(request, trip.id)
+  }
+})
 
 test('the focused map keeps arrows, with 44px controls and no entrance fade in reduced motion', async ({ page, request }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })

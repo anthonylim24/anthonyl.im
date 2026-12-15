@@ -24,7 +24,7 @@ export interface JourneyTools {
   studio: () => void
 }
 
-export const fixed = (i: ItineraryItem) => i.kind === "reservation" || !!i.reservation || i.status === "booked" || i.status === "completed" || i.kind === "section"
+export const fixed = (i: ItineraryItem) => i.intent === "fixed" || i.kind === "reservation" || !!i.reservation || i.status === "booked" || i.status === "completed" || i.kind === "section"
 
 export function transfer(doc: Trip, id: string, dest: string) {
   const target = doc.days.find(d => d.id === dest)
