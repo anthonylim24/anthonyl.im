@@ -191,7 +191,7 @@ export function Briefing(props:JourneyTools){
   const sunset = live && to && day === destinationDay && sunsetPlan(day, to, live.zone, sky?.sunset, live.now)
   return <>
   <section className="voy-brief">
-    {sunset ? <SunsetBrief key={JSON.stringify([day.id, to.id, to.time])} tools={props} day={day} item={to} minute={live.now} timing={sunset}/> : <div>
+    {sunset ? <SunsetBrief key={JSON.stringify([day.id, to.id, to.time])} tools={props} day={day} item={to} minute={live.now} timing={sunset}/> : <div className="voy-local">
       <small>{live ? "Local time" : state.phase==="after" ? "Last day" : "First day"} · {day.city || trip.name}</small>
       <h3>{live ? formatClock(live.clock) : formatTripDate(day.date)}</h3>
       {state.phase==="before" && <p>{state.label}</p>}
