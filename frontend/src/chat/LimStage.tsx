@@ -380,7 +380,7 @@ export function LimStage({
     const box = host.getBoundingClientRect()
     const m = morph.getBoundingClientRect()
     const r = art.getBoundingClientRect()
-    // LimArt's viewBox is 26 28 188 178, fitted to the box and centred; the body's inked edge spans x 21–219, y 34–199.
+    // LimArt's viewBox is 26 28 188 178, fitted to the box and centered; the body's inked edge spans x 21–219, y 34–199.
     const k = Math.min(r.width / 188, r.height / 178)
     const x0 = r.left + (r.width - 188 * k) / 2 - m.left
     const y0 = r.top + (r.height - 178 * k) / 2 - m.top

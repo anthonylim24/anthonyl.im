@@ -18,7 +18,7 @@ import {
 // On a heavily loaded machine the day page was seen to stall for tens of
 // seconds (a fill that took 61 s, a 100 ms timer that fired 32 s late), next to
 // Chromium's "GPU stall due to ReadPixels" warnings. The stock 5 s and 30 s
-// failed on those stalls, not on the behaviour under test.
+// failed on those stalls, not on the behavior under test.
 const expect = baseExpect.configure({ timeout: 30_000 })
 test.describe.configure({ timeout: 120_000 })
 
@@ -160,7 +160,7 @@ test('an edit made while someone else changed another day keeps both changes', a
   }
 })
 
-test('a stop both sides renamed keeps the traveller’s name without asking', async ({ page, request }) => {
+test('a stop both sides renamed keeps the traveler’s name without asking', async ({ page, request }) => {
   const trip = await seed(request, [[place('Senso-ji', ...SENSO, { time: '09:00' })], [], []])
   try {
     const plan = await openDay(page, trip, 0)
@@ -294,7 +294,7 @@ test('a save the server failed offers Retry, Retry sends it again, and it saves 
   }
 })
 
-test('a traveller with view access sees the plan but no way to change it', async ({ page, request }) => {
+test('a traveler with view access sees the plan but no way to change it', async ({ page, request }) => {
   const trip = await seed(request, [[place('Senso-ji', ...SENSO, { time: '09:00' })], [], []])
   try {
     await page.route(
@@ -389,7 +389,7 @@ async function seedLiveTrip(request: APIRequestContext) {
   const now = local.minutes
   const plan = {
     current: place('Morning market', ...SENSO, { id: itemId('current'), time: clock(now - 30), endTime: clock(now + 60) }),
-    next: place('Harbour walk', ...UENO, { id: itemId('next'), time: clock(now + 90), endTime: clock(now + 150) }),
+    next: place('Harbor walk', ...UENO, { id: itemId('next'), time: clock(now + 90), endTime: clock(now + 150) }),
     later: place('Old town museum', ...MEIJI, { id: itemId('later'), time: clock(now + 210) }),
     dinner: place('Dinner booking', ...SHIBUYA, { id: itemId('dinner'), time: clock(now + 270), status: 'booked' }),
   }
@@ -412,7 +412,7 @@ test('the Now card names the stop under way and the next one, and Done marks the
     await page.goto(`/trips/${trip.id}`)
     const card = nowCard(page)
     await expect(card.getByRole('link', { name: 'Morning market', exact: true })).toBeVisible()
-    await expect(card.getByRole('link', { name: 'Harbour walk', exact: true })).toBeVisible()
+    await expect(card.getByRole('link', { name: 'Harbor walk', exact: true })).toBeVisible()
 
     await card.getByRole('button', { name: 'Done with Morning market' }).click()
     await expect(saveLine(page)).toHaveText('Saved')
@@ -429,7 +429,7 @@ test('Skip on the Now card marks the next stop skipped and moves on to the one a
   try {
     await page.goto(`/trips/${trip.id}`)
     const card = nowCard(page)
-    await card.getByRole('button', { name: 'More for Harbour walk' }).click()
+    await card.getByRole('button', { name: 'More for Harbor walk' }).click()
     await page.getByRole('menuitem', { name: 'Skip' }).click()
 
     await expect(card.getByRole('link', { name: 'Old town museum', exact: true })).toBeVisible()
@@ -447,7 +447,7 @@ test('Running late pushes the rest of today back, keeps bookings, and saves the 
   try {
     await page.goto(`/trips/${trip.id}`)
     const card = nowCard(page)
-    await card.getByRole('button', { name: 'More for Harbour walk' }).click()
+    await card.getByRole('button', { name: 'More for Harbor walk' }).click()
     await page.getByRole('menuitem', { name: 'Running late · 15 min' }).click()
     await expect(saveLine(page)).toHaveText('Saved')
 

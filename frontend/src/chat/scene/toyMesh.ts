@@ -15,9 +15,9 @@ import { cleanItem, ITEMS, type ItemSpec, type Part } from '../world/spec'
 /** World radius of a size-1 item's body. */
 export const ITEM_R = 0.3
 
-/** One colour of the model; `glass` parts let light through (the lit look draws them as glass). */
+/** One color of the model; `glass` parts let light through (the lit look draws them as glass). */
 type ToyGroup = { start: number; count: number; color: string; glass: boolean }
-/** Positions (three.js axes, standing on y = 0), triangles, and one index range per colour. */
+/** Positions (three.js axes, standing on y = 0), triangles, and one index range per color. */
 export type ToyMesh = { positions: Float32Array; index: Uint16Array; groups: ToyGroup[] }
 export type Box = { lo: Vec3; hi: Vec3 }
 
@@ -61,7 +61,7 @@ function turned(half: Vec3, tilt: number): Vec3 {
   return [c * half[0] + s * half[1], s * half[0] + c * half[1], half[2]]
 }
 
-/** The box around an item's parts in its body's rest frame (the body is centred on the origin). */
+/** The box around an item's parts in its body's rest frame (the body is centered on the origin). */
 export function itemBounds(spec: ItemSpec): Box {
   const R = ITEM_R * spec.size
   const lo: Vec3 = [Infinity, Infinity, Infinity]
@@ -91,7 +91,7 @@ export function boundsOf(positions: Float32Array): Box {
 
 /**
  * The model in its body's rest frame: one scale, the mean of what fits its width and its height to
- * the item's parts, standing where the parts stand and centred on them.
+ * the item's parts, standing where the parts stand and centered on them.
  */
 export function fitToyMesh(mesh: ToyMesh, spec: ItemSpec): Float32Array {
   const m = boundsOf(mesh.positions)
@@ -157,7 +157,7 @@ const CATALOG = new Map(MODELED.map((key) => [shapeOf(cleanItem(ITEMS[key].spec)
 /**
  * The catalog toy a spec is, when its model can stand in for the body: the same name, size and
  * parts once both are cleaned, as a saved world is when it is read back. A toy the model made, or
- * a catalog toy it recoloured or resized, keeps the jelly look.
+ * a catalog toy it recolored or resized, keeps the jelly look.
  */
 export const catalogKey = (spec: ItemSpec): string | null => CATALOG.get(shapeOf(cleanItem(spec))) ?? null
 

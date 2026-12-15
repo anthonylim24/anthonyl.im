@@ -93,7 +93,7 @@ describe("BookingFields", () => {
     const out = screen.getByRole("combobox", { name: "Check-out" })
     expect(out).toHaveTextContent("Not set")
     fireEvent.click(out)
-    expect(screen.getByRole("option", { name: "Thu 24 Dec · 4 nights" })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "Thu, Dec 24 · 4 nights" })).toBeInTheDocument()
     expect(screen.queryByLabelText("Seat")).toBeNull()
   })
 

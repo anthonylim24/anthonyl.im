@@ -1,7 +1,7 @@
 type Linear = readonly [number, number, number]
 
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))
-/** `#rrggbb` (or `#rgb`) to linear-light RGB in 0..1. Anything unreadable is mid grey. */
+/** `#rrggbb` (or `#rgb`) to linear-light RGB in 0..1. Anything unreadable is mid gray. */
 export function hexToLinear(hex: string): Linear {
   let h = hex.trim().replace(/^#/, "")
   if (h.length === 3) h = h.replace(/./g, (d) => d + d)

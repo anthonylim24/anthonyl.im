@@ -46,7 +46,7 @@ describe("newBooking / defaultBookingDay", () => {
 })
 
 describe("draftsFrom", () => {
-  it("ticks a booking on a trip day, not one outside the trip or one already there", () => {
+  it("checks a booking on a trip day, not one outside the trip or one already there", () => {
     const trip = makeTrip({
       days: [
         { id: "day-1", date: "2026-07-10", items: [makeItem({ id: "x", kind: "reservation", title: "Dinner", time: "20:00", reservation: { type: "meal", status: "confirmed" } })] },
@@ -79,9 +79,9 @@ describe("endDateChoices", () => {
 
   it("counts a stay's nights up to the morning after the trip, and keeps a date already set", () => {
     const stay = endDateChoices("stay", "2026-12-20", "2026-12-22")
-    expect(stay.map((c) => c.label)).toEqual(["Not set", "Mon 21 Dec · 1 night", "Tue 22 Dec · 2 nights", "Wed 23 Dec · 3 nights"])
+    expect(stay.map((c) => c.label)).toEqual(["Not set", "Mon, Dec 21 · 1 night", "Tue, Dec 22 · 2 nights", "Wed, Dec 23 · 3 nights"])
     const later = endDateChoices("stay", "2026-12-20", "2026-12-22", "2027-01-05")
-    expect(later[later.length - 1]).toEqual({ value: "2027-01-05", label: "Tue 5 Jan" })
+    expect(later[later.length - 1]).toEqual({ value: "2027-01-05", label: "Tue, Jan 5" })
   })
 })
 

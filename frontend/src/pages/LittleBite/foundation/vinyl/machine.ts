@@ -17,7 +17,7 @@ import type { Vec } from './geometry'
  * One sticker may hold the heap's invitation: once every sticker is down it rests with a corner
  * lifted, until the visitor first touches any sticker.
  *
- * Positions are the sticker's centre in fractions of the heap's box (`heap.ts`), so a resize keeps
+ * Positions are the sticker's center in fractions of the heap's box (`heap.ts`), so a resize keeps
  * a moved sticker where it was on the composition. Nothing here knows about pixels, springs or
  * time: the scene animates toward whatever the phase says and answers with `settled`.
  */

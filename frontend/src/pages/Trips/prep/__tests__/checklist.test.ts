@@ -103,7 +103,7 @@ describe("edits", () => {
   })
 
   it("compares text ignoring case, spacing and curly quotes", () => {
-    expect(hasText([entry("a", "Tell your bank you’re travelling")], "tell your BANK  you're travelling")).toBe(true)
+    expect(hasText([entry("a", "Tell your bank you’re traveling")], "tell your BANK  you're traveling")).toBe(true)
     expect(hasText([entry("a", "Socks")], "Sock")).toBe(false)
   })
 })
@@ -129,7 +129,7 @@ describe("suggestChecklist", () => {
         { text: "Download offline maps", group: "todo" },
         { text: "Buy travel insurance", group: "todo" },
         { text: "Set up an eSIM or roaming", group: "todo" },
-        { text: "Tell your bank you’re travelling", group: "todo" },
+        { text: "Tell your bank you’re traveling", group: "todo" },
       ]),
     )
     // Grouped in panel order: packing, then before you go, then documents.
@@ -208,7 +208,7 @@ describe("suggestChecklist", () => {
     expect(texts(tripWith({ nights: 7 }))).toEqual(expect.arrayContaining(["Laundry detergent sheets", "Plan a laundry stop"]))
   })
 
-  it("suggests an adapter only when the traveller's plugs don't fit", () => {
+  it("suggests an adapter only when the traveler's plugs don't fit", () => {
     const seoul = tripWith({ destinations: ["Seoul"], timezone: "Asia/Seoul" })
     expect(texts(seoul, [], "US")).toContain("Power adapter (type C, F)")
     expect(texts(seoul, [], "US")).toContain("Check hair tools and other appliances are dual voltage")
@@ -242,7 +242,16 @@ describe("suggestChecklist", () => {
     expect(out).toContain("Sun hat")
   })
 
-  it("adds nothing the second time round", () => {
+  it("recognizes earlier suggestions saved with British spelling", () => {
+    const trip = tripWith({ items: [makeItem({ title: "Rental car" })] })
+    const license = "Driver’s license (and an international permit if needed)"
+    expect(texts(trip)).toContain(license)
+    const remaining = texts(trip, [{ text: "Driving licence" }, { text: "Tell your bank you’re travelling" }])
+    expect(remaining).not.toContain(license)
+    expect(remaining).not.toContain("Tell your bank you’re traveling")
+  })
+
+  it("adds nothing the second time around", () => {
     const trip = tripWith({
       destinations: ["Tokyo"],
       timezone: "Asia/Tokyo",

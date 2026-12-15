@@ -3,7 +3,7 @@ import type { Sync } from "../editorMachine"
 import { saveWords } from "./saveWords"
 import { save as s } from "./offline.stylex"
 
-// Whether the traveller's edits are safe: one word and a dot, the reason
+// Whether the traveler's edits are safe: one word and a dot, the reason
 // when there is one, and Retry when trying again could help. The status
 // line is always in the page so screen readers hear each change.
 

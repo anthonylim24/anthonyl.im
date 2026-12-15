@@ -1,7 +1,7 @@
 /*
  * The vinyl sticker's geometry, pure: its silhouette as polygons, hit-testing, and the peel.
  *
- * Units are px in the sticker's own frame: the die-cut box centred on the origin, x right, y down,
+ * Units are px in the sticker's own frame: the die-cut box centered on the origin, x right, y down,
  * before the sticker's tilt. The peel is the classic page curl: a straight fold line with unit
  * normal `n` (pointing at the edge being lifted) at `p·n = d`. Points with `p·n ≤ d` stay on the
  * page. Points past it wrap a cylinder of radius `R` standing on the line, and past half its
@@ -37,7 +37,7 @@ const len = (a: Vec) => Math.hypot(a.x, a.y)
 
 /**
  * The kiss-cut outline from the manifest (`M x y C … Z` in a box 1 wide and h/w tall) as rings in
- * px about the centre of a die-cut box `width × height`. Each cubic adds its midpoint and its end.
+ * px about the center of a die-cut box `width × height`. Each cubic adds its midpoint and its end.
  */
 export function outlineShape(d: string, width: number, height: number): Shape {
   const tokens = d.match(/[MLCZmlcz]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? []
@@ -365,7 +365,7 @@ export function curlRadius(width: number, height: number): number {
   return Math.max(7, Math.min(26, 0.1 * Math.min(width, height)))
 }
 
-/** A sticker placed in the scene: its centre, tilt (radians) and scale. */
+/** A sticker placed in the scene: its center, tilt (radians) and scale. */
 export interface Placed {
   cx: number
   cy: number

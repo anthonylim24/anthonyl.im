@@ -123,7 +123,7 @@ export const c = stylex.create({
     // fade is the bottom padding's height: at rest nothing readable is in it.
     maskImage: "linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent)",
   },
-  // Empty state: set like a page of the atlas, not a centred mascot.
+  // Empty state: set like a page of the atlas, not a centered mascot.
   empty: {
     display: "flex",
     minHeight: "100%",

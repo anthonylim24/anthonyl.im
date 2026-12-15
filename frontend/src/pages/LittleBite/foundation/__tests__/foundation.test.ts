@@ -102,7 +102,7 @@ describe('sticker sizes', () => {
       expect(cellScale(id), id).toBeLessThanOrEqual(width)
     }
   })
-  it('names the baked files, honouring the formats flag', () => {
+  it('names the baked files, honoring the formats flag', () => {
     const face = stickerSrcSet('croissant', 'face')
     expect(face.webp).toContain('/littlebite/stickers/croissant/face-320.webp')
     expect(face.webp).toContain('/littlebite/stickers/croissant/face-1040.webp')

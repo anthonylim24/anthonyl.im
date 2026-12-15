@@ -407,7 +407,7 @@ function RoomView({ trip, token, share, online }: JourneyTools) {
       if (loading || ctrl.signal.aborted || (document.hidden && !pending)) return
       loading = true
       // Only stop polls on navigation. Finish an in-flight vote even after the
-      // traveller switches tools. Retry just that choice, never an old ballot.
+      // traveler switches tools. Retry just that choice, never an old ballot.
       const deadline = withDeadline(pending ? undefined : ctrl.signal, 15_000)
       try {
         const current = await joinRoom(token, trip.id, focus, pending, deadline.signal)

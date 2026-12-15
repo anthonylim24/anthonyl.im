@@ -104,7 +104,7 @@ function Block({ block, pct, delay, reduce }: { block: RibbonBlock; pct: (minute
   const home = block.to ?? block.from
   if (!home) return null
   const gone = block.motion === "remove" || block.motion === "leave"
-  // A block only nudged to another lane by its neighbours keeps no ghost: its time didn't change.
+  // A block only nudged to another lane by its neighbors keeps no ghost: its time didn't change.
   const retimed = block.motion === "travel" && block.from && block.to && (block.from.start !== block.to.start || block.from.end !== block.to.end)
   const ghost = block.from && (retimed || gone) ? block.from : null
   const ghostTo = block.motion === "travel" ? RETIMED_GHOST : LEFT_GHOST

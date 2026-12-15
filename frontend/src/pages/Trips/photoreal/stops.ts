@@ -179,7 +179,7 @@ export function announcement(stop: Stop, count: number): string {
 /** Show "you" only when you could plausibly be on this map. */
 export const NEARBY_M = 50_000
 
-/** Distance from the traveller to the nearest stop, in metres (Infinity with no stops). */
+/** Distance from the traveler to the nearest stop, in meters (Infinity with no stops). */
 export function distanceToStops(user: LngLat, stops: readonly LngLat[]): number {
   let nearest = Infinity
   for (const stop of stops) nearest = Math.min(nearest, distanceMeters(user, stop))

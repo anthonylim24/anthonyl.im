@@ -54,7 +54,7 @@ export const tokens = stylex.create({
   },
 })
 
-/** The stock: paper colour under its tooth. Fields never carry the tooth. */
+/** The stock: paper color under its tooth. Fields never carry the tooth. */
 export const ground = stylex.create({
   paper: {
     backgroundColor: 'var(--lb-paper)',
@@ -71,7 +71,7 @@ export const ground = stylex.create({
 
 /** Page frame: margins, the 4 / 12 column grid, a paper section's padding. */
 export const frame = stylex.create({
-  /** Content box: 1312px at most, centred, inside the page margins. */
+  /** Content box: 1312px at most, centered, inside the page margins. */
   container: {
     boxSizing: 'border-box',
     width: '100%',
@@ -95,7 +95,7 @@ export const frame = stylex.create({
   paperSection: {
     paddingBlock: 'clamp(56px, 7vw, 112px)',
   },
-  /** A 2px rule across its box, in the text colour of the ground it is on. Under a head. */
+  /** A 2px rule across its box, in the text color of the ground it is on. Under a head. */
   rule: {
     height: 'var(--lb-rule)',
     width: '100%',

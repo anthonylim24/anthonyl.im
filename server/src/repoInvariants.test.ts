@@ -149,7 +149,7 @@ describe("modules", () => {
   })
 })
 
-describe("licences", () => {
+describe("licenses", () => {
   test("the lab footer keeps the three-blocks Required Notice (PolyForm Noncommercial)", () => {
     const landing = read("frontend/src/pages/Landing/Landing.tsx")
     expect(landing).toContain("PolyForm Noncommercial 1.0.0")

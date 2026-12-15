@@ -159,7 +159,7 @@ export function flightAt(p: number, id: ScanFood): number {
   return span(p, TIMELINE.foods[id].flight)
 }
 
-/** A level box: its centre and its size. */
+/** A level box: its center and its size. */
 export interface Box {
   cx: number
   cy: number
@@ -168,7 +168,7 @@ export interface Box {
 }
 
 export interface Pose {
-  /** Centre. */
+  /** Center. */
   x: number
   y: number
   /** Relative to the box it left from. */
@@ -213,7 +213,7 @@ export function flightPose(from: Box, to: Box, tilt: number, lift: number, t: nu
 
 /**
  * How wide each food's recorded bounds are beside its baked sticker's die-cut box, and where the
- * bounds' centre falls from the box's (as shares of the box's width). Fitted against the baked
+ * bounds' center falls from the box's (as shares of the box's width). Fitted against the baked
  * files, so the sticker's food lies on the studio layer laid over the print (outlines.py).
  */
 export const REGISTER: Record<ScanFood, { fit: number; dx: number; dy: number }> = {

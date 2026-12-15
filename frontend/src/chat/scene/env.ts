@@ -49,7 +49,7 @@ export function easePlace(u: PlaceUniforms, spec: PlaceSpec | null, k: number) {
   }
   // Arriving from the studio there is nothing to blend from: take the place's look at once and let the
   // share alone fade it in. Tested after the first step, the share had already passed 0.02, so the sky
-  // faded in from the studio's cream and its sun from nothing, which over a night page read as a grey
+  // faded in from the studio's cream and its sun from nothing, which over a night page read as a gray
   // veil with a brown disc in it.
   const snap = u.amount.value < 0.02 ? 1 : k
   to(u.amount, spec ? 1 : 0)
@@ -153,7 +153,7 @@ export function backdropMaterial(u: PlaceUniforms) {
   const d = length(o)
   const disc = aaStep(d.sub(0.07), 0.004)
   const orb = u.orbColor as unknown as V3
-  // Soft rays that turn slowly round the sun.
+  // Soft rays that turn slowly around the sun.
   const rays = sin(atan(o.y, o.x).mul(14).add(u.time.mul(0.12))).mul(0.5).add(0.5)
   c = c.add(orb.mul(rays.mul(rays).mul(exp(d.mul(-4.2))).mul(0.16)).mul(u.sun))
   c = c.add(orb.mul(exp(d.mul(-9)).mul(0.3)).mul(u.sun))

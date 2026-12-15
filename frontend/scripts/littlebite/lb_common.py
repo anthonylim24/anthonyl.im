@@ -17,7 +17,7 @@ FOODS = [
     ("beef-noodle-soup", "Beef noodle soup", 423, 25.735356, 47.431951, 14.041736, "Lunch", 5, [320, 640, 960]),
     ("cupcake", "Cupcake", 275, 2.222652, 41.948635, 11.582832, "Snack", -6, [320, 640, 960]),
 ]
-# days, tilt (the first three are the storyboard's -4, +3, -5; neighbours alternate sign)
+# days, tilt (the first three are the storyboard's -4, +3, -5; neighbors alternate sign)
 STREAKS = [(3, -4), (7, 3), (14, -5), (30, 4), (100, -3), (365, 5)]
 STREAK_WIDTHS = [200, 400]
 
@@ -105,7 +105,7 @@ def contours(mask):
         poly = _trace(m, sx, sy)
         im = Image.new("1", (m.shape[1], m.shape[0]), 0)
         if len(poly) >= 3:
-            # corner (x, y) is the top-left of pixel (x, y); shift so pixel centres inside are filled
+            # corner (x, y) is the top-left of pixel (x, y); shift so pixel centers inside are filled
             ImageDraw.Draw(im).polygon([(px - 0.5, py - 0.5) for px, py in poly], fill=1)
         filled = np.array(im, dtype=bool)
         filled[sy, sx] = True

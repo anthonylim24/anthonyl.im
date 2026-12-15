@@ -174,7 +174,7 @@ describe("sameName", () => {
     ["Bukhansan National Park", "Bukhansan National Park", true],
     ["Café de Flore", "Cafe de Flore", true],
     ["경복궁", "경복궁", true],
-    // Containment is not sameness: these are kilometres apart.
+    // Containment is not sameness: these are kilometers apart.
     ["Seoul Forest", "Seoul", false],
     ["Hangang Park", "Yeouido Hangang Park", false],
     ["ブルーボトル", "プルーボトル", false],
@@ -277,7 +277,7 @@ describe("createGooglePlaceDetails", () => {
     expect(await createGooglePlaceDetails(KEY, google.fetchImpl)({ placeId: PALACE_ID })).toBeNull()
   })
 
-  it("never looks a closed place up again by name: that finds a neighbour", async () => {
+  it("never looks a closed place up again by name: that finds a neighbor", async () => {
     const google = fakeGoogle({ details: { ...palace, businessStatus: "CLOSED_PERMANENTLY" } })
     const lookup = createGooglePlaceDetails(KEY, google.fetchImpl)
     const query = { placeId: PALACE_ID, fallback: { name: "Gyeongbokgung", near: { lat: 37.5796, lng: 126.977 } } }
@@ -444,7 +444,7 @@ describe("createGooglePlaceDetails", () => {
       expect(google.calls).toHaveLength(1)
     })
 
-    it("takes a park, mountain or neighbourhood of the same name from kilometres off", async () => {
+    it("takes a park, mountain or neighborhood of the same name from kilometers off", async () => {
       const park = { lat: 37.6584, lng: 126.978 }
       // Google's point for the park, 4.7 km from where the idea was pinned (measured).
       const hit = { id: "ChIJBukhansanNationalPk", displayName: { text: "Bukhansan National Park" }, location: { latitude: 37.6994, longitude: 126.9906 }, primaryType: "national_park" }
@@ -466,7 +466,7 @@ describe("createGooglePlaceDetails", () => {
       // A city is not a park, and containment is not the same name (measured distances).
       ["Seoul Forest", { lat: 37.5444, lng: 127.0374 }, { id: "ChIJSeoulCityPlaceId01", displayName: { text: "Seoul" }, location: { latitude: 37.5503, longitude: 126.9971 }, primaryType: "locality" }],
       ["Hangang Park", { lat: 37.5172, lng: 126.9938 }, { id: "ChIJYeouidoHangangPark1", displayName: { text: "Yeouido Hangang Park" }, location: { latitude: 37.5284, longitude: 126.9326 }, primaryType: "park" }],
-    ])("never takes %s for a bigger area kilometres off", async (name, at, hit) => {
+    ])("never takes %s for a bigger area kilometers off", async (name, at, hit) => {
       const google = fakeGoogle({ search: [hit as RawDetails] })
       expect(await createGooglePlaceDetails(KEY, google.fetchImpl)({ name, near: at })).toBeNull()
       expect(google.calls).toHaveLength(1)

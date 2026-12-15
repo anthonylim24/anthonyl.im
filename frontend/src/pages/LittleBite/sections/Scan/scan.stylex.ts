@@ -8,14 +8,14 @@ import * as stylex from '@stylexjs/stylex'
  * From 900px the stage is the 12-column grid. Columns 1 to 7 hold the lead: the step over the
  * photo, as large as the stage's height allows. Columns 9 to 12 hold the page sheet, its top on
  * the step's, at least as tall as the lead, with the note under it. The stage is as tall as what it
- * holds and rests centred under the bar, so the step follows the hero closely and still stands in
+ * holds and rests centered under the bar, so the step follows the hero closely and still stands in
  * the middle once it is pinned.
  * Under 900px it is one column filling the screen under the bar: the step, the photo, then the
  * sheet running off the stage's foot.
  */
 
 const LARGE = '@media (min-width: 900px)'
-/** From 900px, a stage with room to spare round the lead; and one without. */
+/** From 900px, a stage with room to spare around the lead; and one without. */
 const TALL = '@media (min-width: 900px) and (min-height: 821px)'
 const SHORT = '@media (min-width: 900px) and (max-height: 820px)'
 
@@ -70,7 +70,7 @@ export const scan = stylex.create({
     height: { default: '280svh', [LARGE]: '320svh' },
   },
   // Pinned under the bar. Under 900px it fills the screen below it; from 900px it is as tall as
-  // what it holds and rests centred in that room (`--lb-scan-h`, its height, set by Scan.tsx).
+  // what it holds and rests centered in that room (`--lb-scan-h`, its height, set by Scan.tsx).
   stage: {
     position: 'sticky',
     top: {
@@ -254,7 +254,7 @@ export const scan = stylex.create({
     height: { default: '720px', [LARGE]: '100%' },
     marginTop: { default: 'calc(-50px - clamp(28px, 9.6cqi, 38px) * 1.3)', [LARGE]: 0 },
   },
-  /** A fine line round the sheet, so paper on paper still reads as an object. */
+  /** A fine line around the sheet, so paper on paper still reads as an object. */
   sheetEdge: {
     position: 'absolute',
     inset: 0,

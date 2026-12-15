@@ -87,7 +87,7 @@ describe("DayPanel list warnings", () => {
 })
 
 const LISBON = { lat: 38.71, lng: -9.14 }
-/** A pinned stop `km` north of the centre. */
+/** A pinned stop `km` north of the center. */
 const pinned = (id: string, km: number, time: string, endTime: string) =>
   makeItem({ id, title: id, time, endTime, location: { name: id, lat: LISBON.lat + km / 111.195, lng: LISBON.lng, source: "user" } })
 /** The leg line drawn above a stop, from the one before it. */
@@ -130,7 +130,7 @@ describe("DayPanel rework around the rain", () => {
     expect(document.getElementById("item-it-walk")).toHaveTextContent(/Showers until 5(:00)? PM · 60%/)
   })
 
-  it("is not offered on a trip the traveller cannot edit", () => {
+  it("is not offered on a trip the traveler cannot edit", () => {
     renderDay({ id: "day-1", date: "2026-07-10", items: [lunch, walk] }, { status: "forecast", forecast: SHOWERY })
     expect(screen.queryByRole("button", { name: "Rework around the showers" })).toBeNull()
   })

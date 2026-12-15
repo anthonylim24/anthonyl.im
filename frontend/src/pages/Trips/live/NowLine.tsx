@@ -4,7 +4,7 @@ import { live as s } from "./live.stylex"
 
 /**
  * The "now" marker in today's stop list: a dot on the timeline's gutter and
- * a hairline in the trip's colour, labelled with the time ("HH:mm"). It is an
+ * a hairline in the trip's color, labeled with the time ("HH:mm"). It is an
  * `li` because the stop list is an `ol`; pass `as="div"` anywhere else. Not a
  * live region: the minute changing is not news.
  */

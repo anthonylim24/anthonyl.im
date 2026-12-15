@@ -1148,7 +1148,7 @@ export const stage = stylex.create({
   // The game so far, when there is a hoop or a goal up.
   score: {
     position: 'absolute',
-    // Top centre on a desk; on a phone the hint lives there, so it sits in the bottom corner.
+    // Top center on a desk; on a phone the hint lives there, so it sits in the bottom corner.
     top: { default: 'auto', [DESK]: '18px' },
     bottom: { default: '10px', [DESK]: 'auto' },
     left: { default: '12px', [DESK]: '50%' },

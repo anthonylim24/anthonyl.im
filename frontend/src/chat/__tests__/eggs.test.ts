@@ -24,7 +24,7 @@ describe('typed easter eggs', () => {
     expect(stuntFor('say hi to him for me')).toBeNull()
   })
 
-  it('recognises the Konami code, and only the whole of it', () => {
+  it('recognizes the Konami code, and only the whole of it', () => {
     const code = konami()
     const keys = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b']
     expect(keys.map(code).some(Boolean)).toBe(false)
@@ -32,7 +32,7 @@ describe('typed easter eggs', () => {
     expect(code('a')).toBe(false)
   })
 
-  it('still recognises the Konami code after an extra press of up', () => {
+  it('still recognizes the Konami code after an extra press of up', () => {
     const code = konami()
     const keys = ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b']
     expect(keys.map(code).some(Boolean)).toBe(false)

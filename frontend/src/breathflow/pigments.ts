@@ -2,8 +2,8 @@ import { TECHNIQUE_IDS, type TechniqueId } from '@/lib/constants'
 import { DEFAULT_ORB_THEME_ID, type OrbTheme } from './gamify/orbThemes'
 
 /**
- * Watercolour pigments: each technique paints with its own pair. `mass` is
- * the masstone (full-strength pigment), `glaze` the second colour that drifts
+ * Watercolor pigments: each technique paints with its own pair. `mass` is
+ * the masstone (full-strength pigment), `glaze` the second color that drifts
  * through the wash. Washes dilute these on paper, so they can be deep.
  */
 export interface Pigment {
@@ -13,7 +13,7 @@ export interface Pigment {
 }
 
 export const TECHNIQUE_PIGMENTS: Record<TechniqueId, Pigment> = {
-  [TECHNIQUE_IDS.BOX_BREATHING]: { name: "Indigo & Payne's grey", mass: '#2B3A5E', glaze: '#55657A' },
+  [TECHNIQUE_IDS.BOX_BREATHING]: { name: "Indigo & Payne's gray", mass: '#2B3A5E', glaze: '#55657A' },
   [TECHNIQUE_IDS.CO2_TOLERANCE]: { name: 'Viridian', mass: '#1F7A68', glaze: '#5E9C7F' },
   [TECHNIQUE_IDS.POWER_BREATHING]: { name: 'Quinacridone rose & cadmium orange', mass: '#C23A64', glaze: '#E5793A' },
   [TECHNIQUE_IDS.CYCLIC_SIGHING]: { name: 'Cobalt violet', mass: '#7D4FA3', glaze: '#C08BC2' },
@@ -36,7 +36,7 @@ export function sessionPigment(id: TechniqueId, theme: OrbTheme): Pigment {
 
 const SEAL_INKS = Object.values(TECHNIQUE_PIGMENTS).map((p) => p.mass)
 
-/** Stable wax colour per badge. */
+/** Stable wax color per badge. */
 export function sealInk(id: string): string {
   let h = 0
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0

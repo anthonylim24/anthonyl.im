@@ -2,7 +2,7 @@ import { Building2, Landmark, MapPin, Martini, ShoppingBag, Ticket, Trees, Utens
 import { ITEM_THEMES, type ItemTheme, type ItineraryItem } from "../types"
 
 // What kind of outing a wishlist idea is: the wishlist's filter chips and
-// its "Group by type" headings. The traveller's own pick (`item.theme`)
+// its "Group by type" headings. The traveler's own pick (`item.theme`)
 // always wins; without one the theme is read from the place itself, and
 // anything this cannot tell lands in "Other" rather than a wrong guess.
 
@@ -48,7 +48,7 @@ const EXACT: Record<string, FromCategory> = {
   restaurant: { theme: "food", vague: false },
   cafe: { theme: "food", vague: false },
   bakery: { theme: "food", vague: false },
-  // Gwangjang, Borough, La Boqueria: a market a traveller saves is mostly for eating
+  // Gwangjang, Borough, La Boqueria: a market a traveler saves is mostly for eating
   // (the server's own meal signals count it as food too). A flea market says so by name.
   market: { theme: "food", vague: false },
   bar: { theme: "nightlife", vague: false },
@@ -172,7 +172,7 @@ export function themeFromName(name: string): ItemTheme | null {
 }
 
 /**
- * The wishlist theme of an idea: the traveller's pick; else a telling
+ * The wishlist theme of an idea: the traveler's pick; else a telling
  * category; else what a booking is for; else a telling word in its name;
  * else a vague category's likely theme; else "other".
  */
@@ -190,6 +190,6 @@ export function themeOf(item: Pick<ItineraryItem, "kind" | "title" | "theme" | "
   return fromCategory?.theme ?? "other"
 }
 
-/** The theme `themeOf` would infer if the traveller had not picked one: the "Automatic (…)" choice. */
+/** The theme `themeOf` would infer if the traveler had not picked one: the "Automatic (…)" choice. */
 export const inferredTheme = (item: Pick<ItineraryItem, "kind" | "title" | "theme" | "location" | "reservation">) =>
   themeOf({ ...item, theme: undefined })

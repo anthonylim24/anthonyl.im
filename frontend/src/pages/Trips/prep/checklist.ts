@@ -205,7 +205,7 @@ export function suggestChecklist(
   if (texts.some((t) => CAR.test(t))) {
     add(
       "documents",
-      home && abroad.length === 0 ? "Driving licence" : "Driving licence (and an international permit if needed)",
+      home && abroad.length === 0 ? "Driver’s license" : "Driver’s license (and an international permit if needed)",
       /driving licen[cs]e|driver.?s licen[cs]e/i,
     )
   }
@@ -218,7 +218,7 @@ export function suggestChecklist(
 
   // Before you go
   if (home && abroad.length > 0) add("todo", "Check visa and entry requirements")
-  if (!domestic) add("todo", "Tell your bank you’re travelling")
+  if (!domestic) add("todo", "Tell your bank you’re traveling", /tell\s+your\s+bank\s+you['’‘]re\s+travelling\b/i)
   add("todo", "Download offline maps")
   add("todo", "Buy travel insurance")
   if (!domestic) add("todo", "Set up an eSIM or roaming")
@@ -244,7 +244,7 @@ function key(text: string): string {
 }
 
 /**
- * "Power adapter (type C, F)" for the sockets the traveller's plugs don't fit;
+ * "Power adapter (type C, F)" for the sockets the traveler's plugs don't fit;
  * nothing when they fit everywhere; a generic line when either end is unknown.
  */
 function adapterText(home: Country | undefined, destinations: readonly Country[], abroad: readonly Country[]): string | null {

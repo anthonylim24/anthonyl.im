@@ -15,11 +15,11 @@ import type { Trip } from "./types"
 
 // Every fact the model could get wrong is checked here (stop keys, duplicates,
 // a stop claimed twice, a stop far from the rest of its area), and nothing
-// it says about where things are is used: the centre and reach of an area
+// it says about where things are is used: the center and reach of an area
 // come from its member stops. Nothing is written to the trip; the grouping
 // is kept per trip in memory, one model call at a time per trip.
 //
-// As in `suggestDays.ts`, the traveller's text sits in one nonce-marked data
+// As in `suggestDays.ts`, the traveler's text sits in one nonce-marked data
 // block, every line of it loses booking codes and phone numbers first, stops are
 // named by opaque keys ("s12"), and no user or model text reaches a log.
 
@@ -136,7 +136,7 @@ export function withoutStrays<T extends LatLng>(members: readonly T[]): T[] {
   return members.filter((_, i) => reach[i]! <= limit)
 }
 
-/** The diagonal of the points' bounding box, in metres: how big an area is, for its drawn shape's margin (`hullBuffer`). */
+/** The diagonal of the points' bounding box, in meters: how big an area is, for its drawn shape's margin (`hullBuffer`). */
 function spanM(points: readonly LatLng[]): number {
   if (points.length < 2) return 0
   let [south, north, west, east] = [Infinity, -Infinity, Infinity, -Infinity]

@@ -358,7 +358,7 @@ test.describe('create', () => {
   })
 
   test('the server refuses a trip whose end date is before its start date', async ({ request }) => {
-    const name = uniqueName('idx backwards')
+    const name = uniqueName('idx backward')
     const res = await request.post('/api/trips', {
       headers: AUTH,
       data: { name, destinations: ['Tokyo'], startDate: '2027-03-05', endDate: '2027-03-01', timezone: 'Asia/Tokyo' },

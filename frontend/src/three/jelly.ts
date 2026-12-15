@@ -5,7 +5,7 @@
  * Method to Extract the Rotational Part of Deformations".
  *
  * Every particle is pulled toward where the rest shape would sit under the
- * body's best-fit rotation + (volume-normalised) stretch, so the blob jiggles,
+ * body's best-fit rotation + (volume-normalized) stretch, so the blob jiggles,
  * squashes on the floor, stretches when grabbed, and always springs back.
  *
  * Contacts are solved the position-based way, in small steps: every step
@@ -125,7 +125,7 @@ export class Jelly {
   private readonly aqq: number[]
   private readonly p: Float32Array
   /**
-   * The particles' own best-fit linear map from the rest shape (row-major, volume-normalised), as of
+   * The particles' own best-fit linear map from the rest shape (row-major, volume-normalized), as of
    * the last step: the goal's rotation plus every squash and stretch the body is going through.
    */
   readonly fit = [1, 0, 0, 0, 1, 0, 0, 0, 1]

@@ -324,7 +324,7 @@ function Workspace() {
   )
   /** What this opening of the Instagram import has added: one undo step, one toast. */
   const igRef = useRef({ session: 0, ids: [] as string[], places: 0 })
-  /** Offered after the traveller adds or changes where they sleep. */
+  /** Offered after the traveler adds or changes where they sleep. */
   const [lodgingNudge, setLodgingNudge] = useState<LodgingEntry | null>(null)
   /** Every stay this trip has had while open: one coming back (an undo, a redo, a re-add) is not news. */
   const lodgingRef = useRef<{ tripId: string; entries: LodgingEntry[] } | null>(null)
@@ -414,7 +414,7 @@ function Workspace() {
   }, [nextStep, locked, editor.redo])
 
   // Whatever was open for one day (3D view, "Clear day", the day's AI sheet,
-  // an edit request) does not follow the traveller to another day. A request
+  // an edit request) does not follow the traveler to another day. A request
   // made on the way to a day (the budget, a booking added by hand) is for it.
   const [shownDayId, setShownDayId] = useState(dayId)
   if (shownDayId !== dayId) {
@@ -504,7 +504,7 @@ function Workspace() {
   // so one airport or side trip cannot pull "near here" out to sea.
   const tripFocus = useMemo<LngLat | null>(() => searchCenter(tripPoints, trip?.center), [tripPoints, trip?.center])
 
-  // Search bias for the composer and every stop's place search. Memoised on
+  // Search bias for the composer and every stop's place search. Memoized on
   // the coordinates: a new object per keystroke would re-render every card.
   const nearNow = trip && day ? dayBias(trip, dayIndex, tripFocus) : tripFocus
   const nearLat = nearNow?.lat ?? null
@@ -518,7 +518,7 @@ function Workspace() {
   const board = wide && (exploring || tools || (journey && !split))
   const journeyIds = useMemo(() => journey && trip ? trip.days.flatMap(locatedItems).map(item => item.id) : [], [journey, trip])
   const pins = useMemo(() => (!trip ? [] : day ? dayPins(day, fresh) : tripPins(trip)), [trip, day, fresh])
-  // Where the traveller wakes up and sleeps, drawn on the day map as its
+  // Where the traveler wakes up and sleeps, drawn on the day map as its
   // reference point. Never in `pins`: a hotel is not counted, numbered or toured.
   const stays = useMemo(() => (trip && day ? dayStays(trip, dayIndex) : []), [trip, day, dayIndex])
   const mapPins = useMemo(() => (day ? withStays(day, stays, pins) : pins), [day, stays, pins])
@@ -1046,7 +1046,7 @@ function Workspace() {
           <header {...sx(s.head, "trips-work-head")} hidden={exploring}>
             {orbit && <Postcard seed={trip.id} />}
             <p {...sx(a.eyebrow)}>
-              <span {...sx(s.tripText)}>{timing.phase === "past" ? "Travelled" : timing.label}</span>
+              <span {...sx(s.tripText)}>{timing.phase === "past" ? "Traveled" : timing.label}</span>
               {trip.destinations.join(" · ").toLowerCase() === trip.name.trim().toLowerCase()
                 ? ""
                 : ` · ${trip.destinations.join(" · ")}`}
@@ -1743,7 +1743,7 @@ function WhenOn({ value, children }: { value: LiveValue<boolean>; children: Reac
   return useLiveValue(value) ? children : null
 }
 
-/** The count of unticked things beside Checklist, read as "3 left". */
+/** The count of unchecked things beside Checklist, read as "3 left". */
 function tabBadges(trip: Trip): Partial<Record<OverviewTab, TabBadge>> {
   const badges: Partial<Record<OverviewTab, TabBadge>> = {}
   const open = (trip.checklist ?? []).filter((item) => !item.done).length

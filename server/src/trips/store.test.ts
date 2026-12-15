@@ -70,7 +70,7 @@ type Row = { id: string; owner_id: string; updated_at: string; doc: Trip }
  * A PostgREST stand-in for the `trips` table that refuses what it does not
  * understand (an unknown filter, operator or column answers 400, as
  * PostgREST does for a bad column), so a test cannot pass because the fake
- * ignored a filter. Honours `select` and `Prefer: return=representation`,
+ * ignored a filter. Honors `select` and `Prefer: return=representation`,
  * and counts the bytes each answer carries.
  */
 function fakePostgrest(rows: Row[]) {

@@ -185,7 +185,7 @@ function summarize(trip: Trip, userId: string) {
   }
 }
 
-/** Serialises async work per key inside this process (the server runs as
+/** Serializes async work per key inside this process (the server runs as
  *  one process), for read-check-write sequences the store cannot make
  *  atomic on its own. */
 function createKeyedLock() {
@@ -233,7 +233,7 @@ function draftOntoDates(drafted: TripDay[], now: Pick<Trip, "days" | "startDate"
   return missing.length === 0 ? days : [...days, ...missing].sort((a, b) => a.date.localeCompare(b.date))
 }
 
-/** `drafted` with every stop the traveller added while the draft ran (an id
+/** `drafted` with every stop the traveler added while the draft ran (an id
  *  `planned` did not hold) on the day of its date, in time order. */
 function keepAddedStops(drafted: TripDay[], now: TripDay[], planned: ReadonlySet<string>): TripDay[] {
   const added = new Map(now.map((day) => [day.date, day.items.filter((item) => !planned.has(item.id))]))
@@ -731,7 +731,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
         // Only the draft's own fields land, and on the trip as it is now:
         // sharing changes, a rename or a stop added while the model worked
         // survive. The draft replaces only the stops it was shown, on the
-        // dates the trip still has. What the traveller wrote about a day, and the zone they set for it, belong
+        // dates the trip still has. What the traveler wrote about a day, and the zone they set for it, belong
         // to the date, not the draft: they carry over.
         const next = await mutate(tripId, (fresh) => ({
           ...fresh,
@@ -740,7 +740,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
           appearance: { ...generated.appearance, ...fresh.appearance },
         }))
         if (!next) return { status: 404 as const, body: { error: "trip not found" } }
-        // The draft numbers its days by its own dates; the traveller reads
+        // The draft numbers its days by its own dates; the traveler reads
         // "Day 3" on the trip as it is now, whose dates may have moved.
         const thinDates = new Set(generated.incompleteDays.map((n) => generated.days[n - 1]?.date))
         return {
@@ -753,7 +753,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
         }
       } catch (err) {
         // The provider's own words (URLs, quota and project details) stay in
-        // the log; the traveller gets a sentence.
+        // the log; the traveler gets a sentence.
         console.warn(`[trips/generate] trip=${tripId} failed:`, err instanceof Error ? err.message : err)
         return { status: 502 as const, body: { error: "generation_failed", message: DRAFT_FAILED } }
       } finally {
@@ -774,7 +774,7 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     if (quick) return c.json(quick.body, quick.status)
 
     // The client may leave at any point (closed tab, proxy timeout). Every
-    // write checks `closed` first: enqueueing on a cancelled stream throws,
+    // write checks `closed` first: enqueueing on a canceled stream throws,
     // and from inside a timer that throw is uncaught and ends the process.
     // The draft itself still finishes and is saved.
     const encoder = new TextEncoder()

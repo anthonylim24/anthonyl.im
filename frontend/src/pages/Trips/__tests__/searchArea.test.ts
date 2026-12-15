@@ -76,7 +76,7 @@ describe("dayBias", () => {
     expect(dayBias(tokyoKyoto, 0, fallback)).toEqual({ lat: 35.6595, lng: 139.7005 })
   })
 
-  it("is where the traveller sleeps on a day with no stops", () => {
+  it("is where the traveler sleeps on a day with no stops", () => {
     const moved = { days: days([shibuya], [ryokan], [], []) }
     expect(dayBias(moved, 2, fallback)).toEqual({ lat: 35.0037, lng: 135.7788 })
   })

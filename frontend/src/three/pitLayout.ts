@@ -2,8 +2,8 @@
  * The parts of the ball pit the scene needs without loading the simulation (`swarmHost.ts`, a lazy chunk):
  * where a frame keeps each thing, and how big a pour's balls are.
  *
- * Per colour, `slots` matrices (16 floats) then `slots` tints (3 floats); then one shadow matrix per ball.
- * Ball i is colour `i % colours`, slot `floor(i / colours)`.
+ * Per color, `slots` matrices (16 floats) then `slots` tints (3 floats); then one shadow matrix per ball.
+ * Ball i is color `i % colours`, slot `floor(i / colours)`.
  */
 export const pitLayout = (cap: number, colours: number) => {
   const slots = Math.ceil(cap / colours)
@@ -11,21 +11,21 @@ export const pitLayout = (cap: number, colours: number) => {
   return { slots, matrices: (c: number) => c * per, tints: (c: number) => c * per + slots * 16, shadows: colours * per, length: colours * per + cap * 16 }
 }
 
-/** Balls of colour c among the first `count`. */
+/** Balls of color c among the first `count`. */
 export const pitCountOf = (count: number, colours: number, c: number) => Math.max(0, Math.ceil((count - c) / colours))
 
 /**
- * Which colour each worker batch carries: `many` of them the pour's own, then every other colour once.
+ * Which color each worker batch carries: `many` of them the pour's own, then every other color once.
  * So there are `pitMeshes(colours, many)` batches, not `colours` of them.
  *
- * Equal parts of six pastels is a pit with no colour. Its mean is the beige left over once the six cancel,
+ * Equal parts of six pastels is a pit with no color. Its mean is the beige left over once the six cancel,
  * and that beige's hue is noise -- drop any one of the six and it swings 350 degrees -- so a fill gelled
- * towards it carried the same tint whatever the pit. A pour takes one of the six for a third of its balls
- * instead, and the fill carries that colour (`pitColourOf`).
+ * toward it carried the same tint whatever the pit. A pour takes one of the six for a third of its balls
+ * instead, and the fill carries that color (`pitColourOf`).
  *
- * The dominant's extra batches are its own, never another colour's: fitted into `colours` batches, `many` of
+ * The dominant's extra batches are its own, never another color's: fitted into `colours` batches, `many` of
  * them the dominant's, only `colours - many` were left for the `colours - 1` others and the last of them was
- * bound to no batch at all, so a six-colour pit drew five of its pastels and the sixth could tint the fill
+ * bound to no batch at all, so a six-color pit drew five of its pastels and the sixth could tint the fill
  * only on the one pour in six where it was itself the dominant.
  */
 export const pitPalette = (colours: number, dominant: number, many: number) => {
@@ -37,11 +37,11 @@ export const pitPalette = (colours: number, dominant: number, many: number) => {
 
 const pitOwn = (colours: number, many: number) => Math.max(1, Math.min(colours - 1, Math.floor(many)))
 
-/** How many batches the worker writes for `colours` colours, `many` of them the pour's own colour. */
+/** How many batches the worker writes for `colours` colors, `many` of them the pour's own color. */
 export const pitMeshes = (colours: number, many: number) => pitOwn(colours, many) + colours - 1
 
-/** The pit's colour: the one whose batches hold the most of the balls the frame draws. A tie goes to the
- * pour's own colour, which `pitPalette` puts first. */
+/** The pit's color: the one whose batches hold the most of the balls the frame draws. A tie goes to the
+ * pour's own color, which `pitPalette` puts first. */
 export const pitColourOf = (palette: readonly number[], drawn: readonly number[]) => {
   const by = new Map<number, number>()
   palette.forEach((c, m) => by.set(c, (by.get(c) ?? 0) + (drawn[m] ?? 0)))
@@ -110,7 +110,7 @@ export const pitTopUp = (count: number, pending: number, n: number, cap: number,
   return { size: bed.size, keep: bed.n, pending: Math.min(bed.n, pending + Math.round(n * (bed.n / total))) }
 }
 
-/** Compact the visible instances, preserving each worker batch's colour and occlusion. */
+/** Compact the visible instances, preserving each worker batch's color and occlusion. */
 export function packPit(
   layout: ReturnType<typeof pitLayout>,
   { frame, counts }: { frame: Float32Array; counts: readonly number[] },

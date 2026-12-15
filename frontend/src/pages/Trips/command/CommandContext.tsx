@@ -97,7 +97,7 @@ export function CommandProvider({ children }: { children: ReactNode }) {
     [moveTo],
   )
   // Close, restore focus, then run: a command that opens a dialog or
-  // navigates then starts from where the traveller was, not from the palette.
+  // navigates then starts from where the traveler was, not from the palette.
   const onPaletteClosed = useCallback(() => {
     restoreFocus()
     const command = pending.current

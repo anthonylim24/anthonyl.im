@@ -23,7 +23,7 @@ interface BloomAnchorProps {
 /**
  * The square the bloom lives in. Holds the painted CSS wash and the vector
  * progress stroke (first paint and no-GPU fallback: the live scene paints
- * both itself), and centred content. One rAF loop writes `--bf-amp` and the
+ * both itself), and centered content. One rAF loop writes `--bf-amp` and the
  * stroke offset straight to the DOM, so the 1 Hz engine never re-renders
  * React mid-breath. The loop runs only until the live scene takes over, and
  * while the anchor is on screen.

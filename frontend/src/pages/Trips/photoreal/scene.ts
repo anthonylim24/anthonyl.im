@@ -92,7 +92,7 @@ export interface SceneOptions {
   host: HTMLElement
   /** Receives the stop pins (DOM buttons). Sits over the canvas. */
   pinLayer: HTMLElement
-  /** An element inside the `.trips` token scope, for reading colours. */
+  /** An element inside the `.trips` token scope, for reading colors. */
   tokens: HTMLElement
   mapAngles?: MapAngles
   anchor: LngLat
@@ -112,7 +112,7 @@ export interface SceneOptions {
   onYaw: (bearing: number) => void
   onTilt: (tilted: boolean) => void
   onAttribution: (text: string) => void
-  /** The traveller grabbed the camera. */
+  /** The traveler grabbed the camera. */
   onInteract: () => void
   /** While the first view streams in: share of its tiles that have arrived, 0–1. */
   onProgress: (progress: number) => void
@@ -266,8 +266,8 @@ export class PhotorealScene {
       minDpr: 1,
       initialDpr: initialDprForTier(tier, deviceDpr),
     })
-    // The log depth buffer lets rooftops a few metres away and a skyline
-    // tens of kilometres off resolve in the same frame.
+    // The log depth buffer lets rooftops a few meters away and a skyline
+    // tens of kilometers off resolve in the same frame.
     this.renderer = new WebGLRenderer({
       antialias: true,
       alpha: false,
@@ -316,7 +316,7 @@ export class PhotorealScene {
         void main() {
           vec3 ray = normalize(vDir);
           float up = clamp(ray.y, 0.0, 1.0);
-          // Forward scattering above the haze, fading to the exact fog colour at the horizon.
+          // Forward scattering above the haze, fading to the exact fog color at the horizon.
           float lobe = max(dot(ray, uSun), 0.0);
           lobe *= lobe;
           lobe *= lobe;
@@ -543,7 +543,7 @@ export class PhotorealScene {
     for (const pin of this.pins) pin.button.classList.toggle("atlas-pin--hot", pin.stop.id === id)
   }
 
-  /** Re-read the theme's colours (call after the light / dark class flips). */
+  /** Re-read the theme's colors (call after the light / dark class flips). */
   setTheme() {
     this.palette = this.readPalette()
     this.applyPalette()
@@ -567,7 +567,7 @@ export class PhotorealScene {
     return !tilted
   }
 
-  /** Stop any camera move the traveller didn't ask for (the idle orbit). */
+  /** Stop any camera move the traveler didn't ask for (the idle orbit). */
   rest() {
     this.orbitUntil = 0
   }
@@ -580,7 +580,7 @@ export class PhotorealScene {
     if (this.goal && this.ready && !this.flight) this.fly(this.poseFor(this.goal, this.currentPose().bearing), 0.5, easeInOutCubic, true)
   }
 
-  /** Show the traveller at a real position, or hide them with `null`. */
+  /** Show the traveler at a real position, or hide them with `null`. */
   setUser(coords: LngLat | null) {
     if (this.disposed) return
     if (!coords) {
@@ -621,7 +621,7 @@ export class PhotorealScene {
     this.invalidate()
   }
 
-  /** Fly to the traveller, if they are on the map. */
+  /** Fly to the traveler, if they are on the map. */
   showUser() {
     if (!this.youLocal || !this.ground) return
     const pose = this.currentPose()
@@ -1105,7 +1105,7 @@ export class PhotorealScene {
       }
     }
     // Every pin is its own compositor layer: rewriting an unchanged z-index or
-    // visibility each frame re-sorted and re-layerised all of them.
+    // visibility each frame re-sorted and re-layerized all of them.
     for (const pin of this.pins) {
       const on = pin.shown && leaders.has(pin)
       if (pin.styled.visible !== on) {
@@ -1164,7 +1164,7 @@ export class PhotorealScene {
     this.renderer.setPixelRatio(this.quality.dpr)
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
-    // Chrome covers part of the view: move the optical centre to the middle of what is left.
+    // Chrome covers part of the view: move the optical center to the middle of what is left.
     const dx = (this.insets.left - this.insets.right) / 2
     const dy = (this.insets.top - this.insets.bottom) / 2
     if (dx || dy) this.camera.setViewOffset(w, h, -dx, -dy, w, h)

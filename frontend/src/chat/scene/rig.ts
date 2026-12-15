@@ -1,9 +1,9 @@
 /**
  * The studio's lighting designer: what Lim and the stage are doing, mapped to how the four studio lights
- * (key, front, fill, rim) and the room's ambient are dialled. Pure data and arithmetic, so the mapping is
+ * (key, front, fill, rim) and the room's ambient are dialed. Pure data and arithmetic, so the mapping is
  * tested without a renderer; `lighting.ts` applies the result to the lights and the analytic proxies.
  *
- * Gels are soft (a share of a colour normalised to its brightest channel, so a gel tints and never dims),
+ * Gels are soft (a share of a color normalized to its brightest channel, so a gel tints and never dims),
  * and every change eases: the rig is a person turning dials, never a switch.
  */
 import * as THREE from 'three/webgpu'
@@ -21,13 +21,13 @@ export type RigInput = {
   placeKey: THREE.Color
   /** The place's high sky: the fill's gel and the room's ambient there. */
   placeSky: THREE.Color
-  /** The mean colour of the toys in play, or null with none: the fill picks it up as a bounce. */
+  /** The mean color of the toys in play, or null with none: the fill picks it up as a bounce. */
   toys: THREE.Color | null
   /** A reveal's swell, 0 to 1 and back (`swell`). */
   pop: number
   /** Where the action is (world): a toy in flight or in hand, a landing, the pit pouring; null with none. The key follows it. */
   focus: THREE.Vector3 | null
-  /** How much of the stage the ball pit fills, 0 to 1, and its balls' mean colour: the fill and the room pick it up. */
+  /** How much of the stage the ball pit fills, 0 to 1, and its balls' mean color: the fill and the room pick it up. */
   pit: number
   pitColor: THREE.Color
   /** A landing's warm pop, 0 to 1 (`Flash`), already eased: applied on top of the eased dials (`flashed`). */
@@ -83,7 +83,7 @@ type Dial = { key: number; front: number; fill: number; rim: number; env: number
 
 /**
  * Each cue as a multiplier on the day/night level and a gel on some lights. Bold enough that the cue
- * reads with the face hidden (in the jelly's colour, its edge and the floor's pool), never a coloured room:
+ * reads with the face hidden (in the jelly's color, its edge and the floor's pool), never a colored room:
  * a gel is a tint by `gel`'s rule, and the room's ambient only steps.
  */
 export const CUES: Record<Cue, Dial> = {
@@ -95,7 +95,7 @@ export const CUES: Record<Cue, Dial> = {
   // Warm gold key, a rosy fill and a pink rim.
   happy: { key: 1.22, front: 1.1, fill: 1.08, rim: 1.7, env: 1.03, keyGel: ['#FFC488', 0.85], fillGel: ['#FFC4DA', 0.6], rimGel: ['#FF9CC4', 0.9], sweep: 0 },
   // The key cools and dips, the fill turns blue, the room steps down a little. The mood is carried by the
-  // colour, not by the level: at 0.62 key and 0.8 env the floor under Lim fell 72 levels, which is a lot
+  // color, not by the level: at 0.62 key and 0.8 env the floor under Lim fell 72 levels, which is a lot
   // of gloom for a page someone is reading text on.
   sad: { key: 0.78, front: 0.86, fill: 1.3, rim: 1.25, env: 0.9, keyGel: ['#BCCEFF', 0.85], fillGel: ['#9DB6FF', 0.9], rimGel: ['#A8BEFF', 0.8], sweep: 0 },
   // A low warm night-light.
@@ -113,9 +113,9 @@ export const POP_S = 1.4
 /** A place's sun tints the key this far, its sky the fill and the room. */
 const PLACE_KEY = 0.55
 const PLACE_SKY = 0.4
-/** The toys' mean colour on the fill. */
+/** The toys' mean color on the fill. */
 const TOY_BOUNCE = 0.18
-/** A full ball pit's colour on the fill, and on the room's light: a floor of gumballs throws a lot of colour up. */
+/** A full ball pit's color on the fill, and on the room's light: a floor of gumballs throws a lot of color up. */
 const PIT_BOUNCE = 0.4
 const PIT_SKY = 0.2
 /** How far the key leans toward the action, per unit of the action's distance across the stage, and at most (radians). */
@@ -187,7 +187,7 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   const place = THREE.MathUtils.clamp(input.place, 0, 1)
   out.keyColor.set(BASE.key).lerp(scratch.set(BASE.nightKey), n)
   gel(out.keyColor, input.placeKey, PLACE_KEY * place)
-  // A place's sun already colours the key: the cue's gel gives way to it a little, or gold on gold turns orange.
+  // A place's sun already colors the key: the cue's gel gives way to it a little, or gold on gold turns orange.
   if (d.keyGel) gel(out.keyColor, d.keyGel[0], d.keyGel[1] * g * (1 - 0.35 * place))
   gel(out.keyColor, POP_GEL, 0.6 * pop)
   out.frontColor.set(BASE.front)
@@ -197,7 +197,7 @@ export function rigTarget(input: RigInput, out: Levels): Levels {
   gel(out.fillColor, input.placeSky, PLACE_SKY * place)
   if (input.toys) gel(out.fillColor, input.toys, TOY_BOUNCE * g)
   const pit = THREE.MathUtils.clamp(input.pit, 0, 1)
-  // The pour's own colour, which the pit shows most of (`pitColourOf`): a ball colour, so it needs no help.
+  // The pour's own color, which the pit shows most of (`pitColourOf`): a ball color, so it needs no help.
   gel(out.fillColor, input.pitColor, PIT_BOUNCE * pit * g)
   if (d.fillGel) gel(out.fillColor, d.fillGel[0], d.fillGel[1] * g)
   out.rimColor.set(BASE.rim)

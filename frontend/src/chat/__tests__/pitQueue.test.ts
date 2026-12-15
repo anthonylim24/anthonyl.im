@@ -319,7 +319,7 @@ describe("how fast a body went, for the gap the balls are about to cover", () =>
   })
 
   it('still throws the balls off a body that really went somewhere', () => {
-    // A hop: a metre up over the gap, and going up when it was read.
+    // A hop: a meter up over the gap, and going up when it was read.
     expect(speed([0, 1.8, 0], [0, 0.8, 0], [0, 5, 0], 1)[1]).toBeCloseTo(1, 5)
     // A short gap: the two readings agree, which is every machine that keeps its frame rate.
     expect(speed([0, 0.9, 0], [0, 0.8, 0], [0, 6, 0], 1 / 60)[1]).toBeCloseTo(6, 5)

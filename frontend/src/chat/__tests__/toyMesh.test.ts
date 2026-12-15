@@ -50,7 +50,7 @@ describe('toy meshes', () => {
     expect(mesh.groups).toEqual([{ start: 0, count: 3, color: '#F0524F', glass: false }])
   })
 
-  it('reads a glass part apart from its colour', () => {
+  it('reads a glass part apart from its color', () => {
     const mesh = parseToyMesh(encode([0, 0, 0, 1, 0, 0, 0, 2, -1], [0, 1, 2], [[0, 3, (1 << 24) | 0xddf3ff]]))
     expect(mesh.groups).toEqual([{ start: 0, count: 3, color: '#DDF3FF', glass: true }])
   })
@@ -94,7 +94,7 @@ describe('toy meshes', () => {
     expect(catalogKey(cleanItem(JSON.parse(JSON.stringify(ITEMS[key].spec)))!)).toBe(key)
   })
 
-  it('stands the model where the parts stand, centred on them', () => {
+  it('stands the model where the parts stand, centered on them', () => {
     const spec = ITEMS.cactus.spec
     const fit = boundsOf(fitToyMesh(shipped('cactus'), spec))
     const item = itemBounds(spec)

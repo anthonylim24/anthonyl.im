@@ -143,7 +143,7 @@ function Copied({ stamp }: { stamp: number | null }) {
 const WORD_SIZE = 'clamp(96px, 15vw, 240px)'
 const WORD_GAP = `max(28px, ${WORD_SIZE} * 0.24)`
 
-/** Half the room the first screen leaves round the words from 900px; the top takes a little more, clear of the bar. */
+/** Half the room the first screen leaves around the words from 900px; the top takes a little more, clear of the bar. */
 const DESK_ROOM = `50svh - (0.84 * ${WORD_SIZE} + ${WORD_GAP} + 44px) / 2 - (${HANG} + 12px) / 2`
 
 const styles = stylex.create({
@@ -158,7 +158,7 @@ const styles = stylex.create({
     },
     // From 900px, beside the words, the mark stands higher on the field, so the paper under the field
     // is no deeper than the mark needs. 108px puts the stamp under its corner wholly on the field
-    // (its foot is 97px under the disc's centre), never astride the edge.
+    // (its foot is 97px under the disc's center), never astride the edge.
     '--mark-lift': { default: '0px', '@media (min-width: 900px)': '108px' },
   },
   content: {
@@ -168,7 +168,7 @@ const styles = stylex.create({
     justifyContent: 'center',
     alignItems: 'flex-start',
     // From 900px the words and the whole mark share the first screen: in a short window the field
-    // gives up the room round the words (the word's box, the gap, the 44px button; under the field,
+    // gives up the room around the words (the word's box, the gap, the 44px button; under the field,
     // the mark's lower part and 12px of paper).
     paddingTop: { default: 'clamp(72px, 10vw, 160px)', '@media (min-width: 900px)': `clamp(72px, min(10vw, ${DESK_ROOM} + 8px), 160px)` },
     // Under 900px the mark stands under the words, so the field keeps the mark's upper half clear of them.

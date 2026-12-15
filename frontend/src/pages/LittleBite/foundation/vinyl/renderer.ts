@@ -26,7 +26,7 @@ export interface VinylTextures {
 
 export interface DrawSticker {
   textures: VinylTextures
-  /** Centre, scene px. */
+  /** Center, scene px. */
   cx: number
   cy: number
   /** Radians. */
@@ -184,7 +184,7 @@ uniform vec3 u_back;
 uniform vec2 u_eye;
 uniform vec2 u_band;
 const float HALF_PI = 1.5707963;
-/** The lamp's light: a warm white, so the band never cools or greys the food under it. */
+/** The lamp's light: a warm white, so the band never cools or grays the food under it. */
 const vec3 WARM = vec3(1.0, 0.95, 0.86);
 /** The lamp's long axis on the page, rising to the right. */
 const vec2 TUBE = vec2(0.766, -0.643);
@@ -286,7 +286,7 @@ void main() {
   if (back) {
     // Paper backing: matte, shaded by how it curves away from the light, as the Closing mark's is.
     float shade = 0.8 + 0.2 * clamp(lit, 0.0, 1.0);
-    // Short paper fibres stay attached to the sheet while it turns.
+    // Short paper fibers stay attached to the sheet while it turns.
     float fibre = detail * (hash(floor(v_local * vec2(0.34, 1.15))) - 0.5);
     // The adhesive side picks up a little of the reversed print,
     // especially along the thin sunlit edge of a fold.
@@ -300,7 +300,7 @@ void main() {
     float onPage = u_contact * (1.0 - smoothstep(0.0, 1.5, v_z));
     alpha = mix(sheet, a, onPage);
     // A curl seen from above is turning away: the further round, the darker.
-    // Lying flat, only the bevel turns from the lamp: its far side dims a little, never to a grey outline.
+    // Lying flat, only the bevel turns from the lamp: its far side dims a little, never to a gray outline.
     bool curling = v_theta > 0.001;
     float shade = (curling ? mix(1.0, lit, 0.6) * (0.6 + 0.4 * sqrt(max(cos(v_theta), 0.0))) : max(mix(1.0, lit, 0.6), 0.87));
     // The crevice at the fold: the page beside it and the curl's own face just past it, darkest
@@ -308,7 +308,7 @@ void main() {
     if (u_crease > 0.0) shade *= 1.0 - 0.22 * pow(clamp(1.0 - abs(v_s) / u_crease, 0.0, 1.0), 2.0);
     // Printed vinyl under the lamp: where the eye sees the lamp mirrored, the print takes more
     // warm light and the laminate adds its reflection. The rolled die-cut edge catches it a little
-    // more. Outside the band the print keeps its own colour.
+    // more. Outside the band the print keeps its own color.
     float bend = smoothstep(0.01, 0.12, 1.0 - n.z);
     vec2 band = bandAt(n) * grain * sheet * (1.0 + 0.5 * bend);
     color = base * shade;

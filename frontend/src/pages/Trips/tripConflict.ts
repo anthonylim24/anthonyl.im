@@ -19,7 +19,7 @@ export const isTripConflict = (err: unknown): err is TripConflictError & { trip:
 
 /**
  * The server can't store this change (a 400 from its schema, or a link
- * name someone else has). `message` says what to fix, in the traveller's
+ * name someone else has). `message` says what to fix, in the traveler's
  * words; sending the same trip again would fail the same way.
  */
 export class TripRefusedError extends Schema.TaggedError<TripRefusedError>()("TripRefusedError", {
@@ -30,8 +30,8 @@ export const isTripRefused = (err: unknown): err is TripRefusedError => err inst
 
 /**
  * `/generate` would not start a draft: one is already being written for the
- * trip, or the traveller asked for too many in a short time. Nothing on the
- * trip changed; `message` says so in the traveller's words.
+ * trip, or the traveler asked for too many in a short time. Nothing on the
+ * trip changed; `message` says so in the traveler's words.
  */
 export class DraftRefusedError extends Schema.TaggedError<DraftRefusedError>()("DraftRefusedError", {
   message: Schema.String,

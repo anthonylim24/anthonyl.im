@@ -1,7 +1,7 @@
 import { foldText } from "./command/commands"
 import type { CityResult } from "./geocode"
 
-// Matching a typed place name to a geocoder result without the traveller
+// Matching a typed place name to a geocoder result without the traveler
 // picking one. Only an unmistakable match counts: the result's name is the
 // typed name (case, accents and Hangul composition aside), so "Kyoto" finds
 // Kyōto but "Seoul station" never quietly becomes Seoul.

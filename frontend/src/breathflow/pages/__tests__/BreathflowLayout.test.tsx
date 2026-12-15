@@ -34,7 +34,7 @@ describe('BreathflowLayout', () => {
     expect(document.querySelector('header')).not.toHaveAttribute('inert')
   })
 
-  it('paints the browser chrome in the paper colours', () => {
+  it('paints the browser chrome in the paper colors', () => {
     const canvas = [...indexCss.matchAll(/--bw-canvas:\s*(#[0-9A-Fa-f]{6})/g)].map((match) => match[1].toUpperCase())
     expect(canvas).toEqual([BREATHFLOW_THEME_COLORS.light, BREATHFLOW_THEME_COLORS.dark])
   })

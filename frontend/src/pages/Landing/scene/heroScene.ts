@@ -75,7 +75,7 @@ const CAM_Z = 9
 const BACKDROP_Z = -2.6
 
 function paintEnvironment(): THREE.CanvasTexture {
-  // Equirect studio: warm-grey room, two long softboxes and a floor bounce.
+  // Equirect studio: warm-gray room, two long softboxes and a floor bounce.
   const w = 1024
   const h = 512
   const cv = document.createElement('canvas')
@@ -189,7 +189,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
   normalTex.wrapS = normalTex.wrapT = THREE.RepeatWrapping
 
   const uLight = uniform(new THREE.Vector3(-0.55, 0.6, 0.6).normalize())
-  // Centre, inverse projected radius and glass strain on the card.
+  // Center, inverse projected radius and glass strain on the card.
   const footprint = uniform(new THREE.Vector4(0, 0, 1, 0))
   const backdropMat = new THREE.MeshBasicNodeMaterial()
   {
@@ -422,7 +422,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const dist = CAM_Z - BACKDROP_Z
     const bh = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * dist * BACKDROP_OVERSCAN
     backdrop.scale.set(bh * camera.aspect, bh, 1)
-    // Desktop: droplet sits right of the headline. Portrait: lower centre.
+    // Desktop: droplet sits right of the headline. Portrait: lower center.
     const t = layoutBlend(camera.aspect)
     home.set(THREE.MathUtils.lerp(0, halfW * 0.48, t), THREE.MathUtils.lerp(-halfH * 0.55, 0.05, t), 0)
     R = THREE.MathUtils.lerp(Math.min(halfW * 0.5, halfH * 0.25), Math.min(halfH * 0.46, halfW * 0.28), t)
@@ -552,7 +552,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const sub = 3
     const h = dt / sub
     for (let i = 0; i < sub; i++) {
-      // Centre of mass: underdamped spring toward target.
+      // Center of mass: underdamped spring toward target.
       tmp.copy(target).sub(pos).multiplyScalar(dragging ? 90 : 38).addScaledVector(vel, dragging ? -13 : -6.5)
       vel.addScaledVector(tmp, h)
       pos.addScaledVector(vel, h)

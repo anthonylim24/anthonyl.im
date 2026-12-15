@@ -65,21 +65,21 @@ function countryNames(): Set<string> {
 }
 
 export const isCountry = (part: string) => countryNames().has(normaliseName(withoutNumbers(part)))
-/** A part that is a number and nothing else: a house number ("88", "1-1", "1−1") or a postcode. */
+/** A part that is a number and nothing else: a house number ("88", "1-1", "1−1") or a postal code. */
 const NUMBER = /^\d+(?:[\s\-‐‑–−]\d+)*$/
 /** The shapes postcodes take alone: four digits or more ("03195", "1300-085", "10001-1234"), or Japan's "603-8361". */
 const POSTCODE = /^(?:\d{4,}(?:[\s-]\d{3,4})?|\d{3}-\d{4})$/
 
 /**
  * An address's parts street first, without the country or a part that is
- * only a postcode. Google writes some addresses country first ("Japan,
+ * only a postal code. Google writes some addresses country first ("Japan,
  * 〒150-0041 Tokyo, Shibuya, Jinnan, 1-chōme-22-7"): those are turned round
  * ("1-chōme-22-7, Jinnan, Shibuya, 〒150-0041 Tokyo"). A number alone
  * beside the street is its house number: before it once the address is
  * turned round ("South Korea, Seoul, Jongno-gu, Changgyeonggung-ro, 88" →
  * "88 Changgyeonggung-ro, Jongno-gu, Seoul"), or just after it with more to
  * come ("C/ de Mallorca, 401, L'Eixample"). Last, or further on beside the
- * town or the country, it is a postcode when it is marked 〒 or shaped like one.
+ * town or the country, it is a postal code when it is marked 〒 or shaped like one.
  */
 export function streetFirst(address: string | undefined): string[] {
   const parts = (address ?? "").split(",").map((part) => part.trim()).filter(Boolean)
@@ -96,7 +96,7 @@ export function streetFirst(address: string | undefined): string[] {
 
 /**
  * The town an address ends in: the last part before the country, without
- * its postcode, skipping a state code ("New York, NY 10001, USA" → "New
+ * its postal code, skipping a state code ("New York, NY 10001, USA" → "New
  * York"). Needs at least two parts, so a lone street or venue name is not
  * mistaken for a town; null when nothing is left.
  */
@@ -115,7 +115,7 @@ const plain = (part: string) => normaliseName(part.replace(/\S*\d\S*/g, ""))
 /**
  * "161 Sajik-ro, Jongno District, Seoul, South Korea" in Seoul → "161
  * Sajik-ro, Jongno District"; "Japan, 〒150-0041 Tokyo, Shibuya, Jinnan,
- * 1-chōme-22-7" in Tokyo → "1-chōme-22-7, Jinnan". Never the country or a postcode.
+ * 1-chōme-22-7" in Tokyo → "1-chōme-22-7, Jinnan". Never the country or a postal code.
  */
 export function streetLine(address: string | undefined, area: string | null, name: string): string | null {
   const parts = streetFirst(address)

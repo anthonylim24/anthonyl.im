@@ -12,7 +12,7 @@ Each surface has its own visual identity; all share the craft principles below.
 
 How to design here, in short:
 
-1. **One living thing, and quiet around it.** Each surface has one centrepiece that responds (Lim, the droplet, the cat, the map) and chrome that stays out of its way. Never two vivid moments in one viewport.
+1. **One living thing, and quiet around it.** Each surface has one centerpiece that responds (Lim, the droplet, the cat, the map) and chrome that stays out of its way. Never two vivid moments in one viewport.
 2. **Worlds do not mix.** Each app owns its material, type pair, single accent and motion character. Nothing is shared between them except the standards below.
 3. **Type carries the hierarchy.** One display face with character, one text face that disappears; contrast in big steps of size, weight and tracking.
 4. **One accent, many tinted neutrals.** The accent means one thing. Dark mode is designed, not inverted.
@@ -26,7 +26,7 @@ Each app's first paint is a small scene in its own world, drawn in `index.html` 
 ### Standards
 
 - **Contrast:** WCAG AA. 4.5:1 for text, 3:1 for control edges and focus rings, in both themes.
-- **Reduced motion:** every transform, pulse and camera move honours `prefers-reduced-motion`, keeping the information and dropping the travel.
+- **Reduced motion:** every transform, pulse and camera move honors `prefers-reduced-motion`, keeping the information and dropping the travel.
 - **Touch targets:** at least 44 × 44 px.
 - **Focus:** a visible ring on every interactive element, in the route's accent.
 - **ARIA:** live regions, proper roles and explicit labels on every dynamic surface (the breathing cat, 3D stop pins, status banners).
@@ -84,9 +84,9 @@ Visitors who open `/` (from the landing page or a shared link). Recruiters, pros
 **Emotional goal:** Delight in the first second (Lim pops in, bounces, shakes it off, looks at you), then a reassuring "this person ships" feeling. The mascot is the demo.
 
 ### Aesthetic Direction
-- **Behaviours:** a gentle drag carries Lim as a teardrop.
+- **Behaviors:** a gentle drag carries Lim as a teardrop.
 - **Easter eggs:** keep them discoverable, never required.
-- **Anti-references:** no purple "AI" gradients, no glowing borders, no rainbow typing indicators. Do not reuse the landing's ultramarine, BreathFlow's watercolour or the Trips atlas.
+- **Anti-references:** no purple "AI" gradients, no glowing borders, no rainbow typing indicators. Do not reuse the landing's ultramarine, BreathFlow's watercolor or the Trips atlas.
 
 ### Per-route Tokens
 `--chat-*` in `frontend/src/chat/chat.css`.
@@ -101,7 +101,7 @@ Code: `frontend/src/breathflow/`.
 Wellness enthusiasts and people seeking anxiety / stress relief. They open BreathFlow when they need to decompress, build a daily breathing habit, or access structured breathwork techniques backed by science. The context is often evening wind-down, pre-performance calm, or mid-day stress breaks — moments that demand a UI that feels immediately calming upon launch.
 
 ### Brand Personality
-**Calm, Scientific, Hand-made.** A precision instrument painted by hand: evidence-based protocols, delivered as a living watercolour. Gamification (XP, levels, wax-seal badges) exists to sustain habit, not to entertain.
+**Calm, Scientific, Hand-made.** A precision instrument painted by hand: evidence-based protocols, delivered as a living watercolor. Gamification (XP, levels, wax-seal badges) exists to sustain habit, not to entertain.
 
 **Emotional goals:** Immediate calm (wet paint spreading slowly on paper) and quiet confidence (the bloom fills exactly as long as the breath).
 

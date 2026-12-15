@@ -4,9 +4,9 @@ import { sx } from '@/styles/merge'
 import { frame } from './tokens.stylex'
 
 /*
- * A field is printed flat: one solid colour, hard straight edges, edge to edge, no tooth.
+ * A field is printed flat: one solid color, hard straight edges, edge to edge, no tooth.
  * Accent means today / go. Ink means a day gone by, or nothing about time.
- * Its content keeps the page margins; `edge` children stand centred on its lower edge,
+ * Its content keeps the page margins; `edge` children stand centered on its lower edge,
  * half on the field and half on whatever follows (the field reserves no room for that half).
  */
 
@@ -16,7 +16,7 @@ export interface FieldProps {
   /** CSS min-height of the field, e.g. 'max(78svh, 600px)'. */
   minHeight?: string
   children: ReactNode
-  /** Positioned centred on the field's lower edge (stickers that cross it). */
+  /** Positioned centered on the field's lower edge (stickers that cross it). */
   edge?: ReactNode
   /** Leave the children unwrapped: no content box, no margins. */
   bare?: boolean

@@ -160,7 +160,7 @@ function asClock(value: unknown): string | undefined {
 
 // ── Proposed changes ─────────────────────────────────────────────────────
 //
-// The concierge never edits a trip. It sends a validated batch; the traveller
+// The concierge never edits a trip. It sends a validated batch; the traveler
 // applies it (and can undo it) from the card.
 
 export type ProposalChange =

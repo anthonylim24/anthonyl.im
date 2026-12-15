@@ -111,7 +111,7 @@ def main():
                 full.putalpha(matte)
             full.save(os.path.join(here, "sources", sid + ".webp"), "WEBP", quality=94, method=6, exact=True)
             cut = full.resize((cut.width * 2, cut.height * 2), Image.LANCZOS)
-        start = int(np.argmin(((pts - np.array([PW / 2, PH / 2])) ** 2).sum(1)))   # start nearest the centre
+        start = int(np.argmin(((pts - np.array([PW / 2, PH / 2])) ** 2).sum(1)))   # start nearest the center
         pts = np.roll(pts, -start, axis=0)
         foods.append(dict(id=sid, name=st["name"], d=catmull_rom_path(pts, digits=1), bounds=bounds,
                           labelAt=dict(x=LABEL_AT[sid][0], y=LABEL_AT[sid][1])))

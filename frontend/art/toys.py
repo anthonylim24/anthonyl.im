@@ -1,5 +1,5 @@
-"""Lim's toy box, pre-rendered. Each catalog toy (`ITEMS` in `src/chat/world/spec.ts`) is modelled
-by hand here after the concept sheet in `art/concepts/toybox.webp`, in its catalog colours, and
+"""Lim's toy box, pre-rendered. Each catalog toy (`ITEMS` in `src/chat/world/spec.ts`) is modeled
+by hand here after the concept sheet in `art/concepts/toybox.webp`, in its catalog colors, and
 rendered as a turntable of sorbet plastic in the product studio of `studio.py`.
 
 Headless:  blender -b -P art/toys.py -- <specs.json> <out-dir> [--only a,b] [--frames 24] [--samples 96] [--res 256]
@@ -26,7 +26,7 @@ INK = '#2B2140'
 #: Mesh density for the stage, as a share of the pictures', and the most triangles a stage toy keeps.
 STAGE = 0.6
 BUDGET = 3000
-#: A stage mesh group's colour word holds the colour in its low 24 bits and this bit for glass.
+#: A stage mesh group's color word holds the color in its low 24 bits and this bit for glass.
 GLASS = 1 << 24
 #: How a toy stands on the stage (Euler degrees), where the catalog body is posed unlike the toy built
 #: here. Every other toy stands as built, without the turn its picture is taken at.
@@ -372,7 +372,7 @@ def gumball(k, spec):
 
 
 def beach_ball(k, spec):
-    """Six panels round the poles, each its own faces (so the stage mesh keeps them), and a white cap on each pole."""
+    """Six panels around the poles, each its own faces (so the stage mesh keeps them), and a white cap on each pole."""
     panels = ['#FF7E6B', '#FFFFFF', '#FFD978', '#FFFFFF', '#9FD3FF', '#FFFFFF']
     mats = {c: studio.gummy('beach', c, sss=0.15, rough=0.18) for c in dict.fromkeys(panels)}
     ball = k.sphere(mats[panels[0]], r=0.5, seg=96)
@@ -1581,8 +1581,8 @@ def canonical(verts, tris):
 def export(key, spec, out):
     """Build one toy at stage detail and write `out/<slug>.mesh` for `chat/scene/toyMesh.ts`:
     the 'TOY1' tag; vertex, index and group counts; the bounds; per group its first index, index count
-    and colour; then positions quantised to 16 bits within the bounds, and 16-bit triangle indices.
-    Axes are three.js's (y up, the front toward +z), the toy stands on y = 0 centred on x and z."""
+    and color; then positions quantized to 16 bits within the bounds, and 16-bit triangle indices.
+    Axes are three.js's (y up, the front toward +z), the toy stands on y = 0 centered on x and z."""
     studio.reset()
     kit = Kit(detail=STAGE)
     BUILD[key](kit, spec)

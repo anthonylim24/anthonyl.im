@@ -83,7 +83,7 @@ japan.days.forEach((day: { items: unknown[]; city?: string }, i: number) => {
   day.items = kinds.map((category, k) => {
     const name = `${city} ${category} ${i + 1}.${k + 1}`
     const time = `${String(8 + k * 2).padStart(2, "0")}:${k % 2 ? "30" : "00"}`
-    // A loose loop around the city centre, different every day.
+    // A loose loop around the city center, different every day.
     const angle = (k / kinds.length) * Math.PI * 2 + i
     return {
       ...base,

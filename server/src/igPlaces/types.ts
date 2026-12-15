@@ -48,9 +48,9 @@ export type IgJobEvent =
   /** The worker holding the lock is shutting down: the job goes back to be
    *  claimed at once, and the attempt it was on is not counted. */
   | { type: 'release'; now: string }
-  /** The traveller asks to try a dead job again. */
+  /** The traveler asks to try a dead job again. */
   | { type: 'retry'; now: string }
-  /** The traveller asks to read a finished (or dead) post again from scratch. */
+  /** The traveler asks to read a finished (or dead) post again from scratch. */
   | { type: 'reextract'; now: string }
   /** Another user's places for the same post were copied over. */
   | { type: 'shared'; postId: number };

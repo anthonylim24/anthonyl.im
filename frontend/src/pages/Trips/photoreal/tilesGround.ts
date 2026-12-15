@@ -11,7 +11,7 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js"
 import type { Ground, GroundContext, GroundPalette } from "./ground"
 import { pickFloorHit, YOU_RAY_FAR, YOU_RAY_HEIGHT, type TerrainHit } from "./terrainAnchor"
 
-// Google Photorealistic 3D Tiles, re-centred on the day: the anchor sits at
+// Google Photorealistic 3D Tiles, re-centered on the day: the anchor sits at
 // the origin with +X west, +Z north, +Y up (ReorientationPlugin's frame).
 
 const DEG = Math.PI / 180
@@ -109,7 +109,7 @@ export function createTilesGround(ctx: GroundContext, apiKey: string): Ground {
   // nothing: a hole in the ground. So when a tile fails, hold the nearest
   // ancestor that has a model: with no geometric error it is never refined
   // away, and the missing child is never asked for again. The refusals are
-  // per file and repeatable (the same session loads its neighbours), so
+  // per file and repeatable (the same session loads its neighbors), so
   // there is no retry; the library's `resetFailedTiles()` also throws on
   // tiles it has not preprocessed yet.
   const held = new Set<TileNode>()

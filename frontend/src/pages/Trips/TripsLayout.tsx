@@ -87,7 +87,7 @@ function Checking() {
   )
 }
 
-/** Dev bearer, or no sign-in at all: one local traveller (or a test persona). */
+/** Dev bearer, or no sign-in at all: one local traveler (or a test persona). */
 function LocalGate({ store, children }: { store: DeviceStore; children: GateChildren }) {
   const viewer = useViewer()
   const owner = viewer.id ?? "local"
@@ -234,7 +234,7 @@ function ReportMode({ mode, onMode }: { mode: "live" | "copy"; onMode: (copy: bo
 export function TripsLayout() {
   // The server sets the icon on a full load; arriving from another app by a
   // client-side link keeps that app's icon without this. Trips paints its own
-  // theme colour, so `useFavicon` (which resets it) is not used here.
+  // theme color, so `useFavicon` (which resets it) is not used here.
   useEffect(() => syncFavicon("/trips"), [])
   const { pathname } = useLocation()
   const atIndex = /^\/trips\/?$/.test(pathname)

@@ -80,7 +80,7 @@ const write = (key: string, value: unknown) => {
 /*
  * A catalog toy is saved as the catalog has it, and cleaning it on the way back in changes it (the
  * gumball grows to the size every toy is scaled to), so a spec that cleans to what its catalog
- * entry cleans to is read back as the entry. A recoloured or reshaped one cleans to something else
+ * entry cleans to is read back as the entry. A recolored or reshaped one cleans to something else
  * and stays as it was made. Two differences don't count, because worlds saved before December 2026
  * hold them: the cleaner then lifted the ink to #5F498D, and set a place's dots and rug apart from
  * its floor its own way.

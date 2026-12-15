@@ -62,7 +62,7 @@ describe('rigTarget', () => {
       for (const night of [0, 1]) {
         const l = at({ cue, night, place: 1, toys: new THREE.Color('#FF0000'), pit: 1, pitColor: new THREE.Color('#FFD25E') })
         for (const c of [l.keyColor, l.frontColor, l.fillColor, l.rimColor, l.sky]) {
-          // In sRGB, the brightest channel near 1 and none under 60% of it: a tint, not a coloured lamp.
+          // In sRGB, the brightest channel near 1 and none under 60% of it: a tint, not a colored lamp.
           const { r, g, b } = c.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace)
           expect(Math.max(r, g, b)).toBeGreaterThan(0.85)
           expect(Math.min(r, g, b) / Math.max(r, g, b)).toBeGreaterThan(0.6)
@@ -126,7 +126,7 @@ describe('following the action', () => {
     expect(cur.key - 1.6).toBeLessThan((target.key - 1.6) * 0.1)
   })
 
-  it('bounces the pit\'s colour into the fill and the room, by how full it is', () => {
+  it('bounces the pit\'s color into the fill and the room, by how full it is', () => {
     const pink = new THREE.Color('#FF8FA8')
     const tint = (l: ReturnType<typeof at>) => l.fillColor.r - l.fillColor.b
     expect(tint(at({ pit: 1, pitColor: pink }))).toBeGreaterThan(tint(at({ pit: 0.3, pitColor: pink })))
@@ -134,16 +134,16 @@ describe('following the action', () => {
     expect(at({ pit: 1, pitColor: pink }).sky.r - at({ pit: 1, pitColor: pink }).sky.b).toBeGreaterThan(at().sky.r - at().sky.b)
   })
 
-  it("carries the pit's own colour, and invents none where the pit has none", () => {
-    // A pit of blue gumballs throws blue and one of green throws green: the fill used to be gelled towards
+  it("carries the pit's own color, and invents none where the pit has none", () => {
+    // A pit of blue gumballs throws blue and one of green throws green: the fill used to be gelled toward
     // the mean of all six, which is a beige whose hue is what is left over after they cancel, so every pit
     // threw the same salmon however it was made up.
     const blue = at({ pit: 1, pitColor: new THREE.Color('#9FD3FF') }).fillColor
     const green = at({ pit: 1, pitColor: new THREE.Color('#B7F0A6') }).fillColor
     expect(blue.b - blue.r).toBeGreaterThan(green.b - green.r + 0.04)
     expect(green.g - green.r).toBeGreaterThan(blue.g - blue.r + 0.02)
-    // And a colourless pit adds no colour: it lightens the fill and leaves it the cool one it was, where
-    // forcing the gel's chroma up read a grey as a red and warmed the fill with it.
+    // And a colorless pit adds no color: it lightens the fill and leaves it the cool one it was, where
+    // forcing the gel's chroma up read a gray as a red and warmed the fill with it.
     const grey = at({ pit: 1, pitColor: new THREE.Color('#BFBFBF') }).fillColor
     expect(grey.r - grey.b).toBeLessThan(0)
   })

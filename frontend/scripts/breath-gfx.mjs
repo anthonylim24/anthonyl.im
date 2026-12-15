@@ -7,7 +7,7 @@
  * run it headed under Xvfb; SwiftShader then emulates the GPU on the CPU, so
  * a frame takes the better part of a second and the intervals are a relative
  * GPU-cost proxy, not a frame rate. The steadier proxy is CPU time per frame
- * (`gpuMs`: the GPU process, which is SwiftShader's rasterising; `mainMs`:
+ * (`gpuMs`: the GPU process, which is SwiftShader's rasterizing; `mainMs`:
  * the page's renderer process), since wall-clock intervals stretch with
  * whatever else the machine runs. Pass several URLs to interleave them run
  * by run (A, B, A, B …), so load from other processes hits every side alike.

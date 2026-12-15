@@ -155,7 +155,7 @@ export function duplicateItem(days: TripDay[], dayId: string, itemId: string): T
       ...structuredClone(day.items[idx]!),
       id: `it-${crypto.randomUUID().slice(0, 8)}`,
     }
-    // The wishlist lists the place once: the copy is the traveller's own.
+    // The wishlist lists the place once: the copy is the traveler's own.
     delete copy.fromWishlist
     const items = [...day.items]
     items.splice(idx + 1, 0, copy)
@@ -183,7 +183,7 @@ export function copyItemToDays(days: TripDay[], fromDayId: string, itemId: strin
     if (!targets.has(day.id) || day.items.length >= LIMITS.itemsPerDay) return day
     changed = true
     const copy: ItineraryItem = { ...structuredClone(item), id: makeItem(item.kind).id }
-    // The wishlist lists the place once: the copy is the traveller's own.
+    // The wishlist lists the place once: the copy is the traveler's own.
     delete copy.fromWishlist
     delete copy.highlight
     if (copy.status === "completed" || copy.status === "skipped") copy.status = restingStatus(copy)

@@ -100,10 +100,10 @@ async function probeYtDlpOnce(): Promise<boolean> {
 }
 
 /** yt-dlp's arguments for one post's video. Flags target IG rate-limiting
- *  from data-centre IPs: throttled-rate 50K re-extracts if the CDN throttles
+ *  from data-center IPs: throttled-rate 50K re-extracts if the CDN throttles
  *  us below 50 KB/s (otherwise returns a corrupt file). `cookiesFile`
  *  (YT_DLP_COOKIES_FILE): optional Netscape cookies.txt, the single biggest
- *  reliability bump from a data-centre IP, but ToS-sensitive, so opt-in. The
+ *  reliability bump from a data-center IP, but ToS-sensitive, so opt-in. The
  *  address comes after `--`, so it is never read as an option. */
 export function ytDlpDownloadArgs(igUrl: string, out: string, cookiesFile?: string): string[] {
   return [

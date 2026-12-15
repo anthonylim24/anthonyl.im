@@ -43,7 +43,7 @@ type JellyPointerOptions = {
   grip?: number
   pokeStrength?: number
   /**
-   * Furthest the grabbed patch may be pulled from the body's centre, in body
+   * Furthest the grabbed patch may be pulled from the body's center, in body
    * radii (a number for every body, or a function per body). The body trails
    * a fast pointer instead of tearing. Default: no limit.
    */
@@ -256,7 +256,7 @@ export function bindJellyPointer(opts: JellyPointerOptions): JellyPointer {
     if (!drag || e.pointerId !== drag.id) return
     const { body, start, moved } = drag
     body.unpinAll()
-    // A cancelled pointer (the browser or the system took it) was never a tap.
+    // A canceled pointer (the browser or the system took it) was never a tap.
     if (moved < drag.tapMove && e.type === 'pointerup') poke(body, start, e.pointerType)
     opts.onRelease?.(body)
     drag = null

@@ -8,9 +8,12 @@ afterEach(()=>{
   vi.unstubAllGlobals()
 })
 
-it("does not request flight status until activated and visible, and shows local time in the correct airport zone",async()=>{
+it.each([
+  ["landed", "landed"],
+  ["cancelled", "Canceled"],
+])("requests status only when visible and shows %s with airport local time", async (status, label) => {
   const fetcher=vi.fn<typeof fetch>().mockResolvedValue(Response.json({flight:{
-    status:"landed",checked:Date.now(),departure:{code:"SFO"},arrival:{code:"LHR",actual:"2026-08-12T08:00:00Z",zone:"Europe/London"},
+    status,checked:Date.now(),departure:{code:"SFO"},arrival:{code:"LHR",actual:"2026-08-12T08:00:00Z",zone:"Europe/London"},
   }}))
   vi.stubGlobal("fetch",fetcher)
   let visible: (entries:{isIntersecting:boolean}[])=>void
@@ -24,7 +27,7 @@ it("does not request flight status until activated and visible, and shows local 
   fireEvent.click(screen.getByRole("button",{name:"Track flight"}))
   expect(fetcher).not.toHaveBeenCalled()
   act(()=>visible([{isIntersecting:true}]))
-  expect(await screen.findByText("landed")).toBeVisible()
+  expect(await screen.findByText(label)).toBeVisible()
   expect(screen.getByText(/09:00|9:00/)).toBeVisible()
   expect(screen.getByText(/Tracking finished/)).toBeVisible()
   expect(fetcher).toHaveBeenCalledTimes(1)

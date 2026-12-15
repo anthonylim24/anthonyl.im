@@ -35,7 +35,7 @@ function loads(url: string): Promise<boolean> {
 
 /** The photo, or null when no source has one. Rejects when a source that might have had one gave no answer. */
 async function find(name: string, city: string, lat: number, lng: number, size: number, business: boolean, cover?: string | null): Promise<string | null> {
-  // The traveller saved this place from a post: its picture is the one they know it by.
+  // The traveler saved this place from a post: its picture is the one they know it by.
   if (cover && (await loads(cover))) return cover
   let googleFailed = false
   const google = await lookupGooglePlacePhoto({ name, city, lat, lng, maxWidth: size }).catch(() => {
@@ -59,7 +59,7 @@ export function useStopPhoto(
   const cover = stop ? coverFromLinks(stop.links) : null
   const business = BUSINESS.test(stop?.category ?? "")
   // A different crop needs a fresh URL. A prior landmark result must never
-  // leak through once the traveller identifies a stop as a business.
+  // leak through once the traveler identifies a stop as a business.
   const key = stop ? JSON.stringify([stop.title, city, stop.lat.toFixed(4), stop.lng.toFixed(4), size, business, cover]) : ""
   const known = key ? settled.get(key) : null
   const [state, setState] = useState<{ key: string; photo: PhotoState }>({ key: "", photo: { status: "none" } })

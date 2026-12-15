@@ -75,7 +75,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 /**
  * The places that cover this trip's days from `from` to `to` (ISO dates,
  * inclusive; `to` null for no end). A day is read at its first pinned stop,
- * else at the day before's place, else the trip's centre; days whose places
+ * else at the day before's place, else the trip's center; days whose places
  * round to the same point share one entry.
  */
 function placeGroups(trip: Pick<Trip, "days" | "center">, from: string, to: string | null): ForecastRequest[] {

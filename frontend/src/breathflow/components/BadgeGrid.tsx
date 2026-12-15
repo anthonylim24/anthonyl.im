@@ -88,7 +88,7 @@ const styles = stylex.create({
   },
 })
 
-/** A pressed wax seal; unearned seals are a pencilled ring. A badge without a render keeps the painted seal. */
+/** A pressed wax seal; unearned seals are a penciled ring. A badge without a render keeps the painted seal. */
 export function WaxSeal({ id, name, earned, small = false }: { id: string; name: string; earned: boolean; small?: boolean }) {
   const tilt = ((id.length * 37) % 17) - 8
   const vars = { '--bf-wax': sealInk(id), '--bf-tilt': `${tilt}deg` } as CSSProperties

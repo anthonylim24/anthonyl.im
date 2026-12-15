@@ -9,7 +9,7 @@ import { isPrivatePath } from './sentryRoutes'
 // PostHog; what may leave the browser is decided here
 // (docs/observability.md#posthog).
 
-/** Pinned, so an SDK upgrade never changes behaviour unasked. */
+/** Pinned, so an SDK upgrade never changes behavior unasked. */
 const CONFIG_DEFAULTS = '2026-08-30'
 
 export type AppName = 'lim' | 'home' | 'lab' | 'littlebite' | 'breathwork' | 'trips' | 'sign-in' | 'other'
