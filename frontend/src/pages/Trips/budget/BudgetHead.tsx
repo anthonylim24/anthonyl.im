@@ -11,7 +11,7 @@ import { AMOUNT_HINT, CurrencySelect } from "./CostField"
 import { useAmountDraft } from "./useAmountDraft"
 
 /**
- * The top of the budget tab: the budget as a display figure over one meter
+ * The top of the budget tab: the balance as a display figure over one meter
  * (spent in ink, planned-but-unspent hatched), and what is left or over.
  * Without a budget, what has been spent and planned so far.
  */
@@ -46,7 +46,7 @@ export function BudgetHead({
     return (
       <section aria-labelledby={titleId} {...sx(b.section)}>
         <div {...sx(b.head)}>
-          <h2 id={titleId} {...sx(a.eyebrow)}>
+          <h2 id={titleId} {...sx(a.display, ws.sectionTitle)}>
             {budget?.total !== undefined ? "Change the budget" : "Set a budget"}
           </h2>
           <BudgetForm
@@ -79,22 +79,22 @@ export function BudgetHead({
     return (
       <section aria-labelledby={titleId} {...sx(b.section)}>
         <div {...sx(b.head)}>
-          <div {...sx(a.between)}>
-            <h2 id={titleId} {...sx(a.eyebrow)}>
+          <div {...sx(b.sectionHead)}>
+            <h2 id={titleId} {...sx(a.display, ws.sectionTitle)}>
               Costs in {currency}
             </h2>
             {change}
           </div>
-          <dl {...sx(b.stats)} style={{ margin: 0 }}>
+          <dl {...sx(b.stats)}>
             <div {...sx(b.stat)}>
               <dt {...sx(a.eyebrow)}>Spent so far</dt>
-              <dd {...sx(b.statFigure)} style={{ margin: 0 }}>
+              <dd {...sx(b.statFigure)}>
                 {money(spent)}
               </dd>
             </div>
             <div {...sx(b.stat)}>
               <dt {...sx(a.eyebrow)}>Still planned</dt>
-              <dd {...sx(b.statFigure, outstanding === 0 && a.muted)} style={{ margin: 0 }}>
+              <dd {...sx(b.statFigure, outstanding === 0 && a.muted)}>
                 {money(outstanding)}
               </dd>
             </div>
@@ -113,16 +113,16 @@ export function BudgetHead({
   return (
     <section aria-labelledby={titleId} {...sx(b.section)}>
       <div {...sx(b.head)}>
-        <div {...sx(a.between)}>
-          <h2 id={titleId} {...sx(a.eyebrow)}>
-            Budget
-          </h2>
+        <div {...sx(b.sectionHead)}>
+          <div {...sx(b.headTitle)}>
+            <h2 id={titleId} {...sx(a.display, ws.sectionTitle)}>Budget</h2>
+            <span {...sx(a.mono, a.wrap)}>
+              <span>{money(total)}</span> {currency}
+            </span>
+          </div>
           {change}
         </div>
-        <p {...sx(b.figureRow)} style={{ margin: 0 }}>
-          <span {...sx(b.figure)}>{money(total)}</span>
-          <span {...sx(a.mono, a.muted)}>{currency}</span>
-        </p>
+        <p {...sx(b.figure, over && b.over)}>{standing}</p>
         <div
           role="meter"
           aria-label="Budget used"
@@ -138,16 +138,15 @@ export function BudgetHead({
           </div>
           {over && <span {...sx(b.limit)} style={{ left: share(total) }} />}
         </div>
-        <div {...sx(b.legend)}>
-          <span {...sx(b.key)}>
+        <div {...sx(b.stats)}>
+          <div {...sx(b.key)}>
             <span {...sx(b.swatch, b.swatchSpent)} aria-hidden />
-            Spent {money(spent)}
-          </span>
-          <span {...sx(b.key)}>
+            Spent <span {...sx(b.money)}>{money(spent)}</span>
+          </div>
+          <div {...sx(b.key)}>
             <span {...sx(b.swatch, b.swatchPlanned)} aria-hidden />
-            Planned {money(outstanding)}
-          </span>
-          <span {...sx(b.left, over && b.over)}>{standing}</span>
+            Planned <span {...sx(b.money)}>{money(outstanding)}</span>
+          </div>
         </div>
       </div>
       {notice}
