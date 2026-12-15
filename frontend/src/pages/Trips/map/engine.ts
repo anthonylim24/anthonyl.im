@@ -618,13 +618,23 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       badges.forEach(({ x, y }, i) => move(stops[i]!.marker, x - screen[i]!.x, y - screen[i]!.y))
       return
     }
-    const offsets = vertical ? spreadPins(screen, 40, 240) : spreadStops(screen, mid * 2)
+    const overlays = screen.some((stop) => stop.lodging) ? overlayBoxes() : []
+    const offsets = vertical ? spreadPins(screen, 40, 240) : spreadStops(screen, mid * 2, overlays)
     for (const { pin, marker } of stops) {
       const delta = offsets.get(pin.id) ?? 0
       move(marker, vertical ? 0 : delta, vertical ? delta : 0)
     }
   }
   map.on("moveend", declutter)
+
+  const overlayBoxes = () => {
+    const box = container.getBoundingClientRect()
+    return Array.from(options.overlays?.() ?? [], (el) => {
+      const at = el.getBoundingClientRect()
+      return { top: at.top - box.top, left: at.left - box.left, bottom: at.bottom - box.top, right: at.right - box.left }
+    }).filter(({ top, left, bottom, right }) =>
+      bottom > top && right > left && bottom > 0 && right > 0 && top < container.clientHeight && left < container.clientWidth)
+  }
 
   /**
    * The room a fold's zoom keeps around its hearts, past the map's own
@@ -639,14 +649,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     const height = container.clientHeight
     const inset = { top: own.top + FOLD_PADDING, right: own.right + FOLD_PADDING, bottom: own.bottom + FOLD_PADDING, left: own.left + FOLD_PADDING }
     const room = (at: typeof inset) => Math.max(0, width - at.left - at.right) * Math.max(0, height - at.top - at.bottom)
-    const box = container.getBoundingClientRect()
-    for (const el of options.overlays?.() ?? []) {
-      const at = el.getBoundingClientRect()
-      const top = at.top - box.top
-      const left = at.left - box.left
-      const bottom = at.bottom - box.top
-      const right = at.right - box.left
-      if (at.width === 0 || at.height === 0 || bottom <= 0 || right <= 0 || top >= height || left >= width) continue
+    for (const { top, left, bottom, right } of overlayBoxes()) {
       const best = [
         { ...inset, top: Math.max(inset.top, bottom + HEART_REACH) },
         { ...inset, right: Math.max(inset.right, width - left + HEART_REACH) },
@@ -790,17 +793,21 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     }
     const spread = close ? new Map<string, number>() : spreadPins(screen)
     // Start with stop obstacles, then reserve each visible heart or fold.
-    const bodies = [...pins.values()].flatMap(({ pin, marker }) => {
-      if (pin.variant !== "stop" && pin.variant !== "hotel") return []
+    if (!shown.length) return
+    const bodies = overlayBoxes()
+    for (const { pin, marker } of pins.values()) {
+      if (pin.variant !== "stop" && pin.variant !== "hotel") continue
       const at = map.project([pin.lng, pin.lat])
       const offset = marker.getOffset()
       const x = at.x + offset.x
       const y = at.y + offset.y - (pin.variant === "stop" ? STOP_BODY_RISE : 0)
-      // Include the hotel symbol above the stop when placing wishlist hearts.
-      return pin.lodging ? [{ x, y }, { x, y: y - 32 }] : [{ x, y }]
-    })
-    const place = (marker: Marker, x: number, y: number, dx: number) => {
-      const dy = placeHeart(x + dx, y, bodies, height, HEART_REACH)
+      // The numbered disc plus its outline, including the raised check-in mark.
+      bodies.push({ left: x - 16, right: x + 16, top: y - 16 - (pin.lodging ? 32 : 0), bottom: y + 16 })
+    }
+    const place = (marker: Marker, x: number, y: number, spreadX: number) => {
+      const at = placeHeart(x + spreadX, y, bodies, mid * 2, height)
+      const dx = at.x - x
+      const dy = at.y - y
       const now = marker.getOffset()
       if (now.x !== dx || now.y !== dy) marker.setOffset([dx, dy])
     }

@@ -4,6 +4,7 @@ import { addressLocality, streetLine } from "../ideas/address"
 import { ideaName } from "../ideas/contract"
 import { themeLabel, themeOf } from "../ideas/themes"
 import type { ItineraryItem, Trip, TripDay } from "../types"
+import { HEART_REACH } from "./ideaFolds"
 
 // Pure geometry + pin derivation for the Trips map. No MapLibre imports, so
 // pages and tests can use it without loading the map chunk.
@@ -411,28 +412,30 @@ export function spreadPins(pins: readonly ScreenPin[], width = 30, height = 26, 
   return offsets
 }
 
-/** Find the nearest gap along one axis. If both ends of the row are
- * crowded, keep the original position instead of losing the marker. */
-function nearestGap(start: number, neighbors: number[], gap: number, size: number, margin: number): number {
-  if (size > 0 && (start < 0 || start > size)) return start
-  neighbors.sort((a, b) => a - b)
-  let after = start
-  let before = start
-  for (const pos of neighbors) {
-    if (Math.abs(pos - after) < gap) after = pos + gap
+/** Sweep the blocked intervals, considering the closest point in each free gap.
+ * Two intervals touching at their endpoints leave exactly one usable point. */
+function nearestGap(start: number, blocked: { min: number; max: number }[], size: number, margin: number): number | undefined {
+  let cursor = size ? margin : -Infinity
+  const end = size ? size - margin : Infinity
+  let best: number | undefined
+  const consider = (limit: number) => {
+    if (cursor > limit) return
+    const point = Math.max(cursor, Math.min(start, limit))
+    if (best === undefined || Math.abs(point - start) <= Math.abs(best - start)) best = point
   }
-  for (const pos of neighbors.reverse()) {
-    if (Math.abs(pos - before) < gap) before = pos - gap
+  for (const { min, max } of blocked.sort((a, b) => a.min - b.min)) {
+    if (min >= end) break
+    consider(min)
+    cursor = Math.max(cursor, max)
   }
-  const fits = (pos: number) => size === 0 || (pos >= margin && pos <= size - margin)
-  if (fits(after) && (!fits(before) || after - start <= start - before)) return after
-  return fits(before) ? before : start
+  consider(end)
+  return best
 }
 
 /** A check-in's raised glyph can reach the stop in the row above. Check
  * the final row positions, including the 1.3× selected state. Only move
  * the check-in, to the nearest free gap on either side of its number. */
-export function spreadStops(pins: readonly (ScreenPin & { lodging?: boolean })[], frameWidth: number): Map<string, number> {
+export function spreadStops(pins: readonly (ScreenPin & { lodging?: boolean })[], frameWidth: number, overlays: readonly MapBox[] = []): Map<string, number> {
   const offsets = spreadPins(pins)
   const center = (pin: ScreenPin) => pin.x + (offsets.get(pin.id) ?? 0)
   for (const stop of pins) {
@@ -445,21 +448,46 @@ export function spreadStops(pins: readonly (ScreenPin & { lodging?: boolean })[]
     const x = center(stop)
     // A row already spaced at one pin diameter keeps its route order.
     if (!nearby.some((other) => Math.abs(other - x) < 29.5)) continue
-    offsets.set(stop.id, nearestGap(x, nearby, 38, frameWidth, 19) - stop.x)
+    if (frameWidth && (x < 0 || x > frameWidth)) continue
+    const blocked = nearby.map((pos) => ({ min: pos - 38, max: pos + 38 }))
+    for (const box of overlays) {
+      if (stop.y > box.top && stop.y - 82 < box.bottom) blocked.push({ min: box.left - 19, max: box.right + 19 })
+    }
+    offsets.set(stop.id, (nearestGap(x, blocked, frameWidth, 19) ?? x) - stop.x)
   }
   return offsets
 }
 
-/** Reserve each final position for the hearts and folds still to come. */
-export function placeHeart(x: number, y: number, occupied: { x: number; y: number; heart?: boolean }[], height: number, reach: number): number {
-  // Keep the full 22 px heart target clear of the stop's 15 px radius.
-  const gap = reach + 16
-  const clearance = (body: { heart?: boolean }) => body.heart ? reach : gap
-  const column = occupied.filter((body) => Math.abs(body.x - x) < clearance(body))
-  const blocked = column.some((body) => Math.abs(body.y - y) < clearance(body))
-  const next = blocked ? nearestGap(y, column.map((body) => body.y), gap, height, reach) : y
-  occupied.push({ x, y: next, heart: true })
-  return next - y
+export type MapBox = { top: number; right: number; bottom: number; left: number }
+
+/** Each box blocks heart centers within one touch radius of its edges.
+ * Reserve only the center of a placed heart, matching the fold threshold. */
+export function placeHeart(x: number, y: number, occupied: MapBox[], width: number, height: number) {
+  const reach = HEART_REACH
+  if ((width > 0 && (x < 0 || x > width)) || (height > 0 && (y < 0 || y > height))) return { x, y }
+  const gapAt = (column: number) => {
+    const blocked = occupied
+      .filter(({ left, right }) => column > left - reach && column < right + reach)
+      .map(({ top, bottom }) => ({ min: top - reach, max: bottom + reach }))
+    return nearestGap(y, blocked, height, reach)
+  }
+  let left = width >= reach * 2 ? Math.max(reach, Math.min(x, width - reach)) : x
+  let top = gapAt(left)
+  // A full column can only open up at the edge of an obstacle.
+  if (top === undefined) {
+    const edges = occupied.flatMap((box) => [box.left - reach, box.right + reach])
+    for (const edge of edges.sort((a, b) => Math.abs(a - x) - Math.abs(b - x))) {
+      if (edge < reach || edge > width - reach) continue
+      top = gapAt(edge)
+      if (top !== undefined) {
+        left = edge
+        break
+      }
+    }
+  }
+  top ??= y
+  occupied.push({ left, right: left, top, bottom: top })
+  return { x: left, y: top }
 }
 
 export function numberedDestination(pin: AtlasPin): boolean {

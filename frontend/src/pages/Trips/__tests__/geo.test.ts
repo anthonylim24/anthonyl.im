@@ -390,6 +390,12 @@ describe("spreadPins", () => {
     expect(spreadStops(stops, 320)).toEqual(spreadPins(stops))
   })
 
+  it("moves a check-in away from the map controls when clearing a nearby stop", () => {
+    const hotel = { ...pin("hotel", 245, 90, 2), lodging: true }
+    const controls = { left: 270, right: 314, top: 12, bottom: 192 }
+    expect(spreadStops([hotel, pin("above", 245, 60, 1)], 320, [controls]).get("hotel")).toBe(-38)
+  })
+
   it("keeps a visible check-in on the map when both sides of a row are full", () => {
     const hotel = { ...pin("hotel", 20, 90, 10), lodging: true }
     const row = [20, 56, 92, 128, 164, 200, 236, 272, 305].map((x, i) => pin(String(i), x, 56, i))
@@ -397,14 +403,25 @@ describe("spreadPins", () => {
   })
 
   it("reserves the final positions of wishlist hearts next to a hotel mark and number", () => {
-    const occupied = [{ x: 100, y: 96 }, { x: 100, y: 128 }]
-    const first = 80 + placeHeart(100, 80, occupied, 320, 22)
-    const second = 110 + placeHeart(100, 110, occupied, 320, 22)
+    const occupied = [{ left: 84, right: 116, top: 80, bottom: 144 }]
+    const first = placeHeart(100, 80, occupied, 320, 320).y
+    const second = placeHeart(100, 110, occupied, 320, 320).y
     expect(Math.abs(first - second)).toBeGreaterThanOrEqual(22)
     for (const y of [first, second]) {
       expect(Math.abs(y - 96)).toBeGreaterThanOrEqual(38)
       expect(Math.abs(y - 128)).toBeGreaterThanOrEqual(38)
     }
+  })
+
+  it("fits a heart between a full stop disc and another heart's center", () => {
+    const occupied = [16, 48, 120, 192].map(y => ({ left: 84, right: 116, top: y - 16, bottom: y + 16 }))
+    placeHeart(100, 264, occupied, 320, 320)
+    expect(placeHeart(100, 48, occupied, 320, 320)).toEqual({ x: 100, y: 230 })
+  })
+
+  it("steps sideways when the full column is blocked", () => {
+    const occupied = [{ left: 10, right: 90, top: 0, bottom: 320 }]
+    expect(placeHeart(60, 100, occupied, 320, 320)).toEqual({ x: 112, y: 100 })
   })
 
   it("leaves pins that do not touch where they are", () => {

@@ -303,6 +303,21 @@ describe("the map engine's wishlist folds", () => {
     expect(offsetOf("on").dy).toBe(0)
   })
 
+  it("keeps a displaced heart below the wishlist toggle after a pan", () => {
+    const key = document.createElement("div")
+    key.getBoundingClientRect = () => new DOMRect(230, 134, 120, 44)
+    const { container, handle } = setup({ overlays: () => [key] })
+    Object.defineProperties(container, { clientWidth: { value: 320 }, clientHeight: { value: 320 } })
+    container.getBoundingClientRect = () => new DOMRect(40, 56, 320, 320)
+    camera.view = { lng: -9.2, lat: 38.7, zoom: null }
+    // The stop center is at y=138, 16 px below the key. Moving the heart
+    // up to y=100 would put it behind the toggle at y=78–122.
+    handle.setPins([stop("s1", "1", -9.1)])
+    handle.setIdeaPins([{ ...idea("near", -9.1), lat: 38.73 }])
+    const heart = markers.find((m) => m.el.dataset.ideaId === "near")!
+    expect(heart.dy).toBeCloseTo(46)
+  })
+
   it.each([
     // Wide: clear of the key by keeping the hearts to its left (820 - 670 + 22 from the right edge).
     ["a wide map", 820, 820, [764, 12, 808, 173], [670, 181, 808, 217], { top: 64, right: 100, bottom: 64, left: 64 }],
