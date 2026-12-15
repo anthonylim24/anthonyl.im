@@ -197,7 +197,7 @@ export function DaySky({
   if (sky.status === "typical") return <Typical typical={sky.typical} holiday={holiday} />
   if (sky.status === "unavailable") {
     return (
-      <figure {...sx(k.root)}>
+      <figure {...sx(k.root, sky.typical && k.seasonal)}>
         <Engraving sky="compass" />
         <span {...sx(k.eyebrowRow)}>
           <span {...sx(k.eyebrow)}>{sky.typical ? "Typical weather" : "Forecast"}</span>

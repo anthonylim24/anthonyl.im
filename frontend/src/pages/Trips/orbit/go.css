@@ -27,6 +27,35 @@
       }
     }
     & .voy-brief .voy-destination .voy-route-check { margin:0; }
+    @media (max-width:36rem) {
+      & .voy-root:has(.voy-sunset) {
+        & .voy-hero h2 {display:none;}
+        & .voy-sheet {padding-top:.65rem;}
+      }
+    }
+    & .voy-brief > div.voy-sunset {
+      gap:.65rem;
+      padding:clamp(1rem,2vw,2rem);
+      background:linear-gradient(150deg,var(--voy-tint),transparent 65%),var(--voy-paper);
+      overflow-wrap:anywhere;
+      & h3 {font-size:clamp(2.1rem,4vw,4rem);}
+      & .voy-row {gap:.4rem;}
+      & .voy-choice {padding-inline:.65rem;}
+      & .voy-route-check .voy-choice:first-child {background:var(--voy-accent);color:var(--voy-paper);}
+      & p {font-size:.9rem;}
+    }
+    & .voy-solar {
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      gap:.6rem;
+      width:100%;
+      padding-block:.8rem;
+      border-block:1px solid var(--voy-rule);
+      font-size:.84rem;
+      font-variant-numeric:tabular-nums;
+      & b {display:block;margin-top:.25rem;}
+      & strong {grid-column:1/-1;color:var(--voy-accent);}
+    }
     & .voy-private {
       width:100%;
       border-block:1px dashed var(--voy-rule);

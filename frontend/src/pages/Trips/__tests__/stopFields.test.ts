@@ -5,7 +5,8 @@ import { makeItem } from "./tripFixtures"
 describe("a stop's editor fields", () => {
   it("asks every place for a time, a location and notes, and keeps the rest behind chips", () => {
     expect(STOP_FIELDS.place.always).toEqual(["time", "location", "notes"])
-    expect(STOP_FIELDS.place.optional).toEqual(["status", "cost", "links"])
+    expect(STOP_FIELDS.place.optional).toEqual(["intent", "status", "cost", "links"])
+    expect(holds(makeItem({ intent: "lunch" }), "intent")).toBe(true)
     expect(STOP_FIELDS.note.always).toEqual([])
   })
 
