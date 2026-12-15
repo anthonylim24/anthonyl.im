@@ -178,7 +178,7 @@ describe("review prompt: the whole trip's context", () => {
 
     expect(user).toContain(`Description: "Our anniversary. Slow mornings, natural wine, no museums."`)
     expect(user).toContain("Tags: food, wine")
-    expect(user).toContain("Travelling: 2 people (Ana, Rui)")
+    expect(user).toContain("Traveling: 2 people (Ana, Rui)")
     expect(user).toMatch(/budget 1500 EUR for the whole trip; planned stop costs 40 EUR over 1 stop; spent so far 12 EUR/)
     expect(user).toContain("Open to-dos: Book Belcanto")
     expect(user).not.toContain("Pack adapters")
@@ -197,7 +197,7 @@ describe("review prompt: the whole trip's context", () => {
     expect(user).not.toMatch(/id=it-castle kind=place FIXED/)
   })
 
-  test("booking codes and contact details in what the traveller wrote never reach the model", async () => {
+  test("booking codes and contact details in what the traveler wrote never reach the model", async () => {
     const trip = makeTrip({
       description: "Flights: TP 1350 out, TP 1351 back (QXRT7B). Host: ana@example.pt",
       checklist: [{ id: "c1", text: "Call the hotel on +351 21 123 4567", done: false, group: "todo", createdAt: "x" }],
@@ -236,7 +236,7 @@ describe("review prompt: the whole trip's context", () => {
     const { llm, calls } = recordingLlm()
     await enhanceTrip({ trip, scope: "trip", llm })
     const user = calls[0]!.user
-    expect(user).toContain("Wishlist: places the traveller saved but has not put on any day")
+    expect(user).toContain("Wishlist: places the traveler saved but has not put on any day")
     expect(user).toContain(`"fromIdeaId"`)
     expect(user).toContain(
       `- ideaId=idea-pasteis title="Pastéis de Belém" place=(as title) [cafe] (38.69750,-9.20320) cost=6 EUR notes="Eat them warm at the counter."`,
@@ -315,6 +315,23 @@ describe("review: every order it offers agrees with the clock", () => {
 
   test("the same reorder without times, which the clock would undo, is never offered", async () => {
     expect(await reviewed([{ id: "day-1", date: "2026-04-10", items: timedDay() }], [reorder()])).toEqual([])
+  })
+
+  test("rejects the entire reorder when another stop depends on retiming a booking", async () => {
+    const items = timedDay()
+    items[1] = { ...items[1]!, status: "booked" }
+    const days = [{ id: "day-1", date: "2026-04-10", items }]
+    for (const lunch of [{ time: "12:00", endTime: "13:00" }, { time: "13:00", endTime: "13:10" }]) {
+      expect(await reviewed(days, [reorder({
+        proposedOrder: ["it-castle", "it-lunch", "it-tram"],
+        proposedTimes: { "it-lunch": lunch, "it-tram": { time: "13:15" } },
+      })])).toEqual([])
+    }
+    const offered = await reviewed(days, [reorder({
+      proposedTimes: { "it-lunch": { time: "13:00" }, "it-tram": { time: "12:30" } },
+    })])
+    expect(offered).toHaveLength(1)
+    expect(offered[0]!.proposedTimes).toEqual({ "it-tram": { time: "12:30" } })
   })
 
   test("a reorder on a day without times is offered as it is", async () => {
@@ -501,7 +518,7 @@ describe("review: wishlist adds", () => {
     expect(run.suggestions.filter((s) => s.kind === "add")).toHaveLength(1)
   })
 
-  test("a note the model wrote from a placeholder never replaces the traveller's own", async () => {
+  test("a note the model wrote from a placeholder never replaces the traveler's own", async () => {
     const trip = makeTrip({ ideas: [place("idea-lx", "LX Factory", { notes: "Tickets: confirmation 88123456" })] })
     trip.days[0]!.items[1]!.notes = "Booked, call +351 21 123 4567 if late"
     const run = await review(trip, [
@@ -632,7 +649,7 @@ describe("applying wishlist adds", () => {
     expect(next.ideas!.map((i) => i.id)).toEqual(["idea-lx"])
   })
 
-  test("an idea the traveller scheduled on that day meanwhile is not added twice, and is not a failure", () => {
+  test("an idea the traveler scheduled on that day meanwhile is not added twice, and is not a failure", () => {
     const trip = makeTrip({ ideas: wishlist() })
     const run = scheduled(trip)
     // The client's "Add to day" moves the idea itself, id included.
@@ -660,7 +677,7 @@ describe("applying wishlist adds", () => {
     expect(out.trip.ideas).toHaveLength(2)
   })
 
-  test("an add whose venue the traveller put on that day meanwhile, under a near name, lands once and counts as done", () => {
+  test("an add whose venue the traveler put on that day meanwhile, under a near name, lands once and counts as done", () => {
     const trip = makeTrip()
     const run: EnhancementRun = {
       id: "run-2",

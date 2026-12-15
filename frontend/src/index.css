@@ -204,93 +204,6 @@
   descent-override: 24.28%;
   line-gap-override: 0%;
 }
-/* Little Bite. Source Serif 4 follows a different local serif per platform,
-   and no one scale fits two of them, so each has its own family: Georgia
-   (Apple, Windows), Noto Serif (Android), Liberation Serif (Linux; it has
-   Times New Roman's metrics, not Georgia's). The bold faces are scaled for
-   weight 700, the weight of the page's large settings. */
-@font-face {
-  font-family: "Source Serif 4 Fallback";
-  src: local("Georgia");
-  size-adjust: 107.45%;
-  ascent-override: 96.42%;
-  descent-override: 31.18%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Source Serif 4 Fallback";
-  src: local("Georgia Bold"), local("Georgia-Bold");
-  font-weight: 600 900;
-  size-adjust: 95.26%;
-  ascent-override: 108.75%;
-  descent-override: 35.17%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Source Serif 4 Fallback Android";
-  src: local("Noto Serif"), local("NotoSerif");
-  size-adjust: 99.58%;
-  ascent-override: 104.03%;
-  descent-override: 33.64%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Source Serif 4 Fallback Android";
-  src: local("Noto Serif Bold"), local("NotoSerif-Bold");
-  font-weight: 600 900;
-  size-adjust: 96.48%;
-  ascent-override: 107.37%;
-  descent-override: 34.72%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Source Serif 4 Fallback Linux";
-  src: local("Liberation Serif"), local("Times New Roman");
-  size-adjust: 117.91%;
-  ascent-override: 87.87%;
-  descent-override: 28.41%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Source Serif 4 Fallback Linux";
-  src: local("Liberation Serif Bold"), local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT");
-  font-weight: 600 900;
-  size-adjust: 114.19%;
-  ascent-override: 90.73%;
-  descent-override: 29.34%;
-  line-gap-override: 0%;
-}
-/* The display cut (opsz 60, weights 700 and 900) is narrower than the text
-   master those numbers describe, and a face cannot be scaled per optical
-   size. So the large settings get families of their own: the bold numbers
-   above times 0.8557, the width of the page's own headings at opsz 60 over
-   their width at opsz 14 (measured in Chromium at weight 700; 900 is within
-   two percent). */
-@font-face {
-  font-family: "Source Serif 4 Display Fallback";
-  src: local("Georgia Bold"), local("Georgia-Bold");
-  size-adjust: 81.52%;
-  ascent-override: 127.09%;
-  descent-override: 41.10%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Source Serif 4 Display Fallback Android";
-  src: local("Noto Serif Bold"), local("NotoSerif-Bold");
-  size-adjust: 82.56%;
-  ascent-override: 125.49%;
-  descent-override: 40.58%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Source Serif 4 Display Fallback Linux";
-  src: local("Liberation Serif Bold"), local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT");
-  size-adjust: 97.71%;
-  ascent-override: 106.03%;
-  descent-override: 34.28%;
-  line-gap-override: 0%;
-}
-
 /* ═══════════════════════════════════════════════════════
    BASE RESET — Tailwind Preflight equivalent
    Must live in @layer reset so StyleX (@layer stylex.*) can
@@ -620,7 +533,7 @@ input[type="reset"] {
 .landing ::selection { background: #2433E0; color: #EDE8DF; }
 
 /* The global unlayered `* { border-color }` (shadcn legacy) would beat every
-   layered StyleX border colour; hand the landing back to its own layer. */
+   layered StyleX border color; hand the landing back to its own layer. */
 .landing,
 .landing * { border-color: revert-layer; }
 /* The global :focus-visible outline below is unlayered too, and drew every lab
@@ -671,8 +584,8 @@ html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
   --border: 0 0% 9%;
 }
 
-/* ── BreathFlow "Watercolour" tokens: cotton cold-press paper + Payne's grey
-   ink. Pigment colour belongs to the technique (breathflow/pigments.ts); the
+/* ── BreathFlow "Watercolor" tokens: cotton cold-press paper + Payne's gray
+   ink. Pigment color belongs to the technique (breathflow/pigments.ts); the
    chrome stays ink-and-paper so the bloom is the one vivid moment. ── */
 .breathwork {
   color-scheme: light;
@@ -680,7 +593,7 @@ html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
   --accent: 212 23% 29%;
   --border: 34 18% 80%;
 
-  /* Semantic bw tokens: paper neutrals + sepia/grey ink */
+  /* Semantic bw tokens: paper neutrals + sepia/gray ink */
   --bw-canvas: #F7F1E6;
   --bw-surface: #FBF7EF;
   --bw-text: #27231F;
@@ -694,7 +607,7 @@ html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
   --bw-nav-border: rgba(39, 35, 31, 0.12);
   --bw-chart-grid: rgba(39, 35, 31, 0.07);
 
-  /* Single chrome accent: Payne's grey ink */
+  /* Single chrome accent: Payne's gray ink */
   --bw-accent: #3A4A5C;
   --bw-accent-subtle: rgba(58, 74, 92, 0.10);
   --bw-accent-foreground: #FBF7EF;
@@ -725,7 +638,7 @@ html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
   --bw-nav-border: rgba(237, 230, 218, 0.09);
   --bw-chart-grid: rgba(237, 230, 218, 0.07);
 
-  /* Single chrome accent: Payne's grey, lifted for night paper */
+  /* Single chrome accent: Payne's gray, lifted for night paper */
   --bw-accent: #A9BDD2;
   --bw-accent-subtle: rgba(169, 189, 210, 0.14);
   --bw-accent-foreground: #10161F;
@@ -744,7 +657,7 @@ body {
   background-color: inherit;
 }
 
-/* ── BreathFlow base — watercolour: Geist body, Fraunces display.
+/* ── BreathFlow base — watercolor: Geist body, Fraunces display.
    Paper, washes and brush strokes live in breathflow/styles/watercolor.css. ── */
 .breathwork {
   background-color: var(--bw-canvas, #F7F1E6);
@@ -870,6 +783,69 @@ body {
    shell's :focus-within ring); the global outline would double it. */
 .trips :focus-visible { outline: none; }
 
+/* The keyboard indicator must paint immediately, even while button shadows transition. */
+.trips :is(.trips-topbar, .trips-invitation, .trips-postcards, .trips-planner) :is(a, button):focus-visible,
+.trips .trips-create :is(input:not([role="combobox"]), select, textarea):focus-visible,
+.trips .trips-create .trips-city-field:focus-within,
+.trips .trips-postcards label:focus-within {
+  outline: 2px solid var(--brand-ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.trips :is(.trips-postcards, .trips-create) {
+  --trips-ink-tertiary: var(--trips-ink-secondary);
+}
+
+.trips .trips-create {
+  --trips-ink-faint: var(--trips-ink-secondary);
+}
+
+.trips .trips-create .trips-city-field:focus-within,
+.trips .trips-create :is(input, button[aria-haspopup="dialog"]):focus {
+  outline-offset: -1px;
+  border-color: var(--brand-ring);
+  box-shadow: none;
+}
+
+.trips-preview-world > [role="region"] { background: transparent; }
+.trips .trips-preview-world .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib.maplibregl-compact {
+  margin: 0;
+}
+.trips .trips-create .atlas-pin--trip .atlas-pin__body {
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: calc(100% + 0.5rem);
+  translate: -50% 0;
+  max-width: min(30vw, 7.5rem);
+  padding: 0.25rem 0.5rem;
+}
+/* Multiple names cannot fit at the map edges. The destination field lists them in full. */
+.trips .trips-create .trips-preview-route .atlas-pin__body { display: none; }
+.trips-create .trips-city-field > span { max-width: 100%; }
+.trips-create .trips-city-field > span > button { flex-shrink: 0; }
+.trips-create button[aria-haspopup="dialog"] {
+  font-family: var(--trips-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.trips-create button[aria-haspopup="dialog"] > span {
+  white-space: normal;
+  overflow: visible;
+}
+
+@media (max-width: 639px) {
+  .trips .trips-invitation .atlas-pin--trip .atlas-pin__body {
+    top: calc(100% + 0.375rem);
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+    max-width: 28vw;
+    padding: 0.25rem 0.5rem;
+  }
+}
+
 @media (forced-colors: active) {
   .trips :focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
 }
@@ -883,7 +859,7 @@ body {
    TRIPS — the atlas
    A cartographer's desk: cool chart paper, hairline rules, serif names set
    like map labels, coordinates in mono, and one live 3D map per page. A
-   trip's accent is the only colour; everything else is ink and paper.
+   trip's accent is the only color; everything else is ink and paper.
    ═══════════════════════════════════════════════════════ */
 
 .trips {
@@ -937,14 +913,14 @@ body {
   --ta-fill: #f0582b;
   --ta-on: #ffffff;
   --ta-soft: rgb(240 88 43 / 0.1);
-  /* Wishlist ("Orchid"): places the traveller might fit in, on the map and in
+  /* Wishlist ("Orchid"): places the traveler might fit in, on the map and in
      its key. Hue 309, about 50° from Poppy (358) and Iris (252), the nearest
      trip accents, and far from the brand; never a trip accent, so a wishlist
      heart never reads as a stop. 6.6:1 on raised, 5.8:1 on canvas: safe for
      text and glyphs. */
   --trips-wish: #a3238f;
   /* Follows the theme Trips is in (html.dark), not the OS: a native checkbox
-     drawn dark on the light theme reads as ticked. */
+     drawn dark on the light theme reads as checked. */
   color-scheme: light;
   background-color: var(--trips-canvas);
   color: var(--trips-ink);
@@ -1009,11 +985,16 @@ html.dark[data-trips-scroll] {
 /* Below 768px every input is pinned to 16px so iOS doesn't zoom on focus.
    The editable trip and day titles are headings, so they opt back out. */
 .trips .trips-title-input {
-  font-size: clamp(2.25rem, 9vw, 3.25rem) !important;
+  font-size: var(--orbit-title-size, clamp(2.25rem, 9vw, 3.25rem)) !important;
 }
 
 .trips .trips-day-title-input {
   font-size: clamp(1.875rem, 7vw, 2.5rem) !important;
+}
+
+.trips .trips-map-canvas .maplibregl-canvas:focus-visible:not([aria-hidden]) {
+  outline: 3px solid var(--brand-ring);
+  outline-offset: -5px;
 }
 
 /* Row affordances appear on hover or keyboard focus; touch always shows them. */
@@ -1258,10 +1239,9 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   transform-origin: 50% 50%;
 }
 
-/* A wishlist place: a hollow paper disc ringed in the wishlist colour with a
-   heart, so it reads apart from a stop without colour (no number, no stem,
-   an outline where stops are filled). Canvas, not raised: raised turns
-   translucent in the Liquid Glass look. */
+/* A wishlist place: a hollow paper disc ringed in the wishlist color with a
+   heart, so it reads apart from a stop without color (no number, no stem,
+   an outline where stops are filled). */
 .atlas-pin--idea::before {
   inset: -9px;
 }
@@ -1282,11 +1262,10 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   fill: currentColor;
 }
 
-/* Where the traveller sleeps, drawn on every day of the stay as the day's
+/* Where the traveler sleeps, drawn on every day of the stay as the day's
    reference point: a paper tile ringed in ink with the hotel glyph. Square
    where stops and wishlist places are round, ink where stops wear the trip
-   accent, so it reads apart from a stop without colour. Canvas, not raised:
-   raised turns translucent in the Liquid Glass look. */
+   accent, so it reads apart from a stop without color. */
 .atlas-pin--hotel .atlas-pin__body {
   width: 28px;
   height: 28px;
@@ -1372,6 +1351,8 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   text-align: center;
 }
 
+.atlas-pin--trip::before { inset: -17px; }
+
 .atlas-pin--trip {
   width: 14px;
   height: 14px;
@@ -1432,7 +1413,7 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
 }
 
 /* Focus is chrome's to ring, not the trip's: a pale accent fill (amber, the
-   default orange) is under 3:1 on the map paper, and an idea's colour is
+   default orange) is under 3:1 on the map paper, and an idea's color is
    already its own. --brand-ring clears 3:1 on the paper in both themes. */
 .atlas-pin:focus-visible .atlas-pin__body {
   box-shadow: 0 0 0 3px var(--trips-raised), 0 0 0 5px var(--brand-ring);
@@ -1569,6 +1550,18 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
 
 .trips .maplibregl-ctrl-attrib-button {
   opacity: 0.55;
+}
+
+.trips .maplibregl-ctrl-attrib-button:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--brand-ring);
+  outline-offset: -2px;
+}
+
+.trips .maplibregl-ctrl-attrib:not([open]) > .maplibregl-ctrl-attrib-button::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
 }
 
 html.dark .trips .maplibregl-ctrl-attrib-button {
@@ -1719,6 +1712,14 @@ html.dark .trips .maplibregl-ctrl-attrib-button {
 .photoreal-pin--veiled:hover,
 .photoreal-pin--veiled:focus-visible {
   opacity: 1;
+}
+
+.photoreal-pin__time {
+  margin-inline-end: 8px;
+  padding-inline-end: 8px;
+  border-inline-end: 1px solid var(--trips-line);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
 }
 
 .photoreal-pin__name {

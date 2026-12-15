@@ -15,7 +15,7 @@
  *   drying edge (the capillary flow that makes a coffee ring), and round a
  *   slow divergence-free swirl (a stream function sampled at cell corners)
  *   that feathers it without bunching it into lines. Transport is upwind and
- *   conservative: what leaves one cell lands in its neighbour.
+ *   conservative: what leaves one cell lands in its neighbor.
  * - A face between two cells closes when either side is dry or outside the
  *   wet area, so pigment carried to the edge stops there and piles up (edge
  *   pinning, the dark drying rim).
@@ -46,7 +46,7 @@ type V4 = Node<'vec4'>
 
 /** Cells per side. */
 export const SIM_N = 256
-/** The grid spans ±K bloom radii around the bloom's centre (the widest breath's wobbliest edge reaches about 1.51). */
+/** The grid spans ±K bloom radii around the bloom's center (the widest breath's wobbliest edge reaches about 1.51). */
 export const SIM_K = 1.56
 
 export type BloomSimSpec = {
@@ -56,13 +56,15 @@ export type BloomSimSpec = {
   edge: (p: V2) => F
   /** A stream function at a screen point (about 0…1): the water swirls along its contours. */
   swirl: (p: V2) => F
+  /** The fine height of the sheet, from cotton valleys (0) to peaks (1). */
+  tooth: (p: V2) => F
   /** The resting stain's pigment at a screen point (mass, glaze), to start the paper from. */
   seed: (p: V2) => V2
   /** The resting stain's edge distance at a screen point (below 1 inside). */
   restEdge: (p: V2) => F
   /** The bloom's current radius over its resting one (follows the breath). */
   spread: F
-  /** The bloom's current centre on the grid (bloom units; it rises off the grid's centre as a tall bloom grows). */
+  /** The bloom's current center on the grid (bloom units; it rises off the grid's center as a tall bloom grows). */
   centre: V2
 }
 
@@ -205,7 +207,11 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       // Transport across the four faces. Both cells of a face compute the same
       // flux from the same inputs (last step's masks and water), so pigment
       // is conserved.
-      const diff = min(float(0.0012).mul(dt).div(CELL * CELL), 0.15)
+      // Diffuse .05 per 60 Hz tick in deep water. Scale with elapsed
+      // time even at 90 Hz and on longer steps (dt <= 1/30).
+      const diff = dt.mul(3)
+      // Leave room for diffusion in the quarter-cell export budget.
+      const limit = min(float(0.2), float(0.25).sub(diff))
       let outM: F = float(0)
       let outG: F = float(0)
       // The stream function at the cell's corners gives each face its swirl
@@ -228,10 +234,12 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
         const v = outward(q.add(vec2(dx * h2, dy * h2)))
         const un = (dx !== 0 ? v.x.mul(dx) : v.y.mul(dy)).add(swirl.div(CELL)).mul(dt).div(CELL)
         const open = step(0.5, min(s.w, n.w)).mul(step(0.02, min(s.x, n.x)))
-        const u = clamp(un, -0.2, 0.2).mul(open)
-        const k = diff.mul(open)
-        outM = outM.add(max(u, 0).mul(s.y).add(min(u, 0).mul(n.y)).add(k.mul(s.y.sub(n.y))))
-        outG = outG.add(max(u, 0).mul(s.z).add(min(u, 0).mul(n.z)).add(k.mul(s.z.sub(n.z))))
+        const u = clamp(un, limit.negate(), limit).mul(open)
+        const k = diff.mul(open).mul(min(s.x, n.x).mul(2).clamp(0, 1))
+        const leaving = max(u, 0).add(k)
+        const entering = min(u, 0).sub(k)
+        outM = outM.add(leaving.mul(s.y).add(entering.mul(n.y)))
+        outG = outG.add(leaving.mul(s.z).add(entering.mul(n.z)))
       }
       const e = spec.edge(p)
       const mask = inside(e)
@@ -246,7 +254,10 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       m = m.add(h.sub(s.x).max(0).mul(CARRY))
 
       // Pigment dropped into the wet wash while the breath comes in.
-      const core = (c: V2, r: number) => exp(length(q.sub(spec.centre).sub(c)).div(r).pow(2).negate())
+      const core = (c: V2, r: number) => {
+        const offset = q.sub(spec.centre).sub(c)
+        return exp(offset.dot(offset).div(-r * r))
+      }
       m = m.add(uInject.mul(core(uCores.xy, 0.2)).mul(mask))
       g = g.add(uInject.mul(0.7).mul(core(uCores.zw, 0.17)).mul(mask))
 
@@ -255,9 +266,12 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
       const dried = step(h, 0.02)
       const settle = max(float(1).sub(exp(float(0.15).add(float(1).sub(wetness).pow(2).mul(1.5)).negate().mul(dt))), dried)
       const lift = float(1).sub(exp(wetness.mul(LIFT).negate().mul(dt))).mul(step(0.2, h))
-      const depM = m.mul(settle)
+      // Heavy pigment catches in the actual paper valleys. The lighter
+      // glaze travels farther. Both layers fully deposit as the cell dries.
+      const valley = float(1).sub(spec.tooth(p))
+      const depM = m.mul(settle.mul(valley.mul(1.5).add(0.5)).min(1).max(dried))
       const depG = g.mul(settle)
-      const upM = d.x.mul(lift)
+      const upM = d.x.mul(lift).mul(float(1).sub(valley.mul(0.45)))
       const upG = d.y.mul(lift)
       m = m.sub(depM).add(upM).max(0)
       g = g.sub(depG).add(upG).max(0)
@@ -328,7 +342,7 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
     cell: CELL,
     step({ dt, grow, wet, inject }) {
       // Each new breath drops its pigment somewhere a little different, in
-      // the ring that shows round the cat (never straight below it).
+      // the ring that shows around the cat (never straight below it).
       if (inject > 0 && !growing) {
         breaths++
         uCores.value.set(...DROPS[breaths % DROPS.length])

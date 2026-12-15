@@ -127,6 +127,17 @@ export async function dropDraft(store: DeviceStore, owner: string, tripId: strin
   await store.delete(draftKey(owner, tripId))
 }
 
+/** Remove a trip's kept copy, index entry, and unsaved draft (deleted, left, or revoked). */
+export function dropTrip(store: DeviceStore, owner: string, tripId: string): Promise<void> {
+  return inTurn(store, async () => {
+    await dropDraft(store, owner, tripId)
+    await store.delete(tripKey(owner, tripId))
+    const index = (await store.get<Index>(indexKey(owner))) ?? []
+    const next = index.filter((entry) => entry.id !== tripId)
+    if (next.length !== index.length) await store.set(indexKey(owner), next)
+  })
+}
+
 // The page going away (a closed tab, a reload, typing another address) gives
 // no time for an IndexedDB write to finish, so the draft taken then goes to
 // localStorage, which writes before the call returns. It is read with the

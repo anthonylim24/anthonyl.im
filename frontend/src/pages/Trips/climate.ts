@@ -58,7 +58,7 @@ const STORE_PREFIX = "trips-climate-v1:"
 
 // ── Dates ────────────────────────────────────────────────────────────────
 
-/** The same calendar date `years` from `iso` (negative: back). 29 February lands on the 28th in a common year. */
+/** The same calendar date `years` from `iso` (negative: back). February 29 lands on the 28th in a common year. */
 export function shiftYears(iso: string, years: number): string {
   const year = Number(iso.slice(0, 4)) + years
   const md = iso.slice(5)
@@ -167,7 +167,7 @@ export function timeOfYear(date: string): string {
 const USUAL: Record<SkyId, string> = {
   clear: "Mostly clear",
   "partly-cloudy": "Sun and cloud",
-  cloudy: "Mostly grey",
+  cloudy: "Mostly gray",
   fog: "Often foggy",
   drizzle: "Often drizzly",
   rain: "Often rainy",
@@ -178,7 +178,7 @@ const USUAL: Record<SkyId, string> = {
 
 /**
  * The typical sky and how often it is wet, in words that cannot pass for a
- * forecast: "Mostly grey", "Rain on 4 days in 10". Wet days are named from 30%;
+ * forecast: "Mostly gray", "Rain on 4 days in 10". Wet days are named from 30%;
  * under 10% the dryness is worth saying.
  */
 export function typicalWords(day: Pick<TypicalDay, "code" | "rainChance">): { sky: string; wet: string | null } {
@@ -344,6 +344,8 @@ interface Climate {
   typical: ReadonlyMap<string, TypicalDay>
   /** Days whose history has been asked for and has not answered yet. */
   pending: ReadonlySet<string>
+  /** Days requested from the archive for which it had no usable answer. */
+  missing: ReadonlySet<string>
 }
 
 const NO_DAYS: ReadonlyMap<string, TypicalDay> = new Map()
@@ -388,19 +390,21 @@ export function useClimate(groups: readonly ForecastRequest[], today: string): C
   }, [askingId])
 
   return useMemo(() => {
-    if (plans.length === 0) return { typical: NO_DAYS, pending: NO_IDS }
+    if (plans.length === 0) return { typical: NO_DAYS, pending: NO_IDS, missing: NO_IDS }
     const answered = loaded.id === askingId
     const typical = new Map<string, TypicalDay>()
     const pending = new Set<string>()
+    const missing = new Set<string>()
     for (const plan of plans) {
       const byDate = cached.get(plan.id) ?? (answered ? loaded.byPlan.get(plan.id) : undefined)
       for (const [dayId, date] of plan.group.days) {
         const day = byDate?.get(date)
         if (day) typical.set(dayId, day)
         else if (!byDate && !answered) pending.add(dayId)
+        else missing.add(dayId)
       }
     }
-    return { typical, pending }
+    return { typical, pending, missing }
   }, [plans, cached, loaded, askingId])
 }
 

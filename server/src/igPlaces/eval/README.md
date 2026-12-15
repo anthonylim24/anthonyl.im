@@ -2,7 +2,41 @@
 
 Accuracy evaluation for the Instagram place extraction pipeline.
 
-## Running the eval
+## Offline pipeline gate
+
+```bash
+IG_WORKER_ENABLED=false bun test server/src/igPlaces/eval/pipeline.test.ts
+```
+
+Runs 16 labeled synthetic replays through the real processor and bundle builder, with deterministic provider and storage fakes. The fixtures gate subject precision/recall, passing mentions, category, evidence, city and pin accuracy, correct-empty behavior, stage order, and exact provider call counts. Separate negative controls check that the scorer penalizes fabricated and duplicate venues, missing subjects, wrong cities and wrong branches; deadline tests assert that in-flight requests are canceled without saving. This suite runs in the regular Bun CI gate and needs no keys.
+
+Inbox replays distinguish a valid empty from unavailable media and a provider
+outage. A quick read that has media but finds nothing queues one full read on
+the same job. The partial-caption reel replay finds one of two venues on the
+quick read and both on the full read, with one additional download, video
+analysis, geocode and enrichment. This is one synthetic example, not a
+live quality baseline; a positive quick read still leaves the full read
+up to the traveler. The Postgres suite checks that duplicate submissions and
+stale workers cannot restart a quick pass or overwrite the full result.
+
+The single- and multi-place publication evals compare blocking and deferred
+busyness with 150 ms mock provider latency. They report elapsed time to the
+job's first visible result and gate equality of the final places and provider
+calls. An enrichment deadline must not retract an already published result.
+The PGlite suite (`server/src/igPlaces/sharePlaces.pg.test.ts`) additionally
+gates filter parity, lease recovery and pending shares. These are synthetic
+comparisons, not production latency measurements.
+
+## Opt-in live comparison
+
+```bash
+bun run server/src/igPlaces/eval/live.ts --live --pipeline=gemini --samples=1
+bun run server/src/igPlaces/eval/live.ts --live --pipeline=groq --samples=1
+```
+
+Each command makes paid calls. It requires `GOOGLE_MAPS_API_KEY` and the selected provider's `GEMINI_API_KEY` or `GROQ_API_KEY`; Kakao is optional. Use the same authorized, labeled evidence directory for both runs (`--fixtures=<dir>`, default `fixtures/`). The runner reads caption, location tag and any recorded transcript/OCR/comments; it does not fetch posts or measure the scraper, media processing, queue, or persistence. Stdout is schema-versioned JSON with fixture hash, requested model, per-fixture scores, and extraction and total p50/p95 latency. Compare runs with the same fixture hash and sample count. The bundled directory has one fixture, too few for a representative quality or tail-latency claim; no live baseline has been recorded.
+
+## Legacy Groq baseline
 
 ```bash
 bun run server/src/igPlaces/eval/run.ts

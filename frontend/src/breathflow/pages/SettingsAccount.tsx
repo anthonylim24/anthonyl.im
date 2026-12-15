@@ -34,7 +34,7 @@ function AccountRow() {
           {STATUS_COPY[status]}
         </p>
       </div>
-      <SignOutButton>
+      <SignOutButton redirectUrl="/breathwork">
         <button type="button" {...sx(btn.base, btn.secondary)}>Sign out</button>
       </SignOutButton>
     </div>

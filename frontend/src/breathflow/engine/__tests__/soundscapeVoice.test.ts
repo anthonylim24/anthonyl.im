@@ -10,6 +10,18 @@ describe('soundscape', () => {
     vi.unstubAllGlobals()
   })
 
+  it('separates direction from volume and lets the bright layer settle on a hold', () => {
+    for (const id of ['tide', 'drone'] as const) {
+      const inhale = breathMix(id, 0.5, 1)
+      const exhale = breathMix(id, 0.5, -1)
+      expect(exhale.cutoff).toBeLessThan(inhale.cutoff)
+      expect(exhale.body).toBe(inhale.body)
+      expect(breathMix(id, 0.5, 0).air).toBe(0)
+      expect(breathMix(id, 0.5, 0.25).air).toBeCloseTo(inhale.air / 4)
+      expect(breathMix(id, 0.5, 10)).toEqual(inhale)
+    }
+  })
+
   it('opens the tide and the drone as the lungs fill', () => {
     for (const id of ['tide', 'drone'] as const) {
       const empty = breathMix(id, 0)

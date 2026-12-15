@@ -1,10 +1,10 @@
 /**
  * Procedural "hand-painted" field: bristle brush strokes of ultramarine
- * pigment on bone paper. Every stroke is drawn twice — once into the colour
+ * pigment on bone paper. Every stroke is drawn twice — once into the color
  * canvas, once as a height ridge — and the height field is Sobel-filtered into
- * a tangent-space normal map. The hero uses the colour as the backdrop the
+ * a tangent-space normal map. The hero uses the color as the backdrop the
  * glass refracts, and the normals for impasto relief + the glass surface.
- * The colour canvas doubles as the static fallback when WebGL is unavailable.
+ * The color canvas doubles as the static fallback when WebGL is unavailable.
  */
 
 export const BONE = '#EDE8DF'
@@ -14,7 +14,7 @@ const INK = '#0E1024'
 /** Backdrop plane overscan past the frustum (room for parallax). */
 export const BACKDROP_OVERSCAN = 1.14
 
-/** 0 = portrait (droplet low and centred), 1 = landscape (droplet right of the headline). */
+/** 0 = portrait (droplet low and centered), 1 = landscape (droplet right of the headline). */
 export function layoutBlend(aspect: number) {
   const t = Math.min(1, Math.max(0, (aspect - 0.75) / (1.3 - 0.75)))
   return t * t * (3 - 2 * t)
@@ -173,7 +173,7 @@ export function paintField(
   const cy = focus.y * height
   const landscape = width > height * 1.1
 
-  // Paper tooth — faint fibres in both canvases.
+  // Paper tooth — faint fibers in both canvases.
   for (let i = 0; i < (width * height) / 700; i++) {
     const x = rand() * width
     const y = rand() * height
@@ -200,7 +200,7 @@ export function paintField(
   }
 
   const strokes: Stroke[] = []
-  // Glazes: wide, quiet sweeps that set the colour field around the glass.
+  // Glazes: wide, quiet sweeps that set the color field around the glass.
   for (let i = 0; i < 4; i++) {
     strokes.push({
       pts: orbit(unit * (0.3 + rand() * 0.16), -2.6 + i * 1.4 + rand() * 0.4, 1.5 + rand() * 0.6, 0.86),

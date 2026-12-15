@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { ChevronDown, MapPin, Sparkles } from "lucide-react"
+import { ChevronDown, MapPin, Compass } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { layout } from "@/styles/common.stylex"
 import type { GetToken } from "../../../effect/http"
@@ -111,7 +111,7 @@ export function AreasPanel({ trip, basePath, getToken, shownId, onShow }: AreasP
               {load.k === "loading" ? "Updating…" : plural(areas.length, "neighborhood")}
             </p>
             <p {...sx(ar.aiNote)}>
-              <Sparkles size={13} strokeWidth={1.75} aria-hidden />
+              <Compass size={13} strokeWidth={1.75} aria-hidden />
               Grouped by AI
             </p>
           </div>
@@ -156,7 +156,7 @@ function AreaCard({
   if (days.length === 0) return null
   return (
     <li>
-      <article {...sx(ar.card, shown && ar.cardShown)} aria-labelledby={headingId}>
+      <article {...sx(ar.card, "trips-card", shown && ar.cardShown)} aria-labelledby={headingId}>
         <AreaPhoto area={area} />
         <div {...sx(ar.body)}>
           <div {...sx(ar.title)}>
@@ -247,7 +247,7 @@ function Ghosts() {
   return (
     <ol {...sx(ar.list)} aria-hidden>
       {[0, 1, 2].map((i) => (
-        <li key={i} {...sx(ar.card)}>
+        <li key={i} {...sx(ar.card, "trips-card")}>
           <span {...sx(a.skeleton, ar.ghostPhoto)} />
           <span {...sx(ar.ghost)}>
             <span {...sx(a.skeleton, ar.ghostLine)} style={{ width: "45%", height: "1.375rem" }} />

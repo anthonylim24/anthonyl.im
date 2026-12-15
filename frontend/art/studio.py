@@ -217,7 +217,7 @@ def _principled(name, hex_colour=None):
 
 
 def hex_of(mat):
-    """The catalog colour a material was made from, or its base colour when it was not."""
+    """The catalog color a material was made from, or its base color when it was not."""
     if mat is None:
         return '#FFFFFF'
     if 'hex' in mat:
@@ -333,7 +333,7 @@ def bounds(objs):
 
 
 def reach(objs, target):
-    """How far the farthest point of `objs` is from `target`: the sphere that stays in frame all the way round."""
+    """How far the farthest point of `objs` is from `target`: the sphere that stays in frame all the way around."""
     deps = bpy.context.evaluated_depsgraph_get()
     t = Vector(target)
     far = 0.0

@@ -97,7 +97,7 @@ describe("DetailsDialog", () => {
     expect(onApply).toHaveBeenCalledWith({ dates: { startDate: "2026-06-11", endDate: "2026-06-13", plan: "keep", outside: "ideas" } })
   })
 
-  it("names what it removes on the button when the traveller chooses to drop the stops", () => {
+  it("names what it removes on the button when the traveler chooses to drop the stops", () => {
     const { onApply, dialog } = renderDialog()
     pickDates(dialog, "Wednesday, June 10, 2026", "Thursday, June 11, 2026")
 
@@ -108,7 +108,7 @@ describe("DetailsDialog", () => {
     expect(onApply).toHaveBeenCalledWith({ dates: { startDate: "2026-06-10", endDate: "2026-06-11", plan: "keep", outside: "delete" } })
   })
 
-  it("moves the map centre and time zone to a new first destination, and says so", async () => {
+  it("moves the map center and time zone to a new first destination, and says so", async () => {
     mockSearchCities.mockResolvedValue([tokyo])
     const { onApply, dialog } = renderDialog()
     fireEvent.click(dialog.getByRole("button", { name: "Remove Lisbon" }))
@@ -139,12 +139,12 @@ describe("DetailsDialog", () => {
     expect(onApply).toHaveBeenCalledWith({ destinations: ["Tokyo"], center: { lat: 35.6895, lng: 139.69171 }, timezone: "Asia/Seoul" })
   })
 
-  it("leaves the centre and zone alone when the new first place can't be found", async () => {
+  it("leaves the center and zone alone when the new first place can't be found", async () => {
     const { onApply, dialog } = renderDialog(makeTrip({ ...trip, destinations: ["Lisbon", "Middle of nowhere"] }))
     fireEvent.click(dialog.getByRole("button", { name: "Remove Lisbon" }))
     await waitFor(() =>
       expect(dialog.getByRole("status")).toHaveTextContent(
-        "Couldn’t place “Middle of nowhere” on the map, so the map centre and time zone stay as they were.",
+        "Couldn’t place “Middle of nowhere” on the map, so the map center and time zone stay as they were.",
       ),
     )
     fireEvent.click(dialog.getByRole("button", { name: "Save details" }))

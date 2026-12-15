@@ -11,11 +11,14 @@
 import type { BusynessLevel, BusynessSource } from './types';
 import { IG_GEMINI_MODEL, fetchImporterModel, geminiThinking } from './gemini';
 import { textFromGeminiParts, type GeminiPart } from '../geminiStream';
+import { requestDeadline } from './requestDeadline';
 
 export interface BusynessResult {
   busyness: BusynessLevel;
   source: BusynessSource;
   confidence: number;
+  /** A category-only result the deferred worker should retry before settling. */
+  retryAfterMs?: number;
 }
 
 export interface BusynessDeps {
@@ -33,7 +36,7 @@ export type BusynessFetcher = (place: {
   lat?: number | null;
   lng?: number | null;
   geocode_kakao_id?: string | null;
-}) => Promise<BusynessResult>;
+}, signal?: AbortSignal) => Promise<BusynessResult>;
 
 // ─── Gemini grounded busyness lookup ──────────────────────────────────
 
@@ -53,7 +56,7 @@ Definitions:
 - quiet: rarely crowded, easy walk-in
 - moderate: occasionally busy, short waits at peak
 - busy: often crowded, waits common, reservations recommended
-- very_busy: almost always packed, long queues, hard to get in`;
+- very_busy: almost always packed, long lines, hard to get in`;
 
 interface GeminiResponse {
   busyness?: unknown;
@@ -69,7 +72,8 @@ async function fetchBusynessFromGemini(
   apiKey: string,
   model: string,
   f: typeof fetch,
-): Promise<{ busyness: BusynessLevel; confidence: number } | null> {
+  signal?: AbortSignal,
+): Promise<{ busyness: BusynessLevel; confidence: number } | { retryAfterMs: number } | null> {
   const prompt = BUSYNESS_PROMPT(name, nameRomanized ?? null, city, category);
   let r: Response;
   try {
@@ -87,12 +91,18 @@ async function fetchBusynessFromGemini(
           thinkingConfig: geminiThinking('low'),
         },
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: requestDeadline(30_000, signal),
     }, 'busyness');
   } catch {
     return null;
   }
 
+  if (r.status === 429) {
+    const header = r.headers.get('retry-after');
+    const seconds = Number(header);
+    const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header ?? '') - Date.now();
+    return { retryAfterMs: delay > 0 && Number.isFinite(delay) ? Math.min(delay, 24 * 60 * 60_000) : 60_000 };
+  }
   if (!r.ok) return null;
 
   const j = await r.json() as { candidates?: Array<{ content?: { parts?: GeminiPart[] } }> };
@@ -174,6 +184,7 @@ async function inferBusynessFromKakao(
   category: string,
   apiKey: string,
   f: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<{ busyness: BusynessLevel; confidence: number } | null> {
   // Try Korean name first (Kakao is KR-native), then English name.
   const queries = [
@@ -184,12 +195,13 @@ async function inferBusynessFromKakao(
 
   let doc: KakaoDocument | null = null;
   for (const q of queries) {
+    signal?.throwIfAborted();
     try {
       const url = new URL('https://dapi.kakao.com/v2/local/search/keyword.json');
       url.searchParams.set('query', q);
       const r = await f(url.toString(), {
         headers: { Authorization: `KakaoAK ${apiKey}` },
-        signal: AbortSignal.timeout(10_000),
+        signal: requestDeadline(10_000, signal),
       });
       if (!r.ok) continue;
       const data = await r.json() as { documents?: KakaoDocument[] };
@@ -249,11 +261,13 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
   const f = deps.fetch ?? fetch;
   const model = deps.model ?? IG_GEMINI_MODEL;
 
-  return async (place) => {
+  return async (place, signal) => {
+    signal?.throwIfAborted();
+    let retryAfterMs: number | undefined;
     // 1. Try Gemini with Maps grounding when the API key is configured.
     if (deps.geminiApiKey) {
       try {
-        const result = await fetchBusynessFromGemini(
+        const lookup = await fetchBusynessFromGemini(
           place.name,
           place.name_romanized ?? null,
           place.city,
@@ -261,7 +275,11 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
           deps.geminiApiKey,
           model,
           f,
+          signal,
         );
+        signal?.throwIfAborted();
+        const result = lookup && 'busyness' in lookup ? lookup : null;
+        if (lookup && 'retryAfterMs' in lookup) retryAfterMs = lookup.retryAfterMs;
         if (result && result.confidence >= 0.6) {
           return {
             busyness: result.busyness,
@@ -273,7 +291,7 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
         if (result && deps.kakaoApiKey) {
           const kakao = await inferBusynessFromKakao(
             place.name, place.name_romanized ?? null, place.city, place.category,
-            deps.kakaoApiKey, f,
+            deps.kakaoApiKey, f, signal,
           );
           if (kakao) {
             return { busyness: kakao.busyness, source: 'kakao', confidence: kakao.confidence };
@@ -284,6 +302,7 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
           return { busyness: result.busyness, source: 'inferred', confidence: result.confidence };
         }
       } catch {
+        signal?.throwIfAborted();
         // Gemini call failed — fall through to Kakao.
       }
     }
@@ -293,12 +312,13 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
       try {
         const kakao = await inferBusynessFromKakao(
           place.name, place.name_romanized ?? null, place.city, place.category,
-          deps.kakaoApiKey, f,
+          deps.kakaoApiKey, f, signal,
         );
         if (kakao) {
           return { busyness: kakao.busyness, source: 'kakao', confidence: kakao.confidence };
         }
       } catch {
+        signal?.throwIfAborted();
         // Kakao also failed — fall through to category-only inference.
       }
     }
@@ -308,6 +328,7 @@ export function createBusynessFetcher(deps: BusynessDeps): BusynessFetcher {
       busyness: categoryFallback(place.category),
       source: 'inferred',
       confidence: 0.2,
+      ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
     };
   };
 }

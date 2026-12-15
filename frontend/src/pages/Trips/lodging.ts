@@ -1,7 +1,7 @@
 import { daysBetween } from "./meta"
 import type { ItineraryItem, Trip, TripDay } from "./types"
 
-// Where the traveller sleeps. The server keeps the same rules
+// Where the traveler sleeps. The server keeps the same rules
 // (server/src/trips/lodging.ts): the planner and reviewer plan around it,
 // and the workspace offers to rework the plan when it changes.
 
@@ -53,7 +53,7 @@ export function changedLodging(before: readonly LodgingEntry[], after: readonly 
 /** What the reviewer is asked when the base changes. */
 export function lodgingBrief(name: string): string {
   return (
-    `The traveller is now staying at ${name}. Rework the plan around that base: ` +
+    `The traveler is now staying at ${name}. Rework the plan around that base: ` +
     `days should start and end within an easy ride of it, far areas should be grouped into single days ` +
     `(swap days or move stops between days where that helps), breakfasts and last stops that are now across ` +
     `town should be replaced with nearby ones, and any long first or last leg needs a getting-there line. ` +
@@ -84,17 +84,17 @@ interface Stay {
 }
 
 /**
- * Where the traveller sleeps on the night of each day. A stay with a
- * check-out date covers every night from its own day to the night before
+ * Where the traveler sleeps on the night of each day, ignoring skipped
+ * stays. A check-out date covers every night from check-in to the night before
  * check-out. One without covers its own night and each one after until the
  * next stay starts; the trip's last day is the day they leave, so the guess
  * stops short of it. A stay that starts on a day takes that night from one
- * booked earlier (the traveller moved), and the last stay listed on a day wins.
+ * booked earlier (the traveler moved), and the last stay listed on a day wins.
  */
 export function nightsByDay(trip: Pick<Trip, "days">): Map<string, StayNight> {
   const stays: Stay[] = []
   trip.days.forEach((day, index) => {
-    const item = [...day.items].reverse().find(isLodging)
+    const item = [...day.items].reverse().find((item) => item.status !== "skipped" && isLodging(item))
     if (!item) return
     const end = item.reservation?.endDate
     stays.push({ index, day, item, until: end && end > day.date ? end : undefined })
@@ -124,7 +124,7 @@ export function nightsByDay(trip: Pick<Trip, "days">): Map<string, StayNight> {
   return out
 }
 
-/** Where the traveller sleeps on the night of this day, if the trip says. */
+/** Where the traveler sleeps on the night of this day, if the trip says. */
 export function lodgingForNight(trip: Pick<Trip, "days">, dayId: string): StayNight | null {
   return nightsByDay(trip).get(dayId) ?? null
 }

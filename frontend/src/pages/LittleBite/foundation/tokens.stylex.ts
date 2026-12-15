@@ -1,61 +1,10 @@
 import * as stylex from '@stylexjs/stylex'
 
-/*
- * Little Bite (`/littlebite`): printed colour fields on warm paper.
- *
- * The tokens are CSS custom properties set on the page root by `tokens.root`
- * (light and dark by `prefers-color-scheme`). Every other StyleX file in this
- * folder tree writes them as literals: `color: 'var(--lb-ink)'`.
- *
- *   --lb-tomato  --lb-tomato-text  --lb-tomato-deep  --lb-ink-field
- *   --lb-cream   --lb-on-tomato    --lb-paper        --lb-paper-deep
- *   --lb-card    --lb-ink          --lb-ink-muted    --lb-edge
- *   --lb-protein --lb-carbs        --lb-fat          (marks only)
- *   --lb-protein-text --lb-carbs-text --lb-fat-text
- *   --lb-camera  --lb-serif (the font stack)
- *   --lb-rule (2px: under a head, round an object)   --lb-rule-thin (1px: between rows)
- *   --lb-margin (20 / 32 / 64px)   --lb-gutter (16 / 24px)   --lb-max (1312px)
- *
- * Breakpoints, written out where they are used (StyleX keys must be literals):
- *   '@media (min-width: 600px)'  '@media (min-width: 900px)'  '@media (min-width: 1100px)'
- */
-
+// The browser chrome follows the journal header, including a live theme change.
 const DARK = '@media (prefers-color-scheme: dark)'
-
-/** The same colours for script (theme-color, canvas, tests). */
-export const LB_HEX = {
-  tomato: '#D63817',
-  tomatoDeep: '#B8241A',
-  cream: '#FDF4E3',
-  onTomato: '#FFFFFF',
-  camera: '#0E0D0C',
-  light: {
-    tomatoText: '#C2320D',
-    inkField: '#1C1A17',
-    paper: '#F2EBDD',
-    paperDeep: '#F0EBE2',
-    card: '#FDFAF4',
-    ink: '#17130F',
-    inkMuted: '#5D554C',
-    edge: '#FFFFFF',
-    protein: '#B7576C',
-    carbs: '#AC7C26',
-    fat: '#3C878F',
-  },
-  dark: {
-    tomatoText: '#FF6E2E',
-    inkField: '#332E29',
-    paper: '#161311',
-    paperDeep: '#1B1816',
-    card: '#231F1C',
-    ink: '#F7F2EA',
-    inkMuted: '#A89F92',
-    edge: '#F3EEE6',
-    protein: '#D07C8C',
-    carbs: '#BF9752',
-    fat: '#61A6A9',
-  },
-} as const
+const IVORY = '#FFFBF0'
+const ULTRAMARINE = '#0E35AD'
+export const HERO_COLORS = { light: IVORY, dark: ULTRAMARINE }
 
 /** Spacing steps in px: the app's `Space`, extended for the web. */
 export const SPACE = [4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 160] as const
@@ -63,39 +12,36 @@ export const SPACE = [4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 160] as const
 /** Corner radii in px. Only objects have corners; fields and paper have none. */
 export const RADIUS = { photo: 22, sheet: 28, widget: 22, label: 12, pill: 999 } as const
 
-export const LB_SERIF =
-  '"Source Serif 4", "Source Serif 4 Fallback", "Source Serif 4 Fallback Android", "Source Serif 4 Fallback Linux", ui-serif, Georgia, serif'
-
 export const tokens = stylex.create({
   root: {
     colorScheme: 'light dark',
-    '--lb-tomato': '#D63817',
-    '--lb-tomato-text': { default: '#C2320D', [DARK]: '#FF6E2E' },
-    '--lb-tomato-deep': '#B8241A',
-    '--lb-ink-field': { default: '#1C1A17', [DARK]: '#332E29' },
-    '--lb-cream': '#FDF4E3',
-    '--lb-on-tomato': '#FFFFFF',
-    '--lb-paper': { default: '#F2EBDD', [DARK]: '#161311' },
-    '--lb-paper-deep': { default: '#F0EBE2', [DARK]: '#1B1816' },
-    '--lb-card': { default: '#FDFAF4', [DARK]: '#231F1C' },
-    '--lb-ink': { default: '#17130F', [DARK]: '#F7F2EA' },
-    '--lb-ink-muted': { default: '#5D554C', [DARK]: '#A89F92' },
+    '--lb-hero': { default: IVORY, [DARK]: ULTRAMARINE },
+    '--lb-accent': '#103AD5',
+    '--lb-accent-text': { default: '#103AD5', [DARK]: '#BDD7FE' },
+    '--lb-ink-field': '#102769',
+    '--lb-cream': '#FFF8E6',
+    '--lb-on-accent': '#FFFFFF',
+    '--lb-breakfast': { default: '#E1EDFF', [DARK]: '#142958' },
+    '--lb-lunch': { default: '#F5E4CB', [DARK]: '#312D41' },
+    '--lb-dinner': { default: '#BDD7FE', [DARK]: '#183679' },
+    '--lb-snack': { default: '#D9E1EF', [DARK]: '#192644' },
+    '--lb-paper': { default: IVORY, [DARK]: '#081332' },
+    '--lb-paper-deep': { default: '#D9E1EF', [DARK]: '#142958' },
+    '--lb-card': { default: IVORY, [DARK]: '#142958' },
+    '--lb-ink': { default: '#1135AE', [DARK]: '#FFF8E6' },
+    '--lb-ink-muted': { default: '#324978', [DARK]: '#D9E1EF' },
     '--lb-edge': { default: '#FFFFFF', [DARK]: '#F3EEE6' },
-    '--lb-protein': { default: '#B7576C', [DARK]: '#D07C8C' },
-    '--lb-carbs': { default: '#AC7C26', [DARK]: '#BF9752' },
-    '--lb-fat': { default: '#3C878F', [DARK]: '#61A6A9' },
-    '--lb-protein-text': { default: '#973750', [DARK]: '#D07C8C' },
-    '--lb-carbs-text': { default: '#835A0E', [DARK]: '#BF9752' },
-    '--lb-fat-text': { default: '#186974', [DARK]: '#61A6A9' },
-    '--lb-camera': '#0E0D0C',
-    // Two deliberate weights, both whole pixels so neither aliases at 1x.
+    '--lb-protein': { default: '#C03B72', [DARK]: '#FFA4C6' },
+    '--lb-carbs': { default: '#975900', [DARK]: '#FFCD75' },
+    '--lb-fat': { default: '#0C786F', [DARK]: '#75D9DD' },
+    '--lb-protein-text': { default: '#962252', [DARK]: '#FFA4C6' },
+    '--lb-carbs-text': { default: '#794400', [DARK]: '#FFCD75' },
+    '--lb-fat-text': { default: '#005D58', [DARK]: '#75D9DD' },
+    '--lb-viewfinder-shade': '#081332',
     '--lb-rule': '2px',
     '--lb-rule-thin': '1px',
-    '--lb-serif':
-      '"Source Serif 4", "Source Serif 4 Fallback", "Source Serif 4 Fallback Android", "Source Serif 4 Fallback Linux", ui-serif, Georgia, serif',
-    // The display cut (opsz 60) is narrower than the text cut, so it has its own metric-matched fallbacks (index.css).
-    '--lb-serif-display':
-      '"Source Serif 4", "Source Serif 4 Display Fallback", "Source Serif 4 Display Fallback Android", "Source Serif 4 Display Fallback Linux", ui-serif, Georgia, serif',
+    '--lb-body': '"DM Sans", system-ui, sans-serif',
+    '--lb-display': '"Bricolage Grotesque", "Arial Rounded MT Bold", system-ui, sans-serif',
     '--lb-margin': {
       default: '20px',
       '@media (min-width: 600px)': '32px',
@@ -108,7 +54,7 @@ export const tokens = stylex.create({
   },
 })
 
-/** The stock: paper colour under its tooth. Fields never carry the tooth. */
+/** The stock: paper color under its tooth. Fields never carry the tooth. */
 export const ground = stylex.create({
   paper: {
     backgroundColor: 'var(--lb-paper)',
@@ -118,14 +64,14 @@ export const ground = stylex.create({
     color: 'var(--lb-ink)',
   },
   paperDeep: { backgroundColor: 'var(--lb-paper-deep)', color: 'var(--lb-ink)' },
-  tomato: { backgroundColor: 'var(--lb-tomato)', color: 'var(--lb-cream)' },
+  accent: { backgroundColor: 'var(--lb-accent)', color: 'var(--lb-cream)' },
   ink: { backgroundColor: 'var(--lb-ink-field)', color: 'var(--lb-cream)' },
   card: { backgroundColor: 'var(--lb-card)', color: 'var(--lb-ink)' },
 })
 
 /** Page frame: margins, the 4 / 12 column grid, a paper section's padding. */
 export const frame = stylex.create({
-  /** Content box: 1312px at most, centred, inside the page margins. */
+  /** Content box: 1312px at most, centered, inside the page margins. */
   container: {
     boxSizing: 'border-box',
     width: '100%',
@@ -149,7 +95,7 @@ export const frame = stylex.create({
   paperSection: {
     paddingBlock: 'clamp(56px, 7vw, 112px)',
   },
-  /** A 2px rule across its box, in the text colour of the ground it is on. Under a head. */
+  /** A 2px rule across its box, in the text color of the ground it is on. Under a head. */
   rule: {
     height: 'var(--lb-rule)',
     width: '100%',
@@ -162,21 +108,27 @@ export const frame = stylex.create({
   ruleOnField: { backgroundColor: 'var(--lb-cream)', opacity: 0.3 },
 })
 
-/** The focus ring: 3px solid, 3px off. Tomato on paper and on ink, cream on tomato. */
+/** The focus ring: 3px solid, 3px off. Accent on paper, cream on the accent and ink fields. */
 export const ring = stylex.create({
+  hero: {
+    outlineStyle: { default: 'none', ':focus-visible': 'solid' },
+    outlineWidth: '3px',
+    outlineOffset: '3px',
+    outlineColor: 'var(--lb-ink)',
+  },
   paper: {
     outlineStyle: { default: 'none', ':focus-visible': 'solid' },
     outlineWidth: '3px',
     outlineOffset: '3px',
-    outlineColor: 'var(--lb-tomato)',
+    outlineColor: 'var(--lb-accent-text)',
   },
   ink: {
     outlineStyle: { default: 'none', ':focus-visible': 'solid' },
     outlineWidth: '3px',
     outlineOffset: '3px',
-    outlineColor: 'var(--lb-tomato)',
+    outlineColor: 'var(--lb-cream)',
   },
-  tomato: {
+  accent: {
     outlineStyle: { default: 'none', ':focus-visible': 'solid' },
     outlineWidth: '3px',
     outlineOffset: '3px',

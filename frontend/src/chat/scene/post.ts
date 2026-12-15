@@ -1,11 +1,11 @@
 /**
  * The lit look's screen-space passes, one rung at a time (see `quality.ts`):
  *
- *   lit  the scene with 4× MSAA and a soft bloom
+ *   lit  the scene with 4× MSAA
  *   ao   + ground-truth ambient occlusion, resolved with TRAA
  *   ssr  + screen-space reflections (the studio floor and glossy toys)
  *
- * The bounce of colour between bodies and the floor is no screen-space pass: the analytic proxies
+ * The bounce of color between bodies and the floor is no screen-space pass: the analytic proxies
  * (`proxies.ts`) give it on every rung, off screen too, without noise.
  *
  * Without motion (reduced motion renders on demand) nothing temporal runs: the scene keeps MSAA.
@@ -14,6 +14,7 @@ import * as THREE from 'three/webgpu'
 import {
   float,
   Fn,
+  If,
   metalness,
   mix,
   mrt,
@@ -33,7 +34,6 @@ import {
   velocity,
 } from 'three/tsl'
 import type { Node, NodeBuilder, TextureNode } from 'three/webgpu'
-import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { ssr } from 'three/addons/tsl/display/SSRNode.js'
 import { traa } from 'three/addons/tsl/display/TRAANode.js'
@@ -42,11 +42,28 @@ import type { Rung } from './quality'
 export type Post = {
   readonly rung: Rung
   setRung(rung: Rung): void
-  render(): void
+  /**
+   * Builds the shaders of the scene (or of `object` in it) for the pass's own targets, its MRT and
+   * samples, yielding to the page as it goes, so the frame that first draws them does not.
+   */
+  compile(object?: THREE.Object3D): Promise<void>
+  /**
+   * Draws a frame. `reuse` keeps the occlusion and the reflection from the last frame that worked them
+   * out: the stage asks for it on settled frames (`settled` in `limScene.ts`), where a breath moves Lim's
+   * outline under 1 px a frame.
+   */
+  render(reuse?: boolean): void
   dispose(): void
 }
 
 type Disposable = { dispose(): void }
+
+/** A pass that works its texture out in `updateBefore` once a frame (GTAO, SSR), made to skip that while `skip()` holds. */
+function skippable<T extends { updateBefore(frame: never): unknown }>(node: T, skip: () => boolean): T {
+  const update = node.updateBefore.bind(node)
+  node.updateBefore = ((frame: never) => (skip() ? undefined : update(frame))) as T['updateBefore']
+  return node
+}
 
 /** The fraction of the screen SSR traces at. */
 const GLASS_SCALE = 0.5
@@ -54,7 +71,7 @@ const GLASS_SCALE = 0.5
 /**
  * A screen-space input only surfaces write. Mist, light beams, weather and blob shadows draw over
  * the stage without writing depth; under their material's blending a zero leaves the surface
- * behind them in the normals, the colours and the motion.
+ * behind them in the normals, the colors and the motion.
  */
 const solid = (node: Node<'vec4'>) =>
   Fn(({ material }: NodeBuilder) => (material.transparent && !material.depthWrite ? vec4(0) : node))() as unknown as Node<'vec4'>
@@ -98,23 +115,29 @@ function upsample(glass: TextureNode, marks: TextureNode, depth: TextureNode, ca
     const at = uv()
     const near = reference('near', 'float', camera)
     const far = reference('far', 'float', camera)
-    const z = (p: Node<'vec2'>) => perspectiveDepthToViewZ(depth.sample(p).r, near, far)
-    const spread = glass.sample(at).level(float(2)).a.mul(BLUR_PER_UNIT).add(1).min(BLUR_MAX).toVar()
-    const lod = spread.log2().toVar()
-    const step = vec2(spread).div(vec2(textureSize(depth) as unknown as Node<'uvec2'>).mul(scale))
-    const here = z(at).toVar()
-    const sum = vec3(0).toVar()
-    const weight = float(0).toVar()
-    for (const [x, y] of TAPS) {
-      const p = at.add(step.mul(vec2(x, y))).toVar()
-      const reflects = shine(marks.sample(p)).greaterThan(0).select(float(1), float(0))
-      const flush = float(1).sub(z(p).sub(here).abs().div(here.abs().mul(spread.mul(0.04)))).clamp(0, 1)
-      const w = reflects.mul(flush).toVar()
-      sum.addAssign(glass.sample(p).level(lod).rgb.mul(w))
-      weight.addAssign(w)
-    }
-    const inside = shine(marks).greaterThan(0).select(float(1), float(0))
-    return sum.div(weight.max(1e-4)).mul(weight.mul(0.25).smoothstep(0.25, 1)).mul(inside)
+    const z = (p: Node<'vec2'>) => perspectiveDepthToViewZ(depth.sample(p).level(float(0)).r, near, far)
+    // Most pixels (sky, jelly, matte toys) cannot reflect. Skip all
+    // fourteen dependent reads there. Explicit mip levels inside the
+    // branch avoid implicit derivatives across a silhouette.
+    const reflection = vec3(0).toVar()
+    If(shine(marks).greaterThan(0), () => {
+      const spread = glass.sample(at).level(float(2)).a.mul(BLUR_PER_UNIT).add(1).min(BLUR_MAX).toVar()
+      const lod = spread.log2().toVar()
+      const step = vec2(spread).div(vec2(textureSize(depth) as unknown as Node<'uvec2'>).mul(scale))
+      const here = z(at).toVar()
+      const sum = vec3(0).toVar()
+      const weight = float(0).toVar()
+      for (const [x, y] of TAPS) {
+        const p = at.add(step.mul(vec2(x, y))).toVar()
+        const reflects = shine(marks.sample(p).level(float(0))).greaterThan(0).select(float(1), float(0))
+        const flush = float(1).sub(z(p).sub(here).abs().div(here.abs().mul(spread.mul(0.04)))).clamp(0, 1)
+        const w = reflects.mul(flush).toVar()
+        sum.addAssign(glass.sample(p).level(lod).rgb.mul(w))
+        weight.addAssign(w)
+      }
+      reflection.assign(sum.div(weight.max(1e-4)).mul(weight.mul(0.25).smoothstep(0.25, 1)))
+    })
+    return reflection
   })() as unknown as Node<'vec3'>
 }
 
@@ -137,17 +160,20 @@ export function createPost(
   const pipeline = new THREE.RenderPipeline(renderer)
   let owned: Disposable[] = []
   let rung = first
+  let reusing = false
+  const skipping = () => reusing
 
+  let scenePass: ReturnType<typeof pass>
   const build = (r: Rung): Node<'vec4'> => {
     for (const n of owned) n.dispose()
     owned = []
     const screen = r !== 'lit'
-    const scenePass = pass(scene, camera, { samples: screen && temporal ? 0 : 4 })
+    scenePass = pass(scene, camera, { samples: screen && temporal ? 0 : 4 })
     owned.push(scenePass)
     const color = scenePass.getTextureNode('output')
     let out: Node<'vec4'> = color
     if (screen) {
-      // WebGPU allows 32 bytes of colour targets per pixel, and every target here costs 8.
+      // WebGPU allows 32 bytes of color targets per pixel, and every target here costs 8.
       const surface = r === 'ssr'
       const targets = mrt({
         output,
@@ -165,19 +191,19 @@ export function createPost(
       const depth = scenePass.getTextureNode('depth')
       const normalTex = scenePass.getTextureNode('normal')
       const normal = sample((uv) => unpackRGBToNormal(normalTex.sample(uv)))
-      const occlusion = ao(depth, normal, camera)
+      const occlusion = skippable(ao(depth, normal, camera), skipping)
       occlusion.resolutionScale = 0.5
       occlusion.radius.value = 0.45
       occlusion.samples.value = mobile ? 8 : 12
       occlusion.useTemporalFiltering = temporal
       owned.push(occlusion)
-      // At full strength GTAO dims whole curved bodies, not just their contact; the renders keep the colours bright.
+      // At full strength GTAO dims whole curved bodies, not just their contact; the renders keep the colors bright.
       const clear = temporal ? scenePass.getTextureNode('velocity').b : float(0)
       out = vec4(color.rgb.mul(mix(float(1), occlusion.getTextureNode().r, float(0.3).mul(float(1).sub(clear)))), color.a)
       if (surface) {
         const marks = scenePass.getTextureNode('material')
         // Refined hits: unrefined, rays grazing Lim's base hit and missed row by row, hatching the floor under it.
-        const reflect = ssr(color, depth, normal, { metalnessNode: shine(marks), roughnessNode: float(0.06), binaryRefine: true, camera })
+        const reflect = skippable(ssr(color, depth, normal, { metalnessNode: shine(marks), roughnessNode: float(0.06), binaryRefine: true, camera }), skipping)
         reflect.resolutionScale = GLASS_SCALE
         reflect.maxDistance.value = 6
         // A ray from the floor just below Lim meets the underside of its base, which the camera never sees: it
@@ -186,15 +212,12 @@ export function createPost(
         reflect.thickness.value = 0.12
         owned.push(reflect)
         // The reflection arrives already weighted by reflectivity, distance and angle (its alpha is the hit distance).
-        // It is screened on, not added: the floor is already near white in display colours, and an added
+        // It is screened on, not added: the floor is already near white in display colors, and an added
         // reflection clips every channel there, leaving a white ghost instead of a tint.
         const glass = upsample(reflect.getTextureNode(), marks, depth, camera, GLASS_SCALE)
         out = vec4(out.rgb.add(glass.mul(vec3(out.a).sub(out.rgb).max(0))), out.a)
       }
     }
-    const glow = bloom(out, 0.4, 0.5, 1)
-    owned.push(glow)
-    out = vec4(out.rgb.add(glow.rgb), out.a)
     if (screen && temporal) {
       const resolved = traa(out, scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), camera)
       // History gives way to the new frame by how far a pixel moved, and its clamp tightens with it. At three's
@@ -203,7 +226,7 @@ export function createPost(
       resolved.maxVelocityLength = 24
       owned.push(resolved)
       // TRAA writes an opaque alpha, so the frame's own goes back on (the canvas is clear where the scene isn't).
-      // Its colour is averaged over jittered frames and can outrun that alpha where the floor fades out; a
+      // Its color is averaged over jittered frames and can outrun that alpha where the floor fades out; a
       // premultiplied pixel brighter than its alpha is invalid, and WebKit smears it along the row.
       out = vec4((resolved as unknown as Node<'vec4'>).rgb.min(vec3(color.a)), color.a)
     }
@@ -221,8 +244,29 @@ export function createPost(
       pipeline.outputNode = build(next)
       pipeline.needsUpdate = true
     },
-    render() {
+    async compile(object) {
+      if (!object) return scenePass.compileAsync(renderer)
+      const target = renderer.getRenderTarget()
+      const targets = renderer.getMRT()
+      renderer.setRenderTarget(scenePass.renderTarget)
+      renderer.setMRT(scenePass.getMRT())
+      try {
+        await renderer.compileAsync(object, camera, scene)
+      } finally {
+        renderer.setRenderTarget(target)
+        renderer.setMRT(targets)
+      }
+    },
+    render(reuse = false) {
+      reusing = reuse
+      // A compile under way keeps the pass's target set on the renderer while it yields; the frame draws to the canvas.
+      const target = renderer.getRenderTarget()
+      const targets = renderer.getMRT()
+      renderer.setRenderTarget(null)
+      renderer.setMRT(null)
       pipeline.render()
+      renderer.setRenderTarget(target)
+      renderer.setMRT(targets)
     },
     dispose() {
       for (const n of owned) n.dispose()

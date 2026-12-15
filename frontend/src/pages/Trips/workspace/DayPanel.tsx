@@ -1,3 +1,5 @@
+import { useLook } from "../orbit/look"
+import { Postcard } from "../orbit/Postcard"
 import { TonightLine } from "../bookings/TonightLine"
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { flushSync } from "react-dom"
@@ -21,7 +23,7 @@ import {
   MoreHorizontal,
   NotebookPen,
   Orbit,
-  Sparkles,
+  Compass,
   TimerOff,
 } from "lucide-react"
 import { sx } from "@/styles/merge"
@@ -40,7 +42,7 @@ import type { DayOption } from "../useTripEditor"
 import type { UndoMark } from "../editorMachine"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { a } from "../atlas.stylex"
-import { share, ws as s } from "../workspace.stylex"
+import { ws as s } from "../workspace.stylex"
 import { Menu, type MenuItem } from "../components/kit"
 import { calendarMenuItem } from "../calendar/calendarMenu"
 import { DaySky } from "./DaySky"
@@ -51,7 +53,8 @@ import { useNow } from "../live/useNow"
 import { DayTimeline, ModeIcon, type DayTimelineProps } from "../timeline/DayTimeline"
 import { useHolds, useLiveValue, type LiveValue } from "./liveValue"
 import { DoneFold } from "../timeline/DoneFold"
-import { stopTitle } from "../timeline/timeline"
+import { clockLabel, stopTitle } from "../timeline/timeline"
+import { sunsetPlan } from "../timing"
 import { suggestStart } from "../timeline/suggestStart"
 import type { DayView } from "./dayView"
 import { scrollBehavior } from "./scroll"
@@ -140,7 +143,7 @@ const sameProps = (prev: SortableProps, next: SortableProps) =>
   )
 
 /**
- * Memoised: typing in one stop re-renders that stop, not the whole day. Every prop must be stable.
+ * Memoized: typing in one stop re-renders that stop, not the whole day. Every prop must be stable.
  *
  * Motion measures a `Reorder.Item` (two forced layouts) on every render while
  * it is draggable or has no `layoutDependency`, and every item renders with
@@ -189,18 +192,18 @@ const Sortable = memo(function Sortable(props: SortableProps) {
 
 /**
  * The way into a stop: "940 m · 12 min walk · 1 h 08 free", then "Leave by
- * 3:18 PM" on its own line. `wet`: the WMO code of what falls on the way, drawn
+ * 3:18 PM", wrapping on narrow screens. `wet`: the WMO code of what falls on the way, drawn
  * after the journey as on the timeline.
  */
 function LegRow({ leg, wet }: { leg: Leg; wet: number | null }) {
   const Wet = wet === null ? null : weatherKind(wet).icon
   return (
-    <div {...sx(s.item)} aria-hidden>
-      <div {...sx(s.gutter)} style={{ paddingTop: 0 }}>
-        <span {...sx(s.gutterLine)} />
+    <div {...sx(s.item)} role="group" aria-label="Travel to this stop">
+      <div {...sx(s.gutter, s.legRail)} aria-hidden>
+        <span {...sx(s.gutterLine, "trips-gutterLine")} />
+        <span {...sx(s.legGlyph)}>{leg.mode === "overlap" ? <TimerOff size={14} strokeWidth={2} aria-hidden /> : <ModeIcon mode={leg.mode} />}</span>
       </div>
       <p {...sx(s.leg)}>
-        <span {...sx(s.legGlyph)}>{leg.mode === "overlap" ? <TimerOff size={12} strokeWidth={2} aria-hidden /> : <ModeIcon mode={leg.mode} />}</span>
         <span>
           <Parts
             parts={[
@@ -287,6 +290,7 @@ export function DayPanel({
   const aroundToday = Math.abs(daysBetween(day.date, zoneToday)) <= 1
   const now = useNow(60_000, aroundToday)
   const dayClock = aroundToday ? dayNow(trip, day, now) : null
+  const orbit = useLook() === "orbit"
   const isToday = dayClock !== null
   const clock = dayClock === null ? null : clockText(dayClock)
   const list = sameDayList(day, dayClock)
@@ -404,7 +408,7 @@ export function DayPanel({
     else if (item) openStop(id)
   })
 
-  // A deleted or moved stop takes focus with it; hand it to its neighbour
+  // A deleted or moved stop takes focus with it; hand it to its neighbor
   // so a keyboard user carries on from where they were.
   const leave = useLatestCallback((index: number) => {
     const after = day.items[index + 1] ?? day.items[index - 1]
@@ -418,7 +422,7 @@ export function DayPanel({
     },
     [leave, onDelete],
   )
-  // Stable for the memoised cards; absent (not offered) until the trip can be edited as a whole.
+  // Stable for the memoized cards; absent (not offered) until the trip can be edited as a whole.
   const keepForLater = useLatestCallback((dayId: string, item: ItineraryItem, index: number) => {
     leave(index)
     onEditTrip?.((doc) => saveForLater(doc, dayId, item.id), { label: `Saved “${item.title || "Untitled"}” for later`, toast: true })
@@ -448,7 +452,7 @@ export function DayPanel({
   })
 
   // The sheet's stop, read from the day so every edit shows; gone once it is
-  // deleted or moved, and the sheet leaves. Focus then goes to its neighbour,
+  // deleted or moved, and the sheet leaves. Focus then goes to its neighbor,
   // once the sheet has: the dialog holds focus until then.
   const sheetFocus = useRef<string | null>(null)
   const leaveSheet = useLatestCallback((index: number) => {
@@ -594,7 +598,7 @@ export function DayPanel({
 
   return (
     <div {...sx(s.content)} key={day.id} ref={rootRef}>
-      <header {...sx(s.dayHead)}>
+      <header {...sx(s.dayHead, "trips-dayHead")}>
         {/* "·" + a no-break space: a wrapped line never ends on a separator. */}
         <p {...sx(a.eyebrow, s.dayEyebrow)}>
           <Link to={basePath} {...sx(s.eyebrowTrip, a.truncate)} aria-label={`${trip.name || "Trip"}, trip overview`}>
@@ -614,6 +618,7 @@ export function DayPanel({
         </p>
         <div {...sx(s.dayHeadTop)}>
           <div {...sx(s.dayHeadMain)}>
+            {orbit && <div className="orbit-day-banner"><Postcard seed={trip.id} edition={dayIndex + 1} /></div>}
             {editable ? (
               <textarea
                 rows={1}
@@ -632,7 +637,7 @@ export function DayPanel({
                 onChange={(event) => patchDay({ title: event.target.value.replace(/\s*\n\s*/g, " ") || undefined })}
               />
             ) : (
-              <h2 {...sx(a.display, s.dayTitle, a.wrap)}>{day.title || `Day ${dayIndex + 1}`}</h2>
+              <h2 {...sx(a.display, s.dayTitle, a.wrapName)}>{day.title || `Day ${dayIndex + 1}`}</h2>
             )}
             <div {...sx(a.rowWrap)} style={{ columnGap: "0.875rem" }}>
               <span {...sx(a.row, a.small)} style={{ gap: "0.25rem" }}>
@@ -648,7 +653,7 @@ export function DayPanel({
                     onChange={(event) => patchDay({ city: event.target.value || undefined })}
                   />
                 ) : (
-                  (day.city ?? trip.destinations[0])
+                  <span {...sx(a.wrapName)}>{day.city ?? trip.destinations[0]}</span>
                 )}
               </span>
               {summary && <span {...sx(a.small)}>{summary}</span>}
@@ -664,17 +669,17 @@ export function DayPanel({
             onRework={editable && !locked ? rework : undefined}
           />
         </div>
-        <div {...sx(a.rowWrap)} style={{ columnGap: "0.875rem" }}>
+        <div {...sx(a.rowWrap, !orbit && s.dayControls, orbit && "orbit-day-controls")}>
           {day.items.length > 0 && <DayViewSwitch view={dayView} onChange={setDayView} />}
           {editable && (
             <button
               type="button"
-              {...sx(a.btn, a.btnSm, s.ideasBtn)}
+              {...sx(a.btn, day.items.length || orbit ? a.btnGhost : a.btnPrimary, s.ideasBtn)}
               aria-label={day.items.length === 0 ? undefined : "Ideas for this day"}
               disabled={locked}
               onClick={() => onAskAi()}
             >
-              {day.items.length === 0 ? <Sparkles size={14} strokeWidth={1.75} aria-hidden /> : <Lightbulb size={14} strokeWidth={1.75} aria-hidden />}
+              {day.items.length === 0 ? <Compass size={14} strokeWidth={1.75} aria-hidden /> : <Lightbulb size={14} strokeWidth={1.75} aria-hidden />}
               {day.items.length === 0 ? "Plan this day with AI" : <span>Ideas<span {...sx(s.wideOnly)}> for this day</span></span>}
             </button>
           )}
@@ -682,7 +687,7 @@ export function DayPanel({
             <Menu
               label={`More for day ${dayIndex + 1}`}
               trigger={<MoreHorizontal size={18} strokeWidth={1.75} aria-hidden />}
-              triggerStyle={[a.iconBtn, a.iconBtnSm]}
+              triggerStyle={[a.iconBtn]}
               items={menu}
             />
           )}
@@ -733,6 +738,23 @@ export function DayPanel({
         {spoken}
       </p>
       <section aria-label={`Day ${dayIndex + 1} plan`}>
+        {day.date >= zoneToday && day.items.map(item => {
+          const plan = sunsetPlan(day, item, dayZone(trip, day), forecast?.sunset, dayClock)
+          if (!plan?.miss || !item.time) return null
+          return <aside key={item.id} {...sx(s.callout, s.sunset, a.wrap)}>
+            <span {...sx(a.eyebrow)}>Sunset · {clockLabel(plan.sunset)}{plan.estimated && " (est.)"}</span>
+            <h3 {...sx(a.display, a.ink, s.sunsetTitle)}>Catch the sunset?</h3>
+            <p>{stopTitle(item)} at {formatClock(item.time)} misses sunset.</p>
+            <p>Leave {stopTitle(plan.travel.from)} at {clockLabel(plan.leave)} · ~{plan.travel.label} + {plan.cushion} min cushion</p>
+            <p>{plan.margin > 0 && <strong>{plan.margin} min before sunset. </strong>}{plan.ripple}</p>
+            {plan.issue && <strong>{plan.issue}</strong>}
+            {editable && plan.canMove && <button type="button" disabled={locked} {...sx(a.btn, a.btnPrimary, a.focusable)}
+              onClick={() => {
+                onChange(plan.apply, { label: "Moved sunset visit" })
+                setSpoken(stopTitle(item) + " moved to " + clockLabel(plan.arrive))
+              }}>Move visit to {clockLabel(plan.arrive)}</button>}
+          </aside>
+        })}
         {day.items.length === 0 ? (
           <div {...sx(s.emptyDay)}>
             <p {...sx(a.body, a.ink)} style={{ fontWeight: 600 }}>
@@ -768,7 +790,7 @@ export function DayPanel({
             {list.done && (
               <li key="done" {...sx(s.item, s.foldRow)}>
                 <div {...sx(s.gutter)} style={{ paddingTop: 0 }} aria-hidden>
-                  <span {...sx(s.gutterLine)} />
+                  <span {...sx(s.gutterLine, "trips-gutterLine")} />
                 </div>
                 <DoneFold skipped={list.done.skipped} count={list.done.stops.length} from={list.done.from} to={list.done.to} open={foldOpen} onToggle={toggleFold} />
               </li>
@@ -957,7 +979,7 @@ function deleteWords(day: Pick<TripDay, "items" | "notes" | "journal">): string 
 }
 
 /**
- * Today's and past days: the stops the traveller loved, then what they wrote.
+ * Today's and past days: the stops the traveler loved, then what they wrote.
  * Ruled paper, not a chat box; it saves as it is typed, like the day notes.
  */
 function DayJournal({
@@ -1019,7 +1041,7 @@ function DayViewSwitch({ view, onChange }: { view: "list" | "timeline"; onChange
     <div
       role="radiogroup"
       aria-label="Day layout"
-      {...sx(share.segment, s.viewSwitch, "trips-glass-segment")}
+      {...sx(s.viewSwitch)}
       onKeyDown={(event) => {
         if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return
         // Keep the workspace's ←/→ day keys from also firing.
@@ -1039,7 +1061,7 @@ function DayViewSwitch({ view, onChange }: { view: "list" | "timeline"; onChange
           aria-checked={view === id}
           tabIndex={view === id ? 0 : -1}
           onClick={() => onChange(id)}
-          {...sx(share.segmentBtn, s.viewSwitchBtn, view === id && share.segmentOn)}
+          {...sx(s.viewSwitchBtn, view === id && s.viewSelected)}
         >
           <Icon size={14} strokeWidth={1.75} aria-hidden />
           {label}

@@ -111,5 +111,5 @@ T1:
 ## Base findings from grading
 
 Both were seen once, in first-pass runs that were later superseded; neither was reproduced, and neither was tried on an untouched tree, so the cause is undetermined.
-- `saveProtocol.property.test.ts` failed with fast-check seed 1206620857 in a run whose diff did not touch the save path; passed 3/3 alone and 2/2 in the full step afterwards.
-- `watchdog.test.ts` "a healthy server is left alone" failed once in the full parallel server step of a run that had changed the server; passed 5/5 alone and 2/2 in the full step afterwards.
+- `saveProtocol.property.test.ts` failed with fast-check seed 1206620857 in a run whose diff did not touch the save path; passed 3/3 alone and 2/2 in the full step afterward.
+- `watchdog.test.ts` "a healthy server is left alone" failed once in the full parallel server step of a run that had changed the server; passed 5/5 alone and 2/2 in the full step afterward.

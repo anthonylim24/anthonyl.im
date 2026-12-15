@@ -64,8 +64,8 @@ export function routeName(pathname: string, base: string = import.meta.env.BASE_
 
 /**
  * Whether a page's address is itself a key: an invite link, or a sign-in
- * step (Clerk's tickets and handshakes ride in its query string). Session
- * Replay never records there.
+ * step (Clerk's tickets and handshakes ride in its query string). Neither
+ * Sentry's nor PostHog's Session Replay records there.
  */
 export function isPrivatePath(pathname: string, base: string = import.meta.env.BASE_URL): boolean {
   const [first, second, third] = underBase(pathname, base)

@@ -8,7 +8,7 @@ import { applyDetailsPatch, type DatePlan } from "../workspace/tripDetails"
 import { makeItem, makeTrip } from "./tripFixtures"
 
 // Property check of the save protocol: the real editor reducer against a
-// modelled `PATCH /api/trips/:id` (compare-and-set on `baseUpdatedAt`) and
+// modeled `PATCH /api/trips/:id` (compare-and-set on `baseUpdatedAt`) and
 // `useTripEditor`'s save effect. What each step stands for, how to run it and
 // how to read a counterexample: .agents/skills/verify-trip-save/SKILL.md.
 
@@ -199,14 +199,14 @@ const stepArb = ({ undo, theirs, lossy, moves, dates, ideas }: Mix): fc.Arbitrar
 
 /** What each side wrote, to judge the end state against. */
 interface Ledger {
-  /** Slot → the token the traveller last wrote there. Slots: `<stop>.notes`, `<day>.title`, `<stop>.day` (where it was moved or an idea placed). */
+  /** Slot → the token the traveler last wrote there. Slots: `<stop>.notes`, `<day>.title`, `<stop>.day` (where it was moved or an idea placed). */
   mine: Map<string, string>
   theirs: Map<string, string>
-  /** Stops whose fields the traveller ever changed. */
+  /** Stops whose fields the traveler ever changed. */
   mineTouched: Set<string>
   mineAdded: Set<string>
   theirsAdded: Set<string>
-  /** The traveller changed the trip's dates at some point. */
+  /** The traveler changed the trip's dates at some point. */
   mineDates: boolean
   /** Their moves (`<stop>.day`) onto a day that Keep mine on a clash of days dropped. */
   keptMyDays: Set<string>
@@ -216,7 +216,7 @@ interface Ledger {
   theirsWrote: boolean
   /** The editor asked "Keep mine / Use theirs" at some point. */
   asked: boolean
-  /** The traveller once chose their copy over the traveller's own. */
+  /** The traveler once chose their copy over the traveler's own. */
   choseTheirs: boolean
 }
 
@@ -274,11 +274,11 @@ class World {
   }
 
   /**
-   * Keep mine on a clash of days keeps the traveller's list: a move of theirs
+   * Keep mine on a clash of days keeps the traveler's list: a move of theirs
    * onto a day it dropped is gone with that day. Use theirs that brings the
    * day back owes their move again. A stop their copy has on another day the
-   * list keeps stays on the day the traveller's copy showed it on: Keep mine
-   * is the traveller's word on where that stop goes, so it is their move,
+   * list keeps stays on the day the traveler's copy showed it on: Keep mine
+   * is the traveler's word on where that stop goes, so it is their move,
    * and like any move of theirs it beats a later move of the other writer's.
    */
   private noteDroppedDays(mine: Trip, theirs: Trip, keep: "mine" | "theirs") {
@@ -475,7 +475,7 @@ class World {
   /**
    * The connection is good from here on: answer, save, retry, and refetch on
    * the next tab return, until nothing is left. A conflict is settled with the
-   * traveller's copy.
+   * traveler's copy.
    */
   drain() {
     for (let i = 0; i < 200; i++) {
@@ -524,20 +524,20 @@ function settles(world: World) {
   }
 }
 
-/** A change the other writer saved, to a stop or day title the traveller never wrote, is never overwritten. */
+/** A change the other writer saved, to any field the traveler never wrote, is never overwritten. */
 function keepsTheirs(world: World) {
   const { ledger, server } = world
   for (const [slot, token] of ledger.theirs) {
     const [id, field] = slot.split(".") as [string, string]
     if (field === "title" && id.startsWith("s")) {
-      if (ledger.mineTouched.has(id)) continue
+      // Disjoint fields on the same stop merge field-by-field: their title survives our notes edit.
       expect(titleOf(server.trip, id), `their title on ${id}`).toBe(token)
     } else if (field === "notes") {
-      // Both changed the stop: the traveller's version wins whole.
-      if (ledger.mineTouched.has(id)) continue
+      // Same field on the same stop: the traveler's notes win.
+      if (ledger.mine.has(slot)) continue
       expect(notesOf(server.trip, id), `their notes on ${id}`).toBe(token)
     } else if (field === "day") {
-      // The move decides the day, unless the traveller moved the stop too, or
+      // The move decides the day, unless the traveler moved the stop too, or
       // Keep mine on a clash of days dropped their day.
       if (ledger.mine.has(slot) || ledger.keptMyDays.has(slot)) continue
       expect(dayOfStop(server.trip, id), `their move of ${id}`).toBe(token)
@@ -547,11 +547,11 @@ function keepsTheirs(world: World) {
     }
   }
   for (const id of ledger.theirsAdded) expect(countOf(server.trip, id), `their stop ${id}, once`).toBe(1)
-  // A trip they made longer stays longer, unless the traveller changed the dates too.
+  // A trip they made longer stays longer, unless the traveler changed the dates too.
   if (!ledger.mineDates) for (const id of ledger.theirsDays) expect(server.trip.days.some((d) => d.id === id), `their day ${id}`).toBe(true)
 }
 
-/** Every edit the traveller made is on the server, unless the other writer wrote the same slot. */
+/** Every edit the traveler made is on the server, unless the other writer wrote the same slot. */
 function keepsMine(world: World) {
   const { ledger, server } = world
   for (const [slot, token] of ledger.mine) {
@@ -601,7 +601,7 @@ const answerLostThenManyLost: Step[] = [
   ]).flat(),
 ]
 const answerLostThenMovedBackThenRefetched: Step[] = [...answerLostThenMovedBack, { k: "hear", how: "refetch" }]
-/** Another writer saves on top of the landed save before the traveller hears of it. */
+/** Another writer saves on top of the landed save before the traveler hears of it. */
 const answerLostThenMovedBackUnderTheirs: Step[] = [
   ...answerLostThenMovedBack,
   { k: "theirsTitle", day: 1, stop: 1 },
@@ -679,9 +679,9 @@ const keptMyDaysThenMadeLonger: Step[] = [
   { k: "mineExtend" },
 ]
 /**
- * A clash of days asks; the traveller moves a stop back to its day while the
+ * A clash of days asks; the traveler moves a stop back to its day while the
  * other writer's copy has it where both had moved it, then on a day Keep mine
- * drops. Keep mine keeps the stop on the day the traveller's copy shows.
+ * drops. Keep mine keeps the stop on the day the traveler's copy shows.
  * Seed -1984340973.
  */
 const movedBackThenKeptMyDays: Step[] = [
@@ -707,7 +707,7 @@ const movedBackDuringMatchingConflict: Step[] = [
   { k: "theirsMove", day: 0, stop: 1, to: 0 },
   { k: "mineMove", day: 0, stop: 1, to: 1 },
 ]
-/** Keep mine keeps a stop on the traveller's day; their later move, made before that save lands, does not take it back. */
+/** Keep mine keeps a stop on the traveler's day; their later move, made before that save lands, does not take it back. */
 const keptMyDaysThenTheirLaterMove: Step[] = [
   { k: "mineDayTitle", day: 0 },
   { k: "debounce" },
@@ -743,7 +743,7 @@ const useTheirsThenUndoDates: Step[] = [
   { k: "resolve", keep: "theirs" },
   { k: "undo" },
 ]
-/** The traveller puts a wishlist idea on a day while the other writer edits its notes. */
+/** The traveler puts a wishlist idea on a day while the other writer edits its notes. */
 const placedThenTheirNotes: Step[] = [
   { k: "minePlace", idea: 0, to: 0 },
   { k: "theirsIdeaNotes", idea: 0 },
@@ -772,7 +772,7 @@ const bothEarlier: Step[] = [
   { k: "mineEarlier", plan: "shift", whole: false },
   { k: "theirsEarlier", plan: "shift", whole: true },
 ]
-/** The traveller made the trip longer; they moved its start a day earlier, re-dating every day. */
+/** The traveler made the trip longer; they moved its start a day earlier, re-dating every day. */
 const longerUnderTheirEarlierStart: Step[] = [
   { k: "mineExtend" },
   { k: "theirsEarlier", plan: "shift", whole: false },
@@ -842,14 +842,14 @@ describe("save protocol (property)", () => {
     keepsTheirs(world)
   }
 
-  it("a traveller alone is never asked to choose between two copies", () => {
+  it("a traveler alone is never asked to choose between two copies", () => {
     fc.assert(
       fc.property(stepsArb({ undo: true, theirs: false, lossy: false, moves: true, dates: true, ideas: true, long: true }), aloneNeverAsked),
       params(typedTwiceWhileSaving),
     )
   }, TIMEOUT_MS)
 
-  it("a traveller alone is never asked to choose, even when a save's answer is lost", () => {
+  it("a traveler alone is never asked to choose, even when a save's answer is lost", () => {
     fc.assert(
       fc.property(stepsArb({ undo: true, theirs: false, lossy: true, moves: true, dates: true, ideas: true, long: true }), aloneNeverAsked),
       params(answerLostThenTyped, answerLostThenManyLost, answerLostThenRetryLost),
@@ -908,7 +908,7 @@ describe("save protocol (property)", () => {
     )
   }, TIMEOUT_MS)
 
-  it("a stop moved back after a save whose answer was lost stays where the traveller put it", () => {
+  it("a stop moved back after a save whose answer was lost stays where the traveler put it", () => {
     const world = play(answerLostThenMovedBack)
     settles(world)
     keepsMine(world)

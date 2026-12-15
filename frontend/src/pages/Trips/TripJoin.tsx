@@ -48,7 +48,7 @@ export function TripJoin() {
   return (
     <div {...sx(s.gate)}>
       {/* The reason a join failed replaces the status line: a live region that stays on the page says it. */}
-      <div {...sx(s.gateInner)} aria-live="polite">
+      <div {...sx(s.gateInner, "trips-gate")} aria-live="polite">
         {failure?.kind === "dead" ? (
           <>
             <p {...sx(a.eyebrow)}>Invite link</p>

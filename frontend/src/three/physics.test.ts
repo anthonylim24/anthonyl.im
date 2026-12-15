@@ -193,7 +193,7 @@ describe('reachAlong', () => {
 })
 
 describe('shapeCentre', () => {
-  it('carries an off-centre shape round with the body', () => {
+  it('carries an off-center shape around with the body', () => {
     const j = body()
     const top: BodyShape = { centre: [0, 0.5, 0], half: [0.2, 0.2, 0.2], round: 1 }
     const at = shapeCentre(j, top, [0, 0, 0])
@@ -203,5 +203,56 @@ describe('shapeCentre', () => {
     shapeCentre(j, top, at)
     expect(at[0] - j.center[0]).toBeCloseTo(-0.5, 1)
     expect(at[1] - j.center[1]).toBeCloseTo(0, 1)
+  })
+})
+
+describe('fixed elastic solver', () => {
+  function drop() {
+    const body = new Jelly(icosphere(1, 2).positions, {
+      fixedElastic: true, gravity: [0, -14, 0], floor: 0, stiffness: 0.085, beta: 0.3, maxStray: 0.34,
+    })
+    body.translate(0, 2.6, 0)
+    body.kick(0.85, -2, 0)
+    return body
+  }
+
+  it('follows one trajectory through impact at 30, 60 and 120 Hz', () => {
+    const bodies = [drop(), drop(), drop()]
+    let peak = 0
+    for (let frame = 0; frame < 60; frame++) {
+      bodies.forEach((body, index) => {
+        const steps = 2 ** index
+        for (let k = 0; k < steps; k++) body.step(1 / (30 * steps))
+      })
+      peak = Math.max(peak, bodies[0].floorImpact)
+      for (const b of bodies.slice(1)) expect(b.x.every((v, i) => v === bodies[0].x[i])).toBe(true)
+      expect(bodies[0].x.every((v, i) => Number.isFinite(v) && (i % 3 !== 1 || v >= 0))).toBe(true)
+    }
+    expect(peak).toBeGreaterThan(3)
+  })
+
+  it('carries fractions of a tick, including around a pin and a release', () => {
+    const a = drop()
+    const b = drop()
+    for (const body of [a, b]) body.pin(0, [0, 3, 0])
+    for (let k = 0; k < 24; k++) {
+      if (k === 12) for (const body of [a, b]) body.unpinAll()
+      a.step(1 / 120)
+      b.step(1 / 240)
+      b.step(1 / 240)
+    }
+    expect(b.x).toEqual(a.x)
+  })
+
+  it('limits lost time after suspension and ignores invalid deltas', () => {
+    const a = drop()
+    const b = drop()
+    a.step(Number.NaN)
+    a.step(20)
+    b.step(8 / 120)
+    expect(a.x).toEqual(b.x)
+    a.step(1 / 120)
+    b.step(1 / 120)
+    expect(a.v).toEqual(b.v)
   })
 })

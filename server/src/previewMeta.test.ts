@@ -17,7 +17,7 @@ test.skipIf(!built)('each app shell gets its own preview metadata', async () => 
     ['/lab', 'anthonyl.im — Applied intelligence lab', 'og-landing'],
     ['/littlebite', 'Little Bite: your meals, cut into stickers', 'og-littlebite'],
     ['/', 'Lim — Ask Anthony Lim&#39;s AI', 'og-chatbot'],
-    ['/breathwork', 'BreathFlow — Guided breathing with a watercolour cat', 'og-breathwork'],
+    ['/breathwork', 'BreathFlow — Guided breathing with a watercolor cat', 'og-breathwork'],
     ['/breathwork/progress', 'Progress · BreathFlow', 'og-breathwork'],
     ['/trips', 'Trips — Plan trips on a map', 'og-trips'],
     ['/trips/tokyo-2026/day/1', 'Trips — Plan trips on a map', 'og-trips'],

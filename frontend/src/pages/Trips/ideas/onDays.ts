@@ -1,7 +1,7 @@
 import { formatClock, formatTripDate } from "../meta"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 
-/** A wishlist place that has a day now, by the traveller's hand or an AI review's. */
+/** A wishlist place that has a day now, by the traveler's hand or an AI review's. */
 export interface ScheduledIdea {
   item: ItineraryItem
   day: TripDay

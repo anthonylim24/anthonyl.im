@@ -15,12 +15,14 @@ export type Stunt =
   | 'party'
   | 'pop'
   | 'wave'
+  | 'pit'
 
 const RULES: [RegExp, Stunt][] = [
   [/\b(back ?flip|flip|somersault)\b/i, 'flip'],
   [/\b(spin|twirl|pirouette)\b/i, 'spin'],
   [/\b(dance|boogie|disco)\b/i, 'dance'],
   [/\b(party|confetti|celebrate|congrat\w*|hooray|yay)\b/i, 'party'],
+  [/\b(ball ?pits?|gumball rain|rain(ing)? gumballs)\b/i, 'pit'],
   [/\b(pop|burst|explode)\b/i, 'pop'],
   [/\b(jump|hop|bounce)\b/i, 'jump'],
   [/(\b(love|cute|adorable|xoxo)\b|❤|♥|😍|🥰)/i, 'love'],

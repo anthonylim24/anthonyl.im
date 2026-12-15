@@ -7,7 +7,7 @@ const sheet = (open: boolean, prompt: string | undefined, onRun = vi.fn()) => (
 )
 
 describe("AiSheet briefed", () => {
-  it("opens with the brief written in, still the traveller's to edit and send", () => {
+  it("opens with the brief written in, still the traveler's to edit and send", () => {
     const onRun = vi.fn()
     render(sheet(true, "Rain likely 2–5 PM. Suggest indoor places.", onRun))
     const box = screen.getByRole("textbox", { name: "What should AI look for?" })

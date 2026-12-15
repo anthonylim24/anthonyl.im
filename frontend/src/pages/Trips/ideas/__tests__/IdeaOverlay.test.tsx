@@ -470,7 +470,7 @@ describe("IdeaOverlay", () => {
     expect(screen.getByRole("dialog", { name: "Details: Tram 28" })).toBeInTheDocument()
   })
 
-  it("closes everything when a picker opened straight from the list is cancelled", () => {
+  it("closes everything when a picker opened straight from the list is canceled", () => {
     const state = renderOverlay(twoDays(), { url: "/trips/lisbon?idea=idea-tram&add=1" })
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
     expect(params(state).get("idea")).toBeNull()

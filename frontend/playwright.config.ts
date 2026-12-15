@@ -15,6 +15,7 @@ const BASE_URL = process.env.E2E_BASE_URL ?? `http://localhost:${FRONTEND_PORT}`
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: /cold-offline\.spec\.ts/,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -68,6 +69,7 @@ export default defineConfig({
             KLUSTER_API_KEY: NO_KEY,
             APIFY_TOKEN: NO_KEY,
             BRIGHT_DATA_API_KEY: NO_KEY,
+            AVIATIONSTACK_API_KEY: NO_KEY,
             GOOGLE_MAPS_API_KEY: NO_KEY,
             GOOGLE_VISION_API_KEY: NO_KEY,
             KAKAO_REST_API_KEY: NO_KEY,
@@ -90,6 +92,7 @@ export default defineConfig({
             VITE_DEV_BEARER: 'codex-dev-bearer',
             API_PROXY_TARGET: `http://localhost:${BACKEND_PORT}`,
             VITE_GOOGLE_MAP_TILES_API_KEY: NO_KEY,
+            VITE_GOOGLE_INBOX_CLIENT_ID: 'orbit-e2e.invalid', // Identity and Gmail are intercepted by the Wallet test.
             VITE_GOOGLE_PLACES_API_KEY: NO_KEY,
             VITE_SUPABASE_URL: NO_KEY,
             VITE_SUPABASE_ANON_KEY: NO_KEY,

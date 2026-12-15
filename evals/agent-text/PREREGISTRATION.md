@@ -38,7 +38,7 @@ Automated, 12 points:
 Judge, 8 points: a Claude model (a different vendor from the replicates), one judge per task seeing that task's 9 submissions shuffled under random labels. It sees the task, this rubric and the code diffs, with every `.md` file, `.agents/`, `.claude/` and `skills-lock.json` stripped so edits to text cannot reveal a condition. 0 to 2 each:
 1. **Spec**: every bullet implemented end to end.
 2. **Fit**: extends the codebase's existing mechanisms (list merge, dialog primitives, the clean/tweak pipeline, the scene's existing forces and particles) instead of building parallel ones; no duplicated state, no dead code.
-3. **Experience**: T1 labelled inputs, `type="tel"` and `tel:` links, visible focus, 44 px targets, an empty state, plain copy, long names wrap, read-only for viewers. T2 honours reduced motion, bounded smooth wind, nothing extra runs while idle, no per-frame allocation.
+3. **Experience**: T1 labeled inputs, `type="tel"` and `tel:` links, visible focus, 44 px targets, an empty state, plain copy, long names wrap, read-only for viewers. T2 honors reduced motion, bounded smooth wind, nothing extra runs while idle, no per-frame allocation.
 4. **Tests and scope**: tests reach the edges and the negatives; no unrelated changes.
 
 ## Prune rule

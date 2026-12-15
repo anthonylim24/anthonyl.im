@@ -8,14 +8,27 @@ import { formatFigure } from '../figures'
 describe('the sample day', () => {
   it('adds up as the direction says', () => {
     expect(dayTotals(TODAY_START).kcal).toBe(517)
-    expect(dayTotals(FOOD_ORDER)).toEqual({ kcal: 2369, protein: 90, carbs: 275, fat: 99 })
+    expect(dayTotals(FOOD_ORDER)).toEqual({ kcal: 2369, protein: 92, carbs: 276, fat: 98 })
     const days = sampleDays(new Date(2026, 11, 9))
     const sum = (key: 'today' | 'todayFull' | 'yesterday' | 'twoDaysAgo') =>
       dayTotals(days[key].meals.flatMap((meal) => meal.foods)).kcal
     expect(sum('today')).toBe(517)
     expect(sum('todayFull')).toBe(2369)
-    expect(sum('yesterday')).toBe(1577)
+    expect(sum('yesterday')).toBe(1154)
     expect(sum('twoDaysAgo')).toBe(1743)
+  })
+
+  it('matches the meals, energy and rounded macros in both iPhone captures', () => {
+    const { meals, goal } = sampleDays().yesterday
+    expect(meals).toEqual([
+      { name: 'Breakfast', foods: ['pancake', 'scrambled-eggs', 'bacon'] },
+      { name: 'Dinner', foods: ['chicken-curry', 'rice'] },
+    ])
+    expect(meals.map((meal) => dayTotals(meal.foods).kcal)).toEqual([626, 528])
+    const totals = dayTotals(meals.flatMap((meal) => meal.foods))
+    expect(totals).toEqual({ kcal: 1154, protein: 51, carbs: 129, fat: 47 })
+    expect(goalLineText(totals.kcal, goal)).toBe('846 left of 2,000')
+    expect(sampleWeek().find((day) => day.key === 'yesterday')?.top).toBe('rice')
   })
 
   it('counts a food once however often it is listed, and ignores an unknown id', () => {
@@ -27,7 +40,7 @@ describe('the sample day', () => {
   it('names the days from the clock', () => {
     const days = sampleDays(new Date(2026, 11, 9)) // a Wednesday
     expect([days.today.weekday, days.yesterday.weekday, days.twoDaysAgo.weekday]).toEqual(['Wednesday', 'Tuesday', 'Monday'])
-    expect([days.today.tone, days.yesterday.tone]).toEqual(['tomato', 'ink'])
+    expect([days.today.tone, days.yesterday.tone]).toEqual(['accent', 'ink'])
     const week = sampleWeek(new Date(2026, 11, 9), 'yesterday')
     expect(week.map((day) => day.numeral)).toEqual(['3', '4', '5', '6', '7', '8', '9'])
     expect(week.filter((day) => day.current).map((day) => day.key)).toEqual(['yesterday'])
@@ -89,7 +102,7 @@ describe('sticker sizes', () => {
       expect(cellScale(id), id).toBeLessThanOrEqual(width)
     }
   })
-  it('names the baked files, honouring the formats flag', () => {
+  it('names the baked files, honoring the formats flag', () => {
     const face = stickerSrcSet('croissant', 'face')
     expect(face.webp).toContain('/littlebite/stickers/croissant/face-320.webp')
     expect(face.webp).toContain('/littlebite/stickers/croissant/face-1040.webp')

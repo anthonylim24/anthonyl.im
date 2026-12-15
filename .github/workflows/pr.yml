@@ -64,8 +64,8 @@ jobs:
         run: bun test --parallel --timings=.github/server-test-timings.json --bail server/src
       - name: Service worker CACHE_VERSION bumped when sw.js changes
         env:
-          BASE_REF: ${{ github.base_ref }}
-        run: bun scripts/check-sw-version.ts "origin/$BASE_REF"
+          BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || github.event.merge_group.base_sha }}
+        run: bun scripts/check-sw-version.ts "${BASE:?No base ref or SHA on this event}"
 
   # ─── 2b. Frontend lint ──────────────────────────────────────────────
   # Zero ESLint errors (warnings pass). Fix the code; a one-off exception is
@@ -81,20 +81,7 @@ jobs:
       - uses: ./.github/actions/setup-ci
         with:
           install-frontend: "true"
-      # ESLint's own cache, by file content: a file that has not changed
-      # since an earlier run of this PR (or of main) is not linted again.
-      # Every rule here reads one file at a time, so that is sound. The key
-      # ends in the commit so each run saves what it learned.
-      - name: Restore ESLint cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: frontend/.eslintcache
-          key: ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js', 'frontend/eslint-rules/**') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js', 'frontend/eslint-rules/**') }}-
-      - name: Frontend lint (eslint .)
-        working-directory: frontend
-        run: bun run lint --cache --cache-strategy content
+      - uses: ./.github/actions/lint-frontend
 
   # ─── 3. Frontend build ──────────────────────────────────────────────
   pr-frontend-build:
@@ -132,7 +119,7 @@ jobs:
         run: bun test server/src/previewMeta.test.ts server/src/app.hardening.test.ts
 
   # ─── 4. Frontend unit tests ─────────────────────────────────────────
-  # Three shards avoid an extra frontend install. Keep REQUIRED_JOBS in sync.
+  # Vitest assigns discovered files by estimated runtime. Keep REQUIRED_JOBS in sync.
   pr-frontend-tests:
     name: pr-frontend-tests-${{ matrix.shard }}
     runs-on: ubuntu-latest

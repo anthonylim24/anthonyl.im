@@ -17,7 +17,7 @@ const session = (date: Date, over: Partial<CompletedSession> = {}): CompletedSes
 })
 /** Local time, so the tests hold in any time zone. */
 const at = (y: number, m: number, d: number, h = 9) => new Date(y, m - 1, d, h)
-// Saturday 14 November 2026; its week began Monday 9 November.
+// Saturday, November 14, 2026; its week began Monday, November 9.
 const NOW = at(2026, 11, 14, 15)
 
 describe('getWeeklyMinutes', () => {
@@ -38,7 +38,7 @@ describe('getWeeklyMinutes', () => {
   })
 
   it('puts a session in the week of the day it was finished on, as the day chart does', () => {
-    // Finished on Monday 9 November where it was done; here that moment is still Sunday the 8th.
+    // Finished on Monday, November 9 where it was done; here that moment is still Sunday the 8th.
     const travelled = session(at(2026, 11, 8, 12), { localDay: '2026-11-09' })
     const weeks = getWeeklyMinutes([travelled], 2, NOW)
     expect(weeks).toEqual([

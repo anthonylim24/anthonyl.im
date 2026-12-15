@@ -1,3 +1,4 @@
+import { useLook } from "./orbit/look"
 import { Suspense, useCallback, useRef, useState } from "react"
 import { motion, useReducedMotion } from "motion/react"
 import { MessageCircle } from "lucide-react"
@@ -16,6 +17,7 @@ const TripChatPanel = lazyRetry(() => import("./TripChat").then((m) => ({ defaul
 const FAB_SPRING = { type: "spring", stiffness: 400, damping: 28 } as const
 
 export function TripChatLauncher() {
+  const orbit = useLook() === "orbit"
   const { tripId, dayId } = useTripChatRoute()
   const reduce = useReducedMotion()
   const [open, setOpen] = useState(false)
@@ -47,13 +49,13 @@ export function TripChatLauncher() {
           aria-hidden={shown || undefined}
           tabIndex={shown ? -1 : undefined}
           initial={false}
-          animate={shown ? { opacity: 0, scale: reduce ? 1 : 0.86 } : { opacity: 1, scale: 1 }}
-          whileHover={reduce || shown ? undefined : { scale: 1.06 }}
-          whileTap={reduce || shown ? undefined : { scale: 0.94 }}
-          transition={reduce ? { duration: 0.15 } : FAB_SPRING}
-          {...sx(s.fab, shown ? s.hidden : undefined, "trips-glass-pill")}
+          animate={shown ? { opacity: 0, scale: orbit || reduce ? 1 : 0.86 } : { opacity: 1, scale: 1 }}
+          whileHover={orbit || reduce || shown ? undefined : { scale: 1.06 }}
+          whileTap={orbit || reduce || shown ? undefined : { scale: 0.94 }}
+          transition={orbit || reduce ? { duration: 0.12, ease: "easeOut" } : FAB_SPRING}
+          {...sx(s.fab, "trips-fab", shown ? s.hidden : undefined, "trips-ui-pill")}
         >
-          <MessageCircle {...sx(s.icon)} strokeWidth={1.75} aria-hidden />
+          {orbit ? <><MessageCircle size={20} aria-hidden /><span>Concierge</span></> : <MessageCircle {...sx(s.icon)} strokeWidth={1.75} aria-hidden />}
         </motion.button>
       ) : null}
       {wanted ? (

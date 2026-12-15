@@ -236,7 +236,7 @@ describe("streamTripChat", () => {
     expect(body.messages).toEqual(messages)
   })
 
-  it("says how long to wait once the traveller is over a limit", async () => {
+  it("says how long to wait once the traveler is over a limit", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers: { "Retry-After": "95" } }),
     )

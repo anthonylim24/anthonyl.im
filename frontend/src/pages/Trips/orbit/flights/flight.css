@@ -1,0 +1,25 @@
+:root[data-trips-look="orbit"] .voy-flight {
+  width:100%;
+  border-block:1px dashed var(--voy-edge);
+  padding-block:1.2rem;
+  font-size:.86rem;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+  &, & .voy-flight-feed {display:grid;gap:.8rem;grid-template-columns:minmax(0,1fr);}
+  & .voy-flight-head {display:flex;gap:.75rem;flex-wrap:wrap;justify-content:space-between;}
+  & small, & .voy-flight-head strong {color:var(--voy-accent);text-transform:uppercase;}
+  & .voy-flight-endpoints {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);
+    gap:.5rem;
+    border-radius:var(--voy-cut);
+    background:var(--voy-tint);
+    padding:1rem;
+    & > div {display:grid;align-content:start;gap:.45rem;}
+    & > div:last-child {text-align:right;}
+    & svg {color:var(--voy-accent);transform:rotate(45deg);margin-top:2rem;}
+    & strong {font:400 clamp(2rem,3vw,3rem)/1 var(--voy-display);}
+  }
+  & .voy-flight-map {position:relative;width:100%;height:13rem;border-radius:var(--voy-cut);overflow:hidden;}
+}
+@media print { .voy-flight {display:none;} }

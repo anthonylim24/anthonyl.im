@@ -202,6 +202,7 @@ describe('BloomAnchor', () => {
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
     const { container } = render(<BloomAnchor pigment={pigment} read={rest} live={false} reducedMotion={false} />)
     expect((container.firstChild as HTMLElement).style.getPropertyValue('--bf-amp')).toBe('0.000')
+    expect(container.querySelector('.bf-paper-cat')).not.toBeNull()
   })
 })
 

@@ -1,6 +1,7 @@
+import type { MapAngles } from "../map/engine"
 import type { LngLat } from "../map/geo"
 
-// Camera maths for the photoreal view. No three.js imports, so it is cheap
+// Camera math for the photoreal view. No three.js imports, so it is cheap
 // to test and to reason about.
 //
 // Scene frame (set by the tiles' ReorientationPlugin): the anchor sits at
@@ -9,7 +10,7 @@ import type { LngLat } from "../map/geo"
 // A pose is an orbit around a ground target:
 //   bearing  compass heading the camera looks toward (0 = north, clockwise)
 //   tilt     angle from straight down (0 = top-down, like a map pitch)
-//   distance metres from the camera to the target
+//   distance meters from the camera to the target
 
 export interface Vec2 {
   x: number
@@ -30,11 +31,23 @@ export const TILT_OVERVIEW = 46 * DEG
 export const TILT_STOP = 54 * DEG
 export const TILT_FLAT = 2 * DEG
 export const TILT_MAX = 76 * DEG
+
+/** Keep the chart's compass heading through the cut. Zero pitch makes
+ * lookAt singular, so the flattest view is just off vertical. */
+export function entryPose(goal: Pose, angles?: MapAngles): Pose {
+  return {
+    ...goal,
+    distance: goal.distance * 1.4,
+    bearing: angles ? angles.bearing * DEG : goal.bearing - 12 * DEG,
+    tilt: Math.min(TILT_MAX, Math.max(TILT_FLAT, (angles?.pitch ?? 0) * DEG)),
+  }
+}
+
 export const FOV_DEG = 40
 export const MIN_DISTANCE = 90
 export const MAX_DISTANCE = 60_000
 
-/** Metres per degree at a latitude (WGS84 series), good to centimetres over a city. */
+/** Meters per degree at a latitude (WGS84 series), good to centimeters over a city. */
 function metersPerDegree(latDeg: number): { lat: number; lng: number } {
   const p = latDeg * DEG
   return {
@@ -43,7 +56,7 @@ function metersPerDegree(latDeg: number): { lat: number; lng: number } {
   }
 }
 
-/** Lat / lng → scene metres around the anchor (+X west, +Z north). */
+/** Lat / lng → scene meters around the anchor (+X west, +Z north). */
 export function toLocal(anchor: LngLat, point: LngLat): Vec2 {
   const m = metersPerDegree(anchor.lat)
   return { x: -(point.lng - anchor.lng) * m.lng, z: (point.lat - anchor.lat) * m.lat }
@@ -77,7 +90,7 @@ export interface Frame {
   /** tan(vertical fov / 2). */
   tanV: number
   aspect: number
-  /** Usable half-width / half-height around the optical centre, 0–1. */
+  /** Usable half-width / half-height around the optical center, 0–1. */
   marginX: number
   marginTop: number
   marginBottom: number
@@ -198,13 +211,21 @@ export function mixPose(from: Pose, to: Pose, k: number, t: number): Pose {
   const travel = Math.hypot(to.x - from.x, to.z - from.z)
   const cruise = Math.max(from.distance, to.distance)
   const lift = Math.max(0, Math.min(travel * 0.6, 2200) - (cruise - Math.min(from.distance, to.distance)) * 0.5)
+  // Track a shallow dolly curve through turns. Pull back toward a plan
+  // view at cruise, then settle into the destination pitch. Both offsets
+  // have zero velocity at either end and vanish for an in-place orbit.
+  const arc = Math.sin(Math.PI * t) ** 2
+  const turn = angleDelta(from.bearing, to.bearing)
+  const bend = Math.sin(turn) * Math.min(0.09, 150 / Math.max(1, travel)) * arc
+  const pitch = from.tilt + (to.tilt - from.tilt) * k
+  const pull = Math.min(12 * DEG, Math.max(0, pitch - TILT_FLAT), travel / Math.max(1, cruise) * 0.18)
   return {
-    x: from.x + (to.x - from.x) * k,
+    x: from.x + (to.x - from.x) * k - (to.z - from.z) * bend,
     y: from.y + (to.y - from.y) * k,
-    z: from.z + (to.z - from.z) * k,
-    distance: from.distance + (to.distance - from.distance) * k + lift * Math.sin(Math.PI * t) ** 2,
-    bearing: from.bearing + angleDelta(from.bearing, to.bearing) * k,
-    tilt: from.tilt + (to.tilt - from.tilt) * k,
+    z: from.z + (to.z - from.z) * k + (to.x - from.x) * bend,
+    distance: from.distance + (to.distance - from.distance) * k + lift * arc,
+    bearing: from.bearing + turn * k,
+    tilt: pitch - pull * arc,
   }
 }
 

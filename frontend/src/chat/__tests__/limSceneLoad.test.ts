@@ -29,6 +29,7 @@ vi.mock('../../three/stage', async () => {
         size: { w: 800, h: 600 },
         start: vi.fn(),
         requestRender: vi.fn(),
+        pace: vi.fn(),
         onResize: (fn: (w: number, h: number) => void) => fn(800, 600),
         onStruggle: vi.fn(),
         onLost: (fn: (reason: string) => void) => fake.lose.push(fn),
@@ -120,13 +121,13 @@ describe('createLimScene bring-up', () => {
 })
 
 describe('createLimScene warm-up', () => {
-  it('rehearses the simulation without drawing its frames: only the warm-up batches and the still frame are drawn', async () => {
+  it('rehearses the simulation without drawing its frames: only the warm-up draw and the still frame are drawn', async () => {
     const { host } = watchedHost()
     fake.draws = 0
     const scene = await createLimScene(options(host))
-    // One draw after the first compile, one per probe batch (3), one still frame. Each rehearsal
-    // (six frames after every draw) used to draw too: 29 whole frames for the GPU to work through.
-    expect(fake.draws).toBe(5)
+    // One draw after the compile and one still frame; the toy probes wait until after the entrance.
+    // Each rehearsal (six frames after every draw) used to draw too: 29 whole frames for the GPU.
+    expect(fake.draws).toBe(2)
     scene.dispose()
   })
 
@@ -150,6 +151,40 @@ describe('createLimScene warm-up', () => {
     await expect(createLimScene(options(host))).rejects.toThrow(/lost/)
     expect(gl.deleteSync).toHaveBeenCalledOnce()
     expect(live.size).toBe(0)
+  })
+})
+
+describe('the ball pit, which fetches its own code', () => {
+  it('tells a reader who cannot see the stage that a pit is coming, reduced motion or not', async () => {
+    // The stage's one live region. Five thousand gumballs burying the character is the biggest thing that
+    // happens on this page, and it used to be announced only to a reader who had *also* asked for no motion.
+    const { host } = watchedHost()
+    const said: string[] = []
+    const scene = await createLimScene({ ...options(host), onNotice: (line) => said.push(line) })
+    scene.stunt('pit')
+    expect(said).toEqual(['Filling the ball pit.'])
+    scene.dispose()
+  })
+
+  it('says so when the chunk does not load, and lets the next pour try again', async () => {
+    const { host } = watchedHost()
+    const said: string[] = []
+    // The one easter egg that fetches code, on a page whose network has gone.
+    vi.doMock('../scene/limPit', () => {
+      throw new Error('chunk 404')
+    })
+    const scene = await createLimScene({ ...options(host), reducedMotion: true, onNotice: (line) => said.push(line) })
+    scene.stunt('pit')
+    // The still pit is worked out in one message, which shows nothing while it runs: the page says so.
+    expect(said).toEqual(['Filling the ball pit.'])
+    await vi.waitFor(() => expect(said).toHaveLength(2))
+    expect(said[1]).toMatch(/did not load/)
+    // Nothing is held against it: asking again fetches the chunk again.
+    scene.stunt('pit')
+    await vi.waitFor(() => expect(said).toHaveLength(4))
+    expect(said[3]).toMatch(/did not load/)
+    vi.doUnmock('../scene/limPit')
+    scene.dispose()
   })
 })
 

@@ -1,3 +1,4 @@
+import { scheduleIdle } from './idle'
 import { importWithRetry } from './lazyRetry'
 
 // Product analytics (PostHog, docs/observability.md#posthog) and Inflect.
@@ -34,7 +35,7 @@ export interface PostHogConfig {
 /**
  * Every event this site sends by hand, and what it carries. Nothing here
  * holds a message, a trip's contents or a name: counts, ids of our own
- * catalogue, and flags.
+ * catalog, and flags.
  */
 export interface AnalyticsEvents {
   /** A question went to Lim (typed, a suggestion, or a retry). */
@@ -123,8 +124,9 @@ export function installAnalytics(target: Window = window, found: PostHogConfig |
         held = []
       })
   }
-  if (target.document.readyState === 'complete') start()
-  else target.addEventListener('load', start, { once: true })
+  const defer = () => scheduleIdle(target, start)
+  if (target.document.readyState === 'complete') defer()
+  else target.addEventListener('load', defer, { once: true })
 }
 
 /** Record a product event. */

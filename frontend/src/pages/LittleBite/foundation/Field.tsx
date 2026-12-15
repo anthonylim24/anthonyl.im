@@ -4,19 +4,19 @@ import { sx } from '@/styles/merge'
 import { frame } from './tokens.stylex'
 
 /*
- * A field is printed flat: one solid colour, hard straight edges, edge to edge, no tooth.
- * Tomato means today / go. Ink means a day gone by, or nothing about time.
- * Its content keeps the page margins; `edge` children stand centred on its lower edge,
+ * A field is printed flat: one solid color, hard straight edges, edge to edge, no tooth.
+ * Accent means today / go. Ink means a day gone by, or nothing about time.
+ * Its content keeps the page margins; `edge` children stand centered on its lower edge,
  * half on the field and half on whatever follows (the field reserves no room for that half).
  */
 
 export interface FieldProps {
-  tone: 'tomato' | 'ink'
+  tone: 'accent' | 'ink'
   as?: 'header' | 'section' | 'div'
   /** CSS min-height of the field, e.g. 'max(78svh, 600px)'. */
   minHeight?: string
   children: ReactNode
-  /** Positioned centred on the field's lower edge (stickers that cross it). */
+  /** Positioned centered on the field's lower edge (stickers that cross it). */
   edge?: ReactNode
   /** Leave the children unwrapped: no content box, no margins. */
   bare?: boolean
@@ -31,7 +31,7 @@ export function Field({ tone, as = 'div', minHeight, children, edge, bare = fals
   return (
     <Tag
       ref={ref as Ref<HTMLDivElement>}
-      {...sx(styles.field, tone === 'tomato' ? styles.tomato : styles.ink)}
+      {...sx(styles.field, tone === 'accent' ? styles.accent : styles.ink)}
       style={minHeight ? { minHeight } : undefined}
       data-field={tone}
       {...rest}
@@ -55,8 +55,8 @@ const styles = stylex.create({
     flexDirection: 'column',
     color: 'var(--lb-cream)',
   },
-  tomato: { backgroundColor: 'var(--lb-tomato)' },
-  ink: { backgroundColor: 'var(--lb-ink-field)', '--lb-ghost-ink': '#FDF4E3' },
+  accent: { backgroundColor: 'var(--lb-accent)' },
+  ink: { backgroundColor: 'var(--lb-ink-field)', '--lb-ghost-ink': '#FFF8E6' },
   content: {
     position: 'relative',
     flexGrow: 1,

@@ -9,6 +9,7 @@ import { renderBundle, SYSTEM_PROMPT } from './extractPlaces';
 import { expectsKorea, withinKoreaBbox } from './geocode';
 import { textFromGeminiParts, type GeminiPart } from '../geminiStream';
 import { stat } from 'node:fs/promises';
+import { requestDeadline } from './requestDeadline';
 
 // ─── Enum coercion ────────────────────────────────────────────────────
 //
@@ -18,7 +19,7 @@ import { stat } from 'node:fs/promises';
 // even though the other 9-of-10 rows were valid. Map common synonyms
 // here so the model's intent survives the round trip, falling back to
 // the schema's catch-all (`other` / `caption`) for anything we don't
-// recognise. Centralised so the carousel + video + text extractors all
+// recognize. Centralized so the carousel + video + text extractors all
 // share the same mapping.
 
 const VALID_CATEGORIES = new Set<IgPlaceCategory>([
@@ -282,7 +283,7 @@ export interface GeminiExtractorDeps {
   fetch?: typeof fetch;
 }
 
-export type GeminiExtractor = (bundle: ExtractionBundle) => Promise<VotedPlace[]>;
+export type GeminiExtractor = (bundle: ExtractionBundle, signal?: AbortSignal) => Promise<VotedPlace[]>;
 
 /**
  * Last-resort text extractor. Gemini with Maps grounding so it can confirm
@@ -294,7 +295,7 @@ export type GeminiExtractor = (bundle: ExtractionBundle) => Promise<VotedPlace[]
 export function createGeminiExtractor(deps: GeminiExtractorDeps): GeminiExtractor {
   const f = deps.fetch ?? fetch;
   const model = deps.model ?? IG_GEMINI_MODEL;
-  return async (bundle) => {
+  return async (bundle, signal) => {
     const text = await generateText({
       apiKey: deps.apiKey, model, fetch: f, what: 'extract',
       body: {
@@ -308,7 +309,7 @@ export function createGeminiExtractor(deps: GeminiExtractorDeps): GeminiExtracto
           thinkingConfig: geminiThinking('low'),
         },
       },
-      signal: AbortSignal.timeout(45_000),
+      signal: requestDeadline(45_000, signal),
     });
     return parseGeminiPlaces(text);
   };
@@ -365,12 +366,12 @@ export interface GeminiResolverDeps {
   fetch?: typeof fetch;
 }
 
-export type GeminiPlaceResolver = (input: GeminiResolveInput) => Promise<GeminiResolveResult | null>;
+export type GeminiPlaceResolver = (input: GeminiResolveInput, signal?: AbortSignal) => Promise<GeminiResolveResult | null>;
 
 export function createGeminiPlaceResolver(deps: GeminiResolverDeps): GeminiPlaceResolver {
   const f = deps.fetch ?? fetch;
   const model = deps.model ?? IG_GEMINI_MODEL;
-  return async (input) => {
+  return async (input, signal) => {
     const korea = expectsKorea({ ...input, address: input.addressHint });
     const text = await generateText({
       apiKey: deps.apiKey, model, fetch: f, what: 'geocode resolver',
@@ -384,7 +385,7 @@ export function createGeminiPlaceResolver(deps: GeminiResolverDeps): GeminiPlace
           thinkingConfig: geminiThinking('low'),
         },
       },
-      signal: AbortSignal.timeout(45_000),
+      signal: requestDeadline(45_000, signal),
     });
     return parseResolverOutput(text, korea);
   };
@@ -812,7 +813,7 @@ function buildCarouselPrompt(post: PostPayload, slideCount: number): string {
 
 You are analyzing an Instagram carousel with ${slideCount} image${slideCount === 1 ? '' : 's'}. Treat each image as one slide in a sequence. Read every readable text overlay, store sign, menu, banner, or burned-in caption visible on every slide.
 
-Many travel carousels are "list" posts (e.g. "10 Seoul restaurants I loved", "Where to eat in Lisbon"). Each slide typically pictures a SINGLE venue with its name burned into the image. When a clear theme emerges from the caption, hashtags, or repeated visual cues across slides (e.g. all signage in one language, every neighbourhood named in one city), use that theme to infer the city/neighborhood for slides that don't state it explicitly. Do NOT invent unrelated cities.
+Many travel carousels are "list" posts (e.g. "10 Seoul restaurants I loved", "Where to eat in Lisbon"). Each slide typically pictures a SINGLE venue with its name burned into the image. When a clear theme emerges from the caption, hashtags, or repeated visual cues across slides (e.g. all signage in one language, every neighborhood named in one city), use that theme to infer the city/neighborhood for slides that don't state it explicitly. Do NOT invent unrelated cities.
 
 Return a single JSON object with EXACTLY these fields:
 

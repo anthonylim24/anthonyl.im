@@ -38,7 +38,7 @@ function renderSheet() {
 
 function paste(text = "Your TAP booking QX7P2L …") {
   fireEvent.change(screen.getByLabelText("Confirmation email or page"), { target: { value: text } })
-  fireEvent.click(screen.getByRole("button", { name: "Find bookings" }))
+  fireEvent.click(screen.getByRole("button", { name: "Extract bookings" }))
 }
 
 afterEach(() => {
@@ -46,7 +46,7 @@ afterEach(() => {
 })
 
 describe("PasteBookingsSheet", () => {
-  it("sends the paste to the trip's parse route and adds only the ticked bookings", async () => {
+  it("sends the paste to the trip's parse route and adds only the checked bookings", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ bookings: [flight, laterStay] }))
     const { onAdd, onClose } = renderSheet()
     paste()
@@ -58,14 +58,14 @@ describe("PasteBookingsSheet", () => {
     expect(JSON.parse(String(init.body))).toEqual({ text: "Your TAP booking QX7P2L …" })
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer t")
 
-    // The flight lands on its day, ticked; the stay is outside the trip, explained and left out.
+    // The flight lands on its day, checked; the stay is outside the trip, explained and left out.
     expect(screen.getByRole("checkbox", { name: "Add TAP to Porto" })).toBeChecked()
     const stay = screen.getByRole("checkbox", { name: "Add Hotel in Porto" })
     expect(stay).not.toBeChecked()
     expect(stay).toBeDisabled()
-    expect(screen.getByText(/Sun 2 Aug is outside this trip/)).toHaveTextContent("Choose a day to add it to.")
+    expect(screen.getByText(/Sun, Aug 2 is outside this trip/)).toHaveTextContent("Choose a day to add it to.")
 
-    // Nothing is added until the traveller says so.
+    // Nothing is added until the traveler says so.
     expect(onAdd).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Add 1 booking" }))
     expect(onAdd).toHaveBeenCalledTimes(1)
@@ -74,7 +74,7 @@ describe("PasteBookingsSheet", () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it("lets a booking outside the trip go on a chosen day, once it is ticked", async () => {
+  it("lets a booking outside the trip go on a chosen day, once it is checked", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ bookings: [flight, laterStay] }))
     const { onAdd } = renderSheet()
     paste()
@@ -89,7 +89,7 @@ describe("PasteBookingsSheet", () => {
     expect(onAdd.mock.calls[0][0].map((entry: { dayId: string }) => entry.dayId)).toEqual(["day-1", "day-2"])
   })
 
-  it("leaves a booking the trip already holds unticked", async () => {
+  it("leaves a booking the trip already holds unchecked", async () => {
     const withFlight = makeTrip({
       days: [
         { id: "day-1", date: "2026-07-10", items: [{ id: "old", kind: "reservation", title: "Flight to Porto", status: "booked", createdBy: "user", reservation: { type: "flight", status: "confirmed", confirmation: "qx7p2l" } }] },

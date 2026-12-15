@@ -2,6 +2,8 @@ import { useId } from 'react'
 import type { LimMood } from './scene/limScene'
 
 const INK = 'var(--lim-ink-line)'
+// The live Lim's visible silhouette on its still first frame (traced by fitting to that frame), so the hand-off is one shape.
+const BODY = 'M120 36 C199 36 225 106 216 130 C193 191 175 197 120 197 C65 197 47 191 24 130 C15 106 41 36 120 36 Z'
 const MOUTH = '#3A1838'
 
 const mouths: Record<LimMood, React.ReactNode> = {
@@ -21,14 +23,14 @@ const mouths: Record<LimMood, React.ReactNode> = {
 const brows: Partial<Record<LimMood, React.ReactNode>> = {
   sad: (
     <g stroke="#3A2350" strokeWidth="4.5" strokeLinecap="round">
-      <path d="M86 98 L102 92" />
-      <path d="M154 98 L138 92" />
+      <path d="M77 100 L93 94" />
+      <path d="M163 100 L147 94" />
     </g>
   ),
   thinking: (
     <g stroke="#3A2350" strokeWidth="4.5" strokeLinecap="round">
-      <path d="M86 92 L102 88" />
-      <path d="M138 96 L154 96" />
+      <path d="M77 94 L93 90" />
+      <path d="M147 98 L163 98" />
     </g>
   ),
 }
@@ -63,34 +65,28 @@ export function LimArt({
           <stop offset="1" stopColor="#D9476C" stopOpacity="0.7" />
         </radialGradient>
       </defs>
-      {shadow && <ellipse cx="120" cy="198" rx="80" ry="7" fill="#5B2D55" opacity="0.2" />}
+      {shadow && <ellipse cx="120" cy="199" rx="88" ry="7" fill="#5B2D55" opacity="0.2" />}
       {/* The tuft: drawn behind the body so its root tucks into the head. */}
-      <path d="M121 40 C120 26 126 16 138 14 C147 13 152 19 151 27" fill="none" stroke={INK} strokeWidth="15" strokeLinecap="round" />
-      <path d="M121 40 C120 26 126 16 138 14 C147 13 152 19 151 27" fill="none" stroke="#FF8B6E" strokeWidth="8" strokeLinecap="round" />
-      <path
-        d="M120 34 C172 34 204 84 206 140 C208 182 176 196 120 196 C64 196 32 182 34 140 C36 84 68 34 120 34 Z"
-        fill={`url(#${id}b)`}
-      />
-      <ellipse cx="120" cy="162" rx="54" ry="27" fill="#FFC9B2" opacity="0.55" />
-      <path
-        d="M120 34 C172 34 204 84 206 140 C208 182 176 196 120 196 C64 196 32 182 34 140 C36 84 68 34 120 34 Z"
-        fill={`url(#${id}s)`}
-        stroke={INK}
-        strokeWidth="4"
-      />
+      <path d="M122 40 C122 20 124 4 138 -1 C149 -5 156 -1 159 5" fill="none" stroke={INK} strokeWidth="18" strokeLinecap="round" />
+      <path d="M122 40 C122 20 124 4 138 -1 C149 -5 156 -1 159 5" fill="none" stroke="#FF8B6E" strokeWidth="12" strokeLinecap="round" />
+      <path d={BODY} fill={`url(#${id}b)`} />
+      <ellipse cx="120" cy="164" rx="62" ry="27" fill="#FFC9B2" opacity="0.55" />
+      <path d={BODY} fill={`url(#${id}s)`} />
+      <path d={BODY} fill="none" stroke={INK} strokeWidth="4" />
       <ellipse cx="84" cy="70" rx="18" ry="9" transform="rotate(-30 84 70)" fill="#fff" opacity="0.85" />
       <circle cx="107" cy="55" r="4" fill="#fff" opacity="0.85" />
-      <ellipse cx="72" cy="145" rx="12" ry="8" fill="#FF4F86" opacity={mood === 'happy' ? 0.7 : 0.45} />
-      <ellipse cx="168" cy="145" rx="12" ry="8" fill="#FF4F86" opacity={mood === 'happy' ? 0.7 : 0.45} />
-      {brows[mood]}
-      {[96, 144].map((cx) => (
-        <g key={cx} className="lim-art-eye" style={{ transformOrigin: `${cx}px 120px` }}>
-          <ellipse cx={cx} cy="120" rx="15.5" ry={squint ? 8 : 15.5} fill="#fff" stroke={INK} strokeWidth="3.5" />
-          <circle cx={cx + look[0]} cy={120 + (squint ? 0 : look[1])} r={squint ? 5.5 : 8.5} fill="#2B2140" />
-          {!squint && <circle cx={cx + look[0] - 4} cy={115 + look[1]} r="3.2" fill="#fff" />}
+      <ellipse cx="60" cy="140" rx="12" ry="8" fill="#FF4F86" opacity={mood === 'happy' ? 0.7 : 0.45} />
+      <ellipse cx="176" cy="140" rx="12" ry="8" fill="#FF4F86" opacity={mood === 'happy' ? 0.7 : 0.45} />
+      <g transform="translate(-2 -8)">{brows[mood]}</g>
+      {/* Where the live Lim's eyes and mouth sit on its first frame, a little to the left as it faces the room. */}
+      {[84, 153].map((cx) => (
+        <g key={cx} className="lim-art-eye" style={{ transformOrigin: `${cx}px 114px` }}>
+          <ellipse cx={cx} cy="114" rx="19.5" ry={squint ? 10 : 19.5} fill="#fff" stroke={INK} strokeWidth="3.5" />
+          <circle cx={cx + look[0]} cy={114 + (squint ? 0 : look[1])} r={squint ? 6.5 : 11} fill="#2B2140" />
+          {!squint && <circle cx={cx + look[0] - 5} cy={108 + look[1]} r="3.8" fill="#fff" />}
         </g>
       ))}
-      {mouths[mood]}
+      <g transform="translate(-2 -11)">{mouths[mood]}</g>
     </svg>
   )
 }

@@ -1,9 +1,10 @@
-// Seeds two trips into a LOCAL memory-store Trips API for scripts/trips-jank.mjs:
+// Seeds three trips into a LOCAL memory-store Trips API for scripts/trips-jank.mjs:
 //
 //   bun scripts/seed-bench-trips.ts http://127.0.0.1:3100
 //
 // - "Lisbon long weekend": live now (started two days ago), a few stops a day.
-// - "Japan in autumn": three weeks out, twelve days of eight stops: the heavy one.
+// - "Japan in autumn": three weeks out, twelve days of eight stops.
+// - "Korea long itinerary": a 30-day past trip with 600 stops across two cities.
 // Dates are relative to today, so the live trip stays live. Needs the API
 // started with TRIPS_STORE=memory and IG_DEV_BEARER=codex-dev-bearer. Never
 // point it at a real store.
@@ -34,7 +35,7 @@ async function patch(tripId: string, body: Record<string, unknown>) {
 }
 
 const lisbon = await create({
-  name: "Lisbon long weekend",
+  name: "Lisbon Long Weekend",
   destinations: ["Lisbon"],
   startDate: iso(-2),
   endDate: iso(4),
@@ -53,8 +54,11 @@ const lisbonStops: [string, number, number, string, string][] = [
 lisbon.days.forEach((day: { items: unknown[]; city?: string }, i: number) => {
   day.city = "Lisbon"
   day.items = lisbonStops
-    .filter((_, k) => (k + i) % 3 !== 0)
-    .map(([name, lat, lng, category, time]) => ({ ...base, id: id("i"), kind: "place", title: name, time, location: loc(name, lat, lng, category) }))
+    .filter((_, k) => i === 2 ? [2, 3, 5].includes(k) : (k + i) % 3 !== 0)
+    .map(([name, lat, lng, category, time]) => ({
+      ...base, id: id("i"), kind: "place", title: name, time, location: loc(name, lat, lng, category),
+      ...(name === "Miradouro da Graça" && { intent: "sunset" }),
+    }))
 })
 await patch(lisbon.id, {
   days: lisbon.days,
@@ -82,7 +86,7 @@ japan.days.forEach((day: { items: unknown[]; city?: string }, i: number) => {
   day.items = kinds.map((category, k) => {
     const name = `${city} ${category} ${i + 1}.${k + 1}`
     const time = `${String(8 + k * 2).padStart(2, "0")}:${k % 2 ? "30" : "00"}`
-    // A loose loop around the city centre, different every day.
+    // A loose loop around the city center, different every day.
     const angle = (k / kinds.length) * Math.PI * 2 + i
     return {
       ...base,
@@ -97,4 +101,24 @@ japan.days.forEach((day: { items: unknown[]; city?: string }, i: number) => {
 })
 await patch(japan.id, { days: japan.days })
 
-console.log(JSON.stringify({ lisbon: lisbon.slug ?? lisbon.id, japan: japan.slug ?? japan.id }))
+const korea = await create({
+  name: "Korea long itinerary",
+  destinations: ["Seoul", "Busan"],
+  startDate: iso(-75),
+  endDate: iso(-46),
+  timezone: "Asia/Seoul",
+  status: "active",
+  center: { lat: 37.5665, lng: 126.978 },
+})
+korea.days.forEach((day: { items: unknown[]; title?: string; city?: string }, i: number) => {
+  const [city, lat, lng] = i < 18 ? ["서울", 37.5665, 126.978] as const : ["부산", 35.1796, 129.0756] as const
+  day.city = city
+  day.title = `${city}의 골목길을 따라 시장과 공원을 둘러보는 여정 ${i + 1}`
+  day.items = Array.from({ length: 20 }, (_, k) => {
+    const name = `${city}의 오래된 건축물과 공원 ${i + 1}.${k + 1}`
+    return { ...base, id: id("i"), kind: "place", title: name, location: loc(name, lat + Math.sin(k + i) * 0.04, lng + Math.cos(k - i) * 0.04, "sight") }
+  })
+})
+await patch(korea.id, { days: korea.days })
+
+console.log(JSON.stringify({ lisbon: lisbon.slug ?? lisbon.id, japan: japan.slug ?? japan.id, korea: korea.slug ?? korea.id }))

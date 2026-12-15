@@ -132,7 +132,7 @@ describe("pins and routes", () => {
     expect(pins.map((p) => Boolean(p.fresh))).toEqual([false, true])
   })
 
-  it("puts one pin per day at the centre of that day's stops", () => {
+  it("puts one pin per day at the center of that day's stops", () => {
     const titled: TripDay = { ...d1, title: "Alfama" }
     const pins = tripPins({ days: [titled, d2] })
     expect(pins.map((p) => [p.id, p.label, p.variant, p.title])).toEqual([
@@ -182,11 +182,11 @@ describe("projectToBox", () => {
     expect(projectToBox([], 400, 300, 56)).toEqual([])
   })
 
-  it("lands a single point in the centre", () => {
+  it("lands a single point in the center", () => {
     expect(projectToBox([A], 400, 300, 56)).toEqual([{ x: 200, y: 150 }])
   })
 
-  it("lands identical points in the centre", () => {
+  it("lands identical points in the center", () => {
     expect(projectToBox([A, A], 400, 300, 56)).toEqual([
       { x: 200, y: 150 },
       { x: 200, y: 150 },
@@ -354,20 +354,20 @@ describe("spreadPins", () => {
     expect([...offsets.values()]).toEqual([0, 0, 0])
   })
 
-  it("lines pins on one spot up in their own order, centred on the spot", () => {
+  it("lines pins on one spot up in their own order, centered on the spot", () => {
     // Days 2, 3 and 4 a few px left of day 1: the row still reads 1 2 3 4.
     const offsets = spreadPins([pin("d1", 203, 50, 1), pin("d2", 200, 50, 2), pin("d3", 201, 51, 3), pin("d4", 202, 49, 4)])
     const at = (id: string, x: number) => x + offsets.get(id)!
     const xs = [at("d1", 203), at("d2", 200), at("d3", 201), at("d4", 202)]
     expect(xs).toEqual([...xs].sort((a, b) => a - b))
     expect(xs[1]! - xs[0]!).toBe(30)
-    // Centred: the row spans 90 px around the spot, not 90 px to its right.
+    // Centered: the row spans 90 px around the spot, not 90 px to its right.
     const middle = (xs[0]! + xs[3]!) / 2
     expect(Math.abs(middle - 201.5)).toBeLessThanOrEqual(1)
   })
 
   it("never stacks two pins of a crowd (floating-point spacing)", () => {
-    // Four days centred on the same point in Osaka, as the overview projects them.
+    // Four days centered on the same point in Osaka, as the overview projects them.
     const x = 76.80041582425476
     const offsets = spreadPins([1, 2, 3, 4].map((n) => pin(`d${n}`, x, 446.88632418662615, n)))
     const xs = [1, 2, 3, 4].map((n) => Math.round(x + offsets.get(`d${n}`)!))
@@ -414,5 +414,24 @@ describe("searchCenter", () => {
   it("falls back to the hint without points", () => {
     expect(searchCenter([], honolulu)).toEqual(honolulu)
     expect(searchCenter([])).toBeNull()
+  })
+
+  it("agrees with the original radius search on 600 stops, including repeats and a dateline cluster", () => {
+    const reference = (points: readonly typeof A[], hint?: typeof A) => {
+      const groups = points.map((p) => ({
+        points: points.filter((q) => distanceMeters(p, q) <= 60_000),
+        toHint: hint ? distanceMeters(p, hint) : 0,
+      }))
+      groups.sort((a, b) => b.points.length - a.points.length || a.toHint - b.toHint)
+      return centroid(groups[0]!.points)
+    }
+    const points = Array.from({ length: 600 }, (_, i) => {
+      const center = [A, sfo, { lat: -18, lng: i % 2 ? -179.9 : 179.9 }][Math.floor(i / 40) % 3]!
+      return i % 4 === 0 ? center : { lat: center.lat + Math.sin(i) * 0.2, lng: center.lng + Math.cos(i) * 0.05 }
+    })
+    expect(searchCenter(points)).toEqual(reference(points))
+    expect(searchCenter(points, sfo)).toEqual(reference(points, sfo))
+    const city = Array.from({ length: 600 }, (_, i) => ({ lat: A.lat + Math.sin(i) * 0.03, lng: A.lng + Math.cos(i) * 0.04 }))
+    expect(searchCenter(city)).toEqual(reference(city))
   })
 })

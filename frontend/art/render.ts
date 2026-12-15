@@ -11,9 +11,9 @@
  * meshes: the same toys as light models for Lim's stage (`src/chat/toys/<slug>.mesh`), every one
  * but the hoop and the goal, which `scene/fixtures.ts` draws to fit their colliders.
  * seals: every BreathFlow badge in `src/breathflow/gamify/badges.ts` as a pressed wax seal
- * (`src/breathflow/seals/<id>.webp`) in its `sealInk` colour.
+ * (`src/breathflow/seals/<id>.webp`) in its `sealInk` color.
  * engravings: the ink-on-white engravings in `art/concepts/` (drawn with ChatGPT Image) as
- * alpha masks in `src/pages/Trips/art/`, which the page inks in its own colour.
+ * alpha masks in `src/pages/Trips/art/`, which the page inks in its own color.
  *
  * Needs Blender (BLENDER=path to override), ffmpeg and cwebp. Renders are kept in `art/.cache/`
  * so a re-pack does not re-render.
@@ -39,7 +39,7 @@ const SKIES = ['clear', 'partly-cloudy', 'cloudy', 'fog', 'drizzle', 'rain', 'sh
 const SKY_EDGE = 384
 /** Skies whose fine strokes (rain, drizzle, the bolt, the flakes) need weight to survive the downscale. */
 const SKY_WEIGHT: Record<string, number> = { showers: 0.5, drizzle: 0.85, rain: 0.4, thunder: 0.6, snow: 0.6 }
-/** Stroke tone every sky is levelled to; fog's soft mist reads heavy at the same tone, so a little less. */
+/** Stroke tone every sky is leveled to; fog's soft mist reads heavy at the same tone, so a little less. */
 const SKY_TONE: Record<string, number> = { fog: 0.42 }
 const FONT = 'https://github.com/google/fonts/raw/main/ofl/fraunces/Fraunces-Italic%5BSOFT,WONK,opsz,wght%5D.ttf'
 

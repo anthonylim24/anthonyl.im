@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowDown, Moon, Plus, Sparkles, Sun, ToyBrick, Volume2, VolumeX } from "lucide-react";
 import { sx } from "@/styles/merge";
@@ -8,18 +8,19 @@ import { useReducedMotion } from "./hooks/useReducedMotion";
 import { track } from "./lib/analytics";
 import { reportClientEvent } from "./lib/telemetry";
 import { syncThemeColor } from "./lib/themeColor";
+import { bootShare } from "./lib/bootScreen";
 import { chatbot } from "./styles/chatbot.stylex";
-import { captionAfterCheer } from "./styles/limLoader.stylex";
 import { layout } from "./styles/common.stylex";
 import { useChat } from "./chat/useChat";
 import { MAKING_STEP_MS, makingLine, moodFor } from "./chat/chatMachine";
 import { Composer, type ComposerHandle } from "./chat/Composer";
 import { Transcript } from "./chat/Transcript";
-import { SUGGESTIONS, followUps, prefillFrom } from "./chat/suggestions";
+import { Starter } from "./chat/Starter";
+import { followUps, prefillFrom } from "./chat/suggestions";
 import { LimStage, type LimStageHandle, type StageLoad } from "./chat/LimStage";
 import { mayRender3D } from "./three/canRender3D";
-import { LimLoader, LoadPill } from "./chat/LimLoader";
-import { LOAD_DEADLINE_MS, blocking, initialLoader, loaderEvent, loaderReducer, revealed, slowDetail, startTrace, traceLoad, traceVisibility, type LoadTrace } from "./chat/loader";
+import { StageLoader } from "./chat/LimLoader";
+import { LOAD_DEADLINE_MS, initialLoader, loaderEvent, loaderReducer, slowDetail, startTrace, traceLoad, traceVisibility, type LoadTrace } from "./chat/loader";
 import { ToyCard } from "./chat/ToyCard";
 import { useThumbs } from "./chat/useThumbs";
 import { TOY_ART } from "./chat/toyArt";
@@ -34,7 +35,6 @@ import { ITEMS, PLACES, localIntent, looksLikeWorldRequest, type WorldOp } from 
 import { loadMade, readWorldReply, rememberMade } from "./chat/world/worldApi";
 import "./chat/chat.css";
 
-const CHIP_TINTS = [chatbot.chip1, chatbot.chip2, chatbot.chip3, chatbot.chip4];
 const NIGHT_KEY = "lim-chat-night";
 const KNOWN = {
   items: new Set(Object.values(ITEMS).map((x) => x.spec.name)),
@@ -69,9 +69,7 @@ const watchRoomy = (onChange: () => void) => {
   return () => mql.removeEventListener("change", onChange);
 };
 const isRoomy = () => hasMedia() && window.matchMedia(ROOMY).matches;
-/** The desktop layout, where the stage sits beside the chat rather than above it. */
-const isDesk = () => hasMedia() && window.matchMedia("(min-width: 1024px)").matches;
-/** The loading screen shows once per visit: coming back to `/` in this tab goes straight to the page. */
+/** The loading bar shows once per visit: coming back to `/` in this tab, the stage loads without it. */
 let loaderSeen = false;
 
 const readStage = () => {
@@ -99,28 +97,59 @@ const center = (el: Element) => {
 /* ── Backdrop ───────────────────────────────────────── */
 
 function Backdrop() {
+  const id = useId();
+  const glint = "M16 1C18 11 21 14 31 16C21 18 18 21 16 31C14 21 11 18 1 16C11 14 14 11 16 1Z";
+  const ribbon = "M4 12Q9 1 15 10T26 10T37 10T48 9";
   return (
     <div {...sx(chatbot.backdrop)} aria-hidden="true">
       <span {...sx(chatbot.blob, chatbot.blob1)} />
       <span {...sx(chatbot.blob, chatbot.blob2)} />
       <span {...sx(chatbot.blob, chatbot.blob3)} />
       <span {...sx(chatbot.blob, chatbot.blob4)} />
-      <svg viewBox="0 0 24 24" {...sx(chatbot.doodle, chatbot.doodleSparkle)}>
-        <path d="M12 1.5c.7 5.6 4.9 9.8 10.5 10.5-5.6.7-9.8 4.9-10.5 10.5C11.3 16.9 7.1 12.7 1.5 12 7.1 11.3 11.3 7.1 12 1.5Z" fill="currentColor" />
+      <svg viewBox="0 0 42 36" {...sx(chatbot.doodle, chatbot.doodleSparkle)}>
+        <path d={glint} fill="#EA913A" transform="translate(0 2)" />
+        <path d={glint} fill="currentColor" />
+        <path d="m16 4 1 12-12 0q9-2 11-12" fill="#FFF6AF" />
+        <path d={glint} fill="currentColor" transform="translate(29 1) scale(.4)" />
       </svg>
-      <svg viewBox="0 0 24 24" {...sx(chatbot.doodle, chatbot.doodleRing)}>
-        <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="4" />
+      <svg viewBox="0 0 40 40" {...sx(chatbot.doodle, chatbot.doodleRing)}>
+        <defs>
+          <linearGradient id={id + "ring"} x2=".4" y2="1">
+            <stop stopColor="#E5D8FF" /><stop offset=".48" stopColor="currentColor" /><stop offset="1" stopColor="#9474DB" />
+          </linearGradient>
+        </defs>
+        <g fill="none" strokeWidth="8" transform="rotate(29 20 20)">
+          <ellipse cx="22" cy="20" rx="10" ry="15" stroke="#8263C9" />
+          <ellipse cx="19" cy="20" rx="10" ry="15" stroke={`url(#${id}ring)`} />
+          <path d="M10 14Q12 6 18 6" stroke="#FFF9FF" strokeWidth="2" strokeLinecap="round" />
+        </g>
       </svg>
-      <svg viewBox="0 0 48 16" {...sx(chatbot.doodle, chatbot.doodleSquiggle)}>
-        <path d="M3 8c5-7 9 7 14 0s9 7 14 0 9 7 14 0" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+      <svg viewBox="0 0 52 22" {...sx(chatbot.doodle, chatbot.doodleSquiggle)}>
+        <g fill="none" strokeLinecap="round">
+          <path d={ribbon} stroke="#53AF96" strokeWidth="7" transform="translate(0 2)" />
+          <path d={ribbon} stroke="currentColor" strokeWidth="7" />
+          <path d={ribbon} stroke="#D6FFF0" strokeWidth="1.5" transform="translate(0 -1)" />
+        </g>
       </svg>
-      <svg viewBox="0 0 40 18" {...sx(chatbot.doodle, chatbot.doodlePill)}>
-        <rect x="2" y="2" width="36" height="14" rx="7" fill="currentColor" />
+      <svg viewBox="0 0 52 34" {...sx(chatbot.doodle, chatbot.doodlePill)}>
+        <defs>
+          <linearGradient id={id + "pill"} x2="0" y2="1">
+            <stop stopColor="#FFC7D9" /><stop offset=".4" stopColor="currentColor" /><stop offset="1" stopColor="#E06394" />
+          </linearGradient>
+        </defs>
+        <g transform="rotate(-24 26 17)">
+          <rect x="4" y="8" width="44" height="18" rx="9" fill={`url(#${id}pill)`} />
+          <path d="M16 8Q20 16 14 26H20Q26 16 22 8ZM29 8Q33 16 27 26H33Q39 16 35 8Z" fill="#FFF5DD" opacity=".82" />
+          <path d="M10 13Q12 11 17 11H35" fill="none" stroke="#FFF" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
       </svg>
-      <svg viewBox="0 0 34 12" {...sx(chatbot.doodle, chatbot.doodleDots)}>
-        <circle cx="5" cy="6" r="4" fill="currentColor" />
-        <circle cx="17" cy="6" r="4" fill="currentColor" />
-        <circle cx="29" cy="6" r="4" fill="currentColor" />
+      <svg viewBox="0 0 39 16" {...sx(chatbot.doodle, chatbot.doodleDots)}>
+        <defs>
+          <radialGradient id={id + "pearl"} cx=".3" cy=".24" r=".8">
+            <stop stopColor="#FFFAF4" /><stop offset=".4" stopColor="currentColor" /><stop offset="1" stopColor="#EF7662" />
+          </radialGradient>
+        </defs>
+        {[5, 19, 33].map((x, i) => <circle key={x} cx={x} cy={i === 1 ? 6 : 10} r={i === 1 ? 6 : 5} fill={`url(#${id}pearl)`} />)}
       </svg>
     </div>
   );
@@ -144,7 +173,6 @@ function App() {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageAreaRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const loaderRef = useRef<HTMLDivElement>(null);
   // Where a press on the grip began, and whether it has turned into a drag.
   const grip = useRef<{ from: number; moved: boolean } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
@@ -171,9 +199,16 @@ function App() {
   const [focused, setFocused] = useState(false);
   const [showJump, setShowJump] = useState(false);
   const [notice, setNotice] = useState("");
+  // What the stage itself has to say ("Filling the ball pit."), in its own live region. Sharing the chat's,
+  // these were lost: the chat's own progress masks a notice while a turn runs, and the end of the turn
+  // overwrites it, so the two notices a ball pit gives a reader who cannot see it never arrived.
+  const [stageNotice, setStageNotice] = useState({ line: "", n: 0 });
+  // Each notice is a new element in the region, so the same words twice over (a ball pit that failed to load
+  // and failed again) are announced twice: assistive tech reads a live region when its contents change, and
+  // the same string written into the same node is not a change.
+  const stageSays = useCallback((line: string) => setStageNotice((was) => ({ line, n: was.n + 1 })), []);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [keyboardH, setKeyboardH] = useState<number | null>(null);
-  const [played, setPlayed] = useState(false);
   const [toyOpen, setToyOpen] = useState(false);
   const [made, setMade] = useState(loadMade);
   // Lim's world as the live scene has it; null until (unless) the 3D scene is up, and again if it goes.
@@ -182,9 +217,8 @@ function App() {
   const [stageShare, setStageShare] = useState<number | null>(readStage);
   const [dragging, setDragging] = useState(false);
   const roomy = useSyncExternalStore(watchRoomy, isRoomy, () => true);
-  // Nothing to wait for without a GPU: the drawing is the stage, so the screen never shows.
-  const [loader, sendLoader] = useReducer(loaderReducer, loaderSeen || !mayRender3D(), (seen) => initialLoader(performance.now(), seen));
-  const held = blocking(loader);
+  // Nothing to wait for without a GPU: the drawing is the stage, so the bar never shows.
+  const [loader, sendLoader] = useReducer(loaderReducer, loaderSeen || !mayRender3D(), (seen) => initialLoader(performance.now(), seen, bootShare()));
 
   const reducedMotion = useReducedMotion();
   const toyButtonRef = useRef<HTMLButtonElement>(null);
@@ -321,7 +355,7 @@ function App() {
     }
   }, [stageShare]);
 
-  // Where the load's time goes while the screen is up, for the report if it misses the deadline.
+  // Where the load's time goes while the bar is up, for the report if it misses the deadline.
   const loadTrace = useRef<LoadTrace | null>(null);
   const onLoad = useLatestCallback((load: StageLoad) => {
     if (load.kind === "ready" && loader.phase !== "gone") setNotice("Lim's playground is ready.");
@@ -329,16 +363,13 @@ function App() {
       const now = performance.now();
       loadTrace.current = traceLoad(loadTrace.current ?? startTrace(loader.since, document.visibilityState === "hidden"), load, now);
     }
-    sendLoader(loaderEvent(load, performance.now()));
+    sendLoader(loaderEvent(load));
   });
-  const skipLoader = useCallback(() => sendLoader({ type: "skip" }), []);
-  const loaderExited = useCallback(() => sendLoader({ type: "exited" }), []);
 
   const loaderOverdue = useLatestCallback(() => {
     if (loader.phase !== "loading") return;
     const trace = loadTrace.current ?? startTrace(loader.since, document.visibilityState === "hidden");
     reportClientEvent("lim_stage_slow", "Lim's stage missed the loading deadline", slowDetail(loader, trace, performance.now()));
-    sendLoader({ type: "skip" });
   });
   const loadingSince = loader.phase === "loading" ? loader.since : null;
   useEffect(() => {
@@ -355,19 +386,8 @@ function App() {
     };
   }, [loadingSince, loaderOverdue]);
 
-  // The loading screen let go of the page: focus comes out of it (unless the visitor already moved it),
-  // into the composer when they chose to chat first. On a phone that would shrink the stage and raise
-  // the keyboard over the greeting, so there it lands on the conversation.
-  const loaderWas = useRef(loader.phase);
   useEffect(() => {
-    const before = loaderWas.current;
-    loaderWas.current = loader.phase;
-    if (before !== "loading" || loader.phase === "loading") return;
-    loaderSeen = true;
-    const active = document.activeElement;
-    if (active && active !== document.body && !loaderRef.current?.contains(active)) return;
-    if (loader.phase === "chat-first" && isDesk()) composerRef.current?.focus();
-    else mainRef.current?.focus({ preventScroll: true });
+    if (loader.phase === "gone") loaderSeen = true;
   }, [loader.phase]);
 
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
@@ -543,8 +563,7 @@ function App() {
   const look = useCallback((el: Element) => stageRef.current?.lookAt(...center(el)), []);
 
   const empty = messages.length === 0;
-  // The loading pill has the caption's spot while the stage loads behind the chat.
-  const captionHidden = focused || !empty || played || loader.phase === "chat-first";
+  const tricks = reducedMotion ? ["duck", "crown", "sunglasses"] : ["gumball", "crown", "disco ball"];
 
   /* ── Stage grip (phones) ── */
 
@@ -611,12 +630,12 @@ function App() {
       style={rootStyle}
       data-loader={loader.phase}
     >
-      <a href="#chat-main" inert={held} {...sx(chatbot.skip)}>
+      <a href="#chat-main" {...sx(chatbot.skip)}>
         Skip to conversation
       </a>
       <Backdrop />
 
-      <header inert={held} {...sx(chatbot.top, focused && chatbot.topTucked)}>
+      <header {...sx(chatbot.top, focused && chatbot.topTucked)}>
         <div {...sx(chatbot.brand)}>
           <LimArt mood={mood} {...sx(chatbot.brandMark)} />
           <div {...sx(chatbot.brandText)}>
@@ -646,9 +665,10 @@ function App() {
           onClick={toggleSound}
           {...sx(chatbot.iconButton)}
           aria-label="Lim's sounds"
+          aria-description="Also enables tap feedback on supported touchscreens."
           aria-pressed={soundOn}
           aria-keyshortcuts={SHORTCUTS.sound.label}
-          title={`Lim's sounds (${SHORTCUTS.sound.label})`}
+          title={`Lim's sounds and touch feedback (${SHORTCUTS.sound.label})`}
         >
           {soundOn ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
         </button>
@@ -688,7 +708,7 @@ function App() {
         </div>
       </header>
 
-      <div ref={stageAreaRef} inert={held} {...sx(chatbot.stageArea)} aria-hidden="true" onPointerDown={() => setPlayed(true)}>
+      <div ref={stageAreaRef} {...sx(chatbot.stageArea)}>
         <LimStage
           ref={stageRef}
           mood={mood}
@@ -697,21 +717,43 @@ function App() {
           onTier={setTier}
           onWorld={setWorld}
           onScore={onScore}
+          onNotice={stageSays}
           onLoad={onLoad}
-          revealed={revealed(loader)}
         />
-        <p
-          {...sx(
-            chatbot.stageCaption,
-            captionHidden ? chatbot.stageCaptionHidden : loader.phase === "gone" && loader.late && captionAfterCheer.late,
-          )}
-        >
-          psst — poke me, fling me, or feed me a bean
-        </p>
-        <LoadPill state={loader} />
+        {loader.phase === "gone" && (
+          <div {...sx(loader.arrived && chatbot.afterCheer)}>
+            {world && !world.score && empty && !focused && (
+              <div role="group" aria-label="Play with Lim" {...sx(chatbot.tricks, shownShare < 0.42 && chatbot.tricksTucked)}>
+                {tricks.map((key) => {
+                  const spec = ITEMS[key].spec;
+                  const here = world.items.some((item) => item.name === spec.name);
+                  const dance = key === "disco ball";
+                  const bounce = key === "gumball";
+                  const label = dance ? "Dance" : bounce ? "Bounce" : key === "sunglasses" ? "Shades" : key === "crown" ? "Crown" : "Duck";
+                  const on = key === "duck" ? here : !!world.worn?.includes(spec.name);
+                  const play = () => {
+                    const action = bounce ? "bounce" : on ? "remove" : "wear";
+                    const ok = dance
+                      ? stageRef.current?.stunt("dance")
+                      : stageRef.current?.apply([here ? { op: "act", action, target: spec.name } : { op: "item", spec, then: bounce ? "bounce" : undefined }]);
+                    stageSays(!ok ? "Lim needs a moment." : dance ? "Lim is dancing!" : bounce ? "Lim is bouncing the ball!" : on ? `Removed ${spec.name}.` : `Gave Lim a ${spec.name}.`);
+                  };
+                  return (
+                    <button key={key} type="button" onClick={play} onFocus={(event) => look(event.currentTarget)}
+                      aria-pressed={dance || bounce ? undefined : on} {...sx(chatbot.trick, on && chatbot.trickOn)}>
+                      <img alt="" draggable={false} width={32} height={32} src={TOY_ART[key]?.still} />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+        <div aria-hidden="true"><StageLoader state={loader} /></div>
       </div>
 
-      <main ref={mainRef} id="chat-main" tabIndex={-1} inert={held} {...sx(chatbot.panel)}>
+      <main ref={mainRef} id="chat-main" tabIndex={-1} {...sx(chatbot.panel)}>
         <div
           role="separator"
           aria-orientation="horizontal"
@@ -741,40 +783,13 @@ function App() {
         >
           <div ref={logInnerRef} {...sx(chatbot.logInner)}>
             {empty ? (
-              <div {...sx(chatbot.empty)}>
-                <span {...sx(chatbot.kicker)}>
-                  <span {...sx(chatbot.kickerDot)} aria-hidden="true" /> Squishy and online
-                </span>
-                <h2 {...sx(chatbot.hello)}>
-                  Hi, I'm <span {...sx(chatbot.helloAccent)}>Lim</span>!
-                </h2>
-                <p {...sx(chatbot.intro)}>
-                  <span {...sx(chatbot.long)}>
-                    Anthony's jelly sidekick. Ask me about his work and projects, or bring me a coding question, a recipe hunt, or anything else. I'll answer
-                    as best I can, with only a little wobbling.
-                  </span>
-                  <span {...sx(chatbot.short)}>Ask me about Anthony's work, or anything else at all.</span>
-                </p>
-                <div {...sx(chatbot.chips)}>
-                  {SUGGESTIONS.map(({ text, short, Icon }, i) => (
-                    <button
-                      key={text}
-                      type="button"
-                      onClick={() => ask(text)}
-                      onPointerEnter={(e) => look(e.currentTarget)}
-                      onFocus={(e) => look(e.currentTarget)}
-                      {...sx(chatbot.chip, CHIP_TINTS[i % CHIP_TINTS.length])}
-                      style={{ animationDelay: `${460 + i * 70}ms` }}
-                    >
-                      <span {...sx(chatbot.chipIcon)} aria-hidden="true">
-                        <Icon size={16} strokeWidth={2.2} />
-                      </span>
-                      <span {...sx(chatbot.long)}>{text}</span>
-                      <span {...sx(chatbot.short)}>{short}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <Starter
+                ask={ask}
+                look={look}
+                play={world && !reducedMotion ? (kind, label) => {
+                  stageSays(stageRef.current?.stunt(kind) ? label : "Lim needs a moment.");
+                } : undefined}
+              />
             ) : (
               <Transcript
                 messages={messages}
@@ -889,12 +904,11 @@ function App() {
         />
       </main>
 
-      {(loader.phase === "loading" || loader.phase === "leaving") && (
-        <LimLoader ref={loaderRef} state={loader} onSkip={skipLoader} onExited={loaderExited} />
-      )}
-
       <div role="status" aria-live="polite" {...sx(layout.srOnly)}>
         {announce}
+      </div>
+      <div role="status" aria-live="polite" aria-label="Lim's stage" {...sx(layout.srOnly)}>
+        <span key={stageNotice.n}>{stageNotice.line}</span>
       </div>
     </div>
   );

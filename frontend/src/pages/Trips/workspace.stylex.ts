@@ -219,8 +219,8 @@ export const ws = stylex.create({
     outline: "none",
     boxShadow: { default: "none", ":focus-visible": ring },
     fontFamily: "var(--trips-display)",
-    fontWeight: 400,
-    letterSpacing: "-0.015em",
+    fontWeight: "var(--trips-heading-weight, 400)",
+    letterSpacing: "var(--trips-heading-spacing, -0.015em)",
     color: "var(--trips-ink)",
     transitionProperty: "background-color",
     transitionDuration: "140ms",
@@ -256,7 +256,7 @@ export const ws = stylex.create({
     minWidth: 0,
     gap: "0.375rem",
     // The rail rests with a whole day 12px in from its start edge (snap, and
-    // DayRail's quantised scroll), so the strip before it only ever holds the
+    // DayRail's quantized scroll), so the strip before it only ever holds the
     // gap and the empty padding of the day before: nothing is cut mid-glyph
     // against the rule. The same 12px at rest keeps the first day's ring inside.
     // `--rail-tail` (DayRail's fitTail) lets the last resting place be whole too.
@@ -303,7 +303,7 @@ export const ws = stylex.create({
   railAll: { paddingInline: "0.875rem", flexDirection: "row", gap: "0.4375rem", fontSize: "0.8125rem", fontWeight: 600 },
   railDow: { fontFamily: "var(--trips-mono)", fontSize: "0.6875rem", letterSpacing: "0.08em", textTransform: "uppercase" },
   railNum: { fontFamily: "var(--trips-display)", fontSize: "1.375rem", lineHeight: 1 },
-  /** Text in the trip's own colour (status eyebrow). */
+  /** Text in the trip's own color (status eyebrow). */
   tripText: { color: "var(--ta)" },
   railToday: {
     position: "absolute",
@@ -318,28 +318,34 @@ export const ws = stylex.create({
   railEmpty: { fontWeight: 400, color: "var(--trips-ink-tertiary)" },
 
   // ── Day layout switch ─────────────────────────────────
-  // Each side hugs its label so the switch, Ideas and ⋯ share one row at 360px.
-  viewSwitch: { display: "inline-grid", gridTemplateColumns: "auto auto", flexShrink: 0 },
+  dayControls: {
+    columnGap: "0.25rem",
+    borderBottomWidth: "1px",
+    borderBottomColor: "var(--trips-line)",
+  },
+  viewSwitch: { display: "flex", marginRight: "auto", gap: "0.5rem" },
   viewSwitchBtn: {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    gap: "0.375rem",
-    minHeight: "2.25rem",
+    gap: "0.5rem",
+    minHeight: "2.75rem",
     minWidth: "2.75rem",
-    paddingInline: { default: "0.625rem", "@media (min-width: 480px)": "0.875rem" },
+    paddingInline: "0.25rem",
     fontSize: "0.8125rem",
-    // Looks 36px; the band reaches over the track's padding to a 44px target.
-    position: "relative",
-    "::after": { content: '""', position: "absolute", inset: "-4px 0" },
-  },
-  /** "Ideas for this day": an outline in brand ink, quieter than a filled pill beside the plan. */
-  ideasBtn: {
+    fontWeight: 600,
+    color: "var(--trips-ink-secondary)",
     backgroundColor: "transparent",
-    color: "var(--brand)",
-    borderColor: "var(--trips-line-strong)",
-    [HOVER]: { ":hover": { backgroundColor: "var(--brand-soft)", borderColor: "transparent" } },
+    cursor: "pointer",
+    outline: "none",
+    transitionProperty: "color, box-shadow",
+    transitionDuration: "160ms",
+    [REDUCE]: { transitionDuration: "0ms" },
+    ":focus-visible": { outline: "2px solid var(--brand)", outlineOffset: "-2px" },
+    [HOVER]: { ":hover": { color: "var(--trips-ink)" } },
   },
+  viewSelected: { color: "var(--trips-ink)", boxShadow: "inset 0 -2px currentColor" },
+  ideasBtn: { minHeight: "2.75rem", paddingInline: "0.5rem", fontSize: "0.8125rem" },
 
   // ── Overview tabs ─────────────────────────────────────
   tabs: {
@@ -355,7 +361,7 @@ export const ws = stylex.create({
   },
   tab: {
     flexShrink: 0,
-    // Centred, not on a baseline: the count's pill would lift a label with one
+    // Centered, not on a baseline: the count's pill would lift a label with one
     // above the labels without.
     display: "inline-flex",
     alignItems: "center",
@@ -413,6 +419,7 @@ export const ws = stylex.create({
   },
   sectionHead: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "0.75rem", marginBottom: "0.75rem" },
   sectionTitle: { fontSize: "1.625rem" },
+  bookingsTarget: { scrollMarginBlockStart: "9rem" },
   stats: {
     display: "grid",
     gridTemplateColumns: { default: "repeat(4, minmax(0, 1fr))", "@media (max-width: 419.98px)": "repeat(2, minmax(0, 1fr))" },
@@ -475,7 +482,7 @@ export const ws = stylex.create({
   },
   dayDateNum: { fontFamily: "var(--trips-display)", fontSize: "1.5rem", lineHeight: 0.9 },
   /**
-   * Today's tile: "Today" in place of the weekday, ringed in the trip's colour.
+   * Today's tile: "Today" in place of the weekday, ringed in the trip's color.
    * Not a solid fill: 10px white on most accent fills is under 4.5:1.
    */
   dayDateToday: { boxShadow: "inset 0 0 0 1px var(--ta)" },
@@ -614,6 +621,16 @@ export const ws = stylex.create({
     "::placeholder": { color: "var(--trips-ink-faint)" },
     [NARROW]: { fontSize: "1rem" },
   },
+  sunset: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    borderLeftWidth: 3,
+    borderLeftColor: "var(--brand-fill)",
+    backgroundColor: "var(--brand-soft)",
+    marginBottom: "1rem",
+    padding: "1rem",
+  },
+  sunsetTitle: { fontSize: "1.875rem", lineHeight: 1.05 },
   callout: {
     display: "flex",
     gap: "0.625rem",
@@ -711,7 +728,7 @@ export const ws = stylex.create({
     // A 28px dot with a 44px target.
     "::after": { content: '""', position: "absolute", inset: band44 },
   },
-  // Over by now: a ring in the trip's colour, as on the timeline. Paper inside, so the gutter line stays hidden.
+  // Over by now: a ring in the trip's color, as on the timeline. Paper inside, so the gutter line stays hidden.
   markerPast: {
     backgroundColor: "var(--trips-canvas)",
     color: "var(--ta)",
@@ -724,15 +741,16 @@ export const ws = stylex.create({
     boxShadow: { default: "none", ":focus-visible": ring },
   },
   card: {
-    marginBlock: "0.3125rem",
-    borderRadius: "var(--trips-radius)",
-    backgroundColor: "var(--trips-surface)",
-    boxShadow: "var(--trips-shadow-1)",
+    marginBlock: "0.25rem",
+    borderRadius: "0.5rem",
+    backgroundColor: "var(--trips-canvas)",
     minWidth: 0,
-    transitionProperty: "box-shadow, background-color",
-    transitionDuration: "200ms",
+    fontVariantNumeric: "tabular-nums",
+    transitionProperty: "background-color",
+    transitionDuration: "160ms",
+    [REDUCE]: { transitionDuration: "0ms" },
   },
-  cardHot: { boxShadow: "0 0 0 1px var(--trips-ink-tertiary), var(--trips-shadow-2)" },
+  cardHot: { backgroundColor: "var(--trips-surface)", boxShadow: "inset 0 0 0 1px var(--trips-line-strong)" },
   cardFlash: {
     animationName: flash,
     animationDuration: "2.4s",
@@ -743,12 +761,12 @@ export const ws = stylex.create({
   cardRow: {
     display: "flex",
     alignItems: "center",
-    gap: "0.625rem",
+    gap: "0.75rem",
     width: "100%",
     minHeight: "3.5rem",
-    paddingBlock: "0.625rem",
-    paddingLeft: "0.875rem",
-    paddingRight: "0.375rem",
+    paddingBlock: "0.5rem",
+    paddingLeft: "0.5rem",
+    paddingRight: "0.25rem",
     textAlign: "left",
     cursor: "pointer",
     borderRadius: "inherit",
@@ -762,22 +780,24 @@ export const ws = stylex.create({
     flexDirection: "column",
     gap: "0.125rem",
     flexShrink: 0,
-    width: "4rem",
+    width: "4.5rem",
     fontFamily: "var(--trips-mono)",
-    fontSize: "0.75rem",
+    fontSize: "0.8125rem",
+    fontWeight: 600,
     lineHeight: 1.3,
     whiteSpace: "nowrap",
     "@media (max-width: 639.98px)": { display: "none" },
   },
   // The end: smaller than the start, in tertiary (4.5:1 on the card in both themes), never faint.
-  cardTimeEnd: { fontSize: "0.6875rem", color: "var(--trips-ink-tertiary)" },
+  cardTimeEnd: { fontSize: "0.75rem", fontWeight: 400, color: "var(--trips-ink-tertiary)" },
   cardTimePast: { color: "var(--trips-ink-secondary)" },
   // Phones: the time rides above the title so the title gets the full width.
   cardTimeTop: {
     display: "none",
     fontFamily: "var(--trips-mono)",
-    fontSize: "0.75rem",
-    color: "var(--trips-ink-secondary)",
+    fontSize: "0.8125rem",
+    fontWeight: 600,
+    color: "var(--trips-ink)",
     "@media (max-width: 639.98px)": { display: "block" },
   },
   gripRow: { "@media (max-width: 639.98px)": { display: "none" } },
@@ -785,11 +805,12 @@ export const ws = stylex.create({
   addEnd: { display: "flex", alignItems: "flex-end", paddingBottom: "0.25rem" },
   startAt: { display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "0.5rem", rowGap: "0.25rem", marginTop: "-0.25rem" },
   startReason: { flexBasis: "12rem", flexGrow: 1, minWidth: 0, fontSize: "0.8125rem", color: "var(--trips-ink-secondary)", overflowWrap: "anywhere" },
-  cardText: { display: "flex", flexDirection: "column", gap: "0.1875rem", flexGrow: 1, minWidth: 0 },
-  cardTitle: { fontSize: "0.9375rem", fontWeight: 600, lineHeight: 1.3, color: "var(--trips-ink)" },
+  cardText: { display: "flex", flexDirection: "column", gap: "0.25rem", flexGrow: 1, minWidth: 0 },
+  cardTitle: { fontSize: "1rem", fontWeight: 600, lineHeight: 1.3, color: "var(--trips-ink)" },
   cardTitlePast: { color: "var(--trips-ink-secondary)", fontWeight: 500 },
   cardTitleEmpty: { color: "var(--trips-ink-faint)", fontWeight: 500 },
   cardSub: { display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "0.5rem", rowGap: "0.125rem", fontSize: "0.8125rem", color: "var(--trips-ink-tertiary)" },
+  cardSubLine: { flexBasis: "100%" },
   cardStatus: { minHeight: "1.25rem", paddingInline: "0.5rem" },
   cardAlert: {
     display: "flex",
@@ -802,14 +823,14 @@ export const ws = stylex.create({
     color: "var(--trips-ink)",
   },
   cardRain: { fontWeight: 400, color: "var(--trips-ink-secondary)" },
-  // Soaking or stormy: weight, not colour, says it matters.
+  // Soaking or stormy: weight, not color, says it matters.
   cardRainHeavy: { fontWeight: 600, color: "var(--trips-ink)" },
   // Under the card's row, at its text's indent (past the time column on wide screens).
   cardFoot: {
     display: "flex",
     marginTop: "-0.375rem",
     paddingBottom: "0.375rem",
-    paddingLeft: { default: "5.5rem", "@media (max-width: 639.98px)": "0.875rem" },
+    paddingLeft: { default: "5.75rem", "@media (max-width: 639.98px)": "0.5rem" },
     paddingRight: "0.875rem",
   },
   cardAlertIcon: { flexShrink: 0, marginTop: "0.125rem" },
@@ -843,23 +864,32 @@ export const ws = stylex.create({
     ":active": { cursor: "grabbing" },
     [HOVER]: { ":hover": { color: "var(--trips-ink)", backgroundColor: "var(--trips-sunken)" } },
   },
-  // The mode's glyph, then the words; "Leave by" on a second line under the words.
-  // The glyph sits on the first line, not halfway down a leg that wraps.
-  leg: {
+  // A mode interrupts the route line halfway between the two pins.
+  legRail: { paddingTop: 0, justifyContent: "center" },
+  legGlyph: {
+    position: "relative",
     display: "grid",
-    gridTemplateColumns: "auto minmax(0, 1fr)",
-    alignItems: "start",
-    columnGap: "0.375rem",
+    placeItems: "center",
+    width: "1.25rem",
+    height: "1.25rem",
+    backgroundColor: "var(--trips-canvas)",
+    color: "var(--trips-ink-secondary)",
+  },
+  leg: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: "1rem",
     margin: 0,
+    paddingInline: "0.5rem",
     paddingBlock: "0.125rem",
     fontFamily: "var(--trips-mono)",
-    fontSize: "0.6875rem",
+    fontVariantNumeric: "tabular-nums",
+    fontSize: "0.75rem",
     lineHeight: "1rem",
-    letterSpacing: "0.03em",
-    color: "var(--trips-ink-tertiary)",
+    color: "var(--trips-ink-secondary)",
   },
-  legGlyph: { display: "flex", alignItems: "center", height: "1rem" },
-  legLeave: { gridColumn: 2, color: "var(--trips-ink-secondary)" },
+  legLeave: { color: "var(--trips-ink)", fontWeight: 600 },
   legWet: { display: "inline", verticalAlign: "-0.125rem" },
   // Today's finished stops, folded: in the cards' column, spaced like a card.
   // Flush on a phone: the next stop still to come has to clear the tab bar.
@@ -888,7 +918,7 @@ export const ws = stylex.create({
     textTransform: "uppercase",
     color: "var(--trips-ink-tertiary)",
   },
-  // A field's surface, not the trip's colour (the glyph keeps that): the place
+  // A field's surface, not the trip's color (the glyph keeps that): the place
   // across the full width, its actions on a line under it.
   pinnedBox: {
     display: "grid",
@@ -905,7 +935,7 @@ export const ws = stylex.create({
     color: "var(--trips-ink)",
   },
   pinnedPlace: { display: "flex", alignItems: "flex-start", gap: "0.5rem", margin: 0, minWidth: 0 },
-  // On the first line's centre (16px glyph, 20px line).
+  // On the first line's center (16px glyph, 20px line).
   pinnedGlyph: { marginTop: "0.125rem" },
   // Two lines at most, so the actions stay close under it.
   pinnedText: {
@@ -1112,7 +1142,6 @@ export const ws = stylex.create({
     letterSpacing: "0.08em",
     textTransform: "uppercase",
     color: "var(--trips-ink)",
-    maxWidth: "calc(100% - 5rem)",
   },
   placeCard: {
     position: "absolute",
@@ -1170,6 +1199,9 @@ export const ws = stylex.create({
     gap: "0.5rem",
     width: { default: "calc(100vw - 2rem)", [WIDE]: "min(34.5rem, calc(100vw - 3.5rem))" },
     pointerEvents: "none",
+  },
+  undoToastOnMap: {
+    marginRight: { default: 0, "@media (max-width: 1023.98px) and (max-height: 420px)": "9rem" },
   },
   dockItem: {
     pointerEvents: "auto",
@@ -1387,7 +1419,7 @@ export const ws = stylex.create({
     [HOVER]: { ":hover": { backgroundColor: "var(--trips-sunken)" } },
   },
   pickLabel: { display: "block", fontSize: "0.9375rem", fontWeight: 600 },
-  // Several days at once (copy a stop): the row is the checkbox's label, so the whole row ticks it.
+  // Several days at once (copy a stop): the row is the checkbox's label, so the whole row toggles it.
   pickRowOff: { cursor: "default", color: "var(--trips-ink-tertiary)" },
   pickBox: { position: "relative", display: "inline-grid", placeItems: "center", flexShrink: 0 },
 

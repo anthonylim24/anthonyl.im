@@ -68,7 +68,7 @@ describe('BreathFlow theme', () => {
     fireEvent.click(toggle)
     expect(useSettingsStore.getState().theme).toBe('light')
     expect(toggle).not.toBeChecked()
-    // The choice holds when the system changes afterwards.
+    // The choice holds when the system changes afterward.
     act(() => system.set(false))
     act(() => system.set(true))
     expect(toggle).not.toBeChecked()

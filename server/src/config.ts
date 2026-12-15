@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { clerkSecretFor, isPreviewEnvironment } from './railwayEnv';
+import { clerkSecretFor, isPreviewEnvironment, previewClerkJwksUrl } from './railwayEnv';
 
 const isTruthy = (v: string | undefined) => v !== undefined && v !== 'false' && v !== '0';
 
@@ -109,10 +109,12 @@ export const config = {
   // enough for personal use). Bright Data and yt-dlp are fallbacks.
   apifyToken: process.env.APIFY_TOKEN,
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY,
+  aviationstackApiKey: process.env.AVIATIONSTACK_API_KEY?.trim(),
   googleVisionApiKey: process.env.GOOGLE_VISION_API_KEY ?? process.env.GOOGLE_MAPS_API_KEY,
   kakaoRestApiKey: process.env.KAKAO_REST_API_KEY,
 
   clerkSecretKey: clerkSecretFor(),
+  clerkPreviewJwksUrl: previewClerkJwksUrl(),
   clerkProxyUrl: process.env.CLERK_PROXY_URL ?? "https://anthonyl.im/__clerk",
   // Clerk Agent Tasks (PR-preview screenshots / agent login). Unset →
   // POST /api/agent/session returns 404. Never bake a frontend bypass.

@@ -5,7 +5,7 @@
  * Method to Extract the Rotational Part of Deformations".
  *
  * Every particle is pulled toward where the rest shape would sit under the
- * body's best-fit rotation + (volume-normalised) stretch, so the blob jiggles,
+ * body's best-fit rotation + (volume-normalized) stretch, so the blob jiggles,
  * squashes on the floor, stretches when grabbed, and always springs back.
  *
  * Contacts are solved the position-based way, in small steps: every step
@@ -41,6 +41,8 @@ type JellyOptions = {
    */
   maxStray?: number
   substeps?: number
+  /** Fixed-rate compliant solve for the dense lead body. Overrides substeps. */
+  fixedElastic?: boolean
   /** Share of the approach speed given back by a bounce (0 = none; the floor and each collider scale it). */
   restitution?: number
 }
@@ -48,6 +50,16 @@ type JellyOptions = {
 const EPS = 1e-9
 const NO_COLLIDERS: readonly Collider[] = []
 const MAX_STEPS = 8
+const TICK = 1 / 120
+
+// Implicit elastic constraint with unit particle mass. Calibrate compliance
+// against the old three projections per 60 Hz frame, then use the actual
+// substep duration squared. A stiffness of zero leaves a particle free.
+function elasticPull(stiffness: number, h: number) {
+  const rest = Math.cbrt(1 - Math.min(0.999, Math.max(0, stiffness)))
+  const spring = (1 - rest) * (180 * h) ** 2
+  return spring / (rest + spring)
+}
 
 export class Jelly {
   readonly count: number
@@ -98,6 +110,8 @@ export class Jelly {
   touching = 0
   /** Hardest approach speed into a floor or collider since the owner last cleared it. */
   impact = 0
+  /** Fastest downward approach on a floor contact in the last step, before restitution. */
+  floorImpact = 0
 
   private readonly q: Float32Array
   /** Furthest rest particle from the centroid: with `scale`, a bounding sphere. */
@@ -111,7 +125,7 @@ export class Jelly {
   private readonly aqq: number[]
   private readonly p: Float32Array
   /**
-   * The particles' own best-fit linear map from the rest shape (row-major, volume-normalised), as of
+   * The particles' own best-fit linear map from the rest shape (row-major, volume-normalized), as of
    * the last step: the goal's rotation plus every squash and stretch the body is going through.
    */
   readonly fit = [1, 0, 0, 0, 1, 0, 0, 0, 1]
@@ -129,7 +143,11 @@ export class Jelly {
   private readonly sR = [0, 0, 0, 0, 0, 0, 0, 0, 0]
   private readonly sGoal: [number, number, number, number] = [0, 0, 0, 1]
 
+  private readonly fixedElastic: boolean
+  private remainder = 0
+
   constructor(rest: ArrayLike<number>, opts: JellyOptions = {}) {
+    this.fixedElastic = opts.fixedElastic ?? false
     this.count = Math.floor(rest.length / 3)
     this.x = Float32Array.from(rest)
     this.v = new Float32Array(this.count * 3)
@@ -251,7 +269,8 @@ export class Jelly {
   }
 
   /** Add velocity to particles near `point`, with a smooth falloff over `radius`. */
-  impulse(point: Vec3, velocity: Vec3, radius: number) {
+  impulse(point: Vec3, velocity: Vec3, radius: number, balanced = false) {
+    let total = 0
     const r2 = radius * radius
     for (let i = 0; i < this.count; i++) {
       const dx = this.x[i * 3] - point[0]
@@ -260,9 +279,15 @@ export class Jelly {
       const d2 = dx * dx + dy * dy + dz * dz
       if (d2 >= r2) continue
       const w = (1 - d2 / r2) ** 2
+      total += w
       this.v[i * 3] += velocity[0] * w
       this.v[i * 3 + 1] += velocity[1] * w
       this.v[i * 3 + 2] += velocity[2] * w
+    }
+    // Contact resolution already supplied the net impulse. Keep only the ripple.
+    if (balanced && total > 0) {
+      const mean = -total / this.count
+      this.kick(velocity[0] * mean, velocity[1] * mean, velocity[2] * mean)
     }
   }
 
@@ -363,8 +388,24 @@ export class Jelly {
   }
 
   step(dt: number) {
-    if (dt <= 0) return
-    let n = Math.max(1, this.substeps)
+    this.floorImpact = 0
+    if (!(dt > 0) || !Number.isFinite(dt)) return
+    if (!this.fixedElastic) return this.integrate(dt, Math.max(1, this.substeps))
+
+    // Keep fractional time. Bound catch-up after a stall, and run travel
+    // checks per tick so a fast-moving body still gets collision subdivisions.
+    this.remainder += Math.min(dt, MAX_STEPS * TICK)
+    const ticks = Math.floor(this.remainder / TICK + 1e-9)
+    this.remainder -= ticks * TICK
+    if (this.maxTravel === Infinity && !this.anchor) {
+      if (ticks) this.integrate(ticks * TICK, ticks)
+    } else {
+      for (let i = 0; i < ticks; i++) this.integrate(TICK, 1)
+    }
+  }
+
+  private integrate(dt: number, steps: number) {
+    let n = steps
     if (this.maxTravel < Infinity) {
       // Small steps: never further than `maxTravel` at a time, so thin things are not stepped over.
       this.velocity(this.sVbar)
@@ -372,7 +413,7 @@ export class Jelly {
       n = Math.min(MAX_STEPS, Math.max(n, Math.ceil(far / this.maxTravel)))
     }
     const h = dt / n
-    const pull = 1 - Math.pow(1 - Math.min(0.999, this.stiffness), h * 60)
+    const pull = this.fixedElastic ? elasticPull(this.stiffness, h) : 1 - Math.pow(1 - Math.min(0.999, this.stiffness), h * 60)
     const rightBy = this.upright > 0 ? 1 - Math.pow(1 - Math.min(0.999, this.upright), h * 60) : 0
     const goalRot = this.sGoal
     const keep = Math.exp(-this.damping * h)
@@ -482,9 +523,11 @@ export class Jelly {
 
       for (const [i, pin] of this.pins) {
         const j = i * 3
-        p[j] += (pin.target[0] - p[j]) * pin.k
-        p[j + 1] += (pin.target[1] - p[j + 1]) * pin.k
-        p[j + 2] += (pin.target[2] - p[j + 2]) * pin.k
+        // A pin is a local attachment, specified per 1/180 s projection.
+        const weight = this.fixedElastic ? 1 - (1 - Math.min(1, pin.k)) ** (180 * h) : pin.k
+        p[j] += (pin.target[0] - p[j]) * weight
+        p[j + 1] += (pin.target[1] - p[j + 1]) * weight
+        p[j + 2] += (pin.target[2] - p[j + 2]) * weight
       }
 
       // Contacts: out of every collider, then the floor (which always wins).
@@ -581,6 +624,7 @@ export class Jelly {
         x[i + 1] = p[i + 1]
         x[i + 2] = p[i + 2]
       }
+      if (contacts > 0) this.floorImpact = Math.max(this.floorImpact, -uy / count)
       this.contacts = contacts
       this.touching = touching
 

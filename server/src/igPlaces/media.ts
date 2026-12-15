@@ -18,6 +18,24 @@ const KEPT_EDGE = 720;
 
 const SHORTCODE = /^[A-Za-z0-9_-]{4,64}$/;
 
+/**
+ * The picture types ever stored or served, each with the bytes it opens
+ * with. Anything else (an SVG above all, which can carry script) is never
+ * kept as it came, and is never served under its own type.
+ */
+const RASTER_TYPES: Record<string, (b: Uint8Array) => boolean> = {
+  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/png': (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+  'image/gif': (b) => b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38,
+  'image/webp': (b) => String.fromCharCode(...b.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...b.subarray(8, 12)) === 'WEBP',
+};
+
+/** `image/jpeg; charset=x` → `image/jpeg`, or null for a type that is not one of `RASTER_TYPES`. */
+function rasterType(header: string | null): string | null {
+  const type = (header ?? '').split(';')[0]!.trim().toLowerCase();
+  return Object.hasOwn(RASTER_TYPES, type) ? type : null;
+}
+
 export const isShortcode = (value: string) => SHORTCODE.test(value);
 
 /** The picture to keep for a media item: the image, or a video's cover. Null when there is none to trust. */
@@ -99,6 +117,12 @@ export interface MediaStoreDeps {
   /** Headers Instagram's CDN expects (a browser's). */
   cdnHeaders?: Record<string, string>;
   shrink?: (bytes: Uint8Array) => Promise<Uint8Array>;
+  /**
+   * Keep a JPEG, PNG, GIF or WebP as it came when `shrink` fails. Only for
+   * local development without ffmpeg; a deployment keeps nothing ffmpeg
+   * did not write.
+   */
+  keepOriginal?: boolean;
 }
 
 export interface MediaStore {
@@ -124,12 +148,19 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
     }
     const original = await readCapped(got, MAX_SOURCE_BYTES);
     if (!original || original.byteLength === 0) return false;
-    // Without ffmpeg (a laptop), the original is kept as it came.
     const small = await shrink(original).catch(() => null);
+    let kept: { bytes: Uint8Array; type: string };
+    if (small) kept = { bytes: small, type: 'image/jpeg' };
+    else {
+      // Without ffmpeg (a laptop), a raster picture is kept as it came.
+      const raster = deps.keepOriginal ? rasterType(type) : null;
+      if (!raster || !RASTER_TYPES[raster]!(original)) return false;
+      kept = { bytes: original, type: raster };
+    }
     const put = await f(objectUrl(shortcode, n), {
       method: 'POST',
-      headers: { ...auth, 'Content-Type': small ? 'image/jpeg' : type, 'x-upsert': 'true', 'Cache-Control': 'max-age=31536000' },
-      body: (small ?? original) as BodyInit,
+      headers: { ...auth, 'Content-Type': kept.type, 'x-upsert': 'true', 'Cache-Control': 'max-age=31536000' },
+      body: kept.bytes as BodyInit,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     await put.body?.cancel().catch(() => {});
@@ -157,8 +188,7 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
         await r.body?.cancel().catch(() => {});
         return null;
       }
-      const type = r.headers.get('content-type') ?? '';
-      return { body: r.body, contentType: type.startsWith('image/') ? type : 'image/jpeg' };
+      return { body: r.body, contentType: rasterType(r.headers.get('content-type')) ?? 'image/jpeg' };
     },
   };
 }

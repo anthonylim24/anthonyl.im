@@ -4,6 +4,7 @@ import { InMemorySpanExporter } from "@opentelemetry/sdk-trace";
 import { Hono } from "hono";
 import {
   describeFetch,
+  inChildSpan,
   inSpan,
   startTracing,
   traceRequests,
@@ -198,6 +199,16 @@ describe("with tracing on", () => {
     expect(new Set(spans.map((s) => s.spanContext().traceId)).size).toBe(1);
     expect(exec.parentSpanContext?.spanId).toBe(root.spanContext().spanId);
     expect(spans).toHaveLength(3);
+  });
+
+  test("stage spans are children of the worker trace", async () => {
+    await inSpan("instagram import", {}, () =>
+      inChildSpan("instagram geocode", { "places.count": 2 }, async () => {}));
+    const spans = exporter.getFinishedSpans();
+    const root = spans.find((span) => span.name === "instagram import")!;
+    const geocode = spans.find((span) => span.name === "instagram geocode")!;
+    expect(geocode.parentSpanContext?.spanId).toBe(root.spanContext().spanId);
+    expect(geocode.attributes["places.count"]).toBe(2);
   });
 
   test("background work claimed inside a request starts a trace of its own", async () => {

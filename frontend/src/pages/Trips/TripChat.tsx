@@ -1,3 +1,5 @@
+import { personalize } from "./orbit/preferences"
+import { readLook } from "./orbit/look"
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
@@ -24,7 +26,7 @@ import { lastMessageIdByRole } from "../../lib/transcriptAnchor"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { useTranscriptAnchor } from "@/hooks/useTranscriptAnchor"
-import { useAuthReady, useGetToken } from "@/lib/safeAuth"
+import { useAuthReady, useGetToken, useViewer } from "@/lib/safeAuth"
 import { AssistantMessage, type AssistantActions } from "./ConciergeMessage"
 import type { ProposalUndoState } from "./ConciergeProposalCard"
 import { ConciergePhotoViewer } from "./ConciergePhoto"
@@ -86,7 +88,7 @@ function useMinWidth(px: number): boolean {
 }
 
 /** Earlier turns as the server wants them: text plus the cards and change
- *  cards the traveller saw, so "the second one" can be resolved. */
+ *  cards the traveler saw, so "the second one" can be resolved. */
 function toHistory(messages: ChatMessage[]): TripChatMessage[] {
   return messages
     .filter((m) => m.content.trim() || m.proposal)
@@ -180,6 +182,7 @@ export interface TripChatPanelProps {
 export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: TripChatPanelProps) {
   const navigate = useNavigate()
   const getToken = useGetToken()
+  const viewer = useViewer()
   const readToken = useLatestCallback(getToken)
   const authReady = useAuthReady()
   const reduce = useReducedMotion()
@@ -210,8 +213,6 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
   const [input, setInput] = useState("")
   const [runState, setRunState] = useState<RunState>(IDLE)
   const phase = runState.phase
-  // The panel outlives a day switch, the route change an app update reloads on.
-  useReloadBlock("trips-concierge", input.trim() !== "" || phase !== "idle")
   const [status, setStatus] = useState<ConciergeStatus | null>(null)
   const [shareLocation, setShareLocation] = useState(false)
   const [locationNote, setLocationNote] = useState<string | null>(null)
@@ -307,10 +308,13 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
     [tripId],
   )
 
-  useEffect(() => {
+  // Save the answer before the reload block's effect cleanup.
+  useLayoutEffect(() => {
     if (!tripId || phase === "working") return
     saveConversation(tripId, messages)
   }, [tripId, messages, phase])
+
+  useReloadBlock("trips-concierge", input.trim() !== "" || working)
 
   const starters = useMemo(() => (trip ? conciergeSuggestions(trip, dayId) : []), [trip, dayId])
 
@@ -427,6 +431,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
       setAnnounce("Concierge is working on it.")
       // Once the words are all here, a close is not a stop.
       let textDone = false
+      let replyText = ""
       // Text deltas can arrive faster than frames; commit at most one per frame.
       let pendingText: string | null = null
       let textFrame = 0
@@ -471,7 +476,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
         const result = await streamTripChat(
           {
             tripId: canonicalId,
-            prompt,
+            prompt: readLook() === "orbit" ? personalize(prompt, viewer.id) : prompt,
             messages: toHistory(history),
             dayId: focusedDayId,
             location,
@@ -480,6 +485,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
           readToken,
           {
             onText: (content) => {
+              replyText = content
               pendingText = content
               if (!textFrame) textFrame = requestAnimationFrame(flushText)
             },
@@ -488,7 +494,10 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
               setStatus(next)
               if (next.kind === "done") {
                 textDone = true
+                cancelAnimationFrame(textFrame)
+                flushText()
                 setRunState({ phase: "finishing", target: assistantId })
+                setAnnounce(`Concierge: ${spoken(replyText)}`)
               } else if (next.label) setAnnounce(next.label)
             },
             onPlaces: (places) => {
@@ -505,7 +514,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
             },
           },
         )
-        if (!live()) return
+        if (!live() || textDone) return
         // The final patch carries the whole text.
         cancelAnimationFrame(textFrame)
         pendingText = null
@@ -522,15 +531,13 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
         }))
         setAnnounce(result.error ? `The concierge hit a problem: ${result.error}` : `Concierge: ${spoken(result.content)}`)
       } catch (err) {
-        if (!live()) return
+        if (!live() || textDone) return
         // Keep every word that arrived before the stop or the failure.
         cancelAnimationFrame(textFrame)
         flushText()
         if (controller.signal.aborted || (err as Error).name === "AbortError") {
-          if (!textDone) {
-            patchMessage(assistantId, (m) => ({ ...m, stopped: true }))
-            setAnnounce("Stopped.")
-          }
+          patchMessage(assistantId, (m) => ({ ...m, stopped: true }))
+          setAnnounce("Stopped.")
         } else {
           const message = (err as Error).message || "The concierge didn't answer. Try again."
           patchMessage(assistantId, (m) => ({ ...m, error: message }))
@@ -545,7 +552,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
         }
       }
     },
-    [tripId, dayId, trip, readToken, patchMessage, putFetched],
+    [tripId, dayId, trip, readToken, patchMessage, putFetched, viewer.id],
   )
 
   const send = useCallback(
@@ -830,8 +837,8 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
 
   const accent = resolveAccent(trip?.appearance?.accent)
   const panelSx = expanded
-    ? sx("trip-chat-panel", "trip-chat-panel-expanded", c.panel, "trips-glass-sheet")
-    : sx("trip-chat-panel", c.panel, c.panelDocked, "trips-glass-sheet")
+    ? sx("trip-chat-panel", "trip-chat-panel-expanded", c.panel, "trips-ui-sheet")
+    : sx("trip-chat-panel", c.panel, c.panelDocked, "trips-ui-sheet")
   const panelStyle: CSSProperties = {
     ...(viewport.inset > 0 && !expanded
       ? { bottom: viewport.inset, maxHeight: Math.max(240, viewport.height - 8) }

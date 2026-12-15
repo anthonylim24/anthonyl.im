@@ -37,7 +37,7 @@ export interface IdeasPanelProps {
   trip: Trip
   /** `/trips/<slug or id>`: a scheduled place links to its day. */
   basePath: string
-  /** The traveller can change the trip (owner or editor). Viewers get the list only. */
+  /** The traveler can change the trip (owner or editor). Viewers get the list only. */
   editable: boolean
   /** An AI run or a conflict owns the document for now. */
   locked: boolean
@@ -236,7 +236,7 @@ export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: I
             <div
               role="radiogroup"
               aria-labelledby={`${uid}-group`}
-              {...sx(share.segment, s.ideaGroupSwitch, "trips-glass-segment")}
+              {...sx(share.segment, s.ideaGroupSwitch, "trips-ui-segment")}
               onKeyDown={onGroupKey}
             >
               {GROUPINGS.map(({ id, label }) => (
@@ -347,7 +347,7 @@ function ScheduledRow({
   const name = ideaName(item)
   const when = dayChipLabel(scheduled)
   return (
-    <li {...sx(s.ideaRow)}>
+    <li {...sx(s.ideaRow, "trips-ideaRow")}>
       <span {...sx(s.ideaIcon)} aria-hidden>
         <ItemIcon kind={item.kind} category={item.location?.category} reservationType={item.reservation?.type} size={16} strokeWidth={1.75} />
       </span>
@@ -407,7 +407,7 @@ function IdeaRow({
   const where = streetFirst(idea.location?.address).join(", ")
   const links = (idea.links ?? []).map(stopLink).filter((link): link is NonNullable<typeof link> => link !== null)
   return (
-    <li {...{ [IDEA_ROW_ATTR]: idea.id }} {...sx(s.ideaRow)}>
+    <li {...{ [IDEA_ROW_ATTR]: idea.id }} {...sx(s.ideaRow, "trips-ideaRow")}>
       <span {...sx(s.ideaIcon)} aria-hidden>
         <ItemIcon kind={idea.kind} category={idea.location?.category} reservationType={idea.reservation?.type} size={16} strokeWidth={1.75} />
       </span>

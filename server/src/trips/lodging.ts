@@ -1,7 +1,7 @@
 import { haversineMeters } from "./geo"
 import type { ItineraryItem, Trip, TripDay } from "./types"
 
-// Where the traveller sleeps shapes every day: mornings start there,
+// Where the traveler sleeps shapes every day: mornings start there,
 // evenings end there, and a change of hotel can turn a tidy day into two
 // cross-town rides. The planner and the reviewer are told the base for each
 // day, measured against that day's stops, so they plan around it.
@@ -48,7 +48,7 @@ export function baseByDay(trip: Pick<Trip, "days">): Map<string, Base> {
 }
 
 /**
- * Things the traveller has committed to: bookings, booked or finished stops,
+ * Things the traveler has committed to: bookings, booked or finished stops,
  * and where they sleep. A fresh AI draft keeps these and plans around them.
  */
 export function isFixed(item: ItineraryItem): boolean {

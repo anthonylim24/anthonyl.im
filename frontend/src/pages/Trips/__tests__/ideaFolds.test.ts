@@ -8,7 +8,7 @@ describe("foldIdeas", () => {
     expect(foldIdeas([at("a", 0, 0), at("b", HEART_REACH, 0), at("c", 0, 100)])).toEqual([["a"], ["b"], ["c"]])
   })
 
-  it("folds hearts whose centres fall inside each other's target, diagonals included", () => {
+  it("folds hearts whose centers fall inside each other's target, diagonals included", () => {
     // 26 px apart on the diagonal: their discs do not touch, but a tap on one lands on the other.
     expect(foldIdeas([at("a", 0, 0), at("b", 18, 19)])).toEqual([["a", "b"]])
     expect(foldIdeas([at("a", 0, 0), at("b", 0, 0)])).toEqual([["a", "b"]])

@@ -18,6 +18,7 @@ import { createProcessor } from './process';
 import { createWorkerLoop } from './worker';
 import { createCommentsFetcher } from './fetchComments';
 import { createBusynessFetcher } from './fetchBusyness';
+import { createBusynessEnrichment } from './enrichBusyness';
 import { inTempDir, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveBodyToFile, YT_DLP_MAX_FILESIZE } from './download';
 import type { LookupQuery } from './geocode';
 import { shortcodeOf } from './normalizeUrl';
@@ -99,10 +100,10 @@ async function probeYtDlpOnce(): Promise<boolean> {
 }
 
 /** yt-dlp's arguments for one post's video. Flags target IG rate-limiting
- *  from data-centre IPs: throttled-rate 50K re-extracts if the CDN throttles
+ *  from data-center IPs: throttled-rate 50K re-extracts if the CDN throttles
  *  us below 50 KB/s (otherwise returns a corrupt file). `cookiesFile`
  *  (YT_DLP_COOKIES_FILE): optional Netscape cookies.txt, the single biggest
- *  reliability bump from a data-centre IP, but ToS-sensitive, so opt-in. The
+ *  reliability bump from a data-center IP, but ToS-sensitive, so opt-in. The
  *  address comes after `--`, so it is never read as an option. */
 export function ytDlpDownloadArgs(igUrl: string, out: string, cookiesFile?: string): string[] {
   return [
@@ -339,6 +340,14 @@ export function buildWorld() {
     geminiApiKey: config.geminiApiKey,
     kakaoApiKey: config.kakaoRestApiKey,
   });
+  const workerId = `${process.pid}@${hostname()}`;
+  const enrichment = createWorkerLoop({
+    ...createBusynessEnrichment(supabase, fetchBusyness),
+    span: { name: 'instagram enrichment', idAttribute: 'place.id' },
+    concurrency: 4,
+    workerId,
+    processTimeoutMs: 60_000,
+  });
 
   const processor = createProcessor({
     fetchPost, upsertPost, buildBundle, extract, geocode, savePlaces,
@@ -346,14 +355,17 @@ export function buildWorld() {
     geminiExtract,
     geminiPrimaryExtract,
     findCachedPost,
-    fetchBusyness,
     prefetchVideo: downloadVideoYtDlp,
     resolveShareLink: createShareLinkResolver(),
     keepMedia: media ? (payload) => media.keep(payload) : undefined,
-    complete: queue.complete, fail: queue.fail, release: queue.release, setStep: queue.setStep, log: queue.log,
+    complete: async (job, postId, outcome) => {
+      await queue.complete(job, postId, outcome);
+      enrichment.kick();
+    },
+    continueWithMedia: queue.continueWithMedia,
+    fail: queue.fail, release: queue.release, setStep: queue.setStep, log: queue.log,
   });
 
-  const workerId = `${process.pid}@${hostname()}`;
   const loop = createWorkerLoop({
     claim: queue.claim,
     process: processor,
@@ -373,11 +385,16 @@ export function buildWorld() {
   return {
     queue: {
       ...queue,
-      enqueue: thenKick(queue.enqueue),
+      enqueue: thenKick(async (...args: Parameters<typeof queue.enqueue>) => {
+        const result = await queue.enqueue(...args);
+        if (result.shared_from_other_user) enrichment.kick();
+        return result;
+      }),
       retryJob: thenKick(queue.retryJob),
       reextractJob: thenKick(queue.reextractJob),
     },
     loop,
+    enrichment,
     supabase,
   };
 }
@@ -399,6 +416,7 @@ export function bootIgWorker() {
     void probeYtDlpOnce();
     void probeDevBrowserOnce();
     booted.loop.start(config.igWorkerPollMs);
+    booted.enrichment.start(config.igWorkerPollMs);
     console.log(`[ig-worker] started concurrency=${config.igWorkerConcurrency} sweep=${config.igWorkerPollMs}ms`);
 
     // The shared handler exits once every worker has wound down; exiting
@@ -408,7 +426,7 @@ export function bootIgWorker() {
     // to start over, instead of staying locked until the stale reaper.
     onShutdown('ig-worker', async () => {
       if (!booted) return;
-      await booted.loop.drain(SHUTDOWN_DRAIN_MS);
+      await Promise.all([booted.loop.drain(SHUTDOWN_DRAIN_MS), booted.enrichment.drain(SHUTDOWN_DRAIN_MS)]);
       console.log('[ig-worker] shutdown complete');
     });
     return booted;
@@ -459,7 +477,12 @@ let mediaStore: MediaStore | null | undefined;
 export function igMediaStore(): MediaStore | null {
   if (mediaStore !== undefined) return mediaStore;
   mediaStore = config.supabaseUrl && config.supabaseServiceKey
-    ? createMediaStore({ supabaseUrl: config.supabaseUrl, serviceKey: config.supabaseServiceKey, cdnHeaders: CDN_FETCH_HEADERS })
+    ? createMediaStore({
+        supabaseUrl: config.supabaseUrl,
+        serviceKey: config.supabaseServiceKey,
+        cdnHeaders: CDN_FETCH_HEADERS,
+        keepOriginal: process.env.NODE_ENV !== 'production' && !process.env.RAILWAY_ENVIRONMENT_NAME?.trim(),
+      })
     : null;
   return mediaStore;
 }
@@ -652,7 +675,12 @@ export async function listExtractedPlaces(
   }
 
   return {
-    places: places.map((p) => ({ ...p, post: withMediaLinks(p.post), days: daysByPlaceId[p.id] ?? [] })),
+    places: places.map(({
+      extracted_at: _extractedAt, legacy_rank_at: _legacyRankAt,
+      busyness_due_at: _busynessDue, busyness_attempts: _busynessAttempts, ...p
+    }) => ({
+      ...p, post: withMediaLinks(p.post), days: daysByPlaceId[p.id] ?? [],
+    })),
     total,
     hasMore: offset + places.length < total,
   };
@@ -687,7 +715,7 @@ export async function removeExtractedPlace(opts: { userId: string; placeId: numb
   return rows.length > 0;
 }
 
-export async function listJobsForUser(userId: string, limit = 20, opts: { logs?: boolean } = {}) {
+export async function listJobsForUser(userId: string, limit = 20, opts: { logs?: boolean; progress?: boolean } = {}) {
   if (!config.supabaseUrl || !config.supabaseServiceKey) return [];
   const supabase = createSupabaseClient({ url: config.supabaseUrl, serviceKey: config.supabaseServiceKey });
   return createJobLister(supabase)(userId, limit, opts);
@@ -714,17 +742,20 @@ function orNothing<T>(read: Promise<T[]>, what: string): Promise<T[]> {
 
 /** A user's newest jobs, each with its places, a preview of its post and (unless `logs: false`) its log. */
 export function createJobLister(supabase: SupabaseClient) {
-  return async function listJobs(userId: string, limit = 20, opts: { logs?: boolean } = {}) {
+  return async function listJobs(userId: string, limit = 20, opts: { logs?: boolean; progress?: boolean } = {}) {
     const jobs = await supabase.select<{
       id: number; url: string; status: string; step: string; step_started_at: string | null;
       attempts: number; last_error: string | null; created_at: string; updated_at: string; post_id: number | null;
       skip_video: boolean | null;
+      empty_outcome: string | null;
     }>('instagram_jobs', {
       eq: { user_id: userId },
-      select: 'id,url,status,step,step_started_at,attempts,last_error,created_at,updated_at,post_id,skip_video',
+      select: 'id,url,status,step,step_started_at,attempts,last_error,created_at,updated_at,post_id,skip_video,empty_outcome',
       order: 'created_at.desc',
       limit,
     });
+
+    if (opts.progress) return jobs;
 
     const postIds = jobs.map(j => j.post_id).filter((x): x is number => x != null);
     const jobIds = jobs.map(j => j.id);

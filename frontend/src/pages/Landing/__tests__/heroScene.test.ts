@@ -17,8 +17,8 @@ const anything = vi.hoisted(() => {
 })
 
 const { TSL, THREE } = vi.hoisted(() => ({
-  TSL: ["Fn", "abs", "color", "cross", "dot", "exp", "float", "length", "max", "mix", "modelPosition", "mx_fractal_noise_float", "mx_fractal_noise_vec3", "mx_noise_float", "normalGeometry", "normalize", "pass", "positionGeometry", "pow", "reflect", "screenUV", "select", "smoothstep", "texture", "time", "transformNormalToView", "uniform", "uv", "varying", "vec2", "vec3", "vec4"],
-  THREE: ["CanvasTexture", "Color", "EquirectangularReflectionMapping", "IcosahedronGeometry", "MathUtils", "Mesh", "MeshBasicNodeMaterial", "NoColorSpace", "NoToneMapping", "PerspectiveCamera", "Plane", "PlaneGeometry", "Raycaster", "RenderPipeline", "RepeatWrapping", "SRGBColorSpace", "Scene", "Sphere", "SphereGeometry", "Texture", "Vector2", "Vector3", "Vector4"],
+  TSL: ["Fn", "If", "abs", "color", "cross", "dot", "exp", "float", "fwidth", "length", "max", "mix", "modelPosition", "mx_fractal_noise_float", "mx_fractal_noise_vec3", "mx_noise_float", "normalGeometry", "normalize", "pass", "positionGeometry", "positionWorld", "positionViewDirection", "pow", "reflect", "screenUV", "select", "smoothstep", "texture", "time", "transformNormalToView", "uniform", "uv", "varying", "vec2", "vec3", "vec4"],
+  THREE: ["DoubleSide", "CanvasTexture", "Color", "EquirectangularReflectionMapping", "IcosahedronGeometry", "MathUtils", "Mesh", "MeshBasicNodeMaterial", "NoColorSpace", "NoToneMapping", "PerspectiveCamera", "Plane", "PlaneGeometry", "Raycaster", "RenderPipeline", "RepeatWrapping", "SRGBColorSpace", "Scene", "Sphere", "SphereGeometry", "Texture", "Vector2", "Vector3", "Vector4"],
 }))
 
 const gpu = vi.hoisted(() => ({
@@ -151,7 +151,9 @@ describe('the lab hero scene', () => {
     })
     const live = painted.nextElementSibling!
     await waitFor(() => expect(live.className).toBe(sx(hero.live, hero.liveShown).className))
+    expect(container.querySelector('img[src="/collection/lab.jpg"]')).toBeNull()
     fireEvent(live.querySelector('canvas')!, new Event('webglcontextlost'))
+    expect(container.querySelector('img[src="/collection/lab.jpg"]')).not.toBeNull()
 
     expect(live.querySelector('canvas')).toBeNull()
     expect(painted.className).toBe(sx(hero.still, hero.stillShown).className)

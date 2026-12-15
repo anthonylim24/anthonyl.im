@@ -57,6 +57,29 @@ function renderPanel({ editable = true, withAdd = true, t = trip }: { editable?:
 const bookingsSection = () => screen.getByRole("region", { name: "Bookings" })
 
 describe("OverviewPanel bookings", () => {
+  it("jumps straight to saved booking details for a viewer while offline", () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-07-10T17:00:00Z"))
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
+    const scrolled = vi.fn()
+    try {
+      const days = trip.days.map((day) => ({
+        ...day,
+        items: day.items.map((item) => item.id === "dinner" ? { ...item, reservation: { ...item.reservation!, confirmation: "PRADO-21" } } : item),
+      }))
+      renderPanel({ editable: false, t: { ...trip, startDate: "2026-07-10", endDate: "2026-07-11", timezone: "Europe/Lisbon", days } })
+      const heading = within(bookingsSection()).getByRole("heading", { name: "Bookings" })
+      Object.defineProperty(heading, "scrollIntoView", { value: scrolled })
+      fireEvent.click(screen.getByRole("button", { name: "Bookings" }))
+      expect(heading).toHaveFocus()
+      expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }))
+      expect(within(bookingsSection()).getByText(/PRADO-21/)).toBeVisible()
+    } finally {
+      online.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it("lists bookings in the order they happen, with their read lines", () => {
     renderPanel()
     const links = within(bookingsSection()).getAllByRole("link")

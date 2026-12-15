@@ -281,7 +281,7 @@ export function printDocument(trip: Trip, now: number): PrintDocument {
   }
 }
 
-// ── Print colours ────────────────────────────────────────────────────────
+// ── Print colors ────────────────────────────────────────────────────────
 
 function luminance(hex: string): number {
   const value = Number.parseInt(hex.replace("#", ""), 16)
@@ -298,7 +298,7 @@ export const PRINT_PAPER = "#ffffff"
 /**
  * The ink for a pin number on an accent fill: whichever of ink or paper
  * contrasts more (WCAG). Checked, not eyeballed, and it holds when a
- * black-and-white printer turns the fill grey.
+ * black-and-white printer turns the fill gray.
  */
 export function inkOn(fill: string): string {
   const l = luminance(fill)

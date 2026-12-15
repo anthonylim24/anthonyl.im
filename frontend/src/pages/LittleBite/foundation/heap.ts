@@ -4,7 +4,7 @@ import { STICKERS, stickerSide, type FoodId } from './stickers'
 
 /*
  * A day's foods as one heap on the paper under its field: the app's collage (direction 2.4, 2.7).
- * Area follows kilocalories, tilts alternate, neighbours lap by about a fifth, and the first row
+ * Area follows kilocalories, tilts alternate, neighbors lap by about a fifth, and the first row
  * stands across the field's lower edge. The heap is as large as the paper lets it be, so a page
  * fits its food rather than leaving food off.
  *
@@ -36,7 +36,7 @@ export interface HeapRoom extends Box {
 
 export interface PlacedSticker {
   id: FoodId
-  /** Centre of the die-cut box. */
+  /** Center of the die-cut box. */
   x: number
   y: number
   /** The die-cut box, level, before its tilt. */
@@ -59,7 +59,7 @@ export interface Heap {
   captioned: boolean
 }
 
-/** Neighbours in a row lap by this share of the narrower one's width. */
+/** Neighbors in a row lap by this share of the narrower one's width. */
 const LAP = 0.2
 /** Rows lap by this share of the mean of their heights. */
 const ROW_LAP = 0.16
@@ -80,7 +80,7 @@ const CAPTION_MOST = 6
 /** Captions are printed when they cost the stickers at most this much of their size. */
 const CAPTION_KEEP = 0.8
 /**
- * A caption: a name line, a kilocalories line, and the gap above them. Neighbours stand `apart`
+ * A caption: a name line, a kilocalories line, and the gap above them. Neighbors stand `apart`
  * px clear of each other (a caption's width is never under its print), so two names never read as one.
  */
 export const CAPTION = { gap: 4, height: 33, rowGap: 10, apart: 20 } as const
@@ -142,7 +142,7 @@ interface Laid {
   edge: number
 }
 
-/** The heap at base `s` px, its first row's line at y 0 and its rows centred on x 0. */
+/** The heap at base `s` px, its first row's line at y 0 and its rows centered on x 0. */
 function lay(us: readonly Unit[], sizes: readonly number[], s: number, phase: 1 | -1, captioned: boolean): Laid {
   const stickers: PlacedSticker[] = []
   const boxes: Box[] = []
@@ -200,7 +200,7 @@ function lay(us: readonly Unit[], sizes: readonly number[], s: number, phase: 1 
   return { stickers, boxes, bounds, edge: 0 }
 }
 
-/** Where across its slack a heap is tried, centred first. */
+/** Where across its slack a heap is tried, centered first. */
 const ACROSS = [0.5, 0.38, 0.62, 0.26, 0.74, 0.14, 0.86, 0, 1]
 /** Px of lift a placement nearer the middle may cost and still be preferred. */
 const LIFT_EASE = 4

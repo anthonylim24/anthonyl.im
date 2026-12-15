@@ -1,0 +1,46 @@
+name: Warm main ESLint cache
+
+# Run after production verification, not on push: Railway waits for push CI
+# before deploying. workflow_run puts the cache in the default branch's scope;
+# don't start lint if main moved and this run would check a not-yet-live SHA.
+on:
+  workflow_run:
+    workflows: [Railway deploy check]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  warm:
+    if: >
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.event == 'deployment_status' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - name: Confirm a production smoke check ran
+        id: smoke
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          ran="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq 'any(.jobs[]; .name == "railway-smoke" and .conclusion == "success")')"
+          echo "ran=$ran" >> "$GITHUB_OUTPUT"
+      - if: steps.smoke.outputs.ran == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: steps.smoke.outputs.ran == 'true'
+        uses: ./.github/actions/setup-ci
+        with:
+          install-frontend: "true"
+      - if: steps.smoke.outputs.ran == 'true'
+        uses: ./.github/actions/lint-frontend

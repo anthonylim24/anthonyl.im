@@ -37,7 +37,7 @@ describe("forecastRequests", () => {
     expect(reqs[1]).toMatchObject({ lat: 41.2, lng: -8.6, start: "2026-07-12", end: "2026-07-12" })
   })
 
-  it("falls back to the trip centre and skips days outside the 16-day window", () => {
+  it("falls back to the trip center and skips days outside the 16-day window", () => {
     const trip = makeTrip({ center: { lat: 38.72, lng: -9.14 } })
     expect(forecastRequests(trip, "2026-06-01")).toEqual([])
     expect(forecastRequests(trip, "2026-07-12")).toEqual([])
@@ -156,6 +156,9 @@ describe("daySky", () => {
       // The archive answered with nothing for this day (or failed): the plan's weather, as before.
       expect(daySky(planned, { ...none, typical: new Map() })).toMatchObject({ status: "expected", highC: 30 })
       expect(daySky({ id: "d1" }, { ...none, typical: new Map() })).toEqual({ status: "none" })
+      const failed = { ...none, typicalMissing: new Set(["d1"]) }
+      expect(daySky({ id: "d1" }, failed)).toEqual({ status: "unavailable", typical: true })
+      expect(daySky(planned, failed)).toMatchObject({ status: "expected", highC: 30 })
     })
   })
 })
@@ -299,7 +302,7 @@ describe("useForecast", () => {
     const trip = makeTrip({
       timezone: "UTC",
       center: { lat: 48.86, lng: 2.35 },
-      days: [{ id: "far", date: "2027-01-10", weather: { highC: 6, lowC: 1, condition: "Grey" }, items: [] }],
+      days: [{ id: "far", date: "2027-01-10", weather: { highC: 6, lowC: 1, condition: "Gray" }, items: [] }],
     })
     globalThis.fetch = vi.fn(async () => json({ error: true, reason: "down" }, 500)) as unknown as typeof fetch
     const { result } = renderHook(() => useForecast(trip))

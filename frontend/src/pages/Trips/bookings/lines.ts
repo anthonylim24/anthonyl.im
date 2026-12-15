@@ -5,8 +5,8 @@ import type { ItineraryItem, Trip, TripDay } from "../types"
 import { bookingForm, reservationOf } from "./kinds"
 
 // The words a booking is read in: "HA 11 · SFO → HNL · lands 13:40 HST
-// (+1 day)", "4 nights · Check-out Thu 24 Dec, 11:00". Times are the
-// booking's own 24-hour clock, dates the concierge's "Thu 24 Dec", so a line
+// (+1 day)", "4 nights · Check-out Thu, Dec 24, 11:00". Times are the
+// booking's own 24-hour clock, dates the concierge's "Thu, Dec 24", so a line
 // reads the same as the confirmation it came from.
 
 type Ctx = { trip: Pick<Trip, "timezone">; day: Pick<TripDay, "date" | "timezone"> }
@@ -98,7 +98,7 @@ export function bookingLines(item: ItineraryItem, ctx: Ctx): string[] {
   return lines.filter(Boolean)
 }
 
-/** ["Thu 24 Dec", "10:40 AM"]: the booking's own day and its start on the stop cards' clock. */
+/** ["Thu, Dec 24", "10:40 AM"]: the booking's own day and its start on the stop cards' clock. */
 export function bookingWhen(item: Pick<ItineraryItem, "time">, day: Pick<TripDay, "date">): string[] {
   return item.time ? [dayShort(day), formatClock(item.time)] : [dayShort(day)]
 }

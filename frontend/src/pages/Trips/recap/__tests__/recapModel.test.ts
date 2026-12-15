@@ -143,7 +143,7 @@ describe("excerpt", () => {
 })
 
 describe("formatTravelled", () => {
-  it("says metres, then tenths of a kilometre, then whole kilometres", () => {
+  it("says meters, then tenths of a kilometer, then whole kilometers", () => {
     expect(formatTravelled(640)).toBe("640 m")
     expect(formatTravelled(8_420)).toBe("8.4 km")
     expect(formatTravelled(1_240_400)).toBe("1,240 km")

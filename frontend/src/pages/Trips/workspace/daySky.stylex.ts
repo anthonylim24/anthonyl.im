@@ -20,14 +20,23 @@ export const sky = stylex.create({
     columnGap: { default: "1rem", [PHONE]: "0.75rem" },
     rowGap: "0.125rem",
     margin: 0,
-    minHeight: { default: "6.5rem", [PHONE]: "4rem" },
+    minHeight: { default: "6.5rem", [PHONE]: "5.5rem" },
   },
-  holding: {},
+  seasonal: {
+    gridTemplateColumns: "3rem minmax(0, 1fr)",
+    gridTemplateAreas: '"art eyebrow" "art word" "holiday holiday"',
+    minHeight: "3rem",
+    columnGap: "0.75rem",
+    rowGap: 0,
+  },
+  seasonLine: { columnGap: "0.75rem", alignItems: "center" },
+  range: { fontFamily: "var(--trips-mono)", fontSize: "0.8125rem", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+  rangeLow: { marginLeft: "0.5rem", color: "var(--trips-ink-secondary)" },
   art: {
     gridArea: "art",
     alignSelf: "center",
     display: "block",
-    width: { default: "6.5rem", [PHONE]: "4rem" },
+    width: "100%",
     aspectRatio: "1",
     position: "relative",
   },
@@ -100,7 +109,7 @@ export const sky = stylex.create({
     lineHeight: 1.35,
     color: "var(--trips-ink-secondary)",
   },
-  // Centred on the 13px line (the timeline's badge is set for 11px mono).
+  // Centered on the 13px line (the timeline's badge is set for 11px mono).
   badge: { verticalAlign: "0.0625rem" },
   // A phone names the stop by its badge alone, so the line stays one line.
   hitTitle: {

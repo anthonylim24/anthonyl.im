@@ -5,12 +5,12 @@ import type { Trip } from "../types"
 import { sanitizeForSave } from "./sanitize"
 
 /**
- * The save sent as the traveller leaves a trip with edits not yet stored.
+ * The save sent as the traveler leaves a trip with edits not yet stored.
  * It waits for the save already on its way (so the two can't land out of
  * order), fits the document to the server's limits, and if someone else
  * saved in between, folds their changes in once and tries again. Resolves
  * to the stored trip; rejects when it can't be stored (no connection, a
- * refusal, or a clash only the traveller can settle).
+ * refusal, or a clash only the traveler can settle).
  */
 export async function saveOnLeave({
   doc,

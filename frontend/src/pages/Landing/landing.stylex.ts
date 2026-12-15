@@ -344,6 +344,15 @@ export const hero = stylex.create({
     transitionDuration: '900ms',
   },
   stillShown: { opacity: 1 },
+  stillLens: {
+    position: 'absolute',
+    width: 'min(43%, 65svh)',
+    top: '49%',
+    left: '74%',
+    transform: 'translate(-50%, -50%)',
+    clipPath: 'circle(35% at 50% 50%)',
+    '@media (max-width: 819px)': { width: 'min(67%, 32svh)', top: '77%', left: '50%' },
+  },
   live: {
     position: 'absolute',
     inset: 0,

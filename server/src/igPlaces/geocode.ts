@@ -2,6 +2,7 @@
 import type { EnrichedPlace, LocationTag, VotedPlace, IgConfidenceBand } from './types';
 import { canonicalize, levenshteinDistance, fuzzyEq } from './textMatch';
 import { haversineMeters } from '../trips/geo';
+import { requestDeadline } from './requestDeadline';
 
 export interface GoogleResult {
   place_id: string;
@@ -52,7 +53,7 @@ export type DisputeResolver = (input: {
   category?: string | null;
   google?: { source: 'google'; name: string; address: string; lat: number; lng: number };
   kakao?:  { source: 'kakao';  name: string; address: string; lat: number; lng: number };
-}) => Promise<{
+}, signal?: AbortSignal) => Promise<{
   name: string;
   address: string;
   lat: number;
@@ -62,8 +63,8 @@ export type DisputeResolver = (input: {
 } | null>;
 
 export interface GeocoderDeps {
-  googleLookup: (q: LookupQuery) => Promise<GoogleResult | null>;
-  kakaoLookup:  (q: LookupQuery) => Promise<KakaoResult | null>;
+  googleLookup: (q: LookupQuery, signal?: AbortSignal) => Promise<GoogleResult | null>;
+  kakaoLookup:  (q: LookupQuery, signal?: AbortSignal) => Promise<KakaoResult | null>;
   /** Optional. When set + Google + Kakao disagree, fire this to ask
    *  Gemini (with Maps grounding) which one is right. */
   resolveDispute?: DisputeResolver;
@@ -73,6 +74,7 @@ export type GeocodeLog = (level: 'info'|'warn'|'error', message: string) => Prom
 
 export interface GeocodeOpts {
   log?: GeocodeLog;
+  signal?: AbortSignal;
 }
 
 /** A geocoded place before busyness is looked up (process.ts adds it). */
@@ -109,6 +111,8 @@ function googlePassesQualityBar(p: VotedPlace, g: GoogleResult): boolean {
 
 export function createGeocoder(deps: GeocoderDeps): Geocoder {
   return async function geocode(place, tag, opts = {}) {
+    const { signal } = opts;
+    signal?.throwIfAborted();
     const log = opts.log ?? (async () => {});
     // IG location-tag short-circuit: if the post's embedded location tag
     // (surfaced by the metadata scraper — Bright Data or yt-dlp) has
@@ -134,14 +138,16 @@ export function createGeocoder(deps: GeocoderDeps): Geocoder {
     // Kakao only knows Korea: for a place anywhere else its best hit is a
     // same-name venue in Seoul, which would dispute a correct Google answer.
     const [googleRaw, kakao] = await Promise.all([
-      deps.googleLookup(query).catch(async (err) => {
+      deps.googleLookup(query, signal).catch(async (err) => {
+        signal?.throwIfAborted();
         const msg = err?.message ?? String(err);
         console.warn('[ig:geocode] google failed:', msg);
         await log('warn', `Google Places lookup failed for "${place.name}": ${msg}`);
         return null;
       }),
       expectsKorea(place)
-        ? deps.kakaoLookup(query).catch(async (err) => {
+        ? deps.kakaoLookup(query, signal).catch(async (err) => {
+            signal?.throwIfAborted();
             const msg = err?.message ?? String(err);
             console.warn('[ig:geocode] kakao failed:', msg);
             await log('warn', `Kakao Local lookup failed for "${place.name}": ${msg}`);
@@ -149,6 +155,7 @@ export function createGeocoder(deps: GeocoderDeps): Geocoder {
           })
         : null,
     ]);
+    signal?.throwIfAborted();
     const google = googleRaw && googlePassesQualityBar(place, googleRaw) ? googleRaw : null;
 
     if (google && kakao) {
@@ -180,7 +187,8 @@ export function createGeocoder(deps: GeocoderDeps): Geocoder {
             category: place.category,
             google: { source: 'google', name: google.name, address: google.address, lat: google.lat, lng: google.lng },
             kakao:  { source: 'kakao',  name: kakao.name,  address: kakao.address,  lat: kakao.lat,  lng: kakao.lng },
-          });
+          }, signal);
+          signal?.throwIfAborted();
           if (resolved && resolved.confidence >= 0.5) {
             await log('info',
               `Gemini resolved geocode dispute for "${place.name}": chose=${resolved.chose} conf=${resolved.confidence}`);
@@ -207,6 +215,7 @@ export function createGeocoder(deps: GeocoderDeps): Geocoder {
           await log('warn',
             `Gemini resolver returned low-confidence (${resolved?.confidence ?? 'null'}) for "${place.name}"; falling back to Google + disagree flag`);
         } catch (err) {
+          signal?.throwIfAborted();
           const msg = err instanceof Error ? err.message : String(err);
           await log('warn', `Gemini resolver failed for "${place.name}": ${msg.slice(0, 120)}`);
         }
@@ -302,7 +311,7 @@ function kakaoQueries(q: LookupQuery): string[] {
 }
 
 export function realGoogleLookup(apiKey: string, f = fetch) {
-  return async (q: LookupQuery): Promise<GoogleResult | null> => {
+  return async (q: LookupQuery, signal?: AbortSignal): Promise<GoogleResult | null> => {
     if (!apiKey) {
       throw new Error('GOOGLE_MAPS_API_KEY not configured');
     }
@@ -325,7 +334,7 @@ export function realGoogleLookup(apiKey: string, f = fetch) {
         // Bias toward Korea only when the post points there; otherwise let
         // the query (name + city) find the venue wherever it is.
         body: JSON.stringify({ textQuery, ...(expectsKorea(q) ? { regionCode: 'KR' } : {}), languageCode: 'en' }),
-        signal: AbortSignal.timeout(15_000),
+        signal: requestDeadline(15_000, signal),
       });
       if (!r.ok) {
         const body = await r.text().catch(() => '');
@@ -373,14 +382,14 @@ export function realGoogleLookup(apiKey: string, f = fetch) {
 }
 
 export function realKakaoLookup(apiKey: string, f = fetch) {
-  return async (q: LookupQuery): Promise<KakaoResult | null> => {
+  return async (q: LookupQuery, signal?: AbortSignal): Promise<KakaoResult | null> => {
     if (!apiKey) return null;
     for (const query of kakaoQueries(q)) {
       const url = new URL('https://dapi.kakao.com/v2/local/search/keyword.json');
       url.searchParams.set('query', query);
       const r = await f(url.toString(), {
         headers: { Authorization: `KakaoAK ${apiKey}` },
-        signal: AbortSignal.timeout(15_000),
+        signal: requestDeadline(15_000, signal),
       });
       if (!r.ok) {
         console.warn(`[ig:geocode:kakao] ${r.status} for query="${query}"`);

@@ -134,7 +134,7 @@ const ConciergeMarkdown = memo(function ConciergeMarkdown({
 })
 
 /** Markdown from the concierge. Each top-level block is parsed on its own
- *  and memoised, so while a reply streams only the block being written is
+ *  and memoized, so while a reply streams only the block being written is
  *  parsed again; `settleTail` tidies that block's half-finished syntax. */
 export function ConciergeText({
   text,

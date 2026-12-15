@@ -3,7 +3,10 @@ name: Dependabot Auto-merge
 # This workflow approves + sets auto-merge on dependabot PRs. The
 # `--auto` flag leaves merge eligibility to GitHub. Dependabot PRs need
 # the same `pr-gate`, `Devin Review`, and resolved conversations as human
-# PRs (see .github/branch-protection.json).
+# PRs (see .github/branch-protection.json). No human reviews a minor or
+# patch bump, so .github/dependabot.yml's 7-day `cooldown` on every ecosystem
+# is what keeps a just-published (possibly hijacked) release out of main and
+# production; server/src/repoInvariants.test.ts fails without it.
 #
 # `pull_request`, not `pull_request_target`: GitHub blocks the latter on
 # public repositories by default since 2026-12-02 (runs #934 and #935 were

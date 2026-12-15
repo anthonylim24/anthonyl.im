@@ -19,7 +19,7 @@ export interface GroundContext {
   renderer: WebGLRenderer
   camera: PerspectiveCamera
   anchor: { lat: number; lng: number }
-  /** Stop positions in scene metres; the dev city keeps clear of them. */
+  /** Stop positions in scene meters; the dev city keeps clear of them. */
   stops: ReadonlyArray<{ x: number; z: number }>
   palette: GroundPalette
   /** The scene's key light; the dev city casts shadows from it. */
@@ -49,7 +49,7 @@ export interface Ground {
   resize(): void
   setErrorTarget(target: number): void
   setPalette(palette: GroundPalette): void
-  setSun(dir: { x: number; y: number; z: number }): void
+  setSun(dir: { x: number; y: number; z: number }, dusk: number): void
   /** Text the provider's terms require on screen; "" when none. */
   attribution(): string
   dispose(): void

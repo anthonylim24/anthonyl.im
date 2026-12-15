@@ -3,16 +3,42 @@ import { createPublicKey } from 'node:crypto';
 import { verifyToken as clerkVerify } from '@clerk/backend';
 import { decodeJwt } from '@clerk/backend/jwt';
 import { secretsEqual } from '../agentTasks';
+import { isPreviewEnvironment, railwayPublicHost } from '../railwayEnv';
 
 type SigningKey = JsonWebKey & { kid: string };
 
-async function fetchClerkJwks(secretKey: string): Promise<SigningKey[]> {
-  const res = await fetch('https://api.clerk.com/v1/jwks', {
-    headers: { Authorization: `Bearer ${secretKey}` },
-    signal: AbortSignal.timeout(5_000),
+const CLERK_JWKS_URL = 'https://api.clerk.com/v1/jwks';
+
+async function fetchClerkJwks(url: string, secretKey?: string, signal = AbortSignal.timeout(5_000)): Promise<SigningKey[]> {
+  const res = await fetch(url, {
+    headers: secretKey ? { Authorization: `Bearer ${secretKey}` } : undefined,
+    redirect: 'error',
+    signal,
   });
   if (!res.ok) throw new Error(`Clerk JWKS answered ${res.status}`);
   return ((await res.json()) as { keys: SigningKey[] }).keys;
+}
+
+function signingPems(keys: SigningKey[]) {
+  if (!Array.isArray(keys)) throw new Error('Invalid Clerk signing keys');
+  const pems = new Map<string, string>();
+  for (const key of keys) {
+    if (!key.kid) throw new Error('Clerk signing key has no ID');
+    const publicKey = createPublicKey({ key, format: 'jwk' });
+    pems.set(key.kid, publicKey.export({ type: 'spki', format: 'pem' }) as string);
+  }
+  return pems;
+}
+
+// Readiness must exercise the same key source and parsing as sign-in.
+export async function checkPreviewClerkKeys(
+  signal: AbortSignal,
+  { clerkSecretKey, clerkPreviewJwksUrl }: { clerkSecretKey?: string; clerkPreviewJwksUrl?: string },
+) {
+  const url = clerkSecretKey ? CLERK_JWKS_URL : clerkPreviewJwksUrl;
+  if (!url) throw new Error('Missing Clerk configuration');
+  const keys = await fetchClerkJwks(url, clerkSecretKey, signal);
+  if (!signingPems(keys).size) throw new Error('Clerk returned no signing keys');
 }
 
 // @clerk/backend empties its key cache every 5 minutes when it verifies with
@@ -28,8 +54,19 @@ export function createClerkVerifier(
     missCooldownMs = 10_000,
     refreshAfterMs = 5 * 60_000,
     now = Date.now,
-  }: { missCooldownMs?: number; refreshAfterMs?: number; now?: () => number } = {},
+    env = process.env,
+  }: {
+    missCooldownMs?: number;
+    refreshAfterMs?: number;
+    now?: () => number;
+    env?: Record<string, string | undefined>;
+  } = {},
 ) {
+  // Both preview projects use one Clerk instance. Only trust a session
+  // issued for this deployment's own origin, supplied by Railway.
+  const preview = isPreviewEnvironment(env);
+  const host = railwayPublicHost(env);
+  const authorizedParties = preview && host ? [`https://${host}`] : undefined;
   let pems = new Map<string, string>();
   let fetchedAt = -Infinity;
   let triedAt = -Infinity;
@@ -40,10 +77,7 @@ export function createClerkVerifier(
     triedAt = now();
     fetching = fetchJwks()
       .then((keys) => {
-        pems = new Map(keys.map((key) => [
-          key.kid,
-          createPublicKey({ key, format: 'jwk' }).export({ type: 'spki', format: 'pem' }) as string,
-        ]));
+        pems = signingPems(keys);
         fetchedAt = now();
       })
       .finally(() => { fetching = null; });
@@ -66,8 +100,9 @@ export function createClerkVerifier(
   }
 
   return async (token: string): Promise<{ sub: string }> => {
+    if (preview && !authorizedParties) throw new Error('Missing Railway preview domain');
     const { kid } = decodeJwt(token).header;
-    const payload = await clerkVerify(token, { jwtKey: await pemFor(kid) });
+    const payload = await clerkVerify(token, { jwtKey: await pemFor(kid), authorizedParties });
     return { sub: payload.sub };
   };
 }
@@ -77,8 +112,15 @@ const verifiers = new Map<string, (token: string) => Promise<{ sub: string }>>()
 function clerkVerifierFor(secretKey: string | undefined) {
   if (!secretKey) return async (): Promise<{ sub: string }> => { throw new Error('CLERK_SECRET_KEY is not set'); };
   let verify = verifiers.get(secretKey);
-  if (!verify) verifiers.set(secretKey, (verify = createClerkVerifier(() => fetchClerkJwks(secretKey))));
+  if (!verify) {
+    verify = createClerkVerifier(() => fetchClerkJwks(CLERK_JWKS_URL, secretKey));
+    verifiers.set(secretKey, verify);
+  }
   return verify;
+}
+
+export function createPreviewClerkVerifier(jwksUrl: string) {
+  return createClerkVerifier(() => fetchClerkJwks(jwksUrl));
 }
 
 export interface ClerkAuthDeps {
@@ -91,12 +133,33 @@ export interface ClerkAuthDeps {
   devUserId?: string;       // userId to set when devBearer matches; defaults to 'dev-user'
 }
 
+const DEV_USER_ID_RE = /^dev-[a-zA-Z0-9_-]{1,60}$/;
+
 function matchesDevBearer(token: string, devBearer: string | string[] | undefined): boolean {
   if (!devBearer) return false;
   // Constant-time, and every candidate is compared, so timing reveals neither
   // the bearer nor which of several matched.
   const candidates = Array.isArray(devBearer) ? devBearer : [devBearer];
   return candidates.reduce((matched, candidate) => secretsEqual(candidate, token) || matched, false);
+}
+
+/**
+ * Resolves a local dev bearer to a userId, or null when it does not match.
+ * Accepts `<devBearer>` (maps to `devUserId`) and `<devBearer>:<userId>`
+ * (multi-user local/E2E testing). Inert in production and on Railway because
+ * `resolveDevBearers()` returns undefined there.
+ */
+function resolveDevBearerUser(token: string, deps: Pick<ClerkAuthDeps, 'devBearer' | 'devUserId'>): string | null {
+  if (!deps.devBearer) return null;
+  if (matchesDevBearer(token, deps.devBearer)) {
+    return deps.devUserId ?? 'dev-user';
+  }
+  const sep = token.indexOf(':');
+  if (sep <= 0) return null;
+  const prefix = token.slice(0, sep);
+  const userId = token.slice(sep + 1);
+  if (!DEV_USER_ID_RE.test(userId)) return null;
+  return matchesDevBearer(prefix, deps.devBearer) ? userId : null;
 }
 
 export function createClerkAuth(deps: ClerkAuthDeps = {}): MiddlewareHandler {
@@ -107,8 +170,9 @@ export function createClerkAuth(deps: ClerkAuthDeps = {}): MiddlewareHandler {
       return c.json({ error: 'missing or malformed Authorization header' }, 401);
     }
     const token = header.slice('Bearer '.length).trim();
-    if (matchesDevBearer(token, deps.devBearer)) {
-      c.set('userId' as never, (deps.devUserId ?? 'dev-user') as never);
+    const devUser = resolveDevBearerUser(token, deps);
+    if (devUser) {
+      c.set('userId' as never, devUser as never);
       await next();
       return;
     }
@@ -136,8 +200,9 @@ export async function verifyClerkOptional(
   if (!authHeader?.startsWith('Bearer ')) return null;
   const token = authHeader.slice('Bearer '.length).trim();
   if (!token) return null;
-  if (matchesDevBearer(token, deps.devBearer)) {
-    return deps.devUserId ?? 'dev-user';
+  const devUser = resolveDevBearerUser(token, deps);
+  if (devUser) {
+    return devUser;
   }
   try {
     const verify = deps.verifyToken ?? clerkVerifierFor(deps.secretKey);

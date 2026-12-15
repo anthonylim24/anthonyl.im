@@ -1,4 +1,4 @@
-// The icons index.html links. Only Trips has its own PNG and Home Screen icon.
+// The icons index.html links. Trips and Little Bite supply their own PNG and Home Screen icons.
 const SHARED_ICONS = {
   pngIcon: '/icons/breathflow-192.png',
   touchIcon: '/apple-touch-icon.png',
@@ -23,11 +23,12 @@ export const LITTLEBITE_ROUTE_METADATA = {
   // Same text as appPreviews.littlebite in server/src/shellMeta.ts.
   description: 'An iPhone food journal you fill with stickers. Photograph a meal and each food is cut out, named and counted. Coming soon.',
   favicon: '/favicon-littlebite.svg',
-  ...SHARED_ICONS,
+  pngIcon: '/icons/littlebite-192.png',
+  touchIcon: '/apple-touch-icon-littlebite.png',
 } as const
 
 export const BREATHFLOW_ROUTE_METADATA = {
-  title: 'BreathFlow — Guided breathing with a watercolour cat',
+  title: 'BreathFlow — Guided breathing with a watercolor cat',
   // Same text as appPreviews.breathwork in server/src/shellMeta.ts (the injected preview tags).
   description: 'Research-backed breathing — box breathing, cyclic sighing, 4-7-8, resonance and more — paced by a hand-painted cat that breathes with you.',
   favicon: '/favicon-breath.svg',

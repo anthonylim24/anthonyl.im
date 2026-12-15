@@ -38,7 +38,7 @@ import {
 } from './stickState'
 
 /*
- * Stick it on (direction 3.4): a playable day page, as one stage a viewport tall. The tomato
+ * Stick it on (direction 3.4): a playable day page, as one stage a viewport tall. The accent
  * field carries the day's one figure; the wall of nine spots crosses the field's lower edge; the
  * backing sheet with the seven foods not yet on the page lies at the stage's foot. A sticker is
  * stuck on by a tap, by Enter or Space (at its composed spot), or by carrying it onto the page
@@ -273,7 +273,7 @@ export function StickItOn() {
       let on: Release = null
       if (!letgo.cancelled && letgo.moved) {
         if (zone === 'page' && wall && wall.width > 0) {
-          // Pressed on where its centre was let go of, kept whole inside the wall.
+          // Pressed on where its center was let go of, kept whole inside the wall.
           const at = { x: (letgo.centreX - wall.left) / wall.width, y: (letgo.centreY - wall.top) / wall.height }
           on = clampToWall(stageRef.current, food, TILT[food], at)
         } else if (letgo.flicked && whereOf(live.current, food) === null) on = 'spot'
@@ -455,7 +455,7 @@ const styles = stylex.create({
     position: 'absolute',
     insetInline: 0,
     top: 0,
-    backgroundColor: 'var(--lb-tomato)',
+    backgroundColor: 'var(--lb-accent)',
   },
   words: {
     position: 'absolute',
@@ -501,7 +501,7 @@ const styles = stylex.create({
     margin: 0,
     padding: 0,
   },
-  // On a phone the row of three sits centred under the row of four.
+  // On a phone the row of three sits centered under the row of four.
   cellsCentred: { justifyContent: 'center' },
   cell: {
     display: 'flex',
@@ -525,6 +525,6 @@ const styles = stylex.create({
     justifyContent: 'flex-start',
   },
   resetEnd: { justifyContent: 'flex-end' },
-  // Nothing to start over: not there, its box kept. Focused (it was just pressed), it stays, greyed.
+  // Nothing to start over: not there, its box kept. Focused (it was just pressed), it stays, grayed.
   resetIdle: { visibility: { default: 'hidden', ':focus-within': 'visible' }, opacity: 0.45 },
 })

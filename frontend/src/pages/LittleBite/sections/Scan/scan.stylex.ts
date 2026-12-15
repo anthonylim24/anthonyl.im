@@ -8,27 +8,27 @@ import * as stylex from '@stylexjs/stylex'
  * From 900px the stage is the 12-column grid. Columns 1 to 7 hold the lead: the step over the
  * photo, as large as the stage's height allows. Columns 9 to 12 hold the page sheet, its top on
  * the step's, at least as tall as the lead, with the note under it. The stage is as tall as what it
- * holds and rests centred under the bar, so the step follows the hero closely and still stands in
+ * holds and rests centered under the bar, so the step follows the hero closely and still stands in
  * the middle once it is pinned.
  * Under 900px it is one column filling the screen under the bar: the step, the photo, then the
  * sheet running off the stage's foot.
  */
 
 const LARGE = '@media (min-width: 900px)'
-/** From 900px, a stage with room to spare round the lead; and one without. */
+/** From 900px, a stage with room to spare around the lead; and one without. */
 const TALL = '@media (min-width: 900px) and (min-height: 821px)'
 const SHORT = '@media (min-width: 900px) and (max-height: 820px)'
 
 /** The fixed top bar the stage must clear. */
 const BAR = 'calc(56px + env(safe-area-inset-top, 0px))'
 /** The step's line. Under 900px its box is two lines and 16px over the photo. */
-const STEP = 'clamp(36px, 4.2vw, 60px)'
+const STEP = 'min(9vw, clamp(36px, 4.2vw, 60px))'
 const HEAD = `calc(2 * ${STEP} + 16px)`
 /**
  * From 900px every step is one line: STEP, or less where the lead (100cqw) is too narrow for the
- * longest step (11.4em in the display cut's widest fallback) beside the folio and its gap (52px).
+ * longest step in Bricolage ExtraBold beside the folio and its gap (52px).
  */
-const STEP_WIDE = `min(${STEP}, (100cqw - 52px) / 11.5)`
+const STEP_WIDE = `min(${STEP}, (100cqw - 52px) / 14)`
 /** From 900px, the most the one-line box can be. */
 const HEAD_WIDE = `(${STEP} + 16px)`
 /**
@@ -70,7 +70,7 @@ export const scan = stylex.create({
     height: { default: '280svh', [LARGE]: '320svh' },
   },
   // Pinned under the bar. Under 900px it fills the screen below it; from 900px it is as tall as
-  // what it holds and rests centred in that room (`--lb-scan-h`, its height, set by Scan.tsx).
+  // what it holds and rests centered in that room (`--lb-scan-h`, its height, set by Scan.tsx).
   stage: {
     position: 'sticky',
     top: {
@@ -178,7 +178,7 @@ export const scan = stylex.create({
   },
   folio: {
     margin: 0,
-    fontFamily: 'var(--lb-serif)',
+    fontFamily: 'var(--lb-body)',
     fontOpticalSizing: 'auto',
     fontSynthesis: 'none',
     fontSize: '13px',
@@ -187,19 +187,19 @@ export const scan = stylex.create({
     letterSpacing: '0.02em',
     fontVariantNumeric: 'lining-nums tabular-nums',
     whiteSpace: 'nowrap',
-    color: 'var(--lb-tomato-text)',
+    color: 'var(--lb-accent-text)',
   },
   stepTitle: {
     margin: 0,
-    fontFamily: 'var(--lb-serif-display)',
+    fontFamily: 'var(--lb-display)',
     fontStyle: 'normal',
     fontSynthesis: 'none',
     fontOpticalSizing: 'none',
     fontVariationSettings: '"opsz" 60',
-    fontWeight: 700,
+    fontWeight: 800,
     fontSize: `var(--lb-step, ${STEP})`,
     lineHeight: 1,
-    letterSpacing: '-0.025em',
+    letterSpacing: '-0.005em',
     textWrap: 'balance',
     color: 'var(--lb-ink)',
   },
@@ -241,7 +241,7 @@ export const scan = stylex.create({
     borderRadius: { default: '28px 28px 0 0', [LARGE]: '28px' },
     '--lb-scan-figure': {
       default: 'clamp(72px, calc((100svh - 520px) * 0.4), 104px)',
-      [LARGE]: 'min(56cqi, 236px, 25svh)',
+      [LARGE]: 'min(46cqi, 236px, 25svh)',
     },
     // From 900px the stickers land large: the meal's row is half again as tall, and the field
     // takes the sheet's spare height, so the figure stands just over the landing.
@@ -254,7 +254,7 @@ export const scan = stylex.create({
     height: { default: '720px', [LARGE]: '100%' },
     marginTop: { default: 'calc(-50px - clamp(28px, 9.6cqi, 38px) * 1.3)', [LARGE]: 0 },
   },
-  /** A fine line round the sheet, so paper on paper still reads as an object. */
+  /** A fine line around the sheet, so paper on paper still reads as an object. */
   sheetEdge: {
     position: 'absolute',
     inset: 0,
@@ -363,7 +363,7 @@ export const print = stylex.create({
     objectFit: 'cover',
   },
   dim: {
-    backgroundColor: 'var(--lb-camera)',
+    backgroundColor: 'var(--lb-viewfinder-shade)',
     opacity: 0,
   },
   lines: {
@@ -399,10 +399,10 @@ export const print = stylex.create({
     padding: { default: '2px 8px', [LARGE]: '3px 10px' },
     borderRadius: '6px',
     // Label stock is the same in both themes: it is printed, and it lies on a photo.
-    backgroundColor: '#FDFAF4',
-    color: '#17130F',
-    fontFamily: 'var(--lb-serif)',
-    fontWeight: 600,
+    backgroundColor: '#FFFBF0',
+    color: '#1135AE',
+    fontFamily: 'var(--lb-body)',
+    fontWeight: 700,
     fontSize: { default: '13px', [LARGE]: '15px' },
     lineHeight: 1.3,
     whiteSpace: 'nowrap',
@@ -417,9 +417,9 @@ export const print = stylex.create({
     padding: { default: '5px 10px', [LARGE]: '7px 12px' },
     borderRadius: '12px',
     backgroundColor: 'rgba(14, 13, 12, 0.82)',
-    color: '#FDF4E3',
-    fontFamily: 'var(--lb-serif)',
-    fontWeight: 600,
+    color: '#FFF8E6',
+    fontFamily: 'var(--lb-body)',
+    fontWeight: 700,
     fontSize: { default: '13px', [LARGE]: '15px' },
     lineHeight: 1.3,
     whiteSpace: 'nowrap',

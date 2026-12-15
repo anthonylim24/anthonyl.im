@@ -136,7 +136,7 @@ export function isClutter(key?: string, value?: string): boolean {
 function photonPlaces(features: PhotonFeature[]): PlaceResult[] {
   const out: PlaceResult[] = []
   // A hotel's name also matches its bus stop, car charger and the street
-  // it is on. Those are never what a traveller is adding: keep them only
+  // it is on. Those are never what a traveler is adding: keep them only
   // when nothing better matched.
   const useful = features.filter((feature) => !isClutter(feature.properties?.osm_key, feature.properties?.osm_value))
   for (const feature of (useful.length > 0 ? useful : features).slice(0, 10)) {
@@ -230,7 +230,7 @@ export const LOCAL_METERS = 80_000
  * local in both, even before the second has a stop.
  */
 export interface TripAnchors {
-  /** The trip's located stops and wishlist places, and its centre. */
+  /** The trip's located stops and wishlist places, and its center. */
   points: readonly LngLat[]
   /** Its destinations and its days' cities, folded by `townKey`. */
   towns: readonly string[]
@@ -320,7 +320,7 @@ export function nameMatches(query: string, name: string): boolean {
 }
 
 /**
- * The place Enter may add without the traveller picking it: the top result,
+ * The place Enter may add without the traveler picking it: the top result,
  * only when it is named what was typed and near the trip. A same-named shop
  * on another continent is never a safe guess, even one named exactly what
  * was typed: the words people jot on a day ("Check out", "Lunch") are also
@@ -350,7 +350,7 @@ export interface BestAnswer {
  * One list from every source, in the order given (best source first): a
  * place two sources both found appears once, as the first source had it.
  * The sure places lead, then far places named exactly what was typed (the
- * traveller spelled out "Jeonju Hanok Village", not a Seoul village), then
+ * traveler spelled out "Jeonju Hanok Village", not a Seoul village), then
  * the rest near the trip, then other far ones, each keeping its source
  * order. A far place stays only when its name is what was typed or it is
  * Google's first answer: Google ranked it first despite the bias, and a

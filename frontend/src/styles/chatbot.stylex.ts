@@ -14,6 +14,8 @@ const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
 const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
 const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 
+const waitForCheer = stylex.keyframes({ from: { visibility: 'hidden' }, to: { visibility: 'visible' } })
+
 const popIn = stylex.keyframes({
   '0%': { opacity: 0, transform: 'translateY(10px) scale(0.94)' },
   '60%': { opacity: 1, transform: 'translateY(-2px) scale(1.02)' },
@@ -160,11 +162,11 @@ export const chatbot = stylex.create({
     animationPlayState: { default: 'running', [RM]: 'paused' },
     opacity: 0.9,
   },
-  doodleSparkle: { top: { default: '10%', [DESK]: '12%' }, left: { default: '8%', [DESK]: '9%' }, width: '30px', color: '#FFC94D' },
-  doodleRing: { top: { default: '16%', [DESK]: '20%' }, left: { default: '78%', [DESK]: '46%' }, width: '34px', color: '#B9A6FF', animationDuration: '9s', animationDelay: '-3s' },
-  doodleSquiggle: { top: { default: '34%', [DESK]: '58%' }, left: { default: '86%', [DESK]: '6%' }, width: '46px', color: '#7FD6B5', animationDuration: '8s', animationDelay: '-5s' },
-  doodlePill: { display: { default: 'none', [DESK]: 'block' }, top: '38%', left: '40%', width: '40px', color: '#FF9FC5', animationDuration: '10s', animationDelay: '-2s' },
-  doodleDots: { display: { default: 'none', [DESK]: 'block' }, top: '8%', left: '30%', width: '34px', color: '#FFB59E', animationDuration: '11s', animationDelay: '-6s' },
+  doodleSparkle: { top: { default: '17%', [DESK]: '12%' }, left: { default: '8%', [DESK]: '9%' }, width: '47px', color: '#FFC94D' },
+  doodleRing: { top: { default: '16%', [DESK]: '20%' }, left: { default: '78%', [DESK]: '46%' }, width: '47px', color: '#B9A6FF', animationDuration: '9s', animationDelay: '-3s' },
+  doodleSquiggle: { top: { default: '34%', [DESK]: '58%' }, left: { default: '86%', [DESK]: '6%' }, width: '52px', color: '#7FD6B5', animationDuration: '8s', animationDelay: '-5s' },
+  doodlePill: { display: { default: 'none', [DESK]: 'block' }, top: '38%', left: '40%', width: '50px', color: '#FF9FC5', animationDuration: '10s', animationDelay: '-2s' },
+  doodleDots: { display: { default: 'none', [DESK]: 'block' }, top: '8%', left: '30%', width: '42px', color: '#FFB59E', animationDuration: '11s', animationDelay: '-6s' },
 
   // ── Header ───────────────────────────────────────────────────────
   top: {
@@ -190,8 +192,8 @@ export const chatbot = stylex.create({
     borderTopLeftRadius: { default: 0, [DESK]: '28px' },
     borderTopRightRadius: { default: 0, [DESK]: '28px' },
     borderBottomWidth: { default: 0, [DESK]: '1px' },
-    borderBottomStyle: 'solid',
-    borderBottomColor: 'var(--chat-card-line)',
+    borderBottomStyle: 'dashed',
+    borderBottomColor: 'var(--chat-line)',
     animationName: riseIn,
     animationDuration: '700ms',
     animationTimingFunction: EASE,
@@ -223,6 +225,7 @@ export const chatbot = stylex.create({
     color: 'var(--chat-bright)',
   },
   brandSub: {
+    display: { default: 'none', '@media (min-width: 416px)': 'block' },
     fontSize: '12.5px',
     color: 'var(--chat-mid)',
     whiteSpace: 'nowrap',
@@ -322,32 +325,44 @@ export const chatbot = stylex.create({
     // Desktop: the floor dissolves before it reaches the chat panel.
     maskImage: { default: 'none', [DESK]: 'linear-gradient(to right, #000 calc(100% - 72px), transparent)' },
   },
-  stageCaption: {
-    // Short phones: the stage is too low for a caption to clear Lim.
-    display: { default: 'inline-flex', '@media (max-width: 1023px) and (max-height: 640px)': 'none' },
+  afterCheer: {
+    animationName: waitForCheer,
+    animationTimingFunction: 'step-end',
+    animationDuration: '1.8s',
+  },
+  tricks: {
+    width: 'max-content',
+    display: { default: 'flex', '@media (max-width: 1023px) and (max-height: 670px)': 'none' },
     position: 'absolute',
     left: '50%',
-    // Phones: up in the sky, under the header, clear of Lim and the toys.
-    top: { default: '62px', [DESK]: 'auto' },
-    bottom: { default: 'auto', [DESK]: '26px' },
+    // Leave the whole arc above Lim clear and stay outside the grip’s 14px hit extension.
+    bottom: '18px',
     transform: 'translateX(-50%)',
+    gap: '6px',
+  },
+  tricksTucked: { display: { default: 'none', [DESK]: 'flex' } },
+  trick: {
+    ...focusRing,
+    display: 'inline-flex',
     alignItems: 'center',
-    gap: '8px',
-    paddingBlock: '6px',
-    paddingInline: '14px',
+    gap: '3px',
+    paddingInlineStart: '5px',
+    paddingInlineEnd: '11px',
+    minHeight: '44px',
     borderRadius: '999px',
-    backgroundColor: 'color-mix(in srgb, var(--chat-card) 72%, transparent)',
-    color: 'var(--chat-mid)',
+    backgroundColor: 'var(--chat-card)',
+    boxShadow: '0 2px 0 var(--chat-card-line), 0 5px 12px #46241612',
+    color: 'var(--chat-text)',
     fontFamily: DISPLAY,
     fontWeight: 500,
-    fontSize: { default: '13px', [DESK]: '14.5px' },
-    whiteSpace: 'nowrap',
-    pointerEvents: 'none',
-    opacity: 1,
-    transitionProperty: 'opacity',
-    transitionDuration: '300ms',
+    fontSize: '14px',
+    cursor: 'pointer',
+    transform: { default: null, ':hover': { default: null, [HOVER]: 'translateY(-3px)' }, ':active': 'scale(0.96)', [RM]: 'none' },
+    transitionProperty: 'transform',
+    transitionTimingFunction: SPRING,
+    transitionDuration: { default: '240ms', [RM]: '0ms' },
   },
-  stageCaptionHidden: { opacity: 0 },
+  trickOn: { boxShadow: 'inset 0 0 0 2px currentColor' },
 
   // ── Panel ────────────────────────────────────────────────────────
   panel: {
@@ -418,42 +433,105 @@ export const chatbot = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     justifyContent: { default: 'flex-start', [DESK]: 'center' },
-    gap: { default: '10px', [DESK]: '14px' },
+    gap: { default: '12px', [DESK]: '14px' },
     flex: '1 1 auto',
     paddingBottom: { default: '4px', [DESK]: '24px' },
   },
-  kicker: {
-    alignSelf: 'flex-start',
-    display: { default: 'none', [DESK]: 'inline-flex' },
-    alignItems: 'center',
-    gap: '8px',
-    paddingBlock: '5px',
-    paddingInline: '12px',
-    borderRadius: '999px',
-    backgroundColor: 'var(--chat-chip-2)',
+  welcome: {
+    display: { default: 'none', [DESK]: 'grid', '@media (max-width: 1023px) and (min-height: 800px)': 'grid' },
+    gap: { default: '6px', [DESK]: '12px' },
+    textAlign: 'center',
+    justifyItems: 'center',
+  },
+  promptHeading: {
+    marginBlock: { default: 0, [DESK]: '8px' },
+    display: 'grid',
+    placeItems: 'center',
+    minHeight: '50px',
+    fontFamily: DISPLAY,
+    fontSize: { default: '24px', [DESK]: '18px' },
+    fontWeight: 500,
     color: 'var(--chat-text)',
+  },
+  activities: {
+    display: 'flex',
+    alignSelf: 'center',
+    padding: '3px',
+    borderRadius: '24px',
+    backgroundColor: 'var(--chat-card-line)',
+    marginBlock: { default: 0, [DESK]: '8px' },
+  },
+  activity: {
+    ...focusRing,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
+    minHeight: '44px',
+    paddingInline: '15px',
+    borderRadius: '22px',
     fontFamily: DISPLAY,
     fontWeight: 500,
-    fontSize: '13px',
-    animationName: popIn,
-    animationDuration: '600ms',
-    animationTimingFunction: EASE,
-    animationFillMode: 'both',
-    animationDelay: '260ms',
+    fontSize: '15px',
+    color: 'var(--chat-mid)',
+    cursor: 'pointer',
   },
-  kickerDot: {
-    width: '8px',
-    height: '8px',
-    borderRadius: '50%',
-    backgroundColor: '#3FB58A',
-    boxShadow: '0 0 0 3px rgba(63, 181, 138, 0.25)',
+  chosen: {
+    color: 'var(--chat-user-text)',
+    backgroundColor: 'var(--chat-user-bg)',
+    boxShadow: '0 2px 4px #18092722',
+  },
+  stickers: {
+    display: 'grid',
+    gridTemplateColumns: { default: 'repeat(3, minmax(0, 1fr))', [DESK]: 'repeat(2, minmax(0, 1fr))' },
+    gap: { default: '9px', [DESK]: '14px' },
+  },
+  sticker: {
+    ...focusRing,
+    display: 'flex',
+    flexDirection: { default: 'column', [DESK]: 'row' },
+    alignItems: 'center',
+    justifyContent: { default: 'center', [DESK]: 'flex-start' },
+    textAlign: { default: 'center', [DESK]: 'left' },
+    minHeight: { default: '70px', [DESK]: '84px' },
+    paddingBlock: '6px',
+    paddingInline: { default: '3px', [DESK]: '12px' },
+    gap: { default: '1px', [DESK]: '9px' },
+    borderRadius: { default: '16px', [DESK]: '22px' },
+    borderWidth: '2px',
+    borderStyle: 'solid',
+    borderColor: 'var(--chat-card)',
+    color: 'var(--chat-text)',
+    fontFamily: DISPLAY,
+    fontSize: { default: '14px', [DESK]: '16px' },
+    fontWeight: 500,
+    lineHeight: 1.14,
+    overflowWrap: 'anywhere',
+    cursor: 'pointer',
+    boxShadow: 'inset 0 -4px 0 #311b4b0b, 0 2px 0 var(--chat-line), 0 6px 12px #3612370b',
+    transform: {
+      default: null,
+      ':hover': { default: null, [HOVER]: 'translateY(-4px) rotate(-1.5deg)' },
+      ':active': 'translateY(2px) scale(0.97)',
+      [RM]: 'none',
+    },
+    transitionProperty: 'transform',
+    transitionDuration: { default: '320ms', [RM]: '0s' },
+    transitionTimingFunction: SPRING,
+  },
+  stickerFallback: { padding: '9px' },
+  stickerArt: {
+    width: { default: '40px', [DESK]: '54px' },
+    height: { default: '40px', [DESK]: '54px' },
+    flexShrink: 0,
+    filter: 'drop-shadow(0 2px 1px #311b4b22)',
   },
   hello: {
     margin: 0,
     fontFamily: DISPLAY,
     fontWeight: 600,
     fontStretch: '112%',
-    fontSize: { default: 'clamp(26px, 7.4vw, 34px)', [DESK]: 'clamp(40px, 3.6vw, 56px)' },
+    fontSize: { default: 'clamp(26px, 7.4vw, 34px)', [DESK]: 'clamp(44px, 4.8vw, 72px)' },
     lineHeight: 1,
     letterSpacing: '-0.02em',
     color: 'var(--chat-bright)',
@@ -467,8 +545,10 @@ export const chatbot = stylex.create({
     color: 'var(--chat-accent-deep)',
   },
   intro: {
+    display: { default: 'none', [DESK]: 'block' },
+    minHeight: '3.1em',
     margin: 0,
-    maxWidth: '46ch',
+    maxWidth: { default: '46ch', [DESK]: '32ch' },
     fontSize: { default: '15px', [DESK]: '16.5px' },
     lineHeight: 1.55,
     color: 'var(--chat-mid)',
@@ -482,13 +562,6 @@ export const chatbot = stylex.create({
   /** One wording per layout: the long one on desktop, the short one on phones. */
   long: { display: { default: 'none', [DESK]: 'inline' } },
   short: { display: { default: 'inline', [DESK]: 'none' } },
-  chips: {
-    display: { default: 'flex', [DESK]: 'grid' },
-    flexWrap: 'wrap',
-    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-    gap: { default: '8px', [DESK]: '10px' },
-    marginTop: { default: '2px', [DESK]: '6px' },
-  },
   chip: {
     display: 'flex',
     alignItems: 'center',
@@ -528,17 +601,6 @@ export const chatbot = stylex.create({
   chip2: { backgroundColor: 'var(--chat-chip-2)' },
   chip3: { backgroundColor: 'var(--chat-chip-3)' },
   chip4: { backgroundColor: 'var(--chat-chip-4)' },
-  chipIcon: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    width: { default: '16px', [DESK]: '30px' },
-    height: { default: '16px', [DESK]: '30px' },
-    borderRadius: '50%',
-    backgroundColor: { default: 'transparent', [DESK]: 'color-mix(in srgb, var(--chat-card) 70%, transparent)' },
-  },
-
   // ── Messages ─────────────────────────────────────────────────────
   row: {
     display: 'flex',
@@ -898,9 +960,9 @@ export const chatbot = stylex.create({
     alignItems: 'flex-end',
     gap: { default: '4px', [DESK]: '8px' },
     padding: { default: '4px', [DESK]: '6px' },
-    borderRadius: '28px',
+    borderRadius: '21px',
     backgroundColor: 'var(--chat-card)',
-    borderWidth: '1.5px',
+    borderWidth: '2px',
     borderStyle: 'solid',
     borderColor: { default: 'var(--chat-line)', ':focus-within': 'var(--chat-accent-deep)' },
     boxShadow: {
@@ -1040,6 +1102,12 @@ const heheRise = stylex.keyframes({
   '25%': { opacity: 1, transform: 'translate(-50%, -12px) scale(1.12) rotate(4deg)' },
   '100%': { opacity: 0, transform: 'translate(-50%, -64px) scale(1) rotate(-4deg)' },
 })
+const countPop = stylex.keyframes({
+  '0%': { opacity: 0, transform: 'translateX(-50%) scale(0.5) rotate(-12deg)' },
+  '22%': { opacity: 1, transform: 'translate(-50%, -8px) scale(1.15) rotate(8deg)' },
+  '65%': { opacity: 1, transform: 'translate(-50%, -10px) scale(1) rotate(4deg)' },
+  '100%': { opacity: 0, transform: 'translate(-50%, -20px) scale(0.85)' },
+})
 const breathe = stylex.keyframes({
   '0%, 100%': { transform: 'translateX(-50%) scale(1, 1)' },
   '50%': { transform: 'translateX(-50%) scale(1.025, 0.975)' },
@@ -1080,7 +1148,7 @@ export const stage = stylex.create({
   // The game so far, when there is a hoop or a goal up.
   score: {
     position: 'absolute',
-    // Top centre on a desk; on a phone the hint lives there, so it sits in the bottom corner.
+    // Top center on a desk; on a phone the hint lives there, so it sits in the bottom corner.
     top: { default: 'auto', [DESK]: '18px' },
     bottom: { default: '10px', [DESK]: 'auto' },
     left: { default: '12px', [DESK]: '50%' },
@@ -1115,14 +1183,24 @@ export const stage = stylex.create({
     userSelect: 'none',
     WebkitUserSelect: 'none',
   },
+  // Hidden once the canvas has faded in over it (`FADE_MS` in `LimStage`): both fade together.
   fallback: {
     position: 'absolute',
     inset: 0,
     opacity: 1,
     transitionProperty: 'opacity',
-    transitionDuration: '450ms',
+    transitionDuration: { default: '260ms', [RM]: '0s' },
   },
   hidden: { opacity: 0, pointerEvents: 'none' },
+  // Carries the drawing onto the live Lim's still first frame before the canvas shows (`MORPH_MS` in `LimStage`);
+  // under reduced motion it is set there at once.
+  morph: {
+    position: 'absolute',
+    inset: 0,
+    transitionProperty: 'transform',
+    transitionDuration: { default: '320ms', [RM]: '0s' },
+    transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  },
   floorBand: {
     position: 'absolute',
     left: 0,
@@ -1141,11 +1219,13 @@ export const stage = stylex.create({
     borderRadius: '50%',
     backgroundColor: 'var(--chat-rug)',
   },
+  // On a phone the drawing is the size of the live Lim's first frame and stands where it does, its body's foot
+  // at 82% of the stage, so the hand-off (`LimStage`) barely moves it and its tuft clears the loader above.
   art: {
     position: 'absolute',
     left: '50%',
-    bottom: '20%',
-    height: { default: '55%', [DESK]: '38%' },
+    bottom: { default: '16.3%', [DESK]: '20%' },
+    height: { default: '33%', [DESK]: '38%' },
     transform: 'translateX(-50%)',
     transformOrigin: '50% 100%',
     overflow: 'visible',
@@ -1164,7 +1244,7 @@ export const stage = stylex.create({
     inset: 0,
     opacity: 0,
     transitionProperty: 'opacity',
-    transitionDuration: '450ms',
+    transitionDuration: { default: '260ms', [RM]: '0s' },
   },
   liveShown: { opacity: 1 },
   anchor: {
@@ -1229,6 +1309,15 @@ export const stage = stylex.create({
     animationDuration: '1.1s',
     animationTimingFunction: EASE,
     animationFillMode: 'both',
+  },
+  // Park the count beside the action, away from the moving head, crown and ball.
+  bounceCount: {
+    left: { default: '86%', [DESK]: 'calc(86% - 62px)' },
+    bottom: '32%',
+    fontSize: { default: '28px', [DESK]: '36px' },
+    animationName: countPop,
+    animationDuration: '800ms',
+    fontVariantNumeric: 'tabular-nums',
   },
   // Alternate sides so back-to-back words don't stack on each other.
   heheAlt: { marginLeft: 'calc(var(--u, 120px) * 0.4)' },

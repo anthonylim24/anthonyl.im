@@ -10,11 +10,13 @@ import { hero } from './landing.stylex'
  * first frame. The GL canvas is created per effect run so StrictMode's double
  * mount never shares a GPU context between renderers.
  */
-export function HeroCanvas({ hostRef }: { hostRef: RefObject<HTMLElement | null> }) {
+export function HeroCanvas({ hostRef, onLive }: { hostRef: RefObject<HTMLElement | null>; onLive?: (live: boolean) => void }) {
   const liveRef = useRef<HTMLDivElement>(null)
   const lostRef = useRef(false)
   const [painted, setPainted] = useState<string>()
   const [live, setLive] = useState(false)
+  const [stillOnly, setStillOnly] = useState(false)
+  useEffect(() => { onLive?.(live) }, [live, onLive])
   // Portrait vs landscape decides where the droplet (and the painting around
   // it) sits; flipping orientation rebuilds the scene instead of re-laying it.
   const [landscape, setLandscape] = useState<boolean | null>(null)
@@ -57,7 +59,10 @@ export function HeroCanvas({ hostRef }: { hostRef: RefObject<HTMLElement | null>
       const field = paintField(Math.round(w * scale), Math.round(h * scale), dropletFocus(w / h))
       setPainted(field.color.toDataURL())
 
-      if (lostRef.current || !await canRender3D() || disposed) return
+      if (lostRef.current || !await canRender3D() || disposed) {
+        if (!disposed) setStillOnly(true)
+        return
+      }
       const { createHeroScene } = await import('./scene/heroScene')
       if (disposed) return
       liveSlot.appendChild(gl)
@@ -72,6 +77,7 @@ export function HeroCanvas({ hostRef }: { hostRef: RefObject<HTMLElement | null>
         onLost: () => {
           if (disposed) return
           lostRef.current = true
+          setStillOnly(true)
           setLive(false)
           releaseScene()
         },
@@ -79,6 +85,9 @@ export function HeroCanvas({ hostRef }: { hostRef: RefObject<HTMLElement | null>
       if (disposed || lostRef.current) created.dispose()
       else scene = created
     })().catch((error: unknown) => {
+      if (disposed) return
+      gl.remove()
+      setStillOnly(true)
       // No WebGPU/WebGL2: the painted field stays as a still.
       console.warn('[landing] live hero unavailable; showing the painted still.', error)
     })
@@ -94,6 +103,7 @@ export function HeroCanvas({ hostRef }: { hostRef: RefObject<HTMLElement | null>
     <div {...sx(hero.stage)} aria-hidden="true">
       <img src={painted} alt="" {...sx(hero.still, Boolean(painted) && hero.stillShown)} />
       <div ref={liveRef} {...sx(hero.live, live && hero.liveShown)} />
+      {stillOnly && !live && <img alt="" src="/collection/lab.jpg" {...sx(hero.stillLens)} />}
     </div>
   )
 }

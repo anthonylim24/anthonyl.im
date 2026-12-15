@@ -155,7 +155,7 @@ export function AddStop({
   }
 
   // The default pick depends on what the search finds, so while it is out
-  // Enter waits for it. An option the traveller arrowed to is theirs already.
+  // Enter waits for it. An option the traveler arrowed to is theirs already.
   const submit = () => {
     const wait = loading && cursorKey === null && igUrls.length === 0
     setEnterPending(wait)
@@ -163,7 +163,7 @@ export function AddStop({
     const pick = options[cursor]
     if (!pick) return
     commit(pick)
-    // The traveller did not choose "without a pin": say why nothing was pinned.
+    // The traveler did not choose "without a pin": say why nothing was pinned.
     if (pick.type === "plain" && pick.kind === "place" && cursorKey === null) announce(`No place near the trip is called “${typed}”, so it has no pin.`)
   }
   const submitLatest = useLatestCallback(submit)
@@ -274,7 +274,7 @@ export function AddStop({
           })}
         </ul>
       )}
-      <div {...sx(s.composerBox)}>
+      <div {...sx(s.composerBox, "trips-composer")}>
         <Search size={18} strokeWidth={1.75} aria-hidden {...sx(a.noShrink)} />
         <input
           ref={inputRef}

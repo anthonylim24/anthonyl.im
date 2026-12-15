@@ -1,6 +1,7 @@
 import path from 'path'
 import { defineConfig, mergeConfig } from 'vitest/config'
 import viteConfig from './vite.config.ts'
+import { TimingSequencer } from './scripts/vitestSequencer.ts'
 
 // Playwright owns ./e2e — keep vitest out so it doesn't try to import
 // @playwright/test and fail with a misleading resolution error.
@@ -30,6 +31,7 @@ export default mergeConfig(
       environment: 'happy-dom',
       globals: true,
       css: true,
+      sequence: { sequencer: TimingSequencer },
       projects: [
         {
           extends: true,

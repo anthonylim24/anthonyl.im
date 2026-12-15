@@ -1,3 +1,4 @@
+import { scheduleIdle } from "@/lib/idle"
 import { importWithRetry } from "@/lib/lazyRetry"
 
 // Sentry error reporting for the browser (docs/observability.md#sentry).
@@ -83,7 +84,7 @@ export function installSentry(target: Window = window, dsn = sentryDsn()): void 
 
   const start = () => {
     pageLoaded = true
-    send(dsn)
+    scheduleIdle(target, () => send(dsn))
   }
   if (target.document.readyState === "complete") start()
   else target.addEventListener("load", start, { once: true })

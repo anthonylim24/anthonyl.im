@@ -87,6 +87,6 @@ describe('useFavicon', () => {
     expect(icons()).toEqual(['/favicon-trips.svg', '/icons/trips-192.png', '/apple-touch-icon-trips.png'])
 
     await act(() => navigate('/littlebite'))
-    expect(icons()).toEqual(['/favicon-littlebite.svg', '/icons/breathflow-192.png', '/apple-touch-icon.png'])
+    expect(icons()).toEqual(['/favicon-littlebite.svg', '/icons/littlebite-192.png', '/apple-touch-icon-littlebite.png'])
   })
 })

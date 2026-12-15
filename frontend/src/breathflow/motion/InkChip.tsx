@@ -11,6 +11,8 @@ export function InkChip({
   label,
   layoutId,
   compact = false,
+  fitPhone = false,
+  shortLabel,
 }: {
   active: boolean
   onClick: () => void
@@ -18,6 +20,8 @@ export function InkChip({
   layoutId: string
   /** Smaller label (history filter chips). */
   compact?: boolean
+  fitPhone?: boolean
+  shortLabel?: string
 }) {
   const reducedMotion = useReducedMotion()
 
@@ -25,6 +29,7 @@ export function InkChip({
     <motion.button
       type="button"
       aria-pressed={active}
+      aria-label={shortLabel ? label : undefined}
       onClick={onClick}
       whileTap={reducedMotion ? undefined : { scale: 0.98 }}
       transition={pressSpring}
@@ -32,9 +37,15 @@ export function InkChip({
         bf.inkChip,
         active ? bf.inkChipActive : bf.inkChipInactive,
         compact && bf.inkChipXs,
+        fitPhone && bf.inkChipPhone,
       )}
     >
-      {label}
+      {shortLabel ? (
+        <>
+          <span {...sx(bf.longChipLabel)}>{label}</span>
+          <span {...sx(bf.shortChipLabel)}>{shortLabel}</span>
+        </>
+      ) : label}
       {active ? <SelectionInk layoutId={layoutId} reducedMotion={reducedMotion} /> : null}
     </motion.button>
   )

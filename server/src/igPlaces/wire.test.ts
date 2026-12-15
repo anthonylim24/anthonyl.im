@@ -81,7 +81,7 @@ describe('createJobLister', () => {
     instagram_job_logs: [{ id: 100, job_id: 1, step: 'done', level: 'info', message: 'ok' }],
   };
 
-  function fakeSupabase(fail: string | null = null) {
+  function fakeSupabase(fail: string | null = null, jobRows = jobs) {
     const reads: Array<{ url: URL; signal: boolean }> = [];
     let inFlight = 0;
     let mostInFlight = 0;
@@ -94,7 +94,7 @@ describe('createJobLister', () => {
       await Bun.sleep(20);
       inFlight--;
       if (table === fail) return new Response('upstream down', { status: 503 });
-      return Response.json(tables[table] ?? []);
+      return Response.json(table === 'instagram_jobs' ? jobRows : (tables[table] ?? []));
     };
     const supabase = createSupabaseClient({ url: 'https://sb.example', serviceKey: 'k', fetch: fetch as unknown as typeof globalThis.fetch });
     return { supabase, reads, mostInFlight: () => mostInFlight };
@@ -136,6 +136,20 @@ describe('createJobLister', () => {
     await createJobLister(sb.supabase)('user_1', 20, { logs: false });
     expect(sb.reads.some((read) => read.url.pathname.endsWith('/instagram_job_logs'))).toBe(false);
   });
+
+  test('progress reads only user-scoped job metadata and is smaller than hydration', async () => {
+    const liveJobs = [jobs[0]!, { ...jobs[1]!, status: 'running', step: 'geocoding' }];
+    const sb = fakeSupabase(null, liveJobs);
+    const list = createJobLister(sb.supabase);
+    const progress = await list('user_1', 20, { progress: true });
+    expect(progress).toEqual(liveJobs);
+    expect(sb.reads).toHaveLength(1);
+    expect(sb.reads[0]?.url.searchParams.get('user_id')).toBe('eq.user_1');
+    const full = await list('user_1', 20, { logs: false });
+    expect(sb.reads).toHaveLength(4);
+    expect(full[1]).toMatchObject({ ...liveJobs[1], places: tables.instagram_places });
+    expect(Buffer.byteLength(JSON.stringify(progress))).toBeLessThan(Buffer.byteLength(JSON.stringify(full)));
+  });
 });
 
 describe('listExtractedPlaces', () => {
@@ -144,6 +158,13 @@ describe('listExtractedPlaces', () => {
 
   test('a database that fails is an error, not an empty library', async () => {
     await expect(listExtractedPlaces({ userId: 'u' }, db(() => new Response('upstream timeout', { status: 503 })))).rejects.toThrow(/503/);
+  });
+
+  test('does not expose the source import times used to rank shared copies', async () => {
+    const result = await listExtractedPlaces({ userId: 'u' }, db((url) => url.includes('instagram_places?')
+      ? Response.json([{ id: 1, post: null, created_at: '2026-12-11', extracted_at: '2026-01-02', legacy_rank_at: '2026-01-01' }])
+      : Response.json([])));
+    expect(result.places).toEqual([{ id: 1, post: null, created_at: '2026-12-11', days: [] }]);
   });
 
   test('a page comes back with its days; days that cannot be read leave the page as it is', async () => {

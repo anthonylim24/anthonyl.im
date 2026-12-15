@@ -296,7 +296,15 @@ export function traceRequests(): MiddlewareHandler {
  * that request was sampled.
  */
 export function inSpan<T>(name: string, attributes: Attributes, work: () => Promise<T>): Promise<T> {
-  return tracer().startActiveSpan(name, { kind: SpanKind.INTERNAL, attributes, root: true }, async (span) => {
+  return internalSpan(name, attributes, work, true);
+}
+
+export function inChildSpan<T>(name: string, attributes: Attributes, work: () => Promise<T>): Promise<T> {
+  return internalSpan(name, attributes, work, false);
+}
+
+function internalSpan<T>(name: string, attributes: Attributes, work: () => Promise<T>, root: boolean): Promise<T> {
+  return tracer().startActiveSpan(name, { kind: SpanKind.INTERNAL, attributes, root }, async (span) => {
     try {
       return await work();
     } catch (error) {

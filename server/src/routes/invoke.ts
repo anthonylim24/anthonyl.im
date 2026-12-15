@@ -27,7 +27,8 @@ const invokeSchema = z.object({
   /** Lim's toy world as the page has it. When present, the model may answer an order for it (lim/world.ts). */
   world: z
     .object({
-      items: z.array(z.string().max(32)).max(8).default([]),
+      // MAX_ITEMS on the stage, plus the hoop and goal.
+      items: z.array(z.string().max(32)).max(14).default([]),
       place: z.string().max(32).default("studio"),
       weather: z.string().max(16).optional(),
       /** The page has no live 3D scene. */

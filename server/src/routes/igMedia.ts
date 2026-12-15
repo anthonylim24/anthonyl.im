@@ -25,6 +25,8 @@ export function createIgMediaRouter(deps: { read: MediaStore['read'] }) {
         // A post read again may replace its pictures, so a day, not forever.
         'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
         'X-Content-Type-Options': 'nosniff',
+        // A picture never runs anything, even one opened as a page.
+        'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'; sandbox",
       },
     });
   });

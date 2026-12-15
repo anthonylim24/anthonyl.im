@@ -328,7 +328,7 @@ describe("someone else's changes", () => {
     expect(editorReducer(state, { type: "EXTERNAL_CHANGE", trip: trip({ id: "porto", updatedAt: T2 }) })).toBe(state)
   })
 
-  it("keeps the concierge's stop and the traveller's unsaved edit", () => {
+  it("keeps the concierge's stop and the traveler's unsaved edit", () => {
     const dirty = run([addTo("day-2", makeItem({ id: "mine", title: "Mine" }))], loaded())
     const state = editorReducer(dirty, { type: "EXTERNAL_CHANGE", trip: theirsWithAdd() }) as Ready
     expect(itemIds(state, 0)).toEqual(["market", "concierge"])
@@ -339,7 +339,7 @@ describe("someone else's changes", () => {
     expect(saving(state).state.sync).toMatchObject({ against: T1 })
   })
 
-  it("is clean when the traveller's change is already in their copy", () => {
+  it("is clean when the traveler's change is already in their copy", () => {
     const theirs = theirsWithAdd()
     const dirty = run([addTo("day-1", added)], loaded())
     const state = editorReducer(dirty, { type: "EXTERNAL_CHANGE", trip: theirs }) as Ready
@@ -367,13 +367,13 @@ describe("someone else's changes", () => {
     expect(still.doc.name).toBe("Mine")
   })
 
-  it("on “Use theirs” drops the traveller's version", () => {
+  it("on “Use theirs” drops the traveler's version", () => {
     const conflicted = run([rename("Mine"), { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T1, name: "Theirs" }) }], loaded())
     const state = editorReducer(conflicted, { type: "RESOLVE", keep: "theirs" }) as Ready
     expect(state).toMatchObject({ doc: { name: "Theirs" }, sync: { k: "clean" } })
   })
 
-  it("on “Keep mine” writes the traveller's version over theirs", () => {
+  it("on “Keep mine” writes the traveler's version over theirs", () => {
     const conflicted = run([rename("Mine"), { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T1, name: "Theirs" }) }], loaded())
     const state = editorReducer(conflicted, { type: "RESOLVE", keep: "mine" }) as Ready
     expect(state.sync).toMatchObject({ k: "saving", against: T1, sent: { name: "Mine" } })
@@ -390,7 +390,7 @@ describe("someone else's changes", () => {
     expect(state.sync.k === "saving" && state.sync.sent.days[0]!.items.map((i) => i.id)).toEqual(["market", "concierge"])
   })
 
-  it("on “Use theirs” still saves the traveller's edits that clash with nothing", () => {
+  it("on “Use theirs” still saves the traveler's edits that clash with nothing", () => {
     const dirty = run([rename("Mine"), addTo("day-2", makeItem({ id: "mine" }))], loaded())
     const conflicted = editorReducer(dirty, { type: "EXTERNAL_CHANGE", trip: trip({ updatedAt: T1, name: "Theirs" }) }) as Ready
     const state = editorReducer(conflicted, { type: "RESOLVE", keep: "theirs" }) as Ready
@@ -404,7 +404,7 @@ describe("someone else's changes", () => {
     expect(editorReducer(state, { type: "RESOLVE", keep: "mine" })).toBe(state)
   })
 
-  it("keeps a stop the traveller is typing in on the day someone else moved it to, once", () => {
+  it("keeps a stop the traveler is typing in on the day someone else moved it to, once", () => {
     const typed: EditorEvent = { type: "EDIT", fn: (doc) => ({ ...doc, days: doc.days.map((d) => ({ ...d, items: d.items.map((i) => (i.id === "market" ? { ...i, notes: "Cash only" } : i)) })) }) }
     const theirs = trip({ updatedAt: T1, days: [{ id: "day-1", date: "2026-07-10", items: [] }, { id: "day-2", date: "2026-07-11", items: [museum, market] }] })
     const state = run([typed, { type: "EXTERNAL_CHANGE", trip: theirs }], loaded()) as Ready
@@ -415,7 +415,7 @@ describe("someone else's changes", () => {
   })
 
   describe("a 409 from the server", () => {
-    it("replays the traveller's changes onto the server's copy and sends again", () => {
+    it("replays the traveler's changes onto the server's copy and sends again", () => {
       const { state, sent } = saving(run([addTo("day-2", makeItem({ id: "mine" }))], loaded()))
       const next = editorReducer(state, { type: "SAVE_CONFLICT", sent, theirs: theirsWithAdd() }) as Ready
       expect(next.sync).toMatchObject({ k: "saving", against: T1, queued: false })
@@ -902,7 +902,7 @@ describe("Keep mine on a clash of days", () => {
     return kept
   }
 
-  it("a save that never left comes back from the device as the traveller left it, without asking again", () => {
+  it("a save that never left comes back from the device as the traveler left it, without asking again", () => {
     const kept = keptMine()
     if (kept.sync.k !== "saving") throw new Error("expected saving")
     const offline = editorReducer(kept, { type: "SAVE_FAILED", sent: kept.sync.sent, message: "Failed to fetch", failure: "network" }) as Ready
@@ -968,5 +968,43 @@ describe("undo and redo across someone else's copy", () => {
     const state = run([{ type: "REDO" }, addTo("day-1", makeItem({ id: "b" })), { type: "UNDO" }], heard) as Ready
     expect(state.doc.days[1]!.items[0]!.title).toBe("Theirs")
     expect(itemIds(state, 0)).toEqual(["market", "a"])
+  })
+})
+
+describe("access revocation mid-session", () => {
+  it("downgrading to view snaps to the latest server copy, clears sync, and blocks further edits", () => {
+    const edited = run([rename("Unsaved rename")], loaded(trip(), "edit"))
+    const { state } = saving(edited)
+    const serverCopy = trip({ name: "Owner Title", updatedAt: T1 })
+    const downgraded = editorReducer(state, { type: "ACCESS_LOST", reason: "view", trip: serverCopy }) as Ready
+    expect(downgraded.access).toBe("view")
+    expect(downgraded.doc.name).toBe("Owner Title")
+    expect(downgraded.base.name).toBe("Owner Title")
+    expect(downgraded.sync).toEqual({ k: "clean" })
+    expect(editorReducer(downgraded, rename("Should be ignored"))).toBe(downgraded)
+  })
+
+  it("removing a collaborator transitions the editor to loadError", () => {
+    const { state } = saving(run([rename("Unsaved rename")], loaded(trip(), "edit")))
+    const removed = editorReducer(state, { type: "ACCESS_LOST", reason: "removed", message: "trip not found" })
+    expect(removed).toEqual({ s: "loadError", message: "trip not found" })
+  })
+
+  it("resumes saving with a fresh request when edit access returns after a 403 without recording unanswered", () => {
+    const edited = run([rename("Transient 403 rename")], loaded(trip(), "edit"))
+    const { state, sent } = saving(edited)
+    const recovered = editorReducer(state, {
+      type: "SAVE_RECOVERED",
+      sent,
+      trip: trip(),
+      access: "edit",
+    }) as Ready
+    expect(recovered.access).toBe("edit")
+    expect(recovered.unanswered).toEqual([])
+    expect(recovered.sync.k).toBe("saving")
+    if (recovered.sync.k === "saving") {
+      expect(recovered.sync).not.toBe(state.sync)
+      expect(recovered.sync.sent.name).toBe("Transient 403 rename")
+    }
   })
 })

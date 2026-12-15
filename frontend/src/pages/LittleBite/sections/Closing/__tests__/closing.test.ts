@@ -31,7 +31,7 @@ describe('markFoldDepth', () => {
   it('puts the fold line the asked fraction of the way across the disc', () => {
     for (const peel of [PEEL_REST, PEEL_HOT, 0.5, 1]) {
       const shape = foldShape(MARK_BOX, MARK_BOX, 'br', 45, markFoldDepth(peel))
-      // Signed distance from the disc's centre to the fold line, along the normal.
+      // Signed distance from the disc's center to the fold line, along the normal.
       const toLine = (shape.p[0] - DISC.cx) * shape.n[0] + (shape.p[1] - DISC.cy) * shape.n[1]
       expect((DISC.r - toLine) / (2 * DISC.r)).toBeCloseTo(peel, 6)
     }

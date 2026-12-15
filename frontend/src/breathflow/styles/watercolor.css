@@ -1,4 +1,4 @@
-/* BreathFlow watercolour: cold-press paper, painted washes, brush strokes.
+/* BreathFlow watercolor: cold-press paper, painted washes, brush strokes.
    SVG filters referenced here are defined once in WatercolorDefs.tsx. */
 
 /* Cotton cold-press tooth: lit fractal noise, multiplied over everything.
@@ -17,8 +17,8 @@
 .dark .bf-paper {
   /* The tooth's fine relief (its height less the height round it), not the
      lit tooth: a light from one side draws ridges that read as a diagonal
-     twill on the dark sheet, and cold-press has no grain. Centred near
-     mid-grey and warmed to the light's tint, so soft light lifts the peaks
+     twill on the dark sheet, and cold-press has no grain. Centered near
+     mid-gray and warmed to the light's tint, so soft light lifts the peaks
      and sinks the valleys of the ink-blue paper without changing its tone. */
   opacity: 0.6;
   mix-blend-mode: soft-light;
@@ -26,12 +26,12 @@
 }
 
 /* index.css's unlayered `* { border-color: hsl(var(--border)) }` beats every
-   layered StyleX border colour here, as it would on the landing page, Trips
+   layered StyleX border color here, as it would on the landing page, Trips
    and the chat, which opt out the same way. */
 .breathwork * { border-color: revert-layer; }
 
 /* The house :focus-visible ring in index.css is unlayered, so it beats every
-   StyleX focus style (layered) in BreathFlow and paints a 30% grey that is
+   StyleX focus style (layered) in BreathFlow and paints a 30% gray that is
    1.9:1 on day paper and invisible on night paper. Ink it in the route's
    accent instead. */
 .breathwork :focus-visible { outline-color: var(--bw-accent); }
@@ -180,3 +180,23 @@
   0%, 100% { transform: scale(0.82); opacity: 0.5; }
   50% { transform: scale(1.08); opacity: 1; }
 }
+
+.bf-paper-cat {
+  --bf-cat-paper: #fff7eb;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: color-mix(in srgb, var(--bf-mass) 55%, #251b30);
+  filter: url(#bf-ragged);
+  pointer-events: none;
+}
+.dark .bf-paper-cat {
+  --bf-cat-paper: #e4d7eb;
+  color: #30223e;
+}
+.bf-cat-chest {
+  transform-origin: 50% 80%;
+  transform: scale(calc(1 + var(--bf-amp, 0) * .06), calc(1 + var(--bf-amp, 0) * .15));
+}
+.bf-cat-head { transform: translateY(calc(var(--bf-amp, 0) * -5%)); }

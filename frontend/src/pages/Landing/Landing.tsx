@@ -152,11 +152,12 @@ function Nav() {
 }
 
 function Hero() {
+  const [interactive, setInteractive] = useState(false)
   const ref = useRef<HTMLElement>(null)
   const lines = ['Intelligence you can', 'hold to account.']
   return (
     <section ref={ref} id="top" {...sx(hero.section)} aria-labelledby="hero-title">
-      <HeroCanvas hostRef={ref} />
+      <HeroCanvas hostRef={ref} onLive={setInteractive} />
       <div {...sx(page.container, hero.content)}>
         <motion.a
           href="#models"
@@ -214,7 +215,7 @@ function Hero() {
           <span {...sx(hero.statusDim)}>2.41M requests per minute · p50 318 ms</span>
         </p>
         <p {...sx(hero.hint)} aria-hidden="true">
-          Drag the glass. Tap to poke it.
+          {interactive ? 'Drag the glass. Tap to poke it.' : null}
         </p>
       </div>
     </section>
@@ -328,7 +329,7 @@ function Models() {
             </h2>
           </div>
           <p {...sx(sec.lede)}>
-            One architecture at three sizes, trained together so prompts, tools, and evals carry from the data centre
+            One architecture at three sizes, trained together so prompts, tools, and evals carry from the data center
             to the device in your pocket.
           </p>
         </div>

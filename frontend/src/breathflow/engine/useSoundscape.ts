@@ -22,6 +22,7 @@ export function useSoundscape(active: boolean, read: () => BreathSample): void {
     if (!active || !enabled || id === 'off' || volume <= 0) return
     const soundscape = startSoundscape(id, volume)
     if (!soundscape) return
+    if (id === 'rain') return () => soundscape.stop()
     const interval = setInterval(() => soundscape.setBreath(readLatest().amplitude), BREATH_POLL_MS)
     return () => {
       clearInterval(interval)

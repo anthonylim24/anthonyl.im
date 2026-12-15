@@ -127,13 +127,14 @@ export function clockRange(from: number, to: number, style: "card" | "lane" | "p
   const [timeB, halfB] = trim(b).split(" ")
   if (bare) return `${timeA}–${timeB}`
   // One AM or PM for both ends only inside one half of one day: a span that
-  // runs to midnight (9:30 AM–12:00 AM) or past it keeps both, or it reads backwards.
+  // runs to midnight (9:30 AM–12:00 AM) or past it keeps both, or it reads backward.
   const sameHalf = halfA === halfB && Math.floor(from / (DAY / 2)) === Math.floor(to / (DAY / 2))
   return sameHalf ? `${timeA}–${timeB} ${halfB}` : `${timeA} ${halfA}–${timeB} ${halfB}`
 }
 
 /** How long a stop with no end time probably takes. Booking type wins over the place's category. */
-export function typicalMinutes(item: Pick<ItineraryItem, "kind" | "reservation" | "location">): number {
+export function typicalMinutes(item: Pick<ItineraryItem, "kind" | "reservation" | "location" | "intent">): number {
+  if (item.intent === "lunch") return 90
   const keys = [item.kind === "reservation" ? item.reservation?.type : undefined, item.location?.category]
   for (const key of keys) {
     const minutes = TYPICAL_MINUTES[key?.trim().toLowerCase() ?? ""]
@@ -328,8 +329,8 @@ interface TimeScale {
 
 /**
  * Minutes → pixels, linear at `pxPerMin` except where a short stop or a
- * labelled gap needs more room: that stretch of the ruler grows (and the hour
- * rules with it) instead of blocks overlapping their neighbours. One forward
+ * labeled gap needs more room: that stretch of the ruler grows (and the hour
+ * rules with it) instead of blocks overlapping their neighbors. One forward
  * pass, since every span ends after it starts.
  */
 export function timeScale(start: number, end: number, pxPerMin: number, spans: readonly ScaleSpan[]): TimeScale {

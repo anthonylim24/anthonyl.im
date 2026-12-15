@@ -19,13 +19,13 @@ export interface AtlasPin extends LngLat {
   /** Text inside a stop pin (its order in the day, or the day number). */
   label?: string
   /** `stop`: numbered teardrop. `dot`: small round marker. `trip`: dot + name chip.
-   *  `idea`: a wishlist place, in the wishlist colour (`AtlasMapProps.ideaPins`, never `pins`).
-   *  `hotel`: where the traveller sleeps, from another day (`withStays`): an ink tile with
+   *  `idea`: a wishlist place, in the wishlist color (`AtlasMapProps.ideaPins`, never `pins`).
+   *  `hotel`: where the traveler sleeps, from another day (`withStays`): an ink tile with
    *  the hotel glyph, not numbered, framed or toured. */
   variant?: "stop" | "dot" | "trip" | "idea" | "hotel"
-  /** A stop that is where the traveller sleeps (the check-in): keeps its number and wears the hotel mark. */
+  /** A stop that is where the traveler sleeps (the check-in): keeps its number and wears the hotel mark. */
   lodging?: boolean
-  /** Per-pin accent (index globe: each trip keeps its own colour). */
+  /** Per-pin accent (index globe: each trip keeps its own color). */
   accent?: string
   /** Just added: plays the drop-in animation once. */
   fresh?: boolean
@@ -49,7 +49,7 @@ const SAME_PLACE_M = 300
 /** Whether two places with the same name are close enough to be one. */
 export const atSameSpot = (a: LngLat, b: LngLat) => distanceMeters(a, b) < SAME_PLACE_M
 
-/** Diagonal of the points' bounding box, in metres. */
+/** Diagonal of the points' bounding box, in meters. */
 export function spanMeters(points: readonly LngLat[]): number {
   if (points.length < 2) return 0
   let minLat = Infinity
@@ -93,17 +93,42 @@ const CLUSTER_M = 60_000
  */
 export function searchCenter(points: readonly LngLat[], hint?: LngLat | null): LngLat | null {
   if (points.length === 0) return hint ?? null
-  let best: LngLat[] = []
-  let bestToHint = Infinity
-  for (const p of points) {
-    const group = points.filter((q) => distanceMeters(p, q) <= CLUSTER_M)
-    const toHint = hint ? distanceMeters(p, hint) : 0
-    if (group.length > best.length || (group.length === best.length && toHint < bestToHint)) {
-      best = group
-      bestToHint = toHint
+  let south = Infinity
+  let north = -Infinity
+  let west = Infinity
+  let east = -Infinity
+  for (const { lat, lng } of points) {
+    south = Math.min(south, lat)
+    north = Math.max(north, lat)
+    west = Math.min(west, lng)
+    east = Math.max(east, lng)
+  }
+  // A meridian leg plus an equatorial leg upper-bounds any distance in this box.
+  if (EARTH_M * rad(north - south + east - west) <= CLUSTER_M) return centroid(points)
+
+  const counts = new Uint32Array(points.length).fill(1)
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      if (distanceMeters(points[i]!, points[j]!) <= CLUSTER_M) {
+        counts[i]!++
+        counts[j]!++
+      }
     }
   }
-  return centroid(best)
+  let best = points[0]!
+  let bestCount = 0
+  let bestToHint = Infinity
+  points.forEach((point, index) => {
+    const count = counts[index]!
+    if (count < bestCount) return
+    const toHint = hint ? distanceMeters(point, hint) : 0
+    if (count > bestCount || toHint < bestToHint) {
+      best = point
+      bestCount = count
+      bestToHint = toHint
+    }
+  })
+  return centroid(points.filter((point) => distanceMeters(best, point) <= CLUSTER_M))
 }
 
 /**
@@ -125,7 +150,7 @@ export function isLocated(item: ItineraryItem): item is ItineraryItem & { locati
 }
 
 /**
- * Heading that parks places the traveller has not fitted into the day yet
+ * Heading that parks places the traveler has not fitted into the day yet
  * (Instagram imports land here on a day that runs to a clock). Everything
  * under it is on the day but not on its route.
  */
@@ -143,7 +168,7 @@ export function splitDay(day: Pick<TripDay, "items">): { planned: ItineraryItem[
   return { planned: day.items.slice(0, at), parked: day.items.slice(at + 1) }
 }
 
-/** A stop the traveller marked skipped: still on the day, never on its route. */
+/** A stop the traveler marked skipped: still on the day, never on its route. */
 const isSkipped = (item: ItineraryItem) => item.status === "skipped"
 
 /** Pinned stops on the day's route, in order. Parked and skipped places are not on it. */
@@ -193,7 +218,7 @@ export function dayPins(day: TripDay, fresh?: ReadonlySet<string>): AtlasPin[] {
 /** Id prefix for the overview's per-day pins. */
 export const DAY_PIN = "day:"
 
-/** One pin per day, at the middle of that day's stops, labelled with the day number. */
+/** One pin per day, at the middle of that day's stops, labeled with the day number. */
 export function tripPins(trip: Pick<Trip, "days">): AtlasPin[] {
   return trip.days.flatMap((day, dayIndex) => {
     const mid = centroid(dayRoute(day))
@@ -259,7 +284,7 @@ export function routesKey(routes: readonly (readonly LngLat[])[]): string {
   return routes.map((route) => route.map((p) => `${p.lat},${p.lng}`).join(";")).join("|")
 }
 
-/** Straight-line length of a day's route, in metres. */
+/** Straight-line length of a day's route, in meters. */
 export function routeMeters(points: readonly LngLat[]): number {
   let total = 0
   for (let i = 1; i < points.length; i++) total += distanceMeters(points[i - 1]!, points[i]!)
@@ -348,7 +373,7 @@ interface ScreenPin {
 /**
  * Sideways offsets that keep pins from covering each other. Pins closer than
  * `width` × `height` px form a row, numbered left to right in their own order
- * ("1 2 3 4", never "2 3 4 1"), and centred on where they stand, so a row
+ * ("1 2 3 4", never "2 3 4 1"), and centered on where they stand, so a row
  * stays inside the frame the camera fitted to the points.
  */
 export function spreadPins(pins: readonly ScreenPin[], width = 30, height = 26): Map<string, number> {

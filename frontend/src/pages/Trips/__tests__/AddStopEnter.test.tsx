@@ -109,7 +109,7 @@ describe("AddStop, Enter", () => {
     expect(lotte).toHaveTextContent("Already on day 3 · Seoul Station")
   })
 
-  it("adds a loosely matched place only when the traveller picks it", async () => {
+  it("adds a loosely matched place only when the traveler picks it", async () => {
     mockSearch.mockResolvedValue([lotteMart])
     const onAdd = vi.fn<(item: ItineraryItem) => void>()
     render(<AddStop near={null} onAdd={onAdd} />)

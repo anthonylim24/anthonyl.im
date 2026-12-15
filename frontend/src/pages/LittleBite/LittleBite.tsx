@@ -1,22 +1,18 @@
-import { useEffect, type CSSProperties } from 'react'
+import { Suspense, useEffect, type CSSProperties } from 'react'
 import { MotionConfig } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
 import { useFavicon } from '@/hooks/useFavicon'
+import { lazyRetry } from '@/lib/lazyRetry'
 import { LITTLEBITE_ROUTE_METADATA } from '@/lib/routeMetadata'
 import { syncThemeColor } from '@/lib/themeColor'
 import { lbAsset } from './foundation/stickers'
-import { LB_HEX, ground, tokens } from './foundation/tokens.stylex'
-import { Closing } from './sections/Closing/Closing'
-import { Features } from './sections/Features/Features'
+import { HERO_COLORS, tokens } from './foundation/tokens.stylex'
+import { Wave } from './foundation/Wave'
 import { Hero } from './sections/Hero/Hero'
-import { PageTurn } from './sections/PageTurn/PageTurn'
-import { Privacy } from './sections/Privacy/Privacy'
-import { Scan } from './sections/Scan/Scan'
-import { StickItOn } from './sections/StickItOn/StickItOn'
-import { Streak } from './sections/Streak/Streak'
 import { TopBar } from './sections/TopBar'
-import { Widgets } from './sections/Widgets/Widgets'
+
+const LittleBiteBelowFold = lazyRetry(() => import('./LittleBiteBelowFold'))
 
 /*
  * The site's global sheet sets an unlayered `* { border-color }` and `:focus-visible { outline }`,
@@ -26,7 +22,7 @@ import { Widgets } from './sections/Widgets/Widgets'
 const LAYER_FIX = `
 .littlebite, .littlebite * { border-color: revert-layer; }
 .littlebite :focus-visible { outline: revert-layer; outline-offset: revert-layer; }
-.littlebite ::selection { background: #D63817; color: #FFFFFF; }
+.littlebite ::selection { background: #BDD7FE; color: #081332; }
 `
 
 // The two paper tiles, through the asset base so a PR preview resolves them.
@@ -46,8 +42,11 @@ export function LittleBite() {
     }
   }, [])
   useEffect(() => {
-    // The browser chrome is the hero's field in both themes: fields are printed, so tomato never changes.
-    syncThemeColor('light', { light: LB_HEX.tomato, dark: LB_HEX.tomato })
+    const scheme = window.matchMedia('(prefers-color-scheme: dark)')
+    const sync = () => syncThemeColor(scheme.matches ? 'dark' : 'light', HERO_COLORS)
+    sync()
+    scheme.addEventListener('change', sync)
+    return () => scheme.removeEventListener('change', sync)
   }, [])
 
   return (
@@ -55,18 +54,14 @@ export function LittleBite() {
       <style href="littlebite-layer" precedence="littlebite">
         {LAYER_FIX}
       </style>
-      <div {...sx(tokens.root, ground.paper, styles.root, 'littlebite')} style={TILES} data-world="littlebite">
+      <div {...sx(tokens.root, styles.root, 'littlebite')} style={TILES} data-world="littlebite">
         <TopBar />
         <main>
           <Hero />
-          <Scan />
-          <Features />
-          <StickItOn />
-          <Privacy />
-          <PageTurn />
-          <Widgets />
-          <Streak />
-          <Closing />
+          <div {...sx(styles.join)}><Wave from="hero" to="breakfast" /></div>
+          <Suspense fallback={<div id="scan" aria-hidden="true" />}>
+            <LittleBiteBelowFold />
+          </Suspense>
         </main>
       </div>
     </MotionConfig>
@@ -74,13 +69,18 @@ export function LittleBite() {
 }
 
 const styles = stylex.create({
+  join: { marginTop: 'clamp(-112px, -7vw, -42px)' },
   root: {
     position: 'relative',
     minHeight: '100svh',
     // `clip`, never `hidden`: a scrolling ancestor would silently break the sticky stages.
     overflowX: 'clip',
-    fontFamily: 'var(--lb-serif)',
+    fontFamily: 'var(--lb-body)',
     fontSize: '17px',
+    fontWeight: 500,
+    paddingTop: 'clamp(8px, 2svh, 24px)',
+    backgroundColor: 'var(--lb-hero)',
+    color: 'var(--lb-ink)',
     lineHeight: 1.5,
     fontSynthesis: 'none',
     WebkitFontSmoothing: 'antialiased',

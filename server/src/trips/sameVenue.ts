@@ -1,5 +1,5 @@
 import { haversineMeters } from "./geo"
-import type { ItemKind } from "./types"
+import type { ItemKind } from "./itemKind"
 
 /**
  * Whether two stops are the same venue, so a review never puts one on the

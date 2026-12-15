@@ -11,10 +11,10 @@ type Xy = [number, number]
 const M_PER_DEG = 111_320
 const CIRCLE_STEPS = 16
 
-/** How far the shape reaches past the outermost stops, for stops whose bounding box has a diagonal of `spanM` metres: a stop sits inside its street, not on the edge of the area. */
+/** How far the shape reaches past the outermost stops, for stops whose bounding box has a diagonal of `spanM` meters: a stop sits inside its street, not on the edge of the area. */
 export const hullBuffer = (spanM: number): number => Math.min(600, Math.max(250, 0.15 * spanM))
 
-/** Metres east and north of `about` on a flat projection, which is exact enough across a neighborhood. */
+/** Meters east and north of `about` on a flat projection, which is exact enough across a neighborhood. */
 function flatAbout(about: Point) {
   const xScale = M_PER_DEG * Math.cos((about.lat * Math.PI) / 180)
   return {
@@ -25,7 +25,7 @@ function flatAbout(about: Point) {
 
 const cross = (o: Xy, a: Xy, b: Xy) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 
-/** Anticlockwise, without collinear points (Andrew's monotone chain). Fewer than three points come back sorted: one point, or two (a capsule's spine). */
+/** Counterclockwise, without collinear points (Andrew's monotone chain). Fewer than three points come back sorted: one point, or two (a capsule's spine). */
 function convexHull(points: readonly Xy[]): Xy[] {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
   if (sorted.length < 3) return sorted
@@ -51,7 +51,7 @@ function distanceToSegment([px, py]: Xy, [ax, ay]: Xy, [bx, by]: Xy): number {
 
 /**
  * The convex hull of `points` widened by `bufferM`, as a closed GeoJSON ring
- * ([lng, lat], anticlockwise), projected about `about`. One point is a circle
+ * ([lng, lat], counterclockwise), projected about `about`. One point is a circle
  * (16 corners), two a capsule. Empty for no points.
  */
 export function bufferedHull(points: readonly Point[], about: Point, bufferM: number): [number, number][] {
@@ -70,7 +70,7 @@ export function bufferedHull(points: readonly Point[], about: Point, bufferM: nu
   return ring
 }
 
-/** Metres from `point` to the convex hull of `members` (0 inside), projected about `about`. Infinity for no members. */
+/** Meters from `point` to the convex hull of `members` (0 inside), projected about `about`. Infinity for no members. */
 export function hullDistance(point: Point, members: readonly Point[], about: Point): number {
   if (members.length === 0) return Infinity
   const flat = flatAbout(about)

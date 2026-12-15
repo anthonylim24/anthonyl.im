@@ -1,5 +1,5 @@
-import { isValidElement, memo, useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { createContext, isValidElement, memo, useContext, useEffect, useRef, useState } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { Check, Copy, ImageIcon } from "lucide-react";
@@ -19,7 +19,7 @@ const rehypePlugins = [rehypeHighlight];
 const THINK_REGEX = /^<think>([\s\S]*?)<\/think>\s*([\s\S]*)$/;
 const CODE_DOTS = ["#FF7E6B", "#FFD978", "#9EE6C8"];
 
-/** Fenced code: candy-coloured card with a language tab and a copy button. */
+/** Fenced code: candy-colored card with a language tab and a copy button. */
 function CodeBlock({ children }: { children?: React.ReactNode }) {
   const preRef = useRef<HTMLPreElement>(null);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -128,8 +128,20 @@ const markdownComponents = {
   },
 };
 
+const InThinkLink = createContext(false);
+const thinkComponents: Components = {
+  a: function ThinkLink({ children, ...props }) {
+    delete props.node;
+    return <a {...props}><InThinkLink.Provider value>{children}</InThinkLink.Provider></a>;
+  },
+  img: function ThinkImage({ src, alt }) {
+    const insideLink = useContext(InThinkLink);
+    return insideLink ? <span>{alt?.trim() || "image"}</span> : <markdownComponents.img src={src} alt={alt} />;
+  },
+};
+
 /**
- * One reply as markdown. Memoised: while a reply streams, only that reply's
+ * One reply as markdown. Memoized: while a reply streams, only that reply's
  * markdown is parsed again, not the whole conversation's.
  */
 const MessageContent = memo(function MessageContent({ content, isStreaming = false }: MessageContentProps) {
@@ -141,7 +153,9 @@ const MessageContent = memo(function MessageContent({ content, isStreaming = fal
     <div {...sx("message-content")}>
       {thinkContent.trim() && (
         <div {...sx(messageContent.thinkBlock)}>
-          <ReactMarkdown remarkPlugins={remarkPlugins}>{thinkContent.trim()}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={remarkPlugins} components={thinkComponents}>
+            {thinkContent.trim()}
+          </ReactMarkdown>
         </div>
       )}
       <div {...sx(messageContent.body)}>

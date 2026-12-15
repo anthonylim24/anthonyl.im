@@ -44,10 +44,10 @@ export const appPreviews = {
     title: "Little Bite: your meals, cut into stickers",
     description:
       "An iPhone food journal you fill with stickers. Photograph a meal and each food is cut out, named and counted. Coming soon.",
-    imagePathOrUrl: card("littlebite"),
+    imagePathOrUrl: "/og-littlebite.jpg?v=porcelain-1",
     installName: "Little Bite",
-    touchIcon: "/apple-touch-icon.png",
-    imageAlt: "The words “little bite” in cream on a tomato field, with a croissant sticker and a latte sticker",
+    touchIcon: "/apple-touch-icon-littlebite.png",
+    imageAlt: "Little Bite in ultramarine on ivory beside a painted plate with croissant and latte stickers",
   },
   chatbot: {
     title: "Lim — Ask Anthony Lim's AI",
@@ -59,13 +59,13 @@ export const appPreviews = {
     imageAlt: "Lim, a glossy coral jelly with big eyes, sitting on a mint rug beside jelly beans",
   },
   breathwork: {
-    title: "BreathFlow — Guided breathing with a watercolour cat",
+    title: "BreathFlow — Guided breathing with a watercolor cat",
     description:
       "Research-backed breathing — box breathing, cyclic sighing, 4-7-8, resonance and more — paced by a hand-painted cat that breathes with you.",
     imagePathOrUrl: card("breathwork"),
     installName: "BreathFlow",
     touchIcon: "/apple-touch-icon.png",
-    imageAlt: "A violet watercolour cat sitting in splashes of paint beside the BreathFlow wordmark",
+    imageAlt: "A violet watercolor cat sitting in splashes of paint beside the BreathFlow wordmark",
   },
   trips: {
     title: "Trips — Plan trips on a map",
@@ -128,6 +128,30 @@ export const stripExistingPreviewMeta = (html: string): string =>
 
 const CHARSET = /<meta\s+charset=["']?[^"'>\s]+["']?\s*\/?>/i;
 const TOUCH_ICON = /(<link\s+rel="apple-touch-icon"[^>]*\bhref=")[^"]*("[^>]*>)/i;
+const BOOT_TEMPLATE = /<template\s+id="boot-([a-z]+)"[^>]*>[\s\S]*?<\/template>\s*/gi;
+
+/** Which boot-screen templates a cold visit to `pathname` can use. */
+export function bootWorldsForPath(pathname: string): ReadonlySet<string> {
+  const path = (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname).toLowerCase();
+  const under = (base: string) => path === base || path.startsWith(`${base}/`);
+  if (path === "/lab") return new Set(["lab"]);
+  if (path === "/littlebite") return new Set(["littlebite"]);
+  if (under("/breathwork")) return new Set(["breathwork", "auth"]);
+  if (under("/trips") || under("/korea")) return new Set(["trips", "auth"]);
+  if (path === "/sign-in" || path === "/sign-up") return new Set(["auth", "trips"]);
+  return new Set(["lim"]);
+}
+
+/**
+ * Drops `<template id="boot-*">` blocks for other apps from the initial HTML.
+ * `index.html` embeds all six (~32 kB raw), while a cold visit only paints its
+ * own world (and `lib/bootScreen.ts` gracefully skips missing templates on a
+ * later cross-app navigation).
+ */
+export function trimBootTemplates(html: string, pathname: string): string {
+  const keep = bootWorldsForPath(pathname);
+  return html.replace(BOOT_TEMPLATE, (match, world: string) => (keep.has(world.toLowerCase()) ? match : ""));
+}
 
 /**
  * `template` is index.html already through `stripExistingPreviewMeta`. The
@@ -140,7 +164,7 @@ export const injectPreviewMeta = (
   template: string,
   pathname: string,
   siteUrl: string,
-  { canonical = true }: { canonical?: boolean } = {},
+  { canonical = true, headTags = "" }: { canonical?: boolean; headTags?: string } = {},
 ): string => {
   const preview = getPreviewMetaForPath(pathname);
   const pageUrl = `${siteUrl}${pathname || "/"}`;
@@ -169,7 +193,13 @@ export const injectPreviewMeta = (
     <meta name="apple-mobile-web-app-title" content="${escapeHtml(preview.installName)}" />
     <meta name="application-name" content="${escapeHtml(preview.installName)}" />${canonicalLink}`;
 
-  const page = template.replace(TOUCH_ICON, (_link, open: string, close: string) => `${open}${preview.touchIcon}${close}`);
+  let page = trimBootTemplates(
+    template.replace(TOUCH_ICON, (_link, open: string, close: string) => `${open}${preview.touchIcon}${close}`),
+    pathname,
+  );
+  if (headTags) {
+    page = page.replace(/<\/head>/i, (closeHead) => `${headTags}\n  ${closeHead}`);
+  }
   // Replacer functions: a string replacement would expand `$&` / `$'` that
   // arrive in the request path (og:url, canonical).
   if (CHARSET.test(page)) return page.replace(CHARSET, (charset) => `${charset}${metaTags}`);

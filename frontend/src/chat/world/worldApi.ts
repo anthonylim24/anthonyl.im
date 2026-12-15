@@ -2,7 +2,7 @@
  * Lim's world, client side: read the model's world orders out of the chat
  * stream, and keep what the visitor has built between visits.
  */
-import { INK, ITEMS, PLACES, WORLD_MARK, cleanItem, cleanOps, cleanPlace, cleanTweak, type ItemSpec, type PlaceSpec, type Tweak, type WorldOp } from "./spec"
+import { INK, ITEMS, MAX_ITEMS, PLACES, WORLD_MARK, cleanItem, cleanOps, cleanPlace, cleanTweak, type ItemSpec, type PlaceSpec, type Tweak, type WorldOp } from "./spec"
 
 type SavedWorld = { items: ItemSpec[]; place: PlaceSpec | null; tweak?: Tweak; score?: { you: number; lim: number } }
 
@@ -80,7 +80,7 @@ const write = (key: string, value: unknown) => {
 /*
  * A catalog toy is saved as the catalog has it, and cleaning it on the way back in changes it (the
  * gumball grows to the size every toy is scaled to), so a spec that cleans to what its catalog
- * entry cleans to is read back as the entry. A recoloured or reshaped one cleans to something else
+ * entry cleans to is read back as the entry. A recolored or reshaped one cleans to something else
  * and stays as it was made. Two differences don't count, because worlds saved before December 2026
  * hold them: the cleaner then lifted the ink to #5F498D, and set a place's dots and rug apart from
  * its floor its own way.
@@ -107,8 +107,8 @@ const readPlace = (raw: unknown): PlaceSpec | null => {
 export function loadWorld(): SavedWorld | undefined {
   const raw = read(WORLD_KEY) as { items?: unknown; place?: unknown; tweak?: unknown; score?: { you?: unknown; lim?: unknown } | null } | null
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.items)) return undefined
-  // Six toys, plus a hoop and a goal.
-  const items = raw.items.map(readItem).filter((x): x is ItemSpec => x !== null).slice(0, 8)
+  // The stage collection, plus a hoop and a goal.
+  const items = raw.items.map(readItem).filter((x): x is ItemSpec => x !== null).slice(0, MAX_ITEMS + 2)
   const points = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(999, Math.max(0, Math.round(v))) : 0)
   const score = raw.score && typeof raw.score === "object" ? { you: points(raw.score.you), lim: points(raw.score.lim) } : undefined
   return { items, place: readPlace(raw.place), tweak: cleanTweak(raw.tweak) ?? undefined, score }

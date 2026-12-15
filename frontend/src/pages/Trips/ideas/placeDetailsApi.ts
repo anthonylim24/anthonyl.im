@@ -170,7 +170,7 @@ const fromServer = Effect.fn("PlaceDetails.server")(function* (getToken: GetToke
 // ── Wikipedia ────────────────────────────────────────────────────────────
 
 const WIKI = "https://en.wikipedia.org/w/api.php"
-/** How far from the idea's pin a Wikipedia article may be geotagged (a palace's tag can sit at its centre, far from its gate). */
+/** How far from the idea's pin a Wikipedia article may be geotagged (a palace's tag can sit at its center, far from its gate). */
 const WIKI_RADIUS_M = 1_500
 const WIKI_PHOTOS = 4
 /** Files that illustrate an article but are not a picture of the place. */

@@ -2,7 +2,7 @@ import type { StyleSpecification } from "maplibre-gl"
 
 // The Trips basemap: a quiet chart drawn from OpenFreeMap's OpenMapTiles
 // vector tiles (no API key). Two palettes, one layer list. Land is the
-// background colour; water, parks, roads, buildings and labels sit on top.
+// background color; water, parks, roads, buildings and labels sit on top.
 
 interface Palette {
   space: string
@@ -38,7 +38,7 @@ const LIGHT: Palette = {
   building: "#dedbd1",
   buildingTop: "#f6f4ee",
   label: "#22262b",
-  labelMuted: "#6c7178",
+  labelMuted: "#4b525b",
   labelWater: "#5f8494",
   halo: "rgba(241,240,235,0.9)",
   horizon: "#dfe9ee",
@@ -58,7 +58,7 @@ const DARK: Palette = {
   building: "#232930",
   buildingTop: "#39414b",
   label: "#b9b7b1",
-  labelMuted: "#7b8089",
+  labelMuted: "#abb5c2",
   labelWater: "#4f7183",
   halo: "rgba(11,13,16,0.6)",
   horizon: "#1b2a3a",
@@ -69,13 +69,32 @@ const REGULAR = ["Noto Sans Regular"]
 const BOLD = ["Noto Sans Bold"]
 const ITALIC = ["Noto Sans Italic"]
 
-function mapPalette(dark: boolean): Palette {
+// Keep the geometry, labels and attribution identical when changing looks.
+const ORBIT_NIGHT: Palette = {
+  ...DARK, space: "#050e1a", land: "#152b43", water: "#071624", green: "#164044", sand: "#2c3940",
+  road: "#26405b", roadMajor: "#415e7c", roadCasing: "#0f2137", rail: "#355371", boundary: "#456286",
+  building: "#1c334d", buildingTop: "#365370", label: "#e2f0ff", labelMuted: "#afc9e5",
+  labelWater: "#7caed8", halo: "rgba(5,14,26,.86)", horizon: "#23527d",
+}
+const ORBIT_DAY: Palette = {
+  ...LIGHT, space: "#edf3fa", land: "#dce7f2", water: "#9ebfde", green: "#c0dbd3",
+  road: "#eff6ff", roadCasing: "#c4d4e4", building: "#ccdaeb", buildingTop: "#edf4fb",
+  label: "#112c49", labelMuted: "#425b75", labelWater: "#234e75", halo: "#eff6ff", horizon: "#bad6f3",
+}
+
+function mapPalette(dark: boolean, orbit = false): Palette {
+  if (orbit) return dark ? ORBIT_NIGHT : ORBIT_DAY
   return dark ? DARK : LIGHT
 }
 
-export function buildMapStyle(dark: boolean, opts: { labels?: boolean } = {}): StyleSpecification {
+export function buildMapStyle(dark: boolean, opts: { labels?: boolean; orbit?: boolean; postcard?: boolean } = {}): StyleSpecification {
   const labels = opts.labels !== false
-  const p = mapPalette(dark)
+  const palette = mapPalette(dark, opts.orbit)
+  // Minor roads vanish at postcard scale. Ink the arterial network and
+  // waterways with the chart's existing boundary and hydrographic inks.
+  const p = opts.postcard
+    ? { ...palette, roadMajor: palette.boundary, water: palette.labelWater }
+    : palette
   const road = (
     id: string,
     classes: string[],
@@ -138,7 +157,14 @@ export function buildMapStyle(dark: boolean, opts: { labels?: boolean } = {}): S
       "fog-ground-blend": 0.4,
       "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, dark ? 0.9 : 0.6, 5, dark ? 0.6 : 0.35, 7, 0],
     },
-    light: { anchor: "viewport", position: [1.4, 210, 38], intensity: dark ? 0.35 : 0.5, color: "#ffffff" },
+    // Raking light only at street scale, where the chart has room
+    // for relief. Keep the compass and street labels independent of it.
+    light: {
+      anchor: "viewport",
+      position: [1.4, 210, 48],
+      intensity: ["interpolate", ["linear"], ["zoom"], 13.2, 0.25, 15, dark ? 0.42 : 0.56],
+      color: dark ? "#d6e6ff" : "#fff6e9",
+    },
     glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     sources: {
       omt: {
@@ -248,7 +274,17 @@ export function buildMapStyle(dark: boolean, opts: { labels?: boolean } = {}): S
             14.2,
             ["coalesce", ["get", "render_height"], 6],
           ],
-          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          // Raised floors must rise with their roofs. A fixed base can
+          // otherwise sit above the interpolated roof during a zoom.
+          "fill-extrusion-base": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            13.2,
+            0,
+            14.2,
+            ["coalesce", ["get", "render_min_height"], 0],
+          ],
           "fill-extrusion-opacity": dark ? 0.92 : 0.9,
           "fill-extrusion-vertical-gradient": true,
         },
@@ -256,6 +292,7 @@ export function buildMapStyle(dark: boolean, opts: { labels?: boolean } = {}): S
       {
         id: "water-label",
         type: "symbol",
+        minzoom: 0.6,
         source: "omt",
         "source-layer": "water_name",
         filter: ["==", ["geometry-type"], "Point"],
@@ -278,12 +315,12 @@ export function buildMapStyle(dark: boolean, opts: { labels?: boolean } = {}): S
           "symbol-placement": "line",
           "text-field": NAME as never,
           "text-font": REGULAR,
-          "text-size": 10.5,
+          "text-size": 12,
           "text-letter-spacing": 0.04,
         },
-        paint: { "text-color": p.labelMuted, "text-halo-color": p.halo, "text-halo-width": 1.2 },
+        paint: { "text-color": p.labelMuted, "text-halo-color": p.halo, "text-halo-width": 1.6 },
       },
-      place("place-hood", ["suburb", "neighbourhood", "quarter"], [[11, 9.5], [15, 12]], {
+      place("place-hood", ["suburb", "neighbourhood", "quarter"], [[11, 10], [15, 13]], {
         minzoom: 11,
         color: p.labelMuted,
         upper: true,
@@ -300,6 +337,7 @@ export function buildMapStyle(dark: boolean, opts: { labels?: boolean } = {}): S
         spacing: 0.14,
       }),
       place("place-country", ["country"], [[1, 8.5], [5, 13]], {
+        minzoom: 0.6,
         maxzoom: 7,
         color: p.labelMuted,
         upper: true,

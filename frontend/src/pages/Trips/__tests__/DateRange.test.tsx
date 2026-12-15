@@ -46,7 +46,7 @@ describe("formatRangeLong", () => {
 })
 
 describe("DateRange", () => {
-  it("summarises the range on a closed trigger", () => {
+  it("summarizes the range on a closed trigger", () => {
     render(<Host />)
     expect(trigger()).toHaveAccessibleName("Dates: Fri, Dec 4 → Tue, Dec 8, 5 days. Change dates")
     expect(trigger()).toHaveTextContent("Fri, Dec 4 → Tue, Dec 8")
@@ -126,7 +126,7 @@ describe("DateRange", () => {
     expect(trigger()).toHaveFocus()
   })
 
-  it("orders the two clicks, so picking backwards still gives a valid range", () => {
+  it("orders the two clicks, so picking backward still gives a valid range", () => {
     render(<Host />)
     fireEvent.click(trigger())
     fireEvent.click(day("Monday, December 14, 2026"))
@@ -143,7 +143,7 @@ describe("DateRange", () => {
     expect(trigger()).toHaveAccessibleName("Dates: Sun, Dec 20, 1 day. Change dates")
   })
 
-  it("previews the range while hovering towards the last day", () => {
+  it("previews the range while hovering toward the last day", () => {
     render(<Host />)
     fireEvent.click(trigger())
     fireEvent.click(day("Thursday, December 10, 2026"))

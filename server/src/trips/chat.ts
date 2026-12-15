@@ -13,7 +13,7 @@
 //     status comes from.
 //   · Function calls carry opaque `thoughtSignature`s, which must be replayed
 //     unchanged when a function response is sent back. Thought parts are
-//     hidden from the traveller.
+//     hidden from the traveler.
 //   · `thinkingLevel` LOW is the floor. `maxOutputTokens` includes thinking
 //     tokens, so a small cap can finish with MAX_TOKENS and no text.
 //   · Follow-up chips are a separate, cheap structured call made after the
@@ -23,7 +23,7 @@
 //   googleSearch (built in)   facts that change: closures, strikes, events
 //   find_places               Google Places: real venues, hours, the walk
 //   get_directions            Google Routes: transit lines, walk, drive
-//   propose_changes           a validated batch the traveller applies
+//   propose_changes           a validated batch the traveler applies
 // It never edits the trip. Events: text deltas (JSON strings), then
 // {meta} {status} {places} {proposal} {sources} {followups}, then [DONE].
 
@@ -31,9 +31,9 @@ import { streamSSE } from "hono/streaming"
 import { redactPrivate } from "./privateText"
 import type { Context } from "hono"
 import { sourcesFromGrounding, type ConciergeSource, type GeminiGrounding, type PlaceGeocoder } from "../geminiGrounding"
-import { mergeGeminiGrounding, readGeminiAgentRound, type GeminiFunctionCall } from "../geminiStream"
+import { mergeGeminiGrounding, readGeminiAgentRound, textFromGeminiParts, type GeminiFunctionCall, type GeminiPart } from "../geminiStream"
 import { fetchGeminiWithTransientRetry } from "../geminiTools"
-import { fetchGeminiModel, GEMINI_BASE, GEMINI_MODEL, geminiThinking } from "../igPlaces/gemini"
+import { GEMINI_BASE, GEMINI_MODEL, geminiThinking } from "../igPlaces/gemini"
 import { LRU } from "../igPlaces/lru"
 import { withSsePings } from "../ssePing"
 import { fetchOpenMeteoWeather, fmtMoney, fmtTotals, type WeatherFetcher } from "./ai"
@@ -44,6 +44,7 @@ import {
   describeWalk,
   FIND_PLACES_DECLARATION,
   GET_DIRECTIONS_DECLARATION,
+  MAX_ROUTE_LINKS,
   itemPoint,
   onTrip,
   PROPOSE_CHANGES_DECLARATION,
@@ -62,6 +63,21 @@ import { analyseDay, describeSignals, weekday } from "./signals"
 import { tripLatLngHint } from "./latLngHint"
 
 export { tripLatLngHint }
+
+// A model round can ask for the same route or place twice. Share only the
+// pending provider request within this turn (one abort signal), so each tool
+// still computes its own hours, position, timing and citation allowance.
+function shareLookup<Input, Output>(lookup: (input: Input) => Promise<Output>) {
+  const pending = new Map<string, Promise<Output>>()
+  return (input: Input) => {
+    const key = JSON.stringify(input)
+    const existing = pending.get(key)
+    if (existing) return existing
+    const request = lookup(input).finally(() => pending.delete(key))
+    pending.set(key, request)
+    return request
+  }
+}
 
 const MAX_NOTE = 400
 const MAX_TITLE = 80
@@ -145,7 +161,7 @@ function fmtPlanning(trip: Trip): string | null {
   else if (trip.budget) lines.push(`Budget currency: ${trip.budget.currency} (no total set)`)
   if (costs.length) lines.push(`Planned stop costs: ${fmtTotals(costs)} across ${costs.length} stops`)
   if (expenses.length) lines.push(`Spent so far (logged expenses): ${fmtTotals(expenses)} in ${expenses.length} entries`)
-  if (trip.party?.length) lines.push(`Travellers: ${trip.party.map((p) => clip(p.name, 40)).join(", ")}`)
+  if (trip.party?.length) lines.push(`Travelers: ${trip.party.map((p) => clip(p.name, 40)).join(", ")}`)
   const checklist = trip.checklist ?? []
   if (checklist.length) {
     const open = checklist.filter((c) => !c.done)
@@ -252,10 +268,10 @@ export function tripPhase(
     Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
   if (today < trip.startDate) {
     const n = days(today, trip.startDate)
-    return { today, clock, phase: "before", line: `The trip has not started: it begins in ${n} day${n === 1 ? "" : "s"}. The traveller is planning.` }
+    return { today, clock, phase: "before", line: `The trip has not started: it begins in ${n} day${n === 1 ? "" : "s"}. The traveler is planning.` }
   }
   if (today > trip.endDate) {
-    return { today, clock, phase: "after", line: "The trip is over. The traveller is looking back, or reusing the plan." }
+    return { today, clock, phase: "after", line: "The trip is over. The traveler is looking back, or reusing the plan." }
   }
   const index = trip.days.findIndex((d) => d.date === today)
   const day = index >= 0 ? trip.days[index] : undefined
@@ -265,13 +281,13 @@ export function tripPhase(
     phase: "during",
     todayId: day?.id,
     line: day
-      ? `The trip is under way: today is Day ${index + 1} of ${trip.days.length} (dayId=${day.id}). The traveller is probably there now, on a phone.`
+      ? `The trip is under way: today is Day ${index + 1} of ${trip.days.length} (dayId=${day.id}). The traveler is probably there now, on a phone.`
       : "The trip is under way.",
   }
 }
 
 /**
- * Where today's plan puts the traveller at this minute: the timed stop they
+ * Where today's plan puts the traveler at this minute: the timed stop they
  * are at (or last left) and the next one. This is what "near me" and "now"
  * mean when no position was shared.
  */
@@ -362,7 +378,7 @@ export function buildTripChatContext(
   }
 
   if (focused) {
-    sections.push(`FOCUSED DAY (the traveller is looking at this day right now):\n${detail.get(focusedIndex)!}`)
+    sections.push(`FOCUSED DAY (the traveler is looking at this day right now):\n${detail.get(focusedIndex)!}`)
   }
   const rest = [...detail.entries()].filter(([i]) => i !== focusedIndex).sort(([x], [y]) => x - y)
   if (rest.length) {
@@ -406,7 +422,7 @@ export function buildTripChatSystemInstruction(
       .slice(0, 2)
       .map((s) => `${s.item.title} (Day ${s.i + 1}, itemId=${s.item.id}): ${describeWalk(here, s.point)}`)
     nowLines.push(
-      `- The traveller shared their position with this message: ${opts.location.lat.toFixed(5)}, ${opts.location.lng.toFixed(5)}. "Near me" and "here" mean this spot, and find_places searches around it by default.` +
+      `- The traveler shared their position with this message: ${opts.location.lat.toFixed(5)}, ${opts.location.lng.toFixed(5)}. "Near me" and "here" mean this spot, and find_places searches around it by default.` +
         (stops.length ? ` Nearest planned stops: ${stops.join("; ")}.` : ""),
     )
   } else {
@@ -423,12 +439,12 @@ export function buildTripChatSystemInstruction(
       ? `- find_places: Google Maps lookup around a stop of the trip. Use it for EVERY venue you recommend, and to check the hours of a planned stop. Pass nearItemId (the stop they will be at) plus dayId and time, so the result carries that day's hours, whether it is open then, and the walk. Prefer places that are open at the time and close to the stop; never recommend one the result marks CLOSED at that time without saying so.`
       : `- Place lookup is not available on this server: verify venues with Google Search and say that hours were not checked on Maps.`,
     tools.directions
-      ? `- get_directions: real routes (transit lines and stops, walking, driving). Use it for "how do I get", "how long", "when should we leave". Quote the line, the stops and the minutes it returns.`
+      ? `- get_directions: real routes (transit lines and stops, walking, driving). Use it for "how do I get", "how long", "when should we leave". Quote the line, the stops and the minutes it returns. Pass mode when they name one (walk, transit, drive). When it returns arrivalVsPlan, trust its on time or late verdict over your own arithmetic.`
       : null,
     tools.search
       ? `- Google Search: for anything that changes and that Maps does not know: temporary closures, strikes, events, ticket rules, prices, whether booking is needed. Say in a word where a fact came from ("per Google Maps", "the venue's site says").`
       : null,
-    `- propose_changes: the only way to change the plan. Call it whenever the traveller asks to add, move, re-time, remove or reorder something, or to plan a gap, a morning or a whole day (then it is one batch of adds with times, in clock order, lunch and dinner included when the span covers them). Do not call it for a plain recommendation question: recommended venues already appear as cards with their own Add button.`,
+    `- propose_changes: the only way to change the plan. Call it whenever the traveler asks to add, move, re-time, remove or reorder something, or to plan a gap, a morning or a whole day (then it is one batch of adds with times, in clock order, lunch and dinner included when the span covers them). Do not call it for a plain recommendation question: recommended venues already appear as cards with their own Add button.`,
     `- Call tools first, without announcing them. Never write "let me check". When several lookups are independent, call them together in one step.`,
     `- You never change the itinerary yourself. After propose_changes, say what the card will do ("The card adds …", "Apply moves …"), never "I've added" or "done".`,
     `- A stop "before" or "after" something belongs on the way: within about a 10 minute walk of that stop, or of where they are coming from (the previous stop, or the hotel for a first stop). Search around both if the first search has nothing close, and give the new stop a time that leaves room to get there.`,
@@ -436,10 +452,7 @@ export function buildTripChatSystemInstruction(
   ].filter((line): line is string => line !== null)
 
   return [
-    `You are the concierge for one private trip: ${trip.name} (${dest}, ${trip.startDate} to ${trip.endDate}). You know the destination like a long-time resident and you have the traveller's full itinerary below. You are talking to the traveller, usually on a phone, often mid-walk.`,
-    ``,
-    `NOW`,
-    ...nowLines,
+    `You are the concierge for one private trip: ${trip.name} (${dest}, ${trip.startDate} to ${trip.endDate}). You know the destination like a long-time resident and you have the traveler's full itinerary below. You are talking to the traveler, usually on a phone, often mid-walk. The NOW section at the end says when and where they are.`,
     ``,
     `HOW TO ANSWER`,
     `- Lead with the answer. The first line is the recommendation, the time, or the fact they asked for; reasons come after, briefly.`,
@@ -449,9 +462,9 @@ export function buildTripChatSystemInstruction(
     `- Distances and walking times come from the itinerary data ("↳ to …" lines), find_places and get_directions. Never estimate one yourself; if you have no figure, leave it out.`,
     `- Venues you found with find_places appear under your reply as cards (photo, rating, hours, the walk, a Maps link, an Add button). So keep addresses, review counts and links out of the text: say why the place is right and the one practical thing.`,
     `- Plain punctuation: no em dashes, no "your best bet", no exclamation marks. Use the name on the door ("Miradouro da Senhora do Monte"), not a translation.`,
-    `- Plain words for the traveller: never show field names, ids or status tokens ("itemId", "dayId", "needs_review"). Say "Friday" or "Day 2", "not confirmed yet".`,
+    `- Plain words for the traveler: never show field names, ids or status tokens ("itemId", "dayId", "needs_review"). Say "Friday" or "Day 2", "not confirmed yet".`,
     `- Short. Two to five lines for a simple question; brief bullets for options or steps; bold only the name of the place or the one thing they must not miss. Markdown only: no headings, no tables, no preamble, no sign-off, no "Great question". Do not end by offering more help or asking "Want me to…": the app shows follow-up suggestions itself.`,
-    `- Match their language. Give place names in the local script as well when it helps them show a driver or read a sign.`,
+    `- Match their language. Use American spelling in English. Give place names in the local script as well when it helps them show a driver or read a sign.`,
     `- If the question is ambiguous, answer the most likely reading and name the assumption in a few words. Ask a question only when a wrong guess would waste their time.`,
     `- An empty or thin day is a prompt to help, not to ask what they want. Say in one line that nothing is planned, then give a concrete shape for it from what you know of them: two or three real anchors with times, looked up, that fit the weekday and the hour.`,
     ``,
@@ -470,6 +483,11 @@ export function buildTripChatSystemInstruction(
     ``,
     `=== ITINERARY DATA ===`,
     buildTripChatContext(trip, dayId, now, opts.forecast ?? []),
+    // Last, because it changes every minute: everything above stays a
+    // stable prefix the model provider can cache across turns.
+    ``,
+    `NOW`,
+    ...nowLines,
   ].join("\n")
 }
 
@@ -477,7 +495,7 @@ function distance(a: LatLng, b: LatLng): number {
   return (a.lat - b.lat) ** 2 + ((a.lng - b.lng) * Math.cos((a.lat * Math.PI) / 180)) ** 2
 }
 
-/** Earlier turns as Gemini contents. Cards and proposal cards the traveller
+/** Earlier turns as Gemini contents. Cards and proposal cards the traveler
  *  saw are appended to the model turn so "the second one" can be resolved. */
 export function buildChatHistory(messages: TripChatTurn[]): Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> {
   const out: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = []
@@ -495,11 +513,11 @@ export function buildChatHistory(messages: TripChatTurn[]): Array<{ role: "user"
       if (m.proposal?.summary) {
         const state =
           m.proposal.state === "applied"
-            ? "the traveller applied it; the itinerary below already includes it"
+            ? "the traveler applied it; the itinerary below already includes it"
             : m.proposal.state === "undone"
-              ? "the traveller applied it, then undid it"
+              ? "the traveler applied it, then undid it"
               : m.proposal.state === "dismissed"
-                ? "the traveller dismissed it"
+                ? "the traveler dismissed it"
                 : "not applied yet"
         notes.push(`[Change card shown: "${m.proposal.summary}": ${state}]`)
       }
@@ -511,7 +529,7 @@ export function buildChatHistory(messages: TripChatTurn[]): Array<{ role: "user"
     if (last && last.role === role) last.parts[0]!.text += `\n\n${text}`
     else out.push({ role, parts: [{ text }] })
   }
-  // A conversation starts with the traveller.
+  // A conversation starts with the traveler.
   while (out[0]?.role === "model") out.shift()
   return out
 }
@@ -613,9 +631,9 @@ export function cleanFollowups(raw: unknown, question: string): string[] {
   return out.slice(0, 3)
 }
 
-/** The 2–3 follow-up chips, on the app model at low thinking (about 2 s,
- *  after the answer has streamed). Best effort: on any failure the reply
- *  simply has no chips. */
+const FOLLOWUPS_MODEL = "gemini-4-hydrogen"
+
+/** Best-effort follow-up chips after the answer has streamed. */
 export async function generateFollowups(args: {
   apiKey: string
   question: string
@@ -627,20 +645,21 @@ export async function generateFollowups(args: {
 }): Promise<string[]> {
   if (args.answer.trim().length < 40) return []
   const prompt = [
-    `A traveller is chatting with the concierge for their trip. ${args.phaseLine}`,
-    `Traveller: ${JSON.stringify(clip(args.question, 400))}`,
-    `Concierge: ${JSON.stringify(clip(args.answer, 1800))}`,
-    args.proposal ? `The concierge also showed a card proposing: ${JSON.stringify(clip(args.proposal, 700))} (the traveller applies it with a button, so do not suggest applying it, and do not ask which places it contains: they are listed).` : "",
-    ``,
-    `Write the 2 or 3 messages this traveller is most likely to send next, in their own voice and language, at most 8 words each.`,
-    `Each must build on this exact answer: name a place, time or option from it, or ask the obvious next practical thing (booking, getting there, an alternative, adding it to a day).`,
-    `The concierge can look up places, hours and routes, and propose changes to the itinerary. It cannot book, call, pay or message anyone, so never suggest that. Do not suggest adding something the answer says is already planned.`,
-    `No generic filler ("Tell me more", "Anything else?", "Thanks"). No repeats of the question. If the concierge declined, deflected or could not help, return [].`,
+    args.phaseLine,
+    `Traveler: ${JSON.stringify(clip(args.question, 300))}`,
+    `Concierge: ${JSON.stringify(clip(args.answer, 1200))}`,
+    args.proposal ? `Proposal: ${JSON.stringify(clip(args.proposal, 400))}. Don't ask to apply it or list its places.` : "",
+    "Write 2–3 next questions in the traveler's voice and language, at most 8 words each. Use American spelling in English. Use a specific place, time, option or practical next step from the answer.",
+    "No filler, repeats, already-planned stops, or requests for the concierge to book, call, pay or message. If it couldn't help, return [].",
   ]
     .filter(Boolean)
     .join("\n")
+  const started = performance.now()
+  const deadline = AbortSignal.timeout(6_000)
+  let stage = "fetch"
+  let outcome = "error"
   try {
-    const res = await fetchGeminiModel(args.fetchImpl ?? fetch, `${GEMINI_BASE}/models/${GEMINI_MODEL}:generateContent`, {
+    const res = await (args.fetchImpl ?? fetch)(`${GEMINI_BASE}/models/${FOLLOWUPS_MODEL}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": args.apiKey },
       body: JSON.stringify({
@@ -653,14 +672,39 @@ export async function generateFollowups(args: {
           thinkingConfig: geminiThinking("low"),
         },
       }),
-      signal: args.signal ? AbortSignal.any([args.signal, AbortSignal.timeout(6_000)]) : AbortSignal.timeout(6_000),
+      signal: args.signal ? AbortSignal.any([args.signal, deadline]) : deadline,
+      redirect: "error",
     })
-    if (!res.ok) return []
-    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
-    const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? ""
-    return cleanFollowups(JSON.parse(text), args.question)
+    if (!res.ok) {
+      outcome = `http_${res.status}`
+      void res.body?.cancel().catch(() => {})
+      return []
+    }
+    stage = "body"
+    const json = (await res.json()) as {
+      candidates?: Array<{ finishReason?: string; content?: { parts?: GeminiPart[] } }>
+      promptFeedback?: { blockReason?: string }
+    }
+    stage = "parse"
+    const candidate = json?.candidates?.[0]
+    if (candidate?.finishReason === "MAX_TOKENS") {
+      outcome = "max_tokens"
+      return []
+    }
+    const text = textFromGeminiParts(candidate?.content?.parts)
+    if (!text.trim()) {
+      outcome = json?.promptFeedback?.blockReason ? "blocked" : "no_text"
+      return []
+    }
+    const payload: unknown = JSON.parse(text)
+    const chips = cleanFollowups(payload, args.question)
+    outcome = !Array.isArray(payload) ? "invalid_shape" : chips.length > 0 ? "ok" : payload.length > 0 ? "filtered" : "empty"
+    return chips
   } catch {
+    outcome = args.signal?.aborted ? "aborted" : deadline.aborted ? "timeout" : stage === "parse" ? "invalid_json" : "error"
     return []
+  } finally {
+    console.info(`[trips-chat] followups=${outcome} stage=${stage} elapsed=${Math.round(performance.now() - started)}ms`)
   }
 }
 
@@ -691,7 +735,7 @@ export interface StreamTripChatArgs {
   prompt: string
   dayId?: string
   messages: TripChatTurn[]
-  /** Sent only when the traveller chose to share it. Never stored or logged. */
+  /** Sent only when the traveler chose to share it. Never stored or logged. */
   location?: LatLng | null
   geocode?: PlaceGeocoder | null
   /** Test seams; production reads the keys from the environment. */
@@ -700,9 +744,30 @@ export interface StreamTripChatArgs {
   fetchWeather?: WeatherFetcher | null
   fetchImpl?: typeof fetch
   now?: Date
+  /** Called once per answer with where its time went. */
+  onTiming?: (timing: ConciergeTiming) => void
 }
 
 /** Run the concierge and relay it as SSE (see the header of this file). */
+/** Where one answer's time went, in ms from the request, for the log and the
+ *  latency evals. */
+export interface ConciergeTiming {
+  forecastMs: number
+  /** The first thing the traveler sees: a status line or the first words. */
+  firstEventMs: number | null
+  /** The first words of the answer. */
+  firstTokenMs: number | null
+  /** The answer, its cards and its proposal are all out; follow-ups come after. */
+  answerMs: number | null
+  totalMs: number
+  rounds: Array<{ modelMs: number; toolsMs: number; promptTokens?: number; cachedTokens?: number }>
+  toolset: number
+  used: string[]
+}
+
+const tokens = (usage: Record<string, unknown> | undefined, key: string) =>
+  typeof usage?.[key] === "number" ? (usage[key] as number) : undefined
+
 export async function streamTripChat(c: Context, args: StreamTripChatArgs): Promise<Response> {
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) {
@@ -730,12 +795,40 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
   c.header("X-Accel-Buffering", "no")
 
   return streamSSE(c, async (stream) => {
-    const send = (payload: unknown) => stream.writeSSE({ data: JSON.stringify(payload) })
+    let firstEventAt = 0
+    const send = (payload: unknown) => {
+      if (!firstEventAt && !(payload && typeof payload === "object" && "meta" in payload)) firstEventAt = Date.now()
+      return stream.writeSSE({ data: JSON.stringify(payload) })
+    }
     let text = ""
     let firstTokenAt = 0
+    let answerAt = 0
     let model: string | undefined
     const used: string[] = []
-    const timings: string[] = []
+    let forecastMs = 0
+    let rung = 0
+    const rounds: ConciergeTiming["rounds"] = []
+    const since = (at: number) => (at ? at - started : null)
+    const report = () => {
+      const timing: ConciergeTiming = {
+        forecastMs,
+        firstEventMs: since(firstEventAt),
+        firstTokenMs: since(firstTokenAt),
+        answerMs: since(answerAt),
+        totalMs: Date.now() - started,
+        rounds,
+        toolset: rung,
+        used,
+      }
+      console.log(
+        `[trips-chat] model=${model ?? "unknown"} requested=${GEMINI_MODEL} toolset=${rung} used=${used.join(",") || "none"} ` +
+          `first=${timing.firstEventMs ?? -1}ms ttft=${timing.firstTokenMs ?? -1}ms answer=${timing.answerMs ?? -1}ms total=${timing.totalMs}ms ` +
+          `forecast=${forecastMs}ms [${rounds
+            .map((r, i) => `r${i}:${r.modelMs}+${r.toolsMs}ms${r.promptTokens != null ? ` in=${r.promptTokens}` : ""}${r.cachedTokens != null ? ` cached=${r.cachedTokens}` : ""}`)
+            .join(" ")}]`,
+      )
+      args.onTiming?.(timing)
+    }
 
     try {
       // Keep pings going through header wait AND body consumption — a long
@@ -743,8 +836,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
       await withSsePings(
         () => stream.writeSSE({ event: "ping", data: "" }),
         (async () => {
-          const forecast = fetchWeather ? await tripForecast(args.trip, phase.today, fetchWeather) : []
-          timings.push(`forecast:${Date.now() - started}`)
+          const weather = fetchWeather ? tripForecast(args.trip, phase.today, fetchWeather) : []
           const ctx: ConciergeToolContext = {
             trip: args.trip,
             dayId: args.dayId,
@@ -752,8 +844,8 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
             clock: phase.clock,
             location: args.location ?? null,
             currentStop: phase.phase === "during" ? planPosition(today, phase.clock).current : null,
-            searchPlaces,
-            routes,
+            searchPlaces: searchPlaces && shareLookup(searchPlaces),
+            routes: routes && shareLookup(routes),
             geocode: args.geocode,
             signal: upstreamSignal,
             places: new Map(),
@@ -767,19 +859,22 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
             }
           }
 
+          const history = buildChatHistory(args.messages)
+          const forecast = await weather
+          forecastMs = Date.now() - started
           const systemInstruction = buildTripChatSystemInstruction(args.trip, args.dayId, now, {
             location: args.location,
             forecast,
             tools: caps,
           })
           const contents: Array<Record<string, unknown>> = [
-            ...buildChatHistory(args.messages),
+            ...history,
             { role: "user", parts: [{ text: args.prompt }] },
           ]
           const ladder = toolLadder(caps)
-          let rung = 0
           let grounding: GeminiGrounding | undefined
           let proposal: ConciergeProposal | null = null
+          let bookingNote = false
           let finishReason: string | undefined
           let blockReason: string | undefined
           let failed = false
@@ -861,11 +956,18 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
                 await send(out)
               },
             })
-            timings.push(`r${round}:${Date.now() - roundStart}`)
+            const roundTiming = {
+              modelMs: Date.now() - roundStart,
+              toolsMs: 0,
+              promptTokens: tokens(result.usage, "promptTokenCount"),
+              cachedTokens: tokens(result.usage, "cachedContentTokenCount"),
+            }
+            rounds.push(roundTiming)
             grounding = mergeGeminiGrounding(grounding, result.grounding)
             finishReason = result.finishReason
             blockReason = result.blockReason ?? blockReason
             if (result.functionCalls.length === 0) break
+            const toolsStart = Date.now()
 
             // Lookups run together; the proposal is validated after them so
             // it can use the places they found.
@@ -891,12 +993,15 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
               await send({ status: describeToolCall(call.name, call.args, args.trip) })
               const outcome = await runProposeChanges(call.args, ctx)
               if (outcome.proposal) proposal = outcome.proposal
+              if (outcome.response.bookings) bookingNote = true
               responses.set(call, outcome.response)
             }
+            roundTiming.toolsMs = Date.now() - toolsStart
 
-            // The traveller already has the reply and the card: no need for
-            // another model round just to acknowledge the tool result.
-            if (proposal && lookups.length === 0 && text.trim().length > 0) break
+            // The traveler already has the reply and the card: no need for
+            // another model round just to acknowledge the tool result, unless
+            // the card touches a booking the reply must warn about.
+            if (proposal && lookups.length === 0 && text.trim().length > 0 && !bookingNote) break
 
             contents.push({ role: "model", parts: result.parts })
             contents.push({
@@ -910,6 +1015,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
 
           if (failed && !text.trim()) {
             await send({ error: "The concierge isn’t available right now. Try again in a moment." })
+            report()
             await stream.writeSSE({ data: "[DONE]" })
             return
           }
@@ -938,13 +1044,14 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
           // Venue cards carry their own Maps link, so sources are the web
           // pages Search read plus a link to any route that was looked up.
           const sources: ConciergeSource[] = sourcesFromGrounding(grounding).filter((s) => s.kind === "web").slice(0, 5)
-          for (const link of (ctx.routeLinks ?? []).slice(0, 2)) sources.push({ kind: "maps", title: link.title, uri: link.uri })
+          for (const link of (ctx.routeLinks ?? []).slice(0, MAX_ROUTE_LINKS)) sources.push({ kind: "maps", title: link.title, uri: link.uri })
 
           if (places.length) await send({ places })
           if (proposal) await send({ proposal })
           if (sources.length) await send({ sources })
 
           // The answer is complete; the chips can arrive a beat later.
+          answerAt = Date.now()
           await send({ status: { kind: "done" } })
           const followups = await generateFollowups({
             apiKey,
@@ -967,10 +1074,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
           })
           if (followups.length) await send({ followups })
 
-          console.log(
-            `[trips-chat] model=${model ?? "unknown"} requested=${GEMINI_MODEL} toolset=${rung} used=${used.join(",") || "none"} ` +
-              `ttft=${firstTokenAt ? firstTokenAt - started : -1}ms total=${Date.now() - started}ms [${timings.join(" ")}]`,
-          )
+          report()
           await stream.writeSSE({ data: "[DONE]" })
         })(),
       )

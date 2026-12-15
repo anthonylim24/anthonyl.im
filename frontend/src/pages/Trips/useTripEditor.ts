@@ -18,7 +18,7 @@ import {
 } from "./tripsApi"
 import { isDraftRefused, isTripConflict } from "./tripConflict"
 import { READ_TIMEOUT_MS, isNetworkError, isOffline, saveFailure, useOnline } from "./offline/network"
-import { dropDraft, keepDraft, keepDraftNow, keepTrip, readDraft, readTrip, type TripDraft } from "./offline/tripCopies"
+import { dropDraft, dropTrip, keepDraft, keepDraftNow, keepTrip, readDraft, readTrip, type TripDraft } from "./offline/tripCopies"
 import { saveOnLeave } from "./offline/leaveSave"
 import { useShowCopy, useTripsDevice } from "./offline/tripsDevice"
 import { removeItem } from "./tripEdits"
@@ -55,7 +55,7 @@ const KEEP_COPY_MS = 1_500
 /** A save that failed for want of an answer is tried again after 5 s, doubling to a minute. */
 const retryDelay = (attempt: number) => Math.min(60_000, 5_000 * 2 ** attempt)
 
-/** What went wrong with a save the traveller left behind, in a few words. */
+/** What went wrong with a save the traveler left behind, in a few words. */
 function leftReason(err: unknown): string {
   if (isTripConflict(err)) return "someone else changed the same thing"
   if (isNetworkError(err)) return "there was no connection"
@@ -133,7 +133,7 @@ export function useTripEditor() {
   const lookRef = useRef(0)
   /** Set once the trip is deleted: nothing left to save. */
   const discardedRef = useRef(false)
-  /** The document an AI run last put in place, so its changes aren't read as the traveller's. */
+  /** The document an AI run last put in place, so its changes aren't read as the traveler's. */
   const aiTripRef = useRef<Trip | null>(null)
   const settleWaiters = useRef(new Set<(s: Editor) => boolean>())
   const device = useTripsDevice()
@@ -311,7 +311,13 @@ export function useTripEditor() {
       if (now.s !== "ready" || now.sync.k !== "clean" || !(now.ai.k === "idle" || now.ai.k === "review")) return
       getTrip(readToken, tripDocId, { timeoutMs: READ_TIMEOUT_MS }).then(
         ({ trip: fresh, access: a }) => dispatch({ type: "LOADED", trip: fresh, access: a }),
-        () => undefined, // a missed refresh changes nothing; the next save still checks
+        (err: unknown) => {
+          if (err instanceof HttpStatusError && err.status === 404) {
+            const { store: dStore, owner: dOwner } = deviceRef.current
+            if (dOwner) void dropTrip(dStore, dOwner, tripDocId)
+            dispatch({ type: "ACCESS_LOST", reason: "removed", message: errorText(err) })
+          }
+        },
       )
     }
     document.addEventListener("visibilitychange", onVisible)
@@ -345,6 +351,43 @@ export function useTripEditor() {
       (err: unknown) => {
         if (isTripConflict(err)) {
           dispatch({ type: "SAVE_CONFLICT", sent, theirs: err.trip })
+          return null
+        }
+        if (err instanceof HttpStatusError && err.status === 403) {
+          const { store: dStore, owner: dOwner } = deviceRef.current
+          if (dOwner) void dropDraft(dStore, dOwner, sent.id)
+          void getTrip(readToken, sent.id, { timeoutMs: READ_TIMEOUT_MS }).then(
+            ({ trip: fresh, access: a }) => {
+              if (a === "view") {
+                dispatch({ type: "ACCESS_LOST", reason: "view", trip: fresh })
+                const text = "Your access changed to view only, so your latest edits couldn’t be saved."
+                saveNoticeRef.current = text
+                setNotice(text)
+              } else {
+                // Edit access returned before the refetch completed: clear the
+                // finished 403 save without recording it as unanswered, rebase
+                // onto fresh if needed, and resume saving.
+                dispatch({ type: "SAVE_RECOVERED", sent, trip: fresh, access: a })
+              }
+            },
+            (readErr: unknown) => {
+              if (readErr instanceof HttpStatusError && readErr.status === 404) {
+                if (dOwner) void dropTrip(dStore, dOwner, sent.id)
+                dispatch({ type: "ACCESS_LOST", reason: "removed", message: errorText(readErr) })
+              } else {
+                dispatch({ type: "ACCESS_LOST", reason: "view" })
+                const text = "Your access changed to view only, so your latest edits couldn’t be saved."
+                saveNoticeRef.current = text
+                setNotice(text)
+              }
+            },
+          )
+          return null
+        }
+        if (err instanceof HttpStatusError && err.status === 404) {
+          const { store: dStore, owner: dOwner } = deviceRef.current
+          if (dOwner) void dropTrip(dStore, dOwner, sent.id)
+          dispatch({ type: "ACCESS_LOST", reason: "removed", message: errorText(err) })
           return null
         }
         const message = errorText(err)
@@ -705,7 +748,7 @@ export function useTripEditor() {
               reason: /[.!?]$/.test(reason) ? reason : `${reason}.`,
             }
           })
-          // What couldn't be applied stays in review, to tick and try again;
+          // What couldn't be applied stays in review, to select and try again;
           // what was applied leaves the list. Not an undo step: apply never was.
           const kept = failed.length > 0 ? { ...run, appliedSuggestionIds: [...new Set([...run.appliedSuggestionIds, ...applied])] } : null
           return {
@@ -792,6 +835,10 @@ export function useTripEditor() {
   /** The trip is gone (deleted): drop unsaved edits instead of sending them. */
   const discard = useCallback(() => {
     discardedRef.current = true
+    const { store: dStore, owner: dOwner } = deviceRef.current
+    const now = stateRef.current
+    const id = now.s === "ready" || now.s === "copy" ? now.doc.id : null
+    if (dOwner && id) void dropTrip(dStore, dOwner, id)
   }, [])
 
   const publish = useCallback(() => {

@@ -6,8 +6,8 @@ import { pickOption } from "./pickOption"
 
 const OPTIONS = [
   { value: "", label: "No date" },
-  { value: "day-1", label: "Fri 10 Jul" },
-  { value: "day-2", label: "Sat 11 Jul", hint: "2 nights" },
+  { value: "day-1", label: "Fri, Jul 10" },
+  { value: "day-2", label: "Sat, Jul 11", hint: "2 nights" },
 ]
 
 function Harness({ onChange }: { onChange: (value: string) => void }) {
@@ -30,11 +30,11 @@ describe("Select", () => {
     const onChange = vi.fn()
     render(<Harness onChange={onChange} />)
     const day = screen.getByRole("combobox", { name: "Day" })
-    expect(day).toHaveTextContent("Fri 10 Jul")
+    expect(day).toHaveTextContent("Fri, Jul 10")
 
-    pickOption(day, /Sat 11 Jul/)
+    pickOption(day, /Sat, Jul 11/)
     expect(onChange).toHaveBeenLastCalledWith("day-2")
-    expect(day).toHaveTextContent("Sat 11 Jul")
+    expect(day).toHaveTextContent("Sat, Jul 11")
     expect(screen.queryByRole("listbox")).toBeNull()
 
     pickOption(day, "No date")
@@ -47,8 +47,8 @@ describe("Select", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Day" }))
     const list = screen.getByRole("listbox")
     expect(list.closest(".trips.trips-portal")).not.toBeNull()
-    await waitFor(() => expect(screen.getByRole("option", { name: "Fri 10 Jul" })).toHaveFocus())
-    expect(screen.getByRole("option", { name: /Sat 11 Jul/ })).toHaveTextContent("2 nights")
+    await waitFor(() => expect(screen.getByRole("option", { name: "Fri, Jul 10" })).toHaveFocus())
+    expect(screen.getByRole("option", { name: /Sat, Jul 11/ })).toHaveTextContent("2 nights")
   })
 
   it("shows the placeholder while nothing is chosen", () => {

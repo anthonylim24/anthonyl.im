@@ -8,15 +8,18 @@
  * make it lean toward you. Scrolling lifts it with inertia and floods the frame
  * with ink so the hero hands off to the dark section below.
  */
+import { heroDensity, QueuePressure } from '../../../three/queuePressure'
 import * as THREE from 'three/webgpu'
 import {
   Fn,
+  If,
   abs,
   color,
   cross,
   dot,
   exp,
   float,
+  fwidth,
   length,
   max,
   mix,
@@ -28,6 +31,8 @@ import {
   normalize,
   pass,
   positionGeometry,
+  positionWorld,
+  positionViewDirection,
   pow,
   reflect,
   screenUV,
@@ -70,7 +75,7 @@ const CAM_Z = 9
 const BACKDROP_Z = -2.6
 
 function paintEnvironment(): THREE.CanvasTexture {
-  // Equirect studio: warm-grey room, two long softboxes and a floor bounce.
+  // Equirect studio: warm-gray room, two long softboxes and a floor bounce.
   const w = 1024
   const h = 512
   const cv = document.createElement('canvas')
@@ -149,7 +154,8 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     onDeviceLost.call(renderer, info)
     onLost()
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, narrow() ? 1.5 : 1.75))
+  const ceiling = Math.min(window.devicePixelRatio, narrow() ? 1.5 : 1.75)
+  renderer.setPixelRatio(ceiling)
   renderer.toneMapping = THREE.NoToneMapping
   // three loses a WebGL2 fallback's context only when it made the canvas
   // itself; this one is ours, so hand the context back here. Browsers cap
@@ -183,6 +189,8 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
   normalTex.wrapS = normalTex.wrapT = THREE.RepeatWrapping
 
   const uLight = uniform(new THREE.Vector3(-0.55, 0.6, 0.6).normalize())
+  // Center, inverse projected radius and glass strain on the card.
+  const footprint = uniform(new THREE.Vector4(0, 0, 1, 0))
   const backdropMat = new THREE.MeshBasicNodeMaterial()
   {
     const albedo = texture(colorTex, uv()).rgb
@@ -190,9 +198,22 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const lambert = dot(n, uLight)
     const glint = pow(max(dot(reflect(uLight.negate(), n), vec3(0, 0, 1)), 0), 28)
     const relief = float(1).sub(n.z) // 0 on flat paper, >0 on ridges
+    // Light through a curved drop concentrates in a broken cusp on
+    // the far side of the shadow. The card's ridges break its fine edge.
+    const p = positionWorld.xy.sub(footprint.xy).mul(footprint.z)
+    const lens = p.add(uLight.xy.mul(0.46))
+    const reach = dot(lens, lens)
+    const shadow = float(1).sub(smoothstep(0.34, 1.32, reach))
+    const fold = lens.x.mul(lens.y).mul(footprint.w.add(0.32)).add(lens.x.mul(6).sin().mul(0.052))
+    const contour = reach.add(fold).add(n.x.mul(0.04))
+    const bow = float(1).sub(smoothstep(0.015, 0.18, abs(contour.sub(0.82))))
+    const far = smoothstep(-0.22, 0.57, dot(lens, uLight.xy.negate()))
+    const focus = bow.mul(far)
     backdropMat.colorNode = albedo
       .mul(lambert.mul(0.2).add(0.88))
       .add(glint.mul(relief.mul(6).min(1)).mul(0.16))
+      .mul(mix(vec3(1), vec3(0.6, 0.65, 0.9), shadow.mul(0.64)))
+      .add(vec3(0.28, 0.26, 0.24).mul(focus))
   }
   const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), backdropMat)
   backdrop.position.z = BACKDROP_Z
@@ -240,6 +261,29 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
   glass.positionNode = soft.position
   glass.normalNode = transformNormalToView(paintedNormal(soft.normal, normalTex, 0.55, uPaint))
 
+  // A tall reflected window moves with the same key as the paint.
+  // Use the displaced surface, so a poke stretches the reflection too.
+  const windowLight = (normal: V3) => {
+    const ray = reflect(positionViewDirection.negate(), normalize(normal))
+    const delta = ray.sub(uLight).mul(vec3(5, 2.1, 3))
+    const d2 = dot(delta, delta)
+    const crossbar = delta.x.add(delta.y.mul(0.21))
+    const blur = max(0.04, fwidth(crossbar).mul(0.5))
+    // Integrate both edges so the reflected sash fades as it narrows.
+    const edge = (x: number) => smoothstep(blur.negate(), blur, crossbar.add(x))
+    const sash = float(1).sub(edge(0.08).sub(edge(-0.08)))
+    const pane = float(1).sub(smoothstep(0.55, 0.83, d2)).mul(sash.mul(0.62).add(0.38))
+    const grazing = float(1).sub(dot(normalize(normal), positionViewDirection).clamp(0, 1))
+    const rim = grazing.mul(grazing).mul(grazing)
+    const strip = smoothstep(0.68, 0.97, ray.x.sub(ray.y.mul(0.45)))
+    const window = vec3(1, 0.98, 0.94).mul(exp(d2.mul(-0.85)).mul(0.14).add(pane.mul(0.68)))
+    return window.add(vec3(0.8, 0.88, 1).mul(strip.mul(0.23).add(rim.mul(0.52))))
+  }
+  const smoothView = transformNormalToView(soft.normal)
+  glass.emissiveNode = windowLight(smoothView)
+  // The long path at a grazing angle picks up more of the ink tint.
+  glass.colorNode = mix(color('#a1b2ff'), vec3(1), smoothstep(0.03, 0.44, dot(normalize(smoothView), positionViewDirection)))
+
   const RADIUS_GEO = narrow() ? [128, 96] : [192, 144]
   const droplet = new THREE.Mesh(new THREE.SphereGeometry(1, RADIUS_GEO[0], RADIUS_GEO[1]), glass)
   scene.add(droplet)
@@ -247,18 +291,48 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
   // ── Ink core: suspended pigment, refracted by the droplet ────────
   const coreMat = new THREE.MeshBasicNodeMaterial()
   {
-    const q = normalGeometry.mul(1.1).add(vec3(0, 0, T.mul(0.05)))
+    // Advect the pigment on the vertices of a folded surface. Only
+    // the linework runs per fragment. It stays sharp through the lens.
+    const t = T.mul(0.12)
+    const q = normalGeometry.mul(1.15).add(vec3(0, 0, t))
     const warp = mx_fractal_noise_vec3(q, 2, 2, 0.5)
-    const f = mx_fractal_noise_float(q.add(warp.mul(1.1)).add(T.mul(0.04)), 3, 2, 0.5)
-    const ultra = color('#2433E0')
-    const deep = color('#151E8F')
-    const pale = color('#A3ACFF')
-    let c: V3 = mix(deep, ultra, smoothstep(-0.25, 0.25, f))
-    c = mix(c, pale, smoothstep(0.32, 0.55, f))
-    coreMat.colorNode = c
+    const f = mx_fractal_noise_float(q.add(warp.mul(0.86)).add(t), 2, 2, 0.5)
+    coreMat.positionNode = positionGeometry.mul(f.mul(0.29).add(1)).add(warp.mul(0.12))
+    const ink = varying(f.add(normalGeometry.y.mul(0.7)).add(warp.x.mul(0.35)))
+    const phase = ink.mul(15).add(ink.mul(7).sin().mul(0.83))
+    const unresolved = smoothstep(0.6, Math.PI, fwidth(phase))
+    const wave = phase.sin()
+    const ridge = mix(smoothstep(0.8, 1, wave), 0.14, unresolved).mul(smoothstep(-0.72, 0.55, ink))
+    const wash = smoothstep(-0.55, 0.65, ink.add(wave.mul(float(1).sub(unresolved)).mul(0.18)))
+    const body = mix(color('#070e68'), color('#3048ff'), wash)
+    coreMat.colorNode = mix(body, color('#c4d5ff'), ridge.mul(0.84))
   }
-  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 6), coreMat)
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 14), coreMat)
   scene.add(core)
+
+  // A tapering sheet of pigment winds off the core in three dimensions.
+  // Twist it through the lens in the transmission pass, so the near
+  // folds hide the far ones without a transparent sorting pass.
+  const plumeMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
+  {
+    const along = uv().x
+    const spread = along.mul(Math.PI).sin()
+    const across = uv().y.sub(0.5)
+    const turn = along.mul(10.6).add(T.mul(0.17))
+    const curl = turn.mul(1.72).add(T.mul(0.31))
+    const width = across.mul(spread).mul(0.17)
+    const r = spread.mul(0.32).add(0.21).add(curl.sin().mul(0.048)).add(width.mul(curl.cos()))
+    plumeMat.positionNode = vec3(
+      turn.cos().mul(r),
+      turn.sin().mul(r).mul(0.52).add(width).add(curl.sin().mul(0.064)),
+      turn.sin().mul(r).mul(0.82).sub(width.mul(curl.sin())),
+    )
+    const line = smoothstep(0.26, 0.5, abs(across))
+    const thread = smoothstep(0.56, 1, across.mul(24).add(turn).sin())
+    plumeMat.colorNode = mix(color('#1722aa'), color('#9fbcff'), line.mul(0.67).add(thread.mul(0.3)))
+  }
+  const plume = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 128, 4), plumeMat)
+  scene.add(plume)
 
   // ── Satellite droplets: idle wobble only, trail the main drop ────
   const satGlass = new MeshTransmissionNodeMaterial({
@@ -280,6 +354,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const s = softSurface(satRadial, vec3(0, 1, 0), float(0))
     satGlass.positionNode = s.position
     satGlass.normalNode = transformNormalToView(s.normal)
+    satGlass.emissiveNode = windowLight(transformNormalToView(s.normal))
   }
   const satGeo = new THREE.SphereGeometry(1, 64, 48)
   const satellites = [
@@ -308,9 +383,14 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     // grows with scroll, a thin ultramarine bleed ahead of it, and a band of
     // pigment just inside. A sliver of ink always holds the bottom edge.
     const yb = float(1).sub(st.y)
-    const n = mx_fractal_noise_float(vec3(st.x.mul(uAspect).mul(2.4), st.y.mul(2.4), T.mul(0.035)), 4, 2, 0.5)
-    const front = uDissolve.mul(1.25).add(0.05).add(n.mul(uDissolve.mul(0.1).add(0.035)))
-    const e = yb.sub(front)
+    // Only the advancing edge needs four octaves of noise. Leave room
+    // on either side for the noise envelope, bleed and pigment band.
+    const width = uDissolve.mul(0.1).add(0.035)
+    const e = yb.sub(uDissolve.mul(1.25).add(0.05)).toVar()
+    If(abs(e).lessThan(width.mul(3).add(0.04)), () => {
+      const n = mx_fractal_noise_float(vec3(st.x.mul(uAspect).mul(2.4), st.y.mul(2.4), T.mul(0.035)), 4, 2, 0.5)
+      e.subAssign(n.mul(width))
+    })
     const ink = float(1).sub(smoothstep(-0.002, 0.002, e))
     const bleed = float(1).sub(smoothstep(0, 0.018, e)).mul(float(1).sub(ink)).mul(0.22)
     const band = smoothstep(-0.03, -0.002, e).mul(ink)
@@ -342,7 +422,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const dist = CAM_Z - BACKDROP_Z
     const bh = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * dist * BACKDROP_OVERSCAN
     backdrop.scale.set(bh * camera.aspect, bh, 1)
-    // Desktop: droplet sits right of the headline. Portrait: lower centre.
+    // Desktop: droplet sits right of the headline. Portrait: lower center.
     const t = layoutBlend(camera.aspect)
     home.set(THREE.MathUtils.lerp(0, halfW * 0.48, t), THREE.MathUtils.lerp(-halfH * 0.55, 0.05, t), 0)
     R = THREE.MathUtils.lerp(Math.min(halfW * 0.5, halfH * 0.25), Math.min(halfH * 0.46, halfW * 0.28), t)
@@ -472,7 +552,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const sub = 3
     const h = dt / sub
     for (let i = 0; i < sub; i++) {
-      // Centre of mass: underdamped spring toward target.
+      // Center of mass: underdamped spring toward target.
       tmp.copy(target).sub(pos).multiplyScalar(dragging ? 90 : 38).addScaledVector(vel, dragging ? -13 : -6.5)
       vel.addScaledVector(tmp, h)
       pos.addScaledVector(vel, h)
@@ -517,10 +597,16 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
 
     droplet.position.copy(pos)
     droplet.scale.setScalar(R)
-    const coreR = R * 0.28
+    const projection = (CAM_Z - BACKDROP_Z) / (CAM_Z - pos.z)
+    footprint.value.set(pos.x * projection, pos.y * projection, 1 / (R * projection), uStretch.value)
+    const coreR = R * 0.325
     coreOff.clampLength(0, R * 0.42)
     core.position.copy(pos).add(coreOff).setZ(pos.z - R * 0.08)
     core.scale.setScalar(coreR)
+    // The outer fold lags behind the heavier drop as the core sloshes.
+    plume.position.copy(pos).addScaledVector(coreOff, 0.52)
+    plume.scale.setScalar(R * 0.86)
+    plume.rotation.z = 0.53 + coreOff.y * 0.26
     if (!reducedMotion) core.rotation.y = clock * 0.12
 
     for (const sat of satellites) {
@@ -546,12 +632,39 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
 
   for (const sat of satellites) sat.pos.copy(home).addScaledVector(sat.home, R)
 
+  const queue = (renderer.backend as { device?: GPUDevice }).device?.queue
+  const pressure = new QueuePressure(queue)
+  const intervals: number[] = []
+  let windowMs = 0
+  let spare = 0
   const frame = () => {
     const now = performance.now()
-    const dt = Math.min(1 / 30, (now - last) / 1000)
+    const elapsed = now - last
+    const dt = Math.min(1 / 30, elapsed / 1000)
     last = now
     step(reducedMotion ? 0 : dt)
     pipeline.render()
+    if (queue && !reducedMotion && ceiling > 1 && !firstFrame && elapsed > 0) {
+      pressure.sample()
+      intervals.push(elapsed)
+      // A stalled display still needs relief. Limit the weight of a
+      // single hitch, keeping at least 15 samples in a slow window.
+      windowMs += Math.min(elapsed, 100)
+      if (windowMs >= 1500 || intervals.length >= 90) {
+        const ms = intervals.sort((a, b) => a - b)[intervals.length >> 1]
+        intervals.length = 0
+        windowMs = 0
+        const busy = pressure.median()
+        spare = busy > 0 && busy < 7 && ms < 18 ? spare + 1 : 0
+        const current = renderer.getPixelRatio()
+        const next = heroDensity(current, ceiling, ms, busy, spare)
+        if (next !== current) {
+          spare = 0
+          pressure.reset()
+          renderer.setPixelRatio(next)
+        }
+      }
+    }
     if (firstFrame) {
       firstFrame = false
       onFirstFrame()
@@ -565,6 +678,10 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
     const want = onScreen && document.visibilityState === 'visible' && !reducedMotion
     if (want === running) return
     running = want
+    windowMs = 0
+    intervals.length = 0
+    spare = 0
+    pressure.reset()
     last = performance.now()
     renderer.setAnimationLoop(want ? frame : null)
   }
@@ -606,7 +723,7 @@ export async function createHeroScene(opts: HeroSceneOptions): Promise<HeroScene
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh) o.geometry.dispose()
       })
-      for (const m of [backdropMat, glass, coreMat, satGlass]) m.dispose()
+      for (const m of [backdropMat, glass, coreMat, plumeMat, satGlass]) m.dispose()
       for (const t of [colorTex, normalTex, env]) t.dispose()
       pipeline.dispose()
       releaseRenderer()

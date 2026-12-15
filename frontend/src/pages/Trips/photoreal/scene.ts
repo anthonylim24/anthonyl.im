@@ -1,18 +1,15 @@
 import {
   BackSide,
-  CircleGeometry,
   Color,
   DirectionalLight,
   FogExp2,
   Group,
   HemisphereLight,
   Mesh,
-  MeshBasicMaterial,
   MOUSE,
   NoToneMapping,
   PerspectiveCamera,
   PMREMGenerator,
-  RingGeometry,
   Scene,
   ShaderMaterial,
   SphereGeometry,
@@ -23,8 +20,6 @@ import {
   type WebGLRenderTarget,
 } from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
-import { Line2 } from "three/examples/jsm/lines/Line2.js"
-import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js"
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js"
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js"
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js"
@@ -36,6 +31,7 @@ import {
   cameraPosition,
   chooseBearing,
   DEG,
+  entryPose,
   easeInOutCubic,
   easeOutQuart,
   fitDistance,
@@ -60,6 +56,9 @@ import { detectTier } from "./deviceTier"
 import type { Ground, GroundPalette } from "./ground"
 import { clockHour, hourIn, sunAt } from "./sun"
 import { stackLabel } from "./stops"
+import type { MapAngles } from "../map/engine"
+import { Landmark } from "./landmark"
+import { SurveyMarks } from "./surveyMarks"
 import { refreshYouAnchor } from "./terrainAnchor"
 import { YouPin, YOU_PIN_HEIGHT } from "./youPin"
 
@@ -76,6 +75,7 @@ export interface SceneStop extends LngLat {
   title: string
   /** "HH:MM", lights the scene for that hour when the stop is selected. */
   time?: string
+  category?: string
   /** A place on the day but not on its route: a small hollow pin, no number, no arcs. */
   parked?: boolean
 }
@@ -92,8 +92,9 @@ export interface SceneOptions {
   host: HTMLElement
   /** Receives the stop pins (DOM buttons). Sits over the canvas. */
   pinLayer: HTMLElement
-  /** An element inside the `.trips` token scope, for reading colours. */
+  /** An element inside the `.trips` token scope, for reading colors. */
   tokens: HTMLElement
+  mapAngles?: MapAngles
   anchor: LngLat
   apiKey?: string
   reducedMotion: boolean
@@ -111,7 +112,7 @@ export interface SceneOptions {
   onYaw: (bearing: number) => void
   onTilt: (tilted: boolean) => void
   onAttribution: (text: string) => void
-  /** The traveller grabbed the camera. */
+  /** The traveler grabbed the camera. */
   onInteract: () => void
   /** While the first view streams in: share of its tiles that have arrived, 0–1. */
   onProgress: (progress: number) => void
@@ -131,8 +132,6 @@ interface Pin {
   body: HTMLSpanElement
   /** What the badge currently reads: its own number, or a stack's range. */
   shownLabel: string
-  ring: Mesh
-  disc: Mesh
   veiled: boolean
   sx: number
   sy: number
@@ -163,6 +162,11 @@ const NOTHING_GRACE_MS = 36_000
 const UNSNAPPED_GRACE_MS = 5000
 /** Occlusion only means something up close; from high up every pin "hides" behind a hill. */
 const VEIL_RANGE_M = 1400
+const AMBER = new Color(0xffb476)
+const HONEY = new Color(0xffc49a)
+const TWILIGHT = new Color(0x645780)
+const VIOLET = new Color(0x907fa2)
+const COOL = new Color(0xb8c9ed)
 const ORBIT_RATE = 1.5 * DEG
 const ORBIT_SECONDS = 48
 const PIN_GAP_PX = 34
@@ -182,14 +186,15 @@ export class PhotorealScene {
   private readonly quality: AdaptiveQuality
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 0.9)
   private readonly sun = new DirectionalLight(0xffffff, 2.2)
+  private readonly ink = new Color()
+  private readonly lightDir = new Vector3()
+  private lightHeight = 1
+  private lightFade: { start: number; from: Vector3; to: Vector3; fromHeight: number; toHeight: number } | null = null
   private readonly sky: Mesh
   private readonly skyMat: ShaderMaterial
   private readonly fog = new FogExp2(0xffffff, 0.00004)
-  private readonly markers = new Group()
-  private readonly ringGeo = new RingGeometry(0.78, 1, 48)
-  private readonly discGeo = new CircleGeometry(0.78, 40)
-  private readonly ringMat = new MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, fog: false })
-  private readonly discMat = new MeshBasicMaterial({ transparent: true, opacity: 0.2, depthWrite: false, fog: false })
+  private readonly landmark = new Landmark()
+  private readonly marks = new SurveyMarks()
   private stemGeo = new LineSegmentsGeometry()
   private stemCount = -1
   private readonly stemMat = new LineMaterial({ linewidth: 2, transparent: true, opacity: 0.8, fog: false })
@@ -204,7 +209,7 @@ export class PhotorealScene {
     casingDim: LineMaterial
   }
   private readonly routeGroup = new Group()
-  private legs: Array<{ geo: LineGeometry; casing: Line2; main: Line2; ghost: Line2 }> = []
+  private readonly routeGeometry: LineSegmentsGeometry[] = []
   private ground: Ground | null = null
   private palette: GroundPalette
   private pins: Pin[] = []
@@ -261,8 +266,8 @@ export class PhotorealScene {
       minDpr: 1,
       initialDpr: initialDprForTier(tier, deviceDpr),
     })
-    // The log depth buffer lets rooftops a few metres away and a skyline
-    // tens of kilometres off resolve in the same frame.
+    // The log depth buffer lets rooftops a few meters away and a skyline
+    // tens of kilometers off resolve in the same frame.
     this.renderer = new WebGLRenderer({
       antialias: true,
       alpha: false,
@@ -289,9 +294,9 @@ export class PhotorealScene {
     this.scene.add(this.hemi, this.sun, this.sun.target)
 
     this.skyMat = new ShaderMaterial({
-      uniforms: { uHorizon: { value: new Color() }, uZenith: { value: new Color() } },
+      uniforms: { uHorizon: { value: new Color() }, uZenith: { value: new Color() }, uSun: { value: new Vector3() }, uScatter: { value: new Color() } },
       side: BackSide,
-      depthTest: false,
+      depthTest: true,
       depthWrite: false,
       fog: false,
       vertexShader: /* glsl */ `
@@ -299,22 +304,33 @@ export class PhotorealScene {
         void main() {
           vDir = position;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position.z = gl_Position.w;
         }
       `,
       fragmentShader: /* glsl */ `
         uniform vec3 uHorizon;
         uniform vec3 uZenith;
+        uniform vec3 uSun;
+        uniform vec3 uScatter;
         varying vec3 vDir;
         void main() {
-          float up = clamp(normalize(vDir).y, 0.0, 1.0);
-          gl_FragColor = vec4(mix(uHorizon, uZenith, pow(up, 0.55)), 1.0);
+          vec3 ray = normalize(vDir);
+          float up = clamp(ray.y, 0.0, 1.0);
+          // Forward scattering above the haze, fading to the exact fog color at the horizon.
+          float lobe = max(dot(ray, uSun), 0.0);
+          lobe *= lobe;
+          lobe *= lobe;
+          vec3 air = uScatter * lobe * lobe * smoothstep(0., .18, up);
+          gl_FragColor = vec4(mix(uHorizon, uZenith, pow(up, 0.55)) + air, 1.0);
           #include <colorspace_fragment>
         }
       `,
     })
     this.sky = new Mesh(new SphereGeometry(1, 32, 16), this.skyMat)
     this.sky.scale.setScalar(90_000)
-    this.sky.renderOrder = -10
+    // Far plane, after the opaque city. Early depth rejection keeps
+    // atmospheric shading off the rooftops in a top-down view.
+    this.sky.renderOrder = 10
     this.sky.frustumCulled = false
     this.scene.add(this.sky)
 
@@ -334,7 +350,7 @@ export class PhotorealScene {
     this.stems.frustumCulled = false
     this.stems.renderOrder = 22
     this.stems.visible = false
-    this.scene.add(this.routeGroup, this.markers, this.stems)
+    this.scene.add(this.routeGroup, this.marks.mesh, this.landmark.mesh, this.stems)
 
     const controls = new OrbitControls(this.camera, canvas)
     controls.enableDamping = true
@@ -402,13 +418,13 @@ export class PhotorealScene {
     }
     this.ground = ground
     this.scene.add(ground.group)
-    this.applySun()
     this.setStops(stops)
     await this.warmShaders()
     if (this.disposed) return
 
     const first = this.opts.initialStopId && this.pins.some((p) => p.stop.id === this.opts.initialStopId) ? this.opts.initialStopId : null
     this.selectedId = first
+    this.applySun()
     this.goal = first ? { kind: "stop", id: first } : { kind: "all" }
     this.markSelection()
     // Behind the veil the camera already sits where it will end up, so the
@@ -425,9 +441,9 @@ export class PhotorealScene {
    *  only once their stops stand on the ground, stalled a later frame in the
    *  middle of the arrival flight. A stand-in leg warms their program. */
   private async warmShaders() {
-    const geo = new LineGeometry()
+    const geo = new LineSegmentsGeometry()
     geo.setPositions([0, 0, 0, 1, 0, 0])
-    const leg = new Line2(geo, this.lineMats.main)
+    const leg = new LineSegments2(geo, this.lineMats.main)
     this.routeGroup.add(leg)
     try {
       await Promise.race([this.renderer.compileAsync(this.scene, this.camera), new Promise((resolve) => setTimeout(resolve, WARM_MAX_MS))])
@@ -442,7 +458,6 @@ export class PhotorealScene {
   setStops(stops: readonly SceneStop[]) {
     for (const pin of this.pins) {
       pin.button.remove()
-      this.markers.remove(pin.ring, pin.disc)
     }
     const previous = new Map(this.pins.map((p) => [p.stop.id, p]))
     this.pins = stops.map((stop) => {
@@ -460,18 +475,17 @@ export class PhotorealScene {
       const name = document.createElement("span")
       name.className = "photoreal-pin__name"
       name.textContent = stop.title
+      if (!stop.parked && stop.time && clockHour(stop.time) !== null) {
+        const clock = document.createElement("span")
+        clock.className = "photoreal-pin__time"
+        clock.textContent = stop.time
+        name.prepend(clock)
+        button.setAttribute("aria-label", `Stop ${stop.label} at ${stop.time}: ${stop.title}`)
+      }
       name.setAttribute("aria-hidden", "true")
       button.append(body, name)
       button.addEventListener("click", () => this.opts.onSelect(stop.id))
       this.opts.pinLayer.appendChild(button)
-      const ring = new Mesh(this.ringGeo, this.ringMat)
-      const disc = new Mesh(this.discGeo, this.discMat)
-      for (const mesh of [ring, disc]) {
-        mesh.rotation.x = -Math.PI / 2
-        mesh.renderOrder = 20
-        mesh.visible = false
-      }
-      this.markers.add(ring, disc)
       return {
         stop,
         local,
@@ -481,8 +495,6 @@ export class PhotorealScene {
         button,
         body,
         shownLabel: stop.label,
-        ring,
-        disc,
         veiled: false,
         sx: 0,
         sy: 0,
@@ -492,10 +504,9 @@ export class PhotorealScene {
       }
     })
     if (this.selectedId && !this.pins.some((p) => p.stop.id === this.selectedId)) this.selectedId = null
+    if (this.ready || this.arrival) this.applySun()
     this.snapWanted = true
-    this.routeStale = true
     this.markSelection()
-    this.invalidate()
   }
 
   /** Select a stop and fly to it; `null` returns to the whole day. */
@@ -504,8 +515,8 @@ export class PhotorealScene {
     const pin = id ? this.pins.find((p) => p.stop.id === id) : undefined
     const previous = this.selectedId
     this.selectedId = pin ? pin.stop.id : null
-    this.markSelection()
-    this.applySun()
+    if (previous !== this.selectedId) this.markSelection()
+    this.applySun(previous !== this.selectedId)
     if (this.arrival && !this.ready) {
       // Still arriving: retarget the arrival instead of starting a second flight.
       this.goal = pin ? { kind: "stop", id: pin.stop.id } : { kind: "all" }
@@ -532,7 +543,7 @@ export class PhotorealScene {
     for (const pin of this.pins) pin.button.classList.toggle("atlas-pin--hot", pin.stop.id === id)
   }
 
-  /** Re-read the theme's colours (call after the light / dark class flips). */
+  /** Re-read the theme's colors (call after the light / dark class flips). */
   setTheme() {
     this.palette = this.readPalette()
     this.applyPalette()
@@ -556,7 +567,7 @@ export class PhotorealScene {
     return !tilted
   }
 
-  /** Stop any camera move the traveller didn't ask for (the idle orbit). */
+  /** Stop any camera move the traveler didn't ask for (the idle orbit). */
   rest() {
     this.orbitUntil = 0
   }
@@ -569,7 +580,7 @@ export class PhotorealScene {
     if (this.goal && this.ready && !this.flight) this.fly(this.poseFor(this.goal, this.currentPose().bearing), 0.5, easeInOutCubic, true)
   }
 
-  /** Show the traveller at a real position, or hide them with `null`. */
+  /** Show the traveler at a real position, or hide them with `null`. */
   setUser(coords: LngLat | null) {
     if (this.disposed) return
     if (!coords) {
@@ -610,7 +621,7 @@ export class PhotorealScene {
     this.invalidate()
   }
 
-  /** Fly to the traveller, if they are on the map. */
+  /** Fly to the traveler, if they are on the map. */
   showUser() {
     if (!this.youLocal || !this.ground) return
     const pose = this.currentPose()
@@ -639,10 +650,8 @@ export class PhotorealScene {
     this.ground?.dispose()
     this.you?.dispose()
     this.env?.dispose()
-    this.ringGeo.dispose()
-    this.discGeo.dispose()
-    this.ringMat.dispose()
-    this.discMat.dispose()
+    this.marks.dispose()
+    this.landmark.dispose()
     this.stemGeo.dispose()
     this.stemMat.dispose()
     Object.values(this.lineMats).forEach((m) => m.dispose())
@@ -684,8 +693,8 @@ export class PhotorealScene {
     ;(this.skyMat.uniforms.uZenith!.value as Color).copy(zenith)
     this.fog.color.copy(horizon)
     this.renderer.setClearColor(horizon, 1)
-    this.ringMat.color.copy(accent)
-    this.discMat.color.copy(accent)
+    this.marks.accent.copy(accent)
+    this.marks.paper.copy(raised)
     this.stemMat.color.copy(p.dark ? raised.clone().lerp(new Color(p.ink), 0.75) : new Color(p.ink))
     this.lineMats.main.color.copy(accent)
     this.lineMats.mainHot.color.copy(accent)
@@ -697,23 +706,46 @@ export class PhotorealScene {
     this.you?.setDim(p.dark)
   }
 
-  private applySun() {
+  private applySun(blend = false) {
     const selected = this.pins.find((p) => p.stop.id === this.selectedId)
     let sun = sunAt({ hour: clockHour(selected?.stop.time) ?? this.hour, latDeg: this.opts.anchor.lat, date: this.opts.date })
     // Planning at midnight shouldn't mean a day theme lit by the moon: with
     // the light theme and no sun, borrow a mid-morning one.
     if (sun.belowHorizon && !this.palette.dark) sun = sunAt({ hour: 10.5, latDeg: this.opts.anchor.lat, date: this.opts.date })
+    const to = new Vector3().copy(sun.dir)
+    if (blend && this.ready && !this.opts.reducedMotion && !this.lightDir.equals(to)) {
+      this.lightFade = { start: performance.now(), from: this.lightDir.clone(), to, fromHeight: this.lightHeight, toHeight: sun.height }
+    } else {
+      this.lightFade = null
+      this.lightDir.copy(to)
+      this.lightHeight = sun.height
+      this.paintLight()
+    }
+    this.invalidate()
+  }
+
+  private paintLight() {
     // The clock sets where the light comes from; the theme sets its mood.
     const night = this.palette.dark
-    const warm = new Color("#fffaf2").lerp(new Color("#ffd9ae"), (1 - sun.height) * 0.45)
-    this.sun.color.copy(night ? new Color("#b9c8e6") : warm)
+    const dusk = (1 - this.lightHeight) ** 2
+    // Grade from the original palette on every selection. Repeated stops
+    // must not accumulate tint or leave a seam at the fog horizon.
+    const horizon = this.skyMat.uniforms.uHorizon!.value as Color
+    horizon.set(this.palette.canvas)
+    if (night) horizon.lerp(this.ink.set(this.palette.ink), 0.09).lerp(TWILIGHT, dusk * 0.22)
+    else horizon.lerp(HONEY, dusk * 0.68)
+    this.fog.color.copy(horizon)
+    this.renderer.setClearColor(horizon, 1)
+    this.sun.color.set(night ? 0xb9c8e6 : 0xfffaf2)
+    if (!night) this.sun.color.lerp(AMBER, dusk * 0.8)
+    ;(this.skyMat.uniforms.uSun!.value as Vector3).copy(this.lightDir)
+    ;(this.skyMat.uniforms.uScatter!.value as Color).copy(this.sun.color).multiplyScalar(night ? 0.045 : 0.19 - 0.1 * this.lightHeight)
     this.sun.intensity = night ? 1.3 : 2.3
-    this.sun.position.set(sun.dir.x * 6000, sun.dir.y * 6000, sun.dir.z * 6000)
-    this.hemi.color.set(night ? "#5d6a85" : "#f6f8fc")
-    this.hemi.groundColor.set(night ? "#1c2028" : "#d9d5cc")
+    this.sun.position.set(this.lightDir.x * 6000, this.lightDir.y * 6000, this.lightDir.z * 6000)
+    this.hemi.color.set(night ? 0x5d6a85 : 0xf6f8fc).lerp(night ? VIOLET : COOL, dusk * 0.42)
+    this.hemi.groundColor.set(night ? 0x1c2028 : 0xd9d5cc)
     this.hemi.intensity = night ? 0.9 : 1.35
-    this.ground?.setSun(sun.dir)
-    this.invalidate()
+    this.ground?.setSun(this.lightDir, dusk)
   }
 
   // ── Camera ──────────────────────────────────────────────────────────────
@@ -848,8 +880,7 @@ export class PhotorealScene {
     if (fly && this.opts.reducedMotion) this.applyPose(arrival.pose)
     else if (fly) {
       const stop = this.goal?.kind === "stop"
-      // A short settle from a little higher and off-axis: enough to arrive, not enough to need other tiles.
-      this.applyPose({ ...arrival.pose, distance: arrival.pose.distance * 1.4, tilt: Math.max(TILT_FLAT, arrival.pose.tilt - 14 * DEG), bearing: arrival.pose.bearing - 16 * DEG })
+      this.applyPose(entryPose(arrival.pose, this.opts.mapAngles))
       this.fly(arrival.pose, 2.4, easeOutQuart, false, () => {
         if (stop) this.orbitUntil = performance.now() + ORBIT_SECONDS * 1000
       })
@@ -859,33 +890,44 @@ export class PhotorealScene {
   // ── Stops: pins, stems, rings, route ────────────────────────────────────
 
   private markSelection() {
+    this.landmark.select(this.pins.find((p) => p.stop.id === this.selectedId)?.stop.category)
     for (const pin of this.pins) {
       const on = pin.stop.id === this.selectedId
       pin.button.classList.toggle("atlas-pin--active", on)
       if (on) pin.button.setAttribute("aria-current", "true")
       else pin.button.removeAttribute("aria-current")
     }
-    const at = this.routed().findIndex((p) => p.stop.id === this.selectedId)
-    this.legs.forEach((leg, i) => {
-      // Leg i runs from stop i to stop i + 1.
-      const hot = at >= 0 && (i === at || i === at - 1)
-      // With a stop selected, its own legs lead and the rest of the day recedes.
-      const dim = at >= 0 && !hot
-      leg.main.material = hot ? this.lineMats.mainHot : dim ? this.lineMats.mainDim : this.lineMats.main
-      leg.casing.material = hot ? this.lineMats.casingHot : dim ? this.lineMats.casingDim : this.lineMats.casing
-      leg.ghost.visible = leg.main.visible && !dim
-      leg.main.renderOrder = hot ? 16 : 14
-      leg.casing.renderOrder = hot ? 15 : 13
-    })
+    this.routeStale = true
     this.invalidate()
   }
 
   private clearLegs() {
-    for (const leg of this.legs) {
-      this.routeGroup.remove(leg.casing, leg.main, leg.ghost)
-      leg.geo.dispose()
+    this.routeGroup.clear()
+    for (const geo of this.routeGeometry) geo.dispose()
+    this.routeGeometry.length = 0
+  }
+
+  // Independent segment pairs keep disjoint legs separate. Share one buffer
+  // across the enamel, casing and occluded silhouette of each visual weight.
+  private routeBatch(segments: number[], weight: "normal" | "hot" | "dim") {
+    if (!segments.length) return
+    const geo = new LineSegmentsGeometry().setPositions(segments)
+    this.routeGeometry.push(geo)
+    const line = (material: LineMaterial, order: number) => {
+      const mesh = new LineSegments2(geo, material)
+      mesh.frustumCulled = false
+      mesh.renderOrder = order
+      this.routeGroup.add(mesh)
     }
-    this.legs = []
+    const mats = this.lineMats
+    if (weight !== "dim") line(mats.ghost, 12)
+    if (weight === "hot") {
+      line(mats.casingHot, 15)
+      line(mats.mainHot, 16)
+    } else {
+      line(weight === "dim" ? mats.casingDim : mats.casing, 13)
+      line(weight === "dim" ? mats.mainDim : mats.main, 14)
+    }
   }
 
   /** The numbered stops, in order: what the route and the tour run through. */
@@ -898,10 +940,12 @@ export class PhotorealScene {
     this.clearLegs()
     const seen = new Set<string>()
     const route = this.routed()
+    const at = route.findIndex((pin) => pin.stop.id === this.selectedId)
+    const foreground: number[] = []
+    const background: number[] = []
     for (let i = 0; i + 1 < route.length; i++) {
       const a = route[i]!
       const b = route[i + 1]!
-      const geo = new LineGeometry()
       const key = [a.stop.id, b.stop.id].sort().join("|")
       const length = Math.hypot(b.local.x - a.local.x, b.local.z - a.local.z)
       // Same pair twice (out and back) or two stops on one spot: nothing to draw.
@@ -909,19 +953,15 @@ export class PhotorealScene {
       const grounded = this.drawUnsnapped || (a.snapped && b.snapped)
       const skip = seen.has(key) || length < 4 || !grounded
       seen.add(key)
-      geo.setPositions(arcPoints({ x: a.local.x, y: a.floor + 3, z: a.local.z }, { x: b.local.x, y: b.floor + 3, z: b.local.z }, 40))
-      const casing = new Line2(geo, this.lineMats.casing)
-      const main = new Line2(geo, this.lineMats.main)
-      const ghost = new Line2(geo, this.lineMats.ghost)
-      ghost.renderOrder = 12
-      for (const mesh of [casing, main, ghost]) {
-        mesh.frustumCulled = false
-        mesh.visible = !skip
+      if (skip) continue
+      const points = arcPoints({ x: a.local.x, y: a.floor + 3, z: a.local.z }, { x: b.local.x, y: b.floor + 3, z: b.local.z }, 40)
+      const out = at < 0 || i === at || i === at - 1 ? foreground : background
+      for (let j = 3; j < points.length; j += 3) {
+        out.push(points[j - 3]!, points[j - 2]!, points[j - 1]!, points[j]!, points[j + 1]!, points[j + 2]!)
       }
-      this.routeGroup.add(ghost, casing, main)
-      this.legs.push({ geo, casing, main, ghost })
     }
-    this.markSelection()
+    this.routeBatch(background, "dim")
+    this.routeBatch(foreground, at < 0 ? "normal" : "hot")
   }
 
   private snapOne(index: number) {
@@ -958,24 +998,29 @@ export class PhotorealScene {
       this.stemGeo = new LineSegmentsGeometry()
       if (count) this.stemGeo.setPositions(new Float32Array(count * 6))
       this.stems.geometry = this.stemGeo
+      this.marks.resize(count)
       this.stemCount = count
     }
     this.stems.visible = count > 0
     const start = this.stemGeo.getAttribute("instanceStart") as { data: { array: Float32Array; needsUpdate: boolean } } | undefined
     const positions = start?.data.array
+    let index = 0
     let at = 0
     for (const pin of this.pins) {
       const distance = Math.hypot(cam.x - pin.local.x, cam.y - pin.floor, cam.z - pin.local.z)
       const small = pin.stop.parked && pin.stop.id !== this.selectedId ? 0.6 : 1
-      const lift = Math.min(150, Math.max(5, distance * 0.05)) * small
+      const badge = this.landmark.mesh
+      const showBadge = badge.visible && pin.stop.id === this.selectedId
+      const size = Math.min(90, Math.max(3, distance * 0.029))
+      const lift = Math.min(150, Math.max(5, distance * 0.05)) * small + (showBadge ? size * 2 : 0)
+      if (showBadge) {
+        badge.position.set(pin.local.x, pin.floor + size * 0.65, pin.local.z)
+        badge.scale.setScalar(size)
+        badge.rotation.y = Math.atan2(cam.x - pin.local.x, cam.z - pin.local.z) - 0.28
+      }
       pin.head.set(pin.local.x, pin.floor + lift, pin.local.z)
       const radius = Math.min(60, Math.max(2.4, distance * 0.012)) * (pin.stop.id === this.selectedId ? 1.5 : small)
-      pin.ring.position.set(pin.local.x, pin.floor + 0.7, pin.local.z)
-      pin.ring.scale.setScalar(radius)
-      pin.ring.visible = true
-      pin.disc.position.copy(pin.ring.position)
-      pin.disc.scale.setScalar(radius)
-      pin.disc.visible = true
+      this.marks.set(index++, pin.local.x, pin.floor + 0.7, pin.local.z, radius, pin.stop.id === this.selectedId)
       if (positions) {
         positions[at++] = pin.local.x
         positions[at++] = pin.floor + 0.7
@@ -985,7 +1030,10 @@ export class PhotorealScene {
         positions[at++] = pin.local.z
       }
     }
-    if (start) start.data.needsUpdate = true
+    if (start) {
+      start.data.needsUpdate = true
+      this.marks.mesh.instanceMatrix.needsUpdate = true
+    }
   }
 
   private projectPins() {
@@ -1057,7 +1105,7 @@ export class PhotorealScene {
       }
     }
     // Every pin is its own compositor layer: rewriting an unchanged z-index or
-    // visibility each frame re-sorted and re-layerised all of them.
+    // visibility each frame re-sorted and re-layerized all of them.
     for (const pin of this.pins) {
       const on = pin.shown && leaders.has(pin)
       if (pin.styled.visible !== on) {
@@ -1116,7 +1164,7 @@ export class PhotorealScene {
     this.renderer.setPixelRatio(this.quality.dpr)
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
-    // Chrome covers part of the view: move the optical centre to the middle of what is left.
+    // Chrome covers part of the view: move the optical center to the middle of what is left.
     const dx = (this.insets.left - this.insets.right) / 2
     const dy = (this.insets.top - this.insets.bottom) / 2
     if (dx || dy) this.camera.setViewOffset(w, h, -dx, -dy, w, h)
@@ -1139,6 +1187,18 @@ export class PhotorealScene {
     this.last = now
     this.dirty = false
     let active = false
+
+    if (this.lightFade) {
+      // Both directions stay above the horizon. Normalization keeps the
+      // scattering lobe stable even when morning and evening face away.
+      const fade = this.lightFade
+      const k = easeInOutCubic(Math.max(0, Math.min(1, (now - fade.start) / 900)))
+      this.lightDir.lerpVectors(fade.from, fade.to, k).normalize()
+      this.lightHeight = fade.fromHeight + (fade.toHeight - fade.fromHeight) * k
+      this.paintLight()
+      if (k >= 1) this.lightFade = null
+      else active = true
+    }
 
     if (this.arrival && ground) {
       active = true

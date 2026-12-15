@@ -6,6 +6,9 @@ import {
   cameraPosition,
   chooseBearing,
   DEG,
+  entryPose,
+  TILT_FLAT,
+  TILT_MAX,
   fitDistance,
   flightSeconds,
   headingBetween,
@@ -22,7 +25,7 @@ import {
 const LISBON = { lat: 38.7223, lng: -9.1393 }
 const frame: Frame = { tanV: Math.tan(20 * DEG), aspect: 16 / 10, marginX: 0.8, marginTop: 0.8, marginBottom: 0.8 }
 
-/** Project a ground point through a pose; returns NDC relative to the optical centre. */
+/** Project a ground point through a pose; returns NDC relative to the optical center. */
 function project(point: Vec2, pose: Pose, f: Frame): { x: number; y: number } {
   const cam = cameraPosition(pose)
   const forward = { x: -Math.sin(pose.bearing), z: Math.cos(pose.bearing) }
@@ -38,7 +41,7 @@ function project(point: Vec2, pose: Pose, f: Frame): { x: number; y: number } {
 }
 
 describe("toLocal", () => {
-  it("puts north on +Z and east on -X, in metres", () => {
+  it("puts north on +Z and east on -X, in meters", () => {
     const north = toLocal(LISBON, { lat: LISBON.lat + 0.01, lng: LISBON.lng })
     expect(north.x).toBeCloseTo(0, 6)
     expect(north.z).toBeGreaterThan(1105)
@@ -58,7 +61,7 @@ describe("bearings", () => {
     expect(headingBetween(origin, { x: 100, z: 0 })).toBeCloseTo(-Math.PI / 2)
   })
 
-  it("takes the short way round", () => {
+  it("takes the short way around", () => {
     expect(angleDelta(170 * DEG, -170 * DEG)).toBeCloseTo(20 * DEG)
     expect(angleDelta(-170 * DEG, 170 * DEG)).toBeCloseTo(-20 * DEG)
   })
@@ -207,8 +210,18 @@ describe("flights", () => {
     expect(angleDelta(end.bearing, to.bearing)).toBeCloseTo(0)
     const mid = mixPose(from, to, 0.5, 0.5)
     expect(mid.distance).toBeGreaterThan(600)
-    // Bearing crosses south the short way, not all the way round through north.
+    // Bearing crosses south the short way, not all the way around through north.
     expect(Math.abs(angleDelta(mid.bearing, Math.PI))).toBeLessThan(1 * DEG)
+  })
+
+  it("banks the path into a turn and opens the view at cruise", () => {
+    const from: Pose = { x: 0, y: 0, z: 0, distance: 600, bearing: 0, tilt: 54 * DEG }
+    const to = { ...from, x: 8000, bearing: 90 * DEG }
+    const mid = mixPose(from, to, 0.5, 0.5)
+    expect(mid.z).toBeCloseTo(150)
+    expect(mid.tilt).toBeCloseTo(42 * DEG)
+    expect(mixPose(from, { ...to, bearing: -to.bearing }, 0.5, 0.5).z).toBeCloseTo(-mid.z)
+    expect(mixPose(from, { ...to, x: 0 }, 0.5, 0.5).tilt).toBe(from.tilt)
   })
 
   it("does not lift when only zooming in on the spot", () => {
@@ -234,4 +247,12 @@ describe("route arcs", () => {
     expect(pts.slice(-3)).toEqual([400, 30, 300])
     expect(pts[4 * 3 + 1]).toBeCloseTo(20 + arcLift(500))
   })
+})
+
+it("inherits the chart heading and stays inside the orbit pitch limits", () => {
+  const goal = { x: 1, y: 2, z: 3, distance: 500, bearing: 0, tilt: 54 * DEG }
+  expect(entryPose(goal, { bearing: -14, pitch: 52 })).toEqual({ ...goal, distance: 700, bearing: -14 * DEG, tilt: 52 * DEG })
+  expect(entryPose(goal, { bearing: 0, pitch: 0 }).tilt).toBe(TILT_FLAT)
+  expect(entryPose(goal, { bearing: 0, pitch: 90 }).tilt).toBe(TILT_MAX)
+  expect(entryPose(goal).bearing).toBe(-12 * DEG)
 })

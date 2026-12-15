@@ -54,7 +54,7 @@ function baseFor(messages: ChatMessage[], retry: boolean): { base: ChatMessage[]
 
 const replyIdOf = (turn: Turn) => (turn.phase === "idle" ? null : turn.replyId)
 
-/** Replace one reply; the other messages keep their identity (so memoised rows don't re-render). */
+/** Replace one reply; the other messages keep their identity (so memoized rows don't re-render). */
 const patch = (messages: ChatMessage[], id: string, next: (m: AssistantMessage) => AssistantMessage) =>
   messages.map((m) => (m.id === id && m.role === "assistant" ? next(m) : m))
 
@@ -143,7 +143,7 @@ export const MAKING = [
   "Rummaging in the toy box…",
   "Squishing it into shape…",
   "Adding a pinch of sparkle…",
-  "Picking the nicest colours…",
+  "Picking the nicest colors…",
   "Blowing on it to dry…",
   "Nearly there…",
   "This one's tricky…",

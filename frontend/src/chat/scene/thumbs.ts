@@ -85,7 +85,7 @@ export async function createThumbs(opts: { night: boolean; reducedMotion: boolea
     pivot.traverse((o) => (o.frustumCulled = false))
     pivot.visible = false
     scene.add(pivot)
-    // It must stay in frame all the way round.
+    // It must stay in frame all the way around.
     const model = { pivot, radius: Math.max(0.12, Math.hypot(span.x, span.z) / 2, span.y / 2) * 1.12, dispose }
     models.set(spec.name, model)
     return model

@@ -1,0 +1,19 @@
+name: Lint frontend with cache
+description: Run the same content-cached ESLint check on PRs and on main.
+runs:
+  using: composite
+  steps:
+    - id: revision
+      shell: bash
+      run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+    - name: Restore ESLint cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frontend/.eslintcache
+        key: ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js', 'frontend/eslint-rules/**') }}-${{ steps.revision.outputs.sha }}
+        restore-keys: |
+          ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js', 'frontend/eslint-rules/**') }}-
+    - name: Frontend lint (eslint .)
+      shell: bash
+      working-directory: frontend
+      run: bun run lint --cache --cache-strategy content

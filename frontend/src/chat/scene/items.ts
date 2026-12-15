@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu'
 import { attribute, normalize, positionLocal } from 'three/tsl'
 import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { syncJellyGeometry } from '../../three/jellyMesh'
-import { PAINTS, type ItemSpec, type Paint, type Part, type Shape } from '../world/spec'
+import { ITEMS, PAINTS, type ItemSpec, type Paint, type Part, type Shape } from '../world/spec'
 import { drawnOnTop, drawnWidth, glassFill, hullMaterial, nearDepth, netMaterial, toyFill, type Drawn, type F, type LimUniforms, type V3 } from './limLook'
 import { ITEM_R, boundsOf, carryMatrix, fitToyMesh, isInk, outlineWidths, type Box, type ToyMesh } from './toyMesh'
 
@@ -104,7 +104,7 @@ export function shapeMesh(shape: Shape, detail: number): Mesh {
   return mesh
 }
 
-/** The body part's rest shape in world units, centred on the origin. */
+/** The body part's rest shape in world units, centered on the origin. */
 export function bodyRest(spec: ItemSpec): Mesh & { radius: number; half: Vec3; lift: number } {
   const part = spec.parts[0]
   const R = ITEM_R * spec.size
@@ -126,7 +126,7 @@ export function bodyRest(spec: ItemSpec): Mesh & { radius: number; half: Vec3; l
   return { positions, index: base.index, radius: Math.max(0.12, (half[0] + half[1] + half[2]) / 3), half, lift: Math.min(1.2, low - part.scale[1]) * R }
 }
 
-/** Darker, slightly cooler version of a colour for the shadow side. */
+/** Darker, slightly cooler version of a color for the shadow side. */
 function shadeOf(hex: string): string {
   const c = new THREE.Color(hex)
   const hsl = { h: 0, s: 0, l: 0 }
@@ -166,19 +166,22 @@ function rigidGeometry(shape: Shape): THREE.BufferGeometry {
   return geo
 }
 
-/** A part's colours: its own, and a painted pattern in a second colour. */
+/** A part's colors: its own, and a painted pattern in a second color. */
 type Paintwork = Pick<Part, 'color' | 'paint' | 'ink'>
 
 /**
  * Every material a toy, a hoop or a goal is drawn with, shared across the stage. There is one shader
- * per kind of surface (a fill per paint pattern, glass, ink, the outlines, a net); a colour or a width
+ * per kind of surface (a fill per paint pattern, glass, ink, the outlines, a net); a color or a width
  * is data on a cheap material instance, so nothing new compiles when a toy arrives. `shaders()` lists
  * one material per shader for the stage to draw once while it loads. A model's geometry never changes
  * (its body moves it by matrix), so every toy of a kind shares one, built once.
  */
 export type ItemMaterials = {
-  /** A part's fill. A `soft` body paints its pattern in rest space, so the pattern turns with the jelly; a `lamp` lights up at night. */
-  fill(part: Paintwork, soft?: boolean, lamp?: boolean): THREE.Material
+  /**
+   * A part's fill. A `soft` body paints its pattern in rest space, so the pattern turns with the jelly; a `lamp`
+   * lights up at night; a `gummy` one is a sweet's body, its color deepening through its thickness.
+   */
+  fill(part: Paintwork, soft?: boolean, lamp?: boolean, gummy?: boolean): THREE.Material
   glass(hex: string): THREE.Material
   ink: THREE.Material
   /** The ink outline, `width` out along the normals in the mesh's own units. */
@@ -245,11 +248,11 @@ export function createItemMaterials(u: LimUniforms, ink: V3): ItemMaterials {
   const hulls = new Map<number, THREE.Material>()
   const models = new Map<ToyMesh, { geo: THREE.BufferGeometry; box: Box }>()
   return {
-    fill(part, soft = false, lamp = false) {
+    fill(part, soft = false, lamp = false, gummy = false) {
       const paint = part.paint ?? 'plain'
-      const key = `${part.color}|${paint}|${part.ink ?? ''}|${soft && paint !== 'plain'}|${lamp}`
+      const key = `${part.color}|${paint}|${part.ink ?? ''}|${soft && paint !== 'plain'}|${lamp}|${gummy}`
       let m = fills.get(key)
-      if (!m) fills.set(key, (m = instance(fillShader(paint, soft), { ...colors(part.color, part.ink), lamp: lamp ? 1 : 0 })))
+      if (!m) fills.set(key, (m = instance(fillShader(paint, soft), { ...colors(part.color, part.ink), lamp: lamp ? 1 : 0, gummy: gummy ? 1 : 0 })))
       return m
     },
     glass(hex) {
@@ -404,6 +407,9 @@ const WOBBLE = 0.7
 /** A part that draws nothing (an outline left off glass). Never compiled, so one serves everywhere. */
 const HIDDEN = new THREE.MeshBasicNodeMaterial({ visible: false })
 
+/** A sweet or a squishy toy: its body is a gummy, not plastic (`toyFill`). */
+const isGummy = (spec: ItemSpec) => spec.traits.includes('edible') || spec.traits.includes('soft')
+
 /** In hand: every part of the look draws near the camera (`nearDepth`), in front of everything else. */
 function drawOnTop(group: THREE.Group, on: boolean) {
   group.traverse((o) => (o.userData.onTop = on ? 1 : 0))
@@ -411,7 +417,7 @@ function drawOnTop(group: THREE.Group, on: boolean) {
 
 /** The toy as its jelly: the body drawn straight from the skin, the other parts and the eyes riding on it. */
 export function jellyLook(spec: ItemSpec, skin: THREE.BufferGeometry, mats: ItemMaterials): ToyLook {
-  const mesh = new THREE.Mesh(skin, mats.fill(spec.parts[0], true, spec.traits.includes('glowing')))
+  const mesh = new THREE.Mesh(skin, mats.fill(spec.parts[0], true, spec.traits.includes('glowing'), isGummy(spec)))
   const hull = new THREE.Mesh(skin, mats.hull(0.016))
   mesh.frustumCulled = hull.frustumCulled = false
   const extras = new ItemExtras(spec, [0, 0, 0], mats)
@@ -434,7 +440,7 @@ export function jellyLook(spec: ItemSpec, skin: THREE.BufferGeometry, mats: Item
 
 /**
  * The toy as its Blender model (`toyMesh.ts`), in the same gel and ink: one fill per catalog
- * colour, ink parts in ink, the body's paint where the model has no pattern of its own.
+ * color, ink parts in ink, the body's paint where the model has no pattern of its own.
  */
 export function modelLook(spec: ItemSpec, model: ToyMesh, rest: Rest, u: LimUniforms, mats: ItemMaterials): ToyLook {
   // The body's turn and squash are the group's matrix (`carryMatrix`).
@@ -444,10 +450,12 @@ export function modelLook(spec: ItemSpec, model: ToyMesh, rest: Rest, u: LimUnif
   // The body's pattern, where the model has no ink of its own to show it.
   const painted = body.ink && own(body.ink) ? { color: body.color } : body
   const fills = model.groups.map((g) => {
+    // Both dark materials otherwise collapse into the same flat ink silhouette.
+    if (spec === ITEMS.sunglasses.spec) return mats.fill({ color: g.color === body.color ? '#35264E' : '#443F91' }, true)
     if (isInk(g.color)) return mats.ink
     if (g.glass && u.lit) return mats.glass(g.color)
     const isBody = g.color === body.color.toUpperCase()
-    return mats.fill(isBody ? { ...painted, color: g.color } : { color: g.color }, true, isBody && spec.traits.includes('glowing'))
+    return mats.fill(isBody ? { ...painted, color: g.color } : { color: g.color }, true, isBody && spec.traits.includes('glowing'), isBody && isGummy(spec))
   })
   const fill = new THREE.Mesh(geo, fills)
   // Lit glass shows what is behind it, and the hull's far side would show through as ink.

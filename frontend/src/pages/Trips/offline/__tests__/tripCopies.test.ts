@@ -7,6 +7,7 @@ import {
   cookieSession,
   deviceOwner,
   dropDraft,
+  dropTrip,
   forgetDevice,
   keepDraft,
   keepDraftNow,
@@ -109,6 +110,20 @@ describe("trips kept on this device", () => {
     await claimDevice(store, "u2")
     expect(await readDraft(store, "u1", "t1")).toBeNull()
     expect(localStorage.length).toBe(0)
+  })
+
+  it("dropTrip removes the kept copy, slug index, and draft without affecting other trips", async () => {
+    localStorage.clear()
+    const store = memoryStore()
+    await claimDevice(store, "u1")
+    await keepTrip(store, "u1", makeTrip({ id: "t1", slug: "lisbon", name: "Lisbon" }))
+    await keepTrip(store, "u1", makeTrip({ id: "t2", slug: "porto", name: "Porto" }))
+    await keepDraft(store, "u1", { doc: makeTrip({ id: "t1", name: "Edited" }), base: makeTrip({ id: "t1" }), savedAt: 1 })
+    keepDraftNow("u1", { doc: makeTrip({ id: "t1", name: "Last" }), base: makeTrip({ id: "t1" }), savedAt: 2 })
+    await dropTrip(store, "u1", "t1")
+    expect(await readTrip(store, "u1", "t1")).toEqual({ copy: null, draft: null })
+    expect(await readTrip(store, "u1", "lisbon")).toEqual({ copy: null, draft: null })
+    expect((await readTrip(store, "u1", "porto")).copy?.trip.id).toBe("t2")
   })
 
   it("a device that keeps nothing reads as empty", async () => {

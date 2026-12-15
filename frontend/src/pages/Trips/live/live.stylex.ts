@@ -30,7 +30,7 @@ export const live = stylex.create({
     alignItems: "center",
     columnGap: "0.875rem",
   },
-  // The one accent moment: the trip's colour as a solid date tile.
+  // The one accent moment: the trip's color as a solid date tile.
   tile: {
     display: "flex",
     flexDirection: "column",
@@ -106,20 +106,17 @@ export const live = stylex.create({
   },
   leave: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.375rem 0.625rem" },
   leaveNow: { color: "var(--trips-ink)", fontWeight: 600 },
-  // Where the estimate starts from: worth saying when there is room; on a
-  // phone it would push the leave time onto two lines.
-  leaveFrom: { [PHONE]: { display: "none" } },
   actions: {
     display: "flex",
     flexWrap: "wrap",
     gap: "0.625rem",
     marginTop: "0.25rem",
   },
-  // On a phone the two actions share the row, each a full thumb target.
+  // On a phone the actions share the row, each a full thumb target.
   action: { [PHONE]: { flexGrow: 1, flexBasis: 0 } },
   // The next stop's name with its "…" (done, skip, running late) at the end, as on a stop in the list.
   nameRow: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "0.5rem", minWidth: 0 },
-  // Centred on the name's first line, and flush with the card's edge.
+  // Centered on the name's first line, and flush with the card's edge.
   more: { marginTop: "-0.375rem", marginInlineEnd: "-0.5rem" },
 
   // On the go: route, hotel, essentials, expense. Quiet, and wraps on a phone.

@@ -36,7 +36,7 @@ describe("BookingSummary", () => {
       { title: "Halekulani", time: "15:00", endTime: "11:00" },
     )
     const { container } = render(<BookingSummary item={stay} trip={trip} day={day} />)
-    expect(container).toHaveTextContent("4 nights · Check-out Thu 24 Dec, 11:00")
+    expect(container).toHaveTextContent("4 nights · Check-out Thu, Dec 24, 11:00")
     expect(screen.getByRole("link", { name: "+1 808 923 2311" })).toHaveAttribute("href", "tel:+18089232311")
     // A plain-http link is not offered.
     expect(screen.queryByText("halekulani.example")).toBeNull()
@@ -62,6 +62,14 @@ describe("BookingSummary", () => {
     expect(container).toHaveTextContent("Not confirmed yet")
     rerender(<BookingSummaryLines item={booking({ type: "meal", status: "confirmed" })} trip={trip} day={day} withStatus />)
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it("blocks a saved booking link from replay without changing the destination", () => {
+    const url = "https://bookings.example/lookup?confirmation=example-reference"
+    render(<BookingSummary item={booking({ type: "meal", status: "confirmed", url })} trip={trip} day={day} />)
+    const link = screen.getByRole("link", { name: "bookings.example" })
+    expect(link).toHaveAttribute("href", url)
+    expect(link).toHaveClass("ph-no-capture")
   })
 
   it("leaves the status to the chip beside it unless asked", () => {

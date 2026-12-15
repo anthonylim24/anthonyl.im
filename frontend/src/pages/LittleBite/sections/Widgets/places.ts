@@ -3,7 +3,7 @@ import { FOODS } from '../../foundation/content'
 import { STICKERS, stickerBleed, type FoodId, type StickerId } from '../../foundation/stickers'
 
 /*
- * Where a food stands in a widget, as the app's `Place` (Widgets/WidgetStyle.swift): its centre as
+ * Where a food stands in a widget, as the app's `Place` (Widgets/WidgetStyle.swift): its center as
  * a share of the widget, and its longer edge as a share of the widget's height. A place may be
  * past the widget's edge, which then crops the food.
  */
@@ -30,8 +30,8 @@ export const TODAY_MEDIUM: readonly Place[] = [
 export const LAST_BITE: Place = { x: 0.62, y: 0.8, side: 0.98 }
 /**
  * Seven days: one sticker to a day's column, inside it. A column is inset by `WEEK_INSET` of a
- * small widget's side on each hand (today's tomato tab fills exactly that), and a sticker's longer
- * edge is the inset column less `WEEK_CLEAR` px, so two neighbours never touch. It is never taller
+ * small widget's side on each hand (today's accent tab fills exactly that), and a sticker's longer
+ * edge is the inset column less `WEEK_CLEAR` px, so two neighbors never touch. It is never taller
  * than `WEEK_SIDE` of the widget, the room between the day's letter and its numeral.
  */
 export const WEEK_INSET = 2 / 158
@@ -43,7 +43,7 @@ export function weekSide(column: number, unit: number): number {
   return Math.min(column - 2 * WEEK_INSET * unit - WEEK_CLEAR, WEEK_SIDE * unit)
 }
 
-/** Inline style of a day's sticker box: centred in the room between letter and numeral, `weekSide` on its longer edge. */
+/** Inline style of a day's sticker box: centered in the room between letter and numeral, `weekSide` on its longer edge. */
 export function weekStyle(id: StickerId): CSSProperties {
   // `100%` is the day's column. The box's width is the longer edge, less for a sticker taller than wide.
   const side = `min(100% - var(--u) * ${Math.round(2 * WEEK_INSET * 10000) / 10000} - ${WEEK_CLEAR}px, var(--u) * ${WEEK_SIDE})`
@@ -66,7 +66,7 @@ export function dieWidth(id: StickerId, side: number): number {
   return w >= h ? side : (side * w) / h
 }
 
-/** Inline style of the box that holds a sticker at `place`: its centre is set by the stylesheet's translate. */
+/** Inline style of the box that holds a sticker at `place`: its center is set by the stylesheet's translate. */
 export function placeStyle(id: StickerId, place: Place): CSSProperties {
   return {
     left: `${round(place.x * 100)}%`,

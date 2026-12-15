@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { CRAWL_MS, GIVE_UP_MS, GRACE_MS, ours, parseFit, shed, startTier, strike, type Tier } from '../scene/quality'
 
-const desk = { webgpu: true, still: false }
-const gl2 = { webgpu: false, still: false }
+const desk = { webgpu: true, still: false, phone: false }
+const gl2 = { webgpu: false, still: false, phone: false }
+const phone = { webgpu: true, still: false, phone: true }
 const slow = (median: number, dpr = 1, floor = 1) => ({ median, dpr, floor })
 
 describe('where the stage starts', () => {
@@ -13,6 +14,13 @@ describe('where the stage starts', () => {
   it('starts Auto where it settled last time on this device', () => {
     expect(startTier('auto', desk, { look: 'lit', rung: 'ao' })).toEqual({ look: 'lit', rung: 'ao' })
     expect(startTier('auto', desk, { look: 'toon' })).toEqual({ look: 'toon' })
+  })
+
+  it('starts Auto on a phone on the plain lit look, and never above ambient occlusion', () => {
+    expect(startTier('auto', phone, null)).toEqual({ look: 'lit', rung: 'lit' })
+    expect(startTier('auto', phone, { look: 'lit', rung: 'ao' })).toEqual({ look: 'lit', rung: 'ao' })
+    expect(startTier('auto', phone, { look: 'lit', rung: 'ssr' })).toEqual({ look: 'lit', rung: 'ao' })
+    expect(startTier('high', phone, null)).toEqual({ look: 'lit', rung: 'ssr' })
   })
 
   it('gives High and Low exactly what they say, whatever Auto learned', () => {

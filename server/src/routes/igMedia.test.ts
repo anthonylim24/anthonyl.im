@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Hono } from 'hono';
+import { securityHeaders } from '../securityHeaders';
 import { createIgMediaRouter } from './igMedia';
 
 const app = (read: Parameters<typeof createIgMediaRouter>[0]['read']) =>
@@ -27,5 +28,17 @@ describe('GET /api/ig-media/:shortcode/:n.jpg', () => {
     expect(res.status).toBe(404);
     expect(called).toBe(false);
     expect((await app(async () => { throw new Error('down'); }).request('/api/ig-media/ABCD/0.jpg')).status).toBe(404);
+  });
+
+  test('a picture opened as a page runs nothing: its own CSP survives the site-wide one', async () => {
+    const site = new Hono();
+    site.use('*', ...securityHeaders);
+    site.route('/api/ig-media', createIgMediaRouter({ read: async () => ({ body: new Response('JPEG').body, contentType: 'image/jpeg' }) }));
+    site.get('/', (c) => c.text('page'));
+    const csp = (await site.request('/api/ig-media/ABCD/0.jpg')).headers.get('content-security-policy') ?? '';
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain('sandbox');
+    expect(csp).toContain("frame-ancestors 'self'");
+    expect((await site.request('/')).headers.get('content-security-policy')).toBe("frame-ancestors 'self'");
   });
 });

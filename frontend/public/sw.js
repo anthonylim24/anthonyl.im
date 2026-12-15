@@ -1,7 +1,7 @@
 // Trips is the only installable PWA, but this worker serves every app's shell
-// offline. Bump CACHE_VERSION on every behaviour change (AGENTS.md, "Service
+// offline. Bump CACHE_VERSION on every behavior change (AGENTS.md, "Service
 // Worker / Caching Contract").
-const CACHE_VERSION = 'korea-offline-v23'
+const CACHE_VERSION = 'korea-offline-v25'
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`
 // Hashed bundles pile up across deploys, so each new one trims the oldest
 // beyond this. One build is about 300 files; a visitor who opens every app
@@ -41,7 +41,7 @@ const CACHEABLE_DESTINATIONS = new Set(['script', 'style', 'font', 'image', 'man
 // Server-rendered HTML that is not the SPA shell (server/src/staticPages.ts;
 // server/src/staticPages.test.ts fails when the two lists drift). Matched
 // exactly, like the server's routes: `/Privacy` is the SPA's 404 page.
-const STATIC_PAGES = new Set(['/home', '/privacy', '/terms', '/sms-consent'])
+const STATIC_PAGES = new Set(['/home', '/privacy', '/terms', '/sms-consent', '/littlebite/privacy', '/littlebite/support'])
 
 function cachePutSafe(cache, request, response) {
   return cache.put(request, response).catch(() => undefined)

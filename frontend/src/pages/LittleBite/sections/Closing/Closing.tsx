@@ -19,7 +19,7 @@ import { browserShareEnv, pageAddress, sharePage } from './share'
  * Coming soon, and the footer (direction 3.9). The honest call to action: the app is not on the
  * App Store, so the one thing to do here is pass the page on.
  *
- * Top to bottom: the tomato field (the giant word, then the button) with the
+ * Top to bottom: the accent field (the giant word, then the button) with the
  * mark standing across its lower edge; the paper the mark's lower half stands on; then the
  * footer. A strip of screenshots, when there is one, goes between those last two (see STRIP).
  *
@@ -78,7 +78,7 @@ export function Closing() {
   return (
     <section id={id} aria-labelledby={`${id}-title`} {...sx(styles.section)}>
       <Field
-        tone="tomato"
+        tone="accent"
         minHeight={FIELD_MIN}
         edge={
           <>
@@ -95,13 +95,13 @@ export function Closing() {
           <div {...sx(styles.action)}>
             {APP_STORE_URL === null ? (
               <>
-                <FieldTag on="tomato" onClick={() => void share()} {...warm}>
+                <FieldTag on="accent" onClick={() => void share()} {...warm}>
                   {CLOSING.button}
                 </FieldTag>
                 <Copied stamp={toast} />
               </>
             ) : (
-              <FieldTag on="tomato" href={APP_STORE_URL} {...warm}>
+              <FieldTag on="accent" href={APP_STORE_URL} {...warm}>
                 {HERO.statusLive}
               </FieldTag>
             )}
@@ -143,7 +143,7 @@ function Copied({ stamp }: { stamp: number | null }) {
 const WORD_SIZE = 'clamp(96px, 15vw, 240px)'
 const WORD_GAP = `max(28px, ${WORD_SIZE} * 0.24)`
 
-/** Half the room the first screen leaves round the words from 900px; the top takes a little more, clear of the bar. */
+/** Half the room the first screen leaves around the words from 900px; the top takes a little more, clear of the bar. */
 const DESK_ROOM = `50svh - (0.84 * ${WORD_SIZE} + ${WORD_GAP} + 44px) / 2 - (${HANG} + 12px) / 2`
 
 const styles = stylex.create({
@@ -158,7 +158,7 @@ const styles = stylex.create({
     },
     // From 900px, beside the words, the mark stands higher on the field, so the paper under the field
     // is no deeper than the mark needs. 108px puts the stamp under its corner wholly on the field
-    // (its foot is 97px under the disc's centre), never astride the edge.
+    // (its foot is 97px under the disc's center), never astride the edge.
     '--mark-lift': { default: '0px', '@media (min-width: 900px)': '108px' },
   },
   content: {
@@ -168,7 +168,7 @@ const styles = stylex.create({
     justifyContent: 'center',
     alignItems: 'flex-start',
     // From 900px the words and the whole mark share the first screen: in a short window the field
-    // gives up the room round the words (the word's box, the gap, the 44px button; under the field,
+    // gives up the room around the words (the word's box, the gap, the 44px button; under the field,
     // the mark's lower part and 12px of paper).
     paddingTop: { default: 'clamp(72px, 10vw, 160px)', '@media (min-width: 900px)': `clamp(72px, min(10vw, ${DESK_ROOM} + 8px), 160px)` },
     // Under 900px the mark stands under the words, so the field keeps the mark's upper half clear of them.
@@ -202,7 +202,7 @@ const styles = stylex.create({
     borderStyle: 'solid',
     borderColor: 'currentColor',
     borderRadius: '10px',
-    color: 'var(--lb-on-tomato)',
+    color: 'var(--lb-on-accent)',
     whiteSpace: 'nowrap',
   },
   // The paper the mark's lower part stands on: the footer's rule is 64px under the disc (which is

@@ -11,7 +11,7 @@ import { text, tone } from '../../foundation/type.stylex'
 
 /*
  * Also in the app (storyboard 3): the still section between Scan and Stick it on. Four facts, each
- * under one small printed object in the app's own vocabulary: a name tag being typed, a favourite
+ * under one small printed object in the app's own vocabulary: a name tag being typed, a favorite
  * stuck on twice, the day's goals as the macro marks, a label for the exported file. Objects are
  * level, except the things the world lets lean: stickers, name tags, labels and stamps.
  *
@@ -79,7 +79,7 @@ export function Features() {
   return (
     <section id={id} aria-labelledby={`${id}-title`} {...sx(frame.paperSection, styles.section)}>
       <div {...sx(frame.container)}>
-        <h2 id={`${id}-title`} {...sx(text.title, tone.ink, styles.title)}>
+        <h2 id={`${id}-title`} {...sx(text.display, tone.ink, styles.title)}>
           {FEATURES.title}
         </h2>
         <ul ref={list} {...sx(styles.rows)}>
@@ -202,7 +202,7 @@ function Goals({ marks, still }: { marks: RefObject<(HTMLSpanElement | null)[]>;
  * Until it is pressed on, its place is printed as a dashed kiss-cut (`still`: it is always down).
  */
 function FileLabel({ label, still }: { label: RefObject<HTMLSpanElement | null>; still: boolean }) {
-  const [today] = useState(() => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()))
+  const [today] = useState(() => new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()))
   return (
     <span {...sx(styles.fileSlot)}>
       <span {...sx(styles.fileGhost)} />
@@ -221,10 +221,10 @@ const WIDE = '@media (min-width: 1100px)'
 const MID = '@media (min-width: 600px)'
 
 // Label stock is printed: the same in both themes, with the ink of a printed label.
-const STOCK = '#FDFAF4'
-const STOCK_INK = '#17130F'
-const STOCK_MUTED = '#5D554C'
-// A hairline round the stock and the tight contact shadow under it, as a baked sticker has.
+const STOCK = '#FFFBF0'
+const STOCK_INK = '#1135AE'
+const STOCK_MUTED = '#324978'
+// A hairline around the stock and the tight contact shadow under it, as a baked sticker has.
 const ON_PAPER = '0 0 0 1px rgba(23, 19, 15, 0.1), 0 1px 1px rgba(23, 19, 15, 0.16), 0 3px 6px rgba(23, 19, 15, 0.1)'
 
 const styles = stylex.create({
@@ -237,11 +237,8 @@ const styles = stylex.create({
   // largest words here: never under 28px, and an object's largest type is 1 unit (28px at most from
   // 1100px, 23px two to a row, 16px on a phone), at most 0.85 of the head.
   title: {
-    fontSize: 'clamp(28px, 2.6vw, 34px)',
+    textAlign: 'center',
     paddingBottom: { default: '16px', [WIDE]: '20px' },
-    borderBottomWidth: 'var(--lb-rule)',
-    borderBottomStyle: 'solid',
-    borderBottomColor: 'var(--lb-ink)',
   },
   /*
    * Two facts to a row, four from 1100px: each object standing on the
@@ -281,26 +278,28 @@ const styles = stylex.create({
     position: 'relative',
     display: 'flex',
     alignItems: 'flex-end',
-    justifyContent: 'flex-start',
+    justifyContent: 'center',
     // Every length in an object is a share of its unit. Side by side, its box is 7.6 units tall, the
     // tallest object's height, so the objects share a baseline.
     fontSize: 'var(--obj-unit)',
     height: '7.6em',
-    fontFamily: 'var(--lb-serif)',
+    fontFamily: 'var(--lb-body)',
     fontSynthesis: 'none',
   },
   // One line a fact, a step under the list head (34px): ink, the text cut at 600.
   line: {
     margin: 0,
-    fontFamily: 'var(--lb-serif)',
+    fontFamily: 'var(--lb-body)',
     fontOpticalSizing: 'auto',
     fontStyle: 'normal',
     fontSynthesis: 'none',
     fontSize: { default: '17px', [MID]: 'clamp(19px, 1.6vw, 23px)' },
-    fontWeight: 600,
+    fontWeight: 700,
     letterSpacing: '-0.01em',
     lineHeight: 1.25,
     color: 'var(--lb-ink)',
+    justifySelf: 'center',
+    textAlign: 'center',
     maxWidth: { default: '16em', [WIDE]: '12em' },
     textWrap: 'balance',
   },
@@ -346,7 +345,7 @@ const styles = stylex.create({
     paddingInline: '0.62em 0.5em',
     borderRadius: '0.4em',
     fontSize: '1em',
-    fontWeight: 600,
+    fontWeight: 700,
     lineHeight: 1.25,
     transform: 'rotate(-3deg)',
   },
@@ -359,10 +358,10 @@ const styles = stylex.create({
     width: '2px',
     height: '1.15em',
     marginLeft: '0.04em',
-    backgroundColor: 'var(--lb-tomato)',
+    backgroundColor: 'var(--lb-accent)',
   },
 
-  /* ── A favourite, twice ── */
+  /* ── A favorite, twice ── */
   pair: {
     position: 'relative',
     display: 'block',
@@ -380,7 +379,7 @@ const styles = stylex.create({
     left: '3.6em',
     top: 0,
   },
-  // A small stamp: its word inside one rule, leaning, in the tomato of "today".
+  // A small stamp: its word inside one rule, leaning, in the accent of "today".
   stamp: {
     position: 'absolute',
     right: '-0.4em',
@@ -393,7 +392,7 @@ const styles = stylex.create({
     borderColor: 'currentColor',
     borderRadius: '0.35em',
     backgroundColor: 'var(--lb-paper)',
-    color: 'var(--lb-tomato-text)',
+    color: 'var(--lb-accent-text)',
     fontSize: '0.72em',
     transform: 'rotate(4deg)',
   },
@@ -430,7 +429,7 @@ const styles = stylex.create({
   // The quiet half of a row (the grams lead), so the three never read as more lines of copy.
   goalName: {
     fontSize: '0.86em',
-    fontWeight: 400,
+    fontWeight: 500,
     whiteSpace: 'nowrap',
   },
   // The macro's ink, a data mark, ending on the tick at its goal. The tick is printed first.
@@ -522,7 +521,7 @@ const styles = stylex.create({
   },
   fileDate: {
     fontSize: '0.8em',
-    fontWeight: 600,
+    fontWeight: 700,
     lineHeight: 1.2,
     color: STOCK_MUTED,
     fontVariantNumeric: 'lining-nums tabular-nums',

@@ -1,14 +1,17 @@
+import { useLook } from "../orbit/look"
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
-import { ArrowDown, ArrowUp, CalendarDays, Clock, Copy, ExternalLink, MapPin, MapPinOff, MoreHorizontal, Plus, Trash2, X } from "lucide-react"
+import { Link2, Wallet, StickyNote, Flag, ArrowDown, ArrowUp, CalendarDays, Clock, Copy, ExternalLink, MapPin, MapPinOff, MoreHorizontal, Plus, Trash2, X } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { externalMapsAppName, externalMapsLink } from "@/lib/externalMaps"
-import { formatClock, STATUS_LABEL } from "../meta"
+import { formatTripDate, formatClock, STATUS_LABEL } from "../meta"
 import type { LngLat } from "../map/geo"
 import { LIMITS } from "../limits"
 import { Modal } from "../components/kit"
 import { Presence } from "../components/presence"
 import { useClaimEscape } from "../components/escape"
 import { Select } from "../components/Select"
+import { STOP_INTENTS, type StopIntent } from "../types"
+import { DEFAULT_CUSHION, intentLabel } from "../timing"
 import { DayPicker } from "./DayPicker"
 import { composing } from "@/lib/ime"
 import { normalizeLink, stopLink, withLink } from "./stopLinks"
@@ -93,6 +96,7 @@ const controlsOf = (fieldId: string, field: StopField) =>
 
 /** The fields of an editable stop: what its kind needs, then chips for the rest (`stopFields.ts`). */
 export function StopEditor({ item, trip, day, locked, near, currency, edits, startAt = null }: StopEditorProps) {
+  const orbit = useLook() === "orbit"
   const [endOpen, setEndOpen] = useState(false)
   const nameRef = useRef<HTMLTextAreaElement>(null)
   useFitHeight(nameRef, item.title)
@@ -127,6 +131,11 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
 
   return (
     <>
+      {orbit && day && trip && (
+        <p className="orbit-context">
+          {formatTripDate(day.date, trip.timezone)} · {day.city || trip.name}
+        </p>
+      )}
       <label {...sx(s.span2)}>
         <span {...sx(s.miniLabel)}>{item.kind === "note" ? "Note" : "Name"}</span>
         {/* Wraps rather than scrolls, so a long name is read whole. One line of text: Enter adds none. */}
@@ -139,7 +148,7 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
           // Only a stop with nothing to call it opens on its name: on a phone a focused field raises the keyboard.
           autoFocus={!item.title}
           maxLength={LIMITS.itemTitle}
-          {...sx(a.field, a.textarea, s.nameField, a.wrapName)}
+          {...sx(a.field, a.textarea, s.nameField, a.wrapName, "trips-stop-name")}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !composing(event)) event.preventDefault()
           }}
@@ -151,7 +160,7 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
           <div {...mark("time")}>
             <TimeField label="Starts" value={item.time} disabled={locked} onChange={edits.setTime} />
           </div>
-          {item.endTime || endOpen ? (
+          {orbit || item.endTime || endOpen ? (
             <TimeField
               label="Ends"
               value={item.endTime}
@@ -217,6 +226,26 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
           />
         </label>
       )}
+      {shows("intent") && (
+        <label {...sx(s.span2)} {...mark("intent")}>
+          <span {...sx(s.miniLabel)}>Stop intent</span>
+          <Select<StopIntent | "">
+            label="Stop intent" disabled={locked} value={item.intent ?? ""}
+            options={[{ value: "", label: "No intent" }, ...STOP_INTENTS.map(value => ({ value, label: intentLabel[value] }))]}
+            onChange={value => patch({ intent: value || undefined, cushionMinutes: value ? item.cushionMinutes : undefined })}
+          />
+        </label>
+      )}
+      {item.intent && (
+        <label {...sx(s.span2Narrow)}>
+          <span {...sx(s.miniLabel)}>Travel cushion</span>
+          <Select label="Travel cushion" disabled={locked} value={String(item.cushionMinutes ?? DEFAULT_CUSHION)}
+            options={Array.from(new Set([0, 5, 10, 15, 20, 30, 45, 60, item.cushionMinutes ?? DEFAULT_CUSHION]))
+              .sort((a, b) => a - b).map(minutes => ({ value: String(minutes), label: minutes + " min" }))}
+            onChange={value => patch({ cushionMinutes: Number(value) })}
+          />
+        </label>
+      )}
       {shows("status") && (
         <label {...sx(s.span2Narrow)} {...mark("status")}>
           <span {...sx(s.miniLabel)}>Status</span>
@@ -240,13 +269,17 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
         </div>
       )}
       {chips.length > 0 && (
-        <div {...sx(s.fieldChips)}>
-          {chips.map((field) => (
-            <button key={field} type="button" {...sx(s.fieldChip)} disabled={locked} onClick={() => ask(field)}>
-              <Plus size={14} strokeWidth={1.75} aria-hidden />
-              {FIELD_CHIP[field]}
-            </button>
-          ))}
+        <div {...sx(s.fieldChips, orbit && "orbit-extras")}>
+          {chips.map((field) => {
+            const Icon = { intent: Flag, time: Clock, notes: StickyNote, status: Flag, cost: Wallet, links: Link2, details: CalendarDays, booking: CalendarDays, location: MapPin }[field]
+            return (
+              <button key={field} type="button" {...sx(orbit ? a.focusable : s.fieldChip)} disabled={locked} onClick={() => ask(field)}>
+                {orbit ? <Icon size={18} aria-hidden /> : <Plus size={14} strokeWidth={1.75} aria-hidden />}
+                {FIELD_CHIP[field]}
+                {orbit && <Plus size={16} aria-hidden />}
+              </button>
+            )
+          })}
         </div>
       )}
     </>
@@ -520,7 +553,7 @@ export function StopSheet({
   const editing = !!(item && editable && edits)
   if (item) {
     body = editable && edits ? (
-      <div {...sx(s.sheetEditor)}>
+      <div {...sx(s.sheetEditor, "trips-stop-editor")}>
         <StopEditor item={item} trip={trip} day={day} locked={locked} near={near} currency={currency} edits={edits} startAt={startAt} />
       </div>
     ) : (

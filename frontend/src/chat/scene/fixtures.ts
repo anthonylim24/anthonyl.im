@@ -224,7 +224,7 @@ export class Fixture {
     return out
   }
 
-  /** Did a ball's centre, going from `prev` to `now`, pass through the rim (downward) or over the goal line (under the bar)? */
+  /** Did a ball's center, going from `prev` to `now`, pass through the rim (downward) or over the goal line (under the bar)? */
   scored(prev: Vec3, now: Vec3): boolean {
     if (this.kind === 'hoop') {
       const [cx, cy, cz] = this.target

@@ -112,7 +112,7 @@ const MATCH_FIELDS = "places.id,places.displayName,places.location,places.primar
 /** How far the top hit may sit from the idea's pin and still be it. */
 export const MATCH_RADIUS_M = 300
 /**
- * Parks, mountains and neighbourhoods are kilometres across: an idea pinned
+ * Parks, mountains and neighborhoods are kilometers across: an idea pinned
  * anywhere in Bukhansan sits far from Google's point for it (4.7 km, measured).
  * Such a hit may be this far away, but only when its name is the idea's own
  * (`sameName`). A city is not on the list: "Seoul Forest" is never "Seoul".
@@ -326,7 +326,7 @@ export function plausibleName(wanted: string, found: string): boolean {
 }
 
 /**
- * The same name once folded: the only match trusted from kilometres off. Not
+ * The same name once folded: the only match trusted from kilometers off. Not
  * containment, which takes "Seoul Forest" for the city of Seoul and "Hangang
  * Park" for "Yeouido Hangang Park".
  */
@@ -406,7 +406,7 @@ const PARTIAL_TTL_MS = 2 * 60_000
 /**
  * What one place id turned out to be. Only `unknown` lets the caller try
  * the name and point instead: a place that closed for good is an answer
- * (nothing), and finding "it" again by name would find a neighbour.
+ * (nothing), and finding "it" again by name would find a neighbor.
  */
 type IdOutcome =
   | { kind: "place"; details: PlaceDetails }
@@ -564,7 +564,7 @@ export function createGooglePlaceDetails(
     if (outcome.kind !== "moved") return outcome
     const next = answers.get(outcome.to)?.value ?? (await fetchId(outcome.to, budget))
     // The old place closed for good either way. A new home Google cannot show,
-    // or one that moved again, is still nothing: searching by name would land on a neighbour.
+    // or one that moved again, is still nothing: searching by name would land on a neighbor.
     return next.kind === "place" ? next : { kind: "closed" }
   }
 

@@ -122,24 +122,17 @@ function Typical({ typical, holiday }: { typical: TypicalDay; holiday: ReactNode
   const high = formatTemp(typical.highC, FAHRENHEIT)
   const low = formatTemp(typical.lowC, FAHRENHEIT)
   return (
-    <figure {...sx(k.root)} title="What these dates were like in recent years, from the Open-Meteo archive. Not a forecast.">
+    <figure {...sx(k.root, k.seasonal)} title={`Weather ${years} from the Open-Meteo archive. Not a forecast.`}>
       <Engraving sky={kind.sky} faint />
-      <span {...sx(k.eyebrowRow)}>
+      <span {...sx(k.eyebrowRow, k.seasonLine)}>
         <span {...sx(k.eyebrow)}>Typical for {season}</span>
-        <span {...sx(k.light)}>
-          {years}
-          <span {...sx(a.srOnly)}>, not a forecast</span>
-        </span>
-      </span>
-      <span {...sx(k.temps)}>
-        <span {...sx(k.high, k.estimate)}>
+        <span {...sx(a.srOnly)}>{years}, not a forecast</span>
+        <span {...sx(k.range)}>
           <span {...sx(a.srOnly)}>About </span>
-          <span aria-hidden="true" {...sx(k.approx)}>≈</span>
+          <span aria-hidden="true">≈</span>
           {high}
-        </span>
-        <span {...sx(k.low)}>
           <span {...sx(a.srOnly)}>, low </span>
-          {low}
+          <span {...sx(k.rangeLow)}>{low}</span>
         </span>
       </span>
       <span {...sx(k.word)}>
@@ -167,8 +160,7 @@ function Light({ sunrise, sunset }: { sunrise: string; sunset: string }) {
  * for the plan on a line of its own, and the light. A live forecast says
  * "Forecast"; a day out of its reach shows the weather typical of its date
  * (history, set back like an estimate), else the plan's own weather as an
- * estimate. While either is on its way the place is held so the header does
- * not jump. A public holiday adds a quiet line under the sky, and stands
+ * estimate. Loading and historical weather share a compact band. A public holiday adds a quiet line under the sky, and stands
  * alone when there is no sky to show. One grid: the engraving on the left,
  * the lines beside it, at every width.
  */
@@ -195,7 +187,9 @@ export function DaySky({
   if (sky.status === "none") return holiday && <p {...sx(k.alone)}>{holiday}</p>
   if (sky.status === "loading") {
     return (
-      <div {...sx(k.root, k.holding)} aria-busy="true" aria-label="Loading the forecast">
+      <div {...sx(k.root, k.seasonal)} aria-busy="true" aria-label="Loading weather">
+        <Engraving sky="compass" />
+        <span {...sx(k.eyebrowRow, k.eyebrow)}>Checking weather…</span>
         {holiday}
       </div>
     )
@@ -203,10 +197,10 @@ export function DaySky({
   if (sky.status === "typical") return <Typical typical={sky.typical} holiday={holiday} />
   if (sky.status === "unavailable") {
     return (
-      <figure {...sx(k.root)}>
+      <figure {...sx(k.root, sky.typical && k.seasonal)}>
         <Engraving sky="compass" />
         <span {...sx(k.eyebrowRow)}>
-          <span {...sx(k.eyebrow)}>Forecast</span>
+          <span {...sx(k.eyebrow)}>{sky.typical ? "Typical weather" : "Forecast"}</span>
         </span>
         <span {...sx(k.word)}>
           Not available right now

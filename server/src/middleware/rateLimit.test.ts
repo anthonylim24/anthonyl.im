@@ -178,7 +178,7 @@ describe("IPv6 callers", () => {
 });
 
 describe("RATE_LIMITS=off", () => {
-  test("is honoured only outside production", () => {
+  test("is honored only outside production", () => {
     expect(rateLimitsOff({ RATE_LIMITS: "off", NODE_ENV: "development" })).toBe(true);
     expect(rateLimitsOff({ RATE_LIMITS: "off" })).toBe(true);
     expect(rateLimitsOff({ RATE_LIMITS: "off", NODE_ENV: "production" })).toBe(false);

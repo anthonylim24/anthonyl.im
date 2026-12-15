@@ -402,58 +402,60 @@ language sql security definer as $$
   returning instagram_jobs.id, instagram_jobs.status, (xmax = 0) as inserted;
 $$;
 
--- Atomic re-extract: reset job + delete the user's previous places for it.
+alter table public.instagram_jobs add column if not exists empty_outcome text
+  check (empty_outcome in ('no_named_venue', 'evidence_unavailable'));
+
+-- Queue a full read without clearing the results already available for review.
 create or replace function public.ig_reextract_job(p_id bigint, p_user_id text)
 returns boolean
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
-declare
-  job_post_id bigint;
 begin
-  -- Lock the row and check it is finished before touching anything.
-  select post_id into job_post_id
-    from public.instagram_jobs
-   where id = p_id and user_id = p_user_id
-     and status in ('done'::ig_job_status, 'dead'::ig_job_status, 'failed'::ig_job_status)
-   for update;
-  if not found then return false; end if;
-
-  -- 1. Clear out the user's previously-extracted places for this post.
-  if job_post_id is not null then
-    delete from public.instagram_places
-     where user_id = p_user_id and post_id = job_post_id;
-  end if;
-
-  -- 2. Wipe the per-job log history so the log viewer reflects ONLY the new run.
-  delete from public.instagram_job_logs where job_id = p_id;
-
-  -- 3. Reset job state. step_started_at is cleared so the UI ETA recomputes
-  --    cleanly from the next setStep() call (which sets it to now()).
   update public.instagram_jobs
-     set status='pending'::ig_job_status,
-         step='queued'::ig_job_step,
-         step_started_at=null,
-         attempts=0,
-         last_error=null,
-         locked_at=null, locked_by=null,
-         scheduled_for=now(),
-         updated_at=now()
-   where id = p_id;
-  return true;
+     set status='pending', step='queued', skip_video=false, step_started_at=null,
+         attempts=0, last_error=null, empty_outcome=null, locked_at=null, locked_by=null,
+         scheduled_for=now(), updated_at=now()
+   where id=p_id and user_id=p_user_id
+     and status in ('done', 'dead', 'failed');
+  return found;
 end $$;
+
+-- Set the insert default separately so existing rows keep unknown provenance.
+-- Shares supply their source timestamp explicitly, including NULL.
+alter table public.instagram_places
+  add column if not exists extracted_at timestamptz,
+  add column if not exists legacy_rank_at timestamptz;
+
+alter table public.instagram_places
+  alter column extracted_at set default clock_timestamp();
+
+-- A worker upsert always writes category; a user's status-only edit doesn't.
+create or replace function public.ig_stamp_place_extraction()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.extracted_at := clock_timestamp();
+  return new;
+end $$;
+
+revoke execute on function public.ig_stamp_place_extraction() from public, anon, authenticated;
+
+create or replace trigger ig_stamp_place_extraction
+before update of category on public.instagram_places
+for each row execute function public.ig_stamp_place_extraction();
 
 -- Cross-user place sharing.
 -- Called after enqueue. If another user has a done job for this same
--- dedupe_key with places they kept, copy that one user's places to the
--- calling user and mark the calling user's (still pending) job as done so
--- the pipeline doesn't re-run. Returns how many of the post's places the
--- caller now has (0 = nothing shared, do the normal pipeline run).
+-- dedupe_key with places, copy every distinct place other users' finished
+-- imports of it saved (whatever their status, so not only those kept) to the calling user and mark the calling user's
+-- (still pending) job as done so the pipeline doesn't re-run. Returns how
+-- many of the post's places the caller now has (0 = nothing shared, do the
+-- normal pipeline run).
 create or replace function public.ig_share_places_from_other_user(
   p_user_id text, p_dedupe_key text
 ) returns int
-language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+language plpgsql security definer
+set search_path = public, extensions, pg_temp as $$
 declare
   this_job_id bigint;
-  source_user_id text;
   source_post_id bigint;
   shared int := 0;
 begin
@@ -465,9 +467,9 @@ begin
    for update;
   if not found then return 0; end if;
 
-  -- One source: the most recent other user who finished this post and kept
-  -- at least one place from it.
-  select j.user_id, j.post_id into source_user_id, source_post_id
+  -- Prefer real worker runs (a claim increments attempts) to instant copies.
+  -- Rank by the last pipeline step, not updated_at, which a resubmit bumps.
+  select j.post_id into source_post_id
     from public.instagram_jobs j
    where j.dedupe_key = p_dedupe_key
      and j.user_id <> p_user_id
@@ -475,28 +477,48 @@ begin
      and j.post_id is not null
      and exists (
        select 1 from public.instagram_places ip
-        where ip.post_id = j.post_id and ip.user_id = j.user_id and ip.status <> 'rejected'
+        where ip.post_id = j.post_id and ip.user_id = j.user_id
      )
-   order by j.updated_at desc
+   order by (j.attempts > 0) desc, coalesce(j.step_started_at, j.created_at) desc, j.id desc
    limit 1;
   if not found then return 0; end if;
 
+  -- Every distinct place any other user's finished import of the post saved,
+  -- whatever they did to it since, including imports from alternate links.
+  -- Newest saved details go first; the unique indexes dedupe names and Google IDs.
   insert into public.instagram_places
     (post_id, user_id, name, name_romanized, city, category, address,
      lat, lng, google_place_id, phone, rating, business_types,
      is_subject, confidence, confidence_band, supporting_quote,
      signal_source, vote_count, geocode_source, geocode_kakao_id,
-     geocode_disagree, busyness, busyness_source, busyness_confidence, status)
+     geocode_disagree, busyness, busyness_source, busyness_confidence, status, extracted_at, legacy_rank_at,
+     busyness_due_at)
   select source_post_id, p_user_id, name, name_romanized, city, category, address,
          lat, lng, google_place_id, phone, rating, business_types,
          is_subject, confidence, confidence_band, supporting_quote,
          signal_source, vote_count, geocode_source, geocode_kakao_id,
-         geocode_disagree, busyness, busyness_source, busyness_confidence, 'extracted'
-    from public.instagram_places
-   where post_id = source_post_id
-     and user_id = source_user_id
-     and status <> 'rejected'
+         geocode_disagree, busyness, busyness_source, busyness_confidence, 'extracted',
+         ip.extracted_at,
+         case when ip.extracted_at is null then coalesce(ip.legacy_rank_at, ip.created_at) end,
+         case when ip.busyness_due_at is not null then 'epoch'::timestamptz end
+    from public.instagram_places ip
+   where ip.post_id = source_post_id
+     and ip.user_id <> p_user_id
+     and exists (
+       select 1 from public.instagram_jobs j
+        where j.user_id = ip.user_id and j.post_id = ip.post_id
+          and j.status = 'done'::ig_job_status
+     )
+   order by ip.extracted_at desc nulls last,
+            case when ip.extracted_at is null then coalesce(ip.legacy_rank_at, ip.created_at) end desc,
+            ip.id
   on conflict do nothing;
+
+  -- Without a usable place the queue should still run the pipeline.
+  select count(*) into shared
+    from public.instagram_places
+   where post_id = source_post_id and user_id = p_user_id and status <> 'rejected';
+  if shared = 0 then return 0; end if;
 
   update public.instagram_jobs
      set status='done'::ig_job_status,
@@ -506,10 +528,6 @@ begin
          updated_at=now()
    where id = this_job_id and status = 'pending'::ig_job_status;
 
-  -- What the user now has from this post (copied now or already theirs).
-  select count(*) into shared
-    from public.instagram_places
-   where post_id = source_post_id and user_id = p_user_id and status <> 'rejected';
   return shared;
 end $$;
 
@@ -542,9 +560,7 @@ create or replace function public.ig_enqueue_job(
 language sql security definer as $$
   insert into public.instagram_jobs (user_id, url, dedupe_key, skip_video)
   values (p_user_id, p_url, p_dedupe_key, p_skip_video)
-  on conflict (user_id, dedupe_key) do update set
-    updated_at = now(),
-    skip_video = excluded.skip_video    -- honor latest preference on resubmit
+  on conflict (user_id, dedupe_key) do update set url = instagram_jobs.url
   returning instagram_jobs.id, instagram_jobs.status, (xmax = 0) as inserted;
 $$;
 
@@ -569,6 +585,45 @@ alter table public.instagram_places
 
 alter table public.instagram_places
   add column if not exists busyness_confidence real default null;
+
+alter table public.instagram_places
+  add column if not exists busyness_due_at timestamptz,
+  add column if not exists busyness_attempts int not null default 0;
+
+create index if not exists instagram_places_busyness_due_idx
+  on public.instagram_places (busyness_due_at, id)
+  where busyness_due_at is not null;
+
+-- The due time is also the lease token. A retry or a re-extraction
+-- invalidates it, so an obsolete worker can never annotate a newer row.
+create or replace function public.ig_claim_busyness()
+returns table (
+  id bigint, name text, name_romanized text, city text, category public.ig_place_category,
+  lat double precision, lng double precision, geocode_kakao_id text,
+  busyness_due_at timestamptz, busyness_attempts int
+)
+language sql
+set search_path = '' as $$
+  update public.instagram_places ip
+     set busyness_due_at = clock_timestamp() + interval '2 minutes',
+         busyness_attempts = ip.busyness_attempts + 1
+   where ip.id = (
+     select p.id from public.instagram_places p
+      where p.busyness_due_at <= now()
+        and exists (
+          select 1 from public.instagram_jobs j
+           where j.user_id = p.user_id and j.post_id = p.post_id and j.status = 'done'
+        )
+      order by p.busyness_due_at, p.id
+      limit 1
+      for update of p skip locked
+   )
+  returning ip.id, ip.name, ip.name_romanized, ip.city, ip.category, ip.lat, ip.lng,
+            ip.geocode_kakao_id, ip.busyness_due_at, ip.busyness_attempts;
+$$;
+
+revoke execute on function public.ig_claim_busyness() from public, anon, authenticated;
+grant execute on function public.ig_claim_busyness() to service_role;
 
 -- ============================================================
 -- IG place → itinerary day assignment
@@ -1144,3 +1199,137 @@ revoke execute on function public.ig_upsert_post(text, text, text, text, text, t
 grant execute on function public.ig_upsert_post(text, text, text, text, text, text, text, jsonb, jsonb, jsonb, text, jsonb) to service_role;
 
 commit;
+
+-- Together ballots are private to the server. They never enter a trip
+-- document, its autosave revision, exports, analytics or AI context.
+create table if not exists public.trip_ballots (
+  trip_id text not null references public.trips(id) on delete cascade,
+  voter text not null,
+  picks text[] not null default '{}' check (cardinality(picks) <= 100),
+  focus text,
+  seen_at timestamptz not null default now(),
+  primary key (trip_id, voter)
+);
+alter table public.trip_ballots enable row level security;
+comment on table public.trip_ballots is 'Service-role only; RLS denies client access by design.';
+revoke all on public.trip_ballots from public, anon, authenticated;
+grant select, insert, update, delete on public.trip_ballots to service_role;
+
+-- Serialize writes per voter. A presence poll never replaces a ballot.
+-- A single-place vote is idempotent and keeps changes made on other devices.
+create or replace function public.trip_room(
+  p_trip text, p_user text, p_focus text, p_picks text[], p_place text, p_heart boolean
+) returns table (voter text, picks text[], focus text, active boolean)
+language plpgsql security invoker set search_path = '' as $$
+declare
+  members text[];
+  trip_doc jsonb;
+  choices text[];
+  valid_places text[];
+begin
+  select t.doc, array[t.owner_id] || array(
+    select m->>'userId' from jsonb_array_elements(t.doc->'collaborators') m
+  ) into trip_doc, members from public.trips t where t.id = p_trip for share;
+  if not found or not (p_user = any(members)) then return; end if;
+
+  delete from public.trip_ballots b where b.trip_id = p_trip and not (b.voter = any(members));
+  insert into public.trip_ballots (trip_id, voter, focus) values (p_trip, p_user, p_focus)
+    on conflict on constraint trip_ballots_pkey do update set seen_at = now(), focus = excluded.focus
+    returning trip_ballots.picks into choices;
+
+  if p_place is not null or p_picks is not null then
+    select array(
+      select a.item->>'id' from (
+        select idea as item from jsonb_array_elements(trip_doc->'ideas') idea
+        union all
+        select stop from jsonb_array_elements(trip_doc->'days') d, jsonb_array_elements(d->'items') stop
+      ) a where a.item->>'kind' = 'place'
+    ) into valid_places;
+
+    choices := array(select id from unnest(coalesce(p_picks,choices)) id where id = any(valid_places));
+    if p_place is not null then
+      if p_heart and p_place = any(valid_places) and not (p_place = any(choices)) and cardinality(choices) < 100 then
+        choices := array_append(choices,p_place);
+      elsif not p_heart then
+        choices := array_remove(choices,p_place);
+      end if;
+    end if;
+    update public.trip_ballots b set picks = choices where b.trip_id = p_trip and b.voter = p_user;
+  end if;
+
+  return query select b.voter, b.picks, b.focus, b.seen_at > now() - interval '25 seconds'
+    from public.trip_ballots b where b.trip_id = p_trip;
+end;
+$$;
+
+revoke execute on function public.trip_room(text,text,text,text[],text,boolean) from public, anon, authenticated;
+grant execute on function public.trip_room(text,text,text,text[],text,boolean) to service_role;
+
+-- Private journal copies never enter trips.doc, the trip list, exports or model prompts.
+create table if not exists public.trip_journal_photos (
+  trip_id text not null references public.trips(id) on delete cascade,
+  user_id text not null,
+  day_id text not null,
+  revision uuid not null default gen_random_uuid(),
+  jpeg text not null check (length(jpeg) between 1 and 819200),
+  primary key (trip_id, user_id, day_id)
+);
+alter table public.trip_journal_photos enable row level security;
+revoke all on public.trip_journal_photos from public, anon, authenticated;
+grant select, insert, update, delete on public.trip_journal_photos to service_role;
+
+-- Serialize with membership and itinerary changes. A stale client can neither
+-- overwrite nor delete a revision it never saw.
+create or replace function public.save_journal_photo(
+  p_trip text, p_user text, p_day text, p_expected uuid, p_jpeg text
+) returns text language plpgsql security invoker set search_path = '' as $$
+declare
+  v_revision uuid;
+begin
+  perform 1 from public.trips t where t.id = p_trip
+    and (t.owner_id = p_user or t.doc->'collaborators' @> jsonb_build_array(jsonb_build_object('userId', p_user)))
+    and t.doc->'days' @> jsonb_build_array(jsonb_build_object('id', p_day))
+    for update;
+  if not found then return 'missing'; end if;
+  select revision into v_revision from public.trip_journal_photos
+    where trip_id = p_trip and user_id = p_user and day_id = p_day;
+  if v_revision is distinct from p_expected then return 'conflict'; end if;
+  if p_jpeg is null then
+    delete from public.trip_journal_photos where trip_id = p_trip and user_id = p_user and day_id = p_day;
+    return 'deleted';
+  end if;
+  insert into public.trip_journal_photos(trip_id, user_id, day_id, jpeg)
+    values (p_trip, p_user, p_day, p_jpeg)
+    on conflict (trip_id, user_id, day_id) do update
+      set jpeg = excluded.jpeg, revision = excluded.revision
+    returning revision into v_revision;
+  return v_revision::text;
+end;
+$$;
+revoke execute on function public.save_journal_photo(text,text,text,uuid,text) from public, anon, authenticated;
+grant execute on function public.save_journal_photo(text,text,text,uuid,text) to service_role;
+
+create or replace function public.prune_journal_photos() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  delete from public.trip_journal_photos p
+    where p.trip_id = new.id and (
+      (p.user_id <> new.owner_id and not coalesce(new.doc->'collaborators' @> jsonb_build_array(jsonb_build_object('userId', p.user_id)), false))
+      or not coalesce(new.doc->'days' @> jsonb_build_array(jsonb_build_object('id', p.day_id)), false)
+    );
+  return new;
+end;
+$$;
+revoke execute on function public.prune_journal_photos() from public, anon, authenticated;
+grant execute on function public.prune_journal_photos() to service_role;
+create or replace trigger prune_journal_photos after update of doc, owner_id on public.trips
+  for each row execute function public.prune_journal_photos();
+
+-- Orbit preferences belong to one Clerk account, never to a shared trip.
+create table if not exists public.orbit_preferences (
+  user_id text primary key,
+  choices jsonb not null check (jsonb_typeof(choices) = 'array' and jsonb_array_length(choices) <= 12 and octet_length(choices::text) < 512)
+);
+alter table public.orbit_preferences enable row level security;
+revoke all on public.orbit_preferences from public, anon, authenticated;
+grant select, insert, update, delete on public.orbit_preferences to service_role;

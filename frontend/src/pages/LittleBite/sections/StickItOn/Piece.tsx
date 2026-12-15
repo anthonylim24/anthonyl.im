@@ -53,7 +53,7 @@ export interface Letgo {
   /** The pointer. */
   clientX: number
   clientY: number
-  /** The sticker's centre. */
+  /** The sticker's center. */
   centreX: number
   centreY: number
   /** Thrown up the screen. */
@@ -134,7 +134,7 @@ interface Press {
   /** `press`: not yet a drag. `held`: in the hand. */
   phase: 'press' | 'held'
   moved: boolean
-  /** In the hand: the home's centre and the point of the sticker under the pointer at scale 1, page px. */
+  /** In the hand: the home's center and the point of the sticker under the pointer at scale 1, page px. */
   home?: { x: number; y: number }
   grip?: { x: number; y: number }
   aim?: Aim
@@ -605,10 +605,12 @@ const styles = stylex.create({
       insetBlock: 'min(0px, (100% - 44px) / 2)',
     },
   },
-  // On the sheet the ring is the page's tomato. On the wall a sticker lies half on the tomato
-  // field and half on paper, so its ring is ink, which reads on both (4.1:1 and 15.6:1).
-  ringOnSheet: { outlineColor: 'var(--lb-tomato)' },
-  ringOnWall: { outlineColor: 'var(--lb-ink)' },
+  ringOnSheet: { outlineColor: 'var(--lb-ink)' },
+  // A sticker straddles blue and paper, so the ring needs both a light and a dark edge.
+  ringOnWall: {
+    outlineColor: 'var(--lb-cream)',
+    boxShadow: { default: 'none', ':focus-visible': '0 0 0 3px var(--lb-ink-field)' },
+  },
   grabbable: {
     cursor: { default: 'pointer', '@media (hover: hover) and (pointer: fine)': 'grab' },
   },

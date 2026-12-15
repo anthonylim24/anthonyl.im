@@ -78,7 +78,17 @@ describe('the boot screen index.html paints', () => {
     else expect(boot).not.toHaveAttribute('data-accent')
   })
 
+  it('paints Orbit with its own theme on direct trip links', () => {
+    localStorage.setItem('korea-theme', 'dark')
+    localStorage.setItem('trips-orbit', 'on')
+    localStorage.setItem('trips-orbit-theme', 'light')
+    const boot = paintBoot('/trips/lisbon')
+    expect(boot).toHaveAttribute('data-orbit')
+    expect(boot).toHaveAttribute('data-theme', 'light')
+  })
+
   it.each([
+    ['/trips', 'trips-orbit', 'on', false, 'dark'],
     ['/trips', 'korea-theme', 'dark', false, 'dark'],
     ['/trips', 'korea-theme', 'system', true, 'dark'],
     ['/trips', null, null, true, 'dark'],
@@ -117,7 +127,7 @@ describe('the boot screen index.html paints', () => {
   })
 
   it('names web faces only under [data-fonts], and lists them on the template', () => {
-    const webFace = /Fragment Mono|Instrument Serif|Source Serif|Archivo|Fraunces|Geist|Inter\b/
+    const webFace = /Fragment Mono|Instrument Serif|Bricolage Grotesque|DM Sans|Archivo|Fraunces|Geist|Inter\b/
     const page = new DOMParser().parseFromString(indexHtml.slice(indexHtml.indexOf('</head>')), 'text/html')
     const headCss = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).find((css) => css!.includes('.boot {'))!
     const sources = [
