@@ -35,26 +35,33 @@ export const p = stylex.create({
     backgroundColor: "var(--trips-canvas)",
     fontSize: "9.5pt",
     lineHeight: 1.45,
+    overflowWrap: "anywhere",
   },
 
   // ── Cover ─────────────────────────────────────────────
   cover: { display: "block" },
+  coverHead: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: "6pt",
+    paddingBottom: "8pt",
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: "var(--trips-line-strong)",
+    breakAfter: "avoid",
+  },
   coverTitle: {
     fontSize: "44pt",
     lineHeight: 1.02,
-    marginTop: "10pt",
+    marginTop: "16pt",
     // Korean breaks between words, not syllables; anything too long still wraps.
     wordBreak: "keep-all",
     overflowWrap: "anywhere",
   },
-  coverDates: {
-    marginTop: "12pt",
-    fontFamily: "var(--trips-mono)",
-    fontSize: "10pt",
-    letterSpacing: "0.02em",
-    color: "var(--trips-ink-secondary)",
-  },
-  coverPlaces: { marginTop: "3pt", fontSize: "11pt", color: "var(--trips-ink)", overflowWrap: "anywhere" },
+  coverDates: { fontSize: "10pt" },
+  coverPlaces: { marginTop: "6pt", fontSize: "20pt", lineHeight: 1.2, color: "var(--trips-ink-secondary)" },
   coverDescription: {
     marginTop: "12pt",
     maxWidth: "64ch",
@@ -67,7 +74,7 @@ export const p = stylex.create({
     WebkitBoxOrient: "vertical",
     overflow: "hidden",
   },
-  coverMap: { ...frame, marginTop: "18pt", aspectRatio: "3 / 2" },
+  coverMap: { ...frame, marginTop: "18pt", aspectRatio: "3 / 2", breakInside: "avoid", breakAfter: "avoid" },
   coverFoot: {
     ...hairline,
     display: "flex",
@@ -92,8 +99,10 @@ export const p = stylex.create({
   joined: { marginTop: "16pt", paddingTop: "10pt", ...hairline },
   dayLine: { display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", columnGap: "12pt" },
   dayTitleSmall: { marginTop: "2pt", fontSize: "15pt", lineHeight: 1.1, wordBreak: "keep-all", overflowWrap: "anywhere" },
-  dayHeading: { marginTop: "4pt", fontSize: "26pt", lineHeight: 1.05, wordBreak: "keep-all", overflowWrap: "anywhere" },
-  dayMeta: { marginTop: "6pt", fontSize: "8.5pt", color: "var(--trips-ink-tertiary)" },
+  dayHead: { breakInside: "avoid", breakAfter: "avoid" },
+  dayHeading: { display: "flex", flexDirection: "column", gap: "4pt", fontSize: "26pt", lineHeight: 1.1 },
+  dayDate: { fontSize: "11pt", lineHeight: 1.4 },
+  dayMeta: { marginTop: "6pt", fontSize: "8.5pt", color: "var(--trips-ink-secondary)" },
   dayNotes: {
     marginTop: "8pt",
     maxWidth: "70ch",
@@ -149,6 +158,7 @@ export const p = stylex.create({
     borderRadius: "999px",
     backgroundColor: "var(--ta-fill)",
     color: "var(--ta-on)",
+    fontFamily: "var(--trips-mono)",
     fontSize: "7pt",
     fontWeight: 600,
     lineHeight: 1,
@@ -170,7 +180,7 @@ export const p = stylex.create({
   noteTitle: { fontWeight: 400, fontStyle: "italic", color: "var(--trips-ink-secondary)" },
   facts: { marginTop: "1pt", fontSize: "8.5pt", color: "var(--trips-ink-secondary)", overflowWrap: "anywhere" },
   conf: { fontFamily: "var(--trips-mono)", fontSize: "8pt", letterSpacing: "0.03em", color: "var(--trips-ink)" },
-  address: { marginTop: "1pt", fontSize: "8.5pt", color: "var(--trips-ink-tertiary)", overflowWrap: "anywhere" },
+  address: { marginTop: "1pt", fontSize: "9pt", color: "var(--trips-ink-secondary)", overflowWrap: "anywhere" },
   notes: {
     marginTop: "3pt",
     fontSize: "8.5pt",
@@ -185,9 +195,9 @@ export const p = stylex.create({
   leg: {
     marginTop: "3pt",
     fontFamily: "var(--trips-mono)",
-    fontSize: "7.5pt",
+    fontSize: "8.5pt",
     letterSpacing: "0.02em",
-    color: "var(--trips-ink-tertiary)",
+    color: "var(--trips-ink-secondary)",
   },
   section: {
     display: "flex",
