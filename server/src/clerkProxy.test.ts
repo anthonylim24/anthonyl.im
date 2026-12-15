@@ -154,6 +154,15 @@ test("never repeats a write", async () => {
   expect(calls()).toBe(1);
 });
 
+test("does not forward the origin-auth header to Clerk", async () => {
+  const { app, calls } = proxiedApp();
+  const res = await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client", {
+    headers: { "X-Origin-Auth": "test-origin-auth" },
+  }));
+  expect(res.status).toBe(200);
+  expect(new Headers(calls[0].init.headers).has("x-origin-auth")).toBe(false);
+});
+
 test("drops hop-by-hop headers, so the connection to Clerk stays open for the next request", async () => {
   const { app, calls } = proxiedApp();
   await app.fetch(new Request("https://anthonyl.im/__clerk/v1/client", {
