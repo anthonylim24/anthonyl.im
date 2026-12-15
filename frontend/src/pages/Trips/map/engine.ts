@@ -647,8 +647,18 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     const own = { top: pad.top ?? 0, right: pad.right ?? 0, bottom: pad.bottom ?? 0, left: pad.left ?? 0 }
     const width = container.clientWidth
     const height = container.clientHeight
-    const inset = { top: own.top + FOLD_PADDING, right: own.right + FOLD_PADDING, bottom: own.bottom + FOLD_PADDING, left: own.left + FOLD_PADDING }
-    const room = (at: typeof inset) => Math.max(0, width - at.left - at.right) * Math.max(0, height - at.top - at.bottom)
+    // Leave a target's width in both axes so a diagonal pair can unfold.
+    // When an overlay would leave a sliver, placeHeart clears it after zoom.
+    const minimum = HEART_REACH * 2
+    const margin = (span: number) => Math.max(0, Math.min(FOLD_PADDING, (span - minimum) / 2))
+    const dx = margin(width - own.left - own.right)
+    const dy = margin(height - own.top - own.bottom)
+    const inset = { top: own.top + dy, right: own.right + dx, bottom: own.bottom + dy, left: own.left + dx }
+    const room = (at: typeof inset) => {
+      const w = width - at.left - at.right
+      const h = height - at.top - at.bottom
+      return w >= minimum && h >= minimum ? w * h : 0
+    }
     for (const { top, left, bottom, right } of overlayBoxes()) {
       const best = [
         { ...inset, top: Math.max(inset.top, bottom + HEART_REACH) },

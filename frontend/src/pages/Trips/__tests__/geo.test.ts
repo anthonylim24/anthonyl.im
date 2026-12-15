@@ -406,17 +406,27 @@ describe("spreadPins", () => {
     const occupied = [{ left: 84, right: 116, top: 80, bottom: 144 }]
     const first = placeHeart(100, 80, occupied, 320, 320).y
     const second = placeHeart(100, 110, occupied, 320, 320).y
-    expect(Math.abs(first - second)).toBeGreaterThanOrEqual(22)
+    expect(Math.abs(first - second)).toBeGreaterThanOrEqual(44)
     for (const y of [first, second]) {
       expect(Math.abs(y - 96)).toBeGreaterThanOrEqual(38)
       expect(Math.abs(y - 128)).toBeGreaterThanOrEqual(38)
     }
   })
 
-  it("fits a heart between a full stop disc and another heart's center", () => {
+  it("uses the next column when the gap above a heart is too small for its touch target", () => {
     const occupied = [16, 48, 120, 192].map(y => ({ left: 84, right: 116, top: y - 16, bottom: y + 16 }))
     placeHeart(100, 264, occupied, 320, 320)
-    expect(placeHeart(100, 48, occupied, 320, 320)).toEqual({ x: 100, y: 230 })
+    const next = placeHeart(100, 48, occupied, 320, 320)
+    expect(Math.abs(next.x - 100)).toBe(38)
+    expect(next.y).toBe(48)
+  })
+
+  it("separates the full targets of two unfolded hearts pushed above a place card", () => {
+    const occupied = [{ left: 8, right: 382, top: 182, bottom: 522 }]
+    const first = placeHeart(159, 200, occupied, 390, 530)
+    const second = placeHeart(159, 270, occupied, 390, 530)
+    expect(first.y).toBe(160)
+    expect(second.y).toBe(116)
   })
 
   it("steps sideways when the full column is blocked", () => {

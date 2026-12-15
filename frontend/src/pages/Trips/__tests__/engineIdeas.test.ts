@@ -340,6 +340,28 @@ describe("the map engine's wishlist folds", () => {
     expect(camera.fitPadding).toEqual(padding)
   })
 
+  it.each([120, 294])("opens a north-south pair above a tall phone card with %i px of camera padding", (bottom) => {
+    const card = document.createElement("aside")
+    card.getBoundingClientRect = () => new DOMRect(8, 175, 374, 347)
+    const { container, handle } = setup({ overlays: () => [card] })
+    Object.defineProperties(container, { clientWidth: { value: 390 }, clientHeight: { value: 530 } })
+    for (const fn of mapEvents.get("resize") ?? []) fn()
+    camera.padding = { top: 76, right: 36, bottom, left: 36 }
+    camera.zoom = 11
+    handle.setIdeaPins([idea("north", -9.12), { ...idea("south", -9.12), lat: 38.7 }])
+    fold(container)!.click()
+    const eased = camera.eased as { center: { lng: number; lat: number }; zoom: number }
+    camera.view = { ...eased.center, zoom: eased.zoom }
+    moveEnd()
+    expect(fold(container)).toBeNull()
+    for (const marker of markers.filter((m) => m.el.dataset.ideaId)) {
+      const lat = marker.el.dataset.ideaId === "north" ? 38.71 : 38.7
+      const y = drawn([-9.12, lat], 390, 530).y + marker.dy
+      expect(y).toBeLessThanOrEqual(175 - 22)
+      expect(y).toBeGreaterThanOrEqual(22)
+    }
+  })
+
   it("zooms out from the top-down fit until a tilted camera shows the hearts inside the room", () => {
     const { container, handle } = setup()
     Object.defineProperties(container, { clientWidth: { value: 820 }, clientHeight: { value: 820 } })

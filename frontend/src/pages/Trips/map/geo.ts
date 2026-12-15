@@ -461,7 +461,7 @@ export function spreadStops(pins: readonly (ScreenPin & { lodging?: boolean })[]
 export type MapBox = { top: number; right: number; bottom: number; left: number }
 
 /** Each box blocks heart centers within one touch radius of its edges.
- * Reserve only the center of a placed heart, matching the fold threshold. */
+ * Reserve the full target so taps inside a neighboring disc stay on it. */
 export function placeHeart(x: number, y: number, occupied: MapBox[], width: number, height: number) {
   const reach = HEART_REACH
   if ((width > 0 && (x < 0 || x > width)) || (height > 0 && (y < 0 || y > height))) return { x, y }
@@ -486,7 +486,7 @@ export function placeHeart(x: number, y: number, occupied: MapBox[], width: numb
     }
   }
   top ??= y
-  occupied.push({ left, right: left, top, bottom: top })
+  occupied.push({ left: left - reach, right: left + reach, top: top - reach, bottom: top + reach })
   return { x: left, y: top }
 }
 
