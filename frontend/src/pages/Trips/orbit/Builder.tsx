@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { Map as MapIcon, PanelsTopLeft, PenLine, Sparkles } from "lucide-react"
+import { Map as MapIcon, PanelsTopLeft, PenLine, Compass } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { formatRangeLong } from "../components/dateRangeFormat"
@@ -55,7 +55,7 @@ export function PlanChoice({ ai, change, busy }: { ai: boolean; change: (ai: boo
         <PenLine size={20} aria-hidden /> Plan myself
       </button>
       <button type="button" {...sx(a.focusable)} disabled={busy} aria-pressed={ai} onClick={() => change(true)}>
-        <Sparkles size={20} aria-hidden /> Draft with AI
+        <Compass size={20} aria-hidden /> Suggest an itinerary
       </button>
     </div>
   )

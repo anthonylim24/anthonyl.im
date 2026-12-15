@@ -119,14 +119,56 @@ describe("Go",()=>{
     expect(text).toContain("083000")
   })
 
+  it("pairs stations with local times and keeps the booking code private",()=>{
+    const item=makeItem({kind:"reservation",time:"17:30",endTime:"20:40",reservation:{
+      type:"train",status:"confirmed",number:"AP 182",from:"Lisbon, Santa Apolónia",to:"Porto, Campanhã",confirmation:"Private code",
+    }})
+    render(<MemoryRouter><Wallet {...props} trip={makeTrip({days:[{...day,items:[item]}]})}/></MemoryRouter>)
+    expect(screen.getByText("Train · AP 182")).toBeVisible()
+    expect(screen.getByText("Lisbon, Santa Apolónia").parentElement).toHaveTextContent("17:30")
+    expect(screen.getByText("Porto, Campanhã").parentElement).toHaveTextContent("20:40")
+    expect(screen.queryByText("Private code")).toBeNull()
+  })
+
   it("hides reservation credentials until revealed and hides them again in background",()=>{
     const item=makeItem({kind:"reservation",title:"Lisbon train",reservation:{type:"train",status:"confirmed",confirmation:"Secret 372"}})
     render(<MemoryRouter><Wallet {...props} trip={makeTrip({days:[{...day,items:[item]}]})}/></MemoryRouter>)
     expect(screen.queryByText("Secret 372")).toBeNull()
-    fireEvent.click(screen.getByRole("button",{name:"Show booking details"}))
+    fireEvent.click(screen.getByRole("button",{name:"Details"}))
+    const details = screen.getByRole("button",{name:"Hide details"})
+    const copy = screen.getByRole("button",{name:"Copy confirmation Secret 372"})
+    const itinerary = screen.getByRole("link",{name:"View on itinerary"})
+    expect(details.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(copy.compareDocumentPosition(itinerary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByText("Secret 372")).toBeVisible()
     fireEvent(document,new Event("visibilitychange"))
     expect(screen.queryByText("Secret 372")).toBeNull()
+  })
+
+  it("dates an overnight arrival on the next day and keeps an explicit arrival date",()=>{
+    const overnight = makeItem({kind:"reservation",time:"23:30",endTime:"01:15",reservation:{
+      type:"train",status:"confirmed",from:"Lisbon, Santa Apolónia",to:"Porto, Campanhã",
+    }})
+    render(<MemoryRouter><Wallet {...props} trip={makeTrip({days:[{...day,items:[overnight]}]})}/></MemoryRouter>)
+    expect(screen.getByText("Lisbon, Santa Apolónia").parentElement).toHaveTextContent("Jul 10")
+    expect(screen.getByText("Porto, Campanhã").parentElement).toHaveTextContent("Jul 11")
+    expect(screen.getByText("Porto, Campanhã").parentElement).toHaveTextContent("01:15")
+    cleanup()
+    const dated = makeItem({kind:"reservation",time:"23:30",endTime:"01:15",reservation:{
+      type:"train",status:"confirmed",from:"Lisbon, Santa Apolónia",to:"Madrid, Atocha",endDate:"2026-07-12",
+    }})
+    render(<MemoryRouter><Wallet {...props} trip={makeTrip({days:[{...day,items:[dated]}]})}/></MemoryRouter>)
+    expect(screen.getByText("Madrid, Atocha").parentElement).toHaveTextContent("Jul 12")
+  })
+
+  it("dates a flight by the destination zone when it crosses midnight there",()=>{
+    const item=makeItem({kind:"reservation",time:"22:00",endTime:"10:00",reservation:{
+      type:"flight",status:"confirmed",from:"New York, JFK",to:"London, Heathrow",endTimezone:"Europe/London",
+    }})
+    render(<MemoryRouter><Wallet {...props} trip={makeTrip({timezone:"America/New_York",days:[{...day,items:[item]}]})}/></MemoryRouter>)
+    expect(screen.getByText("New York, JFK").parentElement).toHaveTextContent("Jul 10")
+    expect(screen.getByText("London, Heathrow").parentElement).toHaveTextContent("Jul 11")
+    expect(screen.getByText("London, Heathrow").parentElement).toHaveTextContent("10:00")
   })
 
   it("checks both legs on demand without sending venue names, then blocks an infeasible detour",async()=>{

@@ -23,7 +23,7 @@ import {
   MoreHorizontal,
   NotebookPen,
   Orbit,
-  Sparkles,
+  Compass,
   TimerOff,
 } from "lucide-react"
 import { sx } from "@/styles/merge"
@@ -678,7 +678,7 @@ export function DayPanel({
               disabled={locked}
               onClick={() => onAskAi()}
             >
-              {day.items.length === 0 ? <Sparkles size={14} strokeWidth={1.75} aria-hidden /> : <Lightbulb size={14} strokeWidth={1.75} aria-hidden />}
+              {day.items.length === 0 ? <Compass size={14} strokeWidth={1.75} aria-hidden /> : <Lightbulb size={14} strokeWidth={1.75} aria-hidden />}
               {day.items.length === 0 ? "Plan this day with AI" : <span>Ideas<span {...sx(s.wideOnly)}> for this day</span></span>}
             </button>
           )}

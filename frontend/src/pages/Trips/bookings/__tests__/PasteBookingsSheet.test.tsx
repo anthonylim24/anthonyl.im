@@ -38,7 +38,7 @@ function renderSheet() {
 
 function paste(text = "Your TAP booking QX7P2L …") {
   fireEvent.change(screen.getByLabelText("Confirmation email or page"), { target: { value: text } })
-  fireEvent.click(screen.getByRole("button", { name: "Find bookings" }))
+  fireEvent.click(screen.getByRole("button", { name: "Extract bookings" }))
 }
 
 afterEach(() => {

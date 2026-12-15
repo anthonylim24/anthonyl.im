@@ -129,7 +129,6 @@ export const idx = stylex.create({
   orbitStage: {
     color: "var(--trips-ink)",
     backgroundColor: "var(--orbit-space)",
-    backgroundImage: "radial-gradient(ellipse at 70% 36%, var(--orbit-glow), var(--orbit-space) 65%)",
   },
   loadingOrbit: { paddingBlock: "5rem", textAlign: "center" },
   orbitToggle: {

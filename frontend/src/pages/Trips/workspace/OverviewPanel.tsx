@@ -1,7 +1,7 @@
 import { Journey } from "../orbit/Journey"
 import { useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowRight, ChevronRight, ClipboardPaste, PenLine, Plus, Sparkles } from "lucide-react"
+import { ArrowRight, ChevronRight, ClipboardPaste, PenLine, Plus, Compass } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { formatTripDate, todayIsoIn } from "../meta"
 import { dayRoute, distanceMeters, isLocated } from "../map/geo"
@@ -189,7 +189,7 @@ export function OverviewPanel({
       {empty && editable && !drafting && (
         <section {...sx(s.aiCard, "trips-aiCard")} aria-labelledby="draft-title">
           <p {...sx(a.eyebrow, a.accentText)}>
-            <Sparkles size={12} strokeWidth={2} aria-hidden style={{ display: "inline", verticalAlign: "-1px", marginRight: 6 }} />
+            <Compass size={12} strokeWidth={2} aria-hidden style={{ display: "inline", verticalAlign: "-1px", marginRight: 6 }} />
             Start with a draft
           </p>
           <h2 id="draft-title" {...sx(a.display, s.aiTitle)}>
@@ -198,7 +198,7 @@ export function OverviewPanel({
           <BriefFields brief={brief} onChange={setBrief} disabled={locked} />
           <div {...sx(a.rowWrap)}>
             <button type="button" {...sx(a.btn, a.btnPrimary)} disabled={locked} onClick={() => onDraft(brief)}>
-              <Sparkles size={16} strokeWidth={1.75} aria-hidden />
+              <Compass size={16} strokeWidth={1.75} aria-hidden />
               Draft itinerary
             </button>
             {trip.days[0] && (

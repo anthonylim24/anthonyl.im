@@ -1,4 +1,4 @@
-/* Original landscape paintings shared by the passport, creator and itinerary.
+/* Contour prints shared by the passport, creator and itinerary.
    A dark ground keeps type readable before the canvas is ready and in light mode. */
 :root[data-trips-look="orbit"] {
   --orbit-serif: "Instrument Serif", "Instrument Serif Fallback", Georgia, serif;
@@ -9,7 +9,7 @@
     width:100%;
     height:100%;
     pointer-events:none;
-    background:linear-gradient(#1a3550,#c6877d 65%,#24304b);
+    background:#102238;
     background-size:100% 100%;
     z-index:-2;
   }
@@ -277,55 +277,34 @@
 
 :root[data-trips-look="orbit"] {
   & .orbit-pass {
-    position:relative;
-    isolation:isolate;
-    overflow:hidden;
-    border-radius:1.75rem;
-    background:#081424;
-    box-shadow:0 18px 50px -18px var(--trips-shadow);
-    padding:clamp(1.5rem,2.5vw,3rem);
-    color:#fff8ee;
-    --trips-ink:#fff8ee;
-    --trips-ink-secondary:#fff4df;
-    --brand:#ffd2a3;
-    --brand-ring:#fff;
-    &::before {
-      content:"";
-      position:absolute;
-      inset:0;
-      z-index:-1;
-      background:linear-gradient(0deg,#061121 1%,#08162aec 29%,#0a18329e 60%,#07132845 90%),linear-gradient(90deg,#0b15285e,transparent);
-    }
-    & h1:first-child:not(:last-child) {
-      font:400 1.8rem/1.1 var(--orbit-serif);
-      letter-spacing:-.015em;
-      margin-bottom:clamp(6rem,15vh,11rem);
-      text-shadow:0 1px 6px #060f21;
-    }
-    & [aria-live] :is(h1,h2) {
+    padding-left:clamp(1rem,4vw,4rem);
+    & .orbit-when {font-size:1rem;font-weight:550;color:var(--trips-ink-secondary);}
+    & [aria-live] h1 {
       font-family:var(--orbit-serif);
       font-weight:400;
-      line-height:1;
-      letter-spacing:-.02em;
-      margin-block:.75rem;
+      line-height:1.04;
+      letter-spacing:.005em;
+      margin-block:.5rem 1rem;
     }
-    & [aria-live] h1 {margin-top:3rem;}
+    & .orbit-places {font-size:1.25rem;letter-spacing:-.02em;}
+    & .orbit-trip-dates, & .orbit-stamp {
+      display:flex;
+      align-items:center;
+      flex-wrap:wrap;
+      gap:.5rem;
+      color:var(--trips-ink-secondary);
+      margin-top:.75rem;
+      font-size:.9375rem;
+    }
+    & .orbit-stamp {
+      font:400 .6875rem/1.5 var(--trips-mono);
+      letter-spacing:.08em;
+      text-transform:uppercase;
+      gap:1rem;
+    }
   }
-  & .orbit-stamp {
-    display:flex;
-    flex-wrap:wrap;
-    justify-content:space-between;
-    gap:.35rem;
-    margin-top:1.3rem;
-    padding-top:1rem;
-    border-top:1px dashed #ffffff57;
-    font:500 .8rem/1.4 var(--trips-mono);
-    color:#ffdbb9;
-  }
-  & .trips-orbit-cover {width:5.5rem;}
-  & .trips-library-cover {min-height:9rem;}
-  & .trips-library-title {font:400 1.9rem/1.05 var(--orbit-serif);}
-  & .trips-library-head h2 {font:400 3.25rem/1 var(--orbit-serif);}
+  & .trips-library-title {font-size:1.125rem;letter-spacing:-.02em;font-weight:600;}
+  & .trips-library-head h2 {font-size:1.75rem;font-weight:600;letter-spacing:-.03em;}
   & .trips-dayHead {
     position:relative;
     isolation:isolate;
@@ -344,19 +323,13 @@
 }
 @media(max-width:799px) {
   :root[data-trips-look="orbit"] {
-    & .orbit-globe > canvas {max-width:min(90vw,39svh);}
+    & .orbit-globe > canvas {max-width:min(90vw,36svh);}
     & .orbit-pass {
-      width:100%;
-      padding:1.2rem;
-      text-align:left;
-      & h1:first-child:not(:last-child) {margin-bottom:3.5rem;font-size:1.4rem;}
-      & [aria-live] :is(h1,h2) {font-size:clamp(2.5rem,11vw,4.75rem);}
-      & > div:last-child {gap:.5rem;justify-content:flex-start;}
-      & a {padding-inline:.5rem;font-size:.825rem;}
-      & a:first-child {padding-inline:1rem;}
+      padding:0 0 1rem;
+      & [aria-live] h1 {font-size:clamp(2.75rem,12vw,4rem);}
+      & .orbit-places {font-size:1rem;}
+      & .orbit-trip-dates, & .orbit-stamp {justify-content:center;}
     }
-    & .orbit-stamp {font-size:.7rem;margin-top:.8rem;padding-top:.8rem;}
-    & .trips-orbit-cover {width:100%;height:2.3rem;}
   }
 }
 @media(max-width:639px) {

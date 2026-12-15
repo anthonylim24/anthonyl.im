@@ -1,4 +1,3 @@
-import { sun } from "./sun"
 import encoded from "./land.txt?raw"
 import type { LngLat } from "../map/geo"
 import type { TripSummary } from "../types"
@@ -45,17 +44,11 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
     ctx.arc(x, y, radius, 0, Math.PI * 2)
     ctx.fill()
   }
-  const gradient = ctx.createRadialGradient(-270, -350, 0, 0, 0, r)
-  gradient.addColorStop(0, "#21476b")
-  gradient.addColorStop(0.85, "#0c1e35")
-  gradient.addColorStop(0.98, "#183d66")
-  gradient.addColorStop(1, "#4e85ae")
-  ctx.shadowBlur = 75
-  ctx.shadowColor = "#3279c799"
-  circle(0, 0, r, gradient)
-  ctx.shadowBlur = 0
-  ctx.lineWidth = 1.3
-  ctx.strokeStyle = "#a8d8ff30"
+  circle(0, 0, r, "#102238")
+  ctx.lineWidth = 2
+  ctx.strokeStyle = "#53708b"
+  ctx.stroke()
+  ctx.strokeStyle = "#98b6ce44"
   for (let i = -180; i < 180; i += 15) {
     ctx.beginPath()
     for (let j = -180; j <= 180; j += 2) {
@@ -72,23 +65,17 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
     }
     ctx.stroke()
   }
-  const light = sun(Date.now())
+  ctx.fillStyle = "#7492ae"
   for (const v of mesh) {
     const [x, y, z] = project(...v)
     if (z < 0.025) continue
-    const d = 2.8 + z * 1.8
-    const incidence = v[0]*light[0]+v[1]*light[1]+v[2]*light[2]
-    const day = Math.max(0, Math.min(1, incidence * 4 + .5))
-    ctx.fillStyle = day > .5 ? "#cdf0ff" : "#80abe4"
-    ctx.globalAlpha = (.42 + day * .58) * Math.min(1, .5 + z * .52 - y / 1550)
-    ctx.fillRect(x, y, d, d)
+    const d = 3 + z * 1.5
+    ctx.fillRect(x - d / 2, y - d / 2, d, d)
   }
-  ctx.globalAlpha = 1
   // Connect consecutive trip centers. These are links in time, not flight records.
   const ordered = trips
-  ctx.strokeStyle = "#ffcb86c0"
-  ctx.lineWidth = 2.5
-  ctx.setLineDash([8, 8])
+  ctx.strokeStyle = "#ffbc80"
+  ctx.lineWidth = 3.5
   for (let i = 1; i < ordered.length; i++) {
     const start = locationOf(ordered[i-1]!)
     const end = locationOf(ordered[i]!)
@@ -101,7 +88,6 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
     ctx.quadraticCurveTo((x+u)/2,(y+v)/2 - .24*Math.hypot(x-u,y-v),u,v)
     ctx.stroke()
   }
-  ctx.setLineDash([])
   // Draw only itinerary legs whose endpoints face the viewer.
   let previous: Vector | undefined
   ctx.lineWidth = 4
@@ -120,7 +106,7 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
   }
   const fontSize = Math.min(58, Math.max(26, (14 * size) / Math.max(ctx.canvas.clientWidth, 1)))
   const labels: { x: number; y: number; width: number }[] = []
-  ctx.font = "600 " + fontSize + "px system-ui"
+  ctx.font = "500 " + fontSize + "px monospace"
   ctx.textAlign = "center"
   ctx.textBaseline = "top"
   const visible: { id: string; x: number; y: number }[] = []
@@ -132,8 +118,8 @@ export function paint(ctx: CanvasRenderingContext2D, { lng: lon, lat }: LngLat, 
     if (z < 0.06 || visible.some((p) => Math.hypot(x - p.x, y - p.y) < 72)) continue
     visible.push({ id: trip.id, x, y })
     const active = trip === selected
-    circle(x, y, 30, active ? "#ffa76377" : "#ffffff33")
-    circle(x, y, 12, active ? "#ffac5e" : "white")
+    circle(x, y, active ? 19 : 13, "#08192b")
+    circle(x, y, active ? 12 : 7, active ? "#ffbc80" : "#eef3f6")
     const label = Array.from(trip.name)
     const title = label.length > 18 ? label.slice(0, 17).join("") + "…" : trip.name
     const width = ctx.measureText(title).width

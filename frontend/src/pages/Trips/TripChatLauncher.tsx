@@ -1,7 +1,7 @@
 import { useLook } from "./orbit/look"
 import { Suspense, useCallback, useRef, useState } from "react"
 import { motion, useReducedMotion } from "motion/react"
-import { MessageCircle, Sparkles } from "lucide-react"
+import { MessageCircle } from "lucide-react"
 import { OverlayBoundary } from "@/components/OverlayBoundary"
 import { lazyRetry } from "@/lib/lazyRetry"
 import { sx } from "@/styles/merge"
@@ -49,13 +49,13 @@ export function TripChatLauncher() {
           aria-hidden={shown || undefined}
           tabIndex={shown ? -1 : undefined}
           initial={false}
-          animate={shown ? { opacity: 0, scale: reduce ? 1 : 0.86 } : { opacity: 1, scale: 1 }}
-          whileHover={reduce || shown ? undefined : { scale: 1.06 }}
-          whileTap={reduce || shown ? undefined : { scale: 0.94 }}
-          transition={reduce ? { duration: 0.15 } : FAB_SPRING}
+          animate={shown ? { opacity: 0, scale: orbit || reduce ? 1 : 0.86 } : { opacity: 1, scale: 1 }}
+          whileHover={orbit || reduce || shown ? undefined : { scale: 1.06 }}
+          whileTap={orbit || reduce || shown ? undefined : { scale: 0.94 }}
+          transition={orbit || reduce ? { duration: 0.12, ease: "easeOut" } : FAB_SPRING}
           {...sx(s.fab, "trips-fab", shown ? s.hidden : undefined, "trips-ui-pill")}
         >
-          {orbit ? <><Sparkles size={20} aria-hidden /><span>Ask</span></> : <MessageCircle {...sx(s.icon)} strokeWidth={1.75} aria-hidden />}
+          {orbit ? <><MessageCircle size={20} aria-hidden /><span>Concierge</span></> : <MessageCircle {...sx(s.icon)} strokeWidth={1.75} aria-hidden />}
         </motion.button>
       ) : null}
       {wanted ? (

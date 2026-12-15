@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
-import { CalendarDays, Sparkles } from "lucide-react"
+import { CalendarDays, Compass } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { useLatestCallback } from "../../../hooks/useLatestCallback"
 import { a } from "../atlas.stylex"
@@ -92,7 +92,7 @@ export function IdeaDayPicker({ trip, idea, getToken, onPick, onClose }: IdeaDay
             </h3>
             {fromAi && (
               <span {...sx(a.chip, a.chipAccent, p.aiMark)}>
-                <Sparkles size={12} strokeWidth={1.75} aria-hidden />
+                <Compass size={12} strokeWidth={1.75} aria-hidden />
                 Suggested by AI
               </span>
             )}
