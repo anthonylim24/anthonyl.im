@@ -35,8 +35,12 @@ function readPointer(event: PointerEvent<HTMLDivElement>, minute: number, limit:
 
 function dialMarkers(timed: Stops, minute: number) {
   const markers: Stops = []
+  const atStart = timed.some(stop => stop.t === minute)
   for (const stop of timed) {
     if (stop.t <= minute - turn / 2 || stop.t > minute + turn / 2) continue
+    // Reserve the selected marker's space so a newly visible earlier stop
+    // cannot unmount the button that received keyboard focus.
+    if (atStart && stop.t < minute && minute - stop.t < 60) continue
     // At the smallest dial with icons an hour is still over 50px on the
     // ring. Keep that gap across the seam too. Every stop stays in the list.
     if (markers.length && (stop.t - markers[markers.length - 1].t < 60 || markers[0].t + turn - stop.t < 60)) continue

@@ -62,6 +62,33 @@ test.describe('Orbit journey', () => {
     }
   })
 
+  test('keeps keyboard focus on a dial stop when an earlier neighbor returns', async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const trip = await seedTrip(request, {
+      patch: trip => ({
+        days: trip.days.map((day, i) => i ? day : { ...day, items: [
+          place('Bakery', 38.71, -9.14, { time: '08:40' }),
+          place('Castle', 38.72, -9.13, { time: '09:10' }),
+          place('Garden', 38.73, -9.12, { time: '14:45' }),
+        ] }),
+      }),
+    })
+    try {
+      await page.goto(`/trips/${trip.id}?experience=go`)
+      await page.getByRole('button', { name: 'Time travel', exact: true }).click()
+      const clock = page.getByRole('slider', { name: 'Time travel' })
+      await clock.press('End')
+      await page.getByRole('button', { name: 'Previous timed stop' }).click()
+      await expect(clock).toHaveAttribute('aria-valuetext', '14:45')
+      const castle = page.getByRole('button', { name: 'Jump to Castle · 09:10' })
+      await castle.press('Enter')
+      await expect(clock).toHaveAttribute('aria-valuetext', '09:10')
+      await expect(castle).toBeFocused()
+    } finally {
+      await deleteTrip(request, trip.id)
+    }
+  })
+
   test('builds a trip step by step and keeps edits when revisiting dates', async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/trips/new')
