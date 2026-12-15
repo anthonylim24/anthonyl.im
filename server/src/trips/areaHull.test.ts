@@ -19,7 +19,7 @@ function inside(p: Point, ring: [number, number][]): boolean {
   return hit
 }
 
-/** Twice the signed area: positive when the ring runs anticlockwise. */
+/** Twice the signed area: positive when the ring runs counterclockwise. */
 const signedArea = (ring: [number, number][]) => ring.slice(1).reduce((sum, [x, y], i) => sum + (ring[i]![0] * y - x * ring[i]![1]), 0)
 
 // Alfama, Lisbon: the castle, the cathedral and a viewpoint.
@@ -42,7 +42,7 @@ describe("bufferedHull", () => {
     for (const [lng, lat] of ring) expect(haversineMeters(stop, { lat, lng })).toBeCloseTo(300, -1)
   })
 
-  test("holds every stop well inside, runs anticlockwise and closes", () => {
+  test("holds every stop well inside, runs counterclockwise and closes", () => {
     const ring = bufferedHull(ALFAMA, middle(ALFAMA), 250)
     expect(ring[0]).toEqual(ring[ring.length - 1]!)
     expect(signedArea(ring)).toBeGreaterThan(0)
@@ -67,7 +67,7 @@ describe("bufferedHull", () => {
 })
 
 describe("hullBuffer", () => {
-  test("keeps the margin between 250 and 600 metres", () => {
+  test("keeps the margin between 250 and 600 meters", () => {
     expect(hullBuffer(0)).toBe(250)
     expect(hullBuffer(2_000)).toBe(300)
     expect(hullBuffer(10_000)).toBe(600)

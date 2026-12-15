@@ -57,7 +57,7 @@ describe('mergeSettings', () => {
   const dark = { ...DEFAULT_SETTINGS_STATE, theme: 'dark' as const, updatedAt: 200 }
   const loud = { ...DEFAULT_SETTINGS_STATE, soundVolume: 0.9, updatedAt: 100 }
 
-  it('takes the more recently changed copy, either way round', () => {
+  it('takes the more recently changed copy, either way around', () => {
     expect(mergeSettings(dark, loud)).toBe(dark)
     expect(mergeSettings(loud, dark)).toBe(dark)
   })

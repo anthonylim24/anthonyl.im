@@ -6,7 +6,7 @@ import { makeItem } from "./tripFixtures"
 
 const KYOTO = { lat: 35.0, lng: 135.77 }
 
-/** A stop `km` north of the centre, pinned unless `km` is null. */
+/** A stop `km` north of the center, pinned unless `km` is null. */
 function stop(id: string, time?: string, endTime?: string, km: number | null = 0, overrides: Partial<ItineraryItem> = {}): ItineraryItem {
   const location = km === null ? undefined : { name: id, lat: KYOTO.lat + km / 111.195, lng: KYOTO.lng, source: "user" as const }
   return makeItem({ id, title: id, time, endTime, location, ...overrides })

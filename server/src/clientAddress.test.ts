@@ -12,7 +12,7 @@ describe("isCloudflareAddress", () => {
     }
   });
 
-  test("refuses neighbours and anything unreadable", () => {
+  test("refuses neighbors and anything unreadable", () => {
     for (const ip of ["173.245.64.0", "104.28.0.0", "172.72.0.0", "162.160.0.0", "203.0.113.7", "2606:4701::1", "2a06:98c8::1",
       "2001:db8::1", "", "unknown", "104.16.0", "104.16.0.256", "1:2:3", "::1"]) {
       expect([ip, isCloudflareAddress(ip)]).toEqual([ip, false]);

@@ -2,7 +2,7 @@
  * The landscape behind Lim's stage. A place lists a few kinds of scenery
  * (trees, a volcano, coral, …) and a horizon; this builds them as small
  * procedural models in the house style (soft toon ramp, ink line, candy
- * colours) and stands them on the ground beyond the stage.
+ * colors) and stands them on the ground beyond the stage.
  *
  * The world is a little diorama: past the horizon line the ground drops away,
  * so far things sink behind it and only their tops show. That drop, and where
@@ -38,12 +38,12 @@ type SceneryView = {
 
 type P3 = [number, number, number]
 
-/* ── Colour ──────────────────────────────────────────────────────── */
+/* ── Color ──────────────────────────────────────────────────────── */
 
 const cA = new THREE.Color()
 const cB = new THREE.Color()
 const blend = (a: string, b: string, k: number) => `#${cA.set(a).lerp(cB.set(b), k).getHexString()}`
-/** The shadow side of a colour: darker, a touch cooler and richer. */
+/** The shadow side of a color: darker, a touch cooler and richer. */
 const shadeHex = (hex: string) => {
   const hsl = { h: 0, s: 0, l: 0 }
   cA.set(hex).getHSL(hsl)
@@ -63,10 +63,10 @@ type PartOpts = {
   /** Wind sway, growing with height; `flat` sways the whole part alike. */
   sway?: number
   flat?: boolean
-  /** Takes the instance's own colour. */
+  /** Takes the instance's own color. */
   tint?: boolean
   detail?: number
-  /** Colour by vertex instead of the part's one colour. */
+  /** Color by vertex instead of the part's one color. */
   paint?: (x: number, y: number, z: number) => string | null
 }
 
@@ -74,7 +74,7 @@ const euler = new THREE.Euler()
 const quat = new THREE.Quaternion()
 const v3 = new THREE.Vector3()
 
-/** Primitive shapes merged into one mesh, each vertex carrying its colours and effects. */
+/** Primitive shapes merged into one mesh, each vertex carrying its colors and effects. */
 class Model {
   private readonly pos: number[] = []
   private readonly base: number[] = []
@@ -106,7 +106,7 @@ class Model {
     return this
   }
 
-  /** A custom grid surface: `at(u, v)` gives a point and its colour (and glow). */
+  /** A custom grid surface: `at(u, v)` gives a point and its color (and glow). */
   sheet(nu: number, nv: number, at: (u: number, v: number) => { p: P3; hex: string; glow?: number; fx?: 0 | 1 | 2 }): this {
     const first = this.pos.length / 3
     for (let j = 0; j <= nv; j++) {
@@ -145,7 +145,7 @@ class Model {
 }
 
 /**
- * Colour, shade and effects per vertex, in one buffer. WebGPU allows eight
+ * Color, shade and effects per vertex, in one buffer. WebGPU allows eight
  * vertex buffers a draw and position, normal and the instance matrix take
  * three, so these share one (and the per-instance values another).
  */
@@ -392,7 +392,7 @@ type Inst = {
   lift?: number
   liftSky?: number
   ry?: number
-  /** Drifts across at this speed, wrapping round the view. */
+  /** Drifts across at this speed, wrapping around the view. */
   vx?: number
   /** Rises and fades, over this fraction of the sky's height, this many times a second. */
   rise?: number
@@ -468,7 +468,7 @@ function placed(slot: Slot, time: F, mode: 'all' | 'up' | 'swing' = 'all'): { p:
   return { p, s }
 }
 
-/** Distance haze: far things take the colour of the air at the horizon. */
+/** Distance haze: far things take the color of the air at the horizon. */
 const haze = (pu: PlaceUniforms): { fog: V3; amount: F } => ({
   fog: mix(pu.skyBottom as unknown as V3, pu.horizonColor as unknown as V3, 0.3),
   amount: smoothstep(11, 50, positionView.z.negate()).mul(0.72) as F,

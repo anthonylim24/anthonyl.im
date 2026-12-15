@@ -2,8 +2,8 @@ import { makeItem, makeTrip } from "../../__tests__/tripFixtures"
 import { addDays } from "../../meta"
 import type { ItineraryItem, Trip, TripDay } from "../../types"
 
-// A 12-day Seoul and Busan trip (26 May – 6 Jun 2026, Asia/Seoul, UTC+9 all
-// year) shared by the live-trip tests. Day 3 (Thu 28 May) is a full day of
+// A 12-day Seoul and Busan trip (May 26 – Jun 6, 2026, Asia/Seoul, UTC+9 all
+// year) shared by the live-trip tests. Day 3 (Thu, May 28) is a full day of
 // timed stops; day 1 opens with bookings; day 4 starts with a train.
 
 /** A pinned place on one meridian: 0.01° of latitude is about 1,112 m. */

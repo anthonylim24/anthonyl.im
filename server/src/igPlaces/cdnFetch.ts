@@ -6,7 +6,7 @@
 const CDN_HOST = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
 const MAX_REDIRECTS = 5;
 
-/** The address, normalised, when it is HTTPS on Instagram's CDN; otherwise null. */
+/** The address, normalized, when it is HTTPS on Instagram's CDN; otherwise null. */
 export function cdnUrl(raw: string | null | undefined, base?: string): string | null {
   if (!raw) return null;
   try {

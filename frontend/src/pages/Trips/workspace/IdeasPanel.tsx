@@ -37,7 +37,7 @@ export interface IdeasPanelProps {
   trip: Trip
   /** `/trips/<slug or id>`: a scheduled place links to its day. */
   basePath: string
-  /** The traveller can change the trip (owner or editor). Viewers get the list only. */
+  /** The traveler can change the trip (owner or editor). Viewers get the list only. */
   editable: boolean
   /** An AI run or a conflict owns the document for now. */
   locked: boolean

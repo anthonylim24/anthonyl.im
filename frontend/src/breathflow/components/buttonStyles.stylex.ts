@@ -25,7 +25,7 @@ const motionSafeActive = {
 } as const
 
 /**
- * Shared button styles. Watercolour pills, min 44px touch targets. Primary is
+ * Shared button styles. Watercolor pills, min 44px touch targets. Primary is
  * an ink wash (pooled darker at the lower edge); set `--bf-ink` on an
  * ancestor to paint it with the technique's pigment.
  */

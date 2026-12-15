@@ -176,7 +176,7 @@ describe("keys", () => {
     expect(spokenShortcut(["?"], true)).toBe("Question mark")
   })
 
-  it("recognises Apple platforms", () => {
+  it("recognizes Apple platforms", () => {
     expect(isApplePlatform({ platform: "MacIntel" })).toBe(true)
     expect(isApplePlatform({ userAgentData: { platform: "macOS" } })).toBe(true)
     expect(isApplePlatform({ platform: "", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" })).toBe(true)

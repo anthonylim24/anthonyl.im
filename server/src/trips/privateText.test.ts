@@ -7,7 +7,7 @@ describe("redactPrivate", () => {
     expect(redactPrivate(text)).toBe("Flights: UA 893 · Mon May 18 10:40 AM PDT → ICN / KE018 back ([code])")
   })
 
-  test("labelled codes are hidden, whatever their shape", () => {
+  test("labeled codes are hidden, whatever their shape", () => {
     expect(redactPrivate("Confirmation: 88123456")).toBe("Confirmation: [code]")
     expect(redactPrivate("booking ref ABC123 for two")).toBe("booking ref [code] for two")
     expect(redactPrivate("PNR abcd1e")).toBe("PNR [code]")

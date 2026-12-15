@@ -53,7 +53,7 @@ export interface Letgo {
   /** The pointer. */
   clientX: number
   clientY: number
-  /** The sticker's centre. */
+  /** The sticker's center. */
   centreX: number
   centreY: number
   /** Thrown up the screen. */
@@ -134,7 +134,7 @@ interface Press {
   /** `press`: not yet a drag. `held`: in the hand. */
   phase: 'press' | 'held'
   moved: boolean
-  /** In the hand: the home's centre and the point of the sticker under the pointer at scale 1, page px. */
+  /** In the hand: the home's center and the point of the sticker under the pointer at scale 1, page px. */
   home?: { x: number; y: number }
   grip?: { x: number; y: number }
   aim?: Aim

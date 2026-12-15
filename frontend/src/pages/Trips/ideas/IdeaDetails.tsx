@@ -39,7 +39,7 @@ import {
 
 // The details popover for one wishlist idea: its photos, what kind of place
 // it is, rating and price, a summary, address, hours and links, then the
-// traveller's own notes, and Add to day / Remove for editors. Beside the row
+// traveler's own notes, and Add to day / Remove for editors. Beside the row
 // on wide screens (non-modal: the list and map stay usable); a sheet on
 // phones and when opened from the map. Everything about the place is fetched
 // on open and never written to the trip.

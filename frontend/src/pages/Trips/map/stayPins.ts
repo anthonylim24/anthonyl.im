@@ -2,7 +2,7 @@ import { nightsByDay } from "../lodging"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 import { distanceMeters, isLocated, type AtlasPin, type LngLat } from "./geo"
 
-// Where the traveller sleeps, on the day map: the reference point the rest of
+// Where the traveler sleeps, on the day map: the reference point the rest of
 // the day is read against. Pure, like geo.ts, so pages and tests can use it
 // without the map chunk. `dayPins` stays the day's own stops (the timeline
 // takes its numbers from it); this module only adds to what the map draws.
@@ -27,7 +27,7 @@ const STAY_FRAME_M = 25_000
 const samePlace = (x: LngLat, y: LngLat) => distanceMeters(x, y) < SAME_PLACE_M
 
 /**
- * Where the traveller wakes up and where they sleep on day `dayIndex`, by
+ * Where the traveler wakes up and where they sleep on day `dayIndex`, by
  * `nightsByDay` (lodging.ts): one stay on most days, two on a day they move,
  * none before the first booking. Stays with no point on the map are left out.
  */

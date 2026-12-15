@@ -56,7 +56,7 @@ Definitions:
 - quiet: rarely crowded, easy walk-in
 - moderate: occasionally busy, short waits at peak
 - busy: often crowded, waits common, reservations recommended
-- very_busy: almost always packed, long queues, hard to get in`;
+- very_busy: almost always packed, long lines, hard to get in`;
 
 interface GeminiResponse {
   busyness?: unknown;

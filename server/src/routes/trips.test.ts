@@ -430,7 +430,7 @@ describe("AI generation endpoint", () => {
   const PROVIDER_ERROR = "gemini 403 https://generativelanguage.googleapis.com/v1beta/models/x?key=AIzaSECRET quota exceeded"
   const DRAFT_FAILED = { error: "generation_failed", message: "The AI couldn’t write a draft just now. Nothing in your itinerary changed, so you can try again." }
 
-  test("a slow draft that fails reports it in the body, in the traveller's words", async () => {
+  test("a slow draft that fails reports it in the body, in the traveler's words", async () => {
     const slow = async () => {
       await new Promise((r) => setTimeout(r, 40))
       throw new Error(PROVIDER_ERROR)
@@ -599,7 +599,7 @@ describe("enhancement endpoints", () => {
     expect(run.outcome).toBe("no_adds_needed")
     expect(run.outcomeReason).toMatch(/overpack|meals|cluster/i)
 
-    // The traveller removes the stop, then accepts the edit: it is skipped, and says why.
+    // The traveler removes the stop, then accepts the edit: it is skipped, and says why.
     await app.request(`/api/trips/${trip.id}`, {
       method: "PATCH",
       headers: AUTH,
@@ -1996,7 +1996,7 @@ describe("slow /generate body", () => {
     const body = (await res.json()) as { trip: { days: Array<{ date: string; items: Array<{ title: string }> }> }; incompleteDays: number[] }
     expect(body.trip.days.map((d) => d.date)).toEqual(["2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12"])
     expect(body.trip.days[1]!.items[0]!.title).toBe("Senso-ji")
-    // Every drafted day is thin (one stop or none). Day 1 is the traveller's
+    // Every drafted day is thin (one stop or none). Day 1 is the traveler's
     // new day, which the draft never touched; by the draft's own count it
     // would be named, and Day 4 would not.
     expect(body.incompleteDays).toEqual([2, 3, 4])
@@ -2032,7 +2032,7 @@ describe("PATCH with baseUpdatedAt", () => {
   })
 
   // The editor knows a landed save whose answer it lost by these fields coming back as sent (`isOwnSave`).
-  test("a save is stored as sent, so a later 409 carrying it is recognisable", async () => {
+  test("a save is stored as sent, so a later 409 carrying it is recognizable", async () => {
     const { app } = makeApp()
     const trip = (await createTrip(app)) as unknown as { id: string; updatedAt: string; days: Array<{ id: string; date: string }> }
     const stop = {

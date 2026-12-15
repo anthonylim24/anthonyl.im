@@ -16,7 +16,7 @@ interface SettingsState {
   soundEnabled: boolean
   soundVolume: number
   hapticsEnabled: boolean
-  /** Ambience under a session; 'off' plays the cues alone. */
+  /** Ambiance under a session; 'off' plays the cues alone. */
   soundscape: SoundscapeId
   /** Speak each phase aloud. */
   voiceGuidance: boolean

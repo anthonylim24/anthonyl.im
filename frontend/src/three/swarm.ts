@@ -64,7 +64,7 @@ const SLEEP_SPEED = 0.3
 const SETTLE_S = 0.45
 const SETTLE_SPEED = 1
 /** A ball that has kept touching something and stayed within `HELD_REACH` of its radius of one spot for
- * `SETTLE_S` sleeps as well: one wedged between sleeping neighbours is pushed back and forth by them, a centimetre
+ * `SETTLE_S` sleeps as well: one wedged between sleeping neighbors is pushed back and forth by them, a centimeter
  * each way, faster than `SETTLE_SPEED` for good while going nowhere. */
 const HELD_REACH = 1
 /** A sleeping ball hit harder than this wakes; softer, it stands firm. */
@@ -97,9 +97,9 @@ const PUSH_MIN = 0.6
  * spreading flat like water. */
 const STICK = 1
 const SLIDE = 0.5
-/** Neighbours this much further than touching still count toward a ball's `crowd`. */
+/** Neighbors this much further than touching still count toward a ball's `crowd`. */
 const CROWD_REACH = 1.2
-/** The heap's slope (`cone`) holds a ball as firmly as its neighbours hold it: fully at `CONE_CROWD` of them
+/** The heap's slope (`cone`) holds a ball as firmly as its neighbors hold it: fully at `CONE_CROWD` of them
  * and not at all at one, over a smooth ramp, so no ball sits on a threshold being pushed out of the crowd and
  * back into it for ever. It takes a ball this far past the slope (`rho` over 1) in full. */
 const CONE_CROWD = 3
@@ -111,13 +111,13 @@ const CONE_SOFT = 0.18
  * over a tenth of a radius deep, which under the lit shader reads as sliced gumballs with a hard flat seam.
  * A third pass is what those balls need; a fourth of the same kind is not, because `rub`'s friction is applied
  * once per pass and a fourth helping of it over-sticks the heap (measured, the bed stood 1.35 against 1.09 and
- * the crest came out moulded). So the last pass pushes apart and nothing else, and only the contacts the
+ * the crest came out molded). So the last pass pushes apart and nothing else, and only the contacts the
  * others could not finish, which at the pour's peak is a twentieth of them.
  *
  * Measured, the settled 5,000-ball bed: mean overlap 9.80% -> 4.53%, pairs over 10% 1,878 -> 662, pairs over
  * 25% 727 -> 93. It is also what stops the pit stirring itself for ever: a position-based solver reads a
- * ball's velocity off where the contacts left it, so a 10%-of-a-radius correction is a tenth of a metre a
- * second and a deep one is well over `WAKE_SPEED`, which woke the sleeping neighbours, which woke theirs.
+ * ball's velocity off where the contacts left it, so a 10%-of-a-radius correction is a tenth of a meter a
+ * second and a deep one is well over `WAKE_SPEED`, which woke the sleeping neighbors, which woke theirs.
  * Measured in the page at 1280 x 800, a 5,000-ball pour: the pit reaches `awake == 0` where it used to bottom
  * out at 29 and climb back to 197. And the pour settles in 5 wall seconds against 11.5. */
 const PASSES = 3
@@ -130,7 +130,7 @@ export class Swarm {
   readonly p: Float32Array
   readonly v: Float32Array
   readonly r: Float32Array
-  /** A label per ball for the owner (its colour). */
+  /** A label per ball for the owner (its color). */
   readonly tag: Uint8Array
   readonly asleep: Uint8Array
   /** Per ball, the balls round it (within `CROWD_REACH` × touching), counted while it is awake: how buried it is,
@@ -145,7 +145,7 @@ export class Swarm {
   /** Per ball, how long it has stayed near `anchor`, touching something. */
   private readonly held: Float32Array
   private readonly anchor: Float32Array
-  /** Per ball: 1 once `unhang` woke it, 2 once it then slept again without falling (wedged among its neighbours
+  /** Per ball: 1 once `unhang` woke it, 2 once it then slept again without falling (wedged among its neighbors
    * by friction, it needs nothing under it, so `unhang` leaves it be until something else wakes it). */
   private readonly hung: Uint8Array
   private readonly hungAt: Float32Array
@@ -159,7 +159,7 @@ export class Swarm {
   private oldest = 0
   private steps = 0
   private relaxCursor = 0
-  /** Each ball's cell in the grid over the stage: x-major, then y, then z, so a cell's z-neighbours sit side by side. */
+  /** Each ball's cell in the grid over the stage: x-major, then y, then z, so a cell's z-neighbors sit side by side. */
   private readonly cell: Int32Array
   private cellStart = new Int32Array(1)
   private readonly cellItems: Int32Array
@@ -581,12 +581,12 @@ export class Swarm {
   /**
    * Holds ball i to the slope of the heap it is in: the ellipse the walls frame, narrowing by `lean` per unit
    * of height, so a heap's outline comes out round and its sides slope where straight walls stood it up as a
-   * box. It is the heap's own slope, not a cage round the pit, so it is applied with a falloff and only to a
-   * ball the heap holds (`CONE_CROWD` neighbours). A hard clamp on every touching ball was both a pump and a
-   * tell: a narrowing boundary nudges a resting ball inwards, its neighbours push it up, and over a settle
+   * box. It is the heap's own slope, not a cage around the pit, so it is applied with a falloff and only to a
+   * ball the heap holds (`CONE_CROWD` neighbors). A hard clamp on every touching ball was both a pump and a
+   * tell: a narrowing boundary nudges a resting ball inward, its neighbors push it up, and over a settle
    * the whole pile climbs -- measured, a bed 0.84 high on a 2.08-reach stage stood 1.70 on a 7.18-reach one,
    * over Lim's crown -- and what the clamp left was a smooth ellipse with a hard rim and a bare floor
-   * outside it, which is a moulded bed and not a poured one. A ball lying alone on the mat now stays there.
+   * outside it, which is a molded bed and not a poured one. A ball lying alone on the mat now stays there.
    */
   private cone(i: number, w: SwarmWorld) {
     const { p, v } = this
@@ -739,7 +739,7 @@ export class Swarm {
               // Prior hits change the predicted path before velocities are rebuilt.
               const normalSpeed = (vx * cx + vy * cy + vz * cz) / (length * h)
               if (!wakesOnImpact(r[i], r[j], normalSpeed)) {
-                // A sleeping neighbour takes none of the separation.
+                // A sleeping neighbor takes none of the separation.
                 p[a] -= cx * correction
                 p[a + 1] -= cy * correction
                 p[a + 2] -= cz * correction
@@ -781,7 +781,7 @@ export class Swarm {
           const end = cellStart[row + z1 + 1]
           for (let e = cellStart[row + z0]; e < end; e++) {
             const j = cellItems[e]
-            // Awake pairs once (i < j); a sleeping neighbour always.
+            // Awake pairs once (i < j); a sleeping neighbor always.
             if (j === i || (!asleep[j] && j < i)) continue
             // Reject distant cells before entering the contact solver.
             const dx0 = p[i * 3] - p[j * 3]
@@ -789,7 +789,7 @@ export class Swarm {
             const dz0 = p[i * 3 + 2] - p[j * 3 + 2]
             const range = (r[i] + r[j]) * Math.max(NEAR, CROWD_REACH)
             if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 >= range * range) continue
-            // A shell beyond contact catches neighbours pushed together by
+            // A shell beyond contact catches neighbors pushed together by
             // earlier constraints. Rebuild on every 1/120 s substep.
             if (this.resolvePair(i, j, first, finish)) {
               if (used < neighbours.length) neighbours[used++] = j
@@ -859,7 +859,7 @@ export class Swarm {
       const closing = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz
       if (!finish && wakesOnImpact(r[i], r[j], closing)) {
         this.rouse(j)
-        // The next substep rebuilds the neighbourhood around the awakened ball.
+        // The next substep rebuilds the neighborhood around the awakened ball.
       } else {
         p[k] -= nx * pen
         p[k + 1] -= ny * pen

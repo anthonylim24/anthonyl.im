@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { applySuggestions, autoApplyAddSuggestions } from "./ai"
 import type { EnhancementRun, EnhancementSuggestion, ItineraryItem, Trip } from "./types"
 
-// Applying a review's suggestions as the traveller sees it: every touched day
+// Applying a review's suggestions as the traveler sees it: every touched day
 // ends in clock order, a suggestion that could not land says why, and what is
 // already done is not a failure.
 
@@ -233,7 +233,7 @@ describe("what could not be applied says why; what is already done is not a fail
     expect(out.trip.days[1]!.items).toHaveLength(1)
   })
 
-  test("a day no suggestion changed keeps the order the traveller gave it", () => {
+  test("a day no suggestion changed keeps the order the traveler gave it", () => {
     const theirs = [stop("late", "Late show", "20:00"), stop("early", "Early swim", "07:00")]
     const trip = oahu([day1(), theirs])
     const run = runOf([suggestion({ id: "s-edit", kind: "edit", dayId: "day-1", itemId: "iolani", proposedChanges: { notes: "Book the audio tour." } })])

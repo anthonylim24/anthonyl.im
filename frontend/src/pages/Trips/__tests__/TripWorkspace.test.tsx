@@ -1533,7 +1533,7 @@ describe("TripWorkspace", () => {
   })
 
   describe("state that belongs to one trip, one day, one run", () => {
-    it("drops a draft that lands after the traveller has moved to another trip", async () => {
+    it("drops a draft that lands after the traveler has moved to another trip", async () => {
       const draft = deferred<{ trip: Trip; summary: string; incompleteDays: number[] }>()
       mockGenerateItinerary.mockReturnValue(draft.promise)
       const porto = planned({ id: "porto", name: "Porto Days" })
@@ -1654,7 +1654,7 @@ describe("TripWorkspace", () => {
       expect(screen.queryByRole("button", { name: "Adjust plan" })).toBeNull()
     })
 
-    it("closes “Clear day” when the traveller moves to another day", async () => {
+    it("closes “Clear day” when the traveler moves to another day", async () => {
       renderWithNav("/trips/lisbon/day/day-1", "/trips/lisbon")
       fireEvent.click(await screen.findByRole("button", { name: "More for day 1" }))
       fireEvent.click(screen.getByRole("menuitem", { name: "Clear this day" }))
@@ -1752,7 +1752,7 @@ describe("TripWorkspace", () => {
       fireEvent.click(within(sheet).getByRole("button", { name: "Done" }))
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "What changed" })).toBeNull())
 
-      // The applied one left the review; the failed one stays, unticked, with its reason.
+      // The applied one left the review; the failed one stays, unchecked, with its reason.
       const review = screen.getByRole("region", { name: "AI suggestions" })
       expect(within(review).queryByText("Lunch later, after the crowds")).toBeNull()
       expect(within(review).getByRole("checkbox", { name: /Move the mystery cafe/ })).not.toBeChecked()
@@ -1789,7 +1789,7 @@ describe("TripWorkspace", () => {
       return theirs
     }
 
-    it("keeps the concierge's stop when the traveller has unsaved edits", async () => {
+    it("keeps the concierge's stop when the traveler has unsaved edits", async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       renderWorkspace("/trips/lisbon/day/day-1")
       fireEvent.change(await screen.findByRole("textbox", { name: "Day title" }), { target: { value: "Landing day" } })
@@ -1803,7 +1803,7 @@ describe("TripWorkspace", () => {
       expect(patch.days[1]!.items.map((i) => i.id)).toEqual(["it-ichiran"])
     })
 
-    it("replays the traveller's edit over a newer copy when the server says 409", async () => {
+    it("replays the traveler's edit over a newer copy when the server says 409", async () => {
       mockUpdateTrip
         .mockRejectedValueOnce(new TripConflictError({ message: "conflict", trip: withConcierge() }))
         .mockImplementation(async (_t: unknown, _id: string, patch: Partial<Trip>) => ({ ...planned(), ...patch, updatedAt: "2026-01-03T00:00:00Z" }))
@@ -1836,7 +1836,7 @@ describe("TripWorkspace", () => {
       expect(mockUpdateTrip).toHaveBeenCalledTimes(1)
     })
 
-    it("writes the traveller's version over theirs on “Keep mine”", async () => {
+    it("writes the traveler's version over theirs on “Keep mine”", async () => {
       mockUpdateTrip.mockRejectedValueOnce(new TripConflictError({ message: "conflict", trip: planned({ updatedAt: later, name: "Their name" }) }))
       vi.useFakeTimers({ shouldAdvanceTime: true })
       renderWorkspace("/trips/lisbon")

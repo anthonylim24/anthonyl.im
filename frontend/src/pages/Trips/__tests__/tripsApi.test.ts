@@ -508,7 +508,7 @@ describe("reading with a deadline", () => {
   })
 })
 
-describe("cancelling AI calls", () => {
+describe("canceling AI calls", () => {
   it("stops polling an enhancement when its signal is aborted", async () => {
     const running = makeRun({ status: "running", outcome: undefined, outcomeReason: undefined, error: undefined })
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ run: running }, 202))

@@ -91,7 +91,7 @@ describe('cleaning what the model sends', () => {
     expect(reach(huge)).toBeLessThan(2.4)
   })
 
-  it('pulls invented colours into the palette', () => {
+  it('pulls invented colors into the palette', () => {
     expect(soften('#000000')).toBe('#2B2140')
     expect(soften('#FF0000')).not.toBe('#FF0000')
     expect(soften('#C7B6FF')).toMatch(HEX)

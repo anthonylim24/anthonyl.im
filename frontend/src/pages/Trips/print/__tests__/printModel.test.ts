@@ -49,7 +49,7 @@ describe("stopFacts", () => {
 })
 
 describe("printDocument", () => {
-  it("summarises the trip and dates the paper", () => {
+  it("summarizes the trip and dates the paper", () => {
     const doc = printDocument(printTrip(), NOW)
     expect(doc).toMatchObject({
       name: "Lisbon Long Weekend",

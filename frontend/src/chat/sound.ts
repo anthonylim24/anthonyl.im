@@ -1,5 +1,5 @@
 /**
- * Lim's voice and foley, synthesised with WebAudio (no samples to download).
+ * Lim's voice and foley, synthesized with WebAudio (no samples to download).
  * Off until the visitor turns it on; every call is a no-op while off.
  */
 const KEY = 'lim-chat-sound'

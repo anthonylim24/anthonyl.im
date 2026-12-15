@@ -14,7 +14,7 @@ import {
   type ClimateYear,
 } from "../climate"
 
-/** Seven days centred on `centre`, each from `day(offset)`. */
+/** Seven days centered on `centre`, each from `day(offset)`. */
 function week(centre: string, day: (offset: number) => Partial<ClimateSample>): ClimateSample[] {
   return [-3, -2, -1, 0, 1, 2, 3].map((offset) => {
     const date = new Date(`${centre}T00:00:00Z`)
@@ -24,7 +24,7 @@ function week(centre: string, day: (offset: number) => Partial<ClimateSample>): 
 }
 
 describe("climate dates", () => {
-  it("shifts a date by whole years, landing 29 February on the 28th in a common year", () => {
+  it("shifts a date by whole years, landing February 29 on the 28th in a common year", () => {
     expect(shiftYears("2026-12-24", -1)).toBe("2025-12-24")
     expect(shiftYears("2028-02-29", -1)).toBe("2027-02-28")
     expect(shiftYears("2028-02-29", -4)).toBe("2024-02-29")
@@ -75,9 +75,9 @@ describe("climate aggregation", () => {
     const years: ClimateYear[] = [
       // Last year: warm, and wet on two days of the seven.
       { back: 1, rows: week("2025-12-24", (o) => ({ highC: 8 + o, lowC: 1, precipMm: o === 0 || o === 1 ? 4 : 0, code: o === 0 || o === 1 ? 61 : 3 })) },
-      // Two years back: grey and dry.
+      // Two years back: gray and dry.
       { back: 2, rows: week("2024-12-24", () => ({ highC: 6, lowC: -1 })) },
-      // Three years back: rain on four days, one of them under a millimetre.
+      // Three years back: rain on four days, one of them under a millimeter.
       { back: 3, rows: week("2023-12-24", (o) => ({ highC: 7, lowC: 0, precipMm: o < 0 ? 2 : o === 0 ? 0.4 : 0, code: o <= 0 ? 61 : 3 })) },
     ]
     const typical = typicalDay("2026-12-24", years)
@@ -123,7 +123,7 @@ describe("climate aggregation", () => {
 
 describe("typicalWords", () => {
   it("puts the sky and the wet days so they never read as a forecast", () => {
-    expect(typicalWords({ code: 3, rainChance: 40 })).toEqual({ sky: "Mostly grey", wet: "Rain on 4 days in 10" })
+    expect(typicalWords({ code: 3, rainChance: 40 })).toEqual({ sky: "Mostly gray", wet: "Rain on 4 days in 10" })
     expect(typicalWords({ code: 0, rainChance: 5 })).toEqual({ sky: "Mostly clear", wet: "Seldom wet" })
     expect(typicalWords({ code: 61, rainChance: 20 })).toEqual({ sky: "Often rainy", wet: null })
     expect(typicalWords({ code: 73, rainChance: 50 })).toEqual({ sky: "Often snowy", wet: "Snow or rain on 5 days in 10" })

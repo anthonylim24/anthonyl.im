@@ -1,4 +1,4 @@
-/** Great-circle distance in metres between two WGS-84 points. */
+/** Great-circle distance in meters between two WGS-84 points. */
 export function haversineMeters(
   a: { lat: number; lng: number },
   b: { lat: number; lng: number },

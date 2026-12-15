@@ -1,4 +1,4 @@
-// Where a kit menu sits. It floats over the page (portalled, `position:
+// Where a kit menu sits. It floats over the page (portaled, `position:
 // fixed`) so a pane that clips its overflow cannot cut it off; this works out
 // the spot: beside its button, on the side asked for unless the other has
 // more room, and shifted to stay inside the viewport.

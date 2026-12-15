@@ -42,11 +42,11 @@ describe("itineraryText: plain", () => {
     const short = itineraryText(trip, { format: "plain" })
     expect(short).not.toContain("Tiles, tarts")
     expect(short).not.toContain("garlic prawns")
-    expect(short).not.toContain("Taxi rank")
+    expect(short).not.toContain("Taxi stand")
 
     const full = itineraryText(trip, { format: "plain", includeNotes: true }).split("\n")
     expect(full.slice(0, 4)).toEqual(["Lisbon Long Weekend", "Jul 10 – 12, 2026 · 3 days", "Lisbon", "Tiles, tarts and the 28 tram."])
-    expect(full).toContain("Taxi rank is outside arrivals.")
+    expect(full).toContain("Taxi stand is outside arrivals.")
     // Stop notes sit under the address, in the stop's indent.
     const dinner = full.indexOf("19:30–21:00  Dinner at Ramiro")
     expect(full.slice(dinner + 1, dinner + 3)).toEqual(["             Av. Almirante Reis 1", "             Order the garlic prawns."])
@@ -127,7 +127,7 @@ describe("itineraryText: markdown", () => {
     )
   })
 
-  it("escapes what the traveller wrote so it can't become formatting", () => {
+  it("escapes what the traveler wrote so it can't become formatting", () => {
     const trip = makeTrip({
       name: "Tiles *and* tarts",
       endDate: "2026-07-10",

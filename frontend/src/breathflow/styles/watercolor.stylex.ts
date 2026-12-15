@@ -9,7 +9,7 @@ const focusRing = {
 
 const SPRING = 'cubic-bezier(0.16, 1, 0.3, 1)'
 
-/** Watercolour BreathFlow: paper layout, painted surfaces, bloom stage. */
+/** Watercolor BreathFlow: paper layout, painted surfaces, bloom stage. */
 export const wc = stylex.create({
   root: {
     overflowX: 'clip',

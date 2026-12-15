@@ -15,7 +15,7 @@ export interface JourneyOutcome {
 /**
  * A journey day counts only when it is the day that comes next (days are
  * breathed in order) and at least half of its planned rounds were breathed,
- * so a session ended a minute in does not tick the day off.
+ * so a session ended a minute in does not check off the day.
  */
 export function earnsJourneyStep(input: {
   journey: Journey

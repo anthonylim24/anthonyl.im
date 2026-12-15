@@ -330,7 +330,7 @@ describe('the fold under a dragging pointer', () => {
     expect(dragDepth(SHEET, start, { x: 262, y: 300 }, 1)).toBeLessThan(0.03)
   })
 
-  it('has the crease under the finger once it has travelled', () => {
+  it('has the crease under the finger once it has traveled', () => {
     const start = { x: 270, y: 300 }
     const point = { x: 60, y: 260 }
     expect(dragDepth(SHEET, start, point, 1)).toBeCloseTo(reachAt(SHEET, point) / reachAt(SHEET, { x: 0, y: 0 }))

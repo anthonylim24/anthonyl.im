@@ -55,7 +55,7 @@ describe('PitHost', () => {
     expect(out.fresh).toBe(false)
   }, 30_000)
 
-  it('writes each ball where its colour mesh draws it, sized and shaded', () => {
+  it('writes each ball where its color mesh draws it, sized and shaded', () => {
     const host = new PitHost(12, 3)
     const s = step({ bodies: [] })
     s.drop.n = 7
@@ -148,7 +148,7 @@ describe('PitHost', () => {
     expect(host.swarm.count).toBe(2000)
     let out = 0
     for (let i = 0; i < host.swarm.count; i++) if (Math.abs(host.swarm.p[i * 3]) > 1.2 || Math.abs(host.swarm.p[i * 3 + 2]) > 1.2) out++
-    // A handful, not a spray: a bed whose every ball is inside one box reads as moulded.
+    // A handful, not a spray: a bed whose every ball is inside one box reads as molded.
     expect(out).toBeGreaterThan(5)
     expect(out).toBeLessThan(2000 * 0.06)
     // And none of them past the stage's own walls.

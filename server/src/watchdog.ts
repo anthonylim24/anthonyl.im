@@ -1,7 +1,7 @@
 // Ends a server that is running but no longer answering, so the platform
 // starts a fresh one. Railway restarts a process that exits (restart policy
 // ALWAYS) and asks /health only while a deployment starts; nothing there
-// notices a process that hangs afterwards. So, from inside:
+// notices a process that hangs afterward. So, from inside:
 //
 // a worker thread asks this process's own /health over loopback. A worker
 // keeps running while the main thread is stuck, which is the failure this is

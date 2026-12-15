@@ -90,7 +90,7 @@ export interface ReviewWorker {
   drain(timeoutMs: number): Promise<void>
   /** Slots in use: claims being made plus attempts running. */
   inflight(): number
-  /** End a run for good because the traveller stopped it: abort its attempt
+  /** End a run for good because the traveler stopped it: abort its attempt
    *  here, or claim it from the queue and fail it. Resolves once that has
    *  settled, to the run as stored then: still `running` when it could not be
    *  stopped from here (held by another process, or waiting out a retry; it
@@ -110,7 +110,7 @@ const COMPLETE_TRIES = 5
  *  millisecond early, and the run is due on the store's clock, not ours. */
 const RETRY_KICK_SLACK_MS = 25
 
-// The run's `error` is shown to travellers, and may be the last word (the
+// The run's `error` is shown to travelers, and may be the last word (the
 // final attempt's), so none promises another try.
 const TRIP_DELETED = "This trip was deleted."
 const TRIP_BUSY = "The trip kept changing while the AI review was saving its changes."
@@ -165,7 +165,7 @@ export function createTripReviewWorker(
         signal,
         deadlineAt,
       }).catch((err: unknown) => {
-        // The run's error is shown to the traveller: never a raw stack or SDK message.
+        // The run's error is shown to the traveler: never a raw stack or SDK message.
         throw err instanceof ReviewAttemptError
           ? err
           : new ReviewAttemptError(travelerFacingLlmError(err), { retryable: isRetryableReviewError(err), cause: err })
@@ -220,7 +220,7 @@ export function createReviewWorker(deps: ReviewWorkerDeps): ReviewWorker {
   /** Attempts in progress: what drain aborts and hands back. Not keyed by
    *  run: a stalled attempt and its own re-claim can briefly share one. */
   const attempts = new Set<{ claim: ReviewClaim; abort: AbortController; done: Promise<void> }>()
-  /** Runs stopped by their traveller that may still be claimed (waiting out a
+  /** Runs stopped by their traveler that may still be claimed (waiting out a
    *  retry, or claimed meanwhile): failed, never reviewed, when they are. */
   const cancelled = new Set<string>()
   /** Everything drain waits for: claims being made, attempts, hand-backs. */
@@ -452,11 +452,11 @@ export function createReviewWorker(deps: ReviewWorkerDeps): ReviewWorker {
     return fail(claim, TRIP_BUSY, retryDelay(claim.attempt))
   }
 
-  /** End a run its traveller stopped: failed for good, nothing written to the trip. */
+  /** End a run its traveler stopped: failed for good, nothing written to the trip. */
   async function stop(claim: ReviewClaim): Promise<string> {
     const result = await fail(claim, STOPPED, null, finishRun(claim.run, { status: "error", error: STOPPED, outcomeReason: STOPPED_REASON }))
     cancelled.delete(claim.run.id)
-    return result === `failed: ${STOPPED}` ? "stopped by the traveller" : result
+    return result === `failed: ${STOPPED}` ? "stopped by the traveler" : result
   }
 
   async function cancel(tripId: string, runId: string): Promise<EnhancementRun | null> {

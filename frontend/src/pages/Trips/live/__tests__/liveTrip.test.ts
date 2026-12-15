@@ -228,7 +228,7 @@ describe("liveState during the trip", () => {
       place("c", "Gallery café", 37.58, { time: "15:00" }),
     ]
     expect(duringAt("2026-05-28T02:00:00Z", trip)).toMatchObject({ travel: null, leaveBy: null }) // 11:00 → b
-    // c's pinned stop before it is a, a few metres away.
+    // c's pinned stop before it is a, a few meters away.
     expect(duringAt("2026-05-28T04:00:00Z", trip)).toMatchObject({ travel: null, leaveBy: null, minutesToNext: 120 })
   })
 
@@ -332,7 +332,7 @@ describe("nowSlot", () => {
   })
 })
 
-/** Day 3 (Thu 28 May) as a night out: dinner, then a club after midnight. */
+/** Day 3 (Thu, May 28) as a night out: dinner, then a club after midnight. */
 function nightOut(trip: Trip = seoulTrip(), dayIndex = 2): Trip {
   trip.days[dayIndex]!.items = [
     place("dinner", "Gwangjang Market", 37.57, { time: "19:00", endTime: "21:00" }),
@@ -378,7 +378,7 @@ describe("liveState after midnight", () => {
   })
 
   it("does not call the trip over while the last night is still on", () => {
-    const trip = nightOut(seoulTrip(), 11) // the last day, Sat 6 Jun
+    const trip = nightOut(seoulTrip(), 11) // the last day, Sat, Jun 6
     const state = duringAt("2026-06-06T15:30:00Z", trip) // 00:30 on the 7th
     expect(state).toMatchObject({ night: true, dayIndex: 11, dayCount: 12 })
     expect(liveState(trip, at("2026-06-06T18:30:00Z"))).toMatchObject({ phase: "after", label: "Ended yesterday" })
@@ -396,7 +396,7 @@ describe("liveState after midnight", () => {
 
 describe("liveState in real time", () => {
   it("counts down across the spring-forward night as the hours are lived", () => {
-    // Sat 7 Mar 2026 in New York: clocks go from 2:00 to 3:00 that night.
+    // Sat, Mar 7, 2026 in New York: clocks go from 2:00 to 3:00 that night.
     const trip = seoulTrip({ timezone: "America/New_York", startDate: "2026-03-06", endDate: "2026-03-09" })
     trip.days = ["2026-03-06", "2026-03-07", "2026-03-08", "2026-03-09"].map((date, i) => ({ id: `n${i + 1}`, date, items: [] }))
     trip.days[1]!.items = [

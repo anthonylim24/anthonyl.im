@@ -291,7 +291,7 @@ describe("the map engine's wishlist folds", () => {
   it("steps a heart down off a stop's body, so a tap on either lands on its own pin", () => {
     const { handle } = setup()
     const offsetOf = (id: string) => markers.find((m) => !m.removed && m.el.dataset.ideaId === id)!
-    // On this map a stop's body is centred 22 px above its point: y -38722 for s1.
+    // On this map a stop's body is centered 22 px above its point: y -38722 for s1.
     handle.setIdeaPins([idea("on", -9.1), idea("clear", -9.3)])
     expect(offsetOf("on").dy).toBe(0)
     handle.setPins([stop("s1", "1", -9.1)])

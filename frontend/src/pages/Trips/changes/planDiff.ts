@@ -109,7 +109,7 @@ const byClock = (x: Entry, y: Entry) =>
 
 /**
  * Two days whose stops all went to each other ("swap_days"): every stop
- * moved, but the traveller reads one swap, not a dozen moves. A stop that
+ * moved, but the traveler reads one swap, not a dozen moves. A stop that
  * joined either day from a third one is still its own move.
  */
 function findSwaps(before: Trip, now: Map<string, Placed>): Map<string, string> {

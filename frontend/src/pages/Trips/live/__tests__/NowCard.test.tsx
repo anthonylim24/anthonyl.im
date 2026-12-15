@@ -381,7 +381,7 @@ describe("NowCard on the real clock", () => {
 })
 
 describe("NowLine", () => {
-  it("is a labelled separator in the stop list", () => {
+  it("is a labeled separator in the stop list", () => {
     render(
       <ol>
         <NowLine time="13:42" />

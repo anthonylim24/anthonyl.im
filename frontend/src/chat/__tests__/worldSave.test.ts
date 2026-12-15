@@ -16,7 +16,7 @@ function randomFrom(seed: number) {
 const hex = (n: number) => `#${Math.max(0, Math.min(0xffffff, Math.floor(n))).toString(16).padStart(6, '0').toUpperCase()}`
 const grey = (v: number) => hex(Math.round(v) * 0x010101)
 
-/** Colours the model writes, weighted toward the ones a cleaner has to move: near black, the ink itself, near white, neon. */
+/** Colors the model writes, weighted toward the ones a cleaner has to move: near black, the ink itself, near white, neon. */
 function colourFrom(r: () => number): string {
   const pick = r()
   if (pick < 0.15) return grey(r() * 45)
@@ -26,7 +26,7 @@ function colourFrom(r: () => number): string {
   return hex(r() * 0x1000000)
 }
 
-/** A colour a little lighter or darker than `colour`, so the two sit about 0.04 to 0.08 apart in lightness. */
+/** A color a little lighter or darker than `colour`, so the two sit about 0.04 to 0.08 apart in lightness. */
 function beside(colour: string, r: () => number): string {
   const n = parseInt(colour.slice(1), 16)
   const shift = Math.round((10 + r() * 10) * (r() < 0.5 ? -1 : 1))
@@ -100,7 +100,7 @@ describe('a cleaned spec is clean', () => {
     expect(broken).toEqual([])
   })
 
-  it('a place the model wrote comes back unchanged, however close its colours sit', () => {
+  it('a place the model wrote comes back unchanged, however close its colors sit', () => {
     const r = randomFrom(7)
     for (let i = 0; i < 4000; i++) {
       const raw = placeFrom(r)
@@ -127,7 +127,7 @@ describe('a cleaned spec is clean', () => {
   })
 })
 
-/** Catalog entries as a world saved before December 2026 holds them: cleaned on every load, colours drifting. */
+/** Catalog entries as a world saved before December 2026 holds them: cleaned on every load, colors drifting. */
 const SAVED_BEFORE = {
   gumball: { name: 'gumball', parts: [{ shape: 'ball', color: '#A6D2F8', at: [0, 0, 0], scale: [1.35, 1.35, 1.35], tilt: 0 }], size: 1, traits: ['bouncy'], face: -1 },
   sunglasses: {
@@ -170,7 +170,7 @@ describe('a saved world', () => {
     expect(world.place).toEqual(PLACES.haunted.spec)
   })
 
-  it('keeps a catalog toy or place the model recoloured or reshaped as it was made', () => {
+  it('keeps a catalog toy or place the model recolored or reshaped as it was made', () => {
     const gumball = ITEMS.gumball.spec
     const red = cleanItem({ ...gumball, parts: [{ ...gumball.parts[0], color: '#E8505B' }] })!
     const big = cleanItem({ ...gumball, size: 1.6 })!

@@ -329,7 +329,7 @@ function Models() {
             </h2>
           </div>
           <p {...sx(sec.lede)}>
-            One architecture at three sizes, trained together so prompts, tools, and evals carry from the data centre
+            One architecture at three sizes, trained together so prompts, tools, and evals carry from the data center
             to the device in your pocket.
           </p>
         </div>

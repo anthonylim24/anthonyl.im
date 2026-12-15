@@ -16,7 +16,7 @@ import { runPromise } from "../../effect/runtime"
 import { readSse } from "../../effect/sse"
 import { retryAfterSeconds, retryIn } from "./retryAfter"
 
-/** A card the traveller saw under an earlier reply, sent back so the
+/** A card the traveler saw under an earlier reply, sent back so the
  *  concierge can resolve "the second one". */
 export type TripChatPriorPlace = Pick<
   ConciergePlace,
@@ -60,7 +60,7 @@ export interface TripChatRequest {
   prompt: string
   messages: TripChatMessage[]
   dayId?: string
-  /** Only when the traveller chose to share it with this message. */
+  /** Only when the traveler chose to share it with this message. */
   location?: { lat: number; lng: number }
   signal?: AbortSignal
 }

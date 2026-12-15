@@ -76,7 +76,7 @@ function fieldsOf(expense: TripExpense): ExpenseFields {
 /**
  * The trip's money, as a tab of the overview: the budget and how much of it
  * is spent or planned, spending by category, the expenses themselves, the
- * costs carried by stops, who is travelling, and who owes whom.
+ * costs carried by stops, who is traveling, and who owes whom.
  */
 export function BudgetPanel({ trip, editable, locked, viewer, onEdit, onOpenItem }: BudgetPanelProps) {
   const { rates, loading, foreign } = useRates(trip)

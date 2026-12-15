@@ -6,7 +6,7 @@
  *
  *  - share: the percentage of pixels that are not bare paper;
  *  - density: the mean absorbance against the paper (×1000), over the frame;
- *  - the same two inside the scene's box (x 15–85%, y 0–68%: round the cat
+ *  - the same two inside the scene's box (x 15–85%, y 0–68%: around the cat
  *    and its bloom, above the instructions), where the bloom's swing shows.
  *    `--box x0,x1,y0,y1` (fractions of the frame) frames another layout,
  *    such as a phone, where the scene sits lower and narrower.

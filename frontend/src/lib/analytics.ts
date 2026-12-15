@@ -35,7 +35,7 @@ export interface PostHogConfig {
 /**
  * Every event this site sends by hand, and what it carries. Nothing here
  * holds a message, a trip's contents or a name: counts, ids of our own
- * catalogue, and flags.
+ * catalog, and flags.
  */
 export interface AnalyticsEvents {
   /** A question went to Lim (typed, a suggestion, or a retry). */

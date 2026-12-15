@@ -349,7 +349,7 @@ test('Copy itinerary puts every day and stop on the clipboard as plain text', as
   }
 })
 
-test('Print itinerary lays out every day for the print dialog and clears it away afterwards', async ({ page, request }) => {
+test('Print itinerary lays out every day for the print dialog and clears it away afterward', async ({ page, request }) => {
   const { trip, dayTwoTitle } = await seedPlan(request)
   try {
     await page.addInitScript(() => {

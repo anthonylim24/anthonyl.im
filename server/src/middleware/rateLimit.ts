@@ -49,7 +49,7 @@ function sweep(now: number) {
 
 /**
  * Spend `cost` from the caller's budget for this window, all or nothing: a
- * refusal spends none of it, so a smaller request can still fit afterwards.
+ * refusal spends none of it, so a smaller request can still fit afterward.
  */
 export function consumeRateLimit(
   key: string,

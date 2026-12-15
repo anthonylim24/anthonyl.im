@@ -411,7 +411,7 @@ describe("InstagramSheet", () => {
     expect(posts).toHaveAttribute("aria-selected", "true")
   })
 
-  it("tells the traveller when import is not set up on the server", async () => {
+  it("tells the traveler when import is not set up on the server", async () => {
     mockJobs.mockRejectedValue(new IgNotConfiguredError())
     renderSheet()
     expect(await screen.findByText(/isn’t switched on for this server/)).toBeInTheDocument()

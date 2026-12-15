@@ -21,7 +21,7 @@ export function printTrip(overrides: Partial<Trip> = {}): Trip {
         id: "day-1",
         date: "2026-07-10",
         title: "Arrival",
-        notes: "Taxi rank is outside arrivals.",
+        notes: "Taxi stand is outside arrivals.",
         weather: { highC: 27.4, lowC: 18.6, condition: "Sunny" },
         items: [
           makeItem({

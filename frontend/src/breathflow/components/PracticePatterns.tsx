@@ -51,7 +51,7 @@ export function WeeklyTrend({ weeks }: { weeks: readonly WeekTotal[] }) {
   const max = Math.max(1, ...weeks.map((week) => week.seconds))
   return (
     <div>
-      <ol {...sx(pg.trend)} aria-label="Minutes practised per week">
+      <ol {...sx(pg.trend)} aria-label="Minutes practiced per week">
         {weeks.map((week, index) => {
           const current = index === weeks.length - 1
           const empty = week.seconds <= 0

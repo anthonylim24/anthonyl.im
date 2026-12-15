@@ -22,7 +22,7 @@ function intensityStyle(count: number) {
 
 /**
  * Sessions per local day as painted dabs, Monday-start weeks. Each day is
- * dabbed in the pigment of the technique practised most that day; more
+ * dabbed in the pigment of the technique practiced most that day; more
  * sessions load the brush heavier.
  */
 export function ActivityHeatmap({ sessions, weeks = 12 }: ActivityHeatmapProps) {

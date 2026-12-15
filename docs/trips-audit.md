@@ -2,7 +2,7 @@
 
 **Recommendation:** Make Instagram import the first upgrade: evaluate the real pipeline, then make the wait shorter and more trustworthy without dropping evidence, verification, or fallbacks. After that, make the plan more actionable on the day of travel and build a separate concierge quality suite. A faster wrong pin or a beautifully rendered infeasible plan isn't a win.
 
-This is a source and coverage audit, not a live performance or visual audit. No paid APIs, production integrations, analytics, or live media were accessed. Latency items below are code-path costs or hypotheses, not observed production bottlenecks. The [November non-AI workflow audit](audits/trips-2026-11-22/README.md) is useful prior browser evidence, not a current run. Its lost-acknowledgement gap is now covered by a passing property test; don't re-open it on the strength of that old report.
+This is a source and coverage audit, not a live performance or visual audit. No paid APIs, production integrations, analytics, or live media were accessed. Latency items below are code-path costs or hypotheses, not observed production bottlenecks. The [November non-AI workflow audit](audits/trips-2026-11-22/README.md) is useful prior browser evidence, not a current run. Its lost-acknowledgment gap is now covered by a passing property test; don't re-open it on the strength of that old report.
 
 ## Surface and architecture map
 

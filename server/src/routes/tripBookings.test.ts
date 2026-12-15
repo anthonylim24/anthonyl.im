@@ -156,7 +156,7 @@ describe("POST /api/trips/:id/bookings/parse", () => {
     for (let i = 0; i < 11; i++) statuses.push((await parse(app, id, `paste ${i}`)).status)
     expect(statuses.slice(0, 10).every((status) => status === 200)).toBe(true)
     expect(statuses[10]).toBe(429)
-    // Only pasting is held back, and only for this traveller.
+    // Only pasting is held back, and only for this traveler.
     expect((await app.request(`/api/trips/${id}`, { headers: OWNER })).status).toBe(200)
     await shareAsViewer(app, id)
     expect((await parse(app, id, "x", VIEWER)).status).toBe(403)

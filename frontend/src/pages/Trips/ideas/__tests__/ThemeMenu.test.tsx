@@ -14,7 +14,7 @@ afterEach(() => {
 const tram = makeItem({ id: "tram", title: "Tram 28" })
 const belem = makeItem({ id: "belem", title: "Pastéis de Belém", theme: "shopping", location: { name: "Pastéis de Belém", category: "cafe", source: "user" } })
 
-// The details popover can be a kit Modal (a sheet on phones). A portalled
+// The details popover can be a kit Modal (a sheet on phones). A portaled
 // menu closes the moment it opens inside one (the dialog's focus trap pulls
 // focus back out of it), so the details get a native select instead.
 describe("ThemeSelect", () => {

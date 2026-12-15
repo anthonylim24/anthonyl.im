@@ -2,7 +2,7 @@ import { lazy, type ComponentType } from "react"
 
 // Lazy chunks are content-hashed. After a deploy, a tab that was already
 // open still asks for the old hashes; if the server no longer has them the
-// import fails. These helpers retry a blip, recognise a stale build, and
+// import fails. These helpers retry a blip, recognize a stale build, and
 // reload at most once so a broken chunk can never loop.
 
 const CHUNK_ERROR =

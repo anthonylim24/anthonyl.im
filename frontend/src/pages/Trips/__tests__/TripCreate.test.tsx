@@ -98,8 +98,8 @@ const dates = () => screen.getByRole("button", { name: /^Dates: .* Change dates$
 
 describe("TripCreate", () => {
   beforeEach(() => {
-    // Friday 13 Nov 2026 (Date only; timers stay real). New trips default to
-    // three weeks out: Fri 4 Dec → Tue 8 Dec.
+    // Friday, Nov 13, 2026 (Date only; timers stay real). New trips default to
+    // three weeks out: Fri, Dec 4 → Tue, Dec 8.
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2026-11-13T12:00:00Z"))
     stubMatchMedia(true)
@@ -165,7 +165,7 @@ describe("TripCreate", () => {
       { prompt: undefined, preferences: { pace: "balanced", interests: undefined } },
     ])
     expect(mockGenerateItinerary.mock.calls[0]![3]).toBeInstanceOf(AbortSignal)
-    // The new trip gets a colour of its own before the draft starts.
+    // The new trip gets a color of its own before the draft starts.
     expect(mockUpdateTrip.mock.calls[0]![1]).toBe("trip-9")
     expect(mockUpdateTrip.mock.calls[0]![2]).toEqual({
       appearance: { accent: expect.stringMatching(/^(rose|amber|emerald|sky|violet)$/) },
@@ -191,7 +191,7 @@ describe("TripCreate", () => {
     expect(mockCreateTrip.mock.calls[0]![1]).toMatchObject({
       name: "Portugal by train",
       destinations: ["Lisbon", "Porto"],
-      // The first destination sets the time zone and the centre.
+      // The first destination sets the time zone and the center.
       timezone: "Europe/Lisbon",
       center: { lat: 38.71667, lng: -9.13333 },
     })
@@ -225,7 +225,7 @@ describe("TripCreate", () => {
     expect(screen.getByRole("button", { name: "Create trip" })).toBeInTheDocument()
   })
 
-  it("looks up a typed first place before creating, so the trip gets its time zone and centre", async () => {
+  it("looks up a typed first place before creating, so the trip gets its time zone and center", async () => {
     mockSearchCities.mockResolvedValue([])
     renderCreate("/trips/new")
     fireEvent.change(destinations(), { target: { value: "lisbon" } })
@@ -323,7 +323,7 @@ describe("TripCreate", () => {
     )
   })
 
-  it("shows how long the draft has run, and lets the traveller stop waiting", async () => {
+  it("shows how long the draft has run, and lets the traveler stop waiting", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] })
     vi.setSystemTime(new Date("2026-11-13T12:00:00Z"))
     mockGenerateItinerary.mockReturnValue(new Promise(() => {}))
@@ -363,7 +363,7 @@ describe("TripCreate", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create and draft itinerary" }))
     await waitFor(() => expect(mockGenerateItinerary).toHaveBeenCalledTimes(1))
     // Every field is disabled while the draft runs, so nothing else tells an
-    // update that reloading now would drop the traveller on an empty form.
+    // update that reloading now would drop the traveler on an empty form.
     expect(isReloadBlocked()).toBe(true)
 
     finish({ trip: makeTrip({ id: "trip-9", days: [] }), summary: "", incompleteDays: [] })
@@ -407,7 +407,7 @@ describe("TripCreate", () => {
     )
   })
 
-  it("does not pull the traveller to the new trip once they have left the page", async () => {
+  it("does not pull the traveler to the new trip once they have left the page", async () => {
     let finish!: (value: unknown) => void
     mockGenerateItinerary.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     function Leave() {

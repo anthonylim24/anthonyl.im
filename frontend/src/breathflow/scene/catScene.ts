@@ -1,5 +1,5 @@
 /**
- * BreathFlow's breath companion: a watercolour cat that breathes with you,
+ * BreathFlow's breath companion: a watercolor cat that breathes with you,
  * painted in the technique's pigments on cotton paper. Body and head are
  * shape-matching jellies (src/three/jelly.ts); ears, paws and the tail ride
  * them with `attach`. The face (eyes, nose, mouth, whiskers, blush) is painted
@@ -24,8 +24,8 @@
  * pink puffball who puffs up hugely on the inhale, floats on the hold, and
  * blows little clouds of air on the exhale. Five more taps bring the cat back.
  *
- * Everything is TSL and painted as watercolour: the scene pass stores
- * pigment (absorbance, plus how much of it is ink), not colour, and one
+ * Everything is TSL and painted as watercolor: the scene pass stores
+ * pigment (absorbance, plus how much of it is ink), not color, and one
  * composite lays it and the washes (blooms, the pool under the cat, flicked
  * splatter) on the page's own paper (paper.ts): pigment granulates into the
  * paper's valleys, layers glaze multiplicatively, and the tooth shows through
@@ -107,7 +107,7 @@ export type BloomSceneOptions = {
   canvas: HTMLCanvasElement
   /** Sizes the canvas; the loop pauses while it is off screen. */
   host: HTMLElement
-  /** The cat sits at this element's centre, sized to fit inside it. */
+  /** The cat sits at this element's center, sized to fit inside it. */
   anchor: HTMLElement
   /** The page's header band, if any: the washes stay below it. */
   ceiling: HTMLElement | null
@@ -121,7 +121,7 @@ export type BloomSceneOptions = {
   vignette: boolean
   /** Nothing of the page is drawn over the canvas (full-screen session), so the scene lights the paper's tooth itself. */
   ownPaper: boolean
-  /** The session's progress stroke, brushed on the paper round the cat: a ring per phase, or a box traced once per cycle. */
+  /** The session's progress stroke, brushed on the paper around the cat: a ring per phase, or a box traced once per cycle. */
   stroke: 'ring' | 'box' | null
   read: () => BreathSample
   onFirstFrame: () => void
@@ -231,7 +231,7 @@ function rgb(hex: string): THREE.Vector3 {
 }
 
 /**
- * A colour's absorbance (Beer–Lambert, −ln of each channel): the colour is
+ * A color's absorbance (Beer–Lambert, −ln of each channel): the color is
  * the pigment at density 1, and layers of paint add their absorbance, so
  * overlaps darken and shift hue the way glazes do.
  */
@@ -309,19 +309,19 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100)
   camera.position.set(0, 0, CAM_Z)
-  // The scene pass holds pigment (absorbance), not colour: bare paper is none.
+  // The scene pass holds pigment (absorbance), not color: bare paper is none.
   renderer.setClearColor(0x000000, 0)
 
   // ── Uniforms ─────────────────────────────────────────────────────
   const massColor = rgb(opts.pigment.mass)
   const glazeColor = rgb(opts.pigment.glaze)
-  /** The technique's pigments as absorbance: a wash of density d lets colour^d through. */
+  /** The technique's pigments as absorbance: a wash of density d lets color^d through. */
   const uAMass = uniform(absorbance(massColor))
   const uAGlaze = uniform(absorbance(glazeColor))
   const uNight = uniform(opts.night ? 1 : 0)
   const uBreath = uniform(0.5)
   const uAspect = uniform(1)
-  /** Cat centre in screen UV (y down) and its bloom radius in UV-height units. */
+  /** Cat center in screen UV (y down) and its bloom radius in UV-height units. */
   const uCentre = uniform(new THREE.Vector2(0.5, 0.5))
   const uRadius = uniform(0.2)
   /** One cat unit in UV-height units (for the pool under it). */
@@ -353,7 +353,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const uPaperAt = uniform(new THREE.Vector2(0, 0))
   /** 1 where the page's `.bf-paper` is not drawn over the canvas, so the scene lights the tooth itself. */
   const uOwnPaper = uniform(opts.ownPaper ? 1 : 0)
-  /** Bodies that shade their neighbours (world centre, radius), and the paper's height (world y). */
+  /** Bodies that shade their neighbors (world center, radius), and the paper's height (world y). */
   const uBodyS = uniform(new THREE.Vector4(0, 0, 0, 1))
   const uHeadS = uniform(new THREE.Vector4(0, 10, 0, 0.01))
   const uFloorY = uniform(0)
@@ -386,7 +386,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * instructions sit.
    */
   type Bloom = {
-    /** Centre from the cat (bloom radii, y down), and radius. */
+    /** Center from the cat (bloom radii, y down), and radius. */
     at: [number, number]
     size: number
     load: number
@@ -414,7 +414,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const lobes2 = (p: V2) => noise(p.mul(2.2)).a.mul(0.12)
   const spread = uBreath.mul(BREATH_SPREAD.high - BREATH_SPREAD.low).add(BREATH_SPREAD.low) as F
   const drift = vec2(T.mul(0.0031), T.mul(-0.0023))
-  /** Bloom centres on the paper (aspect-corrected screen space). */
+  /** Bloom centers on the paper (aspect-corrected screen space). */
   const bloomAt = (i: number) => vec2(uCentre.x.mul(uAspect), uCentre.y).add(vec2(...BLOOMS[i].at).mul(uRadius))
   /** Wobble of the wet edges at a screen point (−1…1), shared by every bloom drawn there. */
   const edgeNoise = new WeakMap<V2, { coarse: F; fine: F }>()
@@ -432,7 +432,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   /** Edge distance of bloom `i` at screen point `p` (below 1 inside); `rel` is the point in the bloom's radii. The breath bloom spreads by `s`. */
   /** The breath bloom's width and height over its round shape at a spread: round up to the resting stain, wider (or taller) past it. */
   const stretchAt = (s: F) => vec2(uWiden, uRise).mul(smoothstep(BREATH_SPREAD.rest, BREATH_SPREAD.high, s)).add(1)
-  /** The breath bloom's centre at a spread: as it grows taller it rises, so its wobbliest edge below stays where it was. */
+  /** The breath bloom's center at a spread: as it grows taller it rises, so its wobbliest edge below stays where it was. */
   const mainAt = (s: F) => bloomAt(0).sub(vec2(0, stretchAt(s).y.sub(1).mul(s).mul(uRadius).mul(BLOOMS[0].size * 1.3)))
   const bloomEdge = (p: V2, i: number, s: F = spread) => {
     const { size } = BLOOMS[i]
@@ -474,12 +474,12 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     if (backRun > 0) {
       const r2 = around.mul(0.2).add(0.6)
       const ring = smoothstep(r2.sub(0.07), r2, d).mul(float(1).sub(smoothstep(r2, r2.add(0.02), d)))
-      // Only in arcs: the second wetting reached some of the way round.
+      // Only in arcs: the second wetting reached some of the way around.
       density = density.add(ring.mul(smoothstep(0.02, 0.2, around.add(coarse.mul(0.1)))).mul(backRun))
     }
     return density.mul(load)
   }
-  /** The main bloom's scale: its centre and resting radius on the paper. */
+  /** The main bloom's scale: its center and resting radius on the paper. */
   const mainR = uRadius.mul(BLOOMS[0].size)
   /**
    * The simulation's grid is as much wider (or taller) as the bloom can grow,
@@ -592,7 +592,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       .mul(float(1).sub(age)).mul(0.6)
     dg = dg.add(drop)
 
-    // Masking fluid kept the washes off the cat and a little way round it;
+    // Masking fluid kept the washes off the cat and a little way around it;
     // toward the page's header the water ran out.
     const thinsOut = smoothstep(uCeiling, uCeiling.add(0.09), st.y.add(fine.mul(0.02)))
     const off = float(1).sub(reserve).mul(thinsOut)
@@ -637,7 +637,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       shadow: float(1).sub(smoothstep(0.42, 0.53, lit)),
       core: float(1).sub(smoothstep(0.17, 0.27, lit)),
       // Blinn half-vector: the sheen sits where the key reflects toward you,
-      // a broad soft lift (a damp brush), not a stencilled patch.
+      // a broad soft lift (a damp brush), not a stenciled patch.
       spec: smoothstep(0.85, 0.98, NH.add(rag.mul(0.15))),
       bounce: saturate(N.y.negate()).mul(float(1).sub(facing).mul(0.6).add(0.4)),
       pool: pow(float(1).sub(facing), 3),
@@ -681,9 +681,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
    * A painted surface. `load` is how much pigment the brush carries; `pale`
    * lifts fur (chest, muzzle) back toward paper.
    *
-   * Day is transparent watercolour: the wash thickens through the shadow,
+   * Day is transparent watercolor: the wash thickens through the shadow,
    * pools at the turn and in contact shade, and is lifted out in the sheen;
-   * a warm ochre glaze carries the floor's bounce into the undersides and a
+   * a warm ocher glaze carries the floor's bounce into the undersides and a
    * touch of cool blue deepens the core shadow.
    * Night is moonlit: the same pigment, laid thickest where the light falls,
    * along the rim and in the pale passages, so the composite's glow reads as
@@ -705,7 +705,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       key = mix(key, smoothstep(0.25, 0.7, lit), face)
       shadow = mix(shadow, float(1).sub(smoothstep(0.3, 0.6, lit)), face)
     }
-    // Cotton fibres scatter at grazing angles. Lift the same grain the
+    // Cotton fibers scatter at grazing angles. Lift the same grain the
     // pigment settled into and keep contact shadows free of highlights.
     const open = float(1).sub(saturate(occ))
     const fibre = float(1).sub(facing).mul(float(1).sub(facing))
@@ -811,7 +811,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const catBodyMat = new THREE.MeshBasicNodeMaterial()
   {
     const { rest, p, front, fur } = restUnit([0, 0])
-    // A dry fan brush splits at the ends of the bib. Bend the fibres
+    // A dry fan brush splits at the ends of the bib. Bend the fibers
     // out from the neck and soften the fine tips on small canvases.
     const fan = p.x.mul(p.y.mul(0.9).add(1)).mul(32).add(raggedPale(rest).mul(3))
     const tips = abs(fract(fan).sub(0.5)).mul(float(1).sub(smoothstep(0.22, 0.7, fwidth(fan))))
@@ -856,7 +856,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // bare-paper glint, an inked rim. The upper lid (the fur's own wash, its
     // edge inked) comes down over the eye as it closes, so a sleepy eye shows
     // less iris instead of a thinner one. The iris, pupil and lines are mixed
-    // as light (their colours, not their absorbance) so their edges don't
+    // as light (their colors, not their absorbance) so their edges don't
     // turn green. Shut, the eye is an arc (‿ relaxed or ∩ happy).
     const aPupil = aInk.mul(1.5).add(0.8) as V3
     // Fold at the nose. Each fragment shades just its own eye, keeping
@@ -937,7 +937,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   // The lower third: paws keep a light edge reserved where the key catches
   // them, and the tail is loaded darker, so they part from the body. By
   // moonlight the paws lean to the masstone like the fur, or the paler glaze
-  // glows grey-olive beside it.
+  // glows gray-olive beside it.
   const pawMat = new THREE.MeshBasicNodeMaterial()
   {
     const paw = paint(mix(uAGlaze, uAMass, uNight.mul(0.6)) as V3, 0.5, { occ: OCC.low, pale: smoothstep(0.6, 0.78, light(screenFur).lit) })
@@ -1057,7 +1057,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     hull: THREE.Mesh
     rest: Float32Array
     rest0: Vec3
-    /** Lowest rest point below the centre. */
+    /** Lowest rest point below the center. */
     bottom: number
     /** Firm settings, and how loose a grab makes the anchor (0..1 of firm). */
     firm: { k: number; c: number; stiffness: number; beta: number; minK: number; upright: number }
@@ -1157,8 +1157,8 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const nrm = new THREE.Vector3()
   const bin = new THREE.Vector3()
   /**
-   * The tail's path on the body (cat units from the body's centre): from the
-   * back, out round the right side low on the paper, forward around the
+   * The tail's path on the body (cat units from the body's center): from the
+   * back, out around the right side low on the paper, forward around the
    * right paw, the tip curling up in front. y of the last two lifts with the
    * breath; x of the last three swishes.
    */
@@ -1524,11 +1524,11 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   const scenePass = pass(scene, camera)
   const catTex = scenePass.getTextureNode('output')
   /**
-   * The masking fluid's reach round the cat: the cat's picture averaged over
+   * The masking fluid's reach around the cat: the cat's picture averaged over
    * about 20 CSS px, kept at a sixteenth of its size (mipmapping the
    * full-size pass every frame cost a tenth of the frame). It reads the
    * pass's last picture, a frame behind, which nobody sees on a breathing cat.
-   * The fluid went on by hand: its reach wanders round the cat, and on the
+   * The fluid went on by hand: its reach wanders around the cat, and on the
    * shadow side it gave out in a place or two, where the wash ran back to
    * the fur (the noise is broad, so it costs nothing at this size). x is the
    * reach the washes meet; y is the same reach where it held, for the
@@ -1557,9 +1557,9 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
   /**
    * The breath stroke: the session's progress, brushed on the paper (the
    * shapes of BloomAnchor's SVG, which stands in when the scene can't draw).
-   * Loaded where it starts, it runs drier round the circuit, never dry: the
+   * Loaded where it starts, it runs drier around the circuit, never dry: the
    * bristles part into long streaks along the stroke, softly; a bead of wet
-   * paint rides at the brush. A pencil line underneath shows the whole way round. Where
+   * paint rides at the brush. A pencil line underneath shows the whole way around. Where
    * it passes behind the cat it narrows to a point at the masking fluid
    * (`heldAt`, 0 clear … 1 under the fluid, at an offset from `sp`), as at
    * the brush. Returns the stroke's density and the pencil's, at an
@@ -1571,14 +1571,14 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const paint = float(0).toVar()
     const pencil = float(0).toVar()
     {
-      // In the SVG's units (200 across the anchor), y down, from its centre.
+      // In the SVG's units (200 across the anchor), y down, from its center.
       const rel = sp.sub(vec2(uCentre.x.mul(uAspect), uCentre.y)).div(uStroke.z)
       const turn = fract(atan(rel.x, rel.y.negate()).div(Math.PI * 2).add(1))
       // The ring: radius 88, starting at the top.
       const ringD = length(rel).sub(88)
       // The box: half-size 78 with corners of 18, starting low on the left
       // edge going up. Each quadrant is turned onto the top right one, where
-      // the way round is the corner's x, then down its side, then round it.
+      // the way around is the corner's x, then down its side, then round it.
       const K = 60
       const RC = 18
       const P = 8 * K + 2 * Math.PI * RC
@@ -1657,7 +1657,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
         // The brush lands softly: a fresh stroke darkens over its first stretch
         // instead of starting as a dark blot.
         const landing = smoothstep(0, 0.1, uStroke.y).mul(0.65).add(0.35)
-        // (A line narrowed to nothing still lands on a pixel centred on it.)
+        // (A line narrowed to nothing still lands on a pixel centered on it.)
         const gone = float(1).sub(smoothstep(0.85, 1, masked))
         paint.assign(shape.mul(deposit).mul(body.add(rim).add(bead)).mul(landing).mul(gone))
         pencil.assign(float(1).sub(smoothstep(0.2, 0.6, abs(dist))).mul(smoothstep(-0.4, 0.6, tooth)).mul(float(1).sub(masked)))
@@ -1673,7 +1673,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const tooth = paperHere.g.sub(0.5).mul(2) // −1 valley … 1 peak
     const broad = paperHere.b.sub(0.5).mul(2)
     // The cat's paint wanders with the paper and bleeds a pixel into it.
-    // The heavier of two neighbouring paints bleeds over the lighter whole,
+    // The heavier of two neighboring paints bleeds over the lighter whole,
     // not channel by channel, or an amber iris against a blue rim bleeds to
     // green.
     const flow = noise(sp.mul(4.3).add(vec2(T.mul(0.01), 0)))
@@ -1701,7 +1701,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     const covered = smoothstep(0.004, 0.03, max(mean(abs(cat.rgb)), abs(cat.a)))
     // Masking fluid over the cat and about 10 px round it: the washes leave
     // bare paper there, so by day the cat never dissolves into its bloom. The
-    // cat spread over its neighbourhood (catNear) slopes away from it; the
+    // cat spread over its neighborhood (catNear) slopes away from it; the
     // fluid's edge sits partway down that slope (near its foot it would trace
     // the small picture's square texels) and catches the tooth. By moonlight
     // bare paper is dark, and a full margin would cut the cat out like a
@@ -1758,7 +1758,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
     // paler tint of its own hue (the moon's lilac would read as a stain on
     // it). Ink and shade stay dark; glints catch the moon.
     const glowDensity = mean(aPaint).max(0)
-    /** The colour a pigment glows (the light it lets through, normalised). */
+    /** The color a pigment glows (the light it lets through, normalized). */
     const glowOf = (a: V3) => mix(exp(a.div(max(max(a.x, a.y), a.z).add(0.05)).mul(-3.2)), vec3(1), 0.06)
     const hue = pow(glowOf(aPaint), vec3(float(1).sub(moonlit.mul(0.6))))
     // The washes glow dimmer than the cat: dried ones at 30%, the wet
@@ -1791,7 +1791,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
       pow(saturate(ink.div(lineInk)), 1.8),
     )
       .add(color(PAINT.moonGlint).mul(sparkle.mul(0.9)))
-      // The pencil catches the moon in the sheet's own blue: a neutral grey
+      // The pencil catches the moon in the sheet's own blue: a neutral gray
       // on the navy reads warm, as a pink hairline.
       .add(paperNight.mul(pencil.mul(2.6)))
 
@@ -2124,7 +2124,7 @@ async function buildScene(opts: BloomSceneOptions, stage: Stage, onShed: (drop: 
         paw.g.scale.set(0.15 * U * p, 0.1 * U * p, 0.17 * U * p)
       }
 
-      // Tail: wraps round the right side and curls up at the tip. It lifts on
+      // Tail: wraps around the right side and curls up at the tip. It lifts on
       // the inhale, holds still on holds, and sways on the exhale and at rest.
       const swishTarget = held ? 0.3 * Math.sin(clock * 8) : sample.hold ? 0 : phase === 'out' ? 0.35 * Math.sin(clock * 1.6) : 0.22 * Math.sin(clock * 2.1)
       if (reducedMotion || dt === 0) tailSwish.x = sample.hold ? 0 : 0.1

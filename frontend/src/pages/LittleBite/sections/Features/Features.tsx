@@ -11,7 +11,7 @@ import { text, tone } from '../../foundation/type.stylex'
 
 /*
  * Also in the app (storyboard 3): the still section between Scan and Stick it on. Four facts, each
- * under one small printed object in the app's own vocabulary: a name tag being typed, a favourite
+ * under one small printed object in the app's own vocabulary: a name tag being typed, a favorite
  * stuck on twice, the day's goals as the macro marks, a label for the exported file. Objects are
  * level, except the things the world lets lean: stickers, name tags, labels and stamps.
  *
@@ -202,7 +202,7 @@ function Goals({ marks, still }: { marks: RefObject<(HTMLSpanElement | null)[]>;
  * Until it is pressed on, its place is printed as a dashed kiss-cut (`still`: it is always down).
  */
 function FileLabel({ label, still }: { label: RefObject<HTMLSpanElement | null>; still: boolean }) {
-  const [today] = useState(() => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()))
+  const [today] = useState(() => new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()))
   return (
     <span {...sx(styles.fileSlot)}>
       <span {...sx(styles.fileGhost)} />
@@ -224,7 +224,7 @@ const MID = '@media (min-width: 600px)'
 const STOCK = '#FFFBF0'
 const STOCK_INK = '#1135AE'
 const STOCK_MUTED = '#324978'
-// A hairline round the stock and the tight contact shadow under it, as a baked sticker has.
+// A hairline around the stock and the tight contact shadow under it, as a baked sticker has.
 const ON_PAPER = '0 0 0 1px rgba(23, 19, 15, 0.1), 0 1px 1px rgba(23, 19, 15, 0.16), 0 3px 6px rgba(23, 19, 15, 0.1)'
 
 const styles = stylex.create({
@@ -361,7 +361,7 @@ const styles = stylex.create({
     backgroundColor: 'var(--lb-accent)',
   },
 
-  /* ── A favourite, twice ── */
+  /* ── A favorite, twice ── */
   pair: {
     position: 'relative',
     display: 'block',

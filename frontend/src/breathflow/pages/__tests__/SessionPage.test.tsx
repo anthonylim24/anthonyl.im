@@ -374,7 +374,7 @@ describe('SessionPage', () => {
     expect(screen.getByText('6')).toBeInTheDocument()
   })
 
-  it('a journey day ended before half its rounds is not ticked off', () => {
+  it('a journey day ended before half its rounds is not checked off', () => {
     vi.useFakeTimers()
     for (const step of [0, 1, 2, 3]) usePracticeStore.getState().completeJourneyStep('first_week', step)
     renderSession(`${BOX_FAST.replace('rounds=1', 'rounds=4')}&journey=first_week&step=4`)
@@ -386,7 +386,7 @@ describe('SessionPage', () => {
     expect(usePracticeStore.getState().journeys.first_week?.done).not.toContain(4)
   })
 
-  it('a journey day breathed at least halfway is ticked off', () => {
+  it('a journey day breathed at least halfway is checked off', () => {
     vi.useFakeTimers()
     for (const step of [0, 1, 2, 3]) usePracticeStore.getState().completeJourneyStep('first_week', step)
     renderSession(`${BOX_FAST.replace('rounds=1', 'rounds=4')}&journey=first_week&step=4`)
@@ -398,7 +398,7 @@ describe('SessionPage', () => {
     expect(screen.getByText(/First week: day 5 of 7 done/)).toBeInTheDocument()
   })
 
-  it('a journey day out of order is not ticked off', () => {
+  it('a journey day out of order is not checked off', () => {
     vi.useFakeTimers()
     renderSession(`${BOX_FAST}&journey=first_week&step=4`)
     startSession()

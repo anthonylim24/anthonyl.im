@@ -2,7 +2,7 @@ import { useId } from 'react'
 
 /**
  * The way in to the camera, as the app's `CameraDisc` (Widgets/WidgetStyle.swift): the bitten disc
- * (`BiteCut`, the same three scallops as foundation/BittenMark) in one flat colour, with the camera
+ * (`BiteCut`, the same three scallops as foundation/BittenMark) in one flat color, with the camera
  * cut out of it so the field shows through. Fills its box; the widget's edge crops it.
  */
 export function CameraDisc({ fill = 'currentColor' }: { fill?: string }) {

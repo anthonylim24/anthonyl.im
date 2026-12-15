@@ -16,7 +16,7 @@
  * `@@world {json}` line that survives the page's own reader and cleaners
  * (`readWorldReply`) with at least one op, and, where one is given, the right
  * op. None of the HELD_OUT messages appear in the prompt, so they show
- * whether its rules generalise; the rest include its own examples. Also
+ * whether its rules generalize; the rest include its own examples. Also
  * checked: a conversation with earlier orders in it, and a page with no 3D
  * scene. An answer from a fallback model (the key cannot use the one asked
  * for) is not scored as that model's: it is reported as FALLBACK. Exits

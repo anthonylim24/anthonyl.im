@@ -26,7 +26,7 @@ const decode = (value: string) => value.slice(1)
  * open list is a raised sheet like the kit Menu, the same on a phone as on a
  * desktop. Radix places it, scrolls it, handles typeahead and the keyboard,
  * and layers it over the kit dialogs and sheets (the same dismissable-layer
- * and focus-scope instances as `@radix-ui/react-dialog`), which a portalled
+ * and focus-scope instances as `@radix-ui/react-dialog`), which a portaled
  * kit Menu cannot do.
  */
 export function Select<V extends string>({

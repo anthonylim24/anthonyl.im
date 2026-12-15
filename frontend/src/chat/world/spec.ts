@@ -22,21 +22,21 @@ export const TRAITS = [
 ] as const
 export type Trait = (typeof TRAITS)[number]
 
-/** A pattern painted on a part in a second colour (`ink`): a basketball's seams, a football's patches. */
+/** A pattern painted on a part in a second color (`ink`): a basketball's seams, a soccer ball's patches. */
 export const PAINTS = ['plain', 'seams', 'patches', 'stripes', 'spots'] as const
 export type Paint = (typeof PAINTS)[number]
 
 export type Part = {
   shape: Shape
   color: string
-  /** Offset from the body's centre, in body radii. */
+  /** Offset from the body's center, in body radii. */
   at: [number, number, number]
   /** Half-extents in body radii. */
   scale: [number, number, number]
   /** Lean about the view axis, degrees. */
   tilt: number
   paint?: Paint
-  /** The paint's colour. */
+  /** The paint's color. */
   ink?: string
 }
 
@@ -121,7 +121,7 @@ const triple = (v: unknown, lo: number, hi: number, fallback: number): [number, 
 }
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 
-/* Invented colours are pulled into the house palette: nothing neon, nothing
+/* Invented colors are pulled into the house palette: nothing neon, nothing
    pitch black (that becomes the plum ink), nothing too dim to read as candy. */
 function toHsl(v: string): [number, number, number] {
   const n = parseInt(v.slice(1), 16)
@@ -153,8 +153,8 @@ function nearly(a: string, b: string): boolean {
 }
 /**
  * `color` with at most `maxS` saturation and its lightness in `[lo, hi]`. A
- * colour already there comes back as it is. "There" allows one step of 8-bit
- * rounding: compared exactly, about 20,000 of the 2^24 colours moved a step on
+ * color already there comes back as it is. "There" allows one step of 8-bit
+ * rounding: compared exactly, about 20,000 of the 2^24 colors moved a step on
  * every clean; with the step allowed, none do.
  */
 function settle(color: string, maxS: number, lo: number, hi: number): string {
@@ -168,13 +168,13 @@ export function soften(color: string): string {
   if (color === INK || toHsl(color)[2] < 0.17) return INK
   return settle(color, 0.86, 0.42, 0.92)
 }
-/** A place colour: any lightness (nights are dark), but never neon; `apart` keeps it distinct from a neighbour. */
+/** A place color: any lightness (nights are dark), but never neon; `apart` keeps it distinct from a neighbor. */
 function tone(color: string, apart?: string): string {
   const toned = settle(color, 0.8, 0.06, 0.97)
   if (!apart) return toned
   const other = toHsl(apart)[2]
   if (Math.abs(toHsl(toned)[2] - other) >= 0.06) return toned
-  // Set clear of the neighbour, toward the middle so the range never clips it back, and far enough that the next clean leaves it.
+  // Set clear of the neighbor, toward the middle so the range never clips it back, and far enough that the next clean leaves it.
   const [h, s] = toHsl(color)
   return fromHsl(h, Math.min(s, 0.8), other > 0.5 ? other - 0.09 : other + 0.09)
 }
@@ -461,7 +461,7 @@ export const ITEMS: Record<string, { spec: ItemSpec; aliases: string[] }> = {
     aliases: ['toadstool'],
     spec: item('mushroom', ['bouncy', 'soft'], [part('cylinder', '#FFF3DC', [0.45, 0.6, 0.45]), part('ball', '#F0524F', [1.15, 0.62, 1.15], [0, 0.95, 0]), part('ball', '#FFFFFF', [0.18, 0.18, 0.08], [-0.5, 1.25, 0.6]), part('ball', '#FFFFFF', [0.18, 0.18, 0.08], [0.4, 1.35, 0.55]), part('ball', '#FFFFFF', [0.16, 0.16, 0.08], [0.05, 0.95, 1])], 1.1),
   },
-  // A hoop and a goal are drawn by scene/fixtures.ts; the parts are their colours (frame, then net or board) and a rough likeness.
+  // A hoop and a goal are drawn by scene/fixtures.ts; the parts are their colors (frame, then net or board) and a rough likeness.
   hoop: {
     aliases: ['basketball hoop', 'basket', 'basketball net'],
     spec: item('hoop', ['hoop', 'heavy'], [part('box', '#F4F0FF', [0.9, 0.62, 0.12]), part('ring', '#F0524F', [0.5, 0.5, 0.3], [0, -0.5, 0.6]), part('cylinder', '#B9A6FF', [0.1, 0.9, 0.1], [0, -1.3, -0.2])], 1.7),

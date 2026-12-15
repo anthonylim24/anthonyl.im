@@ -18,7 +18,7 @@ afterAll(async () => {
 })
 
 describe("createDistReader", () => {
-  test("memoised: reads and transforms once, then ignores the disk", async () => {
+  test("memoized: reads and transforms once, then ignores the disk", async () => {
     const dir = await distWith({ "index.html": "v1" })
     let transforms = 0
     const read = createDistReader(dir, { memoise: true })
@@ -29,7 +29,7 @@ describe("createDistReader", () => {
     expect(transforms).toBe(1)
   })
 
-  test("not memoised (development): a rebuild shows on the next request", async () => {
+  test("not memoized (development): a rebuild shows on the next request", async () => {
     const dir = await distWith({ "sw.js": "v1" })
     const read = createDistReader(dir, { memoise: false })
     expect(await read("sw.js")).toBe("v1")

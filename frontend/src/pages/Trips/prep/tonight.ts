@@ -2,7 +2,7 @@ import { dayZone, wallClock } from "../dayClock"
 import { nightsByDay } from "../lodging"
 import type { Trip } from "../types"
 
-// Where the traveller sleeps tonight, for the "Show to a driver" card. Read
+// Where the traveler sleeps tonight, for the "Show to a driver" card. Read
 // through `nightsByDay` (lodging.ts), so a stay booked for several nights
 // covers each of them, the same as the day header's "Tonight" line.
 export interface Stay {

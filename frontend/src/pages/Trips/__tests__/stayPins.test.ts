@@ -26,7 +26,7 @@ describe("dayStays", () => {
   // Day 1 check in at the Halekulani, days 2–3 there, day 4 move to Turtle Bay, day 5 leave.
   const stay = trip([beach, hotel], [diamondHead], [beach], [turtleBay], [beach])
 
-  it("is where the traveller woke up and sleeps tonight, one stay when they are the same", () => {
+  it("is where the traveler woke up and sleeps tonight, one stay when they are the same", () => {
     expect(dayStays(stay, 1)).toEqual([{ item: hotel, role: "both" }])
     expect(dayStays(stay, 2)).toEqual([{ item: hotel, role: "both" }])
   })

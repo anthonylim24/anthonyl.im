@@ -55,7 +55,7 @@ const UserMessage = memo(function UserMessage({ content }: { content: string }) 
 })
 
 /**
- * One reply. Memoised with id-based callbacks, so while one reply streams the
+ * One reply. Memoized with id-based callbacks, so while one reply streams the
  * others (and their markdown) are not rendered again.
  */
 const AssistantMessage = memo(function AssistantMessage({
@@ -129,7 +129,7 @@ const AssistantMessage = memo(function AssistantMessage({
 })
 
 /**
- * The conversation. Memoised: typing in the composer, a notice or Lim's mood
+ * The conversation. Memoized: typing in the composer, a notice or Lim's mood
  * changing never re-renders it; a streaming chunk re-renders only its reply.
  */
 export const Transcript = memo(function Transcript({

@@ -1,4 +1,4 @@
-/** Air caught in the jelly, in rest units about its centre: each rises on its own clock and is gone at the top. */
+/** Air caught in the jelly, in rest units about its center: each rises on its own clock and is gone at the top. */
 export const BUBBLES = [
   { x: -0.42, z: 0.12, r: 0.085, speed: 0.045, phase: 0.1 },
   { x: 0.5, z: -0.04, r: 0.06, speed: 0.06, phase: 0.55 },
@@ -18,7 +18,7 @@ function fade(k: number) {
 
 /**
  * A pocket of air is lighter than the gel. Under acceleration it moves
- * towards the low-pressure side, then the gel pulls it back. Integrate
+ * toward the low-pressure side, then the gel pulls it back. Integrate
  * x'' + 14 x' + 170 x = 0 analytically between kicks, even at idle cadence.
  */
 export class GelAir {

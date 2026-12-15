@@ -1,7 +1,7 @@
 import type { MapAngles } from "../map/engine"
 import type { LngLat } from "../map/geo"
 
-// Camera maths for the photoreal view. No three.js imports, so it is cheap
+// Camera math for the photoreal view. No three.js imports, so it is cheap
 // to test and to reason about.
 //
 // Scene frame (set by the tiles' ReorientationPlugin): the anchor sits at
@@ -10,7 +10,7 @@ import type { LngLat } from "../map/geo"
 // A pose is an orbit around a ground target:
 //   bearing  compass heading the camera looks toward (0 = north, clockwise)
 //   tilt     angle from straight down (0 = top-down, like a map pitch)
-//   distance metres from the camera to the target
+//   distance meters from the camera to the target
 
 export interface Vec2 {
   x: number
@@ -47,7 +47,7 @@ export const FOV_DEG = 40
 export const MIN_DISTANCE = 90
 export const MAX_DISTANCE = 60_000
 
-/** Metres per degree at a latitude (WGS84 series), good to centimetres over a city. */
+/** Meters per degree at a latitude (WGS84 series), good to centimeters over a city. */
 function metersPerDegree(latDeg: number): { lat: number; lng: number } {
   const p = latDeg * DEG
   return {
@@ -56,7 +56,7 @@ function metersPerDegree(latDeg: number): { lat: number; lng: number } {
   }
 }
 
-/** Lat / lng → scene metres around the anchor (+X west, +Z north). */
+/** Lat / lng → scene meters around the anchor (+X west, +Z north). */
 export function toLocal(anchor: LngLat, point: LngLat): Vec2 {
   const m = metersPerDegree(anchor.lat)
   return { x: -(point.lng - anchor.lng) * m.lng, z: (point.lat - anchor.lat) * m.lat }
@@ -90,7 +90,7 @@ export interface Frame {
   /** tan(vertical fov / 2). */
   tanV: number
   aspect: number
-  /** Usable half-width / half-height around the optical centre, 0–1. */
+  /** Usable half-width / half-height around the optical center, 0–1. */
   marginX: number
   marginTop: number
   marginBottom: number

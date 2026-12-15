@@ -40,7 +40,7 @@ export function addBookings(days: readonly TripDay[], entries: readonly BookingE
   })
 }
 
-/** A booking found in a paste, waiting for the traveller's tick. */
+/** A booking found in a paste, waiting for the traveler's approval. */
 export interface BookingDraft {
   key: string
   item: ItineraryItem
@@ -70,7 +70,7 @@ function alreadyOn(days: readonly TripDay[], date: string, item: Pick<ItineraryI
 
 /**
  * The review list for what the server found: each booking with an id of its
- * own, on the day its date names, ticked unless its date is outside the
+ * own, on the day its date names, checked unless its date is outside the
  * trip or the trip already has it.
  */
 export function draftsFrom(found: readonly ParsedBooking[], trip: Pick<Trip, "days">): BookingDraft[] {
@@ -82,7 +82,7 @@ export function draftsFrom(found: readonly ParsedBooking[], trip: Pick<Trip, "da
   })
 }
 
-/** What the ticked drafts add, in the order they were found. */
+/** What the checked drafts add, in the order they were found. */
 export function pickedEntries(drafts: readonly BookingDraft[]): BookingEntry[] {
   return drafts.flatMap((draft) => (draft.picked && draft.dayId ? [{ dayId: draft.dayId, item: draft.item }] : []))
 }

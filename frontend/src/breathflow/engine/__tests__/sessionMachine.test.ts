@@ -289,7 +289,7 @@ describe('session machine: the background', () => {
     expect(cues(back.effects)).toEqual([{ type: 'cue', kind: 'hold_in' }])
   })
 
-  it('cancelling the return lead-in goes back to the welcome, not to setup', () => {
+  it('canceling the return lead-in goes back to the welcome, not to setup', () => {
     const away: Session = STATES.background
     const { session } = run(away, { type: 'RESUME', now: 0 }, { type: 'CANCEL' })
     expect(session).toMatchObject({ tag: 'paused', reason: 'background' })

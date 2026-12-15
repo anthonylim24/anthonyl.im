@@ -95,7 +95,7 @@ describe("lodging", () => {
     expect(text).toContain("FAR START")
   })
 
-  test("recognises lodging bookings and fixed commitments", () => {
+  test("recognizes lodging bookings and fixed commitments", () => {
     const booking = { id: "r", kind: "reservation", title: "Check in", status: "booked", createdBy: "user", reservation: { type: "hotel", status: "confirmed" } } as ItineraryItem
     expect(isLodging(booking)).toBe(true)
     expect(isFixed(booking)).toBe(true)
@@ -224,7 +224,7 @@ describe("generateItinerary robustness", () => {
     expect(out.incompleteDays).toEqual([13])
   })
 
-  test("a day the traveller already filled (a wedding, the flight home) is not asked for twice", async () => {
+  test("a day the traveler already filled (a wedding, the flight home) is not asked for twice", async () => {
     const wedding = { id: "w", kind: "reservation", title: "Wedding", time: "17:00", status: "booked", createdBy: "user", reservation: { type: "experience", status: "confirmed" } } as ItineraryItem
     const flight = { id: "f", kind: "reservation", title: "Flight home", time: "11:00", status: "booked", createdBy: "user", reservation: { type: "flight", status: "confirmed" } } as ItineraryItem
     const t = trip(6, { 5: [wedding], 6: [flight] })

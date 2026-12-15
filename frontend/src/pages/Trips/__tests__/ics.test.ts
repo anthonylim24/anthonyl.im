@@ -177,7 +177,7 @@ describe("tripToIcs", () => {
             stop({
               title: "Sushi; Dai, Tsukiji",
               time: "19:00",
-              notes: "Queue early\nCash only",
+              notes: "Get in line early\nCash only",
               links: ["https://example.com/a,b"],
               location: { name: "Sushi Dai", address: "5-2-1 Tsukiji, Chuo City", lat: 35.6655, lng: 139.7707, source: "ai" },
               reservation: { type: "restaurant", status: "confirmed", confirmation: "AB12" },
@@ -190,7 +190,7 @@ describe("tripToIcs", () => {
     expect(event).toContain("SUMMARY:Sushi\\; Dai\\, Tsukiji")
     expect(event).toContain("LOCATION:Sushi Dai\\, 5-2-1 Tsukiji\\, Chuo City")
     expect(event).toContain("GEO:35.665500;139.770700")
-    expect(event).toContain("DESCRIPTION:Queue early\\nCash only\\nConfirmation: AB12\\nhttps://example.com/a\\,b")
+    expect(event).toContain("DESCRIPTION:Get in line early\\nCash only\\nConfirmation: AB12\\nhttps://example.com/a\\,b")
     expect(event).toContain("STATUS:CONFIRMED")
     expect(event).toContain("CATEGORIES:Food\\, mostly")
   })
@@ -399,7 +399,7 @@ describe("tripToIcs", () => {
     expect(triggers(walk)).toEqual([])
     // All day: no hour to ring at.
     expect(triggers(hotel)).toEqual([])
-    // Skipped: cancelled, and silent.
+    // Skipped: canceled, and silent.
     expect(triggers(gone)).toEqual([])
     expect(gone).toContain("STATUS:CANCELLED")
   })
