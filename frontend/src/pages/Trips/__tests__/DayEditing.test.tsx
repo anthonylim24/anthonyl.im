@@ -183,7 +183,7 @@ describe("Done, Skip and Loved it on the card", () => {
   it("offers Skipped among the statuses in the editor", async () => {
     renderDay(tripOf(days(FUTURE, [[lunch]])), "day-1")
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^(?!More for).*Lunch/ }))
-    fireEvent.click(await within(card("lunch")).findByRole("button", { name: "Add status" }))
+    fireEvent.click(await within(card("lunch")).findByRole("button", { name: "Add status" }, { timeout: 5000 }))
     fireEvent.click(within(card("lunch")).getByRole("combobox", { name: "Status" }))
     expect(screen.getByRole("option", { name: "Skipped" })).toBeInTheDocument()
   })

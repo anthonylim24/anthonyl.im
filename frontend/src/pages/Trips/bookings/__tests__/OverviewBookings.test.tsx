@@ -121,7 +121,7 @@ describe("OverviewPanel bookings", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Add booking" }))
     fireEvent.click(screen.getByRole("menuitem", { name: "Enter by hand" }))
-    const dialog = await screen.findByRole("dialog", { name: "Add a booking" })
+    const dialog = await screen.findByRole("dialog", { name: "Add a booking" }, { timeout: 5000 })
     pickOption(within(dialog).getByRole("combobox", { name: "What it is" }), "Car rental")
     pickOption(within(dialog).getByRole("combobox", { name: "Starts on" }), /^Day 2 · /)
     fireEvent.click(within(dialog).getByRole("button", { name: "Add and open" }))

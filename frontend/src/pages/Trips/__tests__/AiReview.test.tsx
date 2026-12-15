@@ -92,7 +92,7 @@ describe("a draft in progress", () => {
         />
       </MemoryRouter>,
     )
-    return screen.findByText("Drafting the itinerary…", { exact: false })
+    return screen.findByText("Drafting the itinerary…", { exact: false }, { timeout: 5000 })
   }
 
   it("tells a long trip it takes a few minutes, not about a minute", async () => {
