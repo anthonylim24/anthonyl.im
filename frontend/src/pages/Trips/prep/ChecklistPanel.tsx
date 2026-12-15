@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FocusEvent, type FormEvent } from "react"
-import { Check, ListChecks, Plus, UserPlus, X } from "lucide-react"
+import { Check, UserPlus, X } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { Menu, type MenuItem } from "../components/kit"
@@ -209,29 +209,30 @@ export function ChecklistPanel({
       {(list.length > 0 || undo) && (
         <header {...sx(p.head)}>
           <div {...sx(p.headRow)}>
-            <p {...sx(a.mono, p.tally)}>
-              {tally.total === 0
-                ? "Nothing left on the list"
-                : allDone
-                  ? `All ${tally.total} done`
-                  : `${tally.done} of ${tally.total} done`}
-            </p>
+            <div {...sx(p.progress)}>
+              <p {...sx(a.mono, p.tally)} aria-live="polite">
+                {tally.total === 0
+                  ? "Nothing left on the list"
+                  : allDone
+                    ? `All ${tally.total} done`
+                    : `${tally.done} of ${tally.total} done`}
+              </p>
+              <div {...sx(p.bar)} aria-hidden>
+                <div {...sx(p.barFill)} style={{ transform: `scaleX(${tally.total ? tally.done / tally.total : 0})` }} />
+              </div>
+            </div>
             {editable && (
               <div {...sx(a.rowWrap)}>
                 {!ended && (
-                  <button type="button" disabled={locked} onClick={suggest} {...sx(a.btn, a.btnSm, a.btnSecondary)}>
-                    <ListChecks size={15} strokeWidth={1.75} aria-hidden />
+                  <button type="button" disabled={locked} onClick={suggest} {...sx(a.btn, a.btnGhost, p.action, a.accentText)}>
                     Suggest from your plan
                   </button>
                 )}
-                <button type="button" disabled={locked || tally.done === 0} onClick={clearChecked} {...sx(a.btn, a.btnSm, a.btnGhost)}>
+                <button type="button" disabled={locked || tally.done === 0} onClick={clearChecked} {...sx(a.btn, a.btnGhost, p.action)}>
                   Clear checked
                 </button>
               </div>
             )}
-          </div>
-          <div {...sx(p.bar)} aria-hidden>
-            <div {...sx(p.barFill)} style={{ transform: `scaleX(${tally.total ? tally.done / tally.total : 0})` }} />
           </div>
           {undo && !undo.anchor ? (
             undoLine(undo, a.row)
@@ -246,7 +247,6 @@ export function ChecklistPanel({
       {list.length === 0 && !undo && !composing && (
         editable ? (
           <section {...sx(p.empty, "trips-empty")} aria-labelledby={`${uid}-empty`}>
-            <p {...sx(a.eyebrow)}>Checklist</p>
             {ended ? (
               <>
                 <h2 id={`${uid}-empty`} {...sx(a.display, p.emptyTitle)}>
@@ -268,7 +268,6 @@ export function ChecklistPanel({
             <div {...sx(a.rowWrap)}>
               {!ended && (
                 <button type="button" disabled={locked} onClick={suggest} {...sx(a.btn, a.btnPrimary)}>
-                  <ListChecks size={16} strokeWidth={1.75} aria-hidden />
                   Suggest from your plan
                 </button>
               )}
@@ -320,7 +319,8 @@ export function ChecklistPanel({
                   {group.label}
                 </h2>
                 {count.total > 0 && (
-                  <span {...sx(a.mono, a.muted)}>
+                  <span {...sx(a.mono, p.count, count.done === count.total ? a.accentText : a.muted)}>
+                    {count.done === count.total && <Check size={14} strokeWidth={2.25} aria-hidden />}
                     {count.done} of {count.total}
                   </span>
                 )}
@@ -500,7 +500,7 @@ function ChecklistRow({
         disabled={locked}
         aria-label={`Remove “${item.text}”`}
         onClick={onRemove}
-        {...sx(a.iconBtn, a.iconBtnSm, p.quiet)}
+        {...sx(a.iconBtn, p.quiet)}
       >
         <X size={16} strokeWidth={1.75} aria-hidden />
       </button>
@@ -566,10 +566,9 @@ function AddRow({
         autoComplete="off"
         enterKeyHint="done"
         onChange={(event) => setText(event.target.value)}
-        {...sx(a.field, p.addField)}
+        {...sx(a.fieldBare, p.writingLine, p.addField)}
       />
-      <button type="submit" disabled={disabled || !text.trim()} aria-label={label} {...sx(a.btn, a.btnSecondary, a.noShrink)}>
-        <Plus size={16} strokeWidth={1.75} aria-hidden />
+      <button type="submit" disabled={disabled || !text.trim()} aria-label={label} {...sx(a.btn, a.btnGhost, a.accentText, a.noShrink)}>
         Add
       </button>
     </form>
