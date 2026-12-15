@@ -3,7 +3,7 @@ import type { FeatureCollection } from "geojson"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { buildMapStyle } from "./mapStyle"
-import { centroid, distanceMeters, numberedDestination, placeBadges, spanMeters, spreadPins, spreadStops, type AreaShape, type AtlasPin, type LngLat } from "./geo"
+import { centroid, distanceMeters, numberedDestination, placeBadges, placeHeart, spanMeters, spreadPins, spreadStops, type AreaShape, type AtlasPin, type LngLat } from "./geo"
 import { ideaHoverHandlers, type ReportIdeaHover } from "./ideaHover"
 import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 
@@ -789,8 +789,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       folds.delete(key)
     }
     const spread = close ? new Map<string, number>() : spreadPins(screen)
-    // Hearts stand over the stops, so a heart on a stop's body steps down to
-    // the stop's foot: a tap on either body still lands on that pin.
+    // Start with stop obstacles, then reserve each visible heart or fold.
     const bodies = [...pins.values()].flatMap(({ pin, marker }) => {
       if (pin.variant !== "stop" && pin.variant !== "hotel") return []
       const at = map.project([pin.lng, pin.lat])
@@ -800,17 +799,8 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       // Include the hotel symbol above the stop when placing wishlist hearts.
       return pin.lodging ? [{ x, y }, { x, y: y - 32 }] : [{ x, y }]
     })
-    const clearOf = (x: number, y: number) => {
-      let dy = 0
-      for (let pass = 0; pass < 3; pass++) {
-        const under = bodies.filter((body) => Math.abs(body.x - x) < HEART_REACH && Math.abs(body.y - (y + dy)) < HEART_REACH)
-        if (under.length === 0) break
-        dy = Math.max(...under.map((body) => body.y + HEART_REACH + 2 - y))
-      }
-      return Math.round(dy)
-    }
     const place = (marker: Marker, x: number, y: number, dx: number) => {
-      const dy = clearOf(x + dx, y)
+      const dy = placeHeart(x + dx, y, bodies, height, HEART_REACH)
       const now = marker.getOffset()
       if (now.x !== dx || now.y !== dy) marker.setOffset([dx, dy])
     }

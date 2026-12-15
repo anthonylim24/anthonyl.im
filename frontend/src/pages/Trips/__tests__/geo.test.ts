@@ -17,6 +17,7 @@ import {
   spanMeters,
   splitDay,
   placeBadges,
+  placeHeart,
   spreadPins,
   spreadStops,
   DAY_PIN,
@@ -387,6 +388,23 @@ describe("spreadPins", () => {
     const hotel = { ...pin("hotel", 100, 90, 2), lodging: true }
     const stops = [pin("first", 100, 90, 1), hotel, pin("third", 100, 90, 3)]
     expect(spreadStops(stops, 320)).toEqual(spreadPins(stops))
+  })
+
+  it("keeps a visible check-in on the map when both sides of a row are full", () => {
+    const hotel = { ...pin("hotel", 20, 90, 10), lodging: true }
+    const row = [20, 56, 92, 128, 164, 200, 236, 272, 305].map((x, i) => pin(String(i), x, 56, i))
+    expect(spreadStops([...row, hotel], 320).get("hotel")).toBe(0)
+  })
+
+  it("reserves the final positions of wishlist hearts next to a hotel mark and number", () => {
+    const occupied = [{ x: 100, y: 96 }, { x: 100, y: 128 }]
+    const first = 80 + placeHeart(100, 80, occupied, 320, 22)
+    const second = 110 + placeHeart(100, 110, occupied, 320, 22)
+    expect(Math.abs(first - second)).toBeGreaterThanOrEqual(22)
+    for (const y of [first, second]) {
+      expect(Math.abs(y - 96)).toBeGreaterThanOrEqual(38)
+      expect(Math.abs(y - 128)).toBeGreaterThanOrEqual(38)
+    }
   })
 
   it("leaves pins that do not touch where they are", () => {

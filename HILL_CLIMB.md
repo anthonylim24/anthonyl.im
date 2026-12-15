@@ -39,6 +39,8 @@
 
 - Review verification — 130 browser tests passed together. A subsequent focused run of `mobile-large.spec.ts`, `wishlist-bookings.spec.ts` and `atlas-ui.spec.ts` passed all 31 with the final fixes. At both widths, Tab showed a 2 px inset booking ring in both themes. On the flat WebGL map, a hotel 30 px below another stop cleared its number by 12.5 px at rest and 10.6 px selected. Three geometry cases cover adjacent stops, the frame edge and shared locations.
 
+- A full row can leave no room for check-in on either side. Keep its original position in that case. Reserve each heart’s final position after moving it away from the lodging symbol. Two hearts above a hotel stayed independently tappable with 10 px between the nearest discs at both widths.
+
 ### UI dead ends
 
 - The split view buried saved trips and departure rows miniaturized maps. Low-contrast arterials erased Kyoto’s grid. Transitioning shadows made focus disappear under reduced motion. Use fixed outlines and keep the production palette.

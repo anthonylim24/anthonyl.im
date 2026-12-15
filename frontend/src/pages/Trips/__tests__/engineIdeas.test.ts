@@ -295,7 +295,9 @@ describe("the map engine's wishlist folds", () => {
     handle.setIdeaPins([idea("on", -9.1), idea("clear", -9.3)])
     expect(offsetOf("on").dy).toBe(0)
     handle.setPins([stop("s1", "1", -9.1)])
-    expect(offsetOf("on").dy).toBe(12)
+    // The heart starts 12 px below the stop center. Leave 38 px between
+    // centers so the 44 px touch target clears the entire numbered disc.
+    expect(offsetOf("on").dy).toBe(26)
     expect(offsetOf("clear").dy).toBe(0)
     handle.setPins([])
     expect(offsetOf("on").dy).toBe(0)
