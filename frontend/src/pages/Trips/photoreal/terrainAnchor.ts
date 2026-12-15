@@ -3,7 +3,7 @@
 //
 // ReorientationPlugin parks the anchor at world origin with ellipsoid
 // height 0. Google Photorealistic 3D Tiles then stream the real mesh,
-// which sits tens of metres above (or below) that ellipsoid, so a pin at
+// which sits tens of meters above (or below) that ellipsoid, so a pin at
 // y = 0 is often inside the ground. We raycast the tile group from above,
 // keep upward-facing hits, and take a 5-tap median so a lamp post or tree
 // at the exact spot can't lift the pin.
@@ -30,7 +30,7 @@ export interface TerrainHit {
   normal: Vec3
 }
 
-/** Centre first, then N / S / W / E in the ReorientationPlugin frame
+/** Center first, then N / S / W / E in the ReorientationPlugin frame
  *  (+Z north, +X west). */
 const YOU_PROBE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
   [0, 0],

@@ -1,7 +1,7 @@
 import { LIMITS } from "../limits"
 import type { ExpenseCategory, ItineraryItem, Trip, TripExpense, TripPerson } from "../types"
 
-// Budget maths for a trip: money formatting, the destination's currency, the
+// Budget math for a trip: money formatting, the destination's currency, the
 // planned (stop costs) and spent (expenses) totals in one currency, and who
 // owes whom. Pure: no React, no I/O. Exchange rates come in as data from
 // `rates.ts`.
@@ -34,7 +34,7 @@ interface CurrencyInfo {
   name: string
 }
 
-/** The currencies offered in pickers, roughly by how often travellers meet them. */
+/** The currencies offered in pickers, roughly by how often travelers meet them. */
 const CURRENCIES: readonly CurrencyInfo[] = [
   { code: "USD", name: "US dollar" },
   { code: "EUR", name: "Euro" },
@@ -518,7 +518,7 @@ export function peopleFor(trip: Pick<Trip, "party" | "ownerId" | "collaborators"
   for (const collaborator of trip.collaborators) {
     if (seen.has(collaborator.userId)) continue
     seen.add(collaborator.userId)
-    people.push(member(collaborator.userId, collaborator.name, `Traveller ${people.length + 1}`))
+    people.push(member(collaborator.userId, collaborator.name, `Traveler ${people.length + 1}`))
   }
   return people
 }

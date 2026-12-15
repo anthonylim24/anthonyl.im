@@ -39,7 +39,7 @@ export const tl = stylex.create({
   sep: { "::before": { content: '"·"', marginRight: "0.625rem", color: "var(--trips-ink-tertiary)" } },
 
   // ── Ruler ────────────────────────────────────────────
-  // Padding keeps the first and last hour labels (centred on their rule) inside.
+  // Padding keeps the first and last hour labels (centered on their rule) inside.
   // The hour-label column is 3rem (2.5rem on phones); the gutter after it holds the rain band.
   ruler: { position: "relative", paddingTop: "0.5rem", paddingBottom: "1rem" },
   canvas: { position: "relative" },
@@ -334,7 +334,7 @@ export const tl = stylex.create({
     paddingLeft: "2rem",
     pointerEvents: "none",
   },
-  // Lines up with the centre of the number badges above and below.
+  // Lines up with the center of the number badges above and below.
   gapLine: {
     position: "absolute",
     top: "0.25rem",

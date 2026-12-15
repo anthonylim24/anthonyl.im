@@ -1,7 +1,7 @@
 import type { Trip } from "../types"
 
 // Which country a place or a time zone is in, by ISO 3166-1 alpha-2: each
-// country's name, the other names travellers type, its zones, and the cities
+// country's name, the other names travelers type, its zones, and the cities
 // and regions people plan trips to. Codes only, no travel facts: the facts
 // (`countries.ts`) load with the Essentials and Checklist panels, while the
 // workspace's holiday line needs just the code. Pure: data in, data out.
@@ -15,7 +15,7 @@ export interface CountryName {
   zone: string
   /** Spans several UTC offsets, so the clock names the city it shows. */
   multiZone?: boolean
-  /** Other names travellers type, besides `name`. */
+  /** Other names travelers type, besides `name`. */
   aliases?: readonly string[]
 }
 
@@ -111,7 +111,7 @@ export function isCountryCode(value: unknown): value is CountryCode {
 }
 
 /**
- * Cities and regions travellers name as destinations. A tuple carries the
+ * Cities and regions travelers name as destinations. A tuple carries the
  * place's own zone in a country that spans several (`multiZone`). Names that
  * belong to several countries (Georgia, Córdoba, San José, Kingston, Lagos)
  * are left out on purpose, and the longer names that contain a country's
@@ -406,7 +406,7 @@ function tripHits(trip: TripPlaces): PlaceHit[] {
 /**
  * The countries a trip goes to, in the order its destinations (then its
  * days' cities) name them. Falls back to the trip's time zone; `[]` when
- * nothing is recognised.
+ * nothing is recognized.
  */
 export function countryCodesFor(trip: TripPlaces): CountryCode[] {
   const codes = [...new Set(tripHits(trip).map((hit) => hit.code))]

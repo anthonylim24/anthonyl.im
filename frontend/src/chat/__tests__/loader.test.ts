@@ -16,7 +16,7 @@ describe("Lim's loading bar", () => {
     expect(run([progress('warm', 1)], carried)).toMatchObject({ done: 1 })
   })
 
-  it('follows the stage step by step, and its bar never runs backwards', () => {
+  it('follows the stage step by step, and its bar never runs backward', () => {
     const later = run([progress('gpu', 0.15), progress('toys', 0.45), progress('light', 0.57)])
     expect(later).toMatchObject({ phase: 'loading', step: 'light', done: 0.57 })
     // A rebuild starts its count again from the code.

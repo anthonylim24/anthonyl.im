@@ -6,7 +6,7 @@ const size = { width: 256, height: 140 }
 const pin = (x: number, y: number) => ({ top: y - 14, bottom: y + 14, left: x - 14, right: x + 14 })
 
 describe("placePreview", () => {
-  it("sits above the pin, centred on it", () => {
+  it("sits above the pin, centered on it", () => {
     expect(placePreview({ anchor: pin(400, 300), size, bounds })).toEqual({ top: 300 - 14 - 10 - 140, left: 400 - 128, side: "above" })
   })
 

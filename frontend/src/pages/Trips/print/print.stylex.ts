@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 
 // The printed itinerary: ink on white paper. Sizes are in points because
-// this is set for a page, not a screen. Colours come from the print palette
+// this is set for a page, not a screen. Colors come from the print palette
 // that `PrintItinerary` pins on its root (light atlas inks, white paper), so
 // the app's dark theme never reaches the paper. No fills but the pins.
 

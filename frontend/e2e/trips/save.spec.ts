@@ -60,7 +60,7 @@ test('typing while a save is on its way sends each save once', async ({ page, re
   }
 })
 
-test("undo after another device's change takes back only the traveller's step", async ({ page, request }) => {
+test("undo after another device's change takes back only the traveler's step", async ({ page, request }) => {
   const trip = await seedTrip(request, {
     patch: (t) => ({
       days: t.days.map((d, i) => (i === 0 ? { ...d, items: [place('Fish market', 35.665, 139.77), place('Tea house', 35.67, 139.76)] } : d)),

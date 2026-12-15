@@ -77,7 +77,7 @@ type Point = { lat: number; lng: number }
 
 // Full-text rank alone can turn "Time Out Market" into the London magazine.
 // Use the same venue matcher as itinerary deduplication, with the article’s
-// own geotag when present. The traveller’s coordinates stay off Wikipedia.
+// own geotag when present. The traveler’s coordinates stay off Wikipedia.
 function matchesPlace(query: string, title: string, point?: Point, geo?: { lat: number; lon: number }): boolean {
   if (/\((?:magazine|newspaper|film|album|song|novel|disambiguation)\)$/i.test(title)) return false
   return sameVenue(

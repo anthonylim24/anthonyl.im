@@ -25,7 +25,7 @@ function timeLabel(item: ItineraryItem): string | null {
 
 /**
  * "UA 893 · SFO → ICN · Booked · Conf ABC123". `text` escapes what the
- * traveller wrote; `code` sets the confirmation.
+ * traveler wrote; `code` sets the confirmation.
  */
 function stopLine(item: ItineraryItem, text = (s: string) => s, code = (s: string) => s): string {
   const facts = stopFacts(item)
@@ -103,7 +103,7 @@ function plainDay(trip: Trip, index: number, plan: DayPlan, includeNotes: boolea
 
 // ── Markdown ─────────────────────────────────────────────────────────────
 
-/** Escape what would turn a traveller's text into formatting. */
+/** Escape what would turn a traveler's text into formatting. */
 function md(text: string): string {
   return text.replace(/[\\`*_[\]<>~]/g, "\\$&")
 }
@@ -114,7 +114,7 @@ function md(text: string): string {
  */
 const blockSafe = (escaped: string) => escaped.replace(/^[#>+-]/, "\\$&").replace(/^(\d+)([.)])/, "$1\\$2")
 
-/** A line of the traveller's text that must stay a line of text. */
+/** A line of the traveler's text that must stay a line of text. */
 const mdLine = (text: string) => blockSafe(md(text))
 
 /** Confirmation codes read as code: `ABC123`. */

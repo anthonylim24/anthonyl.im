@@ -12,7 +12,7 @@ describe('wax seals', () => {
     ).toEqual([])
   })
 
-  it('shows the pressed wax once earned and the pencilled ring until then', () => {
+  it('shows the pressed wax once earned and the penciled ring until then', () => {
     const earned = render(<WaxSeal id="streak_7" name="One Week" earned />)
     expect(earned.container.querySelector('img')?.getAttribute('src')).toBe(SEAL_ART.streak_7)
     const locked = render(<WaxSeal id="streak_7" name="One Week" earned={false} />)

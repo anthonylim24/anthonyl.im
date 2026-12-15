@@ -232,7 +232,7 @@ function useMapStill(points: readonly LngLat[], center: LngLat | undefined, acce
       dead = true
       cancel()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names the points, centre, accent and theme; a new array of the same places must not redraw
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names the points, center, accent and theme; a new array of the same places must not redraw
   }, [key])
   return still?.key === key ? still.url : undefined
 }

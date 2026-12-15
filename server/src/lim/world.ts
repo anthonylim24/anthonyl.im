@@ -86,14 +86,14 @@ PART = {"shape":S,"color":"#RRGGBB","at":[x,y,z],"scale":[x,y,z],"tilt":degrees,
 - S is one of: ${SHAPES.join(", ")}. cone points up; disc lies flat like a plate; ring faces the viewer like a donut; drop is a teardrop, point up.
 - traits, any that apply (they decide what Lim can do with it): ${TRAITS.join(", ")}. "hat" sits on Lim's head, "glasses" on its face, "cozy" is for napping on. "floaty" is ONLY for things that hang in the air by themselves (balloon, cloud, bubble, ghost, kite); everything else rests on the floor.
 - Parts may not hang below the body by much: put the biggest, lowest part first.
-- "paint" is optional: a pattern drawn on the part in the "ink" colour (seams like a basketball, patches like a soccer ball, stripes like a beach ball, spots like a ladybird). Leave both out for a plain part. Never give an invented item the "hoop" or "goal" trait.
+- "paint" is optional: a pattern drawn on the part in the "ink" color (seams like a basketball, patches like a soccer ball, stripes like a beach ball, spots like a ladybug). Leave both out for a plain part. Never give an invented item the "hoop" or "goal" trait.
 - "face": index of a part to give two cute eyes (animals, creatures), or -1.
-- Look: chunky, simple, cute; soft candy colours (no pure black, no neon). Use 3 to 6 parts so the thing is recognisable from its silhouette: think toy blocks. Give animals and creatures a head part and set "face" to its index.
+- Look: chunky, simple, cute; soft candy colors (no pure black, no neon). Use 3 to 6 parts so the thing is recognizable from its silhouette: think toy blocks. Give animals and creatures a head part and set "face" to its index.
 
 PLACE = {"name":"1-2 words","sky":["#top","#bottom"],"floor":"#hex","dots":"#hex","rug":"#hex","pattern":"dots|stripes|checks|waves|plain","horizon":"none|hills|dunes|waves|mountains|city|trees|wall","horizonColor":"#hex","orb":"none|sun|moon|planet","orbColor":"#hex","stars":false,"weather":"none|snow|rain|bubbles|leaves|petals|fireflies|embers","weatherColor":"#hex","gravity":1,"slippery":false,"dark":false,"mood":"calm|cozy|cold|hot|floaty|wet|spooky|party","scenery":["trees","clouds"]}
 - "scenery": 2 to 5 kinds of landscape that stand behind the stage, from: clouds, trees, pines, palms, rocks, flowers, mushrooms, cacti, volcano, coral, seaweed, fish, craters, buildings, spotlights, graves, deadtrees, snowmen, mist. Pick what belongs there (a jungle: trees, palms, flowers, mist).
-- gravity 0.25 (floaty) to 1.4 (heavy). "dark": true for night scenes. "dots" is the floor pattern colour (different from "floor"), "rug" the mat Lim stands on.
-- Make it feel like somewhere: pick a horizon ("wall" for indoor rooms, never "none" outdoors), a sky gradient with two different colours, weather when it suits, and a mood.
+- gravity 0.25 (floaty) to 1.4 (heavy). "dark": true for night scenes. "dots" is the floor pattern color (different from "floor"), "rug" the mat Lim stands on.
+- Make it feel like somewhere: pick a horizon ("wall" for indoor rooms, never "none" outdoors), a sky gradient with two different colors, weather when it suits, and a mood.
 
 ACTION = ${ACTIONS.join(" | ")}`;
 

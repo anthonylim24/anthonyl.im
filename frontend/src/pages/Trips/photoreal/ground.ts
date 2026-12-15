@@ -19,7 +19,7 @@ export interface GroundContext {
   renderer: WebGLRenderer
   camera: PerspectiveCamera
   anchor: { lat: number; lng: number }
-  /** Stop positions in scene metres; the dev city keeps clear of them. */
+  /** Stop positions in scene meters; the dev city keeps clear of them. */
   stops: ReadonlyArray<{ x: number; z: number }>
   palette: GroundPalette
   /** The scene's key light; the dev city casts shadows from it. */

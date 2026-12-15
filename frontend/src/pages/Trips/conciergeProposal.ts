@@ -22,15 +22,15 @@ function formatDate(format: Intl.DateTimeFormat, iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : format.format(date)
 }
 
-/** "Sat 14 Nov" for a day, from its calendar date (no timezone drift). */
+/** "Sat, Nov 14" for a day, from its calendar date (no timezone drift). */
 export function dayShort(day: Pick<TripDay, "date">): string {
-  short ??= new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
+  short ??= new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
   return formatDate(short, day.date)
 }
 
 /** "Saturday" for a day. */
 export function dayWeekday(day: Pick<TripDay, "date">): string {
-  weekday ??= new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" })
+  weekday ??= new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" })
   return formatDate(weekday, day.date)
 }
 
@@ -91,7 +91,7 @@ function applyChange(days: TripDay[], change: ProposalChange, result: ApplyResul
       const rest = hit.day.items.filter((i) => i.id !== moved.id)
       const inOrder = rest.every((item, i) => i === 0 || !item.time || !rest[i - 1]!.time || rest[i - 1]!.time! <= item.time)
       // Keep the day in clock order when it already was; otherwise the
-      // traveller ordered it by hand, so only the time changes.
+      // traveler ordered it by hand, so only the time changes.
       return inOrder
         ? withDay(days, hit.day.id, (d) => ({ ...d, items: insertByTime(rest, moved) }))
         : updateItem(days, hit.day.id, moved.id, { time: moved.time, endTime: moved.endTime })

@@ -23,7 +23,7 @@ interface PickOne {
   confirm?: never
 }
 
-/** Any number of days, ticked, then sent with the footer's button. */
+/** Any number of days, checked, then sent with the footer's button. */
 interface PickMany {
   onPickMany: (dayIds: string[]) => void
   /** The footer button's words for this many days ("Copy to 3 days"). */

@@ -15,7 +15,7 @@ import { isCalendarItem } from "./calendarItems"
 // - Booked stops carry a reminder: three hours before a flight, an hour
 //   before anything else. Ordinary stops have none.
 // - Stops with no time are all-day events on their day; a skipped stop is
-//   exported as cancelled, so a calendar that imported it before updates.
+//   exported as canceled, so a calendar that imported it before updates.
 // - Each stop's UID is its item id, so importing the file again updates the
 //   events instead of adding a second copy.
 
@@ -198,7 +198,7 @@ export function endFor(start: number, endTime: string | undefined): number | nul
 }
 
 const isFlight = (item: ItineraryItem) => item.reservation?.type?.trim().toLowerCase() === "flight"
-/** A booking the traveller must not miss: a reservation, or a stop marked booked. */
+/** A booking the traveler must not miss: a reservation, or a stop marked booked. */
 const isBooked = (item: ItineraryItem) => item.kind === "reservation" || item.status === "booked"
 
 function alarmLines(item: ItineraryItem, summary: string): string[] {
@@ -255,7 +255,7 @@ export interface CalendarExport {
 /**
  * The trip, or one day of it (`dayId`), as an iCalendar file. `now` stamps
  * DTSTAMP; SEQUENCE follows the trip's `updatedAt`, so a later export of an
- * edited trip wins in calendars that honour it.
+ * edited trip wins in calendars that honor it.
  */
 export function tripToIcs(trip: Trip, { dayId, now }: { dayId?: string; now: number }): CalendarExport {
   const days = trip.days.filter((day) => (!dayId || day.id === dayId) && parseDate(day.date))

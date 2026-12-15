@@ -2,7 +2,7 @@ import type { StyleSpecification } from "maplibre-gl"
 
 // The Trips basemap: a quiet chart drawn from OpenFreeMap's OpenMapTiles
 // vector tiles (no API key). Two palettes, one layer list. Land is the
-// background colour; water, parks, roads, buildings and labels sit on top.
+// background color; water, parks, roads, buildings and labels sit on top.
 
 interface Palette {
   space: string

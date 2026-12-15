@@ -27,7 +27,7 @@ type PoolConfig = {
   flutter?: number
   /** Come to rest on the floor instead of passing through it. */
   settle?: boolean
-  /** Size over normalised age 0..1. */
+  /** Size over normalized age 0..1. */
   shape: (k: number) => number
 }
 

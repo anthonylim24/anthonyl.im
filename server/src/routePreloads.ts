@@ -180,7 +180,7 @@ export function renderRoutePreloadTags(hints: RoutePreloadHints): string {
 
 /**
  * Reads `.vite/manifest.json` from `dist` and returns a lookup for each path.
- * Memoised in production; gracefully returns null when no manifest is present.
+ * Memoized in production; gracefully returns null when no manifest is present.
  */
 export function createRoutePreloader(dist: string, { memoise }: { memoise: boolean }) {
   let cached: Map<string, RoutePreloadHints> | null | undefined;

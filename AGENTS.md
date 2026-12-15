@@ -19,7 +19,7 @@ Mechanical rules live in checks, not here: `frontend/eslint-rules/repo.js` (I/O,
 | The container image, Railway (`Dockerfile`, `.railway/`) | [`docs/railway.md`](docs/railway.md) |
 | PR previews, screenshot login | [`docs/pr-previews.md`](docs/pr-previews.md) |
 
-When behaviour changes, update the one doc that owns the fact; do not copy it here.
+When behavior changes, update the one doc that owns the fact; do not copy it here.
 
 ## Commands
 
@@ -38,7 +38,7 @@ cd frontend && bun run typecheck && bun run lint && bun run build && bun run tes
 
 ## Judgment the checks cannot make
 
-**Each app is its own world** (material, type pair, one accent, motion character; `PRODUCT.md`). Never restyle one app as another. Accessibility: WCAG AA, 44 × 44 px targets, a visible focus ring on every control, every animation honours `prefers-reduced-motion`, live regions on dynamic surfaces, layouts survive long Korean strings.
+**Each app is its own world** (material, type pair, one accent, motion character; `PRODUCT.md`). Never restyle one app as another. Accessibility: WCAG AA, 44 × 44 px targets, a visible focus ring on every control, every animation honors `prefers-reduced-motion`, live regions on dynamic surfaces, layouts survive long Korean strings.
 
 **3D is progressive.** Every WebGPU/WebGL scene is a lazy chunk with a painted or SVG fallback, runs only while visible and freezes under reduced motion. The photoreal view unmounts when closed and disposes with `forceContextLoss()`.
 

@@ -7,7 +7,7 @@ import { COUNTRY_NAMES, type CountryCode, type CountryName } from "./countryPlac
 // checked against Wikipedia's "Mains electricity by country" and "List of
 // emergency telephone numbers" (November 2026), and tourist hotlines against
 // the operators' and governments' own pages. A country may list fewer socket
-// types than it has: the ones a traveller meets most. Tipping, languages,
+// types than it has: the ones a traveler meets most. Tipping, languages,
 // driving side and calling codes are general knowledge, not source-checked.
 //
 // Names, aliases, cities and zones are in `countryPlaces.ts`, keyed by the

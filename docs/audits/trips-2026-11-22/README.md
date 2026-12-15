@@ -5,20 +5,20 @@ The goal: proof that every non-AI workflow in Trips (`/trips`) works as intended
 Three kinds of check, each rerunnable:
 
 1. **The gate.** The same steps as `pr-gate`: server typecheck and tests, frontend typecheck, lint, build and unit tests. Run before any change and again at the end.
-2. **A property check of the save path.** `frontend/src/pages/Trips/__tests__/saveProtocol.property.test.ts` drives the real editor reducer through generated interleavings of the traveller's edits, another writer, and a network that loses or reorders requests. How to run and read it: the [`verify-trip-save`](../../../.agents/skills/verify-trip-save/SKILL.md) skill.
+2. **A property check of the save path.** `frontend/src/pages/Trips/__tests__/saveProtocol.property.test.ts` drives the real editor reducer through generated interleavings of the traveler's edits, another writer, and a network that loses or reorders requests. How to run and read it: the [`verify-trip-save`](../../../.agents/skills/verify-trip-save/SKILL.md) skill.
 3. **Browser specs.** `frontend/e2e/trips/*.spec.ts`, one file per area, on a hermetic stack (`frontend/playwright.config.ts`): an in-memory trip store, every AI, Google and Supabase key blank, rate limits off, and the browser's own Google, Supabase and PostHog keys blank too (Vite lets `process.env` win over `frontend/.env*`). The shared fixture (`e2e/trips/fixtures.ts`) refuses to run on a stack with AI configured, fails any test whose page calls an AI endpoint, and fails any test with an uncaught page error. Each test seeds its own trip, checks the server copy after every edit, and reloads where it matters.
 
 `decisions.tsv` beside this file is the decision trail.
 
 ## Defects found
 
-| # | What a traveller saw | Found by | Status |
+| # | What a traveler saw | Found by | Status |
 |---|---|---|---|
 | 1 | Typing while a save was on its way sent the same save twice; the second came back as a conflict. | Property check, reproduced in the browser | Fixed. `save.spec.ts` "typing while a save is on its way sends each save once" fails on the old code. |
 | 2 | Undo after another device's change took that change back too. An undo that clashed with a newer change restored the whole remembered plan, wiping other writers' changes on every day. | Property check | Fixed. `save.spec.ts` "undo after another device's change…" fails with the `merged()` seal removed (the other device's rename reverts to "Tea house"); the property check fails on its pinned `redoOverTheirRename` with the old `replayPlan` (whole remembered plan on a clash). |
 | 3 | An old `/korea/ingest` bookmark opened the Korea trip without the Instagram import: the server's 301 dropped `?ingest=1`. | `index-create.spec.ts` | Fixed, with `server/src/app.legacyRedirects.test.ts` over every legacy redirect. |
 | 4 | On a window shorter than the card (1280×720 is enough), the wishlist details card grew and shrank every frame, so "Add to day" jumped 55 px a frame and could not be pressed. `place()` measured the card with its own max height still set. | The final browser run on a quiet machine (3 of 6 runs hung) | Fixed, with a unit test that fails on the old code. |
-| 5 | A save that landed but whose answer was lost, followed by more typing, asks a traveller who is alone "Keep mine / Use theirs". Nothing is lost: Keep mine keeps the newest. | Property check | **Open.** Kept as an expected failure (`it.fails`) with its shrunk counterexample. The fix changes the editor's sync state, so it is a follow-up. |
+| 5 | A save that landed but whose answer was lost, followed by more typing, asks a traveler who is alone "Keep mine / Use theirs". Nothing is lost: Keep mine keeps the newest. | Property check | **Open.** Kept as an expected failure (`it.fails`) with its shrunk counterexample. The fix changes the editor's sync state, so it is a follow-up. |
 
 Two doc lines promised more than the code means to do, and the code comments say the code is right. Both docs now match: a `#stop-` link selects the stop on a wide screen's map too, and Done / Skip / Loved it and the journal appear once a day has come.
 
@@ -34,7 +34,7 @@ Verdicts: **VERIFIED** (a check drives it and passes), **FIXED** (a defect above
 | Happening now / Upcoming / Past buckets from today's date | VERIFIED |
 | `/` focuses search, search filters, no-match copy, clear | VERIFIED |
 | `n` opens a new trip | VERIFIED |
-| Create without AI from an Open-Meteo city search and picked dates (days, zone, centre stored) | VERIFIED |
+| Create without AI from an Open-Meteo city search and picked dates (days, zone, center stored) | VERIFIED |
 | An unnamed trip is named after its destination; the Weekend preset makes 3 days | VERIFIED |
 | An end date before the start cannot be created (calendar orders the range; server answers 400) | VERIFIED |
 | Duplicate and Delete from the trip menu and from a card's menu (Keep trip cancels; 404 after) | VERIFIED |
@@ -85,7 +85,7 @@ Verdicts: **VERIFIED** (a check drives it and passes), **FIXED** (a defect above
 |---|---|
 | Set a budget in another currency, then remove it | VERIFIED |
 | Stop costs count as planned; marking one paid logs it as spent | VERIFIED |
-| Add and remove travellers | VERIFIED |
+| Add and remove travelers | VERIFIED |
 | Log, edit and delete an expense with payer, split and currency | VERIFIED |
 | Settle up in the fewest transfers (3, where settling the largest debt first takes 4) | VERIFIED |
 | Another currency converts at the live Frankfurter rate | VERIFIED |
@@ -120,7 +120,7 @@ Verdicts: **VERIFIED** (a check drives it and passes), **FIXED** (a defect above
 | An edit made offline saves by itself once back online | VERIFIED |
 | An edit the server never got survives a reload and saves later | VERIFIED |
 | Another writer on a different day: both changes kept, no prompt | VERIFIED |
-| Both sides rename the same stop: the traveller's version wins, no prompt (`docs/trips.md`) | VERIFIED |
+| Both sides rename the same stop: the traveler's version wins, no prompt (`docs/trips.md`) | VERIFIED |
 | A real clash (a day title): Keep mine and Use theirs each keep every change that does not clash | VERIFIED |
 | A refused save says why, offers no Retry, and the next change saves | VERIFIED |
 | A server error offers Retry and saves once the server is back | VERIFIED |
@@ -137,7 +137,7 @@ Not covered by any check, and not listed above: the signed-out gate on `/trips` 
 
 ## A product question, not a defect
 
-When another writer edits a stop (say, adds a note) while the traveller edits the same stop, the traveller's whole version of the stop wins and the note is dropped without a prompt. That is the documented rule (`docs/trips.md`, `mergeItems`), and both the browser and the property check confirm it. It sits uneasily with the `tripMerge.ts` header, which prefers giving up over silently dropping someone's work. A field-level merge for stops would keep both.
+When another writer edits a stop (say, adds a note) while the traveler edits the same stop, the traveler's whole version of the stop wins and the note is dropped without a prompt. That is the documented rule (`docs/trips.md`, `mergeItems`), and both the browser and the property check confirm it. It sits uneasily with the `tripMerge.ts` header, which prefers giving up over silently dropping someone's work. A field-level merge for stops would keep both.
 
 ## Gate
 

@@ -59,7 +59,7 @@ export function DateRange({
 
   const toggle = () => {
     if (!open) {
-      // Opening re-centres on the current start; later edits must not.
+      // Opening re-centers on the current start; later edits must not.
       setMonth(monthOf(start))
       setAnchor(null)
       setHover(start)

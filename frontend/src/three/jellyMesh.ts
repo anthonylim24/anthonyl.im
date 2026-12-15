@@ -52,7 +52,7 @@ export function skinJelly(geo: THREE.BufferGeometry, jelly: Jelly, limit: number
     const dy = x[i + 1] - goal[i + 1]
     const dz = x[i + 2] - goal[i + 2]
     const d = Math.hypot(dx, dy, dz)
-    // tanh-style saturation: linear for small offsets, levelling off at `limit`.
+    // tanh-style saturation: linear for small offsets, leveling off at `limit`.
     const k = d > 1e-6 ? (limit * Math.tanh(d / limit)) / d : 1
     out[i] = goal[i] + dx * k
     out[i + 1] = goal[i + 1] + dy * k

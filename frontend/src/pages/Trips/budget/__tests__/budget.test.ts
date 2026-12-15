@@ -268,7 +268,7 @@ describe("people", () => {
     expect(people).toEqual([
       { id: memberPersonId("u1"), name: "Anthony", userId: "u1" },
       { id: memberPersonId("u2"), name: "Mina", userId: "u2" },
-      { id: memberPersonId("u3"), name: "Traveller 3", userId: "u3" },
+      { id: memberPersonId("u3"), name: "Traveler 3", userId: "u3" },
     ])
     // Same ids for another viewer: expenses keep pointing at the same people.
     expect(peopleFor(trip, { id: "u2", name: "Mina" }).map((p) => p.id)).toEqual(people.map((p) => p.id))
@@ -282,7 +282,7 @@ describe("people", () => {
 
   it("says 'You' on screen for the viewer only", () => {
     const people = peopleFor(trip, { id: "u2", name: "Mina" })
-    expect(people.map((p) => personLabel(p, { id: "u2", name: "Mina" }))).toEqual(["Trip owner", "You", "Traveller 3"])
+    expect(people.map((p) => personLabel(p, { id: "u2", name: "Mina" }))).toEqual(["Trip owner", "You", "Traveler 3"])
     expect(personLabel(people[1], { id: null, name: null })).toBe("Mina")
   })
 
@@ -290,7 +290,7 @@ describe("people", () => {
     const party: TripPerson[] = [{ id: memberPersonId("u1"), name: "Anthony", userId: "u1" }, { id: "p-1", name: "Sam" }]
     const saved = { ...trip, party }
     expect(peopleFor(saved, { id: "u1", name: "Anthony" })).toBe(party)
-    expect(missingMembers(saved, { id: "u1", name: "Anthony" }).map((p) => p.name)).toEqual(["Mina", "Traveller 3"])
+    expect(missingMembers(saved, { id: "u1", name: "Anthony" }).map((p) => p.name)).toEqual(["Mina", "Traveler 3"])
     expect(missingMembers(trip, { id: "u1", name: "Anthony" })).toEqual([])
   })
 })

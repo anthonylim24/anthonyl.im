@@ -27,7 +27,7 @@ import { bookingTypeLabel } from "./kinds"
 import { bookingWhen } from "./lines"
 
 // "Paste a confirmation": paste an email, the server reads the bookings out
-// of it, and each comes back as a card to check, fix and tick. Nothing is
+// of it, and each comes back as a card to review, fix and select. Nothing is
 // added until "Add N bookings". A lazy chunk: the workspace loads it on
 // first open.
 
@@ -38,7 +38,7 @@ export interface PasteBookingsSheetProps {
   trip: Trip
   getToken: GetToken
   onClose: () => void
-  /** The ticked bookings, each with the day it goes on. Called once; the sheet closes after. */
+  /** The checked bookings, each with the day it goes on. Called once; the sheet closes after. */
   onAdd: (entries: BookingEntry[]) => void
 }
 
@@ -265,7 +265,7 @@ function Review({
   return (
     <div {...sx(a.stack, "ph-no-capture sentry-block")}>
       <p role="status" {...sx(a.body)}>
-        {drafts.length === 1 ? "Found 1 booking." : `Found ${drafts.length} bookings.`} {picked > 0 ? "Check the details, then add the ones that are ticked." : "Tick the ones to add."}
+        {drafts.length === 1 ? "Found 1 booking." : `Found ${drafts.length} bookings.`} {picked > 0 ? "Check the details, then add the selected ones." : "Select the ones to add."}
       </p>
       <ul {...sx(bk.found)}>
         {drafts.map((draft) => (

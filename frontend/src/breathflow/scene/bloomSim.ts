@@ -15,7 +15,7 @@
  *   drying edge (the capillary flow that makes a coffee ring), and round a
  *   slow divergence-free swirl (a stream function sampled at cell corners)
  *   that feathers it without bunching it into lines. Transport is upwind and
- *   conservative: what leaves one cell lands in its neighbour.
+ *   conservative: what leaves one cell lands in its neighbor.
  * - A face between two cells closes when either side is dry or outside the
  *   wet area, so pigment carried to the edge stops there and piles up (edge
  *   pinning, the dark drying rim).
@@ -46,7 +46,7 @@ type V4 = Node<'vec4'>
 
 /** Cells per side. */
 export const SIM_N = 256
-/** The grid spans ±K bloom radii around the bloom's centre (the widest breath's wobbliest edge reaches about 1.51). */
+/** The grid spans ±K bloom radii around the bloom's center (the widest breath's wobbliest edge reaches about 1.51). */
 export const SIM_K = 1.56
 
 export type BloomSimSpec = {
@@ -64,7 +64,7 @@ export type BloomSimSpec = {
   restEdge: (p: V2) => F
   /** The bloom's current radius over its resting one (follows the breath). */
   spread: F
-  /** The bloom's current centre on the grid (bloom units; it rises off the grid's centre as a tall bloom grows). */
+  /** The bloom's current center on the grid (bloom units; it rises off the grid's center as a tall bloom grows). */
   centre: V2
 }
 
@@ -342,7 +342,7 @@ export function createBloomSim(renderer: THREE.WebGPURenderer, spec: BloomSimSpe
     cell: CELL,
     step({ dt, grow, wet, inject }) {
       // Each new breath drops its pigment somewhere a little different, in
-      // the ring that shows round the cat (never straight below it).
+      // the ring that shows around the cat (never straight below it).
       if (inject > 0 && !growing) {
         breaths++
         uCores.value.set(...DROPS[breaths % DROPS.length])

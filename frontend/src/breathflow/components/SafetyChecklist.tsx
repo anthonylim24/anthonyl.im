@@ -43,7 +43,7 @@ export function SafetyChecklist({ protocol, checkedItems, onToggle }: SafetyChec
         </div>
       )}
 
-      <div {...sx(bf.mt4, bf.spaceY1)} role="group" aria-label="Acknowledgement">
+      <div {...sx(bf.mt4, bf.spaceY1)} role="group" aria-label="Acknowledgment">
         {checklist.map((item, index) => {
           const checked = checkedItems.has(index)
           return (

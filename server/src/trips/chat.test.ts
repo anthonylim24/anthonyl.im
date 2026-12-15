@@ -118,7 +118,7 @@ describe("buildTripChatContext", () => {
     expect(buildTripChatContext(makeTrip())).not.toContain("PLANNING")
   })
 
-  it("summarises budget, stop costs, spend, travellers and open to-dos", () => {
+  it("summarizes budget, stop costs, spend, travelers and open to-dos", () => {
     const trip = makeTrip()
     trip.days[1]!.items[0]!.cost = { amount: 30000, currency: "JPY" }
     trip.budget = { currency: "JPY", total: 200000 }
@@ -139,7 +139,7 @@ describe("buildTripChatContext", () => {
     expect(ctx).toContain("Budget: 200000 JPY")
     expect(ctx).toContain("Planned stop costs: 30000 JPY across 1 stops")
     expect(ctx).toContain("Spent so far (logged expenses): 90000 JPY + 12 USD in 2 entries")
-    expect(ctx).toContain("Travellers: Ana, Ben")
+    expect(ctx).toContain("Travelers: Ana, Ben")
     expect(ctx).toContain("Checklist: 1 of 2 done; open: Book the Ghibli Museum (todo, Ben)")
     expect(ctx).not.toContain("Passport (documents")
     expect(ctx).toContain("cost 30000 JPY")
@@ -203,7 +203,7 @@ describe("planPosition", () => {
     ],
   }
 
-  it("says where the plan puts the traveller at a given minute", () => {
+  it("says where the plan puts the traveler at a given minute", () => {
     expect(planPosition(day, "09:00").line).toContain("first up is Museum at 10:00")
     expect(planPosition(day, "11:00")).toMatchObject({ current: { id: "a" }, next: { id: "b" } })
     expect(planPosition(day, "12:30").line).toContain("done with Museum (ended 12:00); next is Lunch at 13:00")
@@ -213,7 +213,7 @@ describe("planPosition", () => {
 })
 
 describe("buildChatHistory", () => {
-  it("appends the cards and change cards the traveller saw to the model turn", () => {
+  it("appends the cards and change cards the traveler saw to the model turn", () => {
     const history = buildChatHistory([
       { role: "assistant", content: "orphan greeting" },
       { role: "user", content: "wine bars?" },
@@ -228,7 +228,7 @@ describe("buildChatHistory", () => {
     ])
     expect(history.map((h) => h.role)).toEqual(["user", "model", "user"])
     expect(history[1]!.parts[0]!.text).toContain("1. Bloco (ref p1), R. Nova da Trindade 11")
-    expect(history[1]!.parts[0]!.text).toContain('"Add Bloco to Saturday": the traveller applied it')
+    expect(history[1]!.parts[0]!.text).toContain('"Add Bloco to Saturday": the traveler applied it')
   })
 })
 

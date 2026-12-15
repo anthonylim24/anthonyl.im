@@ -42,7 +42,7 @@ describe('useSessionEngine', () => {
     vi.useRealTimers()
   })
 
-  it('a lead-in mounted in a hidden page is cancelled, not breathed unseen', () => {
+  it('a lead-in mounted in a hidden page is canceled, not breathed unseen', () => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
     const persist = vi.fn()
     const hook = renderHook(() => useSessionEngine(config, { perform: () => {}, persist }, freshLeadIn()))

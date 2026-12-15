@@ -8,7 +8,7 @@
  *               softer the further the light travels past the body; tinted through a jelly
  *   caustic     the light a jelly focuses into the middle of its own shadow
  *   occlusion   the sky a nearby body hides, `(r / d)²` weighted by how the point faces it
- *   bounce      key and sky light thrown back off a body's side, in its colour
+ *   bounce      key and sky light thrown back off a body's side, in its color
  *   lamp        a glowing toy's own light at night, warm, falling off as its solid angle does
  *
  * Each term is the sphere's closed form after squeezing the ellipsoid to a unit sphere, which keeps
@@ -61,17 +61,17 @@ function createBodies() {
     get stamp() {
       return stamp
     },
-    /** Each slot's centre as last filled (world, CPU side): Lim's is slot 0. */
+    /** Each slot's center as last filled (world, CPU side): Lim's is slot 0. */
     centres: place as readonly THREE.Vector4[],
-    /** Centre (world), and how much light the body lets through (0 solid, 1 clear). */
+    /** Center (world), and how much light the body lets through (0 solid, 1 clear). */
     place: uniformArray(place, 'vec4'),
     /** One over the half-axes (world, with the margin): world into the body's unit-sphere space. */
     inverse: uniformArray(inverse, 'vec4'),
-    /** Towards the key in the body's unit-sphere space (unit). */
+    /** Toward the key in the body's unit-sphere space (unit). */
     beam: uniformArray(beam, 'vec4'),
-    /** Colour (linear), and how brightly it glows (0 none). */
+    /** Color (linear), and how brightly it glows (0 none). */
     tone: uniformArray(tone, 'vec4'),
-    /** Towards the key (world, unit), and its colour times its strength. */
+    /** Toward the key (world, unit), and its color times its strength. */
     key,
     keyColor: uniform(new THREE.Color(1, 1, 1)),
     /** The same for the rim behind the stage, which a jelly scatters forward. */
@@ -81,10 +81,10 @@ function createBodies() {
     sky: uniform(new THREE.Color(1, 1, 1)),
     /** The rig's light against the calm studio's, per channel (1 when calm): what the floor's pool takes on. */
     pool: uniform(new THREE.Color(1, 1, 1)),
-    /** The glow on the stage behind Lim (colour times strength, black for none): a reveal's backlight. */
+    /** The glow on the stage behind Lim (color times strength, black for none): a reveal's backlight. */
     back: uniform(new THREE.Color(0, 0, 0)),
     /**
-     * The key's pool on the floor (`floorShade`): where it centres (world x, z), how much brighter it lifts the floor
+     * The key's pool on the floor (`floorShade`): where it centers (world x, z), how much brighter it lifts the floor
      * there, and how tightly it gathers (0 a broad wash, 1 a follow spot with the floor round it a little darker).
      * Beside Lim on the key's side when calm, and over the action while the key follows it (`lighting.ts`).
      */
@@ -125,12 +125,12 @@ export function createProxies(floorY: number) {
 }
 export type Proxies = ReturnType<typeof createProxies>
 
-/** How the floor wears the light: the colour a shadow falls to, and how far each term goes. */
+/** How the floor wears the light: the color a shadow falls to, and how far each term goes. */
 export type FloorLook = { shadow: V3; shade: F; occlusion: F; bounce: F; caustic: F; crease: F }
 
 const slot = (array: Bodies['place'], i: I | number) => array.element(i) as unknown as V4
 
-/** A body's own light reaching a surface that sees `share` of it: a lamp's warm light, whatever its colour (as `lampLight` in `limLook.ts` draws it), or none. */
+/** A body's own light reaching a surface that sees `share` of it: a lamp's warm light, whatever its color (as `lampLight` in `limLook.ts` draws it), or none. */
 const lampOf = (px: Bodies, i: I, share: F) => {
   const tone = slot(px.tone, i)
   return mix(tone.rgb, color('#FFC46B') as unknown as V3, 0.6).mul(tone.w.mul(share))
@@ -140,8 +140,8 @@ const FloorTerms = struct({ light: 'vec4', bounce: 'vec4', lamp: 'vec4' }, 'Floo
 
 /**
  * The bodies' light at `p` (world, on the floor). `light`: the share of the key that gets through (rgb,
- * per channel, so a jelly's shadow is its colour) and the share of sky they hide (a). `bounce`: the
- * colour their sides throw onto it (rgb) and how much light a jelly focuses there (a).
+ * per channel, so a jelly's shadow is its color) and the share of sky they hide (a). `bounce`: the
+ * color their sides throw onto it (rgb) and how much light a jelly focuses there (a).
  */
 const floorTerms = (px: Bodies, p: V3) =>
   Fn(() => {
@@ -155,7 +155,7 @@ const floorTerms = (px: Bodies, p: V3) =>
       const at = slot(px.place, i)
       const q = p.sub(at.xyz).mul(slot(px.inverse, i).xyz)
       const l = slot(px.beam, i).xyz
-      // How far toward the light the ray from `p` passes the centre, and how close (unit space).
+      // How far toward the light the ray from `p` passes the center, and how close (unit space).
       const along = q.dot(l).negate()
       const miss = length(q.add(l.mul(along)))
       // The softbox's penumbra widens with the distance the light travels past the body; once it is
@@ -290,16 +290,16 @@ function createFloorMap(px: Bodies, floorY: number) {
 }
 
 /**
- * The floor's colour `c` at `xz` (world) under the stage's bodies: shaded toward `look.shadow` where
+ * The floor's color `c` at `xz` (world) under the stage's bodies: shaded toward `look.shadow` where
  * the key is hidden and where the sky is, brightened by bounce and caustics. Only a jelly lets light
- * through, and every jelly on the stage is Lim or one of the minis, all in Lim's colour (slot 0), so
- * the map keeps how much light the caustics bring and this gives it that colour.
+ * through, and every jelly on the stage is Lim or one of the minis, all in Lim's color (slot 0), so
+ * the map keeps how much light the caustics bring and this gives it that color.
  */
 export function shadeFloor(px: Proxies, xz: Node<'vec2'>, c: V3, look: FloorLook): V3 {
   const t = px.floor.at(xz)
   const shaded = mix(c, look.shadow, vec3(1).sub(t.lit).mul(look.shade))
   // Right at a body's foot, where it hides most of the sky, a tight dark crease seats it on the floor,
-  // and just past it a faint glow in the jelly's colour, the light it gathers into the floor at its hem.
+  // and just past it a faint glow in the jelly's color, the light it gathers into the floor at its hem.
   const dim = mix(shaded, look.shadow, saturate(t.hidden).mul(look.occlusion)).mul(float(1).sub(smoothstep(0.7, 1.2, t.hidden).mul(look.crease)))
   const hem = slot(px.tone, 0).rgb.mul(smoothstep(0.35, 0.65, t.hidden).mul(float(1).sub(smoothstep(0.7, 1.0, t.hidden)))).mul(look.crease.mul(0.12))
   const caustic = slot(px.tone, 0).rgb.mul(t.caustic).mul(px.keyColor)
@@ -311,7 +311,7 @@ export function shadeFloor(px: Proxies, xz: Node<'vec2'>, c: V3, look: FloorLook
  * What the other bodies do to a lit surface at `p` facing `n` (world): the light they bounce onto it
  * and a lamp's own light on it (rgb, to multiply by its albedo) and the share of sky they hide (a). Slots before `from` are the
  * surface's own body (Lim's parts start past slot 0, which is Lim); any other body never shades
- * itself either, since its own surface faces away from its centre.
+ * itself either, since its own surface faces away from its center.
  */
 export function surfaceLight(px: Proxies, p: V3, n: V3, from = 0): Node<'vec4'> {
   return Fn(() => {

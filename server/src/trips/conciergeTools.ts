@@ -4,7 +4,7 @@
 //
 // Nothing in this file edits a trip. `propose_changes` validates a batch
 // against the itinerary and hands the client a resolved proposal; the
-// traveller applies it (and can undo it) in the UI.
+// traveler applies it (and can undo it) in the UI.
 
 import { haversineMeters } from "./geo"
 import type { PlaceGeocoder } from "../geminiGrounding"
@@ -337,7 +337,7 @@ export function categoryFor(place: RawPlace): string {
   return "venue"
 }
 
-/** Raw Places result → the card the traveller sees. */
+/** Raw Places result → the card the traveler sees. */
 export function toCardPlace(
   raw: RawPlace,
   opts: { anchor?: { name: string; point: LatLng } | null; weekdayIndex?: number; dayId?: string; time?: string } = {},
@@ -532,9 +532,9 @@ export const FIND_PLACES_DECLARATION = {
     type: "OBJECT",
     properties: {
       query: S('What to look for, in a few words: "specialty coffee", "seafood dinner", "24 hour pharmacy", or one venue\'s exact name. Do not put the city or "near …" in it.'),
-      nearItemId: S("itemId of the planned stop to search around. Omit to search around where the traveller is now (their shared position, else the stop the plan puts them at, else the day in view)."),
-      nearArea: S('A neighbourhood or landmark to search in when no planned stop fits, e.g. "Alfama".'),
-      dayId: S("The day the traveller would go. Sets which weekday's opening hours come back."),
+      nearItemId: S("itemId of the planned stop to search around. Omit to search around where the traveler is now (their shared position, else the stop the plan puts them at, else the day in view)."),
+      nearArea: S('A neighborhood or landmark to search in when no planned stop fits, e.g. "Alfama".'),
+      dayId: S("The day the traveler would go. Sets which weekday's opening hours come back."),
       time: S("When they would arrive, 24h HH:mm. Sets the open/closed check."),
       radiusMeters: { type: "INTEGER", description: "Search radius. Default 1200; use 400 to 600 for 'right next to', 3000+ for a whole district." },
     },
@@ -545,15 +545,15 @@ export const FIND_PLACES_DECLARATION = {
 export const GET_DIRECTIONS_DECLARATION = {
   name: "get_directions",
   description:
-    "Real door-to-door routes between two points from Google Maps: public transport with lines, stops and times, plus walking and driving durations. Call it whenever the traveller asks how to get somewhere or how long a journey takes.",
+    "Real door-to-door routes between two points from Google Maps: public transit with lines, stops and times, plus walking and driving durations. Call it whenever the traveler asks how to get somewhere or how long a journey takes.",
   parameters: {
     type: "OBJECT",
     properties: {
-      from: S('Origin: an itemId from the itinerary, a place ref from find_places, "me" for the traveller\'s shared position, or a place name.'),
+      from: S('Origin: an itemId from the itinerary, a place ref from find_places, "me" for the traveler\'s shared position, or a place name.'),
       to: S("Destination: an itemId, a place ref, or a place name."),
       dayId: S("Day of travel (for timetables)."),
       departTime: S("Departure time, 24h HH:mm local."),
-      mode: S('The way the traveller asked to go, when they named one: "walk", "transit" or "drive". Leave it out otherwise.'),
+      mode: S('The way the traveler asked to go, when they named one: "walk", "transit" or "drive". Leave it out otherwise.'),
     },
     required: ["from", "to"],
   },
@@ -562,7 +562,7 @@ export const GET_DIRECTIONS_DECLARATION = {
 export const PROPOSE_CHANGES_DECLARATION = {
   name: "propose_changes",
   description:
-    "Show the traveller a card with changes to the itinerary that they can apply in one tap (and undo). This is the ONLY way to change the plan; nothing is changed until they tap Apply. Use one call with every change of the request: a single re-time, or a whole planned morning as a batch of adds.",
+    "Show the traveler a card with changes to the itinerary that they can apply in one tap (and undo). This is the ONLY way to change the plan; nothing is changed until they tap Apply. Use one call with every change of the request: a single re-time, or a whole planned morning as a batch of adds.",
   parameters: {
     type: "OBJECT",
     properties: {
@@ -604,9 +604,9 @@ export interface ConciergeToolContext {
   todayId?: string
   /** Local clock "HH:mm" at the destination. */
   clock: string
-  /** The traveller's shared position, if they chose to send it. */
+  /** The traveler's shared position, if they chose to send it. */
   location?: LatLng | null
-  /** Stop the plan puts the traveller at right now. */
+  /** Stop the plan puts the traveler at right now. */
   currentStop?: ItineraryItem | null
   searchPlaces?: PlacesSearch | null
   routes?: RoutesLookup | null
@@ -634,7 +634,7 @@ function dayPoints(day: TripDay | undefined): LatLng[] {
 
 const stopName = (item: ItineraryItem) => item.location?.name?.trim() || item.title
 
-/** Where the traveller sleeps, when the itinerary says. */
+/** Where the traveler sleeps, when the itinerary says. */
 export function hotelAnchor(trip: Trip): { name: string; point: LatLng } | null {
   const hotel = trip.days
     .flatMap((d) => d.items)
@@ -667,7 +667,7 @@ const str = (value: unknown) => (typeof value === "string" && value.trim() ? val
 export interface ToolOutcome {
   /** What the model gets back. */
   response: Record<string, unknown>
-  /** One line for the traveller while it runs. */
+  /** One line for the traveler while it runs. */
   status: { kind: "places" | "directions" | "proposal"; label: string; detail?: string }
 }
 
@@ -789,7 +789,7 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   if (!ctx.routes) return { error: "Directions are unavailable. Give general guidance and say you could not check live." }
   const dayId = str(args.dayId) && ctx.trip.days.some((d) => d.id === args.dayId) ? (args.dayId as string) : (ctx.dayId ?? ctx.todayId)
   const [from, to] = await Promise.all([resolvePoint(args.from, ctx, dayId), resolvePoint(args.to, ctx, dayId)])
-  if (!from || !to) return { error: `Could not locate ${!from ? "the origin" : "the destination"}. Ask the traveller which place they mean.` }
+  if (!from || !to) return { error: `Could not locate ${!from ? "the origin" : "the destination"}. Ask the traveler which place they mean.` }
 
   const day = ctx.trip.days.find((d) => d.id === dayId)
   // Stops on the day's own clock: a 00:30 show after a late dinner is the
@@ -825,7 +825,7 @@ export async function runGetDirections(args: Record<string, unknown>, ctx: Conci
   const [transit, walk, drive] = await Promise.all([lookup("transit"), lookup("walk"), lookup("drive")])
   if (!transit && !walk && !drive) return { error: "Google Maps returned no route. Say you could not check live." }
 
-  // The link opens in the mode the traveller asked for when that mode has a
+  // The link opens in the mode the traveler asked for when that mode has a
   // route (a transit route that is all walking has no departure). Otherwise
   // in the mode the answer leads with: a short walk, else a real ride, else
   // a walk up to half an hour, else a taxi.
@@ -1046,7 +1046,7 @@ export async function runProposeChanges(
   if (changes.length === 0) {
     return {
       proposal: null,
-      response: { shown: 0, rejected, note: "No card was shown. Fix the problems and call propose_changes again, or tell the traveller plainly what is missing." },
+      response: { shown: 0, rejected, note: "No card was shown. Fix the problems and call propose_changes again, or tell the traveler plainly what is missing." },
     }
   }
   // The card edits the plan; a booking is changed with whoever holds it.
@@ -1070,7 +1070,7 @@ export async function runProposeChanges(
             bookings: `${[...new Set(booked)].join(", ")}: booked. Applying the card changes only the plan, not the booking. Say so in a few words, and that they need to change or cancel it with the provider.`,
           }
         : {}),
-      note: "The traveller now sees a card listing these changes with an Apply button. Nothing has changed yet. Reply in one or two lines: say what the card does and anything they should know. Do not list the changes again.",
+      note: "The traveler now sees a card listing these changes with an Apply button. Nothing has changed yet. Reply in one or two lines: say what the card does and anything they should know. Do not list the changes again.",
     },
   }
 }

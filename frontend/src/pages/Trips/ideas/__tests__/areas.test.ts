@@ -132,7 +132,7 @@ describe("streetFirst", () => {
     expect(streetFirst("Rua do Carmo, 1100, Lisboa, Portugal")).toEqual(["Rua do Carmo", "1100", "Lisboa"])
   })
 
-  it("drops a number alone beside the town or country only when it is marked 〒 or shaped like a postcode", () => {
+  it("drops a number alone beside the town or country only when it is marked 〒 or shaped like a postal code", () => {
     expect(streetFirst("Japan, 〒150-0041, Tokyo, Shibuya, Jinnan, 1-chōme−22−7")).toEqual(["1-chōme−22−7", "Jinnan", "Shibuya", "Tokyo"])
     expect(streetFirst("88, Changgyeonggung-ro, Jongno-gu, Seoul, 03195, South Korea")).toEqual(["88 Changgyeonggung-ro", "Jongno-gu", "Seoul"])
     expect(streetFirst("South Korea, 03195, Seoul, Jongno-gu, Changgyeonggung-ro, 88")).toEqual(["88 Changgyeonggung-ro", "Jongno-gu", "Seoul"])

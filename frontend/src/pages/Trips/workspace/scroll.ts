@@ -1,5 +1,5 @@
 /**
- * How a scripted scroll moves: smoothly, unless the traveller asked for less
+ * How a scripted scroll moves: smoothly, unless the traveler asked for less
  * motion. Read at call time (a scroll is a one-off), so no listener per card.
  */
 export function scrollBehavior(): ScrollBehavior {

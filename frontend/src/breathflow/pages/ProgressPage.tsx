@@ -177,7 +177,7 @@ export function ProgressPage() {
         <Section title="Eight weeks">
           <WeeklyTrend weeks={patterns.weeks} />
         </Section>
-        <Section title="When you practise">
+        <Section title="When you practice">
           <DayParts summary={patterns.dayParts} />
         </Section>
       </div>

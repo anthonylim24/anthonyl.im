@@ -8,7 +8,7 @@ import type { Trip } from "../types"
 const PrintItinerary = lazyRetry(() => import("./PrintItinerary").then((m) => ({ default: m.PrintItinerary })))
 
 interface PrintItineraryControls {
-  /** True from `print()` until the dialog is over (or cancelled, or the printout failed to load). */
+  /** True from `print()` until the dialog is over (or canceled, or the printout failed to load). */
   printing: boolean
   /** Prepare the printout and open the print dialog. Ignored while printing or without a trip. */
   print: () => void

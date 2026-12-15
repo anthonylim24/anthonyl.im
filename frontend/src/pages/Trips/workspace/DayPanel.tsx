@@ -142,7 +142,7 @@ const sameProps = (prev: SortableProps, next: SortableProps) =>
   )
 
 /**
- * Memoised: typing in one stop re-renders that stop, not the whole day. Every prop must be stable.
+ * Memoized: typing in one stop re-renders that stop, not the whole day. Every prop must be stable.
  *
  * Motion measures a `Reorder.Item` (two forced layouts) on every render while
  * it is draggable or has no `layoutDependency`, and every item renders with
@@ -407,7 +407,7 @@ export function DayPanel({
     else if (item) openStop(id)
   })
 
-  // A deleted or moved stop takes focus with it; hand it to its neighbour
+  // A deleted or moved stop takes focus with it; hand it to its neighbor
   // so a keyboard user carries on from where they were.
   const leave = useLatestCallback((index: number) => {
     const after = day.items[index + 1] ?? day.items[index - 1]
@@ -421,7 +421,7 @@ export function DayPanel({
     },
     [leave, onDelete],
   )
-  // Stable for the memoised cards; absent (not offered) until the trip can be edited as a whole.
+  // Stable for the memoized cards; absent (not offered) until the trip can be edited as a whole.
   const keepForLater = useLatestCallback((dayId: string, item: ItineraryItem, index: number) => {
     leave(index)
     onEditTrip?.((doc) => saveForLater(doc, dayId, item.id), { label: `Saved “${item.title || "Untitled"}” for later`, toast: true })
@@ -451,7 +451,7 @@ export function DayPanel({
   })
 
   // The sheet's stop, read from the day so every edit shows; gone once it is
-  // deleted or moved, and the sheet leaves. Focus then goes to its neighbour,
+  // deleted or moved, and the sheet leaves. Focus then goes to its neighbor,
   // once the sheet has: the dialog holds focus until then.
   const sheetFocus = useRef<string | null>(null)
   const leaveSheet = useLatestCallback((index: number) => {
@@ -961,7 +961,7 @@ function deleteWords(day: Pick<TripDay, "items" | "notes" | "journal">): string 
 }
 
 /**
- * Today's and past days: the stops the traveller loved, then what they wrote.
+ * Today's and past days: the stops the traveler loved, then what they wrote.
  * Ruled paper, not a chat box; it saves as it is typed, like the day notes.
  */
 function DayJournal({

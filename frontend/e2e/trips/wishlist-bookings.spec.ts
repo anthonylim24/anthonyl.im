@@ -456,7 +456,7 @@ test.describe('bookings by hand', () => {
       const plan = await addBooking(page, 'Park Hyatt Tokyo')
       await pickOption(plan.getByRole('combobox', { name: 'Type', exact: true }), 'Stay')
       await fillTime(page, 'Check-in', '3:00 PM')
-      await pickOption(plan.getByRole('combobox', { name: 'Check-out', exact: true }), 'Wed 3 Mar · 2 nights')
+      await pickOption(plan.getByRole('combobox', { name: 'Check-out', exact: true }), 'Wed, Mar 3 · 2 nights')
       await fillTime(page, 'Check-out time', '11:00 AM')
       await plan.getByRole('button', { name: 'More booking details' }).click()
       await plan.getByLabel('Booked with', { exact: true }).fill('Booking.com')
@@ -487,7 +487,7 @@ test.describe('bookings by hand', () => {
       await page.goto(`/trips/${trip.id}`)
       const entry = page.getByRole('region', { name: /^Bookings/ }).getByRole('link', { name: /Park Hyatt Tokyo/ })
       await expect(entry).toContainText('2 nights')
-      await expect(entry).toContainText('Check-out Wed 3 Mar, 11:00')
+      await expect(entry).toContainText('Check-out Wed, Mar 3, 11:00')
       await expect(entry).toContainText('Booked with Booking.com')
     } finally {
       await deleteTrip(request, trip.id)

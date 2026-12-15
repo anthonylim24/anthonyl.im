@@ -24,7 +24,7 @@ export interface ButtonOrLinkProps extends AriaAttributes {
   onFocus?: () => void
   onBlur?: () => void
   disabled?: boolean
-  /** The ground it is printed on, for its colours and its focus ring. */
+  /** The ground it is printed on, for its colors and its focus ring. */
   on?: 'accent' | 'ink' | 'paper'
   /** A 32px face inside the 44px hit area (the top bar's pill). */
   small?: boolean

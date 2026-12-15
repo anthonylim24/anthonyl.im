@@ -277,7 +277,7 @@ export function TripCreate() {
     }
     track("trip_created", { destinations: list.length, ai_draft: useAi })
     const path = tripPath(trip.slug ?? trip.id)
-    // A colour of its own, so the atlas isn't one hue. Best effort.
+    // A color of its own, so the atlas isn't one hue. Best effort.
     await updateTrip(readToken, trip.id, {
       appearance: { accent: TRIP_ACCENTS[hashIndex(trip.id, TRIP_ACCENTS.length)] },
     }).catch(() => undefined)

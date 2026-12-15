@@ -225,7 +225,7 @@ export function HeroStickers({
   )
 }
 
-/** The box corner nearest a point of the die-cut box (fractions from its centre). */
+/** The box corner nearest a point of the die-cut box (fractions from its center). */
 function cornerOf(at: readonly [number, number]): Corner {
   return `${at[1] > 0 ? 'b' : 't'}${at[0] > 0 ? 'r' : 'l'}` as Corner
 }

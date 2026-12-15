@@ -42,16 +42,16 @@ describe('placing a sticker in a widget', () => {
     expect(dieWidth('cupcake', 0.5)).toBeLessThan(0.5)
   })
 
-  it('writes the centre in percent and the width in shares of --u', () => {
+  it('writes the center in percent and the width in shares of --u', () => {
     expect(placeStyle('croissant', TODAY_MEDIUM[0])).toEqual({ left: '74%', top: '32%', width: 'calc(var(--u) * 0.7)' })
   })
 
-  it('keeps every day’s sticker inside its own column, clear of its neighbours, at any widget size', () => {
+  it('keeps every day’s sticker inside its own column, clear of its neighbors, at any widget size', () => {
     for (const unit of [140, 167, 205, 236, 300]) {
       // A medium widget is two units and a gap wide; the days share it less a margin each side.
       const column = (unit * 2 + 20 - 2 * unit * (8 / 158)) / 7
       const side = weekSide(column, unit)
-      // Neighbours are a column apart, centre to centre: at least WEEK_CLEAR px of field between them.
+      // Neighbors are a column apart, center to center: at least WEEK_CLEAR px of field between them.
       expect(column - side).toBeGreaterThanOrEqual(WEEK_CLEAR)
       // Today's tab is the column less the inset on each hand: its sticker stays on the tab.
       expect(side).toBeLessThanOrEqual(column - 2 * WEEK_INSET * unit)
@@ -61,7 +61,7 @@ describe('placing a sticker in a widget', () => {
     }
   })
 
-  it('sizes a day’s sticker by its longer edge, centred in the room under the day’s letter', () => {
+  it('sizes a day’s sticker by its longer edge, centered in the room under the day’s letter', () => {
     const croissant = weekStyle('croissant')
     const cupcake = weekStyle('cupcake')
     expect(croissant).toMatchObject({ left: '50%', top: '47%' })
@@ -101,7 +101,7 @@ describe('the visitor’s day in the widgets', () => {
 
 describe('the widget’s calendar', () => {
   it('prints the seven days ending on today, oldest first', () => {
-    // Wednesday 9 December 2026.
+    // Wednesday, December 9, 2026.
     expect(weekLetters(new Date(2026, 11, 9, 12))).toEqual(['T', 'F', 'S', 'S', 'M', 'T', 'W'])
   })
 

@@ -74,7 +74,7 @@ function nearestDays(count: number, from: number): number[] {
  * with none looks in its own city first, when it names one: the nearest day
  * in that city with stops (a hotel booked there is one), then the trip's
  * places whose address names the city (a stay, a wishlist place). Then where
- * the traveller sleeps that night (or woke up), the nearest day with stops
+ * the traveler sleeps that night (or woke up), the nearest day with stops
  * (the earlier on a tie), else `fallback`. A trip planned in order fills its
  * first city before its second, so without the city an empty day there
  * would search the first city's last planned day.

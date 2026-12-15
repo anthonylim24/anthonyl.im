@@ -11,7 +11,7 @@ import { Modal, Spinner } from "../components/kit"
 
 // AI in three places: a composer that drafts a whole trip, a quick sheet
 // that asks for ideas for one day (or a review of the trip), and the list
-// of suggestions that comes back for the traveller to accept or skip.
+// of suggestions that comes back for the traveler to accept or skip.
 
 const PACE_OPTIONS = ["Relaxed", "Balanced", "Packed"] as const
 const INTEREST_OPTIONS = [
@@ -127,7 +127,7 @@ export function AiSheet({
   open: boolean
   onClose: () => void
   scope: "day" | "trip"
-  /** A brief to start from ("Rework around the rain"); still the traveller's to edit. */
+  /** A brief to start from ("Rework around the rain"); still the traveler's to edit. */
   prompt?: string
   dayLabel?: string
   hasItems: boolean
@@ -332,7 +332,7 @@ export function SuggestionsReview({
 }: {
   run: EnhancementRun
   trip: Trip
-  /** Suggestions an apply couldn't carry out, with the reason: they stay listed, unticked. */
+  /** Suggestions an apply couldn't carry out, with the reason: they stay listed, unchecked. */
   skipReasons?: Readonly<Record<string, string>>
   dayOptions: DayOption[]
   applying: boolean
@@ -349,8 +349,8 @@ export function SuggestionsReview({
   const dayLabel = (id?: string) => dayOptions.find((d) => d.id === id)?.label.split(" · ")[0]
 
   // A new run picks everything it can still apply. The same run back after an
-  // apply keeps what was left unticked, and leaves what failed unticked: it
-  // was just tried, so trying again is the traveller's call.
+  // apply keeps what was left unchecked, and leaves what failed unchecked: it
+  // was just tried, so trying again is the traveler's call.
   const [pickedFor, setPickedFor] = useState(run)
   if (pickedFor !== run) {
     setPickedFor(run)

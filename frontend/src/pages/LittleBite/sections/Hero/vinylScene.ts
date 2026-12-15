@@ -184,7 +184,7 @@ export function startScene(o: SceneOptions): Scene {
   const placedOf = (item: Item): Placed => ({ cx: item.pose.x.x, cy: item.pose.y.x, angle: angleOf(item), scale: item.pose.scale.x })
 
   // The light: a soft key over the page, its band at rest across the first food pressed on, the
-  // heap's centrepiece. It follows a fine pointer; on touch it follows the scroll. Once the heap is
+  // heap's centerpiece. It follows a fine pointer; on touch it follows the scroll. Once the heap is
   // down its band sweeps in over it from the top left, once, unless a pointer has taken the light first.
   const lightZ = () => Math.max(300, frame.w * 0.55)
   const lead = o.table.places[0]

@@ -80,11 +80,11 @@ export interface ItineraryItem {
   }
   /** What this stop or booking costs: the planned side of the budget. */
   cost?: Money
-  /** The traveller loved it: kept for the trip's recap. */
+  /** The traveler loved it: kept for the trip's recap. */
   highlight?: boolean
-  /** The traveller's own wishlist category; absent means "infer from the place" (`ideas/themes.ts`). */
+  /** The traveler's own wishlist category; absent means "infer from the place" (`ideas/themes.ts`). */
   theme?: ItemTheme
-  /** A wishlist place put on a day (by the traveller or an AI review). Dropped when it goes back to the wishlist. */
+  /** A wishlist place put on a day (by the traveler or an AI review). Dropped when it goes back to the wishlist. */
   fromWishlist?: true
   createdBy: LocationSource
 }
@@ -113,7 +113,7 @@ export interface TripDay {
   callouts?: DayCallout[]
   /** IANA zone the day is lived in, when it differs from the trip's (a multi-country trip). Read it through `dayZone`. */
   timezone?: string
-  /** What the traveller wrote about the day, during or after it. */
+  /** What the traveler wrote about the day, during or after it. */
   journal?: string
   items: ItineraryItem[]
 }
@@ -197,7 +197,7 @@ export interface Trip {
   days: TripDay[]
   /** Budget currency and limit. */
   budget?: TripBudget
-  /** Who is travelling (for splitting costs and assigning tasks). */
+  /** Who is traveling (for splitting costs and assigning tasks). */
   party?: TripPerson[]
   expenses?: TripExpense[]
   checklist?: ChecklistItem[]

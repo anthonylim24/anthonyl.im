@@ -5,7 +5,7 @@ import { isJourney, outcomeOf, planStarts } from "../timeline/timeline"
 import type { ItineraryItem, TripDay } from "../types"
 import { clockText, WALK_MAX_M, type LiveDuring } from "./liveTrip"
 
-// What the now card offers a traveller on the move: directions, the rest of
+// What the now card offers a traveler on the move: directions, the rest of
 // the day as one route, the way back to the hotel, and "running late". Pure,
 // so the card stays a view.
 

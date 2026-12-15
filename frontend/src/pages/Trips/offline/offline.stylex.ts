@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 
-// Save state and the offline banner. Type and colour follow the workspace's
+// Save state and the offline banner. Type and color follow the workspace's
 // own save line (mono caps, one small dot); only the layout lives here.
 
 const PHONE = "@media (max-width: 639.98px)"

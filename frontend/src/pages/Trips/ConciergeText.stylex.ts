@@ -1,9 +1,9 @@
 import * as stylex from '@stylexjs/stylex'
 
-// Markdown styles for concierge replies. Colours come from the trip planner's
+// Markdown styles for concierge replies. Colors come from the trip planner's
 // theme tokens, which switch with the theme on their own; the fallbacks keep
 // the text legible wherever those tokens are not defined (it then inherits
-// the surrounding text colour rather than assuming a light page).
+// the surrounding text color rather than assuming a light page).
 export const conciergeText = stylex.create({
   sdb299471: {
     "color": "var(--trips-ink, inherit)",

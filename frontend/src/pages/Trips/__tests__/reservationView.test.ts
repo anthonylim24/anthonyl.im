@@ -13,7 +13,7 @@ describe("walk legs", () => {
     expect(formatWalkMinutes(5_670)).not.toMatch(/—|--/)
   })
 
-  it("splits a distance into figure and unit, metres under 1 km", () => {
+  it("splits a distance into figure and unit, meters under 1 km", () => {
     expect(distanceParts(700)).toEqual({ value: "700", unit: "m" })
     expect(distanceParts(1_240)).toEqual({ value: "1.2", unit: "km" })
     expect(distanceParts(12_400)).toEqual({ value: "12", unit: "km" })

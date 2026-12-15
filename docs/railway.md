@@ -42,7 +42,7 @@ A merge to `main` deploys by itself. Railway is connected to the repository and 
 | 3. Go live | Railway's healthcheck on `/health` | The new deployment takes requests only once it answers. Until then, and if it never does, the previous deployment keeps serving |
 | 4. Check | `railway-verify.yml`, started by the deployment status Railway reports to GitHub | `deploy/smoke.sh` waits for `/health` to report the deployed commit, then checks the pages, the caching headers, a bundle, the API's 401 and the sign-in API on `https://anthonyl.im` |
 | 5. Roll back | `deploy/railway-rollback.sh`, when step 4 fails on the commit just deployed | Asks Railway to put back the newest earlier deployment it can roll back to (image and variables), then runs the check again |
-| 6. Alert | The same workflow | An issue labelled `deploy`, opened when step 4 fails or when Railway reports a deployment as failed. It closes by itself when a later check passes on `main`'s newest commit |
+| 6. Alert | The same workflow | An issue labeled `deploy`, opened when step 4 fails or when Railway reports a deployment as failed. It closes by itself when a later check passes on `main`'s newest commit |
 
 Things to know:
 
@@ -104,4 +104,4 @@ Never set `IG_DEV_BEARER` or `VITE_DEV_BEARER` there; the server ignores them in
 - **PR previews.** Each pull request gets a Railway PR environment of its own, forked from the `preview` environment: [`pr-previews.md`](pr-previews.md). Any environment not named `production` runs with the background jobs off and refuses a production Clerk key.
 - **A hung server.** The server watches itself: a worker thread asks its own `/health` every minute and, after three failures in a row, kills the process, which Railway then restarts (`server/src/watchdog.ts`; on by default on Railway only, `WATCHDOG=0` turns it off).
 - **Memory.** The ceiling is 2 GB (`limitOverride` in `.railway/railway.ts`; the plan's own limit is 8 GB). A container that passes it is killed and restarted.
-- **Healthcheck.** Railway asks `/health` only while deploying, not afterwards. `.github/workflows/uptime.yml` still probes whatever `anthonyl.im` points at.
+- **Healthcheck.** Railway asks `/health` only while deploying, not afterward. `.github/workflows/uptime.yml` still probes whatever `anthonyl.im` points at.

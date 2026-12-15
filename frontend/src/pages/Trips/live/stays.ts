@@ -2,7 +2,7 @@ import { lodgingForNight } from "../lodging"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 
 /**
- * Where the traveller sleeps around a day of the trip (`dayIndex` in
+ * Where the traveler sleeps around a day of the trip (`dayIndex` in
  * `trip.days`): "last" night, the bed they woke up in, or "tonight". A stay
  * with a check-out date covers each night up to it; one without lasts until
  * the next stay (`lodging.ts` `nightsByDay`).

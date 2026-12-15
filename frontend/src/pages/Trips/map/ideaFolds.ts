@@ -9,7 +9,7 @@ interface ScreenIdea {
 
 /**
  * Half a heart's target, its disc and the `::before` around it, in CSS
- * pixels. A heart whose centre is this close to another's, across and down,
+ * pixels. A heart whose center is this close to another's, across and down,
  * is under that heart's target: a tap meant for one opens the other.
  */
 export const HEART_REACH = 22

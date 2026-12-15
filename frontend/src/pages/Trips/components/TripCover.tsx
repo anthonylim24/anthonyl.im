@@ -26,7 +26,7 @@ function CoverChart({ seed, points }: { seed: string; points: readonly LngLat[] 
   const { plotted, meridians, parallels } = useMemo(() => {
     const plotted = projectToBox(points, W, H, 44)
     const tilt = (hash(seed) - 0.5) * 70
-    // A slice of globe graticule, off-centre so every cover differs.
+    // A slice of globe graticule, off-center so every cover differs.
     const cx = W * (0.25 + hash(`${seed}x`) * 0.5)
     const cy = H * 1.9
     const meridians = Array.from({ length: 9 }, (_, i) => {

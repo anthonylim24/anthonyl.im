@@ -15,7 +15,7 @@ const pour = (s: Swarm, n: number, r = 0.1) => {
 const lowest = (s: Swarm) => Math.min(...Array.from({ length: s.count }, (_, i) => s.p[i * 3 + 1] - s.r[i]))
 
 describe('Swarm', () => {
-  it('wakes a sleeper when a swept hit launches a stationary neighbour into it', () => {
+  it('wakes a sleeper when a swept hit launches a stationary neighbor into it', () => {
     const s = new Swarm(3)
     s.add(0.081, 0.02, -0.022, 0, 0, 0, 0.02)
     s.rest()
@@ -120,9 +120,9 @@ describe('Swarm', () => {
     expect(s.count).toBe(10_000)
   })
 
-  it('handles a compressed cluster larger than the neighbour buffer without losing balls', () => {
+  it('handles a compressed cluster larger than the neighbor buffer without losing balls', () => {
     const s = new Swarm(128)
-    // Several dozen neighbours per ball, even after the first projections.
+    // Several dozen neighbors per ball, even after the first projections.
     for (let i = 0; i < s.cap; i++) s.add((i % 8) * 0.002, 1 + Math.floor(i / 8) * 0.002, 0, 0, 0, 0, 0.07)
     run(s, 1, world())
     expect(s.count).toBe(128)
@@ -250,9 +250,9 @@ describe('Swarm', () => {
   })
 
   it('leaves a ball lying alone outside the heap a heap would slope away from', () => {
-    // The leaning walls are the slope of a heap, not a cage round the pit: one ball resting by itself well
-    // outside them stays where it fell, which is what tells a poured pit from a moulded one. Clamped to the
-    // slope instead, it crept in towards the middle for as long as the pit stood.
+    // The leaning walls are the slope of a heap, not a cage around the pit: one ball resting by itself well
+    // outside them stays where it fell, which is what tells a poured pit from a molded one. Clamped to the
+    // slope instead, it crept in toward the middle for as long as the pit stood.
     const w = world({ lean: 0.6 })
     const s = new Swarm(8)
     s.add(2.6, 0.1, 0.8, 0, 0, 0, 0.1)
@@ -385,7 +385,7 @@ describe('Swarm', () => {
     s.add(0, 1, 0, 0, 0, 0, 0.1)
     run(s, 0.05, world())
     // As the pile leaves it: asleep in mid-air, marked wedged by an earlier wake that did not drop it, and
-    // its neighbours since moved off (here, never there).
+    // its neighbors since moved off (here, never there).
     s.asleep[0] = 1
     ;(s as unknown as { hung: Uint8Array }).hung[0] = 2
     run(s, 2, world())

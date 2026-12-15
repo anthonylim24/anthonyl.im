@@ -1,6 +1,6 @@
 import { Color, DynamicDrawUsage, InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial } from "three"
 
-// All the stop footprints in one draw. The enamel centre, rim and paper
+// All the stop footprints in one draw. The enamel center, rim and paper
 // keyline share one distance field, including at oblique camera angles.
 export class SurveyMarks {
   private readonly plane = new PlaneGeometry(2, 2, 2, 2).rotateX(-Math.PI / 2)

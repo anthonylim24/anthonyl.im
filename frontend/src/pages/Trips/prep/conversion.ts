@@ -2,7 +2,7 @@ import { formatMoney, isCurrencyCode, parseAmount, roundMinor } from "../budget/
 import type { Trip } from "../types"
 import { countryForZone } from "./essentials"
 
-// The Essentials converter's maths: the viewer's home currency, an amount
+// The Essentials converter's math: the viewer's home currency, an amount
 // typed on either side, and a one-line reference rate. Pure. `rate` is how
 // many units of the home currency one unit of the local one buys (Frankfurter
 // with the local currency as the base, `budget/rates.ts`).

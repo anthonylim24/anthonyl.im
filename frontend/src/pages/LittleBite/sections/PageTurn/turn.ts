@@ -56,7 +56,7 @@ export function sweep(from: number, target: number): { keyframes: number[]; time
   const away = target > from
   const ease = away ? AWAY_EASE : LAND_EASE
   if (across === 0 || beyond === 0) return { keyframes: [from, target], times: [0, 1], ease: [across ? ease : LINEAR], duration }
-  // Across the sheet, then past its corner (going away); or the other way round (coming back).
+  // Across the sheet, then past its corner (going away); or the other way around (coming back).
   const split = (away ? across : beyond) / duration
   return { keyframes: [from, 1, target], times: [0, split, 1], ease: away ? [ease, LINEAR] : [LINEAR, ease], duration }
 }

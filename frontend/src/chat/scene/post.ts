@@ -5,7 +5,7 @@
  *   ao   + ground-truth ambient occlusion, resolved with TRAA
  *   ssr  + screen-space reflections (the studio floor and glossy toys)
  *
- * The bounce of colour between bodies and the floor is no screen-space pass: the analytic proxies
+ * The bounce of color between bodies and the floor is no screen-space pass: the analytic proxies
  * (`proxies.ts`) give it on every rung, off screen too, without noise.
  *
  * Without motion (reduced motion renders on demand) nothing temporal runs: the scene keeps MSAA.
@@ -71,7 +71,7 @@ const GLASS_SCALE = 0.5
 /**
  * A screen-space input only surfaces write. Mist, light beams, weather and blob shadows draw over
  * the stage without writing depth; under their material's blending a zero leaves the surface
- * behind them in the normals, the colours and the motion.
+ * behind them in the normals, the colors and the motion.
  */
 const solid = (node: Node<'vec4'>) =>
   Fn(({ material }: NodeBuilder) => (material.transparent && !material.depthWrite ? vec4(0) : node))() as unknown as Node<'vec4'>
@@ -173,7 +173,7 @@ export function createPost(
     const color = scenePass.getTextureNode('output')
     let out: Node<'vec4'> = color
     if (screen) {
-      // WebGPU allows 32 bytes of colour targets per pixel, and every target here costs 8.
+      // WebGPU allows 32 bytes of color targets per pixel, and every target here costs 8.
       const surface = r === 'ssr'
       const targets = mrt({
         output,
@@ -197,7 +197,7 @@ export function createPost(
       occlusion.samples.value = mobile ? 8 : 12
       occlusion.useTemporalFiltering = temporal
       owned.push(occlusion)
-      // At full strength GTAO dims whole curved bodies, not just their contact; the renders keep the colours bright.
+      // At full strength GTAO dims whole curved bodies, not just their contact; the renders keep the colors bright.
       const clear = temporal ? scenePass.getTextureNode('velocity').b : float(0)
       out = vec4(color.rgb.mul(mix(float(1), occlusion.getTextureNode().r, float(0.3).mul(float(1).sub(clear)))), color.a)
       if (surface) {
@@ -212,7 +212,7 @@ export function createPost(
         reflect.thickness.value = 0.12
         owned.push(reflect)
         // The reflection arrives already weighted by reflectivity, distance and angle (its alpha is the hit distance).
-        // It is screened on, not added: the floor is already near white in display colours, and an added
+        // It is screened on, not added: the floor is already near white in display colors, and an added
         // reflection clips every channel there, leaving a white ghost instead of a tint.
         const glass = upsample(reflect.getTextureNode(), marks, depth, camera, GLASS_SCALE)
         out = vec4(out.rgb.add(glass.mul(vec3(out.a).sub(out.rgb).max(0))), out.a)
@@ -226,7 +226,7 @@ export function createPost(
       resolved.maxVelocityLength = 24
       owned.push(resolved)
       // TRAA writes an opaque alpha, so the frame's own goes back on (the canvas is clear where the scene isn't).
-      // Its colour is averaged over jittered frames and can outrun that alpha where the floor fades out; a
+      // Its color is averaged over jittered frames and can outrun that alpha where the floor fades out; a
       // premultiplied pixel brighter than its alpha is invalid, and WebKit smears it along the row.
       out = vec4((resolved as unknown as Node<'vec4'>).rgb.min(vec3(color.a)), color.a)
     }

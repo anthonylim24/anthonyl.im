@@ -76,7 +76,7 @@ function Tag({ id, p }: { id: ScanFood; p: MotionValue<number> }) {
 /**
  * A food kept lit while the photo dims: its recorded cutout at its recorded bounds. The cutout
  * file carries the app's own white edge, so it is clipped to the food's outline, and what is lit
- * is exactly what the die line goes round.
+ * is exactly what the die line goes around.
  */
 function Lit({ id, p, clip }: { id: ScanFood; p: MotionValue<number>; clip: string }) {
   const { bounds, d } = OUTLINES[id]
@@ -110,7 +110,7 @@ function Outline({ id, p }: { id: ScanFood; p: MotionValue<number> }) {
   const d = OUTLINES[id].d
   return (
     <>
-      {/* motion's own path drawing: it normalises the length and moves the dash offset. */}
+      {/* motion's own path drawing: it normalizes the length and moves the dash offset. */}
       <motion.path d={d} {...sx(print.line)} style={{ pathLength: drawn, opacity: solid }} />
       <motion.path d={d} {...sx(print.kiss)} style={{ opacity: dashed }} />
     </>

@@ -19,7 +19,7 @@ import { requestDeadline } from './requestDeadline';
 // even though the other 9-of-10 rows were valid. Map common synonyms
 // here so the model's intent survives the round trip, falling back to
 // the schema's catch-all (`other` / `caption`) for anything we don't
-// recognise. Centralised so the carousel + video + text extractors all
+// recognize. Centralized so the carousel + video + text extractors all
 // share the same mapping.
 
 const VALID_CATEGORIES = new Set<IgPlaceCategory>([
@@ -813,7 +813,7 @@ function buildCarouselPrompt(post: PostPayload, slideCount: number): string {
 
 You are analyzing an Instagram carousel with ${slideCount} image${slideCount === 1 ? '' : 's'}. Treat each image as one slide in a sequence. Read every readable text overlay, store sign, menu, banner, or burned-in caption visible on every slide.
 
-Many travel carousels are "list" posts (e.g. "10 Seoul restaurants I loved", "Where to eat in Lisbon"). Each slide typically pictures a SINGLE venue with its name burned into the image. When a clear theme emerges from the caption, hashtags, or repeated visual cues across slides (e.g. all signage in one language, every neighbourhood named in one city), use that theme to infer the city/neighborhood for slides that don't state it explicitly. Do NOT invent unrelated cities.
+Many travel carousels are "list" posts (e.g. "10 Seoul restaurants I loved", "Where to eat in Lisbon"). Each slide typically pictures a SINGLE venue with its name burned into the image. When a clear theme emerges from the caption, hashtags, or repeated visual cues across slides (e.g. all signage in one language, every neighborhood named in one city), use that theme to infer the city/neighborhood for slides that don't state it explicitly. Do NOT invent unrelated cities.
 
 Return a single JSON object with EXACTLY these fields:
 

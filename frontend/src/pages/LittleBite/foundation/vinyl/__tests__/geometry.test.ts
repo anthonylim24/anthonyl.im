@@ -25,7 +25,7 @@ const rect = outlineShape(RECT, 200, 100)
 const near = (a: number, b: number, digits = 6) => expect(a).toBeCloseTo(b, digits)
 
 describe('outlineShape', () => {
-  it('lays the outline over the die-cut box, centred on the origin', () => {
+  it('lays the outline over the die-cut box, centered on the origin', () => {
     expect(rect).toHaveLength(1)
     const xs = rect[0].map((p) => p.x)
     const ys = rect[0].map((p) => p.y)
@@ -107,7 +107,7 @@ describe('curlPoint', () => {
     const tip = curlPoint({ x: 100, y: 0 }, curl)
     near(tip.z, 20)
     expect(tip.theta).toBe(Math.PI)
-    // 50 px past the fold: 31.4 of them round the cylinder, the rest back over the page.
+    // 50 px past the fold: 31.4 of them around the cylinder, the rest back over the page.
     near(tip.x, 50 - (50 - Math.PI * 10))
   })
 

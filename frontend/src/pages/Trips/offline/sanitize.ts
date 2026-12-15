@@ -10,7 +10,7 @@ import type { ItineraryItem, Trip, TripDay } from "../types"
 //
 // It shortens text and lists of short strings. It never drops a stop, a
 // day, an expense or a checklist entry: a list of records over its limit
-// is left for the server to refuse, with a reason the traveller can act on.
+// is left for the server to refuse, with a reason the traveler can act on.
 
 /** Limits `limits.ts` doesn't mirror yet (`server/src/trips/types.ts`). */
 const MORE = {
@@ -207,7 +207,7 @@ type Entry<K extends TripList> = NonNullable<Trip[K]>[number]
 /** One cleaner per trip-level list, typed by TRIP_LISTS: a new list cannot reach the server unclipped. */
 const CLEAN_LIST: { [K in TripList]: (entry: Entry<K>, notes: Notes) => Entry<K> } = {
   ideas: (idea, notes) => cleanItem(idea, " (ideas)", notes),
-  party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveller’s name", notes),
+  party: (person, notes) => clipFields(person, { name: LIMITS.personName }, () => "a traveler’s name", notes),
   checklist: (entry, notes) => clipFields(entry, { text: LIMITS.checklistText }, () => "a checklist item", notes),
   expenses: (expense, notes) => {
     let next = clipFields(expense, { title: LIMITS.expenseTitle, notes: LIMITS.expenseNotes }, (f) => `${fieldWord(f)} of an expense`, notes)

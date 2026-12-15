@@ -87,7 +87,7 @@ html:has(.chatbot-shadow) { background-color: #FFF6EC; }
 html:has(.chatbot-dark) { background-color: #1E1833; }
 
 /* The global unlayered `* { border-color }` (shadcn legacy) would beat every
-   layered StyleX border colour; hand the chatbot back to its own layer. */
+   layered StyleX border color; hand the chatbot back to its own layer. */
 .chatbot-shadow,
 .chatbot-shadow *,
 .chatbot-dark,

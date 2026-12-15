@@ -2,7 +2,7 @@
 --
 -- The policies already read the JWT once per statement: (select auth.jwt() ->> 'sub')
 -- is an InitPlan, as EXPLAIN shows. But Supabase's advisor (auth_rls_initplan) only
--- recognises the call when `select` sits directly before `auth.jwt()`, so it warned
+-- recognizes the call when `select` sits directly before `auth.jwt()`, so it warned
 -- on all seven. This is the same check in the form the advisor reads; who can see
 -- which row does not change.
 --

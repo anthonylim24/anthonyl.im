@@ -9,7 +9,7 @@ import { typicalChip as t } from "./daySky.stylex"
  * A day row's weather in the overview. A live forecast: the sky's glyph, the
  * high over the low, and the chance of what falls when it is worth a look
  * ("60% showers", "70% snow"). A day past the forecast's reach: its date's
- * typical weather, set back a step and labelled "typical", never a chance.
+ * typical weather, set back a step and labeled "typical", never a chance.
  */
 export function ForecastChip(props: { forecast: DayForecast } | { typical: TypicalDay }) {
   if ("typical" in props) return <TypicalChip typical={props.typical} />

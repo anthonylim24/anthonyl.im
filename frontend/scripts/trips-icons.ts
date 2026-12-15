@@ -1,4 +1,4 @@
-// Rasterises the Trips compass rose (public/favicon-trips.svg) into the install
+// Rasterizes the Trips compass rose (public/favicon-trips.svg) into the install
 // icons. macOS only: `sips` draws the SVG. Run from frontend/: bun scripts/trips-icons.ts
 import { $ } from "bun";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
