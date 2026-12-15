@@ -426,6 +426,21 @@ describe("the map engine's wishlist folds", () => {
     expect(new Set(offsets).size).toBe(2)
   })
 
+  it("focuses a visible member when the first place has no slot after unfolding", () => {
+    const { container, handle } = setup()
+    Object.defineProperties(container, { clientWidth: { value: 90 }, clientHeight: { value: 50 } })
+    for (const fn of mapEvents.get("resize") ?? []) fn()
+    camera.view = { lng: 0, lat: 38.71, zoom: 10 }
+    camera.zoom = 11
+    handle.setIdeaPins([idea("a", 0), { ...idea("b", -.03), lat: 38.725 }, { ...idea("c", -.031), lat: 38.695 }])
+    fold(container)!.focus()
+    camera.zoom = 16
+    camera.view.zoom = null
+    moveEnd()
+    expect(container.querySelector<HTMLElement>('[data-idea-id="a"]')!.style.display).toBe("none")
+    expect(document.activeElement).toBe(container.querySelector('[data-idea-id="b"]'))
+  })
+
   it("keeps keyboard focus on the place it was on as hearts fold and unfold", () => {
     const { container, handle } = setup()
     handle.setIdeaPins([idea("a", -9.12), idea("b", -9.11)])

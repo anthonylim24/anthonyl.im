@@ -750,7 +750,8 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     if (measuring) return
     const shown = [...ideas.values()]
     const active = document.activeElement
-    const focused = shown.find((entry) => entry.el === active)?.pin.id ?? [...folds.values()].find((entry) => entry.el === active)?.ids[0]
+    const focusedIdea = shown.find((entry) => entry.el === active)
+    const focusedIds = focusedIdea ? [focusedIdea.pin.id] : [...folds.values()].find((entry) => entry.el === active)?.ids
     const screen = shown.map(({ pin }, rank) => {
       const at = map.project([pin.lng, pin.lat])
       return { id: pin.id, x: at.x, y: at.y, rank }
@@ -834,10 +835,18 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       const now = marker.getOffset()
       if (now.x !== dx || now.y !== dy) marker.setOffset([dx, dy])
     })
-    if (focused === undefined) return
-    const own = ideas.get(focused)
-    const now = own?.el.classList.contains("atlas-pin--folded") ? [...folds.values()].find((entry) => entry.ids.includes(focused))?.el : own?.el
-    if (now && now !== active) now.focus({ preventScroll: true })
+    if (!focusedIds) return
+    // Repacking can leave the first member without a slot. Follow the first
+    // reachable member, including one represented by a smaller fold.
+    for (const id of focusedIds) {
+      const own = ideas.get(id)?.el
+      if (!own) continue
+      const now = own.classList.contains("atlas-pin--folded") ? [...folds.values()].find(entry => entry.ids.includes(id))?.el : own
+      if (!now || now.style.display === "none") continue
+      if (now !== active) now.focus({ preventScroll: true })
+      return
+    }
+    map.getCanvas().focus({ preventScroll: true })
   }
   map.on("moveend", refold)
   // A preview sits beside where its pin was: while the camera moves (a hover
