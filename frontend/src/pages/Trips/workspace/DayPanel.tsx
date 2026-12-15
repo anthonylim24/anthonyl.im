@@ -673,7 +673,7 @@ export function DayPanel({
           {editable && (
             <button
               type="button"
-              {...sx(a.btn, day.items.length ? a.btnGhost : a.btnAccent, s.ideasBtn)}
+              {...sx(a.btn, day.items.length ? a.btnGhost : a.btnPrimary, s.ideasBtn)}
               aria-label={day.items.length === 0 ? undefined : "Ideas for this day"}
               disabled={locked}
               onClick={() => onAskAi()}
