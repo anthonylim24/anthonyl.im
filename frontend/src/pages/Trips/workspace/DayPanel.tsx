@@ -53,7 +53,8 @@ import { useNow } from "../live/useNow"
 import { DayTimeline, ModeIcon, type DayTimelineProps } from "../timeline/DayTimeline"
 import { useHolds, useLiveValue, type LiveValue } from "./liveValue"
 import { DoneFold } from "../timeline/DoneFold"
-import { stopTitle } from "../timeline/timeline"
+import { clockLabel, stopTitle } from "../timeline/timeline"
+import { sunsetPlan } from "../timing"
 import { suggestStart } from "../timeline/suggestStart"
 import type { DayView } from "./dayView"
 import { scrollBehavior } from "./scroll"
@@ -737,6 +738,23 @@ export function DayPanel({
         {spoken}
       </p>
       <section aria-label={`Day ${dayIndex + 1} plan`}>
+        {day.date >= zoneToday && day.items.map(item => {
+          const plan = sunsetPlan(day, item, dayZone(trip, day), forecast?.sunset, dayClock)
+          if (!plan?.miss || !item.time) return null
+          return <aside key={item.id} {...sx(s.callout, s.sunset, a.wrap)}>
+            <span {...sx(a.eyebrow)}>Sunset · {clockLabel(plan.sunset)}{plan.estimated && " (est.)"}</span>
+            <h3 {...sx(a.display, a.ink, s.sunsetTitle)}>Catch the sunset?</h3>
+            <p>{stopTitle(item)} at {formatClock(item.time)} misses sunset.</p>
+            <p>Leave {stopTitle(plan.travel.from)} at {clockLabel(plan.leave)} · ~{plan.travel.label} + {plan.cushion} min cushion</p>
+            <p>{plan.margin > 0 && <strong>{plan.margin} min before sunset. </strong>}{plan.ripple}</p>
+            {plan.issue && <strong>{plan.issue}</strong>}
+            {editable && plan.canMove && <button type="button" disabled={locked} {...sx(a.btn, a.btnPrimary, a.focusable)}
+              onClick={() => {
+                onChange(plan.apply, { label: "Moved sunset visit" })
+                setSpoken(stopTitle(item) + " moved to " + clockLabel(plan.arrive))
+              }}>Move visit to {clockLabel(plan.arrive)}</button>}
+          </aside>
+        })}
         {day.items.length === 0 ? (
           <div {...sx(s.emptyDay)}>
             <p {...sx(a.body, a.ink)} style={{ fontWeight: 600 }}>

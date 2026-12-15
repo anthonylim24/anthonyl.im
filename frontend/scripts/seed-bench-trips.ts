@@ -35,7 +35,7 @@ async function patch(tripId: string, body: Record<string, unknown>) {
 }
 
 const lisbon = await create({
-  name: "Lisbon long weekend",
+  name: "Lisbon Long Weekend",
   destinations: ["Lisbon"],
   startDate: iso(-2),
   endDate: iso(4),
@@ -54,8 +54,11 @@ const lisbonStops: [string, number, number, string, string][] = [
 lisbon.days.forEach((day: { items: unknown[]; city?: string }, i: number) => {
   day.city = "Lisbon"
   day.items = lisbonStops
-    .filter((_, k) => (k + i) % 3 !== 0)
-    .map(([name, lat, lng, category, time]) => ({ ...base, id: id("i"), kind: "place", title: name, time, location: loc(name, lat, lng, category) }))
+    .filter((_, k) => i === 2 ? [2, 3, 5].includes(k) : (k + i) % 3 !== 0)
+    .map(([name, lat, lng, category, time]) => ({
+      ...base, id: id("i"), kind: "place", title: name, time, location: loc(name, lat, lng, category),
+      ...(name === "Miradouro da Graça" && { intent: "sunset" }),
+    }))
 })
 await patch(lisbon.id, {
   days: lisbon.days,

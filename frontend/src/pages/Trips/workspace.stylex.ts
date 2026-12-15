@@ -621,6 +621,16 @@ export const ws = stylex.create({
     "::placeholder": { color: "var(--trips-ink-faint)" },
     [NARROW]: { fontSize: "1rem" },
   },
+  sunset: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    borderLeftWidth: 3,
+    borderLeftColor: "var(--brand-fill)",
+    backgroundColor: "var(--brand-soft)",
+    marginBottom: "1rem",
+    padding: "1rem",
+  },
+  sunsetTitle: { fontSize: "1.875rem", lineHeight: 1.05 },
   callout: {
     display: "flex",
     gap: "0.625rem",

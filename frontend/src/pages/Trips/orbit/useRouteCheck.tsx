@@ -30,7 +30,7 @@ function routeBody(route: Journey) {
   })
 }
 
-export function useRouteCheck({trip,token,online}:Access, journey?:Journey) {
+export function useRouteCheck({trip,token,online}:Access, journey?:Journey, label = "Check route") {
   const body = journey && routeBody(journey)
   const key = useMemo(()=>online && body ? {id:trip.id,body} : undefined,[online,trip.id,body])
   const controller = useRef<AbortController | null>(null)
@@ -64,7 +64,7 @@ export function useRouteCheck({trip,token,online}:Access, journey?:Journey) {
   const controls = journey ? <div className="voy-route-check ph-no-capture">
     <div className="voy-row">
       {online && <Choice disabled={state?.pending} onClick={()=>void check()}><MapPinned size={16} aria-hidden/>
-        {state?.pending ? "Checking…" : result ? "Refresh route" : "Check route"}</Choice>}
+        {state?.pending ? "Checking…" : result ? "Refresh route" : label}</Choice>}
       {link && <a {...sx(a.focusable,"voy-choice")} href={link.href} target="_blank" rel="noreferrer">Directions ↗</a>}
     </div>
     <div role="status">

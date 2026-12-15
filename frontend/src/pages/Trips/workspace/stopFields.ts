@@ -2,7 +2,7 @@ import { bookingForm, reservationOf, type BookingForm, type Reservation } from "
 import type { ItineraryItem } from "../types"
 
 /** The parts of a stop's editor under its name. */
-export type StopField = "time" | "location" | "booking" | "details" | "notes" | "status" | "cost" | "links"
+export type StopField = "time" | "location" | "booking" | "details" | "notes" | "status" | "cost" | "links" | "intent"
 
 interface FieldSet {
   /** Shown for every stop of the kind. */
@@ -17,7 +17,7 @@ interface FieldSet {
  * a place and a note, and nothing else until it is wanted.
  */
 export const STOP_FIELDS: Record<"place" | "reservation" | "note", FieldSet> = {
-  place: { always: ["time", "location", "notes"], optional: ["status", "cost", "links"] },
+  place: { always: ["time", "location", "notes"], optional: ["intent", "status", "cost", "links"] },
   // `booking` is its type, status and times; `details` the rest of it, field by field.
   reservation: { always: ["booking", "location", "notes"], optional: ["details", "cost", "links"] },
   note: { always: [], optional: ["time", "notes", "links"] },
@@ -25,6 +25,7 @@ export const STOP_FIELDS: Record<"place" | "reservation" | "note", FieldSet> = {
 
 export const FIELD_CHIP: Partial<Record<StopField, string>> = {
   time: "Add time",
+  intent: "Add intent",
   notes: "Add notes",
   status: "Add status",
   cost: "Add cost",
@@ -48,6 +49,8 @@ export function isBookingDetail(form: BookingForm, key: keyof Reservation): bool
 /** Whether a field holds something, so it shows without being asked for. */
 export function holds(item: ItineraryItem, field: StopField): boolean {
   switch (field) {
+    case "intent":
+      return !!item.intent
     case "time":
       return !!item.time || !!item.endTime
     case "location":
