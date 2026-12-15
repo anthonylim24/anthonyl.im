@@ -188,7 +188,7 @@ export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: I
   const filterName = filter === "all" ? null : themeLabel(filter)
 
   return (
-    <section {...sx(a.stack)} style={{ gap: "1.25rem" }} aria-labelledby={`${uid}-title`}>
+    <section {...sx(a.stack)} style={{ gap: orbit ? "1.25rem" : "0.75rem" }} aria-labelledby={`${uid}-title`}>
       <p {...sx(a.srOnly)} role="status" aria-live="polite">
         {announcement}
       </p>
@@ -221,7 +221,7 @@ export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: I
       {ideas.length > 1 && (
         <div {...sx(s.ideaTools)}>
           {showChips && (
-            <div role="group" aria-label="Show by type" {...sx(s.ideaChips)}>
+            <div role="group" aria-label="Show by type" {...sx(s.ideaChips, !orbit && s.compactFilters)}>
               <FilterChip orbit={orbit} label="All" count={ideas.length} on={filter === "all"} onClick={() => setFilter("all")} />
               {chips.map((theme) => (
                 <FilterChip
@@ -387,7 +387,7 @@ function FilterChip({ orbit, label, count, on, onClick }: { orbit: boolean; labe
       aria-pressed={on}
       aria-label={`${label}, ${plural(count, "place")}`}
       onClick={onClick}
-      {...sx(orbit ? [a.pill, on && a.pillOn] : [a.row, create.choice, s.ideasBtn, a.focusable, on && create.selected])}
+      {...sx(orbit ? [a.pill, on && a.pillOn] : [a.row, create.choice, s.ideasBtn, s.ideaFilter, a.focusable, on && create.selected])}
     >
       {label}
       <span {...sx(s.ideaChipCount)} aria-hidden>

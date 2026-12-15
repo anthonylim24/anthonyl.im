@@ -632,7 +632,7 @@ function LocationField({ item, near, locked, edits }: { item: ItineraryItem; nea
     const named = place && place !== item.title.trim()
     const where = (named ? place : street) || place || "Pinned on the map"
     return (
-      <div {...sx(s.pinnedBox, atlas && d.pinned)}>
+      <div {...sx(s.pinnedBox)}>
         <p {...sx(s.pinnedPlace)}>
           <MapPin size={16} strokeWidth={1.75} aria-hidden {...sx(a.noShrink, s.tripText, s.pinnedGlyph)} />
           <span {...sx(s.pinnedText)} title={(!named && item.location?.address) || where}>

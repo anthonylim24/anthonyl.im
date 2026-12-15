@@ -2,9 +2,9 @@
 
 ## Atlas UI · Phase 1
 
-- UI iteration counter — 4. Consecutive failed iterations — 0.
-- Latest surface rubric — navigation 87/100 (23/20/18/12/14), creation 97/100 (hierarchy 25/25, craft 24/25, information 19/20, ergonomics 15/15, health 14/15). Library scored 95/100 (23/24/20/14/14).
-- Legacy surfaces remaining — day editor and itinerary, map tools, overlays, sharing, print and recap. Orbit keeps its own direction.
+- UI iteration counter — 5. Consecutive failed iterations — 0.
+- Latest surface rubric — trip folio 92/100 (hierarchy 23/25, craft 23/25, information 18/20, ergonomics 14/15, health 14/15). Navigation scored 87, creation 97 and library 95.
+- The folio pass covers the day editor, planning tools, maps, overlays, sharing, print and recap. Orbit keeps its chapter layout. Next, check the densest recap maps and narrow phone layouts.
 
 ### UI iteration log
 
@@ -32,11 +32,17 @@
 - Navigation 72 (18/20/12/11/11) → 87 (+15). The blind judge preferred the first cut 8/9/8/8 to 7/8/6/6. After removing repeated empty dates and totals, reducing tomorrow’s title and fitting five dates on the phone day page, a fresh judge preferred 9/8/9/8 to 7/8/6/7. Craft and ergonomics still lose points for an overlapping hotel marker and the double Itinerary label. Those are next.
 - Build the Lever added a 320 px tab fit and keyboard check. Repeat the root and frontend gates in 001 with five Vitest workers. Against the isolated memory stack run `PORT=3312 E2E_BASE_URL=http://127.0.0.1:5312 bun run e2e e2e/trips/mobile-large.spec.ts e2e/trips/atlas-ui.spec.ts e2e/trips/itinerary.spec.ts --workers=2 --retries=1` (38 passed before refinement). Final targeted rerun with mobile-large and itinerary.spec.ts:460 passed all seven.
 
+- 005 · Trip folio. Blind comparison across 11 surfaces at 390 × 844 and 1280 × 800 rose from 8/8/7/7 to 9/9/9/9. Folio 76 (20/20/14/10/12) → 92 (+16). Budget leads with the balance, aligned times follow one timetable and the phone recap fits four loved places instead of one.
+- Gestalt similarity links day numbers and wishlist hearts to their pins. Proximity keeps progress with today’s stop and groups permissions. Subtract Before You Add shortened Dream’s cover. At 390 px both directions actions clear the dock by 93 px in Atlas and 32 px in Orbit. The long Korean desktop header shrank from 571 to 287 px. At 320 px Open tomorrow requires a short scroll.
+- Build the Lever added a mapped-day and hotel-clearance regression check. The hotel mark clears its number by 5 px. The desktop route needs time to draw after the pins. Keep List and Timeline distinct from the day’s Itinerary and Map switch. Save and reopen, offline recovery, a fixture draft and a seven-page itinerary PDF passed local acceptance.
+- Repeat the root and frontend checks in 001 with five Vitest workers. In frontend use `PORT=3347 E2E_FRONTEND_PORT=5347 bun run e2e e2e/trips --workers=2 --retries=1`. The isolated Playwright stack supplies local collaborators and the Wallet test client. Live AI, account photo sync and external invitation delivery remain outside these checks.
+
 ### UI dead ends
 
 - The split view buried saved trips and departure rows miniaturized maps. Low-contrast arterials erased Kyoto’s grid. Transitioning shadows made focus disappear under reduced motion. Use fixed outlines and keep the production palette.
 - Symmetric padding alone could fit both cities but left Lisbon behind attribution. Use the top-down camera fit with absolute padding and reserve 48 px below the route.
 - Expanded credits needed 68 px. Zeroing their margin still let the opening transition cross Lisbon for one frame. Switching the layout atomically cleared both pins in 192 light and dark frame samples. On desktop, zooming in between distant cities can move both offscreen. Fit all stops brings them back.
+- A bare Today label loses the calendar date. Keep both in the date column. Orbit’s editable desktop cover reads its size from `--orbit-title-size`, so setting font size on the header alone left the input at 92 px.
 
 ## Prior product hill climb
 

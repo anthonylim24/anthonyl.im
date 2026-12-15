@@ -6,6 +6,7 @@ import { EMPTY_BRIEF, FIRST_TRY_HINT, type DraftBrief, type ReviewProgress } fro
 import type { DayOption } from "../useTripEditor"
 import { proposedTimesLine } from "./reviewTimes"
 import { a } from "../atlas.stylex"
+import { useLook } from "../orbit/look"
 import { create as c } from "../index.stylex"
 import { ws as s } from "../workspace.stylex"
 import { Modal, Spinner } from "../components/kit"
@@ -136,6 +137,7 @@ export function AiSheet({
   hasItems: boolean
   onRun: (request: AiRequest) => void
 }) {
+  const orbit = useLook() === "orbit"
   const [text, setText] = useState("")
   const [brief, setBrief] = useState<DraftBrief>(EMPTY_BRIEF)
   const [mode, setMode] = useState<"improve" | "draft">("improve")
@@ -226,7 +228,7 @@ export function AiSheet({
       )}
       {drafting ? (
         <>
-          <BriefFields brief={brief} onChange={setBrief} />
+          <BriefFields brief={brief} onChange={setBrief} postcard={!orbit} />
           {confirmReplace && (
             <p {...sx(a.alert)} role="alert">
               This removes every stop, note and booking currently on the trip and can’t be undone.

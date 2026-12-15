@@ -1042,7 +1042,7 @@ function Workspace() {
             )}
           </header>
         ) : (
-          <header {...sx(s.head, "trips-work-head")} hidden={exploring}>
+          <header {...sx(s.head, "trips-work-head")} hidden={exploring} data-long-title={orbit && trip.name.length > 24 || undefined}>
             {orbit && <Postcard seed={trip.id} />}
             <p {...sx(a.eyebrow)}>
               <span {...sx(s.tripText)}>{timing.phase === "past" ? "Traveled" : timing.label}</span>
@@ -1525,8 +1525,7 @@ function Workspace() {
             onClick={() => setView("list")}
           >
             <List size={16} strokeWidth={1.75} aria-hidden />
-            {/* The overview's other tabs are lists too, not the itinerary. */}
-            {dayId || tab === "itinerary" ? "Itinerary" : "List"}
+            {dayId || (orbit && tab === "itinerary") ? "Itinerary" : "List"}
           </button>
           <button
             type="button"

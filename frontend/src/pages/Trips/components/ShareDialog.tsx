@@ -8,7 +8,6 @@ import { READ_TIMEOUT_MS } from "../offline/network"
 import { isInviteChanged } from "../tripConflict"
 import type { CollaboratorRole, Trip, TripAccess } from "../types"
 import { a } from "../atlas.stylex"
-import { create } from "../index.stylex"
 import { useLook } from "../orbit/look"
 import { share as s, ws } from "../workspace.stylex"
 import { Modal, Spinner } from "./kit"
@@ -104,8 +103,8 @@ export function ShareDialog({
   const access = load.status === "ready" ? load.access : pending?.access
   const owner = access === "owner"
   const guestHint = access === "edit"
-    ? "You can add, move and remove stops and use AI."
-    : access === "view" ? "You can see the itinerary and map but can’t make changes." : undefined
+    ? "Editors can add, move and remove stops and use AI."
+    : access === "view" ? "Viewers can read the itinerary and map." : undefined
   const people = trip?.collaborators.length ?? pending?.people ?? 0
   const waiting = busy !== null || !trip
   const invite = trip?.invites?.find((i) => i.role === role)
@@ -223,7 +222,7 @@ export function ShareDialog({
         <>
           {owner && (
             <section {...sx(a.stack)} aria-label="Invite link">
-              <div {...sx(orbit ? [s.segment, "trips-ui-segment"] : a.row)} role="radiogroup" aria-label="What the link allows" onKeyDown={onRoleKey}>
+              <div {...sx(s.segment, "trips-ui-segment")} role="radiogroup" aria-label="What the link allows" onKeyDown={onRoleKey}>
                 {ROLES.map((r) => (
                   <button
                     key={r}
@@ -237,11 +236,7 @@ export function ShareDialog({
                     // One tab stop for the group; arrows move the choice.
                     tabIndex={role === r ? 0 : -1}
                     disabled={waiting}
-                    {...sx(
-                      orbit
-                        ? [s.segmentBtn, ws.barBtn, role === r && s.segmentOn]
-                        : [a.grow, a.focusable, create.choice, role === r && create.selected],
-                    )}
+                    {...sx(s.segmentBtn, ws.barBtn, role === r && s.segmentOn)}
                     onClick={() => setRole(r)}
                   >
                     {ROLE_COPY[r].label}

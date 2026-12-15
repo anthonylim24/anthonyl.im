@@ -26,7 +26,6 @@ export const d = stylex.create({
   },
   composer: { minHeight: "3.25rem" },
   contents: { display: "contents" },
-  pinned: { backgroundColor: "transparent", borderWidth: 0, padding: "0.5rem 0.375rem 0" },
   addField: { borderWidth: 0, paddingInline: "0.375rem", fontWeight: 600 },
   form: { gap: "1.25rem", overflowWrap: "anywhere" },
   orbitForm: { gap: "1.125rem" },

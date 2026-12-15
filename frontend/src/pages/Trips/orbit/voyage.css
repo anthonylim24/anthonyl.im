@@ -269,6 +269,7 @@
       & .voy-choice {font-size:.875rem;padding-inline:1rem;}
     }
     & .voy-map {min-height:16rem;}
+    & .voy-print {min-height:16rem;}
   }
 }
 :root[data-trips-look="orbit"] {

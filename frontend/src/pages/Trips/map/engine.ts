@@ -189,7 +189,7 @@ function hotel(): SVGSVGElement {
   return svg
 }
 
-/** The hotel mark on a lodging stop's corner. Inside the body, so it lifts and scales with the pin. */
+/** The hotel mark above a lodging stop. Inside the body, so it lifts and scales with the pin. */
 function hotelMark(): HTMLSpanElement {
   const mark = document.createElement("span")
   mark.className = "atlas-pin__mark"

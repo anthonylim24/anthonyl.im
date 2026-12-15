@@ -86,8 +86,6 @@
       display:flex;
       flex-wrap:wrap;
       gap:.5rem;
-      & button:first-child {background:#ffcf9b;color:#10192b;border-color:transparent;}
-      & button:first-child:hover {background:#ffe1bf;}
     }
   }
   & .trips-workspace[data-board] {
@@ -102,6 +100,11 @@
       min-height:clamp(17rem,32svh,24rem);
       padding:2rem var(--orbit-gutter);
       & :is(.trips-title-input,h1) {width:68%;}
+      &[data-long-title] :is(.trips-title-input,h1) {
+        width:100%;
+        --orbit-title-size:clamp(2rem,3.5vw,3.5rem);
+        line-height:1.15;
+      }
     }
     & .orbit-modes {margin-left:auto;}
     & .trips-ui-tabs {

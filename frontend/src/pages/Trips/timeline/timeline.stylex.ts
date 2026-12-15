@@ -21,8 +21,8 @@ export const timetable = stylex.create({
   now: { paddingLeft: "0.5rem" },
   label: { fontSize: "0.8125rem", letterSpacing: "0.02em", fontWeight: 600 },
   leg: {
-    paddingBlock: "0.25rem",
-    rowGap: "0.25rem",
+    paddingBlock: "0.125rem",
+    rowGap: 0,
     columnGap: "0.75rem",
     justifyContent: "space-between",
     overflowWrap: "anywhere",
@@ -39,8 +39,8 @@ export const timetable = stylex.create({
   clock: { lineHeight: "1.25rem" },
   nextName: { fontSize: { default: "1.75rem", [PHONE]: "1.5rem" }, lineHeight: 1.1 },
   nextTime: { color: "var(--ta)", fontWeight: 600 },
-  action: { paddingInline: "0.25rem", borderColor: "transparent", fontSize: "0.8125rem" },
-  marked: { backgroundColor: "var(--brand-soft)", color: "var(--trips-ink)", borderColor: "var(--brand)" },
+  action: { paddingInline: "0.375rem", fontSize: "0.8125rem" },
+  marked: { backgroundColor: "color-mix(in srgb, var(--brand-fill) 18%, var(--trips-canvas))", color: "var(--trips-ink)", borderColor: "var(--brand)" },
 
   // Keep the clock's top and bottom edges (including the dashed estimate).
   block: { borderRadius: 0, borderInlineWidth: 0 },

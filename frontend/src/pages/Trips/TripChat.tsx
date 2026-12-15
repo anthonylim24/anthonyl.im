@@ -1123,8 +1123,9 @@ function EmptyState({
                 transition={{ duration: 0.28, ease: EASE, delay: reduce ? 0 : 0.06 + i * 0.045 }}
               >
                 <button type="button" onClick={() => onPick(starter)} {...sx(c.starter)}>
-                  {orbit || starter.location ? <Icon {...sx(c.starterIcon)} strokeWidth={1.75} aria-hidden /> : null}
+                  {orbit && <Icon {...sx(c.starterIcon)} strokeWidth={1.75} aria-hidden />}
                   <span {...sx(c.starterLabel)}>{starter.label}</span>
+                  {!orbit && starter.location && <Icon {...sx(c.starterIcon)} strokeWidth={1.75} aria-hidden />}
                   {orbit ? (
                     <ArrowUpRight {...sx(c.starterGo)} strokeWidth={1.75} aria-hidden />
                   ) : (
