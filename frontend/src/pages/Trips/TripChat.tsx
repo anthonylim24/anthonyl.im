@@ -1,5 +1,5 @@
 import { personalize } from "./orbit/preferences"
-import { readLook } from "./orbit/look"
+import { readLook, useLook } from "./orbit/look"
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
@@ -186,6 +186,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
   const readToken = useLatestCallback(getToken)
   const authReady = useAuthReady()
   const reduce = useReducedMotion()
+  const orbit = useLook() === "orbit"
   const isDesktop = useMinWidth(768)
   // The trip is kept with the route id it was loaded for, so one trip's
   // document is never shown, sent or written under another's route.
@@ -935,6 +936,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
                     <div ref={scrollRef} {...sx(c.scroll)} style={{ WebkitOverflowScrolling: "touch" }}>
                       {messages.length === 0 ? (
                         <EmptyState
+                          orbit={orbit}
                           place={place}
                           starters={starters}
                           reduce={!!reduce}
@@ -950,7 +952,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
                               {...sx(c.userRow)}
                             >
                               <div {...sx(c.userCol)}>
-                                <div {...sx(c.userBubble)}>{m.content}</div>
+                                <div {...sx(orbit ? c.userBubble : c.question)}>{m.content}</div>
                                 {m.sharedLocation ? (
                                   <p {...sx(c.userMeta)}>
                                     <LocateFixed {...sx(c.icon12)} strokeWidth={1.75} aria-hidden />
@@ -962,6 +964,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
                           ) : (
                             <AssistantMessage
                               key={m.id}
+                              orbit={orbit}
                               message={m}
                               trip={trip}
                               dayId={dayId}
@@ -991,7 +994,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
                       {announce}
                     </p>
 
-                    <div {...sx(c.footer)}>
+                    <div {...sx(c.footer, !orbit && c.writingArea)}>
                       {readFailed ? (
                         <p role="alert" {...sx(c.composerNote)}>
                           Couldn’t open this trip, so places can’t be added to it from here.
@@ -1020,7 +1023,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
                         }}
                         {...sx(c.form)}
                       >
-                        <div {...sx(c.composer)}>
+                        <div {...sx(c.composer, orbit ? c.orbitComposer : c.writingLine)}>
                           <button
                             type="button"
                             onClick={() => {
@@ -1087,11 +1090,13 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
 }
 
 function EmptyState({
+  orbit,
   place,
   starters,
   reduce,
   onPick,
 }: {
+  orbit: boolean
   place?: string
   starters: Starter[]
   reduce: boolean
@@ -1103,7 +1108,7 @@ function EmptyState({
         Ask about <em {...sx(c.emptyEm)}>{place ?? "this trip"}</em>.
       </h3>
       <p {...sx(c.emptyCopy)}>
-        Suggested changes come as a card you can apply and undo.
+        Apply or undo suggested changes here.
       </p>
       {starters.length > 0 ? (
         <ul {...sx(c.starters)} aria-label="Suggested questions">
@@ -1118,9 +1123,13 @@ function EmptyState({
                 transition={{ duration: 0.28, ease: EASE, delay: reduce ? 0 : 0.06 + i * 0.045 }}
               >
                 <button type="button" onClick={() => onPick(starter)} {...sx(c.starter)}>
-                  <Icon {...sx(c.starterIcon)} strokeWidth={1.75} aria-hidden />
+                  {orbit || starter.location ? <Icon {...sx(c.starterIcon)} strokeWidth={1.75} aria-hidden /> : null}
                   <span {...sx(c.starterLabel)}>{starter.label}</span>
-                  <ArrowUpRight {...sx(c.starterGo)} strokeWidth={1.75} aria-hidden />
+                  {orbit ? (
+                    <ArrowUpRight {...sx(c.starterGo)} strokeWidth={1.75} aria-hidden />
+                  ) : (
+                    <ArrowUp {...sx(c.starterIcon)} strokeWidth={1.75} aria-hidden />
+                  )}
                 </button>
               </motion.li>
             )
