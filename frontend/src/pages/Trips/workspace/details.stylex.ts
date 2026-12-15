@@ -1,13 +1,48 @@
 import * as stylex from "@stylexjs/stylex"
 
-// Trip details: the "what happens to my plans" choices, the list of days a
-// new date range leaves out, and the status and time zone row.
+// Atlas stop and trip entries share the writing edge of the destination field.
 
 const HOVER = "@media (hover: hover)"
 const REDUCE = "@media (prefers-reduced-motion: reduce)"
 const ring = "0 0 0 2px var(--trips-raised), 0 0 0 4px var(--brand-ring)"
 
 export const d = stylex.create({
+  line: {
+    backgroundColor: "transparent",
+    borderRadius: 0,
+    borderWidth: "0 0 1px",
+    borderStyle: "solid",
+    borderColor: "color-mix(in srgb, var(--trips-ink-secondary) 75%, var(--trips-canvas))",
+    paddingInline: "0.375rem",
+    ":focus-within": { borderColor: "transparent", boxShadow: "inset 0 0 0 2px var(--brand-ring)" },
+  },
+  writing: {
+    paddingBlock: "0.625rem",
+    minHeight: "2.75rem",
+    minWidth: 0,
+    lineHeight: 1.4,
+    "::placeholder": { color: "var(--trips-ink-secondary)" },
+    ":disabled": { opacity: 0.55 },
+  },
+  composer: { minHeight: "3.25rem" },
+  contents: { display: "contents" },
+  pinned: { backgroundColor: "transparent", borderWidth: 0, padding: "0.5rem 0.375rem 0" },
+  addField: { borderWidth: 0, paddingInline: "0.375rem", fontWeight: 600 },
+  form: { gap: "1.25rem", overflowWrap: "anywhere" },
+  orbitForm: { gap: "1.125rem" },
+  action: { whiteSpace: "normal", lineHeight: 1.3, overflowWrap: "anywhere" },
+  day: {
+    borderRadius: 0,
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: "var(--trips-line)",
+    paddingInline: "0.375rem",
+  },
+  picked: {
+    backgroundColor: "var(--brand-soft)",
+    [HOVER]: { ":hover": { backgroundColor: "var(--brand-soft)" } },
+  },
+  date: { fontFamily: "var(--trips-mono)", fontSize: "0.875rem", fontVariantNumeric: "tabular-nums", fontWeight: 400 },
   choices: { display: "grid", gap: "0.5rem", marginTop: "0.75rem" },
   choice: {
     display: "flex",
@@ -15,20 +50,26 @@ export const d = stylex.create({
     gap: "0.75rem",
     width: "100%",
     minHeight: "2.75rem",
+    color: "var(--trips-ink)",
+    textAlign: "left",
+    cursor: "pointer",
+    outline: "none",
+    ":focus-visible": { boxShadow: ring },
+    ":disabled": { opacity: 0.5, cursor: "not-allowed" },
+  },
+  planRow: {
+    padding: "0.5rem 0.375rem",
+    [HOVER]: { ":hover": { backgroundColor: "var(--trips-wash)" } },
+  },
+  orbitChoice: {
     padding: "0.75rem 0.875rem",
     borderRadius: "var(--trips-radius-sm)",
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: "var(--trips-line-strong)",
     backgroundColor: "var(--trips-raised)",
-    color: "var(--trips-ink)",
-    textAlign: "left",
-    cursor: "pointer",
-    outline: "none",
     transitionProperty: "border-color, background-color",
     transitionDuration: "160ms",
-    ":focus-visible": { boxShadow: ring },
-    ":disabled": { opacity: 0.5, cursor: "not-allowed" },
     [HOVER]: { ":hover": { borderColor: "var(--trips-ink)" } },
     [REDUCE]: { transitionDuration: "0ms" },
   },
@@ -46,10 +87,18 @@ export const d = stylex.create({
     borderColor: "var(--trips-ink-tertiary)",
   },
   dotOn: { borderColor: "var(--trips-ink)", backgroundColor: "var(--trips-ink)", boxShadow: "inset 0 0 0 3px var(--trips-raised)" },
-  choiceText: { display: "flex", flexDirection: "column", gap: "0.125rem", minWidth: 0 },
+  choiceText: { gap: "0.375rem" },
+  orbitChoiceText: { gap: "0.125rem" },
   choiceTitle: { fontSize: "0.9375rem", fontWeight: 600, overflowWrap: "anywhere" },
   choiceHint: { fontSize: "0.8125rem", lineHeight: 1.45, color: "var(--trips-ink-secondary)", overflowWrap: "anywhere" },
   outside: {
+    marginTop: "1rem",
+    paddingTop: "1rem",
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: "var(--trips-line)",
+  },
+  orbitOutside: {
     marginTop: "0.875rem",
     padding: "0.875rem 1rem",
     borderRadius: "var(--trips-radius-sm)",
