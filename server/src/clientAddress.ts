@@ -16,6 +16,9 @@
 
 type Env = Record<string, string | undefined>;
 
+/** Set by the anthonyl.im zone's Transform Rule; never forwarded upstream. */
+export const ORIGIN_AUTH_HEADER = "x-origin-auth";
+
 /**
  * Cloudflare's published ranges (https://www.cloudflare.com/ips/), last
  * changed in 2021. A range missing from here makes its visitors share one
