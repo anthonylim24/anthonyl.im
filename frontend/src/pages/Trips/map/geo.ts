@@ -4,6 +4,7 @@ import { addressLocality, streetLine } from "../ideas/address"
 import { ideaName } from "../ideas/contract"
 import { themeLabel, themeOf } from "../ideas/themes"
 import type { ItineraryItem, Trip, TripDay } from "../types"
+import { HEART_REACH } from "./ideaFolds"
 
 // Pure geometry + pin derivation for the Trips map. No MapLibre imports, so
 // pages and tests can use it without loading the map chunk.
@@ -376,7 +377,7 @@ interface ScreenPin {
  * ("1 2 3 4", never "2 3 4 1"), and centered on where they stand, so a row
  * stays inside the frame the camera fitted to the points.
  */
-export function spreadPins(pins: readonly ScreenPin[], width = 30, height = 26): Map<string, number> {
+export function spreadPins(pins: readonly ScreenPin[], width = 30, height = 26, frameWidth?: number): Map<string, number> {
   const placed: Array<{ pin: ScreenPin; x: number; row: number }> = []
   let rows = 0
   for (const pin of [...pins].sort((a, b) => a.x - b.x || a.rank - b.rank)) {
@@ -399,10 +400,153 @@ export function spreadPins(pins: readonly ScreenPin[], width = 30, height = 26):
     const slots = members.map((p) => p.x).sort((a, b) => a - b)
     const byRank = [...members].sort((a, b) => a.pin.rank - b.pin.rank || a.pin.x - b.pin.x)
     // Move the row so its middle sits over the middle of the pins it holds.
-    const shift = (members.reduce((sum, p) => sum + p.pin.x, 0) - slots.reduce((sum, x) => sum + x, 0)) / members.length
+    let shift = (members.reduce((sum, p) => sum + p.pin.x, 0) - slots.reduce((sum, x) => sum + x, 0)) / members.length
+    // A centered row can hang off the edge of a small, fitted preview.
+    if (frameWidth !== undefined) {
+      const left = width / 2 - slots[0]!
+      const right = frameWidth - width / 2 - slots[slots.length - 1]!
+      if (left <= right) shift = Math.max(left, Math.min(right, shift))
+    }
     byRank.forEach((p, i) => offsets.set(p.pin.id, Math.round(slots[i]! + shift - p.pin.x)))
   }
   return offsets
+}
+
+/** Sweep the blocked intervals, considering the closest point in each free gap.
+ * Two intervals touching at their endpoints leave exactly one usable point. */
+function nearestGap(start: number, blocked: { min: number; max: number }[], size: number, margin: number): number | undefined {
+  let cursor = size ? margin : -Infinity
+  const end = size ? size - margin : Infinity
+  let best: number | undefined
+  const consider = (limit: number) => {
+    if (cursor > limit) return
+    const point = Math.max(cursor, Math.min(start, limit))
+    if (best === undefined || Math.abs(point - start) <= Math.abs(best - start)) best = point
+  }
+  for (const { min, max } of blocked.sort((a, b) => a.min - b.min)) {
+    if (min >= end) break
+    consider(min)
+    cursor = Math.max(cursor, max)
+  }
+  consider(end)
+  return best
+}
+
+/** A check-in's raised glyph can reach the stop in the row above. Check
+ * the final row positions, including the 1.3× selected state. Only move
+ * the check-in, to the nearest free gap on either side of its number. */
+export function spreadStops(pins: readonly (ScreenPin & { lodging?: boolean })[], frameWidth: number, overlays: readonly MapBox[] = []): Map<string, number> {
+  const offsets = spreadPins(pins)
+  const center = (pin: ScreenPin) => pin.x + (offsets.get(pin.id) ?? 0)
+  for (const stop of pins) {
+    if (!stop.lodging) continue
+    const nearby = pins.filter((other) => {
+      if (other === stop) return false
+      const dy = other.y - stop.y
+      return dy > -74 && dy < (other.lodging ? 74 : 40)
+    }).map(center)
+    const x = center(stop)
+    // A row already spaced at one pin diameter keeps its route order.
+    if (!nearby.some((other) => Math.abs(other - x) < 29.5)) continue
+    if (frameWidth && (x < 0 || x > frameWidth)) continue
+    const blocked = nearby.map((pos) => ({ min: pos - 38, max: pos + 38 }))
+    for (const box of overlays) {
+      if (stop.y > box.top && stop.y - 82 < box.bottom) blocked.push({ min: box.left - 19, max: box.right + 19 })
+    }
+    offsets.set(stop.id, (nearestGap(x, blocked, frameWidth, 19) ?? x) - stop.x)
+  }
+  return offsets
+}
+
+export type MapBox = { top: number; right: number; bottom: number; left: number }
+
+/** Each box blocks heart centers within one touch radius of its edges.
+ * Reserve the full target so taps inside a neighboring disc stay on it. */
+function placeHeart(x: number, y: number, occupied: MapBox[], width: number, height: number) {
+  const reach = HEART_REACH
+  if ((width > 0 && (x < 0 || x > width)) || (height > 0 && (y < 0 || y > height))) return { x, y }
+  const gapAt = (column: number) => {
+    const blocked = occupied
+      .filter(({ left, right }) => column > left - reach && column < right + reach)
+      .map(({ top, bottom }) => ({ min: top - reach, max: bottom + reach }))
+    return nearestGap(y, blocked, height, reach)
+  }
+  let left = width >= reach * 2 ? Math.max(reach, Math.min(x, width - reach)) : x
+  let top = gapAt(left)
+  // A full column can only open up at the edge of an obstacle.
+  if (top === undefined) {
+    const edges = occupied.flatMap((box) => [box.left - reach, box.right + reach])
+    for (const edge of edges.sort((a, b) => Math.abs(a - x) - Math.abs(b - x))) {
+      if (edge < reach || edge > width - reach) continue
+      top = gapAt(edge)
+      if (top !== undefined) {
+        left = edge
+        break
+      }
+    }
+  }
+  if (top === undefined) return undefined
+  occupied.push({ left: left - reach, right: left + reach, top: top - reach, bottom: top + reach })
+  return { x: left, y: top }
+}
+
+type HeartPoint = { x: number; y: number }
+
+/** Prefer each projected position. If an early heart splits the only gap,
+ * repack from the top left, filling one column at a time. Only use the
+ * repacked layout when it makes more hearts reachable. */
+export function placeHearts(points: HeartPoint[], obstacles: MapBox[], width: number, height: number) {
+  const occupied = [...obstacles]
+  const placed = points.map(({ x, y }) => placeHeart(x, y, occupied, width, height))
+  if (placed.every((point) => point !== undefined)) return placed
+
+  const visible = points.map(({ x, y }, index) => ({ x, y, index }))
+    .filter(({ x, y }) => x >= 0 && x <= width && y >= 0 && y <= height)
+    .sort((a, b) => a.x - b.x || a.y - b.y)
+  const boxes = [...obstacles]
+  const slots: HeartPoint[] = []
+  for (let i = 0; i < visible.length; i++) {
+    const slot = placeHeart(HEART_REACH, HEART_REACH, boxes, width, height)
+    if (!slot) break
+    slots.push(slot)
+  }
+  if (slots.length > occupied.length - obstacles.length) {
+    visible.forEach(({ index }, i) => { placed[index] = slots[i] })
+  }
+  // An unassigned slot stays absent until a pan, zoom or card change frees
+  // room. Giving it any occupied position would steal another marker's taps.
+  return placed
+}
+
+export function numberedDestination(pin: AtlasPin): boolean {
+  return Boolean(pin.label) && (pin.variant === "dot" || pin.variant === "trip")
+}
+
+/** Check the final rows, since centering one can move a badge into another.
+ * Only crowded charts need the nearest free grid slot instead of a row. */
+export function placeBadges(pins: readonly ScreenPin[], width: number, height: number): ScreenPin[] {
+  const step = 24
+  const offsets = spreadPins(pins, step, step, width)
+  const placed = pins.map((pin) => ({ ...pin, x: pin.x + (offsets.get(pin.id) ?? 0) }))
+  const clear = placed.every(({ x, y }, i) =>
+    x >= 11 && x <= width - 11 && y >= 11 && y <= height - 11 &&
+    placed.every((p, j) => i === j || Math.abs(p.x - x) >= 23 || Math.abs(p.y - y) >= 23))
+  if (clear) return placed
+
+  const columns = Math.max(1, Math.floor(width / step))
+  const rows = Math.max(Math.ceil(pins.length / columns), Math.floor(height / step))
+  const slots = Array.from({ length: columns * rows }, (_, i) => ({
+    x: (i % columns + 0.5) * width / columns,
+    y: (Math.floor(i / columns) + 0.5) * height / rows,
+  }))
+  return pins.map((pin) => {
+    const distance = (slot: { x: number; y: number }) => Math.hypot(slot.x - pin.x, slot.y - pin.y)
+    let best = 0
+    for (let i = 1; i < slots.length; i++) {
+      if (distance(slots[i]!) < distance(slots[best]!)) best = i
+    }
+    return { ...pin, ...slots.splice(best, 1)[0] }
+  })
 }
 
 /** A neighborhood drawn on the map: OpenStreetMap's boundary, or a shape drawn around its stops (`approximate`). */

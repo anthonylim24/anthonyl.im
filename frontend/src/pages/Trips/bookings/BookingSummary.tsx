@@ -31,7 +31,7 @@ export function BookingSummaryLines({ item, trip, day, withStatus = false }: Pro
           <Parts parts={line.split(" · ")} />
         </span>
       ))}
-      {status !== "confirmed" && <span {...sx(bk.line)}>{STATUS_NOTE[status]}</span>}
+      {status !== "confirmed" && <span {...sx(bk.line, bk.unconfirmed)}>{STATUS_NOTE[status]}</span>}
     </span>
   )
 }
@@ -65,7 +65,7 @@ export function BookingSummary({ item, trip, day }: Props) {
               <dt {...sx(bk.factLabel)}>Contact</dt>
               <dd {...sx(bk.factValue)}>
                 {call ? (
-                  <a href={call} {...sx(a.link, a.wrap)}>
+                  <a href={call} {...sx(a.link, a.wrap, bk.factLink)}>
                     {contact}
                   </a>
                 ) : (
@@ -78,7 +78,7 @@ export function BookingSummary({ item, trip, day }: Props) {
             <>
               <dt {...sx(bk.factLabel)}>Booking</dt>
               <dd {...sx(bk.factValue)}>
-                <a href={url} target="_blank" rel="noreferrer noopener" {...sx(a.link, a.wrap, "ph-no-capture")}>
+                <a href={url} target="_blank" rel="noreferrer noopener" {...sx(a.link, a.wrap, bk.factLink, "ph-no-capture")}>
                   {linkHost(url)}
                   <ExternalLink size={12} strokeWidth={2} aria-hidden style={{ display: "inline", marginLeft: 4, verticalAlign: "-1px" }} />
                 </a>
@@ -102,7 +102,7 @@ function CopyButton({ text }: { text: string }) {
     <>
       <button
         type="button"
-        {...sx(a.iconBtn, a.iconBtnSm)}
+        {...sx(a.iconBtn)}
         aria-label={`Copy confirmation ${text}`}
         onClick={() => void copyText(text).then((result) => setSaid(result === "copied" ? "Copied" : "Couldn’t copy"))}
       >

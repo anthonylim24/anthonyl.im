@@ -15,7 +15,7 @@ const statuses = {
   saving: "Saving your travel style…",
   unavailable: "Couldn’t check your account. Reconnect before saving.",
   retry: "Couldn’t save. Your selection is still here.",
-  uncached: "Saved online. Allow browser storage to use these choices in Ask.",
+  uncached: "Saved online. Allow browser storage to use these choices with the concierge.",
 }
 
 export function Taste({ trip, profile, online }: {trip: Trip; profile: ReturnType<typeof useTravelStyle>; online: boolean}) {
@@ -32,7 +32,7 @@ export function Taste({ trip, profile, online }: {trip: Trip; profile: ReturnTyp
     <aside>
       <small><Compass size={18} aria-hidden/> Personal settings</small>
       <h3>Set your own pace</h3>
-      <p>Save your preferences across devices. Ask includes them in new Orbit concierge questions. Your travel companions can’t see your profile.</p>
+      <p>Save your preferences across devices. The concierge uses them when you ask a question. Your travel companions can’t see your profile.</p>
       {likes.size>0 && <p>Trip highlights · {[...likes].map(themeLabel).join(" · ")}</p>}
     </aside>
     <div className="voy-style-fields">

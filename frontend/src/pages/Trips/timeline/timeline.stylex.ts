@@ -14,6 +14,40 @@ const TRACK = { default: "4.75rem", [PHONE]: "4.1875rem" }
 /** Where the sun's mark sits, measured from the stops (its line starts there, clear of the rain band). */
 const SUN_MARK = { default: "-1.75rem", [PHONE]: "-1.6875rem" }
 
+// Atlas uses one route through the list, the travel legs and today's clock.
+export const timetable = stylex.create({
+  selected: { color: "var(--trips-ink)", boxShadow: "inset 0 -2px var(--brand-fill)" },
+  path: { backgroundImage: "none", backgroundColor: "var(--trips-line-strong)" },
+  now: { paddingLeft: "0.5rem" },
+  label: { fontSize: "0.8125rem", letterSpacing: "0.02em", fontWeight: 600 },
+  leg: {
+    paddingBlock: "0.125rem",
+    rowGap: 0,
+    columnGap: "0.75rem",
+    justifyContent: "space-between",
+    overflowWrap: "anywhere",
+  },
+  conflict: { color: "var(--trips-danger)" },
+
+  // Keep the first line of the clock and title level with the pin even as notes wrap.
+  row: { borderRadius: 0 },
+  highlighted: { backgroundColor: "var(--trips-wash)" },
+  head: { alignItems: "flex-start" },
+  details: { alignItems: "flex-start", paddingTop: "0.875rem" },
+  grip: { marginBlock: "-0.5rem" },
+  menu: { marginTop: "0.375rem" },
+  clock: { lineHeight: "1.25rem" },
+  nextName: { fontSize: { default: "1.75rem", [PHONE]: "1.5rem" }, lineHeight: 1.1 },
+  nextTime: { color: "var(--ta)", fontWeight: 600 },
+  action: { paddingInline: "0.375rem", fontSize: "0.8125rem" },
+  marked: { backgroundColor: "color-mix(in srgb, var(--brand-fill) 18%, var(--trips-canvas))", color: "var(--trips-ink)", borderColor: "var(--brand)" },
+
+  // Keep the clock's top and bottom edges (including the dashed estimate).
+  block: { borderRadius: 0, borderInlineWidth: 0 },
+  active: { borderColor: "var(--trips-ink)", backgroundColor: "var(--trips-wash)" },
+  connector: { top: 0, bottom: 0, borderLeftStyle: "solid" },
+})
+
 export const tl = stylex.create({
   root: { display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 },
 

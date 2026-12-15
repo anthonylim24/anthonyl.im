@@ -82,9 +82,9 @@ function Connection({ clientId, ...props }: SessionProps & { clientId: string })
     setNotice("Gmail access expired. Connect again to resume.")
   }
 
-  if (!expanded) return <div className="voy-row">
+  if (!expanded) return <div className="voy-row voy-gmail">
     <Choice disabled={!props.online} onClick={()=>void connect()}><MailTray size={17} aria-hidden/>Set up Gmail sync</Choice>
-    <small>Optional · Read-only</small>
+    <span>Read-only access</span>
   </div>
 
   return <section aria-label="Gmail confirmations" className="orbit-inbox ph-no-capture sentry-block">
@@ -93,7 +93,7 @@ function Connection({ clientId, ...props }: SessionProps & { clientId: string })
       {grant && <Choice onClick={()=>void disconnect()}>Disconnect and revoke</Choice>}
     </div>
     {grant ? <Queue key={props.query} grant={grant} {...props} onExpire={expire}/> : <>
-      <p>Google grants read-only access to your entire mailbox. Trips checks travel-related subjects every five minutes while Wallet is visible. Only Review opens a message. Nothing goes to AI until you choose Find bookings.</p>
+      <p>Google grants read-only access to your entire mailbox. Trips checks travel-related subjects every five minutes while Wallet is visible. Only Review opens a message. Nothing goes to AI until you choose Extract bookings.</p>
       <p>Leaving Wallet clears this connection and the list on this device. Google keeps your permission until you revoke it. Disconnecting revokes all access for this Google app.</p>
       <div className="voy-row">
         <Choice disabled={!props.online || stage !== "idle"} onClick={()=>void connect()}>

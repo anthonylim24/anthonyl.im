@@ -1,7 +1,10 @@
 /* Orbit follows the Trips shell onto Radix portals, the concierge and the
    flight controls. Paper exports deliberately keep a white background. */
 :root[data-trips-look="orbit"] {
-  --orbit-space: #edf3fa;
+  --orbit-control: 12px;
+  --orbit-panel-radius: 20px;
+  --orbit-gutter-x: clamp(1.25rem, 4vw, 3rem);
+  --orbit-space: #f9fafb;
   --orbit-glow: #d8e9fa;
   --orbit-path: #8a481b;
   --orbit-highlight: #ffbc80;
@@ -12,10 +15,10 @@
   --orbit-halo: rgb(41 106 178 / .12);
 }
 :root.dark[data-trips-look="orbit"] {
-  --orbit-space: #050e1a;
+  --orbit-space: #0d1522;
   --orbit-glow: #102a49;
   --orbit-path: #ffbc80;
-  --orbit-panel: #0c1c30;
+  --orbit-panel: #172232;
   --orbit-glint: rgb(175 212 255 / .065);
   --orbit-border: #56728f;
   --orbit-halo: rgb(120 183 255 / .12);
@@ -37,15 +40,16 @@
   --trips-line-strong: rgb(31 68 108 / .37);
   --trips-wash: rgb(51 106 158 / .1);
   --trips-selected-edge: #677f99;
-  --trips-shadow: rgb(0 26 70 / .15);
-  --trips-shadow-1: 0 0 0 1px var(--trips-line), inset 0 1px var(--orbit-glint);
-  --trips-shadow-2: 0 0 0 1px var(--trips-line), 0 12px 32px -18px var(--trips-shadow);
-  --trips-shadow-3: 0 0 0 1px var(--trips-line), 0 28px 80px -18px var(--trips-shadow);
+  --trips-shadow: transparent;
+  --trips-shadow-1: 0 0 0 1px var(--trips-line);
+  --trips-shadow-2: var(--trips-shadow-1);
+  --trips-shadow-3: var(--trips-shadow-1);
+  font-variant-numeric: tabular-nums;
   --trips-scrim: rgb(1 10 25 / .55);
-  --trips-radius: 9px;
+  --trips-radius: var(--orbit-control);
   --trips-radius-sm: 6px;
-  --trips-radius-lg: 12px;
-  --trips-field-radius: 4px;
+  --trips-radius-lg: var(--orbit-panel-radius);
+  --trips-field-radius: var(--orbit-control);
   --trips-display: "Inter", "Inter Fallback", system-ui, sans-serif;
   --trips-heading-spacing: -.048em;
   --trips-heading-weight: 560;
@@ -62,34 +66,30 @@
 }
 :root.dark[data-trips-look="orbit"] .trips:not(.trips-print-root,.trips-recap-print-root) {
   --trips-raised: #142a43;
-  --trips-sunken: #071422;
-  --trips-ink: #edf6ff;
-  --trips-ink-secondary: #c2d6ed;
+  --trips-sunken: #101b2a;
+  --trips-ink: #faf9f6;
+  --trips-ink-secondary: #b5bfce;
   --trips-ink-tertiary: #a1bad5;
   --trips-ink-faint: #90a9c4;
   --trips-line: rgb(172 209 255 / .16);
   --trips-line-strong: rgb(172 209 255 / .36);
   --trips-selected-edge: #6887a9;
   --trips-wash: rgb(146 196 255 / .115);
-  --trips-shadow: rgb(0 5 16 / .62);
   --trips-scrim: rgb(0 7 17 / .68);
   --brand-soft: rgb(255 188 128 / .13);
 }
 @media screen {
   :root[data-trips-look="orbit"] {
-    & .trips-shell {
-      background-image: radial-gradient(ellipse at 80% 0%,var(--orbit-glow),transparent 62%);
-      background-size: 100% 52rem;
-      background-repeat: no-repeat;
-    }
+    & .trips-shell {background:var(--orbit-space);}
     & .trips-topbar {
-      background: color-mix(in srgb,var(--orbit-space) 90%,transparent);
+      background:var(--orbit-space);
+      backdrop-filter:none;
       border-color: var(--trips-line);
     }
     & .trips-home { font-weight: 670; letter-spacing: -.065em; text-transform: lowercase; font-size: 1.75rem; }
     & .trips-look-switch { color: var(--brand); background: var(--brand-soft); }
     & .trips :is(h1,h2,h3,h4) { text-wrap: balance; overflow-wrap:anywhere; }
-    & .trips :is(h1,h2) { letter-spacing: -.045em; font-weight: 560; line-height: 1.12; }
+    & .trips :is(h1,h2) { letter-spacing: -.005em; font-weight: 560; line-height: 1.12; }
     & .trips :is(h3,h4) { letter-spacing: -.023em; }
     & .trips :is(button,a,select,[tabindex]):focus-visible {
       outline: 2px solid var(--brand-ring);
@@ -107,7 +107,7 @@
     & .trips-dialog, & .trip-chat-panel {
       background-image: radial-gradient(ellipse 90% 14rem at top right,var(--orbit-halo),transparent);
     }
-    & .trips-scrim {backdrop-filter:blur(6px)}
+    & .trips-scrim {backdrop-filter:none}
     & .trips-dialog-foot { background:var(--trips-surface); border-color:var(--trips-line); }
     & .trips :is([role=menuitem],[role=option])[data-highlighted] { background-color:var(--trips-wash); }
     & .trips-gate {
@@ -126,32 +126,34 @@
       margin:1rem 0;
     }
 
-    & :is(.trips-orbit-cover,.trips-library-cover) {
+    & .trips-library-cover {
       isolation:isolate;
       background-color:var(--orbit-glow);
-      border:1px solid var(--trips-line-strong);
     }
     & .trips-library-head { border-top:1px solid var(--trips-line); padding-top:2rem; }
     & .trips-library-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,28rem),1fr)); gap:1rem; }
     & .trips-library-card {
+      animation:none;
+      transform:none;
+      transition:none;
       display:grid;
       grid-template-columns:clamp(6rem,10vw,9rem) minmax(0,1fr);
       grid-template-rows:1fr auto;
-      padding:.625rem;
-      background:linear-gradient(110deg,var(--orbit-glint),transparent),var(--trips-surface);
+      padding:0;
+      background:var(--trips-surface);
     }
     & .trips-library-cover {
       grid-row:span 2;
       aspect-ratio:auto;
-      border-radius:1rem;
+      border-radius:var(--trips-radius-lg) 0 0 var(--trips-radius-lg);
       min-height:9rem;
     }
     & .trips-library-cover > :is(img,svg) { position:absolute; inset:0; }
-    & .trips-library-badges { flex-wrap:wrap; top:.45rem; left:.4rem; right:.4rem; gap:.25rem; }
-    & .trips-library-badges > span { font-size:.625rem; letter-spacing:.045em; padding-inline:.25rem; white-space:normal; }
-    & .trips-library-body { padding:.6rem 1rem .3rem; }
+    & .trips-library-badges { flex-wrap:wrap; top:.5rem; left:.5rem; right:.5rem; gap:.25rem; }
+    & .trips-library-badges > span { backdrop-filter:none; background:var(--trips-surface); border-radius:4px; font-size:.625rem; letter-spacing:.045em; padding-inline:.25rem; white-space:normal; }
+    & .trips-library-body { padding:1rem 1rem .5rem; }
     & .trips-library-title { font-size:clamp(1.125rem,2vw,1.5rem); line-height:1.17; }
-    & .trips-library-foot { padding:0 .25rem 0 1rem; flex-wrap:wrap; }
+    & .trips-library-foot { padding:0 .5rem .5rem 1rem; flex-wrap:wrap; }
     & .trips-library-foot > span:first-child { flex-wrap:wrap; }
     & .trips-library-add { min-height:10rem; border-color:var(--orbit-border); }
 
@@ -168,14 +170,14 @@
     & .trips-work-actions > button {padding-inline:.625rem;}
     & .trips-ui-rail {
       background:var(--trips-surface);
-      box-shadow:0 8px 18px -12px var(--trips-shadow);
+      box-shadow:none;
       border-color:var(--trips-line);
     }
     & .trips-ui-rail a { border-radius:.875rem; height:3.25rem; }
     & .trips-ui-rail a:not([aria-current]):hover { background:var(--trips-wash); }
     & .trips-ui-rail a[aria-current], & .trips-ui-segment [aria-checked=true] {
-      background:var(--trips-action);
-      color:var(--trips-on-action);
+      background:var(--trips-wash);
+      color:var(--trips-ink);
     }
     & .trips-ui-rail a[aria-current] span { color:inherit; }
     & .trips-ui-rail a span:last-child { font-size:1.12rem; font-weight:600; }
@@ -242,7 +244,7 @@
     & .trips-sheet {background-color:var(--trips-canvas);}
     & .trips-map {background:var(--trips-sunken);}
     & .trips-ui-dock {background:var(--trips-surface);border-color:var(--trips-line);}
-    & .trips-fab {background:var(--trips-action);color:var(--trips-on-action);box-shadow:0 8px 24px -8px var(--trips-shadow);}
+    & .trips-fab {background:var(--trips-surface);color:var(--trips-ink);border:1px solid var(--trips-line);box-shadow:none;}
     & .trip-chat-panel {border-radius:var(--trips-radius-lg);}
     & .trip-chat-panel > header {border-bottom:1px solid var(--trips-line);}
     & .trip-chat-panel h2 {font-size:1.4rem;}

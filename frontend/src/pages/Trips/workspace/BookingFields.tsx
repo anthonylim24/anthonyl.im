@@ -69,6 +69,7 @@ export function BookingFields({ item, onChange, trip, day, disabled, details }: 
         placeholder={extra.placeholder}
         code={extra.code}
         wide={extra.wide}
+        place={key === "from" || key === "to" ? key : undefined}
         disabled={disabled}
         onChange={(value) => set({ [key]: value || undefined })}
       />
@@ -82,6 +83,7 @@ export function BookingFields({ item, onChange, trip, day, disabled, details }: 
         value={r[key] ?? ""}
         max={LIMITS.bookingPlace}
         placeholder={placeholder}
+        place={key}
         code
         disabled={disabled}
         normalize={(value) => (/^[a-z]{3}$/i.test(value.trim()) ? value.trim().toUpperCase() : value)}
@@ -89,11 +91,19 @@ export function BookingFields({ item, onChange, trip, day, disabled, details }: 
       />
     )
   const time = (key: "time" | "endTime", label: string) => (
-    <TimeField key={key} label={label} value={item[key]} disabled={disabled} onChange={(value) => onChange({ [key]: value })} />
+    <TimeField
+      key={key}
+      label={label}
+      bookingSide={key === "time" ? "start" : "end"}
+      value={item[key]}
+      disabled={disabled}
+      onChange={(value) => onChange({ [key]: value })}
+    />
   )
   const endDate = (label: string) => (
     <SelectField
       key="endDate"
+      date
       label={label}
       value={r.endDate ?? ""}
       disabled={disabled}
@@ -112,7 +122,6 @@ export function BookingFields({ item, onChange, trip, day, disabled, details }: 
       time("time", "Departs"),
       time("endTime", "Lands"),
       endDate("Lands on"),
-      text("terminal", "Terminal", LIMITS.terminal, { placeholder: "e.g. 2" }),
       !waits("endTimezone") && (
         <ZoneField
           key="zone"
@@ -124,16 +133,22 @@ export function BookingFields({ item, onChange, trip, day, disabled, details }: 
           onChange={(endTimezone) => set({ endTimezone })}
         />
       ),
+      text("terminal", "Terminal", LIMITS.terminal, { placeholder: "e.g. 2" }),
       text("seat", "Seat", LIMITS.seat, { placeholder: "e.g. 14A", code: true }),
     ]
   } else if (form === "stay") {
-    specific = [time("time", "Check-in"), endDate("Check-out"), time("endTime", "Check-out time"), text("provider", words.provider, LIMITS.provider, { placeholder: "e.g. Booking.com" })]
+    specific = [
+      time("time", "Check-in"),
+      time("endTime", "Check-out time"),
+      endDate("Check-out"),
+      text("provider", words.provider, LIMITS.provider, { placeholder: "e.g. Booking.com", wide: true }),
+    ]
   } else if (form === "car") {
     specific = [
       text("provider", words.provider, LIMITS.provider, { placeholder: "e.g. Hertz", wide: true }),
       text("from", "Pick-up place", LIMITS.bookingPlace, { placeholder: "e.g. HNL airport desk" }),
-      time("time", "Pick-up"),
       text("to", "Drop-off place", LIMITS.bookingPlace, { placeholder: "Same as pick-up if empty" }),
+      time("time", "Pick-up"),
       time("endTime", "Drop-off"),
       endDate("Drop-off day"),
     ]
@@ -172,7 +187,7 @@ export function BookingFields({ item, onChange, trip, day, disabled, details }: 
         onChange={(status) => onChange(bookingStatusPatch(item, status))}
       />
       {specific}
-      {text("confirmation", "Confirmation", LIMITS.confirmation, { placeholder: "Code or reference", code: true })}
+      {text("confirmation", "Confirmation", LIMITS.confirmation, { placeholder: "Code or reference", code: true, wide: true })}
       {text("contact", "Contact", LIMITS.contact, { placeholder: "Phone or email", wide: true })}
       {!waits("url") && <LinkField value={r.url} disabled={disabled} onChange={(url) => set({ url })} />}
     </fieldset>
@@ -186,6 +201,7 @@ function TextField({
   placeholder,
   code,
   wide,
+  place,
   disabled,
   normalize,
   onChange,
@@ -196,13 +212,14 @@ function TextField({
   placeholder?: string
   code?: boolean
   wide?: boolean
+  place?: "from" | "to"
   disabled?: boolean
   /** Tidies the value when the field is left ("sfo" → "SFO"). */
   normalize?: (value: string) => string
   onChange: (value: string) => void
 }) {
   return (
-    <label {...sx(wide && bk.wide)}>
+    <label {...sx(wide && bk.wide, place === "from" && bk.start, place === "to" && bk.end)}>
       <span {...sx(s.miniLabel)}>{label}</span>
       <input
         value={value}
@@ -211,7 +228,7 @@ function TextField({
         placeholder={placeholder}
         autoComplete="off"
         spellCheck={code ? false : undefined}
-        {...sx(a.field, code && bk.code)}
+        {...sx(a.field, bk.rule, code && bk.code)}
         onChange={(event) => onChange(event.target.value)}
         onBlur={() => {
           const tidied = normalize?.(value)
@@ -226,19 +243,21 @@ function SelectField<V extends string>({
   label,
   value,
   options,
+  date,
   disabled,
   onChange,
 }: {
   label: string
   value: V
   options: { value: V; label: string }[]
+  date?: boolean
   disabled?: boolean
   onChange: (value: V) => void
 }) {
   return (
-    <label>
+    <label {...sx(date && bk.wide)}>
       <span {...sx(s.miniLabel)}>{label}</span>
-      <Select label={label} value={value} disabled={disabled} options={options} onChange={onChange} />
+      <Select label={label} triggerStyle={[bk.rule, date && bk.code]} value={value} disabled={disabled} options={options} onChange={onChange} />
     </label>
   )
 }
@@ -281,7 +300,7 @@ function LinkField({ value, disabled, onChange }: { value: string | undefined; d
         placeholder="https://…"
         aria-invalid={bad || undefined}
         aria-describedby={bad ? `${id}-error` : undefined}
-        {...sx(a.field)}
+        {...sx(a.field, bk.rule)}
         onChange={(event) => setText(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {

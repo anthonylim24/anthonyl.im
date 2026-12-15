@@ -32,7 +32,7 @@ import {
   type TimelineConflict,
   type TimelineGap,
 } from "./timeline"
-import { tl } from "./timeline.stylex"
+import { timetable, tl } from "./timeline.stylex"
 import { formatMinutes } from "./travel"
 
 export { ModeIcon }
@@ -53,6 +53,8 @@ function WetIcon({ spell, strong = false, label }: { spell: WetSpell; strong?: b
 export interface DayTimelineProps {
   trip: Trip
   day: TripDay
+  atlas?: boolean
+  nextId?: string
   activeId: string | null
   hotId: string | null
   onSelect: (itemId: string) => void
@@ -118,7 +120,7 @@ function stopButtons(root: HTMLElement | null): HTMLElement[] {
  * time worth knowing about and anything that doesn't fit. Stops with no time
  * (and places still to schedule) wait in an "Anytime" list underneath.
  */
-export function DayTimeline({ trip, day, activeId, hotId, onSelect, onEdit, onHover, now, forecast, fold: shared }: DayTimelineProps) {
+export function DayTimeline({ trip, day, atlas = true, nextId, activeId, hotId, onSelect, onEdit, onHover, now, forecast, fold: shared }: DayTimelineProps) {
   const rootRef = useRef<HTMLElement>(null)
   const baseId = useId()
   const [focusId, setFocusId] = useState<string | null>(null)
@@ -302,6 +304,11 @@ export function DayTimeline({ trip, day, activeId, hotId, onSelect, onEdit, onHo
     </span>
   )
 
+  const paper = atlas && timetable.block
+  const hover = atlas ? timetable.highlighted : tl.blockHot
+  const selection = atlas ? timetable.active : tl.blockActive
+  const warningInk = atlas && timetable.conflict
+
   const block = (b: TimelineBlock) => {
     const item = byId.get(b.itemId)
     if (!item) return null
@@ -374,14 +381,15 @@ export function DayTimeline({ trip, day, activeId, hotId, onSelect, onEdit, onHo
           {...sx(
             a.focusable,
             tl.block,
+            paper,
             stacked && tl.blockStacked,
             onEdit && tl.blockEditable,
             b.estimated && !b.departs && tl.blockEstimated,
             runsOn && tl.blockRunsOn,
             runsIn && tl.blockRunsIn,
             past && tl.blockPast,
-            hotId === item.id && tl.blockHot,
-            active && tl.blockActive,
+            hotId === item.id && hover,
+            active && selection,
           )}
         >
           {number ? (
@@ -391,7 +399,7 @@ export function DayTimeline({ trip, day, activeId, hotId, onSelect, onEdit, onHo
               <ItemIcon kind={item.kind} category={item.location?.category} reservationType={item.reservation?.type} size={12} strokeWidth={1.75} aria-hidden />
             </span>
           )}
-          <span {...sx(tl.time)}>
+          <span {...sx(tl.time, atlas && item.id === nextId && timetable.nextTime)}>
             {b.departs ? (
               `Departs ${stacked ? bareClock(b.start) : clockLabel(b.start)}`
             ) : b.estimated ? (
@@ -421,7 +429,7 @@ export function DayTimeline({ trip, day, activeId, hotId, onSelect, onEdit, onHo
             </span>
           )}
           {stopWarnings.length > 0 && (
-            <span {...sx(tl.warn)}>
+            <span {...sx(tl.warn, warningInk)}>
               <TriangleAlert size={12} strokeWidth={2} aria-hidden {...sx(tl.noShrink)} />
               <span {...sx(tl.warnText)}>
                 {stacked ? laneWarning(stopWarnings[0]!) : clash(stopWarnings[0]!)}
@@ -450,11 +458,11 @@ export function DayTimeline({ trip, day, activeId, hotId, onSelect, onEdit, onHo
     const wetLeg = g.travel === undefined ? null : wetDuring(sky.rain, leaveAt(g), g.to)
     return (
       <div key={`${g.afterId}>${g.beforeId}`} {...sx(tl.gap)} style={{ top, height: yAt(scale, g.to) - top }}>
-        <span {...sx(tl.gapLine, tight && tl.gapLineTight)} />
+        <span {...sx(tl.gapLine, atlas && timetable.connector, tight && tl.gapLineTight)} />
         <span {...sx(tl.gapLabel)}>
           <span {...sx(tl.gapRow)}>
             {g.travel && (
-              <span {...sx(tl.gapLeg, tight && tl.gapTight)}>
+              <span {...sx(tl.gapLeg, tight && (atlas ? timetable.conflict : tl.gapTight))}>
                 {tight ? <TriangleAlert size={12} strokeWidth={2} aria-hidden /> : <ModeIcon mode={g.travel.mode} />}
                 {g.travel.label}
                 {wetLeg && <WetIcon spell={wetLeg} label={weatherKind(wetLeg.code).sky === "snow" ? "in the snow" : "in the rain"} />}
@@ -485,7 +493,7 @@ export function DayTimeline({ trip, day, activeId, hotId, onSelect, onEdit, onHo
           aria-label={name}
           aria-current={active || undefined}
           {...events(id)}
-          {...sx(a.focusable, tl.block, tl.anyRow, onEdit && tl.blockEditable, hotId === id && tl.blockHot, active && tl.blockActive)}
+          {...sx(a.focusable, tl.block, paper, tl.anyRow, onEdit && tl.blockEditable, hotId === id && hover, active && selection)}
         >
           {number ? (
             <span {...sx(tl.badge, active && tl.badgeActive)}>{number}</span>
@@ -535,13 +543,13 @@ export function DayTimeline({ trip, day, activeId, hotId, onSelect, onEdit, onHo
           {(overlaps > 0 || tight > 0) && (
             <p {...sx(tl.summary)}>
               {overlaps > 0 && (
-                <span {...sx(tl.summaryPart, tl.summaryWarn)}>
+                <span {...sx(tl.summaryPart, tl.summaryWarn, warningInk)}>
                   <TriangleAlert size={12} strokeWidth={2} aria-hidden />
                   {plural(overlaps, "overlap")}
                 </span>
               )}
               {tight > 0 && (
-                <span {...sx(tl.summaryPart, tl.summaryWarn)}>
+                <span {...sx(tl.summaryPart, tl.summaryWarn, warningInk)}>
                   <TriangleAlert size={12} strokeWidth={2} aria-hidden />
                   {plural(tight, "tight leg")}
                 </span>

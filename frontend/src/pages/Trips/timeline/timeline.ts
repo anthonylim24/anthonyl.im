@@ -133,7 +133,8 @@ export function clockRange(from: number, to: number, style: "card" | "lane" | "p
 }
 
 /** How long a stop with no end time probably takes. Booking type wins over the place's category. */
-export function typicalMinutes(item: Pick<ItineraryItem, "kind" | "reservation" | "location">): number {
+export function typicalMinutes(item: Pick<ItineraryItem, "kind" | "reservation" | "location" | "intent">): number {
+  if (item.intent === "lunch") return 90
   const keys = [item.kind === "reservation" ? item.reservation?.type : undefined, item.location?.category]
   for (const key of keys) {
     const minutes = TYPICAL_MINUTES[key?.trim().toLowerCase() ?? ""]

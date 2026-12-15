@@ -3,7 +3,7 @@ import type { FeatureCollection } from "geojson"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { buildMapStyle } from "./mapStyle"
-import { centroid, distanceMeters, spanMeters, spreadPins, type AreaShape, type AtlasPin, type LngLat } from "./geo"
+import { centroid, distanceMeters, numberedDestination, placeBadges, placeHearts, spanMeters, spreadPins, spreadStops, type AreaShape, type AtlasPin, type LngLat } from "./geo"
 import { ideaHoverHandlers, type ReportIdeaHover } from "./ideaHover"
 import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 
@@ -15,6 +15,7 @@ import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 setWorkerUrl(workerUrl)
 
 export interface AtlasMapOptions {
+  labels?: boolean
   dark: boolean
   orbit?: boolean
   reducedMotion: boolean
@@ -188,7 +189,7 @@ function hotel(): SVGSVGElement {
   return svg
 }
 
-/** The hotel mark on a lodging stop's corner. Inside the body, so it lifts and scales with the pin. */
+/** The hotel mark above a lodging stop. Inside the body, so it lifts and scales with the pin. */
 function hotelMark(): HTMLSpanElement {
   const mark = document.createElement("span")
   mark.className = "atlas-pin__mark"
@@ -244,13 +245,17 @@ function applyPin(el: HTMLButtonElement, pin: AtlasPin) {
     if (!body.firstElementChild) body.replaceChildren(hotel())
     return
   }
-  if (pin.variant === "trip") body.textContent = pin.title
-  else body.replaceChildren(pin.label ?? "", ...(pin.lodging ? [hotelMark()] : []))
+  if (pin.variant === "trip") {
+    body.textContent = pin.title
+    if (pin.label) el.dataset.stopNumber = pin.label
+    else delete el.dataset.stopNumber
+  } else body.replaceChildren(pin.label ?? "", ...(pin.lodging ? [hotelMark()] : []))
   if (el.classList.contains("atlas-pin--flip-keep")) el.classList.add("atlas-pin--flip")
 }
 
 export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions): AtlasMapHandle {
   const { reducedMotion, ambient = false } = options
+  const labels = !ambient && options.labels !== false
   let orbit = options.orbit ?? false
   let dark = options.dark
   let destroyed = false
@@ -301,11 +306,12 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
 
   const map = new MapLibre({
     container,
-    style: buildMapStyle(dark, { labels: !ambient, orbit }),
+    style: buildMapStyle(dark, { labels, orbit }),
     center: options.center ? [options.center.lng, options.center.lat] : [12, 24],
     zoom: options.zoom ?? 1.4,
     interactive: true,
-    minZoom: 0.6,
+    // Small map previews need to fit a whole globe at their resting zoom.
+    minZoom: ambient ? -1.5 : Math.min(0.6, options.zoom ?? 0.6),
     maxZoom: 18.5,
     maxPitch: 70,
     attributionControl: false,
@@ -566,8 +572,10 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
   let chips = 0
   // Measured when the map is made and on each resize, where layout is already clean.
   let mid = container.clientWidth / 2
+  let height = container.clientHeight
   map.on("resize", () => {
     mid = container.clientWidth / 2
+    height = container.clientHeight
   })
   const placeLabels = () => {
     if (chips === 0) return
@@ -589,20 +597,44 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
   // number stays readable (and clickable) at the current zoom.
   const declutter = () => {
     if (measuring) return
-    const stops = [...pins.values()].filter((entry) => entry.pin.variant === "stop")
-    const offsets = spreadPins(
-      stops.map(({ pin }, i) => {
-        const at = map.project([pin.lng, pin.lat])
-        const rank = Number(pin.label)
-        return { id: pin.id, x: at.x, y: at.y, rank: Number.isFinite(rank) ? rank : i }
-      }),
-    )
-    for (const entry of stops) {
-      const dx = offsets.get(entry.pin.id) ?? 0
-      if (entry.marker.getOffset().x !== dx) entry.marker.setOffset([dx, 0])
+    const stops = [...pins.values()].filter(({ pin }) => pin.variant === "stop" || numberedDestination(pin))
+    if (!stops.length) return
+    // Named desktop badges stack vertically so the name of one city
+    // cannot cover its neighbor. The fitted thumbnail only has numbers.
+    const vertical = stops[0]!.pin.variant === "trip"
+    const compact = stops[0]!.pin.variant === "dot"
+    const screen = stops.map(({ pin }, i) => {
+      const { x, y } = map.project([pin.lng, pin.lat])
+      const rank = Number(pin.label)
+      return { id: pin.id, x: vertical ? y : x, y: vertical ? x : y, rank: Number.isFinite(rank) ? rank : i, lodging: pin.lodging }
+    })
+    const move = (marker: Marker, dx: number, dy: number) => {
+      const current = marker.getOffset()
+      if (current.x !== dx || current.y !== dy) marker.setOffset([dx, dy])
+    }
+    if (compact) {
+      // Leave 56px below the compact preview for the expanded credits.
+      const badges = placeBadges(screen, mid * 2, height - 56)
+      badges.forEach(({ x, y }, i) => move(stops[i]!.marker, x - screen[i]!.x, y - screen[i]!.y))
+      return
+    }
+    const overlays = screen.some((stop) => stop.lodging) ? overlayBoxes() : []
+    const offsets = vertical ? spreadPins(screen, 40, 240) : spreadStops(screen, mid * 2, overlays)
+    for (const { pin, marker } of stops) {
+      const delta = offsets.get(pin.id) ?? 0
+      move(marker, vertical ? 0 : delta, vertical ? delta : 0)
     }
   }
   map.on("moveend", declutter)
+
+  const overlayBoxes = () => {
+    const box = container.getBoundingClientRect()
+    return Array.from(options.overlays?.() ?? [], (el) => {
+      const at = el.getBoundingClientRect()
+      return { top: at.top - box.top, left: at.left - box.left, bottom: at.bottom - box.top, right: at.right - box.left }
+    }).filter(({ top, left, bottom, right }) =>
+      bottom > top && right > left && bottom > 0 && right > 0 && top < container.clientHeight && left < container.clientWidth)
+  }
 
   /**
    * The room a fold's zoom keeps around its hearts, past the map's own
@@ -615,16 +647,19 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     const own = { top: pad.top ?? 0, right: pad.right ?? 0, bottom: pad.bottom ?? 0, left: pad.left ?? 0 }
     const width = container.clientWidth
     const height = container.clientHeight
-    const inset = { top: own.top + FOLD_PADDING, right: own.right + FOLD_PADDING, bottom: own.bottom + FOLD_PADDING, left: own.left + FOLD_PADDING }
-    const room = (at: typeof inset) => Math.max(0, width - at.left - at.right) * Math.max(0, height - at.top - at.bottom)
-    const box = container.getBoundingClientRect()
-    for (const el of options.overlays?.() ?? []) {
-      const at = el.getBoundingClientRect()
-      const top = at.top - box.top
-      const left = at.left - box.left
-      const bottom = at.bottom - box.top
-      const right = at.right - box.left
-      if (at.width === 0 || at.height === 0 || bottom <= 0 || right <= 0 || top >= height || left >= width) continue
+    // Leave a target's width in both axes so a diagonal pair can unfold.
+    // When an overlay would leave a sliver, placeHearts clears it after zoom.
+    const minimum = HEART_REACH * 2
+    const margin = (span: number) => Math.max(0, Math.min(FOLD_PADDING, (span - minimum) / 2))
+    const dx = margin(width - own.left - own.right)
+    const dy = margin(height - own.top - own.bottom)
+    const inset = { top: own.top + dy, right: own.right + dx, bottom: own.bottom + dy, left: own.left + dx }
+    const room = (at: typeof inset) => {
+      const w = width - at.left - at.right
+      const h = height - at.top - at.bottom
+      return w >= minimum && h >= minimum ? w * h : 0
+    }
+    for (const { top, left, bottom, right } of overlayBoxes()) {
       const best = [
         { ...inset, top: Math.max(inset.top, bottom + HEART_REACH) },
         { ...inset, right: Math.max(inset.right, width - left + HEART_REACH) },
@@ -715,7 +750,8 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     if (measuring) return
     const shown = [...ideas.values()]
     const active = document.activeElement
-    const focused = shown.find((entry) => entry.el === active)?.pin.id ?? [...folds.values()].find((entry) => entry.el === active)?.ids[0]
+    const focusedIdea = shown.find((entry) => entry.el === active)
+    const focusedIds = focusedIdea ? [focusedIdea.pin.id] : [...folds.values()].find((entry) => entry.el === active)?.ids
     const screen = shown.map(({ pin }, rank) => {
       const at = map.project([pin.lng, pin.lat])
       return { id: pin.id, x: at.x, y: at.y, rank }
@@ -767,39 +803,50 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       folds.delete(key)
     }
     const spread = close ? new Map<string, number>() : spreadPins(screen)
-    // Hearts stand over the stops, so a heart on a stop's body steps down to
-    // the stop's foot: a tap on either body still lands on that pin.
-    const bodies = [...pins.values()].flatMap(({ pin, marker }) => {
-      if (pin.variant !== "stop" && pin.variant !== "hotel") return []
+    // Start with stop obstacles, then reserve each visible heart or fold.
+    if (!shown.length) return
+    const bodies = overlayBoxes()
+    for (const { pin, marker } of pins.values()) {
+      if (pin.variant !== "stop" && pin.variant !== "hotel") continue
       const at = map.project([pin.lng, pin.lat])
       const offset = marker.getOffset()
-      return [{ x: at.x + offset.x, y: at.y + offset.y - (pin.variant === "stop" ? STOP_BODY_RISE : 0) }]
-    })
-    const clearOf = (x: number, y: number) => {
-      let dy = 0
-      for (let pass = 0; pass < 3; pass++) {
-        const under = bodies.filter((body) => Math.abs(body.x - x) < HEART_REACH && Math.abs(body.y - (y + dy)) < HEART_REACH)
-        if (under.length === 0) break
-        dy = Math.max(...under.map((body) => body.y + HEART_REACH + 2 - y))
-      }
-      return Math.round(dy)
+      const x = at.x + offset.x
+      const y = at.y + offset.y - (pin.variant === "stop" ? STOP_BODY_RISE : 0)
+      // The numbered disc plus its outline, including the raised check-in mark.
+      bodies.push({ left: x - 16, right: x + 16, top: y - 16 - (pin.lodging ? 32 : 0), bottom: y + 16 })
     }
-    const place = (marker: Marker, x: number, y: number, dx: number) => {
-      const dy = clearOf(x + dx, y)
-      const now = marker.getOffset()
-      if (now.x !== dx || now.y !== dy) marker.setOffset([dx, dy])
-    }
+    const visible: { marker: Marker; el: HTMLElement; x: number; y: number; spreadX: number }[] = []
     shown.forEach((entry, rank) => {
-      if (!entry.el.classList.contains("atlas-pin--folded")) place(entry.marker, screen[rank]!.x, screen[rank]!.y, spread.get(entry.pin.id) ?? 0)
+      if (entry.el.classList.contains("atlas-pin--folded")) return
+      const { x, y } = screen[rank]!
+      visible.push({ marker: entry.marker, el: entry.el, x, y, spreadX: spread.get(entry.pin.id) ?? 0 })
     })
     for (const entry of folds.values()) {
-      const at = map.project([entry.at.lng, entry.at.lat])
-      place(entry.marker, at.x, at.y, 0)
+      const { x, y } = map.project([entry.at.lng, entry.at.lat])
+      visible.push({ marker: entry.marker, el: entry.el, x, y, spreadX: 0 })
     }
-    if (focused === undefined) return
-    const own = ideas.get(focused)
-    const now = own?.el.classList.contains("atlas-pin--folded") ? [...folds.values()].find((entry) => entry.ids.includes(focused))?.el : own?.el
-    if (now && now !== active) now.focus({ preventScroll: true })
+    const points = visible.map(({ x, y, spreadX }) => ({ x: x + spreadX, y }))
+    placeHearts(points, bodies, mid * 2, height).forEach((at, i) => {
+      const { marker, el, x, y } = visible[i]!
+      el.style.display = at ? "" : "none"
+      if (!at) return
+      const dx = at.x - x
+      const dy = at.y - y
+      const now = marker.getOffset()
+      if (now.x !== dx || now.y !== dy) marker.setOffset([dx, dy])
+    })
+    if (!focusedIds) return
+    // Repacking can leave the first member without a slot. Follow the first
+    // reachable member, including one represented by a smaller fold.
+    for (const id of focusedIds) {
+      const own = ideas.get(id)?.el
+      if (!own) continue
+      const now = own.classList.contains("atlas-pin--folded") ? [...folds.values()].find(entry => entry.ids.includes(id))?.el : own
+      if (!now || now.style.display === "none") continue
+      if (now !== active) now.focus({ preventScroll: true })
+      return
+    }
+    map.getCanvas().focus({ preventScroll: true })
   }
   map.on("moveend", refold)
   // A preview sits beside where its pin was: while the camera moves (a hover
@@ -882,6 +929,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
           pins.delete(pin.id)
         } else if (existing) {
           const moved = existing.pin.lat !== pin.lat || existing.pin.lng !== pin.lng
+          if (numberedDestination(existing.pin) && !numberedDestination(pin)) existing.marker.setOffset([0, 0])
           existing.pin = pin
           applyPin(existing.el, pin)
           if (moved) existing.marker.setLngLat([pin.lng, pin.lat])
@@ -1073,7 +1121,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       if (next === dark && nextOrbit === orbit) return
       orbit = nextOrbit
       dark = next
-      map.setStyle(buildMapStyle(dark, { labels: !ambient, orbit }), { diff: false })
+      map.setStyle(buildMapStyle(dark, { labels, orbit }), { diff: false })
     },
     zoomBy(delta) {
       map.easeTo({ zoom: map.getZoom() + delta, duration: reducedMotion ? 0 : 260 })
@@ -1144,11 +1192,13 @@ export function renderStills(
   dark: boolean,
   onStill: (key: string, url: string) => void,
   orbit = false,
+  format: "standard" | "postcard" = "standard",
 ): () => void {
+  const postcard = format === "postcard"
   if (requests.length === 0) return () => {}
   const host = document.createElement("div")
   host.setAttribute("aria-hidden", "true")
-  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${STILL_W}px;height:${STILL_H}px;pointer-events:none;visibility:hidden`
+  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${STILL_W}px;height:${postcard ? 294 : STILL_H}px;pointer-events:none;visibility:hidden`
   document.body.appendChild(host)
   let cancelled = false
   /** The map is gone (drained or canceled); pictures already taken still arrive unless canceled. */
@@ -1157,7 +1207,7 @@ export function renderStills(
     container: host,
     // No basemap labels on covers: the card title names the place, and dots
     // would otherwise sit on top of the city's own label.
-    style: buildMapStyle(dark, { labels: false, orbit }),
+    style: buildMapStyle(dark, { labels: false, orbit, postcard }),
     interactive: false,
     attributionControl: false,
     fadeDuration: 0,
@@ -1213,7 +1263,7 @@ export function renderStills(
         type: "circle",
         source: "still",
         filter: ["!", ["has", "point_count"]],
-        paint: { "circle-radius": 5.5, "circle-color": ["get", "color"], "circle-stroke-color": ring, "circle-stroke-width": 2 },
+        paint: { "circle-radius": postcard ? 10 : 5.5, "circle-color": ["get", "color"], "circle-stroke-color": ring, "circle-stroke-width": postcard ? 4 : 2 },
       })
       map.addLayer({
         id: "still-cluster",

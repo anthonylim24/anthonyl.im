@@ -72,14 +72,14 @@ function cssString(text: string): string {
  * set the page. Margin boxes (running footer) are ignored where unsupported.
  */
 function printCss(name: string): string {
-  const foot = `font: 7.5pt Inter, system-ui, sans-serif; color: #696e75;`
+  const foot = `font: 8pt "Fragment Mono", monospace; color: #4d5259;`
   return `
 @media screen { .trips-print-root { display: none !important; } }
 @media print {
   @page {
     margin: 14mm 14mm 16mm;
     @bottom-left { content: ${cssString(name)}; ${foot} }
-    @bottom-right { content: counter(page); ${foot} }
+    @bottom-right { content: counter(page) " / " counter(pages); ${foot} }
   }
   @page :first {
     @bottom-left { content: none; }
@@ -299,10 +299,12 @@ function Cover({ doc, still }: { doc: PrintDocument; still?: string }) {
   const hasMap = Boolean(still) || doc.points.length > 0
   return (
     <section {...sx(p.cover)}>
-      <p {...sx(a.eyebrow)}>Itinerary</p>
+      <header {...sx(p.coverHead)}>
+        <p {...sx(a.eyebrow)}>Itinerary</p>
+        <p {...sx(a.mono, p.coverDates)}>{doc.dates}</p>
+      </header>
       <h1 {...sx(a.display, p.coverTitle)}>{doc.name}</h1>
-      <p {...sx(p.coverDates)}>{doc.dates}</p>
-      {doc.destinations && <p {...sx(p.coverPlaces)}>{doc.destinations}</p>}
+      {doc.destinations && <p {...sx(a.display, a.wrapName, p.coverPlaces)}>{doc.destinations}</p>}
       {doc.description && <p {...sx(p.coverDescription)}>{doc.description}</p>}
       {hasMap && (
         <div {...sx(p.coverMap)}>
@@ -342,7 +344,7 @@ function DayPage({ day, startsPage, still, seed }: { day: PrintDay; startsPage: 
     return (
       <section {...sx(p.dayEmpty, place)}>
         <div {...sx(p.dayLine)}>
-          <p {...sx(a.eyebrow)}>{day.eyebrow}</p>
+          <p {...sx(a.mono, a.wrapName, p.dayDate)}>{day.eyebrow}</p>
           <p {...sx(p.empty)}>{[day.weather, "Nothing planned yet"].filter(Boolean).join(" · ")}</p>
         </div>
         {day.title && <h2 {...sx(a.display, p.dayTitleSmall)}>{day.title}</h2>}
@@ -352,9 +354,13 @@ function DayPage({ day, startsPage, still, seed }: { day: PrintDay; startsPage: 
   }
   return (
     <section {...sx(p.day, place)}>
-      <p {...sx(a.eyebrow)}>{day.eyebrow}</p>
-      <h2 {...sx(a.display, p.dayHeading)}>{day.title ?? day.date}</h2>
-      <p {...sx(p.dayMeta)}>{[day.weather, day.summary].filter(Boolean).join(" · ")}</p>
+      <header {...sx(p.dayHead)}>
+        <h2 {...sx(a.display, a.wrapName, p.dayHeading)}>
+          <span {...sx(a.mono, p.dayDate)}>{day.eyebrow}</span>
+          {day.title && <span>{day.title}</span>}
+        </h2>
+        <p {...sx(a.mono, p.dayMeta)}>{[day.weather, day.summary].filter(Boolean).join(" · ")}</p>
+      </header>
       <DayNotes day={day} />
       {plan.route.length > 0 && (
         <div {...sx(p.dayMap)}>

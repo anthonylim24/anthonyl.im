@@ -1,11 +1,13 @@
 import { useState } from "react"
-import { AlertCircle, Check, Sparkles, X } from "lucide-react"
+import { AlertCircle, Check, Compass, X } from "lucide-react"
 import { sx } from "@/styles/merge"
 import type { EnhancementRun, EnhancementSuggestion, SuggestionKind, Trip } from "../types"
 import { EMPTY_BRIEF, FIRST_TRY_HINT, type DraftBrief, type ReviewProgress } from "./aiBrief"
 import type { DayOption } from "../useTripEditor"
 import { proposedTimesLine } from "./reviewTimes"
 import { a } from "../atlas.stylex"
+import { useLook } from "../orbit/look"
+import { create as c } from "../index.stylex"
 import { ws as s } from "../workspace.stylex"
 import { Modal, Spinner } from "../components/kit"
 
@@ -32,23 +34,25 @@ export function BriefFields({
   brief,
   onChange,
   disabled,
+  postcard = false,
 }: {
   brief: DraftBrief
   onChange: (brief: DraftBrief) => void
   disabled?: boolean
+  postcard?: boolean
 }) {
   return (
     <div {...sx(a.stack)} style={{ gap: "1rem" }}>
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <legend {...sx(a.label)}>Pace</legend>
-        <div {...sx(a.rowWrap)} role="radiogroup" aria-label="Pace">
+        <div {...sx(postcard ? c.pace : a.rowWrap)} role="radiogroup" aria-label="Pace">
           {PACE_OPTIONS.map((pace) => (
             <button
               key={pace}
               type="button"
               role="radio"
               aria-checked={brief.pace === pace}
-              {...sx(a.pill, brief.pace === pace && a.pillOn)}
+              {...sx(postcard ? c.choice : a.pill, brief.pace === pace && (postcard ? c.selected : a.pillOn))}
               onClick={() => onChange({ ...brief, pace })}
             >
               {pace}
@@ -57,7 +61,7 @@ export function BriefFields({
         </div>
       </fieldset>
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <legend {...sx(a.label)}>Into</legend>
+        <legend {...sx(a.label)}>{postcard ? "Interests" : "Into"}</legend>
         <div {...sx(a.rowWrap)}>
           {INTEREST_OPTIONS.map((interest) => {
             const on = brief.interests.includes(interest)
@@ -66,7 +70,7 @@ export function BriefFields({
                 key={interest}
                 type="button"
                 aria-pressed={on}
-                {...sx(a.pill, on && a.pillOn)}
+                {...sx(a.pill, postcard && c.interest, on && (postcard ? c.interestOn : a.pillOn))}
                 onClick={() =>
                   onChange({
                     ...brief,
@@ -133,6 +137,7 @@ export function AiSheet({
   hasItems: boolean
   onRun: (request: AiRequest) => void
 }) {
+  const orbit = useLook() === "orbit"
   const [text, setText] = useState("")
   const [brief, setBrief] = useState<DraftBrief>(EMPTY_BRIEF)
   const [mode, setMode] = useState<"improve" | "draft">("improve")
@@ -181,7 +186,7 @@ export function AiSheet({
             </button>
             {hasItems && !confirmReplace ? (
               <button type="button" {...sx(a.btn, a.btnPrimary)} onClick={() => setConfirmReplace(true)}>
-                <Sparkles size={16} strokeWidth={1.75} aria-hidden />
+                <Compass size={16} strokeWidth={1.75} aria-hidden />
                 Replace with a new draft
               </button>
             ) : (
@@ -193,7 +198,7 @@ export function AiSheet({
                   onClose()
                 }}
               >
-                <Sparkles size={16} strokeWidth={1.75} aria-hidden />
+                <Compass size={16} strokeWidth={1.75} aria-hidden />
                 {hasItems ? "Yes, replace my itinerary" : "Draft itinerary"}
               </button>
             )}
@@ -204,7 +209,7 @@ export function AiSheet({
               Cancel
             </button>
             <button type="button" {...sx(a.btn, a.btnPrimary)} onClick={() => submit()}>
-              <Sparkles size={16} strokeWidth={1.75} aria-hidden />
+              <Compass size={16} strokeWidth={1.75} aria-hidden />
               {text.trim() ? "Ask AI" : scope === "day" ? "Suggest stops" : "Review trip"}
             </button>
           </>
@@ -223,7 +228,7 @@ export function AiSheet({
       )}
       {drafting ? (
         <>
-          <BriefFields brief={brief} onChange={setBrief} />
+          <BriefFields brief={brief} onChange={setBrief} postcard={!orbit} />
           {confirmReplace && (
             <p {...sx(a.alert)} role="alert">
               This removes every stop, note and booking currently on the trip and can’t be undone.
@@ -363,7 +368,7 @@ export function SuggestionsReview({
     <section {...sx(s.aiCard)} aria-label="AI suggestions">
       <div {...sx(a.between)}>
         <p {...sx(a.eyebrow, a.accentText)}>
-          <Sparkles size={12} strokeWidth={2} aria-hidden style={{ display: "inline", verticalAlign: "-1px", marginRight: 6 }} />
+          <Compass size={12} strokeWidth={2} aria-hidden style={{ display: "inline", verticalAlign: "-1px", marginRight: 6 }} />
           AI review
         </p>
         <button type="button" {...sx(a.iconBtn, a.iconBtnSm)} aria-label="Dismiss suggestions" onClick={onDismiss}>

@@ -26,6 +26,7 @@ export interface Location {
 }
 
 export interface Item {
+  intent?: string
   id: string
   kind: 'place' | 'note' | 'section' | 'reservation'
   title: string

@@ -44,7 +44,7 @@ function renderOverview(rainChance: number) {
 describe("OverviewPanel day rows", () => {
   it("says Today in the date tile, out of reach of the title's truncation", () => {
     const row = renderOverview(10)
-    expect(within(row).getByText("Today")).toBeInTheDocument()
+    expect(within(row).getByText(`Today ${Number(today.slice(-2))}`)).toBeInTheDocument()
     expect(within(row).getByText(/A very long day title/)).not.toHaveTextContent("Today")
   })
 

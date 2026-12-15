@@ -1,8 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 
-// Save state and the offline banner. Type and color follow the workspace's
-// own save line (mono caps, one small dot); only the layout lives here.
-
 const PHONE = "@media (max-width: 639.98px)"
 const NARROW = "@media (max-width: 1023.98px)"
 const REDUCE = "@media (prefers-reduced-motion: reduce)"
@@ -20,17 +17,16 @@ export const save = stylex.create({
     alignItems: "center",
     gap: "0.375rem",
     minWidth: 0,
-    fontFamily: "var(--trips-mono)",
-    fontSize: "0.6875rem",
-    letterSpacing: "0.08em",
-    textTransform: "uppercase",
-    color: "var(--trips-ink-tertiary)",
+    fontSize: "0.8125rem",
+    fontWeight: 500,
+    lineHeight: 1.4,
+    color: "var(--trips-ink-secondary)",
     whiteSpace: "nowrap",
   },
-  /** In the header: the bar below 1024px says it instead. */
-  header: { flexShrink: 0, marginLeft: "auto", [NARROW]: { display: "none" } },
-  /** In the phone and tablet bar, beside the view switch. */
-  bar: { flexShrink: 0, marginRight: "0.5rem" },
+  /** Let a long reason shrink beside the date and Share, keeping the status visible. */
+  header: { minWidth: "4.5rem", marginLeft: "auto", justifyContent: "flex-end", [NARROW]: { display: "none" } },
+  /** Stack Retry beneath the status so the view switch still fits at 320px. */
+  bar: { marginRight: "0.5rem", [PHONE]: { flexDirection: "column", gap: "0.25rem" } },
   status: { display: "inline-flex", alignItems: "center", gap: "0.375rem", minWidth: 0 },
   dot: { flexShrink: 0, width: "0.375rem", height: "0.375rem", borderRadius: "999px", backgroundColor: "var(--trips-ok)" },
   dotBusy: {
@@ -40,17 +36,17 @@ export const save = stylex.create({
     animationIterationCount: "infinite",
     [REDUCE]: { animationName: "none" },
   },
-  dotWaiting: { backgroundColor: "transparent", boxShadow: "inset 0 0 0 1.5px var(--trips-ink-tertiary)" },
+  dotWaiting: { backgroundColor: "transparent", boxShadow: "inset 0 0 0 1.5px currentColor" },
+  waiting: { color: "var(--brand)" },
   dotError: { backgroundColor: "var(--trips-danger)" },
-  error: { color: "var(--trips-danger)" },
+  error: { color: "var(--trips-danger)", "@media (min-width: 1024px)": { minWidth: "8rem" } },
   /** Why, after the word: cut to fit, and only read out on phones (the dock says it in full). */
   detail: {
     overflow: "hidden",
     textOverflow: "ellipsis",
     maxWidth: "22rem",
     minWidth: 0,
-    textTransform: "none",
-    letterSpacing: "0.01em",
+    fontWeight: 400,
     [PHONE]: {
       position: "absolute",
       width: "1px",
@@ -68,8 +64,6 @@ export const save = stylex.create({
     borderWidth: 0,
     backgroundColor: "transparent",
     font: "inherit",
-    letterSpacing: "inherit",
-    textTransform: "inherit",
     color: "var(--brand)",
     fontWeight: 600,
     textDecoration: "underline",
@@ -99,7 +93,7 @@ export const banner = stylex.create({
     alignItems: "center",
     gap: "0.25rem 0.75rem",
     paddingBlock: "0.5rem",
-    paddingInline: "max(1rem, env(safe-area-inset-left))",
+    paddingInline: "max(1.25rem, env(safe-area-inset-left))",
     backgroundColor: "var(--brand-soft)",
     color: "var(--trips-ink)",
     borderBottomWidth: "1px",
@@ -108,6 +102,7 @@ export const banner = stylex.create({
     fontSize: "0.875rem",
     lineHeight: 1.45,
   },
+  unsaved: { backgroundColor: "var(--trips-danger-soft)", flexWrap: "nowrap" },
   text: { flexGrow: 1, flexBasis: "16rem", minWidth: 0, overflowWrap: "anywhere", margin: 0 },
-  actions: { display: "flex", alignItems: "center", gap: "0.5rem", flexShrink: 0 },
+  retry: { minHeight: "2.75rem" },
 })

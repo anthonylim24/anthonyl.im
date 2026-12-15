@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 
 const REDUCE = "@media (prefers-reduced-motion: reduce)"
 const WIDE = "@media (min-width: 640px)"
+const WIDE_FACTS = "@container (min-width: 28rem)"
 const ring = "0 0 0 2px var(--trips-canvas), 0 0 0 4px var(--brand-ring)"
 
 const settle = stylex.keyframes({
@@ -13,10 +14,10 @@ const settle = stylex.keyframes({
 })
 
 export const prep = stylex.create({
-  root: { display: "flex", flexDirection: "column", gap: "2rem", minWidth: 0 },
+  root: { display: "flex", flexDirection: "column", gap: "1.5rem", minWidth: 0 },
 
   // ── Progress ──────────────────────────────────────────
-  head: { display: "flex", flexDirection: "column", gap: "0.625rem" },
+  head: { display: "flex", flexDirection: "column", gap: "0.5rem" },
   headRow: {
     display: "flex",
     flexWrap: "wrap",
@@ -25,11 +26,13 @@ export const prep = stylex.create({
     columnGap: "1rem",
     rowGap: "0.5rem",
   },
-  tally: { fontSize: "0.8125rem", color: "var(--trips-ink)" },
+  progress: { display: "flex", alignItems: "center", gap: "1rem", flexGrow: 1, flexBasis: "15rem" },
+  action: { paddingInline: "0.375rem", fontSize: "0.8125rem" },
+  tally: { margin: 0, fontSize: "0.875rem", color: "var(--trips-ink)" },
   bar: {
     position: "relative",
-    height: "2px",
-    borderRadius: "999px",
+    flexGrow: 1,
+    height: "3px",
     backgroundColor: "var(--trips-line)",
     overflow: "hidden",
   },
@@ -59,7 +62,7 @@ export const prep = stylex.create({
     borderBottomStyle: "solid",
     borderBottomColor: "var(--trips-line)",
   },
-  emptyTitle: { fontSize: "clamp(1.75rem, 4vw, 2.125rem)", lineHeight: 1.05 },
+  emptyTitle: { fontSize: "clamp(2rem, 4vw, 2.5rem)", lineHeight: 1.05 },
   measure: { maxWidth: "34rem", textWrap: "pretty" },
 
   // ── Groups ────────────────────────────────────────────
@@ -74,7 +77,8 @@ export const prep = stylex.create({
     borderBottomStyle: "solid",
     borderBottomColor: "var(--trips-line)",
   },
-  groupTitle: { fontSize: "1.5rem" },
+  groupTitle: { fontSize: "1.875rem", lineHeight: 1.1 },
+  count: { display: "inline-flex", alignItems: "center", gap: "0.375rem", whiteSpace: "nowrap" },
   list: { listStyle: "none", margin: 0, padding: 0 },
   row: {
     display: "flex",
@@ -109,7 +113,7 @@ export const prep = stylex.create({
     borderWidth: "1.5px",
     borderStyle: "solid",
     borderColor: "var(--trips-ink-tertiary)",
-    backgroundColor: "var(--trips-raised)",
+    backgroundColor: "transparent",
     cursor: "pointer",
     outline: "none",
     transitionProperty: "background-color, border-color, transform",
@@ -120,11 +124,11 @@ export const prep = stylex.create({
     ":disabled": { cursor: "not-allowed", opacity: 0.5 },
     [REDUCE]: { transitionDuration: "0ms" },
   },
-  boxOn: { backgroundColor: "var(--brand-fill)", borderColor: "var(--brand-fill)" },
+  boxOn: { backgroundColor: "var(--brand-soft)", borderColor: "var(--brand)" },
   mark: {
     position: "absolute",
     pointerEvents: "none",
-    color: "var(--trips-on-action, #ffffff)",
+    color: "var(--brand)",
     opacity: 0,
     transform: "scale(0.5)",
     transitionProperty: "opacity, transform",
@@ -137,6 +141,7 @@ export const prep = stylex.create({
   text: {
     flexGrow: 1,
     minWidth: 0,
+    minHeight: "2.75rem",
     paddingBlock: "0.6875rem",
     paddingInline: "0.375rem",
     fontSize: "0.9375rem",
@@ -156,7 +161,7 @@ export const prep = stylex.create({
     ":disabled": { cursor: "default" },
   },
   textDone: {
-    color: "var(--trips-ink-tertiary)",
+    color: "var(--trips-ink-secondary)",
     textDecorationLine: "line-through",
     textDecorationThickness: "1px",
     textDecorationColor: "color-mix(in srgb, var(--trips-ink-tertiary) 55%, transparent)",
@@ -164,21 +169,17 @@ export const prep = stylex.create({
   editor: {
     flexGrow: 1,
     minWidth: 0,
-    marginBlock: "0.25rem",
-    paddingBlock: "0.4375rem",
-    paddingInline: "0.5rem",
+    minHeight: "2.75rem",
+    paddingBlock: "0.6875rem",
+    paddingInline: "0.375rem",
     resize: "none",
     fieldSizing: "content",
     fontFamily: "inherit",
     fontSize: { default: "1rem", [WIDE]: "0.9375rem" },
     lineHeight: 1.4,
     color: "var(--trips-ink)",
-    backgroundColor: "var(--trips-raised)",
-    borderRadius: "0.5rem",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "var(--brand-fill)",
-    boxShadow: "0 0 0 3px var(--brand-soft)",
+    backgroundColor: "transparent",
+    boxShadow: "inset 0 0 0 2px var(--brand-ring)",
     outline: "none",
   },
 
@@ -217,7 +218,7 @@ export const prep = stylex.create({
     color: "var(--trips-ink-tertiary)",
   },
   initialsStatic: { marginBlock: "0.5rem", marginInline: "0.5rem", flexShrink: 0 },
-  quiet: { color: "var(--trips-ink-tertiary)", marginBlock: "0.25rem" },
+  quiet: { color: "var(--trips-ink-tertiary)" },
   menuSpacer: { display: "inline-block", width: "14px", flexShrink: 0 },
 
   // "Removed “Sunscreen” · Undo", where the row was.
@@ -244,33 +245,31 @@ export const prep = stylex.create({
     minWidth: 0,
   },
   addField: { flexGrow: 1, minWidth: 0 },
+  writingLine: {
+    minHeight: "2.75rem",
+    paddingInline: "0.375rem",
+    boxShadow: "inset 0 -1px var(--trips-ink-tertiary)",
+    "::placeholder": { color: "var(--trips-ink-secondary)" },
+    ":focus": { boxShadow: "inset 0 0 0 2px var(--brand-ring)" },
+    ":disabled": { opacity: 0.55 },
+  },
 
   // ── Essentials ────────────────────────────────────────
-  country: { display: "flex", flexDirection: "column", minWidth: 0 },
-  countryHead: {
-    display: "flex",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    gap: "0.75rem",
-    paddingBottom: "0.625rem",
-    borderBottomWidth: "1px",
-    borderBottomStyle: "solid",
-    borderBottomColor: "var(--trips-line)",
-  },
-  countryTitle: { fontSize: "clamp(1.625rem, 3.5vw, 2rem)" },
-  facts: { margin: 0 },
+  countryTitle: { fontSize: "clamp(2rem, 4vw, 2.5rem)", lineHeight: 1.1 },
+  facts: { margin: 0, containerType: "inline-size" },
   fact: {
     display: "grid",
-    gridTemplateColumns: { default: "minmax(0, 1fr)", [WIDE]: "9.5rem minmax(0, 1fr)" },
+    gridTemplateColumns: { default: "6.5rem minmax(0, 1fr)", [WIDE_FACTS]: "8rem minmax(0, 1fr)" },
     columnGap: "1rem",
     rowGap: "0.25rem",
-    paddingBlock: "0.875rem",
+    paddingBlock: "0.75rem",
     borderBottomWidth: "1px",
     borderBottomStyle: "solid",
     borderBottomColor: "var(--trips-line)",
     minWidth: 0,
   },
-  factLabel: { paddingTop: { default: 0, [WIDE]: "0.1875rem" } },
+  factLabel: { fontWeight: 500, color: "var(--trips-ink-secondary)", paddingTop: "0.125rem" },
+  fullFact: { gridColumn: { default: "1 / -1", [WIDE_FACTS]: "auto" } },
   factValue: {
     margin: 0,
     display: "flex",
@@ -282,9 +281,19 @@ export const prep = stylex.create({
     minWidth: 0,
   },
   clock: { fontSize: "1.125rem", letterSpacing: "0.01em", color: "var(--trips-ink)" },
-  calls: { display: "flex", flexWrap: "wrap", gap: "0.5rem", paddingTop: "0.125rem" },
-  call: { gap: "0.5rem" },
-  callNumber: { fontSize: "0.875rem", color: "var(--trips-ink)" },
+  calls: { display: "grid", maxWidth: "34rem" },
+  call: {
+    display: "grid",
+    gridTemplateColumns: "auto minmax(0, 1fr) auto",
+    whiteSpace: "normal",
+    textAlign: "left",
+    lineHeight: 1.4,
+    paddingInline: 0,
+    borderRadius: 0,
+    fontWeight: 500,
+    color: "var(--trips-ink)",
+  },
+  callNumber: { fontSize: "1rem", color: "var(--brand)" },
 
   holidays: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.25rem" },
   holiday: { display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: "0.75rem", minWidth: 0 },
@@ -296,7 +305,17 @@ export const prep = stylex.create({
     display: "flex",
     flexDirection: "column",
     alignItems: "flex-start",
-    gap: "0.625rem",
+    gap: "0.75rem",
+    minWidth: 0,
+  },
+  driverHead: { display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "0.25rem 0.75rem", width: "100%" },
+  driverAtlas: {
+    paddingBottom: "1.25rem",
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: "var(--trips-line-strong)",
+  },
+  driverOrbit: {
     paddingBlock: "1.25rem",
     paddingInline: { default: "1rem", [WIDE]: "1.5rem" },
     borderRadius: "var(--trips-radius-lg)",
@@ -304,7 +323,6 @@ export const prep = stylex.create({
     borderStyle: "solid",
     borderColor: "var(--trips-line-strong)",
     backgroundColor: "var(--trips-raised)",
-    minWidth: 0,
   },
   driverName: { fontSize: { default: "1.875rem", [WIDE]: "2.375rem" }, lineHeight: 1.1, maxWidth: "100%" },
   driverAddress: {
@@ -319,24 +337,17 @@ export const prep = stylex.create({
   // ── Currency converter ────────────────────────────────
   convert: { display: "flex", flexDirection: "column", gap: "0.375rem", paddingTop: "0.5rem", maxWidth: "34rem" },
   convertRow: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem 0.75rem", minWidth: 0 },
-  convertField: { position: "relative", display: "block", flexGrow: 1, flexShrink: 1, flexBasis: "9rem", minWidth: 0 },
-  convertInput: { fontVariantNumeric: "tabular-nums" },
-  convertCoded: { paddingRight: "3.5rem" },
+  convertField: { flexGrow: 1, flexBasis: "12rem", minWidth: 0 },
+  convertInput: { fontFamily: "var(--trips-mono)", fontVariantNumeric: "tabular-nums", textAlign: "right" },
+  convertCoded: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 5.5rem", alignItems: "center", gap: "0.5rem" },
   convertCode: {
-    position: "absolute",
-    right: "0.875rem",
-    top: "50%",
-    transform: "translateY(-50%)",
-    fontFamily: "var(--trips-mono)",
-    fontSize: "0.75rem",
-    letterSpacing: "0.04em",
-    color: "var(--trips-ink-tertiary)",
-    pointerEvents: "none",
+    paddingInlineStart: "0.6875rem",
+    color: "var(--trips-ink-secondary)",
   },
   convertEquals: { fontFamily: "var(--trips-mono)", color: "var(--trips-ink-tertiary)" },
   convertHome: {
     display: "grid",
-    gridTemplateColumns: "auto minmax(0, 1fr) minmax(5.5rem, 7rem)",
+    gridTemplateColumns: "auto minmax(0, 1fr) 5.5rem",
     alignItems: "center",
     gap: "0.5rem",
     flexGrow: 1,

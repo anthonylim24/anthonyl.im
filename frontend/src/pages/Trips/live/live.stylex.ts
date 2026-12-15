@@ -15,13 +15,10 @@ export const live = stylex.create({
   card: {
     display: "flex",
     flexDirection: "column",
-    gap: "1rem",
-    padding: { default: "1rem", "@media (min-width: 640px)": "1.25rem 1.375rem" },
-    borderRadius: "var(--trips-radius-lg)",
+    gap: "0.75rem",
+    padding: { default: "0.875rem", "@media (min-width: 640px)": "1.125rem" },
+    borderRadius: "var(--trips-radius)",
     backgroundColor: "var(--trips-surface)",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "var(--trips-line)",
     minWidth: 0,
   },
   head: {
@@ -94,6 +91,7 @@ export const live = stylex.create({
     columnGap: "1rem",
     rowGap: "0.25rem",
   },
+  tomorrowName: { color: "var(--trips-ink)", fontWeight: 500 },
   nextName: { fontSize: { default: "1.875rem", [PHONE]: "1.625rem" }, lineHeight: 1.05 },
   countdown: {
     fontFamily: "var(--trips-mono)",
@@ -113,7 +111,15 @@ export const live = stylex.create({
     marginTop: "0.25rem",
   },
   // On a phone the actions share the row, each a full thumb target.
-  action: { [PHONE]: { flexGrow: 1, flexBasis: 0 } },
+  action: {
+    [PHONE]: {
+      flexGrow: 1,
+      flexBasis: 0,
+      paddingInline: "0.5rem",
+      fontSize: "0.875rem",
+      gap: "0.375rem",
+    },
+  },
   // The next stop's name with its "…" (done, skip, running late) at the end, as on a stop in the list.
   nameRow: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "0.5rem", minWidth: 0 },
   // Centered on the name's first line, and flush with the card's edge.

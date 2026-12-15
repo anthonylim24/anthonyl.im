@@ -26,6 +26,7 @@ import { Menu, type MenuItem } from "../components/kit"
 import { Presence } from "../components/presence"
 import { clockMinutes } from "../dayClock"
 import { clockRange } from "../timeline/timeline"
+import { timetable } from "../timeline/timeline.stylex"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 import { bookingTypeLabel } from "../bookings/kinds"
 import { shownStatus } from "../bookings/status"
@@ -56,6 +57,8 @@ export type CardConflict = ConflictAlert & { otherNumber: number | null; otherTi
 
 export interface ItemCardProps {
   item: ItineraryItem
+  atlas: boolean
+  upNext: boolean
   /** The trip and day, passed for bookings only (their editor and read lines need them). */
   trip?: Trip
   day?: TripDay
@@ -139,9 +142,16 @@ function HeadingField({ value, disabled, onChange }: { value: string; disabled: 
 }
 
 /** A two-state button on the card: Done, Skip, Loved it. */
-function QuickToggle({ on, icon: Icon, label, disabled, onPress }: { on: boolean; icon: LucideIcon; label: string; disabled: boolean; onPress: () => void }) {
+function QuickToggle({ atlas, on, icon: Icon, label, disabled, onPress }: {
+  atlas: boolean
+  on: boolean
+  icon: LucideIcon
+  label: string
+  disabled: boolean
+  onPress: () => void
+}) {
   return (
-    <button type="button" aria-pressed={on} disabled={disabled} {...sx(s.quickBtn, on && s.quickOn)} onClick={onPress}>
+    <button type="button" aria-pressed={on} disabled={disabled} {...sx(s.quickBtn, atlas && timetable.action, on && (atlas ? timetable.marked : s.quickOn))} onClick={onPress}>
       <Icon size={13} strokeWidth={2} aria-hidden fill={on && Icon === Heart ? "currentColor" : "none"} />
       {label}
     </button>
@@ -150,6 +160,8 @@ function QuickToggle({ on, icon: Icon, label, disabled, onPress }: { on: boolean
 
 export const ItemCard = memo(function ItemCard({
   item,
+  atlas,
+  upNext,
   trip,
   day,
   dayId,
@@ -300,11 +312,12 @@ export const ItemCard = memo(function ItemCard({
   const status = shownStatus(item)
   const chip = status.status === "none" || (quick && (status.status === "completed" || status.status === "skipped")) ? null : status.label
   const lovedMark = !!item.highlight && !quick
+  const highlighted = hot || active || (inline && open)
 
   return (
     <div {...sx(s.item)} id={`item-${item.id}`} ref={rowRef}>
       <div {...sx(s.gutter)}>
-        <span {...sx(s.gutterLine, "trips-gutterLine")} aria-hidden />
+        <span {...sx(s.gutterLine, atlas && timetable.path, "trips-gutterLine")} aria-hidden />
         {pinned ? (
           <button
             type="button"
@@ -321,14 +334,21 @@ export const ItemCard = memo(function ItemCard({
         )}
       </div>
       <div
-        {...sx(s.card, "trips-card", item.kind === "note" && s.cardNote, (hot || active) && s.cardHot, flash && s.cardFlash)}
+        {...sx(
+          s.card,
+          "trips-card",
+          atlas && timetable.row,
+          item.kind === "note" && s.cardNote,
+          highlighted && (atlas ? timetable.highlighted : s.cardHot),
+          flash && s.cardFlash,
+        )}
         onMouseEnter={() => pinned && onHover(item.id)}
         onMouseLeave={() => pinned && onHover(null)}
       >
-        <div {...sx(s.cardHead)}>
+        <div {...sx(s.cardHead, atlas && timetable.head)}>
           <button
             type="button"
-            {...sx(s.cardRow, s.cardHeadRow)}
+            {...sx(s.cardRow, s.cardHeadRow, atlas && timetable.details)}
             data-card-row=""
             aria-expanded={inline ? open : undefined}
             aria-controls={inline && open ? panelId : undefined}
@@ -346,21 +366,28 @@ export const ItemCard = memo(function ItemCard({
             }}
           >
             {/* Empty for an Anytime stop, so every title keeps one indent. */}
-            <span {...sx(s.cardTimeCol, "trips-clock")}>
+            <span {...sx(s.cardTimeCol, atlas && timetable.clock, "trips-clock")}>
               {item.time && (
                 <>
-                  <span {...sx(s.cardTime, past && s.cardTimePast, skipped && s.cardTimeSkipped)}>{formatClock(item.time)}</span>
+                  <span {...sx(s.cardTime, upNext && timetable.nextTime, past && s.cardTimePast, skipped && s.cardTimeSkipped)}>{formatClock(item.time)}</span>
                   {item.endTime && <span {...sx(s.cardTimeEnd)}>{formatClock(item.endTime)}</span>}
                 </>
               )}
             </span>
             <span {...sx(s.cardText, "trips-stop-text")}>
               {item.time && (
-                <span {...sx(s.cardTimeTop, "trips-short-time", skipped && s.cardTimeSkipped)}>
+                <span {...sx(s.cardTimeTop, "trips-short-time", upNext && timetable.nextTime, skipped && s.cardTimeSkipped)}>
                   {start !== null && end !== null && end !== start ? clockRange(start, end) : formatClock(item.time)}
                 </span>
               )}
-              <span {...sx(s.cardTitle, "trips-stop-title", a.wrapName, past && s.cardTitlePast, !item.title && s.cardTitleEmpty, skipped && s.cardTitleSkipped)}>
+              <span {...sx(
+                upNext && item.title ? [a.display, timetable.nextName] : s.cardTitle,
+                "trips-stop-title",
+                a.wrapName,
+                past && s.cardTitlePast,
+                !item.title && s.cardTitleEmpty,
+                skipped && s.cardTitleSkipped,
+              )}>
                 {item.title || (item.kind === "note" ? "Empty note" : "Untitled stop")}
               </span>
               {(category || sub || chip || lovedMark) && (
@@ -381,7 +408,7 @@ export const ItemCard = memo(function ItemCard({
                 </span>
               )}
               {conflict && (
-                <span {...sx(s.cardAlert)}>
+                <span {...sx(s.cardAlert, atlas && timetable.conflict)}>
                   <TriangleAlert size={12} strokeWidth={2} aria-hidden {...sx(s.cardAlertIcon)} />
                   <span {...sx(a.wrap)}>
                     <Parts
@@ -407,7 +434,7 @@ export const ItemCard = memo(function ItemCard({
             </span>
             {editable && onGrip && (
               <span
-                {...sx(s.grip, s.gripRow, "trips-grip")}
+                {...sx(s.grip, s.gripRow, atlas && timetable.grip, "trips-grip")}
                 role="presentation"
                 title="Drag to reorder (or Alt + ↑ / ↓)"
                 onPointerDown={(event) => {
@@ -429,7 +456,7 @@ export const ItemCard = memo(function ItemCard({
             <Menu
               label={`More for ${item.title.trim() || "this stop"}`}
               trigger={<MoreHorizontal size={16} strokeWidth={1.75} aria-hidden />}
-              triggerStyle={[a.iconBtn, a.iconBtnSm, s.cardMore]}
+              triggerStyle={[a.iconBtn, a.iconBtnSm, s.cardMore, atlas && timetable.menu]}
               items={cardMenu}
             />
           )}
@@ -437,9 +464,10 @@ export const ItemCard = memo(function ItemCard({
 
         {quick && (
           <div {...sx(s.cardFoot, s.quick)} role="group" aria-label={`How ${item.title || "this stop"} went`}>
-            <QuickToggle on={item.status === "completed"} icon={Check} label="Done" disabled={locked} onPress={() => setStatus("completed")} />
-            <QuickToggle on={skipped} icon={SkipForward} label="Skip" disabled={locked} onPress={() => setStatus("skipped")} />
+            <QuickToggle atlas={atlas} on={item.status === "completed"} icon={Check} label="Done" disabled={locked} onPress={() => setStatus("completed")} />
+            <QuickToggle atlas={atlas} on={skipped} icon={SkipForward} label="Skip" disabled={locked} onPress={() => setStatus("skipped")} />
             <QuickToggle
+              atlas={atlas}
               on={!!item.highlight}
               icon={Heart}
               label="Loved it"

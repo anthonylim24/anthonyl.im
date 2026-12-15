@@ -783,6 +783,117 @@ body {
    shell's :focus-within ring); the global outline would double it. */
 .trips :focus-visible { outline: none; }
 
+/* The keyboard indicator must paint immediately, even while button shadows transition. */
+.trips :is(.trips-topbar, .trips-invitation, .trips-postcards, .trips-planner) :is(a, button):focus-visible,
+.trips .trips-create :is(input:not([role="combobox"]), select, textarea):focus-visible,
+.trips .trips-create .trips-city-field:focus-within,
+.trips .trips-postcards label:focus-within {
+  outline: 2px solid var(--brand-ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.trips :is(.trips-postcards, .trips-create) {
+  --trips-ink-tertiary: var(--trips-ink-secondary);
+}
+
+.trips .trips-create {
+  --trips-ink-faint: var(--trips-ink-secondary);
+}
+
+.trips-create .trips-step {
+  gap: 0.25rem;
+}
+
+/* Write directly on the postcard. Each rule belongs to the field above it. */
+.trips-create .trips-step :is(.trips-city-field, button[aria-haspopup="dialog"], input:not([role="combobox"])) {
+  background: transparent;
+  padding-inline: 0.375rem;
+  border-width: 0 0 1px;
+  border-color: color-mix(in srgb, var(--trips-ink-secondary) 75%, var(--trips-canvas));
+  border-radius: 0;
+}
+
+.trips .trips-create .trips-step .trips-city-field:focus-within,
+.trips .trips-create .trips-step :is(input:not([role="combobox"]), button[aria-haspopup="dialog"]):focus-visible {
+  outline-offset: -2px;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.trips-create .trips-stop-dot {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--ta-fill);
+  border: 2px solid var(--trips-raised);
+}
+
+.trips-create .trips-stop-number,
+.trips-create .atlas-pin--dot .atlas-pin__body,
+.trips-planner .atlas-pin--trip[data-stop-number] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--trips-raised);
+  background: var(--brand);
+  color: var(--trips-canvas);
+  font: 600 12px/1 var(--trips-mono);
+}
+.trips-planner .atlas-pin--trip[data-stop-number]::after { content: attr(data-stop-number); }
+.trips-create .atlas-pin--dot::before { inset: -11px; }
+
+.trips-preview-world > [role="region"] { background: transparent; }
+/* The global reduced-motion duration can still paint one frame of the closed
+   margins and padding over the first pin. Switch the credits layout atomically. */
+.trips-create .maplibregl-ctrl-attrib,
+.trips-create .maplibregl-ctrl-attrib-button {
+  transition-property: none;
+}
+.trips .trips-create .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib.maplibregl-compact:is([open], .maplibregl-compact-show) {
+  margin: 0;
+  border-radius: var(--trips-radius-sm);
+}
+.trips-create .maplibregl-ctrl-attrib-button:focus { box-shadow: none; }
+.trips .trips-create .atlas-pin--trip .atlas-pin__body {
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: calc(100% + 0.5rem);
+  translate: -50% 0;
+  max-width: min(30vw, 7.5rem);
+  padding: 0.25rem 0.5rem;
+}
+.trips-create .trips-city-field > span {
+  max-width: 100%;
+  padding-left: 0.5rem;
+}
+.trips-create .trips-city-field > span > button { flex-shrink: 0; }
+.trips-create button[aria-haspopup="dialog"] {
+  font-family: var(--trips-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.trips-create button[aria-haspopup="dialog"] > span {
+  white-space: normal;
+  overflow: visible;
+}
+
+@media (max-width: 639px) {
+  .trips .trips-invitation .atlas-pin--trip .atlas-pin__body {
+    top: calc(100% + 0.375rem);
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+    max-width: 28vw;
+    padding: 0.25rem 0.5rem;
+  }
+}
+
 @media (forced-colors: active) {
   .trips :focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
 }
@@ -1224,12 +1335,11 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   stroke-linejoin: round;
 }
 
-/* The same tile, small, on the corner of the check-in stop, which keeps its
-   number (the list and the timeline badge it). */
+/* Keep the check-in glyph above the number, inside the width of its pin. */
 .atlas-pin__mark {
   position: absolute;
-  top: -7px;
-  right: -9px;
+  bottom: calc(100% + 7px);
+  left: calc(50% - 9px);
   display: grid;
   place-items: center;
   width: 18px;
@@ -1238,6 +1348,15 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   background: var(--trips-canvas);
   color: var(--trips-ink);
   box-shadow: 0 0 0 1.5px var(--trips-ink), 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.atlas-pin__mark::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  width: 2px;
+  height: 5px;
+  background: currentColor;
 }
 
 .atlas-pin__mark svg {
@@ -1287,6 +1406,8 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   line-height: 14px;
   text-align: center;
 }
+
+.atlas-pin--trip::before { inset: -17px; }
 
 .atlas-pin--trip {
   width: 14px;
@@ -1485,6 +1606,18 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
 
 .trips .maplibregl-ctrl-attrib-button {
   opacity: 0.55;
+}
+
+.trips .maplibregl-ctrl-attrib-button:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--brand-ring);
+  outline-offset: -2px;
+}
+
+.trips .maplibregl-ctrl-attrib:not([open]) > .maplibregl-ctrl-attrib-button::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
 }
 
 html.dark .trips .maplibregl-ctrl-attrib-button {

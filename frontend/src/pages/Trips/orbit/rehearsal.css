@@ -22,15 +22,9 @@
     }
     & .voy-readout {
       padding:clamp(1.25rem,2.4vw,2.75rem);
-      border:0;
       gap:.55rem;
       overflow-wrap:anywhere;
       & small {font:var(--voy-caption);letter-spacing:.1em;text-transform:uppercase;color:var(--voy-accent);}
-      & h3 {
-        font:400 clamp(3rem,4.8vw,5.9rem)/1 var(--voy-display);
-        font-variant-numeric:tabular-nums;
-        letter-spacing:-.025em;
-      }
     }
     & .orrery-light {display:flex;flex-wrap:wrap;gap:.25rem 1rem;color:var(--voy-sub);font-size:.84rem;}
     & .orrery-light span {display:flex;align-items:center;gap:.4rem;}

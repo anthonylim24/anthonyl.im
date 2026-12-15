@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowUpRight, ChevronLeft, ChevronRight, Globe2, Plus, Sparkles } from "lucide-react"
+import { ArrowRight, ChevronLeft, ChevronRight, Globe2, Plus } from "lucide-react"
 import { sx } from "@/styles/merge"
+import { a } from "../atlas.stylex"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
-import { Postcard } from "./Postcard"
 import { formatCoord } from "../map/geo"
-import { dayCount, formatRange, plural, resolveAccent, tripTiming } from "../meta"
+import { dayCount, formatRange, plural, tripTiming } from "../meta"
 import type { TripSummary } from "../types"
 import { locationOf, paint } from "./globe"
 import { orbit as s } from "./orbit.stylex"
@@ -43,12 +43,9 @@ function Globe({ trips, selected, select }: { trips: TripSummary[]; selected?: T
     }
     const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(draw) : null
     resize?.observe(node)
-    const refresh = setInterval(() => {
-      if (!document.hidden && node.getBoundingClientRect().bottom > 0) draw()
-    }, 60_000)
     const began = performance.now()
     const move = (now: number) => {
-      const t = reduce.matches || document.hidden || !target ? 1 : Math.min(1, (now - began) / 720)
+      const t = reduce.matches || document.hidden || !target ? 1 : Math.min(1, (now - began) / 150)
       const k = 1 - (1 - t) ** 3
       if (target) camera.current = { lng: from.lng + turn * k, lat: from.lat + (target.lat - from.lat) * k }
       draw()
@@ -108,7 +105,6 @@ function Globe({ trips, selected, select }: { trips: TripSummary[]; selected?: T
     node.addEventListener("pointerup", up)
     return () => {
       cancelAnimationFrame(frame)
-      clearInterval(refresh)
       resize?.disconnect()
       node.removeEventListener("keydown", rotate)
       node.removeEventListener("dblclick", reset)
@@ -140,7 +136,7 @@ function LocalTime({ zone }: { zone: string }) {
   }, [])
   let label: string
   try {
-    const time = new Intl.DateTimeFormat("en", { timeZone: zone, hour: "numeric", minute: "2-digit", timeZoneName: "short" })
+    const time = new Intl.DateTimeFormat("en", { timeZone: zone, hour: "2-digit", hourCycle: "h23", minute: "2-digit", timeZoneName: "short" })
     label = time.format(now)
   } catch {
     return null
@@ -161,7 +157,9 @@ export default function Orbit({ trips, onDevice, href }: Props) {
     return Number.isFinite(date.getTime()) ? date.toLocaleDateString("en",{month:"short",year:"numeric",timeZone:"UTC"}) : iso
   }
   const coord = trip && locationOf(trip)
-  const traveling = trip && tripTiming(trip).phase === "now"
+  const timing = trip && tripTiming(trip)
+  const traveling = timing?.phase === "now"
+  const places = trip?.destinations.join(" · ")
   const rail = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = rail.current
@@ -176,52 +174,36 @@ export default function Orbit({ trips, onDevice, href }: Props) {
     <div {...sx(s.content)}>
       <div {...sx(s.stage, "orbit-globe")}>
         <div {...sx(s.info, "orbit-pass")}>
-          <Postcard seed={trip?.id ?? "voyage"} />
-          {trip && <h1 {...sx(s.prompt)}>Where to next?</h1>}
           <div aria-live="polite" aria-atomic="true">
-            <p {...sx(s.kicker)}>
-              {trip
-                ? [
-                    String(index + 1).padStart(2, "0") + " / " + String(trips.length).padStart(2, "0"),
-                    trip.destinations.join(" · "),
-                  ]
-                    .filter(Boolean)
-                    .join("   —   ")
-                : "Personal atlas"}
-            </p>
+            {timing && <p className="orbit-when">{timing.phase === "past" ? "Past trip" : timing.label}</p>}
             {trip ? (
-              <h2 {...sx(s.title, trip.name.length > 12 && s.long)}>{trip.name}</h2>
+              <h1 {...sx(s.title, trip.name.length > 12 && s.long)}>{trip.name}</h1>
             ) : (
               <h1 {...sx(s.title)}>Where to next?</h1>
             )}
+            {places && places.toLowerCase() !== trip?.name.toLowerCase() && <p className="orbit-places">{places}</p>}
             {trip && (
-              <p {...sx(s.date)}>
+              <p className="orbit-trip-dates">
                 {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
-                {!locationOf(trip) && " · No map location"}
+                {!coord && " · No map location"}
               </p>
             )}
           </div>
           {trip && (
             <div className="orbit-stamp">
-              {coord && <span>{formatCoord(coord)}</span>}
               <LocalTime zone={trip.timezone} />
+              {coord && <span>{formatCoord(coord)}</span>}
             </div>
           )}
           <div {...sx(s.actions)}>
-            {trip ? (
+            {trip && (
               <Link {...sx(s.primary)} to={href(trip)+(traveling ? "?experience=go" : "")}>
-                {traveling ? "Today’s briefing" : "View trip"} <ArrowUpRight size={18} aria-hidden />
+                {traveling ? "Today’s briefing" : "View trip"} <ArrowRight size={18} aria-hidden />
               </Link>
-            ) : (
-              !onDevice && (
-                <Link {...sx(s.primary)} to="/trips/new">
-                  <Plus size={18} aria-hidden /> Plan a trip
-                </Link>
-              )
             )}
-            {!onDevice && (
-              <Link {...sx(s.secondary)} to="/trips/new?ai=1">
-                <Sparkles size={16} aria-hidden /> Draft one with AI
+            {!trip && !onDevice && (
+              <Link {...sx(s.primary)} to="/trips/new">
+                <Plus size={16} aria-hidden /> Plan a trip
               </Link>
             )}
           </div>
@@ -231,7 +213,7 @@ export default function Orbit({ trips, onDevice, href }: Props) {
       {trip && trips.length > 1 && (
         <label className="voy-years">
           <time>{stamp(chronological[0]!.startDate)}</time>
-          <input type="range" {...sx(s.range)} min={0} max={trips.length-1} value={chronological.indexOf(trip)}
+          <input {...sx(a.focusable)} type="range" min={0} max={trips.length-1} value={chronological.indexOf(trip)}
             aria-label="Travel history" aria-valuetext={trip.name + " · " + trip.startDate}
             onChange={e => setId(chronological[Number(e.target.value)]!.id)} />
           <time>{stamp(chronological[chronological.length-1]!.startDate)}</time>
@@ -249,14 +231,10 @@ export default function Orbit({ trips, onDevice, href }: Props) {
               <button
                 type="button"
                 key={t.id}
-                data-trip-accent={resolveAccent(t.accent)}
                 aria-pressed={trip === t}
                 {...sx(s.item, t === trip && s.active)}
                 onClick={() => setId(t.id)}
               >
-                <span {...sx(s.thumb, "trips-orbit-cover")}>
-                  <Postcard seed={t.id} />
-                </span>
                 <span {...sx(s.label)}>
                   <span {...sx(s.name)}>{t.name}</span>
                   <span {...sx(s.range)}>{formatRange(t.startDate, t.endDate)}</span>

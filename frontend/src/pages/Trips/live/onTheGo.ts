@@ -97,7 +97,7 @@ export function routeToday(stops: readonly ItineraryItem[], userAgent?: string):
 }
 
 /** A booking keeps its time when the day runs late: the table, the train and the ticket do not wait. */
-const isFixed = (item: ItineraryItem) => item.kind === "reservation" || item.status === "booked"
+const isFixed = (item: ItineraryItem) => item.intent === "fixed" || item.kind === "reservation" || item.status === "booked"
 
 /**
  * "Running late": every planned stop that starts at or after `from` (minutes

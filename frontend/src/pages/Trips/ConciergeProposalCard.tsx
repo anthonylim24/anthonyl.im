@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react"
-import { Check, Sparkles, Undo2 } from "lucide-react"
+import { Check, Compass, Undo2 } from "lucide-react"
 import type { ConciergeProposal } from "../../lib/conciergeGrounding"
 import { applyLabel, dayShort, describeChange, proposalDay } from "./conciergeProposal"
 import type { ProposalState } from "./tripChatApi"
@@ -25,6 +25,7 @@ const EYEBROW: Record<ProposalState, string> = {
  * the touched days back as they were.
  */
 export function ConciergeProposalCard({
+  orbit,
   proposal,
   days,
   state,
@@ -39,6 +40,7 @@ export function ConciergeProposalCard({
   onUndo,
   onView,
 }: {
+  orbit: boolean
   proposal: ConciergeProposal
   days: TripDay[]
   state: ProposalState
@@ -69,12 +71,13 @@ export function ConciergeProposalCard({
   )
   const selected = proposal.changes.filter((change) => !off.has(change.id))
   const pending = state === "pending" || state === "undone"
+  const selectable = batch && pending && canEdit
   const locked = busy || disabled
   const plural = proposal.changes.length === 1 ? "change" : "changes"
 
   return (
-    <section {...sx(c.proposal)} aria-labelledby={titleId} data-state={state}>
-      <header {...sx(c.proposalHead)}>
+    <section {...sx(c.proposal, orbit ? c.orbitCard : c.entry)} aria-labelledby={titleId} data-state={state}>
+      <header {...sx(c.proposalHead, orbit && c.orbitInset)}>
         <p
           {...sx(
             c.proposalEyebrow,
@@ -83,13 +86,13 @@ export function ConciergeProposalCard({
         >
           {state === "applied" ? (
             <Check {...sx(c.icon12)} strokeWidth={2.5} aria-hidden />
-          ) : state === "pending" ? (
-            <Sparkles {...sx(c.icon12)} strokeWidth={2} aria-hidden />
+          ) : orbit && state === "pending" ? (
+            <Compass {...sx(c.icon12)} strokeWidth={2} aria-hidden />
           ) : null}
           {EYEBROW[state]}
           {day ? ` · ${dayShort(day)}` : ""}
         </p>
-        <h3 id={titleId} {...sx(c.proposalTitle)}>
+        <h3 id={titleId} {...sx(orbit ? c.proposalTitle : c.entryTitle)}>
           {proposal.summary}
         </h3>
       </header>
@@ -101,7 +104,10 @@ export function ConciergeProposalCard({
           const wasApplied = state === "applied" && appliedIds?.includes(change.id)
           const dim = (pending && !included) || (state === "applied" && !wasApplied) || state === "dismissed"
           return (
-            <li key={change.id} {...sx(c.change, dim ? c.changeOff : undefined)}>
+            <li
+              key={change.id}
+              {...sx(c.change, orbit && c.orbitInset, dim && c.changeOff, !orbit && selectable && included && c.changeSelected)}
+            >
               <span {...sx(c.changeLead, line.op === "remove" ? c.changeLeadDanger : undefined)}>{line.lead}</span>
               <div {...sx(c.changeBody)}>
                 <p {...sx(c.changeTitle, line.op === "remove" && state !== "applied" ? c.changeStrike : undefined)}>{line.title}</p>
@@ -111,7 +117,7 @@ export function ConciergeProposalCard({
                   <p {...sx(c.changeDetail)}>{line.detail}</p>
                 ) : null}
               </div>
-              {batch && pending && canEdit ? (
+              {selectable ? (
                 <label {...sx(c.check)}>
                   <input
                     type="checkbox"
@@ -138,7 +144,7 @@ export function ConciergeProposalCard({
         })}
       </ul>
 
-      <footer {...sx(c.proposalFoot)}>
+      <footer {...sx(c.proposalFoot, orbit && c.orbitInset)}>
         {!canEdit ? (
           <p {...sx(c.proposalNote)}>You can view this trip. Ask an editor to apply the {plural}.</p>
         ) : pending ? (
@@ -148,13 +154,13 @@ export function ConciergeProposalCard({
               disabled={locked || selected.length === 0}
               aria-busy={busy}
               onClick={() => onApply(new Set(selected.map((change) => change.id)))}
-              {...sx(a.btn, a.btnSm, a.btnPrimary, c.action)}
+              {...sx(a.btn, a.btnPrimary, orbit ? a.btnSm : c.actionGrow)}
             >
               {busy ? <span {...sx(a.spinner)} aria-hidden /> : <Check {...sx(c.icon14)} strokeWidth={2} aria-hidden />}
               {busy ? "Applying…" : state === "undone" ? "Apply again" : applyLabel(proposal, selected.length)}
             </button>
             {state === "pending" ? (
-              <button type="button" disabled={busy} onClick={onDismiss} {...sx(a.btn, a.btnSm, a.btnGhost, c.action, c.actionQuiet)}>
+              <button type="button" disabled={busy} onClick={onDismiss} {...sx(a.btn, a.btnGhost, orbit && a.btnSm, c.actionQuiet)}>
                 Not now
               </button>
             ) : (

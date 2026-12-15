@@ -20,6 +20,7 @@ export type TripTypeParity = [
   Assert<Same<Client.ItemKind, Server.ItemKind>>,
   Assert<Same<Client.ItemTheme, Server.ItemTheme>>,
   Assert<Same<Client.ItemStatus, Server.ItemStatus>>,
+  Assert<Same<Client.StopIntent, Server.StopIntent>>,
   Assert<Same<Client.TripAccent, Server.TripAccent>>,
   Assert<Same<Client.ExpenseCategory, Server.ExpenseCategory>>,
   Assert<Same<Client.ChecklistGroup, Server.ChecklistGroup>>,

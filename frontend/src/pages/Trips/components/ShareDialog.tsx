@@ -8,7 +8,8 @@ import { READ_TIMEOUT_MS } from "../offline/network"
 import { isInviteChanged } from "../tripConflict"
 import type { CollaboratorRole, Trip, TripAccess } from "../types"
 import { a } from "../atlas.stylex"
-import { share as s } from "../workspace.stylex"
+import { useLook } from "../orbit/look"
+import { share as s, ws } from "../workspace.stylex"
 import { Modal, Spinner } from "./kit"
 import { Select } from "./Select"
 import { inviteUrl } from "./inviteUrl"
@@ -57,6 +58,7 @@ export function ShareDialog({
   /** Called after the viewer leaves the trip. */
   onLeft?: () => void
 }) {
+  const orbit = useLook() === "orbit"
   const [load, setLoad] = useState<Load>({ status: "loading" })
   const [role, setRole] = useState<CollaboratorRole>("viewer")
   const [busy, setBusy] = useState<string | null>(null)
@@ -98,7 +100,11 @@ export function ShareDialog({
 
   const trip = load.status === "ready" ? load.trip : null
   const pending = load.status === "loading" ? known : undefined
-  const owner = load.status === "ready" ? load.access === "owner" : pending?.access === "owner"
+  const access = load.status === "ready" ? load.access : pending?.access
+  const owner = access === "owner"
+  const guestHint = access === "edit"
+    ? "Editors can add, move and remove stops and use AI."
+    : access === "view" ? "Viewers can read the itinerary and map." : undefined
   const people = trip?.collaborators.length ?? pending?.people ?? 0
   const waiting = busy !== null || !trip
   const invite = trip?.invites?.find((i) => i.role === role)
@@ -198,7 +204,7 @@ export function ShareDialog({
       onClose={onClose}
       title="Share this trip"
       description={
-        owner && (trip ?? pending) ? `Invite people to ${(trip ?? pending)?.name}.` : undefined
+        owner && (trip ?? pending) ? `Invite people to ${(trip ?? pending)?.name}.` : guestHint
       }
       accent={trip ? resolveAccent(trip.appearance?.accent) : undefined}
     >
@@ -226,17 +232,18 @@ export function ShareDialog({
                     type="button"
                     role="radio"
                     aria-checked={role === r}
+                    aria-description={ROLE_COPY[r].hint}
                     // One tab stop for the group; arrows move the choice.
                     tabIndex={role === r ? 0 : -1}
                     disabled={waiting}
-                    {...sx(s.segmentBtn, role === r && s.segmentOn)}
+                    {...sx(s.segmentBtn, ws.barBtn, role === r && s.segmentOn)}
                     onClick={() => setRole(r)}
                   >
                     {ROLE_COPY[r].label}
                   </button>
                 ))}
               </div>
-              <p {...sx(a.small)}>{ROLE_COPY[role].hint}</p>
+              <p {...sx(a.body)}>{ROLE_COPY[role].hint}</p>
               {invite && (
                 <input
                   readOnly
@@ -252,26 +259,26 @@ export function ShareDialog({
                   {linkCopied ? "Link copied" : "Copy invite link"}
                 </button>
                 {invite && (
-                  <button type="button" {...sx(a.btn, a.btnGhost)} disabled={busy !== null} onClick={() => void resetLink()}>
+                  <button type="button" {...sx(a.btn, a.btnGhost, a.grow)} disabled={busy !== null} onClick={() => void resetLink()}>
                     Turn off link
                   </button>
                 )}
               </div>
-              <p {...sx(a.small)} role="status" aria-live="polite">
+              <p {...sx(linkCopied ? a.small : layout.srOnly)} role="status" aria-live="polite">
                 {linkCopied ? "Anyone who opens it and signs in joins this trip." : ""}
               </p>
             </section>
           )}
 
           <section aria-label="People on this trip">
-            <p {...sx(a.eyebrow)}>On this trip</p>
+            <h3 {...sx(a.eyebrow)}>On this trip</h3>
             <ul {...sx(s.people)}>
               <li {...sx(s.person)}>
-                <span {...sx(s.avatar)}>
+                <span {...sx(s.avatar)} aria-hidden>
                   <UserRound size={16} strokeWidth={1.75} aria-hidden />
                 </span>
-                <span {...sx(a.grow, a.truncate, s.personName)}>{owner ? "You" : "Trip owner"}</span>
-                <span {...sx(a.chip)}>Owner</span>
+                <span {...sx(a.grow, a.wrapName, s.personName)}>{owner ? "You" : "Trip owner"}</span>
+                <span {...sx(orbit ? a.chip : a.body)}>Owner</span>
               </li>
               {!trip &&
                 Array.from({ length: people }, (_, index) => (
@@ -284,10 +291,10 @@ export function ShareDialog({
                 const self = viewerId !== null && person.userId === viewerId
                 return (
                   <li key={person.userId} {...sx(s.person)}>
-                    <span {...sx(s.avatar)}>
+                    <span {...sx(s.avatar)} aria-hidden>
                       {(person.name ?? "").trim().charAt(0).toUpperCase() || <UserRound size={16} strokeWidth={1.75} aria-hidden />}
                     </span>
-                    <span {...sx(a.grow, a.truncate, s.personName)}>
+                    <span {...sx(a.grow, a.wrapName, s.personName)}>
                       {self ? "You" : person.name || `Guest ${index + 1}`}
                     </span>
                     {owner ? (
@@ -314,7 +321,7 @@ export function ShareDialog({
                         </button>
                       </>
                     ) : (
-                      <span {...sx(a.chip)}>{ROLE_COPY[person.role].label}</span>
+                      <span {...sx(orbit ? a.chip : [a.body, a.noShrink])}>{ROLE_COPY[person.role].label}</span>
                     )}
                   </li>
                 )

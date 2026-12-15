@@ -1,4 +1,4 @@
-import { RotateCw, X } from "lucide-react"
+import { X } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { banner as s } from "./offline.stylex"
@@ -22,22 +22,17 @@ export function OfflineBanner({ copy, left, onRetry, onDismissLeft }: OfflineBan
       {copy && (
         <div {...sx(s.root)}>
           <p {...sx(s.text)}>{copy}</p>
-          <div {...sx(s.actions, "trip-tap-44")}>
-            <button type="button" {...sx(a.btn, a.btnSecondary, a.btnSm)} onClick={onRetry}>
-              <RotateCw size={14} strokeWidth={1.75} aria-hidden />
-              Try again
-            </button>
-          </div>
+          <button type="button" {...sx(a.link, s.retry)} onClick={onRetry}>
+            Try again
+          </button>
         </div>
       )}
       {left && (
-        <div {...sx(s.root)}>
+        <div {...sx(s.root, s.unsaved)}>
           <p {...sx(s.text)}>{left}</p>
-          <div {...sx(s.actions, "trip-tap-44")}>
-            <button type="button" {...sx(a.iconBtn, a.iconBtnSm)} onClick={onDismissLeft} aria-label="Dismiss this message">
-              <X size={16} strokeWidth={1.75} aria-hidden />
-            </button>
-          </div>
+          <button type="button" {...sx(a.iconBtn)} onClick={onDismissLeft} aria-label="Dismiss this message">
+            <X size={16} strokeWidth={1.75} aria-hidden />
+          </button>
         </div>
       )}
     </div>

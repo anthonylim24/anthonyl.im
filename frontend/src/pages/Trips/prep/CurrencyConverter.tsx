@@ -47,7 +47,7 @@ export function CurrencyConverter({ local, home, onHome }: { local: string; home
   const field = (side: Side) => {
     const code = side === "local" ? local : home
     return (
-      <span {...sx(p.convertField)}>
+      <span {...sx(p.convertField, side === "local" && p.convertCoded)}>
         <label htmlFor={`${id}-${side}`} {...sx(a.srOnly)}>
           {side === "local" ? `Amount in ${local}` : `Amount in ${home}, your currency`}
         </label>
@@ -61,7 +61,7 @@ export function CurrencyConverter({ local, home, onHome }: { local: string; home
           placeholder={minorDigits(code) === 0 ? "0" : "0.00"}
           value={value(side)}
           onChange={(event) => setTyped({ side, text: event.target.value })}
-          {...sx(a.field, p.convertInput, side === "local" && p.convertCoded)}
+          {...sx(a.fieldBare, p.writingLine, p.convertInput)}
         />
         {side === "local" && (
           <span {...sx(p.convertCode)} aria-hidden>
@@ -84,7 +84,7 @@ export function CurrencyConverter({ local, home, onHome }: { local: string; home
           <CurrencySelect value={home} label="Your currency" onChange={onHome} />
         </span>
       </div>
-      <p {...sx(a.small, p.convertNote)} aria-live="polite">
+      <p {...sx(a.small, rate.status === "ready" && a.mono, p.convertNote)} aria-live="polite">
         {rate.status === "ready"
           ? `${rateReference(local, home, rate.rate)} at today’s rate`
           : rate.status === "loading"

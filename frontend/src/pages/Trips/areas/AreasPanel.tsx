@@ -1,10 +1,11 @@
 import { useEffect, useId, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { ChevronDown, MapPin, Sparkles } from "lucide-react"
+import { ChevronDown, MapPin, Compass } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { layout } from "@/styles/common.stylex"
 import type { GetToken } from "../../../effect/http"
 import { a } from "../atlas.stylex"
+import { useLook } from "../orbit/look"
 import { formatTripDate, plural } from "../meta"
 import type { Trip } from "../types"
 import { ar } from "./areas.stylex"
@@ -25,6 +26,7 @@ export interface AreasPanelProps {
 type Settled = { key: string; failure: { message: string; retry: boolean } | null }
 
 export function AreasPanel({ trip, basePath, getToken, shownId, onShow }: AreasPanelProps) {
+  const orbit = useLook() === "orbit"
   const located = hasAreaStops(trip)
   const fingerprint = useMemo(() => areaFingerprint(trip), [trip])
   const [attempt, setAttempt] = useState(0)
@@ -59,7 +61,7 @@ export function AreasPanel({ trip, basePath, getToken, shownId, onShow }: AreasP
   if (!located) {
     return (
       <div {...sx(ar.message)}>
-        <p {...sx(a.body)}>Add places to your days to see them grouped by neighborhood.</p>
+        <p {...sx(a.body)}>Add places to your days. Stops with map pins are grouped by neighborhood.</p>
       </div>
     )
   }
@@ -98,7 +100,7 @@ export function AreasPanel({ trip, basePath, getToken, shownId, onShow }: AreasP
           <p {...sx(a.small)} aria-hidden>
             {status}
           </p>
-          <Ghosts />
+          <Ghosts orbit={orbit} />
         </>
       )}
       {areas && areas.length === 0 && load.k === "ready" && (
@@ -110,8 +112,8 @@ export function AreasPanel({ trip, basePath, getToken, shownId, onShow }: AreasP
             <p {...sx(a.eyebrow)} aria-hidden>
               {load.k === "loading" ? "Updating…" : plural(areas.length, "neighborhood")}
             </p>
-            <p {...sx(ar.aiNote)}>
-              <Sparkles size={13} strokeWidth={1.75} aria-hidden />
+            <p {...sx(orbit ? ar.aiNote : a.small)}>
+              {orbit && <Compass size={13} strokeWidth={1.75} aria-hidden />}
               Grouped by AI
             </p>
           </div>
@@ -119,6 +121,7 @@ export function AreasPanel({ trip, basePath, getToken, shownId, onShow }: AreasP
             {areas.map((area) => (
               <AreaCard
                 key={area.id}
+                orbit={orbit}
                 area={area}
                 days={areaDays(trip, area.stopIds)}
                 withCity={cities.size > 1}
@@ -135,6 +138,7 @@ export function AreasPanel({ trip, basePath, getToken, shownId, onShow }: AreasP
 }
 
 function AreaCard({
+  orbit,
   area,
   days,
   withCity,
@@ -142,6 +146,7 @@ function AreaCard({
   shown,
   onShow,
 }: {
+  orbit: boolean
   area: Neighborhood
   days: AreaDay[]
   withCity: boolean
@@ -156,11 +161,11 @@ function AreaCard({
   if (days.length === 0) return null
   return (
     <li>
-      <article {...sx(ar.card, "trips-card", shown && ar.cardShown)} aria-labelledby={headingId}>
-        <AreaPhoto area={area} />
-        <div {...sx(ar.body)}>
+      <article {...sx(orbit ? [ar.card, "trips-card"] : ar.entry, shown && ar.cardShown)} aria-labelledby={headingId}>
+        <AreaPhoto area={area} orbit={orbit} />
+        <div {...sx(ar.body, orbit && ar.cardBody)}>
           <div {...sx(ar.title)}>
-            <h3 id={headingId} {...sx(a.display, ar.name, a.wrap)}>
+            <h3 id={headingId} {...sx(a.display, ar.name, !orbit && ar.entryName, a.wrapName)}>
               {area.name}
             </h3>
             {area.localName && (
@@ -169,7 +174,7 @@ function AreaCard({
               </span>
             )}
           </div>
-          <p {...sx(a.mono, ar.meta)}>{[withCity ? area.city : null, areaMeta(days)].filter(Boolean).join(" · ")}</p>
+          <p {...sx(a.mono, ar.meta, a.wrap)}>{[withCity ? area.city : null, areaMeta(days)].filter(Boolean).join(" · ")}</p>
           {area.summary && <p {...sx(a.body, a.wrap)}>{area.summary}</p>}
           <div {...sx(ar.actions)}>
             {/* The label says what a press does; the map's key says what is drawn. */}
@@ -191,13 +196,13 @@ function AreaCard({
             {open &&
               days.map(({ day, dayNumber, stops }) => (
                 <div key={day.id}>
-                  <p {...sx(a.eyebrow)}>{[`Day ${dayNumber}`, day.date ? formatTripDate(day.date).replace(",", "") : null].filter(Boolean).join(" · ")}</p>
+                  <p {...sx(orbit ? a.eyebrow : a.mono)}>{[`Day ${dayNumber}`, day.date ? formatTripDate(day.date).replace(",", "") : null].filter(Boolean).join(" · ")}</p>
                   <ul {...sx(ar.stops)}>
                     {stops.map((stop) => (
                       <li key={stop.id}>
                         <Link to={`${basePath}/day/${day.id}#stop-${encodeURIComponent(stop.id)}`} {...sx(ar.stop)}>
                           <span {...sx(ar.stopMark)} aria-hidden />
-                          <span {...sx(a.truncate)}>{stop.title || stop.location.name}</span>
+                          <span {...sx(a.wrapName)}>{stop.title || stop.location.name}</span>
                         </Link>
                       </li>
                     ))}
@@ -212,12 +217,12 @@ function AreaCard({
 }
 
 /** The area's first photo that loads, with its author and, when it is of one of the area's stops, which; nothing when there is none. */
-function AreaPhoto({ area }: { area: Neighborhood }) {
+function AreaPhoto({ area, orbit }: { area: Neighborhood; orbit: boolean }) {
   const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set())
   const photo = area.photos.find((p) => !broken.has(p.url))
   if (!photo?.author) return null
   return (
-    <figure {...sx(ar.figure)}>
+    <figure {...sx(ar.figure, !orbit && ar.entryPhoto)}>
       <img
         src={photo.url}
         alt={[area.photoOf, area.name, area.city].filter(Boolean).join(", ")}
@@ -229,7 +234,7 @@ function AreaPhoto({ area }: { area: Neighborhood }) {
         onError={() => setBroken((last) => new Set(last).add(photo.url))}
         {...sx(ar.photo)}
       />
-      <figcaption {...sx(ar.credit)}>
+      <figcaption {...sx(ar.credit, orbit && ar.cardCredit)}>
         {area.photoOf ? `${area.photoOf} · Photo: ` : "Photo: "}
         {photo.author.uri ? (
           <a href={photo.author.uri} target="_blank" rel="noopener noreferrer" {...sx(ar.creditLink)}>
@@ -243,13 +248,13 @@ function AreaPhoto({ area }: { area: Neighborhood }) {
   )
 }
 
-function Ghosts() {
+function Ghosts({ orbit }: { orbit: boolean }) {
   return (
     <ol {...sx(ar.list)} aria-hidden>
       {[0, 1, 2].map((i) => (
-        <li key={i} {...sx(ar.card, "trips-card")}>
+        <li key={i} {...sx(orbit ? [ar.card, "trips-card"] : ar.entry)}>
           <span {...sx(a.skeleton, ar.ghostPhoto)} />
-          <span {...sx(ar.ghost)}>
+          <span {...sx(ar.ghost, !orbit && ar.entryGhost)}>
             <span {...sx(a.skeleton, ar.ghostLine)} style={{ width: "45%", height: "1.375rem" }} />
             <span {...sx(a.skeleton, ar.ghostLine)} style={{ width: "30%" }} />
             <span {...sx(a.skeleton, ar.ghostLine)} style={{ width: "92%" }} />

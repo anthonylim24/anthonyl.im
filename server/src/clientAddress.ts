@@ -13,8 +13,20 @@
 // Anywhere else (a local run, `docker run`, a proxy of our own in front) the
 // peer is the last X-Forwarded-For hop, the one the nearest proxy appended,
 // and `CF-Connecting-IP` is likewise believed only from a Cloudflare peer.
+//
+// A Cloudflare peer alone proves nothing: every Cloudflare customer's zone
+// connects from those ranges, and a Worker in one picks the
+// `CF-Connecting-IP` it sends. So the header is believed only when the
+// request also carries `X-Origin-Auth` equal to `CLOUDFLARE_ORIGIN_SECRET`,
+// which a request header Transform Rule on the anthonyl.im zone sets
+// (docs/railway.md). Without that variable no request names its own visitor.
+
+import { secretsEqual } from "./agentTasks";
 
 type Env = Record<string, string | undefined>;
+
+/** Set by the anthonyl.im zone's Transform Rule; never forwarded upstream. */
+export const ORIGIN_AUTH_HEADER = "x-origin-auth";
 
 /**
  * Cloudflare's published ranges (https://www.cloudflare.com/ips/), last
@@ -85,5 +97,11 @@ export function clientAddress(headers: Headers, env: Env = process.env): string 
   const hops = header("x-forwarded-for")?.split(",").map((part) => part.trim()).filter(Boolean) ?? [];
   // Off Railway never the first X-Forwarded-For value: that hop is whatever the caller sent.
   const peer = env.RAILWAY_ENVIRONMENT_NAME ? (hops[0] ?? header("x-real-ip")) : (hops.at(-1) ?? header("x-real-ip"));
-  return cf && peer && isCloudflareAddress(peer) ? cf : peer;
+  return cf && peer && isCloudflareAddress(peer) && fromOwnZone(headers, env) ? cf : peer;
+}
+
+/** True when the request passed through the anthonyl.im zone's Transform Rule. */
+function fromOwnZone(headers: Headers, env: Env): boolean {
+  const provided = headers.get(ORIGIN_AUTH_HEADER)?.trim();
+  return !!provided && secretsEqual(env.CLOUDFLARE_ORIGIN_SECRET?.trim() || undefined, provided);
 }
