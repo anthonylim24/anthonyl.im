@@ -495,7 +495,7 @@ type HeartPoint = { x: number; y: number }
 /** Prefer each projected position. If an early heart splits the only gap,
  * repack from the top left, filling one column at a time. Only use the
  * repacked layout when it makes more hearts reachable. */
-export function placeHearts(points: HeartPoint[], obstacles: MapBox[], width: number, height: number): HeartPoint[] {
+export function placeHearts(points: HeartPoint[], obstacles: MapBox[], width: number, height: number) {
   const occupied = [...obstacles]
   const placed = points.map(({ x, y }) => placeHeart(x, y, occupied, width, height))
   if (placed.every((point) => point !== undefined)) return placed
@@ -510,20 +510,12 @@ export function placeHearts(points: HeartPoint[], obstacles: MapBox[], width: nu
     if (!slot) break
     slots.push(slot)
   }
-  const repack = slots.length > occupied.length - obstacles.length
-  if (repack) {
+  if (slots.length > occupied.length - obstacles.length) {
     visible.forEach(({ index }, i) => { placed[index] = slots[i] })
   }
-
-  // When the card leaves too few slots, preserve the reachable targets.
-  // Overflow pins can sit under the card until it closes, but must not
-  // intercept taps on a placed pin or another overflow pin.
-  const targets = (repack ? boxes : occupied).slice(obstacles.length)
-  return placed.map((p, i) => {
-    if (p) return p
-    const point = points[i]!
-    return placeHeart(point.x, point.y, targets, width, height) ?? point
-  })
+  // An unassigned slot stays absent until a pan, zoom or card change frees
+  // room. Giving it any occupied position would steal another marker's taps.
+  return placed
 }
 
 export function numberedDestination(pin: AtlasPin): boolean {

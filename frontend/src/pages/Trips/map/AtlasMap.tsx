@@ -265,7 +265,7 @@ export function AtlasMap({
   // never rebuilds the stops' markers or moves the camera.
   useEffect(() => {
     handleRef.current?.setIdeaPins(latest.current.ideas)
-  }, [ideaKey, status])
+  }, [ideaKey, status, activeId, padding?.bottom])
   useEffect(() => {
     handleRef.current?.setRoute(latest.current.routes ?? [])
   }, [routeKey])

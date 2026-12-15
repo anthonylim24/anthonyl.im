@@ -424,7 +424,7 @@ describe("spreadPins", () => {
   it("separates the full targets of two unfolded hearts pushed above a place card", () => {
     const occupied = [{ left: 8, right: 382, top: 182, bottom: 522 }]
     const placed = placeHearts([{ x: 159, y: 200 }, { x: 159, y: 270 }], occupied, 390, 530)
-    expect(placed.map(({ y }) => y)).toEqual([160, 116])
+    expect(placed.map(point => point?.y)).toEqual([160, 116])
   })
 
   it("steps sideways when the full column is blocked", () => {
@@ -448,7 +448,8 @@ describe("spreadPins", () => {
     ]
     const points = [{ x: 265, y: 130 }, { x: 235, y: 130 }]
     const placed = placeHearts(points, boxes, 390, 410)
-    for (const { x, y } of placed) {
+    for (const point of placed) {
+      const { x, y } = point!
       expect(x).toBeGreaterThanOrEqual(226)
       expect(x).toBeLessThanOrEqual(304)
       expect(y).toBeLessThanOrEqual(63)
@@ -457,12 +458,12 @@ describe("spreadPins", () => {
 
     // Only two targets fit. The third must not share a slot with either.
     const crowded = placeHearts([...points, { x: 270, y: 22 }], boxes, 390, 410)
-    expect(crowded.filter(({ y }) => y <= 63)).toHaveLength(2)
-    for (const [i, point] of crowded.entries()) {
-      for (const other of crowded.slice(i + 1)) {
-        expect(Math.max(Math.abs(point.x - other.x), Math.abs(point.y - other.y))).toBeGreaterThanOrEqual(44)
-      }
-    }
+    expect(crowded).toEqual([...placed, undefined])
+    const stop = { left: 254, right: 286, top: 80, bottom: 112 }
+    const aboveStop = placeHearts([...points, { x: 270, y: 96 }], [...boxes, stop], 390, 410)
+    expect(aboveStop).toEqual([...placed, undefined])
+    const reopened = placeHearts([...points, { x: 270, y: 96 }], [stop], 390, 410)
+    expect(reopened.every(Boolean)).toBe(true)
   })
 
   it("leaves pins that do not touch where they are", () => {
