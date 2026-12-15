@@ -15,6 +15,7 @@ import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 setWorkerUrl(workerUrl)
 
 export interface AtlasMapOptions {
+  labels?: boolean
   dark: boolean
   orbit?: boolean
   reducedMotion: boolean
@@ -244,13 +245,17 @@ function applyPin(el: HTMLButtonElement, pin: AtlasPin) {
     if (!body.firstElementChild) body.replaceChildren(hotel())
     return
   }
-  if (pin.variant === "trip") body.textContent = pin.title
-  else body.replaceChildren(pin.label ?? "", ...(pin.lodging ? [hotelMark()] : []))
+  if (pin.variant === "trip") {
+    body.textContent = pin.title
+    if (pin.label) el.dataset.stopNumber = pin.label
+    else delete el.dataset.stopNumber
+  } else body.replaceChildren(pin.label ?? "", ...(pin.lodging ? [hotelMark()] : []))
   if (el.classList.contains("atlas-pin--flip-keep")) el.classList.add("atlas-pin--flip")
 }
 
 export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions): AtlasMapHandle {
   const { reducedMotion, ambient = false } = options
+  const labels = !ambient && options.labels !== false
   let orbit = options.orbit ?? false
   let dark = options.dark
   let destroyed = false
@@ -301,7 +306,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
 
   const map = new MapLibre({
     container,
-    style: buildMapStyle(dark, { labels: !ambient, orbit }),
+    style: buildMapStyle(dark, { labels, orbit }),
     center: options.center ? [options.center.lng, options.center.lat] : [12, 24],
     zoom: options.zoom ?? 1.4,
     interactive: true,
@@ -1074,7 +1079,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       if (next === dark && nextOrbit === orbit) return
       orbit = nextOrbit
       dark = next
-      map.setStyle(buildMapStyle(dark, { labels: !ambient, orbit }), { diff: false })
+      map.setStyle(buildMapStyle(dark, { labels, orbit }), { diff: false })
     },
     zoomBy(delta) {
       map.easeTo({ zoom: map.getZoom() + delta, duration: reducedMotion ? 0 : 260 })

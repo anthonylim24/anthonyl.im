@@ -1,6 +1,6 @@
 import { useLook } from "../orbit/look"
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { addDays, dayCount, plural } from "../meta"
 import { a } from "../atlas.stylex"
@@ -38,6 +38,7 @@ export function DateRange({
   disabled,
   invalid,
   label = "Dates",
+  showDayCount = true,
 }: {
   start: string
   end: string
@@ -45,6 +46,7 @@ export function DateRange({
   disabled?: boolean
   invalid?: boolean
   label?: string
+  showDayCount?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -151,7 +153,8 @@ export function DateRange({
         </span> : <>
           <CalendarDays size={16} strokeWidth={1.75} aria-hidden {...sx(a.noShrink, a.muted)} />
           <span {...sx(a.grow, a.truncate)}>{formatRangeLong(start, end)}</span>
-          <span {...sx(a.small, a.noShrink)}>{plural(count, "day")}</span>
+          {showDayCount && <span {...sx(a.small, a.noShrink)}>{plural(count, "day")}</span>}
+          <ChevronDown size={16} strokeWidth={1.75} aria-hidden {...sx(a.noShrink, a.muted)} />
         </>}
       </button>
       {leave.present && (

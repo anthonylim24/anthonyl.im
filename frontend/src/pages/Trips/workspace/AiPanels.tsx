@@ -6,6 +6,7 @@ import { EMPTY_BRIEF, FIRST_TRY_HINT, type DraftBrief, type ReviewProgress } fro
 import type { DayOption } from "../useTripEditor"
 import { proposedTimesLine } from "./reviewTimes"
 import { a } from "../atlas.stylex"
+import { create as c } from "../index.stylex"
 import { ws as s } from "../workspace.stylex"
 import { Modal, Spinner } from "../components/kit"
 
@@ -32,23 +33,25 @@ export function BriefFields({
   brief,
   onChange,
   disabled,
+  postcard = false,
 }: {
   brief: DraftBrief
   onChange: (brief: DraftBrief) => void
   disabled?: boolean
+  postcard?: boolean
 }) {
   return (
     <div {...sx(a.stack)} style={{ gap: "1rem" }}>
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <legend {...sx(a.label)}>Pace</legend>
-        <div {...sx(a.rowWrap)} role="radiogroup" aria-label="Pace">
+        <div {...sx(postcard ? c.pace : a.rowWrap)} role="radiogroup" aria-label="Pace">
           {PACE_OPTIONS.map((pace) => (
             <button
               key={pace}
               type="button"
               role="radio"
               aria-checked={brief.pace === pace}
-              {...sx(a.pill, brief.pace === pace && a.pillOn)}
+              {...sx(postcard ? c.choice : a.pill, brief.pace === pace && (postcard ? c.selected : a.pillOn))}
               onClick={() => onChange({ ...brief, pace })}
             >
               {pace}
@@ -57,7 +60,7 @@ export function BriefFields({
         </div>
       </fieldset>
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <legend {...sx(a.label)}>Into</legend>
+        <legend {...sx(a.label)}>{postcard ? "Interests" : "Into"}</legend>
         <div {...sx(a.rowWrap)}>
           {INTEREST_OPTIONS.map((interest) => {
             const on = brief.interests.includes(interest)
@@ -66,7 +69,7 @@ export function BriefFields({
                 key={interest}
                 type="button"
                 aria-pressed={on}
-                {...sx(a.pill, on && a.pillOn)}
+                {...sx(a.pill, postcard && c.interest, on && (postcard ? c.interestOn : a.pillOn))}
                 onClick={() =>
                   onChange({
                     ...brief,

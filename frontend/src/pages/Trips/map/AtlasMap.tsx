@@ -54,6 +54,8 @@ export interface AtlasMapProps {
   bare?: boolean
   /** Start top-down rather than tilted into the buildings. */
   flat?: boolean
+  /** Basemap labels can crowd out the destination pins on thumbnails. */
+  labels?: boolean
   label: string
   children?: ReactNode
 }
@@ -107,6 +109,7 @@ export function AtlasMap({
   maxZoom,
   bare = false,
   flat = false,
+  labels = true,
   label,
   children,
 }: AtlasMapProps) {
@@ -194,6 +197,7 @@ export function AtlasMap({
           reducedMotion,
           ambient,
           flat,
+          labels,
           center: now.restCenter,
           zoom: now.restZoom,
           onSelect: select,
@@ -245,7 +249,7 @@ export function AtlasMap({
     }
     // The engine is created once; later prop changes flow through the effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ambient, reducedMotion])
+  }, [ambient, labels, reducedMotion])
 
   // Pages rebuild pins on every edit (a keystroke in a stop's notes makes a
   // new array). MapLibre is only told when what it draws has changed.

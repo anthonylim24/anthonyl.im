@@ -801,17 +801,64 @@ body {
   --trips-ink-faint: var(--trips-ink-secondary);
 }
 
-.trips .trips-create .trips-city-field:focus-within,
-.trips .trips-create :is(input, button[aria-haspopup="dialog"]):focus {
-  outline-offset: -1px;
-  border-color: var(--brand-ring);
+.trips-create .trips-step {
+  gap: 0.25rem;
+}
+
+/* Write directly on the postcard. Each rule belongs to the field above it. */
+.trips-create .trips-step :is(.trips-city-field, button[aria-haspopup="dialog"], input:not([role="combobox"])) {
+  background: transparent;
+  padding-inline: 0.375rem;
+  border-width: 0 0 1px;
+  border-color: color-mix(in srgb, var(--trips-ink-secondary) 75%, var(--trips-canvas));
+  border-radius: 0;
+}
+
+.trips .trips-create .trips-step .trips-city-field:focus-within,
+.trips .trips-create .trips-step :is(input:not([role="combobox"]), button[aria-haspopup="dialog"]):focus-visible {
+  outline-offset: -2px;
+  border-color: transparent;
   box-shadow: none;
 }
 
-.trips-preview-world > [role="region"] { background: transparent; }
-.trips .trips-preview-world .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib.maplibregl-compact {
-  margin: 0;
+.trips-create .trips-stop-dot {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--ta-fill);
+  border: 2px solid var(--trips-raised);
 }
+
+.trips-create .trips-stop-number,
+.trips-create .atlas-pin--dot .atlas-pin__body,
+.trips-planner .atlas-pin--trip[data-stop-number] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  border: 2px solid var(--trips-raised);
+  background: var(--brand);
+  color: var(--trips-canvas);
+  font: 600 0.75rem/1 var(--trips-mono);
+}
+.trips-planner .atlas-pin--trip[data-stop-number]::after { content: attr(data-stop-number); }
+.trips-create .atlas-pin--dot::before { inset: -11px; }
+
+.trips-preview-world > [role="region"] { background: transparent; }
+/* The global reduced-motion duration can still paint one frame of the closed
+   margins and padding over the first pin. Switch the credits layout atomically. */
+.trips-create .maplibregl-ctrl-attrib,
+.trips-create .maplibregl-ctrl-attrib-button {
+  transition-property: none;
+}
+.trips .trips-create .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib.maplibregl-compact:is([open], .maplibregl-compact-show) {
+  margin: 0;
+  border-radius: var(--trips-radius-sm);
+}
+.trips-create .maplibregl-ctrl-attrib-button:focus { box-shadow: none; }
 .trips .trips-create .atlas-pin--trip .atlas-pin__body {
   left: 50%;
   right: auto;
@@ -821,9 +868,10 @@ body {
   max-width: min(30vw, 7.5rem);
   padding: 0.25rem 0.5rem;
 }
-/* Multiple names cannot fit at the map edges. The destination field lists them in full. */
-.trips .trips-create .trips-preview-route .atlas-pin__body { display: none; }
-.trips-create .trips-city-field > span { max-width: 100%; }
+.trips-create .trips-city-field > span {
+  max-width: 100%;
+  padding-left: 0.5rem;
+}
 .trips-create .trips-city-field > span > button { flex-shrink: 0; }
 .trips-create button[aria-haspopup="dialog"] {
   font-family: var(--trips-mono);

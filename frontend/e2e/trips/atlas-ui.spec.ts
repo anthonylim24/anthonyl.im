@@ -81,7 +81,10 @@ test('phone preview frames both destinations clear of attribution', async ({ pag
   await destination.fill('Paris')
   await page.getByRole('option', { name: /^Paris .*France$/ }).first().click()
   await expect(preview).toHaveAccessibleName(/Lisbon, Paris/)
-  await expect.poll(() => preview.evaluate(map => {
+  await expect(preview.getByRole('button', { name: 'Lisbon', exact: true })).toHaveText('1')
+  await expect(preview.getByRole('button', { name: 'Paris', exact: true })).toHaveText('2')
+  await expect(page.locator('.trips-stop-number')).toHaveText(['1', '2'])
+  const clearPins = () => preview.evaluate(map => {
     const bounds = map.getBoundingClientRect()
     const attribution = map.querySelector('.maplibregl-ctrl-attrib')?.getBoundingClientRect()
     if (!attribution) return 0
@@ -92,7 +95,14 @@ test('phone preview frames both destinations clear of attribution', async ({ pag
         dot.top >= bounds.top && dot.bottom <= bounds.bottom &&
         (dot.bottom <= attribution.top || dot.left >= attribution.right)
     }).length
-  })).toBe(2)
+  })
+  await expect.poll(clearPins).toBe(2)
+  await preview.locator('.maplibregl-ctrl-attrib-button').click()
+  await expect(preview.locator('.maplibregl-ctrl-attrib[open]')).toBeVisible()
+  await expect.poll(clearPins).toBe(2)
+  await page.getByRole('button', { name: 'Remove Lisbon' }).click()
+  await expect(preview).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Map showing Paris' }).getByRole('button', { name: 'Paris' })).toHaveText('Paris')
 })
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
@@ -110,9 +120,24 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
       const choices = page.getByRole('group', { name: 'Trip length' }).getByRole('button')
       const rows = await choices.evaluateAll(items => items.map(item => item.getBoundingClientRect().top))
       expect(new Set(rows).size).toBe(1)
+      const dates = page.getByRole('button', { name: /5 days.*Change dates/ })
+      await expect(page.getByRole('region', { name: 'Dates · 2027' })).toBeVisible()
+      await expect(dates).toBeVisible()
+      await expect(dates).not.toContainText('5 days')
+      await draft.click()
+      const pace = page.getByRole('radio', { name: 'Balanced' })
+      await expect(pace).toBeInViewport({ ratio: 1 })
+      // Trial clicks also detect a sticky footer intercepting the visible option.
+      await pace.click({ trial: true })
+      await page.getByRole('button', { name: 'Create and draft itinerary' }).click()
+      await expect(destination).toBeFocused()
+      await expect(page.getByText('Add at least one place to plan around.')).toBeInViewport()
+      await draft.click()
       await page.getByRole('button', { name: '1 week', exact: true }).click()
       await expect(page.getByRole('button', { name: /7 days.*Change dates/ })).toBeVisible()
       await destination.fill('서울에서시작하는아주긴여행'.repeat(5))
+      // Commit the literal text without waiting for the geocoder.
+      await destination.press('Escape')
       await destination.press('Enter')
       await expect(page.getByRole('button', { name: /Remove 서울/ })).toBeVisible()
       await checkPaper(page)

@@ -2,8 +2,8 @@
 
 ## Atlas UI · Phase 1
 
-- UI iteration counter — 2. Consecutive failed iterations — 0.
-- Latest surface rubric — creation 95/100 (hierarchy 25/25, craft 23/25, information 18/20, ergonomics 15/15, health 14/15). Library scored 95/100 (23/24/20/14/14).
+- UI iteration counter — 3. Consecutive failed iterations — 0.
+- Latest surface rubric — creation 97/100 (hierarchy 25/25, craft 24/25, information 19/20, ergonomics 15/15, health 14/15). Library scored 95/100 (23/24/20/14/14).
 - Legacy surfaces remaining — editor next, then itinerary, map tools, overlays, sharing, print and recap. Orbit keeps its own direction.
 
 ### UI iteration log
@@ -18,10 +18,19 @@
 - Principles applied — Redesign from First Principles put the globe beside the question. Subtract Before You Add removed the raised AI panel and thumbnail labels. Build the Lever added a two-city browser check for clipped or obscured pins.
 - Repeat the server and frontend gates above with `bun run test:run --maxWorkers=5`. In frontend against the local memory stack run `PORT=3000 E2E_BASE_URL=http://127.0.0.1:5173 bun run e2e e2e/trips/atlas-ui.spec.ts e2e/trips/index-create.spec.ts --workers=2 --max-failures=2`.
 
+- 003 · Creation refinement. The previous sticky actions obscured Pace. Actions now follow the brief, with progress kept visible during submission. Matching numbers link stops to pins across both widths. Free text stays unmarked. The date heading gives the year when needed.
+- Creation 95 → 97 (+2). Craft gains one point for consistent stop symbols and single-choice underlines. Information gains one for dropping duplicate counts and thumbnail labels. The small map still needs room for credits, long names wrap and browser checks sample a limited set of routes. The next target is the editor.
+- Blind review across 18 captures preferred the numbered draft (10/9/9/9). A fresh comparison after adding desktop numbering and the year favored the revision (9/10/10/9) over the merged form (8/8/7/7). The judge flagged the solid Pace selection. The final version uses an underline for Pace and tint for multiple interests.
+- Principles applied — Gestalt proximity keeps labels close to answers. Similarity links mapped stops across the postcard. Subtract Before You Add removed the eyebrow, decorative icons and repeated count. Build the Lever added browser checks for matching numbers, expanded credits, focus recovery and unobstructed Pace choices.
+- Repeat the root and frontend gates in 001 with `bun run test:run --maxWorkers=5`. In frontend run `PORT=3000 E2E_BASE_URL=http://127.0.0.1:5173 bun run e2e e2e/trips --workers=2 --retries=2` against the memory stack (121 passed immediately, four on retry). The skipped Wallet case requires the isolated stack. Run `bun run e2e e2e/trips/orbit.spec.ts:259 e2e/trips/orbit.spec.ts:350 --workers=1 --retries=2` there.
+
+- Final serial check including the four retries passed all 28 on the first attempt. Run `PORT=3000 E2E_BASE_URL=http://127.0.0.1:5173 bun run e2e e2e/trips/atlas-ui.spec.ts e2e/trips/index-create.spec.ts e2e/trips/itinerary.spec.ts:78 e2e/trips/save.spec.ts e2e/trips/share-export.spec.ts:534 e2e/trips/orbit.spec.ts:9 --workers=1`.
+
 ### UI dead ends
 
 - The split view buried saved trips and departure rows miniaturized maps. Low-contrast arterials erased Kyoto’s grid. Transitioning shadows made focus disappear under reduced motion. Use fixed outlines and keep the production palette.
 - Symmetric padding alone could fit both cities but left Lisbon behind attribution. Use the top-down camera fit with absolute padding and reserve 48 px below the route.
+- Expanded credits needed 68 px. Zeroing their margin still let the opening transition cross Lisbon for one frame. Switching the layout atomically cleared both pins in 192 light and dark frame samples. On desktop, zooming in between distant cities can move both offscreen. Fit all stops brings them back.
 
 ## Prior product hill climb
 
