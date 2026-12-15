@@ -3,7 +3,7 @@ import type { FeatureCollection } from "geojson"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { buildMapStyle } from "./mapStyle"
-import { centroid, distanceMeters, spanMeters, spreadPins, type AreaShape, type AtlasPin, type LngLat } from "./geo"
+import { centroid, distanceMeters, numberedDestination, spanMeters, spreadPins, type AreaShape, type AtlasPin, type LngLat } from "./geo"
 import { ideaHoverHandlers, type ReportIdeaHover } from "./ideaHover"
 import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 
@@ -595,17 +595,25 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
   // number stays readable (and clickable) at the current zoom.
   const declutter = () => {
     if (measuring) return
-    const stops = [...pins.values()].filter((entry) => entry.pin.variant === "stop")
-    const offsets = spreadPins(
-      stops.map(({ pin }, i) => {
-        const at = map.project([pin.lng, pin.lat])
-        const rank = Number(pin.label)
-        return { id: pin.id, x: at.x, y: at.y, rank: Number.isFinite(rank) ? rank : i }
-      }),
-    )
+    const stops = [...pins.values()].filter(({ pin }) => pin.variant === "stop" || numberedDestination(pin))
+    if (!stops.length) return
+    // Named desktop badges stack vertically so the name of one city
+    // cannot cover its neighbor. The fitted thumbnail only has numbers.
+    const vertical = stops[0]!.pin.variant === "trip"
+    const compact = stops[0]!.pin.variant === "dot"
+    const screen = stops.map(({ pin }, i) => {
+      const { x, y } = map.project([pin.lng, pin.lat])
+      const rank = Number(pin.label)
+      return { id: pin.id, x: vertical ? y : x, y: vertical ? x : y, rank: Number.isFinite(rank) ? rank : i }
+    })
+    const offsets = vertical ? spreadPins(screen, 40, 240)
+      : compact ? spreadPins(screen, 24, 24, mid * 2) : spreadPins(screen)
     for (const entry of stops) {
-      const dx = offsets.get(entry.pin.id) ?? 0
-      if (entry.marker.getOffset().x !== dx) entry.marker.setOffset([dx, 0])
+      const delta = offsets.get(entry.pin.id) ?? 0
+      const current = entry.marker.getOffset()
+      const dx = vertical ? 0 : delta
+      const dy = vertical ? delta : 0
+      if (current.x !== dx || current.y !== dy) entry.marker.setOffset([dx, dy])
     }
   }
   map.on("moveend", declutter)
@@ -888,6 +896,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
           pins.delete(pin.id)
         } else if (existing) {
           const moved = existing.pin.lat !== pin.lat || existing.pin.lng !== pin.lng
+          if (numberedDestination(existing.pin) && !numberedDestination(pin)) existing.marker.setOffset([0, 0])
           existing.pin = pin
           applyPin(existing.el, pin)
           if (moved) existing.marker.setLngLat([pin.lng, pin.lat])

@@ -7,7 +7,7 @@ import { layout } from "@/styles/common.stylex"
 import { OverlayBoundary } from "@/components/OverlayBoundary"
 import { useReducedMotion } from "@/hooks/useReducedMotion"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
-import { boxProjection, pinsKey, routesKey, sliceView, spanMeters, type AreaShape, type AtlasPin, type LngLat } from "./geo"
+import { boxProjection, numberedDestination, pinsKey, routesKey, sliceView, spanMeters, spreadPins, type AreaShape, type AtlasPin, type LngLat } from "./geo"
 import type { AtlasMapHandle, FrameOptions, MapAngles } from "./engine"
 import { ideaHoverHandlers, type IdeaHover, type ReportIdeaHover } from "./ideaHover"
 import { IdeaHoverCard } from "./IdeaHoverCard"
@@ -397,6 +397,12 @@ function StaticChart({
     return () => observer.disconnect()
   }, [])
   const shown = (box && sliceView(box.width, box.height, CHART_W, CHART_H)) ?? { left: 0, top: 0, right: CHART_W, bottom: CHART_H }
+  // Fit the numbered postcard to the visible chart in CSS pixels. A fixed
+  // viewBox would crop the outer badges or shrink their type on phones.
+  const numbered = pins.length > 1 && pins.every(numberedDestination)
+  const fit = numbered && box && boxProjection(pins, box.width, box.height, 16)
+  const badges = fit ? pins.map((pin) => ({ ...fit(pin), id: pin.id, rank: Number(pin.label) })) : []
+  const offsets = spreadPins(badges, 24, 24, box?.width)
   const placed = project
     ? ideas.flatMap((idea) => {
         const at = project(idea)
@@ -423,8 +429,8 @@ function StaticChart({
         {Array.from({ length: 7 }, (_, i) => (
           <line key={`h${i}`} x1={0} y1={i * 50} x2={CHART_W} y2={i * 50} {...sx(s.chartRule)} />
         ))}
-        {route.length > 1 && <polyline points={route.map((p) => `${p.x},${p.y}`).join(" ")} {...sx(s.chartRoute)} />}
-        {points.map((p, i) =>
+        {!numbered && route.length > 1 && <polyline points={route.map((p) => `${p.x},${p.y}`).join(" ")} {...sx(s.chartRoute)} />}
+        {!numbered && points.map((p, i) =>
           pins[i]!.variant === "hotel" ? (
             <rect key={pins[i]!.id} x={p.x - 5} y={p.y - 5} width={10} height={10} rx={2.5} {...sx(s.chartHotel)} />
           ) : (
@@ -432,6 +438,17 @@ function StaticChart({
           ),
         )}
       </svg>
+      {numbered && (
+        <svg {...sx(s.chart)} aria-hidden>
+          <polyline points={badges.map(({ x, y }) => `${x},${y}`).join(" ")} {...sx(s.chartRoute)} />
+          {badges.map(({ id, x, y, rank }) => (
+            <g key={id} transform={`translate(${x + (offsets.get(id) ?? 0)} ${y})`}>
+              <circle r={10} fill="var(--brand)" stroke="var(--trips-raised)" strokeWidth={2} />
+              <text textAnchor="middle" dominantBaseline="central" fill="var(--trips-canvas)" fontFamily="var(--trips-mono)" fontSize={12} fontWeight={600}>{rank}</text>
+            </g>
+          ))}
+        </svg>
+      )}
       {placed.length > 0 && (
         // Same viewBox and slice as the chart, so the two layers line up exactly.
         <svg {...sx(s.chart)} viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="xMidYMid slice">

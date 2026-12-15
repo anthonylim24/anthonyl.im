@@ -376,7 +376,7 @@ interface ScreenPin {
  * ("1 2 3 4", never "2 3 4 1"), and centered on where they stand, so a row
  * stays inside the frame the camera fitted to the points.
  */
-export function spreadPins(pins: readonly ScreenPin[], width = 30, height = 26): Map<string, number> {
+export function spreadPins(pins: readonly ScreenPin[], width = 30, height = 26, frameWidth?: number): Map<string, number> {
   const placed: Array<{ pin: ScreenPin; x: number; row: number }> = []
   let rows = 0
   for (const pin of [...pins].sort((a, b) => a.x - b.x || a.rank - b.rank)) {
@@ -399,10 +399,20 @@ export function spreadPins(pins: readonly ScreenPin[], width = 30, height = 26):
     const slots = members.map((p) => p.x).sort((a, b) => a - b)
     const byRank = [...members].sort((a, b) => a.pin.rank - b.pin.rank || a.pin.x - b.pin.x)
     // Move the row so its middle sits over the middle of the pins it holds.
-    const shift = (members.reduce((sum, p) => sum + p.pin.x, 0) - slots.reduce((sum, x) => sum + x, 0)) / members.length
+    let shift = (members.reduce((sum, p) => sum + p.pin.x, 0) - slots.reduce((sum, x) => sum + x, 0)) / members.length
+    // A centered row can hang off the edge of a small, fitted preview.
+    if (frameWidth !== undefined) {
+      const left = width / 2 - slots[0]!
+      const right = frameWidth - width / 2 - slots[slots.length - 1]!
+      if (left <= right) shift = Math.max(left, Math.min(right, shift))
+    }
     byRank.forEach((p, i) => offsets.set(p.pin.id, Math.round(slots[i]! + shift - p.pin.x)))
   }
   return offsets
+}
+
+export function numberedDestination(pin: AtlasPin): boolean {
+  return Boolean(pin.label) && (pin.variant === "dot" || pin.variant === "trip")
 }
 
 /** A neighborhood drawn on the map: OpenStreetMap's boundary, or a shape drawn around its stops (`approximate`). */

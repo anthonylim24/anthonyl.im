@@ -26,6 +26,8 @@
 
 - Final serial check including the four retries passed all 28 on the first attempt. Run `PORT=3000 E2E_BASE_URL=http://127.0.0.1:5173 bun run e2e e2e/trips/atlas-ui.spec.ts e2e/trips/index-create.spec.ts e2e/trips/itinerary.spec.ts:78 e2e/trips/save.spec.ts e2e/trips/share-export.spec.ts:534 e2e/trips/orbit.spec.ts:9 --workers=1`.
 
+- Review added two checks for Paris, Versailles and Lisbon. Run the same serial command to include them. Nearby cities spread apart inside the thumbnail. The fallback chart uses the same numbers and the live desktop map stacks the two nearby names.
+
 ### UI dead ends
 
 - The split view buried saved trips and departure rows miniaturized maps. Low-contrast arterials erased Kyoto’s grid. Transitioning shadows made focus disappear under reduced motion. Use fixed outlines and keep the production palette.

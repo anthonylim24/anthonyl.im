@@ -105,6 +105,44 @@ test('phone preview frames both destinations clear of attribution', async ({ pag
   await expect(page.getByRole('region', { name: 'Map showing Paris' }).getByRole('button', { name: 'Paris' })).toHaveText('Paris')
 })
 
+for (const fallback of [false, true]) {
+  test(`nearby cities keep distinct numbers on the ${fallback ? 'fallback' : 'live'} map`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    if (fallback) await page.addInitScript(() => Reflect.deleteProperty(window, 'WebGL2RenderingContext'))
+    const cities = [
+      { id: 1, name: 'Paris', latitude: 48.86, longitude: 2.35 },
+      { id: 2, name: 'Versailles', latitude: 48.8, longitude: 2.13 },
+      { id: 3, name: 'Lisbon', latitude: 38.72, longitude: -9.14 },
+    ]
+    await page.route('https://geocoding-api.open-meteo.com/**', route => {
+      const query = new URL(route.request().url()).searchParams.get('name')
+      return route.fulfill({ json: { results: cities.filter(city => city.name === query) } })
+    })
+    await page.goto('/trips/new', { waitUntil: 'domcontentloaded' })
+    for (const city of cities) {
+      await page.getByRole('combobox', { name: 'Destinations' }).fill(city.name)
+      await page.getByRole('option', { name: city.name }).first().click()
+    }
+    const map = page.getByRole('region', { name: 'Map showing Paris, Versailles, Lisbon' })
+    const markers = map.locator(fallback ? 'svg g:has(text)' : '.atlas-pin')
+    await expect(markers).toHaveText(['1', '2', '3'])
+    const separated = () => markers.evaluateAll(pins => {
+      const bounds = pins[0]?.closest('[role="region"]')?.getBoundingClientRect()
+      if (!bounds || pins.length !== 3) return false
+      const boxes = pins.map(pin => pin.getBoundingClientRect())
+      return boxes.every((a, i) =>
+        a.width >= 20 && a.height >= 20 &&
+        a.left >= bounds.left && a.right <= bounds.right && a.top >= bounds.top && a.bottom <= bounds.bottom &&
+        boxes.slice(i + 1).every(b => a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left))
+    })
+    await expect.poll(separated).toBe(true)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    if (!fallback) await expect(markers).toHaveText(cities.map(city => city.name))
+    await expect.poll(separated).toBe(true)
+  })
+}
+
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
   test.describe('Atlas ' + viewport.width, () => {
     test.use({ viewport, reducedMotion: 'reduce', serviceWorkers: 'block', timezoneId: 'UTC' })

@@ -14,6 +14,8 @@ Treat the form as the address side of the postcard. Align the destination, dates
 
 The phone globe sits beside the question. Let the selected places supply its labels. Center one name over its pin. For multiple mapped places, print the same stop number on each pin and beside its name, leaving space below for expanded credits. A typed place without coordinates has no marker. On desktop, keep names beside the numbered pins and group the globe, toolbar and credits on one map surface. Show the year beside Dates when the trip leaves the current calendar year.
 
+Keep nearby numbers legible on both the live map and the fallback chart. Spread neighboring badges into a row on the small map. Stack named pins vertically on the desktop map when the labels would overlap.
+
 Keep the AI brief beside its switch in reading order. Underline the single Pace choice like the duration. Use tinted chips for the interests a traveler can combine. Place Create and Cancel after the last answer. During creation and drafting, keep progress and actions in view. Bring the first invalid answer back into focus on submission.
 
 ## Paper and ink
