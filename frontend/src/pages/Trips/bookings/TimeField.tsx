@@ -4,6 +4,7 @@ import { composing } from "@/lib/ime"
 import { formatClock, parseClock } from "../meta"
 import { a } from "../atlas.stylex"
 import { ws as s } from "../workspace.stylex"
+import { bk } from "./bookings.stylex"
 
 /** Type a time the way you'd say it ("8:30a", "2 pm", "14:00"); it tidies itself on blur. */
 export function TimeField({
@@ -11,12 +12,14 @@ export function TimeField({
   value,
   disabled,
   autoFocus,
+  bookingSide,
   onChange,
 }: {
   label: string
   value: string | undefined
   disabled?: boolean
   autoFocus?: boolean
+  bookingSide?: "start" | "end"
   onChange: (value: string | undefined) => void
 }) {
   const id = useId()
@@ -45,7 +48,7 @@ export function TimeField({
     if (parsed !== value) onChange(parsed)
   }
   return (
-    <div>
+    <div {...sx(bookingSide && bk[bookingSide])}>
       <label htmlFor={id} {...sx(s.miniLabel)}>
         {label}
       </label>
@@ -60,7 +63,7 @@ export function TimeField({
         placeholder="e.g. 9:30 AM"
         aria-invalid={bad || undefined}
         aria-describedby={bad ? `${id}-error` : undefined}
-        {...sx(a.field)}
+        {...sx(a.field, bookingSide && bk.rule, bookingSide && bk.code)}
         onChange={(event) => setText(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {

@@ -7,6 +7,7 @@ import { dayShort } from "../conciergeProposal"
 import { RESERVATION_TYPES } from "../meta"
 import type { ItineraryItem, Trip } from "../types"
 import { defaultBookingDay, newBooking } from "./addBookings"
+import { bk } from "./bookings.stylex"
 import { bookingTypeLabel } from "./kinds"
 
 /**
@@ -55,6 +56,7 @@ export function AddBookingDialog({
         <span {...sx(a.label)}>What it is</span>
         <Select
           label="What it is"
+          triggerStyle={bk.rule}
           value={type}
           options={RESERVATION_TYPES.map((value) => ({ value, label: bookingTypeLabel(value) }))}
           onChange={setType}
@@ -64,6 +66,7 @@ export function AddBookingDialog({
         <span {...sx(a.label)}>Starts on</span>
         <Select
           label="Starts on"
+          triggerStyle={[bk.rule, bk.code]}
           value={dayId}
           options={trip.days.map((day, i) => ({ value: day.id, label: `Day ${i + 1} · ${dayShort(day)}` }))}
           onChange={setDayId}

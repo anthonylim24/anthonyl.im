@@ -243,6 +243,19 @@ function During({
         </div>
       )}
 
+      {state.total > 1 && (
+        <div {...sx(s.progress)}>
+          <span {...sx(a.small, a.mono)}>
+            {state.started} of {state.total} started
+          </span>
+          <span {...sx(s.ticks)} aria-hidden>
+            {Array.from({ length: state.total }, (_, i) => (
+              <span key={i} {...sx(s.tick, i < state.started && s.tickOn)} />
+            ))}
+          </span>
+        </div>
+      )}
+
       <hr {...sx(s.rule)} />
 
       {next ? (
@@ -266,19 +279,6 @@ function During({
               </Link>
             </div>
           )}
-        </div>
-      )}
-
-      {state.total > 1 && (
-        <div {...sx(s.progress)}>
-          <span {...sx(s.ticks)} aria-hidden>
-            {Array.from({ length: state.total }, (_, i) => (
-              <span key={i} {...sx(s.tick, i < state.started && s.tickOn)} />
-            ))}
-          </span>
-          <span {...sx(a.small, a.mono)}>
-            {state.started} of {state.total} started
-          </span>
         </div>
       )}
 
@@ -387,7 +387,7 @@ function NextStop({
       </div>
       {/* Edits sit beside the name, as on a stop in the list. */}
       <div {...sx(s.nameRow)}>
-        <Link to={dayLink(basePath, next.day, next.item)} {...sx(a.focusable, s.stopLink, state.current && next.when === "tomorrow" ? a.body : [a.display, s.nextName], a.wrapName)}>
+        <Link to={dayLink(basePath, next.day, next.item)} {...sx(a.focusable, s.stopLink, state.current && next.when === "tomorrow" ? [a.body, s.tomorrowName] : [a.display, s.nextName], a.wrapName)}>
           {title}
         </Link>
         {items.length > 0 && (

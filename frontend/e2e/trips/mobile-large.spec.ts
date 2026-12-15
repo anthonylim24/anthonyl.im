@@ -190,6 +190,35 @@ async function stubTiles(page: Page) {
   await page.route('https://tiles.example.test/**', (route) => route.fulfill({ status: 204 }))
 }
 
+test('only mapped days have numbers and the hotel mark clears its stop number', async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await stubTiles(page)
+  const stay = place('Shinjuku Hotel', 35.6949, 139.7019, {
+    kind: 'reservation',
+    status: 'booked',
+    reservation: { type: 'hotel', status: 'confirmed', endDate: '2027-03-03' },
+  })
+  const trip = await seedTrip(request, {
+    patch: (trip) => ({
+      days: trip.days.map((day, index) => index === 1 ? { ...day, items: [stay] } : day),
+    }),
+  })
+  try {
+    await page.goto(`/trips/${trip.id}`)
+    const days = page.getByRole('region', { name: 'Day by day' })
+    await expect(days.getByRole('img', { name: /on the map/ })).toHaveText(['2'])
+    await days.getByRole('link').nth(1).click()
+    const pin = page.locator('.atlas-pin__body:has(.atlas-pin__mark)')
+    await expect(pin).toHaveText('1')
+    const gap = await pin.evaluate(el =>
+      el.getBoundingClientRect().top - el.querySelector('.atlas-pin__mark')!.getBoundingClientRect().bottom,
+    )
+    expect(gap).toBeGreaterThan(0)
+  } finally {
+    await deleteTrip(request, trip.id)
+  }
+})
+
 test('the focused map keeps arrows, with 44px controls and no entrance fade in reduced motion', async ({ page, request }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await stubTiles(page)

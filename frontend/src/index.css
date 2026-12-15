@@ -1335,12 +1335,11 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   stroke-linejoin: round;
 }
 
-/* The same tile, small, on the corner of the check-in stop, which keeps its
-   number (the list and the timeline badge it). */
+/* Keep the check-in glyph above the number, inside the width of its pin. */
 .atlas-pin__mark {
   position: absolute;
-  top: -7px;
-  right: -9px;
+  bottom: calc(100% + 7px);
+  left: calc(50% - 9px);
   display: grid;
   place-items: center;
   width: 18px;
@@ -1349,6 +1348,15 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
   background: var(--trips-canvas);
   color: var(--trips-ink);
   box-shadow: 0 0 0 1.5px var(--trips-ink), 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.atlas-pin__mark::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  width: 2px;
+  height: 5px;
+  background: currentColor;
 }
 
 .atlas-pin__mark svg {

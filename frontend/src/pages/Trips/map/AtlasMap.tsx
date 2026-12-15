@@ -114,7 +114,6 @@ export function AtlasMap({
   children,
 }: AtlasMapProps) {
   const hostRef = useRef<HTMLDivElement>(null)
-  const railRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<AtlasMapHandle | null>(null)
   useImperativeHandle(readAngles, () => () => handleRef.current?.angles(), [])
   // No WebGL 2 means the static picture from the first paint.
@@ -211,7 +210,9 @@ export function AtlasMap({
             setStatus("static")
           },
           onTilt: setTilted,
-          overlays: () => railRef.current?.children ?? [],
+          // The workspace supplies the day label, fly button and selected
+          // place alongside the map's own controls. Measure each separately.
+          overlays: () => host.parentElement?.querySelectorAll("[data-map-overlay], .maplibregl-ctrl-attrib") ?? [],
           onReady: () => {
             if (cancelled) return
             // The chart's pins, one of which may be previewed, give way to the map's.
@@ -264,7 +265,7 @@ export function AtlasMap({
   // never rebuilds the stops' markers or moves the camera.
   useEffect(() => {
     handleRef.current?.setIdeaPins(latest.current.ideas)
-  }, [ideaKey])
+  }, [ideaKey, status, activeId, padding?.bottom])
   useEffect(() => {
     handleRef.current?.setRoute(latest.current.routes ?? [])
   }, [routeKey])
@@ -299,9 +300,9 @@ export function AtlasMap({
       )}
       {status === "ready" && ambient && <span {...sx(s.shade)} aria-hidden />}
       {(showControls || showLegend) && (
-        <div ref={railRef} {...sx(s.rail)}>
+        <div {...sx(s.rail)}>
           {showControls && (
-            <div {...sx(s.controls, "trips-ui-pill")}>
+            <div data-map-overlay {...sx(s.controls, "trips-ui-pill")}>
               <button type="button" {...sx(s.control)} aria-label="Zoom in" onClick={() => handleRef.current?.zoomBy(1)}>
                 <Plus size={16} strokeWidth={1.75} aria-hidden />
               </button>
@@ -325,7 +326,7 @@ export function AtlasMap({
           )}
           {/* The wishlist's key: what the hearts are, and a switch to hide them. */}
           {showLegend && (
-            <div {...sx(s.legend, "trips-ui-pill")}>
+            <div data-map-overlay {...sx(s.legend, "trips-ui-pill")}>
               <button
                 type="button"
                 {...sx(s.legendBtn, !ideasShown && s.legendBtnOff)}

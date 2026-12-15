@@ -120,15 +120,15 @@ function CountryEssentials({
 }) {
   const headingId = useId()
   return (
-    <section {...sx(p.country, "trips-country")} aria-labelledby={headingId}>
-      <div {...sx(p.countryHead)}>
+    <section {...sx(p.group, "trips-country")} aria-labelledby={headingId}>
+      <div {...sx(p.groupHead)}>
         <h2 id={headingId} {...sx(a.display, p.countryTitle, a.wrapName)}>
           {country.name}
         </h2>
       </div>
       <dl {...sx(p.facts)}>
         <LocalTime zone={zone} viewer={viewer} at={at} named={country.multiZone === true} />
-        <Fact label="Currency">
+        <Fact label="Currency" stackWhenNarrow={converts}>
           <span>
             {country.currency.name} <span {...sx(a.mono, a.muted)}>{country.currency.code}</span>
           </span>
@@ -141,10 +141,10 @@ function CountryEssentials({
           </Fact>
         )}
         {country.emergency && (
-          <Fact label="Emergency">
+          <Fact label="Emergency" stackWhenNarrow>
             <span {...sx(p.calls)}>
               {country.emergency.map((call) => (
-                <a key={`${call.label}-${call.number}`} href={`tel:${call.number}`} {...sx(a.btn, a.btnSecondary, p.call)}>
+                <a key={`${call.label}-${call.number}`} href={`tel:${call.number}`} {...sx(a.btn, a.btnGhost, p.call)}>
                   <Phone size={16} strokeWidth={1.75} aria-hidden />
                   {call.label}
                   <span {...sx(a.mono, p.callNumber)}>{call.number}</span>
@@ -154,7 +154,7 @@ function CountryEssentials({
           </Fact>
         )}
         {holidays.length > 0 && (
-          <Fact label="Public holidays">
+          <Fact label="Public holidays" stackWhenNarrow>
             <ul {...sx(p.holidays)}>
               {holidays.map((holiday) => (
                 <li key={`${holiday.date}-${holiday.name}`} {...sx(p.holiday)}>
@@ -198,11 +198,11 @@ function LocalTime({ zone, viewer, at, named }: { zone: string; viewer: string; 
   )
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function Fact({ label, children, stackWhenNarrow }: { label: string; children: ReactNode; stackWhenNarrow?: boolean }) {
   return (
     <div {...sx(p.fact)}>
-      <dt {...sx(a.eyebrow, p.factLabel)}>{label}</dt>
-      <dd {...sx(p.factValue)}>{children}</dd>
+      <dt {...sx(a.small, p.factLabel)}>{label}</dt>
+      <dd {...sx(p.factValue, a.wrap, stackWhenNarrow && p.fullFact)}>{children}</dd>
     </div>
   )
 }

@@ -26,7 +26,7 @@
 @media screen {
   :root[data-trips-look="orbit"] {
     & .trips-work-head[hidden], & .trips-ui-dock[data-exploring] .trips-ui-segment {display:none;}
-    & .voy-nav, & .voy-days {
+    & .voy-nav, & .voy-days, & .voy-tabs {
       display:flex;
       align-items:center;
       flex:none;
@@ -41,25 +41,26 @@
         align-items:center;
         justify-content:center;
         flex-shrink:0;
-        min-height:60px;
+        min-height:48px;
         min-width:44px;
         gap:.5rem;
         padding:.4rem .5rem;
-        font-size:.925rem;
-        font-weight:550;
+        font-size:.875rem;
+        font-weight:500;
         color:var(--voy-sub);
         border:0;
         background:none;
         border-radius:0;
         cursor:pointer;
-        &[aria-current], &[aria-pressed=true] {color:var(--voy-text);box-shadow:inset 0 -2px;}
-        &:hover {color:var(--voy-accent);}
-        &:focus-visible {outline-offset:-3px;}
+        &:is([aria-current],[aria-pressed=true],:hover) {color:var(--voy-accent);background:none;}
+        &[aria-current], &[aria-pressed=true] {box-shadow:inset 0 -2px;}
       }
     }
+    & .trips :is(.voy-nav,.voy-days,.voy-tabs) button:focus-visible {outline-offset:-3px;}
     & .voy-nav {
+      & button {font-size:.9375rem;font-weight:600;min-height:52px;}
       & button:last-child {margin-left:auto;}
-      & button:first-child {margin-left:-.5rem;}
+      & button:last-child::before {content:"";height:1.25rem;border-left:1px solid var(--voy-rule);margin-right:.5rem;}
     }
     /* Keep the chapter controls between the brand and the account actions. */
     @media(min-width:72rem) {
@@ -78,25 +79,13 @@
         gap:1.5rem;
         background:none;
         & button {height:100%;}
-        & button:first-child {margin:0;}
       }
     }
     & .voy-root {min-width:0;flex:none;color:var(--voy-text);overflow-wrap:anywhere;}
     & .voy-root small {font:var(--voy-caption);text-transform:uppercase;letter-spacing:.11em;}
     & .voy-tabs {
-      display:flex;
-      gap:.5rem;
-      overflow-x:auto;
+      background:var(--voy-paper);
       scrollbar-width:none;
-      padding:1rem var(--voy-space);
-      & .voy-choice {
-        flex:none;
-        border:none;
-        padding:.5rem 1rem;
-        border-radius:2rem;
-        color:var(--voy-sub);
-        &:hover, &[aria-pressed=true] {background:var(--trips-wash);color:var(--voy-text);}
-      }
     }
     & .voy-hero {
       display:flex;
@@ -104,8 +93,8 @@
       justify-content:space-between;
       flex-wrap:wrap;
       gap:1rem;
-      padding:1.5rem var(--voy-space) 0;
-      & p {font-size:1rem;color:var(--voy-sub);font-weight:500;}
+      padding:1.25rem var(--voy-space) 0;
+      & p {font-size:.875rem;color:var(--voy-sub);font-weight:500;}
       & h2 {font:400 clamp(3rem,4vw,4rem)/1.1 var(--voy-display);letter-spacing:.005em;margin-top:.25rem;}
       & .voy-choice {
         min-height:48px;
@@ -177,8 +166,7 @@
     }
     & .voy-days {
       padding:0;gap:.25rem;background:none;
-      & .voy-choice {display:grid;text-align:left;gap:.18rem;padding:.65rem 1rem;}
-      & .voy-choice[aria-pressed=true] {background:var(--voy-tint);}
+      & button {display:grid;text-align:left;gap:.18rem;padding:.65rem 1rem;}
     }
     & .voy-brief, & .voy-rehearsal, & .voy-tickets {
       display:grid;
@@ -186,10 +174,6 @@
       gap:1.5rem;
     }
     & .voy-brief>div, & .voy-ticket, & .voy-readout, & .voy-taste {
-      background:var(--voy-paper);
-      padding:clamp(1.25rem,3vw,3.5rem);
-      border:1px solid var(--voy-rule);
-      border-radius:var(--voy-cut);
       display:flex;
       flex-direction:column;
       align-items:start;
@@ -199,7 +183,17 @@
       & > * {max-width:100%;}
       & progress {accent-color:var(--voy-accent);height:6px;width:100%;}
     }
-    & .voy-brief > div:first-child h3, & .voy-readout h3 {font-size:clamp(3rem,5.5vw,6rem);}
+    & .voy-sunset, & .voy-destination, & .voy-ticket, & .voy-taste {
+      background:var(--voy-paper);
+      padding:clamp(1.25rem,3vw,3.5rem);
+      border:1px solid var(--voy-rule);
+      border-radius:var(--voy-cut);
+    }
+    & .voy-brief .voy-local {border-top:1px solid var(--voy-rule);padding-block:1.25rem;gap:.75rem;}
+    & .voy-local h3, & .voy-readout h3 {
+      font:400 clamp(2rem,4vw,3.5rem)/1.1 var(--trips-mono);
+      letter-spacing:-.025em;
+    }
     & .voy-gallery {
       display:grid;
       gap:1.25rem;
@@ -263,16 +257,19 @@
 @media screen and (max-width:760px) {
   :root[data-trips-look="orbit"] {
     & .voy-nav {
-      gap:.25rem;justify-content:space-between;padding-inline:.65rem;
-      & button {margin:0;flex-direction:column;font-size:.71rem;gap:.2rem;padding:.35rem;}
-      & button:first-child,& button:last-child {margin:0;}
-      & button:last-child {font-size:.71rem;}
+      gap:.25rem;justify-content:space-between;padding-inline:.75rem;
+      & button {padding-inline:.25rem;font-size:.875rem;}
+      & button:last-child {margin:0;}
+      @media(max-width:359px) {
+        & button:last-child span {display:none;}
+      }
     }
     & .voy-hero {
-      padding-top:.5rem;
+      padding-top:1rem;
       & .voy-choice {font-size:.875rem;padding-inline:1rem;}
     }
     & .voy-map {min-height:16rem;}
+    & .voy-print {min-height:16rem;}
   }
 }
 :root[data-trips-look="orbit"] {
@@ -332,7 +329,7 @@
 @media screen and (max-width:600px) {
   :root[data-trips-look="orbit"] .voy-root .voy-tabs {
     gap:0;
-    padding:.5rem;
+    padding:0 .5rem;
     & .voy-choice {
       flex:1 1 auto;
       padding:.5rem .25rem;

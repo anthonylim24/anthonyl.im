@@ -1,7 +1,6 @@
 import { useLook } from "../orbit/look"
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { Printer, Share2 } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { formatMoney } from "../budget/budget"
@@ -14,7 +13,7 @@ import { ACCENT_FILL, formatRange, formatTripDate, resolveAccent } from "../meta
 import type { Trip } from "../types"
 import { recapLine, tripRecap, type Recap } from "./recapModel"
 import { r } from "./recap.stylex"
-import { recapCardLines, shareRecapCard, type ShareOutcome } from "./shareCard"
+import { shareRecapCard, type ShareOutcome } from "./shareCard"
 
 // The trip, looked back on: where it went (a map still, or the chart of the
 // same places), its figures, the places loved, the journal, what was spent.
@@ -74,14 +73,12 @@ function RecapSheet({ trip, now }: { trip: Trip; now?: Date }) {
   const actions = (
     <div {...sx(r.actions)}>
       <button type="button" disabled={sharing} {...sx(a.btn, a.btnPrimary)} onClick={() => void share()}>
-        <Share2 size={16} strokeWidth={1.75} aria-hidden />
         {sharing ? "Making the picture…" : "Share as a picture"}
       </button>
       <button type="button" {...sx(a.btn, a.btnSecondary)} onClick={printing}>
-        <Printer size={16} strokeWidth={1.75} aria-hidden />
         Print
       </button>
-      <p {...sx(a.small, r.status)} role="status">
+      <p {...sx(a.small, !status && a.srOnly)} role="status">
         {status}
       </p>
     </div>
@@ -89,14 +86,14 @@ function RecapSheet({ trip, now }: { trip: Trip; now?: Date }) {
 
   return (
     <div {...sx(r.sheet, "trips-sheet")}>
-      <RecapBody recap={recap} still={still} actions={actions} />
+      <RecapBody recap={recap} still={still} actions={actions} orbit={orbit} />
       {createPortal(
         <div {...sx("trips", "trips-recap-print-root", r.print)} style={paperTokens(ACCENT_FILL[recap.accent])} aria-hidden="true" inert>
           <style>{PRINT_CSS}</style>
           <header {...sx(r.printHead)}>
             <p {...sx(a.eyebrow)}>Trip recap</p>
             <h1 {...sx(a.display, a.wrapName, r.printTitle)}>{recap.name}</h1>
-            <p {...sx(r.printDates)}>{recap.dates}</p>
+            <p {...sx(a.mono, r.printDates)}>{recap.dates}</p>
           </header>
           {/* A dark-theme still would print as a black slab: the chart instead. */}
           <RecapBody recap={recap} still={dark ? undefined : still} />
@@ -107,32 +104,26 @@ function RecapSheet({ trip, now }: { trip: Trip; now?: Date }) {
   )
 }
 
-function RecapBody({ recap, still, actions }: { recap: Recap; still?: string; actions?: ReactNode }) {
+function RecapBody({ recap, still, actions, orbit }: { recap: Recap; still?: string; actions?: ReactNode; orbit?: boolean }) {
   const lovedId = useId()
   const journalId = useId()
   const spentId = useId()
-  const { figures } = recapCardLines(recap)
   const { spend } = recap
   const nothing = recap.places === 0 && recap.loved.length === 0 && recap.journal.length === 0 && !spend
 
   return (
     <>
+      <div {...sx(r.summary, orbit && r.orbitSummary, "trips-figures")}>
+        {recap.cities.length > 0 && <p {...sx(a.display, a.wrapName, r.cities)}>{recap.cities.join(" · ")}</p>}
+        <p {...sx(a.mono, r.figures)}>{recapLine(recap)}</p>
+      </div>
+
       {(still || recap.points.length > 0) && (
         <div {...sx(r.map)}>
           <TripCover seed={recap.name} points={recap.points} still={still} />
         </div>
       )}
 
-      <p {...sx(a.srOnly)}>{recapLine(recap)}</p>
-      <dl {...sx(r.figures, "trips-figures")} style={{ "--recap-figures": figures.length } as CSSProperties} aria-hidden="true">
-        {figures.map((figure, i) => (
-          <div key={figure.label} {...sx(r.figure, i === 0 && r.figureFirst, i === 2 && r.figureRowStart)}>
-            <dt {...sx(a.eyebrow, r.figureLabel)}>{figure.label}</dt>
-            <dd {...sx(a.display, r.figureValue)}>{figure.value}</dd>
-          </div>
-        ))}
-      </dl>
-      {recap.cities.length > 0 && <p {...sx(r.cities, a.wrap)}>{recap.cities.join(" · ")}</p>}
       {nothing && (
         <p {...sx(a.body, r.empty)}>
           Nothing to look back on yet. A place counts once its day is over, or when it is marked done.
@@ -148,8 +139,11 @@ function RecapBody({ recap, still, actions }: { recap: Recap; still?: string; ac
           </h3>
           <ul {...sx(r.list)}>
             {recap.loved.map((stop) => (
-              <li key={`${stop.dayId}:${stop.itemId}`} {...sx(r.loved)}>
-                <span {...sx(a.eyebrow)}>{[`Day ${stop.dayNumber}`, stop.city].filter(Boolean).join(" · ")}</span>
+              <li key={`${stop.dayId}:${stop.itemId}`} {...sx(r.entry)}>
+                <span {...sx(a.mono, r.when)}>
+                  <span {...sx(r.day)}>Day {stop.dayNumber}</span>
+                  {stop.city && <span {...sx(a.wrapName)}>{stop.city}</span>}
+                </span>
                 <span {...sx(a.display, a.wrapName, r.lovedName)}>{stop.title}</span>
               </li>
             ))}
@@ -165,9 +159,10 @@ function RecapBody({ recap, still, actions }: { recap: Recap; still?: string; ac
           <ul {...sx(r.list)}>
             {recap.journal.map((entry) => (
               <li key={entry.dayId}>
-                <figure {...sx(r.excerpt)}>
-                  <figcaption {...sx(a.eyebrow)}>
-                    Day {entry.dayNumber} · {formatTripDate(entry.date, "UTC")}
+                <figure {...sx(r.entry)}>
+                  <figcaption {...sx(a.mono, r.when)}>
+                    <span {...sx(r.day)}>Day {entry.dayNumber}</span>
+                    <time dateTime={entry.date}>{formatTripDate(entry.date, "UTC")}</time>
                   </figcaption>
                   <blockquote {...sx(r.excerptText, a.wrap)}>{entry.text}</blockquote>
                 </figure>
@@ -182,13 +177,13 @@ function RecapBody({ recap, still, actions }: { recap: Recap; still?: string; ac
           <h3 id={spentId} {...sx(a.display, r.sectionTitle)}>
             Spent
           </h3>
-          <p {...sx(a.display, r.total)}>{formatMoney(spend.total, spend.currency)}</p>
+          <p {...sx(a.mono, a.wrap, r.total)}>{formatMoney(spend.total, spend.currency)}</p>
           <ul {...sx(r.list)}>
             {spend.categories.map((row) => (
               <li key={row.category} {...sx(r.spendRow)}>
                 <span {...sx(r.spendLine)}>
                   <span>{row.label}</span>
-                  <span {...sx(a.mono)}>{formatMoney(row.amount, spend.currency)}</span>
+                  <span {...sx(a.mono, a.wrap)}>{formatMoney(row.amount, spend.currency)}</span>
                 </span>
                 <span {...sx(r.track)} aria-hidden="true">
                   <span {...sx(r.bar)} style={{ width: `${Math.max(1, Math.round(row.share * 100))}%` }} />
@@ -299,7 +294,7 @@ const PRINT_CSS = `
   }
   html body > :not(.trips-recap-print-root) { display: none !important; }
   html body > .trips-recap-print-root { display: flex !important; flex-direction: column; gap: 14pt; }
-  .trips-recap-print-root section, .trips-recap-print-root figure { break-inside: avoid; }
+  .trips-recap-print-root li { break-inside: avoid; }
 }
 .trips-recap-print-root { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 `

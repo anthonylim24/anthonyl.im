@@ -429,7 +429,7 @@ export const ws = stylex.create({
   },
   sectionHead: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "0.75rem", marginBottom: "0.75rem" },
   sectionTitle: { fontSize: "1.625rem" },
-  bookingsTarget: { scrollMarginBlockStart: "9rem" },
+  sectionTarget: { scrollMarginBlockStart: "9rem" },
   stats: {
     display: "grid",
     gridTemplateColumns: { default: "repeat(4, minmax(0, 1fr))", "@media (max-width: 419.98px)": "repeat(2, minmax(0, 1fr))" },
@@ -459,9 +459,9 @@ export const ws = stylex.create({
   dayList: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.5rem" },
   dayRow: {
     display: "grid",
-    gridTemplateColumns: "3.25rem minmax(0, 1fr) auto",
+    gridTemplateColumns: "3.875rem minmax(0, 1fr) auto",
     alignItems: "center",
-    gap: "0.875rem",
+    gap: "0.5rem",
     paddingBlock: "0.625rem",
     color: "inherit",
     textDecoration: "none",
@@ -478,18 +478,16 @@ export const ws = stylex.create({
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    gap: "0.125rem",
-    height: "3.25rem",
-    borderRadius: "0.75rem",
-    backgroundColor: "var(--ta-soft)",
-    color: "var(--ta)",
+    gap: "0.25rem",
+    minHeight: "3.25rem",
+    color: "var(--trips-ink-secondary)",
   },
-  dayDateNum: { fontFamily: "var(--trips-display)", fontSize: "1.5rem", lineHeight: 0.9 },
-  /**
-   * Today's tile: "Today" in place of the weekday, ringed in the trip's color.
-   * Not a solid fill: 10px white on most accent fills is under 4.5:1.
-   */
-  dayDateToday: { boxShadow: "inset 0 0 0 1px var(--ta)" },
+  dayPin: {
+    backgroundColor: "var(--ta-fill)",
+    color: "var(--ta-on)",
+    borderWidth: 0,
+  },
+  dayPinToday: { outline: "1px solid var(--ta)", outlineOffset: "2px" },
   dayRowTitle: { fontSize: "0.9375rem", fontWeight: 600, color: "var(--trips-ink)" },
   // Two lines before it gives way: on a phone the forecast takes a third of the row.
   dayRowTitleClamp: {
@@ -1581,6 +1579,8 @@ export const ws = stylex.create({
   // Filter chips and the grouping switch: one row on wide panes, two when narrow.
   ideaTools: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: "1rem", rowGap: "0.75rem" },
   ideaChips: { display: "flex", flexWrap: "wrap", gap: "0.5rem", minWidth: 0 },
+  compactFilters: { columnGap: "0.25rem", rowGap: 0 },
+  ideaFilter: { minWidth: "2.75rem", paddingInline: "0.25rem", gap: "0.25rem", justifyContent: "center" },
   ideaChipCount: { fontFamily: "var(--trips-mono)", fontSize: "0.75rem", fontVariantNumeric: "tabular-nums", opacity: 0.72 },
   ideaGroupBy: { display: "flex", alignItems: "center", gap: "0.625rem", flexShrink: 0, marginInlineStart: "auto" },
   ideaGroupSwitch: { display: "inline-grid", gridTemplateColumns: "repeat(3, auto)" },

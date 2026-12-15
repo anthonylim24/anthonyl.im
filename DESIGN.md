@@ -24,6 +24,14 @@ Read the itinerary as a working travel folio. Put the name and dates together, w
 
 Reserve a single paper surface for the live plan. Set the totals and dated rows directly on the page, keeping dates and forecasts in their own columns. Hover changes the paper tone without shifting a row away from its date. Keep the large map flat and aligned alongside the folio.
 
+Use the map as the key to the page. On Overview, pair each mapped day with its number and keep its calendar date visible, including today. Inside a day, number the stops in route order. Place the lodging symbol above the check-in number. A heart on a saved place matches its map pin. Leave unlocated ideas and days without a route unmarked.
+
+Read down a timetable. Align the first local time with the name and carry one line through the stops, transfers and current time. Set tomorrow’s destination below the current one, next to its directions. In the editor, pair start and end times on the same line. Keep the address and its pin actions together. A booking groups the date, service, confirmation and arrival or checkout time.
+
+Lead the ledger with the balance. Align amounts by the right edge and distinguish planned and spent amounts by pattern. Put checklist progress beside the count. Keep local names and addresses together for the driver. In Concierge, align questions on a single margin and put the location symbol beside the question that uses it. Group the two invitation permissions on one track above the link action.
+
+Open the recap with destinations and a single line of totals. Pair each memory with its day and keep the printed date with the day heading. In Orbit, use the chapter bar for orientation, keep the route tools secondary to the current stop and lead the journal with the entry before its photo.
+
 ## Paper and ink
 
 Use the production Trips custom properties in frontend/src/index.css. The values below pair light and dark.

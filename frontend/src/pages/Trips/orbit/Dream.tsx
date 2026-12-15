@@ -233,7 +233,7 @@ function GalleryView({ trip, base, token, editable, edit, online, instagram }: J
     <div className="voy-row">
       <p role="status">{busy ? "Looking for places…" : notice || (term && matches?.failed ? "Place search unavailable." :
         !results.length ? local && localQuery ? "No saved places match your search." : term ? "No results. Try a landmark or city." :
-          "Start with a place you want to visit." : "Place photos when available · illustrated covers otherwise")}</p>
+          "Start with a place you want to visit." : null)}</p>
       {!busy && term && matches?.failed && <Choice onClick={()=>retry(n=>n+1)}>Try again</Choice>}
       {editable && ideasFull(trip) && <p>Your wishlist is full. Move a place onto a day to make space.</p>}
     </div>
