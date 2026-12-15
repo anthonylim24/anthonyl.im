@@ -48,7 +48,7 @@ export function TripJoin() {
   return (
     <div {...sx(s.gate)}>
       {/* The reason a join failed replaces the status line: a live region that stays on the page says it. */}
-      <div {...sx(s.gateInner, "trips-gate")} aria-live="polite">
+      <div {...sx(s.gateInner, a.wrap, "trips-gate")} aria-live="polite">
         {failure?.kind === "dead" ? (
           <>
             <p {...sx(a.eyebrow)}>Invite link</p>
@@ -80,7 +80,7 @@ export function TripJoin() {
             <p {...sx(a.body)}>
               The link may be fine; the request didn’t get through. Check your connection and try again. ({failure.detail})
             </p>
-            <div {...sx(a.rowWrap)}>
+            <div {...sx(a.stack)}>
               <button type="button" {...sx(a.btn, a.btnPrimary)} onClick={() => {
                   setFailure(null)
                   setAttempt((n) => n + 1)

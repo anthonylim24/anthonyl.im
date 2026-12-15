@@ -152,7 +152,7 @@ function PaletteBody({
             listRef.current?.scrollTo?.({ top: 0 })
           }}
           onKeyDown={onKeyDown}
-          {...sx(a.fieldBare, cmd.input)}
+          {...sx(a.fieldBare, a.focusable, cmd.input)}
         />
         <DialogPrimitive.Close {...sx(a.iconBtn, a.iconBtnSm, cmd.closePhone)} aria-label="Close">
           <X size={18} strokeWidth={1.75} aria-hidden />
@@ -205,8 +205,8 @@ function PaletteBody({
                         {Icon ? <Icon size={18} strokeWidth={1.75} /> : null}
                       </span>
                       <span {...sx(cmd.optionText)}>
-                        <span {...sx(cmd.optionTitle, a.truncate)}>{command.title}</span>
-                        {command.subtitle ? <span {...sx(cmd.optionSubtitle, a.truncate)}>{command.subtitle}</span> : null}
+                        <span {...sx(cmd.optionTitle, a.wrapName, on && cmd.activeTitle)}>{command.title}</span>
+                        {command.subtitle ? <span {...sx(a.mono, a.wrap, cmd.optionSubtitle)}>{command.subtitle}</span> : null}
                       </span>
                       {command.shortcut?.length ? (
                         <span {...sx(cmd.optionKeys)} aria-hidden>
