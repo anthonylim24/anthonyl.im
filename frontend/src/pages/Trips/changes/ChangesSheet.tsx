@@ -2,7 +2,7 @@ import { Fragment, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { motion } from "motion/react"
-import { AlertCircle, ArrowDownUp, ArrowRightLeft, Clock, Minus, PencilLine, Plus, RotateCcw, Compass, X, type LucideIcon } from "lucide-react"
+import { AlertCircle, ArrowDownUp, ArrowRightLeft, Clock, Minus, PencilLine, Plus, RotateCcw, X, type LucideIcon } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { DialogFrame } from "../components/kit"
@@ -73,10 +73,7 @@ export function ChangesSheet({ changes, basePath, accent, reduce, onClose }: Cha
     >
       <div {...sx(c.head)}>
         <div {...sx(c.headText)}>
-          <p {...sx(a.eyebrow, a.accentText, c.eyebrow)}>
-            <Compass size={12} strokeWidth={2} aria-hidden />
-            AI review · applied
-          </p>
+          <p {...sx(a.eyebrow, a.accentText)}>AI review · applied</p>
           <DialogPrimitive.Title ref={titleRef} tabIndex={-1} {...sx(c.title)}>
             What <em {...sx(a.italic)}>changed</em>
           </DialogPrimitive.Title>
@@ -169,7 +166,7 @@ function DaySection({
     <section {...sx(c.day)} aria-labelledby={headId}>
       <div {...sx(c.dayHead)}>
         <div {...sx(c.dayHeadText)}>
-          <p {...sx(a.eyebrow)}>
+          <p {...sx(a.eyebrow, a.mono)}>
             {name} · {formatTripDate(day.date).replace(",", "")}
           </p>
           <h3 id={headId} {...sx(a.display, a.wrapName, c.dayTitle)}>
@@ -191,8 +188,8 @@ function DaySection({
               <span {...sx(c.glyph)} aria-hidden>
                 <Glyph size={16} strokeWidth={1.75} />
               </span>
-              <span {...sx(c.rowText)}>
-                <span {...sx(c.rowName, a.wrap, change.kind === "removed" && c.rowNameGone)}>
+              <span {...sx(c.rowText, c.change)}>
+                <span {...sx(c.rowName, a.wrapName, change.kind === "removed" && c.rowNameGone)}>
                   <span {...sx(a.srOnly)}>{KIND_WORD[change.kind]}: </span>
                   {stopTitle(change.item)}
                 </span>
@@ -224,7 +221,7 @@ function DaySection({
 function Skipped({ skipped }: { skipped: SkippedSuggestion[] }) {
   return (
     <section {...sx(c.skips)} aria-labelledby="changes-skipped">
-      <h3 id="changes-skipped" {...sx(a.eyebrow)}>
+      <h3 id="changes-skipped" {...sx(a.eyebrow, a.mono, a.ink)}>
         Couldn’t apply · {skipped.length}
       </h3>
       <ul {...sx(c.rows)}>

@@ -21,7 +21,7 @@ interface SaveIndicatorProps {
 export function SaveIndicator({ sync, online, locked, onRetry, place }: SaveIndicatorProps) {
   const { word, detail, tone, retry } = saveWords(sync, online)
   return (
-    <span {...sx(s.root, place === "header" ? s.header : s.bar, tone === "error" && s.error)}>
+    <span {...sx(s.root, place === "header" ? s.header : s.bar, tone === "waiting" && s.waiting, tone === "error" && s.error)}>
       <span {...sx(s.status)} role="status" aria-live="polite">
         <span
           {...sx(s.dot, tone === "busy" && s.dotBusy, tone === "waiting" && s.dotWaiting, tone === "error" && s.dotError)}
@@ -35,12 +35,9 @@ export function SaveIndicator({ sync, online, locked, onRetry, place }: SaveIndi
         )}
       </span>
       {retry && (
-        <>
-          <span aria-hidden>·</span>
-          <button type="button" {...sx(s.retry)} disabled={locked} onClick={onRetry} aria-label="Retry saving">
-            Retry
-          </button>
-        </>
+        <button type="button" {...sx(s.retry)} disabled={locked} onClick={onRetry} aria-label="Retry saving">
+          Retry
+        </button>
       )}
     </span>
   )

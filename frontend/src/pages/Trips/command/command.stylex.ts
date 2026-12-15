@@ -66,7 +66,10 @@ export const cmd = stylex.create({
   closePhone: { display: { default: "none", [PHONE]: "inline-grid" } },
   // Phones keep 16 px (index.css pins it) so iOS does not zoom.
   input: {
+    minWidth: 0,
     minHeight: "2.75rem",
+    paddingInline: "0.25rem",
+    "::placeholder": { color: "var(--trips-ink-tertiary)" },
     fontSize: { default: "1rem", [DESKTOP]: "1.0625rem" },
   },
   list: {
@@ -74,7 +77,7 @@ export const cmd = stylex.create({
     minHeight: 0,
     overflowY: "auto",
     overscrollBehavior: "contain",
-    padding: "0.375rem",
+    paddingBlock: "0.375rem",
     scrollPaddingBlock: "0.375rem",
   },
   group: { display: "flex", flexDirection: "column" },
@@ -86,7 +89,7 @@ export const cmd = stylex.create({
     borderTopColor: "var(--trips-line)",
   },
   groupLabel: {
-    paddingInline: "0.75rem",
+    paddingInline: "1.25rem",
     paddingTop: "0.5rem",
     paddingBottom: "0.375rem",
   },
@@ -95,17 +98,15 @@ export const cmd = stylex.create({
     alignItems: "center",
     gap: "0.75rem",
     minHeight: "2.75rem",
-    paddingInline: "0.75rem",
+    paddingInline: "1.25rem",
     paddingBlock: "0.375rem",
-    borderRadius: "0.625rem",
     color: "var(--trips-ink)",
     cursor: "pointer",
     userSelect: "none",
     WebkitTapHighlightColor: "transparent",
   },
   optionActive: {
-    backgroundColor: "var(--trips-sunken)",
-    boxShadow: "inset 0 0 0 1px var(--brand-ring)",
+    backgroundColor: "var(--trips-wash)",
     outline: { default: "none", "@media (forced-colors: active)": "2px solid Highlight" },
     outlineOffset: "-2px",
   },
@@ -121,14 +122,24 @@ export const cmd = stylex.create({
   optionText: {
     display: "flex",
     alignItems: "baseline",
-    gap: "0.5rem",
+    justifyContent: "space-between",
+    gap: "0.75rem",
     flexGrow: 1,
     minWidth: 0,
+    [PHONE]: { flexDirection: "column", gap: "0.25rem" },
   },
-  // A long name truncates first; the subtitle is short data ("Day 2 · 10:00")
-  // and keeps its room, up to a cap.
-  optionTitle: { fontSize: "0.9375rem", fontWeight: 500, lineHeight: 1.35, flexShrink: 1 },
-  optionSubtitle: { fontSize: "0.8125rem", lineHeight: 1.35, color: "var(--trips-ink-tertiary)", flexShrink: 0, maxWidth: "45%" },
+  optionTitle: { fontSize: "0.9375rem", fontWeight: 500, lineHeight: 1.4 },
+  activeTitle: {
+    textDecorationLine: "underline",
+    textDecorationColor: "var(--brand)",
+    textDecorationThickness: "2px",
+    textUnderlineOffset: "3px",
+  },
+  optionSubtitle: {
+    lineHeight: 1.4,
+    color: "var(--trips-ink-secondary)",
+    [DESKTOP]: { flexShrink: 0, maxWidth: "45%", textAlign: "right" },
+  },
   empty: {
     paddingInline: "1.5rem",
     paddingBlock: "2.5rem",
