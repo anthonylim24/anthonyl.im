@@ -57,8 +57,7 @@ import { useHolidays } from "./holidays"
 import { rememberTripAccent } from "./bootAccent"
 import { Menu, Modal, Spinner, type MenuItem } from "./components/kit"
 import { Presence } from "./components/presence"
-import { ShareDialog } from "./components/ShareDialog"
-import { AiSheet, type AiRequest } from "./workspace/AiPanels"
+import type { AiRequest } from "./workspace/AiPanels"
 import { briefToRequest, reviewProgress, type DraftBrief } from "./workspace/aiBrief"
 import { DayPanel } from "./workspace/DayPanel"
 import { TripPlacesContext } from "./workspace/tripPlacesContext"
@@ -100,6 +99,8 @@ const IdeaOverlay = lazyRetry(() => import("./ideas/IdeaOverlay").then((m) => ({
 const IdeaPreview = lazyRetry(() => import("./ideas/IdeaPreview").then((m) => ({ default: m.IdeaPreview })))
 const ChangesSheet = lazyRetry(() => import("./changes/ChangesSheet").then((m) => ({ default: m.ChangesSheet })))
 const DetailsDialog = lazyRetry(() => import("./workspace/DetailsDialog").then((m) => ({ default: m.DetailsDialog })))
+const ShareDialog = lazyRetry(() => import("./components/ShareDialog").then((m) => ({ default: m.ShareDialog })))
+const AiSheet = lazyRetry(() => import("./workspace/AiPanels").then((m) => ({ default: m.AiSheet })))
 
 /** Notices that describe a problem: announced as alerts and never auto-dismissed. */
 const PROBLEM = /couldn|didn|isn’t|not |fail|error/i
@@ -1440,19 +1441,23 @@ function Workspace() {
       </div>
 
       <Presence when={dialog === "share"}>{() => (
-        <ShareDialog
-          open
-          tripId={trip.id}
-          getToken={editor.readToken}
-          viewerId={viewer.id}
-          known={{ name: trip.name, access: editor.access, people: trip.collaborators.length }}
-          onClose={() => setDialog(null)}
-          onChanged={(next) => editor.setCollaborators(next.collaborators)}
-          onLeft={() => {
-            editor.discard()
-            navigate("/trips")
-          }}
-        />
+        <OverlayBoundary onError={overlayFailed("Share trip", () => setDialog(null))}>
+          <Suspense fallback={null}>
+            <ShareDialog
+              open
+              tripId={trip.id}
+              getToken={editor.readToken}
+              viewerId={viewer.id}
+              known={{ name: trip.name, access: editor.access, people: trip.collaborators.length }}
+              onClose={() => setDialog(null)}
+              onChanged={(next) => editor.setCollaborators(next.collaborators)}
+              onLeft={() => {
+                editor.discard()
+                navigate("/trips")
+              }}
+            />
+          </Suspense>
+        </OverlayBoundary>
       )}</Presence>
       <Presence when={editable && dialog === "details" && !locked}>{() => (
         <OverlayBoundary onError={overlayFailed("Trip details", () => setDialog(null))}>
@@ -1471,15 +1476,21 @@ function Workspace() {
           </Suspense>
         </OverlayBoundary>
       )}</Presence>
-      <AiSheet
-        open={typeof dialog === "object" && dialog !== null}
-        scope={typeof dialog === "object" && dialog !== null ? dialog.ai : "trip"}
-        prompt={typeof dialog === "object" && dialog !== null ? dialog.prompt : undefined}
-        dayLabel={day ? day.title || formatTripDate(day.date, trip.timezone, { weekday: "long" }) : undefined}
-        hasItems={hasItems}
-        onClose={() => setDialog(null)}
-        onRun={runAi}
-      />
+      <Presence when={typeof dialog === "object" && dialog !== null ? dialog : null}>{(aiDialog) => (
+        <OverlayBoundary onError={overlayFailed("Ask AI", () => setDialog(null))}>
+          <Suspense fallback={null}>
+            <AiSheet
+              open
+              scope={aiDialog.ai}
+              prompt={aiDialog.prompt}
+              dayLabel={day ? day.title || formatTripDate(day.date, trip.timezone, { weekday: "long" }) : undefined}
+              hasItems={hasItems}
+              onClose={() => setDialog(null)}
+              onRun={runAi}
+            />
+          </Suspense>
+        </OverlayBoundary>
+      )}</Presence>
       <Presence when={editable && instagram}>{(instagram) => (
         <OverlayBoundary onError={overlayFailed("Instagram import", () => setInstagram(null))}>
         <Suspense fallback={null}>

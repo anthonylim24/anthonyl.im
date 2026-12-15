@@ -1,5 +1,5 @@
 import { TonightLine } from "../bookings/TonightLine"
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { flushSync } from "react-dom"
 import { Link, useNavigate } from "react-router-dom"
 import { Reorder, useDragControls } from "motion/react"
@@ -48,18 +48,17 @@ import { weatherKind, wetDuring, wetSpells, type DaySky as Sky, type WetSpell } 
 import { NowLine } from "../live/NowLine"
 import { clockText, dayNow, nowSlot } from "../live/liveTrip"
 import { useNow } from "../live/useNow"
-import { DayTimeline, ModeIcon, type DayTimelineProps } from "../timeline/DayTimeline"
+import type { DayTimelineProps } from "../timeline/DayTimeline"
+import { ModeIcon } from "../timeline/ModeIcon"
 import { useHolds, useLiveValue, type LiveValue } from "./liveValue"
 import { DoneFold } from "../timeline/DoneFold"
 import { stopTitle } from "../timeline/timeline"
 import { suggestStart } from "../timeline/suggestStart"
 import type { DayView } from "./dayView"
 import { scrollBehavior } from "./scroll"
-import { StopSheet } from "./StopEditor"
 import { stopEdits, type EditorSurface } from "./stopEdits"
-import { defaultCurrency } from "../budget/budget"
+import { defaultCurrency } from "../budget/currency"
 import { AddStop } from "./AddStop"
-import { AiBusy, SuggestionsReview } from "./AiPanels"
 import type { ReviewProgress } from "./aiBrief"
 import { ItemCard, type CardConflict, type ItemCardProps } from "./ItemCard"
 import { sameDayList, type Leg } from "./dayList"
@@ -67,6 +66,12 @@ import type { Holiday } from "../holidays"
 import { Parts } from "./Parts"
 import { rainBrief, stopAlerts } from "./stopAlerts"
 import { stopRow } from "./stopRow"
+import { lazyRetry } from "@/lib/lazyRetry"
+
+const DayTimeline = lazyRetry(() => import("../timeline/DayTimeline").then((m) => ({ default: m.DayTimeline })))
+const StopSheet = lazyRetry(() => import("./StopEditor").then((m) => ({ default: m.StopSheet })))
+const AiBusy = lazyRetry(() => import("./AiPanels").then((m) => ({ default: m.AiBusy })))
+const SuggestionsReview = lazyRetry(() => import("./AiPanels").then((m) => ({ default: m.SuggestionsReview })))
 
 export interface DayPanelProps {
   trip: Trip
@@ -719,14 +724,18 @@ export function DayPanel({
       ))}
 
       {enhancing && (
-        <AiBusy
-          line="Reviewing this day…"
-          progress={progress}
-          onStop={onStopAi}
-        />
+        <Suspense fallback={null}>
+          <AiBusy
+            line="Reviewing this day…"
+            progress={progress}
+            onStop={onStopAi}
+          />
+        </Suspense>
       )}
       {run && !enhancing && (
-        <SuggestionsReview run={run} trip={trip} skipReasons={skipReasons} dayOptions={dayOptions} applying={applying} onApply={onApplyRun} onDismiss={onDismissRun} />
+        <Suspense fallback={null}>
+          <SuggestionsReview run={run} trip={trip} skipReasons={skipReasons} dayOptions={dayOptions} applying={applying} onApply={onApplyRun} onDismiss={onDismissRun} />
+        </Suspense>
       )}
 
       <p {...sx(a.srOnly)} role="status" aria-live="polite">
@@ -741,17 +750,19 @@ export function DayPanel({
             {editable && <p {...sx(a.small)}>Search for a place below to add the first stop.</p>}
           </div>
         ) : dayView === "timeline" ? (
-          <HotTimeline
-            trip={trip}
-            day={day}
-            activeId={activeId}
-            hot={hot}
-            now={dayClock ?? undefined}
-            forecast={forecast}
-            fold={{ open: foldOpen, onToggle: toggleFold }}
-            onSelect={findStop}
-            onEdit={editable ? openStop : undefined}
-          />
+          <Suspense fallback={null}>
+            <HotTimeline
+              trip={trip}
+              day={day}
+              activeId={activeId}
+              hot={hot}
+              now={dayClock ?? undefined}
+              forecast={forecast}
+              fold={{ open: foldOpen, onToggle: toggleFold }}
+              onSelect={findStop}
+              onEdit={editable ? openStop : undefined}
+            />
+          </Suspense>
         ) : (
           <Reorder.Group
             as="ol"
@@ -862,28 +873,30 @@ export function DayPanel({
           const at = day.items.findIndex((item) => item.id === id)
           const item = at >= 0 ? day.items[at] : undefined
           return (
-            <StopSheet
-              item={item}
-              trip={trip}
-              day={day}
-              index={at}
-              editable={editable}
-              locked={locked}
-              near={near}
-              currency={currency}
-              dayOptions={dayOptions}
-              spoken={spoken}
-              edits={item && item.id === editingItem?.id ? sheetEdits : null}
-              startAt={item && item.id === editingItem?.id ? startAt : null}
-              onDelete={() => {
-                if (!item) return
-                leaveSheet(at)
-                onDelete(day.id, item)
-              }}
-              onClose={() => setEditing(null)}
-              returnFocus={() => sheetReturn(id)}
-              sendFocus={sheetCopy}
-            />
+            <Suspense fallback={null}>
+              <StopSheet
+                item={item}
+                trip={trip}
+                day={day}
+                index={at}
+                editable={editable}
+                locked={locked}
+                near={near}
+                currency={currency}
+                dayOptions={dayOptions}
+                spoken={spoken}
+                edits={item && item.id === editingItem?.id ? sheetEdits : null}
+                startAt={item && item.id === editingItem?.id ? startAt : null}
+                onDelete={() => {
+                  if (!item) return
+                  leaveSheet(at)
+                  onDelete(day.id, item)
+                }}
+                onClose={() => setEditing(null)}
+                returnFocus={() => sheetReturn(id)}
+                sendFocus={sheetCopy}
+              />
+            </Suspense>
           )
         }}
       </Presence>

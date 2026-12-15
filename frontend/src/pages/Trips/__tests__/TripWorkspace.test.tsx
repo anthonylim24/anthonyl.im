@@ -597,7 +597,7 @@ describe("TripWorkspace", () => {
       fireEvent.click(within(screen.getByRole("complementary", { name: "Selected place" })).getByRole("button", { name: "Edit stop" }))
 
       expect(row).toHaveAttribute("aria-expanded", "true")
-      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Time Out Market")
+      expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Time Out Market")
     })
 
     describe("in the Timeline layout", () => {
@@ -609,7 +609,7 @@ describe("TripWorkspace", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Pin 1: Time Out Market" }))
         fireEvent.click(within(screen.getByRole("complementary", { name: "Selected place" })).getByRole("button", { name: "Edit stop" }))
 
-        const dialog = screen.getByRole("dialog", { name: "Edit stop" })
+        const dialog = await screen.findByRole("dialog", { name: "Edit stop" })
         expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue("Time Out Market")
         expect(dialog).toHaveFocus()
         expect(screen.getByRole("radio", { name: "Timeline", hidden: true })).toHaveAttribute("aria-checked", "true")
@@ -1484,7 +1484,7 @@ describe("TripWorkspace", () => {
 
       // Stops still open (read-only) and still locate on the map.
       fireEvent.click(screen.getByRole("button", { name: /Fado dinner/, expanded: false }))
-      expect(screen.getAllByText("FD-2291").length).toBeGreaterThan(0)
+      expect((await screen.findAllByText("FD-2291")).length).toBeGreaterThan(0)
       expect(screen.queryByRole("button", { name: "Delete" })).toBeNull()
       expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull()
       fireEvent.click(screen.getByRole("button", { name: "Show Fado dinner on the map" }))
@@ -1598,7 +1598,7 @@ describe("TripWorkspace", () => {
       renderWorkspace("/trips/lisbon")
 
       fireEvent.click(await screen.findByRole("button", { name: "Improve with AI" }))
-      fireEvent.click(within(screen.getByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
 
       await waitFor(() => expect(mockEnhanceTrip).toHaveBeenCalledTimes(1))
       expect(mockUpdateTrip).not.toHaveBeenCalled()

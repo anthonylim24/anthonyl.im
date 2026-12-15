@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { Footprints, Pencil, Plane, Route, Sunrise, Sunset, TrainFront, TriangleAlert } from "lucide-react"
+import { Pencil, Sunrise, Sunset, TriangleAlert } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { clockMinutes } from "../dayClock"
@@ -11,6 +11,7 @@ import type { ItineraryItem, Trip, TripDay } from "../types"
 import { scrollBehavior } from "../workspace/scroll"
 import { rainLine } from "../workspace/stopAlerts"
 import { DoneFold } from "./DoneFold"
+import { ModeIcon } from "./ModeIcon"
 import { StopRef } from "./StopRef"
 import {
   clockLabel,
@@ -32,7 +33,9 @@ import {
   type TimelineGap,
 } from "./timeline"
 import { tl } from "./timeline.stylex"
-import { formatMinutes, type TravelMode } from "./travel"
+import { formatMinutes } from "./travel"
+
+export { ModeIcon }
 
 /** A wet spell's glyph: snow falls as snow, thunder as a bolt. */
 function WetIcon({ spell, strong = false, label }: { spell: WetSpell; strong?: boolean; label?: string }) {
@@ -104,21 +107,6 @@ function category(item: ItineraryItem): string | null {
   return raw?.trim().replace(/[_-]+/g, " ").toLowerCase() || null
 }
 
-
-/** The glyph for a leg's mode; the list view's leg rows use it too. */
-export function ModeIcon({ mode }: { mode: TravelMode }) {
-  const props = { size: 12, strokeWidth: 2, "aria-hidden": true } as const
-  switch (mode) {
-    case "walk":
-      return <Footprints {...props} />
-    case "transit":
-      return <TrainFront {...props} />
-    case "road":
-      return <Route {...props} />
-    case "flight":
-      return <Plane {...props} />
-  }
-}
 
 function stopButtons(root: HTMLElement | null): HTMLElement[] {
   return Array.from(root?.querySelectorAll<HTMLElement>(`[${STOP}]`) ?? [])

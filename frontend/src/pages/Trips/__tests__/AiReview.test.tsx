@@ -66,7 +66,7 @@ describe("reviewProgress", () => {
 })
 
 describe("a draft in progress", () => {
-  const drafting = (dayCount: number) => {
+  const drafting = async (dayCount: number) => {
     const noop = vi.fn()
     const trip = makeTrip({
       days: Array.from({ length: dayCount }, (_, i) => ({ id: `day-${i + 1}`, date: `2026-07-${String(10 + i).padStart(2, "0")}`, items: [] })),
@@ -92,15 +92,15 @@ describe("a draft in progress", () => {
         />
       </MemoryRouter>,
     )
-    return screen.getByText("Drafting the itinerary…", { exact: false })
+    return screen.findByText("Drafting the itinerary…", { exact: false })
   }
 
-  it("tells a long trip it takes a few minutes, not about a minute", () => {
-    expect(drafting(12)).toHaveTextContent("A trip this long takes a few minutes.")
+  it("tells a long trip it takes a few minutes, not about a minute", async () => {
+    expect(await drafting(12)).toHaveTextContent("A trip this long takes a few minutes.")
   })
 
-  it("keeps the shorter promise for a trip drafted in one go", () => {
-    expect(drafting(4)).toHaveTextContent("This usually takes about a minute.")
+  it("keeps the shorter promise for a trip drafted in one go", async () => {
+    expect(await drafting(4)).toHaveTextContent("This usually takes about a minute.")
   })
 })
 
