@@ -92,7 +92,7 @@ export default defineConfig({
             VITE_DEV_BEARER: 'codex-dev-bearer',
             API_PROXY_TARGET: `http://localhost:${BACKEND_PORT}`,
             VITE_GOOGLE_MAP_TILES_API_KEY: NO_KEY,
-            VITE_GOOGLE_INBOX_CLIENT_ID: NO_KEY,
+            VITE_GOOGLE_INBOX_CLIENT_ID: 'orbit-e2e.invalid', // Identity and Gmail are intercepted by the Wallet test.
             VITE_GOOGLE_PLACES_API_KEY: NO_KEY,
             VITE_SUPABASE_URL: NO_KEY,
             VITE_SUPABASE_ANON_KEY: NO_KEY,

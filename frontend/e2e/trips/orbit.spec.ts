@@ -332,3 +332,85 @@ test('Orbit experiences keeps GPS local across chapters, pauses, persists and cl
     expect(leaked).toEqual([])
   } finally { await request.delete('/api/trips/' + trip.id, { headers }) }
 })
+
+test('Orbit Wallet syncs headers, opens only the chosen message and revokes access', async ({page, request}) => {
+  test.skip(!!process.env.E2E_BASE_URL, 'Requires the test-only Google client ID')
+  const trip = await seedTrip(request)
+  const calls: string[] = []
+  const button = (name: string) => page.getByRole('button', {name, exact:true})
+  try {
+    await page.addInitScript(() => localStorage.setItem('trips-orbit', 'on'))
+    await page.route('https://accounts.google.com/**', route => {
+      calls.push('identity')
+      return route.fulfill({contentType:'application/javascript', body:`
+        window.google = {accounts:{oauth2:{
+          initTokenClient: config => ({requestAccessToken: () => config.callback({
+            access_token: 'fixture-only', scope: config.scope, expires_in: 3600
+          })}),
+          revoke: (token, done) => done({successful: token === 'fixture-only'})
+        }}}
+      `})
+    })
+    await page.route('https://gmail.googleapis.com/**', route => {
+      const url = new URL(route.request().url())
+      const format = url.searchParams.get('format') ?? 'list'
+      calls.push(format)
+      expect(route.request().headers().authorization).toBe('Bearer fixture-only')
+      expect(url.href).not.toContain('fixture-only')
+      const payload = format === 'metadata'
+        ? { headers: [{name:'Subject', value:'Osaka hotel reservation'}] }
+        : { mimeType:'text/html', body:{ data:Buffer.from('<p>Osaka · 9 AM</p><img src="https://tracker.invalid/pixel">').toString('base64url') } }
+      return route.fulfill({json:format === 'list' ? {messages:[{id:'sample'}]} : {id:'sample',payload}})
+    })
+    await page.route('https://tracker.invalid/**', route => { calls.push('tracker'); return route.abort() })
+    await page.goto('/trips/'+trip.id+'?experience=go&tool=wallet')
+    await expect(button('Set up Gmail sync')).toBeVisible()
+    expect(calls).toEqual([])
+    await button('Set up Gmail sync').click()
+    await expect(button('Choose Google account')).toBeEnabled()
+    expect(calls).toEqual(['identity'])
+    await button('Choose Google account').click()
+    await expect(page.getByText('Osaka hotel reservation')).toBeVisible()
+    expect(calls).toEqual(['identity','list','metadata'])
+    await button('Review').click()
+    await expect(page.getByLabel('Confirmation email or page')).toHaveValue('Osaka · 9 AM')
+    await button('Cancel').click()
+    await button('Disconnect and revoke').click()
+    await expect(page.getByText(/Access revoked/)).toBeVisible()
+    await expect(page.getByText('Osaka hotel reservation')).toHaveCount(0)
+    await button('Import confirmations').click()
+    await expect(page.getByLabel('Confirmation email or page')).toHaveValue('')
+    expect(calls).toEqual(['identity','list','metadata','full'])
+  } finally { await deleteTrip(request,trip.id) }
+})
+
+test('Orbit Wallet tracks a saved flight on request and omits private details', async ({page, request}) => {
+  const date = new Date().toISOString().slice(0,10)
+  const trip = await seedTrip(request, {
+    startDate:date, endDate:date,
+    patch: t => ({days:t.days.map(day=>({...day,items:[note('Tokyo to Osaka',{
+      kind:'reservation', status:'booked', reservation:{type:'flight', status:'confirmed', number:'JL 101', seat:'12A', from:'HND', to:'ITM'},
+    })]}))}),
+  })
+  const calls: unknown[] = []
+  try {
+    await page.setViewportSize({width:390,height:844})
+    await page.addInitScript(() => localStorage.setItem('trips-orbit', 'on'))
+    await page.route('**/api/trips/*/flight-status', route => {
+      calls.push(route.request().postDataJSON())
+      return route.fulfill({json:{flight:{status:'active',checked:Date.now(),
+        departure:{code:'HND',gate:'19'},arrival:{code:'ITM',delay:12},
+      }}})
+    })
+    await page.goto('/trips/'+trip.id+'?experience=go&tool=wallet')
+    const track = page.getByRole('button',{name:'Track flight'})
+    await expect(track).toBeEnabled()
+    expect(calls).toEqual([])
+    await track.click()
+    await expect(page.getByText('Gate 19')).toBeVisible()
+    await expect(page.getByText('Delayed 12 min')).toBeVisible()
+    expect(calls).toEqual([{date,dayId:trip.days[0].id,itemId:trip.days[0].items[0].id,number:'JL101'}])
+    await page.getByRole('button',{name:'Stop tracking'}).click()
+    await expect(page.getByText('Gate 19')).toHaveCount(0)
+  } finally { await deleteTrip(request,trip.id) }
+})
