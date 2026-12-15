@@ -137,6 +137,18 @@ for (const fallback of [false, true]) {
         boxes.slice(i + 1).every(b => a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left))
     })
     await expect.poll(separated).toBe(true)
+    if (fallback) {
+      const matchesRoute = () => map.evaluate(region => {
+        const route = region.querySelector('polyline')
+        const badges = [...region.querySelectorAll<SVGGElement>('svg g:has(text)')]
+        return route?.points.length === badges.length && badges.every((badge, i) => {
+          const point = route.points.getItem(i)
+          const center = badge.transform.baseVal.getItem(0).matrix
+          return Math.hypot(center.e - point.x, center.f - point.y) < 0.1
+        })
+      })
+      await expect.poll(matchesRoute).toBe(true)
+    }
     await page.setViewportSize({ width: 1280, height: 800 })
     if (!fallback) await expect(markers).toHaveText(cities.map(city => city.name))
     await expect.poll(separated).toBe(true)

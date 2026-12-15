@@ -26,7 +26,7 @@
 
 - Final serial check including the four retries passed all 28 on the first attempt. Run `PORT=3000 E2E_BASE_URL=http://127.0.0.1:5173 bun run e2e e2e/trips/atlas-ui.spec.ts e2e/trips/index-create.spec.ts e2e/trips/itinerary.spec.ts:78 e2e/trips/save.spec.ts e2e/trips/share-export.spec.ts:534 e2e/trips/orbit.spec.ts:9 --workers=1`.
 
-- Review added two checks for Paris, Versailles and Lisbon. Run the same serial command to include them. Nearby cities spread apart inside the thumbnail. The fallback chart uses the same numbers and the live desktop map stacks the two nearby names.
+- Review added two checks for Paris, Versailles and Lisbon. All 30 passed serially. Rechecking the final badge positions catches collisions after neighboring rows move, as on Cascais, Lisbon, Nazaré and Mafra. The fallback route connects those final centers. All seven Atlas browser tests and 4,288 frontend tests passed after that fix.
 
 ### UI dead ends
 

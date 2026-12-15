@@ -3,7 +3,7 @@ import type { FeatureCollection } from "geojson"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { buildMapStyle } from "./mapStyle"
-import { centroid, distanceMeters, numberedDestination, spanMeters, spreadPins, type AreaShape, type AtlasPin, type LngLat } from "./geo"
+import { centroid, distanceMeters, numberedDestination, placeBadges, spanMeters, spreadPins, type AreaShape, type AtlasPin, type LngLat } from "./geo"
 import { ideaHoverHandlers, type ReportIdeaHover } from "./ideaHover"
 import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 
@@ -572,8 +572,10 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
   let chips = 0
   // Measured when the map is made and on each resize, where layout is already clean.
   let mid = container.clientWidth / 2
+  let height = container.clientHeight
   map.on("resize", () => {
     mid = container.clientWidth / 2
+    height = container.clientHeight
   })
   const placeLabels = () => {
     if (chips === 0) return
@@ -606,14 +608,20 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       const rank = Number(pin.label)
       return { id: pin.id, x: vertical ? y : x, y: vertical ? x : y, rank: Number.isFinite(rank) ? rank : i }
     })
-    const offsets = vertical ? spreadPins(screen, 40, 240)
-      : compact ? spreadPins(screen, 24, 24, mid * 2) : spreadPins(screen)
-    for (const entry of stops) {
-      const delta = offsets.get(entry.pin.id) ?? 0
-      const current = entry.marker.getOffset()
-      const dx = vertical ? 0 : delta
-      const dy = vertical ? delta : 0
-      if (current.x !== dx || current.y !== dy) entry.marker.setOffset([dx, dy])
+    const move = (marker: Marker, dx: number, dy: number) => {
+      const current = marker.getOffset()
+      if (current.x !== dx || current.y !== dy) marker.setOffset([dx, dy])
+    }
+    if (compact) {
+      // Leave 56px below the compact preview for the expanded credits.
+      const badges = placeBadges(screen, mid * 2, height - 56)
+      badges.forEach(({ x, y }, i) => move(stops[i]!.marker, x - screen[i]!.x, y - screen[i]!.y))
+      return
+    }
+    const offsets = vertical ? spreadPins(screen, 40, 240) : spreadPins(screen)
+    for (const { pin, marker } of stops) {
+      const delta = offsets.get(pin.id) ?? 0
+      move(marker, vertical ? 0 : delta, vertical ? delta : 0)
     }
   }
   map.on("moveend", declutter)

@@ -551,6 +551,7 @@ export const create = stylex.create({
     overflow: "hidden",
     pointerEvents: "none",
   },
+  tallPreview: { minHeight: "156px" },
   mapPane: { position: "relative", minWidth: 0, overflow: "hidden", margin: "1.5rem 1.5rem 1.5rem 0", borderRadius: "var(--trips-radius-sm)" },
   mapNote: {
     position: "absolute",

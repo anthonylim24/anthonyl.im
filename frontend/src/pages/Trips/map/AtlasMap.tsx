@@ -7,7 +7,7 @@ import { layout } from "@/styles/common.stylex"
 import { OverlayBoundary } from "@/components/OverlayBoundary"
 import { useReducedMotion } from "@/hooks/useReducedMotion"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
-import { boxProjection, numberedDestination, pinsKey, routesKey, sliceView, spanMeters, spreadPins, type AreaShape, type AtlasPin, type LngLat } from "./geo"
+import { boxProjection, numberedDestination, pinsKey, placeBadges, routesKey, sliceView, spanMeters, type AreaShape, type AtlasPin, type LngLat } from "./geo"
 import type { AtlasMapHandle, FrameOptions, MapAngles } from "./engine"
 import { ideaHoverHandlers, type IdeaHover, type ReportIdeaHover } from "./ideaHover"
 import { IdeaHoverCard } from "./IdeaHoverCard"
@@ -401,8 +401,9 @@ function StaticChart({
   // viewBox would crop the outer badges or shrink their type on phones.
   const numbered = pins.length > 1 && pins.every(numberedDestination)
   const fit = numbered && box && boxProjection(pins, box.width, box.height, 16)
-  const badges = fit ? pins.map((pin) => ({ ...fit(pin), id: pin.id, rank: Number(pin.label) })) : []
-  const offsets = spreadPins(badges, 24, 24, box?.width)
+  const badges = fit && box
+    ? placeBadges(pins.map((pin) => ({ ...fit(pin), id: pin.id, rank: Number(pin.label) })), box.width, box.height)
+    : []
   const placed = project
     ? ideas.flatMap((idea) => {
         const at = project(idea)
@@ -442,7 +443,7 @@ function StaticChart({
         <svg {...sx(s.chart)} aria-hidden>
           <polyline points={badges.map(({ x, y }) => `${x},${y}`).join(" ")} {...sx(s.chartRoute)} />
           {badges.map(({ id, x, y, rank }) => (
-            <g key={id} transform={`translate(${x + (offsets.get(id) ?? 0)} ${y})`}>
+            <g key={id} transform={`translate(${x} ${y})`}>
               <circle r={10} fill="var(--brand)" stroke="var(--trips-raised)" strokeWidth={2} />
               <text textAnchor="middle" dominantBaseline="central" fill="var(--trips-canvas)" fontFamily="var(--trips-mono)" fontSize={12} fontWeight={600}>{rank}</text>
             </g>

@@ -384,7 +384,7 @@ export function TripCreate() {
                 Where <span {...sx(a.italic)}>to?</span>
               </h1>
               {compactMap && (
-                <div {...sx(c.preview, pins.length === 0 && "trips-preview-world")}>
+                <div {...sx(c.preview, pins.length > 15 && c.tallPreview, pins.length === 0 && "trips-preview-world")}>
                   {map}
                 </div>
               )}

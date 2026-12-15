@@ -415,6 +415,33 @@ export function numberedDestination(pin: AtlasPin): boolean {
   return Boolean(pin.label) && (pin.variant === "dot" || pin.variant === "trip")
 }
 
+/** Check the final rows, since centering one can move a badge into another.
+ * Only crowded charts need the nearest free grid slot instead of a row. */
+export function placeBadges(pins: readonly ScreenPin[], width: number, height: number): ScreenPin[] {
+  const step = 24
+  const offsets = spreadPins(pins, step, step, width)
+  const placed = pins.map((pin) => ({ ...pin, x: pin.x + (offsets.get(pin.id) ?? 0) }))
+  const clear = placed.every(({ x, y }, i) =>
+    x >= 11 && x <= width - 11 && y >= 11 && y <= height - 11 &&
+    placed.every((p, j) => i === j || Math.abs(p.x - x) >= 23 || Math.abs(p.y - y) >= 23))
+  if (clear) return placed
+
+  const columns = Math.max(1, Math.floor(width / step))
+  const rows = Math.max(1, Math.floor(height / step))
+  const slots = Array.from({ length: columns * rows }, (_, i) => ({
+    x: (i % columns + 0.5) * width / columns,
+    y: (Math.floor(i / columns) + 0.5) * height / rows,
+  }))
+  return pins.map((pin) => {
+    const distance = (slot: { x: number; y: number }) => Math.hypot(slot.x - pin.x, slot.y - pin.y)
+    let best = 0
+    for (let i = 1; i < slots.length; i++) {
+      if (distance(slots[i]!) < distance(slots[best]!)) best = i
+    }
+    return { ...pin, ...slots.splice(best, 1)[0] }
+  })
+}
+
 /** A neighborhood drawn on the map: OpenStreetMap's boundary, or a shape drawn around its stops (`approximate`). */
 export interface AreaShape {
   geometry: Polygon | MultiPolygon
