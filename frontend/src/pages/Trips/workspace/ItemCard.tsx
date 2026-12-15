@@ -316,7 +316,7 @@ export const ItemCard = memo(function ItemCard({
         )}
       </div>
       <div
-        {...sx(s.card, "trips-card", item.kind === "note" && s.cardNote, (hot || active) && s.cardHot, flash && s.cardFlash)}
+        {...sx(s.card, "trips-card", item.kind === "note" && s.cardNote, (hot || active || (inline && open)) && s.cardHot, flash && s.cardFlash)}
         onMouseEnter={() => pinned && onHover(item.id)}
         onMouseLeave={() => pinned && onHover(null)}
       >
