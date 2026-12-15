@@ -10,7 +10,6 @@ import { a } from "../atlas.stylex"
 import { Select } from "../components/Select"
 import { Modal, Spinner } from "../components/kit"
 import { dayShort } from "../conciergeProposal"
-import { ItemIcon } from "../ItemIcon"
 import { LIMITS } from "../limits"
 import { formatRange } from "../meta"
 import { prep as p } from "../prep/prep.stylex"
@@ -211,7 +210,7 @@ export function PasteBookingsSheet({ initialText = "", trip, getToken, onClose, 
               rows={8}
               placeholder={orbit ? "Paste the text from your booking here…" : "Paste your confirmation here"}
               aria-describedby={step.k === "paste" && step.error ? `${fieldId}-error` : undefined}
-              {...sx(a.field, a.textarea, bk.paste, orbit && "orbit-receipt")}
+              {...sx(a.field, a.textarea, bk.paste, !orbit && bk.rule, orbit && "orbit-receipt")}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -285,10 +284,11 @@ function DraftCard({ trip, draft, onUpdate }: { trip: Trip; draft: BookingDraft;
   const title = draft.item.title || bookingTypeLabel(draft.item.reservation?.type)
   const patch = (change: Partial<ItineraryItem>) => onUpdate((d) => ({ ...d, item: { ...d.item, ...change } }))
   const dayChoice = (
-    <label>
+    <label {...sx(bk.wide)}>
       <span {...sx(s.miniLabel)}>Day</span>
       <Select
         label="Day"
+        triggerStyle={[bk.rule, bk.code]}
         value={draft.dayId ?? ""}
         placeholder="Choose a day"
         options={trip.days.map((d, i) => ({ value: d.id, label: `Day ${i + 1} · ${dayShort(d)}` }))}
@@ -298,8 +298,8 @@ function DraftCard({ trip, draft, onUpdate }: { trip: Trip; draft: BookingDraft;
   )
 
   return (
-    <li {...sx(bk.card, !draft.picked && bk.cardOff)}>
-      <div {...sx(bk.cardHead)}>
+    <li {...sx(bk.card)}>
+      <div {...sx(bk.cardHead, draft.picked && bk.picked)}>
         <label {...sx(p.check, bk.cardCheck)} htmlFor={checkId}>
           <input
             id={checkId}
@@ -312,12 +312,9 @@ function DraftCard({ trip, draft, onUpdate }: { trip: Trip; draft: BookingDraft;
           />
           <Check size={14} strokeWidth={3} aria-hidden {...sx(p.mark, draft.picked && p.markOn)} />
         </label>
-        <span {...sx(bk.tile)} aria-hidden>
-          <ItemIcon kind="reservation" reservationType={draft.item.reservation?.type} size={16} strokeWidth={1.75} />
-        </span>
         <span {...sx(bk.cardText)}>
-          <span {...sx(bk.cardTitle)}>{title}</span>
-          <span {...sx(bk.cardWhen)}>
+          <span {...sx(bk.cardTitle, a.wrapName)}>{title}</span>
+          <span {...sx(bk.rowWhen)}>
             <Parts parts={[bookingTypeLabel(draft.item.reservation?.type), ...bookingWhen(draft.item, { date: draft.date })]} />
           </span>
           <BookingSummaryLines item={draft.item} trip={trip} day={day} withStatus />
@@ -348,7 +345,7 @@ function DraftCard({ trip, draft, onUpdate }: { trip: Trip; draft: BookingDraft;
         <div id={bodyId} {...sx(bk.cardBody)}>
           <label {...sx(bk.wide)}>
             <span {...sx(s.miniLabel)}>Name</span>
-            <input value={draft.item.title} maxLength={LIMITS.itemTitle} {...sx(a.field)} onChange={(event) => patch({ title: event.target.value })} />
+            <input value={draft.item.title} maxLength={LIMITS.itemTitle} {...sx(a.field, bk.rule)} onChange={(event) => patch({ title: event.target.value })} />
           </label>
           {dayChoice}
           <BookingFields item={draft.item} trip={trip} day={day} onChange={patch} />
