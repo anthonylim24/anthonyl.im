@@ -411,6 +411,37 @@ export function spreadPins(pins: readonly ScreenPin[], width = 30, height = 26, 
   return offsets
 }
 
+/** A check-in's raised glyph can reach the stop in the row above. Check
+ * the final row positions, including the 1.3× selected state. Only move
+ * the check-in, to the nearest free gap on either side of its number. */
+export function spreadStops(pins: readonly (ScreenPin & { lodging?: boolean })[], frameWidth: number): Map<string, number> {
+  const offsets = spreadPins(pins)
+  const center = (pin: ScreenPin) => pin.x + (offsets.get(pin.id) ?? 0)
+  const gap = 38
+  for (const stop of pins) {
+    if (!stop.lodging) continue
+    const nearby = pins.filter((other) => {
+      if (other === stop) return false
+      const dy = other.y - stop.y
+      return dy > -74 && dy < (other.lodging ? 74 : 40)
+    }).map(center).sort((a, b) => a - b)
+    const x = center(stop)
+    // A row already spaced at one pin diameter keeps its route order.
+    if (!nearby.some((other) => Math.abs(other - x) < 29.5)) continue
+    let left = x
+    let right = x
+    for (const other of nearby) {
+      if (Math.abs(other - right) < gap) right = other + gap
+    }
+    for (const other of nearby.reverse()) {
+      if (Math.abs(other - left) < gap) left = other - gap
+    }
+    const useRight = left < gap / 2 || (right <= frameWidth - gap / 2 && right - x <= x - left)
+    offsets.set(stop.id, (useRight ? right : left) - stop.x)
+  }
+  return offsets
+}
+
 export function numberedDestination(pin: AtlasPin): boolean {
   return Boolean(pin.label) && (pin.variant === "dot" || pin.variant === "trip")
 }

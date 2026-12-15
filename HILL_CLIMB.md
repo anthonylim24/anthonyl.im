@@ -37,6 +37,8 @@
 - Build the Lever added a mapped-day and hotel-clearance regression check. The hotel mark clears its number by 5 px. The desktop route needs time to draw after the pins. Keep List and Timeline distinct from the day’s Itinerary and Map switch. Save and reopen, offline recovery, a fixture draft and a seven-page itinerary PDF passed local acceptance.
 - Repeat the root and frontend checks in 001 with five Vitest workers. In frontend use `PORT=3347 E2E_FRONTEND_PORT=5347 bun run e2e e2e/trips --workers=2 --retries=1`. The isolated Playwright stack supplies local collaborators and the Wallet test client. Live AI, account photo sync and external invitation delivery remain outside these checks.
 
+- Review verification — 130 browser tests passed together. A subsequent focused run of `mobile-large.spec.ts`, `wishlist-bookings.spec.ts` and `atlas-ui.spec.ts` passed all 31 with the final fixes. At both widths, Tab showed a 2 px inset booking ring in both themes. On the flat WebGL map, a hotel 30 px below another stop cleared its number by 12.5 px at rest and 10.6 px selected. Three geometry cases cover adjacent stops, the frame edge and shared locations.
+
 ### UI dead ends
 
 - The split view buried saved trips and departure rows miniaturized maps. Low-contrast arterials erased Kyoto’s grid. Transitioning shadows made focus disappear under reduced motion. Use fixed outlines and keep the production palette.

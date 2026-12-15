@@ -18,6 +18,7 @@ import {
   splitDay,
   placeBadges,
   spreadPins,
+  spreadStops,
   DAY_PIN,
   tripDots,
   tripPins,
@@ -366,6 +367,26 @@ describe("spreadPins", () => {
     const placed = placeBadges(cities, 132, 100)
     expect(new Set(placed.map(({ x, y }) => `${x},${y}`)).size).toBe(20)
     expect(placed.every(({ x, y }) => x >= 11 && x <= 121 && y >= 11 && y <= 89)).toBe(true)
+  })
+
+  it("keeps a raised hotel mark off the number above it and clear of the next column", () => {
+    const hotel = { ...pin("hotel", 100, 90, 2), lodging: true }
+    const offsets = spreadStops([pin("above", 100, 60, 1), hotel, pin("right", 140, 60, 3)], 390)
+    expect(offsets.get("hotel")).toBeLessThanOrEqual(-38)
+    expect(offsets.get("above")).toBe(0)
+    expect(offsets.get("right")).toBe(0)
+  })
+
+  it("moves check-in toward the map interior and leaves space below a hotel alone", () => {
+    const hotel = { ...pin("hotel", 305, 90, 2), lodging: true }
+    expect(spreadStops([hotel, pin("above", 305, 40, 1)], 320).get("hotel")).toBeLessThan(0)
+    expect(spreadStops([hotel, pin("below", 305, 140, 3)], 320).get("hotel")).toBe(0)
+  })
+
+  it("preserves the numbered row when a hotel shares a stop's coordinates", () => {
+    const hotel = { ...pin("hotel", 100, 90, 2), lodging: true }
+    const stops = [pin("first", 100, 90, 1), hotel, pin("third", 100, 90, 3)]
+    expect(spreadStops(stops, 320)).toEqual(spreadPins(stops))
   })
 
   it("leaves pins that do not touch where they are", () => {

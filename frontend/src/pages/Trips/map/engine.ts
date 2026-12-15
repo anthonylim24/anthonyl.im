@@ -3,7 +3,7 @@ import type { FeatureCollection } from "geojson"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { buildMapStyle } from "./mapStyle"
-import { centroid, distanceMeters, numberedDestination, placeBadges, spanMeters, spreadPins, type AreaShape, type AtlasPin, type LngLat } from "./geo"
+import { centroid, distanceMeters, numberedDestination, placeBadges, spanMeters, spreadPins, spreadStops, type AreaShape, type AtlasPin, type LngLat } from "./geo"
 import { ideaHoverHandlers, type ReportIdeaHover } from "./ideaHover"
 import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 
@@ -606,7 +606,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     const screen = stops.map(({ pin }, i) => {
       const { x, y } = map.project([pin.lng, pin.lat])
       const rank = Number(pin.label)
-      return { id: pin.id, x: vertical ? y : x, y: vertical ? x : y, rank: Number.isFinite(rank) ? rank : i }
+      return { id: pin.id, x: vertical ? y : x, y: vertical ? x : y, rank: Number.isFinite(rank) ? rank : i, lodging: pin.lodging }
     })
     const move = (marker: Marker, dx: number, dy: number) => {
       const current = marker.getOffset()
@@ -618,7 +618,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       badges.forEach(({ x, y }, i) => move(stops[i]!.marker, x - screen[i]!.x, y - screen[i]!.y))
       return
     }
-    const offsets = vertical ? spreadPins(screen, 40, 240) : spreadPins(screen)
+    const offsets = vertical ? spreadPins(screen, 40, 240) : spreadStops(screen, mid * 2)
     for (const { pin, marker } of stops) {
       const delta = offsets.get(pin.id) ?? 0
       move(marker, vertical ? 0 : delta, vertical ? delta : 0)
@@ -795,7 +795,10 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       if (pin.variant !== "stop" && pin.variant !== "hotel") return []
       const at = map.project([pin.lng, pin.lat])
       const offset = marker.getOffset()
-      return [{ x: at.x + offset.x, y: at.y + offset.y - (pin.variant === "stop" ? STOP_BODY_RISE : 0) }]
+      const x = at.x + offset.x
+      const y = at.y + offset.y - (pin.variant === "stop" ? STOP_BODY_RISE : 0)
+      // Include the hotel symbol above the stop when placing wishlist hearts.
+      return pin.lodging ? [{ x, y }, { x, y: y - 32 }] : [{ x, y }]
     })
     const clearOf = (x: number, y: number) => {
       let dy = 0

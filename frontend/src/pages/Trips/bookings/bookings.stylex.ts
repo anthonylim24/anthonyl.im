@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 // the day header, and the "Paste a confirmation" sheet.
 
 const PHONE = "@media (max-width: 639.98px)"
+const fieldRing = "inset 0 0 0 2px var(--brand-ring)"
 
 export const bk = stylex.create({
   // ── Editor ────────────────────────────────────────────
@@ -30,7 +31,10 @@ export const bk = stylex.create({
     paddingInlineStart: "0.375rem",
     paddingInlineEnd: "0.375rem",
     "::placeholder": { color: "var(--trips-ink-secondary)" },
-    ":focus-visible": { outline: "2px solid var(--brand-ring)", outlineOffset: "-2px", boxShadow: "none" },
+    // Override the field halo and the select trigger's keyboard ring.
+    ":focus": { boxShadow: fieldRing },
+    ":focus-within": { boxShadow: fieldRing },
+    ":focus-visible": { boxShadow: fieldRing },
   },
   code: { fontFamily: "var(--trips-mono)", fontVariantNumeric: "tabular-nums" },
   zones: { display: "flex", flexWrap: "wrap", gap: "0.375rem", marginTop: "0.5rem" },
