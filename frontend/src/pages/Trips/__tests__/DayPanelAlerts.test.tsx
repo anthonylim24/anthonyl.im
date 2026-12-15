@@ -91,7 +91,7 @@ const LISBON = { lat: 38.71, lng: -9.14 }
 const pinned = (id: string, km: number, time: string, endTime: string) =>
   makeItem({ id, title: id, time, endTime, location: { name: id, lat: LISBON.lat + km / 111.195, lng: LISBON.lng, source: "user" } })
 /** The leg line drawn above a stop, from the one before it. */
-const legInto = (id: string) => document.getElementById(`item-${id}`)!.closest("li")!.querySelector(":scope > [aria-hidden]")?.textContent
+const legInto = (id: string) => document.getElementById(`item-${id}`)!.closest("li")!.querySelector(":scope > [role=group]")?.textContent
 
 describe("DayPanel list legs", () => {
   it("says there is no time to travel when the next stop starts before this one ends", () => {

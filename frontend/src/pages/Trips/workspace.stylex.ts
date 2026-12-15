@@ -318,28 +318,34 @@ export const ws = stylex.create({
   railEmpty: { fontWeight: 400, color: "var(--trips-ink-tertiary)" },
 
   // ── Day layout switch ─────────────────────────────────
-  // Each side hugs its label so the switch, Ideas and ⋯ share one row at 360px.
-  viewSwitch: { display: "inline-grid", gridTemplateColumns: "auto auto", flexShrink: 0 },
+  dayControls: {
+    columnGap: "0.25rem",
+    borderBottomWidth: "1px",
+    borderBottomColor: "var(--trips-line)",
+  },
+  viewSwitch: { display: "flex", marginRight: "auto", gap: "0.5rem" },
   viewSwitchBtn: {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    gap: "0.375rem",
-    minHeight: "2.25rem",
+    gap: "0.5rem",
+    minHeight: "2.75rem",
     minWidth: "2.75rem",
-    paddingInline: { default: "0.625rem", "@media (min-width: 480px)": "0.875rem" },
+    paddingInline: "0.25rem",
     fontSize: "0.8125rem",
-    // Looks 36px; the band reaches over the track's padding to a 44px target.
-    position: "relative",
-    "::after": { content: '""', position: "absolute", inset: "-4px 0" },
-  },
-  /** "Ideas for this day": an outline in brand ink, quieter than a filled pill beside the plan. */
-  ideasBtn: {
+    fontWeight: 600,
+    color: "var(--trips-ink-secondary)",
     backgroundColor: "transparent",
-    color: "var(--brand)",
-    borderColor: "var(--trips-line-strong)",
-    [HOVER]: { ":hover": { backgroundColor: "var(--brand-soft)", borderColor: "transparent" } },
+    cursor: "pointer",
+    outline: "none",
+    transitionProperty: "color, box-shadow",
+    transitionDuration: "160ms",
+    [REDUCE]: { transitionDuration: "0ms" },
+    ":focus-visible": { outline: "2px solid var(--brand)", outlineOffset: "-2px" },
+    [HOVER]: { ":hover": { color: "var(--trips-ink)" } },
   },
+  viewSelected: { color: "var(--trips-ink)", boxShadow: "inset 0 -2px currentColor" },
+  ideasBtn: { minHeight: "2.75rem", paddingInline: "0.5rem", fontSize: "0.8125rem" },
 
   // ── Overview tabs ─────────────────────────────────────
   tabs: {
@@ -848,23 +854,32 @@ export const ws = stylex.create({
     ":active": { cursor: "grabbing" },
     [HOVER]: { ":hover": { color: "var(--trips-ink)", backgroundColor: "var(--trips-sunken)" } },
   },
-  // The mode's glyph, then the words; "Leave by" on a second line under the words.
-  // The glyph sits on the first line, not halfway down a leg that wraps.
-  leg: {
+  // A mode interrupts the route line halfway between the two pins.
+  legRail: { paddingTop: 0, justifyContent: "center" },
+  legGlyph: {
+    position: "relative",
     display: "grid",
-    gridTemplateColumns: "auto minmax(0, 1fr)",
-    alignItems: "start",
-    columnGap: "0.375rem",
+    placeItems: "center",
+    width: "1.25rem",
+    height: "1.25rem",
+    backgroundColor: "var(--trips-canvas)",
+    color: "var(--trips-ink-secondary)",
+  },
+  leg: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: "1rem",
     margin: 0,
+    paddingInline: "0.5rem",
     paddingBlock: "0.125rem",
     fontFamily: "var(--trips-mono)",
-    fontSize: "0.6875rem",
+    fontVariantNumeric: "tabular-nums",
+    fontSize: "0.75rem",
     lineHeight: "1rem",
-    letterSpacing: "0.03em",
-    color: "var(--trips-ink-tertiary)",
+    color: "var(--trips-ink-secondary)",
   },
-  legGlyph: { display: "flex", alignItems: "center", height: "1rem" },
-  legLeave: { gridColumn: 2, color: "var(--trips-ink-secondary)" },
+  legLeave: { color: "var(--trips-ink)", fontWeight: 600 },
   legWet: { display: "inline", verticalAlign: "-0.125rem" },
   // Today's finished stops, folded: in the cards' column, spaced like a card.
   // Flush on a phone: the next stop still to come has to clear the tab bar.

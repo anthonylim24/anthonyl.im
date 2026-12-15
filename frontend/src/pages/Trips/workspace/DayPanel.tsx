@@ -42,7 +42,7 @@ import type { DayOption } from "../useTripEditor"
 import type { UndoMark } from "../editorMachine"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { a } from "../atlas.stylex"
-import { share, ws as s } from "../workspace.stylex"
+import { ws as s } from "../workspace.stylex"
 import { Menu, type MenuItem } from "../components/kit"
 import { calendarMenuItem } from "../calendar/calendarMenu"
 import { DaySky } from "./DaySky"
@@ -191,18 +191,18 @@ const Sortable = memo(function Sortable(props: SortableProps) {
 
 /**
  * The way into a stop: "940 m · 12 min walk · 1 h 08 free", then "Leave by
- * 3:18 PM" on its own line. `wet`: the WMO code of what falls on the way, drawn
+ * 3:18 PM", wrapping on narrow screens. `wet`: the WMO code of what falls on the way, drawn
  * after the journey as on the timeline.
  */
 function LegRow({ leg, wet }: { leg: Leg; wet: number | null }) {
   const Wet = wet === null ? null : weatherKind(wet).icon
   return (
-    <div {...sx(s.item)} aria-hidden>
-      <div {...sx(s.gutter)} style={{ paddingTop: 0 }}>
+    <div {...sx(s.item)} role="group" aria-label="Travel to this stop">
+      <div {...sx(s.gutter, s.legRail)} aria-hidden>
         <span {...sx(s.gutterLine, "trips-gutterLine")} />
+        <span {...sx(s.legGlyph)}>{leg.mode === "overlap" ? <TimerOff size={14} strokeWidth={2} aria-hidden /> : <ModeIcon mode={leg.mode} />}</span>
       </div>
       <p {...sx(s.leg)}>
-        <span {...sx(s.legGlyph)}>{leg.mode === "overlap" ? <TimerOff size={12} strokeWidth={2} aria-hidden /> : <ModeIcon mode={leg.mode} />}</span>
         <span>
           <Parts
             parts={[
@@ -668,12 +668,12 @@ export function DayPanel({
             onRework={editable && !locked ? rework : undefined}
           />
         </div>
-        <div {...sx(a.rowWrap, orbit && "orbit-day-controls")} style={orbit ? undefined : { columnGap: "0.875rem" }}>
+        <div {...sx(a.rowWrap, !orbit && s.dayControls, orbit && "orbit-day-controls")}>
           {day.items.length > 0 && <DayViewSwitch view={dayView} onChange={setDayView} />}
           {editable && (
             <button
               type="button"
-              {...sx(a.btn, a.btnSm, s.ideasBtn)}
+              {...sx(a.btn, day.items.length || orbit ? a.btnGhost : a.btnPrimary, s.ideasBtn)}
               aria-label={day.items.length === 0 ? undefined : "Ideas for this day"}
               disabled={locked}
               onClick={() => onAskAi()}
@@ -686,7 +686,7 @@ export function DayPanel({
             <Menu
               label={`More for day ${dayIndex + 1}`}
               trigger={<MoreHorizontal size={18} strokeWidth={1.75} aria-hidden />}
-              triggerStyle={[a.iconBtn, a.iconBtnSm]}
+              triggerStyle={[a.iconBtn]}
               items={menu}
             />
           )}
@@ -1023,7 +1023,7 @@ function DayViewSwitch({ view, onChange }: { view: "list" | "timeline"; onChange
     <div
       role="radiogroup"
       aria-label="Day layout"
-      {...sx(share.segment, s.viewSwitch, "trips-ui-segment")}
+      {...sx(s.viewSwitch)}
       onKeyDown={(event) => {
         if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return
         // Keep the workspace's ←/→ day keys from also firing.
@@ -1043,7 +1043,7 @@ function DayViewSwitch({ view, onChange }: { view: "list" | "timeline"; onChange
           aria-checked={view === id}
           tabIndex={view === id ? 0 : -1}
           onClick={() => onChange(id)}
-          {...sx(share.segmentBtn, s.viewSwitchBtn, view === id && share.segmentOn)}
+          {...sx(s.viewSwitchBtn, view === id && s.viewSelected)}
         >
           <Icon size={14} strokeWidth={1.75} aria-hidden />
           {label}
