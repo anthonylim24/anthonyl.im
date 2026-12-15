@@ -151,7 +151,6 @@ const TripCard = memo(function TripCard({
   orbit,
   live,
   when,
-  order,
   still,
   actions,
   onHot,
@@ -163,8 +162,6 @@ const TripCard = memo(function TripCard({
   live: boolean
   /** The countdown chip ("In 23 days"), or the month for long-past trips. */
   when: string
-  /** Position in its row, for the staggered rise. */
-  order: number
   still: string | undefined
   /** The card's menu; "working" while a duplicate or delete runs; null on the device copy. */
   actions: CardActions | "working" | null
@@ -201,13 +198,11 @@ const TripCard = memo(function TripCard({
       : []
   return (
     <article
-      {...sx(stylex.defaultMarker(), s.card, "trips-library-card")}
-      style={{ animationDelay: `${Math.min(order, 8) * 60}ms` }}
+      {...sx(stylex.defaultMarker(), s.card, orbit && s.orbitCard, "trips-library-card")}
       data-trip-accent={resolveAccent(trip.accent)}
       onMouseEnter={enter}
       onMouseLeave={leave}
     >
-      {!orbit && <span {...sx(s.cardLift)} aria-hidden />}
       <Link
         to={tripHref(trip)}
         {...sx(s.cardLink)}
@@ -225,15 +220,15 @@ const TripCard = memo(function TripCard({
           {trip.status === "draft" && <span {...sx(s.badge)}>Draft</span>}
         </div>
       </div>
-      <div {...sx(s.cardBody, "trips-library-body")}>
-        <Title {...sx(a.display, s.cardTitle, a.wrapName, "trips-library-title")}>{trip.name}</Title>
-        <p {...sx(a.small)}>
+      <div {...sx(s.cardBody, !orbit && s.postcardBody, "trips-library-body")}>
+        <Title {...sx(a.display, s.cardTitle, !orbit && s.postcardTitle, a.wrapName, "trips-library-title")}>{trip.name}</Title>
+        <p {...sx(a.small, !orbit && a.mono, !orbit && s.dates)}>
           {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
         </p>
-        {line ? <p {...sx(a.small, a.wrap)}>{line}</p> : null}
+        {line ? <p {...sx(a.small, a.wrap, !orbit && s.destination)}>{line}</p> : null}
       </div>
-      <div {...sx(s.cardFoot, "trips-library-foot")}>
-        <span {...sx(a.row, a.small)}>
+      <div {...sx(s.cardFoot, !orbit && s.postcardFoot, "trips-library-foot")}>
+        <span {...sx(a.rowWrap, a.small)}>
           {plural(trip.placeCount ?? 0, "place")}
           <span aria-hidden>·</span>
           {shared ? (
@@ -391,7 +386,7 @@ export function TripsIndex() {
         cancel = renderStills(todo, dark, (key, url) => {
           keepStill(key, url)
           setStills((current) => ({ ...current, [key]: url }))
-        })
+        }, false, "postcard")
       })
     }, 1500)
     return () => {
@@ -561,59 +556,59 @@ export function TripsIndex() {
           </Suspense>
         </OverlayBoundary>
       ) : (
-      <section {...sx(s.hero)} aria-labelledby="trips-hero-title">
-        <div {...sx(s.heroCopy)}>
-          <p {...sx(a.eyebrow)}>
-            {trips
-              ? trips.length === 0
-                ? "No trips yet"
-                : `${plural(trips.length, "trip")}${upcomingCount > 0 ? ` · ${upcomingCount} ahead` : ""}`
-              : "Trips"}
-          </p>
-          <h1 id="trips-hero-title" {...sx(a.display, s.heroTitle)}>
-            Where to <span {...sx(a.italic)}>next?</span>
-          </h1>
-          {!onDevice && (
-            <div {...sx(s.heroActions)}>
-              <Link to="/trips/new" {...sx(a.btn, a.btnPrimary)}>
-                <Plus size={18} strokeWidth={2} aria-hidden />
-                Plan a trip
-              </Link>
-              <Link to="/trips/new?ai=1" {...sx(a.btn, a.btnSecondary)}>
-                <Compass size={16} strokeWidth={1.75} aria-hidden />
-                Suggest an itinerary
-              </Link>
-            </div>
-          )}
-          {/* Holds the "Next" link's place while the list loads, so the globe
-              and the list under it (on phones) don't jump when it arrives. */}
-          {state.status === "loading" && <span {...sx(a.skeleton, s.nextUpSkeleton)} aria-hidden />}
-          {nextUp && nextHref && (
-            <Link
-              to={nextHref}
-              {...sx(s.nextUp)}
-              data-trip-accent={resolveAccent(nextUp.trip.accent)}
-              onPointerEnter={() => liveTrip && void loadLive(liveTrip)}
-              onFocus={() => liveTrip && void loadLive(liveTrip)}
-              onClick={(event) => {
-                if (!liveTrip || liveDoc?.id === liveTrip.id) return
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                // Not read yet (a tap gives no hover): read it, then go. A failed read opens the trip.
-                event.preventDefault()
-                void loadLive(liveTrip).then((doc) => {
-                  if (mounted.current) navigate(doc ? todayPath(liveTrip, doc, Date.now()) : tripHref(liveTrip))
-                })
-              }}
-            >
-              <span {...sx(s.liveDot)} aria-hidden />
-              <span {...sx(a.truncate)}>
-                {nextUp.timing.phase === "now" ? "Now" : "Next"}: {nextUp.trip.name}
-              </span>
-              <span {...sx(a.mono, a.muted, a.noShrink)}>{nextUp.chip ?? nextUp.timing.label}</span>
+      <section {...sx(s.hero, "trips-invitation")} aria-labelledby="trips-hero-title">
+        <p {...sx(a.eyebrow, s.count)}>
+          {trips
+            ? trips.length === 0
+              ? "No trips yet"
+              : `${plural(trips.length, "trip")}${upcomingCount > 0 ? ` · ${upcomingCount} ahead` : ""}`
+            : "Trips"}
+        </p>
+        <h1 id="trips-hero-title" {...sx(a.display, s.heroTitle)}>
+          Where to <span {...sx(a.italic)}>next?</span>
+        </h1>
+        {/* Holds the "Next" link's place while the list loads, so the globe
+            and the list under it (on phones) don't jump when it arrives. */}
+        {state.status === "loading" && <span {...sx(a.skeleton, s.nextUpSkeleton)} aria-hidden />}
+        {nextUp && nextHref && (
+          <Link
+            to={nextHref}
+            {...sx(s.nextUp)}
+            data-trip-accent={resolveAccent(nextUp.trip.accent)}
+            onPointerEnter={() => liveTrip && void loadLive(liveTrip)}
+            onFocus={() => liveTrip && void loadLive(liveTrip)}
+            onClick={(event) => {
+              if (!liveTrip || liveDoc?.id === liveTrip.id) return
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              // Not read yet (a tap gives no hover): read it, then go. A failed read opens the trip.
+              event.preventDefault()
+              void loadLive(liveTrip).then((doc) => {
+                if (mounted.current) navigate(doc ? todayPath(liveTrip, doc, Date.now()) : tripHref(liveTrip))
+              })
+            }}
+          >
+            <span {...sx(s.liveDot)} aria-hidden />
+            <span {...sx(a.wrap)}>
+              {nextUp.timing.phase === "now" ? "Now" : "Next"}: {nextUp.trip.name}
+            </span>
+            <span {...sx(a.mono, a.row, s.countdown)}>
+              {nextUp.chip ?? nextUp.timing.label}
               <ArrowRight size={16} strokeWidth={1.75} aria-hidden {...sx(a.noShrink)} />
+            </span>
+          </Link>
+        )}
+        {!onDevice && (
+          <div {...sx(s.heroActions)}>
+            <Link to="/trips/new" {...sx(a.btn, a.btnPrimary, s.heroButton)}>
+              <Plus size={18} strokeWidth={2} aria-hidden />
+              Plan a trip
             </Link>
-          )}
-        </div>
+            <Link to="/trips/new?ai=1" {...sx(a.btn, a.btnSecondary, s.heroButton, s.suggest)}>
+              <Compass size={16} strokeWidth={1.75} aria-hidden />
+              Suggest an itinerary
+            </Link>
+          </div>
+        )}
         <div ref={globeRef} {...sx(s.globe)}>
           {globeReady && (
             <AtlasMap
@@ -637,7 +632,7 @@ export function TripsIndex() {
           )}
           {hotTrip?.center && (
             <p {...sx(a.eyebrow, s.globeCaption)} aria-hidden>
-              {hotTrip.name} · {formatCoord(hotTrip.center)}
+              <span {...sx(a.truncate)}>{hotTrip.name}</span> · {formatCoord(hotTrip.center)}
             </p>
           )}
         </div>
@@ -703,7 +698,7 @@ export function TripsIndex() {
       )}
 
       {trips && trips.length > 0 && (
-        <section aria-labelledby="trips-list-title">
+        <section {...sx(!orbit && "trips-postcards")} aria-labelledby="trips-list-title">
           <div {...sx(s.listHead, "trips-library-head")}>
             <div {...sx(s.listLead)}>
               <h2 id="trips-list-title" {...sx(a.display, s.listTitle)}>
@@ -717,8 +712,8 @@ export function TripsIndex() {
                     { value: figures.places, one: "Place", many: "Places" },
                     { value: figures.destinations, one: "Destination", many: "Destinations" },
                   ].map((figure, i) => (
-                    <div key={figure.many} {...sx(s.figure, i === 0 && s.figureLead, i === 2 && s.figureRowNarrow)}>
-                      <dt {...sx(a.eyebrow)}>{figure.value === 1 ? figure.one : figure.many}</dt>
+                    <div key={figure.many} {...sx(s.figure, i === 0 && s.figureLead)}>
+                      <dt {...sx(a.eyebrow, s.figureLabel)}>{figure.value === 1 ? figure.one : figure.many}</dt>
                       <dd {...sx(s.figureValue)}>{figure.value.toLocaleString("en-US")}</dd>
                     </div>
                   ))}
@@ -733,7 +728,7 @@ export function TripsIndex() {
                 type="search"
                 value={query}
                 placeholder="Search trips"
-                {...sx(a.fieldBare)}
+                {...sx(a.fieldBare, s.query)}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") {
@@ -775,15 +770,14 @@ export function TripsIndex() {
                     <span {...sx(s.bucketRule)} aria-hidden />
                   </div>
                 )}
-                <ul {...sx(s.grid, filtered.length <= 2 && s.gridFew, "trips-library-grid")}>
-                  {rows.map(({ trip, timing, chip }, order) => (
+                <ul {...sx(s.grid, "trips-library-grid")}>
+                  {rows.map(({ trip, timing, chip }) => (
                     <li key={trip.id}>
                       <TripCard
                         trip={trip}
                         orbit={orbit}
                         live={timing.phase === "now"}
                         when={chip ?? timing.label}
-                        order={order}
                         still={stills[stillKey(trip)]}
                         actions={onDevice ? null : action?.id === trip.id ? "working" : cardActions}
                         onHot={setHot}
@@ -794,13 +788,13 @@ export function TripsIndex() {
                   {index === groups.length - 1 && !searching && !onDevice && (
                     <li>
                       <Link to="/trips/new" {...sx(s.newCard, "trips-library-add")}>
-                        <span {...sx(s.newCardPlus)}>
+                        <span {...sx(a.noShrink)}>
                           <Plus size={20} strokeWidth={1.75} aria-hidden />
                         </span>
-                        <span {...sx(a.body, a.ink)} style={{ fontWeight: 500 }}>
+                        <span {...sx(a.body, a.ink)}>
                           Plan another trip
                         </span>
-                        <span {...sx(a.small)}>
+                        <span {...sx(a.small, s.shortcut)}>
                           or press <kbd {...sx(s.kbd)}>N</kbd>
                         </span>
                       </Link>

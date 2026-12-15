@@ -1,5 +1,24 @@
 # Trips hill climb
 
+## Atlas UI · Phase 1
+
+- UI iteration counter — 1. Consecutive failed iterations — 0.
+- UI rubric — 95/100 (hierarchy 23/25, craft 24/25, information 20/20, ergonomics 14/15, health 14/15).
+- Legacy surfaces remaining — creation next, then editor, itinerary, map tools, overlays, sharing, print and recap. Orbit keeps its own direction.
+
+### UI iteration log
+
+- 001 · Library and shell. The original globe hid phone search and desktop dates. With the same three trips, one complete postcard fits at 390 × 844 and three dates fit at 1280 × 800. Proportional dates cost hierarchy in review, so the final pass uses tabular Fragment Mono. Long names still take extra rows. Browser lint covers Atlas chrome and content, excluding third-party controls and map internals.
+- 70 (18/22/12/8/10) → 95 (+25). Blind judge in hierarchy, craft, information and ergonomics order — main 7/9/6/5, prototype 9/8/9/8, postcards 9/10/10/10. Engineering credit reflects the new four-state Playwright gate and focus checks.
+- Principles applied — Redesign from First Principles put navigation beside the globe. Subtract Before You Add removed raised card shells. Build the Lever turned clipping, contrast, token, focus and loading checks into browser assertions.
+- Verify at root with `bun run typecheck:server` and `IG_WORKER_ENABLED=false bun test --parallel --bail server/src`. In frontend run `bun run typecheck`, `bun run lint`, `bun run build`, `bun run test:run` and `E2E_BASE_URL=http://127.0.0.1:5173 bun run e2e e2e/trips/atlas-ui.spec.ts --workers=2` against the local test stack.
+
+### UI dead ends
+
+- The split view buried saved trips and departure rows miniaturized maps. Low-contrast arterials erased Kyoto’s grid. Transitioning shadows made focus disappear under reduced motion. Use fixed outlines and keep the production palette.
+
+## Prior product hill climb
+
 - Current active tier — 1, shared timing and Lisbon sunset
 - Iteration counter — 1
 - Rubric score breakdown — 73/100 (timing 18/25, Lisbon 23/25, craft 13/20, milestones 5/15, health 14/15)

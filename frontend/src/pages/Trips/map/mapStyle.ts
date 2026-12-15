@@ -87,9 +87,14 @@ function mapPalette(dark: boolean, orbit = false): Palette {
   return dark ? DARK : LIGHT
 }
 
-export function buildMapStyle(dark: boolean, opts: { labels?: boolean; orbit?: boolean } = {}): StyleSpecification {
+export function buildMapStyle(dark: boolean, opts: { labels?: boolean; orbit?: boolean; postcard?: boolean } = {}): StyleSpecification {
   const labels = opts.labels !== false
-  const p = mapPalette(dark, opts.orbit)
+  const palette = mapPalette(dark, opts.orbit)
+  // Minor roads vanish at postcard scale. Ink the arterial network and
+  // waterways with the chart's existing boundary and hydrographic inks.
+  const p = opts.postcard
+    ? { ...palette, roadMajor: palette.boundary, water: palette.labelWater }
+    : palette
   const road = (
     id: string,
     classes: string[],
