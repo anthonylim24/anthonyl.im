@@ -274,7 +274,7 @@ export function AddStop({
           })}
         </ul>
       )}
-      <div {...sx(s.composerBox)}>
+      <div {...sx(s.composerBox, "trips-composer")}>
         <Search size={18} strokeWidth={1.75} aria-hidden {...sx(a.noShrink)} />
         <input
           ref={inputRef}

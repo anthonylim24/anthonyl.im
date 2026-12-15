@@ -245,7 +245,7 @@ export function ChecklistPanel({
 
       {list.length === 0 && !undo && !composing && (
         editable ? (
-          <section {...sx(p.empty)} aria-labelledby={`${uid}-empty`}>
+          <section {...sx(p.empty, "trips-empty")} aria-labelledby={`${uid}-empty`}>
             <p {...sx(a.eyebrow)}>Checklist</p>
             {ended ? (
               <>
@@ -314,7 +314,7 @@ export function ChecklistPanel({
             rows.splice(Math.min(ghost.anchor.at, rows.length), 0, <li key={`undo-${ghost.seq}`}>{undoLine(ghost, p.ghost)}</li>)
           }
           return (
-            <section key={group.id} {...sx(p.group)} aria-labelledby={`${uid}-${group.id}`}>
+            <section key={group.id} {...sx(p.group, "trips-group")} aria-labelledby={`${uid}-${group.id}`}>
               <div {...sx(p.groupHead)}>
                 <h2 id={`${uid}-${group.id}`} {...sx(a.display, p.groupTitle)}>
                   {group.label}

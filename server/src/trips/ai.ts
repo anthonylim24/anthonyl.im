@@ -22,6 +22,7 @@ import { analyseDay, describeSignals, shorterRoute, weekday } from "./signals"
 import {
   clockMinutes,
   dayStarts,
+  dayEnd,
   firstOutOfOrder,
   insertByTime,
   moveToTime,
@@ -69,6 +70,8 @@ export type LlmCall = (args: {
   /** How hard the model should think. Drafting and reviewing a plan is
    *  routing + scheduling, so those ask for "medium"; default is "low". */
   effort?: "low" | "medium" | "high"
+  /** Only the first pass of a single blank day can use the lighter Maps model. */
+  simpleDay?: boolean
   /** The caller's whole budget for this call, across every model and tool
    *  mode it tries. Aborting it rejects the call. */
   signal?: AbortSignal
@@ -288,9 +291,32 @@ export function createGroqLlm(apiKey: string): LlmCall {
   }
 }
 
+// A one-city draft must stand on its own. The planner will get another
+// turn with Maps if any of the suggested stops lacks a clear time or pin,
+// appears twice, overlaps another visit or lies outside the local area.
+function usableQuickDay(reply: string, center?: { latitude: number; longitude: number }): boolean {
+  const { days } = salvageItinerary(reply)
+  if (days.length !== 1) return false
+  const places = days[0]!.items.filter((item) => item.kind === "place")
+  if (places.length < 2) return false
+  const venues = venueSet()
+  const starts = dayStarts(places)
+  let freeAt = 0
+  for (const [index, item] of places.entries()) {
+    const start = starts[index]
+    if (start == null || start < freeAt) return false
+    freeAt = Math.max(start + 1, dayEnd(start, item.endTime) ?? 0)
+    const loc = item.location
+    if (loc?.lat == null || loc.lng == null || venues.has(item)) return false
+    if (center && haversineMeters({ lat: center.latitude, lng: center.longitude }, { lat: loc.lat, lng: loc.lng }) > 80_000) return false
+    venues.add(item)
+  }
+  return true
+}
+
 /**
- * Preferred trips LLM: Gemini (GEMINI_MODEL) with the same tool ladder as chat
- * (Search+Maps → Maps → Search → JSON). Maps calls send retrieval latLng
+ * Gemini drafts and reviews use Maps → Search → JSON. Eligible single days
+ * get one lighter Maps pass first. Maps calls send retrieval latLng
  * when the itinerary has coordinates — without that, Gemini often 400s and
  * the old path treated that as a total Gemini failure.
  *
@@ -307,24 +333,26 @@ export function createGeminiLlm(
   opts?: { model?: string },
 ): LlmCall {
   const model = opts?.model ?? GEMINI_MODEL
-  return async ({ system, user, maxTokens, latLng, effort, signal, deadlineAt }) => {
+  const allowQuickDay = opts?.model === undefined && !process.env.GEMINI_MODEL?.trim()
+  return async ({ system, user, maxTokens, latLng, effort, signal, deadlineAt, simpleDay }) => {
     const perRequestMs = effort && effort !== "low" ? 150_000 : 90_000
     const toolConfig = mapsRetrievalConfig(latLng)
-    const run = async (mode: GeminiMode, first: boolean): Promise<string> => {
+    const run = async (mode: GeminiMode, first: boolean, quick = false): Promise<string> => {
       const generationConfig: Record<string, unknown> = {
         temperature: 0.55,
         // Thinking tokens count against this cap: 16k was cutting long
         // drafts off mid-JSON. The model's own default is the ceiling.
         maxOutputTokens: maxTokens ?? 65_536,
-        thinkingConfig: geminiThinking(effort ?? "low"),
+        thinkingConfig: geminiThinking(quick ? "low" : effort ?? "low"),
       }
       // Maps/Search grounding cannot be combined with application/json mime
       // type (Gemini returns 400 INVALID_ARGUMENT). JSON mode is the last retry.
       if (mode === "json") generationConfig.responseMimeType = "application/json"
       const tools = toolsForGeminiMode(mode)
+      const timeout = modeTimeoutMs({ first, perRequestMs, deadlineAt })
       const requestOnce = () =>
         fetchGeminiWithTransientRetry(
-          `${GEMINI_BASE}/models/${model}:generateContent`,
+          `${GEMINI_BASE}/models/${quick ? "gemini-4-hydrogen" : model}:generateContent`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -334,13 +362,13 @@ export function createGeminiLlm(
               ...(toolConfig && toolsIncludeMaps(tools) ? { toolConfig } : {}),
               generationConfig,
             }),
-            signal: requestSignal(signal, modeTimeoutMs({ first, perRequestMs, deadlineAt })),
+            signal: requestSignal(signal, quick ? Math.min(timeout, 45_000) : timeout),
           },
           fetchImpl,
         )
 
       let res = await requestOnce()
-      if (res.status === 429) {
+      if (!quick && res.status === 429) {
         await res.text().catch(() => {})
         const raw = Number(res.headers.get("retry-after"))
         const waitMs = Number.isFinite(raw) && raw > 0 ? Math.min(raw * 1000, 4_000) : 200
@@ -362,6 +390,7 @@ export function createGeminiLlm(
         throw new Error(`gemini blocked: ${j.promptFeedback.blockReason}`)
       }
       const candidate = j.candidates?.[0]
+      if (candidate?.finishReason === "SAFETY") throw new Error("gemini blocked: SAFETY")
       const text = textFromGeminiParts(candidate?.content?.parts)
       if (!text) {
         const reason = candidate?.finishReason ?? "empty"
@@ -371,6 +400,17 @@ export function createGeminiLlm(
     }
 
     throwIfAborted(signal)
+    // A quick day still uses Maps and the same structured reply. Hand an
+    // unavailable model or incomplete answer back to the full Maps ladder.
+    if (allowQuickDay && simpleDay && system === GENERATION_SYSTEM) {
+      try {
+        const reply = await run("maps", true, true)
+        if (usableQuickDay(reply, latLng)) return reply
+      } catch (err) {
+        if (isGeminiBlocked(err)) throw err
+      }
+      throwIfAborted(signal)
+    }
     let lastErr: Error | null = null
     for (const [i, mode] of GEMINI_MODES.entries()) {
       try {
@@ -392,17 +432,16 @@ export function createGeminiLlm(
 }
 
 /**
- * Optional wrapper kept for tests. `createTripsLlm` does not use this:
- * Gemini is used alone when configured. Groq is only selected when
- * Gemini is missing.
+ * If both keys are configured, try Groq after a provider error when the
+ * task fits its token budget.
  */
 export function withLlmFallback(primary: LlmCall, fallback: LlmCall): LlmCall {
   return async (opts) => {
     try {
       return await primary(opts)
     } catch (err) {
-      // The caller stopped the call: a second model would run past its budget.
-      if (opts.signal?.aborted) throw err
+      // A stopped or blocked call must not be retried with another provider.
+      if (opts.signal?.aborted || isGeminiBlocked(err)) throw err
       const msg = err instanceof Error ? err.message : String(err)
       if (!groqFitsTpm(opts)) {
         console.warn(`[trips/ai] primary LLM failed; skipping Groq (prompt exceeds Groq TPM) (${msg})`)
@@ -420,7 +459,7 @@ export function withLlmFallback(primary: LlmCall, fallback: LlmCall): LlmCall {
   }
 }
 
-/** Gemini when configured. Groq only if Gemini is missing — it is not a reliability fallback. */
+/** Choose the only available provider when fewer than two keys are configured. */
 export function pickTripsLlm(gemini: LlmCall | null, groq: LlmCall | null): LlmCall | null {
   return gemini ?? groq ?? null
 }
@@ -969,6 +1008,14 @@ export async function generateItinerary(args: {
     const fixed = day.items.filter(isFixed)
     if (fixed.length) fixedByDate.set(day.date, fixed)
   }
+  // The lightweight model was measured on empty, one-city days. Keep the
+  // full planner for redrafts, multi-city schedules and detailed preferences.
+  const prompt = args.prompt?.trim()
+  const simpleDay =
+    dates.length === 1 && trip.destinations.length === 1 && trip.days.every((day) => day.items.length === 0) &&
+    !trip.description && !trip.ideas?.length && !preferences?.mobility && !preferences?.mustSee && !preferences?.avoid &&
+    !preferences?.lodging && !preferences?.transport && !preferences?.food && (preferences?.interests?.length ?? 0) <= 120 &&
+    (!prompt || prompt === DEFAULT_ITINERARY_PROMPT || (prompt.length <= 160 && !/\d/.test(prompt)))
   const bookedOn = dates.map((date) => (fixedByDate.get(date) ?? []).filter((item) => !isLodging(item)).length)
   const drafted = (day: DraftStops | undefined, dayIndex: number) => dayLooksDrafted(day, bookedOn[dayIndex])
   const fixedLines = dates.flatMap((date, i) =>
@@ -1005,7 +1052,9 @@ export async function generateItinerary(args: {
   ]
     .filter(Boolean)
     .join("\n")
-  const latLng = tripLatLngHint(trip) ?? undefined
+  const latLng = tripLatLngHint(trip) ?? (trip.destinations.length === 1 && trip.center
+    ? { latitude: trip.center.lat, longitude: trip.center.lng }
+    : undefined)
 
   let summary: string | undefined
   let appearance: Trip["appearance"] | undefined
@@ -1048,7 +1097,10 @@ export async function generateItinerary(args: {
       let ok = false
       try {
         const parsed = salvageItinerary(
-          await llm({ system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: "medium", signal: args.time.signal, deadlineAt: args.time.deadlineAt }),
+          await llm({
+            system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: "medium",
+            simpleDay: simpleDay && attempt === 0, signal: args.time.signal, deadlineAt: args.time.deadlineAt,
+          }),
         )
         ok = true
         if (args.keepSummary) {
@@ -1074,6 +1126,7 @@ export async function generateItinerary(args: {
         })
       } catch (err) {
         lastErr = err
+        if (isGeminiBlocked(err)) return
         console.warn(`[trips/ai] ${dayList(want)} attempt ${attempt + 1} failed: ${rawMessage(err)}`)
       } finally {
         timing.calls.push({ days: want.map((i) => i + 1), ms: Date.now() - callStart, ok })
@@ -1250,7 +1303,7 @@ async function draftOutline(args: {
 
 /** Best-effort geocoding for AI places missing coordinates, so every
  *  AI-added place lands in Map Mode rather than existing only as text.
- *  Parallel batches keep long trips under the client/proxy timeout; the
+ *  Parallel workers keep long trips under the client/proxy timeout; the
  *  pass stops at its own 12 s budget or when `signal` aborts, whichever
  *  comes first, and a lookup that answers after that changes nothing. */
 /** `geocode` with at most `limit` lookups in flight across every caller. */
@@ -1261,6 +1314,7 @@ function sharedSlots(geocode: Geocoder, limit: number): Geocoder {
     if (active < limit) active++
     else await new Promise<void>((resolve) => waiting.push(resolve))
     try {
+      if (opts?.signal?.aborted) return null
       return await geocode(query, opts)
     } finally {
       // Hand the slot straight to the next waiter, so no newcomer slips in.
@@ -1287,29 +1341,37 @@ export async function fillMissingCoordinates(
     if (stop.aborted) resolve()
     else stop.addEventListener("abort", () => resolve(), { once: true })
   })
-  for (let i = 0; i < pending.length && !stop.aborted; i += CONCURRENCY) {
-    const batch = pending.slice(i, i + CONCURRENCY)
-    await Promise.race([
-      Promise.all(
-        batch.map(async (item) => {
-          const loc = item.location!
-          try {
-            const hit = await geocode([loc.name, loc.address, destination].filter(Boolean).join(", "), { signal: stop })
-            if (hit && !stop.aborted) {
-              loc.lat = hit.lat
-              loc.lng = hit.lng
-              loc.address = loc.address ?? hit.address
-              loc.placeId = hit.placeId
-              loc.confidence = "medium"
-            }
-          } catch {
-            // leave un-geocoded; UI surfaces missing-coordinate places in list view
-          }
-        }),
-      ),
-      stopped,
-    ])
+  // Let each free slot take the next venue immediately. One slow lookup
+  // must not block the remaining 34 places behind a batch boundary.
+  const byQuery = new Map<string, TripLocation[]>()
+  for (const item of pending) {
+    const loc = item.location!
+    const query = [loc.name, loc.address, destination].filter(Boolean).join(", ")
+    const group = byQuery.get(query) ?? []
+    group.push(loc)
+    byQuery.set(query, group)
   }
+  const queue = byQuery.entries()
+  const worker = async () => {
+    for (const [query, locations] of queue) {
+      if (stop.aborted) return
+      try {
+        const hit = await geocode(query, { signal: stop })
+        if (hit && !stop.aborted) {
+          for (const loc of locations) {
+            loc.lat = hit.lat
+            loc.lng = hit.lng
+            loc.address = loc.address ?? hit.address
+            loc.placeId = hit.placeId
+            loc.confidence = "medium"
+          }
+        }
+      } catch {
+        // Leave the venue in the list without a pin.
+      }
+    }
+  }
+  await Promise.race([Promise.all(Array.from({ length: Math.min(CONCURRENCY, byQuery.size) }, worker)), stopped])
 }
 
 // ── Enhancement ──────────────────────────────────────────────────────────

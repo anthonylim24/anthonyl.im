@@ -50,6 +50,7 @@ vi.mock("../map/AtlasMap", () => ({
   ),
 }))
 
+import { LookToggle } from "../orbit/LookToggle"
 import { TripsIndex } from "../TripsIndex"
 
 // "Today" is 15 Jun 2026 for every test (Date only; timers stay real).
@@ -98,7 +99,7 @@ function renderIndex(path = "/trips") {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/trips" element={<TripsIndex />} />
+        <Route path="/trips" element={<><LookToggle /><TripsIndex /></>} />
         <Route path="*" element={<Path />} />
       </Routes>
     </MemoryRouter>,
@@ -142,6 +143,33 @@ describe("TripsIndex", () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.clearAllMocks()
+  })
+
+  it("opts into Orbit locally, keeps unlocated trips reachable and restores the atlas", async () => {
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
+    try {
+      const page = renderIndex()
+      const toggle = () => screen.getByRole("button", { name: "Orbit experimental view" })
+      expect(toggle()).toHaveAttribute("aria-pressed", "false")
+      fireEvent.click(toggle())
+      const view = () => screen.findByRole("link", { name: "View trip" })
+      expect(await screen.findByRole("link", { name: "Today’s briefing" })).toHaveAttribute("href", "/trips/seoul?experience=go")
+      fireEvent.click(screen.getByRole("button", { name: "Next trip" }))
+      expect(await view()).toHaveAttribute("href", "/trips/lisbon-2026")
+      fireEvent.click(screen.getByRole("button", { name: /Kyoto Autumn/, pressed: false }))
+      expect(await view()).toHaveAttribute("href", "/trips/kyoto")
+      expect(screen.getByText(/No map location/)).toBeInTheDocument()
+      page.unmount()
+      renderIndex()
+      expect(toggle()).toHaveAttribute("aria-pressed", "true")
+      await screen.findByRole("link", { name: "Today’s briefing" })
+      fireEvent.click(toggle())
+      expect(screen.getByRole("heading", { name: /Where to next/ })).toBeInTheDocument()
+      expect(localStorage.getItem("trips-orbit")).toBeNull()
+    } finally {
+      canvas.mockRestore()
+      localStorage.removeItem("trips-orbit")
+    }
   })
 
   it("shows a loading state, then cards bucketed by timing", async () => {

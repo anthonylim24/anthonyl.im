@@ -1,3 +1,4 @@
+import { useLook } from "../orbit/look"
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { Printer, Share2 } from "lucide-react"
@@ -56,7 +57,8 @@ function RecapSheet({ trip, now }: { trip: Trip; now?: Date }) {
   const [at] = useState(() => now?.getTime() ?? Date.now())
   const recap = useMemo(() => tripRecap(trip, rates, at), [trip, rates, at])
   const dark = useIsDark()
-  const still = useMapStill(recap.points, trip.center, recap.accent, dark)
+  const orbit = useLook() === "orbit"
+  const still = useMapStill(recap.points, trip.center, recap.accent, dark, orbit)
   const [sharing, setSharing] = useState(false)
   const [status, setStatus] = useState("")
   const printing = usePrintTitle(`${recap.name} recap`)
@@ -64,7 +66,7 @@ function RecapSheet({ trip, now }: { trip: Trip; now?: Date }) {
   const share = async () => {
     setSharing(true)
     setStatus("")
-    const outcome = await shareRecapCard(recap)
+    const outcome = await shareRecapCard(recap, orbit)
     setSharing(false)
     setStatus(SAID[outcome])
   }
@@ -86,7 +88,7 @@ function RecapSheet({ trip, now }: { trip: Trip; now?: Date }) {
   )
 
   return (
-    <div {...sx(r.sheet)}>
+    <div {...sx(r.sheet, "trips-sheet")}>
       <RecapBody recap={recap} still={still} actions={actions} />
       {createPortal(
         <div {...sx("trips", "trips-recap-print-root", r.print)} style={paperTokens(ACCENT_FILL[recap.accent])} aria-hidden="true" inert>
@@ -122,7 +124,7 @@ function RecapBody({ recap, still, actions }: { recap: Recap; still?: string; ac
       )}
 
       <p {...sx(a.srOnly)}>{recapLine(recap)}</p>
-      <dl {...sx(r.figures)} style={{ "--recap-figures": figures.length } as CSSProperties} aria-hidden="true">
+      <dl {...sx(r.figures, "trips-figures")} style={{ "--recap-figures": figures.length } as CSSProperties} aria-hidden="true">
         {figures.map((figure, i) => (
           <div key={figure.label} {...sx(r.figure, i === 0 && r.figureFirst, i === 2 && r.figureRowStart)}>
             <dt {...sx(a.eyebrow, r.figureLabel)}>{figure.label}</dt>
@@ -208,10 +210,10 @@ function RecapBody({ recap, still, actions }: { recap: Recap; still?: string; ac
  * engine has drawn one off screen. Undefined until then, and for good where
  * WebGL can't draw (the chart stands in).
  */
-function useMapStill(points: readonly LngLat[], center: LngLat | undefined, accent: Recap["accent"], dark: boolean): string | undefined {
+function useMapStill(points: readonly LngLat[], center: LngLat | undefined, accent: Recap["accent"], dark: boolean, orbit: boolean): string | undefined {
   const [still, setStill] = useState<{ key: string; url: string } | null>(null)
   const where = (p: LngLat) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`
-  const key = `${dark ? "d" : "l"}:${accent}:${center ? where(center) : ""}:${points.map(where).join(";")}`
+  const key = `${orbit}:${dark ? "d" : "l"}:${accent}:${center ? where(center) : ""}:${points.map(where).join(";")}`
   useEffect(() => {
     if ((points.length === 0 && !center) || !canRenderMap()) return
     let dead = false
@@ -221,7 +223,7 @@ function useMapStill(points: readonly LngLat[], center: LngLat | undefined, acce
         if (dead) return
         cancel = renderStills([{ key, points, center, color: ACCENT_FILL[accent] }], dark, (done, url) => {
           if (!dead) setStill({ key: done, url })
-        })
+        }, orbit)
       },
       // No map chunk: the chart stays.
       () => undefined,

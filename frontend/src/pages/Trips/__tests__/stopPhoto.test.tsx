@@ -62,4 +62,24 @@ describe("useStopPhoto", () => {
     expect(second.result.current).toEqual({ status: "none" })
     expect(mockLookupPhoto).toHaveBeenCalledTimes(1)
   })
+
+  it("never uses a cached Wikipedia photo for a market and respects requested widths", async () => {
+    const place = { ...stop(), title: "Time Out Market Lisbon" }
+    mockLookupGoogle.mockResolvedValue(null)
+    mockLookupPhoto.mockResolvedValue("cover.jpg")
+    const { result, rerender } = renderHook(
+      ({ category, size }) => useStopPhoto({ ...place, category }, "Lisbon", size),
+      { initialProps: { category: "landmark", size: 320 } },
+    )
+    await waitFor(() => expect(result.current.status).toBe("ready"))
+    expect(mockLookupPhoto).toHaveBeenCalledWith([place.title], {
+      size: 320, point: { lat: place.lat, lng: place.lng },
+    })
+    rerender({ category: "market", size: 320 })
+    await waitFor(() => expect(result.current.status).toBe("none"))
+    mockLookupGoogle.mockResolvedValue("large.jpg")
+    rerender({ category: "market", size: 800 })
+    await waitFor(() => expect(result.current).toEqual({ status: "ready", url: "large.jpg" }))
+    expect(mockLookupPhoto).toHaveBeenCalledTimes(1)
+  })
 })

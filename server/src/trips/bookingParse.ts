@@ -429,16 +429,24 @@ const GEOCODE_DEADLINE_MS = 6_000
 /** Pin each booking with a venue on the map. A miss or a slow lookup leaves it unpinned. */
 async function placeBookings(bookings: ParsedBooking[], geocode: Geocoder): Promise<ParsedBooking[]> {
   if (!bookings.some((booking) => booking.item.location)) return bookings
+  const controller = new AbortController()
+  const lookups = new Map<string, ReturnType<Geocoder>>()
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), GEOCODE_DEADLINE_MS)
+    timer = setTimeout(() => {
+      controller.abort()
+      resolve(null)
+    }, GEOCODE_DEADLINE_MS)
   })
   const placed = await Promise.all(
     bookings.map(async (booking) => {
       const location = booking.item.location
       if (!location) return booking
       const query = [location.name, location.address].filter(Boolean).join(", ")
-      const hit = await Promise.race([geocode(query).catch(() => null), deadline])
+      // Multiple bookings at the same hotel share a lookup within this paste.
+      const lookup = lookups.get(query) ?? geocode(query, { signal: controller.signal }).catch(() => null)
+      lookups.set(query, lookup)
+      const hit = await Promise.race([lookup, deadline])
       if (!hit) return booking
       return {
         ...booking,

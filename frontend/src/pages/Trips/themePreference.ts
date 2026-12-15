@@ -1,17 +1,22 @@
 // Theme persistence shared by the Trips layout and its theme toggle.
 
+import { readLook } from "./orbit/look"
 import { syncThemeColor } from "@/lib/themeColor"
 
 // Named for the retired Korea app, which first stored it. Renaming it would
 // drop every saved choice, and index.html's boot script reads it too.
-const THEME_KEY = "korea-theme"
+const themeKey = () => readLook() === "orbit" ? "trips-orbit-theme" : "korea-theme"
 export type Theme = "light" | "dark" | "system"
 
 export function getInitialTheme(): Theme {
   if (typeof window === "undefined") return "system"
-  const stored = window.localStorage.getItem(THEME_KEY) as Theme | null
-  if (stored === "light" || stored === "dark" || stored === "system") return stored
-  return "system"
+  try {
+    const stored = window.localStorage.getItem(themeKey())
+    if (stored === "light" || stored === "dark" || stored === "system") return stored
+  } catch {
+    // Storage is optional.
+  }
+  return readLook() === "orbit" ? "dark" : "system"
 }
 
 export function applyTheme(theme: Theme) {
@@ -24,7 +29,7 @@ export function applyTheme(theme: Theme) {
         : "light"
       : theme
   root.classList.toggle("dark", effective === "dark")
-  syncThemeColor(effective)
+  syncThemeColor(effective, readLook() === "orbit" ? { dark: "#050e1a", light: "#edf3fa" } : undefined)
 }
 
 /** Fired on `window` with the chosen `Theme` when something other than the
@@ -33,5 +38,9 @@ export const THEME_EVENT = "trips:theme"
 
 export function persistTheme(theme: Theme) {
   if (typeof window === "undefined") return
-  window.localStorage.setItem(THEME_KEY, theme)
+  try {
+    window.localStorage.setItem(themeKey(), theme)
+  } catch {
+    // The theme can still change for this session.
+  }
 }

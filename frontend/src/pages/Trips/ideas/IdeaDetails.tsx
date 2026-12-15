@@ -169,7 +169,7 @@ export function IdeaDetails({ trip, idea, from, editable, locked, getToken, them
       accent={accent}
       sendFocus={() => (fromPlace ? null : ideaFocusReturn(idea.id, { near: heartSpot }))}
       returnFocus={() => ideaFocusReturn(idea.id, { near: heartSpot })}
-      content={[a.dialog, d.sheet, "trips-glass-sheet"]}
+      content={[a.dialog, d.sheet, "trips-ui-sheet"]}
     >
       <DialogPrimitive.Description {...sx(a.srOnly)}>Details, photos and links for {name}</DialogPrimitive.Description>
       {content(<DialogPrimitive.Title asChild>{heading()}</DialogPrimitive.Title>)}
@@ -396,7 +396,7 @@ function Popover({
           onKeyDown={onKeyDown}
           onBlur={onBlur}
           // `trips-pop`: the closing animation in index.css (cut short under reduced motion).
-          {...sx(d.popover, "trips-glass-sheet", "trips-pop")}
+          {...sx(d.popover, "trips-ui-sheet", "trips-pop")}
           {...leave.bind}
         >
           <ExitSignal />

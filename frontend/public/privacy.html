@@ -13,7 +13,7 @@
     <main>
       <a class="brand" href="/">anthonyl.im</a>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated December 10, 2026</p>
+      <p class="updated">Last updated December 14, 2026</p>
 
       <p>
         anthonyl.im is Anthony Lim's personal site. It hosts three apps: <strong>Lim</strong>, a chatbot that answers
@@ -31,8 +31,25 @@
       <p>
         If you choose <strong>Sign in with Google</strong>, the site receives only your name, email address, and
         profile picture (the <code>openid</code>, <code>email</code>, and <code>profile</code> scopes). It uses them to
-        create your account, show who you are, and show your name to people you share a trip with. It does not ask
-        for access to your Gmail, Drive, Calendar, contacts, or any other Google data.
+        create your account, show who you are, and show your name to people you share a trip with. Signing in gives Trips no access to your mail.
+      </p>
+      <p>
+        <strong>Optional Gmail sync.</strong> Connecting Gmail in Orbit Wallet grants read-only access to your
+        mailbox. Your browser searches travel-related subjects using a date range around your trip and lists
+        matching senders, subjects and dates. Review fetches a message and extracts text locally, excluding
+        attachments. The access token and list stay in memory until you leave Wallet, disconnect or the session
+        expires. To withdraw permission, choose Disconnect and revoke or visit
+        <a href="https://myaccount.google.com/connections">Google Account connections</a>.
+        Find bookings sends the text you choose to our server and AI providers to identify bookings.
+        Venue searches may use place names and addresses. Only bookings you add are saved to the shared trip.
+        You can remove them from the itinerary.
+      </p>
+      <p>
+        <strong>Optional GPS history.</strong> Recording keeps up to 2,000 location samples per trip and account
+        in this browser. Trips does not upload them. Hiding the page pauses recording. Use Clear history in
+        Relive or clear site data in this browser to erase them. Signing out does not erase them.
+        <strong>Flight tracking.</strong> Track flight sends the public flight number to Aviationstack.
+        Opening flight search shares the number and date with Google.
       </p>
       <p>
         anthonyl.im's use and transfer of information received from Google APIs adheres to the
@@ -86,7 +103,7 @@
           click, scroll and type (password fields excepted), including your chat messages and Lim's answers, your
           trips as shown on screen, and your name and photo where the page shows them. Recording pauses on invite
           links and sign-in pages, and invite links and the part of an address after <code>?</code> are cut from
-          what it keeps. Saved booking links are hidden from recordings. It also records your IP
+          what it keeps. Saved booking links, the Gmail list, booking import forms, private journal and inspiration photos, camera coordinates and GPS traces are hidden from recordings. It also records your IP
           address, approximate location, device, browser, language, time zone and the page that sent you here.
           When you are signed in, PostHog links all of this to your account id. Recordings are kept for 30 days. A
           browser that sends Do Not Track or Global Privacy Control is not measured at all.

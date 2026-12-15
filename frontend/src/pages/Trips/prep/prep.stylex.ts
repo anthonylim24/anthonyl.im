@@ -124,7 +124,7 @@ export const prep = stylex.create({
   mark: {
     position: "absolute",
     pointerEvents: "none",
-    color: "#ffffff",
+    color: "var(--trips-on-action, #ffffff)",
     opacity: 0,
     transform: "scale(0.5)",
     transitionProperty: "opacity, transform",

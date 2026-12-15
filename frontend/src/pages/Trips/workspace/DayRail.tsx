@@ -1,3 +1,4 @@
+import { useLook } from "../orbit/look"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { LayoutGrid } from "lucide-react"
@@ -107,9 +108,10 @@ export function DayRail({
   }, [dayId])
 
   const marks = monthMarks(trip.days)
+  const orbit = useLook() === "orbit"
 
   return (
-    <nav {...sx(s.rail, "trips-glass-bar trips-glass-rail")} aria-label="Days">
+    <nav {...sx(s.rail, "trips-ui-rail")} aria-label="Days">
       {/* Outside the scroller, so centring a late day never pushes it off. */}
       <Link to={basePath} {...sx(s.railItem, s.railAll, !dayId && s.railItemOn)} aria-current={!dayId ? "page" : undefined}>
         <LayoutGrid size={15} strokeWidth={1.75} aria-hidden />
@@ -129,16 +131,23 @@ export function DayRail({
             onFocus={onPreloadDay}
           >
             {d.date === today && <span {...sx(s.railToday)} aria-hidden />}
-            <span
-              {...sx(s.railDow, d.items.length === 0 && d.id !== dayId && s.railEmpty, marks.has(d.id) && s.railMonth, marks.has(d.id) && d.id === dayId && s.railMonthOn)}
-            >
-              {marks.has(d.id)
-                ? formatTripDate(d.date, trip.timezone, { weekday: undefined, month: "short", day: undefined })
-                : formatTripDate(d.date, trip.timezone, { weekday: "short", month: undefined, day: undefined })}
-            </span>
-            <span {...sx(s.railNum, d.items.length === 0 && d.id !== dayId && s.railEmpty)}>
-              {formatTripDate(d.date, trip.timezone, { weekday: undefined, month: undefined, day: "numeric" })}
-            </span>
+            {orbit ? (
+              <span className="orbit-day-link">
+                <small>Day {index + 1}</small>
+                {formatTripDate(d.date, trip.timezone)}
+              </span>
+            ) : <>
+              <span
+                {...sx(s.railDow, d.items.length === 0 && d.id !== dayId && s.railEmpty, marks.has(d.id) && s.railMonth, marks.has(d.id) && d.id === dayId && s.railMonthOn)}
+              >
+                {marks.has(d.id)
+                  ? formatTripDate(d.date, trip.timezone, { weekday: undefined, month: "short", day: undefined })
+                  : formatTripDate(d.date, trip.timezone, { weekday: "short", month: undefined, day: undefined })}
+              </span>
+              <span {...sx(s.railNum, d.items.length === 0 && d.id !== dayId && s.railEmpty)}>
+                {formatTripDate(d.date, trip.timezone, { weekday: undefined, month: undefined, day: "numeric" })}
+              </span>
+            </>}
           </Link>
         ))}
       </div>

@@ -16,6 +16,7 @@ setWorkerUrl(workerUrl)
 
 export interface AtlasMapOptions {
   dark: boolean
+  orbit?: boolean
   reducedMotion: boolean
   /** Starting camera, used until the first `frame`. */
   center?: LngLat
@@ -79,7 +80,7 @@ export interface AtlasMapHandle {
   setArea(area: AreaShape | null): void
   frame(points: readonly LngLat[], opts?: FrameOptions): void
   flyTo(point: LngLat, zoom: number, opts?: FrameOptions): void
-  setDark(dark: boolean): void
+  setDark(dark: boolean, orbit?: boolean): void
   zoomBy(delta: number): void
   toggleTilt(): boolean
   setSpin(on: boolean): void
@@ -250,6 +251,7 @@ function applyPin(el: HTMLButtonElement, pin: AtlasPin) {
 
 export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions): AtlasMapHandle {
   const { reducedMotion, ambient = false } = options
+  let orbit = options.orbit ?? false
   let dark = options.dark
   let destroyed = false
   let route: readonly LngLat[][] = []
@@ -299,7 +301,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
 
   const map = new MapLibre({
     container,
-    style: buildMapStyle(dark, { labels: !ambient }),
+    style: buildMapStyle(dark, { labels: !ambient, orbit }),
     center: options.center ? [options.center.lng, options.center.lat] : [12, 24],
     zoom: options.zoom ?? 1.4,
     interactive: true,
@@ -1067,10 +1069,11 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       if (animate) map.flyTo({ ...target, duration: 2200, essential: true })
       else map.jumpTo(target)
     },
-    setDark(next) {
-      if (next === dark) return
+    setDark(next, nextOrbit = false) {
+      if (next === dark && nextOrbit === orbit) return
+      orbit = nextOrbit
       dark = next
-      map.setStyle(buildMapStyle(dark, { labels: !ambient }), { diff: false })
+      map.setStyle(buildMapStyle(dark, { labels: !ambient, orbit }), { diff: false })
     },
     zoomBy(delta) {
       map.easeTo({ zoom: map.getZoom() + delta, duration: reducedMotion ? 0 : 260 })
@@ -1140,6 +1143,7 @@ export function renderStills(
   requests: readonly StillRequest[],
   dark: boolean,
   onStill: (key: string, url: string) => void,
+  orbit = false,
 ): () => void {
   if (requests.length === 0) return () => {}
   const host = document.createElement("div")
@@ -1153,7 +1157,7 @@ export function renderStills(
     container: host,
     // No basemap labels on covers: the card title names the place, and dots
     // would otherwise sit on top of the city's own label.
-    style: buildMapStyle(dark, { labels: false }),
+    style: buildMapStyle(dark, { labels: false, orbit }),
     interactive: false,
     attributionControl: false,
     fadeDuration: 0,

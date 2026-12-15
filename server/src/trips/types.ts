@@ -1,3 +1,4 @@
+import type { ItemKind } from "./itemKind"
 import { z } from "zod"
 
 // ── Core trip document model ─────────────────────────────────────────────
@@ -43,7 +44,7 @@ export interface TripLocation {
   confidence?: ConfidenceLevel
 }
 
-export type ItemKind = "place" | "note" | "section" | "reservation"
+export type { ItemKind } from "./itemKind"
 
 /** What kind of outing a wishlist idea is: the wishlist's filter and groups.
  *  Stored only when the traveller picks one; otherwise the client infers it
