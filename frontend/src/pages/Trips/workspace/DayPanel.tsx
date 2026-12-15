@@ -668,12 +668,12 @@ export function DayPanel({
             onRework={editable && !locked ? rework : undefined}
           />
         </div>
-        <div {...sx(a.rowWrap, s.dayControls, orbit && "orbit-day-controls")}>
+        <div {...sx(a.rowWrap, !orbit && s.dayControls, orbit && "orbit-day-controls")}>
           {day.items.length > 0 && <DayViewSwitch view={dayView} onChange={setDayView} />}
           {editable && (
             <button
               type="button"
-              {...sx(a.btn, day.items.length ? a.btnGhost : a.btnPrimary, s.ideasBtn)}
+              {...sx(a.btn, day.items.length || orbit ? a.btnGhost : a.btnPrimary, s.ideasBtn)}
               aria-label={day.items.length === 0 ? undefined : "Ideas for this day"}
               disabled={locked}
               onClick={() => onAskAi()}
