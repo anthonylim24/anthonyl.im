@@ -112,9 +112,8 @@ export const ws = stylex.create({
     [WIDE]: {
       margin: "0.75rem",
       marginLeft: 0,
-      borderRadius: "1.5rem",
+      borderRadius: "var(--trips-radius)",
       overflow: "hidden",
-      boxShadow: "var(--trips-shadow-1)",
     },
     [NARROW]: {
       position: "fixed",
@@ -156,10 +155,10 @@ export const ws = stylex.create({
     flexShrink: 0,
     display: "flex",
     flexDirection: "column",
-    gap: "0.625rem",
+    gap: "0.25rem",
     paddingInline: { default: "1.25rem", "@media (min-width: 640px)": "1.75rem" },
-    paddingTop: "1.5rem",
-    paddingBottom: "1rem",
+    paddingTop: "1rem",
+    paddingBottom: "0.25rem",
     animationName: riseIn,
     animationDuration: "500ms",
     animationTimingFunction: "var(--trips-ease-out)",
@@ -183,7 +182,7 @@ export const ws = stylex.create({
     alignItems: "center",
     flexShrink: 0,
     gap: "0.25rem",
-    paddingInlineEnd: "0.75rem",
+    paddingInlineEnd: "0.25rem",
   },
   compactTitle: {
     fontFamily: "var(--trips-display)",
@@ -205,6 +204,7 @@ export const ws = stylex.create({
   titleInput: {
     display: "block",
     width: "100%",
+    minHeight: "2.75rem",
     padding: 0,
     marginInline: "-0.25rem",
     paddingInline: "0.25rem",
@@ -227,7 +227,8 @@ export const ws = stylex.create({
     "::placeholder": { color: "var(--trips-ink-faint)" },
   },
   headMeta: { display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "0.75rem", rowGap: "0.25rem" },
-  headActions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", marginTop: "0.375rem" },
+  headAction: { minHeight: "2.75rem", paddingInline: "0.375rem" },
+  headActions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem" },
 
   // ── Day rail ──────────────────────────────────────────
   rail: {
@@ -248,13 +249,23 @@ export const ws = stylex.create({
     alignItems: "center",
     paddingInlineStart: { default: "1.25rem", "@media (min-width: 640px)": "1.75rem" },
   },
+  compactRail: {
+    [PHONE_W]: { paddingInlineStart: "0.5rem" },
+  },
+  compactScroll: {
+    [PHONE_W]: {
+      gap: 0,
+      paddingInlineEnd: "calc(0.25rem + var(--rail-tail, 0px))",
+      scrollPaddingInlineEnd: "0.25rem",
+    },
+  },
   railRule: { flexShrink: 0, width: "1px", height: "2rem", marginInlineStart: "0.5rem", backgroundColor: "var(--trips-line)" },
   railScroll: {
     position: "relative",
     display: "flex",
     flexGrow: 1,
     minWidth: 0,
-    gap: "0.375rem",
+    gap: "0.25rem",
     // The rail rests with a whole day 12px in from its start edge (snap, and
     // DayRail's quantized scroll), so the strip before it only ever holds the
     // gap and the empty padding of the day before: nothing is cut mid-glyph
@@ -263,7 +274,7 @@ export const ws = stylex.create({
     marginInlineStart: "0.25rem",
     paddingInlineStart: "0.75rem",
     paddingInlineEnd: { default: "calc(1.25rem + var(--rail-tail, 0px))", "@media (min-width: 640px)": "calc(1.75rem + var(--rail-tail, 0px))" },
-    paddingBlock: "0.625rem",
+    paddingBlock: "0.375rem",
     overflowX: "auto",
     scrollbarWidth: "none",
     scrollSnapType: "x mandatory",
@@ -281,10 +292,10 @@ export const ws = stylex.create({
     alignItems: "center",
     justifyContent: "center",
     gap: "0.125rem",
-    minWidth: "3rem",
-    height: "3.5rem",
+    minWidth: "2.75rem",
+    height: "3rem",
     paddingInline: "0.5rem",
-    borderRadius: "0.875rem",
+    borderRadius: "0.5rem",
     color: "var(--trips-ink-secondary)",
     textDecoration: "none",
     // A whole day at the start edge; DayRail picks the one that leaves the day in view near the middle.
@@ -300,7 +311,7 @@ export const ws = stylex.create({
     color: "var(--trips-canvas)",
     [HOVER]: { ":hover": { backgroundColor: "var(--trips-ink)", color: "var(--trips-canvas)" } },
   },
-  railAll: { paddingInline: "0.875rem", flexDirection: "row", gap: "0.4375rem", fontSize: "0.8125rem", fontWeight: 600 },
+  railAll: { paddingInline: "0.5rem", flexDirection: "row", gap: "0.4375rem", fontSize: "0.8125rem", fontWeight: 600 },
   railDow: { fontFamily: "var(--trips-mono)", fontSize: "0.6875rem", letterSpacing: "0.08em", textTransform: "uppercase" },
   railNum: { fontFamily: "var(--trips-display)", fontSize: "1.375rem", lineHeight: 1 },
   /** Text in the trip's own color (status eyebrow). */
@@ -308,7 +319,7 @@ export const ws = stylex.create({
   railToday: {
     position: "absolute",
     top: "0.3125rem",
-    right: "0.3125rem",
+    right: "0.125rem",
     width: "0.375rem",
     height: "0.375rem",
     borderRadius: "999px",
@@ -359,10 +370,14 @@ export const ws = stylex.create({
     borderBottomStyle: "solid",
     borderBottomColor: "var(--trips-line)",
   },
+  atlasTabs: {
+    flexWrap: "wrap",
+    columnGap: "1rem",
+    rowGap: 0,
+    paddingInline: "1.25rem",
+  },
   tab: {
     flexShrink: 0,
-    // Centered, not on a baseline: the count's pill would lift a label with one
-    // above the labels without.
     display: "inline-flex",
     alignItems: "center",
     gap: "0.375rem",
@@ -383,16 +398,11 @@ export const ws = stylex.create({
     ":focus-visible": { boxShadow: "inset 0 0 0 2px var(--brand-ring)", borderRadius: "0.375rem" },
     [HOVER]: { ":hover": { color: "var(--trips-ink)" } },
   },
-  tabOn: { color: "var(--trips-ink)", borderBottomColor: "var(--trips-ink)" },
+  tabOn: { color: "var(--brand)", borderBottomColor: "var(--brand)" },
   tabsFadeStart: { maskImage: "linear-gradient(to right, transparent, #000 1.25rem)" },
   tabsFadeEnd: { maskImage: "linear-gradient(to left, transparent, #000 2.5rem)" },
   tabsFadeBoth: { maskImage: "linear-gradient(to right, transparent, #000 1.25rem, #000 calc(100% - 2.5rem), transparent)" },
   tabBadge: {
-    minWidth: "1.25rem",
-    paddingInline: "0.375rem",
-    paddingBlock: "0.125rem",
-    borderRadius: "999px",
-    backgroundColor: "var(--trips-sunken)",
     fontFamily: "var(--trips-mono)",
     fontSize: "0.6875rem",
     lineHeight: "1rem",
@@ -423,16 +433,13 @@ export const ws = stylex.create({
   stats: {
     display: "grid",
     gridTemplateColumns: { default: "repeat(4, minmax(0, 1fr))", "@media (max-width: 419.98px)": "repeat(2, minmax(0, 1fr))" },
-    borderRadius: "var(--trips-radius-lg)",
-    backgroundColor: "var(--trips-surface)",
-    boxShadow: "var(--trips-shadow-1)",
-    overflow: "hidden",
+    margin: 0,
   },
   stat: {
     display: "flex",
     flexDirection: "column",
     gap: "0.25rem",
-    padding: "0.875rem 1rem",
+    padding: "0.625rem 0.75rem",
     borderLeftWidth: "1px",
     borderLeftStyle: "solid",
     borderLeftColor: "var(--trips-line)",
@@ -455,18 +462,15 @@ export const ws = stylex.create({
     gridTemplateColumns: "3.25rem minmax(0, 1fr) auto",
     alignItems: "center",
     gap: "0.875rem",
-    padding: "0.75rem 0.875rem 0.75rem 0.75rem",
-    borderRadius: "var(--trips-radius)",
-    backgroundColor: "var(--trips-surface)",
-    boxShadow: "var(--trips-shadow-1)",
+    paddingBlock: "0.625rem",
     color: "inherit",
     textDecoration: "none",
     outline: "none",
-    transitionProperty: "transform, box-shadow",
+    transitionProperty: "background-color",
     transitionDuration: "220ms",
     transitionTimingFunction: "var(--trips-ease-out)",
     ":focus-visible": { boxShadow: ring },
-    [HOVER]: { ":hover": { transform: "translateX(3px)", boxShadow: "var(--trips-shadow-2)" } },
+    [HOVER]: { ":hover": { backgroundColor: "var(--trips-surface)" } },
     [REDUCE]: { transitionDuration: "0ms" },
   },
   dayDate: {
@@ -1051,7 +1055,6 @@ export const ws = stylex.create({
     padding: "1.25rem",
     borderRadius: "var(--trips-radius-lg)",
     backgroundColor: "var(--trips-surface)",
-    boxShadow: "var(--trips-shadow-1)",
     overflow: "hidden",
   },
   aiTitle: { fontSize: "1.75rem", lineHeight: 1.05 },

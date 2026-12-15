@@ -132,11 +132,11 @@ function Before({ trip, basePath, state, titleId }: { trip: Trip; basePath: stri
           </p>
         </div>
       </div>
-      <p {...sx(a.small)}>
-        {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
-      </p>
       {first && (
         <>
+          <p {...sx(a.small)}>
+            {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
+          </p>
           <hr {...sx(s.rule)} />
           <Link to={dayLink(basePath, first.day, first.item)} {...sx(a.focusable, s.rowLink)}>
             <span {...sx(s.iconTile)}>
@@ -387,7 +387,7 @@ function NextStop({
       </div>
       {/* Edits sit beside the name, as on a stop in the list. */}
       <div {...sx(s.nameRow)}>
-        <Link to={dayLink(basePath, next.day, next.item)} {...sx(a.display, a.focusable, s.stopLink, s.nextName, a.wrapName)}>
+        <Link to={dayLink(basePath, next.day, next.item)} {...sx(a.focusable, s.stopLink, state.current && next.when === "tomorrow" ? a.body : [a.display, s.nextName], a.wrapName)}>
           {title}
         </Link>
         {items.length > 0 && (
