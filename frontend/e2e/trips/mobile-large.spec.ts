@@ -26,6 +26,25 @@ async function target44(locator: Locator) {
 test.describe('narrow touch itinerary', () => {
   test.use({ viewport: { width: 320, height: 740 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
 
+  test('all Atlas overview tabs fit without swiping', async ({ page, request }) => {
+    const trip = await seedTrip(request, { name: longTitle })
+    try {
+      await page.goto(`/trips/${trip.id}`)
+      const list = page.getByRole('tablist', { name: 'Trip overview' })
+      const tabs = list.getByRole('tab')
+      await expect(tabs).toHaveCount(6)
+      await page.evaluate(() => document.fonts.ready)
+      expect(await list.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      for (const tab of await tabs.all()) await target44(tab)
+      await tabs.first().press('End')
+      await expect(tabs.last()).toBeFocused()
+      await tabs.last().press('Enter')
+      await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+    } finally {
+      await deleteTrip(request, trip.id)
+    }
+  })
+
   test('reaches the last day of a 600-stop trip and wraps long Korean text', async ({ page, request }, info) => {
     await page.addInitScript(() => Reflect.deleteProperty(window, 'WebGL2RenderingContext'))
     const trip = await seedTrip(request, {

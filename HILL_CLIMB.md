@@ -2,9 +2,9 @@
 
 ## Atlas UI · Phase 1
 
-- UI iteration counter — 3. Consecutive failed iterations — 0.
-- Latest surface rubric — creation 97/100 (hierarchy 25/25, craft 24/25, information 19/20, ergonomics 15/15, health 14/15). Library scored 95/100 (23/24/20/14/14).
-- Legacy surfaces remaining — editor next, then itinerary, map tools, overlays, sharing, print and recap. Orbit keeps its own direction.
+- UI iteration counter — 4. Consecutive failed iterations — 0.
+- Latest surface rubric — navigation 87/100 (23/20/18/12/14), creation 97/100 (hierarchy 25/25, craft 24/25, information 19/20, ergonomics 15/15, health 14/15). Library scored 95/100 (23/24/20/14/14).
+- Legacy surfaces remaining — day editor and itinerary, map tools, overlays, sharing, print and recap. Orbit keeps its own direction.
 
 ### UI iteration log
 
@@ -27,6 +27,10 @@
 - Final serial check including the four retries passed all 28 on the first attempt. Run `PORT=3000 E2E_BASE_URL=http://127.0.0.1:5173 bun run e2e e2e/trips/atlas-ui.spec.ts e2e/trips/index-create.spec.ts e2e/trips/itinerary.spec.ts:78 e2e/trips/save.spec.ts e2e/trips/share-export.spec.ts:534 e2e/trips/orbit.spec.ts:9 --workers=1`.
 
 - Review added two checks for Paris, Versailles and Lisbon. All 30 passed serially. Rechecking the final badge positions catches collisions after neighboring rows move, as on Cascais, Lisbon, Nazaré and Mafra. The fallback route connects those final centers. All seven Atlas browser tests and 4,288 frontend tests passed after that fix.
+
+- 004 · Subtraction pass. Gestalt proximity groups the dates and actions. Signal orange distinguishes a selected section from a day in ink. Five dates and six sections now fit at 390 px, with the live plan within 2 px of its previous position. The empty desktop draft rose about 195 px.
+- Navigation 72 (18/20/12/11/11) → 87 (+15). The blind judge preferred the first cut 8/9/8/8 to 7/8/6/6. After removing repeated empty dates and totals, reducing tomorrow’s title and fitting five dates on the phone day page, a fresh judge preferred 9/8/9/8 to 7/8/6/7. Craft and ergonomics still lose points for an overlapping hotel marker and the double Itinerary label. Those are next.
+- Build the Lever added a 320 px tab fit and keyboard check. Repeat the root and frontend gates in 001 with five Vitest workers. Against the isolated memory stack run `PORT=3312 E2E_BASE_URL=http://127.0.0.1:5312 bun run e2e e2e/trips/mobile-large.spec.ts e2e/trips/atlas-ui.spec.ts e2e/trips/itinerary.spec.ts --workers=2 --retries=1` (38 passed before refinement). Final targeted rerun with mobile-large and itinerary.spec.ts:460 passed all seven.
 
 ### UI dead ends
 

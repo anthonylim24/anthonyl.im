@@ -15,13 +15,10 @@ export const live = stylex.create({
   card: {
     display: "flex",
     flexDirection: "column",
-    gap: "1rem",
-    padding: { default: "1rem", "@media (min-width: 640px)": "1.25rem 1.375rem" },
-    borderRadius: "var(--trips-radius-lg)",
+    gap: "0.75rem",
+    padding: { default: "0.875rem", "@media (min-width: 640px)": "1.125rem" },
+    borderRadius: "var(--trips-radius)",
     backgroundColor: "var(--trips-surface)",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "var(--trips-line)",
     minWidth: 0,
   },
   head: {

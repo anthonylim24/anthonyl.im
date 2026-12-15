@@ -18,6 +18,12 @@ Keep nearby numbers legible on both the live map and the fallback chart. Spread 
 
 Keep the AI brief beside its switch in reading order. Underline the single Pace choice like the duration. Use tinted chips for the interests a traveler can combine. Place Create and Cancel after the last answer. During creation and drafting, keep progress and actions in view. Bring the first invalid answer back into focus on submission.
 
+## Inside a trip
+
+Read the itinerary as a working travel folio. Put the name and dates together, with the trip actions in one quiet line. Keep Overview beside the scrolling calendar so the reader can always get back. Ink locates the open day, the trip-colored dot means today and the orange underline marks the active planning section. Wrap Atlas sections on narrow paper so that people can see every choice.
+
+Reserve a single paper surface for the live plan. Set the totals and dated rows directly on the page, keeping dates and forecasts in their own columns. Hover changes the paper tone without shifting a row away from its date. Keep the large map flat and aligned alongside the folio.
+
 ## Paper and ink
 
 Use the production Trips custom properties in frontend/src/index.css. The values below pair light and dark.

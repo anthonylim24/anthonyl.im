@@ -1094,19 +1094,19 @@ function Workspace() {
             </div>
             <div {...sx(s.headActions, "trips-work-actions")}>
               {!onDevice && (
-                <button type="button" {...sx(a.btn, a.btnSecondary, a.btnSm)} onClick={() => setDialog("share")}>
+                <button type="button" {...sx(a.btn, orbit ? a.btnSecondary : a.btnGhost, a.btnSm, !orbit && s.headAction)} onClick={() => setDialog("share")}>
                   <Share2 size={14} strokeWidth={1.75} aria-hidden />
                   Share
                 </button>
               )}
               {editable && (
-                <button type="button" {...sx(a.btn, a.btnSoft, a.btnSm)} disabled={locked} onClick={() => setDialog({ ai: "trip" })}>
+                <button type="button" {...sx(a.btn, orbit ? a.btnSoft : a.btnGhost, a.btnSm, !orbit && s.headAction)} disabled={locked} onClick={() => setDialog({ ai: "trip" })}>
                   <Route size={14} strokeWidth={1.75} aria-hidden />
                   {orbit ? (hasItems ? "Review itinerary" : "Suggest an itinerary") : (hasItems ? "Improve with AI" : "Draft with AI")}
                 </button>
               )}
               {editable && (
-                <button type="button" {...sx(a.btn, a.btnSecondary, a.btnSm, s.wideOnly)} disabled={locked} onClick={() => openInstagram([])}>
+                <button type="button" {...sx(a.btn, orbit ? a.btnSecondary : a.btnGhost, a.btnSm, !orbit && s.headAction, s.wideOnly)} disabled={locked} onClick={() => openInstagram([])}>
                   <IgGlyph size={14} />
                   From Instagram
                 </button>
@@ -1120,7 +1120,7 @@ function Workspace() {
                   label="More trip options"
                   align="start"
                   trigger={<MoreHorizontal size={18} strokeWidth={1.75} aria-hidden />}
-                  triggerStyle={[a.iconBtn, a.iconBtnSm]}
+                  triggerStyle={orbit ? [a.iconBtn, a.iconBtnSm] : [a.iconBtn]}
                   items={menu}
                 />
               )}
@@ -1155,11 +1155,11 @@ function Workspace() {
           end={
             dayId && (
               <span {...sx(s.railEnd)}>
-                <span {...sx(s.railRule)} aria-hidden />
+                {orbit && <span {...sx(s.railRule)} aria-hidden />}
                 <Menu
                   label="Share and trip options"
                   trigger={<MoreHorizontal size={18} strokeWidth={1.75} aria-hidden />}
-                  triggerStyle={[a.iconBtn, a.iconBtnSm]}
+                  triggerStyle={[a.iconBtn]}
                   items={[
                     ...(onDevice ? [] : [{ label: "Share", icon: <Share2 size={16} strokeWidth={1.75} aria-hidden />, onSelect: () => setDialog("share") }]),
                     ...menu,

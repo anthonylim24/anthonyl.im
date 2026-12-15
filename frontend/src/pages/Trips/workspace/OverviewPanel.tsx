@@ -146,27 +146,29 @@ export function OverviewPanel({
       />
       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
 
-      <dl {...sx(s.stats, "trips-stats")}>
-        {[
-          { label: "Places", value: String(stats.stops), unit: "" },
-          // Only worth a tile when some stops still need a pin.
-          stats.pinned < stats.stops
-            ? { label: "On the map", value: String(stats.pinned), unit: `of ${stats.stops}` }
-            : cities > 1
-              ? { label: "Cities", value: String(cities), unit: "" }
-              : { label: "Days", value: String(trip.days.length), unit: "" },
-          { label: "Bookings", value: String(stats.bookings), unit: "" },
-          { label: "Walking", ...walkingStat(stats.meters) },
-        ].map((stat, i) => (
-          <div key={stat.label} {...sx(s.stat, i === 0 && s.statFirst, i === 2 && s.statRowStart, i >= 2 && s.statSecondRow)}>
-            <dt {...sx(a.eyebrow)}>{stat.label}</dt>
-            <dd {...sx(s.statValue)} style={{ margin: 0 }}>
-              {stat.value}
-              {stat.unit && <span {...sx(a.mono, a.muted)}> {stat.unit}</span>}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {(!empty || multiCity) && (
+        <dl {...sx(s.stats, "trips-stats")}>
+          {[
+            { label: "Places", value: String(stats.stops), unit: "" },
+            // Only worth a tile when some stops still need a pin.
+            stats.pinned < stats.stops
+              ? { label: "On the map", value: String(stats.pinned), unit: `of ${stats.stops}` }
+              : cities > 1
+                ? { label: "Cities", value: String(cities), unit: "" }
+                : { label: "Days", value: String(trip.days.length), unit: "" },
+            { label: "Bookings", value: String(stats.bookings), unit: "" },
+            { label: "Walking", ...walkingStat(stats.meters) },
+          ].map((stat, i) => (
+            <div key={stat.label} {...sx(s.stat, i === 0 && s.statFirst, i === 2 && s.statRowStart, i >= 2 && s.statSecondRow)}>
+              <dt {...sx(a.eyebrow)}>{stat.label}</dt>
+              <dd {...sx(s.statValue)} style={{ margin: 0 }}>
+                {stat.value}
+                {stat.unit && <span {...sx(a.mono, a.muted)}> {stat.unit}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       {drafting && (
         <AiBusy

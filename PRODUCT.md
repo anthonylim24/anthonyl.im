@@ -138,6 +138,8 @@ The library is a collection of mapped postcards. Put the next departure and plan
 
 Starting a trip follows one reading order from destinations and dates through the optional name, AI draft choice and Create trip. On phones the map sits beside the invitation so the full default form fits at 390 × 844. When several stops are mapped, matching numbers link each pin to its destination. Free-text places stay in the list even without a pin.
 
+Inside a trip, Overview stays beside the scrollable dates. The six Atlas sections wrap to fit on phones. The live plan comes first, followed by trip totals, the day list and bookings.
+
 ## Trips — Orbit experiment
 
 Atlas is the default. The Orbit switch in the Trips header and the command palette change the entire app on this device. Orbit starts in dark mode. Each design remembers its own light, dark or system preference. The retired Liquid Glass preference has no effect.
