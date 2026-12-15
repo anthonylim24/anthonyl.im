@@ -18,7 +18,7 @@ export function OrbitNav({ home, create, account }: { home: boolean; create: boo
         </svg>
         <span>Trips</span>
       </Link>
-      {create && <Link {...sx(a.focusable, "orbit-plus")} to="/trips/new" aria-label="New trip" title="New trip">
+      {create && <Link {...sx(a.focusable, "orbit-plus")} to="/trips/new" aria-label="Plan a trip" title="Plan a trip">
         <Plus size={18} aria-hidden /><span>Plan a trip</span>
       </Link>}
       <button {...sx(a.focusable)} type="button" aria-haspopup="dialog" aria-label="Search" onClick={() => setOpen(true)}>

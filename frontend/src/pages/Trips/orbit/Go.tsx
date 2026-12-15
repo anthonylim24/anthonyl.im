@@ -3,6 +3,8 @@ import { ItemIcon } from "../ItemIcon"
 import { Inbox } from "./inbox/Inbox"
 import { FlightTracker } from "./flights/FlightTracker"
 import { exportCalendar } from "../calendar/calendarMenu"
+import { addDays, arrival, isoOf, parseDate } from "../calendar/bookingTime"
+import { endFor } from "../calendar/ics"
 import { bookingDates, bookingReminder } from "./bookingReminder"
 import { useState, useRef, useEffect } from "react"
 import { Link } from "react-router-dom"
@@ -21,7 +23,7 @@ import { isLocated } from "../map/geo"
 import { liveState } from "../live/liveTrip"
 import { useNow } from "../live/useNow"
 import { dayFull, makeItem, saveForLater, ideasFull } from "../tripEdits"
-import { dayZone, validZone, wallClock } from "../dayClock"
+import { clockMinutes, dayZone, validZone, wallClock } from "../dayClock"
 import { Choice, Still } from "./Tools"
 import { addDetour, delayPlan, detours, fixed, swapForRain, type JourneyTools } from "./voyage"
 import type { ItineraryItem, TripDay } from "../types"
@@ -44,6 +46,23 @@ function Station({ name, date, time, zone }: { name: string; date: string; time?
   </div>
 }
 
+/** The arrival the calendar would write: an explicit date, a landing in another zone, or the next day when the clock passes midnight. */
+function arrivalStop(item: ItineraryItem, departDate: string, departZone: string): { date: string; zone: string } {
+  const booking = item.reservation
+  const zone = validZone(booking?.endTimezone) ?? departZone
+  if (booking?.endDate) return { date: booking.endDate, zone }
+  const depart = parseDate(departDate)
+  const start = clockMinutes(item.time)
+  if (!depart || start === null) return { date: departDate, zone }
+  if (booking?.endTimezone) {
+    const landed = arrival(item, { zone: departZone, date: depart, minutes: start })
+    return landed ? { date: isoOf(landed.date), zone: landed.zone ?? zone } : { date: departDate, zone }
+  }
+  const until = endFor(start, item.endTime)
+  if (until === null) return { date: departDate, zone }
+  return { date: isoOf(addDays(depart, Math.floor(until / 1440))), zone }
+}
+
 function Pass({item,trip,day,date,base,online,token}:Pick<JourneyTools,"trip"|"base"|"token"|"online"> & {day:TripDay;date:string;item:ItineraryItem}) {
   const [visible,show] = useState(false)
   useEffect(()=>{
@@ -58,6 +77,9 @@ function Pass({item,trip,day,date,base,online,token}:Pick<JourneyTools,"trip"|"b
   const form = bookingForm(booking?.type)
   const transit = form === "ride" || form === "flight"
   const zone = dayZone(trip, day)
+  const from = booking?.from
+  const to = booking?.to
+  const arrived = transit && from && to ? arrivalStop(item, date, zone) : null
   return <article className="ph-no-capture sentry-block">
     <header>
       <small>
@@ -65,10 +87,10 @@ function Pass({item,trip,day,date,base,online,token}:Pick<JourneyTools,"trip"|"b
         {bookingTypeLabel(booking?.type)}{transit && booking?.number && " · " + booking.number}</small>
       <strong data-status={status}>{status}</strong>
     </header>
-    {transit && booking?.from && booking.to ? <div className="voy-route">
-      <Station name={booking.from} date={date} time={item.time} zone={zone}/>
+    {arrived && from && to ? <div className="voy-route">
+      <Station name={from} date={date} time={item.time} zone={zone}/>
       <ArrowRight size={24} aria-hidden />
-      <Station name={booking.to} date={booking.endDate || date} time={item.endTime} zone={validZone(booking.endTimezone) || zone}/>
+      <Station name={to} date={arrived.date} time={item.endTime} zone={arrived.zone}/>
     </div> : <div className="voy-stub">
       <Station name={item.title} date={date} zone={zone}/>
       <time dateTime={date + (item.time ? "T" + item.time : "")}>{item.time || "All day"}</time>
@@ -76,10 +98,10 @@ function Pass({item,trip,day,date,base,online,token}:Pick<JourneyTools,"trip"|"b
     {item.status!=="skipped" && item.reservation?.type.trim().toLowerCase()==="flight" && <FlightTracker
       key={JSON.stringify([item.id,item.reservation.number,date,item.reservation.from,item.reservation.to])}
       online={online} token={token} tripId={trip.id} dayId={day.id} date={date} itemId={item.id} number={item.reservation.number}/>}
-    {visible && <div className="voy-private"><BookingSummary item={item} day={{...day,date}} trip={trip}/>
-      <p>Hides automatically after 90 seconds.</p></div>}
     <footer>
       {booking && <button {...sx(a.focusable)} type="button" aria-expanded={visible} onClick={()=>show(!visible)}>{visible ? "Hide details" : "Details"}</button>}
+      {visible && <div className="voy-private"><BookingSummary item={item} day={{...day,date}} trip={trip}/>
+        <p>Hides automatically after 90 seconds.</p></div>}
       <Link {...sx(a.focusable)} to={base+"/day/"+day.id+"#stop-"+encodeURIComponent(item.id)}>View on itinerary</Link>
       {item.time && item.status!=="skipped" && <button {...sx(a.focusable)} type="button" onClick={()=>void exportCalendar(bookingReminder(trip,day,item))}>Add to calendar</button>}
       <Directions item={item}/>

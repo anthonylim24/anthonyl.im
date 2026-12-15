@@ -111,7 +111,8 @@
       flex-wrap:wrap;
       border-top:1px solid var(--voy-rule);
       padding-block:.25rem;
-      & :is(button,a) {
+      & .voy-private {order:-1;flex:1 0 100%;}
+      & > :is(button,a) {
         flex:1 1 auto;
         display:flex;
         align-items:center;
@@ -130,7 +131,7 @@
         color:var(--voy-text);
         cursor:pointer;
         &:hover {background-color:var(--trips-wash);color:var(--voy-text);}
-        & + * {background-image:linear-gradient(var(--voy-rule),var(--voy-rule));background-size:1px 1rem;background-repeat:no-repeat;background-position:left center;}
+        &:not(:first-child) {background-image:linear-gradient(var(--voy-rule),var(--voy-rule));background-size:1px 1rem;background-repeat:no-repeat;background-position:left center;}
       }
     }
   }
