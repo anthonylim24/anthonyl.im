@@ -424,6 +424,14 @@ describe("spreadPins", () => {
     expect(placeHeart(60, 100, occupied, 320, 320)).toEqual({ x: 112, y: 100 })
   })
 
+  it("keeps the touch target below the day badge and fly button when panned to the top edge", () => {
+    const overlays = [
+      { top: 12, left: 12, right: 164, bottom: 48 },
+      { top: 56, left: 12, right: 120, bottom: 100 },
+    ]
+    expect(placeHeart(70, 8, overlays, 390, 724)).toEqual({ x: 70, y: 122 })
+  })
+
   it("leaves pins that do not touch where they are", () => {
     const offsets = spreadPins([pin("a", 0, 0, 1), pin("b", 100, 0, 2), pin("c", 10, 80, 3)])
     expect([...offsets.values()]).toEqual([0, 0, 0])

@@ -1404,7 +1404,7 @@ function Workspace() {
             {areaMap.area && areaMap.shape ? (
               <AreaKey ref={areaKeyRef} name={areaMap.area.name} shape={areaMap.shape} onClear={clearArea} />
             ) : (
-              <p {...sx(s.mapChip, mapStyles.leftOverlay, "trips-ui-pill")}>
+              <p data-map-overlay {...sx(s.mapChip, mapStyles.leftOverlay, "trips-ui-pill")}>
                 <span {...sx(a.truncate)}>
                   {[
                     previewDay ? `Day ${activeDayIndex + 1}` : day ? `Day ${dayIndex + 1}` : "All days",
@@ -1417,13 +1417,13 @@ function Workspace() {
               </p>
             )}
             {day && photorealReady && pins.length > 0 && (
-              <button type="button" {...sx(s.flyBtn, "trips-fly")} onClick={() => fly.set(true)} title="Fly through this day in photoreal 3D">
+              <button type="button" data-map-overlay {...sx(s.flyBtn, "trips-fly")} onClick={() => fly.set(true)} title="Fly through this day in photoreal 3D">
                 <Orbit size={15} strokeWidth={1.75} aria-hidden />
                 Fly in 3D
               </button>
             )}
             {active && (
-              <aside ref={measureCard} {...sx(s.placeCard, "trips-ui-sheet")} aria-label="Selected place">
+              <aside ref={measureCard} data-map-overlay {...sx(s.placeCard, "trips-ui-sheet")} aria-label="Selected place">
                 {orbit && tour && (
                   <div className="orbit-progress" aria-live="polite">
                     <span>Day {active.dayNumber} · {active.day.title || active.day.city || trip.name}</span>
