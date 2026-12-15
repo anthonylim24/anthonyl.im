@@ -153,7 +153,9 @@ describe("TripsIndex", () => {
       expect(toggle()).toHaveAttribute("aria-pressed", "false")
       fireEvent.click(toggle())
       const view = () => screen.findByRole("link", { name: "View trip" })
-      expect(await screen.findByRole("link", { name: "Today’s briefing" })).toHaveAttribute("href", "/trips/seoul?experience=go")
+      // First entry waits for both the trip list and the lazy Orbit module.
+      const briefing = await screen.findByRole("link", { name: "Today’s briefing" }, { timeout: 5000 })
+      expect(briefing).toHaveAttribute("href", "/trips/seoul?experience=go")
       fireEvent.click(screen.getByRole("button", { name: "Next trip" }))
       expect(await view()).toHaveAttribute("href", "/trips/lisbon-2026")
       fireEvent.click(screen.getByRole("button", { name: /Kyoto Autumn/, pressed: false }))
