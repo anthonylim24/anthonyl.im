@@ -784,15 +784,55 @@ body {
 .trips :focus-visible { outline: none; }
 
 /* The keyboard indicator must paint immediately, even while button shadows transition. */
-.trips :is(.trips-topbar, .trips-invitation, .trips-postcards) :is(a, button):focus-visible,
+.trips :is(.trips-topbar, .trips-invitation, .trips-postcards, .trips-planner) :is(a, button):focus-visible,
+.trips .trips-create :is(input:not([role="combobox"]), select, textarea):focus-visible,
+.trips .trips-create .trips-city-field:focus-within,
 .trips .trips-postcards label:focus-within {
   outline: 2px solid var(--brand-ring);
   outline-offset: 2px;
   box-shadow: none;
 }
 
-.trips .trips-postcards {
+.trips :is(.trips-postcards, .trips-create) {
   --trips-ink-tertiary: var(--trips-ink-secondary);
+}
+
+.trips .trips-create {
+  --trips-ink-faint: var(--trips-ink-secondary);
+}
+
+.trips .trips-create .trips-city-field:focus-within,
+.trips .trips-create :is(input, button[aria-haspopup="dialog"]):focus {
+  outline-offset: -1px;
+  border-color: var(--brand-ring);
+  box-shadow: none;
+}
+
+.trips-preview-world > [role="region"] { background: transparent; }
+.trips .trips-preview-world .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib.maplibregl-compact {
+  margin: 0;
+}
+.trips .trips-create .atlas-pin--trip .atlas-pin__body {
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: calc(100% + 0.5rem);
+  translate: -50% 0;
+  max-width: min(30vw, 7.5rem);
+  padding: 0.25rem 0.5rem;
+}
+/* Multiple names cannot fit at the map edges. The destination field lists them in full. */
+.trips .trips-create .trips-preview-route .atlas-pin__body { display: none; }
+.trips-create .trips-city-field > span { max-width: 100%; }
+.trips-create .trips-city-field > span > button { flex-shrink: 0; }
+.trips-create button[aria-haspopup="dialog"] {
+  font-family: var(--trips-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.trips-create button[aria-haspopup="dialog"] > span {
+  white-space: normal;
+  overflow: visible;
 }
 
 @media (max-width: 639px) {

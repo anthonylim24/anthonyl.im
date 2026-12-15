@@ -323,15 +323,20 @@ export function TripCreate() {
       },
     })
   }
+  const compactMap = !wide && !orbit
   const map = (
     <AtlasMap
       pins={pins}
       frameKey={pins.map((p) => p.id).join(",")}
       restCenter={{ lat: 24, lng: 10 }}
-      restZoom={1.5}
+      restZoom={compactMap ? -0.5 : 1.5}
       bare={!wide}
+      flat={compactMap}
       maxZoom={11.6}
-      padding={wide ? { top: 120, right: 120, bottom: 120, left: 120 } : { top: 40, right: 60, bottom: 40, left: 60 }}
+      // Leave room for attribution below a route and center the single-place label.
+      padding={compactMap
+        ? { top: 16, right: 16, bottom: pins.length > 1 ? 48 : 16, left: 16 }
+        : wide ? { top: 120, right: 120, bottom: 120, left: 120 } : { top: 40, right: 60, bottom: 40, left: 60 }}
       label={pins.length > 0 ? `Map showing ${places.map((p) => p.name).join(", ")}` : "World map. It flies to each destination you add."}
     >
       {busy && wide && (
@@ -344,7 +349,7 @@ export function TripCreate() {
   )
 
   return (
-    <div {...sx(!orbit && ws.root, orbit ? "orbit-build" : "trips-workspace")}>
+    <div {...sx(!orbit && ws.root, orbit ? "orbit-build" : "trips-workspace trips-planner")}>
       {orbit && <BuilderPreview map={map} name={finalName} start={startDate} end={endDate} step={step} />}
       <div {...sx(!orbit && ws.pane, orbit ? "orbit-page" : "trips-pane")}>
         <form
@@ -358,14 +363,20 @@ export function TripCreate() {
           noValidate
         >
           {orbit ? <BuilderSteps step={step} back={setStep} busy={busy} /> : (
-            <header {...sx(a.stack)}>
-              <p {...sx(a.eyebrow)}>New trip</p>
-              <h1 {...sx(a.display, c.title)}>
-                Where <span {...sx(a.italic)}>to?</span>
-              </h1>
+            <header {...sx(a.between, c.intro)}>
+              <div {...sx(a.stack)}>
+                <p {...sx(a.eyebrow, a.accentText)}>New trip</p>
+                <h1 {...sx(a.display, c.title)}>
+                  Where <span {...sx(a.italic)}>to?</span>
+                </h1>
+              </div>
+              {compactMap && (
+                <div {...sx(c.preview, pins.length === 0 && "trips-preview-world", pins.length > 1 && "trips-preview-route")}>
+                  {map}
+                </div>
+              )}
             </header>
           )}
-          {!orbit && !wide && <div {...sx(c.strip)}>{map}</div>}
 
           {sharedPost && (
             <p {...sx(a.notice)}>Creating the trip adds the places from the Instagram post you shared.</p>
@@ -430,14 +441,14 @@ export function TripCreate() {
                   setEndDate(to)
                 }}
               />
-              <div {...sx(a.rowWrap)} role="group" aria-label="Trip length">
+              <div {...sx(orbit ? a.rowWrap : c.lengths)} role="group" aria-label="Trip length">
                 {LENGTHS.map((length) => (
                   <button
                     key={length.label}
                     type="button"
                     disabled={busy}
                     aria-pressed={days === length.days}
-                    {...sx(a.pill, days === length.days && a.pillOn)}
+                    {...sx(orbit ? a.pill : c.length, days === length.days && (orbit ? a.pillOn : c.selected))}
                     onClick={() => setEndDate(addDays(startDate, length.days - 1))}
                   >
                     {length.label}
@@ -476,7 +487,7 @@ export function TripCreate() {
                 role="switch"
                 aria-checked={useAi}
                 disabled={busy}
-                {...sx(c.aiToggle, useAi && c.aiToggleOn)}
+                {...sx(c.aiToggle)}
                 onClick={() => setUseAi((v) => !v)}
               >
                 <Compass size={20} strokeWidth={1.5} aria-hidden {...sx(a.noShrink, a.accentText)} />
@@ -485,7 +496,7 @@ export function TripCreate() {
                     Draft the itinerary with AI
                   </span>
                   <span {...sx(a.small)} style={{ display: "block" }}>
-                    Takes a minute or two. You can edit all of it.
+                    Takes 1–2 minutes. Fully editable.
                   </span>
                 </span>
                 <span {...sx(c.switch, useAi && c.switchOn)} aria-hidden>
@@ -502,7 +513,7 @@ export function TripCreate() {
             </p>
           )}
 
-          <div {...sx(!orbit && c.submitRow, !orbit && c.submitSticky, orbit ? "orbit-proceed" : "trips-submit")}>
+          <div {...sx(!orbit && c.submitRow, orbit ? "orbit-proceed" : "trips-submit")}>
             {orbit && step > 0 && <button type="button" {...sx(a.btn, a.btnGhost)} disabled={busy} onClick={() => setStep(step - 1)}>Back</button>}
             {orbit && step < 2 ? (
               <button type="submit" {...sx(a.btn, a.btnPrimary)}>Continue <ArrowRight size={18} aria-hidden /></button>
@@ -531,7 +542,7 @@ export function TripCreate() {
         </form>
       </div>
 
-      {!orbit && wide && <div {...sx(ws.mapPane, "trips-map")}>{map}</div>}
+      {!orbit && wide && <div {...sx(c.mapPane, "trips-map")}>{map}</div>}
     </div>
   )
 }

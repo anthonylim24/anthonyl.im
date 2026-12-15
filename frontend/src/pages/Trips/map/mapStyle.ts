@@ -292,6 +292,7 @@ export function buildMapStyle(dark: boolean, opts: { labels?: boolean; orbit?: b
       {
         id: "water-label",
         type: "symbol",
+        minzoom: 0.6,
         source: "omt",
         "source-layer": "water_name",
         filter: ["==", ["geometry-type"], "Point"],
@@ -336,6 +337,7 @@ export function buildMapStyle(dark: boolean, opts: { labels?: boolean; orbit?: b
         spacing: 0.14,
       }),
       place("place-country", ["country"], [[1, 8.5], [5, 13]], {
+        minzoom: 0.6,
         maxzoom: 7,
         color: p.labelMuted,
         upper: true,

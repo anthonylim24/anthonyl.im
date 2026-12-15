@@ -136,6 +136,8 @@ The March 2025 audit is historical: BreathFlow was rebuilt in `frontend/src/brea
 
 The library is a collection of mapped postcards. Put the next departure and planning actions beside a compact globe. Let each trip’s real stops, dates and name carry the postcard. See [DESIGN.md](DESIGN.md) for the visual system.
 
+Starting a trip follows one reading order from destinations and dates through the optional name, AI draft choice and Create trip. On phones the map sits beside the invitation so the full default form fits at 390 × 844.
+
 ## Trips — Orbit experiment
 
 Atlas is the default. The Orbit switch in the Trips header and the command palette change the entire app on this device. Orbit starts in dark mode. Each design remembers its own light, dark or system preference. The retired Liquid Glass preference has no effect.
