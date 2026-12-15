@@ -503,17 +503,27 @@ export function placeHearts(points: HeartPoint[], obstacles: MapBox[], width: nu
   const visible = points.map(({ x, y }, index) => ({ x, y, index }))
     .filter(({ x, y }) => x >= 0 && x <= width && y >= 0 && y <= height)
     .sort((a, b) => a.x - b.x || a.y - b.y)
-  const packed = [...points]
   const boxes = [...obstacles]
-  let count = 0
-  for (const { index } of visible) {
+  const slots: HeartPoint[] = []
+  for (let i = 0; i < visible.length; i++) {
     const slot = placeHeart(HEART_REACH, HEART_REACH, boxes, width, height)
     if (!slot) break
-    packed[index] = slot
-    count++
+    slots.push(slot)
   }
-  if (count > occupied.length - obstacles.length) return packed
-  return placed.map((p, i) => p ?? points[i]!)
+  const repack = slots.length > occupied.length - obstacles.length
+  if (repack) {
+    visible.forEach(({ index }, i) => { placed[index] = slots[i] })
+  }
+
+  // When the card leaves too few slots, preserve the reachable targets.
+  // Overflow pins can sit under the card until it closes, but must not
+  // intercept taps on a placed pin or another overflow pin.
+  const targets = (repack ? boxes : occupied).slice(obstacles.length)
+  return placed.map((p, i) => {
+    if (p) return p
+    const point = points[i]!
+    return placeHeart(point.x, point.y, targets, width, height) ?? point
+  })
 }
 
 export function numberedDestination(pin: AtlasPin): boolean {

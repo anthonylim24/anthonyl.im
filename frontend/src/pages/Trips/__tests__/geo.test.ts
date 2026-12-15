@@ -454,6 +454,15 @@ describe("spreadPins", () => {
       expect(y).toBeLessThanOrEqual(63)
     }
     expect(placed[0]!.x - placed[1]!.x).toBeGreaterThanOrEqual(44)
+
+    // Only two targets fit. The third must not share a slot with either.
+    const crowded = placeHearts([...points, { x: 270, y: 22 }], boxes, 390, 410)
+    expect(crowded.filter(({ y }) => y <= 63)).toHaveLength(2)
+    for (const [i, point] of crowded.entries()) {
+      for (const other of crowded.slice(i + 1)) {
+        expect(Math.max(Math.abs(point.x - other.x), Math.abs(point.y - other.y))).toBeGreaterThanOrEqual(44)
+      }
+    }
   })
 
   it("leaves pins that do not touch where they are", () => {
