@@ -1,8 +1,11 @@
 import { useId, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 import { Link } from "react-router-dom"
-import { CalendarPlus, CornerUpLeft, X } from "lucide-react"
+import { CalendarPlus, CornerUpLeft, Heart, MapPinOff, X } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
+import { create } from "../index.stylex"
+import { mapStyles } from "../map/map.stylex"
+import { useLook } from "../orbit/look"
 import { share, ws as s } from "../workspace.stylex"
 import type { UndoMark } from "../editorMachine"
 import { ItemIcon } from "../ItemIcon"
@@ -83,6 +86,7 @@ interface Group {
 
 
 export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: IdeasPanelProps) {
+  const orbit = useLook() === "orbit"
   const uid = useId()
   const nav = useIdeaNav()
   const [announcement, setAnnouncement] = useState("")
@@ -170,6 +174,7 @@ export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: I
     list.map((idea) => (
       <IdeaRow
         key={idea.id}
+        orbit={orbit}
         idea={idea}
         editable={editable}
         locked={locked}
@@ -188,7 +193,7 @@ export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: I
         {announcement}
       </p>
       <header {...sx(a.stack)} style={{ gap: "0.375rem" }}>
-        <h2 id={`${uid}-title`} {...sx(a.eyebrow)}>
+        <h2 id={`${uid}-title`} {...sx(orbit ? a.eyebrow : [a.display, s.dayTitle])}>
           Wishlist
         </h2>
         {ideas.length > 0 && onDays.length > 0 && (
@@ -217,10 +222,11 @@ export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: I
         <div {...sx(s.ideaTools)}>
           {showChips && (
             <div role="group" aria-label="Show by type" {...sx(s.ideaChips)}>
-              <FilterChip label="All" count={ideas.length} on={filter === "all"} onClick={() => setFilter("all")} />
+              <FilterChip orbit={orbit} label="All" count={ideas.length} on={filter === "all"} onClick={() => setFilter("all")} />
               {chips.map((theme) => (
                 <FilterChip
                   key={theme}
+                  orbit={orbit}
                   label={themeLabel(theme)}
                   count={counts.get(theme) ?? 0}
                   on={filter === theme}
@@ -229,14 +235,14 @@ export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: I
               ))}
             </div>
           )}
-          <div {...sx(s.ideaGroupBy)}>
+          <div {...sx(orbit ? s.ideaGroupBy : a.rowWrap)}>
             <span id={`${uid}-group`} {...sx(a.eyebrow)}>
               Group by
             </span>
             <div
               role="radiogroup"
               aria-labelledby={`${uid}-group`}
-              {...sx(share.segment, s.ideaGroupSwitch, "trips-ui-segment")}
+              {...sx(orbit && [share.segment, "trips-ui-segment"], s.ideaGroupSwitch)}
               onKeyDown={onGroupKey}
             >
               {GROUPINGS.map(({ id, label }) => (
@@ -248,7 +254,7 @@ export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: I
                   aria-checked={grouping === id}
                   tabIndex={grouping === id ? 0 : -1}
                   onClick={() => chooseGrouping(id)}
-                  {...sx(share.segmentBtn, s.ideaGroupBtn, grouping === id && share.segmentOn)}
+                  {...sx(orbit ? share.segmentBtn : [create.choice, a.focusable], s.ideaGroupBtn, grouping === id && (orbit ? share.segmentOn : create.selected))}
                 >
                   {label}
                 </button>
@@ -263,13 +269,13 @@ export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: I
           {onDays.length > 0
             ? `Everything you saved has a day now.${editable ? " Search for another place above, or use Save for later on any stop." : ""}`
             : editable
-              ? "Nothing saved yet. Search for a place above, or use Save for later on any stop."
+              ? "Nothing saved yet. Search above or choose Save for later on a stop. Assign a day when you’re ready."
               : "Nothing saved for later yet."}
         </p>
       ) : visible.length === 0 ? (
         <p {...sx(a.body, a.muted, a.wrap)} style={{ margin: 0 }}>
           Nothing under {filterName} now.{" "}
-          <button type="button" {...sx(a.link)} onClick={() => setFilter("all")}>
+          <button type="button" {...sx(a.link, s.ideasBtn)} onClick={() => setFilter("all")}>
             Show all
           </button>
         </p>
@@ -305,7 +311,7 @@ export function IdeasPanel({ trip, basePath, editable, locked, near, onEdit }: I
       {onDays.length > 0 && (
         <section {...sx(s.ideaOnDays)} aria-labelledby={`${uid}-days`}>
           <h3 id={`${uid}-days`} {...sx(s.ideaGroupHead)}>
-            <span {...sx(a.eyebrow, a.ink)}>On your days</span>
+            <span {...sx(orbit ? [a.eyebrow, a.ink] : [a.display, s.sectionTitle])}>On your days</span>
             <span {...sx(a.mono, a.muted)} aria-hidden>
               {onDays.length}
             </span>
@@ -352,7 +358,7 @@ function ScheduledRow({
         <ItemIcon kind={item.kind} category={item.location?.category} reservationType={item.reservation?.type} size={16} strokeWidth={1.75} />
       </span>
       <div {...sx(s.ideaText)}>
-        <span {...sx(s.ideaTitle, a.wrap)}>{name}</span>
+        <span {...sx(s.ideaTitle, a.wrapName)}>{name}</span>
         <Link
           to={`${basePath}/day/${day.id}#stop-${encodeURIComponent(item.id)}`}
           aria-label={`${name}: ${when}. Open the day`}
@@ -374,9 +380,15 @@ function ScheduledRow({
   )
 }
 
-function FilterChip({ label, count, on, onClick }: { label: string; count: number; on: boolean; onClick: () => void }) {
+function FilterChip({ orbit, label, count, on, onClick }: { orbit: boolean; label: string; count: number; on: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-pressed={on} aria-label={`${label}, ${plural(count, "place")}`} onClick={onClick} {...sx(a.pill, on && a.pillOn)}>
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={`${label}, ${plural(count, "place")}`}
+      onClick={onClick}
+      {...sx(orbit ? [a.pill, on && a.pillOn] : [a.row, create.choice, s.ideasBtn, a.focusable, on && create.selected])}
+    >
       {label}
       <span {...sx(s.ideaChipCount)} aria-hidden>
         {count}
@@ -386,6 +398,7 @@ function FilterChip({ label, count, on, onClick }: { label: string; count: numbe
 }
 
 function IdeaRow({
+  orbit,
   idea,
   editable,
   locked,
@@ -394,6 +407,7 @@ function IdeaRow({
   onPlace,
   onRemove,
 }: {
+  orbit: boolean
   idea: ItineraryItem
   editable: boolean
   locked: boolean
@@ -405,11 +419,19 @@ function IdeaRow({
   const name = ideaName(idea)
   // The address only, street first as a stop card has it: the category menu beside it already says what kind of place it is.
   const where = streetFirst(idea.location?.address).join(", ")
+  const address = where && <span {...sx(a.small, a.wrap)}>{where}</span>
+  const pinned = Number.isFinite(idea.location?.lat) && Number.isFinite(idea.location?.lng)
   const links = (idea.links ?? []).map(stopLink).filter((link): link is NonNullable<typeof link> => link !== null)
   return (
     <li {...{ [IDEA_ROW_ATTR]: idea.id }} {...sx(s.ideaRow, "trips-ideaRow")}>
-      <span {...sx(s.ideaIcon)} aria-hidden>
-        <ItemIcon kind={idea.kind} category={idea.location?.category} reservationType={idea.reservation?.type} size={16} strokeWidth={1.75} />
+      <span {...sx(s.ideaIcon)}>
+        {orbit ? (
+          <ItemIcon kind={idea.kind} category={idea.location?.category} reservationType={idea.reservation?.type} size={16} strokeWidth={1.75} aria-hidden />
+        ) : pinned ? (
+          <Heart size={16} fill="currentColor" {...sx(mapStyles.legendMark)} role="img" aria-label="Wishlist pin" />
+        ) : (
+          <MapPinOff size={16} strokeWidth={1.75} role="img" aria-label="No pin yet" />
+        )}
       </span>
       <div {...sx(s.ideaText)}>
         <button
@@ -417,13 +439,14 @@ function IdeaRow({
           {...{ [IDEA_ANCHOR_ATTR]: idea.id }}
           aria-haspopup="dialog"
           onClick={onOpen}
-          {...sx(s.ideaTitle, s.ideaTitleBtn, a.wrap)}
+          {...sx(s.ideaTitle, s.ideaTitleBtn, a.wrapName)}
         >
           {name}
         </button>
+        {!orbit && address}
         <div {...sx(s.ideaMeta)}>
           {editable ? <ThemeMenu idea={idea} locked={locked} onEdit={onEdit} /> : <ThemeTag idea={idea} />}
-          {where && <span {...sx(a.small, a.wrap)}>{where}</span>}
+          {orbit && address}
         </div>
         {idea.notes && <span {...sx(a.small, a.wrap, s.ideaNotes)}>{idea.notes}</span>}
         {links.length > 0 && (

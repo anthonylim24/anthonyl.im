@@ -18,6 +18,21 @@ export const ar = stylex.create({
     color: "var(--brand)",
   },
   list: { display: "flex", flexDirection: "column", gap: "1rem", listStyle: "none", margin: 0, padding: 0 },
+  entry: {
+    display: "flex",
+    flexDirection: "column",
+    minWidth: 0,
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderColor: "var(--trips-line-strong)",
+    paddingTop: "1.25rem",
+    scrollMarginTop: "9rem",
+  },
+  entryPhoto: { marginBottom: "1rem" },
+  entryName: { fontSize: "2rem" },
+  entryGhost: { padding: "1rem 0 0" },
+  cardBody: { padding: "0.875rem 1.125rem 1rem" },
+  cardCredit: { paddingInline: "1.125rem" },
   card: {
     display: "flex",
     flexDirection: "column",
@@ -47,7 +62,6 @@ export const ar = stylex.create({
     backgroundColor: "var(--trips-sunken)",
   },
   credit: {
-    paddingInline: "1.125rem",
     paddingTop: "0.375rem",
     fontSize: "0.6875rem",
     lineHeight: 1.4,
@@ -68,7 +82,7 @@ export const ar = stylex.create({
     // the photo above and the heading below take no taps.
     "::after": { content: '""', position: "absolute", insetBlock: band44, insetInline: `min(-0.375rem, ${band44})` },
   },
-  body: { display: "flex", flexDirection: "column", gap: "0.5rem", padding: "0.875rem 1.125rem 1rem", minWidth: 0 },
+  body: { display: "flex", flexDirection: "column", gap: "0.5rem", minWidth: 0 },
   title: { display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0.125rem 0.5rem", minWidth: 0 },
   // Brought into view under the sticky trip header and day rail (back from the phone's map).
   name: { fontSize: "1.5rem", lineHeight: 1.1, scrollMarginTop: "9rem" },
@@ -145,7 +159,14 @@ export const ar = stylex.create({
     ":focus-visible": { boxShadow: `var(--trips-shadow-2), ${ring}` },
   },
   keyText: { display: "flex", flexDirection: "column", gap: "0.125rem", minWidth: 0, paddingBlock: "0.25rem" },
-  keyName: { fontSize: "1.0625rem", lineHeight: 1.15 },
+  keyName: {
+    fontSize: "1.125rem",
+    lineHeight: 1.15,
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: 2,
+    overflow: "hidden",
+  },
   keyHow: {
     fontFamily: "var(--trips-mono)",
     fontSize: "0.6875rem",

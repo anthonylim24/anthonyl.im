@@ -6,6 +6,8 @@ import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useReducedMotion } from "@/hooks/useReducedMotion"
 import { errorMessage } from "../../../effect/errors"
 import { a } from "../atlas.stylex"
+import { create } from "../index.stylex"
+import { useLook } from "../orbit/look"
 import { DialogFrame, Spinner } from "../components/kit"
 import { Select } from "../components/Select"
 import { useClosing } from "../components/presenceHooks"
@@ -63,6 +65,7 @@ type SavedList =
   | { status: "ready"; places: SavedPlace[]; total: number; hasMore: boolean }
 
 export function InstagramSheet({ open: requested, onClose, trip, dayId, initialUrls, getToken, onAdd }: InstagramSheetProps) {
+  const orbit = useLook() === "orbit"
   // A caller that unmounts the sheet to close it wraps it in `Presence`,
   // which closes it here first so it can animate out.
   const closing = useClosing()
@@ -374,6 +377,7 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
   const postCard = (job: IgJob, places: IgPlace[]) => (
     <PostCard
       key={job.id}
+      orbit={orbit}
       job={job}
       places={places}
       trip={trip}
@@ -425,12 +429,12 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
               <div {...sx(s.column)}>
                 <div {...sx(s.head)}>
                   <div>
-                    <p {...sx(a.eyebrow, jobs.length > 0 && s.ledeQuiet)}>Import inbox</p>
+                    {orbit && <p {...sx(a.eyebrow, jobs.length > 0 && s.ledeQuiet)}>Import inbox</p>}
                     <DialogPrimitive.Title {...sx(s.title, jobs.length > 0 && s.titleQuiet)}>
                       Places from <span {...sx(a.italic)}>Instagram</span>
                     </DialogPrimitive.Title>
                     <DialogPrimitive.Description {...sx(s.lede, jobs.length > 0 && a.srOnly)}>
-                      Find the places a post or Reel names.
+                      Places from posts and Reels go into Saved. Choose which ones to add to a day.
                     </DialogPrimitive.Description>
                     {jobs.some(isLive) && <p {...sx(s.lede)}>You can close this sheet. Your imports keep running here.</p>}
                   </div>
@@ -447,8 +451,8 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                   </div>
                 ) : (
                   <>
-                    <form {...sx(s.paste)} onSubmit={onSubmit}>
-                      <Link2 size={18} strokeWidth={1.75} aria-hidden {...sx(a.noShrink)} />
+                    <form {...sx(s.paste, orbit ? s.pastePill : s.pasteLine)} onSubmit={onSubmit}>
+                      {orbit && <Link2 size={18} strokeWidth={1.75} aria-hidden {...sx(a.noShrink)} />}
                       <input
                         ref={inputRef}
                         type="text"
@@ -494,7 +498,7 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                         aria-selected={tab === "posts"}
                         aria-controls="ig-panel"
                         tabIndex={tab === "posts" ? 0 : -1}
-                        {...sx(s.tab, tab === "posts" && s.tabOn)}
+                        {...sx(s.tab, tab === "posts" && (orbit ? s.tabOn : create.selected))}
                         onClick={() => setTab("posts")}
                         onKeyDown={onTabKey}
                       >
@@ -510,7 +514,7 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                         aria-selected={tab === "saved"}
                         aria-controls="ig-panel"
                         tabIndex={tab === "saved" ? 0 : -1}
-                        {...sx(s.tab, tab === "saved" && s.tabOn)}
+                        {...sx(s.tab, tab === "saved" && (orbit ? s.tabOn : create.selected))}
                         onClick={() => setTab("saved")}
                         onKeyDown={onTabKey}
                       >
@@ -525,7 +529,7 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
 
                       {tab === "posts" &&
                         imp.pendingUrls.map((url) => (
-                          <section key={url} {...sx(s.post)} aria-label="Sending the link">
+                          <section key={url} {...sx(s.post, orbit ? s.card : s.entry)} aria-label="Sending the link">
                             <div {...sx(s.postHead)}>
                               <span {...sx(s.glyph)}>
                                 <IgGlyph />
@@ -564,7 +568,7 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                             {[
                               "In Instagram, open a post or Reel and choose Share, then Copy link.",
                               "Paste it above. The caption and comments are read first, then the video if needed.",
-                              "Add the places you want to a day.",
+                              "Choose a day below or let Trips suggest one for each place.",
                             ].map((line, i) => (
                               <li key={line} {...sx(s.howRow)}>
                                 <span {...sx(s.howNum)}>{String(i + 1).padStart(2, "0")}</span>
@@ -630,9 +634,10 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                                     {savedNear.length > 0 && savedFar.length > 0 && showElsewhere && (
                                       <p {...sx(a.eyebrow)}>{g === 0 ? "Near this trip" : "Elsewhere"}</p>
                                     )}
-                                    <div {...sx(s.post)}>
+                                    <div {...sx(s.post, orbit && s.card)}>
                                       {group.map((place, index) => (
                                         <PlaceRow
+                                          orbit={orbit}
                                           key={place.id}
                                           place={place}
                                           first={index === 0}
@@ -718,10 +723,8 @@ export function InstagramSheet({ open: requested, onClose, trip, dayId, initialU
                   ) : (
                     <div {...sx(s.mapEmpty)}>
                       <div {...sx(s.mapEmptyCard)}>
-                        <p {...sx(a.eyebrow)}>The map</p>
-                        <p {...sx(s.mapEmptyTitle)}>
-                          Places appear <span {...sx(a.italic)}>here</span>
-                        </p>
+                        <p {...sx(s.mapEmptyTitle)}>No pins yet</p>
+                        <p {...sx(a.body)}>Only places with a location appear on the map.</p>
                       </div>
                     </div>
                   )}
@@ -748,6 +751,7 @@ function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
 }
 
 function PostCard({
+  orbit,
   job,
   places,
   trip,
@@ -760,6 +764,7 @@ function PostCard({
   onDeepen,
   onDelete,
 }: {
+  orbit: boolean
   job: IgJob
   /** The post's places to list: all of them, or the ones near this trip. */
   places: IgPlace[]
@@ -782,7 +787,7 @@ function PostCard({
   const label = deepening && progress.phase !== "working" ? "Watching the video" : progress.label
 
   return (
-    <section {...sx(s.post)} aria-label={`${postLabel(job)}: ${label}`}>
+    <section {...sx(s.post, orbit ? s.card : s.entry)} aria-label={`${postLabel(job)}: ${label}`}>
       <div {...sx(s.postHead)}>
         <Thumb
           media={coverOf(media)}
@@ -846,6 +851,7 @@ function PostCard({
           )}
           {places.map((place, index) => (
             <PlaceRow
+              orbit={orbit}
               key={place.id}
               place={place}
               delay={Math.min(index, 8) * 60}
@@ -967,6 +973,7 @@ function PinCard({ place, media, from }: { place: IgPlace; media: IgMedia[]; fro
 }
 
 function PlaceRow({
+  orbit,
   place,
   first,
   delay = 0,
@@ -979,6 +986,7 @@ function PlaceRow({
   onAdd,
   onRemove,
 }: {
+  orbit: boolean
   place: IgPlace
   first?: boolean
   delay?: number
@@ -1001,7 +1009,7 @@ function PlaceRow({
 
   return (
     <div
-      {...sx(s.place, first && s.placeFirst, hot && s.placeHot, onRemove && s.placeWrap)}
+      {...sx(s.place, first && s.placeFirst, hot && (orbit ? s.placeHot : s.highlight), (!orbit || onRemove) && s.placeWrap)}
       style={{ animationDelay: `${delay}ms` }}
       data-pin={id}
       onMouseEnter={() => onHover(id)}
@@ -1016,12 +1024,12 @@ function PlaceRow({
         }
       />
       <div {...sx(a.grow)} style={{ minWidth: 0 }}>
-        <p {...sx(s.placeName, a.wrap)}>
+        <p {...sx(s.placeName, a.wrapName)}>
           {place.name}
           {romanized && romanized.toLowerCase() !== place.name.toLowerCase() && <span {...sx(s.placeAlt)}> {romanized}</span>}
         </p>
-        {(where || source) && <p {...sx(s.placeWhere, a.truncate)}>{[where, source].filter(Boolean).join(" · ")}</p>}
-        {quote && <p {...sx(s.quote)}>“{quote}”</p>}
+        {(where || source) && <p {...sx(s.placeWhere, orbit ? a.truncate : a.wrap)}>{[where, source].filter(Boolean).join(" · ")}</p>}
+        {quote && <p {...sx(s.quote, a.wrap)}>“{quote}”</p>}
         {needsVenueReview(place) && (
           <div {...sx(s.flags)}>
             {!pinned ? (
@@ -1034,15 +1042,15 @@ function PlaceRow({
           </div>
         )}
       </div>
-      <div {...sx(s.placeActions, onRemove && s.placeActionsWide)}>
+      <div {...sx(s.placeActions, (!orbit || onRemove) && s.placeActionsWide)}>
         {onDay != null ? (
-          <span {...sx(s.added)}>
+          <span {...sx(s.added, !orbit && [a.mono, a.ink])}>
             <Check size={14} strokeWidth={2} aria-hidden />
             On day {onDay}
           </span>
         ) : (
           <button type="button" {...sx(a.btn, a.btnSecondary, a.btnSm)} onClick={onAdd} aria-label={`Add ${place.name} to ${dayLabel.toLowerCase()}`}>
-            <Plus size={14} strokeWidth={2} aria-hidden />
+            {orbit ? <Plus size={14} strokeWidth={2} aria-hidden /> : "Add to "}
             {dayLabel}
           </button>
         )}
