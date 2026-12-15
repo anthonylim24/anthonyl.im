@@ -427,7 +427,7 @@ export function placeBadges(pins: readonly ScreenPin[], width: number, height: n
   if (clear) return placed
 
   const columns = Math.max(1, Math.floor(width / step))
-  const rows = Math.max(1, Math.floor(height / step))
+  const rows = Math.max(Math.ceil(pins.length / columns), Math.floor(height / step))
   const slots = Array.from({ length: columns * rows }, (_, i) => ({
     x: (i % columns + 0.5) * width / columns,
     y: (Math.floor(i / columns) + 0.5) * height / rows,

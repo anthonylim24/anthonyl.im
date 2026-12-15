@@ -120,11 +120,15 @@ for (const fallback of [false, true]) {
       return route.fulfill({ json: { results: cities.filter(city => city.name === query) } })
     })
     await page.goto('/trips/new', { waitUntil: 'domcontentloaded' })
+    await page.addStyleTag({ content: 'html { font-size: 14px }' })
     for (const city of cities) {
       await page.getByRole('combobox', { name: 'Destinations' }).fill(city.name)
       await page.getByRole('option', { name: city.name }).first().click()
     }
     const map = page.getByRole('region', { name: 'Map showing Paris, Versailles, Lisbon' })
+    // Even with small browser text, reserve five columns by three rows above the credits.
+    await expect.poll(() => map.evaluate(el =>
+      Math.floor(el.clientWidth / 24) * Math.floor((el.clientHeight - 56) / 24))).toBeGreaterThanOrEqual(15)
     const markers = map.locator(fallback ? 'svg g:has(text)' : '.atlas-pin')
     await expect(markers).toHaveText(['1', '2', '3'])
     const separated = () => markers.evaluateAll(pins => {

@@ -545,13 +545,15 @@ export const create = stylex.create({
   preview: {
     position: "relative",
     flexShrink: 0,
-    width: "8.25rem",
-    aspectRatio: "1",
+    // Five 24px badge columns, three rows and 56px of credits must
+    // still fit when the browser's default text size is below 16px.
+    width: "132px",
+    height: "132px",
     borderRadius: "var(--trips-radius-sm)",
     overflow: "hidden",
     pointerEvents: "none",
   },
-  tallPreview: { minHeight: "156px" },
+  tallPreview: { height: "156px" },
   mapPane: { position: "relative", minWidth: 0, overflow: "hidden", margin: "1.5rem 1.5rem 1.5rem 0", borderRadius: "var(--trips-radius-sm)" },
   mapNote: {
     position: "absolute",
