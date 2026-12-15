@@ -1,4 +1,4 @@
-import { test, expect, describe } from "bun:test";
+import { afterAll, beforeAll, test, expect, describe } from "bun:test";
 import { Hono } from "hono";
 import {
   MAX_BUCKETS,
@@ -11,8 +11,18 @@ import {
   userOrClientKey,
 } from "./rateLimit";
 
-/** A visitor's request as it arrives through Cloudflare, whose edge is the peer. */
-const viaCloudflare = (ip: string) => ({ "cf-connecting-ip": ip, "x-forwarded-for": "172.71.1.1" });
+const ORIGIN_SECRET = "origin-secret";
+const savedOriginSecret = process.env.CLOUDFLARE_ORIGIN_SECRET;
+beforeAll(() => {
+  process.env.CLOUDFLARE_ORIGIN_SECRET = ORIGIN_SECRET;
+});
+afterAll(() => {
+  if (savedOriginSecret === undefined) delete process.env.CLOUDFLARE_ORIGIN_SECRET;
+  else process.env.CLOUDFLARE_ORIGIN_SECRET = savedOriginSecret;
+});
+
+/** A visitor's request as it arrives through the anthonyl.im zone, whose edge is the peer. */
+const viaCloudflare = (ip: string) => ({ "cf-connecting-ip": ip, "x-forwarded-for": "172.71.1.1", "x-origin-auth": ORIGIN_SECRET });
 
 function makeApp(max: number, windowMs = 60_000) {
   const app = new Hono();
@@ -98,11 +108,19 @@ describe("createRateLimit", () => {
 
   test("CF-Connecting-IP wins over X-Forwarded-For", async () => {
     const app = makeApp(1);
-    await app.request("/", { headers: { "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "172.71.1.1" } });
+    await app.request("/", { headers: viaCloudflare("198.51.100.7") });
     const sameClient = await app.request("/", {
-      headers: { "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "172.71.1.2" },
+      headers: { ...viaCloudflare("198.51.100.7"), "x-forwarded-for": "172.71.1.2" },
     });
     expect(sameClient.status).toBe(429);
+  });
+
+  test("a fresh CF-Connecting-IP per request from another Cloudflare zone gets no fresh bucket", async () => {
+    const app = makeApp(1);
+    const otherZone = (ip: string) => ({ "cf-connecting-ip": ip, "x-forwarded-for": "172.71.1.3" });
+    expect((await app.request("/", { headers: otherZone("198.51.100.20") })).status).toBe(200);
+    expect((await app.request("/", { headers: otherZone("198.51.100.21") })).status).toBe(429);
+    expect((await app.request("/", { headers: { ...otherZone("198.51.100.22"), "x-origin-auth": "guess" } })).status).toBe(429);
   });
 
   test("userOrClientKey buckets signed-in users separately behind one address", async () => {
