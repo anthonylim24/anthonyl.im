@@ -81,7 +81,10 @@ test('phone preview frames both destinations clear of attribution', async ({ pag
   await destination.fill('Paris')
   await page.getByRole('option', { name: /^Paris .*France$/ }).first().click()
   await expect(preview).toHaveAccessibleName(/Lisbon, Paris/)
-  await expect.poll(() => preview.evaluate(map => {
+  await expect(preview.getByRole('button', { name: 'Lisbon', exact: true })).toHaveText('1')
+  await expect(preview.getByRole('button', { name: 'Paris', exact: true })).toHaveText('2')
+  await expect(page.locator('.trips-stop-number')).toHaveText(['1', '2'])
+  const clearPins = () => preview.evaluate(map => {
     const bounds = map.getBoundingClientRect()
     const attribution = map.querySelector('.maplibregl-ctrl-attrib')?.getBoundingClientRect()
     if (!attribution) return 0
@@ -92,8 +95,69 @@ test('phone preview frames both destinations clear of attribution', async ({ pag
         dot.top >= bounds.top && dot.bottom <= bounds.bottom &&
         (dot.bottom <= attribution.top || dot.left >= attribution.right)
     }).length
-  })).toBe(2)
+  })
+  await expect.poll(clearPins).toBe(2)
+  await preview.locator('.maplibregl-ctrl-attrib-button').click()
+  await expect(preview.locator('.maplibregl-ctrl-attrib[open]')).toBeVisible()
+  await expect.poll(clearPins).toBe(2)
+  await page.getByRole('button', { name: 'Remove Lisbon' }).click()
+  await expect(preview).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Map showing Paris' }).getByRole('button', { name: 'Paris' })).toHaveText('Paris')
 })
+
+for (const fallback of [false, true]) {
+  test(`nearby cities keep distinct numbers on the ${fallback ? 'fallback' : 'live'} map`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    if (fallback) await page.addInitScript(() => Reflect.deleteProperty(window, 'WebGL2RenderingContext'))
+    const cities = [
+      { id: 1, name: 'Paris', latitude: 48.86, longitude: 2.35 },
+      { id: 2, name: 'Versailles', latitude: 48.8, longitude: 2.13 },
+      { id: 3, name: 'Lisbon', latitude: 38.72, longitude: -9.14 },
+    ]
+    await page.route('https://geocoding-api.open-meteo.com/**', route => {
+      const query = new URL(route.request().url()).searchParams.get('name')
+      return route.fulfill({ json: { results: cities.filter(city => city.name === query) } })
+    })
+    await page.goto('/trips/new', { waitUntil: 'domcontentloaded' })
+    await page.addStyleTag({ content: 'html { font-size: 14px }' })
+    for (const city of cities) {
+      await page.getByRole('combobox', { name: 'Destinations' }).fill(city.name)
+      await page.getByRole('option', { name: city.name }).first().click()
+    }
+    const map = page.getByRole('region', { name: 'Map showing Paris, Versailles, Lisbon' })
+    // Even with small browser text, reserve five columns by three rows above the credits.
+    await expect.poll(() => map.evaluate(el =>
+      Math.floor(el.clientWidth / 24) * Math.floor((el.clientHeight - 56) / 24))).toBeGreaterThanOrEqual(15)
+    const markers = map.locator(fallback ? 'svg g:has(text)' : '.atlas-pin')
+    await expect(markers).toHaveText(['1', '2', '3'])
+    const separated = () => markers.evaluateAll(pins => {
+      const bounds = pins[0]?.closest('[role="region"]')?.getBoundingClientRect()
+      if (!bounds || pins.length !== 3) return false
+      const boxes = pins.map(pin => pin.getBoundingClientRect())
+      return boxes.every((a, i) =>
+        a.width >= 20 && a.height >= 20 &&
+        a.left >= bounds.left && a.right <= bounds.right && a.top >= bounds.top && a.bottom <= bounds.bottom &&
+        boxes.slice(i + 1).every(b => a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left))
+    })
+    await expect.poll(separated).toBe(true)
+    if (fallback) {
+      const matchesRoute = () => map.evaluate(region => {
+        const route = region.querySelector('polyline')
+        const badges = [...region.querySelectorAll<SVGGElement>('svg g:has(text)')]
+        return route?.points.length === badges.length && badges.every((badge, i) => {
+          const point = route.points.getItem(i)
+          const center = badge.transform.baseVal.getItem(0).matrix
+          return Math.hypot(center.e - point.x, center.f - point.y) < 0.1
+        })
+      })
+      await expect.poll(matchesRoute).toBe(true)
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    if (!fallback) await expect(markers).toHaveText(cities.map(city => city.name))
+    await expect.poll(separated).toBe(true)
+  })
+}
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
   test.describe('Atlas ' + viewport.width, () => {
@@ -110,9 +174,24 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
       const choices = page.getByRole('group', { name: 'Trip length' }).getByRole('button')
       const rows = await choices.evaluateAll(items => items.map(item => item.getBoundingClientRect().top))
       expect(new Set(rows).size).toBe(1)
+      const dates = page.getByRole('button', { name: /5 days.*Change dates/ })
+      await expect(page.getByRole('region', { name: 'Dates · 2027' })).toBeVisible()
+      await expect(dates).toBeVisible()
+      await expect(dates).not.toContainText('5 days')
+      await draft.click()
+      const pace = page.getByRole('radio', { name: 'Balanced' })
+      await expect(pace).toBeInViewport({ ratio: 1 })
+      // Trial clicks also detect a sticky footer intercepting the visible option.
+      await pace.click({ trial: true })
+      await page.getByRole('button', { name: 'Create and draft itinerary' }).click()
+      await expect(destination).toBeFocused()
+      await expect(page.getByText('Add at least one place to plan around.')).toBeInViewport()
+      await draft.click()
       await page.getByRole('button', { name: '1 week', exact: true }).click()
       await expect(page.getByRole('button', { name: /7 days.*Change dates/ })).toBeVisible()
       await destination.fill('서울에서시작하는아주긴여행'.repeat(5))
+      // Commit the literal text without waiting for the geocoder.
+      await destination.press('Escape')
       await destination.press('Enter')
       await expect(page.getByRole('button', { name: /Remove 서울/ })).toBeVisible()
       await checkPaper(page)

@@ -16,6 +16,7 @@ import {
   routeMeters,
   spanMeters,
   splitDay,
+  placeBadges,
   spreadPins,
   DAY_PIN,
   tripDots,
@@ -348,6 +349,24 @@ describe("splitDay with odd documents", () => {
 
 describe("spreadPins", () => {
   const pin = (id: string, x: number, y: number, rank: number) => ({ id, x, y, rank })
+
+  it("keeps neighboring rows apart after centering the Lisbon and Mafra badges", () => {
+    const cities = [pin("Cascais", 51, 116, 1), pin("Lisbon", 75, 113, 2), pin("Nazaré", 57, 16, 3), pin("Mafra", 60, 90, 4)]
+    const placed = placeBadges(cities, 132, 132)
+    expect(placed.map(p => p.id)).toEqual(cities.map(p => p.id))
+    for (const [i, badge] of placed.entries()) {
+      for (const other of placed.slice(i + 1)) {
+        expect(Math.max(Math.abs(other.x - badge.x), Math.abs(other.y - badge.y))).toBeGreaterThanOrEqual(22)
+      }
+    }
+  })
+
+  it("fits twenty coincident destinations in the taller preview above its credits", () => {
+    const cities = Array.from({ length: 20 }, (_, i) => pin(String(i), 16, 16, i + 1))
+    const placed = placeBadges(cities, 132, 100)
+    expect(new Set(placed.map(({ x, y }) => `${x},${y}`)).size).toBe(20)
+    expect(placed.every(({ x, y }) => x >= 11 && x <= 121 && y >= 11 && y <= 89)).toBe(true)
+  })
 
   it("leaves pins that do not touch where they are", () => {
     const offsets = spreadPins([pin("a", 0, 0, 1), pin("b", 100, 0, 2), pin("c", 10, 80, 3)])

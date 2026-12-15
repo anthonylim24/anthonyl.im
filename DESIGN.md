@@ -10,9 +10,13 @@ The chart is the front of the postcard. Frame stops in a 9:4 panorama using the 
 
 ## Starting a trip
 
-Treat the form as the address side of the postcard. Keep destination, dates, name, draft choice and submit in one reading order. The phone globe sits beside the question and becomes a map when the traveler chooses a city. On desktop the map fills the right page with room to zoom and pan. A single row of four duration choices at 390 px keeps the optional name and draft switch above the fold. Allow a second row at smaller widths. Reserve the dark fill for the active duration and primary action.
+Treat the form as the address side of the postcard. Align the destination, dates and name on writing lines. On focus, the line gives way to a single inset ring. Keep each label and its choices 4 px apart, with 20–28 px between groups. The calendar and chevron signal that the date range opens. Underline the selected duration and reserve the solid ink fill for Create trip. Show a repeated day count once, retaining the full count in the accessible date label. Fit the four durations on one row at 390 px and two below 360 px.
 
-At thumbnail size, omit ocean and country labels on the globe. Center the first destination’s name above its pin. For a route, use dots with space below for attribution and show the names once in the destination field.
+The phone globe sits beside the question. Let the selected places supply its labels. Center one name over its pin. For multiple mapped places, print the same stop number on each pin and beside its name, leaving space below for expanded credits. A typed place without coordinates has no marker. On desktop, keep names beside the numbered pins and group the globe, toolbar and credits on one map surface. Show the year beside Dates when the trip leaves the current calendar year.
+
+Keep nearby numbers legible on both the live map and the fallback chart. Spread neighboring badges into a row on the small map. When rows collide, use the nearest free spaces and connect the final badge centers on the chart. The phone map stays 132 px wide. It grows from 132 to 156 px tall at 16 mapped stops to fit a fourth row above the credits. Stack named pins vertically on the desktop map when the labels would overlap.
+
+Keep the AI brief beside its switch in reading order. Underline the single Pace choice like the duration. Use tinted chips for the interests a traveler can combine. Place Create and Cancel after the last answer. During creation and drafting, keep progress and actions in view. Bring the first invalid answer back into focus on submission.
 
 ## Paper and ink
 

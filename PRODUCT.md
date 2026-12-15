@@ -136,7 +136,7 @@ The March 2025 audit is historical: BreathFlow was rebuilt in `frontend/src/brea
 
 The library is a collection of mapped postcards. Put the next departure and planning actions beside a compact globe. Let each trip’s real stops, dates and name carry the postcard. See [DESIGN.md](DESIGN.md) for the visual system.
 
-Starting a trip follows one reading order from destinations and dates through the optional name, AI draft choice and Create trip. On phones the map sits beside the invitation so the full default form fits at 390 × 844.
+Starting a trip follows one reading order from destinations and dates through the optional name, AI draft choice and Create trip. On phones the map sits beside the invitation so the full default form fits at 390 × 844. When several stops are mapped, matching numbers link each pin to its destination. Free-text places stay in the list even without a pin.
 
 ## Trips — Orbit experiment
 

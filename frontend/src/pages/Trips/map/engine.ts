@@ -3,7 +3,7 @@ import type { FeatureCollection } from "geojson"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { buildMapStyle } from "./mapStyle"
-import { centroid, distanceMeters, spanMeters, spreadPins, type AreaShape, type AtlasPin, type LngLat } from "./geo"
+import { centroid, distanceMeters, numberedDestination, placeBadges, spanMeters, spreadPins, type AreaShape, type AtlasPin, type LngLat } from "./geo"
 import { ideaHoverHandlers, type ReportIdeaHover } from "./ideaHover"
 import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 
@@ -15,6 +15,7 @@ import { FOLD_MAX_ZOOM, HEART_REACH, foldIdeas } from "./ideaFolds"
 setWorkerUrl(workerUrl)
 
 export interface AtlasMapOptions {
+  labels?: boolean
   dark: boolean
   orbit?: boolean
   reducedMotion: boolean
@@ -244,13 +245,17 @@ function applyPin(el: HTMLButtonElement, pin: AtlasPin) {
     if (!body.firstElementChild) body.replaceChildren(hotel())
     return
   }
-  if (pin.variant === "trip") body.textContent = pin.title
-  else body.replaceChildren(pin.label ?? "", ...(pin.lodging ? [hotelMark()] : []))
+  if (pin.variant === "trip") {
+    body.textContent = pin.title
+    if (pin.label) el.dataset.stopNumber = pin.label
+    else delete el.dataset.stopNumber
+  } else body.replaceChildren(pin.label ?? "", ...(pin.lodging ? [hotelMark()] : []))
   if (el.classList.contains("atlas-pin--flip-keep")) el.classList.add("atlas-pin--flip")
 }
 
 export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions): AtlasMapHandle {
   const { reducedMotion, ambient = false } = options
+  const labels = !ambient && options.labels !== false
   let orbit = options.orbit ?? false
   let dark = options.dark
   let destroyed = false
@@ -301,7 +306,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
 
   const map = new MapLibre({
     container,
-    style: buildMapStyle(dark, { labels: !ambient, orbit }),
+    style: buildMapStyle(dark, { labels, orbit }),
     center: options.center ? [options.center.lng, options.center.lat] : [12, 24],
     zoom: options.zoom ?? 1.4,
     interactive: true,
@@ -567,8 +572,10 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
   let chips = 0
   // Measured when the map is made and on each resize, where layout is already clean.
   let mid = container.clientWidth / 2
+  let height = container.clientHeight
   map.on("resize", () => {
     mid = container.clientWidth / 2
+    height = container.clientHeight
   })
   const placeLabels = () => {
     if (chips === 0) return
@@ -590,17 +597,31 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
   // number stays readable (and clickable) at the current zoom.
   const declutter = () => {
     if (measuring) return
-    const stops = [...pins.values()].filter((entry) => entry.pin.variant === "stop")
-    const offsets = spreadPins(
-      stops.map(({ pin }, i) => {
-        const at = map.project([pin.lng, pin.lat])
-        const rank = Number(pin.label)
-        return { id: pin.id, x: at.x, y: at.y, rank: Number.isFinite(rank) ? rank : i }
-      }),
-    )
-    for (const entry of stops) {
-      const dx = offsets.get(entry.pin.id) ?? 0
-      if (entry.marker.getOffset().x !== dx) entry.marker.setOffset([dx, 0])
+    const stops = [...pins.values()].filter(({ pin }) => pin.variant === "stop" || numberedDestination(pin))
+    if (!stops.length) return
+    // Named desktop badges stack vertically so the name of one city
+    // cannot cover its neighbor. The fitted thumbnail only has numbers.
+    const vertical = stops[0]!.pin.variant === "trip"
+    const compact = stops[0]!.pin.variant === "dot"
+    const screen = stops.map(({ pin }, i) => {
+      const { x, y } = map.project([pin.lng, pin.lat])
+      const rank = Number(pin.label)
+      return { id: pin.id, x: vertical ? y : x, y: vertical ? x : y, rank: Number.isFinite(rank) ? rank : i }
+    })
+    const move = (marker: Marker, dx: number, dy: number) => {
+      const current = marker.getOffset()
+      if (current.x !== dx || current.y !== dy) marker.setOffset([dx, dy])
+    }
+    if (compact) {
+      // Leave 56px below the compact preview for the expanded credits.
+      const badges = placeBadges(screen, mid * 2, height - 56)
+      badges.forEach(({ x, y }, i) => move(stops[i]!.marker, x - screen[i]!.x, y - screen[i]!.y))
+      return
+    }
+    const offsets = vertical ? spreadPins(screen, 40, 240) : spreadPins(screen)
+    for (const { pin, marker } of stops) {
+      const delta = offsets.get(pin.id) ?? 0
+      move(marker, vertical ? 0 : delta, vertical ? delta : 0)
     }
   }
   map.on("moveend", declutter)
@@ -883,6 +904,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
           pins.delete(pin.id)
         } else if (existing) {
           const moved = existing.pin.lat !== pin.lat || existing.pin.lng !== pin.lng
+          if (numberedDestination(existing.pin) && !numberedDestination(pin)) existing.marker.setOffset([0, 0])
           existing.pin = pin
           applyPin(existing.el, pin)
           if (moved) existing.marker.setLngLat([pin.lng, pin.lat])
@@ -1074,7 +1096,7 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
       if (next === dark && nextOrbit === orbit) return
       orbit = nextOrbit
       dark = next
-      map.setStyle(buildMapStyle(dark, { labels: !ambient, orbit }), { diff: false })
+      map.setStyle(buildMapStyle(dark, { labels, orbit }), { diff: false })
     },
     zoomBy(delta) {
       map.easeTo({ zoom: map.getZoom() + delta, duration: reducedMotion ? 0 : 260 })
