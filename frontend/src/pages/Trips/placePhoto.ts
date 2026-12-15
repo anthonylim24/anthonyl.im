@@ -17,6 +17,7 @@
 // Reference: https://www.mediawiki.org/wiki/API:Pageimages
 
 import { Effect } from "effect"
+import { sameVenue } from "../../../../server/src/trips/sameVenue"
 import { fetchExternal } from "../../effect/http"
 import { runPromise } from "../../effect/runtime"
 
@@ -63,23 +64,39 @@ interface PageImagesResponse {
     pages?: Record<
       string,
       {
+        index?: number
+        title?: string
+        coordinates?: { lat: number; lon: number }[]
         thumbnail?: { source?: string }
       }
     >
   }
 }
 
-async function searchOne(endpoint: string, query: string, size: number): Promise<string | null> {
+type Point = { lat: number; lng: number }
+
+// Full-text rank alone can turn "Time Out Market" into the London magazine.
+// Use the same venue matcher as itinerary deduplication, with the article’s
+// own geotag when present. The traveller’s coordinates stay off Wikipedia.
+function matchesPlace(query: string, title: string, point?: Point, geo?: { lat: number; lon: number }): boolean {
+  if (/\((?:magazine|newspaper|film|album|song|novel|disambiguation)\)$/i.test(title)) return false
+  return sameVenue(
+    { location: { name: query, ...point } },
+    { location: { name: title, lat: geo?.lat, lng: geo?.lon } },
+  )
+}
+
+async function searchOne(endpoint: string, query: string, size: number, point?: Point): Promise<string | null> {
   const url =
     endpoint +
     "?" +
     new URLSearchParams({
       action: "query",
       format: "json",
-      prop: "pageimages",
+      prop: point ? "pageimages|coordinates" : "pageimages",
       generator: "search",
       gsrsearch: query,
-      gsrlimit: "1",
+      gsrlimit: "3",
       // `thumbnail` only — never `original`. The API caps the thumbnail
       // at `pithumbsize` pixels wide, so transfer size is predictable.
       piprop: "thumbnail",
@@ -100,18 +117,18 @@ async function searchOne(endpoint: string, query: string, size: number): Promise
   })) as PageImagesResponse
   const pages = j.query?.pages
   if (!pages) return null
-  for (const key of Object.keys(pages)) {
-    const p = pages[key]
+  for (const p of Object.values(pages).sort((a, b) => (a.index ?? 0) - (b.index ?? 0))) {
+    if (!p.title || !matchesPlace(query, p.title, point, p.coordinates?.[0])) continue
     const src = p.thumbnail?.source
     if (src) return src
   }
   return null
 }
 
-async function fetchOne(query: string, size: number): Promise<string | null> {
+async function fetchOne(query: string, size: number, point?: Point): Promise<string | null> {
   // Cache key includes size — a 320 px request and an 800 px request for
   // the same place produce different URLs and we want to keep both.
-  const cacheKey = `${query}@${size}`
+  const cacheKey = JSON.stringify([query, size, point?.lat.toFixed(4), point?.lng.toFixed(4)])
   const cached = cache.get(cacheKey)
   if (cached !== undefined) return cached
   const existing = inflight.get(cacheKey)
@@ -121,7 +138,7 @@ async function fetchOne(query: string, size: number): Promise<string | null> {
     let failed = false
     for (const endpoint of ENDPOINTS) {
       try {
-        const url = await searchOne(endpoint, query, size)
+        const url = await searchOne(endpoint, query, size, point)
         if (url) {
           cache.set(cacheKey, url)
           return url
@@ -149,6 +166,8 @@ export interface PhotoLookupOptions {
    * accordingly. Defaults to 480.
    */
   size?: number
+  /** Compare with page coordinates locally. */
+  point?: Point
 }
 
 // Try a series of search terms; return the first photo URL we find. Rejects
@@ -162,7 +181,7 @@ export async function lookupPhoto(
   for (const c of candidates) {
     if (!c) continue
     try {
-      const url = await fetchOne(c, size)
+      const url = await fetchOne(c, size, options?.point)
       if (url) return url
     } catch {
       failed = true

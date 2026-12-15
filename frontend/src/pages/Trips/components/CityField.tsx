@@ -152,7 +152,7 @@ export function CityField({
   return (
     <div ref={wrapRef} {...sx(s.composer)}>
       <div
-        {...sx(a.field, s.tokens)}
+        {...sx(a.field, s.tokens, "trips-city-field")}
         style={{ alignItems: "center", cursor: "text", borderColor: invalid ? "var(--trips-danger)" : undefined }}
         onClick={() => inputRef.current?.focus()}
       >

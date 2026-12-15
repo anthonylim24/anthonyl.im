@@ -1,3 +1,4 @@
+import { Journey } from "../orbit/Journey"
 import { useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight, ChevronRight, ClipboardPaste, PenLine, Plus, Sparkles } from "lucide-react"
@@ -44,6 +45,7 @@ export function OverviewPanel({
   dayOptions,
   onDraft,
   onHoverDay,
+  onPreview,
   onApplyRun,
   onDismissRun,
   onStopAi,
@@ -73,6 +75,8 @@ export function OverviewPanel({
   skipReasons?: Readonly<Record<string, string>>
   dayOptions: DayOption[]
   onDraft: (brief: DraftBrief) => void
+  /** Orbit opens one stop in the context of the whole route. */
+  onPreview?: (id: string) => void
   /** Hovering a day row lifts that day's pin on the map. */
   onHoverDay: (dayId: string | null) => void
   onApplyRun: (ids: string[]) => void
@@ -117,11 +121,17 @@ export function OverviewPanel({
     ...(onPasteBookings ? [{ label: "Paste a confirmation", icon: <ClipboardPaste size={16} strokeWidth={1.75} aria-hidden />, onSelect: onPasteBookings, disabled: locked }] : []),
     ...(onAddBooking ? [{ label: "Enter by hand", icon: <PenLine size={16} strokeWidth={1.75} aria-hidden />, onSelect: () => setHandOpen(true), disabled: locked }] : []),
   ]
+  const weather = (id: string) => {
+    const live = forecast?.get(id)
+    if (live) return <ForecastChip forecast={live} />
+    const usual = typical?.get(id)
+    return usual ? <ForecastChip typical={usual} /> : null
+  }
   const canAdd = editable && addItems.length > 0
   const description = trip.appearance?.headline ?? trip.description ?? trip.appearance?.subtitle
 
   return (
-    <div {...sx(s.content)}>
+    <div {...sx(s.content, onPreview && "orbit-overview")}>
       <NowCard
         trip={trip}
         basePath={basePath}
@@ -136,7 +146,7 @@ export function OverviewPanel({
       />
       {description && <p {...sx(a.body, a.wrap)}>{description}</p>}
 
-      <dl {...sx(s.stats)}>
+      <dl {...sx(s.stats, "trips-stats")}>
         {[
           { label: "Places", value: String(stats.stops), unit: "" },
           // Only worth a tile when some stops still need a pin.
@@ -177,7 +187,7 @@ export function OverviewPanel({
       )}
 
       {empty && editable && !drafting && (
-        <section {...sx(s.aiCard)} aria-labelledby="draft-title">
+        <section {...sx(s.aiCard, "trips-aiCard")} aria-labelledby="draft-title">
           <p {...sx(a.eyebrow, a.accentText)}>
             <Sparkles size={12} strokeWidth={2} aria-hidden style={{ display: "inline", verticalAlign: "-1px", marginRight: 6 }} />
             Start with a draft
@@ -201,13 +211,22 @@ export function OverviewPanel({
         </section>
       )}
 
+      {onPreview ? (
+        <Journey
+          trip={trip}
+          basePath={basePath}
+          canAdd={editable && !locked}
+          onLocate={onPreview}
+          weather={weather}
+        />
+      ) : (
       <section aria-labelledby="days-title">
         <div {...sx(s.sectionHead)}>
           <h2 id="days-title" {...sx(a.display, s.sectionTitle)}>
             Day by day
           </h2>
         </div>
-        <ol {...sx(s.dayList)}>
+        <ol {...sx(s.dayList, "trips-dayList")}>
           {trip.days.map((day, index) => {
             const stops = day.items.filter((i) => i.kind !== "section" && i.title)
             const preview = stops.slice(0, 3).map((i) => i.title)
@@ -215,7 +234,7 @@ export function OverviewPanel({
               <li key={day.id}>
                 <Link
                   to={`${basePath}/day/${day.id}`}
-                  {...sx(s.dayRow)}
+                  {...sx(s.dayRow, "trips-dayRow")}
                   onMouseEnter={() => onHoverDay(day.id)}
                   onMouseLeave={() => onHoverDay(null)}
                   onFocus={() => onHoverDay(day.id)}
@@ -238,12 +257,7 @@ export function OverviewPanel({
                     </span>
                   </span>
                   <span {...sx(a.row)}>
-                    {(() => {
-                      const live = forecast?.get(day.id)
-                      if (live) return <ForecastChip forecast={live} />
-                      const usual = typical?.get(day.id)
-                      return usual ? <ForecastChip typical={usual} /> : null
-                    })()}
+                    {weather(day.id)}
                     {day.city && multiCity && <span {...sx(a.chip)}>{day.city}</span>}
                     <ChevronRight size={18} strokeWidth={1.75} aria-hidden {...sx(a.muted)} />
                   </span>
@@ -253,6 +267,7 @@ export function OverviewPanel({
           })}
         </ol>
       </section>
+      )}
 
       {(bookings.length > 0 || canAdd) && (
         <section aria-labelledby="bookings-title">
@@ -283,7 +298,7 @@ export function OverviewPanel({
             <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {bookings.map(({ day, item }) => (
                 <li key={item.id}>
-                  <Link to={`${basePath}/day/${day.id}#item-${item.id}`} {...sx(s.booking)}>
+                  <Link to={`${basePath}/day/${day.id}#item-${item.id}`} {...sx(s.booking, "trips-booking")}>
                     <span {...sx(s.iconTile)}>
                       <ItemIcon kind="reservation" reservationType={item.reservation?.type} size={16} strokeWidth={1.75} aria-hidden />
                     </span>

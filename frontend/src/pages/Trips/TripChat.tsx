@@ -1,3 +1,5 @@
+import { personalize } from "./orbit/preferences"
+import { readLook } from "./orbit/look"
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
@@ -24,7 +26,7 @@ import { lastMessageIdByRole } from "../../lib/transcriptAnchor"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { useTranscriptAnchor } from "@/hooks/useTranscriptAnchor"
-import { useAuthReady, useGetToken } from "@/lib/safeAuth"
+import { useAuthReady, useGetToken, useViewer } from "@/lib/safeAuth"
 import { AssistantMessage, type AssistantActions } from "./ConciergeMessage"
 import type { ProposalUndoState } from "./ConciergeProposalCard"
 import { ConciergePhotoViewer } from "./ConciergePhoto"
@@ -180,6 +182,7 @@ export interface TripChatPanelProps {
 export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: TripChatPanelProps) {
   const navigate = useNavigate()
   const getToken = useGetToken()
+  const viewer = useViewer()
   const readToken = useLatestCallback(getToken)
   const authReady = useAuthReady()
   const reduce = useReducedMotion()
@@ -473,7 +476,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
         const result = await streamTripChat(
           {
             tripId: canonicalId,
-            prompt,
+            prompt: readLook() === "orbit" ? personalize(prompt, viewer.id) : prompt,
             messages: toHistory(history),
             dayId: focusedDayId,
             location,
@@ -549,7 +552,7 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
         }
       }
     },
-    [tripId, dayId, trip, readToken, patchMessage, putFetched],
+    [tripId, dayId, trip, readToken, patchMessage, putFetched, viewer.id],
   )
 
   const send = useCallback(
@@ -834,8 +837,8 @@ export function TripChatPanel({ tripId, dayId, open, onOpenChange, fabRef }: Tri
 
   const accent = resolveAccent(trip?.appearance?.accent)
   const panelSx = expanded
-    ? sx("trip-chat-panel", "trip-chat-panel-expanded", c.panel, "trips-glass-sheet")
-    : sx("trip-chat-panel", c.panel, c.panelDocked, "trips-glass-sheet")
+    ? sx("trip-chat-panel", "trip-chat-panel-expanded", c.panel, "trips-ui-sheet")
+    : sx("trip-chat-panel", c.panel, c.panelDocked, "trips-ui-sheet")
   const panelStyle: CSSProperties = {
     ...(viewport.inset > 0 && !expanded
       ? { bottom: viewport.inset, maxHeight: Math.max(240, viewport.height - 8) }

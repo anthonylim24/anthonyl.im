@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react"
 import { syncFavicon } from "@/hooks/useFavicon"
 import { Link, Outlet, useLocation } from "react-router-dom"
 import { MotionConfig } from "motion/react"
@@ -24,15 +24,13 @@ import { TripsDeviceContext, type CopyShown } from "./offline/tripsDevice"
 import { copyBannerText, leftUnsavedText } from "./offline/bannerText"
 import { OfflineBanner } from "./offline/OfflineBanner"
 import { useOnline } from "./offline/network"
-import { lazyRetry } from "@/lib/lazyRetry"
-import { OverlayBoundary } from "@/components/OverlayBoundary"
-import { applyLook, clearLook, useLook } from "./glass/look"
-import { LookToggle } from "./glass/LookToggle"
-import "./glass/glass.css"
-
-const GlassLayer = lazyRetry(() => import("./glass/GlassLayer"))
-/** Without its layer the look still applies; the page only loses the wallpaper. */
-const ignoreGlassFailure = () => {}
+import { applyLook, clearLook, useLook } from "./orbit/look"
+import { LookToggle } from "./orbit/LookToggle"
+import "./orbit/orbit.css"
+import "./orbit/journey.css"
+import "./orbit/controls.css"
+import "./orbit/voyage.css"
+import { OrbitNav } from "./orbit/OrbitNav"
 
 const DEV_BEARER: string | null =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_DEV_BEARER) || null
@@ -156,7 +154,7 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
       const copy = stallCopy[cause]
       return (
         <div {...sx(s.gate)} role="status" aria-live="polite">
-          <div {...sx(s.gateInner)}>
+          <div {...sx(s.gateInner, "trips-gate")}>
             <CompassMark size={40} />
             <h1 {...sx(a.display, s.gateTitle)}>{copy.title}</h1>
             <p {...sx(a.body)}>{copy.body}</p>
@@ -177,7 +175,7 @@ function ClerkTripsGate({ store, children }: { store: DeviceStore; children: Gat
       </SignedIn>
       <SignedOut>
         <div {...sx(s.gate)}>
-          <div {...sx(s.gateInner)}>
+          <div {...sx(s.gateInner, "trips-gate")}>
             <Engraving src={compass} />
             <h1 {...sx(a.display, s.gateTitle)}>
               Sign in to <span {...sx(a.italic)}>Trips</span>
@@ -202,7 +200,7 @@ const READABLE_OFFLINE = /^\/trips(?:\/(?!new\/?$|join(?:\/|$))[^/]+(?:\/day\/[^
 function NeedsConnection() {
   return (
     <div {...sx(s.gate)}>
-      <div {...sx(s.gateInner)}>
+      <div {...sx(s.gateInner, "trips-gate")}>
         <CompassMark size={40} />
         <h1 {...sx(a.display, s.gateTitle)}>This needs a connection</h1>
         <p {...sx(a.body)}>Sign-in can’t be reached right now. The trips saved on this device can still be read.</p>
@@ -251,16 +249,14 @@ export function TripsLayout() {
   const dismissLeft = useCallback(() => setLeft(null), [])
   const retry = useCallback(() => window.location.reload(), [])
 
-  useEffect(() => {
-    applyTheme(getInitialTheme())
-  }, [])
 
-  // Before the first paint, so a glass page never flashes the atlas.
+  // Before the first paint, so an Orbit page never flashes the atlas.
   const look = useLook()
   useLayoutEffect(() => {
     applyLook(look)
+    applyTheme(getInitialTheme())
+    return clearLook
   }, [look])
-  useEffect(() => clearLook, [])
 
   useEffect(() => {
     document.documentElement.dataset.tripsScroll = ""
@@ -269,51 +265,48 @@ export function TripsLayout() {
     }
   }, [])
 
+  const account = CLERK_ENABLED && !DEV_BEARER && !copyMode ? (
+    <span {...sx(s.account)}>
+      <UserButton />
+    </span>
+  ) : null
+
   return (
     <MotionConfig reducedMotion="user">
     <CommandProvider>
-    <div {...sx("trips", s.root)}>
+    <div {...sx("trips", s.root, "trips-shell")}>
       <a href="#trips-main" {...sx(s.skip)}>
         Skip to content
       </a>
-      {look === "glass" && (
-        <OverlayBoundary onError={ignoreGlassFailure}>
-          <Suspense fallback={null}>
-            <GlassLayer />
-          </Suspense>
-        </OverlayBoundary>
-      )}
-      <header {...sx(s.header, "trips-glass-bar")}>
-        <div {...sx(s.headerSide)}>
-          {!atIndex && (
-            <Link to="/trips" {...sx(a.iconBtn)} aria-label="Back to all trips">
-              <ArrowLeft size={18} strokeWidth={1.75} aria-hidden />
+      {look === "orbit" ? <OrbitNav home={atIndex} create={!creating && !copyMode} account={account} /> : (
+        <header {...sx(s.header, "trips-topbar")}>
+          <div {...sx(s.headerSide)}>
+            {!atIndex && (
+              <Link to="/trips" {...sx(a.iconBtn)} aria-label="Back to all trips">
+                <ArrowLeft size={18} strokeWidth={1.75} aria-hidden />
+              </Link>
+            )}
+            <Link to="/trips" {...sx(stylex.defaultMarker(), s.brand, "trips-home")} aria-label="Trips home">
+              <CompassMark style={s.brandMark} />
+              <span {...sx(s.brandText)}>Trips</span>
             </Link>
-          )}
-          <Link to="/trips" {...sx(stylex.defaultMarker(), s.brand)} aria-label="Trips home">
-            <CompassMark style={s.brandMark} />
-            Trips
-          </Link>
-        </div>
-        <div {...sx(s.headerSide)}>
-          {!creating && !copyMode && (
-            <Link to="/trips/new" {...sx(a.btn, a.btnGhost, a.btnSm)} aria-label="New trip">
-              <Plus size={16} strokeWidth={1.75} aria-hidden />
-              <span {...sx(s.newLabel)}>New trip</span>
-            </Link>
-          )}
-          <CommandButton />
-          <LookToggle />
-          <span {...sx("trip-tap-44")}>
-            <ThemeToggle style={s.themeToggle} />
-          </span>
-          {CLERK_ENABLED && !DEV_BEARER && !copyMode ? (
-            <span {...sx(s.account)}>
-              <UserButton />
+          </div>
+          <div {...sx(s.headerSide)}>
+            {!creating && !copyMode && (
+              <Link to="/trips/new" {...sx(a.btn, a.btnGhost, a.btnSm)} aria-label="New trip">
+                <Plus size={16} strokeWidth={1.75} aria-hidden />
+                <span {...sx(s.newLabel)}>New trip</span>
+              </Link>
+            )}
+            <CommandButton />
+            <LookToggle />
+            <span {...sx("trip-tap-44")}>
+              <ThemeToggle key={look} style={s.themeToggle} />
             </span>
-          ) : null}
-        </div>
-      </header>
+            {account}
+          </div>
+        </header>
+      )}
       <TripsAuthGate store={store}>
         {({ owner, mode }) => (
           <TripsDeviceContext.Provider value={{ store, owner: store === noStore ? null : owner, mode, showCopy, leftUnsaved }}>

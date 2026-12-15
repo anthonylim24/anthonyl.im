@@ -1,3 +1,4 @@
+import { useLook } from "../orbit/look"
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
 import { sx } from "@/styles/merge"
@@ -127,6 +128,7 @@ export function DateRange({
 
   // The calendar's single tab stop: the keyboard cursor if it is showing,
   // otherwise the first day of the month showing.
+  const orbit = useLook() === "orbit"
   const wanted = hover ?? start
   const cursor = monthOf(wanted) === month ? wanted : `${month}-01`
   const count = dayCount(start, end)
@@ -143,9 +145,14 @@ export function DateRange({
         {...sx(a.field, r.trigger, open ? r.triggerOpen : r.triggerHover)}
         onClick={toggle}
       >
-        <CalendarDays size={16} strokeWidth={1.75} aria-hidden {...sx(a.noShrink, a.muted)} />
-        <span {...sx(a.grow, a.truncate)}>{formatRangeLong(start, end)}</span>
-        <span {...sx(a.small, a.noShrink)}>{plural(count, "day")}</span>
+        {orbit ? <span className="orbit-dates">
+          <span><small>Start</small>{fmt(start, { month: "short", day: "numeric", year: "numeric" })}</span>
+          <span><small>End</small>{fmt(end, { month: "short", day: "numeric", year: "numeric" })}</span>
+        </span> : <>
+          <CalendarDays size={16} strokeWidth={1.75} aria-hidden {...sx(a.noShrink, a.muted)} />
+          <span {...sx(a.grow, a.truncate)}>{formatRangeLong(start, end)}</span>
+          <span {...sx(a.small, a.noShrink)}>{plural(count, "day")}</span>
+        </>}
       </button>
       {leave.present && (
         <div
@@ -153,7 +160,7 @@ export function DateRange({
           role="dialog"
           aria-label={`Choose ${label.toLowerCase()}`}
           // `trips-pop`: the closing animation in index.css.
-          {...sx(r.panel, "trips-pop", "trips-glass-sheet")}
+          {...sx(r.panel, "trips-pop", "trips-ui-sheet")}
           ref={panelRef}
           {...leave.bind}
         >

@@ -1,9 +1,18 @@
+import { validStyle } from "../trips/travelStyle"
+import { registerJournalRoutes } from "./tripJournal"
+import { z } from "zod"
+import { createLandmarkModel, isPhotoPreview, landmarkSuggestion, MAX_LANDMARK_BYTES, type LandmarkModel } from "../trips/photoLandmark"
+import { visitRoom } from "../trips/ballots"
 import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { applySuggestions, generateItinerary, type AppliedSuggestions, type Geocoder, type LlmCall, type WeatherFetcher } from "../trips/ai"
+import { createGoogleRoutes, type RoutesLookup } from "../trips/conciergeTools"
+import { createFlightLookup, type FlightLookup } from "../trips/flights/aviationstack"
+import { departureDate, flightNumber, inLiveWindow } from "../trips/flights/contract"
+import { checkJourney, routeCheck } from "../trips/routeCheck"
 import { streamTripChat } from "../trips/chat"
 import { createBookingParserFromKeys, type BookingParser } from "../trips/bookingParse"
-import { insertByTime, sortByTime } from "../trips/dayClock"
+import { insertByTime, planStarts, sortByTime } from "../trips/dayClock"
 import { config } from "../config"
 import { createRateLimit, userOrClientKey } from "../middleware/rateLimit"
 import { registerAreaRoutes } from "./tripAreas"
@@ -72,11 +81,14 @@ export interface TripsRouterDeps {
   generateRateLimit?: MiddlewareHandler
   /** Each concierge message is a tool loop of paid calls: 30 per 10 min per user by default. */
   chatRateLimit?: MiddlewareHandler
+  routes?: RoutesLookup | null
+  flightLookup?: FlightLookup | null
   /** A review is minutes of grounded model calls, one live per trip but any
    *  number of trips: 20 per 10 min per user by default. */
   enhanceRateLimit?: MiddlewareHandler
   /** Reads bookings out of a pasted confirmation. Undefined: built from the server's Gemini / Groq keys; null: not available (503). */
   parseBookings?: BookingParser | null
+  landmarkModel?: LandmarkModel | null
   /** Recommends days for a wishlist idea. Undefined: Gemini 4 Hydrogen from the server's Gemini key, or the distance ranking alone without one. */
   suggestDays?: DaySuggester
   /** The Neighborhoods tab. Undefined: built from the server's Gemini / Groq / Maps keys; null: not available (503). */
@@ -344,6 +356,12 @@ export function createTripsRouter(deps: TripsRouterDeps) {
 
   const loadForEdit = (c: Context) => loadTrip(c, c.req.param("id") ?? "", true)
 
+  registerJournalRoutes(trips, {
+    store: deps.store.journalPhotos,
+    user: userIdOf,
+    load: c => loadTrip(c, c.req.param("id") ?? ""),
+  })
+
   registerBookingRoutes(trips, {
     parse:
       deps.parseBookings !== undefined
@@ -366,6 +384,21 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     outlineMs: deps.areaOutlineMs,
     // Viewers see the tab too: the areas say nothing the trip does not.
     load: (c) => loadTrip(c, c.req.param("id") ?? ""),
+  })
+
+  trips.get("/me/travel-style", async c => {
+    c.header("Cache-Control", "private, no-store")
+    if (c.req.header("X-Style-Owner") !== userIdOf(c)) return c.json({ error: "Account changed" }, 403)
+    const choices = await deps.store.travelStyle(userIdOf(c))
+    return c.json({ choices: validStyle(choices) ? choices : null })
+  })
+
+  trips.put("/me/travel-style", async c => {
+    c.header("Cache-Control", "private, no-store")
+    if (c.req.header("X-Style-Owner") !== userIdOf(c)) return c.json({ error: "Account changed" }, 403)
+    const choices: unknown = await c.req.json().catch(() => null)
+    if (!validStyle(choices)) return c.json({ error: "Invalid travel style" }, 400)
+    return c.json({ choices: await deps.store.travelStyle(userIdOf(c), choices) })
   })
 
   // ── Sharing: join by invite link ───────────────────────────────────────
@@ -445,6 +478,45 @@ export function createTripsRouter(deps: TripsRouterDeps) {
       return made
     })
     return c.json({ trip }, 201)
+  })
+
+  const identify = deps.landmarkModel !== undefined ? deps.landmarkModel :
+    config.geminiApiKey ? createLandmarkModel(config.geminiApiKey) : null
+  const photoLimit = createRateLimit({ windowMs: 10 * 60_000, max: 12, keyPrefix: "trips-photo", key: userOrClientKey })
+  trips.post("/:id/photo-landmark", photoLimit, bodyLimit({
+    maxSize: MAX_LANDMARK_BYTES,
+    onError: c => c.json({ error: "Photo preview too large" }, 413),
+  }), async c => {
+    const access = await loadForEdit(c)
+    if ("error" in access) return access.error
+    c.header("Cache-Control", "no-store")
+    if (!identify) return c.json({ error: "Photo lookup unavailable" }, 503)
+    if (c.req.header("content-type") !== "image/jpeg") return c.json({ error: "JPEG preview required" }, 415)
+    const jpeg = new Uint8Array(await c.req.arrayBuffer())
+    if (!isPhotoPreview(jpeg)) return c.json({ error: "Invalid photo preview" }, 400)
+    try {
+      const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(15_000)])
+      return c.json({ suggestion: landmarkSuggestion(await identify(jpeg, signal)) })
+    } catch {
+      // Never log image data or provider diagnostics that could echo it.
+      return c.json({ error: "Photo lookup unavailable" }, 503)
+    }
+  })
+
+  const roomLimit = createRateLimit({ windowMs: 60_000, max: 90, keyPrefix: "trips-room", key: userOrClientKey })
+  trips.post("/:id/room", roomLimit, async c => {
+    const result = await loadTrip(c, c.req.param("id"))
+    if ("error" in result) return result.error
+    const parsed = z.object({
+      focus: z.string().max(256).optional(),
+      picks: z.array(z.string().max(256)).max(100).optional(),
+      vote: z.object({ id: z.string().min(1).max(256), heart: z.boolean() }).optional(),
+    }).strict().refine(data => !data.picks || !data.vote).safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: "Invalid ballot" }, 400)
+    const body = parsed.data
+    c.header("Cache-Control", "no-store")
+    const state = await visitRoom(deps.store.visitRoom, result.trip, userIdOf(c), body)
+    return state ? c.json(state) : c.json({ error: "trip not found" }, 404)
   })
 
   trips.get("/:id", async (c) => {
@@ -868,6 +940,52 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     })
   })
 
+
+  const flights = deps.flightLookup !== undefined ? deps.flightLookup :
+    config.aviationstackApiKey ? createFlightLookup(config.aviationstackApiKey) : null
+  const flightLimit = createRateLimit({ windowMs: 10 * 60_000, max: 24, keyPrefix: "trips-flight", key: userOrClientKey })
+  trips.post("/:id/flight-status", flightLimit, async c => {
+    c.header("Cache-Control","private, no-store")
+    const access = await loadTrip(c,c.req.param("id"))
+    if ("error" in access) return access.error
+    const parsed = z.object({
+      dayId:z.string().max(256), itemId:z.string().max(256), date:z.string().length(10), number:z.string().max(7),
+    }).strict().safeParse(await c.req.json().catch(()=>null))
+    if (!parsed.success) return c.json({error:"Invalid flight"},400)
+    const {dayId,itemId,date,number} = parsed.data
+    const day = access.trip.days.find(d=>d.id===dayId)
+    const item = day?.items.find(i=>i.id===itemId)
+    const reservation = item?.reservation
+    if (!day || !item || departureDate(day.date,planStarts(day.items)[day.items.indexOf(item)])!==date || item.status==="skipped" || reservation?.type.trim().toLowerCase()!=="flight" ||
+        flightNumber(reservation.number)!==number) return c.json({error:"Flight changed. Reload the trip."},409)
+    if (!inLiveWindow(date)) return c.json({reason:"outside"})
+    if (!flights) return c.json({reason:"disabled"})
+    try {
+      return c.json(await flights({number,date,from:reservation.from,to:reservation.to}))
+    } catch {
+      return c.json({error:"Flight status unavailable"},503)
+    }
+  })
+
+  const routes = deps.routes !== undefined ? deps.routes : config.googleMapsApiKey ? createGoogleRoutes(config.googleMapsApiKey) : null
+  const directionsLimit = createRateLimit({ windowMs: 10 * 60_000, max: 30, keyPrefix: "trips-route", key: userOrClientKey })
+  trips.post("/:id/route-check", directionsLimit, async c => {
+    c.header("Cache-Control", "no-store")
+    const access = await loadTrip(c, c.req.param("id"))
+    if ("error" in access) return access.error
+    const parsed = routeCheck.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: "Invalid directions" }, 400)
+    const day = access.trip.days.find(d => d.id === parsed.data.dayId)
+    if (!day) return c.json({ error: "Unknown day" }, 400)
+    if (!routes) return c.json({ error: "Route lookup unavailable" }, 503)
+    try {
+      const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(9_000)])
+      const route = await checkJourney(parsed.data, routes, day.timezone || access.trip.timezone, signal)
+      return c.json({ route })
+    } catch {
+      return c.json({ error: "Route lookup unavailable" }, 503)
+    }
+  })
 
   // ── AI: concierge chat (SSE) ───────────────────────────────────────────
 

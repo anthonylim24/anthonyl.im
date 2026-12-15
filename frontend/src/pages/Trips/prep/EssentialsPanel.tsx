@@ -120,7 +120,7 @@ function CountryEssentials({
 }) {
   const headingId = useId()
   return (
-    <section {...sx(p.country)} aria-labelledby={headingId}>
+    <section {...sx(p.country, "trips-country")} aria-labelledby={headingId}>
       <div {...sx(p.countryHead)}>
         <h2 id={headingId} {...sx(a.display, p.countryTitle, a.wrapName)}>
           {country.name}

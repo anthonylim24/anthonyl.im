@@ -109,6 +109,7 @@ export const config = {
   // enough for personal use). Bright Data and yt-dlp are fallbacks.
   apifyToken: process.env.APIFY_TOKEN,
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY,
+  aviationstackApiKey: process.env.AVIATIONSTACK_API_KEY?.trim(),
   googleVisionApiKey: process.env.GOOGLE_VISION_API_KEY ?? process.env.GOOGLE_MAPS_API_KEY,
   kakaoRestApiKey: process.env.KAKAO_REST_API_KEY,
 

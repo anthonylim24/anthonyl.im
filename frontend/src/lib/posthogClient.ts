@@ -95,7 +95,15 @@ const SCRUBBED_INPUTS = { text: true, search: true, url: true, email: true, tel:
  */
 export function maskInput(text: string, element?: HTMLElement): string {
   const password = element?.hasAttribute('data-rr-is-password') || (element as HTMLInputElement | undefined)?.type === 'password'
-  return password ? '*'.repeat(text.length) : scrubText(text)
+  return password || element?.closest?.('.ph-no-capture') ? '*'.repeat(text.length) : scrubText(text)
+}
+
+/** Exclude signed-in mail and consent requests entirely, including any
+ *  headers and body the recording SDK may gain access to in the future. */
+export function replayRequest<T extends { name: string }>(request: T): T | null {
+  if (/^https:\/\/(?:gmail\.googleapis\.com|accounts\.google\.com|oauth2\.googleapis\.com)\//i.test(request.name)) return null
+  if (/\/api\/trips\/[^/]+\/(?:bookings\/parse|journal\/[^/?#]+|photo-landmark)(?:[?#]|$)/.test(request.name)) return null
+  return { ...request, name: scrubText(request.name) }
 }
 
 /** Whether the route on screen and the address bar are both ordinary pages: no invite link, no sign-in step. */
@@ -150,7 +158,7 @@ export function initPostHog({ key, apiHost }: PostHogConfig): void {
       maskInputOptions: SCRUBBED_INPUTS,
       maskInputFn: maskInput,
       // Request addresses in a replay's network tab lose their tokens and queries too.
-      maskCapturedNetworkRequestFn: (request) => ({ ...request, name: scrubText(request.name) }),
+      maskCapturedNetworkRequestFn: replayRequest,
     },
     // Links the browser's session to what the server reports for it (Lim's replies).
     tracing_headers: [location.hostname],

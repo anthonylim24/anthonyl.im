@@ -34,15 +34,17 @@ function planEnd(items: readonly ItineraryItem[]): number {
   return at < 0 ? items.length : at
 }
 
-/** Last on the route: above a "To schedule" heading, whose places stay parked. */
-function insertBeforeParked(items: readonly ItineraryItem[], item: ItineraryItem): ItineraryItem[] {
-  const at = planEnd(items)
+/** Insert before an onward stop or at the end of the route, above parked places. */
+function insertBeforeParked(items: readonly ItineraryItem[], item: ItineraryItem, before?: string): ItineraryItem[] {
+  const end = planEnd(items)
+  const index = before ? items.findIndex(i => i.id === before) : -1
+  const at = index >= 0 && index < end ? index : end
   return [...items.slice(0, at), item, ...items.slice(at)]
 }
 
-/** Add an item to the end of a day's plan (never under its "To schedule" heading). */
-export function addItem(days: TripDay[], dayId: string, item: ItineraryItem): TripDay[] {
-  return mapDay(days, dayId, (day) => ({ ...day, items: insertBeforeParked(day.items, item) }))
+/** Add an item before a stop or at the end of a day's plan (never under its "To schedule" heading). */
+export function addItem(days: TripDay[], dayId: string, item: ItineraryItem, before?: string): TripDay[] {
+  return mapDay(days, dayId, (day) => ({ ...day, items: insertBeforeParked(day.items, item, before) }))
 }
 
 /**
@@ -81,7 +83,7 @@ export function setItemTime(days: TripDay[], dayId: string, itemId: string, time
     const at = day.items.findIndex((i) => i.id === itemId)
     if (at < 0) return day
     const item: ItineraryItem = { ...day.items[at]!, time }
-    if (time && at > planEnd(day.items)) return { ...day, items: insertByTime(day.items.filter((_, i) => i !== at), item) }
+    if (time && (at > planEnd(day.items) || firstBookingTime(day.items[at]!, item))) return { ...day, items: insertByTime(day.items.filter((_, i) => i !== at), item) }
     return { ...day, items: day.items.map((existing, i) => (i === at ? item : existing)) }
   })
 }
@@ -97,16 +99,27 @@ export function unparkDay(days: TripDay[], dayId: string): TripDay[] {
   })
 }
 
+// Manual bookings are appended without a departure. Place the first clock
+// value on the chosen date, but respect deliberate ordering on later edits.
+function firstBookingTime(previous: ItineraryItem, item: ItineraryItem) {
+  return item.kind === "reservation" && !previous.time && clockMinutes(item.time) !== null
+}
+
 export function updateItem(
   days: TripDay[],
   dayId: string,
   itemId: string,
   patch: Partial<Omit<ItineraryItem, "id">>,
 ): TripDay[] {
-  return mapDay(days, dayId, (day) => ({
-    ...day,
-    items: day.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)),
-  }))
+  return mapDay(days, dayId, (day) => {
+    const previous = day.items.find(i => i.id === itemId)
+    if (!previous) return day
+    const item = { ...previous, ...patch }
+    const items = firstBookingTime(previous, item)
+      ? insertByTime(day.items.filter(i => i !== previous), item)
+      : day.items.map(i => i === previous ? item : i)
+    return { ...day, items }
+  })
 }
 
 export function removeItem(days: TripDay[], dayId: string, itemId: string): TripDay[] {
@@ -244,15 +257,15 @@ export function saveForLater<T extends IdeaDoc>(trip: T, dayId: string, itemId: 
   return { ...trip, days: removeItem(trip.days, dayId, itemId), ideas: [...ideas, asIdea(item)] }
 }
 
-/** Put an idea on a day: last on its route, above any "To schedule" heading. */
-export function ideaToDay<T extends IdeaDoc>(trip: T, ideaId: string, dayId: string): T {
+/** Put an idea before an onward stop or at the end of the planned route. */
+export function ideaToDay<T extends IdeaDoc>(trip: T, ideaId: string, dayId: string, before?: string): T {
   const idea = trip.ideas?.find((i) => i.id === ideaId)
   const day = trip.days.find((d) => d.id === dayId)
   if (!idea || !day || dayFull(day)) return trip
   // Ids are unique across the trip; a copy already on a day must not share one.
   const taken = trip.days.some((d) => d.items.some((i) => i.id === idea.id))
   const item: ItineraryItem = { ...idea, ...(taken ? { id: makeItem(idea.kind).id } : {}), fromWishlist: true }
-  return { ...trip, ideas: trip.ideas!.filter((i) => i.id !== ideaId), days: addItem(trip.days, dayId, item) }
+  return { ...trip, ideas: trip.ideas!.filter((i) => i.id !== ideaId), days: addItem(trip.days, dayId, item, before) }
 }
 
 export function itemFromConciergePlace(place: ConciergePlace): ItineraryItem {

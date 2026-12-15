@@ -290,27 +290,31 @@ test.describe('wishlist', () => {
     }
   })
 
-  test('a wishlist pin on the map opens the same details', async ({ page, request }) => {
-    const gardens = located('Imperial Palace East Gardens', IMPERIAL_GARDENS)
-    const trip = await seedTrip(request, { patch: (t) => withStops(t, [gardens, idea('Noodle stall nobody can find')]) })
-    try {
-      await page.goto(`/trips/${trip.id}`)
-      const map = page.getByRole('region', { name: /and 1 wishlist place$/ })
-      await expect(map, 'only the located idea is pinned').toBeVisible()
-      await expect(page.getByRole('button', { name: 'Noodle stall nobody can find, on the wishlist' })).toHaveCount(0)
-      // While the map loads, its painted stand-in draws the same pins; wait for the live map so one pin answers.
-      await expect(map.getByRole('button', { name: 'Zoom in' })).toBeVisible()
-      await map.getByRole('button', { name: 'Imperial Palace East Gardens, on the wishlist' }).click()
+  for (const design of ['Atlas', 'Orbit']) {
+    test(`a wishlist pin on the map opens the same details in ${design}`, async ({ page, request }) => {
+      const gardens = located('Imperial Palace East Gardens', IMPERIAL_GARDENS)
+      const trip = await seedTrip(request, { patch: (t) => withStops(t, [gardens, idea('Noodle stall nobody can find')]) })
+      try {
+        if (design === 'Orbit') await page.addInitScript(() => localStorage.setItem('trips-orbit', 'on'))
+        await page.goto(`/trips/${trip.id}`)
+        if (design === 'Orbit') await page.getByRole('button', { name: 'Show map', exact: true }).click()
+        const map = page.getByRole('region', { name: /and 1 wishlist place$/ })
+        await expect(map, 'only the located idea is pinned').toBeVisible()
+        await expect(page.getByRole('button', { name: 'Noodle stall nobody can find, on the wishlist' })).toHaveCount(0)
+        // While the map loads, its painted stand-in draws the same pins; wait for the live map so one pin answers.
+        await expect(map.getByRole('button', { name: 'Zoom in' })).toBeVisible()
+        await map.getByRole('button', { name: 'Imperial Palace East Gardens, on the wishlist' }).click()
 
-      const sheet = page.getByRole('dialog', { name: 'Imperial Palace East Gardens' })
-      await expect(sheet).toBeVisible()
-      await expect(sheet, 'a map pin opens a sheet').not.toHaveAttribute('aria-modal', 'false')
-      await expect(page).toHaveURL(new RegExp(`[?&]idea=${escape(gardens.id)}(&|$)`))
-      await expect(sheet.getByRole('button', { name: 'Add to day' })).toBeVisible()
-    } finally {
-      await deleteTrip(request, trip.id)
-    }
-  })
+        const sheet = page.getByRole('dialog', { name: 'Imperial Palace East Gardens' })
+        await expect(sheet).toBeVisible()
+        await expect(sheet, 'a map pin opens a sheet').not.toHaveAttribute('aria-modal', 'false')
+        await expect(page).toHaveURL(new RegExp(`[?&]idea=${escape(gardens.id)}(&|$)`))
+        await expect(sheet.getByRole('button', { name: 'Add to day' })).toBeVisible()
+      } finally {
+        await deleteTrip(request, trip.id)
+      }
+    })
+  }
 
   test('an idea scheduled from the recommended days lands on that day and leaves the wishlist', async ({ page, request }) => {
     const senso = located('Senso-ji', SENSO_JI, 'temple')

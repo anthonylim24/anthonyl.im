@@ -226,3 +226,17 @@ describe("createGeminiBookingModel", () => {
     expect((err as Error).message).toBe("gemini 400")
   })
 })
+
+test("two reservations at one venue share a lookup and retain their separate dates", async () => {
+  const queries: string[] = []
+  const parser = createBookingParser({
+    gemini: async () => JSON.stringify({ bookings: [stay, { ...stay, date: "2026-12-25", endDate: "2026-12-26" }] }),
+    geocode: async q => {
+      queries.push(q)
+      return { lat: 21.2797, lng: -157.8336 }
+    },
+  })!
+  const out = await parser({ text: "fixture", trip })
+  expect(queries).toHaveLength(1)
+  expect(out.map(b => [b.date, b.item.location?.lat])).toEqual([["2026-12-20", 21.2797], ["2026-12-25", 21.2797]])
+})

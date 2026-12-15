@@ -11,6 +11,7 @@ const { mockGetToken } = vi.hoisted(() => ({
 }))
 
 vi.mock("@/lib/safeAuth", () => ({
+  useViewer: () => ({ id: "u1", name: "Ant" }),
   useGetToken: () => mockGetToken,
   useAuthReady: () => true,
 }))

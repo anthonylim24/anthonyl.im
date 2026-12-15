@@ -211,7 +211,7 @@ describe("command palette", () => {
       "Use light theme",
       "Use dark theme",
       "Match the system themeIn use",
-      "Use the Liquid Glass look",
+      "Use Orbit (experimental)",
       "Use the atlas lookIn use",
     ])
     fireEvent.change(input, { target: { value: "new trip" } })

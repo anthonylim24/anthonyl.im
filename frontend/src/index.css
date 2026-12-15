@@ -922,7 +922,7 @@ html.dark[data-trips-scroll] {
 /* Below 768px every input is pinned to 16px so iOS doesn't zoom on focus.
    The editable trip and day titles are headings, so they opt back out. */
 .trips .trips-title-input {
-  font-size: clamp(2.25rem, 9vw, 3.25rem) !important;
+  font-size: var(--orbit-title-size, clamp(2.25rem, 9vw, 3.25rem)) !important;
 }
 
 .trips .trips-day-title-input {
@@ -1178,8 +1178,7 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
 
 /* A wishlist place: a hollow paper disc ringed in the wishlist colour with a
    heart, so it reads apart from a stop without colour (no number, no stem,
-   an outline where stops are filled). Canvas, not raised: raised turns
-   translucent in the Liquid Glass look. */
+   an outline where stops are filled). */
 .atlas-pin--idea::before {
   inset: -9px;
 }
@@ -1203,8 +1202,7 @@ html.dark .trips .trips-sky-plate > .trips-sky-art,
 /* Where the traveller sleeps, drawn on every day of the stay as the day's
    reference point: a paper tile ringed in ink with the hotel glyph. Square
    where stops and wishlist places are round, ink where stops wear the trip
-   accent, so it reads apart from a stop without colour. Canvas, not raised:
-   raised turns translucent in the Liquid Glass look. */
+   accent, so it reads apart from a stop without colour. */
 .atlas-pin--hotel .atlas-pin__body {
   width: 28px;
   height: 28px;
