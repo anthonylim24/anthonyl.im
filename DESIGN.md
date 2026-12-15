@@ -8,6 +8,12 @@ Set the invitation beside the globe. Follow it with the next trip as a text link
 
 The chart is the front of the postcard. Frame stops in a 9:4 panorama using the actual route, or draw a graticule while the map loads. Use the map’s boundary ink for major roads and water label ink for waterways. Give pins a paper halo. Put timing on the chart, then the name, destinations, dates and sharing information on the page. Allow the name and destination to take separate lines.
 
+## Starting a trip
+
+Treat the form as the address side of the postcard. Keep destination, dates, name, draft choice and submit in one reading order. The phone globe sits beside the question and becomes a map when the traveler chooses a city. On desktop the map fills the right page with room to zoom and pan. A single row of four duration choices at 390 px keeps the optional name and draft switch above the fold. Allow a second row at smaller widths. Reserve the dark fill for the active duration and primary action.
+
+At thumbnail size, omit ocean and country labels on the globe. Center the first destination’s name above its pin. For a route, use dots with space below for attribution and show the names once in the destination field.
+
 ## Paper and ink
 
 Use the production Trips custom properties in frontend/src/index.css. The values below pair light and dark.
@@ -34,4 +40,4 @@ Instrument Serif carries the invitation (36–132 px), section titles and trip n
 
 Use a 4 px rhythm, 20 px minimum phone gutters, 24 px between charts and a single fine rule above the footer. Charts use the small Trips radius (10 px), time labels 4 px and controls a full radius. Reserve shadows for floating elements and the globe’s limb. Keep touch targets at least 44 px with a visible two-pixel focus ring. Show keyboard hints where a keyboard is likely. Keep the camera flight and hover response, reserve space for late content, and honor reduced motion.
 
-Anchor the phone label below its pin to clear the invitation. Keep the arrow with the departure countdown. Paint focus with an immediate outline so keyboard navigation works during transitions.
+On the library globe, anchor the phone label below its pin to clear the invitation. Keep the arrow with the departure countdown. Paint focus with an immediate outline so keyboard navigation works during transitions.

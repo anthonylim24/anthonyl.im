@@ -133,9 +133,10 @@ export function AtlasMap({
   const reportPinHover = useLatestCallback((next: IdeaHover | null, how?: "leave") => {
     if (pinPreview) reportIdeaHover(next, how)
   })
-  const latest = useRef({ pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, orbit, area })
+  const flatPreview = bare && flat
+  const latest = useRef({ pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, orbit, area, flatPreview })
   useLayoutEffect(() => {
-    latest.current = { pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, orbit, area }
+    latest.current = { pins, ideas, routes, dots, framePoints, restCenter, restZoom, padding, maxZoom, activeId, hotId, dark, orbit, area, flatPreview }
   })
   const framedRef = useRef(false)
 
@@ -144,7 +145,13 @@ export function AtlasMap({
     if (!handle) return
     const now = latest.current
     const points = now.framePoints ?? now.pins
-    if (points.length > 0) handle.frame(points, { animate, padding: now.padding, maxZoom: now.maxZoom, flat: now.area !== null })
+    if (points.length > 0) handle.frame(points, {
+      animate,
+      padding: now.padding,
+      maxZoom: now.maxZoom,
+      // A top-down preview has no tilt controls. Fit it with absolute padding on every move.
+      flat: now.area !== null || now.flatPreview,
+    })
     else if (now.restCenter) handle.flyTo(now.restCenter, now.restZoom ?? 4, { animate, padding: now.padding })
   }
 

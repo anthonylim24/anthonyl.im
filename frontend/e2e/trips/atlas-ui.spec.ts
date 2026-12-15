@@ -36,7 +36,7 @@ async function checkPaper(page: Page) {
     if (document.documentElement.scrollWidth > innerWidth) failures.push('horizontal overflow')
     for (const el of root.querySelectorAll<HTMLElement>('*')) {
       const box = el.getBoundingClientRect()
-      if (box.width <= 1 || box.height <= 1 || el.closest('svg, [role="region"][aria-label^="Globe"], .maplibregl-map, .cl-userButton-root')) continue
+      if (box.width <= 1 || box.height <= 1 || el.closest('svg, [role="region"]:has(> .trips-map-canvas), .cl-userButton-root')) continue
       const css = getComputedStyle(el)
       const label = el.innerText?.trim().slice(0, 22) || el.tagName
       const report = (issue: string) => failures.push(label + ' — ' + issue)
@@ -69,9 +69,55 @@ async function checkPaper(page: Page) {
   expect(issues).toEqual([])
 }
 
+test('phone preview frames both destinations clear of attribution', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/trips/new', { waitUntil: 'domcontentloaded' })
+  const destination = page.getByRole('combobox', { name: 'Destinations' })
+  await destination.fill('Lisbon')
+  await page.getByRole('option', { name: /^Lisbon .*Portugal$/ }).first().click()
+  const preview = page.getByRole('region', { name: /Map showing Lisbon/ })
+  await expect(preview.getByRole('button', { name: 'Lisbon', exact: true })).toBeVisible()
+  await destination.fill('Paris')
+  await page.getByRole('option', { name: /^Paris .*France$/ }).first().click()
+  await expect(preview).toHaveAccessibleName(/Lisbon, Paris/)
+  await expect.poll(() => preview.evaluate(map => {
+    const bounds = map.getBoundingClientRect()
+    const attribution = map.querySelector('.maplibregl-ctrl-attrib')?.getBoundingClientRect()
+    if (!attribution) return 0
+    return [...map.querySelectorAll('.atlas-pin')].filter(pin => {
+      const dot = pin.getBoundingClientRect()
+      return pin.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+        dot.left >= bounds.left && dot.right <= bounds.right &&
+        dot.top >= bounds.top && dot.bottom <= bounds.bottom &&
+        (dot.bottom <= attribution.top || dot.left >= attribution.right)
+    }).length
+  })).toBe(2)
+})
+
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
   test.describe('Atlas ' + viewport.width, () => {
     test.use({ viewport, reducedMotion: 'reduce', serviceWorkers: 'block', timezoneId: 'UTC' })
+    test('new trip fits all fields, length choices and submit in the first viewport', async ({ page }) => {
+      await page.clock.setFixedTime(today)
+      await page.goto('/trips/new', { waitUntil: 'domcontentloaded' })
+      const destination = page.getByRole('combobox', { name: 'Destinations' })
+      await expect(destination).toBeFocused({ timeout: 15000 })
+      await expect(page.getByRole('button', { name: 'Create trip', exact: true })).toBeInViewport({ ratio: 1 })
+      const draft = page.getByRole('switch', { name: /Draft the itinerary/ })
+      await expect(draft).toBeInViewport({ ratio: 1 })
+      await checkPaper(page)
+      const choices = page.getByRole('group', { name: 'Trip length' }).getByRole('button')
+      const rows = await choices.evaluateAll(items => items.map(item => item.getBoundingClientRect().top))
+      expect(new Set(rows).size).toBe(1)
+      await page.getByRole('button', { name: '1 week', exact: true }).click()
+      await expect(page.getByRole('button', { name: /7 days.*Change dates/ })).toBeVisible()
+      await destination.fill('서울에서시작하는아주긴여행'.repeat(5))
+      await destination.press('Enter')
+      await expect(page.getByRole('button', { name: /Remove 서울/ })).toBeVisible()
+      await checkPaper(page)
+    })
+
     test('postcards keep the first destination and search in reach', async ({ page }) => {
       test.setTimeout(90_000)
       await page.clock.setFixedTime(today)

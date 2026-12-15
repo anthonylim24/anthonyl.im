@@ -305,8 +305,8 @@ export function createAtlasMap(container: HTMLElement, options: AtlasMapOptions)
     center: options.center ? [options.center.lng, options.center.lat] : [12, 24],
     zoom: options.zoom ?? 1.4,
     interactive: true,
-    // A phone masthead can be narrower than one world tile.
-    minZoom: ambient ? -1.5 : 0.6,
+    // Small map previews need to fit a whole globe at their resting zoom.
+    minZoom: ambient ? -1.5 : Math.min(0.6, options.zoom ?? 0.6),
     maxZoom: 18.5,
     maxPitch: 70,
     attributionControl: false,
