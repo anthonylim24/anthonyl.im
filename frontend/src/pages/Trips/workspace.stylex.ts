@@ -282,8 +282,8 @@ export const ws = stylex.create({
   },
   // The start fade covers only that 12px strip; the end fade a day's width.
   railFadeStart: { maskImage: "linear-gradient(to right, transparent, #000 0.75rem)" },
-  railFadeEnd: { maskImage: "linear-gradient(to left, transparent, #000 2.5rem)" },
-  railFadeBoth: { maskImage: "linear-gradient(to right, transparent, #000 0.75rem, #000 calc(100% - 2.5rem), transparent)" },
+  railFadeEnd: { maskImage: "linear-gradient(to left, transparent, #000 var(--rail-fade, 2.5rem))" },
+  railFadeBoth: { maskImage: "linear-gradient(to right, transparent, #000 0.75rem, #000 calc(100% - var(--rail-fade, 2.5rem)), transparent)" },
   railItem: {
     position: "relative",
     flexShrink: 0,

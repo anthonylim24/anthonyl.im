@@ -417,7 +417,7 @@ export function TripCreate() {
                   Add at least one place to plan around.
                 </p>
               ) : (
-                <p {...sx(a.small)}>{orbit ? "Add every destination. The first sets the time zone." : "The first stop sets the time zone."}</p>
+                <p {...sx(a.small)}>The first stop sets the time zone.</p>
               )}
               {askZone && (
                 <div {...sx(a.stack)} style={{ gap: "0.5rem", marginTop: "0.25rem" }}>
@@ -460,14 +460,14 @@ export function TripCreate() {
                   setEndDate(to)
                 }}
               />
-              <div {...sx(orbit ? a.rowWrap : c.lengths)} role="group" aria-label="Trip length">
+              <div {...sx(orbit ? "orbit-lengths" : c.lengths)} role="group" aria-label="Trip length">
                 {LENGTHS.map((length) => (
                   <button
                     key={length.label}
                     type="button"
                     disabled={busy}
                     aria-pressed={days === length.days}
-                    {...sx(orbit ? a.pill : c.choice, selectedLength === length && (orbit ? a.pillOn : c.selected))}
+                    {...sx(orbit ? a.focusable : c.choice, !orbit && selectedLength === length && c.selected)}
                     onClick={() => setEndDate(addDays(startDate, length.days - 1))}
                   >
                     {length.label}
@@ -537,8 +537,9 @@ export function TripCreate() {
               <button type="submit" {...sx(a.btn, a.btnPrimary)}>Continue <ArrowRight size={18} aria-hidden /></button>
             ) : (
               <button type="submit" {...sx(a.btn, a.btnPrimary)} disabled={busy}>
-                {busy ? <Spinner /> : orbit && <ArrowRight size={16} strokeWidth={1.75} aria-hidden />}
+                {busy && <Spinner />}
                 {busy ? (phase.k === "drafting" ? "Drafting…" : "Creating…") : useAi ? "Create and draft itinerary" : "Create trip"}
+                {orbit && !busy && <ArrowRight size={18} aria-hidden />}
               </button>
             )}
             {phase.k === "drafting" && (

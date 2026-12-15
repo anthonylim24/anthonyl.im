@@ -25,7 +25,7 @@ function paint(canvas: HTMLCanvasElement, seed: string, index: number, caption: 
   ctx.restore()
   const shade = ctx.createLinearGradient(0, 550, 0, height)
   shade.addColorStop(0, "transparent")
-  shade.addColorStop(1, "#051125ef")
+  shade.addColorStop(1, "#101114ef")
   ctx.fillStyle = shade
   ctx.fillRect(0, 0, width, height)
   ctx.strokeStyle = "#fff0ceaa"

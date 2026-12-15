@@ -1,4 +1,4 @@
-# Trips · Atlas postcards
+# Trips · Atlas postcards and the Orbit travel book
 
 Atlas is for finding a saved journey or starting one. Keep both choices in the first phone viewport. A split atlas gave the globe more room but narrowed the library. A departure board made dates easy to compare but left maps the size of stamps. Postcards give each journey a recognizable piece of geography, even without a photograph.
 
@@ -31,6 +31,18 @@ Read down a timetable. Align the first local time with the name and carry one li
 Lead the ledger with the balance. Align amounts by the right edge and distinguish planned and spent amounts by pattern. Put checklist progress beside the count. Keep local names and addresses together for the driver. In Concierge, align questions on a single margin and put the location symbol beside the question that uses it. Group the two invitation permissions on one track above the link action.
 
 Open the recap with destinations and a single line of totals. Pair each memory with its day and keep the printed date with the day heading. In Orbit, use the chapter bar for orientation, keep the route tools secondary to the current stop and lead the journal with the entry before its photo.
+
+## Orbit travel book
+
+Explore pairs a dated trip with its place on the globe. Keep the title in the margin of the illustration. Set chapter names beside their Roman numerals and repeat the active numeral on the bookmark. On narrow screens keep the current numeral visible. Select one lead illustration per spread. Use the Lisbon series for Lisbon or Lisboa and the travel series elsewhere. Illustrations supply atmosphere. Photos, coordinates and dates come from the trip.
+
+In Plan, read a day as a route from the numbered sign through its stations. Align the time and name with each station. Put estimated walking and transit times in the space between stations, clear of the line and its bend. Omit estimates on filtered routes. Run short routes across a wide page and let crowded routes or narrow pages flow downward.
+
+In Go, keep the destination, departure and directions together. Time travel uses a dark dial in both themes. Set stop symbols at scheduled starts and the hand at the chosen minute. Keep the next stop and its arrows together. Retain the range and complete stop list for keyboard users and for stops too close to share the dial. In Relive, let the date, entry and loved places lead the page.
+
+In the builder, match the active Roman numeral to the cover bookmark. A circular arrow turns the page. Give destinations a shared baseline and outline only the control in focus. Mark each end of the date range with a calendar. Match one choice to a circle and multiple interests to squares. On the day page, put the time above the stop on phones. Fill the check and heart independently so a visit can be both done and loved. Keep each action at least 44 × 44 px.
+
+Use writing lines for names and notes. Keep the label, value and correction together. Set times and confirmation codes in Fragment Mono. Use Gloock for the book, italic Instrument Serif for the trip name above a tool, Hedvig Letters Serif for journal prose, Barlow Condensed for route signs and DM Sans for controls. Use Noto Sans KR as a Hangul fallback. Use charcoal ink on warm paper (#f6f0e2) or paper on charcoal (#101114). Carry Atlas orange (#f0582b) through the globe, day signs and selected hand. Use #a6350c on light paper and #ff9974 on dark for signal text.
 
 ## Paper and ink
 

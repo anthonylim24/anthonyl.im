@@ -1,0 +1,288 @@
+@media screen {
+  :root[data-trips-look="orbit"] .orbit-explore {
+    --entry-caption: 400 .75rem/1.5 var(--trips-mono);
+    padding-block: clamp(1.5rem, 5svh, 4rem) 2rem;
+
+    & .orbit-globe {
+      column-gap: clamp(2rem, 5vw, 5rem);
+      margin-bottom: 1rem;
+    }
+
+    /* The globe's painted limb occupies 1222 of the canvas's 1400 units.
+       Set the degree marks just outside it, behind the pins and labels. */
+    & .explore-plate {
+      --plate-size: min(100% - 4rem, clamp(14rem, 54svh, 34rem));
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      place-items: center;
+      color: var(--orbit-deep);
+      background: var(--orbit-highlight);
+      padding-block: .5rem;
+      isolation: isolate;
+
+      &::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        translate: -50% -50%;
+        width: var(--plate-size);
+        aspect-ratio: 1;
+        background: repeating-conic-gradient(currentColor 0 .3deg, transparent .3deg 3deg);
+        mask-image: radial-gradient(closest-side, transparent 90%, black 90.5% 95%, transparent 95.5%);
+        pointer-events: none;
+        z-index: -1;
+      }
+      & > :is(canvas, svg) { max-width: var(--plate-size); }
+      /* Reprint the shared navy canvas in warm ink, retaining lighter route marks. */
+      & canvas { filter: sepia(.68) hue-rotate(-24deg) contrast(1.14); }
+      & canvas:focus-visible { outline: 2px solid var(--orbit-deep); outline-offset: -2px; border-radius: 50%; }
+    }
+
+    & .explore-coordinate {
+      position: absolute;
+      left: 1rem;
+      bottom: 1.25rem;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font: var(--entry-caption);
+      letter-spacing: .09em;
+    }
+    & .explore-bookmark {
+      position: absolute;
+      top: 0;
+      right: 5%;
+      min-width: 2.625rem;
+      text-align: center;
+      padding: 1rem .375rem 1.5rem;
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 87%, 0 100%);
+      background: var(--orbit-deep);
+      color: var(--orbit-highlight);
+      font: 700 1.375rem/1 var(--orbit-rail);
+      pointer-events: none;
+    }
+
+    & .explore-entry {
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: clamp(1.5rem, 4vw, 3rem);
+      overflow-wrap: anywhere;
+      & h1 {
+        font: 400 clamp(3.25rem, 6.5vw, 7rem)/1.05 var(--orbit-book);
+        letter-spacing: -.055em;
+        text-wrap: balance;
+      }
+      & h1[data-long] { font-size: clamp(2.375rem, 4.5vw, 5rem); }
+      & em, & .explore-heading > p:first-child {
+        font: italic 400 1.125em/1.1 var(--trips-display);
+        color: var(--orbit-path);
+      }
+      & .explore-places {
+        margin-top: .875rem;
+        font: 400 clamp(1.125rem, 1.8vw, 1.625rem)/1.35 var(--orbit-prose);
+        letter-spacing: -.025em;
+      }
+    }
+    & .explore-heading, & .explore-action {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem;
+    }
+    & .explore-heading {
+      border-bottom: 1px solid var(--trips-line-strong);
+      padding-bottom: .875rem;
+      margin-bottom: clamp(1.5rem, 4vw, 3.5rem);
+      font-size: 1.5rem;
+      & p:first-child { flex-shrink: 0; max-width: 46%; }
+    }
+    & .explore-dates {
+      font: var(--entry-caption);
+      text-transform: uppercase;
+      text-align: right;
+      letter-spacing: .035em;
+      text-wrap: balance;
+    }
+    & .explore-action {
+      border-block: 1px solid var(--trips-ink);
+      flex-wrap: wrap;
+      row-gap: 0;
+      & time {
+        font: var(--entry-caption);
+        color: var(--orbit-path);
+        padding-block: .5rem;
+      }
+      & a {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex: 1;
+        min-width: 0;
+        gap: 1rem;
+        min-height: 3.625rem;
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--trips-ink);
+        & svg { flex-shrink: 0; }
+      }
+      & time + a { flex: 0 1 auto; margin-left: auto; }
+      & a:hover { color: var(--orbit-path); }
+    }
+
+    & .voy-years {
+      width: 100%;
+      font: var(--entry-caption);
+      color: var(--trips-ink-secondary);
+      & input[type="range"]:focus-visible { outline: 2px solid var(--orbit-path); }
+    }
+    & .explore-contents { padding-top: .25rem; }
+    & .explore-turn {
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      width: 2.75rem;
+      height: 2.75rem;
+      border: 1px solid var(--trips-ink-secondary);
+      border-radius: 50%;
+      &:hover { background: var(--trips-ink); color: var(--trips-canvas); }
+    }
+    & .explore-number {
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      min-width: 2.25rem;
+      padding-inline: .25rem;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      font: 700 1.25rem/1 var(--orbit-rail);
+    }
+    & .explore-rail button {
+      padding: .875rem .5rem;
+      &:hover { background: var(--trips-wash); }
+      &:focus-visible { outline-offset: -3px; box-shadow: none; }
+      &[aria-pressed="true"] {
+        color: var(--trips-ink);
+        border-color: currentColor;
+        & .explore-number {
+          background: var(--orbit-highlight);
+          color: var(--orbit-deep);
+        }
+      }
+    }
+
+    @media (max-width: 799px) {
+      --entry-caption: 400 .6875rem/1.45 var(--trips-mono);
+      padding-block: 0 1rem;
+      & .orbit-globe { margin-bottom: .25rem; }
+      & .explore-plate {
+        --plate-size: min(100% - 4rem, max(13rem, 35svh));
+        grid-row: 1;
+        margin-inline: calc(-1 * max(1.25rem, 4.5vw));
+      }
+      & .explore-entry {
+        gap: 1.25rem;
+        padding-top: .875rem;
+        & h1 { font-size: clamp(2.75rem, 12vw, 4rem); }
+        & h1[data-long] { font-size: clamp(2.125rem, 9vw, 3.5rem); }
+        & .explore-places { margin-top: .5rem; }
+      }
+      & .explore-heading {
+        font-size: 1.25rem;
+        padding-bottom: .75rem;
+        margin-bottom: 1rem;
+      }
+      & .explore-action a { min-height: 3.125rem; font-size: .9375rem; }
+      & .explore-rail button { gap: .5rem; padding-block: .625rem; }
+      & .voy-years { gap: .625rem; }
+    }
+  }
+
+  /* The searchable index is rendered alongside the lazy Explore cover. */
+  :root[data-trips-look="orbit"] .trips {
+    & .trips-library-head {
+      margin-top: 0;
+      border-top: 1px solid var(--trips-ink);
+      padding-block: 1.5rem;
+      & h2 {
+        font: 400 clamp(2rem, 3.5vw, 3.5rem)/1.1 var(--orbit-book);
+        letter-spacing: -.04em;
+      }
+      & dd { color: var(--orbit-path); }
+      & label {
+        border: 0;
+        border-bottom: 1px solid var(--trips-ink-secondary);
+        border-radius: 0;
+        padding-inline: .25rem .75rem;
+        &:focus-within { outline: 2px solid var(--orbit-path); box-shadow: none; }
+      }
+    }
+    & .trips-library-grid {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 27rem), 1fr));
+      gap: 0 clamp(1.5rem, 4vw, 4rem);
+    }
+    & .trips-library-card {
+      display: grid;
+      grid-template-columns: clamp(6.75rem, 11vw, 10rem) minmax(0, 1fr);
+      grid-template-rows: 1fr auto;
+      column-gap: clamp(1rem, 1.75vw, 2rem);
+      padding-block: 1rem;
+      background: transparent;
+      border-radius: 0;
+      border-top: 1px solid var(--trips-line-strong);
+      box-shadow: none;
+      &:has(> a:is(:hover, :focus-visible)) .trips-library-title { color: var(--orbit-path); }
+    }
+    & .trips-library-cover {
+      isolation: isolate;
+      grid-row: span 2;
+      aspect-ratio: auto;
+      min-height: 8.5rem;
+      border-radius: 0;
+      background: var(--trips-sunken);
+      & > :is(img, svg) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    }
+    & .trips-library-badges {
+      position: relative;
+      inset: auto;
+      flex-wrap: wrap;
+      padding: .375rem;
+      gap: .25rem;
+      & > span {
+        padding-inline: .375rem;
+        background: var(--trips-canvas);
+        font-size: .6875rem;
+        letter-spacing: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        border-radius: 0;
+      }
+    }
+    & .trips-library-body {
+      padding: .25rem 0;
+      & p:first-of-type { font: 400 .75rem/1.5 var(--trips-mono); }
+    }
+    & .trips-library-title {
+      font: 400 clamp(1.625rem, 2.5vw, 2.25rem)/1.15 var(--orbit-book);
+      letter-spacing: -.035em;
+    }
+    & .trips-library-foot {
+      padding: 0;
+      flex-wrap: nowrap;
+      & > span:first-child { min-width: 0; flex-wrap: wrap; }
+    }
+    & .trips-library-add {
+      min-height: 4.5rem;
+      border-top: 1px solid var(--trips-line-strong);
+      & > span:nth-child(2) { font: italic 400 1.625rem/1.1 var(--trips-display); }
+    }
+
+    @media (max-width: 599px) {
+      & .trips-library-head { gap: .75rem; padding-block: 1rem; }
+      & .trips-library-head > div { gap: .625rem; }
+      & .trips-library-card { grid-template-columns: min(30%, 7rem) minmax(0, 1fr); gap: 0 .875rem; }
+    }
+  }
+}

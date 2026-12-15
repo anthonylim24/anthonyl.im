@@ -126,7 +126,7 @@ export const a = stylex.create({
   },
   btnAccent: {
     backgroundColor: "var(--brand-fill)",
-    color: "var(--trips-on-action, var(--ta-on))",
+    color: "var(--trips-on-accent, var(--ta-on))",
     [HOVER]: {
       ":hover": { transform: "translateY(-1px)", boxShadow: "var(--trips-shadow-2)" },
     },

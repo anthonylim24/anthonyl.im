@@ -225,7 +225,7 @@ export function StopEditor({ item, trip, day, locked, near, currency, edits, sta
             rows={1}
             maxLength={LIMITS.notes}
             placeholder="Hours, what to order, who said go…"
-            {...sx(orbit ? a.field : writing, a.textarea, s.notesField)}
+            {...sx(orbit ? a.field : writing, a.textarea, s.notesField, "trips-stop-notes")}
             onChange={(event) => patch({ notes: event.target.value || undefined })}
           />
         </label>
@@ -632,7 +632,7 @@ function LocationField({ item, near, locked, edits }: { item: ItineraryItem; nea
     const named = place && place !== item.title.trim()
     const where = (named ? place : street) || place || "Pinned on the map"
     return (
-      <div {...sx(s.pinnedBox)}>
+      <div {...sx(s.pinnedBox, "trips-pinned-place")}>
         <p {...sx(s.pinnedPlace)}>
           <MapPin size={16} strokeWidth={1.75} aria-hidden {...sx(a.noShrink, s.tripText, s.pinnedGlyph)} />
           <span {...sx(s.pinnedText)} title={(!named && item.location?.address) || where}>

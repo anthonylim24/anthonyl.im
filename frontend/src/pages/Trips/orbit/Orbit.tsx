@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowRight, ChevronLeft, ChevronRight, Globe2, Plus } from "lucide-react"
+import { ArrowLeft, ArrowRight, Globe2, Plus } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { a } from "../atlas.stylex"
 import { useLatestCallback } from "@/hooks/useLatestCallback"
@@ -9,6 +9,7 @@ import { dayCount, formatRange, plural, tripTiming } from "../meta"
 import type { TripSummary } from "../types"
 import { locationOf, paint } from "./globe"
 import { orbit as s } from "./orbit.stylex"
+import "./explore.css"
 
 interface Props {
   trips: TripSummary[]
@@ -17,6 +18,10 @@ interface Props {
 }
 
 const rest = { lng: -18, lat: 21 }
+
+function entryNumber(index: number) {
+  return String(index + 1).padStart(2, "0")
+}
 
 function Globe({ trips, selected, select }: { trips: TripSummary[]; selected?: TripSummary; select: (id: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -171,44 +176,47 @@ export default function Orbit({ trips, onDevice, href }: Props) {
   }, [index, trips])
   const step = (offset: number) => setId(trips[(index + offset + trips.length) % trips.length].id)
   return (
-    <div {...sx(s.content)}>
+    <div className="orbit-explore">
       <div {...sx(s.stage, "orbit-globe")}>
-        <div {...sx(s.info, "orbit-pass")}>
+        <div className="explore-entry">
           <div aria-live="polite" aria-atomic="true">
-            {timing && <p className="orbit-when">{timing.phase === "past" ? "Past trip" : timing.label}</p>}
+            {trip && timing && (
+              <div className="explore-heading">
+                <p>{timing.phase === "past" ? "Past trip" : timing.label}</p>
+                <p className="explore-dates">
+                  {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
+                  {!coord && " · No map location"}
+                </p>
+              </div>
+            )}
             {trip ? (
-              <h1 {...sx(s.title, trip.name.length > 12 && s.long)}>{trip.name}</h1>
+              <h1 data-long={trip.name.length > 12 || undefined}>{trip.name}</h1>
             ) : (
-              <h1 {...sx(s.title)}>Where to next?</h1>
+              <h1>Where to <em>next?</em></h1>
             )}
-            {places && places.toLowerCase() !== trip?.name.toLowerCase() && <p className="orbit-places">{places}</p>}
-            {trip && (
-              <p className="orbit-trip-dates">
-                {formatRange(trip.startDate, trip.endDate)} · {plural(dayCount(trip.startDate, trip.endDate), "day")}
-                {!coord && " · No map location"}
-              </p>
-            )}
+            {places && !trip?.name.toLowerCase().split(" · ").includes(places.toLowerCase()) && <p className="explore-places">{places}</p>}
           </div>
           {trip && (
-            <div className="orbit-stamp">
+            <div className="explore-action">
               <LocalTime zone={trip.timezone} />
-              {coord && <span>{formatCoord(coord)}</span>}
+              <Link to={href(trip) + (traveling ? "?experience=go" : "")}>
+                {traveling ? "Today’s briefing" : "View trip"} <ArrowRight size={26} aria-hidden />
+              </Link>
             </div>
           )}
-          <div {...sx(s.actions)}>
-            {trip && (
-              <Link {...sx(s.primary)} to={href(trip)+(traveling ? "?experience=go" : "")}>
-                {traveling ? "Today’s briefing" : "View trip"} <ArrowRight size={18} aria-hidden />
+          {!trip && !onDevice && (
+            <div className="explore-action">
+              <Link to="/trips/new">
+                Plan a trip <Plus size={24} aria-hidden />
               </Link>
-            )}
-            {!trip && !onDevice && (
-              <Link {...sx(s.primary)} to="/trips/new">
-                <Plus size={16} aria-hidden /> Plan a trip
-              </Link>
-            )}
-          </div>
+            </div>
+          )}
         </div>
-        <Globe trips={chronological} selected={trip} select={setId} />
+        <div className="explore-plate">
+          <Globe trips={chronological} selected={trip} select={setId} />
+          {coord && <span className="explore-coordinate">{formatCoord(coord)}</span>}
+          {trips.length > 1 && <span className="explore-bookmark" aria-hidden>{entryNumber(index)}</span>}
+        </div>
       </div>
       {trip && trips.length > 1 && (
         <label className="voy-years">
@@ -220,21 +228,22 @@ export default function Orbit({ trips, onDevice, href }: Props) {
         </label>
       )}
       {trip && (
-        <div {...sx(s.dock)}>
+        <div {...sx(s.dock, "explore-contents")}>
           {trips.length > 1 && (
-            <button type="button" aria-label="Previous trip" {...sx(s.arrow)} onClick={() => step(-1)}>
-              <ChevronLeft size={20} />
+            <button type="button" aria-label="Previous trip" className="explore-turn" onClick={() => step(-1)}>
+              <ArrowLeft size={21} aria-hidden />
             </button>
           )}
-          <div ref={rail} {...sx(s.rail)}>
-            {trips.map((t) => (
+          <div ref={rail} {...sx(s.rail, "explore-rail")}>
+            {trips.map((t, position) => (
               <button
                 type="button"
                 key={t.id}
                 aria-pressed={trip === t}
-                {...sx(s.item, t === trip && s.active)}
+                {...sx(s.item)}
                 onClick={() => setId(t.id)}
               >
+                <span aria-hidden className="explore-number">{entryNumber(position)}</span>
                 <span {...sx(s.label)}>
                   <span {...sx(s.name)}>{t.name}</span>
                   <span {...sx(s.range)}>{formatRange(t.startDate, t.endDate)}</span>
@@ -243,8 +252,8 @@ export default function Orbit({ trips, onDevice, href }: Props) {
             ))}
           </div>
           {trips.length > 1 && (
-            <button type="button" aria-label="Next trip" {...sx(s.arrow)} onClick={() => step(1)}>
-              <ChevronRight size={20} />
+            <button type="button" aria-label="Next trip" className="explore-turn" onClick={() => step(1)}>
+              <ArrowRight size={21} aria-hidden />
             </button>
           )}
         </div>

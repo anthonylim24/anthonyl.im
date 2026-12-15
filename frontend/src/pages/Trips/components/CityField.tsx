@@ -202,7 +202,7 @@ export function CityField({
           value={text}
           placeholder={values.length === 0 ? placeholder : "Add another"}
           {...sx(a.fieldBare)}
-          style={{ flex: `1 1 ${inputWidth}`, minWidth: inputWidth, minHeight: "2rem" }}
+          style={{ flex: `1 1 ${inputWidth}`, minWidth: inputWidth, minHeight: "var(--city-input-height, 2rem)" }}
           onChange={(event) => {
             setText(event.target.value)
             setOpen(true)

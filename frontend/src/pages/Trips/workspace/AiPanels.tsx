@@ -42,7 +42,7 @@ export function BriefFields({
   postcard?: boolean
 }) {
   return (
-    <div {...sx(a.stack)} style={{ gap: "1rem" }}>
+    <div {...sx(a.stack, "trips-brief")} style={{ gap: "1rem" }}>
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <legend {...sx(a.label)}>Pace</legend>
         <div {...sx(postcard ? c.pace : a.rowWrap)} role="radiogroup" aria-label="Pace">
@@ -61,7 +61,7 @@ export function BriefFields({
         </div>
       </fieldset>
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <legend {...sx(a.label)}>{postcard ? "Interests" : "Into"}</legend>
+        <legend {...sx(a.label)}>Interests</legend>
         <div {...sx(a.rowWrap)}>
           {INTEREST_OPTIONS.map((interest) => {
             const on = brief.interests.includes(interest)

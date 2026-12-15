@@ -12,7 +12,7 @@ export function Choice({ children, onClick, active, disabled, title }: {
   return <button type="button" {...sx(a.focusable,"voy-choice")} aria-pressed={active} disabled={disabled} onClick={onClick} title={title}>{children}</button>
 }
 
-export function Still({ item, city, seed }: { item?: ItineraryItem; city: string; seed: string }) {
+export function Still({ item, city, seed }: { item?: ItineraryItem; city: string; seed?: string }) {
   const photo = useStopPhoto(item && isLocated(item) ? {
     id:item.id, title:item.location.name || item.title, ...{ lat:item.location.lat, lng:item.location.lng },
     links:item.links, category:item.location.category,
@@ -20,5 +20,5 @@ export function Still({ item, city, seed }: { item?: ItineraryItem; city: string
   const [failed,setFailed] = useState("")
   return photo.status === "ready" && photo.url !== failed
     ? <img className="voy-photo" src={photo.url} alt="" loading="lazy" onError={() => setFailed(photo.url)} />
-    : <Postcard seed={seed} />
+    : seed ? <Postcard seed={seed} destinations={[city]} /> : null
 }

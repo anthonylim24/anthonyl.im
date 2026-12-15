@@ -147,7 +147,7 @@ function QuickToggle({ atlas, on, icon: Icon, label, disabled, onPress }: {
 }) {
   return (
     <button type="button" aria-pressed={on} disabled={disabled} {...sx(s.quickBtn, atlas && timetable.action, on && (atlas ? timetable.marked : s.quickOn))} onClick={onPress}>
-      <Icon size={13} strokeWidth={2} aria-hidden fill={on && Icon === Heart ? "currentColor" : "none"} />
+      <Icon size={atlas ? 13 : 16} strokeWidth={2} aria-hidden fill={on && Icon === Heart ? "currentColor" : "none"} />
       {label}
     </button>
   )
@@ -316,7 +316,7 @@ export const ItemCard = memo(function ItemCard({
         {pinned ? (
           <button
             type="button"
-            {...sx(s.marker, s.markerPinned, past && s.markerPast, active && s.markerActive)}
+            {...sx(s.marker, s.markerPinned, past && s.markerPast, active && s.markerActive, "trips-stop-marker")}
             aria-label={`Show ${item.title || "this stop"} on the map`}
             onClick={() => onLocate(item.id)}
           >
@@ -458,7 +458,7 @@ export const ItemCard = memo(function ItemCard({
         </div>
 
         {quick && (
-          <div {...sx(s.cardFoot, s.quick)} role="group" aria-label={`How ${item.title || "this stop"} went`}>
+          <div {...sx(s.cardFoot, s.quick, "trips-stop-actions")} role="group" aria-label={`How ${item.title || "this stop"} went`}>
             <QuickToggle atlas={atlas} on={item.status === "completed"} icon={Check} label="Done" disabled={locked} onPress={() => setStatus("completed")} />
             <QuickToggle atlas={atlas} on={skipped} icon={SkipForward} label="Skip" disabled={locked} onPress={() => setStatus("skipped")} />
             <QuickToggle

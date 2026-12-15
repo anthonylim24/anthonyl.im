@@ -21,7 +21,7 @@ export function Pace({ days, basePath }: { days: Row[]; basePath: string }) {
   const width = hours * 60
   const ticks = Array.from({ length: hours / 6 }, (_, i) => i * 6)
   return (
-    <div className="orbit-pace">
+    <div className="plan-pace">
       <p>Local time for each day. Stripes show estimated durations. Gaps allow for estimated travel between pinned stops.</p>
       <nav aria-label="Days">
         {rows.map(({ day, index, date, layout }) => {
@@ -33,20 +33,23 @@ export function Pace({ days, basePath }: { days: Row[]; basePath: string }) {
           const conflict = layout.conflicts[0]
           return (
             <Link key={day.id} to={path} aria-label={`Day ${index + 1}, ${date}, ${plural(day.items.length, "item")}`}>
-              <div>
-                <small>Day {index + 1} · {date}</small>
-                <h3>{day.title || day.city || `Day ${index + 1}`} <ArrowUpRight size={16} aria-hidden /></h3>
+              <div className="plan-pace-day">
+                <span className="plan-number" aria-hidden>{String(index + 1).padStart(2, "0")}</span>
+                <div>
+                  <small>{date}</small>
+                  <h3>{day.title || day.city || `Day ${index + 1}`} <ArrowUpRight size={16} aria-hidden /></h3>
+                </div>
               </div>
               <div>
-                <div className="orbit-scale" aria-hidden>
+                <div className="plan-scale" aria-hidden>
                   {ticks.map(hour => <span key={hour}>{hour >= 24 ? "+" : ""}{String(hour % 24).padStart(2, "0")}</span>)}
                 </div>
                 <svg viewBox={`0 0 ${width} 24`} preserveAspectRatio="none" aria-hidden>
                   {ticks.map(hour => <path key={hour} d={`M${hour * 60} 0v24`} stroke="currentColor" strokeOpacity=".35" strokeWidth="3" />)}
                   {blocks.map(block => (
                     <rect key={block.itemId} x={block.start} y={24 * block.lane / block.lanes}
-                      width={Math.max(6, block.end - block.start)} height={24 / block.lanes} rx={4}
-                      fill={block.estimated ? "url(#orbit-estimate)" : "var(--brand)"} />
+                      width={Math.max(6, block.end - block.start)} height={24 / block.lanes} rx={2}
+                      fill={block.estimated ? "url(#orbit-estimate)" : "var(--orbit-path)"} />
                   ))}
                 </svg>
                 <small>
@@ -54,7 +57,7 @@ export function Pace({ days, basePath }: { days: Row[]; basePath: string }) {
                   {layout.untimed.length > 0 && ` · ${layout.untimed.length} untimed`}
                 </small>
               </div>
-              <div>
+              <div className="plan-gap">
                 {conflict ? (
                   <strong><TriangleAlert size={16} aria-hidden /> {conflict.detail}</strong>
                 ) : gap ? (
@@ -70,7 +73,7 @@ export function Pace({ days, basePath }: { days: Row[]; basePath: string }) {
       <svg width="0" height="0" aria-hidden>
         <defs>
           <pattern id="orbit-estimate" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
-            <rect width="7" height="12" fill="var(--brand)" />
+            <rect width="7" height="12" fill="var(--orbit-path)" />
           </pattern>
         </defs>
       </svg>
