@@ -183,7 +183,7 @@ test("a single blank day keeps Maps grounding and respects explicit model choice
   expect(explicit.requests[0]?.thinking).toBe("low")
 })
 
-test("multi-day schedules, fixed bookings and detailed constraints use the fast planner with minimal thinking", async () => {
+test("multi-day schedules, fixed bookings and detailed constraints use the fast planner with low thinking", async () => {
   const fixed = tripOf(1)
   fixed.days[0]!.items.push({ id: "b", kind: "reservation", title: "Flight home", time: "20:20", status: "booked", createdBy: "user" })
   for (const input of [
@@ -195,7 +195,7 @@ test("multi-day schedules, fixed bookings and detailed constraints use the fast 
   ]) {
     const { requests, llm } = geminiFixture(complete)
     await generateItinerary({ ...input, llm })
-    expect(requests.every(r => r.url.includes(`/models/${GEMINI_MODEL}:`) && r.thinking === "minimal")).toBe(true)
+    expect(requests.every(r => r.url.includes(`/models/${GEMINI_MODEL}:`) && r.thinking === "low")).toBe(true)
   }
 })
 

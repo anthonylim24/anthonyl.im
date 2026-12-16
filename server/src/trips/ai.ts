@@ -1108,7 +1108,7 @@ export async function generateItinerary(args: {
       try {
         const parsed = salvageItinerary(
           await llm({
-            system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: "minimal",
+            system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: simpleDay && attempt === 0 ? "minimal" : "low",
             simpleDay: simpleDay && attempt === 0, signal: args.time.signal, deadlineAt: args.time.deadlineAt,
           }),
         )
@@ -1986,7 +1986,7 @@ export async function enhanceTrip(args: {
       system: ENHANCEMENT_SYSTEM,
       user: reviewPrompt({ trip, scope, dayId, days, focus: args.prompt, weather }),
       latLng: tripLatLngHint(trip, scope === "day" ? dayId : undefined) ?? undefined,
-      effort: "minimal",
+      effort: "low",
       signal,
       deadlineAt: args.deadlineAt,
     })
