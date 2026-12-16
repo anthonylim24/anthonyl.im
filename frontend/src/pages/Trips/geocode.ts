@@ -487,7 +487,8 @@ export function searchPlaces(
   getToken?: GetToken,
   anchors: TripAnchors = NO_ANCHORS,
 ): Promise<RankedPlaces> {
-  const key = `${query.trim().toLowerCase()}|${near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : ""}|${getToken ? "g" : "p"}|${anchors.towns.join(",")}|${anchors.points.length}`
+  const pointsKey = anchors.points.map((p) => `${p.lat.toFixed(2)},${p.lng.toFixed(2)}`).join(";")
+  const key = `${query.trim().toLowerCase()}|${near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : ""}|${getToken ? "g" : "p"}|${anchors.towns.join(",")}|${pointsKey}`
   const cached = readCache(placeCache, key)
   if (cached) return Promise.resolve(cached)
   return runPromise(searchPlacesEffect(query, near, signal, getToken, anchors))
