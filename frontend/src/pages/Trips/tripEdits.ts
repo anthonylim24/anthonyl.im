@@ -1,6 +1,7 @@
 import type { ConciergePlace } from "../../lib/conciergeGrounding"
 import { clockMinutes, dayStarts } from "./dayClock"
 import { LIMITS } from "./limits"
+import type { PlaceResult } from "./geocode"
 import { isToSchedule } from "./map/geo"
 import { addDays, daysBetween } from "./meta"
 import { reservationOf } from "./bookings/kinds"
@@ -18,6 +19,22 @@ export function makeItem(kind: ItemKind, title = ""): ItineraryItem {
     title,
     status: "none",
     createdBy: "user",
+  }
+}
+
+export function placeItem(place: PlaceResult): ItineraryItem {
+  return {
+    ...makeItem("place", place.name.slice(0, LIMITS.itemTitle)),
+    location: {
+      name: place.name.slice(0, LIMITS.locationName),
+      address: place.address?.slice(0, LIMITS.address),
+      lat: place.lat,
+      lng: place.lng,
+      category: place.category?.slice(0, 40),
+      ...(place.placeId && place.placeId.length <= 256 ? { placeId: place.placeId } : {}),
+      source: "user",
+      confidence: "high",
+    },
   }
 }
 
@@ -45,6 +62,15 @@ function insertBeforeParked(items: readonly ItineraryItem[], item: ItineraryItem
 /** Add an item before a stop or at the end of a day's plan (never under its "To schedule" heading). */
 export function addItem(days: TripDay[], dayId: string, item: ItineraryItem, before?: string): TripDay[] {
   return mapDay(days, dayId, (day) => ({ ...day, items: insertBeforeParked(day.items, item, before) }))
+}
+
+/** Use the skipped slot, never its booking, cost, or other details. */
+export function recordInstead(day: TripDay, skippedId: string, item: ItineraryItem): TripDay {
+  const at = day.items.findIndex((stop) => stop.id === skippedId)
+  const skipped = day.items[at]
+  if (skipped?.status !== "skipped" || day.items.length >= LIMITS.itemsPerDay) return day
+  const done: ItineraryItem = { ...item, status: "completed", time: skipped.time, endTime: skipped.endTime }
+  return { ...day, items: insertBeforeParked(day.items, done, day.items[at + 1]?.id) }
 }
 
 /**

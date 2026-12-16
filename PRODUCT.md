@@ -142,6 +142,8 @@ Inside a trip, Overview stays beside the scrollable dates. The six Atlas section
 
 Map numbers match the dated rows on Overview and the stop order inside a day. A hotel symbol sits above the check-in number. Hearts link saved places to their pins. Budget leads with the balance, Checklist pairs the count with progress and the recap groups memories by day.
 
+During a trip in Atlas or Orbit, Skip on a stop or the live overview asks “What did you do instead?” Choose a place, tap a quick activity or log your own words. The new stop appears as Done in the same time slot, with the skipped plan still visible. Dismissing the question keeps just the skip.
+
 ## Trips — Orbit experiment
 
 Atlas is the default. The Orbit switch in the Trips header and the command palette change the entire app on this device. Orbit starts in dark mode. Each design remembers its own light, dark or system preference. The retired Liquid Glass preference has no effect.

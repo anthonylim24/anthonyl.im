@@ -74,6 +74,7 @@ export interface ItemCardProps {
   past: boolean
   /** The day is today or already over: Done, Skip and Loved it show on the card. */
   lived: boolean
+  onSkipped: (dayId: string, itemId: string) => void
   /** Parked under "To schedule": giving it a time puts it on the route. */
   parked: boolean
   /** Takes the stop off its day into the trip's ideas; absent where that can't be done. */
@@ -169,6 +170,7 @@ export const ItemCard = memo(function ItemCard({
   rainCode,
   past,
   lived,
+  onSkipped,
   parked,
   onSaveForLater,
   ideasFull = false,
@@ -209,6 +211,7 @@ export const ItemCard = memo(function ItemCard({
   const setStatus = (status: "completed" | "skipped") => {
     const next = toggledStatus(item, status)
     patch({ status: next })
+    if (next === "skipped") onSkipped(dayId, item.id)
     onAnnounce?.(`${item.title || "Stop"}: ${next === status ? STATUS_LABEL[status].toLowerCase() : "back on the plan"}.`)
   }
   const cardMenu: MenuItem[] = [
