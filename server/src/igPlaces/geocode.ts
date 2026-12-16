@@ -101,12 +101,10 @@ function googlePassesQualityBar(p: VotedPlace, g: GoogleResult): boolean {
   // A Korean post that resolves outside Korea is a same-name venue
   // elsewhere. Posts from anywhere else are not held to that box.
   if (expectsKorea(p) && !withinKoreaBbox(g.lat, g.lng)) return false;
-  const foodOrDrink = p.category === 'restaurant' || p.category === 'cafe' || p.category === 'bar';
-  if (foodOrDrink && g.userRatingCount < 10) {
-    // Google can return the local-script name we queried instead of the translation.
-    const googleName = canonicalize(g.name);
-    if (googleName && p.name_romanized && canonicalize(p.name_romanized) === googleName) return true;
-    return levenshteinDistance(canonicalize(p.name), googleName) <= 1;
+  if (p.category === 'restaurant' || p.category === 'cafe' || p.category === 'bar') {
+    if (g.userRatingCount < 10 && levenshteinDistance(canonicalize(p.name), canonicalize(g.name)) > 1) {
+      return false;
+    }
   }
   return true;
 }

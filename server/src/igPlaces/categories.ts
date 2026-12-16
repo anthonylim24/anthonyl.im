@@ -14,10 +14,9 @@ const criteria: Record<IgPlaceCategory, string> = {
   other: 'No clear evidence for any category above, including transit and public services.',
 };
 
-// Only reconsider the catch-all. A post costs at most one request, after the
-// extraction cap and before the geocoder uses category to narrow its search.
+// Only reconsider the catch-all. A post costs at most one request after deduplication.
 export function createCategoryRefiner(apiKey: string, fetchImpl: typeof fetch = fetch) {
-  return async (places: VotedPlace[], signal?: AbortSignal): Promise<VotedPlace[]> => {
+  return async <T extends VotedPlace>(places: T[], signal?: AbortSignal): Promise<T[]> => {
     const unknown = places.flatMap((place, i) => place.category === 'other' ? [{
       id: `p${i}`, name: place.name.slice(0, 160), quote: place.supporting_quote.slice(0, 300),
     }] : []);

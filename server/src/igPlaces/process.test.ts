@@ -1,6 +1,7 @@
 // server/src/igPlaces/process.test.ts
 import { test, expect, describe, mock } from 'bun:test';
 import { createCategoryRefiner } from './categories';
+import { createGeocoder } from './geocode';
 import { createProcessor } from './process';
 import { createGeminiExtractor } from './gemini';
 import { MAX_PLACES_PER_POST, NonRetryableError, WorkerDraining, type PostPayload, type VotedPlace, type EnrichedPlace } from './types';
@@ -47,13 +48,13 @@ describe('process', () => {
     expect(broken.fail).not.toHaveBeenCalled();
   });
 
-  test('refines only unknown categories in one batch before geocoding, keeping uncertain places', async () => {
+  test('refines unknown categories in one batch after geocoding without changing pins', async () => {
     const bodies: string[] = [];
     const fetchImpl = (async (_url: string, init: RequestInit) => {
       bodies.push(String(init.body));
       const probabilities = { restaurant: 0, cafe: 0, bar: 0, shopping: 0, activity: 0, hotel: 0, landmark: 0 };
       return Response.json({ answers: {
-        p1: { type: 'choice', choice: 'hotel', probabilities: { ...probabilities, hotel: 0.95, other: 0.05 } },
+        p1: { type: 'choice', choice: 'cafe', probabilities: { ...probabilities, cafe: 0.95, other: 0.05 } },
         p2: { type: 'choice', choice: 'bar', probabilities: { ...probabilities, bar: 0.6, other: 0.4 } },
       } });
     }) as unknown as typeof fetch;
@@ -61,7 +62,7 @@ describe('process', () => {
     expect(await refineCategories([voted])).toEqual([voted]);
     const places: VotedPlace[] = [
       voted,
-      { ...voted, name: 'Stay', category: 'other', supporting_quote: 'overnight stay' },
+      { ...voted, name: 'Sunlight Cafe', name_romanized: '솔빛 다방', category: 'other', supporting_quote: 'espresso' },
       { ...voted, name: 'Next', category: 'other' },
     ];
     const saved: EnrichedPlace[] = [];
@@ -69,7 +70,13 @@ describe('process', () => {
       fetchPost: async () => payload, upsertPost: async () => 99,
       buildBundle: async () => ({ caption: 'cap', hashtags: [], mentions: [], preExtractedPlaces: places }),
       extract: async () => [], refineCategories,
-      geocode: async (place) => ({ ...enriched, ...place }),
+      geocode: createGeocoder({
+        googleLookup: async (query) => query.name === 'Sunlight Cafe' ? {
+          place_id: 'GP', name: '솔빛 다방', address: 'Seoul', lat: 37.5, lng: 127,
+          types: ['cafe'], rating: 4, userRatingCount: 2, phone: null,
+        } : null,
+        kakaoLookup: async () => null,
+      }),
       savePlaces: async (_id, _user, rows) => { saved.push(...rows); },
       complete: async () => {}, fail: async () => {}, setStep: async () => {}, log: async () => {},
     });
@@ -77,7 +84,8 @@ describe('process', () => {
     expect(bodies).toHaveLength(1);
     expect(Object.keys(JSON.parse(bodies[0]!).questions)).toEqual(['p1', 'p2']);
     expect(bodies[0]).not.toContain(voted.name);
-    expect(saved.map(p => p.category)).toEqual(['cafe', 'hotel', 'other']);
+    expect(saved.map(p => p.category)).toEqual(['cafe', 'cafe', 'other']);
+    expect(saved[1]).toMatchObject({ geocode_source: 'google', google_place_id: 'GP', lat: 37.5, lng: 127 });
     expect(places[1]!.category).toBe('other');
   });
 
