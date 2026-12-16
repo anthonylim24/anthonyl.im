@@ -73,6 +73,20 @@ describe('createGeocoder', () => {
     expect(out.confidence_band).toBe('low');
   });
 
+  test('a low-review local name match keeps its pin after refinement from other to cafe', async () => {
+    const geocode = createGeocoder({
+      googleLookup: async () => ({
+        place_id: 'GP', name: '어니언 성수', address: 'Seoul', lat: 37.5447, lng: 127.0556,
+        types: ['cafe'], rating: 4, userRatingCount: 2, phone: null,
+      }),
+      kakaoLookup: async () => null,
+    });
+    for (const category of ['other', 'cafe'] as const) {
+      const pin = await geocode({ ...base, category }, undefined);
+      expect(pin).toMatchObject({ geocode_source: 'google', lat: 37.5447, lng: 127.0556 });
+    }
+  });
+
   test('google fails quality bar (rating<10) → falls to kakao', async () => {
     const g = createGeocoder({
       googleLookup: mock(async () => ({
