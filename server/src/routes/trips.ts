@@ -451,6 +451,10 @@ export function createTripsRouter(deps: TripsRouterDeps) {
     const mine = await deps.store.listVisible(userId)
     const visible = mine.filter((t) => canView(accessFor(t, userId)))
     visible.sort((a, b) => b.startDate.localeCompare(a.startDate))
+    const etag = `W/"list:${visible.map((t) => `${t.id}@${t.updatedAt}`).join(",")}"`
+    c.header("ETag", etag)
+    c.header("Cache-Control", "private, no-cache")
+    if (c.req.header("If-None-Match") === etag) return c.body(null, 304)
     return c.json({ trips: visible.map((t) => summarize(t, userId)) })
   })
 
@@ -522,6 +526,10 @@ export function createTripsRouter(deps: TripsRouterDeps) {
   trips.get("/:id", async (c) => {
     const result = await loadTrip(c, c.req.param("id"))
     if ("error" in result) return result.error
+    const etag = `W/"trip:${result.trip.id}:${result.trip.updatedAt}:${result.access}"`
+    c.header("ETag", etag)
+    c.header("Cache-Control", "private, no-cache")
+    if (c.req.header("If-None-Match") === etag) return c.body(null, 304)
     return c.json({ trip: present(result.trip, result.access), access: result.access })
   })
 

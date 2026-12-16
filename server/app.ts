@@ -5,6 +5,7 @@ import { config } from "./src/config";
 import { REVIEW_SWEEP_MS } from "./src/trips/reviewWorker";
 import { onShutdown } from "./src/shutdown";
 import { clientKey, createRateLimit } from "./src/middleware/rateLimit";
+import { gzipCompress } from "./src/middleware/compress";
 import { checkPreviewClerkKeys } from "./src/middleware/clerkAuth";
 import { bootIgWorker } from "./src/igPlaces/wire";
 import { createAgentSessionRouter } from "./src/routes/agentSession";
@@ -43,6 +44,7 @@ const commonMiddleware = [
   traceRequests(),
   requestLog(),
   ...securityHeaders,
+  gzipCompress(),
   prettyJSON(),
   cors({
     origin: config.corsOrigin,

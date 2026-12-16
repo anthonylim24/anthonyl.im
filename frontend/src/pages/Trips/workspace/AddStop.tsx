@@ -10,7 +10,7 @@ import { extractInstagramUrls } from "../instagram/instagram"
 import { IgGlyph } from "../instagram/IgGlyph"
 import { itemIcon } from "../meta"
 import type { LngLat } from "../map/geo"
-import { makeItem } from "../tripEdits"
+import { makeItem, placeItem } from "../tripEdits"
 import type { ItineraryItem } from "../types"
 import { a } from "../atlas.stylex"
 import { ws as s } from "../workspace.stylex"
@@ -25,22 +25,6 @@ import { composing } from "@/lib/ime"
 // the map the moment you pick one); the same text can instead become a note,
 // a booking, or a heading. An Instagram link is handed to the import sheet,
 // which pins every place the post names.
-
-function placeItem(place: PlaceResult): ItineraryItem {
-  return {
-    ...makeItem("place", place.name),
-    location: {
-      name: place.name,
-      address: place.address,
-      lat: place.lat,
-      lng: place.lng,
-      category: place.category,
-      ...(place.placeId ? { placeId: place.placeId } : {}),
-      source: "user",
-      confidence: "high",
-    },
-  }
-}
 
 type PlainKind = "place" | "note" | "reservation" | "section"
 

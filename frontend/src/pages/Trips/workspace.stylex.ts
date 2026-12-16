@@ -59,6 +59,8 @@ const NARROW = "@media (max-width: 1023.98px)"
 const WIDE = "@media (min-width: 1024px)"
 /** Where the compact trip header gives way (`headCompactHide`). */
 const PHONE_W = "@media (max-width: 639.98px)"
+const insteadTop = "calc(var(--instead-offset, 0px) + var(--instead-inset))"
+const insteadHeight = "calc(var(--instead-height, 100dvh) - var(--instead-inset) - 1rem)"
 const ring = "0 0 0 2px var(--trips-canvas), 0 0 0 4px var(--brand-ring)"
 /** A ::after inset for a 44px-tall hit band whatever the border (insets count from the padding box). */
 const band44 = "calc((100% - 2.75rem) / 2)"
@@ -993,6 +995,69 @@ export const ws = stylex.create({
   sheetMorePanel: { order: -1, flexBasis: "100%", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" },
   sheetMoreWide: { gridColumn: "1 / -1" },
   sheetDone: { paddingInline: "1rem" },
+
+  // Keep the field above the phone keyboard and still as matches arrive.
+  instead: {
+    gap: "1rem",
+    padding: "1.5rem 1.5rem 0.75rem",
+    overflowY: "auto",
+    overscrollBehavior: "contain",
+    "@media (min-width: 640px)": {
+      "--instead-inset": "min(calc(var(--instead-height, 100dvh) * 0.2), 10rem)",
+      top: insteadTop,
+      maxHeight: insteadHeight,
+      translate: "-50% 0",
+    },
+    [PHONE_W]: {
+      insetInline: "0.75rem",
+      "--instead-inset": "max(1rem, env(safe-area-inset-top))",
+      top: insteadTop,
+      maxHeight: insteadHeight,
+      bottom: "auto",
+      borderRadius: "1.25rem",
+      paddingInline: "1rem",
+    },
+  },
+  skippedContext: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
+    margin: 0,
+    color: "var(--trips-ink-secondary)",
+    fontSize: "0.875rem",
+  },
+  insteadComposer: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "0.75rem" },
+  insteadField: {
+    padding: "0.25rem 0.25rem 0.25rem 0.75rem",
+    backgroundColor: "var(--trips-raised)",
+    color: "var(--trips-ink-secondary)",
+    borderRadius: "var(--trips-radius)",
+    boxShadow: "inset 0 0 0 1px var(--trips-line-strong)",
+    ":focus-within": { boxShadow: "0 0 0 2px var(--brand-ring)" },
+  },
+  insteadInput: {
+    minWidth: 0,
+    height: "2.75rem",
+    "::placeholder": { color: "var(--trips-ink-secondary)" },
+  },
+  logButton: { flexShrink: 0, paddingInline: "0.875rem", borderRadius: "var(--trips-radius-sm)" },
+  activities: { display: "flex", flexWrap: "wrap", gap: "0.5rem" },
+  activity: { flex: "1 0 auto", paddingInline: "0.375rem", gap: "0.375rem", fontSize: "0.8125rem" },
+  insteadResults: {
+    margin: 0,
+    padding: 0,
+    listStyle: "none",
+    "@media (min-width: 640px) and (min-height: 640px)": {
+      maxHeight: "min(30dvh, 16rem)",
+      overflowY: "auto",
+    },
+  },
+  insteadResult: {
+    paddingBlock: "0.625rem",
+    [HOVER]: { ":hover": { backgroundColor: "var(--trips-wash)" } },
+  },
+  placeContext: { display: "block", color: "var(--trips-ink-secondary)" },
+  justSkip: { alignSelf: "center", fontSize: "0.875rem" },
 
   // ── Add composer ──────────────────────────────────────
   composer: { position: "relative" },

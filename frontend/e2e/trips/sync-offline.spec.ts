@@ -424,17 +424,30 @@ test('the Now card names the stop under way and the next one, and Done marks the
   }
 })
 
-test('Skip on the Now card marks the next stop skipped and moves on to the one after', async ({ page, request }) => {
+test('Skip on the Now card logs a place in the skipped slot and moves on to the next stop', async ({ page, request }) => {
   const { trip, plan } = await seedLiveTrip(request)
   try {
+    const cafe = { id: 'cafe', name: 'Ueno Cafe', context: 'Tokyo', lat: 35.71, lng: 139.77 }
+    await page.route('https://photon.komoot.io/api/**', route => route.fulfill({ json: { features: [] } }))
+    await page.route('**/api/places/search?*', route => route.fulfill({ json: { places: [cafe] } }))
     await page.goto(`/trips/${trip.id}`)
     const card = nowCard(page)
     await card.getByRole('button', { name: 'More for Harbor walk' }).click()
     await page.getByRole('menuitem', { name: 'Skip' }).click()
 
+    const prompt = page.getByRole('dialog', { name: 'What did you do instead?' })
+    const input = prompt.getByRole('combobox')
+    await expect(input).toBeFocused()
+    await input.fill('Ueno')
+    await prompt.getByRole('option', { name: /Ueno Cafe/ }).click()
+    await expect(prompt).toBeHidden()
     await expect(card.getByRole('link', { name: 'Old town museum', exact: true })).toBeVisible()
     await expect(saveLine(page)).toHaveText('Saved')
     const saved = await readTrip(request, trip.id)
+    expect(itemsOf(saved, 0)[2]).toMatchObject({
+      title: cafe.name, time: plan.next.time, endTime: plan.next.endTime, status: 'completed',
+      location: { lat: cafe.lat, lng: cafe.lng },
+    })
     expect(itemsOf(saved, 0).find((i) => i.id === plan.next.id)?.status).toBe('skipped')
     expect(itemsOf(saved, 0).find((i) => i.id === plan.current.id)?.status, 'the stop under way is untouched').toBe('none')
   } finally {

@@ -203,7 +203,7 @@ const googleEffect = Effect.fn("Geocode.google")(function* (
     params.set("lat", near.lat.toFixed(2))
     params.set("lng", near.lng.toFixed(2))
   }
-  const res = yield* fetchApi(`/api/places/search?${params}`, { headers: bearerHeaders(token), signal, cache: "no-store" })
+  const res = yield* fetchApi(`/api/places/search?${params}`, { headers: bearerHeaders(token), signal })
   if (!res.ok) return [] as PlaceResult[]
   const body = yield* parseJson<{ places?: unknown }>(res)
   if (!Array.isArray(body.places)) return [] as PlaceResult[]
@@ -431,9 +431,47 @@ const swallowAbort = <T,>(fallback: T) =>
     throw err
   }
 
+const GEOCODE_TTL_MS = 5 * 60_000
+const GEOCODE_MAX_ENTRIES = 100
+const cityCache = new Map<string, { at: number; data: CityResult[] }>()
+const placeCache = new Map<string, { at: number; data: RankedPlaces }>()
+
+function readCache<T>(cache: Map<string, { at: number; data: T }>, key: string): T | undefined {
+  const hit = cache.get(key)
+  if (!hit) return undefined
+  if (Date.now() - hit.at >= GEOCODE_TTL_MS) {
+    cache.delete(key)
+    return undefined
+  }
+  return hit.data
+}
+
+function writeCache<T>(cache: Map<string, { at: number; data: T }>, key: string, data: T): void {
+  while (cache.size >= GEOCODE_MAX_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+  cache.set(key, { at: Date.now(), data })
+}
+
+/** Test seam. */
+export function resetGeocodeCache(): void {
+  cityCache.clear()
+  placeCache.clear()
+}
+
 /** Cities matching `query`. Rejects when the search itself fails (offline, an error status); an abort resolves to []. */
 export function searchCities(query: string, signal?: AbortSignal): Promise<CityResult[]> {
-  return runPromise(searchCitiesEffect(query, signal)).catch(swallowAbort<CityResult[]>([]))
+  const key = query.trim().toLowerCase()
+  const cached = readCache(cityCache, key)
+  if (cached) return Promise.resolve(cached)
+  return runPromise(searchCitiesEffect(query, signal))
+    .then((res) => {
+      if (!signal?.aborted) writeCache(cityCache, key, res)
+      return res
+    })
+    .catch(swallowAbort<CityResult[]>([]))
 }
 
 /**
@@ -449,7 +487,16 @@ export function searchPlaces(
   getToken?: GetToken,
   anchors: TripAnchors = NO_ANCHORS,
 ): Promise<RankedPlaces> {
-  return runPromise(searchPlacesEffect(query, near, signal, getToken, anchors)).catch(swallowAbort<RankedPlaces>({ places: [], lead: 0 }))
+  const pointsKey = anchors.points.map((p) => `${p.lat.toFixed(2)},${p.lng.toFixed(2)}`).join(";")
+  const key = `${query.trim().toLowerCase()}|${near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : ""}|${getToken ? "g" : "p"}|${anchors.towns.join(",")}|${pointsKey}`
+  const cached = readCache(placeCache, key)
+  if (cached) return Promise.resolve(cached)
+  return runPromise(searchPlacesEffect(query, near, signal, getToken, anchors))
+    .then((res) => {
+      if (!signal?.aborted) writeCache(placeCache, key, res)
+      return res
+    })
+    .catch(swallowAbort<RankedPlaces>({ places: [], lead: 0 }))
 }
 
 export function cityLabel(city: Pick<CityResult, "name" | "region" | "country">): string {

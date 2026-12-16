@@ -103,6 +103,8 @@
       outline: 2px solid var(--brand-ring);
       outline-offset: 2px;
     }
+    /* The entire search field already carries the focus ring. */
+    & .trips .trips-instead-input:focus-visible {outline:none;}
     & .trips :is(input,textarea,select)::placeholder { color:var(--trips-ink-faint); }
     & .trips :is(input,textarea,select):not([type=checkbox],[type=radio]) { caret-color: var(--brand); }
     & .trips :is(input[type=checkbox],input[type=radio]) {accent-color:var(--brand);}

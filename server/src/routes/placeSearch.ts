@@ -91,6 +91,7 @@ export function createPlaceSearchRouter(deps: PlaceSearchRouterDeps) {
     if (near === "invalid") return c.json({ error: "lat and lng must be a point on the globe" }, 400)
     if (!deps.search) return c.json({ error: "place search unavailable" }, 503)
     try {
+      c.header("Cache-Control", "private, max-age=300")
       return c.json({ places: await deps.search({ query, near, signal: c.req.raw.signal }) })
     } catch (err) {
       if (c.req.raw.signal.aborted) return clientGone()
@@ -104,6 +105,7 @@ export function createPlaceSearchRouter(deps: PlaceSearchRouterDeps) {
     if (typeof query === "string") return c.json({ error: query }, 400)
     if (!deps.details) return c.json({ error: "place details unavailable" }, 503)
     try {
+      c.header("Cache-Control", "private, max-age=3600")
       return c.json({ place: await deps.details(query, c.req.raw.signal) })
     } catch (err) {
       if (c.req.raw.signal.aborted) return clientGone()
