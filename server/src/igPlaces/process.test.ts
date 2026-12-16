@@ -392,6 +392,57 @@ describe('process', () => {
     expect(geminiPrimaryExtract).toHaveBeenCalledTimes(1);
     expect(extract).not.toHaveBeenCalled();
   });
+
+  test('hasVenueMention=false skips gpt-oss-120b backup on 0-place Gemini result and useless comments', async () => {
+    const geminiPrimaryExtract = mock(async () => []);
+    const geminiExtract = mock(async () => []);
+    const extract = mock(async () => [voted]);
+    const hasVenueMention = mock(async () => false);
+    const proc = createProcessor({
+      fetchPost: mock(async () => ({ ...payload, url: 'https://www.instagram.com/p/A' })),
+      upsertPost: mock(async () => 99),
+      buildBundle: mock(async () => ({ caption: 'Wait till the end!', hashtags: [], mentions: [] })),
+      extract,
+      geminiPrimaryExtract,
+      geminiExtract,
+      hasVenueMention,
+      fetchComments: mock(async () => [{ id: '1', text: 'OMG where is this??', likesCount: 5 }]),
+      geocode: mock(async () => enriched),
+      savePlaces: mock(async () => undefined),
+      complete: mock(async () => undefined),
+      fail: mock(async () => undefined),
+      setStep: mock(async () => undefined),
+      log: mock(async () => undefined),
+    });
+    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A', skipVideo: true } as any);
+    expect(geminiPrimaryExtract).toHaveBeenCalledTimes(1);
+    expect(hasVenueMention).toHaveBeenCalledTimes(2);
+    expect(extract).not.toHaveBeenCalled();
+    expect(geminiExtract).not.toHaveBeenCalled();
+  });
+
+  test('hasVenueMention is bypassed when geminiPrimaryExtract throws so gpt-oss-120b still acts as error fallback', async () => {
+    const geminiPrimaryExtract = mock(async () => { throw new Error('gemini 500'); });
+    const extract = mock(async () => [voted]);
+    const hasVenueMention = mock(async () => false);
+    const proc = createProcessor({
+      fetchPost: mock(async () => payload),
+      upsertPost: mock(async () => 99),
+      buildBundle: mock(async () => ({ caption: 'cap', hashtags: [], mentions: [] })),
+      extract,
+      geminiPrimaryExtract,
+      hasVenueMention,
+      geocode: mock(async () => enriched),
+      savePlaces: mock(async () => undefined),
+      complete: mock(async () => undefined),
+      fail: mock(async () => undefined),
+      setStep: mock(async () => undefined),
+      log: mock(async () => undefined),
+    });
+    await proc({ id: 1, userId: 'u', url: 'x', dedupeKey: 'https://www.instagram.com/p/A', skipVideo: true } as any);
+    expect(extract).toHaveBeenCalledTimes(1);
+    expect(hasVenueMention).not.toHaveBeenCalled();
+  });
 });
 
 describe('process: the last-resort Gemini read', () => {
