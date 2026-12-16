@@ -17,6 +17,24 @@ import type { Trip } from "../types"
 import { ws as s } from "../workspace.stylex"
 import { InsteadField } from "./InsteadField"
 
+// The phone keyboard can shrink and pan the visual viewport without changing dvh.
+function fitToViewport(description: HTMLElement | null) {
+  const dialog = description?.closest<HTMLElement>('[role="dialog"]')
+  const viewport = window.visualViewport
+  if (!dialog || !viewport) return
+  const sync = () => {
+    dialog.style.setProperty("--instead-height", `${viewport.height}px`)
+    dialog.style.setProperty("--instead-offset", `${viewport.offsetTop}px`)
+  }
+  sync()
+  viewport.addEventListener("resize", sync)
+  viewport.addEventListener("scroll", sync)
+  return () => {
+    viewport.removeEventListener("resize", sync)
+    viewport.removeEventListener("scroll", sync)
+  }
+}
+
 // The row or the live menu can disappear as soon as the skip lands. Keep
 // the prompt on the panel and look up the stop in the latest document.
 export function useInsteadPrompt(trip: Trip, update: UpdateDay | undefined) {
@@ -38,7 +56,7 @@ export function useInsteadPrompt(trip: Trip, update: UpdateDay | undefined) {
           content={[a.dialog, s.instead, "trips-ui-sheet"]}
           returnFocus={() => document.getElementById("trips-main")}
         >
-          <DialogPrimitive.Description {...sx(s.skippedContext)}>
+          <DialogPrimitive.Description ref={fitToViewport} {...sx(s.skippedContext)}>
             <SkipForward size={16} aria-hidden {...sx(a.noShrink, a.accentText)} />
             <span {...sx(a.truncate)}>Skipped {stopTitle(stop)}</span>
             {stop.time && <span {...sx(a.mono, a.noShrink)}>{formatClock(stop.time)}</span>}

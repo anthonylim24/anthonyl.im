@@ -59,6 +59,8 @@ const NARROW = "@media (max-width: 1023.98px)"
 const WIDE = "@media (min-width: 1024px)"
 /** Where the compact trip header gives way (`headCompactHide`). */
 const PHONE_W = "@media (max-width: 639.98px)"
+const insteadTop = "calc(var(--instead-offset, 0px) + var(--instead-inset))"
+const insteadHeight = "calc(var(--instead-height, 100dvh) - var(--instead-inset) - 1rem)"
 const ring = "0 0 0 2px var(--trips-canvas), 0 0 0 4px var(--brand-ring)"
 /** A ::after inset for a 44px-tall hit band whatever the border (insets count from the padding box). */
 const band44 = "calc((100% - 2.75rem) / 2)"
@@ -999,14 +1001,18 @@ export const ws = stylex.create({
     gap: "1rem",
     padding: "1.5rem 1.5rem 0.75rem",
     overflowY: "auto",
+    overscrollBehavior: "contain",
     "@media (min-width: 640px)": {
-      top: "min(20dvh, 10rem)",
+      "--instead-inset": "min(calc(var(--instead-height, 100dvh) * 0.2), 10rem)",
+      top: insteadTop,
+      maxHeight: insteadHeight,
       translate: "-50% 0",
-      maxHeight: "calc(80dvh - 1rem)",
     },
-    "@media (max-width: 639.98px)": {
+    [PHONE_W]: {
       insetInline: "0.75rem",
-      top: "max(1rem, env(safe-area-inset-top))",
+      "--instead-inset": "max(1rem, env(safe-area-inset-top))",
+      top: insteadTop,
+      maxHeight: insteadHeight,
       bottom: "auto",
       borderRadius: "1.25rem",
       paddingInline: "1rem",
@@ -1041,9 +1047,10 @@ export const ws = stylex.create({
     margin: 0,
     padding: 0,
     listStyle: "none",
-    maxHeight: "min(30dvh, 16rem)",
-    overflowY: "auto",
-    overscrollBehavior: "contain",
+    "@media (min-width: 640px) and (min-height: 640px)": {
+      maxHeight: "min(30dvh, 16rem)",
+      overflowY: "auto",
+    },
   },
   insteadResult: {
     paddingBlock: "0.625rem",
