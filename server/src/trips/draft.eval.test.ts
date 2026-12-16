@@ -223,6 +223,25 @@ test("a blocked single-day request does not retry with another model", async () 
   expect(requests).toHaveLength(1)
 })
 
+test("when the Gemini 4 planner is unavailable on a key (404/403), multi-day planning falls back to GEMINI_MODEL", async () => {
+  if (process.env.GEMINI_MODEL?.trim()) return
+  for (const status of [404, 403]) {
+    const urls: string[] = []
+    const llm = createGeminiLlm("k", (async (url) => {
+      const s = String(url)
+      urls.push(s)
+      if (s.includes(`/models/${GEMINI_PLANNER_MODEL}:`)) {
+        return new Response("model not available", { status })
+      }
+      return complete()
+    }) as typeof fetch)
+    const plan = await generateItinerary({ trip: tripOf(2), llm })
+    expect(plan.days[0]?.items.map(i => i.title)).toEqual(["Tile Workshop", "Sandwich Market"])
+    expect(urls[0]).toContain(`/models/${GEMINI_PLANNER_MODEL}:`)
+    expect(urls[1]).toContain(`/models/${GEMINI_MODEL}:`)
+  }
+})
+
 test("a slow geocoder does not stall a seventh place, and identical queries share one answer", async () => {
   const items: ItineraryItem[] = ["Slow", "B", "C", "D", "E", "F", "G", "G"].map((title, i) => ({
     id: String(i), kind: "place", title, location: { name: title, source: "ai" }, status: "none", createdBy: "ai",

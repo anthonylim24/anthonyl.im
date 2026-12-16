@@ -359,9 +359,9 @@ export function createGeminiLlm(
       if (mode === "json") generationConfig.responseMimeType = "application/json"
       const tools = toolsForGeminiMode(mode)
       const timeout = modeTimeoutMs({ first, perRequestMs, deadlineAt })
-      const requestOnce = () =>
+      const requestOnce = (m: string) =>
         fetchGeminiWithTransientRetry(
-          `${GEMINI_BASE}/models/${targetModel}:generateContent`,
+          `${GEMINI_BASE}/models/${m}:generateContent`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -370,20 +370,26 @@ export function createGeminiLlm(
               contents: [{ role: "user", parts: [{ text: user }] }],
               ...(tools ? { tools } : {}),
               ...(toolConfig && toolsIncludeMaps(tools) ? { toolConfig } : {}),
-              generationConfig,
+              generationConfig: { ...generationConfig, thinkingConfig: geminiThinking(level, m) },
             }),
             signal: requestSignal(signal, quick ? Math.min(timeout, 45_000) : timeout),
           },
           fetchImpl,
         )
 
-      let res = await requestOnce()
+      let activeModel = targetModel
+      let res = await requestOnce(activeModel)
+      if (!explicitModel && activeModel === GEMINI_PLANNER_MODEL && (res.status === 404 || res.status === 403)) {
+        await res.text().catch(() => {})
+        activeModel = GEMINI_MODEL
+        res = await requestOnce(activeModel)
+      }
       if (!quick && res.status === 429) {
         await res.text().catch(() => {})
         const raw = Number(res.headers.get("retry-after"))
         const waitMs = Number.isFinite(raw) && raw > 0 ? Math.min(raw * 1000, 4_000) : 200
         await delay(waitMs, signal)
-        res = await requestOnce()
+        res = await requestOnce(activeModel)
       }
       if (!res.ok) {
         const body = await res.text().catch(() => "")
