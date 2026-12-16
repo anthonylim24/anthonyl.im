@@ -6,13 +6,13 @@ const answer = (choice: string, jelly = choice === "jelly" ? 0.9 : 0.1) =>
   new Response(JSON.stringify({ answers: { intent: { type: "choice", choice, confidence: 0.9, probabilities: { anthony: 1 - jelly, jelly } } } }));
 
 describe("routeLimModel (Decision 2)", () => {
-  test("questions about Anthony go to Hydrogen, playing with the jelly to Neon", async () => {
+  test("questions about Anthony go to the anthony route, playing with the jelly to the jelly route", async () => {
     const anthony = await routeLimModel({ prompt: "Where has he worked?", world, apiKey: "K", fetchImpl: (async () => answer("anthony")) as unknown as typeof fetch });
     expect(anthony).toMatchObject({ model: ANTHONY_MODEL, route: "anthony", via: "gemini-decision-2" });
-    expect(ANTHONY_MODEL).toBe("gemini-4-hydrogen");
+    expect(ANTHONY_MODEL).toBe("gemini-3.5-flash-lite");
     const jelly = await routeLimModel({ prompt: "kick the ball", world, apiKey: "K", fetchImpl: (async () => answer("jelly")) as unknown as typeof fetch });
     expect(jelly).toMatchObject({ model: JELLY_MODEL, route: "jelly", via: "gemini-decision-2", pJelly: 0.9 });
-    expect(JELLY_MODEL).toBe("gemini-4-neon");
+    expect(JELLY_MODEL).toBe("gemini-3.5-flash-lite");
   });
 
   test("sends one Choice question with the message, recent turns and the world", async () => {

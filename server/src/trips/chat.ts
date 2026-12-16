@@ -579,7 +579,7 @@ export async function tripForecast(
   trip: Trip,
   today: string,
   fetchWeather: WeatherFetcher,
-  waitMs = 350,
+  waitMs = 150,
 ): Promise<DayForecast[]> {
   const horizon = new Date(Date.parse(`${today}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10)
   const dates = trip.days.map((d) => d.date).filter((date) => date >= today && date <= horizon)
@@ -631,7 +631,7 @@ export function cleanFollowups(raw: unknown, question: string): string[] {
   return out.slice(0, 3)
 }
 
-const FOLLOWUPS_MODEL = "gemini-4-hydrogen"
+const FOLLOWUPS_MODEL = "gemini-3.5-flash-lite"
 
 /** Best-effort follow-up chips after the answer has streamed. */
 export async function generateFollowups(args: {
@@ -667,9 +667,8 @@ export async function generateFollowups(args: {
         generationConfig: {
           responseMimeType: "application/json",
           responseSchema: { type: "ARRAY", items: { type: "STRING" } },
-          // Thinking tokens count against the cap.
-          maxOutputTokens: 1024,
-          thinkingConfig: geminiThinking("low"),
+          maxOutputTokens: 256,
+          thinkingConfig: geminiThinking("minimal", FOLLOWUPS_MODEL),
         },
       }),
       signal: args.signal ? AbortSignal.any([args.signal, deadline]) : deadline,
@@ -890,8 +889,7 @@ export async function streamTripChat(c: Context, args: StreamTripChatArgs): Prom
                 generationConfig: {
                   // Includes thinking tokens: leave real room.
                   maxOutputTokens: 8192,
-                  // `minimal` is rejected (400). `low` is the snappy chat tier.
-                  thinkingConfig: geminiThinking("low"),
+                  thinkingConfig: geminiThinking("minimal", GEMINI_MODEL),
                 },
               }
               if (step) {

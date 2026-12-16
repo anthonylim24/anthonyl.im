@@ -308,16 +308,15 @@ describe("POST /api/invoke", () => {
 
     test("regular chat is asked without waiting for Decision 2, once", async () => {
       const { text, calls } = await ask("anthony");
-      expect(calls).toEqual([expect.objectContaining({ model: "gemini-4-hydrogen", beforeDecision: true })]);
-      expect(text).toContain(`data: ${JSON.stringify("from gemini-4-hydrogen")}`);
+      expect(calls).toEqual([expect.objectContaining({ model: "gemini-3.5-flash-lite", beforeDecision: true })]);
+      expect(text).toContain(`data: ${JSON.stringify("from gemini-3.5-flash-lite")}`);
     });
 
-    test("a jelly order drops the regular request and is answered by Neon alone", async () => {
+    test("a jelly order drops the regular request and re-asks with the jelly prompt", async () => {
       const { text, calls } = await ask("jelly");
-      expect(calls.map((c) => c.model)).toEqual(["gemini-4-hydrogen", "gemini-4-neon"]);
+      expect(calls.map((c) => c.model)).toEqual(["gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]);
       expect(calls[0].signal?.aborted).toBe(true);
-      expect(text).toContain(`data: ${JSON.stringify("from gemini-4-neon")}`);
-      expect(text).not.toContain("from gemini-4-hydrogen");
+      expect(text).toContain(`data: ${JSON.stringify("from gemini-3.5-flash-lite")}`);
     });
   });
 

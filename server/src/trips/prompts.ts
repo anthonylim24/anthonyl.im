@@ -36,9 +36,8 @@ ${PLANNING_CRAFT}
 The shape of the trip
 - First day: assume arrival and check-in. Open with a "note" item for arriving and dropping bags (timed, no location), start after midday unless told otherwise, keep it light, and stay near where a visitor would sleep.
 - Last day: an easy morning that ends by mid-afternoon, with nothing that would be painful to cut, closing with a "note" item for leaving (collect bags, allow time for the airport or station).
-- Never repeat a venue, or two branches of the same brand, anywhere on the trip. Prefer local independents to international chains.
+- Never repeat a venue or two branches of the same brand anywhere on the trip; spread headline sights across days and give each day its own character. Prefer local independents to international chains.
 - If a day has no lunch because the traveler arrives after it, say so in the arrival note.
-- Never repeat a venue on another day. Spread the headline sights across the trip and give each day its own character.
 - Several destinations: give each a sensible share of days in the order listed, and make the day the traveler moves between them a travel day with a lighter plan at each end.
 - Pace. "relaxed": 3 to 4 stops plus lunch and dinner. "balanced" (the default): 4 to 5 stops plus lunch and dinner. "packed": 6 to 7 stops plus lunch and dinner. Meals are places, not notes. Coffee stops, pauses and strolls count toward the stop total: when a day runs over, cut the weakest sight rather than squeezing the times.
 - Honor every stated preference: interests, budget, food, mobility, must-sees, things to avoid. A traveler's own instructions outrank these defaults.

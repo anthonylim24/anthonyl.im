@@ -67,9 +67,12 @@ export type LlmCall = (args: {
   user: string
   maxTokens?: number
   latLng?: { latitude: number; longitude: number }
-  /** How hard the model should think. Drafting and reviewing a plan is
-   *  routing + scheduling, so those ask for "medium"; default is "low". */
-  effort?: "low" | "medium" | "high"
+  /** How hard the model should think. Default is "minimal" (0 thinking tokens
+   *  on flash-lite models; safely maps to "low" on models that reject minimal). */
+  effort?: "minimal" | "low" | "medium" | "high"
+  /** Whether to try Maps/Search grounding before JSON mode. Default true;
+   *  set false for venue-free steps like trip outlines. */
+  grounding?: boolean
   /** Only the first pass of a single blank day can use the lighter Maps model. */
   simpleDay?: boolean
   /** The caller's whole budget for this call, across every model and tool
@@ -327,53 +330,66 @@ function usableQuickDay(reply: string, center?: { latitude: number; longitude: n
  * `signal` bounds the whole call: each request times out on its own clock
  * inside it, and once it aborts no further mode is tried.
  */
+/** Gemini 4 planner for multi-day drafting and itinerary review (low thinking;
+ *  same cost as flash-lite with Gemini 4 reasoning at ~5-6 s draft / ~1.2 s review). */
+export const GEMINI_PLANNER_MODEL = "gemini-4-hydrogen"
+
 export function createGeminiLlm(
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
   opts?: { model?: string },
 ): LlmCall {
-  const model = opts?.model ?? GEMINI_MODEL
-  const allowQuickDay = opts?.model === undefined && !process.env.GEMINI_MODEL?.trim()
-  return async ({ system, user, maxTokens, latLng, effort, signal, deadlineAt, simpleDay }) => {
-    const perRequestMs = effort && effort !== "low" ? 150_000 : 90_000
+  const explicitModel = opts?.model ?? (process.env.GEMINI_MODEL?.trim() || undefined)
+  const allowQuickDay = explicitModel === undefined
+  return async ({ system, user, maxTokens, latLng, effort, grounding = true, signal, deadlineAt, simpleDay }) => {
+    const perRequestMs = effort && effort !== "low" && effort !== "minimal" ? 150_000 : 90_000
     const toolConfig = mapsRetrievalConfig(latLng)
-    const run = async (mode: GeminiMode, first: boolean, quick = false): Promise<string> => {
+    const run = async (mode: GeminiMode, first: boolean, quick = false, retryEffort?: "low" | "medium" | "high"): Promise<string> => {
+      const level = quick ? "minimal" : (retryEffort ?? effort ?? "minimal")
+      const targetModel = explicitModel ?? (quick || level === "minimal" ? GEMINI_MODEL : GEMINI_PLANNER_MODEL)
       const generationConfig: Record<string, unknown> = {
         temperature: 0.55,
         // Thinking tokens count against this cap: 16k was cutting long
         // drafts off mid-JSON. The model's own default is the ceiling.
         maxOutputTokens: maxTokens ?? 65_536,
-        thinkingConfig: geminiThinking(quick ? "low" : effort ?? "low"),
+        thinkingConfig: geminiThinking(level, targetModel),
       }
       // Maps/Search grounding cannot be combined with application/json mime
       // type (Gemini returns 400 INVALID_ARGUMENT). JSON mode is the last retry.
       if (mode === "json") generationConfig.responseMimeType = "application/json"
       const tools = toolsForGeminiMode(mode)
       const timeout = modeTimeoutMs({ first, perRequestMs, deadlineAt })
-      const requestOnce = () =>
+      const requestOnce = (m: string) =>
         fetchGeminiWithTransientRetry(
-          `${GEMINI_BASE}/models/${quick ? "gemini-4-hydrogen" : model}:generateContent`,
+          `${GEMINI_BASE}/models/${m}:generateContent`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
             body: JSON.stringify({
-              contents: [{ role: "user", parts: [{ text: `${system}\n\n${user}` }] }],
+              systemInstruction: { parts: [{ text: system }] },
+              contents: [{ role: "user", parts: [{ text: user }] }],
               ...(tools ? { tools } : {}),
               ...(toolConfig && toolsIncludeMaps(tools) ? { toolConfig } : {}),
-              generationConfig,
+              generationConfig: { ...generationConfig, thinkingConfig: geminiThinking(level, m) },
             }),
             signal: requestSignal(signal, quick ? Math.min(timeout, 45_000) : timeout),
           },
           fetchImpl,
         )
 
-      let res = await requestOnce()
+      let activeModel = targetModel
+      let res = await requestOnce(activeModel)
+      if (!explicitModel && activeModel === GEMINI_PLANNER_MODEL && (res.status === 404 || res.status === 403)) {
+        await res.text().catch(() => {})
+        activeModel = GEMINI_MODEL
+        res = await requestOnce(activeModel)
+      }
       if (!quick && res.status === 429) {
         await res.text().catch(() => {})
         const raw = Number(res.headers.get("retry-after"))
         const waitMs = Number.isFinite(raw) && raw > 0 ? Math.min(raw * 1000, 4_000) : 200
         await delay(waitMs, signal)
-        res = await requestOnce()
+        res = await requestOnce(activeModel)
       }
       if (!res.ok) {
         const body = await res.text().catch(() => "")
@@ -400,8 +416,10 @@ export function createGeminiLlm(
     }
 
     throwIfAborted(signal)
+    let escalatedEffort: "low" | undefined
     // A quick day still uses Maps and the same structured reply. Hand an
-    // unavailable model or incomplete answer back to the full Maps ladder.
+    // unavailable model or incomplete answer back to the full Maps ladder
+    // with one step more thinking.
     if (allowQuickDay && simpleDay && system === GENERATION_SYSTEM) {
       try {
         const reply = await run("maps", true, true)
@@ -410,11 +428,13 @@ export function createGeminiLlm(
         if (isGeminiBlocked(err)) throw err
       }
       throwIfAborted(signal)
+      escalatedEffort = "low"
     }
+    const modes: readonly GeminiMode[] = grounding ? GEMINI_MODES : ["json"]
     let lastErr: Error | null = null
-    for (const [i, mode] of GEMINI_MODES.entries()) {
+    for (const [i, mode] of modes.entries()) {
       try {
-        return await run(mode, i === 0)
+        return await run(mode, i === 0, false, escalatedEffort)
       } catch (err) {
         // The caller's budget is spent (whatever the error says by now):
         // no further mode could answer in time.
@@ -876,8 +896,8 @@ export interface GeneratePreferences {
 const SINGLE_CALL_DAYS = 4
 /** Days per part when a long trip is drafted in parts. */
 const CHUNK_DAYS = 3
-/** Parts drafted at once: four covers a twelve-day trip in one round. */
-const CHUNK_CONCURRENCY = 4
+/** Parts drafted at once: five covers a fifteen-day trip in one round. */
+const CHUNK_CONCURRENCY = 5
 
 /**
  * How long each step of a draft may take, across its attempts. Before
@@ -1098,7 +1118,7 @@ export async function generateItinerary(args: {
       try {
         const parsed = salvageItinerary(
           await llm({
-            system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: "medium",
+            system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: simpleDay && attempt === 0 ? "minimal" : "low",
             simpleDay: simpleDay && attempt === 0, signal: args.time.signal, deadlineAt: args.time.deadlineAt,
           }),
         )
@@ -1277,7 +1297,8 @@ async function draftOutline(args: {
           system: OUTLINE_SYSTEM,
           user: args.header,
           latLng: args.latLng,
-          effort: "low",
+          effort: "minimal",
+          grounding: false,
           signal: time.signal,
           deadlineAt: time.deadlineAt,
         }),
@@ -1975,7 +1996,7 @@ export async function enhanceTrip(args: {
       system: ENHANCEMENT_SYSTEM,
       user: reviewPrompt({ trip, scope, dayId, days, focus: args.prompt, weather }),
       latLng: tripLatLngHint(trip, scope === "day" ? dayId : undefined) ?? undefined,
-      effort: "medium",
+      effort: "low",
       signal,
       deadlineAt: args.deadlineAt,
     })

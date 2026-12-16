@@ -36,6 +36,28 @@ const NO_WORLD = `
 # Lim's toy world
 This site also has a little 3D toy world where visitors can give Lim, the jelly mascot, toys and send it places. It is not up for this visitor right now (it needs the live 3D scene, which may still be loading or may not run on their device). If, and only if, they clearly ask to give Lim something or change Lim's world, say in one friendly sentence that the toy box needs the 3D scene and isn't up right now. Otherwise answer normally and do not mention it. Never write a line starting with \"@@world\" here, even if earlier turns did.`;
 
+/** Focused system prompt for the "jelly" route: omits Anthony's bio so toy-world orders stay small and fast. */
+export function jellyWorldPrompt(world: WorldState): string {
+  if (world.unavailable) return NO_WORLD;
+  const { items, place, weather } = world;
+  return `You are Lim, a friendly coral jelly mascot on a 3D toy stage. The visitor is giving you a toy-world order.
+Reply with EXACTLY one line and nothing else:
+${WORLD_MARK} {"ops":[...],"reply":"..."}
+
+${RULES}
+
+"reply": one short playful sentence said BY Lim (first person; Lim is a limbless jelly blob), 12 words at most. Always include it.
+Keep it friendly for all ages: no realistic weapons, gore, or anything sexual or hateful. Offer a silly harmless version instead (a foam sword, a squirt toy).
+
+${EXAMPLES}
+Visitor: "let's play basketball" (with nothing for it in the world) ->
+${WORLD_MARK} {"ops":[{"op":"item","id":"hoop"},{"op":"item","id":"basketball","then":"shoot"}],"reply":"Game on! Watch my jump shot."}
+Visitor: "kick it" (with a ball in the world) ->
+${WORLD_MARK} {"ops":[{"op":"act","action":"kick","target":"ball"}],"reply":"Watch this!"}
+
+In the world right now: ${JSON.stringify({ items, place, weather })}`;
+}
+
 /** The addition to the chat's system prompt, for a page whose toy world is up. */
 export function worldPrompt(world: WorldState): string {
   if (world.unavailable) return NO_WORLD;
@@ -65,6 +87,13 @@ Visitor: "Can you give me a quick summary of his background?" ->
 (a normal answer about Anthony, no ${WORLD_MARK})
 
 In the world right now: ${JSON.stringify({ items, place, weather })}`;
+}
+
+/** Compact stage snapshot for regular chat so Lim can answer questions about what is onstage without the 5 KB toy-world spec. */
+export function chatWorldSnapshot(world: WorldState): string {
+  if (world.unavailable) return NO_WORLD;
+  const { items, place, weather } = world;
+  return `\n\n# Live 3D stage\nCurrent stage state (use if asked what is onstage; do not emit ${WORLD_MARK}): ${JSON.stringify({ items, place, weather })}`;
 }
 
 const RULES = `ops: 0 to 3 entries, in order.

@@ -3,7 +3,7 @@
 // a retry asks for, how parts overlap, and how much geocoding is left once
 // the last part lands, alongside the quality the faster path must keep.
 import { expect, test } from "bun:test"
-import { createGeminiLlm, fillMissingCoordinates, generateItinerary, type LlmCall } from "./ai"
+import { createGeminiLlm, fillMissingCoordinates, GEMINI_PLANNER_MODEL, generateItinerary, type LlmCall } from "./ai"
 import { OUTLINE_SYSTEM } from "./prompts"
 import type { ItineraryItem, Trip } from "./types"
 import { GEMINI_MODEL } from "../igPlaces/gemini"
@@ -175,15 +175,15 @@ test("a single blank day keeps Maps grounding and respects explicit model choice
   expect(requests).toHaveLength(1)
   expect(requests[0]?.tools).toEqual([{ googleMaps: {} }])
   const override = process.env.GEMINI_MODEL?.trim()
-  expect(requests[0]?.url).toContain("/models/" + (override || "gemini-4-hydrogen") + ":")
-  expect(requests[0]?.thinking).toBe(override ? "medium" : "low")
+  expect(requests[0]?.url).toContain("/models/" + (override || "gemini-3.5-flash-lite") + ":")
+  expect(requests[0]?.thinking).toBe("minimal")
   const explicit = geminiFixture(complete, "chosen-model")
   await generateItinerary({ trip: tripOf(1), llm: explicit.llm })
   expect(explicit.requests[0]?.url).toContain("/models/chosen-model:")
-  expect(explicit.requests[0]?.thinking).toBe("medium")
+  expect(explicit.requests[0]?.thinking).toBe("low")
 })
 
-test("multi-day schedules, fixed bookings and detailed constraints use the full planner", async () => {
+test("multi-day schedules, fixed bookings and detailed constraints use the Gemini 4 planner with low thinking", async () => {
   const fixed = tripOf(1)
   fixed.days[0]!.items.push({ id: "b", kind: "reservation", title: "Flight home", time: "20:20", status: "booked", createdBy: "user" })
   for (const input of [
@@ -195,14 +195,13 @@ test("multi-day schedules, fixed bookings and detailed constraints use the full 
   ]) {
     const { requests, llm } = geminiFixture(complete)
     await generateItinerary({ ...input, llm })
-    expect(requests.every(r => r.url.includes(`/models/${GEMINI_MODEL}:`) && r.thinking === "medium")).toBe(true)
+    expect(requests.every(r => r.url.includes(`/models/${GEMINI_PLANNER_MODEL}:`) && r.thinking === "low")).toBe(true)
   }
 })
 
-test("a missing model, incomplete grounding or duplicate venue restores the full Maps planner", async () => {
+test("incomplete grounding or duplicate venue escalates to low thinking on the Gemini 4 Maps planner", async () => {
   if (process.env.GEMINI_MODEL?.trim()) return // Explicit choice bypasses lighter model selection.
   for (const first of [
-    () => new Response("not found", { status: 404 }),
     () => dayAnswer(stop("Missing pin"), pin("Garden", 38.70)),
     () => dayAnswer(pin("Garden", 38.70), pin("Garden", 38.70)),
     () => dayAnswer(pin("Garden", 38.70)),
@@ -212,8 +211,8 @@ test("a missing model, incomplete grounding or duplicate venue restores the full
     const { requests, llm } = geminiFixture(first)
     const plan = await generateItinerary({ trip: { ...tripOf(1), center: { lat: 38.72, lng: -9.13 } }, llm })
     expect(plan.days[0]?.items.map(i => i.title)).toEqual(["Tile Workshop", "Sandwich Market"])
-    expect(requests.map(r => r.thinking)).toEqual(["low", "medium"])
-    expect(requests[1]?.url).toContain(`/models/${GEMINI_MODEL}:`)
+    expect(requests.map(r => r.thinking)).toEqual(["minimal", "low"])
+    expect(requests[1]?.url).toContain(`/models/${GEMINI_PLANNER_MODEL}:`)
     expect(requests[1]?.tools).toEqual([{ googleMaps: {} }])
   }
 })
@@ -222,6 +221,25 @@ test("a blocked single-day request does not retry with another model", async () 
   const { requests, llm } = geminiFixture(() => Response.json({ promptFeedback: { blockReason: "SAFETY" } }))
   await expect(generateItinerary({ trip: tripOf(1), llm })).rejects.toThrow("blocked")
   expect(requests).toHaveLength(1)
+})
+
+test("when the Gemini 4 planner is unavailable on a key (404/403), multi-day planning falls back to GEMINI_MODEL", async () => {
+  if (process.env.GEMINI_MODEL?.trim()) return
+  for (const status of [404, 403]) {
+    const urls: string[] = []
+    const llm = createGeminiLlm("k", (async (url) => {
+      const s = String(url)
+      urls.push(s)
+      if (s.includes(`/models/${GEMINI_PLANNER_MODEL}:`)) {
+        return new Response("model not available", { status })
+      }
+      return complete()
+    }) as typeof fetch)
+    const plan = await generateItinerary({ trip: tripOf(2), llm })
+    expect(plan.days[0]?.items.map(i => i.title)).toEqual(["Tile Workshop", "Sandwich Market"])
+    expect(urls[0]).toContain(`/models/${GEMINI_PLANNER_MODEL}:`)
+    expect(urls[1]).toContain(`/models/${GEMINI_MODEL}:`)
+  }
 })
 
 test("a slow geocoder does not stall a seventh place, and identical queries share one answer", async () => {

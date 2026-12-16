@@ -8,7 +8,7 @@ import { z } from "zod";
 import { SYSTEM_PROMPT } from "./constants";
 import { geminiTextStream, type GeminiTurn } from "../geminiText";
 import { ANTHONY_MODEL, routeLimModel } from "../lim/route";
-import { worldPrompt } from "../lim/world";
+import { chatWorldSnapshot, jellyWorldPrompt, worldPrompt } from "../lim/world";
 import { capturePosthog, posthogSubject } from "../posthogCapture";
 import { scrubText } from "../sentry";
 
@@ -48,7 +48,10 @@ const sized = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ erro
 
 invoke.post("/", sized, zValidator("json", invokeSchema), async (c) => {
   const { prompt, messages = [], world } = c.req.valid("json");
-  const system = world ? SYSTEM_PROMPT + worldPrompt(world) : SYSTEM_PROMPT;
+  // Regular chat skips the 5KB toy-world rules, keeping only a 1-line stage snapshot so Lim can answer questions about what is onstage.
+  const chatSystem = world ? SYSTEM_PROMPT + chatWorldSnapshot(world) : SYSTEM_PROMPT;
+  const jellySystem = world && !world.unavailable ? jellyWorldPrompt(world) : chatSystem;
+  const fallbackSystem = world ? SYSTEM_PROMPT + worldPrompt(world) : SYSTEM_PROMPT;
   const signal = c.req.raw.signal;
 
   const subject = posthogSubject(c.req.raw.headers);
@@ -60,7 +63,7 @@ invoke.post("/", sized, zValidator("json", invokeSchema), async (c) => {
     let chars = 0;
     let failure: unknown = null;
     try {
-      reply = await openLimStream({ prompt, messages, world, system, signal });
+      reply = await openLimStream({ prompt, messages, world, chatSystem, jellySystem, fallbackSystem, signal });
       for await (const content of reply.chunks) {
         firstTextMs ??= Math.round(performance.now() - started);
         chars += content.length;
@@ -113,29 +116,27 @@ type LimRequest = {
   prompt: string;
   messages: GeminiTurn[];
   world: z.infer<typeof invokeSchema>["world"];
-  system: string;
+  chatSystem: string;
+  jellySystem: string;
+  fallbackSystem: string;
   signal: AbortSignal;
 };
 
 /**
- * Gemini Decision 2 picks the Gemini model: Hydrogen for regular chat, Neon
- * for playing with the jelly (toy-world orders and the toys Lim invents).
- * Hydrogen starts alongside the router. A "jelly" decision cancels that
- * request and starts Neon.
- * If the Gemini stream cannot be opened (no key, quota, outage) or ends
- * before any text (a blocked or empty answer), the previous model on Groq
- * answers instead, unless the visitor already left, when opening a second
- * paid stream would only bill for nobody. Once Gemini has said something,
- * Groq never starts: the visitor would get two half answers.
+ * Gemini Decision 2 splits regular chat ("anthony") from toy-world orders
+ * ("jelly"). Regular chat starts in parallel with the router using only
+ * SYSTEM_PROMPT (no toy-world spec). A "jelly" decision aborts that request
+ * and runs JELLY_MODEL with the compact jelly-only world prompt.
+ * If Gemini fails before any text, Groq answers with the full fallback prompt.
  */
-async function openLimStream({ prompt, messages, world, system, signal }: LimRequest): Promise<LimReply> {
+async function openLimStream({ prompt, messages, world, chatSystem, jellySystem, fallbackSystem, signal }: LimRequest): Promise<LimReply> {
   const early = new AbortController();
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) throw new Error("GEMINI_API_KEY missing");
     const started = performance.now();
     /** The stream on `model`, once it has said something. */
-    const open = async (model: string, stop: AbortSignal): Promise<AsyncIterable<string>> => {
+    const open = async (model: string, system: string, stop: AbortSignal): Promise<AsyncIterable<string>> => {
       const reply = await geminiTextStream({
         apiKey,
         model,
@@ -150,13 +151,14 @@ async function openLimStream({ prompt, messages, world, system, signal }: LimReq
         yield* reply;
       })();
     };
-    const regular = open(ANTHONY_MODEL, AbortSignal.any([early.signal, signal]));
-    // Awaited below only when Decision 2 keeps the regular model.
+    const regular = open(ANTHONY_MODEL, chatSystem, AbortSignal.any([early.signal, signal]));
+    // Awaited below only when Decision 2 keeps the regular chat route.
     regular.catch(() => {});
     const { model, route, via, pJelly } = await routeLimModel({ apiKey, prompt, messages, world, signal });
     const routedMs = Math.round(performance.now() - started);
-    if (model !== ANTHONY_MODEL) early.abort();
-    const chunks = await (model === ANTHONY_MODEL ? regular : open(model, signal));
+    const isJelly = route === "jelly";
+    if (isJelly) early.abort();
+    const chunks = await (isJelly ? open(model, jellySystem, signal) : regular);
     console.info(
       `[invoke] ${model} (route=${route ?? "-"} via=${via}${pJelly === undefined ? "" : ` pJelly=${pJelly.toFixed(2)}`}` +
         ` routed=${routedMs}ms first-text=${Math.round(performance.now() - started)}ms)`,
@@ -166,7 +168,7 @@ async function openLimStream({ prompt, messages, world, system, signal }: LimReq
     early.abort();
     if (signal.aborted) throw err;
     console.warn("[invoke] gemini unavailable, using groq:", err instanceof Error ? err.message : String(err));
-    return { chunks: await groqStream(prompt, messages, system, signal), provider: "groq", model: GROQ_MODEL };
+    return { chunks: await groqStream(prompt, messages, fallbackSystem, signal), provider: "groq", model: GROQ_MODEL };
   }
 }
 

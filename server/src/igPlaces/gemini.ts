@@ -85,15 +85,14 @@ export const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
  *  Override with the `GEMINI_MODEL` env var; per-call `model` overrides on
  *  the factories still work.
  *
- *  Gemini 4 Neon limits that matter here (probed 2026-11-20): thinking
- *  level MINIMAL is a 400, and a request's history may not end on a model
- *  turn. */
-export const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-4-neon'
+ *  `gemini-3.5-flash-lite` supports `thinkingLevel: "minimal"` (zero thinking
+ *  tokens), Maps/Search grounding, function calling and structured JSON. */
+export const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
 
-/** Previous app model. Used automatically when the primary model is not
+/** Backup app model. Used automatically when the primary model is not
  *  available to this API key (404, or a 400 that names the model), so a
  *  staged rollout or a regional gap degrades instead of breaking AI. */
-export const GEMINI_FALLBACK_MODEL = 'gemini-3.8-flash'
+export const GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite'
 
 let primaryModelUnavailable = false
 
@@ -138,15 +137,20 @@ export function resetGeminiModelFallback(): void {
   primaryModelUnavailable = false
 }
 
-/** Thinking levels. Neon accepts low / medium / high / xhigh and rejects
- *  `minimal` (as 3.7 Flash did), so `minimal` maps to `low` and every
- *  Gemini surface stays valid on both the app model and the fallback. */
+/** Thinking levels. Flash-lite models accept `minimal` (0 thinking tokens);
+ *  other Gemini models (Neon, Hydrogen, 3.8 Flash) reject `minimal` with 400,
+ *  so `minimal` steps up to `low` for them automatically. */
 export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high'
 
-export function geminiThinking(level: GeminiThinkingLevel = 'low'): {
-  thinkingLevel: Exclude<GeminiThinkingLevel, 'minimal'>
-} {
-  if (level === 'minimal') return { thinkingLevel: 'low' }
+export function supportsMinimalThinking(model: string = GEMINI_MODEL): boolean {
+  return /flash-lite/i.test(model)
+}
+
+export function geminiThinking(
+  level: GeminiThinkingLevel = 'minimal',
+  model: string = GEMINI_MODEL,
+): { thinkingLevel: GeminiThinkingLevel } {
+  if (level === 'minimal' && !supportsMinimalThinking(model)) return { thinkingLevel: 'low' }
   return { thinkingLevel: level }
 }
 
@@ -197,7 +201,7 @@ export function delay(ms: number, signal?: AbortSignal | null): Promise<void> {
  * busyness). Hydrogen costs half of what Neon does per token. Override with
  * `IG_GEMINI_MODEL`; the rest of the app stays on `GEMINI_MODEL`.
  */
-export const IG_GEMINI_MODEL = process.env.IG_GEMINI_MODEL?.trim() || 'gemini-4-hydrogen'
+export const IG_GEMINI_MODEL = process.env.IG_GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
 
 /** Importer models that refused a request shape for good (no such model, or no such tool on it). */
 const importerModelRefused = new Set<string>()
@@ -227,7 +231,8 @@ export async function fetchImporterModel(
   what = 'call',
 ): Promise<Response> {
   const url = (m: string) => `${GEMINI_BASE}/models/${m}:generateContent`
-  if (model === GEMINI_MODEL || importerModelRefused.has(model)) return fetchGeminiWithTransientRetry(url(GEMINI_MODEL), init, f)
+  const fallback = model === GEMINI_MODEL ? GEMINI_FALLBACK_MODEL : GEMINI_MODEL
+  if (model === fallback || importerModelRefused.has(model)) return fetchGeminiWithTransientRetry(url(fallback), init, f)
   const res = await fetchGeminiWithTransientRetry(url(model), init, f)
   if (res.status !== 400 && res.status !== 403 && res.status !== 404) return res
   const body = await res.text().catch(() => '')
@@ -235,9 +240,9 @@ export async function fetchImporterModel(
   if (forGood) importerModelRefused.add(model)
   console.warn(
     `[ig:gemini] ${model} refused the ${what} request (${res.status}: ${body.replace(/\s+/g, ' ').slice(0, 160)}); ` +
-      `using ${GEMINI_MODEL}${forGood ? ' from now on' : ' for this one'}`,
+      `using ${fallback}${forGood ? ' from now on' : ' for this one'}`,
   )
-  return fetchGeminiWithTransientRetry(url(GEMINI_MODEL), init, f)
+  return fetchGeminiWithTransientRetry(url(fallback), init, f)
 }
 
 /**
@@ -299,14 +304,13 @@ export function createGeminiExtractor(deps: GeminiExtractorDeps): GeminiExtracto
     const text = await generateText({
       apiKey: deps.apiKey, model, fetch: f, what: 'extract',
       body: {
-        contents: [{ role: 'user', parts: [{ text: `${SYSTEM_PROMPT}\n\n${renderBundle(bundle)}` }] }],
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: 'user', parts: [{ text: renderBundle(bundle) }] }],
         tools: [{ googleMaps: {} }],
         generationConfig: {
           temperature: 0.3,
           maxOutputTokens: IG_MAX_OUTPUT_TOKENS.extract,
-          // Low thinking: enough to resolve ambiguous venues via Maps
-          // grounding without the latency of medium/high.
-          thinkingConfig: geminiThinking('low'),
+          thinkingConfig: geminiThinking('minimal', model),
         },
       },
       signal: requestDeadline(45_000, signal),
@@ -381,8 +385,7 @@ export function createGeminiPlaceResolver(deps: GeminiResolverDeps): GeminiPlace
         generationConfig: {
           temperature: 0.1,
           maxOutputTokens: IG_MAX_OUTPUT_TOKENS.resolver,
-          // Low temp + low thinking: precision pick A/B/C, not creative.
-          thinkingConfig: geminiThinking('low'),
+          thinkingConfig: geminiThinking('minimal', model),
         },
       },
       signal: requestDeadline(45_000, signal),
@@ -581,7 +584,11 @@ export function createGeminiVideoTranscriber(deps: GeminiVideoTranscriberDeps): 
             { file_data: { mime_type: 'video/mp4', file_uri: fileUri } },
           ],
         }],
-        generationConfig: { temperature: 0.0, maxOutputTokens: IG_MAX_OUTPUT_TOKENS.transcript },
+        generationConfig: {
+          temperature: 0.0,
+          maxOutputTokens: IG_MAX_OUTPUT_TOKENS.transcript,
+          thinkingConfig: geminiThinking('minimal', model),
+        },
       },
       signal: signal ?? AbortSignal.timeout(120_000),
     });
@@ -715,9 +722,7 @@ export function createGeminiVideoAnalyzer(deps: GeminiVideoAnalyzerDeps): Gemini
         generationConfig: {
           temperature: 0.3,
           maxOutputTokens: IG_MAX_OUTPUT_TOKENS.analyzer,
-          // Medium thinking for multimodal planning (audio + frames +
-          // caption + grounding). Minimal/low occasionally short-circuits OCR.
-          thinkingConfig: geminiThinking('medium'),
+          thinkingConfig: geminiThinking('low', model),
         },
       },
       signal: signal ?? AbortSignal.timeout(180_000),
@@ -794,9 +799,7 @@ export function createGeminiCarouselAnalyzer(deps: GeminiCarouselAnalyzerDeps): 
         generationConfig: {
           temperature: 0.3,
           maxOutputTokens: IG_MAX_OUTPUT_TOKENS.analyzer,
-          // Medium thinking — plan across multimodal inputs (N images +
-          // caption + grounding), matching the video analyzer.
-          thinkingConfig: geminiThinking('medium'),
+          thinkingConfig: geminiThinking('low', model),
         },
       },
       signal: signal ?? AbortSignal.timeout(180_000),

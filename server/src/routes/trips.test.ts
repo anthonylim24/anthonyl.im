@@ -1085,7 +1085,7 @@ describe("concierge chat", () => {
     expect(sys).toContain("Tokyo Long Weekend")
     expect(sys).toContain("FOCUSED DAY")
     expect(sys).toContain("propose_changes")
-    expect(capturedBody?.generationConfig?.thinkingConfig).toEqual({ thinkingLevel: "low" })
+    expect(capturedBody?.generationConfig?.thinkingConfig).toEqual({ thinkingLevel: "minimal" })
     // Built-in Search plus our own functions, which the model only accepts
     // with server-side tool invocations switched on.
     expect(capturedBody?.tools?.[0]).toEqual({ googleSearch: {} })
