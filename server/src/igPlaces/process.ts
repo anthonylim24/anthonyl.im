@@ -9,6 +9,7 @@ import { renderCommentsForBundle } from './fetchComments';
 import { inChildSpan } from '../tracing';
 import type { Extractor } from './extractPlaces';
 import type { GeminiExtractor } from './gemini';
+import type { VenuePresenceGate } from './decisions';
 import { isShareLink, normalizeInstagramUrl, shortcodeOf } from './normalizeUrl';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -44,6 +45,10 @@ export interface ProcessorDeps {
    *  grounding, before the gpt-oss-120b 3-vote backup. Model in use:
    *  see gemini.ts → IG_GEMINI_MODEL. */
   geminiPrimaryExtract?: GeminiExtractor;
+  /** Optional Decision 2 gate: confirms whether a bundle actually names a
+   *  venue or street address before paying for the gpt-oss-120b ×3 backup on
+   *  a 0-place caption or comment block. */
+  hasVenueMention?: VenuePresenceGate;
   /** Optional cache hook: if a previous job already fetched + stored this
    *  URL's PostPayload in instagram_posts, return it here so we skip the
    *  3-9s Bright Data round-trip. Returning null means "no cache hit;
@@ -355,8 +360,13 @@ export function createProcessor(deps: ProcessorDeps) {
         }
         if (voted.length === 0) {
           signal?.throwIfAborted();
-          log('extracting', 'info', 'Gemini returned 0 places; calling gpt-oss-120b ×3 backup');
-          voted = await readText();
+          const worthBackup = !geminiFoundNothing || !deps.hasVenueMention || await deps.hasVenueMention(bundle, signal);
+          if (worthBackup) {
+            log('extracting', 'info', 'Gemini returned 0 places; calling gpt-oss-120b ×3 backup');
+            voted = await readText();
+          } else {
+            log('extracting', 'info', 'Decision 2 confirmed no named venue; skipping gpt-oss-120b ×3 backup');
+          }
         }
       } else {
         log('extracting', 'info', 'calling gpt-oss-120b ×3 in parallel');
@@ -384,8 +394,13 @@ export function createProcessor(deps: ProcessorDeps) {
               `${comments.length} comments fetched, ${rendered.split('\n').length} after filter; re-extracting`
             );
             bundle.comments = rendered;
-            geminiFoundNothing = false;
-            voted = await readText();
+            const commentsWorthReading = !deps.hasVenueMention || await deps.hasVenueMention(bundle, signal);
+            if (commentsWorthReading) {
+              geminiFoundNothing = false;
+              voted = await readText();
+            } else {
+              log('extracting', 'info', 'Decision 2 confirmed comments name no venue; skipping re-extraction');
+            }
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);

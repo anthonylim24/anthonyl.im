@@ -15,6 +15,7 @@ import { createGeocoder, realGoogleLookup, realKakaoLookup } from './geocode';
 import { memoLRU } from './lru';
 import { upsertPostFactory, createSavePlaces } from './savePlaces';
 import { createCategoryRefiner } from './categories';
+import { createDecisionDisputeResolver, createVenuePresenceGate } from './decisions';
 import { createProcessor } from './process';
 import { createWorkerLoop } from './worker';
 import { createCommentsFetcher } from './fetchComments';
@@ -319,11 +320,11 @@ export function buildWorld() {
     `${q.name}|${q.nameRomanized ?? ''}|${q.city ?? ''}|${q.address ?? ''}`.toLowerCase();
   const googleLookupRaw = realGoogleLookup(config.googleMapsApiKey ?? '');
   const kakaoLookupRaw = config.kakaoRestApiKey ? realKakaoLookup(config.kakaoRestApiKey) : async () => null;
-  // Auto-resolves Google ↔ Kakao geocode disputes via Gemini + Maps
-  // grounding. Optional: when GEMINI_API_KEY isn't set the geocoder
-  // falls back to the legacy "trust Google, flag the row" behavior.
+  // Auto-resolves Google ↔ Kakao geocode disputes: Gemini Decision 2 handles
+  // clear single-candidate matches in ~130ms, deferring ambiguous or both-wrong
+  // disputes to Gemini + Maps grounding. Optional when GEMINI_API_KEY is unset.
   const resolveDispute = config.geminiApiKey
-    ? createGeminiPlaceResolver({ apiKey: config.geminiApiKey })
+    ? createDecisionDisputeResolver(config.geminiApiKey, createGeminiPlaceResolver({ apiKey: config.geminiApiKey }))
     : undefined;
   const geocode = createGeocoder({
     googleLookup: memoLRU(googleLookupRaw, { keyFn: lookupKey, max: 2000, ttlMs: 7 * 24 * 60 * 60_000 }),
@@ -353,6 +354,7 @@ export function buildWorld() {
   const processor = createProcessor({
     fetchPost, upsertPost, buildBundle, extract, geocode, savePlaces,
     refineCategories: config.geminiApiKey ? createCategoryRefiner(config.geminiApiKey) : undefined,
+    hasVenueMention: config.geminiApiKey ? createVenuePresenceGate(config.geminiApiKey) : undefined,
     fetchComments,
     geminiExtract,
     geminiPrimaryExtract,
