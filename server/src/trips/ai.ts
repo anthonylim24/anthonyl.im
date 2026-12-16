@@ -330,19 +330,23 @@ function usableQuickDay(reply: string, center?: { latitude: number; longitude: n
  * `signal` bounds the whole call: each request times out on its own clock
  * inside it, and once it aborts no further mode is tried.
  */
+/** Gemini 4 planner for multi-day drafting and itinerary review (low thinking;
+ *  same cost as flash-lite with Gemini 4 reasoning at ~5-6 s draft / ~1.2 s review). */
+export const GEMINI_PLANNER_MODEL = "gemini-4-hydrogen"
+
 export function createGeminiLlm(
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
   opts?: { model?: string },
 ): LlmCall {
-  const model = opts?.model ?? GEMINI_MODEL
-  const allowQuickDay = opts?.model === undefined && !process.env.GEMINI_MODEL?.trim()
+  const explicitModel = opts?.model ?? (process.env.GEMINI_MODEL?.trim() || undefined)
+  const allowQuickDay = explicitModel === undefined
   return async ({ system, user, maxTokens, latLng, effort, grounding = true, signal, deadlineAt, simpleDay }) => {
     const perRequestMs = effort && effort !== "low" && effort !== "minimal" ? 150_000 : 90_000
     const toolConfig = mapsRetrievalConfig(latLng)
     const run = async (mode: GeminiMode, first: boolean, quick = false, retryEffort?: "low" | "medium" | "high"): Promise<string> => {
-      const targetModel = quick ? "gemini-3.5-flash-lite" : model
       const level = quick ? "minimal" : (retryEffort ?? effort ?? "minimal")
+      const targetModel = explicitModel ?? (quick || level === "minimal" ? GEMINI_MODEL : GEMINI_PLANNER_MODEL)
       const generationConfig: Record<string, unknown> = {
         temperature: 0.55,
         // Thinking tokens count against this cap: 16k was cutting long

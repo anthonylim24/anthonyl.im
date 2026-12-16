@@ -3,7 +3,7 @@
 // a retry asks for, how parts overlap, and how much geocoding is left once
 // the last part lands, alongside the quality the faster path must keep.
 import { expect, test } from "bun:test"
-import { createGeminiLlm, fillMissingCoordinates, generateItinerary, type LlmCall } from "./ai"
+import { createGeminiLlm, fillMissingCoordinates, GEMINI_PLANNER_MODEL, generateItinerary, type LlmCall } from "./ai"
 import { OUTLINE_SYSTEM } from "./prompts"
 import type { ItineraryItem, Trip } from "./types"
 import { GEMINI_MODEL } from "../igPlaces/gemini"
@@ -183,7 +183,7 @@ test("a single blank day keeps Maps grounding and respects explicit model choice
   expect(explicit.requests[0]?.thinking).toBe("low")
 })
 
-test("multi-day schedules, fixed bookings and detailed constraints use the fast planner with low thinking", async () => {
+test("multi-day schedules, fixed bookings and detailed constraints use the Gemini 4 planner with low thinking", async () => {
   const fixed = tripOf(1)
   fixed.days[0]!.items.push({ id: "b", kind: "reservation", title: "Flight home", time: "20:20", status: "booked", createdBy: "user" })
   for (const input of [
@@ -195,11 +195,11 @@ test("multi-day schedules, fixed bookings and detailed constraints use the fast 
   ]) {
     const { requests, llm } = geminiFixture(complete)
     await generateItinerary({ ...input, llm })
-    expect(requests.every(r => r.url.includes(`/models/${GEMINI_MODEL}:`) && r.thinking === "low")).toBe(true)
+    expect(requests.every(r => r.url.includes(`/models/${GEMINI_PLANNER_MODEL}:`) && r.thinking === "low")).toBe(true)
   }
 })
 
-test("incomplete grounding or duplicate venue escalates to low thinking on the full Maps planner", async () => {
+test("incomplete grounding or duplicate venue escalates to low thinking on the Gemini 4 Maps planner", async () => {
   if (process.env.GEMINI_MODEL?.trim()) return // Explicit choice bypasses lighter model selection.
   for (const first of [
     () => dayAnswer(stop("Missing pin"), pin("Garden", 38.70)),
@@ -212,7 +212,7 @@ test("incomplete grounding or duplicate venue escalates to low thinking on the f
     const plan = await generateItinerary({ trip: { ...tripOf(1), center: { lat: 38.72, lng: -9.13 } }, llm })
     expect(plan.days[0]?.items.map(i => i.title)).toEqual(["Tile Workshop", "Sandwich Market"])
     expect(requests.map(r => r.thinking)).toEqual(["minimal", "low"])
-    expect(requests[1]?.url).toContain(`/models/${GEMINI_MODEL}:`)
+    expect(requests[1]?.url).toContain(`/models/${GEMINI_PLANNER_MODEL}:`)
     expect(requests[1]?.tools).toEqual([{ googleMaps: {} }])
   }
 })
