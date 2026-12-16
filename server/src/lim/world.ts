@@ -89,6 +89,13 @@ Visitor: "Can you give me a quick summary of his background?" ->
 In the world right now: ${JSON.stringify({ items, place, weather })}`;
 }
 
+/** Compact stage snapshot for regular chat so Lim can answer questions about what is onstage without the 5 KB toy-world spec. */
+export function chatWorldSnapshot(world: WorldState): string {
+  if (world.unavailable) return NO_WORLD;
+  const { items, place, weather } = world;
+  return `\n\n# Live 3D stage\nCurrent stage state (use if asked what is onstage; do not emit ${WORLD_MARK}): ${JSON.stringify({ items, place, weather })}`;
+}
+
 const RULES = `ops: 0 to 3 entries, in order.
 - {"op":"item","id":"<catalog item>"}  or  {"op":"item","spec":ITEM}. Optional "then":ACTION to do right after it lands.
 - {"op":"place","id":"<catalog place>"}  or  {"op":"place","spec":PLACE}. "id":"studio" goes back to Lim's own room.

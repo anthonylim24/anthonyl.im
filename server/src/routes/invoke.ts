@@ -8,7 +8,7 @@ import { z } from "zod";
 import { SYSTEM_PROMPT } from "./constants";
 import { geminiTextStream, type GeminiTurn } from "../geminiText";
 import { ANTHONY_MODEL, routeLimModel } from "../lim/route";
-import { jellyWorldPrompt, worldPrompt } from "../lim/world";
+import { chatWorldSnapshot, jellyWorldPrompt, worldPrompt } from "../lim/world";
 import { capturePosthog, posthogSubject } from "../posthogCapture";
 import { scrubText } from "../sentry";
 
@@ -48,8 +48,8 @@ const sized = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ erro
 
 invoke.post("/", sized, zValidator("json", invokeSchema), async (c) => {
   const { prompt, messages = [], world } = c.req.valid("json");
-  // Regular chat skips the 5KB toy-world rules unless 3D is unavailable (short notice only).
-  const chatSystem = world?.unavailable ? SYSTEM_PROMPT + worldPrompt(world) : SYSTEM_PROMPT;
+  // Regular chat skips the 5KB toy-world rules, keeping only a 1-line stage snapshot so Lim can answer questions about what is onstage.
+  const chatSystem = world ? SYSTEM_PROMPT + chatWorldSnapshot(world) : SYSTEM_PROMPT;
   const jellySystem = world && !world.unavailable ? jellyWorldPrompt(world) : chatSystem;
   const fallbackSystem = world ? SYSTEM_PROMPT + worldPrompt(world) : SYSTEM_PROMPT;
   const signal = c.req.raw.signal;

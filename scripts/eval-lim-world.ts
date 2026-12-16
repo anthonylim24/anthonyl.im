@@ -21,7 +21,7 @@
  */
 const { geminiText } = await import("../server/src/geminiText");
 const { SYSTEM_PROMPT } = await import("../server/src/routes/constants");
-const { WORLD_MARK, jellyWorldPrompt, worldPrompt } = await import("../server/src/lim/world");
+const { WORLD_MARK, chatWorldSnapshot, jellyWorldPrompt, worldPrompt } = await import("../server/src/lim/world");
 const { ANTHONY_MODEL, JELLY_MODEL, routeLimModel } = await import("../server/src/lim/route");
 const { readWorldReply, hasWorldOrder } = await import("../frontend/src/chat/world/worldApi");
 type Op = ReturnType<typeof readWorldReply>["ops"][number];
@@ -150,9 +150,7 @@ await Promise.all(
         const system = useRouter
           ? routed?.route === "jelly" && !jobWorld.unavailable
             ? jellyWorldPrompt(jobWorld)
-            : jobWorld.unavailable
-              ? SYSTEM_PROMPT + worldPrompt(jobWorld)
-              : SYSTEM_PROMPT
+            : SYSTEM_PROMPT + chatWorldSnapshot(jobWorld)
           : SYSTEM_PROMPT + worldPrompt(jobWorld);
         out = await geminiText({
           apiKey: apiKey!, model: asked(), system,
