@@ -148,8 +148,8 @@ export function DateRange({
         onClick={toggle}
       >
         {orbit ? <span className="orbit-dates">
-          <span><small>Start</small>{fmt(start, { month: "short", day: "numeric", year: "numeric" })}</span>
-          <span><small>End</small>{fmt(end, { month: "short", day: "numeric", year: "numeric" })}</span>
+          <span><small><CalendarDays size={15} aria-hidden /> Start</small>{fmt(start, { month: "short", day: "numeric", year: "numeric" })}</span>
+          <span><small><CalendarDays size={15} aria-hidden /> End</small>{fmt(end, { month: "short", day: "numeric", year: "numeric" })}</span>
         </span> : <>
           <CalendarDays size={16} strokeWidth={1.75} aria-hidden {...sx(a.noShrink, a.muted)} />
           <span {...sx(a.grow, a.truncate)}>{formatRangeLong(start, end)}</span>

@@ -1,40 +1,194 @@
 @media screen {
   :root[data-trips-look="orbit"] .orrery {
-    grid-template-columns:minmax(0,1.5fr) minmax(21rem,1fr);
-    gap:0;
+    /* The clock and its readout stay on the same dark face in both themes. */
+    --voy-paper:#101114;
+    --voy-text:#f6f0e2;
+    --voy-sub:#bdbbb7;
+    --voy-rule:#393a3c;
+    --voy-edge:#77787b;
+    --dial-signal:color-mix(in srgb,var(--orbit-highlight),var(--voy-text) 32%);
+    --voy-accent:var(--dial-signal);
+    --voy-tint:color-mix(in srgb,var(--dial-signal) 12%,transparent);
+    --dial-gutter:clamp(.875rem,3vw,3rem);
+    container-type:inline-size;
     background:var(--voy-paper);
-    border:1px solid var(--voy-rule);
-    border-radius:var(--voy-cut);
-    overflow:hidden;
-    & .voy-map {border-radius:0;}
-    & .orrery-badge {
+    color:var(--voy-text);
+    overflow-wrap:anywhere;
+    padding:clamp(1.25rem,3vw,3rem) var(--dial-gutter);
+    & :is(button,a,summary,input):focus-visible {
+      outline:2px solid var(--dial-signal);
+      outline-offset:3px;
+    }
+    & .voy-choice {
+      min-width:44px;
+      min-height:44px;
+      border-radius:999px;
+      color:var(--voy-text);
+      border:1px solid var(--voy-edge);
+      background:none;
+      &:hover:not(:disabled), &[aria-pressed=true] {
+        color:var(--dial-signal);
+        border-color:currentColor;
+        background:var(--voy-tint);
+      }
+    }
+    & .orrery-stage, & .orrery-route {
+      display:grid;
+      grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);
+      gap:clamp(1.5rem,5cqi,5rem);
+      & > * {min-width:0;}
+    }
+    & .orrery-dial {
+      container-type:inline-size;
+      width:min(100%,37.5rem);
+      justify-self:center;
+      text-align:center;
+      & p {margin:1rem auto 0;font-size:.8125rem;}
+      @container (width < 270px) {
+        & p span {display:none;}
+      }
+    }
+    & .orrery-face {
+      position:relative;
+      aspect-ratio:1;
+      cursor:grab;
+      user-select:none;
+      touch-action:none;
+      border-radius:50%;
+      background:radial-gradient(circle at 46% 42%,#27282b,#191a1e 51%,#141518 53%,#101114 76%);
+      box-shadow:inset 0 0 0 1px var(--voy-rule),0 12px 36px #0005;
+      &:active {cursor:grabbing;}
+      & > svg {
+        display:block;
+        width:100%;
+        pointer-events:none;
+        & text {
+          font:15px var(--trips-mono);
+          fill:currentColor;
+          stroke:#191a1e;
+          stroke-width:5px;
+          paint-order:stroke;
+        }
+      }
+      & button {
+        position:absolute;
+        transform:translate(-50%,-50%);
+        display:grid;
+        place-items:center;
+        width:clamp(44px,12cqi,64px);
+        aspect-ratio:1;
+        border-radius:50%;
+        cursor:pointer;
+        color:var(--voy-text);
+        background:#26272a;
+        border:1px solid var(--voy-edge);
+        box-shadow:0 0 0 2px var(--voy-paper);
+        & svg {width:40%;height:40%;}
+        &:hover {border-color:var(--dial-signal);}
+        &[aria-pressed=true] {
+          color:var(--orbit-deep);
+          background:var(--orbit-highlight);
+          border-color:var(--orbit-highlight);
+          box-shadow:0 0 0 2px var(--voy-paper),0 0 22px var(--voy-tint);
+        }
+      }
+      @container (width < 270px) {
+        & button {display:none;}
+        & > svg text {font-size:17px;}
+      }
+    }
+    & .orrery-center {
       position:absolute;
-      top:1rem;
-      left:1rem;
-      background:#031124dc;
-      color:#fff3de;
-      padding:.55rem .8rem;
+      inset:26%;
       pointer-events:none;
-      border-radius:.2rem;
-      font:var(--voy-caption);
-      letter-spacing:.08em;
-      text-transform:uppercase;
+      border-radius:50%;
+      border:1px solid #ffffff29;
+      color:var(--dial-signal);
+      font:clamp(.625rem,3.3cqi,1rem)/1.2 var(--trips-mono);
+      & > * {
+        position:absolute;
+        top:50%;
+        left:50%;
+        transform:translate(-50%,-50%);
+        white-space:nowrap;
+      }
+      & span:first-child {
+        top:23%;
+        color:var(--voy-sub);
+        text-transform:uppercase;
+        letter-spacing:.13em;
+        font-size:.84em;
+      }
+      & h3 {
+        margin:0;
+        font:400 15cqi/1 Inter,sans-serif;
+        font-variant-numeric:tabular-nums;
+        letter-spacing:-.075em;
+        padding-right:.075em;
+        color:var(--voy-text);
+      }
+      & h3 + span {top:76%;}
+      & svg {top:96%;width:9cqi;height:9cqi;}
     }
-    & .voy-readout {
-      padding:clamp(1.25rem,2.4vw,2.75rem);
-      gap:.55rem;
-      overflow-wrap:anywhere;
-      & small {font:var(--voy-caption);letter-spacing:.1em;text-transform:uppercase;color:var(--voy-accent);}
+    & .orrery-readout {
+      align-self:center;
+      & small {
+        display:block;
+        color:var(--voy-sub);
+        font:var(--voy-caption);
+        letter-spacing:.1em;
+        text-transform:uppercase;
+      }
     }
-    & .orrery-light {display:flex;flex-wrap:wrap;gap:.25rem 1rem;color:var(--voy-sub);font-size:.84rem;}
-    & .orrery-light span {display:flex;align-items:center;gap:.4rem;}
-    & .orrery-light svg {color:var(--voy-accent);}
+    & .orrery-stop {
+      & small + small {color:var(--dial-signal);margin-top:.25rem;}
+      & h4 {
+        margin:.75rem 0;
+        font:500 clamp(2rem,5.4cqi,4.25rem)/1.04 Inter,sans-serif;
+        letter-spacing:-.055em;
+        text-wrap:balance;
+      }
+      & p {font-size:clamp(.94rem,1.6cqi,1.125rem);white-space:pre-line;}
+    }
+    & .orrery-transport {
+      display:grid;
+      align-items:center;
+      grid-template-columns:auto minmax(0,1fr) auto;
+      gap:.85rem;
+      font-size:.94rem;
+      border-block:1px solid var(--voy-rule);
+      padding-block:1rem;
+      margin-block:1.25rem 1rem;
+      & small {margin-bottom:.2rem;letter-spacing:.025em;text-transform:none;}
+      & button {
+        width:clamp(44px,4.6cqi,52px);
+        aspect-ratio:1;
+        padding:0;
+        &:last-child:enabled {
+          color:var(--orbit-deep);
+          background:var(--voy-text);
+          border-color:var(--voy-text);
+          &:hover {background:var(--dial-signal);border-color:var(--dial-signal);}
+        }
+      }
+    }
+    & .orrery-light {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:.5rem;
+      color:var(--voy-sub);
+      font-size:.84rem;
+      & span {display:block;}
+      & span + span {margin-top:.2rem;}
+      & button {flex:none;font-size:.85rem;}
+    }
     & .orrery-clock {
       display:block;
       position:relative;
       width:100%;
-      height:7rem;
-      color:var(--voy-accent);
+      height:clamp(5rem,9cqi,7rem);
+      color:var(--dial-signal);
       margin-top:.5rem;
       & svg {display:block;width:100%;height:100%;}
       & input {
@@ -47,7 +201,6 @@
         appearance:none;
         background:none;
         touch-action:pan-y;
-        &:focus-visible {outline-offset:5px;}
         &::-webkit-slider-thumb {appearance:none;width:2px;background:transparent;height:100%;}
         &::-moz-range-thumb {width:2px;border:0;background:transparent;}
         &::-moz-range-track {background:none;}
@@ -70,27 +223,54 @@
         transform:translate(-50%,-50%);
       }
     }
-    & .orrery-scale {display:flex;width:100%;justify-content:space-between;font:var(--voy-caption);color:var(--voy-sub);}
-    & .orrery-transport {
+    & .orrery-scale {
       display:flex;
-      gap:.45rem;
-      margin-top:.5rem;
-      & button {min-width:44px;padding-inline:.65rem;font-size:.85rem;}
+      justify-content:space-between;
+      font:var(--voy-caption);
+      color:var(--voy-sub);
+      margin-top:.3rem;
     }
-    & .orrery-stop {
-      margin-top:.6rem;
-      padding-top:.85rem;
+    & .orrery-route {
+      margin-top:2rem;
+      padding-top:1.5rem;
       border-top:1px solid var(--voy-rule);
-      width:100%;
-      min-height:9rem;
-      & h4 {margin:.3rem 0;font-weight:550;}
-      & p {font-size:.86rem;}
+      & p {font-size:.9rem;}
+      & .voy-map {height:clamp(15rem,30cqi,24rem);min-height:0;border-radius:0;}
+      & .voy-shade {background:var(--voy-paper);}
+      & .orrery-badge {
+        position:absolute;
+        top:1rem;
+        left:1rem;
+        background:var(--voy-paper);
+        padding:.55rem .8rem;
+        pointer-events:none;
+        font:var(--voy-caption);
+        letter-spacing:.08em;
+        text-transform:uppercase;
+      }
     }
-    @media (max-width:820px) {
+    & .orrery-jumps {
+      display:grid;
       grid-template-columns:minmax(0,1fr);
-      & .voy-map {min-height:clamp(12rem,30svh,18rem);}
-      & .voy-readout {padding:1.2rem;gap:.35rem;}
-      & .orrery-clock {height:5.8rem;}
+      margin-top:1rem;
+      & button {
+        text-align:left;
+        justify-content:start;
+        border:none;
+        border-bottom:1px solid var(--voy-rule);
+        border-radius:0;
+        padding:.75rem .5rem;
+        & span {flex:none;font:var(--voy-caption);}
+      }
+    }
+    & > p {font-size:.8125rem;margin-top:1rem;}
+    @container (width < 43rem) {
+      & .orrery-stage, & .orrery-route {grid-template-columns:minmax(0,1fr);}
+      & .orrery-stage {gap:.625rem;}
+      & .orrery-dial {max-width:22rem;}
+      & .orrery-dial p {margin-top:.5rem;}
+      & .orrery-stop h4 {margin:.375rem 0;font-size:1.75rem;}
+      & .orrery-transport {margin-block:.625rem;padding-block:.5rem;}
     }
   }
 }

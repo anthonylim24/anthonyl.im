@@ -5,7 +5,8 @@ import { useViewer } from "@/lib/safeAuth"
 import { lazyRetry } from "@/lib/lazyRetry"
 import { formatTripDate, todayIsoIn } from "../meta"
 import { Choice } from "./Tools"
-import type { Chapter } from "./VoyageNav"
+import { chapterNumber, type Chapter } from "./look"
+import { Postcard } from "./Postcard"
 import type { JourneyTools } from "./voyage"
 import { Briefing, Wallet, Replan, Surprise } from "./Go"
 import { Rehearse } from "./Rehearse"
@@ -48,11 +49,12 @@ export default function Voyage(props:JourneyTools & {chapter:Exclude<Chapter,"pl
   }, [tab, day?.id])
   const viewer=useViewer()
   const perDay=tab==="Time travel" || tab==="Replan" || tab==="Surprise me"
+  const cover = !perDay && !["Wallet", "Film"].includes(tab)
   return <div className="voy-root" data-wallet={tab === "Wallet" || undefined} ref={root}>
     <nav className="voy-tabs" aria-label={chapter+" tools"}>
       {sections.map(label=><Choice key={label} onClick={()=>update("tool",slug(label))} active={tab===label}>{label}</Choice>)}
     </nav>
-    <header className="voy-hero">
+    <header className="voy-hero" data-chapter={chapter} data-journal={tab === "Journal" || undefined}>
       <div>
         <p>{trip.name}</p>
         <h2 aria-live="polite">{tab}</h2>
@@ -60,6 +62,10 @@ export default function Voyage(props:JourneyTools & {chapter:Exclude<Chapter,"pl
       {tab === "Wallet" && online && props.editable && (
         <Choice onClick={() => props.importBookings()}>Import confirmations</Choice>
       )}
+      {cover && <div className="orbit-plate" aria-hidden>
+        <Postcard seed={trip.id} destinations={trip.destinations} chapter={chapter}/>
+        <span>{chapterNumber[chapter]}</span>
+      </div>}
     </header>
     <section className="voy-sheet" key={tab} aria-label={tab}>
       {perDay && day && <div className="voy-days" role="group" aria-label="Choose a day">

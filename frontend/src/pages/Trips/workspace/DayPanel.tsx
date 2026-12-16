@@ -49,7 +49,7 @@ import { calendarMenuItem } from "../calendar/calendarMenu"
 import { DaySky } from "./DaySky"
 import { weatherKind, wetDuring, wetSpells, type DaySky as Sky, type WetSpell } from "../forecast"
 import { NowLine } from "../live/NowLine"
-import { clockText, dayNow, nowSlot } from "../live/liveTrip"
+import { clockText, dayNow, liveState, nowSlot } from "../live/liveTrip"
 import { useNow } from "../live/useNow"
 import type { DayTimelineProps } from "../timeline/DayTimeline"
 import { ModeIcon } from "../timeline/ModeIcon"
@@ -64,6 +64,7 @@ import { scrollBehavior } from "./scroll"
 import { stopEdits, type EditorSurface } from "./stopEdits"
 import { defaultCurrency } from "../budget/currency"
 import { AddStop } from "./AddStop"
+import { useInsteadPrompt } from "./useInsteadPrompt"
 import type { ReviewProgress } from "./aiBrief"
 import { ItemCard, type CardConflict, type ItemCardProps } from "./ItemCard"
 import { sameDayList, type Leg } from "./dayList"
@@ -358,6 +359,15 @@ export function DayPanel({
   const patchDay = (patch: Partial<TripDay>, undo?: UndoMark) =>
     onChange((days) => days.map((d) => (d.id === day.id ? { ...d, ...patch } : d)), undo)
 
+  const { prompt, askInstead } = useInsteadPrompt(
+    trip,
+    editable && !locked ? (id, change, undo) => onChange((days) => days.map((d) => (d.id === id ? change(d) : d)), undo) : undefined,
+  )
+  const onSkipped = useLatestCallback((dayId: string, itemId: string) => {
+    // An earlier day can still be filled in while the trip is underway.
+    if (liveState(trip, new Date()).phase === "during") askInstead(dayId, itemId)
+  })
+
   // Whole-day edits change the dates, so they go through the trip document.
   const editPlan = (op: (plan: DayPlan) => DayPlan | null, undo: UndoMark) =>
     onEditTrip?.((doc) => {
@@ -628,7 +638,7 @@ export function DayPanel({
         </p>
         <div {...sx(s.dayHeadTop)}>
           <div {...sx(s.dayHeadMain)}>
-            {orbit && <div className="orbit-day-banner"><Postcard seed={trip.id} edition={dayIndex + 1} /></div>}
+            {orbit && <div className="orbit-day-banner"><Postcard seed={trip.id} destinations={day.city ? [day.city] : trip.destinations} edition={dayIndex + 1} /></div>}
             {editable ? (
               <textarea
                 rows={1}
@@ -841,6 +851,7 @@ export function DayPanel({
                   rainCode={alerts.get(item.id)?.rain?.spell.code ?? null}
                   past={list.past.has(item.id)}
                   lived={lived}
+                  onSkipped={onSkipped}
                   parked={parkedAt >= 0 && index > parkedAt}
                   onSaveForLater={onSaveForLater}
                   ideasFull={noRoomForIdeas}
@@ -889,6 +900,7 @@ export function DayPanel({
         />
       )}
 
+      {prompt}
       {lived && (
         <DayJournal
           day={day}

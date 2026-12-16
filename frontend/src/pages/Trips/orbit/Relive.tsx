@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { ChevronLeft, ChevronRight, Download, Heart, Maximize, Minimize, Pause, Play, Volume2, VolumeX } from "lucide-react"
+import { layout } from "@/styles/common.stylex"
 import { sx } from "@/styles/merge"
 import { HttpStatusError } from "@/effect/errors"
 import { useViewer, useAuthReady } from "@/lib/safeAuth"
@@ -106,10 +107,12 @@ function Portrait({ scene, owner, trip, album = false, token, online }: Pick<Jou
     }
   }
 
+  const portrait = src ? <img className="voy-photo" src={src} alt="Your day photograph"/> :
+    <Still item={hero} city={day.city ?? ""} seed={day.id} />
+  if (!album) return portrait
   return <>
-    {src ? <img className="voy-photo" src={src} alt="Your day photograph"/> :
-      <Still item={hero} city={day.city ?? ""} seed={day.id} />}
-    {album && owner && <div className="reel-upload">
+    <div className="reel-print" data-personal={!!src}>{portrait}</div>
+    {owner && <div className="reel-upload">
       <input type="file" hidden {...sx(a.focusable)} ref={input} accept="image/jpeg,image/png,image/webp"
         onChange={e => {
           const file = e.target.files?.[0]
@@ -291,15 +294,25 @@ export function Journal({ trip, token, online, editable, edit, studio, recap }: 
   if (!scene) return <p>Add a day to start your journal.</p>
   const { day, title, stops } = scene
   return <section className="reel-journal" aria-label="Trip journal">
-    <div className="reel-days" role="group" aria-label="Journal day">
-      {scenes.map(s => <Choice key={s.day.id} active={s === scene} onClick={() => setId(s.day.id)}>
-        Day {digits(s.index + 1)} {s.day.journal && <span aria-label="With entry">●</span>}
-      </Choice>)}
-    </div>
     <div className="reel-spread">
       <div className="reel-page">
-        <small>{formatTripDate(day.date, trip.timezone, { year: "numeric" })}</small>
-        <h3>{title}</h3>
+        <div className="reel-dateline" aria-live="polite" aria-atomic="true">
+          {day.city && day.city !== title && <em>{day.city}</em>}
+          <time dateTime={day.date}>
+            {formatTripDate(day.date, trip.timezone, { weekday: "long", month: "long", year: "numeric" })}
+          </time>
+        </div>
+        <div className="reel-pages">
+          <em aria-hidden>Day</em>
+          <div className="reel-days" role="group" aria-label="Journal day">
+            {scenes.map(s => <Choice key={s.day.id} active={s === scene} title={formatTripDate(s.day.date)}
+              onClick={() => setId(s.day.id)}>
+              <span {...sx(layout.srOnly)}>Day </span>{digits(s.index + 1)}
+              {s.day.journal && <span className="reel-mark" aria-label="With entry">●</span>}
+            </Choice>)}
+          </div>
+        </div>
+        <h3 aria-live="polite">{title}</h3>
         {editable ? <label>
           Journal · shared with your trip
           <textarea {...sx(a.focusable)} value={day.journal ?? ""} maxLength={LIMITS.journal} rows={5}
@@ -311,11 +324,12 @@ export function Journal({ trip, token, online, editable, edit, studio, recap }: 
             }}/>
         </label> : <p>{day.journal || "No entry for this day."}</p>}
         {(editable ? stops : stops.filter(i => i.highlight)).map(item =>
-          <button type="button" {...sx(a.focusable)} key={item.id} disabled={!editable} aria-pressed={!!item.highlight}
+          <button type="button" {...sx(a.focusable, "reel-stop")} key={item.id} disabled={!editable} aria-pressed={!!item.highlight}
             onClick={() => edit(doc => ({ ...doc, days: doc.days.map(d => d.id !== day.id ? d : {
               ...d, items: d.items.map(i => i.id === item.id ? { ...i, highlight: !i.highlight } : i),
             }) }), { label: "Updated favorites" })}>
-            <Heart size={17} aria-hidden fill={item.highlight ? "currentColor" : "none"}/>{item.title}
+            <span>{item.title}</span>
+            <Heart size={18} aria-hidden fill={item.highlight ? "currentColor" : "none"}/>
           </button>)}
       </div>
       <div>

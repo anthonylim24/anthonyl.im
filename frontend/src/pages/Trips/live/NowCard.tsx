@@ -13,6 +13,7 @@ import { useOnline } from "../offline/network"
 import { ItemIcon } from "../ItemIcon"
 import { Menu, type MenuItem } from "../components/kit"
 import { Parts } from "../workspace/Parts"
+import { useInsteadPrompt } from "../workspace/useInsteadPrompt"
 import type { UndoMark } from "../editorMachine"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 import { a } from "../atlas.stylex"
@@ -38,6 +39,7 @@ export type UpdateDay = (dayId: string, change: (day: TripDay) => TripDay, undo:
  * `canEdit`, and the first three only with `onUpdateDay` to make them.
  */
 export function NowCard({
+  compact = false,
   trip,
   basePath,
   now: fixed,
@@ -47,6 +49,7 @@ export function NowCard({
   onOpenRecap,
   onOpenBookings,
 }: {
+  compact?: boolean
   trip: Trip
   basePath: string
   now?: Date
@@ -62,14 +65,27 @@ export function NowCard({
   // In the small hours the day's own forecast is a day old: say nothing rather than last night's sky.
   const sky = state.phase === "during" && state.day && !state.night ? forecast?.get(state.day.id) : undefined
   const update = canEdit ? onUpdateDay : undefined
+  const { prompt, askInstead } = useInsteadPrompt(trip, update)
 
   return (
     <section {...sx(s.card, "trips-now")} aria-labelledby={titleId} data-phase={state.phase}>
       {state.phase === "before" && <Before trip={trip} basePath={basePath} state={state} titleId={titleId} />}
       {state.phase === "during" && (
-        <During trip={trip} basePath={basePath} state={state} titleId={titleId} sky={sky} canEdit={canEdit} update={update} onOpenBookings={onOpenBookings} />
+        <During
+          compact={compact}
+          trip={trip}
+          basePath={basePath}
+          state={state}
+          titleId={titleId}
+          sky={sky}
+          canEdit={canEdit}
+          update={update}
+          onSkipped={askInstead}
+          onOpenBookings={onOpenBookings}
+        />
       )}
       {state.phase === "after" && <After trip={trip} state={state} titleId={titleId} onOpenRecap={onOpenRecap} />}
+      {prompt}
     </section>
   )
 }
@@ -174,6 +190,7 @@ const LATE_STEPS = [
 ] as const
 
 function During({
+  compact,
   trip,
   basePath,
   state,
@@ -181,8 +198,10 @@ function During({
   sky,
   canEdit,
   update,
+  onSkipped,
   onOpenBookings,
 }: {
+  compact: boolean
   trip: Trip
   basePath: string
   state: LiveDuring
@@ -190,23 +209,36 @@ function During({
   sky: DayForecast | undefined
   canEdit: boolean
   update: UpdateDay | undefined
+  onSkipped: (dayId: string, itemId: string) => void
   onOpenBookings: (() => void) | undefined
 }) {
   const { day, current, next } = state
+  const [expanded, setExpanded] = useState(false)
+  const collapsed = compact && !expanded
   const online = useOnline()
   const dayName = day?.title?.trim() || day?.city?.trim()
   const lastDay = state.dayIndex === state.dayCount - 1
   const stops = day?.items.filter(isStop) ?? []
 
-  const mark = (stop: LiveStop, status: "completed" | "skipped") =>
+  const mark = (stop: LiveStop, status: "completed" | "skipped") => {
     update?.(stop.day.id, (d) => withStatus(d, stop.item.id, status), {
       label: status === "completed" ? `Marked “${titleOf(stop.item)}” done` : `Skipped “${titleOf(stop.item)}”`,
       toast: true,
     })
+    if (status === "skipped") onSkipped(stop.day.id, stop.item.id)
+  }
 
   return (
     <>
-      <div {...sx(s.head)}>
+      {compact && (
+        <button {...sx(a.focusable, "orbit-today")} type="button" aria-expanded={expanded}
+          id={collapsed ? titleId : undefined} onClick={() => setExpanded(!expanded)}>
+          <span>{state.night ? "Tonight" : "Today"} · {formatTripDate(state.date, undefined, { month: "short", day: "numeric" })}</span>
+          {!current && next && collapsed && <strong>{next.when === "tomorrow" ? "Tomorrow" : "Next"} · {titleOf(next.item)}</strong>}
+          <span>{expanded ? "Less" : "Details"} <ChevronRight size={16} aria-hidden /></span>
+        </button>
+      )}
+      {!collapsed && <div {...sx(s.head)}>
         <DateTile {...tileFor(state.date, "weekday")} />
         <div {...sx(s.headText)}>
           {/* The clock shares the eyebrow's row, so the name and the sky have the full width. */}
@@ -222,10 +254,10 @@ function During({
           {dayName && <p {...sx(a.display, s.dayTitle, a.wrapName)}>{dayName}</p>}
           {sky && <SkyLine forecast={sky} clock={state.clock} />}
         </div>
-      </div>
+      </div>}
 
       {current && (
-        <div {...sx(s.nowBar)}>
+        <div {...sx(s.nowBar, "trips-now-current")}>
           <p {...sx(s.nowRow)}>
             <span {...sx(a.eyebrow)}>Now</span>
             <Link to={dayLink(basePath, current.day, current.item)} {...sx(a.focusable, s.stopLink, s.nowName, a.wrap)}>
@@ -243,7 +275,7 @@ function During({
         </div>
       )}
 
-      {state.total > 1 && (
+      {!collapsed && state.total > 1 && (
         <div {...sx(s.progress)}>
           <span {...sx(a.small, a.mono)}>
             {state.started} of {state.total} started
@@ -256,9 +288,9 @@ function During({
         </div>
       )}
 
-      <hr {...sx(s.rule)} />
+      {!collapsed && <hr {...sx(s.rule)} />}
 
-      {next ? (
+      {!collapsed && (next ? (
         <NextStop basePath={basePath} next={next} state={state} online={online} update={update} mark={mark} />
       ) : (
         <div {...sx(s.next)}>
@@ -280,10 +312,10 @@ function During({
             </div>
           )}
         </div>
-      )}
+      ))}
 
       {!online && <p {...sx(a.small)}>Offline · Saved trip details are available. Map directions need a connection.</p>}
-      <OnTheGo trip={trip} basePath={basePath} state={state} canEdit={canEdit} online={online} onOpenBookings={onOpenBookings} />
+      {!collapsed && <OnTheGo trip={trip} basePath={basePath} state={state} canEdit={canEdit} online={online} onOpenBookings={onOpenBookings} />}
 
       {/* Announce a new next stop, never the minute-by-minute countdown. */}
       <p {...sx(a.srOnly)} role="status">

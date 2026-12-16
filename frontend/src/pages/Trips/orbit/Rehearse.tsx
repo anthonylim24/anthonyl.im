@@ -1,15 +1,16 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, Moon, Pause, Play, Sun } from "lucide-react"
+import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react"
 import { sx } from "@/styles/merge"
 import { useReducedMotion } from "@/hooks/useReducedMotion"
 import { a } from "../atlas.stylex"
 import { dayZone, zonedEpoch } from "../dayClock"
 import { dayPins, dayRoute, isLocated } from "../map/geo"
 import { AtlasMap } from "../map/AtlasMap"
-import { formatClock, addDays, formatTripDate } from "../meta"
+import { addDays, formatTripDate } from "../meta"
 import { FAHRENHEIT, forecastLine, formatTemp, weatherKind } from "../forecast"
 import type { TripDay } from "../types"
 import { useRouteCheck } from "./useRouteCheck"
+import { DayDial } from "./DayDial"
 import { Hours } from "./Hours"
 import { Choice } from "./Tools"
 import { solarAltitude } from "./sun"
@@ -18,7 +19,7 @@ import { type JourneyTools, displayTime } from "./voyage"
 import "./rehearsal.css"
 
 const MapFrame = memo(AtlasMap)
-const clock = (t: number) => formatClock(displayTime(t)) + (t >= 1440 ? " +" + Math.floor(t / 1440) : "")
+const clock = (t: number) => displayTime(t) + (t >= 1440 ? " +" + Math.floor(t / 1440) : "")
 const plotY = (angle: number) => 52 - angle * .5
 const position = (minute: number, limit: number) => 100 * minute / limit + "%"
 
@@ -63,6 +64,10 @@ export function Rehearse({trip,day,forecast,token,online}: JourneyTools & { day:
   const now = active[active.length - 1]
   const time = clock(minute)
   const target = now ?? next ?? previous
+  const remaining = active.length === 1 && now.end != null
+    ? Math.round((zonedEpoch(day.date, now.end, zone) - zonedEpoch(day.date, minute, zone)) / 60_000)
+    : null
+  const openEnd = previous && previous.end === null
 
   useEffect(() => {
     if (!playing) return
@@ -85,23 +90,42 @@ export function Rehearse({trip,day,forecast,token,online}: JourneyTools & { day:
     return () => { document.removeEventListener("visibilitychange", pause); watcher?.disconnect() }
   }, [reduced])
 
-  return <>
-    <section ref={root} className="voy-rehearsal orrery">
-      <div className="voy-map">
-        <MapFrame pins={pins} routes={routes} frameKey={day.id} restCenter={trip.center}
-          activeId={target?.item.id} dots={dot ? [dot] : undefined} onSelect={jump} label="Itinerary rehearsal" flat/>
-        {light !== null && <div className="voy-shade" style={{ opacity:Math.min(.46, Math.max(0,(10-light)/45)) }}/>}
-        <span className="orrery-badge">{dot ? "Estimated walk" : "Plan preview"}</span>
-      </div>
-      <div className="voy-readout">
-        <small>{date} · {zone}</small>
-        <h3>{time}</h3>
+  return <section ref={root} className="orrery">
+    <div className="orrery-stage">
+      <DayDial minute={minute} time={time} limit={limit} timed={timed} active={active}
+        remaining={remaining} light={light} onSeek={advance}/>
+      <div className="orrery-readout">
+        <div className="orrery-stop" aria-live={playing ? "off" : "polite"}>
+          <small>{date} · {zone}</small>
+          <small>{active.length > 1 ? "Overlapping stops" : now ? <>
+            Scheduled · {clock(now.t)}{now.end != null && " – " + clock(now.end)}
+          </> : dot ? "Estimated walk" : openEnd ? "Last start · end unknown" : "Unscheduled time"}</small>
+          <h4>{now ? active.map(s => s.item.title).join(" · ") : dot ? "Toward "+next?.item.title :
+            openEnd ? previous.item.title : next ? "Until "+clock(next.t) : timed.length ? "No more timed stops" : "No timed stops"}</h4>
+          {active.length === 1 && now.item.notes && <p>{now.item.notes}</p>}
+        </div>
+        <div className="orrery-transport">
+          <Choice title="Previous timed stop" disabled={!back} onClick={() => back && advance(back.t)}><ArrowLeft size={19} aria-hidden/></Choice>
+          <div aria-live={playing ? "off" : "polite"}>
+            {next && <>
+              <small>Next · {clock(next.t)}{travel && !route.result && " · ≈ " + travel.label}</small>
+              {next.item.title}
+            </>}
+          </div>
+          <Choice title="Next timed stop" disabled={!next} onClick={() => next && advance(next.t)}><ArrowRight size={19} aria-hidden/></Choice>
+        </div>
         <div className="orrery-light">
-          {light !== null && <span>{light < 0 ? <Moon size={17} aria-hidden/> : <Sun size={17} aria-hidden/>}
-            {light < -6 ? "Night" : light < 0 ? "Twilight" : light < 6 ? "Low sun" : "Daylight"} · {Math.round(light)}°
-          </span>}
-          {hour ? <span>{weatherKind(hour.code).word} · {formatTemp(hour.tempC, FAHRENHEIT)}{FAHRENHEIT ? "F" : "C"} · {hour.rainChance}% precipitation</span>
-            : sky && <span>Daily · {forecastLine(sky, FAHRENHEIT)}</span>}
+          <div>
+            {light !== null && <span>
+              {light < -6 ? "Night" : light < 0 ? "Twilight" : light < 6 ? "Low sun" : "Daylight"} · {Math.round(light)}°
+            </span>}
+            {hour ? <span>{weatherKind(hour.code).word} · {formatTemp(hour.tempC, FAHRENHEIT)}{FAHRENHEIT ? "F" : "C"} · {hour.rainChance}% precipitation</span>
+              : sky && <span>Daily · {forecastLine(sky, FAHRENHEIT)}</span>}
+          </div>
+          {!reduced && <Choice onClick={() => {
+            if (minute === limit) seek(0)
+            play(!playing)
+          }}>{playing ? <Pause size={16} aria-hidden/> : <Play size={16} aria-hidden/>}{playing ? "Pause" : "Play day"}</Choice>}
         </div>
         <label className="orrery-clock">
           <svg viewBox="0 0 400 112" preserveAspectRatio="none" aria-hidden>
@@ -130,28 +154,27 @@ export function Rehearse({trip,day,forecast,token,online}: JourneyTools & { day:
         <div className="orrery-scale" aria-hidden>
           {[0, .25, .5, .75, 1].map(k => <span key={k}>{displayTime(Math.round(limit*k))}</span>)}
         </div>
-        <div className="orrery-transport">
-          <Choice title="Previous timed stop" disabled={!back} onClick={() => back && advance(back.t)}><ChevronLeft aria-hidden/></Choice>
-          {!reduced && <Choice onClick={() => {
-            if (minute === limit) seek(0)
-            play(!playing)
-          }}>{playing ? <Pause size={16} aria-hidden/> : <Play size={16} aria-hidden/>}{playing ? "Pause" : "Play day"}</Choice>}
-          <Choice title="Next timed stop" disabled={!next} onClick={() => next && advance(next.t)}><ChevronRight aria-hidden/></Choice>
-        </div>
-        <div className="orrery-stop" aria-live={playing ? "off" : "polite"}>
-          <small>{active.length > 1 ? "Overlapping stops" : now ? "Scheduled" : dot ? "Estimated walk" : previous && previous.end === null ? "Last start · end unknown" : "Unscheduled time"}</small>
-          <h4>{now ? active.map(s => s.item.title).join(" · ") : dot ? "Toward "+next?.item.title :
-            previous && previous.end === null ? previous.item.title : next ? "Until "+clock(next.t) : "No more timed stops"}</h4>
-          {next && <p>Next · {clock(next.t)} · {next.item.title}</p>}
+      </div>
+    </div>
+    <div className="orrery-route">
+      <div className="voy-map">
+        <MapFrame pins={pins} routes={routes} frameKey={day.id} restCenter={trip.center}
+          activeId={target?.item.id} dots={dot ? [dot] : undefined} onSelect={jump} label="Itinerary rehearsal" flat/>
+        {light !== null && <div className="voy-shade" style={{ opacity:Math.min(.46, Math.max(0,(10-light)/45)) }}/>}
+        <span className="orrery-badge">{dot ? "Estimated walk" : "Plan preview"}</span>
+      </div>
+      <div>
+        <div aria-live={playing ? "off" : "polite"}>
           {travel && <p>{route.result ? "From " : "Estimated "+travel.label+" from "}{travel.from.title}{gap != null && " · "+Math.max(0,gap)+" min available"}</p>}
           {travel && gap != null && gap < (route.result?.minutes ?? travel.minutes) && <p className="voy-warning">Allow more travel time before {next?.item.title}.</p>}
           {!playing && route.controls}
           {!playing && online && target?.item.kind === "place" && <Hours item={target.item} token={token}/>}
         </div>
+        {timed.length > 0 && <div className="orrery-jumps">{timed.map(({item,t}) =>
+          <Choice key={item.id} active={active.some(s => s.item.id === item.id)}
+            onClick={() => advance(t)}><span>{clock(t)} ·</span> {item.title}</Choice>)}</div>}
       </div>
-    </section>
+    </div>
     <p>Drag the timeline or use arrow keys. The bars show scheduled stops.{origin && " The curve estimates sun height at "+("title" in origin ? origin.title : "the trip center")+"."} Walking dots are straight-line estimates. Verify opening hours and transit.</p>
-    <div className="voy-row">{timed.map(({item,t}) => <Choice key={item.id} active={active.some(s => s.item.id === item.id)}
-      onClick={() => advance(t)}>{clock(t)} · {item.title}</Choice>)}</div>
-  </>
+  </section>
 }

@@ -187,7 +187,7 @@ test("Trips AI offline scorecard: draft, review, day ranking, and concierge", as
       now: () => new Date("2030-05-11T12:00:00Z"), nonce: () => "fixture",
       model: async ({ dayIds }) => {
         offered.push(dayIds)
-        return JSON.stringify({ picks: keys.map((dayId) => ({ dayId, reason: "Near the museum" })) })
+        return keys
       },
     })
     const result = await suggest({ trip: suggestTrip, idea })

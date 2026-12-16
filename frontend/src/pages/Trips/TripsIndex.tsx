@@ -211,7 +211,7 @@ const TripCard = memo(function TripCard({
         onBlur={leave}
       />
       <div {...sx(s.cardCover, "trips-library-cover")}>
-        {orbit ? <Postcard seed={trip.id} /> : <TripCover seed={trip.id} points={coverPoints} still={still} />}
+        {orbit ? <Postcard seed={trip.id} destinations={trip.destinations} /> : <TripCover seed={trip.id} points={coverPoints} still={still} />}
         <div {...sx(s.cardBadges, "trips-library-badges")}>
           <span {...sx(s.badge)}>
             {live && <span {...sx(s.liveDot)} aria-hidden />}

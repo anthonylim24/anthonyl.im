@@ -7,7 +7,7 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { SYSTEM_PROMPT } from "./constants";
 import { geminiTextStream, type GeminiTurn } from "../geminiText";
-import { ANTHONY_MODEL, routeLimModel } from "../lim/jev";
+import { ANTHONY_MODEL, routeLimModel } from "../lim/route";
 import { worldPrompt } from "../lim/world";
 import { capturePosthog, posthogSubject } from "../posthogCapture";
 import { scrubText } from "../sentry";
@@ -118,11 +118,10 @@ type LimRequest = {
 };
 
 /**
- * Jev (lim/jev.ts) picks the Gemini model: Hydrogen for regular chat, Neon
+ * Gemini Decision 2 picks the Gemini model: Hydrogen for regular chat, Neon
  * for playing with the jelly (toy-world orders and the toys Lim invents).
- * Hydrogen is asked at once, alongside Jev, so regular chat never waits for
- * the routing answer; when Jev says "jelly", that request is dropped and
- * Neon is asked instead.
+ * Hydrogen starts alongside the router. A "jelly" decision cancels that
+ * request and starts Neon.
  * If the Gemini stream cannot be opened (no key, quota, outage) or ends
  * before any text (a blocked or empty answer), the previous model on Groq
  * answers instead, unless the visitor already left, when opening a second
@@ -152,9 +151,9 @@ async function openLimStream({ prompt, messages, world, system, signal }: LimReq
       })();
     };
     const regular = open(ANTHONY_MODEL, AbortSignal.any([early.signal, signal]));
-    // Awaited below only when Jev keeps the regular model.
+    // Awaited below only when Decision 2 keeps the regular model.
     regular.catch(() => {});
-    const { model, route, via, pJelly } = await routeLimModel({ prompt, messages, world, signal });
+    const { model, route, via, pJelly } = await routeLimModel({ apiKey, prompt, messages, world, signal });
     const routedMs = Math.round(performance.now() - started);
     if (model !== ANTHONY_MODEL) early.abort();
     const chunks = await (model === ANTHONY_MODEL ? regular : open(model, signal));

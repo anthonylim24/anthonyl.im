@@ -79,6 +79,7 @@ export interface ItemCardProps {
   past: boolean
   /** The day is today or already over: Done, Skip and Loved it show on the card. */
   lived: boolean
+  onSkipped: (dayId: string, itemId: string) => void
   /** Parked under "To schedule": giving it a time puts it on the route. */
   parked: boolean
   /** Takes the stop off its day into the trip's ideas; absent where that can't be done. */
@@ -152,7 +153,7 @@ function QuickToggle({ atlas, on, icon: Icon, label, disabled, onPress }: {
 }) {
   return (
     <button type="button" aria-pressed={on} disabled={disabled} {...sx(s.quickBtn, atlas && timetable.action, on && (atlas ? timetable.marked : s.quickOn))} onClick={onPress}>
-      <Icon size={13} strokeWidth={2} aria-hidden fill={on && Icon === Heart ? "currentColor" : "none"} />
+      <Icon size={atlas ? 13 : 16} strokeWidth={2} aria-hidden fill={on && Icon === Heart ? "currentColor" : "none"} />
       {label}
     </button>
   )
@@ -174,6 +175,7 @@ export const ItemCard = memo(function ItemCard({
   rainCode,
   past,
   lived,
+  onSkipped,
   parked,
   onSaveForLater,
   ideasFull = false,
@@ -214,6 +216,7 @@ export const ItemCard = memo(function ItemCard({
   const setStatus = (status: "completed" | "skipped") => {
     const next = toggledStatus(item, status)
     patch({ status: next })
+    if (next === "skipped") onSkipped(dayId, item.id)
     onAnnounce?.(`${item.title || "Stop"}: ${next === status ? STATUS_LABEL[status].toLowerCase() : "back on the plan"}.`)
   }
   const cardMenu: MenuItem[] = [
@@ -321,7 +324,7 @@ export const ItemCard = memo(function ItemCard({
         {pinned ? (
           <button
             type="button"
-            {...sx(s.marker, s.markerPinned, past && s.markerPast, active && s.markerActive)}
+            {...sx(s.marker, s.markerPinned, past && s.markerPast, active && s.markerActive, "trips-stop-marker")}
             aria-label={`Show ${item.title || "this stop"} on the map`}
             onClick={() => onLocate(item.id)}
           >
@@ -463,7 +466,7 @@ export const ItemCard = memo(function ItemCard({
         </div>
 
         {quick && (
-          <div {...sx(s.cardFoot, s.quick)} role="group" aria-label={`How ${item.title || "this stop"} went`}>
+          <div {...sx(s.cardFoot, s.quick, "trips-stop-actions")} role="group" aria-label={`How ${item.title || "this stop"} went`}>
             <QuickToggle atlas={atlas} on={item.status === "completed"} icon={Check} label="Done" disabled={locked} onPress={() => setStatus("completed")} />
             <QuickToggle atlas={atlas} on={skipped} icon={SkipForward} label="Skip" disabled={locked} onPress={() => setStatus("skipped")} />
             <QuickToggle
