@@ -78,11 +78,20 @@ export function createDecisionDisputeResolver(
   };
 }
 
+const GATE_FIELD_LIMITS = {
+  caption: 2_200,
+  locationTagName: 200,
+  transcript: 4_000,
+  ocr: 2_000,
+  comments: 2_000,
+} as const;
+
 /**
  * Checks whether an extraction bundle may mention a specific visitable venue or
  * street address. Returns `false` only when Decision 2 is at least 90% confident
  * there is no venue mention (or when the bundle has no text at all). Fails open
- * (`true`) on any API error or timeout so a post is never silently dropped.
+ * (`true`) if any field exceeds the gate's size cap or on any API error/timeout
+ * so a post is never silently dropped.
  */
 export function createVenuePresenceGate(
   apiKey: string,
@@ -91,11 +100,14 @@ export function createVenuePresenceGate(
   return async (bundle, signal) => {
     signal?.throwIfAborted();
     const payload: Record<string, string> = {};
-    if (bundle.caption?.trim()) payload.caption = bundle.caption.trim().slice(0, 2_200);
-    if (bundle.locationTagName?.trim()) payload.locationTagName = bundle.locationTagName.trim().slice(0, 200);
-    if (bundle.transcript?.trim()) payload.transcript = bundle.transcript.trim().slice(0, 4_000);
-    if (bundle.ocr?.trim()) payload.ocr = bundle.ocr.trim().slice(0, 2_000);
-    if (bundle.comments?.trim()) payload.comments = bundle.comments.trim().slice(0, 2_000);
+    for (const [key, limit] of Object.entries(GATE_FIELD_LIMITS) as Array<[keyof typeof GATE_FIELD_LIMITS, number]>) {
+      const value = bundle[key]?.trim();
+      if (!value) continue;
+      // Never judge a clipped bundle: a venue could appear past the cutoff
+      // while the downstream extractor reads the full text.
+      if (value.length > limit) return true;
+      payload[key] = value;
+    }
     if (Object.keys(payload).length === 0) return false;
 
     try {

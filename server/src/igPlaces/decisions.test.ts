@@ -110,6 +110,15 @@ describe('createVenuePresenceGate', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  test('fails open (true) without an API call when any field exceeds the gate cap', async () => {
+    const fetchImpl = mock(async () => { throw new Error('should not call'); }) as unknown as typeof fetch;
+    const gate = createVenuePresenceGate('key', fetchImpl);
+
+    expect(await gate({ caption: 'vlog', transcript: 'a'.repeat(4_001), hashtags: [], mentions: [] })).toBe(true);
+    expect(await gate({ caption: 'vlog', ocr: 'b'.repeat(2_001), hashtags: [], mentions: [] })).toBe(true);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   test('returns false when Decision 2 says no_place with probability >= 0.90', async () => {
     const fetchImpl = mock(async () =>
       decisionResponse('venue', 'no_place', { has_place: 0.02, no_place: 0.98 }),
