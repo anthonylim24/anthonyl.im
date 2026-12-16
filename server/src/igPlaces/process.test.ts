@@ -1,5 +1,6 @@
 // server/src/igPlaces/process.test.ts
 import { test, expect, describe, mock } from 'bun:test';
+import { createCategoryRefiner } from './categories';
 import { createProcessor } from './process';
 import { createGeminiExtractor } from './gemini';
 import { MAX_PLACES_PER_POST, NonRetryableError, WorkerDraining, type PostPayload, type VotedPlace, type EnrichedPlace } from './types';
@@ -44,6 +45,47 @@ describe('process', () => {
     await createProcessor(broken)(job);
     expect(broken.complete).toHaveBeenCalled();
     expect(broken.fail).not.toHaveBeenCalled();
+  });
+
+  test('refines only unknown categories in one batch before geocoding, keeping uncertain places', async () => {
+    const bodies: string[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      bodies.push(String(init.body));
+      const probabilities = { restaurant: 0, cafe: 0, bar: 0, shopping: 0, activity: 0, hotel: 0, landmark: 0 };
+      return Response.json({ answers: {
+        p1: { type: 'choice', choice: 'hotel', probabilities: { ...probabilities, hotel: 0.95, other: 0.05 } },
+        p2: { type: 'choice', choice: 'bar', probabilities: { ...probabilities, bar: 0.6, other: 0.4 } },
+      } });
+    }) as unknown as typeof fetch;
+    const refineCategories = createCategoryRefiner('key', fetchImpl);
+    expect(await refineCategories([voted])).toEqual([voted]);
+    const places: VotedPlace[] = [
+      voted,
+      { ...voted, name: 'Stay', category: 'other', supporting_quote: 'overnight stay' },
+      { ...voted, name: 'Next', category: 'other' },
+    ];
+    const saved: EnrichedPlace[] = [];
+    const proc = createProcessor({
+      fetchPost: async () => payload, upsertPost: async () => 99,
+      buildBundle: async () => ({ caption: 'cap', hashtags: [], mentions: [], preExtractedPlaces: places }),
+      extract: async () => [], refineCategories,
+      geocode: async (place) => ({ ...enriched, ...place }),
+      savePlaces: async (_id, _user, rows) => { saved.push(...rows); },
+      complete: async () => {}, fail: async () => {}, setStep: async () => {}, log: async () => {},
+    });
+    await proc({ id: 1, userId: 'u', url: 'https://i', dedupeKey: 'https://www.instagram.com/p/A' } as any);
+    expect(bodies).toHaveLength(1);
+    expect(Object.keys(JSON.parse(bodies[0]!).questions)).toEqual(['p1', 'p2']);
+    expect(bodies[0]).not.toContain(voted.name);
+    expect(saved.map(p => p.category)).toEqual(['cafe', 'hotel', 'other']);
+    expect(places[1]!.category).toBe('other');
+  });
+
+  test('a failed category decision keeps extraction results but respects job cancellation', async () => {
+    const places: VotedPlace[] = [{ ...voted, category: 'other' }];
+    const refine = createCategoryRefiner('key', (async () => new Response(null, { status: 429 })) as unknown as typeof fetch);
+    expect(await refine(places)).toEqual(places);
+    await expect(refine(places, AbortSignal.abort(new Error('stopped')))).rejects.toThrow('stopped');
   });
 
   test('happy path: fetch → bundle → extract → enrich → save → complete', async () => {

@@ -63,7 +63,6 @@ export default defineConfig({
             SUPABASE_SERVICE_ROLE_KEY: NO_KEY,
             GEMINI_API_KEY: NO_KEY,
             GROQ_API_KEY: NO_KEY,
-            JEV_API_KEY: NO_KEY,
             CEREBRAS_API_KEY: NO_KEY,
             DEEPSEEK_API_KEY: NO_KEY,
             KLUSTER_API_KEY: NO_KEY,

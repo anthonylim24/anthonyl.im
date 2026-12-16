@@ -19,6 +19,7 @@ export interface ProcessorDeps {
   upsertPost:  (dedupeKey: string, url: string, p: PostPayload, transcript: string | undefined, ocr: string | undefined, media?: StoredMedia[]) => Promise<number>;
   buildBundle: (p: PostPayload, opts?: BundleOpts) => Promise<ExtractionBundle>;
   extract:     Extractor;
+  refineCategories?: (places: VotedPlace[], signal?: AbortSignal) => Promise<VotedPlace[]>;
   geocode:     Geocoder;
   savePlaces:  (postId: number, userId: string, places: EnrichedPlace[]) => Promise<void>;
   complete:    (job: IgJob, postId: number, outcome: IgEmptyOutcome | null) => Promise<void>;
@@ -460,6 +461,8 @@ export function createProcessor(deps: ProcessorDeps) {
           `keeping the ${MAX_PLACES_PER_POST} most confident of ${voted.length} places`);
         voted = mostConfident(voted);
       }
+
+      if (deps.refineCategories) voted = await deps.refineCategories(voted, signal);
 
       await step('geocoding');
       log('geocoding', 'info', 'querying Google Places + Kakao');

@@ -23,6 +23,11 @@
 Routes are mounted in `server/src/mountApi.ts`. The keys each stage needs are checked
 in `server/src/config.ts`.
 
+Before geocoding, Gemini Decision 2 checks places labeled `other` in one
+request per post using their names and supporting quotes. A new category
+requires a probability of at least 0.8. The importer keeps the original
+categories on failure, timeout (two seconds) or missing Gemini key.
+
 Geocoding and venue verification finish before places are saved and the import
 is marked done. A separate worker classifies busyness from a durable lease on
 each saved row, with a bounded number of attempts. If a finished import is
