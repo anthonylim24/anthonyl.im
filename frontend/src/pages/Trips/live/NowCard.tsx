@@ -13,6 +13,7 @@ import { useOnline } from "../offline/network"
 import { ItemIcon } from "../ItemIcon"
 import { Menu, type MenuItem } from "../components/kit"
 import { Parts } from "../workspace/Parts"
+import { useInsteadPrompt } from "../workspace/useInsteadPrompt"
 import type { UndoMark } from "../editorMachine"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 import { a } from "../atlas.stylex"
@@ -64,14 +65,27 @@ export function NowCard({
   // In the small hours the day's own forecast is a day old: say nothing rather than last night's sky.
   const sky = state.phase === "during" && state.day && !state.night ? forecast?.get(state.day.id) : undefined
   const update = canEdit ? onUpdateDay : undefined
+  const { prompt, askInstead } = useInsteadPrompt(trip, update)
 
   return (
     <section {...sx(s.card, "trips-now")} aria-labelledby={titleId} data-phase={state.phase}>
       {state.phase === "before" && <Before trip={trip} basePath={basePath} state={state} titleId={titleId} />}
       {state.phase === "during" && (
-        <During compact={compact} trip={trip} basePath={basePath} state={state} titleId={titleId} sky={sky} canEdit={canEdit} update={update} onOpenBookings={onOpenBookings} />
+        <During
+          compact={compact}
+          trip={trip}
+          basePath={basePath}
+          state={state}
+          titleId={titleId}
+          sky={sky}
+          canEdit={canEdit}
+          update={update}
+          onSkipped={askInstead}
+          onOpenBookings={onOpenBookings}
+        />
       )}
       {state.phase === "after" && <After trip={trip} state={state} titleId={titleId} onOpenRecap={onOpenRecap} />}
+      {prompt}
     </section>
   )
 }
@@ -184,6 +198,7 @@ function During({
   sky,
   canEdit,
   update,
+  onSkipped,
   onOpenBookings,
 }: {
   compact: boolean
@@ -194,6 +209,7 @@ function During({
   sky: DayForecast | undefined
   canEdit: boolean
   update: UpdateDay | undefined
+  onSkipped: (dayId: string, itemId: string) => void
   onOpenBookings: (() => void) | undefined
 }) {
   const { day, current, next } = state
@@ -204,11 +220,13 @@ function During({
   const lastDay = state.dayIndex === state.dayCount - 1
   const stops = day?.items.filter(isStop) ?? []
 
-  const mark = (stop: LiveStop, status: "completed" | "skipped") =>
+  const mark = (stop: LiveStop, status: "completed" | "skipped") => {
     update?.(stop.day.id, (d) => withStatus(d, stop.item.id, status), {
       label: status === "completed" ? `Marked “${titleOf(stop.item)}” done` : `Skipped “${titleOf(stop.item)}”`,
       toast: true,
     })
+    if (status === "skipped") onSkipped(stop.day.id, stop.item.id)
+  }
 
   return (
     <>
