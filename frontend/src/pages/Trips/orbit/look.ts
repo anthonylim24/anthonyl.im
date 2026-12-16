@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react"
 
 export type Look = "atlas" | "orbit"
+export const chapterNumber = { dream: "I", plan: "II", go: "III", relive: "IV" }
+export type Chapter = keyof typeof chapterNumber
 
 const ORBIT = "trips-orbit"
 const LOOK_EVENT = "trips:look"
@@ -18,7 +20,10 @@ export function readLook(): Look {
 export function applyLook(look: Look): void {
   if (typeof document === "undefined") return
   if (look === "atlas") clearLook()
-  else document.documentElement.dataset.tripsLook = look
+  else {
+    window.__loadFonts?.("orbit")
+    document.documentElement.dataset.tripsLook = look
+  }
 }
 
 export function clearLook(): void {

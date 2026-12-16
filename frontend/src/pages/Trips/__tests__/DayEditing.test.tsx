@@ -10,6 +10,7 @@ vi.mock("../geocode", async (importOriginal) => ({
 }))
 
 import type { UndoMark } from "../editorMachine"
+import { addDays } from "../meta"
 import { LIMITS } from "../limits"
 import type { ItineraryItem, Trip, TripDay } from "../types"
 import { AddStop } from "../workspace/AddStop"
@@ -120,6 +121,39 @@ const openDayMenu = (n = 1) => fireEvent.click(screen.getByRole("button", { name
 const menuItem = (name: string) => within(screen.getByRole("menu")).getByRole("menuitem", { name })
 
 describe("Done, Skip and Loved it on the card", () => {
+  const today = new Date().toISOString().slice(0, 10)
+  const activeTrip = (items: ItineraryItem[]) => tripOf(days([addDays(today, -1), today], [items]), { timezone: "UTC" })
+
+  it("logs a free-text activity immediately in a skipped booking's slot on an earlier day of an active trip", () => {
+    const booking = makeItem({ ...lunch, endTime: "13:30", kind: "reservation", status: "booked", reservation: { type: "restaurant", status: "confirmed" } })
+    const state = renderDay(activeTrip([booking, tram]), "day-1")
+    fireEvent.click(within(card("lunch")).getByRole("button", { name: "Skip" }))
+    const prompt = screen.getByRole("dialog", { name: "What did you do instead?" })
+    const input = within(prompt).getByRole("combobox")
+    expect(input).toHaveFocus()
+    fireEvent.change(input, { target: { value: "  Picnic by the river  " } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    const [skipped, logged, next] = itemsOf(state, "day-1")
+    expect(skipped).toEqual({ ...booking, status: "skipped" })
+    expect(logged).toMatchObject({ kind: "place", title: "Picnic by the river", status: "completed", time: "12:30", endTime: "13:30" })
+    expect(logged?.reservation).toBeUndefined()
+    expect(logged?.location).toBeUndefined()
+    expect(next).toEqual(tram)
+    expect(itemsOf(state, "day-2")).toEqual([])
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("lets the traveler just skip, and never asks again when toggling the stop back on", () => {
+    const state = renderDay(activeTrip([lunch]), "day-1")
+    const skip = within(card("lunch")).getByRole("button", { name: "Skip" })
+    fireEvent.click(skip)
+    fireEvent.click(screen.getByRole("button", { name: "Just skip" }))
+    expect(itemsOf(state, "day-1")).toEqual([{ ...lunch, status: "skipped" }])
+    fireEvent.click(skip)
+    expect(itemsOf(state, "day-1")).toEqual([lunch])
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
   it("marks a past day's stop from the card, and each press toggles", () => {
     const state = renderDay(tripOf(days(PAST, [[lunch]])), "day-1")
     const how = within(screen.getByRole("group", { name: "How Lunch went" }))
@@ -134,6 +168,7 @@ describe("Done, Skip and Loved it on the card", () => {
     fireEvent.click(skip)
     expect(itemsOf(state, "day-1")[0]!.status).toBe("skipped")
     expect(skip).toHaveAttribute("aria-pressed", "true")
+    expect(screen.queryByRole("dialog")).toBeNull()
     expect(done).toHaveAttribute("aria-pressed", "false")
 
     fireEvent.click(skip)

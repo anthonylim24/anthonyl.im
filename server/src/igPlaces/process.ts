@@ -19,6 +19,7 @@ export interface ProcessorDeps {
   upsertPost:  (dedupeKey: string, url: string, p: PostPayload, transcript: string | undefined, ocr: string | undefined, media?: StoredMedia[]) => Promise<number>;
   buildBundle: (p: PostPayload, opts?: BundleOpts) => Promise<ExtractionBundle>;
   extract:     Extractor;
+  refineCategories?: (places: GeocodedPlace[], signal?: AbortSignal) => Promise<GeocodedPlace[]>;
   geocode:     Geocoder;
   savePlaces:  (postId: number, userId: string, places: EnrichedPlace[]) => Promise<void>;
   complete:    (job: IgJob, postId: number, outcome: IgEmptyOutcome | null) => Promise<void>;
@@ -478,12 +479,14 @@ export function createProcessor(deps: ProcessorDeps) {
       log('geocoding', 'info',
         `geocode sources: ${Object.entries(srcCounts).map(([k, v]) => `${k}=${v}`).join(' ')}`);
 
+      // Keep category changes out of pin selection and branch matching.
+      const places = deps.refineCategories ? await deps.refineCategories(geocoded, signal) : geocoded;
       await step('saving');
-      await inChildSpan('instagram save', { 'places.count': geocoded.length }, async () => {
+      await inChildSpan('instagram save', { 'places.count': places.length }, async () => {
         const postId = await postIdPromise;
-        log('saving', 'info', `saving ${geocoded.length} place(s) to post #${postId}`);
+        log('saving', 'info', `saving ${places.length} place(s) to post #${postId}`);
         signal?.throwIfAborted();
-        await deps.savePlaces(postId, job.userId, geocoded.map((p) => ({
+        await deps.savePlaces(postId, job.userId, places.map((p) => ({
           ...p, busyness: null, busyness_source: null, busyness_confidence: null,
         })));
         signal?.throwIfAborted();
@@ -493,7 +496,7 @@ export function createProcessor(deps: ProcessorDeps) {
       });
       log('done', 'info', 'done');
       await logged;
-      console.log(`[ig-worker] complete id=${job.id} places=${geocoded.length} source=${payload.source}`);
+      console.log(`[ig-worker] complete id=${job.id} places=${places.length} source=${payload.source}`);
     }
   };
 }

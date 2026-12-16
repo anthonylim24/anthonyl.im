@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowUpRight, Camera, Check, Heart, Plus, Search, Users, ZoomIn, ZoomOut } from "lucide-react"
+import {
+  ArrowUpRight, Bookmark, CalendarDays, Camera, Check, GripVertical, Heart,
+  LockKeyhole, Plus, Search, Users, ZoomIn, ZoomOut,
+} from "lucide-react"
 import { useReloadBlock } from "@/hooks/useReloadBlock"
 import { AuthError, HttpStatusError } from "@/effect/errors"
 import { useAuthReady, useViewer } from "@/lib/safeAuth"
@@ -173,7 +176,7 @@ function GalleryView({ trip, base, token, editable, edit, online, instagram }: J
   const results = local ? saved.filter(i => includesText(i,localQuery)) : term ? (key===matches?.key ? matches.places : []) : saved
   const days = new Map(trip.days.flatMap(day => day.items.map(item => [item.id, day] as const)))
   const busy = term && key!==matches?.key
-  return <>
+  return <div className="dream-leaf dream-discover">
     <div className="voy-row dream-import ph-no-capture sentry-block">
       <input ref={input} {...sx(a.srOnly)} type="file" multiple accept="image/jpeg,image/png,image/webp" tabIndex={-1}
         aria-label="Local inspiration photos" onChange={e=>{
@@ -191,7 +194,7 @@ function GalleryView({ trip, base, token, editable, edit, online, instagram }: J
     {shot && <section className="dream-photos ph-no-capture sentry-block" aria-label="Photo inspiration">
       <img key={shot.url} src={shot.url} alt={shot.place?.title || "Selected inspiration photo"} onError={()=>say("This image could not be decoded.")}/>
       <div>
-        <small>Photo {index+1} / {shots.length}</small>
+        <small className="dream-kicker">Photo {index+1} / {shots.length}</small>
         <h3>{shot.place?.title || "Where was this taken?"}</h3>
         <p>Photos stay on this device unless you choose to send one. Saved places and pins are shared with your trip.</p>
         {shot.point ? <>
@@ -228,34 +231,45 @@ function GalleryView({ trip, base, token, editable, edit, online, instagram }: J
           placeholder={local ? "Search wishlist and itinerary" : gps ? "Search near the camera location" : "Explore near "+(trip.destinations[0] || trip.name)}
           onChange={e => {(local ? setLocalQuery : setQuery)(e.target.value);setLimit(8);say("")}} />
       </label>
-      {online && <Choice active={localOnly} onClick={()=>{setLocalOnly(!localOnly); setLimit(8); say("")}}>Saved only · {saved.length}</Choice>}
+      {online && <Choice active={localOnly} onClick={()=>{setLocalOnly(!localOnly); setLimit(8); say("")}}>
+        <Bookmark size={16} aria-hidden fill={localOnly ? "currentColor" : "none"}/> Saved only · {saved.length}
+      </Choice>}
     </div>
-    <div className="voy-row">
+    <div className="voy-row dream-notice">
       <p role="status">{busy ? "Looking for places…" : notice || (term && matches?.failed ? "Place search unavailable." :
         !results.length ? local && localQuery ? "No saved places match your search." : term ? "No results. Try a landmark or city." :
           "Start with a place you want to visit." : null)}</p>
       {!busy && term && matches?.failed && <Choice onClick={()=>retry(n=>n+1)}>Try again</Choice>}
       {editable && ideasFull(trip) && <p>Your wishlist is full. Move a place onto a day to make space.</p>}
     </div>
-    <div className="voy-gallery">
+    <div className="dream-gallery">
       {results.slice(0,limit).map(item => {
         const added = term ? saved.find(i => samePlace(i,item)) : item
         const day = added && days.get(added.id)
         const picture = added && shots.find(s=>s.place?.id===added.id)
         const nearest = !day && isLocated(item) ? trip.days.flatMap((d,n) => d.items.filter(isLocated).map(i => ({n,meters:distanceMeters(item.location,i.location)}))).reduce((a,b)=>a.meters<b.meters?a:b,{n:0,meters:Infinity}) : undefined
-        return <article key={item.id} className="voy-print ph-no-capture sentry-block">
-          {picture ? <img src={picture.url} className="voy-photo" alt=""/> : <Still item={item} city={trip.destinations[0] ?? ""} seed={item.title}/>}
-          <div><small>{day ? day.date : nearest && nearest.meters<50000 ? "Near day "+(nearest.n+1)+" · "+(nearest.meters/1000).toFixed(1)+" km" : item.location?.category || "Inspiration"}</small>
-            <h3>{item.title}</h3><p>{item.location?.address}</p>
-            {shot && added ? <Choice onClick={()=>save(item)}>Match photo</Choice> :
-              day ? <Link {...sx(a.focusable)} to={base+"/day/"+day.id+"#stop-"+encodeURIComponent(added!.id)}>Open day <ArrowUpRight size={16}/></Link> :
-              added ? <span className="dream-added"><Check size={16} aria-hidden/> In wishlist</span> : editable && <Choice disabled={ideasFull(trip)} onClick={()=>save(item)}><Plus size={16}/> {shot ? "Save and match" : "Save place"}</Choice>}
+        return <article key={item.id} className="dream-place ph-no-capture sentry-block">
+          <div className="dream-plate">
+            {picture ? <img src={picture.url} className="voy-photo" alt=""/> : <Still item={item} city={trip.destinations[0] ?? ""}/>}
+            {added && <span className="dream-ribbon" aria-hidden>
+              {day ? <CalendarDays size={17}/> : <Heart size={16} fill="currentColor"/>}
+            </span>}
+          </div>
+          <div className="dream-caption">
+            <small className="dream-kicker">{day ? day.date : nearest && nearest.meters<50000 ? "Near day "+(nearest.n+1)+" · "+(nearest.meters/1000).toFixed(1)+" km" : item.location?.category || "Inspiration"}</small>
+            <h3>{item.title}</h3>
+            {item.location?.address && <p>{item.location.address}</p>}
+            <div className="dream-place-action">
+              {shot && added ? <Choice onClick={()=>save(item)}>Match photo</Choice> :
+                day ? <Link {...sx(a.focusable)} to={base+"/day/"+day.id+"#stop-"+encodeURIComponent(added!.id)}>Open day <ArrowUpRight size={16} aria-hidden/></Link> :
+                added ? <span className="dream-added"><Check size={16} aria-hidden/> In wishlist</span> : editable && <Choice disabled={ideasFull(trip)} onClick={()=>save(item)}><Plus size={16} aria-hidden/> {shot ? "Save and match" : "Save place"}</Choice>}
+            </div>
           </div>
         </article>
       })}
     </div>
     {results.length > limit && <Choice onClick={()=>setLimit(limit+8)}>Show more</Choice>}
-  </>
+  </div>
 }
 
 interface Selection { from:string; ids:string[] }
@@ -292,7 +306,7 @@ function CanvasView({ trip, editable, edit, base }: JourneyTools) {
     reveal(dest)
     say(dest ? "Moved to day "+lanes.findIndex(d => d.id === dest) : "Returned to wishlist.")
   }
-  return <>
+  return <div className="dream-leaf">
     <div className="voy-row dream-actions">
       {editable && <form className="voy-row" onSubmit={e=>{
         e.preventDefault()
@@ -311,7 +325,7 @@ function CanvasView({ trip, editable, edit, base }: JourneyTools) {
       }}>
         <input {...sx(a.focusable,"voy-input")} placeholder="Drop a link or an idea" aria-label="New wishlist idea" value={text}
           maxLength={LIMITS.link} onChange={e=>setText(e.target.value)}/>
-        <button {...sx(a.focusable,"voy-choice")} type="submit" disabled={!text.trim() || ideasFull(trip)}>Add</button>
+        <button {...sx(a.focusable,"voy-choice")} type="submit" disabled={!text.trim() || ideasFull(trip)}><Plus size={16} aria-hidden/> Add</button>
       </form>}
       <div className="dream-zoom" role="group" aria-label="Canvas zoom">
         <button type="button" {...sx(a.focusable,"voy-choice")} aria-label="Zoom out" disabled={scale===0} onClick={()=>zoom(scale-1)}><ZoomOut size={18} aria-hidden/></button>
@@ -349,12 +363,15 @@ function CanvasView({ trip, editable, edit, base }: JourneyTools) {
       <p role="status">{source && picked ? picked.ids.length+" selected · choose a day." : message || (editable ? "Drag or select a stop to move it. Bookings stay fixed." : "Open a day to view its stops.")}</p>
       {source && <Choice onClick={()=>choose()}>Cancel</Choice>}
     </div>
-    <div ref={canvas} className="voy-canvas" data-zoom={scale}>
+    <div ref={canvas} className="dream-canvas" data-zoom={scale}>
       {lanes.map((lane,n) => {
         const eligible = source && picked && source!==lane && (n ? lane.items.length + picked.ids.length <= LIMITS.itemsPerDay : !ideasFull(trip))
         return <section key={lane.id} tabIndex={-1} {...sx(a.focusable)} aria-label={n ? "Day "+n : "Wishlist"} data-eligible={!!eligible} onDragOver={e=>{if(eligible)e.preventDefault()}}
           onDrop={e=>{e.preventDefault();if(eligible && picked.ids[0]===e.dataTransfer.getData("application/x-orbit"))move(lane.id)}}>
-          <small>{n ? "Day "+n : "Unscheduled"} · {lane.items.length}</small>
+          <small className="dream-kicker">
+            {n ? <CalendarDays size={15} aria-hidden/> : <Heart size={15} fill="currentColor" aria-hidden/>}
+            {n ? "Day "+n : "Unscheduled"} · {lane.items.length}
+          </small>
           <h3>{lane.title || trip.days[n-1]?.date}</h3>
           {eligible && <Choice onClick={()=>move(lane.id)}>{n ? "Move here" : "Unscheduled · clear times"}</Choice>}
           {!lane.items.length && !eligible && <p>{n ? "No plans yet" : "Collect your ideas here"}</p>}
@@ -366,16 +383,18 @@ function CanvasView({ trip, editable, edit, base }: JourneyTools) {
             return <div key={item.id} className="dream-stop"><button {...sx(a.focusable)} type="button" disabled={!canMove} draggable={canMove}
               onDragStart={e=>{e.dataTransfer.setData("application/x-orbit",item.id);choose(selection)}}
               aria-pressed={selected} onClick={()=>choose(selected ? undefined : selection)}>
-              <small>{item.time || item.kind}</small>{item.title || "Untitled"}
+              <small>{item.time || item.kind}</small>
+              <span>{item.title || "Untitled"}</span>
+              {selected ? <Check size={18} aria-hidden/> : canMove ? <GripVertical size={18} aria-hidden/> : <LockKeyhole size={15} aria-hidden/>}
             </button>
             {link && <a {...sx(a.focusable)} href={link.href} target="_blank" rel="noopener noreferrer">{link.label} <ArrowUpRight size={16} aria-hidden/></a>}
             </div>
           })}
-          {n>0 && <Link {...sx(a.focusable)} to={base+"/day/"+lane.id}>Open day <ArrowUpRight size={15}/></Link>}
+          {n>0 && <Link {...sx(a.focusable)} to={base+"/day/"+lane.id}>Open day <ArrowUpRight size={15} aria-hidden/></Link>}
         </section>
       })}
     </div>
-  </>
+  </div>
 }
 
 export function Room(props: JourneyTools) {
@@ -455,7 +474,7 @@ function RoomView({ trip, token, share, online }: JourneyTools) {
   }, [ready, online, token, trip.id, pending, focus, retry])
 
   if (!online) return <p role="status">{pending ? "Offline. Keep Together open to retry your vote when you reconnect." : "Connect to the internet to join your group."}</p>
-  if (failed === "denied") return <div className="voy-row">
+  if (failed === "denied") return <div className="dream-leaf">
     <p role="status">Couldn’t open the group. Check that you’re signed in and still have access to this trip.</p>
     <Choice onClick={() => { setFailed(undefined); refresh(n => n+1) }}>Try again</Choice>
   </div>
@@ -469,17 +488,15 @@ function RoomView({ trip, token, share, online }: JourneyTools) {
   const visible = candidates.filter(i => includesText(i, search))
   const status = failed ? pending ? "Vote not confirmed. Retrying…" : "Reconnecting…" :
     pending ? "Saving your vote…" : room ? room.online + " here now" : "Joining…"
-  return <>
+  return <div className="dream-leaf">
     <div className="dream-room-head">
-      <div>
-        <small role="status"><Users size={16} aria-hidden/>{status}</small>
-        <h3>Find your favorites together</h3>
-        <p>Heart a place to vote privately. Two hearts reveal a match. Select a title to show the group where you’re looking.</p>
-      </div>
       <div className="voy-row">
+        <small className="dream-kicker" role="status"><Users size={16} aria-hidden/>{status}</small>
         {failed && <Choice onClick={() => refresh(n => n+1)}>Retry now</Choice>}
         <Choice onClick={share}>Share trip</Choice>
       </div>
+      <h3>Find your favorites <em>together</em></h3>
+      <p className="dream-prose">Heart a place to vote privately. Two hearts reveal a match. Select a title to show the group where you’re looking.</p>
     </div>
     <div className="voy-row dream-vote-filters">
       <Choice active={filter==="all"} onClick={()=>setFilter("all")}>All places · {places.length}</Choice>
@@ -503,7 +520,7 @@ function RoomView({ trip, token, share, online }: JourneyTools) {
             onClick={()=>select(focus===i.id ? undefined : i.id)}>
             <span>{i.title}</span>
             {i.location?.address && <span>{i.location.address}</span>}
-            {(total || !!count) && <small>{total ? "Match · "+total+" votes " : ""}{count ? " · "+count+" looking" : ""}</small>}
+            {(total || !!count) && <small className="dream-kicker">{total ? "Match · "+total+" votes " : ""}{count ? " · "+count+" looking" : ""}</small>}
           </button>
           <button type="button" {...sx(a.focusable,"voy-choice")} aria-label={"Vote for "+i.title} aria-pressed={mine}
             disabled={!room || !!pending || !!failed || (!mine && ballot.size>=100)}
@@ -514,5 +531,5 @@ function RoomView({ trip, token, share, online }: JourneyTools) {
       })}
     </div>
     {limit < visible.length && <Choice onClick={()=>setLimit(limit+32)}>Show more places</Choice>}
-  </>
+  </div>
 }

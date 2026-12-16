@@ -137,6 +137,7 @@ export function OverviewPanel({
   return (
     <div {...sx(s.content, onPreview && "orbit-overview")}>
       <NowCard
+        compact={!!onPreview}
         trip={trip}
         basePath={basePath}
         forecast={forecast}

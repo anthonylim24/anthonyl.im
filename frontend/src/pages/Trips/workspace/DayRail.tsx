@@ -33,13 +33,20 @@ function fitTail(el: HTMLElement) {
 }
 
 /** The resting place for the rail: the day in view near the middle, a whole day at the start edge. */
-function restingLeft(el: HTMLElement, current: HTMLElement | null): number {
+function restingLeft(el: HTMLElement, current: HTMLElement | null, orbit: boolean): number {
   if (!current) return 0
   const centred = current.offsetLeft - (el.clientWidth - current.offsetWidth) / 2
   const max = el.scrollWidth - el.clientWidth
-  return dayStops(el)
-    .starts.filter((start) => start <= max + 0.5)
+  const { days, starts } = dayStops(el)
+  const nearest = starts
+    .filter((start) => start <= max + 0.5)
     .reduce((best, start) => (Math.abs(start - centred) < Math.abs(best - centred) ? start : best), 0)
+  // Orbit's wider dates can land under the end fade. Snap to the day
+  // itself in that case. The fade disappears at maximum scroll.
+  if (!orbit || nearest >= max - 0.5) return nearest
+  const endPad = parseFloat(getComputedStyle(el).scrollPaddingInlineEnd) || 0
+  if (current.offsetLeft + current.offsetWidth <= nearest + el.clientWidth - endPad) return nearest
+  return Math.min(max, starts[days.indexOf(current)] ?? nearest)
 }
 
 /**
@@ -75,6 +82,7 @@ export function DayRail({
   const [clipped, setClipped] = useState<Clipped>("none")
   const placed = useRef(false)
   const today = todayIsoIn(trip.timezone)
+  const orbit = useLook() === "orbit"
 
   // Before the scroll below, so the tail is in place when it lands.
   useLayoutEffect(() => {
@@ -100,12 +108,11 @@ export function DayRail({
     // the trip, else goes back to the start.
     const current = el.querySelector<HTMLElement>('[aria-current="page"]') ?? el.querySelector<HTMLElement>("[data-today]")
     // The rail's own scroll only: scrollIntoView would also move the page.
-    el.scrollTo({ left: restingLeft(el, current), behavior: placed.current ? scrollBehavior() : "auto" })
+    el.scrollTo({ left: restingLeft(el, current, orbit), behavior: placed.current ? scrollBehavior() : "auto" })
     placed.current = true
-  }, [dayId])
+  }, [dayId, orbit])
 
   const marks = monthMarks(trip.days)
-  const orbit = useLook() === "orbit"
 
   return (
     <nav {...sx(s.rail, !orbit && dayId && s.compactRail, "trips-ui-rail")} aria-label="Days">
@@ -115,7 +122,7 @@ export function DayRail({
         Overview
       </Link>
       <span {...sx(s.railRule)} aria-hidden />
-      <div ref={scrollerRef} {...sx(s.railScroll, !orbit && dayId && s.compactScroll, FADE[clipped])} onScroll={(event) => setClipped(clippedEnds(event.currentTarget))}>
+      <div ref={scrollerRef} {...sx(s.railScroll, !orbit && dayId && s.compactScroll, FADE[clipped], orbit && "orbit-day-scroll")} onScroll={(event) => setClipped(clippedEnds(event.currentTarget))}>
         {trip.days.map((d, index) => (
           <Link
             key={d.id}

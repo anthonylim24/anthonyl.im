@@ -59,6 +59,18 @@
     & .trips :is(.voy-nav,.voy-days,.voy-tabs) button:focus-visible {outline-offset:-3px;}
     & .voy-nav {
       & button {font-size:.9375rem;font-weight:600;min-height:52px;}
+      & button span[aria-hidden] {
+        font:400 .875rem/1 var(--orbit-prose);
+        width:1.875rem;
+        height:1.875rem;
+        display:grid;
+        place-items:center;
+      }
+      & button[aria-current] span {
+        color:var(--trips-canvas);
+        background:var(--brand);
+        border-radius:50%;
+      }
       & button:last-child {margin-left:auto;}
       & button:last-child::before {content:"";height:1.25rem;border-left:1px solid var(--voy-rule);margin-right:.5rem;}
     }
@@ -76,7 +88,7 @@
         height:var(--trips-chrome-h);
         padding:0;
         max-width:calc(100% - 36rem);
-        gap:1.5rem;
+        gap:clamp(.25rem,1.1vw,1.5rem);
         background:none;
         & button {height:100%;}
       }
@@ -94,8 +106,22 @@
       flex-wrap:wrap;
       gap:1rem;
       padding:1.25rem var(--voy-space) 0;
-      & p {font-size:.875rem;color:var(--voy-sub);font-weight:500;}
-      & h2 {font:400 clamp(3rem,4vw,4rem)/1.1 var(--voy-display);letter-spacing:.005em;margin-top:.25rem;}
+      & p {font:italic 400 clamp(1.25rem,2vw,1.75rem)/1.14 var(--voy-display);color:var(--voy-accent);}
+      & h2 {font:400 clamp(2rem,4.5vw,4.25rem)/1.1 var(--orbit-book);letter-spacing:-.05em;margin-top:.35rem;}
+      &:has(.orbit-plate) {
+        display:grid;
+        grid-template-columns:minmax(0,1fr) 36%;
+        & .orbit-plate {height:clamp(5.75rem,12vw,10rem);}
+      }
+      @media(min-width:761px) {
+        &[data-journal] {grid-template-columns:1fr;}
+        &[data-journal] .orbit-plate {display:none;}
+      }
+      &[data-chapter=go] h2 {
+        font:800 clamp(2.25rem,5vw,4.5rem)/1 var(--orbit-rail);
+        letter-spacing:-.025em;
+        text-transform:uppercase;
+      }
       & .voy-choice {
         min-height:48px;
         padding-inline:1.5rem;
@@ -104,7 +130,7 @@
         color:var(--trips-on-action);
         background:var(--trips-action);
         border:0;
-        &:hover {background:#ffd098;}
+        &:hover {background:#ff8055;}
       }
     }
     & .voy-root[data-wallet] {
@@ -137,10 +163,10 @@
     & .voy-line strong {color:var(--voy-accent);}
     & .voy-choice {
       display:inline-flex;gap:.5rem;justify-content:center;align-items:center;
-      padding:.65rem 1rem;
-      border:1px solid var(--voy-edge);
-      border-radius:var(--voy-cut);
-      font-weight:550;
+      padding:.5rem .625rem;
+      border:0;
+      border-radius:0;
+      font-weight:500;
       font-size:.88rem;
       color:var(--voy-text);
       background:transparent;
@@ -149,7 +175,8 @@
       cursor:pointer;
       overflow-wrap:anywhere;
       text-decoration:none;
-      &:hover, &[aria-pressed=true] {background:var(--voy-tint);color:var(--voy-accent);border-color:var(--voy-accent);}
+      &:hover:enabled {color:var(--voy-accent);text-decoration:underline;text-underline-offset:4px;}
+      &[aria-pressed=true] {color:var(--voy-accent);box-shadow:inset 0 -2px;}
       &:disabled {opacity:.52;cursor:default;}
       & svg {flex:none;}
     }
@@ -160,83 +187,31 @@
       border-radius:0;
       color:var(--voy-text);
       border-bottom:1px solid var(--voy-edge);
-      font-size:1.12rem;
+      font:1.125rem/1.45 var(--orbit-prose);
       background:none;
       &:focus {border-color:var(--voy-accent);}
     }
     & .voy-days {
       padding:0;gap:.25rem;background:none;
       & button {display:grid;text-align:left;gap:.18rem;padding:.65rem 1rem;}
+      @media(max-width:600px) {
+        & button {flex:0 0 calc((100% - .5rem) / 3);padding:.375rem .25rem;font-size:.8125rem;}
+      }
     }
-    & .voy-brief, & .voy-rehearsal, & .voy-tickets {
+    & .voy-tickets {
       display:grid;
       grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));
       gap:1.5rem;
     }
-    & .voy-brief>div, & .voy-ticket, & .voy-readout, & .voy-taste {
-      display:flex;
-      flex-direction:column;
-      align-items:start;
-      gap:1.1rem;
-      min-width:0;
-      & > small {color:var(--voy-accent);}
-      & > * {max-width:100%;}
-      & progress {accent-color:var(--voy-accent);height:6px;width:100%;}
-    }
-    & .voy-sunset, & .voy-destination, & .voy-ticket, & .voy-taste {
+    & .voy-sunset {
       background:var(--voy-paper);
       padding:clamp(1.25rem,3vw,3.5rem);
       border:1px solid var(--voy-rule);
       border-radius:var(--voy-cut);
     }
-    & .voy-brief .voy-local {border-top:1px solid var(--voy-rule);padding-block:1.25rem;gap:.75rem;}
-    & .voy-local h3, & .voy-readout h3 {
-      font:400 clamp(2rem,4vw,3.5rem)/1.1 var(--trips-mono);
-      letter-spacing:-.025em;
-    }
-    & .voy-gallery {
-      display:grid;
-      gap:1.25rem;
-      grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr));
-    }
-    & .voy-print {
-      position:relative;isolation:isolate;overflow:hidden;
-      border-radius:var(--voy-cut);
-      display:grid;align-items:end;min-height:22rem;
-      background:#0a1830;color:white;
-      --voy-text:white;
-      --voy-edge:#ffffff8a;
-      --voy-accent:#ffcf99;
-      & > div:last-child {
-        width:100%;padding:5rem 1.4rem 1.4rem;background:linear-gradient(transparent,#050f20dd 47%,#050f20);
-        display:grid;gap:.6rem;justify-items:start;
-      }
-      & h3 {font-size:2.15rem;}
-      & p, & a {color:#e5f2ff;font-size:.88rem;}
-      & a {display:flex;align-items:center;gap:.55rem;min-height:44px;}
-    }
     & .voy-photo {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;}
-    & .voy-canvas {
-      display:flex;align-items:flex-start;overflow:auto;gap:1.25em;
-      background:radial-gradient(var(--voy-edge) .65px,transparent .9px) 0 0/15px 15px;
-      padding:1.5em .8em;min-height:22rem;
-      &[data-zoom="0"] {font-size:.85rem;}
-      &[data-zoom="2"] {font-size:1.2rem;}
-      & > section {
-        display:grid;gap:.7em;width:17em;flex:none;max-width:95%;
-        background:var(--voy-paper);border:1px solid var(--voy-rule);border-radius:var(--voy-cut);padding:1em;
-        & > h3 {font-size:1.85em;}
-        & > a {display:flex;gap:.5em;align-items:center;min-height:44px;color:var(--voy-accent);}
-        & > button {
-          display:grid;gap:.4rem;text-align:left;min-height:48px;cursor:grab;
-          border:1px solid var(--voy-edge);border-radius:var(--voy-cut);padding:.75em;
-          &[aria-pressed=true] {color:var(--voy-accent);background:var(--voy-tint);}
-          &:disabled {cursor:default;border-style:dashed;}
-        }
-      }
-    }
     & .voy-map {position:relative;isolation:isolate;min-height:22rem;overflow:hidden;border-radius:var(--voy-cut);}
-    & .voy-shade {position:absolute;inset:0;background:#071b49;mix-blend-mode:multiply;pointer-events:none;}
+    & .voy-shade {position:absolute;inset:0;background:#282322;mix-blend-mode:multiply;pointer-events:none;}
     & .voy-slider {
       display:grid;gap:.4rem;padding:.5rem 0;width:100%;font:var(--voy-caption);letter-spacing:.12em;
       color:var(--voy-accent);text-transform:uppercase;
@@ -259,68 +234,27 @@
     & .voy-nav {
       gap:.25rem;justify-content:space-between;padding-inline:.75rem;
       & button {padding-inline:.25rem;font-size:.875rem;}
-      & button:last-child {margin:0;}
-      @media(max-width:359px) {
-        & button:last-child span {display:none;}
-      }
+      & button:not([aria-current]) span[aria-hidden], & button:last-child span {display:none;}
+      & button[aria-current] {gap:.25rem;}
+      & button[aria-current] span {width:1.5rem;height:1.5rem;font-size:.75rem;}
+      & button:last-child {margin:0;gap:0;}
+      & button:last-child::before {margin-right:.625rem;}
     }
     & .voy-hero {
-      padding-top:1rem;
+      padding-top:.625rem;
+      &[data-chapter] h2 {font-size:1.75rem;margin-top:.125rem;}
+      & p {font-size:1.125rem;}
+      &:has(.orbit-plate) .orbit-plate {height:3.5rem;}
       & .voy-choice {font-size:.875rem;padding-inline:1rem;}
     }
+    & .voy-sheet {padding-top:.625rem;gap:.5rem;}
     & .voy-map {min-height:16rem;}
-    & .voy-print {min-height:16rem;}
   }
 }
 :root[data-trips-look="orbit"] {
-  & .voy-brief .voy-destination {
-    position:relative;isolation:isolate;overflow:hidden;
-    background:#071527;
-    color:#fff9ee;
-    --voy-sub:#f0f5ff;
-    --voy-text:white;
-    --voy-accent:#ffcf99;
-    --voy-edge:#ffffff85;
-    &::before {
-      content:"";position:absolute;inset:0;z-index:-1;
-      background:linear-gradient(100deg,#030912e8,#09172d82),linear-gradient(transparent,#08132575);
-    }
-    & .voy-photo {z-index:-2;}
-  }
-  & .voy-roster {
-    display:grid;gap:.3rem;
-    & > small {padding:1rem 0;color:var(--voy-accent);}
-    & > a {
-      display:grid;grid-template-columns:5rem minmax(0,1fr) auto;gap:1rem;
-      align-items:center;padding:.85rem .25rem;min-height:54px;
-      border-top:1px solid var(--voy-rule);
-      color:var(--voy-text);text-decoration:none;
-      &:hover {background:var(--voy-paper);}
-      & time,& span:last-child {color:var(--voy-accent);font:var(--voy-caption);}
-    }
-  }
-}
-
-:root[data-trips-look="orbit"] {
-  & .voy-style {
-    display:grid;
-    grid-template-columns:minmax(15rem,1fr) minmax(0,2fr);
-    gap:clamp(2rem,6vw,7rem);
-    & aside {display:grid;align-content:start;gap:1rem;}
-    & aside small {color:var(--voy-accent);display:flex;align-items:center;gap:.6rem;}
-    & .voy-style-fields {display:grid;align-content:start;gap:1rem;}
-    & fieldset {min-width:0;border-bottom:1px solid var(--voy-rule);padding-bottom:1.25rem;}
-    & legend {font-weight:600;margin-bottom:.8rem;}
-    & .voy-row {gap:.5rem;}
-    & .voy-choice {padding:.65rem .85rem;}
-    & .voy-style-fields > .voy-row button:first-child {background:var(--orbit-highlight);color:var(--orbit-deep);}
-  }
   & .voy-years input[type=range] {display:block;}
   & .voy-days,.voy-tabs {scroll-padding-inline:1rem;}
   & .voy-days button,.voy-tabs button {scroll-margin-inline:1rem;}
-}
-@media (max-width:799px) {
-  :root[data-trips-look="orbit"] .voy-style {grid-template-columns:minmax(0,1fr);}
 }
 :root[data-trips-look="orbit"] {
   & .voy-years time {white-space:nowrap;}

@@ -4,25 +4,26 @@
     grid-template-columns:minmax(0,1fr);
     gap:1.2rem;
     min-width:0;
-    color:var(--voy-text);
+    color:var(--trips-ink);
     & small {
       font:500 .73rem/1.5 var(--trips-mono);
       letter-spacing:.12em;
       text-transform:uppercase;
     }
     & h3 {
-      font:400 clamp(2.4rem,4.5vw,5rem)/1.03 var(--voy-display);
-      letter-spacing:-.035em;
+      font:400 clamp(2.75rem,5.5vw,5.5rem)/1.08 var(--orbit-book);
+      letter-spacing:-.045em;
+      word-break:keep-all;
       overflow-wrap:anywhere;
       text-wrap:balance;
       color:inherit;
       margin:0;
     }
-    & :is(.reel-frame, .reel-plate) {
+    & :is(.reel-print, .reel-plate) {
       position:relative;
       isolation:isolate;
       overflow:hidden;
-      background:#101a30;
+      background:var(--trips-surface);
       & :is(img.voy-photo, .orbit-art) {
         position:absolute;
         inset:0;
@@ -36,43 +37,41 @@
   }
   & .reel-stage {
     overflow:hidden;
-    background:#050d19;
-    padding-block:clamp(.6rem,1.75vw,1.8rem);
+    background:var(--orbit-deep);
   }
   & .reel .reel-plate {
+    --reel-inset:clamp(1.25rem,3vw,3rem);
     min-height:clamp(23rem,48svh,44rem);
     display:flex;
+    flex-direction:column;
     align-items:flex-end;
-    justify-content:space-between;
-    color:#fff6e9;
-    padding:clamp(1.3rem,4vw,4rem);
-    &::after {
-      content:"";
-      position:absolute;
-      inset:0;
-      background:linear-gradient(0deg,#020917f5,#070e1f44 74%),linear-gradient(90deg,#08173066,transparent);
-      pointer-events:none;
-    }
+    color:#f6f0e2;
+    background:var(--orbit-deep);
     & .reel-caption {
       position:relative;
       z-index:1;
+      margin-top:auto;
+      padding:4rem var(--reel-inset) var(--reel-inset);
       width:100%;
-      & small {color:#ffcf94;}
+      background:linear-gradient(transparent, rgb(16 17 20 / .78) 4rem, rgb(16 17 20 / .9));
       & h3 {
-        font-size:clamp(3rem,7vw,7.4rem);
+        font-size:clamp(2.5rem,6vw,6rem);
         margin:.5rem 0;
-        max-width:82%;
       }
-      & p {color:inherit;overflow-wrap:anywhere;font-size:.95rem;text-wrap:pretty;}
+      & p {
+        color:inherit;
+        overflow-wrap:anywhere;
+        font:400 clamp(1rem,1.5vw,1.25rem)/1.45 var(--orbit-prose);
+        text-wrap:pretty;
+      }
     }
   }
   & .reel-chart {
-    position:absolute;
+    position:relative;
     z-index:1;
-    top:7%;
-    right:4%;
-    color:#ffce92;
-    background:#041025b8;
+    margin:var(--reel-inset) var(--reel-inset) 0 0;
+    color:var(--orbit-highlight);
+    background:var(--orbit-deep);
     border-radius:50%;
     width:clamp(5rem,10vw,9rem);
   }
@@ -83,7 +82,7 @@
     flex-wrap:wrap;
   }
   & .reel-deck {
-    & input {flex:1;min-width:5rem;min-height:44px;accent-color:var(--voy-accent);cursor:pointer;}
+    & input {flex:1;min-width:5rem;min-height:44px;accent-color:var(--orbit-path);cursor:pointer;}
     & button {min-width:44px;min-height:44px;padding-inline:.75rem;}
   }
   & .reel-export, & .reel-journal {
@@ -91,81 +90,141 @@
   }
   & .reel-export {
     padding-top:1rem;
-    border-top:1px solid var(--voy-rule);
+    border-top:1px solid var(--trips-line);
     & p {flex:1 1 18rem;}
-  }
-  & .reel-days {
-    flex-wrap:nowrap;
-    overflow:auto;
-    padding:.3rem;
-    & button {flex-shrink:0;}
+    & .voy-choice[aria-pressed=true] {
+      border-color:var(--orbit-path);
+      color:var(--orbit-path);
+    }
   }
   & .reel-spread {
     display:grid;
     grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-    gap:clamp(1.5rem,4vw,4.5rem);
-    padding:clamp(1rem,2.5vw,3rem);
-    background:var(--voy-paper);
-    border:1px solid var(--voy-rule);
+    gap:clamp(1.5rem,5vw,5rem);
+    align-items:start;
     & > div {min-width:0;}
-    & .reel-frame {
-      aspect-ratio:4/5;
-      margin-bottom:.75rem;
-      display:flex;
-      align-items:flex-end;
+    & .reel-frame {margin-bottom:.75rem;}
+    & .reel-print {
+      aspect-ratio:1;
+      max-height:60svh;
+      width:100%;
+      &[data-personal=true] img.voy-photo {object-fit:contain;}
     }
     & .reel-upload {
-      position:relative;
-      width:100%;
-      color:#fff;
-      padding:3rem 1rem 1rem;
-      background:linear-gradient(0deg,#020d20ee,transparent);
-      & button {background:#0b1c31df;color:#fff;border:1px solid #ffffff59;}
-      & button:hover {background:#0b1c31;}
-      & span {font-size:.85rem;}
+      margin-top:.75rem;
+      gap:.5rem;
+      & button {min-height:44px;overflow-wrap:anywhere;}
+      & span {flex-basis:100%;font-size:.875rem;line-height:1.45;}
+      & [role=status] {flex:1 1 9rem;color:var(--orbit-path);}
     }
-    & .reel-page {
-      & small {color:var(--voy-accent);}
-      & h3 {margin:.55rem 0 1.5rem;}
-      & label {font-size:.875rem;color:var(--trips-ink-secondary);}
-      & textarea {
-        display:block;
-        margin:.5rem 0 1.5rem;
-        resize:vertical;
-        width:100%;
-        color:var(--voy-text);
-        font-size:1rem;
-        line-height:2rem;
-        background:repeating-linear-gradient(transparent 0 calc(2rem - 1px),var(--voy-rule) calc(2rem - 1px) 2rem);
+  }
+  & .reel-page {
+    overflow-wrap:anywhere;
+    & em {
+      color:var(--orbit-path);
+      font:italic 400 clamp(1.375rem,2vw,1.75rem)/1.2 var(--trips-display);
+    }
+    & .reel-dateline {
+      display:flex;
+      align-items:baseline;
+      justify-content:space-between;
+      flex-wrap:wrap;
+      gap:.5rem 1rem;
+      padding-bottom:.75rem;
+      border-bottom:1px solid currentColor;
+      & time {
+        font:400 .6875rem/1.5 var(--trips-mono);
+        letter-spacing:.08em;
+        text-transform:uppercase;
       }
-      & p {white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:1rem;}
+    }
+    & .reel-pages {
+      display:flex;
+      align-items:center;
+      gap:.875rem;
+      margin-block:clamp(.5rem,1.5vw,1.25rem);
+    }
+    & .reel-days {
+      flex-wrap:nowrap;
+      gap:.125rem;
+      overflow-x:auto;
+      scroll-snap-type:x proximity;
+      scrollbar-width:thin;
       & button {
-        display:flex;
-        width:100%;
-        align-items:center;
-        text-align:left;
+        position:relative;
+        flex:none;
+        scroll-snap-align:start;
+        min-width:44px;
         min-height:44px;
-        padding:.65rem 0;
-        gap:1rem;
-        overflow-wrap:anywhere;
-        border-top:1px solid var(--voy-rule);
-        cursor:pointer;
-        &[aria-pressed=true] svg {color:var(--voy-accent);}
-        &:hover {color:var(--voy-accent);}
+        padding:.375rem;
+        border:4px solid transparent;
+        border-radius:50%;
+        background:none;
+        color:var(--orbit-path);
+        font:400 .9375rem/1 var(--orbit-prose);
+        &:hover {background:var(--trips-wash) padding-box;}
+        &[aria-pressed=true] {
+          background:var(--orbit-path) padding-box;
+          color:var(--trips-canvas);
+        }
+        &:focus-visible {outline:2px solid var(--orbit-path);outline-offset:-2px;box-shadow:none;}
+      }
+      & .reel-mark {
+        position:absolute;
+        bottom:2px;
+        font-size:.4375rem;
+        line-height:1;
       }
     }
+    & h3 {margin-bottom:1.25rem;}
+    & label {display:block;font-size:.875rem;color:var(--trips-ink-secondary);}
+    & textarea, & p {
+      margin-bottom:1.25rem;
+      color:var(--trips-ink);
+      font:400 clamp(1.0625rem,1.5vw,1.25rem)/2rem var(--orbit-prose);
+      overflow-wrap:anywhere;
+      white-space:pre-wrap;
+    }
+    & textarea {
+      display:block;
+      margin-top:.5rem;
+      resize:vertical;
+      width:100%;
+      background:repeating-linear-gradient(transparent 0 calc(2rem - 1px),var(--trips-line) calc(2rem - 1px) 2rem) local;
+      &::placeholder {color:var(--trips-ink-secondary);}
+    }
+    & .reel-stop {
+      display:flex;
+      justify-content:space-between;
+      width:100%;
+      align-items:center;
+      text-align:left;
+      min-height:48px;
+      padding:.75rem 0;
+      gap:1rem;
+      font-weight:600;
+      font-size:.9375rem;
+      overflow-wrap:anywhere;
+      border-top:1px solid var(--trips-line);
+      &:enabled {cursor:pointer;}
+      &[aria-pressed=true] svg, &:enabled:hover {color:var(--orbit-path);}
+      &:last-child {border-bottom:1px solid currentColor;}
+      & span {min-width:0;word-break:keep-all;}
+    }
+  }
+  & .reel-journal > .voy-row {
+    padding-top:1rem;
+    border-top:1px solid var(--trips-line);
   }
   @media (max-width:760px) {
     & .reel-spread {grid-template-columns:minmax(0,1fr);}
-    & .reel-spread .reel-frame {aspect-ratio:5/4;}
+    & .reel-spread .reel-print {aspect-ratio:5/4;}
     & .reel-deck {
       gap:.35rem;
       & button {padding-inline:.5rem;}
       & small {margin-left:auto;letter-spacing:0;}
       & input {order:1;flex-basis:100%;}
     }
-    & .reel .reel-plate .reel-caption {padding-top:6rem;}
-    & .reel .reel-plate .reel-caption h3 {max-width:100%;font-size:clamp(2.5rem,9vw,4rem);}
   }
   @media (prefers-reduced-motion:no-preference) {
     & .reel[data-playing=true] {
@@ -192,7 +251,7 @@
     grid-template-rows:minmax(0,1fr) auto;
     background:var(--trips-canvas);
     padding-bottom:env(safe-area-inset-bottom);
-    & .reel-stage {padding:0;overflow:auto;}
+    & .reel-stage {overflow:auto;}
     & .reel-plate {min-height:100%;}
     & .reel-deck {padding:0 clamp(.5rem,2vw,2.25rem) 1rem;}
     & .reel-export {display:none;}
@@ -201,32 +260,7 @@
     & .reel-deck small {display:none;}
     & .reel-deck button:nth-last-child(2) {margin-left:auto;}
   }
-}
-
-:root[data-trips-look="orbit"] {
-  & .reel-spread .reel-upload {
-    padding:.85rem;
-    gap:.45rem;
-    background:linear-gradient(180deg,#07152ac9,#020d20fa);
-    backdrop-filter:blur(.65rem);
-    & button {min-height:44px;overflow-wrap:anywhere;}
-    & span {flex-basis:100%;line-height:1.45;color:#fdf0df;}
-  }
-  & .reel-journal .reel-frame {
-    height:auto;
-    min-height:17rem;
-    overflow:visible;
-    & > :is(.voy-photo,.orbit-art) {overflow:hidden;}
-  }
-  & .reel-export .voy-choice[aria-pressed=true] {
-    border-color:var(--voy-accent);
-    color:var(--voy-accent);
-  }
-  & .reel-deck .voy-choice:disabled {opacity:.55;}
-  & .reel-days {scroll-snap-type:x proximity;}
-  & .reel-days button {scroll-snap-align:start;}
   @media(max-width:480px) {
-    & .reel-journal .reel-frame {aspect-ratio:4/5;}
     & .reel-export .voy-choice {flex:auto;}
   }
 }

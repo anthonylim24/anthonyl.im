@@ -20,8 +20,8 @@ const ATLAS = {
   LINE: "rgba(20, 23, 26, 0.16)", DISPLAY: ATLAS_DISPLAY, CHART_BASE: "#f1f0eb",
 }
 const ORBIT = {
-  PAPER: "#050e1a", INK: "#edf6ff", INK_2: "#c2d6ed", INK_3: "#ffbc80",
-  LINE: "rgba(172,209,255,.25)", DISPLAY: SANS, CHART_BASE: "#102a49",
+  PAPER: "#101114", INK: "#f6f0e2", INK_2: "#d0c9bc", INK_3: "#ff9974",
+  LINE: "rgba(250,234,207,.25)", DISPLAY: SANS, CHART_BASE: "#282322",
 }
 
 const LEFT = 80

@@ -63,7 +63,7 @@ export function TimeField({
         placeholder="e.g. 9:30 AM"
         aria-invalid={bad || undefined}
         aria-describedby={bad ? `${id}-error` : undefined}
-        {...sx(a.field, bookingSide && bk.rule, bookingSide && bk.code)}
+        {...sx(a.field, bookingSide && bk.rule, bookingSide && bk.code, "trips-time-field")}
         onChange={(event) => setText(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {

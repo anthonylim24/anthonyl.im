@@ -58,19 +58,14 @@ function makeApp() {
   return new Hono().route("/api/invoke", invoke);
 }
 
-// These tests mean "Gemini and Jev are not configured, so the mocked Groq
-// answers". The route reads both keys from process.env per request, and Bun
-// fills that from the repo's .env, so on a machine with GEMINI_API_KEY the
-// route would ask the real Gemini (and, with a world, the real Jev) instead.
-// Clear them for each test, and fail any test that still reaches the network:
-// the Groq fallback would otherwise swallow a stray call and stay green.
-const MODEL_KEYS = ["GEMINI_API_KEY", "JEV_API_KEY"] as const;
-const savedKeys = MODEL_KEYS.map((key) => [key, process.env[key]] as const);
+// Bun reads .env automatically. Keep both Decisions and generation offline
+// and fail on stray calls even when the Groq fallback swallows them.
+const savedKey = process.env.GEMINI_API_KEY;
 const realFetch = globalThis.fetch;
 let outbound: string[] = [];
 
 beforeEach(() => {
-  for (const key of MODEL_KEYS) delete process.env[key];
+  delete process.env.GEMINI_API_KEY;
   outbound = [];
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -81,10 +76,8 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = realFetch;
-  for (const [key, value] of savedKeys) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
+  if (savedKey === undefined) delete process.env.GEMINI_API_KEY;
+  else process.env.GEMINI_API_KEY = savedKey;
   expect(outbound).toEqual([]);
 });
 
@@ -278,29 +271,28 @@ describe("POST /api/invoke", () => {
     });
   });
 
-  describe("routing with Jev", () => {
+  describe("routing with Decision 2", () => {
     const world = { items: [], place: "studio" };
     const sse = (text: string) =>
       new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`, {
         headers: { "content-type": "text/event-stream" },
       });
 
-    /** Jev answers `route` only once `jevMayAnswer` resolves; every Gemini call is recorded. */
     async function ask(route: "anthony" | "jelly") {
       process.env.GEMINI_API_KEY = "test-key";
-      process.env.JEV_API_KEY = "test-jev";
-      const calls: { model: string; signal?: AbortSignal | null; beforeJev: boolean }[] = [];
-      let jevAnswered = false;
+      const calls: { model: string; signal?: AbortSignal | null; beforeDecision: boolean }[] = [];
+      let decisionAnswered = false;
       globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
         const url = input instanceof Request ? input.url : String(input);
-        if (url.includes("typesafe.ai")) {
+        if (url.endsWith("/v1beta/decisions")) {
           await Bun.sleep(5);
-          jevAnswered = true;
-          return Response.json({ answers: { intent: { choice: route, probabilities: { jelly: route === "jelly" ? 0.9 : 0.1 } } } });
+          decisionAnswered = true;
+          const jelly = route === "jelly" ? 0.9 : 0.1;
+          return Response.json({ answers: { intent: { type: "choice", choice: route, probabilities: { jelly, anthony: 1 - jelly } } } });
         }
         const model = /models\/([\w.-]+):/.exec(url)?.[1];
         if (model) {
-          calls.push({ model, signal: init?.signal, beforeJev: !jevAnswered });
+          calls.push({ model, signal: init?.signal, beforeDecision: !decisionAnswered });
           return sse(`from ${model}`);
         }
         outbound.push(url);
@@ -314,9 +306,9 @@ describe("POST /api/invoke", () => {
       return { text: await res.text(), calls };
     }
 
-    test("regular chat is asked without waiting for Jev, once", async () => {
+    test("regular chat is asked without waiting for Decision 2, once", async () => {
       const { text, calls } = await ask("anthony");
-      expect(calls).toEqual([expect.objectContaining({ model: "gemini-4-hydrogen", beforeJev: true })]);
+      expect(calls).toEqual([expect.objectContaining({ model: "gemini-4-hydrogen", beforeDecision: true })]);
       expect(text).toContain(`data: ${JSON.stringify("from gemini-4-hydrogen")}`);
     });
 

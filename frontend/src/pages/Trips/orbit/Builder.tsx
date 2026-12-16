@@ -5,22 +5,29 @@ import { a } from "../atlas.stylex"
 import { formatRangeLong } from "../components/dateRangeFormat"
 import { Postcard } from "./Postcard"
 
+const steps = [
+  { numeral: "I", title: "Route", question: <>Where <i>to?</i></> },
+  { numeral: "II", title: "Dates", question: <>When do you <i>go?</i></> },
+  { numeral: "III", title: "Plan", question: <>Make it <i>yours.</i></> },
+]
+
 export function BuilderPreview({ map, name, start, end, step }: {
   map: ReactNode; name: string; start: string; end: string; step: number
 }) {
   const [showMap, setShowMap] = useState(false)
   return (
     <aside className="orbit-preview" aria-label="Trip preview">
-      {showMap ? map : <>
-        <Postcard seed={name || "voyage"} />
-        <div>
-          <small>{step === 0 ? "New trip" : formatRangeLong(start, end)}</small>
-          <p>{name || "Somewhere new"}</p>
-        </div>
-      </>}
+      {showMap ? map : <div className="orbit-plate">
+        <Postcard seed="voyage" chapter="dream" />
+        <span aria-hidden>{steps[step].numeral}</span>
+      </div>}
       <button type="button" {...sx(a.focusable)} aria-pressed={showMap} onClick={() => setShowMap(!showMap)}>
         {showMap ? <><PanelsTopLeft size={17} aria-hidden /> Cover</> : <><MapIcon size={17} aria-hidden /> Map</>}
       </button>
+      <div className="orbit-imprint">
+        <em>{name || "New trip"}</em>
+        {step > 0 && <small>{formatRangeLong(start, end)}</small>}
+      </div>
     </aside>
   )
 }
@@ -36,14 +43,14 @@ export function BuilderSteps({ step, back, busy }: { step: number; back: (step: 
   return (
     <header>
       <nav aria-label="New trip">
-        {["Route", "Dates", "Plan"].map((title, i) => (
+        {steps.map(({ title, numeral }, i) => (
           <button type="button" key={title} {...sx(a.focusable)} disabled={busy || i >= step}
             aria-current={i === step ? "step" : undefined} onClick={() => back(i)}>
-            <small>0{i + 1}</small> {title}
+            <span aria-hidden>{numeral}</span> {title}
           </button>
         ))}
       </nav>
-      <h1 ref={heading} tabIndex={-1} aria-live="polite">{["Where to?", "When do you go?", "Make it yours."][step]}</h1>
+      <h1 ref={heading} tabIndex={-1} aria-live="polite">{steps[step].question}</h1>
     </header>
   )
 }
