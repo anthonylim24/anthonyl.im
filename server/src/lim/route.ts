@@ -2,11 +2,12 @@ import { DECISION_MODEL, geminiChoices } from "../geminiDecision";
 import { requestDeadline } from "../igPlaces/requestDeadline";
 import type { WorldState } from "./world";
 
-// Both models receive the full system prompt. Hydrogen starts alongside
-// the router and handles the reply whenever the router cannot decide.
-export const ANTHONY_MODEL = "gemini-4-hydrogen";
+// Decision 2 separates conversation ("anthony") from toy-world orders ("jelly")
+// so each route receives only the prompt it needs. The regular chat call starts
+// alongside the router and answers directly whenever the route is not "jelly".
+export const ANTHONY_MODEL = "gemini-3.5-flash-lite";
 /** Writes the toy-world orders, inventions included. */
-export const JELLY_MODEL = "gemini-4-neon";
+export const JELLY_MODEL = "gemini-3.5-flash-lite";
 
 export type LimRoute = {
   model: string;

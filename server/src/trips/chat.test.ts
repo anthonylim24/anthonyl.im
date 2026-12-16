@@ -266,7 +266,7 @@ describe("generateFollowups", () => {
     phaseLine: "The trip is underway.",
   }
 
-  it("asks Hydrogen for short structured chips at its lowest thinking level", async () => {
+  it("asks Flash Lite for short structured chips at minimal thinking level", async () => {
     const requests: Array<{ url: string; body: unknown; signal?: AbortSignal | null }> = []
     const fetchImpl = (async (input, init) => {
       requests.push({ url: String(input), body: JSON.parse(String(init?.body)), signal: init?.signal })
@@ -275,12 +275,12 @@ describe("generateFollowups", () => {
     const controller = new AbortController()
     expect(await generateFollowups({ ...args, fetchImpl, signal: controller.signal })).toEqual(["Which galleries are in Ueno?"])
     expect(requests).toHaveLength(1)
-    expect(requests[0]?.url).toEndWith("/models/gemini-4-hydrogen:generateContent")
+    expect(requests[0]?.url).toEndWith("/models/gemini-3.5-flash-lite:generateContent")
     expect(requests[0]?.body).toMatchObject({
       generationConfig: {
         responseMimeType: "application/json",
         responseSchema: { type: "ARRAY", items: { type: "STRING" } },
-        thinkingConfig: { thinkingLevel: "low" },
+        thinkingConfig: { thinkingLevel: "minimal" },
       },
     })
     controller.abort()

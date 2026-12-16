@@ -1,4 +1,4 @@
-import { fetchGeminiModel, GEMINI_BASE, GEMINI_MODEL, geminiThinking, isModelUnavailable } from "./igPlaces/gemini"
+import { fetchGeminiModel, GEMINI_BASE, GEMINI_MODEL, geminiThinking, isModelUnavailable, type GeminiThinkingLevel } from "./igPlaces/gemini"
 import { textFromGeminiParts, type GeminiPart } from "./geminiStream"
 
 // Plain text generation on the app's Gemini model, for the small surfaces
@@ -20,11 +20,13 @@ interface GeminiTextArgs {
   /** Ask for a JSON object back. */
   json?: boolean
   maxOutputTokens?: number
+  thinkingLevel?: GeminiThinkingLevel
   signal?: AbortSignal
   fetchImpl?: typeof fetch
 }
 
 function requestBody(args: GeminiTextArgs): string {
+  const model = args.model ?? GEMINI_MODEL
   return JSON.stringify({
     systemInstruction: { parts: [{ text: args.system }] },
     contents: args.messages.map((turn) => ({
@@ -33,7 +35,7 @@ function requestBody(args: GeminiTextArgs): string {
     })),
     generationConfig: {
       maxOutputTokens: args.maxOutputTokens ?? 2048,
-      thinkingConfig: geminiThinking("low"),
+      thinkingConfig: geminiThinking(args.thinkingLevel ?? "minimal", model),
       ...(args.json ? { responseMimeType: "application/json" } : {}),
     },
   })

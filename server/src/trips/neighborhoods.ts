@@ -379,7 +379,7 @@ export function createGeminiAreaModel(apiKey: string, fetchImpl: typeof fetch = 
             temperature: 0.3,
             // Thinking tokens count against the cap.
             maxOutputTokens: 12_288,
-            thinkingConfig: geminiThinking("low"),
+            thinkingConfig: geminiThinking("minimal", GEMINI_MODEL),
           },
         }),
         signal,

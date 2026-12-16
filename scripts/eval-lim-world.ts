@@ -21,7 +21,7 @@
  */
 const { geminiText } = await import("../server/src/geminiText");
 const { SYSTEM_PROMPT } = await import("../server/src/routes/constants");
-const { WORLD_MARK, worldPrompt } = await import("../server/src/lim/world");
+const { WORLD_MARK, jellyWorldPrompt, worldPrompt } = await import("../server/src/lim/world");
 const { ANTHONY_MODEL, JELLY_MODEL, routeLimModel } = await import("../server/src/lim/route");
 const { readWorldReply, hasWorldOrder } = await import("../frontend/src/chat/world/worldApi");
 type Op = ReturnType<typeof readWorldReply>["ops"][number];
@@ -146,8 +146,16 @@ await Promise.all(
           rows.push({ ...job, label, ok: true, ms: performance.now() - t0, out: "", route: routed?.route, via: routed?.via, routeMs });
           continue;
         }
+        const jobWorld = job.world ?? world;
+        const system = useRouter
+          ? routed?.route === "jelly" && !jobWorld.unavailable
+            ? jellyWorldPrompt(jobWorld)
+            : jobWorld.unavailable
+              ? SYSTEM_PROMPT + worldPrompt(jobWorld)
+              : SYSTEM_PROMPT
+          : SYSTEM_PROMPT + worldPrompt(jobWorld);
         out = await geminiText({
-          apiKey: apiKey!, model: asked(), system: SYSTEM_PROMPT + worldPrompt(job.world ?? world),
+          apiKey: apiKey!, model: asked(), system,
           messages: [...(job.history ?? []), { role: "user", content: job.message }], signal: AbortSignal.timeout(60_000), fetchImpl,
         });
       } catch (err) {

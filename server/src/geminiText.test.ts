@@ -74,7 +74,7 @@ describe("geminiText", () => {
     }) as unknown as typeof fetch
     try {
       expect(await geminiText({ apiKey: "K", system: "s", messages: [{ role: "user", content: "x" }], fetchImpl })).toBe("ok")
-      expect(GEMINI_FALLBACK_MODEL).toBe("gemini-3.8-flash")
+      expect(GEMINI_FALLBACK_MODEL).toBe("gemini-3.1-flash-lite")
       expect(urls[1]).toContain(`/${GEMINI_FALLBACK_MODEL}:`)
     } finally {
       resetGeminiModelFallback()

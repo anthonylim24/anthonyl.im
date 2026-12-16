@@ -75,11 +75,12 @@ describe('fetchGeminiModel', () => {
 });
 
 describe('geminiThinking', () => {
-  test('remaps minimal → low so Gemini does not 400', () => {
-    expect(geminiThinking('minimal')).toEqual({ thinkingLevel: 'low' })
-    expect(geminiThinking('low')).toEqual({ thinkingLevel: 'low' })
-    expect(geminiThinking('medium')).toEqual({ thinkingLevel: 'medium' })
-    expect(geminiThinking('high')).toEqual({ thinkingLevel: 'high' })
+  test('uses minimal on flash-lite models and remaps minimal → low on models that reject it', () => {
+    expect(geminiThinking('minimal', 'gemini-3.5-flash-lite')).toEqual({ thinkingLevel: 'minimal' })
+    expect(geminiThinking('minimal', 'gemini-4-neon')).toEqual({ thinkingLevel: 'low' })
+    expect(geminiThinking('low', 'gemini-3.5-flash-lite')).toEqual({ thinkingLevel: 'low' })
+    expect(geminiThinking('medium', 'gemini-3.5-flash-lite')).toEqual({ thinkingLevel: 'medium' })
+    expect(geminiThinking('high', 'gemini-3.5-flash-lite')).toEqual({ thinkingLevel: 'high' })
   })
 })
 
@@ -526,9 +527,11 @@ describe('the importer model', () => {
     return { asked, f };
   }
 
-  test('is Gemini 4 Hydrogen, and the app model is not', () => {
-    expect(IMPORTER).toBe('gemini-4-hydrogen');
-    expect(APP).not.toBe(IMPORTER);
+  const FALLBACK = 'gemini-3.1-flash-lite';
+
+  test('is Gemini 3.5 Flash Lite with a distinct fallback model', () => {
+    expect(IMPORTER).toBe('gemini-3.5-flash-lite');
+    expect(FALLBACK).not.toBe(IMPORTER);
   });
 
   test('every importer reader asks it first', async () => {
@@ -538,21 +541,21 @@ describe('the importer model', () => {
     expect(asked).toEqual([IMPORTER]);
   });
 
-  test('a tool it does not have sends this call and later ones to the app model', async () => {
+  test('a tool it does not have sends this call and later ones to the fallback model', async () => {
     resetImporterModelFallback();
     const { asked, f } = fake(() => new Response('{"error":{"message":"Google Maps tool is not supported for this model"}}', { status: 400 }));
     expect((await fetchImporterModel(f, IMPORTER, { method: 'POST' })).status).toBe(200);
     expect((await fetchImporterModel(f, IMPORTER, { method: 'POST' })).status).toBe(200);
-    expect(asked).toEqual([IMPORTER, APP, APP]);
+    expect(asked).toEqual([IMPORTER, FALLBACK, FALLBACK]);
     resetImporterModelFallback();
   });
 
-  test('a request it rejects for another reason is retried on the app model once, and it is asked again next time', async () => {
+  test('a request it rejects for another reason is retried on the fallback model once, and it is asked again next time', async () => {
     resetImporterModelFallback();
     const { asked, f } = fake(() => new Response('{"error":{"message":"The video is too long"}}', { status: 400 }));
     await fetchImporterModel(f, IMPORTER, { method: 'POST' });
     await fetchImporterModel(f, IMPORTER, { method: 'POST' });
-    expect(asked).toEqual([IMPORTER, APP, IMPORTER, APP]);
+    expect(asked).toEqual([IMPORTER, FALLBACK, IMPORTER, FALLBACK]);
   });
 
   test('a rate limit is the caller’s to handle, not a reason to pay for the app model', async () => {

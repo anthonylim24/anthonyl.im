@@ -206,7 +206,7 @@ describe("generateItinerary robustness", () => {
     expect(out.incompleteDays).toEqual([])
   })
 
-  test("twelve days draft in one round, and a part with no time left is not started", async () => {
+  test("fifteen days draft in one round, and a part with no time left is not started", async () => {
     const budgets = { outlineMs: 5_000, partMs: 3_000, totalMs: 1_500 }
     const asked: number[] = []
     const llm: LlmCall = async ({ system, user }) => {
@@ -216,12 +216,12 @@ describe("generateItinerary robustness", () => {
       await Bun.sleep(700)
       return JSON.stringify({ days: [0, 1, 2].map((k) => dayJson(from + k)) })
     }
-    // Thirteen days: four parts run at once, the fifth would start with
+    // Sixteen days: five parts run at once, the sixth would start with
     // 800 ms of the draft left, less than a third of a part's budget.
-    const out = await generateItinerary({ trip: trip(13), llm, budgets })
-    expect(asked.sort((a, b) => a - b)).toEqual([1, 4, 7, 10])
-    expect(out.days.slice(0, 12).every((d) => d.items.length === 3)).toBe(true)
-    expect(out.incompleteDays).toEqual([13])
+    const out = await generateItinerary({ trip: trip(16), llm, budgets })
+    expect(asked.sort((a, b) => a - b)).toEqual([1, 4, 7, 10, 13])
+    expect(out.days.slice(0, 15).every((d) => d.items.length === 3)).toBe(true)
+    expect(out.incompleteDays).toEqual([16])
   })
 
   test("a day the traveler already filled (a wedding, the flight home) is not asked for twice", async () => {

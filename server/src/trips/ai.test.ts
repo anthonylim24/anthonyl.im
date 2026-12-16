@@ -624,9 +624,10 @@ describe("createGeminiLlm", () => {
     expect(captured!.body.tools).toEqual([{ googleMaps: {} }])
     expect(captured!.body.toolConfig).toBeUndefined()
     const gen = captured!.body.generationConfig as { thinkingConfig: { thinkingLevel: string } }
-    expect(gen.thinkingConfig).toEqual({ thinkingLevel: "low" })
+    expect(gen.thinkingConfig).toEqual({ thinkingLevel: "minimal" })
+    const sysInst = captured!.body.systemInstruction as { parts: Array<{ text: string }> }
+    expect(sysInst.parts[0]!.text).toContain("SYS")
     const contents = captured!.body.contents as Array<{ parts: Array<{ text: string }> }>
-    expect(contents[0]!.parts[0]!.text).toContain("SYS")
     expect(contents[0]!.parts[0]!.text).toContain("USER")
   })
 
