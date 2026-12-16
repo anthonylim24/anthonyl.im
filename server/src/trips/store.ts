@@ -383,16 +383,36 @@ function quoteLogicValue(value: string): string {
   return `"${value.replace(/[\\"]/g, "\\$&")}"`
 }
 
+const STYLE_CACHE_TTL_MS = 60_000
+
 export class SupabaseTripStore implements TripStore {
+  private styleCache = new Map<string, { at: number; choices: string[] | null }>()
+  private inflight = new Map<string, Promise<unknown>>()
+
+  private dedupe<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const running = this.inflight.get(key) as Promise<T> | undefined
+    if (running) return running
+    const task = fn().finally(() => { this.inflight.delete(key) })
+    this.inflight.set(key, task)
+    return task
+  }
+
   async travelStyle(user: string, choices?: string[]) {
     if (choices) {
       await this.sb.insert("orbit_preferences", { user_id: user, choices }, { onConflict: "user_id" })
+      this.styleCache.set(user, { at: Date.now(), choices: [...choices] })
       return choices
     }
-    const [row] = await this.sb.select<{ choices: string[] }>("orbit_preferences", {
-      select: "choices", eq: { user_id: user }, limit: 1,
+    const cached = this.styleCache.get(user)
+    if (cached && Date.now() - cached.at < STYLE_CACHE_TTL_MS) return cached.choices?.slice() ?? null
+    return this.dedupe(`style:${user}`, async () => {
+      const [row] = await this.sb.select<{ choices: string[] }>("orbit_preferences", {
+        select: "choices", eq: { user_id: user }, limit: 1,
+      })
+      const value = row?.choices ?? null
+      this.styleCache.set(user, { at: Date.now(), choices: value })
+      return value?.slice() ?? null
     })
-    return row?.choices ?? null
   }
 
   visitRoom: VisitRoom = (trip, user, input) => databaseRoom(this.sb)(trip, user, input)
@@ -402,29 +422,35 @@ export class SupabaseTripStore implements TripStore {
   async listVisible(userId: string) {
     // The id goes into a PostgREST filter: nothing but a Clerk or dev id shape.
     if (!USER_ID.test(userId)) return []
-    const rows = await this.sb.select<TripRow>("trips", {
-      select: "owner_id,doc",
-      filters: {
-        or: `(owner_id.eq.${quoteLogicValue(userId)},doc->collaborators.cs.${quoteLogicValue(JSON.stringify([{ userId }]))})`,
-      },
+    return this.dedupe(`list:${userId}`, async () => {
+      const rows = await this.sb.select<TripRow>("trips", {
+        select: "owner_id,doc",
+        filters: {
+          or: `(owner_id.eq.${quoteLogicValue(userId)},doc->collaborators.cs.${quoteLogicValue(JSON.stringify([{ userId }]))})`,
+        },
+      })
+      // The OR returns each row once. Keep owned trips first when start dates tie.
+      const owned: Trip[] = []
+      const shared: Trip[] = []
+      for (const row of rows) (row.owner_id === userId ? owned : shared).push(row.doc)
+      return [...owned, ...shared]
     })
-    // The OR returns each row once. Keep owned trips first when start dates tie.
-    const owned: Trip[] = []
-    const shared: Trip[] = []
-    for (const row of rows) (row.owner_id === userId ? owned : shared).push(row.doc)
-    return [...owned, ...shared]
   }
   async get(id: string) {
-    const rows = await this.sb.select<TripRow>("trips", { select: "doc", eq: { id } })
-    return rows[0]?.doc ?? null
+    return this.dedupe(`get:${id}`, async () => {
+      const rows = await this.sb.select<TripRow>("trips", { select: "doc", eq: { id } })
+      return rows[0]?.doc ?? null
+    })
   }
   async getByIdOrSlug(idOrSlug: string) {
-    const value = quoteLogicValue(idOrSlug)
-    const rows = await this.sb.select<TripRow>("trips", {
-      select: "id,doc",
-      filters: { or: `(id.eq.${value},doc->>slug.eq.${value})` },
+    return this.dedupe(`byIdOrSlug:${idOrSlug}`, async () => {
+      const value = quoteLogicValue(idOrSlug)
+      const rows = await this.sb.select<TripRow>("trips", {
+        select: "id,doc",
+        filters: { or: `(id.eq.${value},doc->>slug.eq.${value})` },
+      })
+      return (rows.find((row) => row.id === idOrSlug) ?? rows[0])?.doc ?? null
     })
-    return (rows.find((row) => row.id === idOrSlug) ?? rows[0])?.doc ?? null
   }
   async getBySlug(slug: string) {
     // A JSON path filter on the document: no column or index needed at this size.

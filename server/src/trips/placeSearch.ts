@@ -70,34 +70,57 @@ export function createGooglePlaceTypeahead(
   { ttlMs = 10 * 60_000, maxEntries = 400, now = Date.now }: { ttlMs?: number; maxEntries?: number; now?: () => number } = {},
 ): PlaceTypeahead {
   const cache = new Map<string, Cached>()
+  const inflight = new Map<string, Promise<PlaceHit[]>>()
   return async ({ query, near, signal }) => {
     const key = `${query.toLowerCase()}|${near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : ""}`
     const cached = cache.get(key)
     if (cached && now() - cached.at < ttlMs) return cached.hits
     if (cached) cache.delete(key)
 
+    const existing = inflight.get(key)
+    if (existing) {
+      if (!signal) return existing
+      return new Promise<PlaceHit[]>((resolve, reject) => {
+        if (signal.aborted) return reject(signal.reason)
+        const onAbort = () => reject(signal.reason)
+        signal.addEventListener("abort", onAbort, { once: true })
+        existing.then(
+          (hits) => { signal.removeEventListener("abort", onAbort); resolve(hits) },
+          (err) => { signal.removeEventListener("abort", onAbort); reject(err) },
+        )
+      })
+    }
+
     const body: Record<string, unknown> = { textQuery: query, pageSize: RESULTS, languageCode: "en" }
     if (near) {
       body.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: BIAS_RADIUS_M } }
     }
-    const deadline = AbortSignal.timeout(TIMEOUT_MS)
-    const res = await fetchImpl("https://places.googleapis.com/v1/places:searchText", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": apiKey, "X-Goog-FieldMask": FIELDS },
-      body: JSON.stringify(body),
-      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-    })
-    if (!res.ok) throw new Error(`places search ${res.status}`)
-    const json = (await res.json()) as { places?: RawPlace[] }
-    const hits = (json.places ?? []).map(toPlaceHit).filter((hit): hit is PlaceHit => hit !== null)
+    const task = (async () => {
+      const deadline = AbortSignal.timeout(TIMEOUT_MS)
+      const res = await fetchImpl("https://places.googleapis.com/v1/places:searchText", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": apiKey, "X-Goog-FieldMask": FIELDS },
+        body: JSON.stringify(body),
+        signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+      })
+      if (!res.ok) throw new Error(`places search ${res.status}`)
+      const json = (await res.json()) as { places?: RawPlace[] }
+      const hits = (json.places ?? []).map(toPlaceHit).filter((hit): hit is PlaceHit => hit !== null)
 
-    // Map order is insertion order, so the first key is the oldest.
-    while (cache.size >= maxEntries) {
-      const oldest = cache.keys().next().value
-      if (oldest === undefined) break
-      cache.delete(oldest)
+      // Map order is insertion order, so the first key is the oldest.
+      while (cache.size >= maxEntries) {
+        const oldest = cache.keys().next().value
+        if (oldest === undefined) break
+        cache.delete(oldest)
+      }
+      cache.set(key, { at: now(), hits })
+      return hits
+    })()
+    inflight.set(key, task)
+    try {
+      return await task
+    } finally {
+      inflight.delete(key)
     }
-    cache.set(key, { at: now(), hits })
-    return hits
   }
 }

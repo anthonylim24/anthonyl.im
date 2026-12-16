@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cityLabel, isClutter, isLocal, LOCAL_METERS, localBox, nameKey, nameMatches, confidentPick, NO_ANCHORS, rankPlaces, searchCities, searchPlaces, townKey, worthAskingGoogle, type PlaceResult, type TripAnchors } from "../geocode"
+import { cityLabel, isClutter, isLocal, LOCAL_METERS, localBox, nameKey, nameMatches, confidentPick, NO_ANCHORS, rankPlaces, resetGeocodeCache, searchCities, searchPlaces, townKey, worthAskingGoogle, type PlaceResult, type TripAnchors } from "../geocode"
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
 
 afterEach(() => {
   vi.restoreAllMocks()
+  resetGeocodeCache()
 })
 
 describe("searchCities", () => {
@@ -361,6 +362,7 @@ describe("searchPlaces with Google", () => {
       await vi.advanceTimersByTimeAsync(10_000)
       expect((await some).places.map((p) => p.name)).toEqual(["GOHAN"])
 
+      resetGeocodeCache()
       vi.spyOn(globalThis, "fetch").mockImplementation(stall)
       const none = searchPlaces("Gohan", honolulu, undefined, async () => "token")
       const settled = expect(none).rejects.toMatchObject({ _tag: "TimeoutError" })
