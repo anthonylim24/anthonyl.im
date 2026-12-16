@@ -14,6 +14,7 @@ import { ENODEVBROWSER, type PostPayload } from './types';
 import { createGeocoder, realGoogleLookup, realKakaoLookup } from './geocode';
 import { memoLRU } from './lru';
 import { upsertPostFactory, createSavePlaces } from './savePlaces';
+import { createCategoryRefiner } from './categories';
 import { createProcessor } from './process';
 import { createWorkerLoop } from './worker';
 import { createCommentsFetcher } from './fetchComments';
@@ -351,6 +352,7 @@ export function buildWorld() {
 
   const processor = createProcessor({
     fetchPost, upsertPost, buildBundle, extract, geocode, savePlaces,
+    refineCategories: config.geminiApiKey ? createCategoryRefiner(config.geminiApiKey) : undefined,
     fetchComments,
     geminiExtract,
     geminiPrimaryExtract,

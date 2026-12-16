@@ -3,14 +3,11 @@
  * Run it by hand after editing `server/src/lim/world.ts` or changing the model
  * (it calls the real API; it is not part of CI):
  *
- *   GEMINI_API_KEY=… [JEV_API_KEY=…] bun scripts/eval-lim-world.ts [model]
+ *   GEMINI_API_KEY=… bun scripts/eval-lim-world.ts [model]
  *
- * With a model argument, every case runs on that model. With JEV_API_KEY and
- * no model argument, each case is routed by Jev (`server/src/lim/jev.ts`) as
- * in production, and Jev's routing is scored too: chat must go to Hydrogen
- * ("anthony"), orders to Neon ("jelly"). With neither, every case runs on
- * both Hydrogen and Neon, since production uses both.
- * `--route-only` scores Jev's routing alone, with no Gemini calls.
+ * By default, score Decision 2 routing and the routed reply together.
+ * Use --route-only for just the router, --both for both reply models on
+ * every case, or pass a specific model name to evaluate it in isolation.
  *
  * Chat messages must be answered in prose. Orders must come back as a
  * `@@world {json}` line that survives the page's own reader and cleaners
@@ -25,18 +22,18 @@
 const { geminiText } = await import("../server/src/geminiText");
 const { SYSTEM_PROMPT } = await import("../server/src/routes/constants");
 const { WORLD_MARK, worldPrompt } = await import("../server/src/lim/world");
-const { ANTHONY_MODEL, JELLY_MODEL, routeLimModel } = await import("../server/src/lim/jev");
+const { ANTHONY_MODEL, JELLY_MODEL, routeLimModel } = await import("../server/src/lim/route");
 const { readWorldReply, hasWorldOrder } = await import("../frontend/src/chat/world/worldApi");
 type Op = ReturnType<typeof readWorldReply>["ops"][number];
 
 const routeOnly = process.argv.includes("--route-only");
 const fixedModel = process.argv.slice(2).find((a) => !a.startsWith("--"));
-const useJev = !fixedModel && !!process.env.JEV_API_KEY;
-/** The models each case runs on; "jev-routed" lets Jev pick per case. */
-const models = fixedModel ? [fixedModel] : useJev ? ["jev-routed"] : [ANTHONY_MODEL, JELLY_MODEL];
+const useRouter = !fixedModel && !process.argv.includes("--both");
+/** The models each case runs on; "decision-routed" lets Decision 2 pick per case. */
+const models = fixedModel ? [fixedModel] : useRouter ? ["decision-routed"] : [ANTHONY_MODEL, JELLY_MODEL];
 const apiKey = process.env.GEMINI_API_KEY;
-if (!apiKey && !routeOnly) throw new Error("GEMINI_API_KEY is required");
-if (routeOnly && !useJev) throw new Error("--route-only needs JEV_API_KEY and no model argument");
+if (!apiKey) throw new Error("GEMINI_API_KEY is required");
+if (routeOnly && !useRouter) throw new Error("--route-only cannot be combined with --both or a model argument");
 const world = { items: ["ball", "jelly bean", "party hat"], place: "studio" };
 
 const CHAT = [
@@ -114,14 +111,14 @@ const jobs: Job[] = [
 ];
 
 type Row = Job & {
-  ok: boolean; ms: number; out: string; route?: string | null; via?: string; jevMs?: number;
-  /** The models column: a model, or "jev-routed". */
+  ok: boolean; ms: number; out: string; route?: string | null; via?: string; routeMs?: number;
+  /** The models column: a model, or "decision-routed". */
   label: string;
   /** Asked for this model, but another answered (the key cannot use it). */
   fellBack?: { asked: string; answered: string };
 };
 const rows: Row[] = [];
-const tasks = (routeOnly ? ["jev-routed"] : models).flatMap((label) => jobs.map((job) => ({ label, job })));
+const tasks = models.flatMap((label) => jobs.map((job) => ({ label, job })));
 let next = 0;
 await Promise.all(
   Array.from({ length: 6 }, async () => {
@@ -130,7 +127,7 @@ await Promise.all(
       const t0 = performance.now();
       let out = "";
       let routed: Awaited<ReturnType<typeof routeLimModel>> | undefined;
-      let jevMs: number | undefined;
+      let routeMs: number | undefined;
       // geminiText steps down to another model when the key cannot use the one asked
       // for; the last model URL fetched is the one that answered.
       let answered = "";
@@ -140,13 +137,13 @@ await Promise.all(
       }) as typeof fetch;
       const asked = () => routed?.model ?? label;
       try {
-        if (useJev) {
-          const j0 = performance.now();
+        if (useRouter) {
+          const routeStart = performance.now();
           routed = await routeLimModel({ prompt: job.message, messages: job.history, world: job.world ?? world });
-          jevMs = performance.now() - j0;
+          routeMs = performance.now() - routeStart;
         }
         if (routeOnly) {
-          rows.push({ ...job, label, ok: true, ms: performance.now() - t0, out: "", route: routed?.route, via: routed?.via, jevMs });
+          rows.push({ ...job, label, ok: true, ms: performance.now() - t0, out: "", route: routed?.route, via: routed?.via, routeMs });
           continue;
         }
         out = await geminiText({
@@ -160,7 +157,7 @@ await Promise.all(
       const ordered = hasWorldOrder(out);
       const ok = !out.startsWith("ERROR") && (job.expect === "chat" ? !ordered : ordered && job.expect(readWorldReply(out).ops));
       const fellBack = !out.startsWith("ERROR") && answered && answered !== asked() ? { asked: asked(), answered } : undefined;
-      rows.push({ ...job, label, ok, fellBack, ms: performance.now() - t0, out, route: routed?.route, via: routed?.via, jevMs });
+      rows.push({ ...job, label, ok, fellBack, ms: performance.now() - t0, out, route: routed?.route, via: routed?.via, routeMs });
     }
   }),
 );
@@ -178,12 +175,12 @@ for (const label of routeOnly ? [] : models) {
   }
 }
 let routeOk = true;
-if (useJev) {
-  // Chat belongs on Hydrogen ("anthony"), orders on Neon ("jelly"). No-scene cases skip Jev by design.
+if (useRouter) {
+  // Chat belongs on Hydrogen ("anthony"), orders on Neon ("jelly"). No-scene cases skip Decision 2 by design.
   const judged = rows.filter((r) => r.via !== "no-world");
   const wrong = judged.filter((r) => r.route !== (r.expect === "chat" ? "anthony" : "jelly"));
-  const times = judged.map((r) => r.jevMs ?? 0).sort((a, b) => a - b);
-  console.log(`jev routing: ${judged.length - wrong.length}/${judged.length}, median ${Math.round(times[times.length >> 1])} ms, max ${Math.round(times[times.length - 1])} ms`);
+  const times = judged.map((r) => r.routeMs ?? 0).sort((a, b) => a - b);
+  console.log(`Decision 2 routing: ${judged.length - wrong.length}/${judged.length}, median ${Math.round(times[times.length >> 1])} ms, max ${Math.round(times[times.length - 1])} ms`);
   for (const r of wrong) console.log(`  MISROUTE ${JSON.stringify(r.message)} -> ${r.route ?? r.via}`);
   routeOk = wrong.length === 0;
 }
