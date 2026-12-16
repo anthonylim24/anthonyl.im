@@ -383,16 +383,59 @@ function quoteLogicValue(value: string): string {
   return `"${value.replace(/[\\"]/g, "\\$&")}"`
 }
 
+const TRIP_CACHE_TTL_MS = 3_000
+const STYLE_CACHE_TTL_MS = 60_000
+const MAX_CACHED_TRIPS = 200
+
 export class SupabaseTripStore implements TripStore {
+  private tripCache = new Map<string, { at: number; trip: Trip | null }>()
+  private listCache = new Map<string, { at: number; trips: Trip[] }>()
+  private styleCache = new Map<string, { at: number; choices: string[] | null }>()
+  private inflight = new Map<string, Promise<unknown>>()
+
+  private cacheTrip(trip: Trip): void {
+    const at = Date.now()
+    while (this.tripCache.size >= MAX_CACHED_TRIPS) {
+      const oldest = this.tripCache.keys().next().value
+      if (oldest === undefined) break
+      this.tripCache.delete(oldest)
+    }
+    this.tripCache.set(trip.id, { at, trip })
+    if (trip.slug) this.tripCache.set(trip.slug, { at, trip })
+  }
+
+  private invalidateTrip(id: string, slug?: string): void {
+    const existing = this.tripCache.get(id)?.trip
+    this.tripCache.delete(id)
+    if (slug) this.tripCache.delete(slug)
+    if (existing?.slug) this.tripCache.delete(existing.slug)
+    this.listCache.clear()
+  }
+
+  private dedupe<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const running = this.inflight.get(key) as Promise<T> | undefined
+    if (running) return running
+    const task = fn().finally(() => { this.inflight.delete(key) })
+    this.inflight.set(key, task)
+    return task
+  }
+
   async travelStyle(user: string, choices?: string[]) {
     if (choices) {
       await this.sb.insert("orbit_preferences", { user_id: user, choices }, { onConflict: "user_id" })
+      this.styleCache.set(user, { at: Date.now(), choices: [...choices] })
       return choices
     }
-    const [row] = await this.sb.select<{ choices: string[] }>("orbit_preferences", {
-      select: "choices", eq: { user_id: user }, limit: 1,
+    const cached = this.styleCache.get(user)
+    if (cached && Date.now() - cached.at < STYLE_CACHE_TTL_MS) return cached.choices?.slice() ?? null
+    return this.dedupe(`style:${user}`, async () => {
+      const [row] = await this.sb.select<{ choices: string[] }>("orbit_preferences", {
+        select: "choices", eq: { user_id: user }, limit: 1,
+      })
+      const value = row?.choices ?? null
+      this.styleCache.set(user, { at: Date.now(), choices: value })
+      return value?.slice() ?? null
     })
-    return row?.choices ?? null
   }
 
   visitRoom: VisitRoom = (trip, user, input) => databaseRoom(this.sb)(trip, user, input)
@@ -402,29 +445,50 @@ export class SupabaseTripStore implements TripStore {
   async listVisible(userId: string) {
     // The id goes into a PostgREST filter: nothing but a Clerk or dev id shape.
     if (!USER_ID.test(userId)) return []
-    const rows = await this.sb.select<TripRow>("trips", {
-      select: "owner_id,doc",
-      filters: {
-        or: `(owner_id.eq.${quoteLogicValue(userId)},doc->collaborators.cs.${quoteLogicValue(JSON.stringify([{ userId }]))})`,
-      },
+    const cached = this.listCache.get(userId)
+    if (cached && Date.now() - cached.at < TRIP_CACHE_TTL_MS) return cached.trips
+    return this.dedupe(`list:${userId}`, async () => {
+      const rows = await this.sb.select<TripRow>("trips", {
+        select: "owner_id,doc",
+        filters: {
+          or: `(owner_id.eq.${quoteLogicValue(userId)},doc->collaborators.cs.${quoteLogicValue(JSON.stringify([{ userId }]))})`,
+        },
+      })
+      // The OR returns each row once. Keep owned trips first when start dates tie.
+      const owned: Trip[] = []
+      const shared: Trip[] = []
+      for (const row of rows) {
+        this.cacheTrip(row.doc)
+        ;(row.owner_id === userId ? owned : shared).push(row.doc)
+      }
+      const result = [...owned, ...shared]
+      this.listCache.set(userId, { at: Date.now(), trips: result })
+      return result
     })
-    // The OR returns each row once. Keep owned trips first when start dates tie.
-    const owned: Trip[] = []
-    const shared: Trip[] = []
-    for (const row of rows) (row.owner_id === userId ? owned : shared).push(row.doc)
-    return [...owned, ...shared]
   }
   async get(id: string) {
-    const rows = await this.sb.select<TripRow>("trips", { select: "doc", eq: { id } })
-    return rows[0]?.doc ?? null
+    const cached = this.tripCache.get(id)
+    if (cached && Date.now() - cached.at < TRIP_CACHE_TTL_MS) return cached.trip
+    return this.dedupe(`get:${id}`, async () => {
+      const rows = await this.sb.select<TripRow>("trips", { select: "doc", eq: { id } })
+      const trip = rows[0]?.doc ?? null
+      if (trip) this.cacheTrip(trip)
+      return trip
+    })
   }
   async getByIdOrSlug(idOrSlug: string) {
-    const value = quoteLogicValue(idOrSlug)
-    const rows = await this.sb.select<TripRow>("trips", {
-      select: "id,doc",
-      filters: { or: `(id.eq.${value},doc->>slug.eq.${value})` },
+    const cached = this.tripCache.get(idOrSlug)
+    if (cached && Date.now() - cached.at < TRIP_CACHE_TTL_MS) return cached.trip
+    return this.dedupe(`byIdOrSlug:${idOrSlug}`, async () => {
+      const value = quoteLogicValue(idOrSlug)
+      const rows = await this.sb.select<TripRow>("trips", {
+        select: "id,doc",
+        filters: { or: `(id.eq.${value},doc->>slug.eq.${value})` },
+      })
+      const trip = (rows.find((row) => row.id === idOrSlug) ?? rows[0])?.doc ?? null
+      if (trip) this.cacheTrip(trip)
+      return trip
     })
-    return (rows.find((row) => row.id === idOrSlug) ?? rows[0])?.doc ?? null
   }
   async getBySlug(slug: string) {
     // A JSON path filter on the document: no column or index needed at this size.
@@ -457,6 +521,8 @@ export class SupabaseTripStore implements TripStore {
       updated_at: trip.updatedAt,
       doc: trip,
     })
+    this.invalidateTrip(trip.id, trip.slug)
+    this.cacheTrip(trip)
   }
   async updateIfUnchanged(trip: Trip, expectedUpdatedAt: string) {
     // Only whether a row matched matters; the whole document coming back
@@ -467,11 +533,14 @@ export class SupabaseTripStore implements TripStore {
       { id: trip.id, updated_at: expectedUpdatedAt },
       { select: "id" },
     )
+    this.invalidateTrip(trip.id, trip.slug)
+    if (rows.length > 0) this.cacheTrip(trip)
     return rows.length > 0
   }
   async delete(id: string) {
     await this.sb.delete("trip_enhancement_runs", { trip_id: id })
     await this.sb.delete("trips", { id })
+    this.invalidateTrip(id)
   }
   async listRuns(tripId: string) {
     const rows = await this.sb.select<RunRow>("trip_enhancement_runs", {
@@ -557,7 +626,12 @@ export class SupabaseTripStore implements TripStore {
       p_expected_updated_at: tripWrite?.expectedUpdatedAt ?? null,
       p_trip_updated_at: tripWrite?.trip.updatedAt ?? null,
     })
-    return oneOf("trip_review_complete", result, ["ok", "trip_changed", "lost"] as const)
+    const outcome = oneOf("trip_review_complete", result, ["ok", "trip_changed", "lost"] as const)
+    if (tripWrite) {
+      this.invalidateTrip(tripWrite.trip.id, tripWrite.trip.slug)
+      if (outcome === "ok") this.cacheTrip(tripWrite.trip)
+    }
+    return outcome
   }
 }
 

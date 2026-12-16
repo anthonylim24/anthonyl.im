@@ -67,11 +67,36 @@ export interface CreateTripInput {
   center?: TripCenter
 }
 
-export const listTrips = (getToken: GetToken, options?: ReadOptions) =>
-  request<{ trips: TripSummary[] }>(getToken, "", {}, readOptions(options)).then((r) => r.trips)
+const inflightList = new WeakMap<GetToken, Promise<TripSummary[]>>()
+const inflightTrip = new WeakMap<GetToken, Map<string, Promise<{ trip: Trip; access: TripAccess }>>>()
 
-export const getTrip = (getToken: GetToken, id: string, options?: ReadOptions) =>
-  request<{ trip: Trip; access: TripAccess }>(getToken, `/${encodeURIComponent(id)}`, {}, readOptions(options))
+export const listTrips = (getToken: GetToken, options?: ReadOptions): Promise<TripSummary[]> => {
+  const existing = inflightList.get(getToken)
+  if (existing) return existing
+  const task = request<{ trips: TripSummary[] }>(getToken, "", {}, readOptions(options))
+    .then((r) => r.trips)
+    .finally(() => {
+      if (inflightList.get(getToken) === task) inflightList.delete(getToken)
+    })
+  inflightList.set(getToken, task)
+  return task
+}
+
+export const getTrip = (getToken: GetToken, id: string, options?: ReadOptions): Promise<{ trip: Trip; access: TripAccess }> => {
+  let byId = inflightTrip.get(getToken)
+  if (!byId) {
+    byId = new Map()
+    inflightTrip.set(getToken, byId)
+  }
+  const existing = byId.get(id)
+  if (existing) return existing
+  const task = request<{ trip: Trip; access: TripAccess }>(getToken, `/${encodeURIComponent(id)}`, {}, readOptions(options))
+    .finally(() => {
+      if (byId.get(id) === task) byId.delete(id)
+    })
+  byId.set(id, task)
+  return task
+}
 
 export const createTrip = (getToken: GetToken, input: CreateTripInput) =>
   request<{ trip: Trip }>(getToken, "", { method: "POST", body: JSON.stringify(input) }).then((r) => r.trip)
