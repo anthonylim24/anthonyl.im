@@ -270,8 +270,7 @@ export function AiSheet({
   )
 }
 
-/** A draft of more than four days is outlined, then drafted in parts. */
-export const LONG_DRAFT_HINT = "A trip this long takes a few minutes."
+export { LONG_DRAFT_HINT } from "./aiBrief"
 
 /**
  * An AI run in progress. `onStop` stops waiting for it and unlocks editing.

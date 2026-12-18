@@ -34,3 +34,32 @@ if (banned.length) {
   console.error('Something in the entry graph imports them statically; see docs/bundles.md.')
   process.exit(1)
 }
+
+// TripWorkspace keeps DayPanel eager for synchronous day transitions, but
+// conditional dialogs, editors, timeline, AI panels, Select, and budget math
+// must stay lazy (not in TripWorkspace's static import graph).
+const TRIPS_WORKSPACE_ENTRY = 'src/pages/Trips/TripWorkspace.tsx'
+const TRIPS_LAZY_ONLY = ['radix-select', 'Select', 'AiPanels', 'budget']
+const manifest = JSON.parse(readFileSync('dist/.vite/manifest.json', 'utf8'))
+if (!manifest[TRIPS_WORKSPACE_ENTRY]) {
+  console.error(`dist/.vite/manifest.json is missing ${TRIPS_WORKSPACE_ENTRY}`)
+  process.exit(1)
+}
+const tripsStatic = new Set()
+const walkTrips = (key) => {
+  if (tripsStatic.has(key)) return
+  tripsStatic.add(key)
+  for (const imp of manifest[key]?.imports ?? []) walkTrips(imp)
+}
+walkTrips(TRIPS_WORKSPACE_ENTRY)
+
+const tripsBanned = [...tripsStatic]
+  .map((key) => manifest[key]?.file)
+  .filter((file) => file && TRIPS_LAZY_ONLY.some((name) => group(file) === name || group(file).startsWith(`${name}-`)))
+
+if (tripsBanned.length) {
+  console.error(`${TRIPS_WORKSPACE_ENTRY} statically imports lazy-only chunks: ${tripsBanned.join(', ')}`)
+  console.error('Dialogs, stop editors, AI panels, Select, and budget math must load lazily from TripWorkspace.')
+  process.exit(1)
+}
+
