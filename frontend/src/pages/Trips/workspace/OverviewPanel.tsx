@@ -1,7 +1,8 @@
+import { Suspense, useMemo, useRef, useState } from "react"
 import { Journey } from "../orbit/Journey"
-import { useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight, ChevronRight, ClipboardPaste, PenLine, Plus, Compass } from "lucide-react"
+import { lazyRetry } from "@/lib/lazyRetry"
 import { sx } from "@/styles/merge"
 import { formatTripDate, todayIsoIn } from "../meta"
 import { dayRoute, distanceMeters, isLocated, locatedItems } from "../map/geo"
@@ -10,7 +11,6 @@ import type { EnhancementRun, ItineraryItem, Trip } from "../types"
 import { Menu, type MenuItem } from "../components/kit"
 import { Presence } from "../components/presence"
 import { ItemIcon } from "../ItemIcon"
-import { AddBookingDialog } from "../bookings/AddBookingDialog"
 import { bookingsInOrder } from "../bookings/addBookings"
 import { BookingSummaryLines } from "../bookings/BookingSummary"
 import { bk } from "../bookings/bookings.stylex"
@@ -24,9 +24,13 @@ import type { DayForecast } from "../forecast"
 import type { TypicalDay } from "../climate"
 import { ForecastChip } from "./ForecastChip"
 import { NowCard, type UpdateDay } from "../live/NowCard"
-import { AiBusy, BriefFields, LONG_DRAFT_HINT, SuggestionsReview } from "./AiPanels"
-import { EMPTY_BRIEF, type DraftBrief, type ReviewProgress } from "./aiBrief"
+import { EMPTY_BRIEF, LONG_DRAFT_HINT, type DraftBrief, type ReviewProgress } from "./aiBrief"
 import { scrollBehavior } from "./scroll"
+
+const AddBookingDialog = lazyRetry(() => import("../bookings/AddBookingDialog").then((m) => ({ default: m.AddBookingDialog })))
+const AiBusy = lazyRetry(() => import("./AiPanels").then((m) => ({ default: m.AiBusy })))
+const BriefFields = lazyRetry(() => import("./AiPanels").then((m) => ({ default: m.BriefFields })))
+const SuggestionsReview = lazyRetry(() => import("./AiPanels").then((m) => ({ default: m.SuggestionsReview })))
 
 /** The longest leg counted as walked. */
 const WALKABLE_M = 1_600
@@ -172,21 +176,27 @@ export function OverviewPanel({
       )}
 
       {drafting && (
-        <AiBusy
-          line="Drafting the itinerary…"
-          hint={trip.days.length > 4 ? LONG_DRAFT_HINT : undefined}
-          onStop={onStopAi}
-        />
+        <Suspense fallback={null}>
+          <AiBusy
+            line="Drafting the itinerary…"
+            hint={trip.days.length > 4 ? LONG_DRAFT_HINT : undefined}
+            onStop={onStopAi}
+          />
+        </Suspense>
       )}
       {enhancing && (
-        <AiBusy
-          line="Reviewing your trip…"
-          progress={progress}
-          onStop={onStopAi}
-        />
+        <Suspense fallback={null}>
+          <AiBusy
+            line="Reviewing your trip…"
+            progress={progress}
+            onStop={onStopAi}
+          />
+        </Suspense>
       )}
       {run && !enhancing && (
-        <SuggestionsReview run={run} trip={trip} skipReasons={skipReasons} dayOptions={dayOptions} applying={applying} onApply={onApplyRun} onDismiss={onDismissRun} />
+        <Suspense fallback={null}>
+          <SuggestionsReview run={run} trip={trip} skipReasons={skipReasons} dayOptions={dayOptions} applying={applying} onApply={onApplyRun} onDismiss={onDismissRun} />
+        </Suspense>
       )}
 
       {empty && editable && !drafting && (
@@ -194,7 +204,9 @@ export function OverviewPanel({
           <h2 id="draft-title" {...sx(a.display, s.aiTitle)}>
             Let AI draft {trip.days.length === 1 ? "the day" : `all ${trip.days.length} days`}
           </h2>
-          <BriefFields brief={brief} onChange={setBrief} disabled={locked} postcard={!onPreview} />
+          <Suspense fallback={null}>
+            <BriefFields brief={brief} onChange={setBrief} disabled={locked} postcard={!onPreview} />
+          </Suspense>
           <div {...sx(a.rowWrap)}>
             <button type="button" {...sx(a.btn, a.btnPrimary)} disabled={locked} onClick={() => onDraft(brief)}>
               <Compass size={16} strokeWidth={1.75} aria-hidden />
@@ -325,7 +337,11 @@ export function OverviewPanel({
           )}
         </section>
       )}
-      <Presence when={handOpen}>{() => onAddBooking && <AddBookingDialog trip={trip} onClose={() => setHandOpen(false)} onAdd={onAddBooking} />}</Presence>
+      <Presence when={handOpen}>{() => onAddBooking && (
+        <Suspense fallback={null}>
+          <AddBookingDialog trip={trip} onClose={() => setHandOpen(false)} onAdd={onAddBooking} />
+        </Suspense>
+      )}</Presence>
     </div>
   )
 }

@@ -224,7 +224,7 @@ export function CompassMark({ size = 22, style }: { size?: number; style?: Param
 
 /** Lets the header (outside the sign-in gate) drop what can't work on kept copies. */
 function ReportMode({ mode, onMode }: { mode: "live" | "copy"; onMode: (copy: boolean) => void }) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     onMode(mode === "copy")
     return () => onMode(false)
   }, [mode, onMode])
