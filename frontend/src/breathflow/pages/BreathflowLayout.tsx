@@ -71,7 +71,7 @@ export function BreathflowLayout() {
 
       <header inert={immersive || undefined} {...sx(wc.header)}>
         <NavLink to="/breathwork" end {...sx(wc.brand)}>
-          <span aria-hidden="true" {...sx('bf-ragged', wc.brandDot)} />
+          <span aria-hidden="true" data-route-origin="/lab" data-route-detail="/breathwork" {...sx('bf-ragged', wc.brandDot)} />
           <span {...sx('bf-display', wc.brandWord)}>BreathFlow</span>
         </NavLink>
         <LayoutGroup id="bf-nav-desktop">
