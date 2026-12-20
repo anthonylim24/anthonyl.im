@@ -23,6 +23,8 @@ How to design here, in short:
 
 Each app's first paint is a small scene in its own world, drawn in `index.html` and held until the app can take over (engineering rules in `AGENTS.md`, Routing). It says what is really loading in the app's voice and hands off without a seam. Each scene is described beside its template in `frontend/index.html`; the lab's hands off to the hero's painted still, Trips' to the index or workspace skeletons, sign-in's to Clerk's form.
 
+Page changes use short native view transitions, including Back and Forward. The Lab-to-BreathFlow mark and Trips' day previews connect to their matching detail; unrelated pages simply dissolve. Reduced motion, browsers without the API, and slow route commits navigate without waiting for animation.
+
 ### Standards
 
 - **Contrast:** WCAG AA. 4.5:1 for text, 3:1 for control edges and focus rings, in both themes.

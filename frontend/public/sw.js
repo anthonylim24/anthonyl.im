@@ -1,7 +1,7 @@
 // Trips is the only installable PWA, but this worker serves every app's shell
 // offline. Bump CACHE_VERSION on every behavior change (AGENTS.md, "Service
 // Worker / Caching Contract").
-const CACHE_VERSION = 'korea-offline-v25'
+const CACHE_VERSION = 'korea-offline-v27'
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`
 // Hashed bundles pile up across deploys, so each new one trims the oldest
 // beyond this. One build is about 300 files; a visitor who opens every app

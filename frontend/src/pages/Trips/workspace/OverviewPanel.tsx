@@ -253,7 +253,7 @@ export function OverviewPanel({
                     </span>
                   </span>
                   <span {...sx(a.stack)} style={{ gap: "0.1875rem" }}>
-                    <span {...sx(s.dayRowTitle, s.dayRowTitleClamp)}>{day.title || `Day ${index + 1}`}</span>
+                    <span data-route-origin={basePath} data-route-preview={`${basePath}/day/${day.id}`} {...sx(s.dayRowTitle, s.dayRowTitleClamp)}>{day.title || `Day ${index + 1}`}</span>
                     {day.city && multiCity && <span {...sx(a.small, a.wrapName)}>{day.city}</span>}
                     <span {...sx(a.small, a.truncate)}>
                       {preview.length > 0

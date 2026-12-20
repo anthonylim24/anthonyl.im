@@ -638,6 +638,8 @@ export function DayPanel({
               <textarea
                 rows={1}
                 aria-label="Day title"
+                data-route-origin={basePath}
+                data-route-detail={`${basePath}/day/${day.id}`}
                 value={day.title ?? ""}
                 placeholder={`Name day ${dayIndex + 1}`}
                 disabled={locked}
@@ -652,7 +654,7 @@ export function DayPanel({
                 onChange={(event) => patchDay({ title: event.target.value.replace(/\s*\n\s*/g, " ") || undefined })}
               />
             ) : (
-              <h2 {...sx(a.display, s.dayTitle, a.wrapName)}>{day.title || `Day ${dayIndex + 1}`}</h2>
+              <h2 data-route-origin={basePath} data-route-detail={`${basePath}/day/${day.id}`} {...sx(a.display, s.dayTitle, a.wrapName)}>{day.title || `Day ${dayIndex + 1}`}</h2>
             )}
             <div {...sx(a.rowWrap)} style={{ columnGap: "0.875rem" }}>
               <span {...sx(a.row, a.small)} style={{ gap: "0.25rem" }}>
