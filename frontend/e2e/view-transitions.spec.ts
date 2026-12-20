@@ -18,6 +18,9 @@ async function observeTransitions(page: Page) {
         root.dataset.transitionPair = JSON.stringify([from, named()])
       })
       void transition.ready.then(() => {
+        root.dataset.snapshotPseudos = JSON.stringify(document.getAnimations().flatMap(({ effect }) =>
+          effect instanceof KeyframeEffect && effect.pseudoElement?.includes('route-artwork-') ? [effect.pseudoElement] : [],
+        ))
         root.dataset.transitionReady = String(count)
       }, () => {})
       return transition
@@ -25,12 +28,53 @@ async function observeTransitions(page: Page) {
   })
 }
 
+test('the first Lab to BreathFlow navigation captures both shared snapshots', async ({ page }) => {
+  await observeTransitions(page)
+  // Don't let the first visit complete its route import in the same frame.
+  let delayedLayout = false
+  await page.route(/\/BreathflowLayout(?:\.tsx|-[^/]+\.js)(?:\?|$)/, async (route) => {
+    delayedLayout = true
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await route.continue()
+  })
+  await page.goto('/lab')
+  const root = page.locator('html')
+  await expect(page.locator('[data-route-detail="/breathwork"]')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Take a breath', exact: true }).click()
+  await expect(root).toHaveAttribute('data-transition-ready', '1')
+  expect(delayedLayout).toBe(true)
+  const pair = JSON.parse((await root.getAttribute('data-transition-pair')) ?? 'null') as string[][]
+  expect(pair[0]).toHaveLength(1)
+  expect(pair[1]).toEqual(pair[0])
+  await expect(root).toHaveAttribute('data-snapshot-pseudos', /::view-transition-old\([^)]*route-artwork-/)
+  await expect(root).toHaveAttribute('data-snapshot-pseudos', /::view-transition-new\([^)]*route-artwork-/)
+})
+
+test('Back restores the full Lab scroll position for its Products hash entry', async ({ page }) => {
+  await observeTransitions(page)
+  await page.goto('/lab')
+  await page.getByRole('link', { name: 'Products', exact: true }).filter({ visible: true }).click()
+  await expect(page).toHaveURL(/\/lab#products$/)
+  const breathwork = page.getByRole('link', { name: 'Take a breath', exact: true })
+  await breathwork.scrollIntoViewIfNeeded()
+  const labScroll = await page.evaluate(() => window.scrollY)
+  await breathwork.click()
+  await expect(page.locator('.breathwork').getByRole('link', { name: 'BreathFlow', exact: true })).toBeVisible()
+  expect(labScroll).toBeGreaterThan(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
+  await page.goBack()
+  await expect(page).toHaveURL(/\/lab#products$/)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(labScroll, -1)
+  await page.goForward()
+  await expect(page).toHaveURL(/\/breathwork$/)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+})
+
 test('Lab and BreathFlow navigate in both directions and share artwork on Back', async ({ page }) => {
   await observeTransitions(page)
   await page.goto('/lab')
   const root = page.locator('html')
   const breathwork = page.getByRole('link', { name: 'Take a breath', exact: true })
-  const brand = page.getByRole('link', { name: 'BreathFlow', exact: true })
+  const brand = page.locator('.breathwork').getByRole('link', { name: 'BreathFlow', exact: true })
 
   await breathwork.scrollIntoViewIfNeeded()
   const labScroll = await page.evaluate(() => window.scrollY)

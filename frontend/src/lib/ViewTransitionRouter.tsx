@@ -3,6 +3,12 @@ import { Router, UNSAFE_createBrowserHistory, type Location } from 'react-router
 
 const motionPreference = '(prefers-reduced-motion: reduce)'
 const SNAPSHOT_WAIT_MS = 200
+const SHARED_SNAPSHOT_WAIT_MS = 500
+const ARTWORK_PRELOAD_MS = 750
+
+function scrollEntry({ key, pathname, search, hash }: Location) {
+  return `${key}:${pathname}${search}${hash}`
+}
 
 function routeArtwork(origin: string, destination: string, direction: 'preview' | 'detail') {
   return document.querySelector<HTMLElement>(
@@ -16,23 +22,21 @@ function nameArtwork(element: HTMLElement, name: string) {
   return () => { element.style.viewTransitionName = previous }
 }
 
-export function ViewTransitionRouter({ basename, children }: { basename?: string; children: ReactNode }) {
+export function ViewTransitionRouter({ basename, children, preloadArtworkRoute }: {
+  basename?: string
+  children: ReactNode
+  preloadArtworkRoute?: (pathname: string) => Promise<void> | undefined
+}) {
   const [history] = useState(() => UNSAFE_createBrowserHistory({ v5Compat: true }))
   const [state, setState] = useState(() => ({ action: history.action, location: history.location }))
   const committed = useRef(state.location)
-  const pending = useRef<{ location: Location; resolve: () => void } | null>(null)
-  const scroll = useRef<{ location: Location; restore: (committed: boolean) => void } | null>(null)
+  const pending = useRef<{ location: Location; check: () => void; cancel: () => void } | null>(null)
+  const scroll = useRef<{ location: Location; restore: () => void; cancel: () => void } | null>(null)
 
   useLayoutEffect(() => {
     committed.current = state.location
-    if (scroll.current?.location === state.location) {
-      scroll.current.restore(true)
-      scroll.current = null
-    }
-    if (pending.current?.location === state.location) {
-      pending.current.resolve()
-      pending.current = null
-    }
+    if (scroll.current?.location === state.location) scroll.current.restore()
+    if (pending.current?.location === state.location) pending.current.check()
   }, [state.location])
 
   useLayoutEffect(() => {
@@ -48,6 +52,7 @@ export function ViewTransitionRouter({ basename, children }: { basename?: string
       active = undefined
       clearArtwork?.()
       clearArtwork = undefined
+      pending.current?.cancel()
     }
     const onMotionChange = () => {
       if (motion?.matches) skip()
@@ -57,28 +62,52 @@ export function ViewTransitionRouter({ basename, children }: { basename?: string
     const unlisten = history.listen((next) => {
       const request = ++sequence
       skip()
-      pending.current?.resolve()
-      pending.current = null
-      scroll.current?.restore(false)
-      scroll.current = null
+      scroll.current?.cancel()
 
       const update = () => startTransition(() => setState(next))
       const from = committed.current
       const fromPath = path(from)
       const toPath = path(next.location)
-      if (fromPath.split('/')[1] !== toPath.split('/')[1] && !next.location.hash) {
-        positions.set(from.key, { left: window.scrollX, top: window.scrollY })
+      if (fromPath.split('/')[1] !== toPath.split('/')[1]) {
+        positions.set(scrollEntry(from), { left: window.scrollX, top: window.scrollY })
+        const position = next.action === 'POP' ? positions.get(scrollEntry(next.location)) : undefined
         const restoration = window.history.scrollRestoration
         // Native Back restores against the outgoing app's height, before the
         // destination commits. Keep the old and new snapshots at their own scroll positions.
         window.history.scrollRestoration = 'manual'
+        let observer: ResizeObserver | undefined
+        let deadline: number | undefined
+        const cancel = () => {
+          observer?.disconnect()
+          window.clearTimeout(deadline)
+          window.history.scrollRestoration = restoration
+          scroll.current = null
+        }
+        const restore = () => {
+          if (position || !next.location.hash) {
+            window.scrollTo({ ...(position ?? { left: 0, top: 0 }), behavior: 'instant' })
+          }
+          cancel()
+          pending.current?.check()
+        }
         scroll.current = {
           location: next.location,
-          restore: (didCommit) => {
-            window.history.scrollRestoration = restoration
-            if (!didCommit) return
-            const position = next.action === 'POP' ? positions.get(next.location.key) : undefined
-            window.scrollTo({ ...position ?? { left: 0, top: 0 }, behavior: 'instant' })
+          cancel,
+          restore: () => {
+            const canRestore = () => {
+              const root = document.scrollingElement
+              return !position || !root || root.scrollHeight - root.clientHeight >= position.top
+            }
+            if (canRestore()) {
+              restore()
+              return
+            }
+            // A Suspense fallback may commit before the full page has its height.
+            observer = new ResizeObserver(() => {
+              if (canRestore()) restore()
+            })
+            observer.observe(document.body)
+            deadline = window.setTimeout(restore, SHARED_SNAPSHOT_WAIT_MS)
           },
         }
       }
@@ -96,67 +125,96 @@ export function ViewTransitionRouter({ basename, children }: { basename?: string
       const artwork = preview ?? routeArtwork(toPath, fromPath, 'detail')
       const origin = preview ? fromPath : toPath
       const destination = preview ? toPath : fromPath
-      const name = CSS.escape(`route-artwork-${destination}`)
-      const restoreOld = artwork ? nameArtwork(artwork, name) : undefined
-      let restoreNew: (() => void) | undefined
-      const clear = () => {
-        restoreOld?.()
-        restoreNew?.()
-        if (clearArtwork === clear) clearArtwork = undefined
-      }
-      clearArtwork = clear
+      const animate = () => {
+        if (request !== sequence) return
+        if (motion?.matches) {
+          update()
+          return
+        }
+        const name = CSS.escape(`route-artwork-${destination}`)
+        const restoreOld = artwork ? nameArtwork(artwork, name) : undefined
+        let restoreNew: (() => void) | undefined
+        const clear = () => {
+          restoreOld?.()
+          restoreNew?.()
+          if (clearArtwork === clear) clearArtwork = undefined
+        }
+        clearArtwork = clear
 
-      let transition: ViewTransition
-      try {
-        transition = document.startViewTransition(() => {
-          if (request !== sequence) return
-          const deadline = window.setTimeout(() => {
-            if (active === transition) skip()
-          }, SNAPSHOT_WAIT_MS)
-          // React may keep the old route while the new route's lazy chunk loads.
-          // Capture the new view after React commits, not merely after queueing it.
-          return new Promise<void>((resolve) => {
-            pending.current = {
-              location: next.location,
-              resolve: () => {
+        let transition: ViewTransition
+        try {
+          transition = document.startViewTransition(() => {
+            if (request !== sequence) return
+            return new Promise<void>((resolve) => {
+              const settle = () => {
+                observer?.disconnect()
                 window.clearTimeout(deadline)
-                if (artwork && clearArtwork === clear) {
-                  const target = routeArtwork(origin, destination, preview ? 'detail' : 'preview')
-                  if (target && target !== artwork) restoreNew = nameArtwork(target, name)
-                }
+                pending.current = null
                 resolve()
-              },
-            }
-            update()
+              }
+              const check = () => {
+                if (committed.current !== next.location || scroll.current?.location === next.location) return
+                if (artwork) {
+                  const target = routeArtwork(origin, destination, preview ? 'detail' : 'preview')
+                  if (!target || target === artwork) return
+                  restoreNew = nameArtwork(target, name)
+                }
+                settle()
+              }
+              // A router commit can show Suspense's fallback before the shared element mounts.
+              const observer = artwork ? new MutationObserver(check) : undefined
+              observer?.observe(document.body, { childList: true, subtree: true, attributes: true })
+              const deadline = window.setTimeout(() => {
+                if (active === transition) skip()
+                else settle()
+              }, artwork ? SHARED_SNAPSHOT_WAIT_MS : SNAPSHOT_WAIT_MS)
+              pending.current = {
+                location: next.location,
+                check,
+                cancel: settle,
+              }
+              update()
+            })
           })
-        })
-      } catch {
-        clear()
-        update()
-        return
+        } catch {
+          clear()
+          update()
+          return
+        }
+        active = transition
+        const captured = () => {
+          if (clearArtwork === clear) clear()
+        }
+        void transition.ready.then(captured, captured)
+        const finished = () => {
+          if (active === transition) active = undefined
+        }
+        void transition.finished.then(finished, finished)
       }
-      active = transition
-      const captured = () => {
-        if (clearArtwork === clear) clear()
+      const preload = artwork && preloadArtworkRoute?.(next.location.pathname)
+      if (preload) {
+        // Load the destination while the old page is still interactive, not while snapshots hold the screen.
+        const start = () => {
+          if (deadline === undefined) return
+          window.clearTimeout(deadline)
+          deadline = undefined
+          animate()
+        }
+        let deadline: number | undefined = window.setTimeout(start, ARTWORK_PRELOAD_MS)
+        void preload.then(start, start)
+      } else {
+        animate()
       }
-      void transition.ready.then(captured, captured)
-      const finished = () => {
-        if (active === transition) active = undefined
-      }
-      void transition.finished.then(finished, finished)
     })
 
     return () => {
       ++sequence
       skip()
-      pending.current?.resolve()
-      pending.current = null
-      scroll.current?.restore(false)
-      scroll.current = null
+      scroll.current?.cancel()
       motion?.removeEventListener?.('change', onMotionChange)
       unlisten()
     }
-  }, [basename, history])
+  }, [basename, history, preloadArtworkRoute])
 
   return (
     <Router basename={basename} location={state.location} navigationType={state.action} navigator={history}>
