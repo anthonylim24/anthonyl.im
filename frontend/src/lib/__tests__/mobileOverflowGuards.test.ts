@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest'
+import indexHtml from '../../../index.html?raw'
 import indexCss from '../../index.css?raw'
 import appSource from '../../App.tsx?raw'
 import chatbotStyles from '../../styles/chatbot.stylex.ts?raw'
 import stageSource from '../../chat/LimStage.tsx?raw'
 
 describe('mobile overflow guardrails', () => {
+  it('shrinks the layout viewport when the on-screen keyboard opens', () => {
+    const viewport = indexHtml.match(/<meta\s+name="viewport"\s+content="([^"]+)"/)?.[1] ?? ''
+    expect(viewport).toContain('viewport-fit=cover')
+    expect(viewport).toContain('interactive-widget=resizes-content')
+    expect(chatbotStyles).toMatch(/rootCompact:\s*\{[\s\S]*?minHeight:\s*\{\s*default:\s*0/)
+    expect(indexCss).toMatch(/html:has\(\.trips\)\s*\{\s*scroll-padding-bottom:/)
+  })
+
   it('keeps the document free of nested scrollports and fixed containing blocks on #root', () => {
     expect(indexCss).toMatch(/#root\s*\{[\s\S]*?min-height:\s*0/)
     expect(indexCss).not.toMatch(/#root\s*\{[\s\S]*?overflow-x:\s*clip/)
