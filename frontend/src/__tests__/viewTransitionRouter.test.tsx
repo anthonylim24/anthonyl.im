@@ -34,7 +34,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/')
 })
 
-function app() {
+function app({ pair = true } = {}) {
   render(
     <ViewTransitionRouter basename="/preview">
       <Routes>
@@ -44,7 +44,9 @@ function app() {
           <span data-route-origin="/one" data-route-preview="/two">Preview art</span>
           <span data-route-origin="/one" data-route-preview="/three">Other art</span>
         </>} />
-        <Route path="two" element={<span data-route-origin="/one" data-route-detail="/two">Detail art</span>} />
+        <Route path="two" element={
+          <span data-route-origin={pair ? '/one' : undefined} data-route-detail="/two">Detail art</span>
+        } />
       </Routes>
     </ViewTransitionRouter>,
   )
@@ -71,6 +73,16 @@ it('does not animate search or hash changes on the same route', async () => {
   expect(window.location.search).toBe('?tab=other')
   expect(window.location.hash).toBe('#details')
   expect(snapshot).not.toHaveBeenCalled()
+})
+
+it('settles on the first commit when an unpreloaded route has no matching artwork', async () => {
+  app({ pair: false })
+  fireEvent.click(screen.getByRole('link', { name: 'Next page' }))
+  const settled = vi.fn()
+  await act(async () => { void Promise.resolve(capture()).then(settled) })
+  expect(settled).toHaveBeenCalledTimes(1)
+  expect(screen.getByText('Detail art').style.viewTransitionName).toBe('')
+  expect(snapshot.mock.results[0]?.value.skipTransition).not.toHaveBeenCalled()
 })
 
 it.each(['reduced motion', 'unsupported browser'])('navigates normally with %s', async (mode) => {

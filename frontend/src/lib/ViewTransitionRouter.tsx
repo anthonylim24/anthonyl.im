@@ -125,6 +125,7 @@ export function ViewTransitionRouter({ basename, children, preloadArtworkRoute }
       const artwork = preview ?? routeArtwork(toPath, fromPath, 'detail')
       const origin = preview ? fromPath : toPath
       const destination = preview ? toPath : fromPath
+      const preload = artwork && preloadArtworkRoute?.(next.location.pathname)
       const animate = () => {
         if (request !== sequence) return
         if (motion?.matches) {
@@ -156,18 +157,18 @@ export function ViewTransitionRouter({ basename, children, preloadArtworkRoute }
                 if (committed.current !== next.location || scroll.current?.location === next.location) return
                 if (artwork) {
                   const target = routeArtwork(origin, destination, preview ? 'detail' : 'preview')
-                  if (!target || target === artwork) return
-                  restoreNew = nameArtwork(target, name)
+                  if (target && target !== artwork) restoreNew = nameArtwork(target, name)
+                  else if (preload) return
                 }
                 settle()
               }
               // A router commit can show Suspense's fallback before the shared element mounts.
-              const observer = artwork ? new MutationObserver(check) : undefined
+              const observer = preload ? new MutationObserver(check) : undefined
               observer?.observe(document.body, { childList: true, subtree: true, attributes: true })
               const deadline = window.setTimeout(() => {
                 if (active === transition) skip()
                 else settle()
-              }, artwork ? SHARED_SNAPSHOT_WAIT_MS : SNAPSHOT_WAIT_MS)
+              }, preload ? SHARED_SNAPSHOT_WAIT_MS : SNAPSHOT_WAIT_MS)
               pending.current = {
                 location: next.location,
                 check,
@@ -191,7 +192,6 @@ export function ViewTransitionRouter({ basename, children, preloadArtworkRoute }
         }
         void transition.finished.then(finished, finished)
       }
-      const preload = artwork && preloadArtworkRoute?.(next.location.pathname)
       if (preload) {
         // Load the destination while the old page is still interactive, not while snapshots hold the screen.
         const start = () => {
