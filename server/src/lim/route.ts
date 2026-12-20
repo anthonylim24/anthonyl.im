@@ -65,7 +65,7 @@ export async function routeLimModel(opts: {
     if (route !== "anthony" && route !== "jelly") throw new Error("Invalid route");
     return { model: route === "jelly" ? JELLY_MODEL : ANTHONY_MODEL, route, via: DECISION_MODEL, pJelly: intent.probabilities.jelly };
   } catch {
-    if (!opts.signal?.aborted) console.warn("[lim] Gemini Decision 2 routing failed, using Hydrogen");
+    if (!opts.signal?.aborted) console.warn(`[lim] Gemini Decision 2 routing failed, using ${ANTHONY_MODEL}`);
     return { model: ANTHONY_MODEL, route: null, via: "decision-failed" };
   }
 }

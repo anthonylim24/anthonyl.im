@@ -1046,6 +1046,22 @@ describe("retryable or final", () => {
     expect(isRetryableReviewError(new Error("groq prompt exceeds on-demand token budget"))).toBe(false)
   })
 
+  test("first attempt uses minimal thinking on the planner and retries escalate to low", async () => {
+    const seen: Array<{ effort?: string; planner?: boolean }> = []
+    const llm: LlmCall = async (args) => {
+      seen.push({ effort: args.effort, planner: args.planner })
+      return JSON.stringify({ summary: "Nicely paced." })
+    }
+    await enhanceTrip({ trip: makeTrip(), scope: "trip", llm })
+    await enhanceTrip({ trip: makeTrip(), scope: "trip", llm, attempt: 1 })
+    await enhanceTrip({ trip: makeTrip(), scope: "trip", llm, attempt: 2 })
+    expect(seen).toEqual([
+      { effort: "minimal", planner: true },
+      { effort: "minimal", planner: true },
+      { effort: "low", planner: true },
+    ])
+  })
+
   test("reviewReplyIsUsable", () => {
     const usable = (reply: unknown) => reviewReplyIsUsable(salvageSuggestions(JSON.stringify(reply)))
     expect(usable({ summary: "Fine as it is." })).toBe(true)

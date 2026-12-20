@@ -51,6 +51,8 @@ export type RunReview = (
   signal: AbortSignal,
   /** When `signal` aborts for the deadline (wall clock, epoch ms). */
   deadlineAt: number,
+  /** 1-based attempt number from the queue claim. */
+  attempt: number,
 ) => Promise<CompleteEnhancementRun | FailedEnhancementRun>
 
 export interface ReviewWorkerDeps {
@@ -153,7 +155,7 @@ export function createTripReviewWorker(
     workerId: reviewWorkerId(),
     isRetryable: isRetryableReviewError,
     ...worker,
-    runReview: (trip, request, signal, deadlineAt) =>
+    runReview: (trip, request, signal, deadlineAt, attempt) =>
       enhanceTrip({
         trip,
         scope: request.scope,
@@ -164,6 +166,7 @@ export function createTripReviewWorker(
         geocode,
         signal,
         deadlineAt,
+        attempt,
       }).catch((err: unknown) => {
         // The run's error is shown to the traveler: never a raw stack or SDK message.
         throw err instanceof ReviewAttemptError
@@ -392,7 +395,7 @@ export function createReviewWorker(deps: ReviewWorkerDeps): ReviewWorker {
     const deadlineAt = Date.now() + deadlineMs
     let review: CompleteEnhancementRun | FailedEnhancementRun
     try {
-      review = await untilAborted(() => deps.runReview(trip, claim.request, abort.signal, deadlineAt), abort.signal)
+      review = await untilAborted(() => deps.runReview(trip, claim.request, abort.signal, deadlineAt, claim.attempt), abort.signal)
     } catch (err) {
       const why = stoppedBy(abort.signal)
       if (why === "lost") return "lost (another worker holds the run)"

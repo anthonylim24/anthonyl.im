@@ -34,7 +34,7 @@ describe("routeLimModel (Decision 2)", () => {
     expect(state.lim_toy_world).toEqual({ items: ["ball"], place: "studio", weather: "rain" });
   });
 
-  test("no live toy world: Hydrogen, without asking Decision 2", async () => {
+  test("no live toy world: ANTHONY_MODEL, without asking Decision 2", async () => {
     let calls = 0;
     const fetchImpl = (async () => (calls++, answer("jelly"))) as unknown as typeof fetch;
     expect(await routeLimModel({ prompt: "give him a pinwheel", apiKey: "K", fetchImpl })).toMatchObject({ model: ANTHONY_MODEL, via: "no-world" });
@@ -42,7 +42,7 @@ describe("routeLimModel (Decision 2)", () => {
     expect(calls).toBe(0);
   });
 
-  test("no key, an error, a bad answer or a timeout falls back to Hydrogen", async () => {
+  test("no key, an error, a bad answer or a timeout falls back to ANTHONY_MODEL", async () => {
     expect(await routeLimModel({ prompt: "x", world, apiKey: "" })).toMatchObject({ model: ANTHONY_MODEL, via: "no-key" });
     const status = (async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
     expect(await routeLimModel({ prompt: "x", world, apiKey: "K", fetchImpl: status })).toMatchObject({ model: ANTHONY_MODEL, via: "decision-failed" });

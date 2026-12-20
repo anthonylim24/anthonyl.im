@@ -186,7 +186,7 @@ describe("streamTripChat", () => {
     }
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       sseResponse([
-        `data: ${JSON.stringify({ meta: { model: "gemini-4-hydrogen", tools: ["search", "places"] } })}\n\n`,
+        `data: ${JSON.stringify({ meta: { model: "gemini-4-helium", tools: ["search", "places"] } })}\n\n`,
         `data: ${JSON.stringify({ status: { kind: "places", label: "Checking Google Maps", detail: "coffee near MAAT" } })}\n\n`,
         `data: ${JSON.stringify("Apply moves dinner.")}\n\n`,
         `data: ${JSON.stringify({ proposal })}\n\n`,
@@ -204,14 +204,14 @@ describe("streamTripChat", () => {
       onFollowups: (f) => seen.push(`followups:${f.length}`),
     })
     expect(seen).toEqual([
-      "meta:gemini-4-hydrogen",
+      "meta:gemini-4-helium",
       "status:places:coffee near MAAT",
       "text",
       "proposal:1",
       "status:done:",
       "followups:1",
     ])
-    expect(result.meta?.model).toBe("gemini-4-hydrogen")
+    expect(result.meta?.model).toBe("gemini-4-helium")
     // The malformed change is dropped; the valid one survives.
     expect(result.proposal?.changes).toEqual([proposal.changes[0]])
     expect(result.followups).toEqual(["How do we get there?"])
