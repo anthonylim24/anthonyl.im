@@ -542,6 +542,12 @@ input[type="reset"] {
 
 html:has(.landing) { scroll-padding-top: 76px; background-color: #EDE8DF; }
 
+@media (max-width: 1023.98px) {
+  /* Keep focused inputs above the 4rem mobile Trips bottom dock when the
+     on-screen keyboard shrinks the layout viewport (interactive-widget=resizes-content). */
+  html:has(.trips) { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html:has(.landing) { scroll-behavior: smooth; }
 }

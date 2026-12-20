@@ -105,6 +105,7 @@ export const chatbot = stylex.create({
     gridTemplateRows: { default: 'var(--lim-stage, clamp(150px, 50%, calc(100% - 356px))) minmax(0, 1fr)', [DESK]: 'auto minmax(0, 1fr)' },
   },
   rootCompact: {
+    minHeight: { default: 0, [DESK]: '100svh' },
     gridTemplateRows: { default: 'clamp(140px, 30%, 220px) minmax(0, 1fr)', [DESK]: 'auto minmax(0, 1fr)' },
   },
   /** The grip follows the finger, so the rows must not ease. */
