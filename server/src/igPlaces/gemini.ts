@@ -137,13 +137,13 @@ export function resetGeminiModelFallback(): void {
   primaryModelUnavailable = false
 }
 
-/** Thinking levels. Flash-lite models accept `minimal` (0 thinking tokens);
- *  other Gemini models (Neon, Hydrogen, 3.8 Flash) reject `minimal` with 400,
- *  so `minimal` steps up to `low` for them automatically. */
+/** Thinking levels. Flash-lite and Helium models accept `minimal` (zero or
+ *  near-zero thinking tokens); other Gemini models (Neon, Hydrogen, 3.8 Flash)
+ *  reject `minimal` with 400, so `minimal` steps up to `low` for them. */
 export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high'
 
 export function supportsMinimalThinking(model: string = GEMINI_MODEL): boolean {
-  return /flash-lite/i.test(model)
+  return /flash-lite|helium/i.test(model)
 }
 
 export function geminiThinking(
@@ -198,8 +198,8 @@ export function delay(ms: number, signal?: AbortSignal | null): Promise<void> {
 /**
  * The Instagram importer's model: every Gemini read of a post (video and
  * carousel analysis, text extraction, transcription, geocode disputes,
- * busyness). Hydrogen costs half of what Neon does per token. Override with
- * `IG_GEMINI_MODEL`; the rest of the app stays on `GEMINI_MODEL`.
+ * busyness). Override with `IG_GEMINI_MODEL`; the rest of the app stays on
+ * `GEMINI_MODEL`.
  */
 export const IG_GEMINI_MODEL = process.env.IG_GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
 

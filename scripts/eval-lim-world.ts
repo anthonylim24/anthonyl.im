@@ -182,7 +182,7 @@ for (const label of routeOnly ? [] : models) {
 }
 let routeOk = true;
 if (useRouter) {
-  // Chat belongs on Hydrogen ("anthony"), orders on Neon ("jelly"). No-scene cases skip Decision 2 by design.
+  // Chat belongs on "anthony", toy-world orders on "jelly". No-scene cases skip Decision 2 by design.
   const judged = rows.filter((r) => r.via !== "no-world");
   const wrong = judged.filter((r) => r.route !== (r.expect === "chat" ? "anthony" : "jelly"));
   const times = judged.map((r) => r.routeMs ?? 0).sort((a, b) => a - b);

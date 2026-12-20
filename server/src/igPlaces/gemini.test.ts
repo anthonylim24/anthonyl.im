@@ -75,8 +75,10 @@ describe('fetchGeminiModel', () => {
 });
 
 describe('geminiThinking', () => {
-  test('uses minimal on flash-lite models and remaps minimal → low on models that reject it', () => {
+  test('uses minimal on flash-lite and helium models and remaps minimal → low on models that reject it', () => {
     expect(geminiThinking('minimal', 'gemini-3.5-flash-lite')).toEqual({ thinkingLevel: 'minimal' })
+    expect(geminiThinking('minimal', 'gemini-4-helium')).toEqual({ thinkingLevel: 'minimal' })
+    expect(geminiThinking('minimal', 'gemini-4-hydrogen')).toEqual({ thinkingLevel: 'low' })
     expect(geminiThinking('minimal', 'gemini-4-neon')).toEqual({ thinkingLevel: 'low' })
     expect(geminiThinking('low', 'gemini-3.5-flash-lite')).toEqual({ thinkingLevel: 'low' })
     expect(geminiThinking('medium', 'gemini-3.5-flash-lite')).toEqual({ thinkingLevel: 'medium' })

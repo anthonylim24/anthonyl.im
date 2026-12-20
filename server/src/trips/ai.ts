@@ -68,8 +68,11 @@ export type LlmCall = (args: {
   maxTokens?: number
   latLng?: { latitude: number; longitude: number }
   /** How hard the model should think. Default is "minimal" (0 thinking tokens
-   *  on flash-lite models; safely maps to "low" on models that reject minimal). */
+   *  on flash-lite/helium models; safely maps to "low" on models that reject minimal). */
   effort?: "minimal" | "low" | "medium" | "high"
+  /** Use the Gemini 4 planner model (`GEMINI_PLANNER_MODEL`) even at minimal
+   *  thinking effort (multi-day drafts and itinerary reviews). */
+  planner?: boolean
   /** Whether to try Maps/Search grounding before JSON mode. Default true;
    *  set false for venue-free steps like trip outlines. */
   grounding?: boolean
@@ -330,9 +333,9 @@ function usableQuickDay(reply: string, center?: { latitude: number; longitude: n
  * `signal` bounds the whole call: each request times out on its own clock
  * inside it, and once it aborts no further mode is tried.
  */
-/** Gemini 4 planner for multi-day drafting and itinerary review (low thinking;
- *  same cost as flash-lite with Gemini 4 reasoning at ~5-6 s draft / ~1.2 s review). */
-export const GEMINI_PLANNER_MODEL = "gemini-4-hydrogen"
+/** Gemini 4 planner for multi-day drafting and itinerary review (supports
+ *  minimal thinking with Maps grounding, escalating to low on retries). */
+export const GEMINI_PLANNER_MODEL = "gemini-4-helium"
 
 export function createGeminiLlm(
   apiKey: string,
@@ -341,12 +344,12 @@ export function createGeminiLlm(
 ): LlmCall {
   const explicitModel = opts?.model ?? (process.env.GEMINI_MODEL?.trim() || undefined)
   const allowQuickDay = explicitModel === undefined
-  return async ({ system, user, maxTokens, latLng, effort, grounding = true, signal, deadlineAt, simpleDay }) => {
+  return async ({ system, user, maxTokens, latLng, effort, planner = false, grounding = true, signal, deadlineAt, simpleDay }) => {
     const perRequestMs = effort && effort !== "low" && effort !== "minimal" ? 150_000 : 90_000
     const toolConfig = mapsRetrievalConfig(latLng)
     const run = async (mode: GeminiMode, first: boolean, quick = false, retryEffort?: "low" | "medium" | "high"): Promise<string> => {
       const level = quick ? "minimal" : (retryEffort ?? effort ?? "minimal")
-      const targetModel = explicitModel ?? (quick || level === "minimal" ? GEMINI_MODEL : GEMINI_PLANNER_MODEL)
+      const targetModel = explicitModel ?? (!quick && (planner || level !== "minimal") ? GEMINI_PLANNER_MODEL : GEMINI_MODEL)
       const generationConfig: Record<string, unknown> = {
         temperature: 0.55,
         // Thinking tokens count against this cap: 16k was cutting long
@@ -1118,8 +1121,8 @@ export async function generateItinerary(args: {
       try {
         const parsed = salvageItinerary(
           await llm({
-            system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: simpleDay && attempt === 0 ? "minimal" : "low",
-            simpleDay: simpleDay && attempt === 0, signal: args.time.signal, deadlineAt: args.time.deadlineAt,
+            system: GENERATION_SYSTEM, user: args.prompt(want), latLng, effort: attempt === 0 ? "minimal" : "low",
+            planner: !(simpleDay && attempt === 0), simpleDay: simpleDay && attempt === 0, signal: args.time.signal, deadlineAt: args.time.deadlineAt,
           }),
         )
         ok = true
@@ -1996,7 +1999,8 @@ export async function enhanceTrip(args: {
       system: ENHANCEMENT_SYSTEM,
       user: reviewPrompt({ trip, scope, dayId, days, focus: args.prompt, weather }),
       latLng: tripLatLngHint(trip, scope === "day" ? dayId : undefined) ?? undefined,
-      effort: "low",
+      effort: "minimal",
+      planner: true,
       signal,
       deadlineAt: args.deadlineAt,
     })

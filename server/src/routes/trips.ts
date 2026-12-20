@@ -89,7 +89,7 @@ export interface TripsRouterDeps {
   /** Reads bookings out of a pasted confirmation. Undefined: built from the server's Gemini / Groq keys; null: not available (503). */
   parseBookings?: BookingParser | null
   landmarkModel?: LandmarkModel | null
-  /** Recommends days for a wishlist idea. Undefined: Gemini 4 Hydrogen from the server's Gemini key, or the distance ranking alone without one. */
+  /** Recommends days for a wishlist idea. Undefined: Gemini Decision 2 from the server's Gemini key, or the distance ranking alone without one. */
   suggestDays?: DaySuggester
   /** The Neighborhoods tab. Undefined: built from the server's Gemini / Groq / Maps keys; null: not available (503). */
   neighborhoods?: NeighborhoodService | null
