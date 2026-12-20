@@ -1956,6 +1956,8 @@ export async function enhanceTrip(args: {
   signal?: AbortSignal
   /** When that deadline falls (epoch ms), so the model can size its tries. */
   deadlineAt?: number
+  /** 1-based queue attempt number; retries (`> 1`) escalate thinking to `low`. */
+  attempt?: number
 }): Promise<CompleteEnhancementRun | FailedEnhancementRun> {
   const { trip, scope, dayId, llm, signal } = args
   const days = scope === "day" ? trip.days.filter((d) => d.id === dayId) : trip.days
@@ -1999,7 +2001,7 @@ export async function enhanceTrip(args: {
       system: ENHANCEMENT_SYSTEM,
       user: reviewPrompt({ trip, scope, dayId, days, focus: args.prompt, weather }),
       latLng: tripLatLngHint(trip, scope === "day" ? dayId : undefined) ?? undefined,
-      effort: "minimal",
+      effort: (args.attempt ?? 1) > 1 ? "low" : "minimal",
       planner: true,
       signal,
       deadlineAt: args.deadlineAt,
