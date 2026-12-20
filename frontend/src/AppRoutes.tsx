@@ -1,10 +1,11 @@
 import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import { CLERK_ENABLED } from './lib/clerk'
-import { ClerkShell } from './lib/authShell'
+import { ClerkShell, routeUsesAuth } from './lib/authShell'
 import { isChunkLoadError, reloadForNewBuild } from './lib/lazyRetry'
 import { routerBasename } from './lib/routerBasename'
+import { ViewTransitionRouter } from './lib/ViewTransitionRouter'
 import { notifyRouteChange } from './lib/serviceWorker'
 import { routeCommitted } from './lib/routeCommit'
 import { loadWorldFonts } from './lib/webFonts'
@@ -29,6 +30,8 @@ import {
   TripsLayout,
   TripsNotFound,
   TripWorkspace,
+  firstRouteAt,
+  preloadFirstRoute,
 } from './lib/routeChunks'
 import { tripsPageAt } from './pages/Trips/routePages'
 
@@ -148,9 +151,17 @@ export function RouteChangeSignal() {
   return null
 }
 
+function preloadArtworkRoute(pathname: string) {
+  if (!firstRouteAt(pathname)) return
+  return Promise.all([
+    preloadFirstRoute(pathname),
+    ...(routeUsesAuth(pathname) ? [ClerkShell.prime()] : []),
+  ]).then(() => undefined)
+}
+
 export function AppRoutes() {
   return (
-    <BrowserRouter basename={routerBasename()}>
+    <ViewTransitionRouter basename={routerBasename()} preloadArtworkRoute={preloadArtworkRoute}>
       <BootReady />
       <RouteChangeSignal />
       <WorldFonts />
@@ -249,6 +260,6 @@ export function AppRoutes() {
           }
         />
       </Routes>
-    </BrowserRouter>
+    </ViewTransitionRouter>
   )
 }

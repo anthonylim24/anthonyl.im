@@ -512,7 +512,7 @@ export function ProductArt({ kind }: { kind: Product['art'] }) {
       return (
         <div {...sx(art.box, art.center)} aria-hidden="true">
           <span {...sx(art.breathHalo)} />
-          <span {...sx(art.breathOrb)} />
+          <span data-route-origin="/lab" data-route-preview="/breathwork" {...sx(art.breathOrb)} />
           <span {...sx(art.breathLabel)}>inhale · 4</span>
         </div>
       )
