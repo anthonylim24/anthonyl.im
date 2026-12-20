@@ -68,6 +68,9 @@ export const c = stylex.create({
       // that, a gap and this panel's own 1.125rem off the bottom. Short
       // windows keep 22rem of panel and let it overlap.
       height: "min(40rem, max(22rem, calc(100dvh - 17rem)))",
+      // Landscape phones / tablets (>=768px) with an open keyboard shrink 100dvh
+      // under 23.125rem; cap height so the Close/Expand header stays on-screen.
+      maxHeight: "calc(100dvh - 2.25rem)",
       width: "min(26rem, calc(100vw - 2.25rem))",
     },
   },
