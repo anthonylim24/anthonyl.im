@@ -409,6 +409,8 @@ export const c = stylex.create({
   },
   input: {
     minHeight: "2.75rem",
+    maxHeight: "min(8rem, 30dvh)",
+    overflowY: "auto",
     flex: "1 1 0%",
     minWidth: 0,
     resize: "none",
