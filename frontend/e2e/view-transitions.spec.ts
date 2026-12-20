@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+test.use({ launchOptions: { args: ['--disable-webgl'] }, video: 'off' })
+
 async function observeTransitions(page: Page) {
   await page.addInitScript(() => {
     const start = document.startViewTransition?.bind(document)
@@ -30,13 +32,18 @@ test('Lab and BreathFlow navigate in both directions and share artwork on Back',
   const breathwork = page.getByRole('link', { name: 'Take a breath', exact: true })
   const brand = page.getByRole('link', { name: 'BreathFlow', exact: true })
 
+  await breathwork.scrollIntoViewIfNeeded()
+  const labScroll = await page.evaluate(() => window.scrollY)
+  expect(labScroll).toBeGreaterThan(0)
   await breathwork.click()
   await expect(brand).toBeVisible()
   await expect(root).toHaveAttribute('data-transitions-started', '1')
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
   await page.goBack()
   await expect(breathwork).toBeVisible()
   await expect(root).toHaveAttribute('data-transitions-started', '2')
   await expect(root).toHaveAttribute('data-transition-ready', '2')
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(labScroll, -1)
 
   const pair = JSON.parse((await root.getAttribute('data-transition-pair')) ?? 'null') as string[][]
   expect(pair[0]).toHaveLength(1)
