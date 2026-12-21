@@ -1,7 +1,8 @@
 // Repo rules that used to be prose in AGENTS.md and .agents/memory. Each test
 // is the rule; its failure message says what to do instead.
 import { describe, expect, test } from "bun:test"
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs"
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
 const ROOT = resolve(import.meta.dir, "../..")
@@ -117,6 +118,59 @@ describe("CI", () => {
     const required = workflow.slice(workflow.indexOf("REQUIRED_JOBS=("), workflow.indexOf(")", workflow.indexOf("REQUIRED_JOBS=(")))
     expect(required).toContain("pr-server-tests")
     expect(required).not.toMatch(/preview/)
+  })
+
+  test("only trusted main runs warm the shared ESLint cache without weakening PR lint", () => {
+    const warmer = Bun.YAML.parse(read(".github/workflows/eslint-cache.yml"))
+    expect(Object.keys(warmer.on).sort()).toEqual(["schedule", "workflow_dispatch"])
+    expect(warmer.jobs.warm.if).toBe("github.ref == 'refs/heads/main'")
+    expect(warmer.jobs.warm.steps.slice(1).every((step: { if?: string }) =>
+      step.if === "steps.smoke.outputs.ran == 'true'",
+    )).toBe(true)
+    expect(warmer.jobs.warm.steps.at(-1).with["warm-only"]).toBe("true")
+
+    const action = Bun.YAML.parse(read(".github/actions/lint-frontend/action.yml"))
+    expect(action.inputs["warm-only"].default).toBe("false")
+    expect(action.runs.steps.at(-1).if).toBe("inputs.warm-only != 'true' || steps.cache.outputs.cache-hit != 'true'")
+    const pr = Bun.YAML.parse(read(".github/workflows/pr.yml"))
+    const lint = pr.jobs["pr-frontend-lint"].steps.find((step: { uses?: string }) =>
+      step.uses === "./.github/actions/lint-frontend",
+    )
+    expect(lint).toBeDefined()
+    expect(lint?.with?.["warm-only"]).toBeUndefined()
+  })
+
+  test("the ESLint cache warmer requires a successful production smoke job for the exact SHA", () => {
+    const { jobs } = Bun.YAML.parse(read(".github/workflows/eslint-cache.yml"))
+    const script = jobs.warm.steps[0].run
+    const stub = `
+      gh() {
+        case "$*" in
+          *'/actions/workflows/railway-verify.yml/runs'*)
+            [[ "$*" == *'branch=main'* && "$*" == *"head_sha=$GITHUB_SHA"* &&
+               "$*" == *'event=deployment_status'* && "$*" == *'status=success'* ]] || return 2
+            printf '%s\\n' "$RUN_IDS" ;;
+          *'/actions/runs/10/jobs'*) echo false ;;
+          *'/actions/runs/20/jobs'*) echo true ;;
+          *) return 2 ;;
+        esac
+      }
+    `
+    const directory = mkdtempSync(join(tmpdir(), "eslint-cache-warmer-"))
+    try {
+      const cases = [["", false], ["10", false], ["10\n20", true]] as const
+      for (const [index, [ids, ran]] of cases.entries()) {
+        const output = join(directory, String(index))
+        const result = Bun.spawnSync(["bash", "-c", stub + script], {
+          env: { ...process.env, GITHUB_REPOSITORY: "owner/repo", GITHUB_SHA: "abc123", GITHUB_OUTPUT: output, RUN_IDS: ids },
+        })
+        expect(result.stderr.toString()).toBe("")
+        expect(result.exitCode).toBe(0)
+        expect(readFileSync(output, "utf8").trim()).toBe(`ran=${ran}`)
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 
   test("pr-gate waits for every Vitest shard", () => {

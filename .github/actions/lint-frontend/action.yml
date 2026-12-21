@@ -1,5 +1,10 @@
 name: Lint frontend with cache
 description: Run the same content-cached ESLint check on PRs and on main.
+inputs:
+  warm-only:
+    description: Skip lint when the cache for this exact revision already exists.
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -7,6 +12,7 @@ runs:
       shell: bash
       run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
     - name: Restore ESLint cache
+      id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: frontend/.eslintcache
@@ -14,6 +20,7 @@ runs:
         restore-keys: |
           ${{ runner.os }}-eslint-${{ hashFiles('frontend/bun.lock', 'frontend/eslint.config.js', 'frontend/eslint-rules/**') }}-
     - name: Frontend lint (eslint .)
+      if: inputs.warm-only != 'true' || steps.cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: frontend
       run: bun run lint --cache --cache-strategy content
