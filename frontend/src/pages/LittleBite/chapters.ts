@@ -85,10 +85,13 @@ export function paintedAt({ width: w, height: h }: Pick<Screen, 'width' | 'heigh
   return { x: w / 2 + (still.x - still.w / 2) * k, y: h - (still.h - still.y) * k, R: still.R * k }
 }
 
-/** Whether a point is on the painted Nib: its body, or the topknot standing above it. */
+/** The painted Nib's outline as circles, in body radii: the body, the slope of its pleats, and the topknot. */
+const OUTLINE = [{ up: 0, r: 1.2 }, { up: 0.42, r: 0.87 }, { up: 1.3, r: 0.36 }] as const
+
+/** Whether a point is on the painted Nib, and not on the sky beside its topknot. */
 export function onPainted(screen: Pick<Screen, 'width' | 'height'>, x: number, y: number): boolean {
   const nib = paintedAt(screen)
-  return Math.hypot(x - nib.x, y - nib.y) < nib.R * 1.1 || Math.hypot(x - nib.x, y - (nib.y - nib.R * 1.3)) < nib.R * 0.36
+  return OUTLINE.some(({ up, r }) => Math.hypot(x - nib.x, y - nib.y + up * nib.R) < r * nib.R)
 }
 
 /** Where the photo stands behind it, and how much of the grass its foods may use. */

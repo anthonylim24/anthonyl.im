@@ -217,7 +217,7 @@ describe('onPainted', () => {
     const screen = { width: 1440, height: 900 }
     const { x, y, R } = paintedAt(screen)
     const at = (across: number, up: number) => onPainted(screen, x + across * R, y - up * R)
-    expect([at(0, 0), at(-1, 0), at(0, 1.55)]).toEqual([true, true, true])
+    expect([at(0, 0), at(-1.15, -0.2), at(0.6, 0.98), at(-0.6, 0.98), at(0, 1.55)]).toEqual([true, true, true, true, true])
     expect([at(0.6, 1.2), at(-0.6, 1.2), at(0, 1.8), at(1.3, 0)]).toEqual([false, false, false, false])
   })
 })
