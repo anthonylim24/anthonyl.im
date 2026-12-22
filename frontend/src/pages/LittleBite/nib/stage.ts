@@ -503,12 +503,12 @@ export class Stage {
   }
 
   /** A tap means something different depending on where it lands. */
-  private poke({ d }: Touch, x: number, y: number) {
+  private poke({ d, knot }: Touch, x: number, y: number) {
     const { nib } = this
     nib.kick(1.2, 1.6)
     if (nib.mood === 'sleep') return this.say(['Mmf. Five more minutes.'])
     const top = this.at(nib.topknot())
-    if (Math.hypot(x - top.x, y - top.y) < this.view.R * 0.3) {
+    if (knot || Math.hypot(x - top.x, y - top.y) < this.view.R * 0.3) {
       nib.p.tip.speed += (x < top.x ? -1 : 1) * 16
       nib.p.perk.speed += 9
       voice.boop()

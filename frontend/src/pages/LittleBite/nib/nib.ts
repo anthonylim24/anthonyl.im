@@ -55,6 +55,8 @@ export interface Brush {
 export interface Touch {
   at: Vec3
   d: Vec3
+  /** Whether it is the topknot, clear of the body. */
+  knot: boolean
 }
 
 export const EYE_AT: Vec3 = [0.3, 0.1, 0]
@@ -306,10 +308,11 @@ export class Nib {
       return h > 0 ? (eye.map((v, i) => v + ray[i] * (-b - Math.sqrt(h))) as Vec3) : null
     }
     const knot = this.M[PART.knot]
-    const at = meet(c, wide * 1.05) ?? meet(this.topknot(), Math.hypot(knot[4], knot[5], knot[6]) * 0.3)
+    const body = meet(c, wide * 1.05)
+    const at = body ?? meet(this.topknot(), Math.hypot(knot[4], knot[5], knot[6]) * 0.3)
     if (!at) return null
     const l = at.map((v, i) => v - c[i])
-    return { at, d: norm([0, 1, 2].map((i) => l[0] * m[i * 4] + l[1] * m[i * 4 + 1] + l[2] * m[i * 4 + 2])) }
+    return { at, knot: !body, d: norm([0, 1, 2].map((i) => l[0] * m[i * 4] + l[1] * m[i * 4 + 1] + l[2] * m[i * 4 + 2])) }
   }
 
   mouth(): Vec3 {
