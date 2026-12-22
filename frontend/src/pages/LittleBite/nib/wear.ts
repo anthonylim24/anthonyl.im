@@ -164,10 +164,13 @@ function hat(): Mesh {
   return m
 }
 
+/** How far forward the face is at the eyes. */
+const FRONT = form(facing(EYE_AT[0], EYE_AT[1]))[2]
+
 function glasses(): Mesh {
   const m = new Mesh()
   const [ex, ey] = EYE_AT
-  const front = form(facing(ex, ey))[2]
+  const front = FRONT
   const frame = (side: number) => {
     const turn = side * 0.3
     m.tube((v) => {
@@ -253,6 +256,12 @@ export class Wardrobe {
     program.num('uCheekS', nib.chewSide)
     program.num('uMelt', nib.melt)
     program.vec2('uLean', nib.p.lean.v, nib.p.nod.v)
+    /* Glasses keep their shape, and go where the eyes go when the face sinks or spreads. */
+    const [ex, ey] = EYE_AT
+    const [nose, eye] = [nib.seat([0, ey, FRONT]), nib.seat([ex, ey, FRONT])]
+    const facial = this.on === 'glasses'
+    program.vec3('uShift', facial ? [nose[0], nose[1] - ey, nose[2] - FRONT] : [0, 0, 0])
+    program.num('uSpread', facial ? (eye[0] - nose[0]) / ex : 1)
     program.num('uSettle', settle.v)
     program.vec3('uDrag', [drag.v, 0, 0])
     gl.enable(gl.DEPTH_TEST)

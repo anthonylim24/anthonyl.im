@@ -243,8 +243,3 @@ footer {
     break-after: avoid;
   }
 }
-
-/* The page it is opened from fades into it, and both have to agree to. */
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
-}
