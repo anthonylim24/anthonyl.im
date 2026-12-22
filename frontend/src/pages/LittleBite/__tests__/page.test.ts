@@ -1,0 +1,194 @@
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { photoRoom, placeFor, whereabouts, WIDE, type Chapter } from '../chapters'
+import { MENU, PHOTO_FOODS, SAMPLE_WEEKS, SECTION_IDS, WEEK_FOODS, type ChapterId } from '../content'
+import { FOODS } from '../foods'
+import { greeting, nearestHour, openingHour, skyInk, skyTime } from '../hours'
+import scan from '../scan.manifest.json'
+import { SCREENS } from '../screens'
+import { pageAddress, sharePage } from '../share'
+
+const onDisk = (path: string) => existsSync(resolve(process.cwd(), 'public', path.replace(/^\//, '')))
+
+describe('the food', () => {
+  it('has a picture and a relief on disk for every food the page can show', () => {
+    for (const food of Object.values(FOODS)) {
+      expect(onDisk(food.picture), food.picture).toBe(true)
+      expect(onDisk(food.relief), food.relief).toBe(true)
+    }
+  })
+
+  it('gives each meal of the sample weeks a food that exists, and no day the same food twice', () => {
+    expect(WEEK_FOODS).toHaveLength(7)
+    for (const day of WEEK_FOODS) {
+      expect(new Set(day).size).toBe(3)
+      for (const id of day) expect(FOODS[id]).toBeDefined()
+    }
+    for (const week of SAMPLE_WEEKS) {
+      expect(week.kcal).toHaveLength(7)
+      for (const id of week.foods) expect(FOODS[id]).toBeDefined()
+    }
+    for (const { id } of MENU) expect(FOODS[id]).toBeDefined()
+  })
+
+  it('names everything it cuts out of the photo, inside the photo', () => {
+    const named = new Set(PHOTO_FOODS.map((f) => f.id))
+    for (const { id, food, box: [left, top, right, bottom] } of scan) {
+      expect(named.has(food)).toBe(true)
+      expect(onDisk(`littlebite/scan/${id}.webp`) && onDisk(`littlebite/scan/${id}-relief.webp`)).toBe(true)
+      expect(0 <= left && left < right && right <= 1 && 0 <= top && top < bottom && bottom <= 1).toBe(true)
+    }
+    expect(new Set(scan.map((f) => f.food))).toEqual(named)
+  })
+})
+
+describe('screenshots', () => {
+  it('shows only pictures that are there', () => {
+    for (const { image } of SCREENS) {
+      if (!image) continue
+      expect(onDisk(`littlebite/screens/${image.file}`)).toBe(true)
+      expect(image.alt).not.toBe('')
+    }
+  })
+})
+
+describe('the light', () => {
+  it('has a painted still for every time of day, in both shapes', () => {
+    for (let hour = 0; hour < 24; hour += 0.5) {
+      for (const shape of ['wide', 'tall']) {
+        for (const ext of ['avif', 'webp']) expect(onDisk(`littlebite/stills/${skyTime(openingHour(hour))}-${shape}.${ext}`)).toBe(true)
+      }
+    }
+  })
+
+  it('has stills for the rest of the page too', () => {
+    for (const name of ['grown', 'asleep']) {
+      for (const shape of ['wide', 'tall']) expect(onDisk(`littlebite/stills/${name}-${shape}.avif`) && onDisk(`littlebite/stills/${name}-${shape}.webp`)).toBe(true)
+    }
+  })
+
+  it('keeps the opening out of the minutes when no ink reads on the sky', () => {
+    for (let hour = 0; hour < 24; hour += 0.1) {
+      const lit = openingHour(hour)
+      expect(Math.abs(lit - hour)).toBeLessThanOrEqual(1.1)
+      expect(lit <= 5 || lit >= 6.9).toBe(true)
+      expect(lit <= 17.9 || lit >= 19.9).toBe(true)
+      expect(skyInk(lit)).toBe(skyTime(lit) === 'night' ? '#FFF8EA' : '#10243F')
+    }
+  })
+
+  it('goes round the clock the short way', () => {
+    expect(nearestHour(22.5, 7)).toBe(31)
+    expect(nearestHour(7, 22.5)).toBe(-1.5)
+    expect(nearestHour(10, 17)).toBe(17)
+  })
+
+  it('greets for the hour', () => {
+    expect(new Set([3, 8, 13, 19].map(greeting)).size).toBe(4)
+    expect(greeting(23)).toBe(greeting(3))
+  })
+})
+
+describe('where the page is', () => {
+  const chapters = [
+    { id: 'hero' as const, top: 0, height: 800 },
+    { id: 'photo' as const, top: 800, height: 1600 },
+    { id: 'week' as const, top: 2400, height: 3200 },
+  ]
+
+  it('takes up a chapter once it fills half the screen, and measures how far through it is', () => {
+    expect(whereabouts(chapters, 0, 800)).toEqual({ id: 'hero', index: 0, progress: 0 })
+    expect(whereabouts(chapters, 399, 800)?.id).toBe('hero')
+    expect(whereabouts(chapters, 400, 800)).toEqual({ id: 'photo', index: 1, progress: 0 })
+    expect(whereabouts(chapters, 3600, 800)).toEqual({ id: 'week', index: 2, progress: 0.5 })
+    expect(whereabouts(chapters, 9999, 800)?.progress).toBe(1)
+    expect(whereabouts([], 0, 800)).toBeNull()
+  })
+})
+
+describe('where the creature stands', () => {
+  const ids = Object.keys(SECTION_IDS) as ChapterId[]
+  const sizes = [[320, 568], [390, 750], [430, 860], [820, 1100], [960, 700], [1440, 900], [2560, 1300]]
+  const panelFor = (w: number, h: number, id: ChapterId): Chapter['panel'] => {
+    if (id === 'hero') return { left: 0, top: 54, width: w >= WIDE ? w * 0.48 : w, height: h * 0.32 }
+    if (w >= WIDE) return { left: id === 'week' || id === 'grow' ? w * 0.58 - 60 : 60, top: 80, width: w * 0.4, height: h - 160 }
+    return { left: 12, top: h * 0.45, width: w - 24, height: h * 0.55 - 12 }
+  }
+
+  it.each(sizes)('keeps the whole face on a %i × %i screen, clear of the words', (w, h) => {
+    for (const id of ids.filter((i) => i !== 'app')) {
+      const panel = panelFor(w, h, id)
+      const { x, y, R } = placeFor({ id, panel }, { width: w, height: h, canvas: h })
+      expect(R).toBeGreaterThan(30)
+      expect(x - R, id).toBeGreaterThanOrEqual(-1)
+      expect(x + R, id).toBeLessThanOrEqual(w + 1)
+      expect(y - R).toBeGreaterThan(-R * 0.4)
+      if (w >= WIDE) {
+        const clear = panel.left + panel.width / 2 < w / 2 ? x - R - (panel.left + panel.width) : panel.left - x - R
+        expect(clear, id).toBeGreaterThan(0)
+      } else if (id !== 'hero') {
+        expect(y + R * 0.9, id).toBeLessThanOrEqual(panel.top)
+      }
+    }
+  })
+
+  it('stands the photo on the screen, behind it', () => {
+    for (const [w, h] of sizes) {
+      const panel = panelFor(w, h, 'photo')
+      const screen = { width: w, height: h, canvas: h }
+      const place = placeFor({ id: 'photo', panel }, screen)
+      const room = photoRoom({ panel }, place, screen, 4 / 3)
+      expect(room.width).toBeGreaterThan(80)
+      expect(room.x - room.width / 2).toBeGreaterThanOrEqual(0)
+      expect(room.x + room.width / 2).toBeLessThanOrEqual(w)
+      expect(room.y - room.width / (4 / 3) / 2).toBeGreaterThanOrEqual(0)
+    }
+  })
+})
+
+describe('sharePage', () => {
+  const data = { title: 'Little Bite', url: 'https://example.test/littlebite' }
+
+  it('uses the share sheet where there is one, and copies nothing', async () => {
+    const share = vi.fn().mockResolvedValue(undefined)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    expect(await sharePage({ share, writeText }, data)).toBe('shared')
+    expect(share).toHaveBeenCalledWith(data)
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it('does nothing more when the visitor closes the sheet', async () => {
+    const share = vi.fn().mockRejectedValue(Object.assign(new Error('closed'), { name: 'AbortError' }))
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    expect(await sharePage({ share, writeText }, data)).toBe('dismissed')
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it('copies the address when the sheet refuses', async () => {
+    const share = vi.fn().mockRejectedValue(Object.assign(new Error('no'), { name: 'NotAllowedError' }))
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    expect(await sharePage({ share, writeText }, data)).toBe('copied')
+    expect(writeText).toHaveBeenCalledWith(data.url)
+  })
+
+  it('copies the address where there is no share sheet', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    expect(await sharePage({ writeText }, data)).toBe('copied')
+  })
+
+  it('falls back to the old copy, and says so when nothing worked', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('blocked'))
+    expect(await sharePage({ writeText, legacyCopy: () => true }, data)).toBe('copied')
+    expect(await sharePage({ writeText, legacyCopy: () => false }, data)).toBe('failed')
+    expect(await sharePage({}, data)).toBe('failed')
+  })
+})
+
+describe('pageAddress', () => {
+  it('drops the hash and the query', () => {
+    expect(pageAddress({ origin: 'https://example.test', pathname: '/preview/pr/7/littlebite' })).toBe(
+      'https://example.test/preview/pr/7/littlebite',
+    )
+  })
+})

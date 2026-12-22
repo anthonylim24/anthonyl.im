@@ -1,22 +1,28 @@
 :root {
   color-scheme: light dark;
   --paper: #fffbf0;
-  --header: var(--paper);
-  --ink: #1135ae;
-  --body: #243969;
-  --tint: #e1edff;
-  --rule: #bdd7fe;
+  --ink: #10243f;
+  --body: #34465f;
+  --link: #103ad5;
+  --tint: #e4edfb;
+  --rule: #d9e1ef;
+  --sky: #84bfec;
+  --on-sky: #10243f;
+  --meadow: url("/littlebite/banner-day.webp?v=1");
   --display: "Bricolage Grotesque", system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #081332;
-    --header: #0e35ad;
-    --ink: #fff8e6;
-    --body: #d9e1ef;
-    --tint: #142958;
-    --rule: #38538c;
+    --paper: #0c1a3d;
+    --ink: #fff8ea;
+    --body: #c3cee6;
+    --link: #bdd7fe;
+    --tint: #1b2e60;
+    --rule: #2b3f75;
+    --sky: #14244f;
+    --on-sky: #fff8ea;
+    --meadow: url("/littlebite/banner-night.webp?v=1");
   }
 }
 
@@ -29,7 +35,7 @@ body {
 }
 
 a {
-  color: var(--ink);
+  color: var(--link);
   font-weight: 700;
   text-underline-offset: 0.18em;
 }
@@ -39,14 +45,16 @@ a:hover {
 }
 
 a:focus-visible {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--link);
   outline-offset: 3px;
-  border-radius: 4px;
+  border-radius: 8px;
 }
 
+/* The meadow, with Nib looking over the top of the page. */
 header {
-  background: var(--header);
-  border-bottom: 4px double var(--rule);
+  box-sizing: border-box;
+  height: clamp(15rem, 34vw, 23rem);
+  background: var(--sky) var(--meadow) 74% 100% / cover no-repeat;
 }
 
 header nav, .page, footer {
@@ -63,6 +71,26 @@ header nav, footer {
   font-size: 1rem;
 }
 
+header a {
+  color: var(--on-sky);
+}
+
+header a:not(.brand) {
+  padding-inline: 1rem;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+header a:hover {
+  text-decoration: underline;
+}
+
+header a:focus-visible {
+  outline-color: var(--on-sky);
+}
+
 nav a, footer a {
   display: flex;
   align-items: center;
@@ -72,50 +100,42 @@ nav a, footer a {
 .brand {
   min-width: 44px;
   margin-right: auto;
-  gap: 0.4rem;
-  font: 800 1.75rem/1 var(--display);
-  letter-spacing: -0.04em;
+  gap: 0.6rem;
+  font: 800 1.5rem/1 var(--display);
+  letter-spacing: -0.03em;
   text-decoration: none;
 }
 
 .brand img {
   display: block;
-  border-radius: 23%;
 }
 
 .page {
-  margin-block: clamp(2rem, 5vw, 4rem);
+  margin-bottom: clamp(2rem, 5vw, 4rem);
 }
 
-.plate {
-  box-sizing: border-box;
-  width: 24%;
-  aspect-ratio: 1;
-  height: auto;
-  float: right;
-  margin-left: 3%;
-  padding: 4%;
-  object-fit: contain;
-  border-radius: 50%;
-  box-shadow: 0 3px 6px #08133226;
-  background: url("/littlebite/plate.webp") center / contain no-repeat;
+/* A porcelain sheet laid over the foot of the meadow. */
+.page::before {
+  content: "";
+  display: block;
+  height: 2.5rem;
+  margin: -2.5rem calc(50% - 50vw) clamp(1rem, 3vw, 2.5rem);
+  border-radius: 2.5rem 2.5rem 0 0;
+  background: var(--paper);
 }
 
 h1, h2 {
   color: var(--ink);
-  font: 800 clamp(1.65rem, 3.2vw, 2.25rem)/1.12 var(--display);
+  font: 800 clamp(1.65rem, 3.2vw, 2.25rem)/1.08 var(--display);
   letter-spacing: -0.035em;
   text-wrap: balance;
 }
 
 h1 {
-  font-size: clamp(2rem, 10.3vw, 4.5rem);
-  line-height: 1;
+  font-size: clamp(2.4rem, 10vw, 4.75rem);
+  line-height: 0.95;
+  letter-spacing: -0.045em;
   margin: 0 0 1.5rem;
-}
-
-h1 + p {
-  clear: both;
 }
 
 .date {
@@ -124,9 +144,7 @@ h1 + p {
 }
 
 h2, #contents {
-  margin: 2.5rem 0 1rem;
-  border-top: 2px solid var(--ink);
-  padding-top: 1.25rem;
+  margin: 3.25rem 0 1rem;
   scroll-margin-top: 1rem;
 }
 
@@ -146,6 +164,10 @@ ul {
 }
 
 #contents {
+  box-sizing: border-box;
+  padding: 1.25rem 1.5rem;
+  border-radius: 1.75rem;
+  background: var(--tint);
   color: var(--ink);
   font-size: 1rem;
   line-height: 1.35;
@@ -153,22 +175,22 @@ ul {
 
 #contents strong {
   display: block;
-  margin-bottom: 0.5rem;
-  font: 800 1.5rem var(--display);
+  margin-bottom: 0.25rem;
+  font: 800 1.375rem var(--display);
+  letter-spacing: -0.02em;
 }
 
 #contents a {
-  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
   text-decoration: none;
 }
 
 #contents a:hover, #contents a:focus-visible {
-  background: var(--tint);
+  text-decoration: underline;
 }
 
 footer {
   justify-content: space-between;
-  border-top: 4px double var(--rule);
   padding-bottom: 2rem;
 }
 
@@ -189,22 +211,25 @@ footer {
   .page {
     display: grid;
     grid-template-columns: minmax(0, 42rem) minmax(14rem, 1fr);
-    gap: 7%;
+    column-gap: 7%;
+  }
+
+  .page::before {
+    grid-column: 1 / -1;
   }
 
   #contents {
     align-self: start;
     position: sticky;
     top: 1rem;
-    max-height: calc(100svh - 4rem);
+    max-height: calc(100svh - 2rem);
     overflow-y: auto;
     margin: 0;
-    padding: 1rem 0.5rem 0.5rem;
   }
 }
 
 @media print {
-  header, footer, #contents, .plate {
+  header, footer, #contents, .page::before {
     display: none;
   }
 

@@ -26,4 +26,4 @@ Two sky treatments were dropped: a second mask that filled each body and cut the
 
 ## Home covers
 
-From `frontend/`, run `node art/collection.mjs http://localhost:5173` against Vite to render the Lim, Lab and BreathFlow covers. The script uses Playwright Chromium with reduced motion, a fixed date and an empty profile. Inspect all three frames before committing them. The map in `public/collection/trips.svg` is an illustration. Little Bite reuses the croissant from its sticker sheet.
+From `frontend/`, run `node art/collection.mjs http://localhost:5173` against Vite to render the Lim, Lab and BreathFlow covers. The script uses Playwright Chromium with reduced motion, a fixed date and an empty profile. Inspect all three frames before committing them. The map in `public/collection/trips.svg` is an illustration. Little Bite's cover comes from its own renderer ([Little Bite assets](../frontend/scripts/littlebite/README.md)).

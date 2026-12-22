@@ -146,8 +146,8 @@
       (() => {
         if (window.__routeApp !== 'littlebite') return;
         const assetBase = (location.pathname.match(/^\/preview\/pr\/\d+/) || [''])[0];
-        const title = 'Little Bite: your meals, cut into stickers';
-        const description = 'An iPhone food journal you fill with stickers. Photograph a meal and each food is cut out, named and counted. Coming soon.';
+        const title = 'Little Bite: Nib is made of what you eat';
+        const description = 'A food journal for iPhone with a creature living in it. Log a meal, Nib eats it, and the food grows in as fur. Coming soon.';
         const setRouteMeta = window.__setRouteMeta;
 
         const favicon = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
@@ -157,7 +157,8 @@
         const touchIcon = document.querySelector('link[rel="apple-touch-icon"]');
         if (touchIcon) touchIcon.setAttribute('href', assetBase + '/apple-touch-icon-littlebite.png');
         const chrome = document.querySelector('meta[name="theme-color"]');
-        if (chrome) chrome.content = window.matchMedia('(prefers-color-scheme: dark)').matches ? '#0E35AD' : '#FFFBF0';
+        const hour = new Date().getHours();
+        if (chrome) chrome.content = hour < 6 || hour >= 19 ? '#0D1A40' : '#6FB0E8';
 
         document.title = title;
         setRouteMeta('name', 'description', description);
@@ -444,14 +445,28 @@
 
     <template id="boot-littlebite" data-label="Loading Little Bite" data-exit-ms="200" data-fonts="Bricolage Grotesque|DM Sans">
       <style>
-        .boot[data-world="littlebite"] { background: #FFFBF0; color: #1135AE; }
-        .boot[data-world="littlebite"][data-theme="dark"] { background: #0E35AD; color: #FFF8E6; }
+        .boot[data-world="littlebite"] { background: #84BFEC; color: #10243F; }
+        .boot[data-world="littlebite"][data-theme="dark"] { background: #14244F; color: #FFF8EA; }
         .boot[data-world="littlebite"][data-state="leaving"] { animation: boot-out 200ms ease both; }
-        .boot[data-world="littlebite"] .boot-retry { background: #E1EDFF; color: #1135AE; }
+        .boot[data-world="littlebite"] .boot-retry { background: #FFFBF0; color: #10243F; }
+        .bp-face { width: 88px; height: 88px; }
         .bp-steps { font: 700 16px/1.4 system-ui, sans-serif; }
         .boot[data-fonts] .bp-steps { font-family: 'DM Sans', system-ui, sans-serif; }
       </style>
-      <p class="boot-steps bp-steps"><span data-step="start">Opening Little Bite</span><span data-step="code">Opening Little Bite</span><span data-step="auth">Opening Little Bite</span></p>
+      <svg class="bp-face" viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M9 20C6 8 14 3 21 11l22 0C50 3 58 8 55 20c5 8 6 17 3 25-4 10-14 14-26 14S10 55 6 45C3 37 4 28 9 20Z" fill="#F29A4A" />
+        <path d="M13 17c-1-6 2-9 6-5zM51 17c1-6-2-9-6-5z" fill="#F6B8B0" />
+        <path d="M32 20c4 0 5 5 8 7 6 4 9 11 7 18-2 8-8 11-15 11s-13-3-15-11c-2-7 1-14 7-18 3-2 4-7 8-7Z" fill="#FFF6E6" />
+        <circle cx="21.5" cy="31" r="7.4" fill="#fff" />
+        <circle cx="42.5" cy="31" r="7.4" fill="#fff" />
+        <circle cx="22" cy="31.3" r="6.2" fill="#23140F" />
+        <circle cx="42" cy="31.3" r="6.2" fill="#23140F" />
+        <circle cx="19.9" cy="28.8" r="2.2" fill="#fff" />
+        <circle cx="39.9" cy="28.8" r="2.2" fill="#fff" />
+        <ellipse cx="32" cy="38.5" rx="3.3" ry="2.5" fill="#3B2020" />
+        <path d="M32 41v2.500M26 44c2 3.500 5 2.500 6-.3 1 2.800 4 3.800 6 .3" fill="none" stroke="#3B2020" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <p class="boot-steps bp-steps"><span data-step="start">Waking Nib</span><span data-step="code">Waking Nib</span><span data-step="auth">Waking Nib</span></p>
     </template>
 
     <!-- BreathFlow: drops of pigment bloom wet-in-wet on cotton paper while a brush lays the wash; the wash
@@ -763,8 +778,8 @@
             try { theme = JSON.parse(read('breathwork-settings') || '{}')?.state?.theme; } catch { /* unreadable: no choice */ }
             return theme === 'dark' || (theme !== 'light' && systemDark());
           }
-          // Little Bite has no switch of its own: its paper follows the system.
-          if (world === 'littlebite') return systemDark();
+          // Little Bite's meadow is lit for the visitor's own hour.
+          if (world === 'littlebite') { const hour = new Date().getHours(); return hour < 6 || hour >= 19; }
           return false;
         };
         // The trip's own accent, remembered by the workspace the last time it opened (trip id → accent name).

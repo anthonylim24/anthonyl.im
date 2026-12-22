@@ -1,23 +1,26 @@
-import { Suspense, useEffect, type CSSProperties } from 'react'
-import { MotionConfig } from 'motion/react'
+import { useEffect } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { sx } from '@/styles/merge'
 import { useFavicon } from '@/hooks/useFavicon'
-import { lazyRetry } from '@/lib/lazyRetry'
+import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { LITTLEBITE_ROUTE_METADATA } from '@/lib/routeMetadata'
 import { syncThemeColor } from '@/lib/themeColor'
-import { lbAsset } from './foundation/stickers'
-import { HERO_COLORS, tokens } from './foundation/tokens.stylex'
-import { Wave } from './foundation/Wave'
-import { Hero } from './sections/Hero/Hero'
-import { TopBar } from './sections/TopBar'
-
-const LittleBiteBelowFold = lazyRetry(() => import('./LittleBiteBelowFold'))
+import { sx } from '@/styles/merge'
+import { isNight } from './hours'
+import { Closing } from './sections/Closing'
+import { Grow } from './sections/Grow'
+import { Hero } from './sections/Hero'
+import { InTheApp } from './sections/InTheApp'
+import { Meadow } from './sections/Meadow'
+import { Photo } from './sections/Photo'
+import { Privacy } from './sections/Privacy'
+import { Trends } from './sections/Trends'
+import { Week } from './sections/Week'
+import { tokens } from './tokens.stylex'
+import { useShow } from './useShow'
 
 /*
- * The site's global sheet sets an unlayered `* { border-color }` and `:focus-visible { outline }`,
- * which beat every layered StyleX rule. Hand both back to this world's own layer, as the lab and
- * Trips do in index.css. (Hoisted to <head> by React; it could live in index.css instead.)
+ * The site's global sheet sets an unlayered `* { border-color }` and `:focus-visible { outline }`, which beat every
+ * layered StyleX rule. Hand both back to this world's own layer, as the lab and Trips do in index.css.
  */
 const LAYER_FIX = `
 .littlebite, .littlebite * { border-color: revert-layer; }
@@ -25,14 +28,12 @@ const LAYER_FIX = `
 .littlebite ::selection { background: #BDD7FE; color: #081332; }
 `
 
-// The two paper tiles, through the asset base so a PR preview resolves them.
-const TILES = {
-  '--lb-tile-light': `url("${lbAsset('paper-light.webp')}")`,
-  '--lb-tile-dark': `url("${lbAsset('paper-dark.webp')}")`,
-} as CSSProperties
+const SKY = { light: '#6FB0E8', dark: '#0D1A40' }
 
 export function LittleBite() {
   useFavicon()
+  const { show, root, canvas, stage } = useShow(useReducedMotion())
+  const night = isNight(show.visitorHour)
   useEffect(() => {
     // A direct load gets its title from index.html; a move here from another app gets it from this.
     const previous = document.title
@@ -41,51 +42,39 @@ export function LittleBite() {
       document.title = previous
     }
   }, [])
-  useEffect(() => {
-    const scheme = window.matchMedia('(prefers-color-scheme: dark)')
-    const sync = () => syncThemeColor(scheme.matches ? 'dark' : 'light', HERO_COLORS)
-    sync()
-    scheme.addEventListener('change', sync)
-    return () => scheme.removeEventListener('change', sync)
-  }, [])
+  useEffect(() => syncThemeColor(night ? 'dark' : 'light', SKY), [night])
 
   return (
-    <MotionConfig reducedMotion="user">
+    <div ref={root} {...sx(tokens.root, styles.root, 'littlebite')} data-world="littlebite" style={{ backgroundColor: night ? '#14244F' : '#84BFEC' }}>
       <style href="littlebite-layer" precedence="littlebite">
         {LAYER_FIX}
       </style>
-      <div {...sx(tokens.root, styles.root, 'littlebite')} style={TILES} data-world="littlebite">
-        <TopBar />
-        <main>
-          <Hero />
-          <div {...sx(styles.join)}><Wave from="hero" to="breakfast" /></div>
-          <Suspense fallback={<div id="scan" aria-hidden="true" />}>
-            <LittleBiteBelowFold />
-          </Suspense>
-        </main>
-      </div>
-    </MotionConfig>
+      <Meadow show={show} canvas={canvas} stage={stage} />
+      <main {...sx(styles.main)}>
+        <Hero show={show} />
+        <Photo show={show} />
+        <Week show={show} />
+        <Trends show={show} />
+        <Grow show={show} />
+        <InTheApp />
+        <Privacy />
+        <Closing />
+      </main>
+    </div>
   )
 }
 
 const styles = stylex.create({
-  join: { marginTop: 'clamp(-112px, -7vw, -42px)' },
   root: {
     position: 'relative',
-    minHeight: '100svh',
-    // `clip`, never `hidden`: a scrolling ancestor would silently break the sticky stages.
-    overflowX: 'clip',
     fontFamily: 'var(--lb-body)',
-    fontSize: '17px',
+    fontSize: '1rem',
     fontWeight: 500,
-    paddingTop: 'clamp(8px, 2svh, 24px)',
-    backgroundColor: 'var(--lb-hero)',
-    color: 'var(--lb-ink)',
     lineHeight: 1.5,
     fontSynthesis: 'none',
     WebkitFontSmoothing: 'antialiased',
     MozOsxFontSmoothing: 'grayscale',
-    textRendering: 'optimizeLegibility',
     WebkitTextSizeAdjust: '100%',
   },
+  main: { position: 'relative', pointerEvents: 'none' },
 })

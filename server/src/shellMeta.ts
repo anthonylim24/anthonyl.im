@@ -41,13 +41,13 @@ export const appPreviews = {
     imageAlt: "“Intelligence you can hold to account.” beside a glass droplet in ultramarine brush strokes",
   },
   littlebite: {
-    title: "Little Bite: your meals, cut into stickers",
+    title: "Little Bite: Nib is made of what you eat",
     description:
-      "An iPhone food journal you fill with stickers. Photograph a meal and each food is cut out, named and counted. Coming soon.",
-    imagePathOrUrl: "/og-littlebite.jpg?v=porcelain-1",
+      "A food journal for iPhone with a creature living in it. Log a meal, Nib eats it, and the food grows in as fur. Coming soon.",
+    imagePathOrUrl: "/og-littlebite.jpg?v=meadow-1",
     installName: "Little Bite",
     touchIcon: "/apple-touch-icon-littlebite.png",
-    imageAlt: "Little Bite in ultramarine on ivory beside a painted plate with croissant and latte stickers",
+    imageAlt: "Nib, a round creature with fur in the colors of its food, in a sunny meadow under the words Little Bite",
   },
   chatbot: {
     title: "Lim — Ask Anthony Lim's AI",

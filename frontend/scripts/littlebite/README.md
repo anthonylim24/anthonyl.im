@@ -1,27 +1,27 @@
 # Little Bite assets
 
-Everything under `public/littlebite/`, `public/og-littlebite.jpg`, and the two JSON files in
-`src/pages/LittleBite/foundation/` (`stickers.manifest.json`, `scanOutlines.json`) is generated and committed.
-Sources are read from a checkout of the Little Bite app repo (CC0 photos only; see its `Fixtures/photos/CREDITS.md`).
-Needs Python 3 with Pillow (with AVIF) and numpy. Rerun from `frontend/`:
+Everything under `public/littlebite/` except the two HTML pages and their stylesheet, plus `public/og-littlebite.jpg`,
+`public/collection/littlebite.jpg` and the Little Bite icons, is generated and committed. Run from `frontend/`.
+The Python steps need Pillow, numpy and scipy; the two render steps need Vite running and a GPU.
 
 ```bash
-python3 scripts/littlebite/bake_stickers.py --src /path/to/littlebite   # stickers + manifest (about 6 minutes; --only id,id for some)
-python3 scripts/littlebite/outlines.py --src /path/to/littlebite        # Scan outlines, photo derivatives, lit cutouts
-python3 scripts/littlebite/paper_tile.py                                # paper-light.webp, paper-dark.webp
-node scripts/littlebite/og.mjs                                          # og-littlebite.jpg (after the bake; needs Google Fonts)
+python3 scripts/littlebite/bake_minis.py                    # public/littlebite/minis, src/pages/LittleBite/foods.manifest.json
+node scripts/littlebite/stills.mjs http://localhost:5173    # public/littlebite/stills
+node scripts/littlebite/cards.mjs http://localhost:5173     # link preview, icons, home cover, document banners
 ```
 
-## `sources/`
+Rerun `stills.mjs` after a change to the renderer, the light or where the creature stands in the opening, or the live
+scene will not line up with the still it fades in over.
 
-Art made for the page, read before the app repo's fixtures:
+## Foods
 
-- `sources/<food>.webp` for seven foods: cutouts generated with an image model (Nano Banana, 2026-12-09) to replace
-  the 256 px fixtures. The footer says so. `bake_stickers.py` uses a file here whenever one exists for the id.
-- `sources/croissant-photo.jpg`: the sample photo (Andy Li, CC0) restored and regraded by the same model, framing
-  unchanged (checked by overlaying it on the fixture), with the croissant taken off its plate.
-- `sources/studio/{croissant,latte}.webp`: studio shots of the photo's two foods, by the same model. `outlines.py` lays
-  them into the print at the replay matte's bounds (the croissant on the empty plate with a contact shadow, the latte
-  over the cup), makes the photo derivatives, the lit cutouts and the Scan outlines from the result, and writes
-  `sources/croissant.webp` and `sources/latte.webp`. Run it before the bake.
-- After a bake, `python3 scripts/littlebite/register.py` prints the `REGISTER` values for `sections/Scan/timeline.ts`.
+`sources/<food>.webp` are cutouts of food generated with an image model (Nano Banana, 2026-12); the page's footer says so.
+To add one, generate it on a flat saturated blue or green ground, cut it with `cut_out.py in.png sources/<id>.webp`, bake,
+and give it a row in `FACTS` (`src/pages/LittleBite/foods.ts`).
+
+## The scan
+
+`public/littlebite/scan/` and `src/pages/LittleBite/scan.manifest.json` are one real run of the app's scan prototype on
+"Full English Breakfast - Foodilic" by Andy Li (Wikimedia Commons, CC0): the photo, each food it cut out, and the relief it
+read from depth. The names, amounts and calories in `content.ts` are what it answered. The butter it found is left out, and
+is painted over in the photo, because the packets carry a brand.
