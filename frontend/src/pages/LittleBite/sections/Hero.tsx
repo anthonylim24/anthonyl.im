@@ -14,7 +14,7 @@ const TINY = '@media (max-width: 359px)'
 
 /** The opening: type on the sky, the creature, and food standing in the grass for the visitor to feed it. */
 export function Hero({ show }: { show: Show }) {
-  const { scene, visitorHour, line, feed, carry, sound, turnSound } = show
+  const { scene, visitorHour, line, pick, carry, sound, turnSound } = show
   const live = scene === 'live'
   return (
     <section
@@ -59,7 +59,7 @@ export function Hero({ show }: { show: Show }) {
           const food = FOODS[id]
           return (
             <li key={id} {...sx(styles.place)}>
-              <button type="button" onClick={() => feed(id)} onPointerDown={carry} aria-label={HERO.feed(food.name)} {...sx(styles.food, ring.sky)}>
+              <button type="button" onClick={(e) => pick(id, e)} onPointerDown={carry} aria-label={HERO.feed(food.name)} {...sx(styles.food, ring.sky)}>
                 <span data-food={id} {...sx(styles.dish)}>
                   <img src={food.picture} width={food.width} height={food.height} alt="" draggable={false} {...sx(styles.picture, live && styles.gone)} />
                 </span>

@@ -38,7 +38,7 @@ export interface StageEvents {
   /** The creature says something. `aside` lines are small talk, not worth interrupting a reader for. */
   say(line: string, aside: boolean): void
   /** The last of a food has gone. */
-  eaten(id: string): void
+  eaten(ids: readonly string[]): void
   photo(step: PhotoStep): void
   /** The scene can no longer be drawn. */
   lost(): void
@@ -326,7 +326,7 @@ export class Stage {
     photo.onAte = (piece) => {
       const food = found.find((f) => f.piece === piece)?.id ?? piece.id
       left.set(food, (left.get(food) ?? 1) - 1)
-      if (!left.get(food)) this.on.eaten(food)
+      if (!left.get(food)) this.on.eaten([food])
     }
     this.photo = photo
     if (still || this.calm) photo.skip(this.room)
@@ -342,7 +342,7 @@ export class Stage {
 
   feedScan() {
     if (this.calm && this.photo) {
-      for (const id of new Set(this.photo.found.map((f) => f.id))) this.on.eaten(id)
+      this.on.eaten([...new Set(this.photo.found.map((f) => f.id))])
       this.endScan()
       this.on.photo('done')
       return
@@ -432,6 +432,7 @@ export class Stage {
         voice.boop()
       }
       held.piece.held = this.into(x, y - 18, 2.4)
+      this.draw()
       return
     }
     const s = this.stroked
@@ -481,6 +482,7 @@ export class Stage {
       const at = this.at(held.piece.at)
       const mouth = this.at(this.nib.mouth())
       if (cancelled || Math.hypot(at.x - mouth.x, at.y - mouth.y) > this.view.R * 1.1 || !this.serve(held.piece.id)) held.piece.begin('return')
+      this.draw()
       return
     }
     const s = this.stroked
@@ -667,7 +669,7 @@ export class Stage {
         nib.act = null
       }
       if (was && piece.eaten) {
-        this.on.eaten(piece.id)
+        this.on.eaten([piece.id])
         piece.clear()
         this.after(900, () => this.tableOut && piece.phase === 'kept' && piece.sprout())
         const next = this.waiting.shift()
@@ -681,7 +683,7 @@ export class Stage {
       nib.act = null
       if (next.eaten) {
         this.tossed.shift()
-        this.on.eaten(next.id)
+        this.on.eaten([next.id])
       }
     }
     if (this.carried?.moved) {

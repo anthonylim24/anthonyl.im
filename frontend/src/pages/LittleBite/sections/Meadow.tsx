@@ -22,7 +22,7 @@ interface Props {
  * chapters go by, and takes every touch they leave alone.
  */
 export function Meadow({ show, canvas, stage }: Props) {
-  const { scene, chapter, visitorHour, line, pet } = show
+  const { calm, scene, chapter, visitorHour, line, pet } = show
   /* Where the scene cannot run, the still changes with the story: a grown coat by day, asleep at night. */
   const past = scene === 'still' && chapter !== 'hero'
   const time = !past ? skyTime(visitorHour) : chapter === 'privacy' || chapter === 'app' ? 'asleep' : 'grown'
@@ -54,7 +54,9 @@ export function Meadow({ show, canvas, stage }: Props) {
         ])}
         <img src={still('wide', 'webp')} alt={scene === 'live' ? '' : HERO.scene} fetchPriority="high" draggable={false} {...sx(styles.still, flipped && styles.flipped)} />
       </picture>
+      {/* A canvas whose context was let go cannot be drawn on again, so a change of motion gets a new one. */}
       <canvas
+        key={calm ? 'calm' : 'lively'}
         ref={canvas}
         role="img"
         aria-label={HERO.scene}
