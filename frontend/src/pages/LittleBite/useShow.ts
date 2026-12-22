@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { useLatestCallback } from '@/hooks/useLatestCallback'
-import { onPainted, photoRoom, placeFor, whereabouts, type Chapter } from './chapters'
+import { onPainted, paintedAt, photoRoom, placeFor, whereabouts, type Chapter } from './chapters'
 import { CHAPTER_LINES, MENU, PHOTO, PHOTO_FOODS, SAMPLE_WEEKS, SECTION_IDS, WEEK_FOODS, type ChapterId, type SampleWeek, type Wearable } from './content'
 import { FOODS, type FoodId } from './foods'
 import { greeting, hourOf, nearestHour, openingHour } from './hours'
@@ -193,7 +193,9 @@ export function useShow(calm: boolean) {
     s.setTable(chapter === 'hero')
     if (chapter !== 'week') lightTo(CHAPTER_HOUR[chapter] ?? visitorHour, at)
     s.grow(chapter === 'grow' ? age : 3)
-    s.dress(chapter === 'grow' ? wearable : 'none')
+    /* What it is given to wear, it keeps on for the rest of the page. */
+    const given = l.chapters.findIndex((c) => c.id === 'grow')
+    s.dress(here && l.chapters.indexOf(here) >= given ? wearable : 'none')
     if (chapter === 'trends') return wearSample()
     s.feel({ mood: chapter === 'privacy' ? 'sleep' : 'well' })
     if (chapter === 'week') return wearWeek(false)
@@ -441,8 +443,10 @@ export function useShow(calm: boolean) {
       if (!moved) return
       answered.current = e.timeStamp
       const box = canvas.current?.getBoundingClientRect()
-      if (!box) return
-      if (onPainted(box, ...place(e))) feed(food)
+      const l = layout.current
+      const hero = l?.chapters.find((c) => c.id === 'hero')
+      if (!box || !l || !hero) return
+      if (onPainted(paintedAt(box, placeFor(hero, l.screen)), ...place(e))) feed(food)
     })
     on('pointercancel', () => {
       done.abort()

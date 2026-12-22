@@ -73,25 +73,24 @@ export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: S
   return { x: w / 2, y: foot - R * (BELOW - 0.12), R, air }
 }
 
-/** Where the opening's stills were painted with the creature. `scripts/littlebite/stills.mjs` paints them at these sizes. */
-const PAINTED = {
-  wide: { w: 1440, h: 900, x: 1066, y: 491, R: 249 },
-  tall: { w: 390, h: 760, x: 195, y: 518, R: 117 },
-} as const
+/** Where the wide still was painted with the creature. `scripts/littlebite/stills.mjs` paints it at this size. */
+const PAINTED = { w: 1440, h: 900, x: 1066, y: 491, R: 249 } as const
 
-/** Where the creature is in the opening's still, which covers its box and keeps to the bottom of it. */
-export function paintedAt({ width: w, height: h }: Pick<Screen, 'width' | 'height'>): Place {
-  const still = w >= WIDE ? PAINTED.wide : PAINTED.tall
-  const k = Math.max(w / still.w, h / still.h)
-  return { x: w / 2 + (still.x - still.w / 2) * k, y: h - (still.h - still.y) * k, R: still.R * k }
+/**
+ * Where the creature is in the opening's still. The wide one covers its box and keeps to the bottom of it. The tall one is
+ * laid so its creature is just where the live one will be, unless it would leave an edge bare (`stood` in Meadow.tsx).
+ */
+export function paintedAt({ width: w, height: h }: Pick<Screen, 'width' | 'height'>, { x, y, R }: Place): Place {
+  if (w < WIDE) return { x, y, R: Math.max(R, w * 0.195, y / 6.3, (h - y) / 4.2) }
+  const k = Math.max(w / PAINTED.w, h / PAINTED.h)
+  return { x: w / 2 + (PAINTED.x - PAINTED.w / 2) * k, y: h - (PAINTED.h - PAINTED.y) * k, R: PAINTED.R * k }
 }
 
 /** The painted Nib's outline as circles, in body radii: the body, the slope of its pleats, and the topknot. */
 const OUTLINE = [{ up: 0, r: 1.2 }, { up: 0.42, r: 0.87 }, { up: 1.3, r: 0.36 }] as const
 
 /** Whether a point is on the painted Nib, and not on the sky beside its topknot. */
-export function onPainted(screen: Pick<Screen, 'width' | 'height'>, x: number, y: number): boolean {
-  const nib = paintedAt(screen)
+export function onPainted(nib: Place, x: number, y: number): boolean {
   return OUTLINE.some(({ up, r }) => Math.hypot(x - nib.x, y - nib.y + up * nib.R) < r * nib.R)
 }
 

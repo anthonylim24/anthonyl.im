@@ -20,6 +20,8 @@ const STILLS = {
   grown: { hour: 11, coat: COAT, mood: 'thriving' }, asleep: { hour: 22.5, coat: COAT, mood: 'sleep' },
 }
 const SHAPES = { wide: [1440, 900, 1.4], tall: [390, 760, 2] }
+/** The opening on a phone is painted past every edge, because the page moves it to where the live creature will be. */
+const PHONE = { width: 600, height: 1230, x: 300, y: 738, R: 117 }
 
 const work = await mkdtemp(join(tmpdir(), 'stills-'))
 const browser = await chromium.launch({ channel: 'chromium', args: ['--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] })
@@ -40,6 +42,8 @@ for (const [shape, [width, height, scale]] of Object.entries(SHAPES)) {
   const later = shape === 'tall' ? { x: width / 2, y: 178, R: 96 } : opening
   await page.route('**/__still', (route) => route.fulfill({ contentType: 'text/html', body: '<body style="margin:0"><canvas style="display:block;width:100vw;height:100vh">' }))
   for (const [name, { hour, coat, mood }] of Object.entries(STILLS)) {
+    const phone = shape === 'tall' && !coat
+    await page.setViewportSize(phone ? { width: PHONE.width, height: PHONE.height } : { width, height })
     await page.goto(`${base}/__still`)
     await page.evaluate(async ([place, hour, coat, mood]) => {
       const { Stage } = await import('/src/pages/LittleBite/nib/stage.ts')
@@ -54,7 +58,7 @@ for (const [shape, [width, height, scale]] of Object.entries(SHAPES)) {
       }
       stage.show(true)
       stage.settle()
-    }, [coat ? later : opening, hour, coat ?? null, mood ?? null])
+    }, [coat ? later : phone ? PHONE : opening, hour, coat ?? null, mood ?? null])
     await page.waitForTimeout(900)
     await page.screenshot({ path: join(work, `${name}-${shape}.png`) })
   }

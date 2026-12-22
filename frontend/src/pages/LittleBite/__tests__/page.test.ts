@@ -214,9 +214,9 @@ describe('coming back', () => {
 
 describe('onPainted', () => {
   it('counts the body and the topknot, and not the sky beside it', () => {
-    const screen = { width: 1440, height: 900 }
-    const { x, y, R } = paintedAt(screen)
-    const at = (across: number, up: number) => onPainted(screen, x + across * R, y - up * R)
+    const nib = { x: 1066, y: 491, R: 249 }
+    const { x, y, R } = nib
+    const at = (across: number, up: number) => onPainted(nib, x + across * R, y - up * R)
     expect([at(0, 0), at(-1.15, -0.2), at(0.6, 0.98), at(-0.6, 0.98), at(0, 1.55)]).toEqual([true, true, true, true, true])
     expect([at(0.6, 1.2), at(-0.6, 1.2), at(0, 1.8), at(1.3, 0)]).toEqual([false, false, false, false])
   })
@@ -224,9 +224,16 @@ describe('onPainted', () => {
 
 describe('paintedAt', () => {
   it('follows the still as it is scaled and cropped from the top', () => {
-    expect(paintedAt({ width: 1440, height: 900 })).toEqual({ x: 1066, y: 491, R: 249 })
-    const { x, y, R } = paintedAt({ width: 2880, height: 900 })
+    const live = { x: 195, y: 602, R: 117 }
+    expect(paintedAt({ width: 1440, height: 900 }, live)).toEqual({ x: 1066, y: 491, R: 249 })
+    const { x, y, R } = paintedAt({ width: 2880, height: 900 }, live)
     expect([x, y, R]).toEqual([2132, 82, 498])
-    expect(paintedAt({ width: 390, height: 760 }).x).toBe(195)
+  })
+
+  it('puts the phone still where the live creature will be, whatever the browser bars take', () => {
+    for (const [width, height, canvas] of [[390, 844, 844], [393, 660, 745], [375, 640, 667], [430, 932, 932]]) {
+      const live = placeFor({ id: 'hero', panel: { left: 16, top: 80, width: width - 32, height: 190 } }, { width, height, canvas })
+      expect(paintedAt({ width, height: canvas }, live)).toEqual({ x: live.x, y: live.y, R: live.R })
+    }
   })
 })
