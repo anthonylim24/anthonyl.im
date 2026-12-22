@@ -1226,8 +1226,11 @@ out float vL;
 void main() {
   float loose = uCloth * smoothstep(-0.5, -0.85, aP.y);
   vec3 q = aP * mix(0.92, 1.0, uSettle) + vec3(0.0, (1.0 - uSettle) * 0.4, 0.0) + uDrag * loose;
-  if (uCloth > 0.5)
-    q = live(q, 0);
+  if (uCloth > 0.5) {
+    /* A scarf comes on loose and is pulled snug. */
+    float slack = max(0.0, 1.0 - uSettle);
+    q = live(aP * vec3(1.0 + slack * 0.2, 1.0, 1.0 + slack * 0.2) + vec3(0.0, slack * 0.16, 0.0) + uDrag * loose, 0);
+  }
   vec3 p = (M[uPart] * vec4(q, 1.0)).xyz;
   vP = p;
   vN = normalize(mat3(M[uPart]) * aN);
