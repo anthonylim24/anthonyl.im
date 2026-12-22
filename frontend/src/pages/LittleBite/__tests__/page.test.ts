@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { paintedAt, photoRoom, placeFor, whereabouts, WIDE, type Chapter } from '../chapters'
+import { onPainted, paintedAt, photoRoom, placeFor, whereabouts, WIDE, type Chapter } from '../chapters'
 import { MENU, PHOTO_FOODS, SAMPLE_WEEKS, SECTION_IDS, WEEK_FOODS, type ChapterId } from '../content'
 import { FOODS } from '../foods'
 import { greeting, nearestHour, openingHour, skyInk, skyTime } from '../hours'
@@ -209,6 +209,16 @@ describe('coming back', () => {
       y: 0, fed: ['taco'], tasted: [], age: 3, wearable: 'scarf',
     })
     for (const raw of [null, '', '{', '[]', '{"y":"top"}']) expect(readVisit(raw)).toBeNull()
+  })
+})
+
+describe('onPainted', () => {
+  it('counts the body and the topknot, and not the sky beside it', () => {
+    const screen = { width: 1440, height: 900 }
+    const { x, y, R } = paintedAt(screen)
+    const at = (across: number, up: number) => onPainted(screen, x + across * R, y - up * R)
+    expect([at(0, 0), at(-1, 0), at(0, 1.55)]).toEqual([true, true, true])
+    expect([at(0.6, 1.2), at(-0.6, 1.2), at(0, 1.8), at(1.3, 0)]).toEqual([false, false, false, false])
   })
 })
 

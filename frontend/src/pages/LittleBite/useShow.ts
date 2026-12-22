@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { useLatestCallback } from '@/hooks/useLatestCallback'
-import { paintedAt, photoRoom, placeFor, whereabouts, type Chapter } from './chapters'
+import { onPainted, photoRoom, placeFor, whereabouts, type Chapter } from './chapters'
 import { CHAPTER_LINES, MENU, PHOTO, PHOTO_FOODS, SAMPLE_WEEKS, SECTION_IDS, WEEK_FOODS, type ChapterId, type SampleWeek, type Wearable } from './content'
 import { FOODS, type FoodId } from './foods'
 import { greeting, hourOf, nearestHour, openingHour } from './hours'
@@ -442,10 +442,7 @@ export function useShow(calm: boolean) {
       answered.current = e.timeStamp
       const box = canvas.current?.getBoundingClientRect()
       if (!box) return
-      const nib = paintedAt(box)
-      const [x, y] = place(e)
-      /* The topknot stands well above the body. */
-      if (Math.hypot(x - nib.x, (y - nib.y) * (y < nib.y ? 0.8 : 1)) < nib.R * 1.1) feed(food)
+      if (onPainted(box, ...place(e))) feed(food)
     })
     on('pointercancel', () => {
       done.abort()

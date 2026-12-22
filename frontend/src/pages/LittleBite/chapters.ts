@@ -85,6 +85,12 @@ export function paintedAt({ width: w, height: h }: Pick<Screen, 'width' | 'heigh
   return { x: w / 2 + (still.x - still.w / 2) * k, y: h - (still.h - still.y) * k, R: still.R * k }
 }
 
+/** Whether a point is on the painted Nib: its body, or the topknot standing above it. */
+export function onPainted(screen: Pick<Screen, 'width' | 'height'>, x: number, y: number): boolean {
+  const nib = paintedAt(screen)
+  return Math.hypot(x - nib.x, y - nib.y) < nib.R * 1.1 || Math.hypot(x - nib.x, y - (nib.y - nib.R * 1.3)) < nib.R * 0.36
+}
+
 /** Where the photo stands behind it, and how much of the grass its foods may use. */
 export function photoRoom({ panel }: Pick<Chapter, 'panel'>, place: Place, screen: Screen, aspect: number) {
   const { width: w, height: h } = screen
