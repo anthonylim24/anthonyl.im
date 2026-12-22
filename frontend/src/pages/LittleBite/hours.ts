@@ -30,10 +30,11 @@ export const isNight = (hour: number) => skyTime(hour) === 'night'
 /** The color type takes straight on the sky. */
 export const skyInk = (hour: number) => (lightAt(hour).ink === INK ? INK : CREAM_INK)
 
+/** What Nib says first. It is morning once the sky is light. */
 export function greeting(hour: number): string {
-  if (hour >= 5 && hour < 11) return GREETINGS.morning
   if (hour >= 17 && hour < 22) return GREETINGS.evening
-  if (hour >= 22 || hour < 5) return GREETINGS.night
+  if (isNight(hour)) return GREETINGS.night
+  if (hour < 11) return GREETINGS.morning
   return GREETINGS.day
 }
 

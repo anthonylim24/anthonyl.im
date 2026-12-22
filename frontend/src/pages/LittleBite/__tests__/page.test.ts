@@ -88,6 +88,10 @@ describe('the light', () => {
   it('greets for the hour', () => {
     expect(new Set([3, 8, 13, 19].map(greeting)).size).toBe(4)
     expect(greeting(23)).toBe(greeting(3))
+    for (let hour = 0; hour < 11; hour += 0.1) {
+      const lit = openingHour(hour)
+      expect(greeting(lit) === greeting(8)).toBe(skyTime(lit) !== 'night')
+    }
   })
 })
 

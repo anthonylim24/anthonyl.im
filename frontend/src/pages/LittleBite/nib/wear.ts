@@ -1,4 +1,4 @@
-import { facing, form, PART, TIE } from './body'
+import { facing, form, PART } from './body'
 import { indices, vertexArray, vertices, type GL, type Program, type View } from './gl'
 import type { Light } from './light'
 import { clamp, lerp, norm, smooth, Spring, TAU, unit, type Vec3 } from './math'
@@ -75,52 +75,60 @@ const TORTOISE = unit('#5A2C1C')
 /** Wide stripes with thin cream lines between them. */
 const stripes = (v: number): Vec3 => (Math.abs(((v * 1) % 1) - 0.5) > 0.36 ? CREAM : RASPBERRY)
 
-/** A point just off the body, measured from the tie. */
+/** A point just off the body: `around` it from the front, at a height. */
 const over = (around: number, y: number, off: number): Vec3 => {
   const q = Math.sqrt(1 - y * y)
   const at = form([Math.sin(around) * q, y, Math.cos(around) * q])
-  return [at[0] * (1 + off) - TIE[0], at[1] + off * 0.5 - TIE[1], at[2] * (1 + off) - TIE[2]]
+  const out = 1 + off / Math.hypot(at[0], at[2])
+  return [at[0] * out, at[1], at[2] * out]
 }
 
-/** It has no neck, so the scarf goes round the topknot, with its ends down over the pleats. */
+/** Where the scarf lies: over the shoulders, and dipping under the mouth in front. */
+const lies = (around: number) => 0.03 - 0.39 * smooth(0.1, 0.95, Math.cos(around))
+
+/** It has no neck, so the scarf goes round the body below the mouth and rests on the arms. */
 function scarf(): Mesh {
   const m = new Mesh()
-  m.sheet(22, 96, (u, v) => {
+  m.sheet(22, 128, (u, v) => {
     const a = v * TAU + 0.4
     const b = u * TAU
-    const fold = 1 + 0.1 * Math.sin(a * 3 + 0.8) + 0.05 * Math.sin(a * 7)
+    const fold = 1 + 0.09 * Math.sin(a * 3 + 0.8) + 0.05 * Math.sin(a * 7)
     /* A crease wanders along the outside, where the cloth is folded over itself. */
     const crease = 1 - 0.4 * Math.exp(-(((Math.sin(b) - 0.12 - 0.3 * Math.sin(a * 2 + 1)) / 0.2) ** 2)) * Math.max(0, Math.cos(b))
-    const r = 0.2 + Math.cos(b) * 0.066 * fold * crease
-    return [Math.sin(a) * r, -0.015 - 0.02 * Math.cos(a) + Math.sin(b) * 0.074 * fold, Math.cos(a) * r]
-  }, (_u, v) => stripes(v * 7), [9, 66], KNIT)
+    return over(a, lies(a) + Math.sin(b) * 0.145 * fold, 0.028 + 0.045 * Math.sin(a) ** 4 + Math.cos(b) * 0.085 * fold * crease)
+  }, (_u, v) => stripes(v * 19), [11, 190], KNIT)
+  const KNOT_AT = 0.52
   const end = (from: number, to: number, long: number, lift: number) => {
     const at = (side: number, thick: number, v: number): Vec3 => {
-      const wide = lerp(0.055, 0.092, smooth(0, 0.4, v))
-      const y = 0.965 - v * long
-      const across = side * wide / Math.max(0.24, Math.sqrt(1 - y * y))
-      return over(lerp(from, to, v) + across, y, 0.075 + lift + thick * 0.02 + 0.012 * Math.sin(v * 7 + side))
+      const wide = lerp(0.085, 0.135, smooth(0, 0.45, v))
+      const y = lies(KNOT_AT) - 0.03 - v * long
+      /* It hangs from the knot, clear of the belly as that curves away under it. */
+      const [x, , z] = over(lerp(from, to, v), lies(KNOT_AT), 0.085 - v * 0.05 + lift + thick * 0.024 + 0.014 * Math.sin(v * 6 + side))
+      return [x + side * wide, y + side * (to - from) * 0.12, z - side * wide * 0.35]
     }
     m.sheet(28, 34, (u, v) => {
       const a = u * TAU
       return at(Math.cos(a), Math.sin(a), v)
-    }, (_u, v) => stripes(v * 3 + 0.5), [12, Math.round(long * 70)], KNIT)
-    for (let i = 0; i < 7; i++) {
-      const side = (i / 6) * 1.8 - 0.9
+    }, (_u, v) => stripes(v * 3 + 0.5), [15, Math.round(long * 80)], KNIT)
+    for (let i = 0; i < 8; i++) {
+      const side = (i / 7) * 1.8 - 0.9
       m.tube((v) => {
         const [px, py, pz] = at(side, 0, 1)
-        return [px + Math.sin(i * 2.4 + from * 9) * 0.01 * v, py + 0.012 - v * 0.062, pz + v * 0.03 + 0.008 * Math.sin(v * 3 + i)]
-      }, 0.0105, 0.0105, 6, i % 2 ? CREAM : RASPBERRY, YARN, [0, 0, 1])
+        return [px + Math.sin(i * 2.4 + from * 9) * 0.012 * v, py + 0.012 - v * 0.085, pz + v * 0.01 + 0.008 * Math.sin(v * 3 + i)]
+      }, 0.014, 0.014, 6, i % 2 ? CREAM : RASPBERRY, YARN, [0, 0, 1])
     }
   }
-  end(0.5, 0.78, 0.36, 0)
-  end(0.42, 0.3, 0.29, 0.045)
+  end(0.55, 0.7, 0.44, 0)
+  end(0.46, 0.36, 0.34, 0.045)
+  const [kx, ky, kz] = over(KNOT_AT, lies(KNOT_AT), 0.1)
   m.sheet(26, 18, (u, v) => {
     const a = u * TAU
     const b = lerp(0.02, Math.PI - 0.02, v)
     const waist = 1 - 0.14 * Math.cos(b) ** 2
-    return [0.105 + Math.sin(b) ** 0.7 * Math.cos(a) * 0.082 * waist, -0.03 + Math.cos(b) * 0.098, 0.235 + Math.sin(b) ** 0.7 * Math.sin(a) * 0.075]
-  }, () => RASPBERRY, [10, 6], KNIT)
+    const [px, pz] = [Math.sin(b) ** 0.7 * Math.cos(a) * 0.115 * waist, Math.sin(b) ** 0.7 * Math.sin(a) * 0.085]
+    const [c, d] = [Math.cos(KNOT_AT), Math.sin(KNOT_AT)]
+    return [kx + px * c + pz * d, ky + Math.cos(b) * 0.135, kz - px * d + pz * c]
+  }, () => RASPBERRY, [12, 7], KNIT)
   return m
 }
 
@@ -229,7 +237,13 @@ export class Wardrobe {
     program.use()
     program.scene(view, light, nib.t)
     program.parts(nib)
-    program.int('uPart', this.on === 'glasses' ? PART.body : PART.knot)
+    program.int('uPart', this.on === 'hat' ? PART.knot : PART.body)
+    /* Cloth goes where the body under it goes. */
+    program.num('uCloth', this.on === 'scarf' ? 1 : 0)
+    program.num('uCheek', nib.p.cheek.v)
+    program.num('uCheekS', nib.chewSide)
+    program.num('uMelt', nib.melt)
+    program.vec2('uLean', nib.p.lean.v, nib.p.nod.v)
     program.num('uSettle', settle.v)
     program.vec3('uDrag', [drag.v, 0, 0])
     gl.enable(gl.DEPTH_TEST)

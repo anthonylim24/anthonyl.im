@@ -65,6 +65,7 @@ export class Program {
     this.vec3('uSky', light.sky)
     this.vec3('uGround', light.ground)
     this.vec3('uRim', light.rim)
+    this.vec3('uFill', light.fill)
     this.vec3('uHaze', light.haze)
   }
   /** The creature's parts, for its own shape and the shadows it casts. */

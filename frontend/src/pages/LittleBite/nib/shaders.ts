@@ -5,7 +5,7 @@ precision highp int;
 uniform vec4 cam;
 uniform vec2 res;
 uniform float uTime, uGloom;
-uniform vec3 uSun, uKey, uSky, uGround, uRim, uHaze;
+uniform vec3 uSun, uKey, uSky, uGround, uRim, uFill, uHaze;
 uniform float uFade;
 vec3 lin(vec3 c) {
   return c * c;
@@ -134,6 +134,13 @@ vec3 live(vec3 p, int part) {
   }
   return p;
 }
+/* How much of the soft light held up to the face at night falls here. It fades out before the edges, which the moon keeps. */
+float lamp(vec3 q, vec3 n, int part) {
+  if (part != 0)
+    return 0.0;
+  vec3 d = (q - vec3(0.0, -0.12, 0.88)) * vec3(1.0, 0.85, 1.0);
+  return exp(-dot(d, d) * 1.7) * smoothstep(0.1, 0.85, n.z);
+}
 /* An arm's upper end takes the body's own slope, so the two are one piece of cloth. */
 vec3 joined(vec3 n, vec3 p, vec3 at, int part) {
   if (part != 3 && part != 4)
@@ -199,7 +206,7 @@ uniform vec4 brushV[8];
 uniform vec3 uSway;
 uniform float uWidth, uBlush;
 out vec3 vC, vN, vT, vP;
-out float vt, vS, vL, vG, vV, vA;
+out float vt, vS, vL, vG, vV, vA, vF;
 flat out float vI;
 
 /* length, width, curl, droop */
@@ -324,10 +331,11 @@ void main() {
   vS = kind == 2 || kind == 4 ? 0.8 : 0.5;
   vL = castOn(base + n * 0.05, part);
   vG = ao(base, n, aN.w, part) * (guard ? 1.1 : 1.0);
+  vF = lamp(aAt.xyz, n, part);
 }
 `, HEAD + /* glsl */ `
 in vec3 vC, vN, vT, vP;
-in float vt, vS, vL, vG, vV, vA;
+in float vt, vS, vL, vG, vV, vA, vF;
 flat in float vI;
 out vec4 o;
 ` + FURLIT + /* glsl */ `
@@ -350,7 +358,7 @@ void main() {
   float depth = mix(mix(0.76, 0.92, vV), 1.0, smoothstep(0.0, 0.8, vt));
   vec3 col = c *
              (uKey * wrap * (0.55 + 0.45 * tl) * mix(0.30, 1.0, vL) * mix(0.72, 1.0, vG) +
-              amb(normalize(n + vec3(0.0, 0.25, 0.0))) * 0.68 * vG) *
+              amb(normalize(n + vec3(0.0, 0.25, 0.0))) * 0.68 * vG + uFill * vF * vG) *
              depth;
   vec3 h = normalize(uSun + v);
   float th = dot(T, h), s1 = pow(max(0.0, 1.0 - pow(th + 0.10, 2.0)), 60.0),
@@ -374,7 +382,7 @@ layout(location = 2) in vec4 aB;
 layout(location = 3) in float aT;
 layout(location = 4) in vec4 aN;
 out vec3 vC, vN, vP;
-out float vG, vL;
+out float vG, vL, vF;
 out vec3 vQ;
 void main() {
   int part = int(aAt.w + 0.5);
@@ -390,12 +398,13 @@ void main() {
   vQ = vec3(aAt.xyz) + vec3(0.0, 0.0, part == 0 ? 0.0 : -9.0);
   vL = castOn(p + vN * 0.03, part);
   vG = ao(p, vN, aN.w, part);
+  vF = lamp(aAt.xyz, vN, part);
   gl_Position = proj(p);
 }
 `,
 HEAD + /* glsl */ `
 in vec3 vC, vN, vP, vQ;
-in float vG, vL;
+in float vG, vL, vF;
 uniform float uBlush;
 out vec4 o;
 ` + FURLIT + /* glsl */ `
@@ -406,7 +415,7 @@ void main() {
   c = mix(c, vec3(0.93, 0.40, 0.35), pink * 0.7);
   c = lin(sick(c));
   float k = clamp(dot(n, uSun) * 0.62 + 0.38, 0.0, 1.0);
-  vec3 col = c * (uKey * k * k * mix(0.30, 1.0, vL) * mix(0.6, 1.0, vG) + amb(n) * 0.62 * vG);
+  vec3 col = c * (uKey * k * k * mix(0.30, 1.0, vL) * mix(0.6, 1.0, vG) + amb(n) * 0.62 * vG + uFill * vF * vG);
   /* Bare skin on a limb takes the same bounce and rim as the pile beside it. */
   if (vQ.z < -5.0) {
     vec3 v = normalize(vec3(0.0, 0.0, cam.w) - vP);
@@ -451,7 +460,7 @@ void main() {
     float s = pow(dot(h, h) - 0.42, 3.0) - h.x * h.x * h.y * h.y * h.y * 1.3;
     c = mix(c, vec3(0.92, 0.05, 0.12), smoothstep(0.01, -0.01, s));
   }
-  c *= uKey * clamp(dot(n, uSun) * 0.5 + 0.5, 0.0, 1.0) * 0.8 + amb(n) * 0.8;
+  c *= uKey * clamp(dot(n, uSun) * 0.5 + 0.5, 0.0, 1.0) * 0.8 + amb(n) * 0.8 + uFill;
   c *= mix(0.35, 1.0, smoothstep(0.0, 0.42, top - y));
 
   /* Reflections: a soft window of sky, one round light, and a low bounce off the cheek. */
@@ -464,7 +473,7 @@ void main() {
   float la = fwidth(y - top) + 0.01, lid = smoothstep(-la, la, y - top), edge = smoothstep(0.17, 0.10, y - top);
   if (lid > 0.0) {
     vec3 fold = lin(sick(mix(vec3(0.93, 0.70, 0.52), vec3(0.15, 0.07, 0.05), edge)));
-    fold *= uKey * pow(clamp(dot(n, uSun) * 0.62 + 0.38, 0.0, 1.0), 1.7) * 0.85 + amb(n) * 0.6;
+    fold *= uKey * pow(clamp(dot(n, uSun) * 0.62 + 0.38, 0.0, 1.0), 1.7) * 0.85 + amb(n) * 0.6 + uFill;
     c = mix(c, fold, lid);
   }
   o = vec4(film(c) * uFade, uFade);
@@ -1187,22 +1196,24 @@ void main() {
 `] as const;
 
 /* Things it wears, modeled in the body's own space. aStuff: how fine the weave is each way, how deep it is cut, and shine. */
-export const WEAR = [HEAD + PROJ + BODY + /* glsl */ `
+export const WEAR = [FURSHAPE + /* glsl */ `
 layout(location = 0) in vec3 aP;
 layout(location = 1) in vec3 aN;
 layout(location = 2) in vec2 aU;
 layout(location = 3) in vec3 aC;
 layout(location = 4) in vec4 aStuff;
 uniform int uPart;
-uniform float uSettle;
+uniform float uSettle, uCloth;
 uniform vec3 uDrag;
 out vec3 vP, vN, vC;
 out vec2 vU;
 out vec4 vStuff;
 out float vL;
 void main() {
-  float loose = uPart == 1 ? smoothstep(-0.05, -0.5, aP.y) : 0.0;
+  float loose = uCloth * smoothstep(-0.5, -0.85, aP.y);
   vec3 q = aP * mix(0.92, 1.0, uSettle) + vec3(0.0, (1.0 - uSettle) * 0.4, 0.0) + uDrag * loose;
+  if (uCloth > 0.5)
+    q = live(q, 0);
   vec3 p = (M[uPart] * vec4(q, 1.0)).xyz;
   vP = p;
   vN = normalize(mat3(M[uPart]) * aN);
