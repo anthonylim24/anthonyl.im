@@ -44,7 +44,7 @@ export const appPreviews = {
     title: "Little Bite: Nib is made of what you eat",
     description:
       "A food journal for iPhone with a creature living in it. Log a meal, Nib eats it, and the food grows in as fur. Coming soon.",
-    imagePathOrUrl: "/og-littlebite.jpg?v=meadow-1",
+    imagePathOrUrl: "/og-littlebite.jpg?v=dumpling-1",
     installName: "Little Bite",
     touchIcon: "/apple-touch-icon-littlebite.png",
     imageAlt: "Nib, a round creature with fur in the colors of its food, in a sunny meadow under the words Little Bite",

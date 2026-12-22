@@ -8,7 +8,7 @@
   --rule: #d9e1ef;
   --sky: #84bfec;
   --on-sky: #10243f;
-  --meadow: url("/littlebite/banner-day.webp?v=1");
+  --meadow: url("/littlebite/banner-day.webp?v=2");
   --display: "Bricolage Grotesque", system-ui, sans-serif;
 }
 
@@ -22,7 +22,7 @@
     --rule: #2b3f75;
     --sky: #14244f;
     --on-sky: #fff8ea;
-    --meadow: url("/littlebite/banner-night.webp?v=1");
+    --meadow: url("/littlebite/banner-night.webp?v=2");
   }
 }
 
