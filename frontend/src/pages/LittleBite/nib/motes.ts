@@ -35,6 +35,13 @@ const SEED_WHITE: Vec3 = unit('#FFFCEC')
 const CONFETTI_COLORS = ['#103AD5', '#C64679', '#F4CF6B', '#168477', '#FFFBF0', '#BDD7FE'].map(unit)
 const WINGS = ['#F4A23A', '#6FA8F0', '#FFF6E2'].map(unit)
 
+/** Where something may fly without crossing words, in CSS pixels. */
+export interface Air {
+  left: number
+  right: number
+  top: number
+}
+
 interface Butterfly {
   x: number
   y: number
@@ -45,6 +52,9 @@ interface Butterfly {
   side: number
   scared: boolean
 }
+
+/** How far a butterfly means to stay from words. */
+const SHY = 56
 
 /** What drifts through the air, in CSS pixels, drawn with the scene in one call. */
 export class Motes {
@@ -57,6 +67,7 @@ export class Motes {
   private count = 0
   private bits: Bit[] = []
   private untilVisit = 6
+  private air: Air | null = null
 
   constructor(gl: GL, program: Program) {
     this.gl = gl
@@ -110,19 +121,24 @@ export class Motes {
   }
 
   /** A butterfly crosses now and then when things are going well. */
-  visit(dt: number, welcome: boolean, view: View) {
+  visit(dt: number, welcome: boolean, view: View, air: Air | null) {
     const f = this.butterfly
+    this.air = air
+    const [left, right, top] = [air?.left ?? 0, air?.right ?? view.w, air?.top ?? 0]
     if (!f) {
       this.untilVisit -= dt
       if (!welcome || this.untilVisit > 0) return
-      const side = Math.random() < 0.5 ? -1 : 1
-      this.butterfly = { x: view.x + side * (view.w / 2 + 30), y: view.y - view.R * 1.2, vx: 0, vy: 0, t: 0, color: pick(WINGS), side: -side, scared: false }
+      /* It comes and goes by a side that is open to the edge of the screen. */
+      const doors = [...(left <= 0 ? [-1] : []), ...(right >= view.w ? [1] : [])]
+      if (!doors.length) return
+      const side = pick(doors)
+      this.butterfly = { x: side < 0 ? -30 : view.w + 30, y: Math.max(top + 40, view.y - view.R * 1.2), vx: 0, vy: 0, t: 0, color: pick(WINGS), side, scared: false }
       return
     }
     f.t += dt
     const leaving = f.scared || !welcome || f.t > 13
-    const tx = leaving ? view.x + f.side * (view.w + 90) : view.x + Math.sin(f.t * 0.7 + 1) * view.R * 1.3
-    const ty = leaving ? -80 : view.y - view.R * (0.95 + Math.sin(f.t * 1.1) * 0.4)
+    const tx = leaving ? view.x + f.side * (view.w + 90) : clamp(view.x + Math.sin(f.t * 0.7 + 1) * view.R * 1.3, left + SHY, right - SHY)
+    const ty = Math.max(top + SHY, view.y - view.R * (leaving ? 1.3 : 0.95 + Math.sin(f.t * 1.1) * 0.4))
     const k = f.scared ? 7 : 2.4
     f.vx += ((tx - f.x) * k * 0.5 - f.vx * 2.1 + Math.sin(f.t * 6.1) * 120) * dt
     f.vy += ((ty - f.y) * k * 0.7 - f.vy * 2.4 + Math.sin(f.t * 9.3) * 210) * dt
@@ -150,7 +166,7 @@ export class Motes {
       this.fall(b, dt)
     }
     this.bits.length = kept
-    this.wings(view.R)
+    this.wings(view)
     if (!this.count) return
     const { gl } = this
     this.program.use().vec2('res', view.w, view.h)
@@ -214,14 +230,18 @@ export class Motes {
     }
   }
 
-  private wings(R: number) {
+  private wings(view: View) {
     const f = this.butterfly
     if (!f) return
+    const { air } = this
+    /* The page can scroll words under it, so it is never seen where they are. */
+    const inside = air ? Math.min(air.left > 0 ? f.x - air.left : 99, air.right < view.w ? air.right - f.x : 99, f.y - air.top) : 99
+    const alpha = clamp((inside - 14) / 24)
     const open = 0.22 + Math.abs(Math.sin(f.t * 15)) * 0.78
     const lean = clamp(f.vx / 260, -0.5, 0.5)
-    const r = clamp(R * 0.08, 9, 17)
-    this.put(WING, f.x, f.y, r, lean, f.color, 1, open)
-    this.put(WING, f.x, f.y, r, lean, f.color, 1, -open)
-    this.put(CRUMB, f.x, f.y, r * 0.38, lean, [0.17, 0.11, 0.08], 1, 0.26, 1)
+    const r = clamp(view.R * 0.08, 9, 17)
+    this.put(WING, f.x, f.y, r, lean, f.color, alpha, open)
+    this.put(WING, f.x, f.y, r, lean, f.color, alpha, -open)
+    this.put(CRUMB, f.x, f.y, r * 0.38, lean, [0.17, 0.11, 0.08], alpha, 0.26, 1)
   }
 }

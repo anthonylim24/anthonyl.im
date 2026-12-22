@@ -263,6 +263,7 @@ export class Painter {
     program.num('uTuft', nib.tuft)
     program.num('uMelt', nib.melt)
     program.num('uPerk', nib.tucked ? 0 : clamp(p.perk.v, -1.2, 1.6))
+    program.num('uWrap', nib.wrapped ? 1 : 0)
     program.num('uTucked', nib.tucked ? 0.56 : 1)
     program.num('uTip', nib.tucked ? 0 : clamp(p.tip.v, -1.1, 1.1))
     program.vec2('uLean', p.lean.v, p.nod.v)

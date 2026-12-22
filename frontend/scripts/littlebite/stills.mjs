@@ -25,6 +25,8 @@ const work = await mkdtemp(join(tmpdir(), 'stills-'))
 const browser = await chromium.launch({ channel: 'chromium', args: ['--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] })
 for (const [shape, [width, height, scale]] of Object.entries(SHAPES)) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'reduce' })
+  // It looks about at random while it waits, and a still should have it facing front.
+  await page.addInitScript(() => { Math.random = () => 0.3 })
   // The real page says where the creature stands at this size; a bare one draws it there without words or food.
   await page.goto(`${base}/littlebite`)
   await page.waitForFunction(() => document.querySelector('.littlebite')?.style.getPropertyValue('--nib-r'))

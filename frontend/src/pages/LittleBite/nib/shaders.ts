@@ -204,7 +204,13 @@ layout(location = 8) in vec4 aComb;
 uniform vec4 brush[8];
 uniform vec4 brushV[8];
 uniform vec3 uSway;
-uniform float uWidth, uBlush;
+uniform float uWidth, uBlush, uWrap;
+/* Across the scarf's width, 0 in the middle and 1 at an edge. lies() and wide() in wear.ts lay the cloth itself. */
+float wrapped(vec3 p) {
+  float front = p.z / max(length(p.xz), 1e-3), y = 0.06 - 0.42 * smoothstep(-0.05, 1.0, front), h = 0.105 + 0.035 * smoothstep(0.0, 0.9, front);
+  y = y < 0.0 ? pow(1.0 + y, 1.16) - 1.0 : y;
+  return (p.y - y) / h;
+}
 out vec3 vC, vN, vT, vP;
 out float vt, vS, vL, vG, vV, vA, vF;
 flat out float vI;
@@ -247,6 +253,8 @@ void main() {
     float nap = front * smoothstep(-0.12, -0.35, q0.y) * smoothstep(0.75, 0.5, abs(q0.x));
     L *= 1.0 + 0.5 * nap;
     calm = nap;
+    /* When it is unwell its coat grows long, but not over its feet. */
+    L *= 1.0 - 0.8 * min(1.0, uDecay * 1.4) * step(-0.3, q0.z) * smoothstep(-0.42, -0.74, q0.y);
     /* The pile is rooted right up to the eyes and the open mouth and parts around them, so no skin shows. */
     float open_ = smoothstep(0.02, 0.06, uMouth.w), seen = 1.0 - smoothstep(0.75, 1.0, uClose);
     L *= 1.0 - front * max(smoothstep(0.86, 0.72, e) * seen, smoothstep(0.94, 0.86, mo) * open_);
@@ -259,6 +267,8 @@ void main() {
     rim = front * smoothstep(1.35, 0.9, e) * seen;
   } else if (part < 3)
     L *= mix(0.8, 1.0, aN.w) * (guard ? mix(1.0, uTuft, 0.6) : mix(1.0, uTuft, aRnd.y * aRnd.y));
+  float band = part == 0 && uWrap > 0.5 ? wrapped(q0) : 9.0;
+  L *= mix(0.1, 1.0, band > 0.0 ? smoothstep(0.75, 1.15, band) : smoothstep(-0.55, -0.95, band));
   /* A sole is a smooth pad, and the pile thins into it. */
   float pad = part > 4 ? smoothstep(-0.55, 0.1, q0.y) : 1.0;
   L *= pad;
@@ -331,6 +341,7 @@ void main() {
   vS = kind == 2 || kind == 4 ? 0.8 : 0.5;
   vL = castOn(base + n * 0.05, part);
   vG = ao(base, n, aN.w, part) * (guard ? 1.1 : 1.0);
+  vG *= mix(0.55, 1.0, smoothstep(0.9, 1.5, -band) + step(-0.9, band));
   vF = lamp(aAt.xyz, n, part);
 }
 `, HEAD + /* glsl */ `
@@ -888,6 +899,9 @@ void main() {
     sh *= 0.86 + 0.20 * vU.y;
     c = mix(c, vec3(0.52, 0.42, 0.3), uGloom * 0.6);
     c = lin(c);
+    /* By moonlight a petal keeps little of its color, like the grass around it. */
+    float moon = smoothstep(1.5, 0.6, uKey.r);
+    c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.55) * 0.6, moon);
   }
   vec3 col = c * sh * (uKey * 0.72 * mix(0.2, 1.0, vL) + uSky * 0.55 + uRim * 0.3);
   col = mix(col, uHaze, 1.0 - exp(-max(0.0, vD - 9.0) * 0.0088));

@@ -83,28 +83,37 @@ const over = (around: number, y: number, off: number): Vec3 => {
   return [at[0] * out, at[1], at[2] * out]
 }
 
-/** Where the scarf lies: over the shoulders, and dipping under the mouth in front. */
-const lies = (around: number) => 0.03 - 0.39 * smooth(0.1, 0.95, Math.cos(around))
+/** Where the scarf lies: over the shoulders, and dipping under the mouth in front. The fur shader's `wrapped` agrees. */
+const lies = (around: number) => 0.06 - 0.42 * smooth(-0.05, 1, Math.cos(around))
+/** Half its width. It is gathered narrower where it goes over the arms and round the back. */
+const wide = (around: number) => 0.105 + 0.035 * smooth(0, 0.9, Math.cos(around))
+
+/** How much an arm lifts it, on its way over one. */
+const shoulder = (around: number) => Math.exp(-(((Math.abs(Math.sin(around / 2)) - 0.6) / 0.13) ** 2))
 
 /** It has no neck, so the scarf goes round the body below the mouth and rests on the arms. */
 function scarf(): Mesh {
   const m = new Mesh()
-  m.sheet(22, 128, (u, v) => {
+  m.sheet(26, 144, (u, v) => {
     const a = v * TAU + 0.4
     const b = u * TAU
-    const fold = 1 + 0.09 * Math.sin(a * 3 + 0.8) + 0.05 * Math.sin(a * 7)
+    const fold = 1 + 0.07 * Math.sin(a * 3 + 0.8) + 0.04 * Math.sin(a * 7)
     /* A crease wanders along the outside, where the cloth is folded over itself. */
-    const crease = 1 - 0.4 * Math.exp(-(((Math.sin(b) - 0.12 - 0.3 * Math.sin(a * 2 + 1)) / 0.2) ** 2)) * Math.max(0, Math.cos(b))
-    return over(a, lies(a) + Math.sin(b) * 0.145 * fold, 0.028 + 0.045 * Math.sin(a) ** 4 + Math.cos(b) * 0.085 * fold * crease)
-  }, (_u, v) => stripes(v * 19), [11, 190], KNIT)
+    const crease = 1 - 0.32 * Math.exp(-(((Math.sin(b) - 0.12 - 0.3 * Math.sin(a * 2 + 1)) / 0.2) ** 2)) * Math.max(0, Math.cos(b))
+    /* A flat strap pulled snug: its edges go down into the pile, and the pile laps over them. */
+    return over(a, lies(a) + Math.sin(b) * wide(a) * fold, Math.sign(Math.cos(b)) * Math.abs(Math.cos(b)) ** 0.7 * 0.088 * crease - 0.022 + 0.018 * shoulder(a))
+  }, (u, v) => {
+    const sunk = 0.5 + 0.5 * smooth(0, 0.6, Math.cos(u * TAU))
+    return stripes(v * 19).map((c) => c * sunk) as Vec3
+  }, [11, 190], KNIT)
   const KNOT_AT = 0.52
   const end = (from: number, to: number, long: number, lift: number) => {
     const at = (side: number, thick: number, v: number): Vec3 => {
-      const wide = lerp(0.085, 0.135, smooth(0, 0.45, v))
+      const half = lerp(0.085, 0.135, smooth(0, 0.45, v))
       const y = lies(KNOT_AT) - 0.03 - v * long
       /* It hangs from the knot, clear of the belly as that curves away under it. */
-      const [x, , z] = over(lerp(from, to, v), lies(KNOT_AT), 0.085 - v * 0.05 + lift + thick * 0.024 + 0.014 * Math.sin(v * 6 + side))
-      return [x + side * wide, y + side * (to - from) * 0.12, z - side * wide * 0.35]
+      const [x, , z] = over(lerp(from, to, v), lies(KNOT_AT), 0.07 - v * 0.05 + lift + thick * 0.024 + 0.014 * Math.sin(v * 6 + side))
+      return [x + side * half, y + side * (to - from) * 0.12, z - side * half * 0.35]
     }
     m.sheet(28, 34, (u, v) => {
       const a = u * TAU
@@ -120,7 +129,7 @@ function scarf(): Mesh {
   }
   end(0.55, 0.7, 0.44, 0)
   end(0.46, 0.36, 0.34, 0.045)
-  const [kx, ky, kz] = over(KNOT_AT, lies(KNOT_AT), 0.1)
+  const [kx, ky, kz] = over(KNOT_AT, lies(KNOT_AT), 0.07)
   m.sheet(26, 18, (u, v) => {
     const a = u * TAU
     const b = lerp(0.02, Math.PI - 0.02, v)

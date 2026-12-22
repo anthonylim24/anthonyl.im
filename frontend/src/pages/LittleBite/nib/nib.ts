@@ -91,6 +91,8 @@ export class Nib {
   tuft = 1
   /** The topknot is inside a hat. */
   tucked = false
+  /** A scarf presses its fur down. */
+  wrapped = false
   /** Holds still: every spring is where it is going, and nothing breathes. */
   calm: boolean
   private untilBlink = 2
@@ -233,11 +235,13 @@ export class Nib {
       const out = right ? p.or.v : p.ol.v
       /* The far one comes forward as it turns, and both go back when its back is to you, or the body would hide them. */
       const around = 1.3 - 0.7 * reach - 0.75 * clamp(g * Math.sin(facingYaw), 0, 0.6) * Math.max(0, Math.cos(facingYaw)) + 0.42 * away
-      const high = -0.13 - 0.1 * Math.max(0, reach) + 0.1 * smooth(0.6, 1.8, out) - 0.55 * melt
+      /* Under a scarf it hangs a little lower, so the cloth lies over its shoulder. */
+      const high = (this.wrapped ? -0.2 : -0.13) - 0.1 * Math.max(0, reach) + 0.1 * smooth(0.6, 1.8, out) - 0.55 * melt
       const q = Math.sqrt(1 - high * high)
       const at = this.seat(form([Math.sin(around) * q * g, high, Math.cos(around) * q]))
+      const set = 0.9 + (this.wrapped ? 0.17 * Math.max(0, reach) : 0)
       M[PART.armL + right] = all(
-        body, move(at[0] * 0.9, at[1] + 0.03, at[2] * 0.9), turn(0, g * around, 0), turn(-0.3 - Math.max(-0.1, out) * 1.3 - melt * 0.75, 0, 0),
+        body, move(at[0] * set, at[1] + 0.03, at[2] * set), turn(0, g * around, 0), turn(-0.3 - Math.max(-0.1, out) * 1.3 - melt * 0.75, 0, 0),
         turn(0, 0, -g * (reach * 0.78 + 0.04)), move(0, -0.2 * limbs, 0),
       )
       R[PART.armL + right] = [0.178 * limbs * arms, 0.275 * limbs, 0.17 * limbs * arms]

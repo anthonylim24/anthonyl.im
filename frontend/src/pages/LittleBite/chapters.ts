@@ -51,7 +51,7 @@ export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: S
     /* These words hang from the top, and it stands under them. */
     const head = panel.top + panel.height
     const R = Math.max(48, Math.min((h - head - 12) / (ABOVE + BELOW), w * 0.3, 190))
-    return { x: w * 0.5, y: head + R * ABOVE, R }
+    return { x: w * 0.5, y: head + R * ABOVE, R, air: { left: 0, right: w, top: head } }
   }
   if (w >= WIDE) {
     const onLeft = panel.left + panel.width / 2 < w / 2
@@ -59,17 +59,18 @@ export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: S
     const room = free[1] - free[0]
     const R = Math.min(room / (2 * ASIDE), (h - 40) / (ABOVE + BELOW + 0.55), 300) * (id === 'photo' ? 0.62 : 1)
     const x = free[0] + room / 2
-    return { x, y: id === 'photo' ? h - R * 2.05 : h - R * (BELOW + 0.34), R }
+    return { x, y: id === 'photo' ? h - R * 2.05 : h - R * (BELOW + 0.34), R, air: { left: free[0], right: free[1], top: 0 } }
   }
   const head = id === 'hero' ? panel.top + panel.height : 16
   const foot = id === 'hero' ? h - 104 : panel.top
   const room = Math.max(120, foot - head)
+  const air = { left: 0, right: w, top: head }
   if (id === 'photo') {
     const R = Math.min(w * 0.165, room / 5.2)
-    return { x: w / 2, y: foot - R * 1.96, R }
+    return { x: w / 2, y: foot - R * 1.96, R, air }
   }
   const R = Math.min(w * 0.3, room / (ABOVE + BELOW))
-  return { x: w / 2, y: foot - R * (BELOW - 0.12), R }
+  return { x: w / 2, y: foot - R * (BELOW - 0.12), R, air }
 }
 
 /** Where the opening's stills were painted with the creature. `scripts/littlebite/stills.mjs` paints them at these sizes. */

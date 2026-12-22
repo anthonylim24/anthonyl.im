@@ -3,7 +3,7 @@ import type { Morsel } from './coat'
 import { compile, EYE_DISTANCE, type View } from './gl'
 import { lightAt } from './light'
 import { clamp, lerp, pick, Spring, unit, type Vec3 } from './math'
-import { AIR, Motes } from './motes'
+import { AIR, Motes, type Air } from './motes'
 import { Minis, TABLE, type MiniArt } from './mini'
 import { Nib, type Touch } from './nib'
 import { CREATURE, HAIRS, Painter } from './painter'
@@ -18,6 +18,8 @@ export interface Place {
   x: number
   y: number
   R: number
+  /** The sky around it that has no words over it. A side at the screen's edge is open. */
+  air?: Air
 }
 
 /** A food the stage can draw. */
@@ -176,8 +178,10 @@ export class Stage {
     this.draw()
   }
   private places: readonly Place[] = []
+  private air: Air | null = null
 
-  stand({ x, y, R }: Place, at?: 'once') {
+  stand({ x, y, R, air }: Place, at?: 'once') {
+    this.air = air ?? null
     this.x.to = x
     this.y.to = y
     this.R.to = R
@@ -223,6 +227,7 @@ export class Stage {
   dress(garment: Garment) {
     if (!this.wardrobe.put(garment)) return
     this.nib.tucked = garment === 'hat'
+    this.nib.wrapped = garment === 'scarf'
     if (garment !== 'none') this.nib.kick(1.8, 1.6)
     this.draw()
   }
@@ -772,7 +777,7 @@ export class Stage {
     const { nib, motes, view } = this
     const awake = nib.mood !== 'sleep'
     const night = this.hour.v > 18.8 || this.hour.v < 6.6
-    if (!this.calm) motes.visit(dt, awake && !night && !this.unwell && !this.busy, view)
+    if (!this.calm) motes.visit(dt, awake && !night && !this.unwell && !this.busy, view, this.air)
     if (!awake) {
       nib.lookX = nib.lookY = 0
       this.snore -= dt
