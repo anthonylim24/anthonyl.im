@@ -70,6 +70,7 @@ export const PHOTO = {
   total: (kcal: number) => `About ${kcal.toLocaleString('en-US')} kcal`,
   note: 'Estimates. You can fix any name or amount before feeding.',
   feed: 'Feed Nib',
+  soon: 'Coming up',
   eating: 'Eating',
   again: 'Play it again',
   lines: { look: 'Let me look.', lift: 'Look at them go.', serve: 'Careful, careful.', ready: 'All this for me?', feed: 'Bring it in.', done: 'That was breakfast.' },

@@ -13,7 +13,8 @@ const TOTAL = PHOTO_FOODS.reduce((n, f) => n + f.kcal, 0)
 
 /** The scan, played by the scene. The panel keeps the score: which step it is on, what was found, and what is eaten. */
 export function Photo({ show }: { show: Show }) {
-  const { photo, tasted, scene, feedPhoto, replayPhoto } = show
+  const { photo, asked, tasted, scene, feedPhoto, replayPhoto } = show
+  const taken = asked || photo === 'feed'
   const step = photo === null || photo === 'look' ? 0 : photo === 'lift' || photo === 'serve' || photo === 'ready' ? 1 : 2
   const found = photo !== null && photo !== 'look'
   return (
@@ -45,8 +46,8 @@ export function Photo({ show }: { show: Show }) {
             {PHOTO.again}
           </button>
         ) : (
-          <button type="button" onClick={feedPhoto} disabled={scene === 'live' && photo !== 'ready'} {...sx(button.base, button.main, ring.base, styles.feed)}>
-            {photo === 'feed' ? PHOTO.eating : PHOTO.feed}
+          <button type="button" onClick={feedPhoto} aria-disabled={taken || undefined} {...sx(button.base, button.main, ring.base, taken && styles.taken)}>
+            {photo === 'feed' ? PHOTO.eating : asked ? PHOTO.soon : PHOTO.feed}
             <span {...sx(styles.total)}>{PHOTO.total(TOTAL)}</span>
           </button>
         )}
@@ -118,7 +119,7 @@ const styles = stylex.create({
   picture: { width: '34px', height: '34px', objectFit: 'contain' },
   kcal: { fontWeight: 500, color: 'var(--lb-soft)' },
   foot: { display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: '10px' },
-  feed: { opacity: { default: 1, ':disabled': 0.6 } },
+  taken: { opacity: 0.6, cursor: 'default' },
   total: { fontFamily: 'var(--lb-body)', fontWeight: 700, fontSize: '0.9375rem', letterSpacing: 0 },
   note: { textAlign: 'center' },
 })

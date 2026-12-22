@@ -60,6 +60,10 @@ export function useShow(calm: boolean) {
   const [visit] = useState(lastVisit)
   const [fed, setFed] = useState<readonly FoodId[]>(visit?.fed ?? [])
   const [photo, setPhoto] = useState<PhotoStep | null>(visit?.tasted.length ? 'done' : null)
+  /** Whether the visitor has asked for the breakfast to be eaten. It holds through loading, the show and a change of motion. */
+  const [asked, setAsked] = useState(false)
+  const scanning = useRef<Stage | null>(null)
+  const finished = useRef(-Infinity)
   const [tasted, setTasted] = useState<readonly string[]>(visit?.tasted ?? [])
   const [eaten, setEaten] = useState(0)
   const [week, setWeek] = useState<SampleWeek>(SAMPLE_WEEKS[0])
@@ -151,6 +155,34 @@ export function useShow(calm: boolean) {
     else s?.feel({ mood: 'thriving' })
   })
 
+  /** All of the breakfast at once, for when there is no show to eat it in. */
+  const finish = () => {
+    const all = PHOTO_FOODS.map((f) => f.id)
+    const { food, plants } = own(fed, all)
+    finished.current = performance.now()
+    setPhoto('done')
+    setAsked(false)
+    setTasted(all)
+    stage.current?.wear(food, plants)
+  }
+  const onScanned = useLatestCallback((how: 'playing' | 'failed') => {
+    if (how === 'failed') {
+      setPhoto('ready')
+      if (asked) finish()
+    } else if (asked || photo === 'feed') {
+      stage.current?.feedScan()
+    }
+  })
+  const play = async () => {
+    const s = stage.current
+    if (!s) return
+    scanning.current = s
+    const how = await s.scan(SCAN)
+    if (how === 'dropped' || stage.current !== s) return
+    scanning.current = null
+    onScanned(how)
+  }
+
   /** Sets the scene for the chapter the page has come to. */
   const enter = useLatestCallback((at?: 'once') => {
     const s = stage.current
@@ -170,7 +202,7 @@ export function useShow(calm: boolean) {
       layTable()
     } else if (chapter === 'photo') {
       wearOwn(true)
-      if (photo === null || (at && photo !== 'done')) void s.scan(SCAN)
+      if (photo === null || (at && photo !== 'done')) void play()
     } else {
       const ids = WEEK_LIST
       s.wear(ids.map((id, i) => morsel(id, `week-${i}`)), plantsIn(ids), true)
@@ -211,6 +243,9 @@ export function useShow(calm: boolean) {
   const onPhoto = useLatestCallback((step: PhotoStep) => {
     setPhoto(step)
     setLine(PHOTO.lines[step])
+    if (step !== 'done') return
+    finished.current = performance.now()
+    setAsked(false)
   })
   const onSay = useLatestCallback((words: string) => setLine(words))
   const onLost = useLatestCallback(() => {
@@ -249,6 +284,7 @@ export function useShow(calm: boolean) {
       else clearTimeout(idle)
       stage.current?.destroy()
       stage.current = null
+      scanning.current = null
       setScene('waiting')
     }
   }, [calm, visitorHour, onEaten, onLost, onPhoto, onSay, opening])
@@ -278,9 +314,12 @@ export function useShow(calm: boolean) {
   /* ── Following the scroll ────────────────────────────────── */
 
   const leave = useLatestCallback((from: ChapterId) => {
-    if (from !== 'photo' || photo === null || photo === 'done') return
-    // Scrolling on only skips the show: the meal is eaten either way.
+    if (from !== 'photo' || photo === 'done') return
+    scanning.current = null
     stage.current?.endScan()
+    if (photo === null && !asked) return
+    // Scrolling on only skips the show: the meal is eaten either way.
+    setAsked(false)
     setPhoto('done')
     setTasted(PHOTO_FOODS.map((f) => f.id))
   })
@@ -353,56 +392,83 @@ export function useShow(calm: boolean) {
 
   /* ── What the sections can ask for ───────────────────────── */
 
-  /** Whether the last press on a food was a drag. The browser ends one with a click, which must not feed it as well. */
-  const dragged = useRef(false)
+  /** When a press on a food was last answered. The browser ends one with a click, which must not feed it as well. */
+  const answered = useRef(-Infinity)
   const pick = (id: FoodId, event: MouseEvent) => {
-    if (event.detail && dragged.current) return
+    if (event.detail && event.timeStamp - answered.current < 400) return
     feed(id)
   }
   const feed = (id: FoodId) => {
     if (stage.current?.serve(id)) return
-    if (scene === 'live') return
+    if (stage.current) return onEaten([id])
     setFed([...fed, id].slice(-18))
     setLine(MENU.find((m) => m.id === id)?.line ?? '')
   }
-  /** Follows a food from the grass to wherever it is let go. */
-  const carry = (event: PointerEvent<HTMLElement>) => {
-    dragged.current = false
-    const box = canvas.current?.getBoundingClientRect()
-    if (!box || !stage.current?.down(event.pointerId, event.clientX - box.left, event.clientY - box.top)) return
+  /** Follows a food from the grass to wherever it is let go. Before the scene is up, only where it lands counts. */
+  const carry = (food: FoodId, event: PointerEvent<HTMLElement>) => {
+    if (event.button) return
     const id = event.pointerId
     const held: HTMLElement = event.currentTarget
     held.setPointerCapture(id)
+    const [x0, y0] = [event.clientX, event.clientY]
+    const place = (e: { clientX: number; clientY: number }) => {
+      const box = canvas.current?.getBoundingClientRect()
+      return [e.clientX - (box?.left ?? 0), e.clientY - (box?.top ?? 0)] as const
+    }
+    let holder: Stage | null = null
+    const take = (e: { clientX: number; clientY: number }) => {
+      if (holder === stage.current) return
+      holder = stage.current?.grab(id, food, ...place(e)) ? stage.current : null
+    }
+    take(event)
+    let moved = false
     const done = new AbortController()
     const on = (name: 'pointermove' | 'pointerup' | 'pointercancel', run: (e: globalThis.PointerEvent) => void) =>
       held.addEventListener(name, (e) => {
         if (e.pointerId === id) run(e)
       }, { signal: done.signal })
-    const drop = (cancelled: boolean) => {
-      done.abort()
-      stage.current?.up(id, cancelled)
-    }
     on('pointermove', (e) => {
-      if (Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) > 8) dragged.current = true
-      stage.current?.move(id, e.clientX - box.left, e.clientY - box.top, false)
+      moved ||= Math.hypot(e.clientX - x0, e.clientY - y0) > 8
+      take(e)
+      holder?.move(id, ...place(e), false)
     })
-    on('pointerup', () => drop(false))
-    on('pointercancel', () => drop(true))
+    on('pointerup', (e) => {
+      done.abort()
+      if (holder && holder === stage.current) {
+        if (holder.up(id, false) || moved) answered.current = e.timeStamp
+        return
+      }
+      if (!moved) return
+      answered.current = e.timeStamp
+      const l = layout.current ?? measure()
+      if (!l?.chapters[0]) return
+      const nib = placeFor(l.chapters[0], l.screen)
+      const [x, y] = place(e)
+      if (Math.hypot(x - nib.x, y - nib.y) < nib.R * 1.1) feed(food)
+    })
+    on('pointercancel', () => {
+      done.abort()
+      holder?.up(id, true)
+    })
   }
   const pet = () => {
     if (stage.current) stage.current.pet()
     else setLine('Right there. Yes.')
   }
   const feedPhoto = () => {
-    if (stage.current) return stage.current.feedScan()
-    setPhoto('done')
-    setTasted(PHOTO_FOODS.map((f) => f.id))
+    if (asked || photo === 'feed') return
+    setAsked(true)
+    if (stage.current?.feedScan() || (stage.current && scanning.current === stage.current)) return
+    finish()
   }
   const replayPhoto = () => {
+    /* The button that feeds becomes this one, so the second half of a double click would undo the meal. */
+    if (performance.now() - finished.current < 700) return
+    setAsked(false)
     setTasted([])
     const { food, plants } = own(fed, [])
     stage.current?.wear(food, plants, false)
-    void stage.current?.scan(SCAN)
+    void play()
   }
   const turnSound = () => {
     setSound(!sound)
@@ -410,7 +476,7 @@ export function useShow(calm: boolean) {
   }
 
   const show = {
-    calm, scene, chapter, visitorHour, line, fed, pick, carry, pet, photo, tasted, feedPhoto, replayPhoto, eaten, week, setWeek, age, setAge, ages: AGES,
+    calm, scene, chapter, visitorHour, line, fed, pick, carry, pet, photo, asked, tasted, feedPhoto, replayPhoto, eaten, week, setWeek, age, setAge, ages: AGES,
     wearable, setWearable, sound, turnSound,
   }
   return { show, root, canvas, stage }

@@ -8,7 +8,7 @@ import { Minis, TABLE, type MiniArt } from './mini'
 import { Nib, type Touch } from './nib'
 import { CREATURE, HAIRS, Painter } from './painter'
 import { Photo, type Found, type PhotoStep, type Room } from './photo'
-import { GROUND, Piece, type Eater } from './piece'
+import { GROUND, Piece, type Eater, type Phase } from './piece'
 import { voice } from './voice'
 import { CLOTHES, Wardrobe, type Garment } from './wear'
 import { BLADES, MEADOW, spanOf, World } from './world'
@@ -54,6 +54,12 @@ const LEVELS: readonly (readonly [hair: number, grass: number, sharp: number])[]
 /** A frame that takes longer than this is late, in seconds. */
 const LATE = 0.0215
 
+const EATING: readonly Phase[] = ['swell', 'fly', 'bite']
+/** When a food can be picked up or served. */
+const LOOSE: readonly Phase[] = ['stand', 'sprout', 'held', 'return']
+/** A press shorter than this, in milliseconds, that strays less than this, in pixels, was meant as a tap. */
+const TAP = { ms: 350, px: 18 }
+
 const picture = async (src: string) => {
   const image = new Image()
   image.src = src
@@ -97,7 +103,9 @@ export class Stage {
   private idle = 3
   private snore = 0
   private stroked: { id: number; x: number; y: number; x0: number; y0: number; moved: number; began: number; last: number; on: Touch | null; joy: number; purred: number } | null = null
-  private carried: { piece: Piece; id: number; x0: number; y0: number; moved: boolean } | null = null
+  /** The food in the visitor's hand. It has no piece until there is one to hold: it may still be loading, or growing back. */
+  private carried: { food: string; piece: Piece | null; id: number; x: number; y: number; x0: number; y0: number; moved: boolean; began: number } | null = null
+  private scans = 0
   private boops = 0
   private timers = new Set<number>()
 
@@ -239,13 +247,16 @@ export class Stage {
 
   /** Sets foods out in the grass. Each stands where its `spot` is on screen, `wide` pixels across. */
   async lay(dishes: readonly { dish: Dish; x: number; y: number; wide: number }[]) {
-    const arts = await Promise.all(dishes.map(({ dish }) => this.art(dish)))
+    const arts = await Promise.all(dishes.map(({ dish }) => this.art(dish).catch(() => null)))
     if (this.gone) return
     const home: Place = { x: this.x.to, y: this.y.to, R: this.R.to }
     dishes.forEach(({ dish, x, y, wide }, i) => {
+      const art = arts[i]
+      if (!art) return this.lack(dish.id)
+      this.missing.delete(dish.id)
       let piece = this.table.find((p) => p.id === dish.id)
       const isNew = !piece
-      piece ??= new Piece(dish.id, arts[i], dish.crumbs.map((c) => unit(c)), i)
+      piece ??= new Piece(dish.id, art, dish.crumbs.map((c) => unit(c)), i)
       /* As near as the grass is at that height on the screen. */
       const w = clamp((-GROUND * home.R) / Math.max(1, y + wide * 0.4 - home.y), 0.36, 0.76)
       const z = (1 - w) * EYE_DISTANCE
@@ -255,7 +266,7 @@ export class Stage {
       if (isNew) {
         piece.flat = true
         this.table.push(piece)
-        this.after(this.calm ? 0 : i * 70, () => this.tableOut && piece?.sprout())
+        this.after(this.calm ? 0 : i * 70, () => piece && this.regrow(piece))
       }
     })
     this.draw()
@@ -272,21 +283,47 @@ export class Stage {
     this.draw()
   }
 
-  /** Feeds one of the foods in the grass. False when it is busy being eaten. */
+  private regrow(piece: Piece) {
+    if (!this.tableOut || piece.phase !== 'kept') return
+    piece.sprout()
+    this.draw()
+  }
+
+  /** A food whose pictures would not load. Whoever asked for it already is still fed. */
+  private lack(id: string) {
+    this.missing.add(id)
+    if (!this.waiting.includes(id)) return
+    this.waiting = this.waiting.filter((w) => w !== id)
+    this.on.eaten([id])
+  }
+  private readonly missing = new Set<string>()
+
+  /**
+   * Feeds one of the foods in the grass: now, or as soon as the mouth is free and the food is there. A request is never
+   * lost. False only when this scene has no such food to give.
+   */
   serve(id: string) {
-    const piece = this.table.find((p) => p.id === id)
-    if (!piece || !['stand', 'sprout', 'held', 'return'].includes(piece.phase)) return false
+    if (this.missing.has(id)) return false
     this.rouse()
-    if (this.table.some((p) => p !== piece && ['swell', 'fly', 'bite'].includes(p.phase))) {
-      this.waiting.push(piece)
-      return true
-    }
-    piece.serve()
-    voice.whoosh()
+    if (!this.waiting.includes(id)) this.waiting.push(id)
+    this.next()
     this.draw()
     return true
   }
-  private waiting: Piece[] = []
+  /** Foods asked for and not begun, oldest first. */
+  private waiting: string[] = []
+
+  private next() {
+    if (!this.waiting.length || this.table.some((p) => EATING.includes(p.phase))) return
+    for (const id of this.waiting) {
+      const piece = this.table.find((p) => p.id === id)
+      if (!piece || piece === this.carried?.piece || !LOOSE.includes(piece.phase)) continue
+      this.waiting = this.waiting.filter((w) => w !== id)
+      piece.serve()
+      voice.whoosh()
+      return
+    }
+  }
   private tableOut = true
 
   /** Throws a food from a point on screen. They are eaten one at a time, and a pile-up is dropped. */
@@ -308,10 +345,14 @@ export class Stage {
   }
 
   /** Puts a photo behind the creature and plays the scan. */
-  async scan(scan: Scan, still = false) {
-    const [image, ...pictures] = await Promise.all([picture(scan.photo), ...scan.found.flatMap((f) => [picture(f.picture), picture(f.relief)])])
-    if (this.gone) return
+  async scan(scan: Scan, still = false): Promise<'playing' | 'dropped' | 'failed'> {
     this.endScan()
+    const mine = this.scans
+    const pictures = await Promise.all([scan.photo, ...scan.found.flatMap((f) => [f.picture, f.relief])].map(picture)).catch(() => null)
+    if (this.gone || mine !== this.scans) return 'dropped'
+    if (!pictures) return 'failed'
+    const image = pictures.shift()
+    if (!image) return 'failed'
     const found: Found[] = scan.found.map((f, i) => {
       const [face, relief] = [pictures[i * 2], pictures[i * 2 + 1]]
       return { id: f.food, box: f.box, image: face, piece: new Piece(f.id, this.artOf(face, relief), f.crumbs.map((c) => unit(c)), i) }
@@ -333,6 +374,7 @@ export class Stage {
     if (still || this.calm) photo.skip(this.room)
     this.on.photo(photo.step)
     this.draw()
+    return 'playing'
   }
 
   /** Where the scan's photo stands, on screen. */
@@ -341,17 +383,22 @@ export class Stage {
     this.room = { x: ((x - home.x) * k) / home.R, y: (-(y - home.y) * k) / home.R, w: (w * k) / home.R, half: (half * (1 - 2.2 / EYE_DISTANCE)) / home.R }
   }
 
+  /** Eats what the photo served, or will as soon as it has. False when there is no photo here. */
   feedScan() {
-    if (this.calm && this.photo) {
+    if (!this.photo) return false
+    if (this.calm) {
       this.on.eaten([...new Set(this.photo.found.map((f) => f.id))])
       this.endScan()
       this.on.photo('done')
-      return
+      return true
     }
-    this.photo?.feed()
+    this.photo.feed()
+    return true
   }
 
+  /** Puts the photo away, and calls off one still loading. */
   endScan() {
+    this.scans++
     this.photo?.close()
     this.photo = null
     this.world.mat = [0, 0, 0, 0]
@@ -398,14 +445,35 @@ export class Stage {
     })
   }
 
+  /** Takes a food in hand by name. False only when this scene has no such food. */
+  grab(id: number, food: string, x: number, y: number): boolean {
+    if (this.missing.has(food)) return false
+    this.rouse()
+    this.carried?.piece?.begin('return')
+    this.carried = { food, piece: null, id, x, y, x0: x, y0: y, moved: false, began: performance.now() }
+    return true
+  }
+
+  /** Brings the food in hand up off the grass once it is there to lift. */
+  private lift() {
+    const held = this.carried
+    if (!held?.moved) return
+    if (!held.piece) {
+      const piece = this.table.find((p) => p.id === held.food)
+      if (!piece || !LOOSE.includes(piece.phase)) return
+      this.waiting = this.waiting.filter((w) => w !== held.food)
+      held.piece = piece
+      piece.begin('held')
+      voice.boop()
+    }
+    held.piece.held = this.into(held.x, held.y - 18, 2.4)
+  }
+
   /** True when the touch is the scene's to keep. */
   down(id: number, x: number, y: number): boolean {
     this.rouse()
     const piece = this.under(x, y)
-    if (piece) {
-      this.carried = { piece, id, x0: x, y0: y, moved: false }
-      return true
-    }
+    if (piece) return this.grab(id, piece.id, x, y)
     const fly = this.motes.butterfly
     if (fly && Math.hypot(x - fly.x, y - fly.y) < 44) {
       fly.scared = true
@@ -421,12 +489,10 @@ export class Stage {
   move(id: number, x: number, y: number, hovering: boolean) {
     const held = this.carried
     if (held?.id === id) {
-      if (!held.moved && Math.hypot(x - held.x0, y - held.y0) > 8) {
-        held.moved = true
-        held.piece.begin('held')
-        voice.boop()
-      }
-      held.piece.held = this.into(x, y - 18, 2.4)
+      held.x = x
+      held.y = y
+      held.moved ||= Math.hypot(x - held.x0, y - held.y0) > 8
+      this.lift()
       this.draw()
       return
     }
@@ -466,20 +532,25 @@ export class Stage {
     }
   }
 
-  up(id: number, cancelled: boolean) {
+  /** True when letting go fed it. */
+  up(id: number, cancelled: boolean): boolean {
     const held = this.carried
     if (held?.id === id) {
       this.carried = null
-      if (!held.moved) {
-        if (!cancelled) this.serve(held.piece.id)
-        return
-      }
-      const at = this.at(held.piece.at)
       const mouth = this.at(this.nib.mouth())
-      if (cancelled || Math.hypot(at.x - mouth.x, at.y - mouth.y) > this.view.R * 1.1 || !this.serve(held.piece.id)) held.piece.begin('return')
+      const tapped = !held.moved || (performance.now() - held.began < TAP.ms && Math.hypot(held.x - held.x0, held.y - held.y0) < TAP.px)
+      /* Judged by the hand, not by the food trailing after it. */
+      const given = tapped || Math.hypot(held.x - mouth.x, held.y - 18 - mouth.y) < this.view.R * 1.1
+      const fed = !cancelled && given && this.serve(held.food)
+      if (!fed) held.piece?.begin('return')
       this.draw()
-      return
+      return fed
     }
+    this.release(id, cancelled)
+    return false
+  }
+
+  private release(id: number, cancelled: boolean) {
     const s = this.stroked
     if (!s || s.id !== id) return
     this.stroked = null
@@ -592,7 +663,7 @@ export class Stage {
   }
 
   private get busy() {
-    return this.photo !== null || this.carried !== null || this.tossed.length > 0 || this.table.some((p) => ['swell', 'fly', 'bite'].includes(p.phase))
+    return this.photo !== null || this.carried !== null || this.tossed.length > 0 || this.waiting.length > 0 || this.table.some((p) => EATING.includes(p.phase))
   }
 
   private readonly lost = (event: Event) => {
@@ -654,7 +725,9 @@ export class Stage {
       nib.over = o
       nib.act = null
     }
-    const eating = (p: Piece) => p.phase === 'swell' || p.phase === 'fly' || p.phase === 'bite'
+    this.lift()
+    this.next()
+    const eating = (p: Piece) => EATING.includes(p.phase)
     for (const piece of this.table) {
       const was = eating(piece)
       piece.step(dt, nib.t, this.eater, o)
@@ -669,9 +742,7 @@ export class Stage {
       if (was && piece.eaten) {
         this.on.eaten([piece.id])
         piece.clear()
-        this.after(900, () => this.tableOut && piece.phase === 'kept' && piece.sprout())
-        const next = this.waiting.shift()
-        if (next) next.serve()
+        this.after(900, () => this.regrow(piece))
       }
     }
     const [next] = this.tossed
@@ -684,7 +755,7 @@ export class Stage {
         this.on.eaten([next.id])
       }
     }
-    if (this.carried?.moved) {
+    if (this.carried?.moved && this.carried.piece) {
       const at = this.at(this.carried.piece.at)
       const mouth = this.at(nib.mouth())
       const near = clamp(1.5 - (Math.hypot(at.x - mouth.x, at.y - mouth.y) / this.view.R) * 0.62, 0.18, 1)
@@ -710,7 +781,7 @@ export class Stage {
       }
       return
     }
-    if (this.busy || this.stroked) return
+    if (this.busy || this.stroked?.on) return
     this.gaze -= dt
     if (this.gaze < 0) {
       this.gaze = 1.2 + Math.random() * 2.6

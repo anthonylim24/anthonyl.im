@@ -57,6 +57,7 @@ export class Photo {
   private queue: Piece[] = []
   private now: Piece | null = null
   private gap = 0
+  private wanted = false
   private tray = { w: 1, h: 1 }
   private from: { at: Vec3; w: number; h: number } | null = null
   private readonly states: { start: number; phase: 'wait' | 'swell' | 'ride' | 'rise' | 'free'; t: number; p0: Vec3; s0: number; s1: number }[]
@@ -114,8 +115,13 @@ export class Photo {
     this.go('ready')
   }
 
+  /** Eats the meal. Asked early, it hurries the show along and eats as soon as the food is down. */
   feed() {
-    if (this.step !== 'ready') return
+    if (this.step === 'feed' || this.step === 'done') return
+    if (this.step !== 'ready') {
+      this.wanted = true
+      return
+    }
     this.queue = this.found.map((f) => f.piece)
     for (const p of this.queue) p.pace = 0.72
     this.go('feed')
@@ -135,6 +141,7 @@ export class Photo {
 
   update(dt: number, now: number, room: Room, eater: Eater, o: Pose) {
     const { calm } = eater
+    if (this.wanted && this.step !== 'feed') dt *= 1.8
     this.t += dt
     const leaving = this.step === 'feed' && !this.queue.length && !this.now && this.found.every((f) => f.piece.eaten)
     this.show = calm ? Number(!leaving) : clamp(this.show + dt * (leaving ? -2.6 : 2.6))
@@ -146,7 +153,7 @@ export class Photo {
 
     if (this.step === 'lift' && this.states.every((s) => s.phase === 'ride') && this.t > 0.6) this.go('serve')
     if (this.step === 'serve' && this.t > (calm ? 0 : 1.75) && this.states.every((s) => s.phase === 'free')) this.go('ready')
-    if (this.step === 'ready' && this.t > PATIENCE) this.feed()
+    if (this.step === 'ready' && (this.wanted || this.t > PATIENCE)) this.feed()
     if (this.step === 'feed') this.eatNext(dt)
     if (leaving && this.show === 0) this.go('done')
     this.watch(eater, o)
