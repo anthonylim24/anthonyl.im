@@ -114,9 +114,9 @@ vec3 live(vec3 p, int part) {
     vec3 m = vec3(abs(p.x), p.yz), q = p - vec3(0.0, -0.5, 0.78);
     p.z += uBelly * exp(-dot(q, q) * 2.4);
     if (uCheek > 0.001) {
-      q = (m - vec3(0.44, -0.13, 0.74)) * vec3(1.0, 1.12, 1.0);
-      float w = exp(-dot(q, q) * 11.0) * smoothstep(0.02, 0.24, m.x) * uCheek * (0.95 + 0.05 * sign(p.x) * uCheekS);
-      p += vec3(sign(p.x) * 0.15, 0.0, 0.25) * w;
+      q = m - vec3(0.57, -0.03, 0.68);
+      float w = exp(-dot(q, q) * 13.0) * smoothstep(0.18, 0.42, m.x) * uCheek * (0.95 + 0.05 * sign(p.x) * uCheekS);
+      p += vec3(sign(p.x) * 0.15, 0.02, 0.22) * w;
     }
     float h = clamp((p.y + 1.0) * 0.5, 0.0, 1.3);
     p.xz *= 1.0 + uMelt * (0.5 * pow(1.0 - min(1.0, h), 1.4));
@@ -144,8 +144,8 @@ vec3 liveN(vec3 n, vec3 p, int part) {
   if (part == 0) {
     n = vec3(n.x / (1.0 + 0.3 * uMelt), n.y / (1.0 - 0.4 * uMelt), n.z / (1.0 + 0.3 * uMelt));
     if (uCheek > 0.001) {
-      vec3 q = (vec3(abs(p.x), p.yz) - vec3(0.44, -0.13, 0.74)) * vec3(1.0, 1.12, 1.0);
-      n += vec3(sign(p.x) * q.x, q.y, 0.0) * exp(-dot(q, q) * 11.0) * smoothstep(0.02, 0.24, abs(p.x)) * uCheek * 4.4;
+      vec3 q = vec3(abs(p.x), p.yz) - vec3(0.57, -0.03, 0.68);
+      n += vec3(sign(p.x) * q.x, q.y, 0.0) * exp(-dot(q, q) * 13.0) * smoothstep(0.18, 0.42, abs(p.x)) * uCheek * 4.6;
     }
   } else if (part == 1 || part == 2) {
     float a = (uTip * 0.85 + max(0.0, -uPerk) * 1.5) * smoothstep(-0.02, 0.30, p.y), c = cos(a), s = sin(a);
@@ -252,7 +252,10 @@ void main() {
     rim = front * smoothstep(1.35, 0.9, e) * seen;
   } else if (part < 3)
     L *= mix(0.8, 1.0, aN.w) * (guard ? mix(1.0, uTuft, 0.6) : mix(1.0, uTuft, aRnd.y * aRnd.y));
-  L *= 1.0 + uDecay * (guard ? 0.75 : 0.22);
+  /* A sole is a smooth pad, and the pile thins into it. */
+  float pad = part > 4 ? smoothstep(-0.55, 0.1, q0.y) : 1.0;
+  L *= pad;
+  L *= 1.0 + uDecay * (guard ? 0.75 : 0.22) * (part == 0 ? smoothstep(-0.95, -0.55, q0.y) : 1.0);
   mat3 R = mat3(M[part]);
   float sc = length(R[1]);
   vec3 rr = part > 2 ? rad[part] : vec3(1.0), q = live(q0 * rr, part), n0 = part > 2 ? aN.xyz / rr : liveN(aN.xyz, q0, part);
@@ -298,7 +301,7 @@ void main() {
   vec3 T = normalize(p2 - p + 1e-6), V = normalize(vec3(0.0, 0.0, cam.w) - p),
        side = normalize(cross(T, V) + 1e-6);
   float w = k.y * uWidth * sc * (1.0 - t * t * 0.45) * (0.75 + aRnd.y * 0.5) * (guard ? 0.66 : 1.0) * mix(1.0, 0.62, near) * (1.0 - edge * 0.5);
-  w = max(w, 0.55 / cam.z);
+  w = max(w * mix(0.4, 1.0, pad), 0.55 / cam.z);
   p += side * aV.y * w * step(0.001, L);
   gl_Position = proj(p);
   if (fade && on)
@@ -330,8 +333,8 @@ out vec4 o;
 ` + FURLIT + /* glsl */ `
 
 void main() {
-  /* Every ribbon is a tuft of three fine hairs, each with its own length, so the pile is three times as dense as it is drawn. */
-  float x = (vA * 0.5 + 0.5) * 3.0, id = floor(clamp(x, 0.0, 2.99)), r1 = fract(sin(id * 12.99 + vI) * 437.58), r2 = fract(r1 * 57.31);
+  /* Every ribbon is a tuft of four fine hairs, each with its own length, so the pile is four times as dense as it is drawn. */
+  float x = (vA * 0.5 + 0.5) * 4.0, id = floor(clamp(x, 0.0, 3.99)), r1 = fract(sin(id * 12.99 + vI) * 437.58), r2 = fract(r1 * 57.31);
   float along = vt / (0.62 + 0.38 * r1), half_ = 0.52 * sqrt(max(0.0, 1.0 - along * along * 0.96));
   float px = fwidth(x), a = clamp((half_ - abs(x - id - 0.5 - (r2 - 0.5) * 0.3 * vt)) / max(px, 0.02) + 0.5, 0.0, 1.0) * step(along, 1.0);
   a = mix(a, max(a, 0.75), smoothstep(0.35, 0.0, vt));
@@ -404,6 +407,11 @@ void main() {
   c = lin(sick(c));
   float k = clamp(dot(n, uSun) * 0.62 + 0.38, 0.0, 1.0);
   vec3 col = c * (uKey * k * k * mix(0.30, 1.0, vL) * mix(0.6, 1.0, vG) + amb(n) * 0.62 * vG);
+  /* Bare skin on a limb takes the same bounce and rim as the pile beside it. */
+  if (vQ.z < -5.0) {
+    vec3 v = normalize(vec3(0.0, 0.0, cam.w) - vP);
+    col += c * (uGround * max(0.0, -n.y) * 0.55 + (uSky * 0.55 + uKey * vec3(1.0, 0.68, 0.36)) * pow(1.0 - max(0.0, dot(n, v)), 2.6) * 0.8) * vG;
+  }
   o = vec4(film(col * vec3(1.07, 0.93, 0.87)) * uFade, uFade);
 }
 `] as const;
@@ -726,9 +734,9 @@ void main() {
   float d = cam.w - z, y = terr(g);
   float cl = n2(g * 2.3) * 0.6 + n2(g * 0.7 + 5.0) * 0.6,
         H = (0.13 + 0.17 * aR.x * aR.x + 0.15 * cl) * (1.0 - uGloom * 0.12);
-  float r = length((g - vec2(0.0, 0.42)) * vec2(1.0, 0.92)) / min(1.1, length(M[0][1].xyz));
+  float r = length((g - vec2(0.0, 0.62)) * vec2(1.0, 0.72)) / min(1.1, length(M[0][1].xyz));
   float press = smoothstep(0.6, 1.5, r + (aR.y - 0.5) * 0.5);
-  H *= mix(0.3, 1.0, press);
+  H *= mix(0.2, 1.0, press);
   float stood = spotted(g - vec2(0.0, 0.03), 1.0);
   H *= mix(0.02, 1.0, stood) * mix(1.0, 0.55,
                                    (1.0 - smoothstep(0.0, 0.55, abs(g.y - uMat.x - uMat.z - 0.25))) *

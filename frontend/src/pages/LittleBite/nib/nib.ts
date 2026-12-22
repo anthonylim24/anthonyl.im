@@ -211,7 +211,7 @@ export class Nib {
     const sy = p.sy.v + breath - decay * 0.05
     const sx = p.sx.v - breath * 0.5 + decay * 0.02
 
-    const root = all(turn(0.05, 0, 0), move(0, 0.06 + p.hop.v - (1 - s) * 0.97, 0), size(s))
+    const root = all(turn(0.05, 0, 0), move(0, 0.14 + p.hop.v - (1 - s) * 0.97, 0), size(s))
     const facingYaw = p.yaw.v + this.spin
     const feet = all(root, turn(0, facingYaw * (this.spin ? 1 : 0.6), 0))
     /* It leans from the feet, all in one piece. */
@@ -230,7 +230,8 @@ export class Nib {
       /* An arm this short can't cross the belly, so it slides round to the front. */
       const reach = clamp(right ? p.ar.v : p.al.v, -0.3, 1.2)
       const out = right ? p.or.v : p.ol.v
-      const around = 1.3 - 0.7 * reach
+      /* The far one comes forward as it turns, or the body would hide all but the paw. */
+      const around = 1.3 - 0.7 * reach - 0.75 * clamp(g * p.yaw.v, 0, 0.6)
       const high = -0.13 - 0.1 * Math.max(0, reach) + 0.1 * smooth(0.6, 1.8, out) - 0.55 * melt
       const q = Math.sqrt(1 - high * high)
       const at = this.seat(form([Math.sin(around) * q * g, high, Math.cos(around) * q]))
@@ -240,11 +241,15 @@ export class Nib {
       )
       R[PART.armL + right] = [0.178 * limbs * arms, 0.275 * limbs, 0.17 * limbs * arms]
       const up = Math.max(0, g * p.foot.v)
-      M[PART.footL + right] = all(
-        feet, move(g * (0.4 + up * 0.14), -0.985 - p.hop.v * 0.1 + up * lift * 1.6, 0.2 + melt * 0.5),
-        turn(-p.hop.v * 0.5, g * 0.2, -g * up * 0.35 + (this.spin ? 0 : p.roll.v * 0.4)),
+      const step = all(
+        move(g * (0.41 + up * 0.05), -1.03 - p.hop.v * 0.1 + up * lift * 0.5, 0.3 - melt * 0.4 + decay * 0.2 + up * 0.12),
+        turn(-p.hop.v * 0.35, g * 0.2, g * up * 0.2 + (this.spin || up ? 0 : p.roll.v * 0.4)),
       )
-      R[PART.footL + right] = [0.225 * limbs, 0.135 * limbs, 0.29 * limbs]
+      /* A planted foot stays on the ground, and a lifted one goes with the body. */
+      const [down, off] = [all(feet, step), all(body, step)]
+      const free = smooth(0, 0.5, up)
+      M[PART.footL + right] = down.map((v, i) => lerp(v, off[i], free)) as Mat4
+      R[PART.footL + right] = [0.235 * limbs, 0.15 * limbs, 0.29 * limbs]
     }
 
     const tied = this.seat(TIE)
@@ -280,10 +285,11 @@ export class Nib {
   seat([x, y, z]: Vec3): Vec3 {
     const { melt, p } = this
     const g = Math.sign(x)
-    const near = (x * g - 0.44) ** 2 + ((y + 0.13) * 1.12) ** 2 + (z - 0.74) ** 2
-    const full = Math.exp(-near * 11) * smooth(0.02, 0.24, x * g) * p.cheek.v * (0.95 + 0.05 * g * this.chewSide)
+    const near = (x * g - 0.57) ** 2 + (y + 0.03) ** 2 + (z - 0.68) ** 2
+    const full = Math.exp(-near * 13) * smooth(0.18, 0.42, x * g) * p.cheek.v * (0.95 + 0.05 * g * this.chewSide)
     x += g * 0.15 * full
-    z += 0.25 * full
+    y += 0.02 * full
+    z += 0.22 * full
     const h = clamp((y + 1) / 2, 0, 1.3)
     const spread = 1 + melt * (0.5 * (1 - Math.min(1, h)) ** 1.4)
     return [x * spread + p.lean.v * h * h * 0.3, -1 + (y + 1) * (1 - 0.4 * melt), z * spread + p.nod.v * h * h * 0.3]
