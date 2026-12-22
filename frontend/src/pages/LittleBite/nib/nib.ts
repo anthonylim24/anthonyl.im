@@ -213,6 +213,7 @@ export class Nib {
 
     const root = all(turn(0.05, 0, 0), move(0, 0.14 + p.hop.v - (1 - s) * 0.97, 0), size(s))
     const facingYaw = p.yaw.v + this.spin
+    const away = smooth(0, 1, -Math.cos(facingYaw))
     const feet = all(root, turn(0, facingYaw * (this.spin ? 1 : 0.6), 0))
     /* It leans from the feet, all in one piece. */
     const body = all(root, move(0, -1, 0), turn(p.pitch.v + decay * 0.05, facingYaw, p.roll.v), size(sx, sy, sx), move(0, 1, 0))
@@ -230,8 +231,8 @@ export class Nib {
       /* An arm this short can't cross the belly, so it slides round to the front. */
       const reach = clamp(right ? p.ar.v : p.al.v, -0.3, 1.2)
       const out = right ? p.or.v : p.ol.v
-      /* The far one comes forward as it turns, or the body would hide all but the paw. */
-      const around = 1.3 - 0.7 * reach - 0.75 * clamp(g * p.yaw.v, 0, 0.6)
+      /* The far one comes forward as it turns, and both go back when its back is to you, or the body would hide them. */
+      const around = 1.3 - 0.7 * reach - 0.75 * clamp(g * Math.sin(facingYaw), 0, 0.6) * Math.max(0, Math.cos(facingYaw)) + 0.42 * away
       const high = -0.13 - 0.1 * Math.max(0, reach) + 0.1 * smooth(0.6, 1.8, out) - 0.55 * melt
       const q = Math.sqrt(1 - high * high)
       const at = this.seat(form([Math.sin(around) * q * g, high, Math.cos(around) * q]))
@@ -242,7 +243,7 @@ export class Nib {
       R[PART.armL + right] = [0.178 * limbs * arms, 0.275 * limbs, 0.17 * limbs * arms]
       const up = Math.max(0, g * p.foot.v)
       const step = all(
-        move(g * (0.41 + up * 0.05), -1.03 - p.hop.v * 0.1 + up * lift * 0.5, 0.3 - melt * 0.4 + decay * 0.2 + up * 0.12),
+        move(g * (0.41 + up * 0.05), -1.03 - p.hop.v * 0.1 + up * lift * 0.5, 0.3 - away * 0.36 - melt * 0.4 + decay * 0.2 + up * 0.12),
         turn(-p.hop.v * 0.35, g * 0.2, g * up * 0.2 + (this.spin || up ? 0 : p.roll.v * 0.4)),
       )
       /* A planted foot stays on the ground, and a lifted one goes with the body. */
