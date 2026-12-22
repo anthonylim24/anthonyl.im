@@ -201,10 +201,11 @@ export class Painter {
   dress(nib: Nib) {
     const { coat } = nib
     if (coat.version !== this.worn) {
+      /* The first coat goes on whole: there is none under it to grow through. */
+      this.growing = coat.growing && this.worn >= 0
       this.worn = coat.version
       this.cursor = 0
       this.began = nib.t
-      this.growing = coat.growing
       this.color(this.skin, nib, 0, this.skin.surface.count)
     }
     if (!this.dressing) return
