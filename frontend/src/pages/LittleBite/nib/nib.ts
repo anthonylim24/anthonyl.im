@@ -287,19 +287,22 @@ export class Nib {
     return clamp(Math.max(this.p.close.v, Math.sin(this.blink * Math.PI)))
   }
 
-  /** What lies under a point given in body radii from the center, or null. */
+  /** What lies under a point given in body radii from the center, or null. The topknot stands clear of the body, so it counts too. */
   touch(x: number, y: number): Touch | null {
     const m = this.M[PART.cast]
+    const c = apply(m, 0, 0, 0)
+    const wide = Math.hypot(m[4], m[5], m[6])
     const eye: Vec3 = [0, 0, 7]
     const ray = norm([x, y, -7])
-    const c = apply(m, 0, 0, 0)
-    const k = Math.hypot(m[4], m[5], m[6]) * 1.05
-    const q = eye.map((v, i) => v - c[i])
-    const b = dot(q, ray)
-    const h = b * b - dot(q, q) + k * k
-    if (h <= 0) return null
-    const s = -b - Math.sqrt(h)
-    const at = eye.map((v, i) => v + ray[i] * s) as Vec3
+    const meet = (middle: Vec3, k: number): Vec3 | null => {
+      const q = eye.map((v, i) => v - middle[i])
+      const b = dot(q, ray)
+      const h = b * b - dot(q, q) + k * k
+      return h > 0 ? (eye.map((v, i) => v + ray[i] * (-b - Math.sqrt(h))) as Vec3) : null
+    }
+    const knot = this.M[PART.knot]
+    const at = meet(c, wide * 1.05) ?? meet(this.topknot(), Math.hypot(knot[4], knot[5], knot[6]) * 0.3)
+    if (!at) return null
     const l = at.map((v, i) => v - c[i])
     return { at, d: norm([0, 1, 2].map((i) => l[0] * m[i * 4] + l[1] * m[i * 4 + 1] + l[2] * m[i * 4 + 2])) }
   }

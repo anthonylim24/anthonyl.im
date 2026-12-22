@@ -129,6 +129,8 @@ describe('the creature', () => {
     nib.still()
     expect(nib.touch(0, 0)?.d[2]).toBeGreaterThan(0.7)
     expect(nib.touch(3, 0)).toBeNull()
+    const [x, y, z] = nib.topknot()
+    expect(nib.touch((x * 7) / (7 - z), (y * 7) / (7 - z))?.d[1]).toBeGreaterThan(0.9)
   })
 
   it('only writes finite numbers into a pose', () => {
