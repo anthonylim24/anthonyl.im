@@ -8,6 +8,7 @@ import { greeting, nearestHour, openingHour, skyInk, skyTime } from '../hours'
 import scan from '../scan.manifest.json'
 import { SCREENS } from '../screens'
 import { pageAddress, sharePage } from '../share'
+import { readVisit } from '../visit'
 
 const onDisk = (path: string) => existsSync(resolve(process.cwd(), 'public', path.replace(/^\//, '')))
 
@@ -190,5 +191,19 @@ describe('pageAddress', () => {
     expect(pageAddress({ origin: 'https://example.test', pathname: '/preview/pr/7/littlebite' })).toBe(
       'https://example.test/preview/pr/7/littlebite',
     )
+  })
+})
+
+describe('coming back', () => {
+  it('picks a visit up where it was left', () => {
+    const visit = { y: 4200, fed: ['strawberry', 'donut'], tasted: ['eggs'], age: 1, wearable: 'hat' }
+    expect(readVisit(JSON.stringify(visit))).toEqual(visit)
+  })
+
+  it('drops what the page no longer knows, and starts over from nonsense', () => {
+    expect(readVisit(JSON.stringify({ y: -5, fed: ['gravel', 'taco', 7], tasted: ['spoon'], age: 9, wearable: 'cape' }))).toEqual({
+      y: 0, fed: ['taco'], tasted: [], age: 3, wearable: 'scarf',
+    })
+    for (const raw of [null, '', '{', '[]', '{"y":"top"}']) expect(readVisit(raw)).toBeNull()
   })
 })

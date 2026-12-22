@@ -1,3 +1,4 @@
+import { useRef, type PointerEvent } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { sx } from '@/styles/merge'
 import { layout } from '@/styles/common.stylex'
@@ -11,12 +12,36 @@ const WIDE = '@media (min-width: 960px)'
 /** Growing up and dressing up, both on the creature itself. */
 export function Grow({ show }: { show: Show }) {
   const { age, setAge, ages, wearable, setWearable } = show
+  const from = useRef<number | null>(null)
+  const slide = (e: PointerEvent<HTMLElement>) => {
+    if (from.current === null) return
+    const track = e.currentTarget
+    if (!track.hasPointerCapture(e.pointerId)) {
+      if (Math.abs(e.clientX - from.current) < 6) return
+      track.setPointerCapture(e.pointerId)
+    }
+    const box = track.getBoundingClientRect()
+    const at = Math.floor(((e.clientX - box.left) / box.width) * ages.length)
+    setAge(Math.min(ages.length - 1, Math.max(0, at)))
+  }
+  const release = () => {
+    from.current = null
+  }
   return (
     <Chapter id="grow" title={GROW.title} side="right" screens={2}>
       <p {...sx(text.body)}>{GROW.body}</p>
       <fieldset {...sx(styles.set)}>
         <legend {...sx(styles.legend)}>{GROW.ages}</legend>
-        <div {...sx(styles.ages)}>
+        <div
+          onPointerDown={(e) => {
+            if (e.isPrimary && e.button === 0) from.current = e.clientX
+          }}
+          onPointerMove={slide}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onPointerLeave={release}
+          {...sx(styles.ages)}
+        >
           {ages.map((id, i) => (
             <label key={id} {...sx(styles.age)}>
               <input type="radio" name="age" checked={age === i} onChange={() => setAge(i)} {...sx(layout.srOnly)} />
@@ -54,7 +79,7 @@ const focus = {
 const styles = stylex.create({
   set: { margin: 0, padding: 0, borderWidth: 0, minWidth: 0 },
   legend: { padding: 0, marginBottom: '8px', fontWeight: 700, fontSize: '1rem' },
-  ages: { display: 'grid', gridTemplateColumns: 'repeat(5, minmax(min-content, 1fr))' },
+  ages: { userSelect: 'none', touchAction: 'pan-y', display: 'grid', gridTemplateColumns: 'repeat(5, minmax(min-content, 1fr))' },
   age: {
     display: 'flex',
     flexDirection: 'column',

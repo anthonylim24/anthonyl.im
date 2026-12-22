@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { useLatestCallback } from '@/hooks/useLatestCallback'
 import { photoRoom, placeFor, whereabouts, type Chapter } from './chapters'
 import { CHAPTER_LINES, MENU, PHOTO, PHOTO_FOODS, SAMPLE_WEEKS, SECTION_IDS, WEEK_FOODS, type ChapterId, type SampleWeek, type Wearable } from './content'
@@ -10,6 +10,7 @@ import type { Dish, Scan, Stage } from './nib/stage'
 import type { PhotoStep } from './nib/photo'
 import scanManifest from './scan.manifest.json'
 import { lbAsset } from './assets'
+import { forgetVisit, keepVisit, lastVisit } from './visit'
 
 const CHAPTERS = Object.keys(SECTION_IDS) as ChapterId[]
 const AGES: readonly Age[] = ['pip', 'cub', 'scamp', 'grown', 'elder']
@@ -56,13 +57,14 @@ export function useShow(calm: boolean) {
   const [scene, setScene] = useState<SceneState>('waiting')
   const [chapter, setChapter] = useState<ChapterId>('hero')
   const [line, setLine] = useState(() => greeting(visitorHour))
-  const [fed, setFed] = useState<readonly FoodId[]>([])
-  const [photo, setPhoto] = useState<PhotoStep | null>(null)
-  const [tasted, setTasted] = useState<readonly string[]>([])
+  const [visit] = useState(lastVisit)
+  const [fed, setFed] = useState<readonly FoodId[]>(visit?.fed ?? [])
+  const [photo, setPhoto] = useState<PhotoStep | null>(visit?.tasted.length ? 'done' : null)
+  const [tasted, setTasted] = useState<readonly string[]>(visit?.tasted ?? [])
   const [eaten, setEaten] = useState(0)
   const [week, setWeek] = useState<SampleWeek>(SAMPLE_WEEKS[0])
-  const [age, setAge] = useState(3)
-  const [wearable, setWearable] = useState<Wearable>('scarf')
+  const [age, setAge] = useState(visit?.age ?? 3)
+  const [wearable, setWearable] = useState<Wearable>(visit?.wearable ?? 'scarf')
   const [sound, setSound] = useState(false)
 
   /** What the visitor has fed it so far, breakfast from the photo included. */
@@ -260,6 +262,18 @@ export function useShow(calm: boolean) {
     void document.fonts?.ready.then(() => arrange())
     return () => watch.disconnect()
   }, [arrange])
+
+  /* ── Coming back ─────────────────────────────────────────── */
+
+  useLayoutEffect(() => {
+    if (visit) window.scrollTo({ top: visit.y, behavior: 'instant' })
+  }, [visit])
+  const keep = useLatestCallback(() => keepVisit({ y: window.scrollY, fed, tasted, age, wearable }))
+  useEffect(() => {
+    forgetVisit()
+    window.addEventListener('pagehide', keep)
+    return () => window.removeEventListener('pagehide', keep)
+  }, [keep])
 
   /* ── Following the scroll ────────────────────────────────── */
 
