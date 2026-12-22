@@ -19,12 +19,13 @@ import { tokens } from './tokens.stylex'
 import { useShow } from './useShow'
 
 /*
- * The site's global sheet sets an unlayered `* { border-color }` and `:focus-visible { outline }`, which beat every
- * layered StyleX rule. Hand both back to this world's own layer, as the lab and Trips do in index.css.
+ * The site's global sheet sets an unlayered `* { border-color }`, `:focus-visible { outline }` and button `touch-action`, which
+ * beat every layered StyleX rule. Hand them back to this world's own layer, as the lab and Trips do in index.css.
  */
 const LAYER_FIX = `
 .littlebite, .littlebite * { border-color: revert-layer; }
 .littlebite :focus-visible { outline: revert-layer; outline-offset: revert-layer; }
+.littlebite button[type] { touch-action: revert-layer; }
 .littlebite ::selection { background: #BDD7FE; color: #081332; }
 `
 
