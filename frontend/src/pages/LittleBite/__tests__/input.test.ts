@@ -118,8 +118,15 @@ describe.each([['moving', false], ['with reduced motion', true]])('feeding from 
     const { x, y, R } = inside.view
     expect(await drag('berry', { x, y: y - R * 0.9 })).toBe(true)
     await run(6)
-    const top = inside.at(inside.nib.topknot())
-    expect(await drag('berry', top)).toBe(true)
+    /* Nib sways as the food comes, so the hand ends where the topknot is now. */
+    const top = () => inside.at(inside.nib.topknot())
+    stage.grab(1, 'berry', SPOT.berry.x, SPOT.berry.y)
+    const was = top()
+    stage.move(1, was.x, was.y, false)
+    await run(0.4)
+    const now = top()
+    stage.move(1, now.x, now.y, false)
+    expect(stage.up(1, false)).toBe(true)
     await run(6)
     expect(eaten).toEqual(['berry', 'berry'])
   })
