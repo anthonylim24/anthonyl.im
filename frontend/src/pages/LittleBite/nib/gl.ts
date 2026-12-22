@@ -1,3 +1,4 @@
+import { PARTS } from './body'
 import type { Light } from './light'
 import type { Nib } from './nib'
 
@@ -68,7 +69,7 @@ export class Program {
   }
   /** The creature's parts, for its own shape and the shadows it casts. */
   parts(nib: Nib) {
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < PARTS; i++) {
       matrices.set(nib.M[i], i * 16)
       radii.set(nib.R[i], i * 3)
     }
@@ -76,8 +77,8 @@ export class Program {
     this.gl.uniform3fv(this.at('rad'), radii)
   }
 }
-const matrices = new Float32Array(192)
-const radii = new Float32Array(36)
+const matrices = new Float32Array(PARTS * 16)
+const radii = new Float32Array(PARTS * 3)
 
 export type Source = readonly [vertex: string, fragment: string]
 

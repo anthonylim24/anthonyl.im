@@ -1,6 +1,9 @@
 import { ACTS, FACES, type ActName, type Mood, type Pose } from './acts'
+import { DEPTH, facing, form, PART, TIE } from './body'
 import { Coat, type Morsel } from './coat'
-import { all, apply, clamp, dot, lerp, move, norm, size, Spring, TAU, turn, type Mat4, type Vec3 } from './math'
+import { all, apply, clamp, dot, lerp, move, norm, size, smooth, Spring, TAU, turn, type Mat4, type Vec3 } from './math'
+
+export { PART }
 
 /** The ages one creature grows through, as the app names them. */
 export const AGES = ['pip', 'cub', 'scamp', 'grown', 'elder'] as const
@@ -8,38 +11,38 @@ export type Age = (typeof AGES)[number]
 
 interface Build {
   size: number
-  ears: number
   eyes: number
   limbs: number
-  tail: number
-  /** How long the coat hangs. */
+  /** The topknot, and how much of an elder's second tier has come in. */
+  knot: number
+  tier: number
+  /** How long the topknot's pile is. It goes through a tufty phase. */
+  tuft: number
   shag: number
 }
 const BUILDS: readonly Build[] = [
-  { size: 0.58, ears: 0.62, eyes: 1.1, limbs: 0.78, tail: 0.5, shag: 0.86 },
-  { size: 0.72, ears: 0.8, eyes: 1.06, limbs: 0.88, tail: 0.7, shag: 0.94 },
-  { size: 0.86, ears: 1.12, eyes: 1.02, limbs: 1, tail: 0.9, shag: 1 },
-  { size: 1, ears: 1, eyes: 1, limbs: 1, tail: 1, shag: 1 },
-  { size: 1.07, ears: 1.04, eyes: 0.97, limbs: 1.06, tail: 1.16, shag: 1.2 },
+  { size: 0.46, eyes: 1.16, limbs: 0.8, knot: 0.78, tier: 0, tuft: 1.1, shag: 1.12 },
+  { size: 0.62, eyes: 1.1, limbs: 0.9, knot: 0.88, tier: 0, tuft: 1.15, shag: 1.05 },
+  { size: 0.8, eyes: 1.04, limbs: 0.96, knot: 1, tier: 0, tuft: 2.3, shag: 1 },
+  { size: 1, eyes: 1, limbs: 1, knot: 1.06, tier: 0, tuft: 1, shag: 1 },
+  { size: 1.1, eyes: 0.98, limbs: 1.05, knot: 1.22, tier: 1, tuft: 1.15, shag: 1.12 },
 ]
 
 const spring = (v: number, k: number, c: number) => new Spring(v, k, c)
 const springs = () => ({
   hop: spring(0, 240, 14), sx: spring(1, 190, 10), sy: spring(1, 190, 10), yaw: spring(0, 60, 11), pitch: spring(0, 70, 12),
-  roll: spring(0, 60, 9), age: spring(3, 34, 7), gx: spring(0, 110, 16), gy: spring(0, 110, 16), open: spring(0, 260, 18),
-  smile: spring(1, 90, 13), close: spring(0, 200, 22), arc: spring(1, 90, 14), tilt: spring(0, 90, 14), low: spring(0, 90, 14),
-  brow: spring(0, 90, 13), browY: spring(0, 120, 13), pupil: spring(1, 120, 14), wet: spring(0, 40, 13), blush: spring(0, 40, 13),
-  heart: spring(0, 160, 14), al: spring(0, 110, 11), ar: spring(0, 110, 11), ol: spring(0, 110, 12), or: spring(0, 110, 12),
-  el: spring(0, 120, 9), er: spring(0, 120, 9), wag: spring(0, 60, 12), belly: spring(0, 50, 9), cheek: spring(0, 170, 12),
-  decay: spring(0, 14, 8), fluff: spring(1, 90, 8), wilt: spring(0, 14, 8), tongue: spring(0, 170, 16), foot: spring(0, 120, 12),
-  mw: spring(1, 130, 14), skew: spring(0, 110, 14), teeth: spring(1, 160, 20), lick: spring(0, 90, 13),
+  roll: spring(0, 60, 9), age: spring(3, 34, 7), gx: spring(0, 110, 16), gy: spring(0, 110, 16), open: spring(0, 260, 20),
+  smile: spring(1, 90, 13), close: spring(0, 200, 22), arc: spring(1, 90, 14), wince: spring(0, 160, 18), tilt: spring(0, 90, 14),
+  pupil: spring(1, 120, 14), wet: spring(0, 40, 13), blush: spring(0, 40, 13), heart: spring(0, 160, 14), al: spring(0, 110, 13),
+  ar: spring(0, 110, 13), ol: spring(0, 110, 11), or: spring(0, 110, 11), perk: spring(0, 120, 7), tip: spring(0, 90, 6), belly: spring(0, 50, 9),
+  cheek: spring(0, 170, 13), decay: spring(0, 14, 8), fluff: spring(1, 90, 8), tongue: spring(0, 170, 20), foot: spring(0, 120, 12),
+  mw: spring(1, 130, 14), skew: spring(0, 110, 14), melt: spring(0, 26, 8), lean: spring(0, 90, 7), nod: spring(0, 90, 7),
 })
 export type NibSprings = ReturnType<typeof springs>
 
 /** Pose keys a spring follows under its own name, resting at zero. */
 const FOLLOWED = [
-  'smile', 'open', 'arc', 'tilt', 'low', 'brow', 'browY', 'pupil', 'wet', 'blush', 'heart', 'al', 'ar', 'ol', 'or', 'el', 'er', 'wag',
-  'roll', 'tongue', 'foot', 'cheek', 'skew', 'lick',
+  'smile', 'open', 'arc', 'wince', 'tilt', 'wet', 'blush', 'heart', 'al', 'ar', 'ol', 'or', 'perk', 'tip', 'roll', 'tongue', 'foot', 'cheek', 'skew', 'melt',
 ] as const
 
 export interface Brush {
@@ -54,8 +57,11 @@ export interface Touch {
   d: Vec3
 }
 
-/** A part's index in the shader's matrices. */
-export const PART = { body: 0, earL: 1, earR: 2, armL: 3, armR: 4, footL: 5, footR: 6, tail: 7, eyeL: 8, nose: 9, crown: 10, eyeR: 11 } as const
+export const EYE_AT: Vec3 = [0.3, 0.1, 0]
+export const MOUTH_AT: Vec3 = [0, 0.045, 0]
+const EYE_DIR = facing(EYE_AT[0], EYE_AT[1])
+const EYE_SEAT = form(EYE_DIR)
+const MOUTH_SEAT = form(facing(0, MOUTH_AT[1]))
 
 /** Everything about how the creature stands and feels. Drawing it is the Painter's job. */
 export class Nib {
@@ -76,12 +82,13 @@ export class Nib {
   spin = 0
   spinSpeed = 0
   brush: Brush[] = []
-  /** A food's color running from the mouth to where it settles. */
-  flow: { t: number; x: number; a: number; color: Vec3; d: Vec3 } | null = null
   /** The part matrices and radii, in `PART` order. */
   M: Mat4[] = []
   R: Vec3[] = []
   shag = 1
+  tuft = 1
+  /** The topknot is inside a hat. */
+  tucked = false
   /** Holds still: every spring is where it is going, and nothing breathes. */
   calm: boolean
   private untilBlink = 2
@@ -99,8 +106,7 @@ export class Nib {
   feel(health: number, fullness = 0) {
     const decay = clamp((0.8 - health) / 0.62)
     this.p.decay.to = decay
-    this.p.wilt.to = decay
-    this.p.belly.to = clamp(fullness, 0, 1.5) * 0.2
+    this.p.belly.to = clamp(fullness, 0, 1.5) * 0.12
   }
 
   do(name: ActName, len: number) {
@@ -139,27 +145,25 @@ export class Nib {
 
     for (const k of FOLLOWED) p[k].to = o[k] ?? 0
     p.mw.to = o.mw ?? 1
-    p.teeth.to = o.teeth ?? 1
     p.fluff.to = o.fluff ?? 1
     p.close.to = o.lid ?? 0
     p.hop.to = o.hop ?? 0
     p.sy.to = o.sy ?? 1
     p.sx.to = o.sy ? 2 - o.sy : 1
-    p.yaw.to = clamp(this.lookX * 0.4 - 0.16 + (o.yaw ?? 0), -1.1, 1.1)
-    p.pitch.to = clamp(this.lookY * 0.2 + (o.pitch ?? 0), -0.4, 0.5)
-    p.gx.to = o.gx ?? this.lookX * 0.46
-    p.gy.to = o.gy ?? -this.lookY * 0.34
+    p.yaw.to = clamp(this.lookX * 0.4 - 0.1 + (o.yaw ?? 0), -1.1, 1.1)
+    p.pitch.to = clamp(this.lookY * 0.1 + (o.pitch ?? 0), -0.24, 0.3)
+    p.gx.to = o.gx ?? this.lookX * 0.7
+    p.gy.to = o.gy ?? -this.lookY * 0.6
+    /* It is stuffed, so its top arrives after the rest of it. */
+    p.lean.speed += clamp(-p.roll.speed * 0.5 - p.yaw.speed * 0.12, -4, 4) * dt * 14
+    p.nod.speed += clamp(-p.pitch.speed * 0.6, -4, 4) * dt * 14
+    p.tip.speed += clamp(-p.yaw.speed * 0.6 - p.roll.speed * 1.1 - this.spinSpeed * 0.3, -9, 9) * dt * 16
+    p.perk.speed += clamp(-p.hop.speed * 0.9 + p.sy.speed * 0.5, -9, 9) * dt * 12
     for (const s of Object.values(p)) {
       if (this.calm) s.settle()
       else s.step(dt)
     }
 
-    if (this.flow) {
-      this.flow.t += dt
-      this.flow.x = Math.min(1.5, this.flow.t * 1.9)
-      this.flow.a = clamp(1 - (this.flow.t - 0.75) / 0.6)
-      if (!this.flow.a) this.flow = null
-    }
     this.whirl(dt)
     const fade = Math.exp(-dt * 3.2)
     for (const b of this.brush) b.w *= fade
@@ -193,62 +197,89 @@ export class Nib {
   pose() {
     const { p, t, calm } = this
     const asleep = this.mood === 'sleep'
-    const breath = calm ? 0 : Math.sin(t * (asleep ? 1.2 : 2.1)) * (asleep ? 0.028 : 0.014)
+    const breath = calm ? 0 : Math.sin(t * (asleep ? 1.2 : 2.1)) * (asleep ? 0.03 : 0.012)
     const decay = p.decay.v
     const age = clamp(p.age.v, 0, BUILDS.length - 1)
-    const low = BUILDS[Math.min(BUILDS.length - 2, Math.floor(age))]
-    const high = BUILDS[Math.min(BUILDS.length - 1, Math.floor(age) + 1)]
-    const part = age - Math.min(BUILDS.length - 2, Math.floor(age))
-    const build = (k: keyof Build) => lerp(low[k], high[k], part)
+    const from = Math.min(BUILDS.length - 2, Math.floor(age))
+    const build = (k: keyof Build) => lerp(BUILDS[from][k], BUILDS[from + 1][k], age - from)
     const s = build('size')
     const limbs = build('limbs')
-    const eyes = build('eyes')
     this.shag = build('shag')
-    const sy = p.sy.v + breath - decay * 0.07
-    const sx = p.sx.v - breath * 0.5
+    this.tuft = build('tuft')
+    const sy = p.sy.v + breath - decay * 0.05
+    const sx = p.sx.v - breath * 0.5 + decay * 0.02
 
-    const root = all(turn(0.09, 0, 0), move(0, 0.07 + p.hop.v - (1 - s) * 0.95, 0), size(s))
-    const feet = all(root, turn(0, (p.yaw.v + this.spin) * (this.spin ? 1 : 0.55), 0))
-    const body = all(root, move(0, (sy - 1) * 0.9, 0), turn(p.pitch.v + decay * 0.1, p.yaw.v + this.spin, p.roll.v), size(sx, sy, sx))
+    const root = all(turn(0.05, 0, 0), move(0, 0.06 + p.hop.v - (1 - s) * 0.97, 0), size(s))
+    const facingYaw = p.yaw.v + this.spin
+    const feet = all(root, turn(0, facingYaw * (this.spin ? 1 : 0.6), 0))
+    /* It leans from the feet, all in one piece. */
+    const body = all(root, move(0, -1, 0), turn(p.pitch.v + decay * 0.05, facingYaw, p.roll.v), size(sx, sy, sx), move(0, 1, 0))
     const { M, R } = this
     M[PART.body] = body
-    R[PART.body] = [1, 1, 1]
+    R[PART.body] = [1, 1, DEPTH]
+    const melt = this.melt
+    M[PART.cast] = all(body, move(0, -melt * 0.4, 0))
+    R[PART.cast] = [1 + melt * 0.3, 1 - melt * 0.4, DEPTH + melt * 0.24]
 
-    const arms = 1 + this.strength * 0.75
-    const ears = build('ears')
+    const arms = 1 + this.strength * 0.4
+    const lift = Math.abs(p.foot.v) * 0.14
     for (const right of [0, 1]) {
       const g = right ? 1 : -1
-      const ear = (right ? p.er.v : p.el.v) + decay
-      const arm = right ? p.ar.v : p.al.v
+      /* An arm this short can't cross the belly, so it slides round to the front. */
+      const reach = clamp(right ? p.ar.v : p.al.v, -0.3, 1.2)
       const out = right ? p.or.v : p.ol.v
-      M[PART.earL + right] = all(body, move(g * 0.56, 0.7, 0.02), turn(0.05 + ear * 0.3, g * 0.22, -g * (0.46 + ear * 1.05)), move(0, 0.29 * ears, 0))
-      R[PART.earL + right] = [0.29 * Math.sqrt(ears), 0.385 * ears, 0.12]
-      M[PART.armL + right] = all(body, move(g * 0.71, -0.24, 0.3), turn(-0.22 - arm * 1.55, 0, g * (0.62 + out * 1.3)), move(0, -0.33 * limbs, 0))
-      R[PART.armL + right] = [0.165 * arms, 0.37 * limbs, 0.165 * arms]
-      M[PART.footL + right] = all(
-        feet,
-        move(g * 0.42, -0.965 - p.hop.v * 0.12, 0.66 + (right ? -1 : 1) * p.foot.v * 0.12),
-        turn(-p.hop.v * 0.5 + Math.max(0, g * p.foot.v) * 0.5, g * 0.28, 0),
+      const around = 1.14 - 0.54 * reach
+      const high = -0.13 + 0.05 * reach + 0.1 * smooth(0.6, 1.8, out) - 0.55 * melt
+      const q = Math.sqrt(1 - high * high)
+      const at = this.seat(form([Math.sin(around) * q * g, high, Math.cos(around) * q]))
+      M[PART.armL + right] = all(
+        body, move(at[0] * 0.97, at[1], at[2] * 0.97), turn(0, g * around, 0), turn(-0.3 - Math.max(-0.1, out) * 1.3 - melt * 0.75, 0, 0),
+        turn(0, 0, -g * (reach * 0.78 + 0.04)), move(0, -0.2 * limbs, 0),
       )
-      R[PART.footL + right] = [0.25 * limbs, 0.17 * limbs, 0.36 * limbs]
+      R[PART.armL + right] = [0.178 * limbs * arms, 0.275 * limbs, 0.17 * limbs * arms]
+      const up = Math.max(0, g * p.foot.v)
+      M[PART.footL + right] = all(
+        feet, move(g * (0.4 + up * 0.14), -0.985 - p.hop.v * 0.1 + up * lift * 1.6, 0.2 + melt * 0.5),
+        turn(-p.hop.v * 0.5, g * 0.2, -g * up * 0.35 + (this.spin ? 0 : p.roll.v * 0.4)),
+      )
+      R[PART.footL + right] = [0.225 * limbs, 0.135 * limbs, 0.29 * limbs]
     }
 
-    const wag = calm ? 0 : Math.sin(t * 9) * p.wag.v * 0.3 + Math.sin(t * 1.3) * 0.08
-    const tail = build('tail')
-    M[PART.tail] = all(body, move(0.52, -0.8, -0.5), turn(0, 0.25, -0.98 - decay * 0.55 + wag), move(0, 0.52 * tail, 0))
-    R[PART.tail] = [0.21 * Math.sqrt(tail), 0.6 * tail, 0.21 * Math.sqrt(tail)]
+    const tied = this.seat(TIE)
+    const knot = build('knot')
+    M[PART.knot] = all(body, move(...tied), turn(p.nod.v * 0.2, 0, -p.lean.v * 0.2), size(knot))
+    R[PART.knot] = [0.24, 0.3, 0.24]
+    M[PART.tier] = all(M[PART.knot], size(this.tucked ? 0.001 : Math.max(0.001, build('tier'))))
+    R[PART.tier] = [0.3, 0.42, 0.26]
 
     const shut = this.shut
+    const look = [clamp(p.gx.v, -1.4, 1.4), clamp(p.gy.v, -1.4, 1.4)]
+    const eyes = build('eyes') * lerp(1, p.pupil.v, 0.7)
     for (const right of [0, 1]) {
       const g = right ? 1 : -1
-      const at = right ? PART.eyeR : PART.eyeL
-      M[at] = all(body, move(g * 0.325, 0.222, 0.775 - shut * 0.012), turn(-0.12, g * 0.24, 0))
-      R[at] = [(0.19 + shut * 0.012) * eyes, (0.2 - shut * 0.018) * eyes, 0.155 - shut * 0.055]
+      const at = this.seat([EYE_SEAT[0] * g + look[0] * 0.016, EYE_SEAT[1] + look[1] * 0.014, EYE_SEAT[2]])
+      const i = right ? PART.eyeR : PART.eyeL
+      M[i] = all(body, move(at[0], at[1], at[2] + 0.004), turn(-0.05, g * 0.33, 0))
+      R[i] = [0.06 * eyes * (1 + shut * 0.25), 0.09 * eyes * Math.max(0.02, 1 - shut * 1.05), 0.052 * eyes]
     }
-    M[PART.nose] = all(body, move(0, 0.045, 1.115))
-    R[PART.nose] = [0.088, 0.062, 0.06]
-    M[PART.crown] = all(body, move(0, 0.94, -0.02))
-    R[PART.crown] = [1, 1, 1]
+  }
+
+  get melt() {
+    return clamp(this.p.melt.v, 0, 1.1)
+  }
+
+  /** Where a point of the body's surface goes when its cheeks fill, it melts or it leans. The shader's `live` does the same. */
+  seat([x, y, z]: Vec3): Vec3 {
+    const { melt, p } = this
+    const g = Math.sign(x)
+    const near = (x * g - 0.44) ** 2 + ((y + 0.13) * 1.12) ** 2 + (z - 0.74) ** 2
+    const full = Math.exp(-near * 11) * smooth(0.02, 0.24, x * g) * p.cheek.v * lerp(0.72, 1, smooth(-0.3, 0.3, x * this.chewSide))
+    x += g * 0.13 * full
+    y += 0.01 * full
+    z += 0.2 * full
+    const h = clamp((y + 1) / 2, 0, 1.3)
+    const spread = 1 + melt * (0.5 * (1 - Math.min(1, h)) ** 1.4)
+    return [x * spread + p.lean.v * h * h * 0.3, -1 + (y + 1) * (1 - 0.4 * melt), z * spread + p.nod.v * h * h * 0.3]
   }
 
   /** How closed the eyes are, blinks included. */
@@ -258,11 +289,11 @@ export class Nib {
 
   /** What lies under a point given in body radii from the center, or null. */
   touch(x: number, y: number): Touch | null {
-    const m = this.M[PART.body]
+    const m = this.M[PART.cast]
     const eye: Vec3 = [0, 0, 7]
     const ray = norm([x, y, -7])
     const c = apply(m, 0, 0, 0)
-    const k = Math.hypot(m[4], m[5], m[6]) * 1.09
+    const k = Math.hypot(m[4], m[5], m[6]) * 1.05
     const q = eye.map((v, i) => v - c[i])
     const b = dot(q, ray)
     const h = b * b - dot(q, q) + k * k
@@ -274,9 +305,11 @@ export class Nib {
   }
 
   mouth(): Vec3 {
-    return apply(this.M[PART.body], 0, -0.2, 1.05)
+    const [x, y, z] = this.seat(MOUTH_SEAT)
+    return apply(this.M[PART.body], x, y - 0.06, z + 0.05)
   }
-  nose(): Vec3 {
-    return apply(this.M[PART.nose], 0, 0, 0)
+  /** The middle of the topknot. */
+  topknot(): Vec3 {
+    return apply(this.M[PART.knot], 0, 0.14, 0)
   }
 }

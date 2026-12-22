@@ -199,14 +199,12 @@ export function useShow(calm: boolean) {
       setTasted(next)
       const { food, plants } = own(fed, next)
       s.wear(food, plants)
-      s.flow(`photo-${id}`, SCAN_FUR[id].coat)
       return
     }
     const next = [...fed, id as FoodId].slice(-18)
     setFed(next)
     const { food, plants } = own(next)
     s.wear(food, plants)
-    s.flow(`fed-${next.length - 1}`, FOODS[id as FoodId].coat)
     s.act('gulp', 1.6)
     setLine(MENU.find((m) => m.id === id)?.line ?? 'That’s going straight to my fur.')
   })

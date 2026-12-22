@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ACTS, FACES, type ActName, type Pose } from '../nib/acts'
-import { Coat, pigment, type Morsel } from '../nib/coat'
+import { form, layHairs, PLEATS } from '../nib/body'
+import { Coat, pigment, wears, type Morsel } from '../nib/coat'
 import { lightAt } from '../nib/light'
 import { Spring } from '../nib/math'
 import { AGES, Nib, PART } from '../nib/nib'
@@ -12,42 +13,69 @@ const run = (nib: Nib, seconds: number) => {
 }
 
 describe('the coat', () => {
-  it('is bare until something is eaten, then takes the food’s color', () => {
+  it('is its own until something is eaten, then takes the food’s color', () => {
     const coat = new Coat()
-    expect(coat.near([0.3, 0.9, 0.1])[0]).toBeNull()
-    coat.wear([food('a', '#E5484A')], true)
-    expect(coat.near([0.25, 0.95, 0.1])[0]?.id).toBe('a')
-    const [r, g, b] = coat.pigments[0]
-    expect(r).toBeGreaterThan(g + 60)
-    expect(r).toBeGreaterThan(b + 60)
+    const own = coat.pigments
+    expect(coat.on(0)).toBeNull()
+    coat.wear([food('a', '#5C9444')], true)
+    for (let pleat = 0; pleat < PLEATS; pleat++) expect(coat.on(pleat)?.id).toBe('a')
+    const [r, g, b] = coat.pigments[1]
+    expect(g).toBeGreaterThan(Math.max(r, b) + 20)
+    coat.wear([], false)
+    expect(coat.pigments).toEqual(own)
   })
 
-  it('is the same on both sides', () => {
-    const coat = new Coat()
-    coat.wear(['#E5484A', '#5B73BE', '#F7B733', '#5C9444'].map((c, i) => food(`${i}`, c)), false)
-    for (const d of [[0.6, 0.5, 0.6], [0.9, -0.3, 0.1], [0.3, 0.1, -0.9]]) {
-      expect(coat.near(d)[0]?.id).toBe(coat.near([-d[0], d[1], d[2]])[0]?.id)
+  it('gives every food in a dozen a pleat of its own, and never takes one from a newer food', () => {
+    for (let foods = 1; foods <= PLEATS; foods++) {
+      const worn = Array.from({ length: PLEATS }, (_, pleat) => wears(pleat, foods))
+      expect(new Set(worn).size).toBe(foods)
+      worn.forEach((food, pleat) => expect([food, foods]).toContain(wears(pleat, foods + 1)))
     }
+    expect(wears(-1, 5)).toBe(wears(PLEATS - 1, 5))
   })
 
-  it('keeps a food’s place and serial while others join it', () => {
+  it('keeps a food’s color and serial while others join it', () => {
     const coat = new Coat()
     const a = food('a', '#E5484A')
     coat.wear([a], true)
-    const before = coat.patch('a')
+    const [before] = coat.dyes
     coat.wear([a, food('b', '#5B73BE')], true)
-    expect(coat.patch('a')).toMatchObject({ d: before?.d, serial: before?.serial })
-    expect(coat.patch('b')?.serial).not.toBe(before?.serial)
+    expect(coat.dyes[0]).toEqual(before)
+    expect(coat.dyes[1].serial).not.toBe(before.serial)
     expect(coat.version).toBe(2)
   })
 
   it('softens every food into the range fur has', () => {
     for (const hex of ['#FF0000', '#00FF00', '#FFFFFF', '#000000', '#E5484A']) {
       const c = pigment(hex)
-      expect(Math.max(...c)).toBeLessThanOrEqual(230)
+      expect(Math.max(...c)).toBeLessThanOrEqual(243)
       expect(Math.max(...c)).toBeGreaterThanOrEqual(60)
       expect(c.every(Number.isFinite)).toBe(true)
     }
+  })
+})
+
+describe('the body', () => {
+  it('is widest below the middle, narrows to the tie, and folds only at the top', () => {
+    const wide = (y: number, around = Math.PI / 2) => {
+      const q = Math.sqrt(1 - y * y)
+      const at = form([Math.sin(around) * q, y, Math.cos(around) * q])
+      return Math.hypot(at[0], at[2] / 0.88)
+    }
+    expect(wide(-0.2)).toBeGreaterThan(wide(0.4))
+    expect(wide(0.99)).toBeLessThan(0.2)
+    const swing = (y: number) => {
+      const around = Array.from({ length: 90 }, (_, i) => wide(y, Math.PI / 2 + (i / 90) * Math.PI))
+      return Math.max(...around) - Math.min(...around)
+    }
+    expect(swing(0.7)).toBeGreaterThan(0.06)
+    expect(swing(-0.6)).toBeLessThan(0.001)
+  })
+
+  it('roots every hair somewhere real', () => {
+    const { at, n, comb } = layHairs(4000)
+    for (const list of [at, n, comb]) expect(list.every(Number.isFinite)).toBe(true)
+    for (let i = 0; i < 4000; i++) expect(Math.hypot(n[i * 4], n[i * 4 + 1], n[i * 4 + 2])).toBeCloseTo(1, 3)
   })
 })
 
@@ -71,11 +99,11 @@ describe('the creature', () => {
       const nib = new Nib(true)
       nib.p.age.to = i
       nib.still()
-      const ear = nib.M[PART.earL]
+      const knot = nib.M[PART.knot]
       const foot = nib.M[PART.footL]
       expect(foot[13]).toBeGreaterThan(-1.25)
       expect(foot[13]).toBeLessThan(-0.7)
-      return ear[13] - foot[13]
+      return knot[13] - foot[13]
     })
     expect([...heights].sort((a, b) => a - b)).toEqual(heights)
   })

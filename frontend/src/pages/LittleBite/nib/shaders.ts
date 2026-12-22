@@ -54,17 +54,18 @@ vec4 proj(vec3 p) {
 /* The creature's parts, used for its own shape and for the shadows it casts. */
 const BODY = /* glsl */ `
 
-uniform mat4 M[12];
-uniform vec3 rad[12];
+uniform mat4 M[10];
+uniform vec3 rad[10];
 float blockOne(vec3 p, vec3 L, int i, float soft) {
+  i = i == 0 ? 7 : i;
   mat3 T = transpose(mat3(M[i]));
   float s2 = dot(M[i][1].xyz, M[i][1].xyz);
   vec3 q = T * (p - M[i][3].xyz) / s2 / rad[i], d = normalize(T * L / s2 / rad[i]);
-  float b = dot(q, d);
-  if (b > 0.0)
+  float b = dot(q, d), clear_ = smoothstep(-0.5, 0.05, b);
+  if (clear_ >= 1.0)
     return 1.0;
   float c = sqrt(max(0.0, dot(q, q) - b * b));
-  return smoothstep(1.0 - soft, 1.0 + soft, c);
+  return mix(smoothstep(1.0 - soft, 1.0 + soft, c), 1.0, clear_);
 }
 `;
 const LAND = NOISE + /* glsl */ `
@@ -99,64 +100,70 @@ vec3 haze(vec3 c, float d) {
 }
 `;
 
+/* The creature's surface is baked, so this only moves it: a full belly, stuffed cheeks, a melt into sleep, a lean, and the
+ * topknot's droop. `seat` in nib.ts does the same to whatever is pinned to the body. */
 const FURSHAPE = HEAD + PROJ + BODY + /* glsl */ `
 
-uniform float uDecay, uBelly, uCheek, uCheekS, uFluff;
-float bump(vec3 d, vec3 c, float k) {
-  vec3 q = d - c;
-  return exp(-dot(q, q) * k);
-}
-vec3 shape(vec3 d, int part) {
-  vec3 p = d;
+uniform float uDecay, uBelly, uCheek, uCheekS, uFluff, uTuft, uMelt, uPerk, uTip, uClose, uTucked;
+uniform vec2 uLean;
+uniform vec4 uMouth;
+const vec2 EYE = vec2(0.30, 0.10);
+const vec2 BLUSH = vec2(0.475, -0.015);
+vec3 live(vec3 p, int part) {
   if (part == 0) {
-    vec3 m = vec3(abs(d.x), d.yz);
-    float k = 0.98 - 0.05 * d.y - 0.17 * exp(-(d.y + 0.40) * (d.y + 0.40) * 26.0) +
-              0.17 * exp(-(d.y + 0.80) * (d.y + 0.80) * 16.0);
-    p = vec3(d.x * k, d.y * 0.98, d.z * k * 0.95);
-    p.z += uBelly * bump(d, vec3(0.0, -0.5, 0.84), 2.6) * smoothstep(0.02, -0.42, d.y) +
-           0.05 * bump(d, vec3(0.0, -0.55, 0.82), 3.0);
-    p.z += 0.16 * bump(d, vec3(0.0, -0.03, 1.0), 13.0);
-    p.z -= 0.055 * bump(m, normalize(vec3(0.34, 0.24, 0.88)), 22.0);
-    float ck = bump(m, vec3(0.6, -0.12, 0.78), 7.0) *
-               smoothstep(0.20, 0.42, distance(m, normalize(vec3(0.335, 0.235, 0.90))));
-    float cs = uCheek * mix(0.15, 1.0, smoothstep(-0.3, 0.3, d.x * uCheekS));
-    p.x += sign(d.x) * (cs + 0.035) * ck;
-    p.z += cs * 0.7 * ck;
+    vec3 m = vec3(abs(p.x), p.yz), q = p - vec3(0.0, -0.5, 0.78);
+    p.z += uBelly * exp(-dot(q, q) * 2.4);
+    if (uCheek > 0.001) {
+      q = (m - vec3(0.44, -0.13, 0.74)) * vec3(1.0, 1.12, 1.0);
+      float w = exp(-dot(q, q) * 11.0) * smoothstep(0.02, 0.24, m.x) * uCheek * mix(0.72, 1.0, smoothstep(-0.3, 0.3, p.x * uCheekS));
+      p += vec3(sign(p.x) * 0.13, 0.01, 0.20) * w;
+    }
+    float h = clamp((p.y + 1.0) * 0.5, 0.0, 1.3);
+    p.xz *= 1.0 + uMelt * (0.5 * pow(1.0 - min(1.0, h), 1.4));
+    p.y = -1.0 + (p.y + 1.0) * (1.0 - 0.4 * uMelt);
+    p.xz += uLean * h * h * 0.3;
+  } else if (part == 1 || part == 2) {
+    p *= uTucked;
+    float wilt = max(0.0, -uPerk), h = max(0.0, p.y);
+    p.y *= 1.0 + 0.16 * max(0.0, uPerk) + 0.22 * wilt;
+    p.xz *= 1.0 - 0.07 * max(0.0, uPerk);
+    float a = (uTip * 0.85 + wilt * 1.5) * smoothstep(-0.02, 0.30, h);
+    float c = cos(a), s = sin(a);
+    p.xy = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+    p.z += wilt * h * 0.45;
   }
-  if (part == 7) {
-    float u = d.y * 0.5 + 0.5;
-    p.xz *= mix(0.62, 1.28, smoothstep(0.05, 0.75, u));
-    p.x += 1.5 * u * u * u - 0.5 * u;
+  return p;
+}
+vec3 liveN(vec3 n, vec3 p, int part) {
+  if (part == 0) {
+    n = vec3(n.x / (1.0 + 0.3 * uMelt), n.y / (1.0 - 0.4 * uMelt), n.z / (1.0 + 0.3 * uMelt));
+    if (uCheek > 0.001) {
+      vec3 q = (vec3(abs(p.x), p.yz) - vec3(0.44, -0.13, 0.74)) * vec3(1.0, 1.12, 1.0);
+      n += vec3(sign(p.x) * q.x, q.y, 0.0) * exp(-dot(q, q) * 11.0) * smoothstep(0.02, 0.24, abs(p.x)) * uCheek * 4.4;
+    }
+  } else if (part == 1 || part == 2) {
+    float a = (uTip * 0.85 + max(0.0, -uPerk) * 1.5) * smoothstep(-0.02, 0.30, p.y), c = cos(a), s = sin(a);
+    n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y);
   }
-  return p * rad[part];
-}
-float hash(vec3 p) {
-  p = fract(p * 0.3183099 + 0.1);
-  p *= 17.0;
-  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-float noise(vec3 x) {
-  vec3 i = floor(x), f = fract(x);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x),
-                 mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x),
-                 mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
-             f.z);
-}
-float bald(vec3 d, int part) {
-  float n = noise(d * 2.6 + float(part) * 7.3) * 0.75 + noise(d * 6.0) * 0.25;
-  return smoothstep(-0.06, 0.22, uDecay * 0.44 - n) * smoothstep(0.55, 0.95, uDecay);
+  return normalize(n);
 }
 float castOn(vec3 p, int self) {
   float s = 1.0;
   for (int i = 0; i < 5; i++)
-    if (i != self)
-      s *= mix(1.0, blockOne(p, uSun, i, 0.3), i == 0 ? 1.0 : 0.75);
+    if (i != self && !(self == 2 && i == 1) && !(self == 1 && i == 2))
+      s *= mix(1.0, blockOne(p, uSun, i, 0.3), i == 0 ? 0.9 : 0.6);
   return s;
 }
-float ao(vec3 p, vec3 n) {
-  return mix(1.0, 0.42, smoothstep(-0.35, -1.05, p.y) * (0.6 - 0.4 * n.y));
+/* The grass below darkens it, a crease is deep, and an arm or foot presses into the pile it rests on. */
+float ao(vec3 p, vec3 n, float fold, int part) {
+  float a = mix(1.0, 0.46, smoothstep(-0.45, -1.10, p.y) * (0.6 - 0.4 * n.y));
+  a *= mix(0.34, 1.0, smoothstep(0.0, 0.62, fold));
+  if (part == 0)
+    for (int i = 3; i < 7; i++) {
+      vec3 q = transpose(mat3(M[i])) * (p - M[i][3].xyz) / dot(M[i][1].xyz, M[i][1].xyz) / rad[i];
+      a *= mix(1.0, 0.50, smoothstep(1.55, 0.95, length(q)));
+    }
+  return a;
 }
 `;
 const FURLIT = TONE + /* glsl */ `
@@ -164,7 +171,7 @@ const FURLIT = TONE + /* glsl */ `
 uniform float uDecay;
 vec3 sick(vec3 c) {
   float l = dot(c, vec3(0.3, 0.59, 0.11));
-  return mix(c, mix(vec3(l), vec3(0.55, 0.49, 0.41) * (0.5 + l), 0.5) * 0.88, uDecay * 0.66);
+  return mix(c, mix(vec3(l), vec3(0.60, 0.52, 0.45) * (0.42 + l), 0.8) * 0.92, uDecay * 0.88);
 }
 vec3 amb(vec3 n) {
   return mix(uGround, uSky, n.y * 0.5 + 0.5);
@@ -173,29 +180,30 @@ vec3 amb(vec3 n) {
 
 export const FUR = [FURSHAPE + /* glsl */ `
 layout(location = 0) in vec2 aV;
-layout(location = 1) in vec4 aDir;
+layout(location = 1) in vec4 aAt;
 layout(location = 2) in vec4 aRnd;
 layout(location = 3) in vec4 aA;
 layout(location = 4) in vec4 aB;
 layout(location = 5) in float aT;
-layout(location = 6) in vec3 aC;
+layout(location = 6) in vec3 aLock;
+layout(location = 7) in vec4 aN;
+layout(location = 8) in vec4 aComb;
 uniform vec4 brush[8];
 uniform vec4 brushV[8];
-uniform vec3 uSway, uLitDir;
-uniform vec3 uFlowC, uFlowD;
-uniform vec2 uFlow;
-uniform float uLit, uWidth, uBrow, uBrowY, uBlush, uTilt, uSmile, uLow, uClose;
+uniform vec3 uSway;
+uniform float uWidth, uBlush;
 out vec3 vC, vN, vT, vP;
-out float vt, vS, vL, vG, vV;
+out float vt, vS, vL, vG, vV, vA;
+flat out float vI;
 
 /* length, width, curl, droop */
 
-const vec4 K[6] = vec4[6](vec4(0.165, 0.0078, 0.004, 0.42), vec4(0.185, 0.0088, 0.006, 0.35),
-                          vec4(0.215, 0.0068, 0.002, 0.68), vec4(0.19, 0.0082, 0.020, 0.35),
-                          vec4(0.15, 0.0078, 0.0, 0.8), vec4(0.195, 0.0078, 0.010, 0.45));
+const vec4 K[6] = vec4[6](vec4(0.094, 0.0100, 0.002, 0.80), vec4(0.096, 0.0104, 0.003, 0.76),
+                          vec4(0.098, 0.0094, 0.001, 0.88), vec4(0.096, 0.0100, 0.008, 0.76),
+                          vec4(0.092, 0.0098, 0.001, 0.90), vec4(0.098, 0.0100, 0.004, 0.78));
 void main() {
-  int part = int(aDir.w + 0.5);
-  vec3 d = aDir.xyz;
+  int part = int(aAt.w + 0.5);
+  vec3 q0 = aAt.xyz;
   float g = uTime - aT;
   bool on = g > 0.0;
   vec4 cc = on ? aB : aA;
@@ -208,96 +216,59 @@ void main() {
   }
   float grow = on ? min(1.0, g * 1.7) : 1.0;
   grow = on && !fade
-             ? 1.0 - pow(1.0 - grow, 3.0) + sin(min(1.0, g * 1.2) * 9.4) * 0.22 * (1.0 - min(1.0, g * 1.2))
+             ? mix(0.35, 1.0, 1.0 - pow(1.0 - grow, 3.0)) + sin(min(1.0, g * 1.2) * 9.4) * 0.26 * (1.0 - min(1.0, g * 1.2))
              : 1.0;
-  bool guard = aRnd.w > 0.965;
-  float vel = 0.0;
-  float L = k.x * (guard ? 1.22 + aRnd.x * 0.25 : 0.62 + aRnd.x * 0.45) * grow * uFluff;
-  vec3 m = vec3(abs(d.x), d.yz);
-  float brow = 0.0, pinkc = 0.0, rim = 0.0, pad = 0.0;
+  bool guard = aRnd.w > 0.955;
+  float L = k.x * aComb.w * (guard ? 1.2 + aRnd.x * 0.4 : 0.62 + aRnd.x * 0.5) * grow * uFluff;
+  float near = 0.0, pinkc = 0.0, rim = 0.0;
   if (part == 0) {
-    float e = distance(m, normalize(vec3(0.335, 0.235, 0.90))),
-          mz = distance(d, normalize(vec3(0.0, -0.06, 1.0)));
-    vel = max(1.0 - smoothstep(0.20, 0.62, mz), 1.0 - smoothstep(0.17, 0.42, e));
-    L *= mix(0.13, 1.0, smoothstep(0.17, 0.60, e));
-    L *= mix(0.19, 1.0, smoothstep(0.10, 0.70, mz));
-    if (e < 0.187)
-      L = 0.0;
-    L *= smoothstep(0.085, 0.135, length((d.xy - vec2(0.0, 0.035)) * vec2(0.85, 1.15)) + step(d.z, 0.0));
-    L *= 1.0 + 0.55 * bump(m, normalize(vec3(0.86, -0.18, 0.42)), 7.0) +
-         0.45 * bump(d, vec3(0.0, 1.0, 0.12), 16.0) + 0.42 * bump(d, vec3(0.0, -0.42, 0.86), 7.0);
-    L *= mix(1.0, 0.55, smoothstep(-0.55, -0.97, d.y));
-    vec2 bp = vec2(m.x - 0.345, d.y - (0.50 + uBrowY * 0.055));
-    bp.y -= -uBrow * bp.x * 0.62 * 1.0 - bp.x * bp.x * 1.6;
-    brow = smoothstep(0.036, 0.018, abs(bp.y)) * smoothstep(0.135, 0.10, abs(bp.x)) * step(0.0, d.z);
-    L = mix(L, 0.075, brow * 0.8);
-    pinkc = uBlush * bump(m, normalize(vec3(0.60, -0.08, 0.80)), 36.0);
-    rim = smoothstep(0.225, 0.18, e) * (1.0 - uClose);
-  } else if (part == 8 || part == 11) {
-    float x = d.x * (part == 8 ? 1.0 : -1.0), mid = uSmile * (0.34 - 0.80 * x * x) - 0.05,
-          top = mix(1.02 - 0.25 * x * x, mid, uClose) - 1.5 * uClose * (1.0 - uClose) * x * x +
-                uTilt * x * 0.55,
-          bot = mix(-1.12 + uLow, mid, uClose) + 1.1 * uClose * (1.0 - uClose) * x * x;
-    float in1 = max(d.y - top, bot - d.y);
-    L = 0.030 * (1.0 - smoothstep(0.15, 0.5, uDecay)) * (0.7 + aRnd.x * 0.5) * smoothstep(0.06, 0.11, in1) *
-        step(0.0, d.z) * mix(1.0, 0.45, smoothstep(0.30, 0.08, in1) * uClose);
-    rim = smoothstep(0.14, 0.05, in1) * 0.25;
-    vel = 1.0;
-  } else if (part == 1 || part == 2) {
-    vel = smoothstep(0.10, 0.35, d.z);
-    L *= mix(0.58, 0.24, vel);
-  } else if (part == 3 || part == 4) {
-    pad = smoothstep(0.50, 0.34, distance(d * vec3(1.0, 1.0, 0.9), vec3(0.0, -0.94, -0.12)));
-    L *= 0.55 * mix(1.0, 0.16, pad);
-  } else if (part == 5 || part == 6)
-    L *= 0.36;
-  else
-    L *= mix(0.7, 1.12, smoothstep(-0.9, 0.2, d.y));
-  float b = part > 7 ? 0.0 : bald(d, part);
-  L *= mix(1.0, 0.34, b) * (1.0 - uDecay * 0.10);
-  float hot = uLit * smoothstep(0.55, 0.2, distance(m, uLitDir)) * float(part == 0);
-  L *= 1.0 + hot * 0.45;
+    vec2 m = vec2(abs(q0.x), q0.y);
+    float front = step(0.0, q0.z), e = length((m - EYE) / vec2(0.066, 0.092)), b = distance(m * vec2(1.0, 1.08), BLUSH * vec2(1.0, 1.08));
+    float mo = length((q0.xy - uMouth.xy) / max(uMouth.zw, vec2(0.02)));
+    near = front * max(smoothstep(3.6, 1.2, e), smoothstep(0.42, 0.12, length((q0.xy - vec2(0.0, 0.045)) * vec2(0.8, 1.2))));
+    /* The face is the shortest pile, so it never hides what it says. */
+    L *= mix(1.0, 0.42, near) * mix(1.0, 0.74, front * smoothstep(0.85, 0.5, length((q0.xy - vec2(0.0, -0.1)) * vec2(1.0, 0.95))));
+    L *= mix(1.0, 1.0 - front, smoothstep(1.06, 0.92, e) * (1.0 - uClose));
+    L *= mix(1.0, 1.0 - front, smoothstep(1.10, 0.96, mo) * smoothstep(0.02, 0.06, uMouth.w));
+    L *= mix(1.0, 0.7, smoothstep(-0.72, -0.97, q0.y)) * mix(1.0, 0.5, smoothstep(0.70, 0.98, q0.y)) * mix(0.72, 1.0, aN.w);
+    pinkc = front * smoothstep(0.150, 0.088, b + (aRnd.x - 0.5) * 0.030) * (0.66 + 0.22 * uBlush);
+    rim = front * smoothstep(1.45, 1.0, e) * (1.0 - uClose);
+  } else if (part < 3)
+    L *= mix(0.8, 1.0, aN.w) * (guard ? mix(1.0, uTuft, 0.6) : mix(1.0, uTuft, aRnd.y * aRnd.y));
+  L *= 1.0 + uDecay * (guard ? 0.75 : 0.22);
   mat3 R = mat3(M[part]);
   float sc = length(R[1]);
-  vec3 n = normalize(R * (d / rad[part])), base = (M[part] * vec4(shape(d, part), 1.0)).xyz;
-
-  /* Hair lies the way it does on a real animal: away from the nose over the face, then down the body. */
-
-  vec3 dn = vec3(0.0, -1.0, 0.0);
-  if (part == 0) {
-    vec3 away = normalize(R * (d - normalize(vec3(0.0, 0.02, 1.0)) * 0.96) + 1e-4);
-    dn = normalize(mix(away, dn, smoothstep(0.45, 1.15, distance(d, vec3(0.0, 0.02, 1.0)))) + 1e-4);
-  }
-  if (part > 7 && d.y < 0.0 && uClose < 0.5)
-    dn = vec3(0.0, 1.0, 0.0);
+  vec3 rr = part > 2 ? rad[part] : vec3(1.0), q = live(q0 * rr, part), n0 = part > 2 ? aN.xyz / rr : liveN(aN.xyz, q0, part);
+  vec3 n = normalize(R * n0), base = (M[part] * vec4(q, 1.0)).xyz;
+  vec3 dn = normalize(R * (liveN(aComb.xyz, q0, part) * rr));
   vec3 tang = dn - n * dot(dn, n);
-  float dr = k.w + uDecay * 0.6;
+  tang /= max(length(tang), 0.2);
+  float dr = min(0.95, k.w + uDecay * 0.3 + near * 0.18);
   vec3 a1 = normalize(cross(n, vec3(0.31, 0.9, 0.2))), a2 = cross(n, a1);
-  vec3 f =
-      normalize(n * (1.0 - dr * 0.5) + tang * dr * 0.95 +
-                (a1 * (aRnd.y - 0.5) + a2 * (aRnd.z - 0.5)) * mix(0.30, 0.16, vel) * (1.0 + uDecay * 0.3));
-  vec3 bend =
-      vec3(0.0, -1.0, 0.0) * (0.10 + dr * 0.35) * L + uSway * (0.5 + aRnd.x * 0.6) * min(1.0, L * 6.0);
+  vec3 f = normalize(n * (1.0 - dr * 0.55) + tang * dr +
+                     (a1 * (aRnd.y - 0.5) + a2 * (aRnd.z - 0.5)) * mix(0.62, 0.36, near) * (1.0 + uDecay * 0.9));
+  L *= mix(1.0, sc, 0.65);
+  vec3 bend = vec3(0.0, -1.0, 0.0) * (0.06 + dr * 0.18) * L + uSway * (0.5 + aRnd.x * 0.6) * min(1.0, L * 6.0);
   float gust =
       sin(uTime * 1.25 + base.x * 2.2 - base.y * 1.1) + 0.5 * sin(uTime * 2.9 + base.x * 5.0 + base.y * 4.0);
-  bend += vec3(gust, 0.0, cos(uTime * 1.1 + base.y * 3.0)) * L * 0.055;
+  bend += vec3(gust, 0.0, cos(uTime * 1.1 + base.y * 3.0)) * L * 0.05;
   for (int i = 0; i < 8; i++) {
     if (brush[i].w > 0.01) {
-      vec3 q = base - brush[i].xyz;
-      float w = exp(-dot(q, q) * 13.0) * brush[i].w;
-      bend += (brushV[i].xyz - n * 0.06) * w * min(1.0, L * 7.0);
+      vec3 z = base - brush[i].xyz;
+      float w = exp(-dot(z, z) * 13.0) * brush[i].w;
+      bend += (brushV[i].xyz - n * 0.05) * w * min(1.0, L * 9.0);
     }
   }
-  float mx = L * 1.3, bl = length(bend);
+  float mx = L * 1.2, bl = length(bend);
   if (bl > mx)
     bend *= mx / bl;
 
   /* Tips gather into locks. */
 
-  vec3 cb = (M[part] * vec4(shape(normalize(aC), part), 1.0)).xyz;
+  vec3 cb = (M[part] * vec4(live(aLock * rr, part), 1.0)).xyz;
   vec3 pull = cb - base;
   pull -= n * dot(pull, n);
-  float cl = min(0.86, mix(0.62, 0.12, vel) + uDecay * 0.30) * (guard ? 0.6 : 1.0);
+  float cl = min(0.8, mix(0.26, 0.08, near) + uDecay * 0.42) * (guard ? 0.5 : 1.0);
   float t = aV.x, t2 = min(1.0, t + 0.14), ph = aRnd.w * 6.28, cw = k.z * (0.6 + aRnd.x * 0.7);
 #define AT(q)                                                   \
   base + f * L * (q) + bend*(q) * (q) + pull * cl * (q) * (q) + \
@@ -307,294 +278,172 @@ void main() {
     p2 = p + (p - (AT(0.8)));
   vec3 T = normalize(p2 - p + 1e-6), V = normalize(vec3(0.0, 0.0, cam.w) - p),
        side = normalize(cross(T, V) + 1e-6);
-  float w = k.y * uWidth * sc * (1.0 - t * t * 0.88) * (0.75 + aRnd.y * 0.5) * (guard ? 0.72 : 1.0) *
-            mix(1.0, 0.62, vel);
-  w = max(w, 0.30 / cam.z) * step(t, 1.0);
+  float w = k.y * uWidth * sc * (1.0 - t * t * 0.45) * (0.75 + aRnd.y * 0.5) * (guard ? 0.66 : 1.0) * mix(1.0, 0.62, near);
+  w = max(w, 0.55 / cam.z);
   p += side * aV.y * w * step(0.001, L);
   gl_Position = proj(p);
   if (fade && on)
     cc.rgb = mix(aA.rgb, aB.rgb, min(1.0, g * 1.2));
-  vV = vel;
-  float dye = 0.0;
-  if (uFlow.y > 0.0 && part != 3 && part != 4 && part != 5 && part != 6) {
-    vec3 q = part == 0 || part > 7 ? vec3(abs(d.x), d.yz) : normalize(vec3(0.42, 0.9, 0.1)),
-         a = vec3(0.0, -0.2, 0.98), b = uFlowD - a;
-    float s = clamp(dot(q - a, b) / max(dot(b, b), 0.01), 0.0, 1.0),
-          w = distance(q, a + b * s) + (aRnd.x - 0.5) * 0.10;
-    float len = length(b);
-    dye = (1.0 - smoothstep(mix(0.16, 0.34, s), mix(0.26, 0.52, s), w)) *
-          (1.0 - smoothstep(uFlow.x - 0.22, uFlow.x, s * len / 1.6 + 0.02)) * uFlow.y;
-    dye *= mix(1.0, 0.55, smoothstep(0.0, 0.5, uFlow.x - s * len / 1.6));
-  }
-  cc.rgb = mix(cc.rgb, uFlowC, dye * 0.92);
-  vec3 c = cc.rgb * mix(0.86 + aRnd.z * 0.24, 0.94 + aRnd.z * 0.10, vel) * (1.0 + hot * 0.25);
-  c = mix(c, vec3(0.98, 0.47, 0.50), clamp(pinkc, 0.0, 0.42));
-  c = mix(c, vec3(0.17, 0.10, 0.10), brow * 0.92);
-  c = mix(c, c * 0.35, rim * 0.8);
-  if ((part == 1 || part == 2) && d.z > 0.15)
-    c = mix(c, vec3(0.95, 0.70, 0.66),
-            smoothstep(0.30, 0.75, d.z) * smoothstep(0.98, 0.70, length(d.xy)) * 0.85);
-  c = mix(c, vec3(0.86, 0.56, 0.54), pad * 0.9 * (1.0 - uDecay * 0.4));
-  if (part == 5 || part == 6 || part == 3 || part == 4)
-    c *= mix(1.0, 0.72, smoothstep(0.2, -0.9, d.y) * 0.6);
+  /* The wet edge of a new dye is its strongest. */
+  float wet = on && !fade ? 1.0 - smoothstep(0.0, 0.9, g) : 0.0;
+  vec3 c = cc.rgb * (0.94 + aRnd.z * 0.11) * (1.0 + wet * 0.35);
+  c = mix(c, vec3(0.96, 0.43, 0.38), pinkc);
+  c *= mix(1.0, 0.45, rim * 0.7);
+  /* A crease holds more dye than a ridge. */
+  c = mix(c * c * 1.02, c, mix(0.35, 1.0, aN.w));
   vC = c;
   vN = n;
   vT = T;
   vP = p;
   vt = t;
-  vS = (kind == 2 || kind == 4 ? 1.0 : 0.55);
-  vL = castOn(base + n * 0.05, part > 7 ? 0 : part) *
-       (part > 7 ? 0.95 : mix(1.0, 0.72, 1.0 - smoothstep(0.0, 0.12, L)));
-  vG = ao(base, n) * (guard ? 1.12 : 1.0);
+  vV = near;
+  vA = aV.y;
+  vI = aRnd.x * 91.0 + aRnd.y * 37.0;
+  vS = kind == 2 || kind == 4 ? 0.8 : 0.5;
+  vL = castOn(base + n * 0.05, part);
+  vG = ao(base, n, aN.w, part) * (guard ? 1.1 : 1.0);
 }
 `, HEAD + /* glsl */ `
 in vec3 vC, vN, vT, vP;
-in float vt, vS, vL, vG, vV;
+in float vt, vS, vL, vG, vV, vA;
+flat in float vI;
 out vec4 o;
 ` + FURLIT + /* glsl */ `
 
 void main() {
-  vec3 v = normalize(vec3(0.0, 0.0, cam.w) - vP), n = normalize(vN), T = normalize(vT), c = lin(sick(vC));
-  float wrap = clamp(dot(n, uSun) * 0.70 + 0.30, 0.0, 1.0);
-  wrap *= wrap;
+  /* Every ribbon is a tuft of three fine hairs, each with its own length, so the pile is three times as dense as it is drawn. */
+  float x = (vA * 0.5 + 0.5) * 3.0, id = floor(clamp(x, 0.0, 2.99)), r1 = fract(sin(id * 12.99 + vI) * 437.58), r2 = fract(r1 * 57.31);
+  float along = vt / (0.62 + 0.38 * r1), half_ = 0.52 * sqrt(max(0.0, 1.0 - along * along * 0.96));
+  float px = fwidth(x), a = clamp((half_ - abs(x - id - 0.5 - (r2 - 0.5) * 0.3 * vt)) / max(px, 0.02) + 0.5, 0.0, 1.0) * step(along, 1.0);
+  a = mix(a, max(a, 0.75), smoothstep(0.35, 0.0, vt));
+  if (a < 0.08)
+    discard;
+  vec3 v = normalize(vec3(0.0, 0.0, cam.w) - vP), n = normalize(vN), T = normalize(vT), c = lin(sick(vC * (0.95 + 0.10 * r2)));
+  float wrap = clamp(dot(n, uSun) * 0.62 + 0.38, 0.0, 1.0);
+  wrap *= mix(1.0, wrap, 0.7);
   float tl = sqrt(max(0.0, 1.0 - pow(dot(T, uSun), 2.0)));
-  float depth = mix(mix(0.30, 0.74, vV), 1.0, smoothstep(0.0, 0.85, vt));
+  float depth = mix(mix(0.72, 0.90, vV), 1.0, smoothstep(0.0, 0.8, vt));
   vec3 col = c *
-             (uKey * wrap * (0.45 + 0.55 * tl) * mix(0.22, 1.0, vL) +
-              amb(normalize(n + vec3(0.0, 0.25, 0.0))) * 0.62 * vG) *
+             (uKey * wrap * (0.55 + 0.45 * tl) * mix(0.30, 1.0, vL) * mix(0.72, 1.0, vG) +
+              amb(normalize(n + vec3(0.0, 0.25, 0.0))) * 0.68 * vG) *
              depth;
   vec3 h = normalize(uSun + v);
-  float th = dot(T, h), s1 = pow(max(0.0, 1.0 - pow(th + 0.10, 2.0)), 70.0),
-        s2 = pow(max(0.0, 1.0 - pow(th - 0.14, 2.0)), 18.0);
-  col += uKey * (s1 * 0.085 * vS + s2 * 0.17 * c) * wrap * vL * vt * (1.0 - uDecay * 0.9);
-  float edge = pow(1.0 - max(0.0, dot(n, v)), 3.0);
+  float th = dot(T, h), s1 = pow(max(0.0, 1.0 - pow(th + 0.10, 2.0)), 60.0),
+        s2 = pow(max(0.0, 1.0 - pow(th - 0.14, 2.0)), 14.0);
+  col += uKey * (s1 * 0.045 * vS + s2 * 0.13 * c) * wrap * vL * vG * vt * (1.0 - uDecay * 0.9);
+  float edge = pow(1.0 - max(0.0, dot(n, v)), 2.6);
   vec3 back = normalize(vec3(uSun.x * 1.5, 0.40, -0.35));
   col += c * uGround * max(0.0, -n.y) * 0.55 * vG;
-  col += (uRim * (0.12 + c * 1.15) * pow(max(0.0, dot(n, back) * 0.6 + 0.45), 1.6) * 1.7 + uSky * c * 0.35) *
-         edge * vt * (1.0 - uDecay * 0.5);
-  o = vec4(film(col) * uFade, uFade);
+  /* Light passes through the ends of the pile, so its outline glows in its own color. */
+  col += (uRim * (0.07 + c * 1.35) * pow(max(0.0, dot(n, back) * 0.6 + 0.45), 1.5) * 1.6 + (uSky + uKey * 0.25) * c * 0.5) *
+         edge * vt * vG * (1.0 - uDecay * 0.5);
+  /* Light that has been through the pile comes out warm. */
+  o = vec4(film(col * vec3(1.07, 0.93, 0.87)), a);
 }
 `] as const;
 
 export const SKIN = [FURSHAPE + /* glsl */ `
-layout(location = 0) in vec4 aDir;
+layout(location = 0) in vec4 aAt;
 layout(location = 1) in vec4 aA;
 layout(location = 2) in vec4 aB;
 layout(location = 3) in float aT;
-out vec3 vC, vN, vP, vD;
-out float vB, vG, vL, vO;
+layout(location = 4) in vec4 aN;
+out vec3 vC, vN, vP;
+out float vG, vL;
+out vec3 vQ;
 void main() {
-  int part = int(aDir.w + 0.5);
-  vec3 d = aDir.xyz;
+  int part = int(aAt.w + 0.5);
   float g = clamp((uTime - aT) * 2.0, 0.0, 1.0);
   g = aT > 5e4 ? clamp(uTime - (aT - 1e5), 0.0, 1.0) : g;
   vC = mix(aA.rgb, aB.rgb, g);
-  vec3 q = shape(d, part), l = q * (part == 9 ? 1.0 : 0.985);
-  if (part == 9) {
-    l.y += 0.3 * rad[9].y * d.x * d.x * step(0.0, d.y) - 0.0;
-    l.x *= 1.0 - 0.28 * smoothstep(0.2, -1.0, d.y);
-  }
-  vec3 e1 = normalize(cross(d, vec3(0.13, 0.9, 0.31))), e2 = cross(d, e1);
-  vec3 nn =
-      part == 0
-          ? normalize(cross(shape(normalize(d + e1 * 0.03), 0) - q, shape(normalize(d + e2 * 0.03), 0) - q))
-          : d / rad[part];
-  if (dot(nn, d) < 0.0)
-    nn = -nn;
-  vN = normalize(mat3(M[part]) * nn);
-  vec3 p = (M[part] * vec4(l, 1.0)).xyz;
+  vec3 rr = part > 2 ? rad[part] : vec3(1.0);
+  vN = normalize(mat3(M[part]) * (part > 2 ? aN.xyz / rr : liveN(aN.xyz, aAt.xyz, part)));
+  vec3 p = (M[part] * vec4(live(aAt.xyz * rr, part), 1.0)).xyz - vN * 0.006;
   vP = p;
-  vD = part == 0 ? d : vec3(0.0, 0.0, (part == 1 || part == 2) && d.z > 0.0 ? 1.0 : -1.0);
-  vB = part == 9 ? 0.0 : bald(d, part);
-  vG = part == 9 ? 1.0 : 0.0;
-  vL = castOn(p + vN * 0.03, part == 9 ? 0 : part);
-  vO = ao(p, vN);
+  vQ = vec3(aAt.xyz) + vec3(0.0, 0.0, part == 0 ? 0.0 : -9.0);
+  vL = castOn(p + vN * 0.03, part);
+  vG = ao(p, vN, aN.w, part);
   gl_Position = proj(p);
 }
 `,
 HEAD + /* glsl */ `
-in vec3 vC, vN, vP, vD;
-in float vB, vG, vL, vO;
-uniform float uClose;
+in vec3 vC, vN, vP, vQ;
+in float vG, vL;
+uniform float uBlush;
 out vec4 o;
 ` + FURLIT + /* glsl */ `
 
 void main() {
-  vec3 v = normalize(vec3(0.0, 0.0, cam.w) - vP), n = normalize(vN), d = normalize(vD);
-  float fz = 1.0 - smoothstep(0.25, 0.62, distance(d, normalize(vec3(0.0, -0.06, 1.0))));
-  vec3 c = mix(sick(vC) * mix(0.60, 0.90, fz), vec3(0.70, 0.60, 0.55), vB * 0.35);
-  float e = distance(vec3(abs(d.x), d.yz), normalize(vec3(0.335, 0.235, 0.90)));
-  c = mix(c, vec3(0.13, 0.075, 0.075), smoothstep(0.222, 0.185, e) * (1.0 - uClose));
-  if (e < 0.24)
-    c *= mix(1.0, 1.12, uClose);
-  c = mix(c, vC, vG);
-  c = lin(c);
-  float k = clamp(dot(n, uSun) * 0.6 + 0.4, 0.0, 1.0);
-  vec3 col = c * (uKey * k * k * mix(0.25, 1.0, vL) + amb(n) * 0.65 * vO);
-  vec3 h = normalize(uSun + v);
-  float nh = max(0.0, dot(n, h));
-  col += vG * (uKey * (pow(nh, 90.0) * 0.75 + pow(nh, 12.0) * 0.10) +
-               uSky * pow(1.0 - max(0.0, dot(n, v)), 3.0) * 0.22 + uSky * smoothstep(0.55, 0.95, n.y) * 0.10);
-  o = vec4(film(col) * uFade, uFade);
+  vec3 n = normalize(vN), c = vC * mix(0.86, 0.95, step(0.0, vQ.z));
+  float pink = step(0.0, vQ.z) * smoothstep(0.155, 0.085, distance(vec2(abs(vQ.x), vQ.y) * vec2(1.0, 1.08), vec2(0.475, -0.016)));
+  c = mix(c, vec3(0.93, 0.40, 0.35), pink * 0.7);
+  c = lin(sick(c));
+  float k = clamp(dot(n, uSun) * 0.62 + 0.38, 0.0, 1.0);
+  vec3 col = c * (uKey * k * k * mix(0.30, 1.0, vL) * mix(0.6, 1.0, vG) + amb(n) * 0.62 * vG);
+  o = vec4(film(col * vec3(1.07, 0.93, 0.87)) * uFade, uFade);
 }
 `] as const;
 
+/* Two glossy beads. They show their whites only when it looks a long way round. */
 export const EYE = [HEAD + PROJ + BODY + /* glsl */ `
-layout(location = 0) in vec4 aDir;
+layout(location = 0) in vec3 aDir;
 uniform int uPart;
 out vec3 vL, vN, vP;
 void main() {
-  vec3 d = aDir.xyz;
-  vL = d;
-  vN = normalize(mat3(M[uPart]) * d);
-  vec3 p = (M[uPart] * vec4(d * rad[uPart], 1.0)).xyz;
-  vP = p;
-  gl_Position = proj(p);
+  vL = aDir;
+  vN = normalize(mat3(M[uPart]) * (aDir / rad[uPart]));
+  vP = (M[uPart] * vec4(aDir * rad[uPart], 1.0)).xyz;
+  gl_Position = proj(vP);
 }
 `,
 HEAD + /* glsl */ `
 in vec3 vL, vN, vP;
-uniform float uSide, uClose, uTilt, uSmile, uPupil, uWet, uLow, uHeart;
+uniform float uSide, uTilt, uWet, uHeart, uClose;
 uniform vec2 uGaze;
-uniform vec3 uLid, uIris;
-out vec4 o;
-` + FURLIT + NOISE + /* glsl */ `
-
-void main() {
-  vec3 v = normalize(vec3(0.0, 0.0, cam.w) - vP), n = normalize(vN), l = normalize(vL),
-       g = normalize(vec3(uGaze, 1.0));
-  float x = l.x * uSide, y = l.y;
-
-  /* The iris sits behind a clear cornea, so what you see is shifted by refraction. */
-
-  vec3 il = normalize(l - vec3(v.x, v.y, 0.0) * 0.05);
-  float a = acos(clamp(dot(il, g), -1.0, 1.0)), r = 1.02, pu = uPupil * 0.60;
-  vec2 q = (il - g * dot(il, g)).xy;
-  float an = atan(q.y, q.x), aw = fwidth(a);
-  float fib = 0.5 + 0.5 * sin(an * 46.0 + sin(an * 11.0) * 2.6 + a * 3.0),
-        fib2 = 0.5 + 0.5 * sin(an * 21.0 + a * 9.0);
-  float ra = clamp((a - pu) / (r - pu), 0.0, 1.0);
-  vec3 iris = mix(uIris * 1.5, uIris * 0.62, ra) * (0.72 + 0.38 * mix(fib, fib2, 0.4));
-  iris *= mix(0.45, 1.55, smoothstep(0.55, -0.65, q.y + q.x * 0.25));
-  iris = mix(iris, uIris * 0.16, smoothstep(0.72, 1.0, ra));
-  iris = mix(iris, uIris * 1.9, exp(-ra * 9.0) * 0.35);
-  vec3 white = mix(vec3(0.93, 0.90, 0.87), vec3(0.86, 0.74, 0.60), uDecay * 0.8);
-  vec3 c = lin(mix(iris, white, smoothstep(r - aw, r + 0.05 + aw, a)));
-  c = mix(lin(vec3(0.03, 0.022, 0.035)), c, smoothstep(pu - aw, pu + 0.035 + aw, a));
-  if (uHeart > 0.01) {
-    vec2 h = q * 1.75;
-    h.y += 0.08;
-    h /= max(0.01, uHeart);
-    float s = pow(max(0.0, 1.0), 1.0) * (pow(dot(h, h) - 0.36, 3.0) - h.x * h.x * h.y * h.y * h.y * 1.2);
-    c = mix(c, vec3(0.82, 0.03, 0.10), step(s, 0.0));
-  }
-  float mid = uSmile * (0.34 - 0.80 * x * x) - 0.05,
-        top =
-            mix(1.02 - 0.25 * x * x, mid, uClose) - 1.5 * uClose * (1.0 - uClose) * x * x + uTilt * x * 0.55,
-        bot = mix(-1.12 + uLow, mid, uClose) + 1.1 * uClose * (1.0 - uClose) * x * x, e = fwidth(y) * 1.2;
-  float shade = mix(0.42, 1.0, smoothstep(0.02, 0.55, top - y));
-  c *= (uKey * clamp(dot(n, uSun) * 0.5 + 0.55, 0.0, 1.0) * 0.62 + amb(n) * 0.62) * shade;
-
-  /* Reflections: a soft window of sky, a sharp sun, and a low bounce. */
-
-  vec3 rf = reflect(-v, n);
-  float sky = smoothstep(0.12, 0.75, rf.y + rf.x * -0.15);
-  c += uSky * sky * 0.055 * shade;
-  float fr = pow(1.0 - max(0.0, dot(n, v)), 4.0);
-  c += uSky * fr * 0.25;
-  float l1 = distance(n, normalize(vec3(-0.30, 0.44, 0.86))),
-        l2 = distance(n, normalize(vec3(0.30, -0.36, 0.9)));
-  c += (smoothstep(0.215, 0.165, l1) * 1.9 * (uKey * 0.5 + uSky * 0.5 + 0.15) +
-        smoothstep(0.13, 0.03, l2) * 0.42 * (uSky + 0.1)) *
-       smoothstep(-0.02, 0.08, top - y);
-  c += uWet *
-       (smoothstep(0.10, 0.06, distance(n, normalize(vec3(0.04 + sin(uTime * 5.0) * 0.015, -0.62, 0.8)))) *
-            0.9 +
-        smoothstep(0.20, 0.06, y - bot) * 0.45) *
-       (uSky + 0.2);
-  float up = smoothstep(-e, e, y - top), dn = smoothstep(-e, e, bot - y),
-        lidk = clamp(dot(n, uSun) * 0.6 + 0.4, 0.0, 1.0);
-  float hair = n2(vec2(l.x * 46.0 + sin(l.y * 9.0) * 1.5, l.y * 9.0)) * 0.6 +
-               n2(vec2(l.x * 90.0, l.y * 16.0 + 4.0)) * 0.4;
-  vec3 lid = lin(mix(sick(uLid), vec3(0.50, 0.43, 0.37), uDecay * 0.6) * mix(0.93, 0.95, uDecay)) *
-             (uKey * lidk * lidk * 0.92 + amb(n) * 0.52) * (0.60 + 0.50 * hair) *
-             mix(0.80, 1.0, smoothstep(0.0, 0.35, abs(y - top))) *
-             mix(1.0, 0.78, smoothstep(0.45, 0.95, length(l.xy)) * uClose);
-  float gap = min(abs(y - top), mix(9.0, abs(y - bot), step(0.35, uClose))),
-        lw = mix(0.032, 0.088 * sqrt(max(0.0, 1.0 - pow(abs(x) / 0.92, 2.6))) + 0.004, uClose),
-        line = 1.0 - smoothstep(lw, lw + 0.018 + e * 1.5, gap);
-  c = mix(c, lid, max(up, dn));
-  c = mix(c, vec3(0.006, 0.003, 0.004), line);
-  float rimk = smoothstep(0.05, 0.50, dot(l, vec3(0.0, 0.0, 1.0)));
-  c *= mix(mix(0.10, 0.90, max(up, dn)), 1.0, rimk);
-  o = vec4(film(c) * uFade, uFade);
-}
-`] as const;
-
-export const LEAF = [HEAD + PROJ + BODY + /* glsl */ `
-layout(location = 0) in vec2 aV;
-layout(location = 1) in vec4 uL;
-layout(location = 2) in vec4 uS;
-layout(location = 3) in vec4 aCol;
-layout(location = 4) in vec3 aTip;
-uniform float uWilt;
-out vec2 vU;
-out vec3 vN, vP, vCol, vTip;
-/* uL: which way it faces, how far it leans, and where it starts. uS: length, width, curl and where it is widest. */
-void main() {
-  float uPit = aCol.a;
-  vCol = aCol.rgb;
-  vTip = aTip;
-  float t = aV.x, w = uS.y * pow(max(0.0, sin(3.1416 * pow(t, uS.w))), 0.8) + 0.008 * (1.0 - t);
-  float curve = uS.z + uWilt * 2.3, a = uL.y + curve * t * 0.5, L = uS.x;
-  vec3 p = vec3(aV.y * w, cos(a) * t * L, sin(a) * t * L + abs(aV.y) * w * 0.35);
-  float c = cos(uL.x), s = sin(uL.x);
-  p = vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
-  vec3 n = vec3(s * cos(a) + aV.y * 0.5 * c, -sin(a), c * cos(a) - aV.y * 0.5 * s);
-  float cp = cos(uPit), sp = sin(uPit);
-  p.yz = vec2(cp * p.y - sp * p.z, sp * p.y + cp * p.z);
-  n.yz = vec2(cp * n.y - sp * n.z, sp * n.y + cp * n.z);
-  p.x += sin(uTime * 1.8 + uL.z * 5.0 + step(uPit, 0.01) * uL.x * 3.0) * 0.03 * (uPit > 0.01 ? 1.0 : t);
-  p += vec3(uL.z, uL.w, 0.0);
-  vN = normalize(mat3(M[10]) * n);
-  p = (M[10] * vec4(p, 1.0)).xyz;
-  vP = p;
-  vU = vec2(t, aV.y);
-  gl_Position = proj(p);
-}
-`,
-HEAD + /* glsl */ `
-in vec2 vU;
-in vec3 vN, vP, vCol, vTip;
-uniform float uWilt;
 out vec4 o;
 ` + FURLIT + /* glsl */ `
 
 void main() {
-  vec3 v = normalize(vec3(0.0, 0.0, cam.w) - vP), n = normalize(vN);
-  if (dot(n, v) < 0.0)
-    n = -n;
-  vec3 c = mix(vCol, vTip, vU.x);
-  c = mix(c, vec3(0.50, 0.38, 0.2) * (0.6 + vU.x * 0.5), uWilt * 0.85);
-  c *= 1.0 - 0.16 * smoothstep(0.10, 0.02, abs(vU.y)) - 0.05 * sin(vU.x * 34.0 - abs(vU.y) * 8.0);
-  c = lin(c);
-  float k = clamp(dot(n, uSun) * 0.6 + 0.4, 0.0, 1.0), thr = clamp(-dot(n, uSun) * 0.5 + 0.3, 0.0, 1.0);
-  vec3 col = c * (uKey * (k * k + thr * 0.55) + amb(n) * 0.6) +
-             uKey * pow(max(0.0, dot(n, normalize(uSun + v))), 30.0) * 0.06;
-  o = vec4(film(col) * uFade, uFade);
+  vec3 v = normalize(vec3(0.0, 0.0, cam.w) - vP), n = normalize(vN), l = normalize(vL);
+  float x = l.x * uSide, y = l.y;
+  /* A lid is the pile above it leaning over: outside corners when it is sad, inside when it is up to something. */
+  float top = uTilt > 0.0 ? 1.15 - uTilt * (0.62 + 0.62 * x) : 1.15 + uTilt * (0.55 - 0.62 * x);
+  if (y > top)
+    discard;
+  float round_ = smoothstep(0.75, 1.15, abs(uGaze.x));
+  vec2 c0 = vec2(clamp(uGaze.x, -1.3, 1.3) * 0.29, uGaze.y * 0.2) * round_;
+  float d = length(l.xy - c0), r = mix(1.4, 0.76, round_), aw = fwidth(d) * 1.2;
+  vec3 dark = mix(vec3(0.050, 0.026, 0.020), vec3(0.165, 0.080, 0.048), smoothstep(0.35, -0.95, y) * 0.8);
+  vec3 c = mix(lin(vec3(0.97, 0.94, 0.89)) * mix(1.0, 0.55, smoothstep(0.72, 0.98, length(l.xy))), dark * dark * 3.4, 1.0 - smoothstep(r - aw, r + aw, d));
+  if (uHeart > 0.01) {
+    vec2 h = l.xy * 1.08 / max(0.01, uHeart);
+    h.y += 0.06;
+    float s = pow(dot(h, h) - 0.42, 3.0) - h.x * h.x * h.y * h.y * h.y * 1.3;
+    c = mix(c, vec3(0.80, 0.035, 0.09), step(s, 0.0));
+  }
+  c *= uKey * clamp(dot(n, uSun) * 0.5 + 0.5, 0.0, 1.0) * 0.8 + amb(n) * 0.8;
+  c *= mix(0.45, 1.0, smoothstep(0.0, 0.35, top - y));
+
+  /* Reflections: a soft window of sky, one round light, and a low bounce off the cheek. */
+  vec3 rf = reflect(-v, n);
+  c += uSky * smoothstep(0.05, 0.9, rf.y) * 0.045 + uSky * pow(1.0 - max(0.0, dot(n, v)), 4.0) * 0.16;
+  float open_ = 1.0 - uClose, a = distance(l.xy, vec2(-0.24, 0.42)), b = distance(l.xy, vec2(0.30, -0.44));
+  c += (smoothstep(0.255, 0.205, a) * (uKey * 0.7 + uSky * 0.7 + 0.35) + smoothstep(0.20, 0.03, b) * (0.09 + uWet * 0.35) * (uSky + uKey * 0.4 + 0.1)) * open_;
+  c += uWet * smoothstep(-0.55, -0.9, y) * 0.35 * (uSky + 0.2);
+  o = vec4(film(c) * uFade, uFade);
 }
 `] as const;
 
 export const FACE = [FURSHAPE + /* glsl */ `
-layout(location = 0) in vec2 aV;
+layout(location = 0) in vec4 aAt;
+layout(location = 1) in vec4 aN;
 out vec2 vU;
 out vec3 vN;
 void main() {
-  vec3 d = normalize(vec3(aV.x * 0.78, aV.y * 0.78, 1.0));
-  vec3 p = shape(d, 0) + d * 0.032;
-  vN = normalize(mat3(M[0]) * d);
-  p = (M[0] * vec4(p, 1.0)).xyz;
-  vU = vec2(aV.x * 0.5 + 0.5, 0.5 - aV.y * 0.5);
+  vec3 n = liveN(aN.xyz, aAt.xyz, 0);
+  vN = normalize(mat3(M[0]) * n);
+  vec3 p = (M[0] * vec4(live(aAt.xyz, 0) + n * 0.022, 1.0)).xyz;
+  vU = vec2(aAt.w * 0.5 + 0.5, 0.5 - aN.w * 0.5);
   gl_Position = proj(p);
   gl_Position.z -= 0.012 * gl_Position.w;
 }
@@ -607,9 +456,11 @@ out vec4 o;
 ` + TONE + /* glsl */ `
 void main() {
   vec4 c = texture(uTex, vU);
+  if (c.a < 0.004)
+    discard;
   vec3 n = normalize(vN);
   float k = clamp(dot(n, uSun) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 q = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
+  vec3 q = c.rgb / c.a;
   q = film(lin(q) * (uKey * k + mix(uGround, uSky, n.y * 0.5 + 0.5) * 0.7));
   o = vec4(q * c.a, c.a) * uFade;
 }
@@ -1305,6 +1156,7 @@ layout(location = 1) in vec3 aN;
 layout(location = 2) in vec2 aU;
 layout(location = 3) in vec3 aC;
 layout(location = 4) in vec4 aStuff;
+uniform int uPart;
 uniform float uSettle;
 uniform vec3 uDrag;
 out vec3 vP, vN, vC;
@@ -1312,16 +1164,16 @@ out vec2 vU;
 out vec4 vStuff;
 out float vL;
 void main() {
-  float loose = smoothstep(-0.45, -1.0, aP.y);
-  vec3 q = aP * mix(0.92, 1.0, uSettle) + vec3(0.0, (1.0 - uSettle) * 0.5, 0.0) + uDrag * loose;
-  vec3 p = (M[0] * vec4(q, 1.0)).xyz;
+  float loose = uPart == 1 ? smoothstep(-0.05, -0.5, aP.y) : 0.0;
+  vec3 q = aP * mix(0.92, 1.0, uSettle) + vec3(0.0, (1.0 - uSettle) * 0.4, 0.0) + uDrag * loose;
+  vec3 p = (M[uPart] * vec4(q, 1.0)).xyz;
   vP = p;
-  vN = normalize(mat3(M[0]) * aN);
+  vN = normalize(mat3(M[uPart]) * aN);
   vC = aC;
   vU = aU;
   vStuff = aStuff;
   float s = 1.0;
-  for (int i = 1; i < 5; i++)
+  for (int i = 3; i < 5; i++)
     s *= mix(1.0, blockOne(p + vN * 0.04, uSun, i, 0.35), 0.75);
   vL = s;
   gl_Position = proj(p);

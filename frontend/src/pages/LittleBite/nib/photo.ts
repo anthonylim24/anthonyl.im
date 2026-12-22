@@ -265,22 +265,22 @@ export class Photo {
     if (this.now) return
     if (this.step === 'look') {
       eater.look(apply(this.M, Math.sin(this.t * 1.7) * 0.32 * this.w, (0.5 - clamp(this.sweep)) * this.h))
-      Object.assign(o, { open: 0.12, mw: 0.6, browY: 0.8, pupil: 1.15, al: 0.4, ar: 0.4 })
+      Object.assign(o, { open: 0.1, mw: 0.8, pupil: 1.1, perk: 0.8, al: 0.3, ar: 0.3 })
     } else if (this.step === 'lift' || this.step === 'serve') {
       const i = this.states.map((s) => s.phase).lastIndexOf('swell')
       eater.look(i >= 0 ? this.found[i].piece.at : apply(this.M, 0, 0))
       const thrilled = this.step === 'serve'
       Object.assign(o, {
-        open: thrilled ? 0.5 : 0.22, mw: 0.9, pupil: 1.35, browY: 1.1, al: thrilled ? 1.3 : 0.9, ar: thrilled ? 1.3 : 0.9,
-        ol: thrilled ? 0.5 : -0.3, or: thrilled ? 0.5 : -0.3, foot: thrilled ? Math.sin(this.t * 16) : 0, el: -0.4, er: -0.4,
+        open: thrilled ? 0.5 : 0.18, pupil: 1.18, al: thrilled ? 0.1 : 0.6, ar: thrilled ? 0.1 : 0.6,
+        ol: thrilled ? 1.5 : 0.1, or: thrilled ? 1.5 : 0.1, foot: thrilled ? Math.sin(this.t * 16) : 0, perk: 1.2, tongue: thrilled ? 1 : 0,
       })
     } else if (this.step === 'ready') {
       const f = this.found[Math.floor(this.t * 0.55) % this.found.length]
       eater.look(f.piece.at)
       const lick = this.t % 3.4 > 2 && this.t % 3.4 < 2.9
       Object.assign(o, {
-        smile: 1.4, mw: 1.15, pupil: 1.35, al: 0.75, ar: 0.75, ol: -0.45, or: -0.45, blush: 0.8, tongue: lick ? 0.24 : 0,
-        lick: lick ? Math.sin(((this.t % 3.4) - 2) * 10) : 0, foot: Math.sin(this.t * 7) * 0.35,
+        smile: 1.4, mw: 1.1, pupil: 1.12, al: 0.6, ar: 0.6, blush: 0.8, perk: 0.8, tongue: lick ? 1 : 0,
+        foot: Math.sin(this.t * 7) * 0.35,
       })
     }
   }

@@ -14,7 +14,7 @@ import { chromium } from 'playwright'
 const base = process.argv[2] ?? 'http://localhost:5173'
 const root = fileURLToPath(new URL('../../public/', import.meta.url))
 const COAT = ['fried-egg', 'strawberry', 'salmon', 'croissant', 'beets', 'chicken-curry', 'blueberries', 'taco', 'orange', 'salmon', 'watermelon', 'cupcake']
-const FACE = { width: 512, height: 512, x: 262, y: 306, R: 205, hour: 10.5, mood: 'well', look: 0, plants: 0 }
+const FACE = { width: 512, height: 512, x: 256, y: 300, R: 176, hour: 10.5, mood: 'well', look: 0, plants: 0 }
 const PICTURES = {
   og: { width: 1200, height: 630, x: 872, y: 372, R: 205, hour: 10.5, mood: 'thriving', look: -0.25, plants: 8, words: true },
   icon: FACE,

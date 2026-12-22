@@ -207,7 +207,7 @@ export class Piece {
     this.glow *= 0.9
     eater.look(this.at)
     Object.assign(o, {
-      open: 0.25 + e * 0.75, mw: 1.1, pupil: 1.4, al: 0.6 + e * 0.75, ar: 0.6 + e * 0.75, ol: lerp(0.4, -0.42, e), or: lerp(0.4, -0.42, e),
+      open: 0.2 + e * 0.7, smile: 0.6 * (1 - e), mw: 1, pupil: 1.18, perk: 1.3, al: 0.35 + e * 0.6, ar: 0.35 + e * 0.6, ol: lerp(0.4, 0, e), or: lerp(0.4, 0, e),
     })
     if (u === 1) this.begin('bite')
   }
@@ -229,8 +229,8 @@ export class Piece {
     this.turn = [-0.1, Math.sin(this.t * 9) * 0.1, Math.sin(this.t * 17) * 0.05]
     eater.lookNear()
     Object.assign(o, {
-      open: last ? 0.9 * (1 - v) : v < 0.45 ? 0.9 - v * 1.9 : 0.06 + (v - 0.45) * 1.5, mw: 1.05, smile: 0.8, al: 1.35, ar: 1.35, ol: -0.42,
-      or: -0.42, pupil: 1.2, lid: last ? 0.4 : 0.1, arc: 1, cheek: 0.04 + k * 0.05,
+      open: last ? 0.9 * (1 - v) : v < 0.45 ? 0.9 - v * 1.9 : 0.06 + (v - 0.45) * 1.5, mw: 1.05, smile: 0.1, al: 0.95, ar: 0.95, ol: 0.05,
+      or: 0.05, pupil: 1.1, lid: last ? v : v > 0.45 ? 0.5 : 0, arc: 1, cheek: 0.15 + k * 0.42, perk: 0.9,
     })
     if (k > this.bitten - 1 && this.bitten < 3 && v > 0.36) {
       const j = this.bitten++

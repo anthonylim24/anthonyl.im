@@ -40,7 +40,7 @@ Page changes use short native view transitions, including Back and Forward. The 
 |-------|----------|----------------|--------|--------|
 | `/` Lim | Sorbet studio: cream, night indigo | Fredoka / Inter | Coral | Squash, stretch and bounce |
 | `/lab` | Bone card, ink | Archivo / Fragment Mono | Ultramarine | Taut springs, ink dissolve |
-| `/littlebite` | A meadow in real-time 3D, porcelain panels over it | Bricolage Grotesque / DM Sans | Ultramarine | A creature on springs: eyes, head, body, ears, tail |
+| `/littlebite` | A meadow in real-time 3D, porcelain panels over it | Bricolage Grotesque / DM Sans | Ultramarine | A creature on springs: its whole round body, eyes and topknot |
 | `/breathwork` | Cotton paper, ink-blue at night | Fraunces / Geist | The technique's pigment | Wet paint spreading at the pace of a breath |
 | `/trips` | Chart paper | Instrument Serif / Inter, Fragment Mono for data | Signal orange for chrome, the trip's own accent for identity | Camera flights, springy pins |
 

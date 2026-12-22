@@ -2,7 +2,7 @@ import { ACT_LENGTH, IDLE, type ActName, type Mood, type Pose } from './acts'
 import type { Morsel } from './coat'
 import { compile, EYE_DISTANCE, type View } from './gl'
 import { lightAt } from './light'
-import { clamp, lerp, pick, rgb, Spring, unit, type Vec3 } from './math'
+import { clamp, lerp, pick, Spring, unit, type Vec3 } from './math'
 import { AIR, Motes } from './motes'
 import { Minis, TABLE, type MiniArt } from './mini'
 import { Nib, type Touch } from './nib'
@@ -98,7 +98,7 @@ export class Stage {
   private snore = 0
   private stroked: { id: number; x: number; y: number; x0: number; y0: number; moved: number; began: number; last: number; on: Touch | null; joy: number; purred: number } | null = null
   private carried: { piece: Piece; id: number; x0: number; y0: number; moved: boolean } | null = null
-  private noses = 0
+  private boops = 0
   private timers = new Set<number>()
 
   /** Null when this browser cannot draw it. */
@@ -214,6 +214,7 @@ export class Stage {
 
   dress(garment: Garment) {
     if (!this.wardrobe.put(garment)) return
+    this.nib.tucked = garment === 'hat'
     if (garment !== 'none') this.nib.kick(1.8, 1.6)
     this.draw()
   }
@@ -355,12 +356,6 @@ export class Stage {
     this.photo = null
     this.world.mat = [0, 0, 0, 0]
     this.draw()
-  }
-
-  /** Runs a food's color from the mouth to where it settles in the coat. */
-  flow(id: string, color: string) {
-    const patch = this.nib.coat.patch(id)
-    if (patch && !this.calm) this.nib.flow = { t: 0, x: 0, a: 1, color: rgb(color).map((v) => v / 255) as Vec3, d: patch.d }
   }
 
   /** A stroke without a pointer. */
@@ -510,20 +505,27 @@ export class Stage {
   /** A tap means something different depending on where it lands. */
   private poke({ d }: Touch, x: number, y: number) {
     const { nib } = this
-    const nose = this.at(nib.nose())
     nib.kick(1.2, 1.6)
     if (nib.mood === 'sleep') return this.say(['Mmf. Five more minutes.'])
-    if (Math.hypot(x - nose.x, y - nose.y) < this.view.R * 0.17) {
-      if (++this.noses % 3 === 0 && !this.unwell) {
+    const top = this.at(nib.topknot())
+    if (Math.hypot(x - top.x, y - top.y) < this.view.R * 0.3) {
+      nib.p.tip.speed += (x < top.x ? -1 : 1) * 16
+      nib.p.perk.speed += 9
+      voice.boop()
+      return this.say(['Mind the topknot.', 'It’s tied. It’s fine.', 'Boing.'])
+    }
+    const mouth = this.at(nib.mouth())
+    if (Math.hypot(x - mouth.x, y - mouth.y) < this.view.R * 0.17) {
+      if (++this.boops % 3 === 0 && !this.unwell) {
         this.act('sneeze', 1.5)
         voice.sneeze()
-        this.after(850, () => this.motes.seeds(nose.x, nose.y, 14))
+        this.after(850, () => this.motes.seeds(mouth.x, mouth.y, 14))
         return this.say(['Achoo!'])
       }
       nib.blink = 1
-      nib.p.pitch.speed -= 3
+      nib.p.pitch.speed -= 2
       voice.boop()
-      return this.say(['Boop.', 'That’s my nose.', 'Boop yourself.'])
+      return this.say(['Boop.', 'Right in the face.', 'Boop yourself.'])
     }
     if (d[2] > 0 && d[1] < -0.18 && Math.abs(d[0]) < 0.62) {
       if (this.unwell) {
@@ -534,10 +536,6 @@ export class Stage {
       return this.say(['That tickles!', 'Not the belly!', 'Ha! Stop. Don’t stop.'])
     }
     voice.boop()
-    if (d[1] > 0.72 && Math.abs(d[0]) > 0.25) {
-      nib.p[d[0] > 0 ? 'er' : 'el'].speed += 16
-      return this.say(['I heard that.'])
-    }
     this.act('giggle', 0.9)
   }
 
@@ -648,7 +646,7 @@ export class Stage {
 
   private eat(dt: number) {
     const { nib } = this
-    const o: Pose = { wet: 0, tilt: 0, brow: 0.1, wag: 0.8, el: -0.2, er: -0.2, browY: 0.5, smile: 0.9, lid: 0 }
+    const o: Pose = { wet: 0, tilt: 0, perk: 0.6, smile: 0.9, lid: 0, wince: 0 }
     if (this.photo) {
       const { photo } = this
       photo.update(dt, nib.t, this.room, this.eater, o)
@@ -662,7 +660,7 @@ export class Stage {
       piece.step(dt, nib.t, this.eater, o)
       if (piece.phase === 'swell') {
         this.eater.look(piece.at)
-        Object.assign(o, { open: 0.3, mw: 0.8, pupil: 1.4, browY: 1.1, al: 0.8, ar: 0.8, ol: -0.2, or: -0.2 })
+        Object.assign(o, { open: 0.3, smile: 0.4, pupil: 1.18, perk: 1.2, al: 0.7, ar: 0.7 })
       }
       if (eating(piece)) {
         nib.over = o
@@ -691,7 +689,7 @@ export class Stage {
       const mouth = this.at(nib.mouth())
       const near = clamp(1.5 - (Math.hypot(at.x - mouth.x, at.y - mouth.y) / this.view.R) * 0.62, 0.18, 1)
       this.look(at.x, at.y)
-      nib.over = { ...o, open: near, pupil: 1.35, browY: 0.7, al: 0.7 + near * 0.6, ar: 0.7 + near * 0.6, ol: -0.1, or: -0.1, wag: 1 }
+      nib.over = { ...o, open: near * 0.85, smile: 1 - near, pupil: 1.16, perk: 0.5 + near, al: 0.5 + near * 0.4, ar: 0.5 + near * 0.4 }
       nib.act = null
     }
   }
@@ -735,7 +733,7 @@ export class Stage {
     this.world.draw(nib, view, light, clamp(this.bloom.v))
     const print = photo?.print
     if (print && photo.behind) minis.print(print, view, light, nib.t)
-    this.painter.draw(nib, view, light, !this.wardrobe.covers)
+    this.painter.draw(nib, view, light)
     this.wardrobe.draw(dt, nib, view, light)
     if (print && !photo.behind) minis.print(print, view, light, nib.t)
     const pieces = [...this.table, ...this.tossed, ...(photo?.found.map((f) => f.piece) ?? [])]
