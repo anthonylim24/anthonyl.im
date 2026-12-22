@@ -444,7 +444,8 @@ export function useShow(calm: boolean) {
       if (!box) return
       const nib = paintedAt(box)
       const [x, y] = place(e)
-      if (Math.hypot(x - nib.x, y - nib.y) < nib.R * 1.1) feed(food)
+      /* The topknot stands well above the body. */
+      if (Math.hypot(x - nib.x, (y - nib.y) * (y < nib.y ? 0.8 : 1)) < nib.R * 1.1) feed(food)
     })
     on('pointercancel', () => {
       done.abort()

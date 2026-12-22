@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Stage, type Dish, type Scan } from '../nib/stage'
+import type { Vec3 } from '../nib/math'
+import type { Nib } from '../nib/nib'
 
 /* The fur and the meadow take seconds to lay and have no part in this. */
 vi.mock('../nib/painter', async (real) => ({ ...(await real<typeof import('../nib/painter')>()), Painter: class { show = 0; dressing = false; draw() {} } }))
@@ -108,6 +110,18 @@ describe.each([['moving', false], ['with reduced motion', true]])('feeding from 
     await drag('berry')
     await run(3)
     expect(eaten).toEqual(['berry'])
+  })
+
+  it('takes a food let go on its pleats or topknot', async () => {
+    const { stage, drag, eaten } = await open(calm)
+    const inside = stage as unknown as { at(p: Vec3): { x: number; y: number }; nib: Nib; view: { x: number; y: number; R: number } }
+    const { x, y, R } = inside.view
+    expect(await drag('berry', { x, y: y - R * 0.9 })).toBe(true)
+    await run(6)
+    const top = inside.at(inside.nib.topknot())
+    expect(await drag('berry', top)).toBe(true)
+    await run(6)
+    expect(eaten).toEqual(['berry', 'berry'])
   })
 
   it('puts back a food carried out and quickly brought home', async () => {
