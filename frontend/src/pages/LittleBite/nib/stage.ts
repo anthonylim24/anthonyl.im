@@ -104,7 +104,7 @@ export class Stage {
   private snore = 0
   private stroked: { id: number; x: number; y: number; x0: number; y0: number; moved: number; began: number; last: number; on: Touch | null; joy: number; purred: number } | null = null
   /** The food in the visitor's hand. It has no piece until there is one to hold: it may still be loading, or growing back. */
-  private carried: { food: string; piece: Piece | null; id: number; x: number; y: number; x0: number; y0: number; moved: boolean; began: number } | null = null
+  private carried: { food: string; piece: Piece | null; id: number; x: number; y: number; x0: number; y0: number; strayed: number; moved: boolean; began: number } | null = null
   private scans = 0
   private boops = 0
   private timers = new Set<number>()
@@ -450,7 +450,7 @@ export class Stage {
     if (this.missing.has(food)) return false
     this.rouse()
     this.carried?.piece?.begin('return')
-    this.carried = { food, piece: null, id, x, y, x0: x, y0: y, moved: false, began: performance.now() }
+    this.carried = { food, piece: null, id, x, y, x0: x, y0: y, strayed: 0, moved: false, began: performance.now() }
     return true
   }
 
@@ -491,7 +491,8 @@ export class Stage {
     if (held?.id === id) {
       held.x = x
       held.y = y
-      held.moved ||= Math.hypot(x - held.x0, y - held.y0) > 8
+      held.strayed = Math.max(held.strayed, Math.hypot(x - held.x0, y - held.y0))
+      held.moved ||= held.strayed > 8
       this.lift()
       this.draw()
       return
@@ -538,7 +539,7 @@ export class Stage {
     if (held?.id === id) {
       this.carried = null
       const mouth = this.at(this.nib.mouth())
-      const tapped = !held.moved || (performance.now() - held.began < TAP.ms && Math.hypot(held.x - held.x0, held.y - held.y0) < TAP.px)
+      const tapped = !held.moved || (performance.now() - held.began < TAP.ms && held.strayed < TAP.px)
       /* Judged by the hand, not by the food trailing after it. */
       const given = tapped || Math.hypot(held.x - mouth.x, held.y - 18 - mouth.y) < this.view.R * 1.1
       const fed = !cancelled && given && this.serve(held.food)

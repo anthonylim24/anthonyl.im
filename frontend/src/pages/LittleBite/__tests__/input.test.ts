@@ -110,6 +110,16 @@ describe.each([['moving', false], ['with reduced motion', true]])('feeding from 
     expect(eaten).toEqual(['berry'])
   })
 
+  it('puts back a food carried out and quickly brought home', async () => {
+    const { stage, eaten } = await open(calm)
+    stage.grab(1, 'berry', 250, 500)
+    stage.move(1, 360, 420, false)
+    stage.move(1, 252, 501, false)
+    expect(stage.up(1, false)).toBe(false)
+    await run(3)
+    expect(eaten).toEqual([])
+  })
+
   it('takes a tap with a wobble in it for a tap', async () => {
     const { stage, eaten } = await open(calm)
     stage.grab(1, 'berry', 250, 500)
