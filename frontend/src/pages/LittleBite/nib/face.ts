@@ -26,7 +26,8 @@ export class Face {
 
   constructor() {
     this.canvas.width = this.canvas.height = SIDE
-    this.g = this.canvas.getContext('2d')
+    /* Drawn on the CPU: the first open mouth would otherwise stall for a third of a second while the GPU learns to draw it. */
+    this.g = this.canvas.getContext('2d', { willReadFrequently: true })
   }
 
   /** True when the picture changed. */
@@ -36,6 +37,7 @@ export class Face {
     const crying = p.wet.v > 0.6
     const shut = smooth(0.35, 0.7, nib.shut)
     const now = [p.open, p.smile, p.mw, p.skew, p.tongue, p.cheek].map((s) => Math.round(s.v * 200)).join()
+      + (p.open.v > 0.02 ? [p.yaw, p.pitch].map((s) => Math.round(s.v * 60)).join() : '')
       + (shut ? [shut, p.arc.v, p.wince.v].map((v) => Math.round(v * 60)).join() : '') + (crying ? nib.t : '')
     if (!g || now === this.last) return false
     this.last = now
@@ -81,6 +83,20 @@ export class Face {
     g.restore()
   }
 
+  /** A soft oval of shade. */
+  private shade(x: number, y: number, w: number, h: number, stops: readonly (readonly [number, string])[]) {
+    const g = this.g
+    if (!g) return
+    g.save()
+    g.translate(x, y)
+    g.scale(w, h)
+    const fade = g.createRadialGradient(0, 0, 0, 0, 0, 1)
+    for (const [at, color] of stops) fade.addColorStop(at, color)
+    g.fillStyle = fade
+    g.fillRect(-1, -1, 2, 2)
+    g.restore()
+  }
+
   private lips({ p }: Nib) {
     const [x, y] = MOUTH
     const w = UNIT * 0.068 * p.mw.v
@@ -119,33 +135,75 @@ export class Face {
     lips.closePath()
     this.gape = [0, MOUTH_AT[1] + (y0 - (y + h * lerp(0.33, 0.48, merry))) / UNIT, (w / UNIT) * 1.02, (h / UNIT) * lerp(0.62, 0.56, merry)]
 
+    /* The back of the mouth slides against its rim as the head turns, which is what makes it a hollow. */
+    const turnX = -clamp(p.yaw.v, -0.8, 0.8) * w * 0.42
+    const turnY = -clamp(p.pitch.v, -0.4, 0.4) * h * 0.5
     g.save()
     g.globalAlpha = parted
-    g.fillStyle = INK
-    g.fill(lips)
+    g.save()
     g.clip(lips)
-    const deep = g.createRadialGradient(x, y + h * 0.1, h * 0.06, x, y + h * 0.42, h * 0.86)
-    deep.addColorStop(0, '#2C080C')
-    deep.addColorStop(0.6, '#6E1F20')
-    deep.addColorStop(1, '#9A3B34')
-    g.fillStyle = deep
+    const wall = g.createLinearGradient(0, y - h * 0.4, 0, y + h * 1.05)
+    wall.addColorStop(0, '#5E1518')
+    wall.addColorStop(0.55, '#A5332F')
+    wall.addColorStop(1, '#D4604F')
+    g.fillStyle = wall
     g.fillRect(0, 0, SIDE, SIDE)
-    const tongue = clamp(p.tongue.v) * 0.75 + 0.25
-    const tw = w * 0.7
-    const th = h * 0.42 * tongue
-    const ty = y + h * 1.0
-    const pink = g.createRadialGradient(x - tw * 0.2, ty - th * 0.7, 1, x, ty, tw * 1.2)
-    pink.addColorStop(0, '#F0664C')
-    pink.addColorStop(1, '#C9433C')
-    g.fillStyle = pink
+    const [tx, ty] = [x + turnX, y + h * lerp(0.2, 0.3, merry) + turnY]
+    this.shade(tx, ty, w * 0.86, h * 0.5, [[0.1, 'rgba(34,5,10,1)'], [0.5, 'rgba(52,9,14,.92)'], [1, 'rgba(94,21,24,0)']])
+
+    /* The tongue: a cushion lit from above, with a crease down it and a wet glint. */
+    const tongue = clamp(p.tongue.v) * 0.25 + 0.75
+    const tw = w * lerp(0.68, 0.76, merry)
+    const th = h * lerp(0.4, 0.5, merry) * tongue
+    const [lx, ly] = [x + turnX * 0.45, y + h * lerp(1, 0.92, merry)]
+    const flesh = g.createRadialGradient(lx - tw * 0.15, ly - th * 0.75, th * 0.1, lx, ly - th * 0.2, tw)
+    flesh.addColorStop(0, '#FA8A78')
+    flesh.addColorStop(0.45, '#E9695A')
+    flesh.addColorStop(1, '#B93A36')
+    this.shade(lx, ly - th * 0.12, tw * 1.24, th * 1.36, [[0.68, 'rgba(38,4,8,.7)'], [1, 'rgba(38,4,8,0)']])
+    g.fillStyle = flesh
     g.beginPath()
-    g.ellipse(x, ty, tw, th, 0, 0, TAU)
+    g.ellipse(lx, ly, tw, th, 0, 0, TAU)
     g.fill()
+    const crease = g.createLinearGradient(0, ly - th * 0.85, 0, ly)
+    crease.addColorStop(0, 'rgba(150,38,38,0)')
+    crease.addColorStop(1, 'rgba(150,38,38,.55)')
+    g.strokeStyle = crease
+    g.lineWidth = tw * 0.07
+    g.beginPath()
+    g.moveTo(lx, ly - th * 0.8)
+    g.lineTo(lx, ly)
+    g.stroke()
+    g.fillStyle = 'rgba(255,236,226,.6)'
+    g.beginPath()
+    g.ellipse(lx - tw * 0.36, ly - th * 0.66, tw * 0.15, th * 0.09, -0.32, 0, TAU)
+    g.fill()
+
+    /* The rim shades what lies inside it, most under the upper lip. */
+    this.shade(x, y + h * lerp(0.42, 0.52, merry), w * 1.16, h * lerp(0.72, 0.86, merry), [[0.62, 'rgba(30,3,7,0)'], [0.84, 'rgba(30,3,7,.3)'], [1, 'rgba(30,3,7,.75)']])
     g.restore()
-    g.globalAlpha = parted
-    g.strokeStyle = INK
-    g.lineWidth = UNIT * lerp(0.007, 0.014, merry)
+
+    /* Soft lips: one rolled edge, lit along the bottom where it faces up, and a little shade on the fur around it. */
+    const roll = UNIT * (0.011 + 0.013 * smooth(0.04, 0.4, open))
+    const lit = g.createLinearGradient(0, y - h * 0.3, 0, y + h * 1.02)
+    lit.addColorStop(0, '#7E3226')
+    lit.addColorStop(0.5, '#A84A37')
+    lit.addColorStop(1, '#D97C60')
+    g.strokeStyle = 'rgba(110,50,28,.12)'
+    for (const wide of [2.6, 1.9, 1.4]) {
+      g.lineWidth = roll * wide
+      g.stroke(lips)
+    }
+    g.strokeStyle = lit
+    g.lineWidth = roll
     g.stroke(lips)
+    const shine = g.createLinearGradient(0, y + h * 0.45, 0, y + h)
+    shine.addColorStop(0, 'rgba(255,214,190,0)')
+    shine.addColorStop(1, 'rgba(255,214,190,.45)')
+    g.strokeStyle = shine
+    g.lineWidth = roll * 0.28
+    g.stroke(lips)
+    g.restore()
     g.globalAlpha = 1
   }
 

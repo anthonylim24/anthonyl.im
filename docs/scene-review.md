@@ -1,6 +1,6 @@
 # Rendering review, December 2026
 
-The five interactive surfaces have different bottlenecks. Lim shades a moving translucent body over a reflective floor. BreathFlow composites a full sheet of paint. Trips draws geometry at city scale, Lab processes the whole viewport, and Little Bite draws 70,000 hairs in a meadow. This pass keeps the existing renderers and lazy boundaries. It adds no downloaded art, dependencies or post-processing passes.
+The five interactive surfaces have different bottlenecks. Lim shades a moving translucent body over a reflective floor. BreathFlow composites a full sheet of paint. Trips draws geometry at city scale, Lab processes the whole viewport, and Little Bite draws up to 110,000 hairs in a meadow. This pass keeps the existing renderers and lazy boundaries. It adds no downloaded art, dependencies or post-processing passes.
 
 ## What changed
 
@@ -32,7 +32,7 @@ Stop footprints now share one instanced plane and a derivative-filtered distance
 
 When the Lab renderer is unavailable or lost, the painted card holds a still of the glass from the project index and hides the drag hint. Lab's glass drop and satellites catch the same moving window on their deformed normals. Four octaves of ink noise now run in a band around the scroll transition. A folded ink surface displaces at the vertices and fine contours resolve at the pixels. A tapered sheet of pigment curls around it in the transmission pass. The drop projects a shadow and a broken crescent of concentrated light onto the ridged card.
 
-Little Bite is one WebGL2 scene behind the whole page: instanced hair and grass, a grown wood, a sky painted at half size only as often as it changes, and photos of food pushed out by their own relief. Hair takes its color from the CPU, 14,000 strands a frame while a new coat grows in, so eating never costs a late frame. The grass is seated in the world rather than on the screen, so it stays put while the creature moves between chapters.
+Little Bite is one WebGL2 scene behind the whole page: instanced hair and grass, a grown wood, a sky painted at half size only as often as it changes, and photos of food pushed out by their own relief. Hair takes its color from the CPU, 20,000 strands a frame while a new coat grows in, so eating never costs a late frame. The grass is seated in the world rather than on the screen, so it stays put while the creature moves between chapters.
 
 The static home page displays five illustrated covers without JavaScript. Four are small stills from the live scenes. See [Home covers](art.md#home-covers) to render them. The cover tilt respects reduced motion.
 

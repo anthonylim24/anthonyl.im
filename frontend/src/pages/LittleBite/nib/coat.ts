@@ -86,7 +86,7 @@ const deepen = (c: Vec3): Vec3 => {
   const max = Math.max(...c)
   return c.map((v) => clamp(Math.round((v - (max - v) * 0.3) * 0.62), 0, 255)) as Vec3
 }
-const thin = (c: Vec3): Vec3 => c.map((v, i) => Math.round(v + ([255, 236, 176][i] - v) * 0.24)) as Vec3
+const thin = (c: Vec3): Vec3 => c.map((v, i) => Math.round(v + ([255, 236, 176][i] - v) * 0.1)) as Vec3
 
 /**
  * A week settles into three colors: the one there is most of, a second or a deeper cut of the first for the topknot, and one

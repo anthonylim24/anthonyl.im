@@ -43,6 +43,8 @@ const copy = (out: Vec3, from: readonly number[]) => {
 const color: Vec3 = [0, 0, 0]
 const other: Vec3 = [0, 0, 0]
 
+/** The pleat an arm hangs from. */
+const SLEEVE = 2
 /** The pale front: the face and belly, which no food ever colors. */
 function pale(x: number, y: number, z: number, wobble: number) {
   if (z < 0) return 0
@@ -63,8 +65,9 @@ function paint(nib: Nib, s: Surface, i: number, tone: number): Dye | null {
     return null
   }
   if (part === PART.armL || part === PART.armR) {
-    copy(color, A)
-    mixInto(color, B, 0.42 * smooth(-0.15, 0.8, y + wobble))
+    /* A sleeve is cut from the pleat it hangs from. */
+    copy(color, coat.on(part === PART.armL ? -SLEEVE : SLEEVE)?.color ?? A)
+    if (coat.dyes.length === 1) mixInto(color, A, 0.75)
     mixInto(color, COCOA, smooth(-0.2, -0.3, y + wobble))
     return null
   }
@@ -88,11 +91,12 @@ function paint(nib: Nib, s: Surface, i: number, tone: number): Dye | null {
     copy(other, next?.color ?? A)
     mixInto(color, other, 0.5 * smooth(0.06 + 0.38 * smooth(-0.1, 0.65, y), 0.5, Math.abs(off)))
   }
-  mixInto(color, A, (newest ? 0.4 : 0.62) * smooth(0.55, -0.35, y))
+  mixInto(color, A, (dye ? 0.16 : 0.62) * smooth(0.55, -0.35, y))
   const top = smooth(0.34, 0.98, y + wobble * 1.6 + (0.5 - s.n[o + 3]) * 0.1)
   mixInto(color, B, top * (dye ? (newest ? 0.35 : coat.dyes.length === 1 ? 0.85 : 0.62) : 0.96))
-  mixInto(color, CREAM, pale(x, y, z, wobble))
-  return dye
+  const bare = pale(x, y, z, wobble)
+  mixInto(color, CREAM, bare)
+  return bare === 1 ? null : dye
 }
 
 /** Draws the creature. The meadow shares its canvas, camera and light. */
@@ -263,6 +267,7 @@ export class Painter {
     program.vec2('uLean', p.lean.v, p.nod.v)
     program.num('uBlush', p.blush.v * (1 - p.decay.v * 0.6))
     program.vec4('uMouth', this.face.gape)
+    program.vec4('uEyes', nib.eyes)
     return program
   }
 

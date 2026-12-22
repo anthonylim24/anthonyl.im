@@ -152,7 +152,7 @@ function rollSpot(roll: Roll, u: number, v: number): Spot {
 
 /** A stub that hangs from its top end, a little fuller at the paw. */
 function armSpot(d: Vec3): Spot {
-  const wide = 1 + 0.06 * smooth(0, -0.6, d[1])
+  const wide = 1 + 0.06 * smooth(0, -0.6, d[1]) + 0.34 * smooth(-0.1, 0.8, d[1])
   return { at: [d[0] * wide, d[1], d[2] * wide], n: d, comb: norm([-d[1] * d[0] * 0.2, -1, -d[1] * d[2] * 0.2]), fold: 1, pleat: 0, run: 0.62 + 0.2 * (1 - d[1]) * 0.5 }
 }
 /** A flat-soled foot. */

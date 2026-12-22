@@ -228,12 +228,12 @@ export class Nib {
       /* An arm this short can't cross the belly, so it slides round to the front. */
       const reach = clamp(right ? p.ar.v : p.al.v, -0.3, 1.2)
       const out = right ? p.or.v : p.ol.v
-      const around = 1.14 - 0.54 * reach
-      const high = -0.13 + 0.05 * reach + 0.1 * smooth(0.6, 1.8, out) - 0.55 * melt
+      const around = 1.3 - 0.7 * reach
+      const high = -0.13 - 0.1 * Math.max(0, reach) + 0.1 * smooth(0.6, 1.8, out) - 0.55 * melt
       const q = Math.sqrt(1 - high * high)
       const at = this.seat(form([Math.sin(around) * q * g, high, Math.cos(around) * q]))
       M[PART.armL + right] = all(
-        body, move(at[0] * 0.97, at[1], at[2] * 0.97), turn(0, g * around, 0), turn(-0.3 - Math.max(-0.1, out) * 1.3 - melt * 0.75, 0, 0),
+        body, move(at[0] * 0.9, at[1] + 0.03, at[2] * 0.9), turn(0, g * around, 0), turn(-0.3 - Math.max(-0.1, out) * 1.3 - melt * 0.75, 0, 0),
         turn(0, 0, -g * (reach * 0.78 + 0.04)), move(0, -0.2 * limbs, 0),
       )
       R[PART.armL + right] = [0.178 * limbs * arms, 0.275 * limbs, 0.17 * limbs * arms]
@@ -260,8 +260,14 @@ export class Nib {
       const at = this.seat([EYE_SEAT[0] * g + look[0] * 0.016, EYE_SEAT[1] + look[1] * 0.014, EYE_SEAT[2]])
       const i = right ? PART.eyeR : PART.eyeL
       M[i] = all(body, move(at[0], at[1], at[2] + 0.004), turn(-0.05, g * 0.33, 0))
-      R[i] = [0.06 * eyes * (1 + shut * 0.25), 0.09 * eyes * Math.max(0.02, 1 - shut * 1.05), 0.052 * eyes]
+      R[i] = [0.06 * eyes * (1 + shut * 0.25 + p.heart.v * 0.42), 0.09 * eyes * Math.max(0.02, 1 - shut * 1.05), 0.052 * eyes]
     }
+  }
+
+  /** Where the eyes have wandered to and how big they are, so the fur parts exactly around them. */
+  get eyes(): readonly [number, number, number, number] {
+    const { p, R } = this
+    return [clamp(p.gx.v, -1.4, 1.4) * 0.016, clamp(p.gy.v, -1.4, 1.4) * 0.014, R[PART.eyeL][0], Math.max(0.012, R[PART.eyeL][1])]
   }
 
   get melt() {
@@ -273,10 +279,9 @@ export class Nib {
     const { melt, p } = this
     const g = Math.sign(x)
     const near = (x * g - 0.44) ** 2 + ((y + 0.13) * 1.12) ** 2 + (z - 0.74) ** 2
-    const full = Math.exp(-near * 11) * smooth(0.02, 0.24, x * g) * p.cheek.v * lerp(0.72, 1, smooth(-0.3, 0.3, x * this.chewSide))
-    x += g * 0.13 * full
-    y += 0.01 * full
-    z += 0.2 * full
+    const full = Math.exp(-near * 11) * smooth(0.02, 0.24, x * g) * p.cheek.v * (0.95 + 0.05 * g * this.chewSide)
+    x += g * 0.15 * full
+    z += 0.25 * full
     const h = clamp((y + 1) / 2, 0, 1.3)
     const spread = 1 + melt * (0.5 * (1 - Math.min(1, h)) ** 1.4)
     return [x * spread + p.lean.v * h * h * 0.3, -1 + (y + 1) * (1 - 0.4 * melt), z * spread + p.nod.v * h * h * 0.3]
