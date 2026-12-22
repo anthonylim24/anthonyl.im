@@ -72,6 +72,19 @@ export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: S
   return { x: w / 2, y: foot - R * (BELOW - 0.12), R }
 }
 
+/** Where the opening's stills were painted with the creature. `scripts/littlebite/stills.mjs` paints them at these sizes. */
+const PAINTED = {
+  wide: { w: 1440, h: 900, x: 1066, y: 491, R: 249 },
+  tall: { w: 390, h: 760, x: 195, y: 518, R: 117 },
+} as const
+
+/** Where the creature is in the opening's still, which covers its box and keeps to the bottom of it. */
+export function paintedAt({ width: w, height: h }: Pick<Screen, 'width' | 'height'>): Place {
+  const still = w >= WIDE ? PAINTED.wide : PAINTED.tall
+  const k = Math.max(w / still.w, h / still.h)
+  return { x: w / 2 + (still.x - still.w / 2) * k, y: h - (still.h - still.y) * k, R: still.R * k }
+}
+
 /** Where the photo stands behind it, and how much of the grass its foods may use. */
 export function photoRoom({ panel }: Pick<Chapter, 'panel'>, place: Place, screen: Screen, aspect: number) {
   const { width: w, height: h } = screen

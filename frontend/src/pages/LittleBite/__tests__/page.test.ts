@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { photoRoom, placeFor, whereabouts, WIDE, type Chapter } from '../chapters'
+import { paintedAt, photoRoom, placeFor, whereabouts, WIDE, type Chapter } from '../chapters'
 import { MENU, PHOTO_FOODS, SAMPLE_WEEKS, SECTION_IDS, WEEK_FOODS, type ChapterId } from '../content'
 import { FOODS } from '../foods'
 import { greeting, nearestHour, openingHour, skyInk, skyTime } from '../hours'
@@ -205,5 +205,14 @@ describe('coming back', () => {
       y: 0, fed: ['taco'], tasted: [], age: 3, wearable: 'scarf',
     })
     for (const raw of [null, '', '{', '[]', '{"y":"top"}']) expect(readVisit(raw)).toBeNull()
+  })
+})
+
+describe('paintedAt', () => {
+  it('follows the still as it is scaled and cropped from the top', () => {
+    expect(paintedAt({ width: 1440, height: 900 })).toEqual({ x: 1066, y: 491, R: 249 })
+    const { x, y, R } = paintedAt({ width: 2880, height: 900 })
+    expect([x, y, R]).toEqual([2132, 82, 498])
+    expect(paintedAt({ width: 390, height: 760 }).x).toBe(195)
   })
 })

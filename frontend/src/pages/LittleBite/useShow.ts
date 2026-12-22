@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { useLatestCallback } from '@/hooks/useLatestCallback'
-import { photoRoom, placeFor, whereabouts, type Chapter } from './chapters'
+import { paintedAt, photoRoom, placeFor, whereabouts, type Chapter } from './chapters'
 import { CHAPTER_LINES, MENU, PHOTO, PHOTO_FOODS, SAMPLE_WEEKS, SECTION_IDS, WEEK_FOODS, type ChapterId, type SampleWeek, type Wearable } from './content'
 import { FOODS, type FoodId } from './foods'
 import { greeting, hourOf, nearestHour, openingHour } from './hours'
@@ -440,9 +440,9 @@ export function useShow(calm: boolean) {
       }
       if (!moved) return
       answered.current = e.timeStamp
-      const l = layout.current ?? measure()
-      if (!l?.chapters[0]) return
-      const nib = placeFor(l.chapters[0], l.screen)
+      const box = canvas.current?.getBoundingClientRect()
+      if (!box) return
+      const nib = paintedAt(box)
       const [x, y] = place(e)
       if (Math.hypot(x - nib.x, y - nib.y) < nib.R * 1.1) feed(food)
     })
