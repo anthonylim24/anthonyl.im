@@ -105,7 +105,7 @@ const readPlace = (raw: unknown): PlaceSpec | null => {
 
 /** The world as it was left, or undefined on a first visit (so the starter toys appear). */
 export function loadWorld(): SavedWorld | undefined {
-  const raw = read(WORLD_KEY) as { items?: unknown; place?: unknown; tweak?: unknown; wornAt?: unknown; score?: { you?: unknown; lim?: unknown } | null } | null
+  const raw = read(WORLD_KEY) as { items?: unknown; place?: unknown; tweak?: unknown; worn?: unknown; wornAt?: unknown; score?: { you?: unknown; lim?: unknown } | null } | null
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.items)) return undefined
   // The stage collection, plus a hoop and a goal.
   const kept = raw.items
@@ -116,8 +116,14 @@ export function loadWorld(): SavedWorld | undefined {
   const points = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(999, Math.max(0, Math.round(v))) : 0)
   const score = raw.score && typeof raw.score === "object" ? { you: points(raw.score.you), lim: points(raw.score.lim) } : undefined
   // A hat and a pair of glasses at most, where they are now that anything unreadable is gone.
-  const on: unknown[] = Array.isArray(raw.wornAt) ? raw.wornAt : []
-  const wornAt = kept.flatMap(({ spec, was }, i) => (on.includes(was) && (spec.traits.includes("hat") || spec.traits.includes("glasses")) ? [i] : [])).slice(0, 2)
+  // Worlds saved before December 2026 have only the names.
+  const places: unknown[] | null = Array.isArray(raw.wornAt) ? raw.wornAt : null
+  const names: unknown[] = Array.isArray(raw.worn) ? raw.worn : []
+  const wornAt = (["hat", "glasses"] as const).flatMap((slot) => {
+    const i = kept.findIndex(({ spec, was }) =>
+      (spec.traits.includes("hat") ? "hat" : spec.traits.includes("glasses") ? "glasses" : null) === slot && (places ? places.includes(was) : names.includes(spec.name)))
+    return i < 0 ? [] : [i]
+  })
   return { items, place: readPlace(raw.place), tweak: cleanTweak(raw.tweak) ?? undefined, wornAt, score }
 }
 export const saveWorld = (world: SavedWorld) => write(WORLD_KEY, world)

@@ -198,6 +198,16 @@ describe('a saved world', () => {
     expect(loadWorld()!.wornAt).toEqual([])
   })
 
+  it('dresses Lim from a world saved with only the names, one thing to a slot', () => {
+    const items = [ITEMS.sunglasses.spec, ITEMS.sunglasses.spec, ITEMS.crown.spec]
+    const worn = [ITEMS.sunglasses.spec.name, ITEMS.crown.spec.name]
+    localStorage.setItem('lim-world-v1', JSON.stringify({ items, worn }))
+    expect(loadWorld()!.wornAt).toEqual([2, 0])
+    // Saved as wearing nothing: the names don't bring it back.
+    localStorage.setItem('lim-world-v1', JSON.stringify({ items, worn, wornAt: [] }))
+    expect(loadWorld()!.wornAt).toEqual([])
+  })
+
   it('looks the same on every visit', () => {
     const made = cleanItem({ name: 'snail', parts: [{ shape: 'bean', color: '#B9E59B', scale: [0.2, 0.1, 0.1] }, { shape: 'ball', color: '#111111', at: [0.3, 0.2, 0], scale: [0.1, 0.1, 0.1] }] })!
     const place = cleanPlace({ name: 'candy land', sky: ['#FFC7E3', '#FFF3C4'], floor: '#FFE0F0', dots: '#FFD6EA' })!
