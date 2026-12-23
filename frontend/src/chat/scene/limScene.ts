@@ -114,6 +114,8 @@ export type LimWorld = {
   tweak?: Tweak
   /** Names of what Lim has on. */
   worn?: string[]
+  /** The same things by their place in `items`: two of them can share a name. */
+  wornAt?: number[]
   /** Kept while there is a hoop or a goal to score in. */
   score?: Score
 }
@@ -1262,13 +1264,17 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
 
   // ── The world: items in and out ──────────────────────────────────
   // `saved` keeps a bean that has been eaten and is growing back; otherwise only what is really on the stage.
-  const worldNow = (saved = false): LimWorld => ({
-    items: [...toys.filter((toy) => (saved ? toy.backAt !== Infinity : toy.backAt < 0)).map((toy) => toy.spec), ...fixtures.map((f) => f.spec)],
-    place: site,
-    tweak: mods,
-    worn: toys.filter((toy) => toy.worn).map((toy) => toy.spec.name),
-    score: fixtures.length ? { ...tally } : undefined,
-  })
+  const worldNow = (saved = false): LimWorld => {
+    const here = toys.filter((toy) => (saved ? toy.backAt !== Infinity : toy.backAt < 0))
+    return {
+      items: [...here.map((toy) => toy.spec), ...fixtures.map((f) => f.spec)],
+      place: site,
+      tweak: mods,
+      worn: here.filter((toy) => toy.worn).map((toy) => toy.spec.name),
+      wornAt: here.flatMap((toy, i) => (toy.worn ? [i] : [])),
+      score: fixtures.length ? { ...tally } : undefined,
+    }
+  }
   const changed = () => opts.onWorld?.(worldNow(true))
   /** Where a thing at `x`, `z` stands across the screen, and how much wider it looks there than at Lim's depth. */
   const onScreen = (x: number, z: number) => {
@@ -3355,16 +3361,18 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     alive()
     opts.onProgress?.('toys', 0.35)
     for (const spec of startWith) if (fixtureKind(spec) && !fixtures.some((f) => f.kind === fixtureKind(spec))) addFixture(spec)
-    startWith.filter((spec) => !fixtureKind(spec)).slice(0, MAX_ITEMS).forEach((spec, i) => {
+    const back = new Map<number, Toy>()
+    startWith.map((spec, at) => ({ spec, at })).filter(({ spec }) => !fixtureKind(spec)).slice(0, MAX_ITEMS).forEach(({ spec, at }, i) => {
       // Jelly beans grow back, so there is always something to feed Lim.
       const toy = addToy(spec, spec.name === 'jelly bean', reducedMotion ? 0 : 1.2 + i * 0.45)
       // Off stage until Lim has arrived (`enter`), so the hand-off shows Lim alone; the warm-up still builds them.
       if (!reducedMotion) toy.look.group.visible = false
+      back.set(at, toy)
     })
     // What Lim had on, last visit or as another jelly, goes back on.
-    for (const name of opts.world?.worn ?? []) {
-      const toy = toys.find((x) => x.spec.name === name && (x.has('hat') || x.has('glasses')) && !toys.some((y) => y.worn === slotOf(x)))
-      if (toy) putOn(toy)
+    for (const at of opts.world?.wornAt ?? []) {
+      const toy = back.get(at)
+      if (toy && !toys.some((other) => other.worn === slotOf(toy))) putOn(toy)
     }
     // The rug grows in after Lim too; the drawing's own rug fades with it meanwhile.
     if (!reducedMotion) u.rugGrow.value = 0

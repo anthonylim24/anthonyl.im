@@ -180,14 +180,22 @@ describe('a saved world', () => {
     expect(loadWorld()).toMatchObject({ items: [red, big, lilac], place: night })
   })
 
-  it('remembers what Lim has on, and nothing that is not there to wear', () => {
-    const items = [ITEMS.crown.spec, ITEMS.sunglasses.spec, ITEMS.gumball.spec]
-    saveWorld({ items, place: null, worn: [ITEMS.crown.spec.name, ITEMS.sunglasses.spec.name] })
-    expect(loadWorld()!.worn).toEqual([ITEMS.crown.spec.name, ITEMS.sunglasses.spec.name])
-    localStorage.setItem('lim-world-v1', JSON.stringify({ items, worn: [7, null, 'top hat', ITEMS.gumball.spec.name, ITEMS.crown.spec.name] }))
-    expect(loadWorld()!.worn).toEqual([ITEMS.crown.spec.name])
-    localStorage.setItem('lim-world-v1', JSON.stringify({ items, worn: 'crown' }))
-    expect(loadWorld()!.worn).toEqual([])
+  it('remembers exactly which things Lim has on, though two share a name', () => {
+    const shades = ITEMS.sunglasses.spec
+    const lilac = cleanItem({ ...shades, parts: shades.parts.map((p) => ({ ...p, color: '#B79CFF' })) })!
+    saveWorld({ items: [shades, ITEMS.crown.spec, lilac], place: null, wornAt: [1, 2] })
+    const world = loadWorld()!
+    expect(world.wornAt!.map((i) => world.items[i])).toEqual([ITEMS.crown.spec, lilac])
+    expect(lilac.name).toBe(shades.name)
+  })
+
+  it('wears nothing that is not there to wear, and still finds the rest when a toy is unreadable', () => {
+    const items = [null, ITEMS.gumball.spec, ITEMS.crown.spec]
+    localStorage.setItem('lim-world-v1', JSON.stringify({ items, wornAt: [0, 1, 2, 9, '2', null] }))
+    const world = loadWorld()!
+    expect(world.wornAt!.map((i) => world.items[i])).toEqual([ITEMS.crown.spec])
+    localStorage.setItem('lim-world-v1', JSON.stringify({ items, wornAt: 'crown' }))
+    expect(loadWorld()!.wornAt).toEqual([])
   })
 
   it('looks the same on every visit', () => {
