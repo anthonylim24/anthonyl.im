@@ -4,15 +4,14 @@
  * One small renderer serves every card. A toy is rendered once into the
  * shared canvas and copied to the card's own 2D canvas; the copy is kept, so
  * reopening the box costs nothing. Stills are made one per frame (the first
- * render of a look compiles its shaders), and only the card under the pointer
+ * render of a look builds its pipeline, and waits for it), and only the card under the pointer
  * or with focus is animated: it turns once round and settles.
  */
-import * as THREE from 'three/webgpu'
-import { disposeRenderer } from '../../three/stage'
+import * as THREE from 'three'
+import { createCardPainter } from '../render/cards'
 import type { ItemSpec } from '../world/spec'
 import { Fixture, fixtureKind } from './fixtures'
 import { buildItemModel, createItemMaterials } from './items'
-import { createLimUniforms, inkOf } from './limLook'
 
 /** Card picture size in CSS pixels. */
 export const THUMB = 80
@@ -36,16 +35,9 @@ export async function createThumbs(opts: { night: boolean; reducedMotion: boolea
   const px = Math.round(THUMB * Math.min(2, window.devicePixelRatio || 1))
   const gl = document.createElement('canvas')
   gl.width = gl.height = px
-  const renderer = new THREE.WebGPURenderer({ canvas: gl, antialias: true, alpha: true })
-  renderer.setPixelRatio(1)
-  renderer.setSize(px, px, false)
-  renderer.toneMapping = THREE.NoToneMapping
-  renderer.setClearColor(0x000000, 0)
-  await renderer.init()
-
-  const u = createLimUniforms(opts.night)
-  const ink = inkOf(u)
-  const mats = createItemMaterials(u, ink)
+  const painter = await createCardPainter(gl)
+  painter.night = opts.night
+  const mats = createItemMaterials()
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 40)
   const models = new Map<string, Model>()
@@ -98,7 +90,7 @@ export async function createThumbs(opts: { night: boolean; reducedMotion: boolea
     const d = m.radius / Math.sin(THREE.MathUtils.degToRad(FOV / 2))
     camera.position.set(0, d * 0.22, d * 0.975)
     camera.lookAt(0, 0, 0)
-    renderer.render(scene, camera)
+    return painter.render(scene, camera)
   }
   const copy = (to: HTMLCanvasElement, from: HTMLCanvasElement) => {
     if (to.width !== px) to.width = to.height = px
@@ -110,7 +102,7 @@ export async function createThumbs(opts: { night: boolean; reducedMotion: boolea
   const stillOf = (spec: ItemSpec) => {
     let still = stills.get(spec.name)
     if (!still) {
-      render(spec, REST)
+      if (!render(spec, REST)) return null
       still = document.createElement('canvas')
       copy(still, gl)
       stills.set(spec.name, still)
@@ -132,7 +124,8 @@ export async function createThumbs(opts: { night: boolean; reducedMotion: boolea
         // Asked to stop: carry on to the front and rest there.
         const lap = Math.PI * 2
         if (turning.stop && Math.floor(turning.angle / lap) > Math.floor(before / lap)) {
-          copy(turning.canvas, stillOf(spec))
+          const still = stillOf(spec)
+          if (still) copy(turning.canvas, still)
           turning = null
         } else {
           render(spec, REST + turning.angle)
@@ -144,7 +137,10 @@ export async function createThumbs(opts: { night: boolean; reducedMotion: boolea
     const next = queue.shift()
     if (next) {
       const spec = cards.get(next)
-      if (spec && next !== turning?.canvas) copy(next, stillOf(spec))
+      const still = spec && next !== turning?.canvas ? stillOf(spec) : undefined
+      if (still) copy(next, still)
+      // Its pipeline is still being built: back in line.
+      else if (still === null) queue.push(next)
     }
     if (turning || queue.length) raf = requestAnimationFrame(frame)
     else last = 0
@@ -180,16 +176,16 @@ export async function createThumbs(opts: { night: boolean; reducedMotion: boolea
       // The one that was turning snaps home.
       if (turning) {
         const spec = cards.get(turning.canvas)
-        if (spec) copy(turning.canvas, stillOf(spec))
+        const still = spec && stillOf(spec)
+        if (still) copy(turning.canvas, still)
       }
       if (!cards.has(canvas)) return
       turning = { canvas, angle: 0, stop: false }
       wake()
     },
     setNight(night) {
-      const v = night ? 1 : 0
-      if (u.night.value === v) return
-      u.night.value = v
+      if (painter.night === night) return
+      painter.night = night
       stills.clear()
       queue.length = 0
       queue.push(...cards.keys())
@@ -202,7 +198,7 @@ export async function createThumbs(opts: { night: boolean; reducedMotion: boolea
       models.clear()
       stills.clear()
       cards.clear()
-      disposeRenderer(renderer)
+      painter.dispose()
     },
   }
 }

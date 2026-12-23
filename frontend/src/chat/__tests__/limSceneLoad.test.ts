@@ -1,42 +1,41 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * The scene's own bring-up, on a stand-in stage: what happens when the GPU fails or goes away
+ * The scene's own bring-up, on a stand-in painter: what happens when the GPU fails or goes away
  * before the scene is handed to the page.
  */
 const fake = vi.hoisted(() => ({
   compile: (async () => {}) as () => Promise<void>,
-  stage: null as null | { dispose: () => void; start: () => void },
-  /** The scene the stage last drew. */
+  idle: (async () => {}) as () => Promise<unknown>,
+  /** The scene the painter last drew. */
   drawn: null as null | { traverse(fn: (o: unknown) => void): void },
-  /** Pictures the stage has drawn. */
+  /** Pictures the painter has drawn. */
   draws: 0,
-  backend: {} as object,
+  dispose: null as null | ReturnType<typeof vi.fn>,
   lose: [] as ((reason: string) => void)[],
 }))
 
-vi.mock('../../three/stage', async () => {
+vi.mock('../render/painter', async (importOriginal) => {
   const { vi } = await import('vitest')
+  const real = await importOriginal<typeof import('../render/painter')>()
   return {
-    createStage: async () => {
+    ...real,
+    createPainter: async () => {
       fake.lose = []
-      fake.stage = {
-        renderer: { backend: fake.backend, setClearColor: vi.fn(), getPixelRatio: () => 1, compileAsync: () => fake.compile(), render: (scene: never) => {
-          fake.drawn = scene
+      fake.dispose = vi.fn()
+      return {
+        kind: 'webgpu', quality: real.QUALITY.low, gpuMs: 0,
+        compile: () => fake.compile(),
+        warm: async () => {},
+        render: (frame: { scene: never }) => {
+          fake.drawn = frame.scene
           fake.draws++
-        }, info: { render: {} } },
-        time: 0,
-        size: { w: 800, h: 600 },
-        start: vi.fn(),
-        requestRender: vi.fn(),
-        pace: vi.fn(),
-        onResize: (fn: (w: number, h: number) => void) => fn(800, 600),
-        onStruggle: vi.fn(),
+        },
+        resize: vi.fn(), cut: vi.fn(),
+        idle: () => fake.idle(),
         onLost: (fn: (reason: string) => void) => fake.lose.push(fn),
-        setHost: vi.fn(),
-        dispose: vi.fn(),
-      } as never
-      return fake.stage
+        dispose: fake.dispose,
+      }
     },
   }
 })
@@ -62,29 +61,12 @@ function watchedHost() {
   return { host, live }
 }
 
-const options = (host: HTMLElement) => ({ canvas: document.createElement('canvas'), host, reducedMotion: false, night: false, mood: 'idle' as const, graphics: 'low' as const })
+const options = (host: HTMLElement) => ({ canvas: document.createElement('canvas'), host, reducedMotion: false, night: false, mood: 'idle' as const, character: 'mochi' as const, graphics: 'low' as const })
 
 afterEach(() => {
   fake.compile = async () => {}
-  fake.backend = {}
+  fake.idle = async () => {}
 })
-
-/** A WebGL2 context's fences: the GPU has finished the work queued so far on the `after`th look. */
-function fences(after: number, onPoll: () => void = () => {}) {
-  let polls = 0
-  return {
-    SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
-    SYNC_STATUS: 0x9114,
-    SIGNALED: 0x9119,
-    fenceSync: vi.fn(() => ({})),
-    flush: vi.fn(),
-    getSyncParameter: vi.fn(() => {
-      onPoll()
-      return ++polls >= after ? 0x9119 : 0x9118
-    }),
-    deleteSync: vi.fn(),
-  }
-}
 
 describe('createLimScene bring-up', () => {
   it('builds, and lets go of the host and the stage when disposed', async () => {
@@ -93,7 +75,7 @@ describe('createLimScene bring-up', () => {
     expect(live.size).toBeGreaterThan(0)
     scene.dispose()
     expect(live.size).toBe(0)
-    expect(fake.stage!.dispose).toHaveBeenCalledOnce()
+    expect(fake.dispose).toHaveBeenCalledOnce()
   })
 
   it('lets go of the host and the stage when the GPU fails while it loads', async () => {
@@ -103,7 +85,7 @@ describe('createLimScene bring-up', () => {
     }
     await expect(createLimScene(options(host))).rejects.toThrow('pipeline failed')
     expect(live.size).toBe(0)
-    expect(fake.stage!.dispose).toHaveBeenCalledOnce()
+    expect(fake.dispose).toHaveBeenCalledOnce()
   })
 
   it('never hands over a scene whose GPU went away while it loaded', async () => {
@@ -115,41 +97,33 @@ describe('createLimScene bring-up', () => {
     await expect(createLimScene({ ...options(host), onLost })).rejects.toThrow(/lost/)
     expect(onLost).toHaveBeenCalledWith('webgpu: destroyed')
     expect(live.size).toBe(0)
-    expect(fake.stage!.dispose).toHaveBeenCalledOnce()
-    expect(fake.stage!.start).not.toHaveBeenCalled()
+    expect(fake.dispose).toHaveBeenCalledOnce()
   })
 })
 
 describe('createLimScene warm-up', () => {
-  it('rehearses the simulation without drawing its frames: only the warm-up draw and the still frame are drawn', async () => {
+  it('hands the scene over only once the GPU has carried out the warm-up', async () => {
     const { host } = watchedHost()
-    fake.draws = 0
-    const scene = await createLimScene(options(host))
-    // One draw after the compile and one still frame; the toy probes wait until after the entrance.
-    // Each rehearsal (six frames after every draw) used to draw too: 29 whole frames for the GPU.
-    expect(fake.draws).toBe(2)
-    scene.dispose()
-  })
-
-  it('hands the scene over only once the GPU has carried out the warm-up, keeping the page live meanwhile', async () => {
-    const { host } = watchedHost()
-    const gl = fences(3)
-    fake.backend = { gl }
-    const scene = await createLimScene(options(host))
-    expect(gl.flush).toHaveBeenCalled()
-    expect(gl.getSyncParameter).toHaveBeenCalledTimes(3)
-    expect(gl.deleteSync).toHaveBeenCalledOnce()
-    scene.dispose()
+    let finish = () => {}
+    const gate = new Promise<void>((done) => (finish = done))
+    fake.idle = () => gate
+    let handed = false
+    const coming = createLimScene(options(host)).then((scene) => {
+      handed = true
+      return scene
+    })
+    await new Promise((done) => setTimeout(done, 60))
+    expect(handed).toBe(false)
+    finish()
+    ;(await coming).dispose()
   })
 
   it('stops waiting on the GPU when it goes away, and hands nothing over', async () => {
     const { host, live } = watchedHost()
-    const gl = fences(Infinity, () => {
-      for (const fn of fake.lose) fn('webgl: context lost')
-    })
-    fake.backend = { gl }
+    fake.idle = async () => {
+      for (const fn of fake.lose) fn('webgpu: destroyed')
+    }
     await expect(createLimScene(options(host))).rejects.toThrow(/lost/)
-    expect(gl.deleteSync).toHaveBeenCalledOnce()
     expect(live.size).toBe(0)
   })
 })

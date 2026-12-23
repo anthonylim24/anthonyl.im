@@ -1,14 +1,14 @@
 /**
  * Things that stand on Lim's stage and are played at rather than with: a
- * basketball hoop and a goal. Each is a purpose-built model in the house gel
- * shader and ink line, a set of static colliders (physics.ts) that balls
+ * basketball hoop and a goal. Each is a purpose-built model in the toys'
+ * own plastic, a set of static colliders (physics.ts) that balls
  * bounce off, and a sensor that knows when a ball has gone through.
  *
  * A fixture is built in its own frame (+x points at the middle of the stage,
  * the origin is on the floor) and `place` stands it at an edge of the stage,
  * turned a little toward the camera so its opening can be seen.
  */
-import * as THREE from 'three/webgpu'
+import * as THREE from 'three'
 import { bound, boxCollider, capsuleCollider, torusCollider, type Collider } from '../../three/physics'
 import type { Vec3 } from '../../three/jelly'
 import type { ItemSpec } from '../world/spec'
@@ -67,11 +67,10 @@ export class Fixture {
     const frame = spec.parts[0].color
     const accent = spec.parts[1]?.color ?? '#F0524F'
     const fill = (hex: string) => mats.fill({ color: hex })
-    const line = mats.hull(0.016)
     const solid = (geo: THREE.BufferGeometry, mat: THREE.Material, at: Vec3) => {
       this.own(geo)
       const holder = new THREE.Group()
-      holder.add(new THREE.Mesh(geo, mat), new THREE.Mesh(geo, line))
+      holder.add(new THREE.Mesh(geo, mat))
       holder.position.set(at[0], at[1], at[2])
       this.inner.add(holder)
       return holder

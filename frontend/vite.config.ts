@@ -1,5 +1,4 @@
 import path from "path"
-import { brotliCompressSync, constants, gzipSync, zstdCompressSync } from "node:zlib"
 import react from "@vitejs/plugin-react"
 import { sentryVitePlugin } from "@sentry/bundler-plugins/vite"
 import stylex from "@stylexjs/unplugin"
@@ -34,26 +33,6 @@ export default defineConfig({
       lightningcssOptions: { minify: true },
     }),
     react(),
-    {
-      name: "studio-hdr-compression",
-      apply: "build",
-      generateBundle(_, bundle) {
-        for (const asset of Object.values(bundle)) {
-          if (asset.type !== "asset" || !/^assets\/studio-[\w-]+\.hdr$/.test(asset.fileName)) continue
-          this.emitFile({ type: "asset", fileName: asset.fileName + ".gz", source: gzipSync(asset.source, { level: 9 }) })
-          this.emitFile({
-            type: "asset",
-            fileName: asset.fileName + ".br",
-            source: brotliCompressSync(asset.source, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }),
-          })
-          this.emitFile({
-            type: "asset",
-            fileName: asset.fileName + ".zst",
-            source: zstdCompressSync(asset.source, { params: { [constants.ZSTD_c_compressionLevel]: 19 } }),
-          })
-        }
-      },
-    },
     // The entry stylesheet goes after the boot script, at the end of <body>: in <head> it held back the
     // first paint, boot screen included, until all of it had arrived (about 0.8 s on a slow 3G line).
     // Scripts still wait for it, and main.tsx renders nothing until it has loaded.
@@ -169,20 +148,12 @@ export default defineConfig({
             // then static-imported all of motion to reach it.
             { name: 'preload-helper', test: /vite[\\/]preload-helper/, priority: 110 },
             // three.core is shared; the WebGL build (photoreal 3D view) and the
-            // WebGPU/TSL build + three-blocks (landing hero) never load together.
+            // WebGPU/TSL build + three-blocks (the Lab hero, BreathFlow) never load together.
             { name: 'three-core', test: /[\\/]node_modules[\\/]three[\\/]build[\\/]three\.core/, priority: 102 },
             {
               name: 'three-webgpu',
               test: /[\\/]node_modules[\\/](three[\\/](build[\\/]three\.(webgpu|tsl)|examples[\\/]jsm[\\/]tsl)|three-blocks)[\\/.]/,
               priority: 101,
-            },
-            // Lim's one WebGL-era loader. Inside `three` it made the chat page
-            // download the whole WebGL build for it.
-            {
-              name: 'three-hdr',
-              test: /[\\/]node_modules[\\/]three[\\/]examples[\\/]jsm[\\/]loaders[\\/]HDRLoader/,
-              priority: 101,
-              includeDependenciesRecursively: false,
             },
             { name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/, priority: 100 },
             // 3DTilesRendererJS only loads when the photoreal 3D view opens

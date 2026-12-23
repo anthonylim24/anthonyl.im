@@ -113,7 +113,8 @@ export class Jelly {
   /** Fastest downward approach on a floor contact in the last step, before restitution. */
   floorImpact = 0
 
-  private readonly q: Float32Array
+  /** Rest positions, from the rest centroid. */
+  protected readonly q: Float32Array
   /** Furthest rest particle from the centroid: with `scale`, a bounding sphere. */
   private readonly span: number
   /** Per particle: the contact normal, and how much tangential velocity the contact keeps (0 = not touching). */
@@ -404,6 +405,15 @@ export class Jelly {
     }
   }
 
+  /**
+   * A second, local pass over the predicted positions `p`, after the pull toward the whole-body goal and
+   * before pins and contacts. A plain body has none (see `LatticeBody` in chat/body/lattice.ts).
+   */
+  protected relax(p: Float32Array, h: number): void {
+    void p
+    void h
+  }
+
   private integrate(dt: number, steps: number) {
     let n = steps
     if (this.maxTravel < Infinity) {
@@ -520,6 +530,8 @@ export class Jelly {
           }
         }
       }
+
+      this.relax(p, h)
 
       for (const [i, pin] of this.pins) {
         const j = i * 3

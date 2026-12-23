@@ -4,9 +4,11 @@ import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { stage as s, chatbot } from '@/styles/chatbot.stylex'
 import { canRender3D, mayRender3D } from '@/three/canRender3D'
 import { LimArt } from './LimArt'
+import { ART_VIEW, artBox } from './limArtShapes'
 import type { Stunt } from './eggs'
 import type { BodyBox, LimMood, LimReaction, LimScene, LimWorld, LoadStep, Score, ScoreEvent } from './scene/limScene'
-import type { Graphics, Rung, Tier } from './scene/quality'
+import type { CharacterId } from './character'
+import type { Graphics, Tier } from './scene/quality'
 import type { WorldOp } from './world/spec'
 import { loadWorld, saveWorld } from './world/worldApi'
 
@@ -53,8 +55,8 @@ export type StageLoad =
   | { kind: 'ready' }
   | { kind: 'failed' }
 
-/** What the live stage draws with, once its GPU is up: the backend, and the look (`toon`) or lit rung it starts on. */
-export type StageRenderer = { backend: 'webgpu' | 'webgl2'; tier: 'toon' | Rung }
+/** What the live stage draws with, once its GPU is up: the backend, and the tier it starts on. */
+export type StageRenderer = { backend: 'webgpu' | 'webgl2'; tier: Tier }
 
 /**
  * The hand-off, in ms: the drawing, face and all, settles onto the live Lim's still first frame
@@ -113,6 +115,7 @@ export function LimStage({
   mood,
   night,
   graphics,
+  character,
   onTier,
   onWorld,
   onScore,
@@ -125,7 +128,9 @@ export function LimStage({
   night: boolean
   /** Auto, High or Low (see `scene/quality.ts`). A change builds the scene again. */
   graphics: Graphics
-  /** Where the stage is running: the look and, under Auto, how much of it this device keeps up with. */
+  /** Which jelly Lim is. A change builds the scene again, with the same world. */
+  character: CharacterId
+  /** Where the stage is running: under Auto, how much of it this device keeps up with. */
   onTier?: (tier: Tier) => void
   /** The items or the place changed (also called once when the scene comes up); null once there is no live scene. */
   onWorld?: (world: LimWorld | null) => void
@@ -168,8 +173,6 @@ export function LimStage({
   const onNoticeRef = useRef(onNotice)
   const onTierRef = useRef(onTier)
   const onLoadRef = useRef(onLoad)
-  // Auto gave up the lit look mid-visit: the scene is built again on the toon look.
-  const [rebuilds, setRebuilds] = useState(0)
   useLayoutEffect(() => {
     initial.current = { mood, night }
     onWorldRef.current = onWorld
@@ -289,13 +292,13 @@ export function LimStage({
         host,
         reducedMotion,
         graphics,
+        character,
         onTier: (tier) => onTierRef.current?.(tier),
         onProgress: (step, done) => progress(step, CODE_SHARE + (1 - CODE_SHARE) * done),
         onRenderer: (backend, tier) => {
-          renderer = { backend, tier: tier.look === 'toon' ? 'toon' : tier.rung }
+          renderer = { backend, tier }
           progress(last.step, last.done)
         },
-        onRebuild: () => setRebuilds((n) => n + 1),
         night: initial.current.night,
         mood: initial.current.mood,
         onEmote: emote,
@@ -349,7 +352,7 @@ export function LimStage({
       teardown()
       setStage({ kind: 'drawing' })
     }
-  }, [reducedMotion, graphics, rebuilds, emote, setStage])
+  }, [reducedMotion, graphics, character, emote, setStage])
 
   // In the commit that shows the stage, so the bar never says it is loading over a live Lim.
   useLayoutEffect(() => {
@@ -380,19 +383,19 @@ export function LimStage({
     const box = host.getBoundingClientRect()
     const m = morph.getBoundingClientRect()
     const r = art.getBoundingClientRect()
-    // LimArt's viewBox is 26 28 188 178, fitted to the box and centered; the body's inked edge spans x 21–219, y 34–199.
-    const k = Math.min(r.width / 188, r.height / 178)
-    const x0 = r.left + (r.width - 188 * k) / 2 - m.left
-    const y0 = r.top + (r.height - 178 * k) / 2 - m.top
-    const left = x0 + (21 - 26) * k
-    const top = y0 + (34 - 28) * k
-    const sx = (at.right - at.left) / (198 * k)
-    const sy = (at.bottom - at.top) / (165 * k)
+    // The drawing's window is fitted to the box and centered.
+    const [vx, vy, vw, vh] = ART_VIEW
+    const [l, t, rr, b] = artBox(character)
+    const k = Math.min(r.width / vw, r.height / vh)
+    const left = r.left + (r.width - vw * k) / 2 - m.left + (l - vx) * k
+    const top = r.top + (r.height - vh * k) / 2 - m.top + (t - vy) * k
+    const sx = (at.right - at.left) / ((rr - l) * k)
+    const sy = (at.bottom - at.top) / ((b - t) * k)
     const dx = at.left - (left + m.left - box.left)
     const dy = at.top - (top + m.top - box.top)
     morph.style.transformOrigin = `${left.toFixed(1)}px ${top.toFixed(1)}px`
     morph.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`
-  }, [live])
+  }, [live, character])
 
   useEffect(() => {
     scene?.setMood(mood)
@@ -415,6 +418,7 @@ export function LimStage({
         <div ref={morphRef} {...sx(s.morph)}>
           <LimArt
             key={beat.n}
+            character={character}
             mood={mood}
             shadow
             {...sx(

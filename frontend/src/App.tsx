@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowDown, Moon, Plus, Sparkles, Sun, ToyBrick, Volume2, VolumeX } from "lucide-react";
+import { ArrowDown, ChevronDown, Moon, Plus, Sparkles, Sun, ToyBrick, Volume2, VolumeX } from "lucide-react";
 import { sx } from "@/styles/merge";
 import { useFavicon } from "./hooks/useFavicon";
 import { useLatestCallback } from "./hooks/useLatestCallback";
@@ -25,6 +25,7 @@ import { ToyCard } from "./chat/ToyCard";
 import { useThumbs } from "./chat/useThumbs";
 import { TOY_ART } from "./chat/toyArt";
 import { LimArt } from "./chat/LimArt";
+import { CHARACTERS, CHARACTER_INFO, CharacterContext, readCharacter, saveCharacter, type CharacterId } from "./chat/character";
 import { caretPoint } from "./chat/caret";
 import { composing } from "./lib/ime";
 import { konami, stuntFor, type Stunt } from "./chat/eggs";
@@ -49,8 +50,8 @@ const CHEER_MS = 2200;
  */
 const GRAPHICS: { value: Graphics; label: string; note: string }[] = [
   { value: "auto", label: "Auto", note: "As good as this device keeps smooth." },
-  { value: "high", label: "High", note: "Studio light, soft shadows, reflections and bounce light." },
-  { value: "low", label: "Low", note: "The flat toon look. Lightest on the battery." },
+  { value: "high", label: "High", note: "Bounced light, light shafts and mirrors in the floor." },
+  { value: "low", label: "Low", note: "Simpler light. Easiest on the battery." },
 ];
 
 const SHORTCUTS = { night: { code: "KeyS", label: "Alt+Shift+S" }, sound: { code: "KeyM", label: "Alt+Shift+M" } };
@@ -195,10 +196,17 @@ function App() {
     setTier(null);
     setGraphics(next);
   }, []);
+  const [character, setCharacter] = useState<CharacterId>(readCharacter);
+  const [notice, setNotice] = useState("");
+  const chooseCharacter = useCallback((next: CharacterId) => {
+    saveCharacter(next);
+    setTier(null);
+    setCharacter(next);
+    setNotice(`Lim is ${CHARACTER_INFO[next].name} now.`);
+  }, []);
   const [hasText, setHasText] = useState(prefill.length > 0);
   const [focused, setFocused] = useState(false);
   const [showJump, setShowJump] = useState(false);
-  const [notice, setNotice] = useState("");
   // What the stage itself has to say ("Filling the ball pit."), in its own live region. Sharing the chat's,
   // these were lost: the chat's own progress masks a notice while a turn runs, and the end of the turn
   // overwrites it, so the two notices a ball pit gives a reader who cannot see it never arrived.
@@ -618,6 +626,7 @@ function App() {
   /* ── Render ── */
 
   return (
+    <CharacterContext value={character}>
     <div
       ref={rootRef}
       {...sx(
@@ -637,11 +646,55 @@ function App() {
 
       <header {...sx(chatbot.top, focused && chatbot.topTucked)}>
         <div {...sx(chatbot.brand)}>
-          <LimArt mood={mood} {...sx(chatbot.brandMark)} />
+          <button
+            type="button"
+            popoverTarget="character-menu"
+            {...sx(chatbot.characterButton)}
+            aria-label={`Choose Lim's jelly. Now ${CHARACTER_INFO[character].name}`}
+            title="Choose Lim's jelly"
+          >
+            <LimArt mood={mood} {...sx(chatbot.brandMark)} />
+            <span {...sx(chatbot.characterBadge)} aria-hidden="true">
+              <ChevronDown size={12} strokeWidth={3} />
+            </span>
+          </button>
           <div {...sx(chatbot.brandText)}>
             <h1 {...sx(chatbot.brandName)}>Lim</h1>
             <span {...sx(chatbot.brandSub)}>Anthony's jelly sidekick</span>
           </div>
+        </div>
+        <div
+          id="character-menu"
+          popover="auto"
+          onBeforeToggle={(e) => {
+            const button = e.currentTarget.previousElementSibling?.querySelector("button");
+            if (button) e.currentTarget.style.setProperty("--menu-at", `${button.getBoundingClientRect().left}px`);
+          }}
+          onToggle={(e) => {
+            if (e.newState === "open") e.currentTarget.querySelector<HTMLInputElement>("input:checked")?.focus();
+          }}
+          {...sx(chatbot.graphicsMenu, chatbot.characterMenu)}
+        >
+          <fieldset>
+            <legend {...sx(chatbot.graphicsLegend)}>Choose Lim's jelly</legend>
+            {CHARACTERS.map((id) => (
+              <label key={id} {...sx(chatbot.graphicsOption, chatbot.characterOption)}>
+                <input
+                  type="radio"
+                  name="character"
+                  value={id}
+                  checked={character === id}
+                  onChange={() => chooseCharacter(id)}
+                  {...sx(chatbot.graphicsRadio, layout.srOnly)}
+                />
+                <LimArt character={id} mood={character === id ? "happy" : "idle"} {...sx(chatbot.characterArt)} />
+                <span>
+                  <span {...sx(chatbot.graphicsName)}>{CHARACTER_INFO[id].name}</span>
+                  <span {...sx(chatbot.graphicsNote)}>{CHARACTER_INFO[id].note}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
         </div>
         <button type="button" onClick={startOver} {...sx(chatbot.iconButton)} aria-label="New chat">
           <Plus size={18} aria-hidden="true" />
@@ -714,6 +767,7 @@ function App() {
           mood={mood}
           night={night}
           graphics={graphics}
+          character={character}
           onTier={setTier}
           onWorld={setWorld}
           onScore={onScore}
@@ -911,6 +965,7 @@ function App() {
         <span key={stageNotice.n}>{stageNotice.line}</span>
       </div>
     </div>
+    </CharacterContext>
   );
 }
 

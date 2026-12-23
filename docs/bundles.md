@@ -6,9 +6,9 @@ On a cold visit to `/`, the entry primes Lim's route within the first-render gra
 
 Source of truth: `frontend/vite.config.ts`, where each `codeSplitting` group carries its reason. `frontend/scripts/check-entry-preloads.mjs` fails the build if the entry preloads a lazy-only group; `frontend/scripts/check-stylex-css.mjs` fails it if StyleX's rules miss the entry stylesheet.
 
-Measured: `three-hdr` keeps the chat page from downloading the whole WebGL build (≈ 134 kB gzip) for one loader; `radix-select` is ≈ 16 kB gzip.
+Measured: `radix-select` is ≈ 16 kB gzip.
 
-The build also emits gzip and Zstandard variants of Lim's hashed `studio.hdr`. It is 192 × 96 (74 kB, 44 kB zst), box-filtered down from the 512 × 256 original (386 kB, 249 kB zst): stills at 2× density (`lim-gfx.mjs --still --dpr 2`, day and night with toys) match the original's pixel for pixel but for one pixel that differs between two renders of the same build too. At 128 × 64 (21 kB zst) the mirror highlight on a glossy toy softened (0.04 to 0.06% of pixels over 8 levels). The original bytes stay available at the same URL. The server negotiates with `Accept-Encoding` and serves every successful variant with `Vary: Accept-Encoding` and the usual one-year immutable cache policy.
+Lim's scene imports only three.js's core (`three-core`, 73 kB gzip), with its own renderer in place of `three-webgpu` (182 kB gzip). `render/fallback.ts` (WebGL2, 9 kB gzip) loads only in a browser without WebGPU, and brings the WebGL build (134 kB gzip) with it.
 
 Lim's ball pit simulation (`Swarm`, `PitHost`) is not in the scene chunk: `limPit.ts` (4.8 kB gzip) comes with the first pour and starts `swarmWorker.ts` (5.0 kB gzip); the scene keeps only the meshes and `pitLayout.ts`, so its idle shader warm-up fetches neither. Scene chunk (`limScene-*.js`, gzip -9): 46.5 → 42.4 kB.
 
