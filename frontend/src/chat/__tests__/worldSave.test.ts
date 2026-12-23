@@ -180,6 +180,16 @@ describe('a saved world', () => {
     expect(loadWorld()).toMatchObject({ items: [red, big, lilac], place: night })
   })
 
+  it('remembers what Lim has on, and nothing that is not there to wear', () => {
+    const items = [ITEMS.crown.spec, ITEMS.sunglasses.spec, ITEMS.gumball.spec]
+    saveWorld({ items, place: null, worn: [ITEMS.crown.spec.name, ITEMS.sunglasses.spec.name] })
+    expect(loadWorld()!.worn).toEqual([ITEMS.crown.spec.name, ITEMS.sunglasses.spec.name])
+    localStorage.setItem('lim-world-v1', JSON.stringify({ items, worn: [7, null, 'top hat', ITEMS.gumball.spec.name, ITEMS.crown.spec.name] }))
+    expect(loadWorld()!.worn).toEqual([ITEMS.crown.spec.name])
+    localStorage.setItem('lim-world-v1', JSON.stringify({ items, worn: 'crown' }))
+    expect(loadWorld()!.worn).toEqual([])
+  })
+
   it('looks the same on every visit', () => {
     const made = cleanItem({ name: 'snail', parts: [{ shape: 'bean', color: '#B9E59B', scale: [0.2, 0.1, 0.1] }, { shape: 'ball', color: '#111111', at: [0.3, 0.2, 0], scale: [0.1, 0.1, 0.1] }] })!
     const place = cleanPlace({ name: 'candy land', sky: ['#FFC7E3', '#FFF3C4'], floor: '#FFE0F0', dots: '#FFD6EA' })!

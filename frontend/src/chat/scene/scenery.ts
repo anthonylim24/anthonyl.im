@@ -499,7 +499,10 @@ export class SceneryStage {
 
   private drop(land: Land) {
     this.group.remove(land.group)
-    for (const kind of land.kinds) kind.mesh.geometry.dispose()
+    for (const { mesh } of land.kinds) {
+      mesh.geometry.dispose()
+      mesh.dispose()
+    }
   }
 
   private material(slot: Slot, look: Look): THREE.Material {

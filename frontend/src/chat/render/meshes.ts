@@ -141,21 +141,34 @@ export class Meshes {
     return b
   }
 
-  private readonly followed = new WeakSet<THREE.BufferGeometry>()
+  private readonly followed = new WeakSet<THREE.BufferGeometry | THREE.InstancedMesh>()
   /** A toy taken away takes its buffers with it. */
   private follow(geo: THREE.BufferGeometry) {
     if (this.followed.has(geo)) return
     this.followed.add(geo)
     geo.addEventListener('dispose', this.forget)
   }
+  /** Where its copies stand, and their colors, belong to the mesh and go with it, not with the geometry. */
+  private followCopies(mesh: THREE.InstancedMesh) {
+    if (this.followed.has(mesh)) return
+    this.followed.add(mesh)
+    mesh.addEventListener('dispose', this.forgetCopies)
+  }
+  private readonly forgetCopies = ({ target: mesh }: { target: THREE.InstancedMesh }) => {
+    mesh.removeEventListener('dispose', this.forgetCopies)
+    this.followed.delete(mesh)
+    this.release(mesh.instanceMatrix)
+    if (mesh.instanceColor) this.release(mesh.instanceColor)
+  }
+  private release(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
+    const src: object = 'data' in a ? a.data : a
+    this.streams.get(src)?.destroy()
+    this.streams.delete(src)
+  }
   private readonly forget = ({ target: geo }: { target: THREE.BufferGeometry }) => {
     geo.removeEventListener('dispose', this.forget)
     this.followed.delete(geo)
-    for (const a of Object.values(geo.attributes)) {
-      const src: object = 'data' in a ? a.data : a
-      this.streams.get(src)?.destroy()
-      this.streams.delete(src)
-    }
+    for (const a of Object.values(geo.attributes)) this.release(a)
     const b = geo.index && this.index.get(geo.index)
     if (geo.index && b) {
       b.destroy()
@@ -182,6 +195,7 @@ export class Meshes {
       if (mesh instanceof THREE.InstancedMesh && mesh.count === 0 && !this.warming) return
       const geo = mesh.geometry
       this.follow(geo)
+      if (mesh instanceof THREE.InstancedMesh) this.followCopies(mesh)
       const total = geo.index ? geo.index.count : geo.attributes.position.count
       if (Array.isArray(mesh.material)) {
         for (const g of geo.groups) {

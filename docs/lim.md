@@ -4,7 +4,7 @@ Read before changing `frontend/src/chat/`, `server/src/lim/` or `POST /api/invok
 
 Code: `frontend/src/App.tsx` (page shell) and `frontend/src/chat/`: `character.ts` (the five jellies and the visitor's choice), `body/` (shapes and soft body), `render/` (the renderer), `scene/` (behavior, toys, places), `world/` (specs).
 
-The play buttons use the same scene commands as the toy box, without sending chat messages. They sit below Lim so the ball can pass above the crown. The bounce count appears beside Lim while other reactions follow the head. With reduced motion the buttons offer only still props. The catalog sunglasses fit over the eyes while worn and return to toy size on removal. The sound switch also enables brief touch feedback where supported. Impact and poke sounds share fixed stereo positions across the stage.
+The play buttons use the same scene commands as the toy box, without sending chat messages. They sit below Lim so the ball can pass above the crown. The bounce count appears beside Lim while other reactions follow the head. With reduced motion the buttons offer only still props. The catalog sunglasses fit over the eyes while worn and return to toy size on removal. What Lim has on is saved with the world, so it stays on through a change of jelly or a reload. The sound switch also enables brief touch feedback where supported. Impact and poke sounds share fixed stereo positions across the stage.
 
 ## Lim's world (items and places)
 

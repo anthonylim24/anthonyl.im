@@ -92,6 +92,7 @@ class WebGpuPainter implements Painter {
   private gone = false
   private readonly losers: ((reason: string) => void)[] = []
   private lost: string | null = null
+  private readonly unlisten: () => void
   private readonly clock: { set: GPUQuerySet; into: GPUBuffer; read: GPUBuffer; busy: boolean } | null
   private readonly built = new Map<string, { picture: GPURenderPipeline; photons: GPUComputePipeline } | null>()
   private shownWhere: Where = 0
@@ -111,10 +112,9 @@ class WebGpuPainter implements Painter {
       into: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
       read: d.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }),
     } : null
-    void d.lost.then((info) => {
-      if (this.gone) return
-      this.lost = `webgpu: ${info.reason} ${info.message}`.trim()
-      for (const fn of this.losers.splice(0)) fn(this.lost)
+    this.unlisten = gpu.onLost((reason) => {
+      this.lost = reason
+      for (const fn of this.losers.splice(0)) fn(reason)
     })
   }
 
@@ -317,6 +317,8 @@ class WebGpuPainter implements Painter {
   }
   dispose() {
     this.gone = true
+    this.unlisten()
+    this.losers.length = 0
     this.meshes.dispose()
     for (const b of [this.block, this.bins]) b.destroy()
     for (const t of [...this.floor, this.bend, this.shade, this.spare, ...this.buffers, this.depth, this.color, this.motion, ...this.history, this.lens, ...this.blooms]) t?.destroy()

@@ -4,7 +4,7 @@
  */
 import { INK, ITEMS, MAX_ITEMS, PLACES, WORLD_MARK, cleanItem, cleanOps, cleanPlace, cleanTweak, type ItemSpec, type PlaceSpec, type Tweak, type WorldOp } from "./spec"
 
-type SavedWorld = { items: ItemSpec[]; place: PlaceSpec | null; tweak?: Tweak; score?: { you: number; lim: number } }
+type SavedWorld = { items: ItemSpec[]; place: PlaceSpec | null; tweak?: Tweak; worn?: string[]; score?: { you: number; lim: number } }
 
 /** A finished or streaming reply that carries an order: the marker and its opening brace, wherever the model put them (bare, fenced, quoted, after a preface). */
 export const hasWorldOrder = (content: string) => new RegExp(`^\\s*${WORLD_MARK}|${WORLD_MARK}\\s*\\{`).test(content)
@@ -105,13 +105,17 @@ const readPlace = (raw: unknown): PlaceSpec | null => {
 
 /** The world as it was left, or undefined on a first visit (so the starter toys appear). */
 export function loadWorld(): SavedWorld | undefined {
-  const raw = read(WORLD_KEY) as { items?: unknown; place?: unknown; tweak?: unknown; score?: { you?: unknown; lim?: unknown } | null } | null
+  const raw = read(WORLD_KEY) as { items?: unknown; place?: unknown; tweak?: unknown; worn?: unknown; score?: { you?: unknown; lim?: unknown } | null } | null
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.items)) return undefined
   // The stage collection, plus a hoop and a goal.
   const items = raw.items.map(readItem).filter((x): x is ItemSpec => x !== null).slice(0, MAX_ITEMS + 2)
   const points = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(999, Math.max(0, Math.round(v))) : 0)
   const score = raw.score && typeof raw.score === "object" ? { you: points(raw.score.you), lim: points(raw.score.lim) } : undefined
-  return { items, place: readPlace(raw.place), tweak: cleanTweak(raw.tweak) ?? undefined, score }
+  // A hat and a pair of glasses at most, and only of what is here.
+  const worn = (Array.isArray(raw.worn) ? raw.worn : [])
+    .filter((name): name is string => items.some((item) => item.name === name && (item.traits.includes("hat") || item.traits.includes("glasses"))))
+    .slice(0, 2)
+  return { items, place: readPlace(raw.place), tweak: cleanTweak(raw.tweak) ?? undefined, worn, score }
 }
 export const saveWorld = (world: SavedWorld) => write(WORLD_KEY, world)
 

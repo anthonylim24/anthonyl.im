@@ -22,6 +22,26 @@ export const BUFFERS: GPUTextureFormat[] = ['rgba8unorm', HDR, 'rgba8unorm', 'rg
 /** Photon map's side in texels. */
 export const SIDE = 384
 
+/**
+ * Tells whoever is listening that the device was lost. The device outlives every scene and its `lost` promise
+ * holds all that waits on it, so only this waits there: a scene stops listening when it goes, and is let go of.
+ */
+export function lossOf(device: Pick<GPUDevice, 'lost'>) {
+  const listeners = new Set<(reason: string) => void>()
+  let lost: string | null = null
+  void device.lost.then((info) => {
+    lost = `webgpu: ${info.reason} ${info.message}`.trim()
+    for (const fn of listeners) fn(lost)
+    listeners.clear()
+  })
+  /** Answers how to stop listening. */
+  return (fn: (reason: string) => void) => {
+    if (lost !== null) fn(lost)
+    else listeners.add(fn)
+    return () => void listeners.delete(fn)
+  }
+}
+
 /** Where the picture is drawn: at home, at a place, or crossing from one to the other. */
 export type Where = 0 | 1 | 2
 export type Gpu = {
@@ -39,6 +59,7 @@ export type Gpu = {
   mini(id: CharacterId): GPUShaderModule
   /** A raster pipeline, made on first use and kept under `key`. */
   raster(key: string, make: () => GPURenderPipelineDescriptor): GPURenderPipeline | null
+  onLost: ReturnType<typeof lossOf>
   /** Every pipeline asked for so far is built. */
   settled(): Promise<void>
 }
@@ -110,6 +131,7 @@ async function open(): Promise<Gpu | null> {
   const rasters = new Map<string, GPURenderPipeline | null>()
   return {
     device, format, timed, layouts,
+    onLost: lossOf(device),
     linear: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }),
     compare: device.createSampler({ compare: 'less', magFilter: 'linear', minFilter: 'linear' }),
     things: module('things', () => thingsCode),

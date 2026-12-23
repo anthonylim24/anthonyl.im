@@ -1459,12 +1459,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const lift = toy.key === 'sunglasses' ? 0.21 * pair : 0.01
     return onSkin([0, eyeRests[1][1] + lift, eyeRests[1][2] + 0.12], out)
   }
-  const wear = (toy: Toy) => {
-    const slot = toy.has('hat') ? 'hat' : 'glasses'
-    for (const other of toys) if (other.worn === slot) unwear(other)
+  const slotOf = (toy: Toy) => (toy.has('hat') ? 'hat' : 'glasses')
+  /** Put it on, with nothing said about it. */
+  const putOn = (toy: Toy) => {
+    const slot = slotOf(toy)
     toy.worn = slot
     if (slot === 'glasses') toy.jelly.scale = glassesScale(toy)
-    changed()
     wakeToy(toy)
     onTop(toy, false)
     const b = bodies.indexOf(toy.jelly)
@@ -1476,8 +1476,14 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // Nothing will spring it into place: put it there.
       wearTarget(toy, tmp)
       place(toy.jelly, toy.rest.positions, 1, tmp[0], tmp[1], tmp[2])
-      return
     }
+  }
+  const wear = (toy: Toy) => {
+    const slot = slotOf(toy)
+    for (const other of toys) if (other.worn === slot) unwear(other)
+    putOn(toy)
+    changed()
+    if (reducedMotion) return
     later(0.45, () => {
       setAct('smug', 1.3)
       emote('ta-da!')
@@ -3355,6 +3361,11 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       // Off stage until Lim has arrived (`enter`), so the hand-off shows Lim alone; the warm-up still builds them.
       if (!reducedMotion) toy.look.group.visible = false
     })
+    // What Lim had on, last visit or as another jelly, goes back on.
+    for (const name of opts.world?.worn ?? []) {
+      const toy = toys.find((x) => x.spec.name === name && (x.has('hat') || x.has('glasses')) && !toys.some((y) => y.worn === slotOf(x)))
+      if (toy) putOn(toy)
+    }
     // The rug grows in after Lim too; the drawing's own rug fades with it meanwhile.
     if (!reducedMotion) u.rugGrow.value = 0
     scenery.set(site)
@@ -3415,7 +3426,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     rugAt = t + RUG_AT
     later(0.9, () => {
       toys.forEach((toy, i) => {
-        place(toy.jelly, toy.rest.positions, 1, toy.slot, topY + 0.4 + i * 0.45, toy.depth)
+        // Something worn drops straight onto Lim.
+        if (toy.worn) wearTarget(toy, tmp)
+        place(toy.jelly, toy.rest.positions, 1, toy.worn ? tmp[0] : toy.slot, topY + 0.4 + (toy.worn ? 0 : i * 0.45), toy.worn ? tmp[2] : toy.depth)
         toy.prev = [...toy.jelly.center]
         toy.look.group.visible = true
         wakeToy(toy)
