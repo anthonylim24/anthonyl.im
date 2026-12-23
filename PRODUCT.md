@@ -81,12 +81,14 @@ Code: `frontend/src/chat/` (page shell `frontend/src/App.tsx`). Engineering note
 Visitors who open `/` (from the landing page or a shared link). Recruiters, prospective collaborators, friends, curious engineers. They're trying to get a feel for who Anthony is — fast. They scan, they pivot, they leave if it doesn't earn attention.
 
 ### Brand Personality
-**Playful, Warm, Crafted.** Lim is a Pixar-soft coral gumdrop of jelly who answers for Anthony. The craft shows in how Lim moves; the chat itself stays calm and readable.
+**Playful, Warm, Crafted.** Lim is a Pixar-soft jelly who answers for Anthony. The craft shows in how Lim moves; the chat itself stays calm and readable.
 
 **Emotional goal:** Delight in the first second (Lim pops in, bounces, shakes it off, looks at you), then a reassuring "this person ships" feeling. The mascot is the demo.
 
 ### Aesthetic Direction
-- **Behaviors:** a gentle drag carries Lim as a teardrop.
+- **Five jellies, one Lim:** the visitor picks who Lim is from the picture beside its name. Mochi (milky coral, the default, a nursery at golden hour), Soda (a clear fizzy drop by a pool), Flan (custard, caramel and a cherry in a night café), Cub (a melon gummy bear in a blossom glade) and Moon (a floating jellyfish in a lagoon). Name, voice, faces, tricks and toys are the same for all of them.
+- **Material:** real jelly, lit like an animated film: light bends, tints and glows through it and colors the floor. The set is soft, warm and out of focus; Lim is the sharpest thing in the picture.
+- **Behaviors:** a gentle drag carries Lim as a teardrop. Everything wobbles: pokes ring outward, landings travel up to the crown, ears and curls whip after.
 - **Easter eggs:** keep them discoverable, never required.
 - **Anti-references:** no purple "AI" gradients, no glowing borders, no rainbow typing indicators. Do not reuse the landing's ultramarine, BreathFlow's watercolor or the Trips atlas.
 

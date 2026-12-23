@@ -8,7 +8,7 @@ import { Effect } from 'effect'
 import { DecodeError, HttpStatusError } from '@/effect/errors'
 import { fetchExternal } from '@/effect/http'
 import { runPromise } from '@/effect/runtime'
-import type * as THREE from 'three/webgpu'
+import type * as THREE from 'three'
 import type { Jelly, Vec3 } from '../../three/jelly'
 import { cleanItem, ITEMS, type ItemSpec, type Part } from '../world/spec'
 
@@ -191,47 +191,8 @@ export function loadToyMesh(key: string): Promise<ToyMesh | null> {
 /** The model if it has already arrived. */
 export const toyMeshNow = (key: string): ToyMesh | null => loaded.get(key) ?? null
 
-/** Near-black parts (eyes, lenses) are drawn in ink, like the jelly's eyes. */
+/** Near-black parts (eyes, lenses) are drawn near black and wet, like the jelly's eyes. */
 export function isInk(hex: string): boolean {
   const n = parseInt(hex.slice(1), 16)
   return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 < 0.16
-}
-
-/** The ink line's width per vertex: the body's line on whole shells, finer on thin ones (a stem, a sprinkle), none on ink. */
-export function outlineWidths(mesh: ToyMesh, positions: Float32Array, full: number): Float32Array {
-  const count = positions.length / 3
-  const parent = Uint32Array.from({ length: count }, (_, i) => i)
-  const root = (i: number): number => {
-    while (parent[i] !== i) i = parent[i] = parent[parent[i]]
-    return i
-  }
-  const { index } = mesh
-  for (let t = 0; t < index.length; t += 3) {
-    const a = root(index[t])
-    parent[root(index[t + 1])] = a
-    parent[root(index[t + 2])] = a
-  }
-  const lo = new Map<number, Vec3>()
-  const hi = new Map<number, Vec3>()
-  for (let v = 0; v < count; v++) {
-    const r = root(v)
-    const l = lo.get(r) ?? lo.set(r, [Infinity, Infinity, Infinity]).get(r)!
-    const h = hi.get(r) ?? hi.set(r, [-Infinity, -Infinity, -Infinity]).get(r)!
-    for (let k = 0; k < 3; k++) {
-      l[k] = Math.min(l[k], positions[v * 3 + k])
-      h[k] = Math.max(h[k], positions[v * 3 + k])
-    }
-  }
-  const out = new Float32Array(count)
-  for (let v = 0; v < count; v++) {
-    const r = root(v)
-    const l = lo.get(r)!
-    const h = hi.get(r)!
-    out[v] = Math.min(full, 0.3 * Math.min(h[0] - l[0], h[1] - l[1], h[2] - l[2]))
-  }
-  for (const g of mesh.groups) {
-    if (!isInk(g.color)) continue
-    for (let i = g.start; i < g.start + g.count; i++) out[index[i]] = 0
-  }
-  return out
 }

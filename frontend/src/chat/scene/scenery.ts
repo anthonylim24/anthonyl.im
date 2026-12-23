@@ -1,8 +1,7 @@
 /**
  * The landscape behind Lim's stage. A place lists a few kinds of scenery
  * (trees, a volcano, coral, …) and a horizon; this builds them as small
- * procedural models in the house style (soft toon ramp, ink line, candy
- * colors) and stands them on the ground beyond the stage.
+ * procedural models in candy colors and stands them on the ground beyond the stage.
  *
  * The world is a little diorama: past the horizon line the ground drops away,
  * so far things sink behind it and only their tops show. That drop, and where
@@ -11,18 +10,13 @@
  * wind, drifting clouds, swimming fish, rising smoke, lava, blinking windows)
  * moves in the shaders, so a frame costs two uniform writes.
  *
- * One InstancedMesh per kind (plus an ink hull for the near props). At most two
+ * One InstancedMesh per kind. At most two
  * landscapes are alive at once: the one arriving and the one sinking away.
  */
-import * as THREE from 'three/webgpu'
-import {
-  abs, attribute, cos, dot, float, floor, fract, length, max, mix, normalLocal, normalView, normalize, positionLocal, positionView,
-  positionViewDirection, positionWorld, pow, saturate, sin, smoothstep, step, uniform, uv, vec2, vec3,
-} from 'three/tsl'
+import * as THREE from 'three'
+import { Surface, type Value } from '../render/surface'
 import type { PlaceSpec, Scenery, Shape } from '../world/spec'
-import { hash, type PlaceUniforms } from './env'
 import { shapeMesh } from './items'
-import { LIGHT, col, inkOf, type F, type LimUniforms, type V2, type V3 } from './limLook'
 
 type SceneryView = {
   /** z where the floor meets the horizon line (negative). */
@@ -403,7 +397,7 @@ type Inst = {
 }
 
 type Look = 'fill' | 'ridge' | 'mist' | 'beam' | 'glow'
-type Kind = { mesh: THREE.InstancedMesh; hull: THREE.InstancedMesh | null; insts: Inst[]; data: THREE.InstancedInterleavedBuffer }
+type Kind = { mesh: THREE.InstancedMesh; insts: Inst[]; data: THREE.InstancedInterleavedBuffer }
 
 /** A small seeded generator, so a place looks the same every visit. */
 function rng(name: string) {
@@ -417,140 +411,10 @@ function rng(name: string) {
   }
 }
 
-/* ── Shaders ─────────────────────────────────────────────────────── */
+type Slot = { k: Value<number>; out: Value<number>; mats: Partial<Record<Look, THREE.Material>> }
 
-const vnoise = (p: V2): F => {
-  const i = floor(p)
-  const f = fract(p)
-  const w = f.mul(f).mul(float(3).sub(f.mul(2)))
-  return mix(mix(hash(i), hash(i.add(vec2(1, 0))), w.x), mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), w.x), w.y)
-}
-
-const num = () => uniform(0)
-type Num = ReturnType<typeof num>
-type Slot = { k: Num; out: Num; mats: Partial<Record<Look | 'hull', THREE.Material>> }
-
-const iBase = attribute('iBase', 'vec4')
-const iMove = attribute('iMove', 'vec4')
-const iPhase = attribute('iPhase', 'float') as unknown as F
-const iTint = attribute('iTint', 'vec3') as unknown as V3
-const aCol = attribute('aCol', 'vec3') as unknown as V3
-const aTone = attribute('aTone', 'vec3') as unknown as V3
-const aFx = attribute('aFx', 'vec4')
-
-/**
- * Where a vertex ends up: popped up from its instance's foot (after a delay),
- * swayed, drifted, risen, and sunk again when the place is left. The instance
- * matrix has already been applied to `positionLocal` by the time this runs.
- */
-function placed(slot: Slot, time: F, mode: 'all' | 'up' | 'swing' = 'all'): { p: V3; s: F } {
-  const foot = iBase.xyz as unknown as V3
-  const a1 = saturate(slot.k.sub(iBase.w).div(0.5)).sub(1)
-  // Ease out with a little overshoot: the pop of a pop-up book.
-  const pop = float(1).add(a1.mul(a1).mul(a1).mul(2.4)).add(a1.mul(a1).mul(1.4))
-  const rising = step(0.0001, iMove.w)
-  const age = fract(time.mul(iMove.z).add(iPhase))
-  const puff = mix(float(1), age.mul(0.75).add(0.35).mul(smoothstep(1, 0.72, age)).mul(smoothstep(0, 0.08, age)), rising)
-  const s = pop.mul(float(1).sub(slot.out)).mul(puff) as F
-  const span = max(iMove.y, 0.001)
-  const drift = fract(foot.x.add(span.mul(0.5)).add(time.mul(iMove.x)).div(span)).mul(span).sub(span.mul(0.5)).sub(foot.x).mul(step(0.001, iMove.y))
-  const rel = positionLocal.sub(foot) as unknown as V3
-  let body: V3
-  if (mode === 'up') body = vec3(rel.x, rel.y.mul(s), rel.z)
-  else if (mode === 'swing') {
-    // A beam sweeps about its foot.
-    const ang = sin(time.mul(0.55).add(iPhase.mul(6.2832))).mul(0.42)
-    body = vec3(rel.x.mul(cos(ang)).sub(rel.y.mul(sin(ang))), rel.x.mul(sin(ang)).add(rel.y.mul(cos(ang))), rel.z).mul(s)
-  } else body = rel.mul(s)
-  const sway = aFx.y.mul(sin(time.mul(1.7).add(iPhase.mul(6.2832)).add(rel.y.mul(0.9)))).mul(s)
-  const lift = age.mul(iMove.w).mul(rising)
-  const p = foot.add(body).add(vec3(drift.add(sway).add(lift.mul(0.3)), lift.sub(slot.out.mul(1.4)), 0)) as V3
-  return { p, s }
-}
-
-/** Distance haze: far things take the color of the air at the horizon. */
-const haze = (pu: PlaceUniforms): { fog: V3; amount: F } => ({
-  fog: mix(pu.skyBottom as unknown as V3, pu.horizonColor as unknown as V3, 0.3),
-  amount: smoothstep(11, 50, positionView.z.negate()).mul(0.72) as F,
-})
-
-function fillMaterial(u: LimUniforms, pu: PlaceUniforms, slot: Slot, ridge: boolean) {
-  const mat = new THREE.MeshBasicNodeMaterial()
-  const time = pu.time as unknown as F
-  mat.positionNode = placed(slot, time, ridge ? 'up' : 'all').p
-  const base = mix(aCol, iTint, aFx.w)
-  const tone = mix(aTone, iTint.mul(0.6), aFx.w)
-  const n = normalize(normalView)
-  const wrap = saturate(dot(n, LIGHT).add(0.45).div(1.45))
-  let c: V3 = mix(tone, base, smoothstep(0.12, 0.54, wrap))
-  c = mix(c, vec3(1, 1, 1), smoothstep(0.8, 0.96, wrap).mul(0.16))
-  // A rim from the side the sun, moon or planet hangs on.
-  const ndv = saturate(dot(n, positionViewDirection))
-  c = c.add((pu.orbColor as unknown as V3).mul(pow(float(1).sub(ndv), 2.6)).mul(saturate(n.x.mul(0.6).add(0.55))).mul(0.26))
-  c = c.mul(mix(float(1), float(0.6), u.night))
-
-  // Lit from inside: lava that flows, windows that blink, lamps that just glow.
-  const wp = positionWorld
-  const isLava = step(0.5, aFx.z).mul(step(aFx.z, 1.5))
-  const isWin = step(1.5, aFx.z)
-  const flow = sin(wp.y.mul(2.4).add(time.mul(1.5)).add(sin(wp.x.mul(1.7).add(wp.z)).mul(1.4))).mul(0.5).add(0.5)
-  const lava = mix(col('#C2311F'), col('#FFC653'), smoothstep(0.2, 0.8, flow))
-  const grid = vec2(wp.x.add(wp.z), wp.y).mul(vec2(2.3, 1.9))
-  const cell = floor(grid)
-  const g = fract(grid)
-  const id = hash(cell)
-  const pane = step(0.22, g.x).mul(step(g.x, 0.78)).mul(step(0.26, g.y)).mul(step(g.y, 0.8)).mul(step(abs(n.y), 0.6))
-  const on = step(0.48, fract(id.mul(7.3).add(floor(time.mul(0.7).add(id.mul(5))).mul(0.37))))
-  const lamp = mix(col('#FFE9A8'), cos(vec3(0, 0.33, 0.67).add(id).mul(6.2832)).mul(0.3).add(0.7) as unknown as V3, 0.55)
-  const lit = aFx.x.mul(mix(float(1), pane.mul(on), isWin))
-  c = mix(c, mix(mix(base, lava, isLava), lamp, isWin), lit)
-
-  const { fog, amount } = haze(pu)
-  mat.colorNode = mix(c, fog, amount.mul(float(1).sub(lit.mul(0.6))))
-  return mat
-}
-
-function hullMat(u: LimUniforms, pu: PlaceUniforms, slot: Slot) {
-  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })
-  // A line, not a surface: the lit look's ambient occlusion keeps off it (`post.ts`).
-  mat.userData.ink = true
-  const { p, s } = placed(slot, pu.time as unknown as F)
-  mat.positionNode = p.add(normalize(normalLocal).mul(s.mul(4).min(1).mul(0.024)))
-  const { fog, amount } = haze(pu)
-  mat.colorNode = mix(inkOf(u), fog, amount)
-  return mat
-}
-
-/** Ground mist: a wide soft sheet of slow noise. */
-function mistMaterial(u: LimUniforms, pu: PlaceUniforms, slot: Slot) {
-  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
-  const time = pu.time as unknown as F
-  const { p, s } = placed(slot, time, 'up')
-  mat.positionNode = p
-  const q = uv()
-  const flow = vec2(q.x.mul(9).add(time.mul(0.05)).add(iPhase.mul(17)), q.y.mul(1.6).add(iPhase.mul(5)))
-  const wisps = vnoise(flow).mul(0.65).add(vnoise(flow.mul(2.3).add(3)).mul(0.35))
-  const bell = smoothstep(0, 0.35, q.y).mul(float(1).sub(smoothstep(0.45, 1, q.y)))
-  const ends = smoothstep(0, 0.08, q.x).mul(float(1).sub(smoothstep(0.92, 1, q.x)))
-  mat.colorNode = mix(vec3(1, 1, 1), pu.skyBottom as unknown as V3, 0.35).mul(mix(float(1), float(0.72), u.night))
-  mat.opacityNode = smoothstep(0.25, 0.8, wisps).mul(bell).mul(ends).mul(s.min(1)).mul(0.62)
-  return mat
-}
-
-/** A spotlight's beam, or the glow over a crater: light added to whatever is behind. */
-function lightMaterial(pu: PlaceUniforms, slot: Slot, beam: boolean) {
-  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
-  const time = pu.time as unknown as F
-  const { p, s } = placed(slot, time, beam ? 'swing' : 'all')
-  mat.positionNode = p
-  const q = uv()
-  mat.colorNode = iTint
-  const across = float(1).sub(abs(q.x.sub(0.5)).mul(2))
-  mat.opacityNode = beam
-    ? pow(across, 1.6).mul(pow(float(1).sub(q.y), 1.3)).mul(s.min(1)).mul(0.5)
-    : pow(saturate(float(1).sub(length(q.sub(0.5)).mul(2))), 1.8).mul(sin(time.mul(1.3)).mul(0.18).add(0.62)).mul(s.min(1))
-  return mat
-}
+/** How each look's vertices move (`vsScene`): pop up, rise in place, sweep about the foot. */
+const MOVES: Record<Look, number> = { fill: 0, ridge: 1, mist: 2, beam: 3, glow: 4 }
 
 /* ── The stage ───────────────────────────────────────────────────── */
 
@@ -560,11 +424,10 @@ const mtx = new THREE.Matrix4()
 const pos = new THREE.Vector3()
 const scl = new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
-const NO_HULL = new Set<string>(['clouds', 'flowers', 'fish', 'smoke'])
 
 export class SceneryStage {
   readonly group = new THREE.Group()
-  private readonly slots: Slot[] = [0, 1].map(() => ({ k: num(), out: num(), mats: {} }))
+  private readonly slots: Slot[] = [0, 1].map(() => ({ k: { value: 0 }, out: { value: 0 }, mats: {} }))
   private now: Land | null = null
   private old: Land | null = null
   private next = 0
@@ -572,8 +435,7 @@ export class SceneryStage {
   private view: SceneryView = { groundZ: -6.4, slope: 0.19, halfW: 3, dist: 8.6, wide: true }
 
   constructor(
-    private readonly u: LimUniforms,
-    private readonly pu: PlaceUniforms,
+    private readonly time: Value<number>,
     private readonly opts: { reducedMotion: boolean },
   ) {}
 
@@ -637,21 +499,18 @@ export class SceneryStage {
 
   private drop(land: Land) {
     this.group.remove(land.group)
-    for (const kind of land.kinds) kind.mesh.geometry.dispose()
+    for (const { mesh } of land.kinds) {
+      mesh.geometry.dispose()
+      mesh.dispose()
+    }
   }
 
-  private material(slot: Slot, look: Look | 'hull'): THREE.Material {
-    const made = slot.mats[look]
-    if (made) return made
-    const { u, pu } = this
-    const mat =
-      look === 'fill' ? fillMaterial(u, pu, slot, false)
-        : look === 'ridge' ? fillMaterial(u, pu, slot, true)
-          : look === 'hull' ? hullMat(u, pu, slot)
-            : look === 'mist' ? mistMaterial(u, pu, slot)
-              : lightMaterial(pu, slot, look === 'beam')
-    slot.mats[look] = mat
-    return mat
+  private material(slot: Slot, look: Look): THREE.Material {
+    return (slot.mats[look] ??= new Surface({
+      kind: look === 'fill' || look === 'ridge' ? 'scene' : look,
+      rough: 0.72, double: look === 'ridge',
+      wind: { k: slot.k, out: slot.out, time: this.time, look: MOVES[look] },
+    }))
   }
 
   private build(spec: PlaceSpec, slot: Slot): Land {
@@ -659,7 +518,7 @@ export class SceneryStage {
     const rand = rng(spec.name)
     const pal = paletteOf(spec)
     const between = (lo: number, hi: number) => lo + (hi - lo) * rand()
-    const add = (geo: THREE.BufferGeometry, insts: Inst[], look: Look, hull: boolean, order = 0) => {
+    const add = (geo: THREE.BufferGeometry, insts: Inst[], look: Look, order = 0) => {
       const n = insts.length
       const each = new Float32Array(n * INST)
       insts.forEach((it, i) => {
@@ -667,21 +526,15 @@ export class SceneryStage {
         each.set([it.phase, cA.r, cA.g, cA.b], i * INST + 8)
       })
       const data = new THREE.InstancedInterleavedBuffer(each, INST)
-      const kind: Kind = { mesh: null as unknown as THREE.InstancedMesh, hull: null, insts, data }
-      geo.setAttribute('iBase', new THREE.InterleavedBufferAttribute(data, 4, 0))
+            geo.setAttribute('iBase', new THREE.InterleavedBufferAttribute(data, 4, 0))
       geo.setAttribute('iMove', new THREE.InterleavedBufferAttribute(data, 4, 4))
       geo.setAttribute('iPhase', new THREE.InterleavedBufferAttribute(data, 1, 8))
       geo.setAttribute('iTint', new THREE.InterleavedBufferAttribute(data, 3, 9))
-      kind.mesh = new THREE.InstancedMesh(geo, this.material(slot, look), n)
-      kind.mesh.frustumCulled = false
-      kind.mesh.renderOrder = order
-      land.group.add(kind.mesh)
-      if (hull) {
-        kind.hull = new THREE.InstancedMesh(geo, this.material(slot, 'hull'), n)
-        kind.hull.frustumCulled = false
-        land.group.add(kind.hull)
-      }
-      land.kinds.push(kind)
+      const mesh = new THREE.InstancedMesh(geo, this.material(slot, look), n)
+      mesh.frustumCulled = false
+      mesh.renderOrder = order
+      land.group.add(mesh)
+      land.kinds.push({ mesh, insts, data })
     }
     /** `n` spots between two depths, nearer ones more likely, kept `gap` clear of the middle. */
     const scatter = (n: number, zNear: number, zFar: number, gap: number, each: (i: number) => Partial<Inst>): Inst[] =>
@@ -707,13 +560,13 @@ export class SceneryStage {
         const hex = blend(spec.horizonColor, spec.sky[1], i * 0.32)
         add(ridgeModel(kind, i * 2.3 + rand() * 6, hex, cap, kind === 'mountains' && pal.hot).geometry(), [
           { x: 0, z, hSky: tall[i], sx: 1, sz: 1, lift: -0.25, delay: 0.05 + i * 0.12, phase: rand() },
-        ], 'ridge', false)
+        ], 'ridge')
       })
     }
 
     const has = (kind: Scenery) => spec.scenery.includes(kind)
     const model = (kind: Exclude<Scenery, 'mist' | 'spotlights'>) => MODELS[kind](pal).geometry()
-    const prop = (kind: Exclude<Scenery, 'mist' | 'spotlights'>, insts: Inst[]) => add(model(kind), insts, 'fill', !NO_HULL.has(kind))
+    const prop = (kind: Exclude<Scenery, 'mist' | 'spotlights'>, insts: Inst[]) => add(model(kind), insts, 'fill')
     const candy = () => CANDY[Math.floor(rand() * CANDY.length)]
 
     if (has('volcano')) {
@@ -721,14 +574,14 @@ export class SceneryStage {
       const z = -27
       const tall = 0.6
       prop('volcano', [{ x, z, hSky: tall, w: 1.25, delay: 0.1, phase: rand() }])
-      add(card(), [{ x, z: z + 0.6, hSky: 0.42, w: 1.5, liftSky: tall * 0.72, delay: 0.7, phase: rand(), tint: '#FF8A3D' }], 'glow', false, -6)
+      add(card(), [{ x, z: z + 0.6, hSky: 0.42, w: 1.5, liftSky: tall * 0.72, delay: 0.7, phase: rand(), tint: '#FF8A3D' }], 'glow', -6)
       // Smoke: a column of puffs that swell as they climb and thin away.
       add(
         new Model().add('ball', pal.dark ? '#7A6470' : '#B8AEC4', [0.5, 0.5, 0.5], [0, 0, 0], { detail: 2 }).geometry(),
         Array.from({ length: 7 }, (_, i) => ({
           x, z: z + 0.3, hSky: 0.085, liftSky: tall * 0.97, rise: 0.26, riseHz: 0.085, delay: 0.8, phase: i / 7 + rand() * 0.05,
         })),
-        'fill', false,
+        'fill',
       )
     }
     if (has('buildings')) {
@@ -762,10 +615,10 @@ export class SceneryStage {
     if (has('spotlights')) {
       add(card(0.08), Array.from({ length: 5 }, (_, i) => ({
         x: -0.84 + i * 0.42 + between(-0.06, 0.06), z: between(-8, -13), hSky: 1.05, w: 0.22, delay: 0.2 + i * 0.08, phase: rand(), tint: CANDY[i % CANDY.length],
-      })), 'beam', false, -6)
+      })), 'beam', -6)
     }
     if (has('mist')) {
-      add(card(), [-4.3, -7.6, -12].map((z, i) => ({ x: 0, z, sx: 70, h: 2.3 + i * 0.5, sz: 1, lift: -0.1, delay: 0.3 + i * 0.15, phase: rand() })), 'mist', false, -5)
+      add(card(), [-4.3, -7.6, -12].map((z, i) => ({ x: 0, z, sx: 70, h: 2.3 + i * 0.5, sz: 1, lift: -0.1, delay: 0.3 + i * 0.15, phase: rand() })), 'mist', -5)
     }
     return land
   }
@@ -785,18 +638,14 @@ export class SceneryStage {
         pos.set(it.x * half, line * 1.06 + (it.lift ?? 0) + (it.liftSky ?? 0) * sky, it.z)
         mtx.compose(pos, quat.setFromAxisAngle(UP, it.ry ?? 0), scl.set(it.sx ?? w, h, it.sz ?? w))
         kind.mesh.setMatrixAt(i, mtx)
-        kind.hull?.setMatrixAt(i, mtx)
         const each = kind.data.array as Float32Array
         each.set([pos.x, pos.y, pos.z, it.delay], i * INST)
         // Drifters wrap round a span a little wider than the view at their depth.
         each.set([it.vx ?? 0, it.vx ? half * 2.6 : 0, it.riseHz ?? 0, (it.rise ?? 0) * sky], i * INST + 4)
       })
       const count = n <= 3 ? n : Math.max(2, Math.ceil(n * share))
-      for (const mesh of [kind.mesh, kind.hull]) {
-        if (!mesh) continue
-        mesh.count = count
-        mesh.instanceMatrix.needsUpdate = true
-      }
+      kind.mesh.count = count
+      kind.mesh.instanceMatrix.needsUpdate = true
       kind.data.needsUpdate = true
     }
   }

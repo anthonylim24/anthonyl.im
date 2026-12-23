@@ -1,7 +1,7 @@
 /**
  * What toys do on their own: each catalog toy has a quirk (the rocket takes off, the music box lulls
  * Lim to sleep), and every toy, an invented one too, answers by its traits. A quirk is made only of
- * the stage's own pieces (`Stage`), so it plays the same in the toon and lit looks. Under reduced
+ * the stage's own pieces (`Stage`), so it plays the same for every character. Under reduced
  * motion the scene is a still picture that takes no taps, so no quirk runs.
  *
  * Nothing here is saved: a quirk's state lives in the toy's `memo` and goes with the toy.
@@ -9,7 +9,7 @@
 import type { Vec3 } from '../../three/jelly'
 import { sound } from '../sound'
 import type { Trait } from '../world/spec'
-import type { FaceName } from './limLook'
+import type { FaceName } from '../render/look'
 
 export type QuirkToy = {
   readonly key: string | null

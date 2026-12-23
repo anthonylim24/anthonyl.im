@@ -52,7 +52,7 @@ describe("Lim's loading bar", () => {
 })
 
 describe('the report on a load that missed its deadline', () => {
-  const webgl = { backend: 'webgl2', tier: 'lit' } as const
+  const webgl = { backend: 'webgl2', tier: 'mid' } as const
 
   it('says how long each step took, what the stage draws with, and where the bar stood', () => {
     let trace = startTrace(1000, false)
@@ -72,7 +72,7 @@ describe('the report on a load that missed its deadline', () => {
       lightMs: 200,
       warmMs: 8700,
       backend: 'webgl2',
-      tier: 'lit',
+      tier: 'mid',
       hiddenMs: 0,
     })
   })

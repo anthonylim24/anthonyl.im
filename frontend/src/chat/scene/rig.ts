@@ -1,12 +1,12 @@
 /**
  * The studio's lighting designer: what Lim and the stage are doing, mapped to how the four studio lights
  * (key, front, fill, rim) and the room's ambient are dialed. Pure data and arithmetic, so the mapping is
- * tested without a renderer; `lighting.ts` applies the result to the lights and the analytic proxies.
+ * tested without a renderer; `render/light.ts` applies the result to the renderer's lights.
  *
  * Gels are soft (a share of a color normalized to its brightest channel, so a gel tints and never dims),
  * and every change eases: the rig is a person turning dials, never a switch.
  */
-import * as THREE from 'three/webgpu'
+import * as THREE from 'three'
 
 /** What the rig answers, strongest first (`cueOf`). */
 export type Cue = 'calm' | 'thinking' | 'talking' | 'happy' | 'sad' | 'sleepy'
@@ -44,7 +44,7 @@ export type Levels = {
   frontColor: THREE.Color
   fillColor: THREE.Color
   rimColor: THREE.Color
-  /** The room's light as the proxies' bounce and occlusion see it, before `env`. */
+  /** The room's light as its bounce and occlusion see it, before `env`. */
   sky: THREE.Color
   /** How far the thinking sweep swings the key, 0 to 1. */
   sweep: number
@@ -59,7 +59,7 @@ export type Levels = {
   flash: number
   /**
    * How far the rig is off its calm studio, 0 to 1: 1 under a cue, a reveal or a landing's pop. The jelly's gelled edge light
-   * takes this share, and at 0 the stage skips the rig's terms (`rigged` in `proxies.ts`).
+   * takes this share, and at 0 the stage skips the rig's terms.
    */
   off: number
 }

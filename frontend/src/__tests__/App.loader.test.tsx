@@ -75,9 +75,9 @@ describe('Lim page loading', () => {
     vi.useFakeTimers()
     await renderPage()
     const { LOAD_DEADLINE_MS } = await import('../chat/loader')
-    report({ kind: 'loading', step: 'gpu', done: 0.2, renderer: { backend: 'webgpu', tier: 'ssr' } })
+    report({ kind: 'loading', step: 'gpu', done: 0.2, renderer: { backend: 'webgpu', tier: 'high' } })
     act(() => vi.advanceTimersByTime(LOAD_DEADLINE_MS))
-    expect(reported).toHaveBeenCalledWith('lim_stage_slow', expect.any(String), expect.objectContaining({ step: 'gpu', done: 0.2, backend: 'webgpu', tier: 'ssr' }))
+    expect(reported).toHaveBeenCalledWith('lim_stage_slow', expect.any(String), expect.objectContaining({ step: 'gpu', done: 0.2, backend: 'webgpu', tier: 'high' }))
     expect(bar()).toHaveAttribute('aria-valuenow', '20')
   })
 
