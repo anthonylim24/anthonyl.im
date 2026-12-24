@@ -6,6 +6,7 @@ let started: Started[]
 let fetched: string[]
 let clock: { now: number }
 let broken: (name: string) => boolean
+let stuck: (name: string) => boolean
 
 const param = () => ({ value: 0, setValueAtTime: () => {}, linearRampToValueAtTime: () => {} })
 const node = () => ({ connect: <T>(next: T) => next })
@@ -61,11 +62,13 @@ beforeEach(() => {
   fetched = []
   clock = { now: 0 }
   broken = () => false
+  stuck = () => false
   localStorage.clear()
   vi.stubGlobal('AudioContext', FakeAudioContext)
   vi.stubGlobal('fetch', (url: string) => {
     const name = url.split('/').pop()!.replace('.mp3', '')
     fetched.push(name)
+    if (stuck(name)) return new Promise(() => {})
     return broken(name) ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(new Response(name))
   })
 })
@@ -74,6 +77,7 @@ afterEach(() => vi.unstubAllGlobals())
 const turnOn = async (sound: Awaited<ReturnType<typeof loadSound>>) => {
   sound.setEnabled(true)
   await vi.waitFor(() => expect(started.map((s) => s.name)).toEqual(['chime-1']))
+  await new Promise((done) => setTimeout(done, 20))
   started.length = 0
 }
 
@@ -94,6 +98,34 @@ describe('sound', () => {
     await vi.waitFor(() => expect(started).toHaveLength(1))
     expect(started[0]).toMatchObject({ name: 'chime-1', offset: 0.05, rate: 1 })
     expect(new Set(fetched).size).toBe(fetched.length)
+  })
+
+  it('chimes without waiting for a slow file, and fetches the chime once', async () => {
+    stuck = (name) => name !== 'chime-1'
+    const sound = await loadSound()
+    await turnOn(sound)
+    expect(fetched.filter((name) => name === 'chime-1')).toHaveLength(1)
+  })
+
+  it('answers a quick on, off and on with one chime', async () => {
+    const sound = await loadSound()
+    sound.setEnabled(true)
+    sound.setEnabled(false)
+    await turnOn(sound)
+    await new Promise((done) => setTimeout(done, 5))
+    expect(started).toEqual([])
+  })
+
+  it('alternates between the takes that have loaded while one is missing', async () => {
+    stuck = (name) => name === 'pop-3'
+    const sound = await loadSound()
+    await turnOn(sound)
+    await vi.waitFor(() => expect(fetched).toContain('yawn-1'))
+    await new Promise((done) => setTimeout(done, 5))
+    for (let i = 0; i < 20; i++) sound.pop()
+    const names = started.map((s) => s.name)
+    expect(names).toHaveLength(20)
+    expect(names.some((name, i) => name === names[i - 1])).toBe(false)
   })
 
   it('stays quiet when it is switched off before the chime arrives', async () => {

@@ -43,6 +43,18 @@ const fetchTake = Effect.fn('Sound.fetchTake')(function* (ac: AudioContext, name
   takes.set(name, { buffer, from: Math.max(0, first) / buffer.sampleRate })
 })
 
+const asked = new Map<string, Promise<unknown>>()
+/** One take, fetched once however many ask. Resolves with the error if it failed, else null. */
+function loadTake(ac: AudioContext, name: string): Promise<unknown> {
+  if (takes.has(name)) return Promise.resolve(null)
+  let p = asked.get(name)
+  if (!p) {
+    p = runPromise(fetchTake(ac, name).pipe(Effect.as(null), Effect.catch((error) => Effect.succeed(error)))).finally(() => asked.delete(name))
+    asked.set(name, p)
+  }
+  return p
+}
+
 /** Fetches whatever is still missing. After a failure (offline, say) it waits before trying again. */
 function loadTakes(ac: AudioContext, force = false): Promise<void> {
   if (loading) return loading
@@ -55,7 +67,7 @@ function loadTakes(ac: AudioContext, force = false): Promise<void> {
   loading = runPromise(
     Effect.forEach(
       missing,
-      (name) => fetchTake(ac, name).pipe(Effect.catch((error) => Effect.sync(() => void (failed ??= error)))),
+      (name) => Effect.promise(() => loadTake(ac, name)).pipe(Effect.map((error) => void (failed ??= error))),
       { concurrency: 8, discard: true },
     ),
   ).then(() => {
@@ -117,12 +129,12 @@ type Play = {
 }
 
 const last = new Map<Cue, number>()
-/** Any take but the one just heard. */
+/** Any loaded take but the one just heard, unless it is the only one. */
 function pick(cue: Cue): Take | undefined {
-  const n = TAKES[cue]
-  const before = last.get(cue)
-  let i = Math.floor(Math.random() * (before && n > 1 ? n - 1 : n)) + 1
-  if (before && n > 1 && i >= before) i++
+  const ready = Array.from({ length: TAKES[cue] }, (_, i) => i + 1).filter((i) => takes.has(`${cue}-${i}`))
+  const fresh = ready.length > 1 ? ready.filter((i) => i !== last.get(cue)) : ready
+  if (!fresh.length) return undefined
+  const i = fresh[Math.floor(Math.random() * fresh.length)]
   last.set(cue, i)
   return takes.get(`${cue}-${i}`)
 }
@@ -158,6 +170,8 @@ const note = (instrument: Instrument, hz: number, how: Play) => play(instrument,
 const unit = (amt: number) => Math.min(1, Math.max(0.1, amt))
 
 let lastBlip = -1
+/** Counts the times sound went on, so a quick off and on answers with one chime. */
+let switches = 0
 
 export const sound = {
   get on() {
@@ -184,8 +198,10 @@ export const sound = {
     }
     const ac = context()
     if (!ac) return
-    // Resume inside the tap (iOS asks for that); the chime answers once it is here.
-    void Promise.all([ac.resume(), loadTakes(ac, true)]).then(() => sound.chime(), () => {})
+    // Resume inside the tap (iOS asks for that). The chime goes first and waits for no other file.
+    const turn = ++switches
+    void Promise.all([ac.resume(), loadTake(ac, 'chime-1')]).then(() => turn === switches && sound.chime(), () => {})
+    void loadTakes(ac, true)
   },
   setVoice(pitch: number) {
     voice = pitch
