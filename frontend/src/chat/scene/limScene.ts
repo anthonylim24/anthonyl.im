@@ -593,6 +593,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   let grabbed = false
   let grabbedAt = 0
   let held: Toy | null = null
+  /** Counts pickups, so a hold's squeeze belongs to the press that started it; `squeezed` is the last that got one. */
+  let pickups = 0
+  let squeezed = 0
   const tracking = { toy: null as Toy | null, until: 0, vx: 0, vy: 0, interest: 0 }
   const follow = (toy: Toy) => {
     if (reducedMotion) return
@@ -1566,6 +1569,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
           )
           // Backspin, like a proper jump shot.
           toy.jelly.spin(0, 0, Math.sign(dx) * 5)
+          foley.strike(toy, 0.4, stereo(c[0]))
         }
         // Lim could not get behind the ball (it is against the goal or the wall): flick it up first, and shoot from over its own head.
         if (Math.sign(lim.center[0] - c[0]) === Math.sign(f.target[0] - c[0])) {
@@ -1963,7 +1967,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         follow(toy)
         body.kick(-side * 2.4, 4.5 - Math.abs(side), 0)
         body.spin(0, 0, side * 7)
-        foley.tap(toy, Math.abs(side), stereo(point[0]))
+        // Letting go of a hold is no tap: it was heard as a squeeze.
+        if (held !== toy || squeezed !== pickups) foley.tap(toy, Math.abs(side), stereo(point[0]))
         const q = asQuirk(toy)
         tapTraits(quirkStage, q, toy.voice.instrument)
         quirkOf(toy)?.tap?.(quirkStage, q)
@@ -2016,7 +2021,12 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         wakeToy(toy)
         onTop(toy, true)
         // A tap starts as a grab too: only a hold is a squeeze.
-        later(0.2, () => held === toy && foley.squeeze(toy, stereo(toy.jelly.center[0])))
+        const pickup = ++pickups
+        later(0.35, () => {
+          if (held !== toy || pickup !== pickups) return
+          squeezed = pickup
+          foley.squeeze(toy, stereo(toy.jelly.center[0]))
+        })
       }
     },
     onRelease(body) {
