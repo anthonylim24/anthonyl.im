@@ -22,6 +22,7 @@ LOUD = 10 ** (-17 / 20)
 # cue: takes, then the treatment. hp / lp: filters in Hz. speed: resample (pitch and pace together).
 # cut: seconds of the take to keep. note: the pitch to tune the take to. drive: soft saturation, so a
 # low note reaches a phone speaker. gate: where the tail ends, as a share of the loudest moment.
+# snap: where a hit starts, as such a share, dropping any rustle before it.
 CUES = {
     'boing': dict(takes=['8zmVwgDBpug5tJm4wcFf', 'plPa6kFD8Qw0iUhRhPI8', '9cdSlE4KS0aq0b8N706t'], hp=90),
     'squeak': dict(takes=['soogckMMnIyFld3niWuT', 'Kw8ySYPegSIjzCdQEn4H', 'zUPqEi2b7W6z4vjs4WdO'], hp=300, lp=9000),
@@ -50,6 +51,36 @@ CUES = {
     'hat': dict(takes=['BfcbzQVfmbPhXUDvPcVw'], hp=2000, lp=11000),
     'kalimba': dict(takes=['49PySNCl0A4xoqnUz6BV'], hp=200, note=440),
     'musicbox': dict(takes=['mHhoq2mF1lmU2JIfYMcY'], hp=500, note=880),
+    # What toys are made of, and what they say.
+    'basketball': dict(takes=['QCc7vfUYIvAeZqdA58mr', 'HIE2Nl6wMVGpTrwx48Kb', 'o1X9IYv9gpTpCvHZTjX2'], hp=70, drive=3, snap=0.2, cut=(0, 0.9)),
+    'leather': dict(takes=['h0BisLEgFlqmfNcnkx5H', 'i1hZtlM4fWCYXDlRKfzq', 'mFIKpIw8j8q33k45xl0Q'], hp=80, drive=3, snap=0.2, gate=0.004),
+    'beachball': dict(takes=['1xvSZNvDyxRE8sCLEEYM', 'Cv5Hj65pvCeTiJ49r49F', 'q9pMvavDyRdWk2Ja82Ro'], hp=110, drive=2, speed=1.3, snap=0.2, gate=0.004),
+    'rubber': dict(takes=['ZCxHSazjMcNUWrki67mC', 'YWhwTMv94mNdYZV9UPoz'], hp=120, snap=0.2, gate=0.004),
+    'balloon': dict(takes=['puNaxxwlEcMdITQC0AvQ', 'LolBmjEQ8shGIqAFDhDJ', 'KA1B22uOqPL64eSQyTmm'], hp=150, drive=2, speed=1.5, snap=0.2, gate=0.004),
+    'balloonrub': dict(takes=['fVOvTddXDDkmq6J3BG0a', 'rxyjDUrylUwreS0XqTG8'], hp=500, lp=9000, snap=0.15),
+    'duck': dict(takes=['BkO9Zu2mSEHdzwFXs4oO', 'VXIZjpNVKcVfAYmZ1Ipa', 'PscGRK2Tjr0kgAPa299u'], hp=300, lp=10000),
+    'drum': dict(takes=['nWQ082SieXrqHgRSIHvj', 'j7McXhVYVnX9BaQ48vV8', 'mlJhfuWq544GohUFAfK0'], hp=70, speed=0.6, snap=0.2, cut=(0, 0.9)),
+    'drumrim': dict(takes=['0x2Gn3F0HvXLMqICkLhu', '91c3fIKq03Q2LUxzkaYm'], hp=150, snap=0.2),
+    'rim': dict(takes=['LTCstMaY5IZMMUHnF9a7', 'mT68OmE1hy9Eidh3rZXo', 'qXlt3Ic3AkCd5pEDz0z1'], hp=250, snap=0.2),
+    'swish': dict(takes=['I5KUTsv6wgu9nk7GlOD1', 'fofCxCEbrYkQRAjvmbsB'], hp=300, lp=9000, gate=0.05),
+    'plush': dict(takes=['7T7gKVC8quoplT1TCIcx', 'An0RV4hpLoYYWlx6Vw9L', 'fq6hVGVmSEKSTFszSsLU'], hp=90, drive=2, snap=0.2),
+    'metal': dict(takes=['ExRVVRN9F2k1sAys7FI5', 'Xq2CLY0lHg3y1ht9T01d', 'PRdfxYAKR6I0FEEj1iIq'], hp=200, snap=0.2),
+    'ice': dict(takes=['NRvajznY77CFQXS0iJ98', 'iBtOu8YKwrx7vPjVePoy', 'GiIkc6aHhAffxKGv3N3K'], hp=400, lp=11000, snap=0.2),
+    'plastic': dict(takes=['BG9NwCKdTZm0tXqUN9Lz', 'l73agpftPzeL67PAZyF3', '38HHmI1cC9Mmf6HLtjXL'], hp=150, snap=0.2),
+    'paper': dict(takes=['mDeoq5pSulWZOYgIwKCS', 'fAwBSX3qwgdDaxcjnPTp', 'bHpElymmJ65t9KjDIONC'], hp=400, lp=9000, snap=0.2, cut=(0.25, 0.7)),
+    'clay': dict(takes=['46w4WmXALRqt54u8gzub', 'mpxblEn7ETOTbII8FBHb'], hp=150, snap=0.2),
+    'fruit': dict(takes=['gG3wAebfske4tGsmnPDz', 'JqHaSKxWt31UlzczA4U0', '1URPwyxyX9H2rw7KMZ0z'], hp=100, snap=0.2, gate=0.004),
+    'crunch': dict(takes=['g5Yt15Ur9eNEN9rfCJIz', 'CWq9xAt7kCWGi8CVZLst', '2EJbAymOwLSdxUBJ9N5k'], hp=200, lp=9000, snap=0.2, gate=0.01),
+    'dough': dict(takes=['AG9PsnRE3UIswKlquTZQ', '5e9SemOnQRPZzxIEsK7W'], hp=90, drive=2, snap=0.2, gate=0.004),
+    'ghost': dict(takes=['69uYjGjvkhp0dwczPFIm', '1lmB629K6J54cyxVhKNZ'], hp=150),
+    'strum': dict(takes=['DbIP5l7Dlyzm6yK8P2Zb', 'kxxCZM0f1kqHVPQMWNuG'], hp=150),
+    'piano': dict(takes=['VxAVmrO74FYA2HyU8a9T'], hp=150, note=880),
+    'bell': dict(takes=['TffgxgkCUhV8c06DTXJk'], hp=400, snap=0.2),
+    'horn': dict(takes=['54VSzBzDB8BPMGgRDgcr', '0kBcyJ7j6d5IReMVG7my'], hp=200, lp=8000, gate=0.05),
+    'honk': dict(takes=['6ntX0SJBjc5ilbeWZOkc', 'pDLZu44ZvOggNkANg8sR'], hp=200, lp=8000, gate=0.05),
+    'meow': dict(takes=['6cLfwb2QjkS3OFj4kss1', 'oEYQd3nV5mtHLaG0TYRH'], hp=300),
+    'woof': dict(takes=['ZPMEisRQINrRZFNV9IuQ', 'r9UcRdATAYUYIzctg2p9'], hp=200),
+    'roar': dict(takes=['l4STCO4fDvF6UhQXUZAK', 'LfIwN0XzUeWWbSH5pnIE'], hp=150),
 }
 
 
@@ -113,6 +144,9 @@ def master(x, c):
     x = x[max(0, live[0] * hop) : live[-1] * hop + 441].copy()
     # Start on the sound: a tap has to be heard at once.
     x = x[max(0, int(np.argmax(np.abs(x) > np.abs(x).max() * 0.02)) - 44) :]
+    if 'snap' in c:
+        env, hop = envelope(x)
+        x = x[max(0, int(np.argmax(env > env.max() * c['snap'])) * hop) :]
     if 'drive' in c:
         x = np.tanh(x / np.abs(x).max() * c['drive'])
     fade_in, fade_out = 66, min(len(x) // 3, int(SR * 0.06))

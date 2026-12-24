@@ -205,4 +205,27 @@ describe('sound', () => {
     expect(started).toHaveLength(1)
     warn.mockRestore()
   })
+
+  it("fetches a toy's sounds only once the toy is here and sound is on", async () => {
+    const sound = await loadSound()
+    sound.expect(['drum'])
+    expect(fetched).toEqual([])
+    await turnOn(sound)
+    expect(fetched).toEqual(expect.arrayContaining(['drum-1', 'drum-2', 'drum-3']))
+    expect(fetched).not.toContain('balloon-1')
+    sound.expect(['balloon', 'drum'])
+    await vi.waitFor(() => expect(fetched).toContain('balloon-3'))
+    await new Promise((done) => setTimeout(done, 5))
+    expect(new Set(fetched).size).toBe(fetched.length)
+    sound.toy('balloon', { power: 1 })
+    expect(started[0].name).toMatch(/^balloon-/)
+  })
+
+  it("does not keep a new toy's sounds waiting for a file that is stuck", async () => {
+    stuck = (name) => name.startsWith('gulp')
+    const sound = await loadSound()
+    await turnOn(sound)
+    sound.expect(['drum'])
+    await vi.waitFor(() => expect(fetched).toContain('drum-1'))
+  })
 })

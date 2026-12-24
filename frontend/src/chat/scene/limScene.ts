@@ -26,12 +26,14 @@ import type { PitBody, PitFrame } from '../../three/swarmHost'
 import type { PitSim } from './limPit'
 import { bodySpeed, dropPit, emptyPit, placePit, pushShare, shockPit, takePit, type PitQueue } from './pitQueue'
 import { sound } from '../sound'
+import { toyVoice } from '../world/toyVoice'
 import type { Stunt } from '../eggs'
 import { ITEMS, MAX_ITEMS, actionsFor, type Action, type ItemSpec, type PlaceSpec, type Shape, type Trait, type Tweak } from '../world/spec'
 import { Weather, createPlaceUniforms, easePlace } from './env'
 import { buildItemModel, bodyRest, createItemMaterials, jellyLook, modelLook, smooth, type ToyLook } from './items'
 import { MODELED, catalogKey, itemBounds, loadToyMesh, toyMeshNow } from './toyMesh'
-import { QUIRKS, clink, tapTraits, tickTraits, type QuirkToy, type Stage } from './quirks'
+import { QUIRKS, glint, tapTraits, tickTraits, type QuirkToy, type Stage } from './quirks'
+import { createFoley } from './foley'
 import { Fixture, fixtureKind } from './fixtures'
 import { SceneryStage } from './scenery'
 import { createLighting } from '../render/light'
@@ -460,7 +462,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     const look: ToyLook = key && model ? modelLook(ITEMS[key].spec, model, rest, itemMats) : jellyLook(spec, geo, itemMats)
     scene.add(look.group)
     return {
-      spec, has, hex, jelly, geo, look, key, rest, r: rest.radius, half: rest.half,
+      spec, has, hex, jelly, geo, look, key, rest, voice: toyVoice(spec), r: rest.radius, half: rest.half,
       /** Drawn over everything (in hand, or on the way into Lim's mouth). */
       top: false,
       slot: 0, depth: 0.25, beta: jelly.beta, stiffness: jelly.stiffness,
@@ -599,6 +601,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     tracking.vx = tracking.vy = 0
   }
   const stereo = (x: number) => (x - shiftX) / halfW
+  const foley = createFoley(() => t)
+  /** In play and in sight: not on Lim's head, not being swallowed, not waiting off stage for Lim to arrive. */
+  const audible = (toy: Toy) => !toy.worn && toy.eatenAt < 0 && toy.look.group.visible
   let errand: { toy: Toy; then: () => void; by: number; x: number } | null = null
   let keepy: { toy: Toy; count: number; until: number; cool: number } | null = null
   const tally: Score = { you: Math.max(0, Math.round(opts.world?.score?.you ?? 0)), lim: Math.max(0, Math.round(opts.world?.score?.lim ?? 0)) }
@@ -1199,7 +1204,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
           chewSide = k % 2 ? 1 : -1
           lim.kick(chewSide * 0.18, 0, 0)
           u.browL.value.y += 0.02
-          sound.munch()
+          foley.chew(toy, k)
         })
       }
       later(1.1, () => {
@@ -1382,6 +1387,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const addToy = (spec: ItemSpec, renew: boolean, height: number) => {
     const toy = makeToy(spec, renew)
     void dressToy(toy)
+    foley.meet(toy)
     toys.push(toy)
     info.set(toy.jelly, { r: toy.r, m: toy.has('heavy') ? 4 : 1, toy, shape: shapeOf(spec) })
     bodies.push(toy.jelly)
@@ -1395,6 +1401,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
   const addFixture = (spec: ItemSpec) => {
     const f = new Fixture(spec, itemMats)
     fixtures.push(f)
+    foley.meetFixture(f.kind)
     scene.add(f.group)
     placeFixtures()
     return f
@@ -1583,7 +1590,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
           toy.jelly.kick(dir * (6.5 + Math.random() * 2) - tmp[0], (sure ? 1.5 + Math.random() * 1.2 : 4.8 + Math.random() * 1.5) - tmp[1], (f.target[2] - c[2]) * 1.2 - tmp[2])
           toy.jelly.spin(0, 0, -dir * 7)
           sparkle(c[0], c[1], c[2] + 0.3, 5)
-          sound.bonk(0.7)
+          foley.strike(toy, 0.9, stereo(c[0]))
           setAct('whee', 0.8)
         })
       }
@@ -1625,7 +1632,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
     changed()
     if (reducedMotion) return
     sparkle(f.target[0], f.target[1], f.target[2] + 0.4, 10, 1.1)
-    sound.chime()
+    foley.net(f.kind, stereo(f.target[0]))
+    later(0.3, () => sound.chime())
     active(true)
     if (popped) return
     const hoop = f.kind === 'hoop'
@@ -1705,7 +1713,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
             lim.kick(-dir * 3, 2.2, 0)
             setAct('hit', 0.5)
             emote('oof!')
-            sound.bonk(0.9)
+            foley.strike(toy, 1, stereo(toy.jelly.center[0]))
             return
           }
           toy.by = 'lim'
@@ -1713,9 +1721,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
           toy.jelly.kick(dir * (4.5 + Math.random() * 2), 5.5 + Math.random() * 1.5, 0)
           toy.jelly.spin(0, 0, -dir * 7)
           sparkle(toy.jelly.center[0], toy.jelly.center[1], toy.jelly.center[2] + 0.3, 5)
-          sound.bonk(0.7)
+          foley.strike(toy, 0.9, stereo(toy.jelly.center[0]))
           setAct('happy', 1)
-          if (toy.has('musical')) sound.beat(0)
+          if (toy.has('musical') && !toy.voice.instrument) sound.beat(0)
         })
       })
     } else if (action === 'bounce') {
@@ -1740,6 +1748,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         wakeToy(toy)
         toy.jelly.kick(-hugSide * 1.2, 1.2, 0)
         emote('aww')
+        foley.squeeze(toy, stereo(toy.jelly.center[0]))
         sound.sparkle()
       }, 0)
     } else if (action === 'nap') {
@@ -1870,7 +1879,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         squash.v -= 2
         crown.flick(0, 4)
         lob(toy)
-        sound.boing(0.5)
+        sound.boing(0.3)
+        foley.strike(toy, 0.6, stereo(toy.jelly.center[0]))
         opts.onEmote?.(`${keepy.count}!`, 'bounce')
         if (keepy.count >= 5) {
           keepy = null
@@ -1953,9 +1963,9 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         follow(toy)
         body.kick(-side * 2.4, 4.5 - Math.abs(side), 0)
         body.spin(0, 0, side * 7)
-        sound.squeak(stereo(point[0]))
+        foley.tap(toy, Math.abs(side), stereo(point[0]))
         const q = asQuirk(toy)
-        tapTraits(quirkStage, q)
+        tapTraits(quirkStage, q, toy.voice.instrument)
         quirkOf(toy)?.tap?.(quirkStage, q)
         return
       }
@@ -2005,6 +2015,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         rally = 0
         wakeToy(toy)
         onTop(toy, true)
+        // A tap starts as a grab too: only a hold is a squeeze.
+        later(0.2, () => held === toy && foley.squeeze(toy, stereo(toy.jelly.center[0])))
       }
     },
     onRelease(body) {
@@ -2023,6 +2035,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       const near = Math.hypot(toy.jelly.center[0] - mouthAt[0], toy.jelly.center[1] - mouthAt[1])
       if (toy.has('edible') && !popped && sleep === 'awake' && near < 0.62) return eat(toy)
       onTop(toy, false)
+      toy.jelly.velocity(tmp)
+      if (Math.hypot(tmp[0], tmp[1]) > 8) sound.whoosh()
       // Let go of a hat over Lim's head (or glasses over its eyes) and it goes on.
       lim.attach(headTopRest, tmp)
       const overHead = Math.hypot(toy.jelly.center[0] - tmp[0], toy.jelly.center[1] - tmp[1]) < 0.75
@@ -2392,12 +2406,15 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         })
         if (j <= 0) continue
         if (A === lim && ib.toy && j > 2) quirkOf(ib.toy)?.hit?.(quirkStage, asQuirk(ib.toy), 'lim', j)
+        if (ia.toy && ib.toy) {
+          if (audible(ia.toy) && audible(ib.toy)) foley.collide(ia.toy, ib.toy, j, stereo(px))
+        } else if (A === lim && ib.toy && audible(ib.toy)) foley.lim(ib.toy, j, stereo(px))
         if (ia.toy && ib.toy && j > 3) {
           quirkOf(ia.toy)?.hit?.(quirkStage, asQuirk(ia.toy), 'toy', j)
           quirkOf(ib.toy)?.hit?.(quirkStage, asQuirk(ib.toy), 'toy', j)
           if (j > 6 && t - lastClink > 0.25) {
             lastClink = t
-            clink(quirkStage, [px, py, pz])
+            glint(quirkStage, [px, py, pz])
           }
         }
         // Something small hitting Lim leaves a dent that rings, not a shove.
@@ -2408,7 +2425,6 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
             lastBonk = t
             setAct('hit', 0.38)
             sparkle(px, py, pz + 0.3, 5)
-            sound.bonk(Math.min(1, j / 14), stereo(px))
           }
         }
       }
@@ -2555,6 +2571,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
    * wall-clock time, as `stillSmile` is.
    */
   const pour = (n: number) => {
+    foley.meetPit()
     if (gone || !Number.isFinite(n) || n < 1) return
     const p = (pit ??= makePit())
     if (!p.pending) p.droppedAt = performance.now() / 1000
@@ -2634,7 +2651,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       })
       if (got.impact > 4 && t - lastClink > 0.12) {
         lastClink = t
-        sound.squeak()
+        foley.pit(got.impact)
       }
       // The first balls of a pour to land pop the key once, over the pit: a steady pour only holds the light up.
       if (got.impact > 1.5 && !p.popped) {
@@ -2745,6 +2762,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
         if (c[1] > hoop.target[1] - 0.2 && Math.abs(c[0] - hoop.target[0]) < 1.6) toy.jelly.kick(0, 0, (hoop.target[2] - c[2]) * 5 * dt)
       }
       toy.jelly.step(dt)
+      if (audible(toy)) foley.bounce(toy, toy.jelly.floorImpact, stereo(toy.jelly.center[0]), toy === held)
       toy.jelly.velocity(tmp)
       if (toy === tracking.toy) {
         tracking.vx = tmp[0]
@@ -2789,7 +2807,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       f.bump(hit)
       if (t - lastClank > 0.12) {
         lastClank = t
-        sound.bonk(Math.min(1, hit / 12))
+        foley.fixture(f.kind, hit, stereo(f.target[0]))
       }
     }
   }
@@ -3229,6 +3247,8 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
       referee()
       for (const body of bodies) {
         const hit = walls(body)
+        const toy = info.get(body)?.toy
+        if (toy && audible(toy)) foley.bounce(toy, hit, stereo(body.center[0]), toy === held)
         if (body === lim && hit > 7 && t - lastBonk > 0.35) {
           lastBonk = t
           const side = Math.sign(lim.center[0])

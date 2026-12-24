@@ -186,7 +186,6 @@ export const QUIRKS: Record<string, Quirk> = {
     },
     tap(s, toy) {
       toy.memo.surge = s.t + 0.8
-      sound.bonk(0.5)
       s.sparkle(toy.center, 4, 0.6, ['#9FD3FF', '#FFFFFF'])
     },
   },
@@ -261,7 +260,6 @@ export const QUIRKS: Record<string, Quirk> = {
   watermelon: {
     tap(s, toy) {
       s.flakes(up(toy.center, 0.3), 10, 0.8, ['#2B2622', '#3B302A'])
-      sound.bonk(0.3)
     },
     eaten(s) {
       s.flakes(s.lim.center, 12, 1, ['#2B2622', '#FF6B6B'])
@@ -337,9 +335,9 @@ export const QUIRKS: Record<string, Quirk> = {
   },
 }
 
-/** What any toy does by its traits when tapped, before its own quirk. */
-export function tapTraits(s: Stage, toy: QuirkToy) {
-  if (toy.has('musical')) sound.tune([[0, 4, 7, 12][Math.floor(Math.random() * 4)]], 0.2)
+/** What any toy does by its traits when tapped, before its own quirk. An `instrument` plays its own notes. */
+export function tapTraits(s: Stage, toy: QuirkToy, instrument = false) {
+  if (toy.has('musical') && !instrument) sound.tune([[0, 4, 7, 12][Math.floor(Math.random() * 4)]], 0.2)
   if (toy.has('cold')) s.sparkle(toy.center, 5, 0.6, ['#FFFFFF', '#DDF3FF'])
   if (toy.has('hot')) s.sparkle(toy.center, 5, 0.6, ['#FFB84D', '#FF6B6B'])
 }
@@ -349,8 +347,5 @@ export function tickTraits(s: Stage, toy: QuirkToy, hex: string) {
   if (toy.has('glowing') && !QUIRKS[toy.key ?? '']?.tick) s.glow(toy, hex, 0.25 + 0.6 * s.night)
 }
 
-/** Two toys knocked together hard: a clink and a glint where they met. */
-export function clink(s: Stage, at: Vec3) {
-  s.sparkle(at, 3, 0.5, ['#FFFFFF'])
-  sound.clink()
-}
+/** Two toys knocked together hard: a glint where they met. */
+export const glint = (s: Stage, at: Vec3) => s.sparkle(at, 3, 0.5, ['#FFFFFF'])

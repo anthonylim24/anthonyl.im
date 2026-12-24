@@ -12,12 +12,19 @@ const KEY = 'lim-chat-sound'
 /** Cached for a year: changed audio goes in a new folder, never over an old file. */
 const BASE = 'https://lim-sounds.anthonyl.im/v1'
 
-/** How many takes each cue has: `<cue>-1.mp3`, `<cue>-2.mp3`… */
-const TAKES = {
+/** How many takes each cue has: `<cue>-1.mp3`, `<cue>-2.mp3`… Lim's own and the stage's, loaded when sound goes on. */
+const CORE = {
   beep: 2, blip: 6, boing: 3, bonk: 3, bubble: 3, burp: 2, chime: 1, clink: 3, fizz: 1, gulp: 2, hat: 1, hum: 1, kalimba: 1,
   kick: 1, munch: 3, musicbox: 1, pop: 3, rain: 1, snore: 2, sparkle: 2, squawk: 2, squeak: 3, thud: 3, toot: 2, whoosh: 3, yawn: 1,
 } as const
-type Cue = keyof typeof TAKES
+/** What toys are made of and what they say (world/toyVoice.ts), each loaded when a toy that needs it arrives. */
+const TOYS = {
+  balloon: 3, balloonrub: 2, basketball: 3, beachball: 3, bell: 1, clay: 2, crunch: 3, dough: 2, drum: 3, drumrim: 2, duck: 3, fruit: 3,
+  ghost: 2, honk: 2, horn: 2, ice: 3, leather: 3, meow: 2, metal: 3, paper: 3, piano: 1, plastic: 3, plush: 3, rim: 3, roar: 2, rubber: 2,
+  strum: 2, swish: 2, woof: 2,
+} as const
+const TAKES = { ...CORE, ...TOYS }
+export type Cue = keyof typeof TAKES
 /** `from`: where the sound starts, past any silence the MP3 encoder put in front. */
 type Take = { buffer: AudioBuffer; from: number }
 
@@ -28,7 +35,8 @@ let master: GainNode | null = null
 let voice = 1
 
 const takes = new Map<string, Take>()
-let loading: Promise<void> | null = null
+/** The cues this visit needs so far. */
+const wanted = new Set(Object.keys(CORE) as Cue[])
 let retryAt = 0
 
 const fetchTake = Effect.fn('Sound.fetchTake')(function* (ac: AudioContext, name: string) {
@@ -44,6 +52,8 @@ const fetchTake = Effect.fn('Sound.fetchTake')(function* (ac: AudioContext, name
 })
 
 const asked = new Map<string, Promise<unknown>>()
+/** Takes waiting their turn in a batch. */
+const queued = new Set<string>()
 /** One take, fetched once however many ask. Resolves with the error if it failed, else null. */
 function loadTake(ac: AudioContext, name: string): Promise<unknown> {
   if (takes.has(name)) return Promise.resolve(null)
@@ -55,28 +65,30 @@ function loadTake(ac: AudioContext, name: string): Promise<unknown> {
   return p
 }
 
-/** Fetches whatever is still missing. After a failure (offline, say) it waits before trying again. */
-function loadTakes(ac: AudioContext, force = false): Promise<void> {
-  if (loading) return loading
-  if (!force && performance.now() < retryAt) return Promise.resolve()
-  const missing = Object.entries(TAKES)
-    .flatMap(([cue, n]) => Array.from({ length: n }, (_, i) => `${cue}-${i + 1}`))
-    .filter((name) => !takes.has(name))
-  if (!missing.length) return Promise.resolve()
+/** Fetches whatever of `cues` is missing and not on its way. After a failure (offline, say) it waits before trying again. */
+function loadTakes(ac: AudioContext, cues: Iterable<Cue> = wanted, force = false) {
+  if (!force && performance.now() < retryAt) return
+  const missing = [...cues]
+    .flatMap((cue) => Array.from({ length: TAKES[cue] }, (_, i) => `${cue}-${i + 1}`))
+    .filter((name) => !takes.has(name) && !asked.has(name) && !queued.has(name))
+  if (!missing.length) return
+  for (const name of missing) queued.add(name)
   let failed: unknown = null
-  loading = runPromise(
+  void runPromise(
     Effect.forEach(
       missing,
-      (name) => Effect.promise(() => loadTake(ac, name)).pipe(Effect.map((error) => void (failed ??= error))),
+      (name) =>
+        Effect.promise(() => loadTake(ac, name)).pipe(
+          Effect.map((error) => {
+            queued.delete(name)
+            if (!error) return
+            failed ??= error
+            retryAt = performance.now() + 30_000
+          }),
+        ),
       { concurrency: 8, discard: true },
     ),
-  ).then(() => {
-    loading = null
-    if (!failed) return
-    retryAt = performance.now() + 30_000
-    console.warn('[chat] some sounds did not load:', failed)
-  })
-  return loading
+  ).then(() => failed && console.warn('[chat] some sounds did not load:', failed))
 }
 
 const context = (): AudioContext | null => {
@@ -96,7 +108,7 @@ const context = (): AudioContext | null => {
 const ensure = (): AudioContext | null => {
   const ac = context()
   if (!ac) return null
-  void loadTakes(ac)
+  loadTakes(ac)
   if (ac.state === 'suspended') void ac.resume().catch(() => {})
   return ac.state === 'running' ? ac : null
 }
@@ -201,10 +213,21 @@ export const sound = {
     // Resume inside the tap (iOS asks for that). The chime goes first and waits for no other file.
     const turn = ++switches
     void Promise.all([ac.resume(), loadTake(ac, 'chime-1')]).then(() => turn === switches && sound.chime(), () => {})
-    void loadTakes(ac, true)
+    loadTakes(ac, wanted, true)
+  },
+  /** Toys on stage will need these. While sound is off they are only remembered. */
+  expect(cues: readonly Cue[]) {
+    const fresh = cues.filter((cue) => !wanted.has(cue))
+    for (const cue of fresh) wanted.add(cue)
+    if (enabled && ctx) loadTakes(ctx, fresh, true)
   },
   setVoice(pitch: number) {
     voice = pitch
+  },
+  /** A toy's own sound (scene/foley.ts); `power` 0..1 is how hard. A harder knock is louder and a touch brighter. */
+  toy(cue: Cue, { power, pan, delay, rate = 1, gain = 1 }: { power: number; pan?: number; delay?: number; rate?: number; gain?: number }) {
+    const p = unit(power)
+    play(cue, { pan, delay, gain: gain * (0.08 + 0.92 * p), rate: rate * (0.97 + p * 0.06), vary: 0.8 })
   },
   /** Rubbery bounce; `amt` 0..1 is how hard. */
   boing(amt = 0.5) {
@@ -274,9 +297,6 @@ export const sound = {
   },
   beep() {
     play('beep', { gain: 0.2, rate: [1.5, 2, 1.78][Math.floor(Math.random() * 3)], vary: 0 })
-  },
-  clink() {
-    play('clink', { gain: 0.22, vary: 3 })
   },
   /** A fizzing fuse or a sparkler. */
   fizz(dur = 0.4) {
