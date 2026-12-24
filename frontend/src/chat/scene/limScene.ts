@@ -1199,7 +1199,7 @@ export async function createLimScene(opts: LimSceneOptions): Promise<LimScene> {
           chewSide = k % 2 ? 1 : -1
           lim.kick(chewSide * 0.18, 0, 0)
           u.browL.value.y += 0.02
-          sound.blip()
+          sound.munch()
         })
       }
       later(1.1, () => {

@@ -11,6 +11,7 @@ Mechanical rules live in checks, not here: `frontend/eslint-rules/repo.js` (I/O,
 | Any UI | [`PRODUCT.md`](PRODUCT.md), the app's section |
 | The Trips save path | the `verify-trip-save` skill |
 | Lim, `/api/invoke` | [`docs/lim.md`](docs/lim.md) |
+| Lim's sounds | [`docs/lim-sounds.md`](docs/lim-sounds.md) |
 | Env vars | [`docs/env.md`](docs/env.md) |
 | Chunks, `vite.config.ts` | [`docs/bundles.md`](docs/bundles.md) |
 | Pre-rendered art, Blender | [`docs/art.md`](docs/art.md) |

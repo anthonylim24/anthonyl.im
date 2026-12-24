@@ -1,17 +1,73 @@
 /**
- * Lim's voice and foley, synthesized with WebAudio (no samples to download).
- * Off until the visitor turns it on; every call is a no-op while off.
+ * Lim's voice and foley: short samples played with WebAudio (docs/lim-sounds.md has the set and how
+ * it was made). Off until the visitor turns it on; while off every call is a no-op and nothing is
+ * downloaded. A cue that has not loaded yet is skipped, never played late.
  */
+import { Effect } from 'effect'
+import { DecodeError, HttpStatusError } from '@/effect/errors'
+import { fetchExternal } from '@/effect/http'
+import { runPromise } from '@/effect/runtime'
+
 const KEY = 'lim-chat-sound'
+/** Cached for a year: changed audio goes in a new folder, never over an old file. */
+const BASE = 'https://lim-sounds.anthonyl.im/v1'
+
+/** How many takes each cue has: `<cue>-1.mp3`, `<cue>-2.mp3`… */
+const TAKES = {
+  beep: 2, blip: 6, boing: 3, bonk: 3, bubble: 3, burp: 2, chime: 1, clink: 3, fizz: 1, gulp: 2, hat: 1, hum: 1, kalimba: 1,
+  kick: 1, munch: 3, musicbox: 1, pop: 3, rain: 1, snore: 2, sparkle: 2, squawk: 2, squeak: 3, thud: 3, toot: 2, whoosh: 3, yawn: 1,
+} as const
+type Cue = keyof typeof TAKES
+/** `from`: where the sound starts, past any silence the MP3 encoder put in front. */
+type Take = { buffer: AudioBuffer; from: number }
 
 let enabled = false
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
-let noise: AudioBuffer | null = null
 /** Pitch of Lim's voice: tiny Lim squeaks, big Lim rumbles. */
 let voice = 1
 
-const ensure = (): AudioContext | null => {
+const takes = new Map<string, Take>()
+let loading: Promise<void> | null = null
+let retryAt = 0
+
+const fetchTake = Effect.fn('Sound.fetchTake')(function* (ac: AudioContext, name: string) {
+  const res = yield* fetchExternal(`${BASE}/${name}.mp3`)
+  if (!res.ok) return yield* new HttpStatusError({ status: res.status, message: `${name}: HTTP ${res.status}` })
+  const buffer = yield* Effect.tryPromise({
+    try: async () => ac.decodeAudioData(await res.arrayBuffer()),
+    catch: (cause) => new DecodeError({ message: `${name}: ${String(cause)}` }),
+  })
+  const data = buffer.getChannelData(0)
+  const first = data.findIndex((v) => Math.abs(v) > 0.01)
+  takes.set(name, { buffer, from: Math.max(0, first) / buffer.sampleRate })
+})
+
+/** Fetches whatever is still missing. After a failure (offline, say) it waits before trying again. */
+function loadTakes(ac: AudioContext, force = false): Promise<void> {
+  if (loading) return loading
+  if (!force && performance.now() < retryAt) return Promise.resolve()
+  const missing = Object.entries(TAKES)
+    .flatMap(([cue, n]) => Array.from({ length: n }, (_, i) => `${cue}-${i + 1}`))
+    .filter((name) => !takes.has(name))
+  if (!missing.length) return Promise.resolve()
+  let failed: unknown = null
+  loading = runPromise(
+    Effect.forEach(
+      missing,
+      (name) => fetchTake(ac, name).pipe(Effect.catch((error) => Effect.sync(() => void (failed ??= error)))),
+      { concurrency: 8, discard: true },
+    ),
+  ).then(() => {
+    loading = null
+    if (!failed) return
+    retryAt = performance.now() + 30_000
+    console.warn('[chat] some sounds did not load:', failed)
+  })
+  return loading
+}
+
+const context = (): AudioContext | null => {
   if (!enabled || typeof window === 'undefined' || !('AudioContext' in window)) return null
   if (!ctx) {
     ctx = new AudioContext()
@@ -21,25 +77,16 @@ const ensure = (): AudioContext | null => {
     master = ctx.createGain()
     master.gain.value = 0.32
     master.connect(limiter).connect(ctx.destination)
-    noise = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate)
-    const data = noise.getChannelData(0)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
   }
-  if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
-  return ctx.state === 'running' ? ctx : null
+  return ctx
 }
 
-type Tone = {
-  type?: OscillatorType
-  /** Frequency over time: [seconds, Hz] pairs, exponential ramps between. */
-  f: [number, number][]
-  gain: number
-  dur: number
-  pan?: number
-  attack?: number
-  delay?: number
-  /** Vibrato: [rate Hz, depth Hz]. */
-  wobble?: [number, number]
+const ensure = (): AudioContext | null => {
+  const ac = context()
+  if (!ac) return null
+  void loadTakes(ac)
+  if (ac.state === 'suspended') void ac.resume().catch(() => {})
+  return ac.state === 'running' ? ac : null
 }
 
 // Share nine fixed positions. Overlapping hits never drag a ringing note across the stage.
@@ -57,51 +104,60 @@ function output(ac: AudioContext, bus: GainNode, pan: number) {
   return node
 }
 
-const tone = ({ type = 'sine', f, gain, dur, attack = 0.005, delay = 0, pan = 0, wobble }: Tone) => {
+type Play = {
+  gain: number
+  pan?: number
+  delay?: number
+  /** Playback speed: pitch and pace together. */
+  rate?: number
+  /** Random pitch, up to this many semitones either way, so a repeat never sounds pasted. */
+  vary?: number
+  /** Fades out by this many seconds; without it the take plays to its end. */
+  dur?: number
+}
+
+const last = new Map<Cue, number>()
+/** Any take but the one just heard. */
+function pick(cue: Cue): Take | undefined {
+  const n = TAKES[cue]
+  const before = last.get(cue)
+  let i = Math.floor(Math.random() * (before && n > 1 ? n - 1 : n)) + 1
+  if (before && n > 1 && i >= before) i++
+  last.set(cue, i)
+  return takes.get(`${cue}-${i}`)
+}
+
+const play = (cue: Cue, { gain, pan = 0, delay = 0, rate = 1, vary = 0.6, dur }: Play) => {
   const ac = ensure()
   if (!ac || !master) return
-  const t0 = ac.currentTime + delay
-  const osc = ac.createOscillator()
-  const g = ac.createGain()
-  osc.type = type
-  osc.frequency.setValueAtTime(f[0][1], t0)
-  for (let i = 1; i < f.length; i++) osc.frequency.exponentialRampToValueAtTime(f[i][1], t0 + f[i][0])
-  if (wobble) {
-    const lfo = ac.createOscillator()
-    const depth = ac.createGain()
-    lfo.frequency.value = wobble[0]
-    depth.gain.setValueAtTime(wobble[1], t0)
-    depth.gain.exponentialRampToValueAtTime(0.01, t0 + dur)
-    lfo.connect(depth).connect(osc.frequency)
-    lfo.start(t0)
-    lfo.stop(t0 + dur)
-  }
-  g.gain.setValueAtTime(0.0001, t0)
-  g.gain.exponentialRampToValueAtTime(gain, t0 + attack)
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
-  osc.connect(g).connect(output(ac, master, pan))
-  osc.start(t0)
-  osc.stop(t0 + dur + 0.02)
-}
-
-const hiss = (gain: number, dur: number, freq: number, delay = 0, kind: BiquadFilterType = 'lowpass', pan = 0) => {
-  const ac = ensure()
-  if (!ac || !master || !noise) return
+  const take = pick(cue)
+  if (!take) return
   const t0 = ac.currentTime + delay
   const src = ac.createBufferSource()
-  const filter = ac.createBiquadFilter()
   const g = ac.createGain()
-  src.buffer = noise
-  filter.type = kind
-  filter.frequency.value = freq
+  src.buffer = take.buffer
+  src.playbackRate.value = rate * 2 ** (((Math.random() * 2 - 1) * vary) / 12)
   g.gain.setValueAtTime(gain, t0)
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
-  src.connect(filter).connect(g).connect(output(ac, master, pan))
-  src.start(t0)
-  src.stop(t0 + dur + 0.02)
+  if (dur) {
+    g.gain.setValueAtTime(gain, t0 + dur * 0.7)
+    g.gain.linearRampToValueAtTime(0, t0 + dur)
+  }
+  src.connect(g).connect(output(ac, master, pan))
+  src.start(t0, take.from)
+  if (dur) src.stop(t0 + dur + 0.02)
 }
 
-const PENTA = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2]
+/** Lim's own noises follow Lim's size, within what a sample can take. */
+const say = (cue: Cue, how: Play) => play(cue, { ...how, rate: Math.min(2, Math.max(0.5, voice)) * (how.rate ?? 1) })
+
+export type Instrument = 'kalimba' | 'musicbox'
+/** The pitch each instrument was recorded at. */
+const ROOT: Record<Instrument, number> = { kalimba: 440, musicbox: 880 }
+const note = (instrument: Instrument, hz: number, how: Play) => play(instrument, { ...how, rate: hz / ROOT[instrument], vary: 0 })
+
+const unit = (amt: number) => Math.min(1, Math.max(0.1, amt))
+
+let lastBlip = -1
 
 export const sound = {
   get on() {
@@ -122,108 +178,108 @@ export const sound = {
     } catch {
       /* private mode */
     }
-    if (on) {
-      ensure()
-      sound.chime()
-    } else void ctx?.suspend().catch(() => {})
+    if (!on) {
+      void ctx?.suspend().catch(() => {})
+      return
+    }
+    const ac = context()
+    if (!ac) return
+    // Resume inside the tap (iOS asks for that); the chime answers once it is here.
+    void Promise.all([ac.resume(), loadTakes(ac, true)]).then(() => sound.chime(), () => {})
   },
   setVoice(pitch: number) {
     voice = pitch
   },
   /** Rubbery bounce; `amt` 0..1 is how hard. */
   boing(amt = 0.5) {
-    const a = Math.min(1, Math.max(0.1, amt))
-    const f0 = (150 + a * 70) * voice
-    tone({ type: 'triangle', f: [[0, f0], [0.07, f0 * 2.1], [0.34, f0 * 0.9]], gain: 0.16 + a * 0.2, dur: 0.36, wobble: [27, 34] })
+    const a = unit(amt)
+    say('boing', { gain: 0.5 + a * 0.6, rate: 0.9 + a * 0.2 })
   },
   /** Soft floor landing. */
   thud(amt = 0.5, pan = 0) {
-    const a = Math.min(1, Math.max(0.1, amt))
-    tone({ pan, f: [[0, 120], [0.12, 52]], gain: 0.2 + a * 0.3, dur: 0.16 })
-    hiss(0.08 + a * 0.1, 0.09, 700, 0, 'lowpass', pan)
+    const a = unit(amt)
+    play('thud', { pan, gain: 0.35 + a * 0.75, rate: 1.1 - a * 0.25 })
   },
   squeak(pan = 0) {
-    const f0 = (820 + Math.random() * 260) * voice
-    tone({ pan, f: [[0, f0], [0.05, f0 * 1.7], [0.13, f0 * 1.25]], gain: 0.16, dur: 0.15, wobble: [38, 60] })
+    say('squeak', { pan, gain: 0.45, vary: 1.5 })
   },
   pop() {
-    tone({ f: [[0, 520], [0.07, 90]], gain: 0.5, dur: 0.1 })
-    hiss(0.3, 0.07, 2400, 0, 'highpass')
+    play('pop', { gain: 1, vary: 1.5 })
   },
-  /** One syllable of Lim's babble while a reply streams. */
+  /** One syllable of Lim's babble while a reply streams. Chunks can outrun a mouth, so some are skipped. */
   blip() {
-    const f0 = 392 * voice * PENTA[Math.floor(Math.random() * PENTA.length)]
-    tone({ type: 'triangle', f: [[0, f0], [0.05, f0 * (Math.random() < 0.5 ? 1.12 : 0.9)]], gain: 0.07, dur: 0.07 })
+    const now = ensure()?.currentTime
+    if (now === undefined || (lastBlip >= 0 && now - lastBlip < 0.12)) return
+    lastBlip = now
+    say('blip', { gain: 0.24, rate: 1.15, vary: 3 })
+  },
+  /** One chew. */
+  munch() {
+    say('munch', { gain: 0.6, vary: 1.5 })
   },
   gulp() {
-    tone({ f: [[0, 330 * voice], [0.09, 130 * voice], [0.2, 300 * voice]], gain: 0.3, dur: 0.22 })
+    say('gulp', { gain: 1 })
   },
   burp() {
-    tone({ type: 'sawtooth', f: [[0, 96 * voice], [0.22, 62 * voice]], gain: 0.12, dur: 0.26, wobble: [31, 16] })
+    say('burp', { gain: 0.45 })
   },
   bonk(amt = 0.6, pan = 0) {
-    tone({ type: 'triangle', pan, f: [[0, 260], [0.09, 120]], gain: 0.2 + amt * 0.2, dur: 0.12 })
-    hiss(0.12, 0.04, 1800, 0, 'lowpass', pan)
+    const a = unit(amt)
+    play('bonk', { pan, gain: 0.45 + a * 0.6, vary: 2 })
   },
   chime() {
-    ;[659, 831, 988, 1319].forEach((f, i) => tone({ f: [[0, f], [0.3, f]], gain: 0.1, dur: 0.42, delay: i * 0.07 }))
+    play('chime', { gain: 0.45, vary: 0 })
   },
   yawn() {
-    tone({ f: [[0, 300 * voice], [0.25, 470 * voice], [0.9, 190 * voice]], gain: 0.12, dur: 0.95, attack: 0.2, wobble: [6, 10] })
+    say('yawn', { gain: 0.4 })
   },
   snore() {
-    hiss(0.05, 0.5, 260)
+    say('snore', { gain: 0.18 })
   },
   whoosh() {
-    hiss(0.12, 0.3, 1200, 0, 'bandpass')
+    play('whoosh', { gain: 0.35, vary: 2 })
   },
   sparkle() {
-    ;[1568, 2093, 2637].forEach((f, i) => tone({ f: [[0, f], [0.1, f]], gain: 0.05, dur: 0.16, delay: i * 0.045 }))
+    play('sparkle', { gain: 0.22, vary: 1 })
   },
   /** A melody: semitones above A4, one every `step` seconds. */
-  tune(semis: readonly number[], step = 0.16, type: OscillatorType = 'triangle') {
-    semis.forEach((n, i) => {
-      const f = 440 * 2 ** (n / 12)
-      tone({ type, f: [[0, f], [step, f]], gain: 0.08, dur: step * 1.6, delay: i * step })
-    })
+  tune(semis: readonly number[], step = 0.16, instrument: Instrument = 'kalimba') {
+    semis.forEach((n, i) => note(instrument, 440 * 2 ** (n / 12), { gain: 0.32, delay: i * step }))
   },
   squawk() {
-    tone({ type: 'sawtooth', f: [[0, 900], [0.08, 1500], [0.32, 520]], gain: 0.1, dur: 0.34, wobble: [42, 120] })
+    play('squawk', { gain: 0.35, vary: 1 })
   },
   toot() {
-    tone({ type: 'sawtooth', f: [[0, 110], [0.18, 82], [0.5, 64]], gain: 0.16, dur: 0.55, wobble: [23, 14] })
-    hiss(0.05, 0.4, 300)
+    play('toot', { gain: 0.5, vary: 2 })
   },
-  /** A spinning top's drone, falling as it slows. */
+  /** A spinning top's whirr, slowing down. */
   hum(dur = 2.4) {
-    tone({ type: 'triangle', f: [[0, 330], [dur, 180]], gain: 0.07, dur, attack: 0.15, wobble: [9, 6] })
+    play('hum', { gain: 0.5, dur })
   },
   beep() {
-    const f = [880, 1175, 988][Math.floor(Math.random() * 3)]
-    tone({ type: 'square', f: [[0, f], [0.06, f]], gain: 0.04, dur: 0.08 })
+    play('beep', { gain: 0.2, rate: [1.5, 2, 1.78][Math.floor(Math.random() * 3)], vary: 0 })
   },
   clink() {
-    const f = 1900 + Math.random() * 500
-    tone({ f: [[0, f], [0.2, f]], gain: 0.06, dur: 0.22 })
+    play('clink', { gain: 0.22, vary: 3 })
   },
   /** A fizzing fuse or a sparkler. */
   fizz(dur = 0.4) {
-    hiss(0.06, dur, 5200, 0, 'highpass')
+    play('fizz', { gain: 0.25, dur })
   },
   /** Soap bubbles popping, a few at a time. */
   bubbles(count = 4) {
-    for (let i = 0; i < count; i++) tone({ f: [[0, 1300 + Math.random() * 900], [0.04, 2600]], gain: 0.05, dur: 0.05, delay: 0.25 + i * (0.12 + Math.random() * 0.2) })
+    for (let i = 0; i < count; i++) play('bubble', { gain: 0.3, vary: 5, delay: 0.25 + i * (0.12 + Math.random() * 0.2) })
   },
   rain(dur = 2) {
-    hiss(0.05, dur, 2600, 0, 'bandpass')
+    play('rain', { gain: 0.45, dur })
   },
-  /** Dance floor: kick on every step, hat on the off-beat, a bass note per bar. */
+  /** Dance floor: kick on the beat, shaker and a bass note between, a kalimba on top. */
   beat(step: number) {
-    if (step % 2 === 0) tone({ f: [[0, 150], [0.11, 46]], gain: 0.55, dur: 0.16 })
-    else hiss(0.07, 0.04, 6000, 0, 'highpass')
-    const bass = [110, 110, 146.8, 98][Math.floor(step / 2) % 4]
-    if (step % 2 === 1) tone({ type: 'square', f: [[0, bass], [0.1, bass]], gain: 0.07, dur: 0.14 })
-    const lead = [659, 784, 880, 784, 988, 880, 784, 659][step % 8]
-    tone({ type: 'triangle', f: [[0, lead], [0.08, lead]], gain: 0.06, dur: 0.12 })
+    if (step % 2 === 0) play('kick', { gain: 1.1, vary: 0 })
+    else {
+      play('hat', { gain: 0.16, vary: 0.5 })
+      note('kalimba', [110, 110, 146.8, 98][Math.floor(step / 2) % 4], { gain: 0.4, dur: 0.24 })
+    }
+    note('kalimba', [659, 784, 880, 784, 988, 880, 784, 659][step % 8], { gain: 0.22, dur: 0.3 })
   },
 }

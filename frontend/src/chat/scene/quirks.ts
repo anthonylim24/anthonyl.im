@@ -229,7 +229,7 @@ export const QUIRKS: Record<string, Quirk> = {
   'music box': {
     tap(s, toy) {
       if (!ready(s, toy, 'song', 6)) return
-      sound.tune([12, 16, 19, 16, 14, 12, 7, 9, 12, 7, 4, 0], 0.22, 'sine')
+      sound.tune([12, 16, 19, 16, 14, 12, 7, 9, 12, 7, 4, 0], 0.22, 'musicbox')
       s.sparkle(up(toy.center, 0.4), 5, 0.4, ['#FFFFFF', '#B9A6FF'])
       s.later(3, () => {
         s.lim.sleepy()
