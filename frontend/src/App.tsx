@@ -401,10 +401,9 @@ function App() {
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
   const toggleSound = useCallback(() => {
-    setSoundOn((on) => {
-      sound.setEnabled(!on);
-      return !on;
-    });
+    const on = !sound.on;
+    sound.setEnabled(on);
+    setSoundOn(on);
   }, []);
 
   // A hello for anyone who opens the console.
