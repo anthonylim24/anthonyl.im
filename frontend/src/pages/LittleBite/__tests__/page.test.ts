@@ -201,7 +201,7 @@ describe('pageAddress', () => {
 describe('coming back', () => {
   it('picks a visit up where it was left', () => {
     const visit = { y: 4200, fed: ['strawberry', 'donut'], tasted: ['eggs'], age: 1, wearable: 'hat' }
-    expect(readVisit(JSON.stringify(visit))).toEqual(visit)
+    expect(readVisit(JSON.stringify(visit))).toEqual({ ...visit, tasted: PHOTO_FOODS.map((f) => f.id) })
   })
 
   it('drops what the page no longer knows, and starts over from nonsense', () => {

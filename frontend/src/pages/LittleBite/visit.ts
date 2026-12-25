@@ -20,7 +20,8 @@ export function readVisit(raw: string | null): Visit | null {
     return {
       y: Math.max(0, v.y),
       fed: strings(v.fed).filter((id): id is FoodId => Object.keys(FOODS).includes(id)).slice(-18),
-      tasted: strings(v.tasted).filter((id) => PHOTO_FOODS.some((f) => f.id === id)),
+      // Leaving mid-meal only skips the show, as scrolling past it does: the breakfast is eaten either way.
+      tasted: strings(v.tasted).some((id) => PHOTO_FOODS.some((f) => f.id === id)) ? PHOTO_FOODS.map((f) => f.id) : [],
       age: [0, 1, 2, 3, 4].find((i) => i === v.age) ?? 3,
       wearable: WEARABLES.find((w) => w.id === v.wearable)?.id ?? 'scarf',
     }
