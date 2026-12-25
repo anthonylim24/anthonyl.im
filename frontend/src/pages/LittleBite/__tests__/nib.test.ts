@@ -3,7 +3,7 @@ import { ACTS, FACES, type ActName, type Pose } from '../nib/acts'
 import { form, layHairs, PLEATS } from '../nib/body'
 import { Coat, pigment, wears, type Morsel } from '../nib/coat'
 import { lightAt } from '../nib/light'
-import { Spring } from '../nib/math'
+import { apply, Spring } from '../nib/math'
 import { AGES, Nib, PART } from '../nib/nib'
 import { spanOf } from '../nib/world'
 
@@ -132,6 +132,18 @@ describe('the creature', () => {
     const [x, y, z] = nib.topknot()
     expect(nib.touch((x * 7) / (7 - z), (y * 7) / (7 - z))?.knot).toBe(true)
     expect(nib.touch(0, 0)?.knot).toBe(false)
+  })
+
+  it('feels a touch from its feet to its crown at every age', () => {
+    AGES.forEach((_, age) => {
+      const nib = new Nib(true)
+      nib.p.age.v = nib.p.age.to = age
+      nib.still()
+      for (const up of [-1, 0, 1]) {
+        const [x, y, z] = apply(nib.M[PART.body], ...nib.seat([0, up, 0]))
+        expect(nib.touch((x * 7) / (7 - z), (y * 7) / (7 - z)), `age ${age}, ${up}`).not.toBeNull()
+      }
+    })
   })
 
   it('only writes finite numbers into a pose', () => {

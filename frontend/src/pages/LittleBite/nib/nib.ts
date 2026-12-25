@@ -325,7 +325,7 @@ export class Nib {
       return h > 0 ? (eye.map((v, i) => v + ray[i] * (-b - Math.sqrt(h))) as Vec3) : null
     }
     const knot = this.M[PART.knot]
-    const body = meet(c, wide * 1.05)
+    const body = meet(c, wide * (1.05 + (this.tall - 1) / 2))
     const at = body ?? meet(this.topknot(), Math.hypot(knot[4], knot[5], knot[6]) * 0.3)
     if (!at) return null
     const l = at.map((v, i) => v - c[i])
