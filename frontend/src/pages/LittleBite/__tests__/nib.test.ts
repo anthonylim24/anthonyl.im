@@ -134,7 +134,7 @@ describe('the creature', () => {
     expect(nib.touch(0, 0)?.knot).toBe(false)
   })
 
-  it('feels a touch from its feet to its crown at every age', () => {
+  it('feels a touch from its toes to its crown at every age', () => {
     AGES.forEach((_, age) => {
       const nib = new Nib(true)
       nib.p.age.v = nib.p.age.to = age
@@ -143,6 +143,13 @@ describe('the creature', () => {
         const [x, y, z] = apply(nib.M[PART.body], ...nib.seat([0, up, 0]))
         expect(nib.touch((x * 7) / (7 - z), (y * 7) / (7 - z)), `age ${age}, ${up}`).not.toBeNull()
       }
+      for (const part of [PART.footL, PART.footR]) {
+        const [x, y, z] = apply(nib.M[part], 0, -nib.R[part][1] * 0.8, 0)
+        expect(nib.touch((x * 7) / (7 - z), (y * 7) / (7 - z)), `age ${age}, foot`).not.toBeNull()
+      }
+      const [, y, z] = apply(nib.M[PART.body], 0, -1.1, 0)
+      expect(nib.touch(0, (y * 7) / (7 - z)), `age ${age}, fringe`).toMatchObject({ hem: true })
+      expect(nib.touch(0, -1.4), `age ${age}, grass`).toBeNull()
     })
   })
 

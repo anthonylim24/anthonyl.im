@@ -59,6 +59,8 @@ export interface Touch {
   d: Vec3
   /** Whether it is the topknot, clear of the body. */
   knot: boolean
+  /** Whether it is the fringe or a foot, below the body proper. */
+  hem: boolean
 }
 
 export const EYE_AT: Vec3 = [0.3, 0.167, 0]
@@ -325,11 +327,16 @@ export class Nib {
       return h > 0 ? (eye.map((v, i) => v + ray[i] * (-b - Math.sqrt(h))) as Vec3) : null
     }
     const knot = this.M[PART.knot]
-    const body = meet(c, wide * (1.05 + (this.tall - 1) / 2))
+    /* The coat hangs lower than the body it grows on, to between the feet, and the feet lower still. */
+    const low = apply(this.M[PART.body], 0, -0.45, 0)
+    const foot = (part: number) => meet(apply(this.M[part], 0, 0, 0), this.R[part][0] * wide * 0.8)
+    const trunk = meet(c, wide * (1.05 + (this.tall - 1) / 2))
+    const hem = trunk ? null : (meet(low, wide * 0.76) ?? foot(PART.footL) ?? foot(PART.footR))
+    const body = trunk ?? hem
     const at = body ?? meet(this.topknot(), Math.hypot(knot[4], knot[5], knot[6]) * 0.3)
     if (!at) return null
     const l = at.map((v, i) => v - c[i])
-    return { at, knot: !body, d: norm([0, 1, 2].map((i) => l[0] * m[i * 4] + l[1] * m[i * 4 + 1] + l[2] * m[i * 4 + 2])) }
+    return { at, knot: !body, hem: !!hem, d: norm([0, 1, 2].map((i) => l[0] * m[i * 4] + l[1] * m[i * 4 + 1] + l[2] * m[i * 4 + 2])) }
   }
 
   mouth(): Vec3 {
