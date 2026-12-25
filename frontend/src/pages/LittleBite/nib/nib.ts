@@ -1,5 +1,5 @@
 import { ACTS, FACES, type ActName, type Mood, type Pose } from './acts'
-import { DEPTH, facing, form, PART, TIE } from './body'
+import { DEPTH, facing, form, PART, TIE, TIPS } from './body'
 import { Coat, type Morsel } from './coat'
 import { all, apply, clamp, dot, lerp, move, norm, size, smooth, Spring, TAU, turn, type Mat4, type Vec3 } from './math'
 
@@ -15,19 +15,19 @@ interface Build {
   tall: number
   eyes: number
   limbs: number
-  /** The topknot, and how much of an elder's second tier has come in. */
+  /** The topknot, and how much of it has become an elder's rope. */
   knot: number
-  tier: number
+  rope: number
   /** How long the topknot's pile is. It goes through a tufty phase. */
   tuft: number
   shag: number
 }
 const BUILDS: readonly Build[] = [
-  { size: 0.46, tall: 0.94, eyes: 1.16, limbs: 0.8, knot: 0.78, tier: 0, tuft: 1.1, shag: 1.12 },
-  { size: 0.62, tall: 1.17, eyes: 1.1, limbs: 0.9, knot: 0.9, tier: 0, tuft: 1.15, shag: 1.05 },
-  { size: 0.8, tall: 1.2, eyes: 1.04, limbs: 0.96, knot: 1, tier: 0, tuft: 2.3, shag: 1 },
-  { size: 1, tall: 1.12, eyes: 1, limbs: 1, knot: 1.16, tier: 0, tuft: 1, shag: 1 },
-  { size: 1.1, tall: 1.09, eyes: 0.98, limbs: 1.05, knot: 1.22, tier: 1, tuft: 1.15, shag: 1.12 },
+  { size: 0.46, tall: 0.94, eyes: 1.16, limbs: 0.8, knot: 0.78, rope: 0, tuft: 1.1, shag: 1.12 },
+  { size: 0.62, tall: 1.17, eyes: 1.1, limbs: 0.9, knot: 0.9, rope: 0, tuft: 1.15, shag: 1.05 },
+  { size: 0.8, tall: 1.2, eyes: 1.04, limbs: 0.96, knot: 1, rope: 0, tuft: 2.3, shag: 1 },
+  { size: 1, tall: 1.12, eyes: 1, limbs: 1, knot: 1.16, rope: 0, tuft: 1, shag: 1 },
+  { size: 1.1, tall: 1.09, eyes: 0.98, limbs: 1.05, knot: 1.22, rope: 1, tuft: 1.15, shag: 1.12 },
 ]
 
 const spring = (v: number, k: number, c: number) => new Spring(v, k, c)
@@ -51,6 +51,14 @@ export interface Brush {
   p: Vec3
   v: Vec3
   w: number
+}
+
+/** Where a hat holds a loose end of the rope: up inside its crown. */
+export function gather([x, y, z]: Vec3, lift: number): Vec3 {
+  const r = Math.hypot(x, z)
+  const w = smooth(0.02, 0.26, r)
+  const k = 1 - (0.13 * w) / Math.max(r, 0.01)
+  return [x * k, y + lift * w, z * k]
 }
 
 /** Where a touch lands: the point in the scene and the direction on the body. */
@@ -264,10 +272,13 @@ export class Nib {
 
     const tied = this.seat(TIE)
     const knot = build('knot')
-    M[PART.knot] = all(body, move(...tied), turn(p.nod.v * 0.2, 0, -p.lean.v * 0.2), size(knot))
+    const rope = build('rope')
+    M[PART.tie] = all(body, move(...tied), turn(p.nod.v * 0.2, 0, -p.lean.v * 0.2), size(knot))
+    R[PART.tie] = [1, 1, 1]
+    M[PART.knot] = all(M[PART.tie], size(Math.max(0.001, 1 - rope)))
     R[PART.knot] = [0.24, 0.3, 0.24]
-    M[PART.tier] = all(M[PART.knot], size(Math.max(0.001, build('tier'))))
-    R[PART.tier] = [0.3, 0.42, 0.26]
+    M[PART.rope] = all(M[PART.tie], size(Math.max(0.001, rope)))
+    R[PART.rope] = [0.34, 0.5, 0.3]
 
     const shut = this.shut
     const look = [clamp(p.gx.v, -1.4, 1.4), clamp(p.gy.v, -1.4, 1.4)]
@@ -324,16 +335,17 @@ export class Nib {
       const h = b * b - dot(q, q) + k * k
       return h > 0 ? (eye.map((v, i) => v + ray[i] * (-b - Math.sqrt(h))) as Vec3) : null
     }
-    /* A ball of the topknot, or of the second tier an elder grows on it. */
-    const tuft = (part: number, up: number, k: number) => {
+    const tuft = (part: number, middle: Vec3, k: number) => {
       const M = this.M[part]
-      return meet(apply(M, 0, up, 0), Math.hypot(M[4], M[5], M[6]) * k)
+      return meet(apply(M, ...middle), Math.hypot(M[4], M[5], M[6]) * k)
     }
+    /* The tips of an elder's rope lie out over its pleats, and are still the topknot's. */
+    const tip = TIPS.map(({ at, lift }) => tuft(PART.rope, this.hatted ? gather(at, lift) : at, 0.1)).find((at) => at && at[2] > -0.2) ?? null
     /* The coat hangs lower than the body it grows on, to between the feet, and the feet lower still. */
     const low = apply(this.M[PART.body], 0, -0.45, 0)
     const foot = (part: number) => meet(apply(this.M[part], 0, 0, 0), this.R[part][0] * wide * 0.8)
-    const body = meet(c, wide * (1.05 + (this.tall - 1) / 2)) ?? meet(low, wide * 0.76) ?? foot(PART.footL) ?? foot(PART.footR)
-    const at = body ?? tuft(PART.knot, 0.14, 0.3) ?? tuft(PART.tier, 0.4, 0.22)
+    const body = tip ? null : (meet(c, wide * (1.05 + (this.tall - 1) / 2)) ?? meet(low, wide * 0.76) ?? foot(PART.footL) ?? foot(PART.footR))
+    const at = tip ?? body ?? tuft(PART.tie, [0, 0.14, 0], 0.3) ?? tuft(PART.rope, [0, 0.34, 0], 0.28)
     if (!at) return null
     const l = at.map((v, i) => v - c[i])
     return { at, knot: !body, d: norm([0, 1, 2].map((i) => l[0] * m[i * 4] + l[1] * m[i * 4 + 1] + l[2] * m[i * 4 + 2])) }
@@ -345,6 +357,6 @@ export class Nib {
   }
   /** The middle of the topknot. */
   topknot(): Vec3 {
-    return apply(this.M[PART.knot], 0, 0.14, 0)
+    return apply(this.M[PART.tie], 0, 0.14, 0)
   }
 }

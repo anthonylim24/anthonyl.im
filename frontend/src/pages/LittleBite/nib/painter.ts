@@ -11,7 +11,7 @@ export const CREATURE = { fur: FUR, skin: SKIN, eye: EYE, face: FACE }
 export type CreaturePrograms = Record<keyof typeof CREATURE, Program>
 
 /** Hairs at full quality. */
-export const HAIRS = 110_000
+export const HAIRS = 120_000
 const HAIR_STEPS = 3
 const FACE_CELLS = 20
 /** Hairs given their color in one frame, so a new coat never costs a dropped one. */

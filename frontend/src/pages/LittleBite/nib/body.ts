@@ -1,8 +1,8 @@
 import { clamp, dot, lerp, mix3, norm, random, smooth, TAU, type Vec3 } from './math'
 
-/** A part's index in the shader's matrices. `cast` is the body as its shadow sees it. */
-export const PART = { body: 0, knot: 1, tier: 2, armL: 3, armR: 4, footL: 5, footR: 6, cast: 7, eyeL: 8, eyeR: 9 } as const
-export const PARTS = 10
+/** A part's index in the shader's matrices. `cast` is the body as its shadow sees it, and `tie` is where the topknot stands, whichever it has. */
+export const PART = { body: 0, knot: 1, rope: 2, armL: 3, armR: 4, footL: 5, footR: 6, cast: 7, eyeL: 8, eyeR: 9, tie: 10 } as const
+export const PARTS = 11
 
 /** Folds around the body, gathered at the top. */
 export const PLEATS = 12
@@ -76,6 +76,11 @@ interface Roll {
   path: (v: number) => Vec3
   thick: (v: number) => number
   pleat: number
+  /** What it presses against, which is where it is dark. A strand has its rope's core. */
+  core?: (v: number) => Vec3
+  rows?: number
+  /** How far a hat lifts it to clear the rim. */
+  lift?: number
 }
 /** A curve through four points. */
 const curve = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) => (v: number) => {
@@ -102,21 +107,50 @@ const tie = (r: number, thick: number, y: number, tilt: number): Roll => ({
   thick: (v) => thick * round(v, 0.07),
   pleat: 0,
 })
-/** A roll laid through any number of points. */
-function laid(points: readonly Vec3[], thick: number, pleat: number): Roll {
+/** A curve laid through any number of points. */
+const through = (points: readonly Vec3[]) => (v: number) => {
   const p = (i: number) => points[clamp(i, 0, points.length - 1)]
+  const s = clamp(v, 0, 0.9999) * (points.length - 1)
+  const i = Math.floor(s)
+  const t = s - i
+  const [a, b, c, d] = [p(i - 1), p(i), p(i + 1), p(i + 2)]
+  return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3)) as Vec3
+}
+const laid = (points: readonly Vec3[], thick: number, pleat: number): Roll => ({
+  path: through(points),
+  thick: (v) => thick * round(v, 0.1) * (0.84 + 0.26 * smooth(0.1, 0.75, v)),
+  pleat,
+})
+/** One of the three strands wound round each other to make a rope. */
+function strand(core: (v: number) => Vec3, i: number): Roll {
+  const full = (v: number) => lerp(0.72, 1, smooth(0, 0.3, v) * smooth(1, 0.7, v))
   return {
     path: (v) => {
-      const s = clamp(v, 0, 0.9999) * (points.length - 1)
-      const i = Math.floor(s)
-      const t = s - i
-      const [a, b, c, d] = [p(i - 1), p(i), p(i + 1), p(i + 2)]
-      return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3)) as Vec3
+      const c = core(v)
+      const along = norm(less(core(v + 0.01), core(v - 0.01)))
+      const x = norm(cross(along, [0.12, 0.1, 1]))
+      const y = cross(x, along)
+      const a = v * 12.5 + (i * TAU) / 3
+      return c.map((at, k) => at + (x[k] * Math.cos(a) + y[k] * Math.sin(a)) * 0.072 * full(v)) as Vec3
     },
-    thick: (v) => thick * round(v, 0.1) * (0.84 + 0.26 * smooth(0.1, 0.75, v)),
-    pleat,
+    thick: (v) => 0.067 * full(v) * round(v, 0.05),
+    pleat: i,
+    core,
+    rows: 72,
   }
 }
+/** A loose end of cloth: which way it lies, how far out, how high it bows and ends, and how thick it is. */
+const end = (way: number, out: number, bow: number, last: number, thick: number, pleat: number): Roll => ({
+  path: (v) => {
+    const u = 1 - v
+    const r = 2 * u * v * out * 0.55 + v * v * out + u * u * 0.03
+    return [Math.sin(way) * r, 2 * u * v * bow + v * v * last, Math.cos(way) * r]
+  },
+  thick: (v) => thick * round(v, 0.16) * lerp(1, 0.95, v * v),
+  pleat,
+  rows: 24,
+  lift: last > 0.1 ? 0.08 : 0.24,
+})
 
 const KNOT: readonly Roll[] = [
   /* The last fold goes over the front, from low on one side to a loop on the other, and is what closes it. */
@@ -125,11 +159,21 @@ const KNOT: readonly Roll[] = [
   laid([[-0.03, 0, 0.04], [-0.12, 0.08, 0.07], [-0.215, 0.16, 0.04], [-0.2, 0.15, -0.05], [-0.09, 0.05, -0.05]], 0.068, 1),
   loop(2.35, 0.17, 0.17, 0.076, 0.6, 3), loop(-2.45, 0.16, 0.18, 0.076, 0.6, 4), tie(0.12, 0.046, 0.005, 0.03),
 ]
-/** The second tier an elder grows: a taller coil, and two gathers too heavy to stand. */
-const TIER: readonly Roll[] = [
-  loop(0.3, 0.1, 0.27, 0.1, 0.9, 0, 0.16), loop(-1.5, 0.16, 0.2, 0.09, 0.8, 1, 0.15), loop(1.7, 0.16, 0.21, 0.09, 0.8, 2, 0.15),
-  loop(3.2, 0.13, 0.23, 0.09, 0.8, 3, 0.15), loop(-1.75, 0.31, 0.05, 0.074, 0.3, 5, -0.03), loop(1.75, 0.31, 0.05, 0.074, 0.3, 6, -0.03),
+const CORE = through([
+  [-0.22, -0.03, 0.05], [-0.08, 0.05, 0.15], [0.1, 0.13, 0.14], [0.19, 0.25, 0.03], [0.1, 0.385, -0.02],
+  [-0.06, 0.385, 0], [-0.15, 0.26, 0], [-0.1, 0.12, -0.06], [0.06, 0.02, -0.09],
+])
+const ENDS: readonly Roll[] = [
+  end(-1.4, 0.42, 0.22, 0.01, 0.094, 3), end(1.35, 0.43, 0.2, -0.02, 0.09, 4), end(1.75, 0.36, 0.46, 0.24, 0.092, 5),
+  end(-1.85, 0.34, 0.48, 0.26, 0.092, 6), end(3.14, 0.38, 0.2, 0, 0.092, 7),
 ]
+/** An elder's topknot, in place of the first: one thick rope turned over on itself, with its loose ends fanned out under it.
+ * `ropePoints` and `ends` in the app's `NibShape.h` are the same curves. */
+const ROPE: readonly Roll[] = [strand(CORE, 0), strand(CORE, 1), strand(CORE, 2), ...ENDS]
+/** The middles of the loose ends, near their tips, for touch. */
+export const TIPS: readonly { at: Vec3; lift: number }[] = ENDS.flatMap(({ path, lift = 0 }) => [0.65, 0.9].map((v) => ({ at: path(v), lift })))
+/** Hairs go to a rope's strands and ends by how much of each shows. */
+const ropeTurn = (i: number) => (i % 20 < 13 ? (i % 20) % 3 : 3 + (((i % 20) - 13) % 5))
 
 function rollSpot(roll: Roll, u: number, v: number): Spot {
   const e = 0.006
@@ -144,7 +188,8 @@ function rollSpot(roll: Roll, u: number, v: number): Spot {
   const n = norm([0, 1, 2].map((i) => side[i] - t[i] * clamp(swell, -3, 3)))
   const at = [0, 1, 2].map((i) => c[i] + side[i] * thick) as Vec3
   /* Rolls press together toward the middle, which is where it is dark. */
-  const open = smooth(-0.3, 0.75, dot(n, norm([at[0], at[1] - 0.05, at[2]])))
+  const lit = dot(n, norm(less(at, roll.core?.(v) ?? [0, 0.05, 0])))
+  const open = roll.core ? smooth(0.6, 0.96, lit) : smooth(-0.3, 0.75, lit)
   return { at, n, comb: t, fold: open, pleat: roll.pleat, run: 0.24 * (1 - clamp(at[1] / 0.35)) }
 }
 
@@ -166,7 +211,7 @@ function footSpot(d: Vec3): Spot {
 /** Everything a hair or a corner of the skin needs, four numbers to a slot. */
 export interface Surface {
   count: number
-  /** Position and part. */
+  /** Position and part. The fraction is how far a hat lifts a loose end. */
   at: Float32Array<ArrayBuffer>
   /** Normal and fold. */
   n: Float32Array<ArrayBuffer>
@@ -204,8 +249,8 @@ const faceward = (d: Vec3): Vec3 => norm([d[0], d[1] * 0.92 + 0.02, d[2] + 0.5])
 
 /** Each group's share of the hairs, and its pile's length. */
 const SHARES: readonly (readonly [part: number, share: number, long: number])[] = [
-  [PART.body, 0.715, 1], [PART.knot, 0.105, 0.5], [PART.tier, 0.06, 0.5], [PART.armL, 0.038, 0.72], [PART.armR, 0.038, 0.72],
-  [PART.footL, 0.022, 0.5], [PART.footR, 0.022, 0.5],
+  [PART.body, 0.656, 1], [PART.knot, 0.096, 0.5], [PART.rope, 0.138, 0.5], [PART.armL, 0.035, 0.72], [PART.armR, 0.035, 0.72],
+  [PART.footL, 0.02, 0.5], [PART.footR, 0.02, 0.5],
 ]
 const spotOn = (part: number, d: Vec3) => (part === PART.body ? bodySpot(d) : part === PART.armL || part === PART.armR ? armSpot(d) : footSpot(d))
 
@@ -221,16 +266,17 @@ export function layHairs(count: number): Surface {
   let k = 0
   SHARES.forEach(([part, share, long], group) => {
     const n = group === SHARES.length - 1 ? count - k : Math.round(count * share)
-    const rolls = part === PART.knot ? KNOT : part === PART.tier ? TIER : null
+    const rolls = part === PART.knot ? KNOT : part === PART.rope ? ROPE : null
     if (rolls) {
       for (let i = 0; i < n; i++, k++) {
-        const roll = rolls[i % rolls.length]
+        const roll = rolls[rolls === ROPE ? ropeTurn(i) : i % rolls.length]
+        const cells = roll.core ? 40 : 11
         const o = order[k]
         const [u, v] = [r(), 0.02 + r() * 0.96]
         const spot = rollSpot(roll, u, v)
-        put(s, o, spot, part, long)
+        put(s, o, spot, part + (roll.lift ?? 0), long)
         s.tone.set([r(), r(), r(), r()], o * 4)
-        s.lock.set(rollSpot(roll, Math.round(u * 9) / 9, Math.min(0.98, (Math.floor(v * 11) + 0.9) / 11)).at, o * 3)
+        s.lock.set(rollSpot(roll, Math.round(u * 9) / 9, Math.min(0.98, (Math.floor(v * cells) + 0.9) / cells)).at, o * 3)
       }
       return
     }
@@ -282,7 +328,7 @@ export function laySkin(): Surface & { index: Uint16Array<ArrayBuffer> } {
   sheet(PART.body, 168, 72, (u, v) => bodySpot(norm(ball(u, v))))
   for (const part of [PART.armL, PART.armR, PART.footL, PART.footR]) sheet(part, 20, 16, (u, v) => spotOn(part, norm(ball(u, v))))
   for (const roll of KNOT) sheet(PART.knot, 12, roll === KNOT[KNOT.length - 1] ? 44 : 18, (u, v) => rollSpot(roll, u, v))
-  for (const roll of TIER) sheet(PART.tier, 12, 18, (u, v) => rollSpot(roll, u, v))
+  for (const roll of ROPE) sheet(PART.rope + (roll.lift ?? 0), 14, roll.rows ?? 18, (u, v) => rollSpot(roll, u, v))
   const s = surface(spots.length)
   spots.forEach(([spot, part], i) => put(s, i, spot, part, 0))
   return { ...s, index: new Uint16Array(index) }

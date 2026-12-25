@@ -54,8 +54,8 @@ vec4 proj(vec3 p) {
 /* The creature's parts, used for its own shape and for the shadows it casts. */
 const BODY = /* glsl */ `
 
-uniform mat4 M[10];
-uniform vec3 rad[10];
+uniform mat4 M[11];
+uniform vec3 rad[11];
 float blockOne(vec3 p, vec3 L, int i, float soft) {
   i = i == 0 ? 7 : i;
   mat3 T = transpose(mat3(M[i]));
@@ -109,6 +109,20 @@ uniform vec2 uLean;
 uniform vec4 uMouth, uEyes;
 const vec2 EYE = vec2(0.30, 0.167);
 const vec2 BLUSH = vec2(0.475, 0.06);
+/* The loose ends of an elder's rope lie on the pleats while the rope above them tips. */
+float tips(vec3 p, int part) {
+  if (part != 2)
+    return 1.0;
+  /* A hat's crown props the rope up. */
+  return uHat > 0.0 ? 0.35 : 1.0 - 0.85 * smoothstep(0.08, 0.26, length(p.xz)) * smoothstep(0.34, 0.16, p.y);
+}
+/* A hat gathers the ends up inside its crown, and they spill over the rim. gather() in nib.ts does the same for touch.
+ * How far an end has to come up rides in the fraction of its part. */
+float loose_ = 0.0;
+vec3 gather(vec3 p) {
+  float r = length(p.xz), w = step(0.001, uHat) * smoothstep(0.02, 0.26, r) * smoothstep(0.02, 0.1, loose_);
+  return vec3(p.x, p.y + loose_ * w, p.z) - vec3(p.x, 0.0, p.z) / max(r, 0.01) * 0.13 * w;
+}
 vec3 live(vec3 p, int part) {
   if (part == 0) {
     vec3 m = vec3(abs(p.x), p.yz), q = p - vec3(0.0, -0.5, 0.78);
@@ -124,10 +138,13 @@ vec3 live(vec3 p, int part) {
     p.y = -1.0 + (p.y + 1.0) * (1.0 - 0.4 * uMelt);
     p.xz += uLean * h * h * 0.3;
   } else if (part == 1 || part == 2) {
+    vec3 q0 = p;
+    if (part == 2)
+      p = gather(p);
     float wilt = max(0.0, -uPerk), h = max(0.0, p.y);
     p.y *= 1.0 + 0.16 * max(0.0, uPerk) + 0.22 * wilt;
     p.xz *= 1.0 - 0.07 * max(0.0, uPerk);
-    float a = (uTip * 0.85 + wilt * 1.5) * smoothstep(-0.02 + uHat, 0.30 + uHat, h);
+    float a = (uTip * 0.85 + wilt * 1.5) * smoothstep(-0.02 + uHat, 0.30 + uHat, h) * tips(q0, part);
     float c = cos(a), s = sin(a);
     p.xy = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
     p.z += wilt * h * 0.45;
@@ -155,7 +172,7 @@ vec3 liveN(vec3 n, vec3 p, int part) {
       n += vec3(sign(p.x) * q.x, q.y, 0.0) * exp(-dot(q, q) * 13.0) * smoothstep(0.18, 0.42, abs(p.x)) * uCheek * 4.6;
     }
   } else if (part == 1 || part == 2) {
-    float a = (uTip * 0.85 + max(0.0, -uPerk) * 1.5) * smoothstep(-0.02 + uHat, 0.30 + uHat, p.y), c = cos(a), s = sin(a);
+    float a = (uTip * 0.85 + max(0.0, -uPerk) * 1.5) * smoothstep(-0.02 + uHat, 0.30 + uHat, p.y) * tips(p, part), c = cos(a), s = sin(a);
     n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y);
   }
   return normalize(n);
@@ -170,7 +187,8 @@ float castOn(vec3 p, int self) {
 /* The grass below darkens it, a crease is deep, and an arm or foot presses into the pile it rests on. */
 float ao(vec3 p, vec3 n, float fold, int part) {
   float a = mix(1.0, 0.46, smoothstep(-0.45, -1.10, p.y) * (0.6 - 0.4 * n.y));
-  a *= mix(0.34, 1.0, smoothstep(0.0, 0.62, fold));
+  /* The gaps between a rope's rolls stay warm. */
+  a *= mix(part == 2 ? 0.62 : 0.34, 1.0, smoothstep(0.0, 0.62, fold));
   if (part == 0)
     for (int i = 3; i < 7; i++) {
       vec3 q = transpose(mat3(M[i])) * (p - M[i][3].xyz) / dot(M[i][1].xyz, M[i][1].xyz) / rad[i];
@@ -222,6 +240,7 @@ const vec4 K[6] = vec4[6](vec4(0.094, 0.0100, 0.002, 0.80), vec4(0.096, 0.0104, 
                           vec4(0.092, 0.0098, 0.001, 0.90), vec4(0.098, 0.0100, 0.004, 0.78));
 void main() {
   int part = int(aAt.w + 0.5);
+  loose_ = max(0.0, aAt.w - float(part));
   vec3 q0 = aAt.xyz;
   float g = uTime - aT;
   bool on = g > 0.0;
@@ -279,7 +298,7 @@ void main() {
   vec3 base = (M[part] * vec4(q, 1.0)).xyz, n = joined(normalize(R * n0), q0, base, part);
   /* Seen edge on, the pile stands up longer, finer and looser, which is what makes an outline soft. */
   float edge = pow(1.0 - abs(dot(n, normalize(vec3(0.0, 0.0, cam.w) - base))), 2.2) * (part > 4 ? 0.35 : part > 0 && part < 3 ? 0.5 : 1.0);
-  L *= mix(1.0, sc, 0.65) * (1.0 + edge * (0.1 + 0.5 * aRnd.x * aRnd.x)) * (guard ? 1.0 - edge * 0.25 : 1.0);
+  L *= smoothstep(0.02, 0.2, sc) * mix(1.0, sc, 0.65) * (1.0 + edge * (0.1 + 0.5 * aRnd.x * aRnd.x)) * (guard ? 1.0 - edge * 0.25 : 1.0);
   vec3 dn = normalize(R * (liveN(comb, q0, part) * rr));
   vec3 tang = dn - n * dot(dn, n);
   tang /= max(length(tang), 0.2);
@@ -317,7 +336,7 @@ void main() {
     p2 = p + (p - (AT(0.8)));
   vec3 T = normalize(p2 - p + 1e-6), V = normalize(vec3(0.0, 0.0, cam.w) - p),
        side = normalize(cross(T, V) + 1e-6);
-  float w = k.y * uWidth * sc * (1.0 - t * t * 0.45) * (0.75 + aRnd.y * 0.5) * (guard ? 0.66 : 1.0) * mix(1.0, 0.62, near) * (1.0 - edge * 0.5);
+  float w = k.y * uWidth * sc * (part == 2 ? 1.35 : 1.0) * (1.0 - t * t * 0.45) * (0.75 + aRnd.y * 0.5) * (guard ? 0.66 : 1.0) * mix(1.0, 0.62, near) * (1.0 - edge * 0.5);
   w = max(w * mix(0.4, 1.0, pad), 0.55 / cam.z);
   p += side * aV.y * w * step(0.001, L);
   gl_Position = proj(p);
@@ -329,7 +348,7 @@ void main() {
   c = mix(c, vec3(0.96, 0.43, 0.38), pinkc);
   c *= 1.0 - 0.2 * rim;
   /* A crease holds more dye than a ridge. */
-  c = mix(c * c * 1.02, c, mix(0.35, 1.0, aN.w));
+  c = mix(c * c * 1.02, c, mix(part == 2 ? 0.72 : 0.35, 1.0, aN.w));
   vC = c;
   vN = n;
   vT = T;
@@ -397,6 +416,7 @@ out float vG, vL, vF;
 out vec3 vQ;
 void main() {
   int part = int(aAt.w + 0.5);
+  loose_ = max(0.0, aAt.w - float(part));
   float g = clamp((uTime - aT) * 2.0, 0.0, 1.0);
   g = aT > 5e4 ? clamp(uTime - (aT - 1e5), 0.0, 1.0) : g;
   vC = mix(aA.rgb, aB.rgb, g);

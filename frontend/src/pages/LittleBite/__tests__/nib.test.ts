@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { tipped } from '../nib/wear'
 import { ACTS, FACES, type ActName, type Pose } from '../nib/acts'
-import { form, layHairs, PLEATS } from '../nib/body'
+import { form, layHairs, PLEATS, TIPS } from '../nib/body'
 import { Coat, pigment, wears, type Morsel } from '../nib/coat'
 import { lightAt } from '../nib/light'
-import { apply, Spring } from '../nib/math'
-import { AGES, Nib, PART } from '../nib/nib'
+import { apply, Spring, type Vec3 } from '../nib/math'
+import { AGES, gather, Nib, PART } from '../nib/nib'
 import { spanOf } from '../nib/world'
 
 const food = (id: string, coat: string, kcal = 200): Morsel => ({ id, coat, fur: 'silk', kcal })
@@ -146,17 +146,42 @@ describe('the creature', () => {
     }
   })
 
-  it('feels a touch on the tier an elder grows on its topknot', () => {
+  it('feels a touch all over the rope an elder has for a topknot, bareheaded and in a hat', () => {
     const nib = new Nib(true)
-    const tip = () => {
-      const [x, y, z] = apply(nib.M[PART.knot], 0, 0.52, 0)
+    const touch = (middle: Vec3) => {
+      const [x, y, z] = apply(nib.M[PART.tie], ...middle)
       return nib.touch((x * 7) / (7 - z), (y * 7) / (7 - z))
     }
+    const top: Vec3 = [0, 0.52, 0]
     nib.still()
-    expect(tip()).toBeNull()
+    expect(touch(top)).toBeNull()
     nib.p.age.v = nib.p.age.to = 4
     nib.pose()
-    expect(tip()?.knot).toBe(true)
+    for (const hatted of [false, true]) {
+      nib.hatted = hatted
+      expect(touch(top)?.knot).toBe(true)
+      for (const { at, lift } of TIPS.filter(({ at }) => at[2] > -0.1)) expect(touch(hatted ? gather(at, lift) : at)?.knot, `${at}`).toBe(true)
+    }
+    expect(nib.touch(0, 0)?.knot).toBe(false)
+  })
+
+  it('swaps its first topknot for the rope as it becomes an elder', () => {
+    const nib = new Nib(true)
+    const size = (part: number) => Math.hypot(...nib.M[part].slice(4, 7))
+    for (const [age, first, rope] of [[3, true, false], [4, false, true]] as const) {
+      nib.p.age.v = nib.p.age.to = age
+      nib.pose()
+      expect(size(PART.knot) > 0.5).toBe(first)
+      expect(size(PART.rope) > 0.5).toBe(rope)
+    }
+  })
+
+  it('gathers the loose ends of the rope inside the crown of a hat, clear of its rim', () => {
+    for (const { at, lift } of TIPS) {
+      const [x, y, z] = gather(at, lift)
+      expect(Math.hypot(x, z)).toBeLessThan(0.32)
+      expect(y).toBeGreaterThan(0.2)
+    }
   })
 
   it('feels a touch from its toes to its crown at every age', () => {

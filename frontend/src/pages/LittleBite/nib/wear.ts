@@ -141,7 +141,7 @@ function scarf(): Mesh {
   return m
 }
 
-/** The radius of the straw hat's crown, wide enough for an elder's heavy topknot. */
+/** The radius of the straw hat's crown, wide enough for the foot of an elder's rope. */
 const WELL = 0.37
 
 /** Open at the crown: it sits round the foot of the topknot, which stands out of the top. */
@@ -264,7 +264,7 @@ export class Wardrobe {
     program.use()
     program.scene(view, light, nib.t)
     program.parts(nib)
-    program.int('uPart', this.on === 'hat' ? PART.knot : PART.body)
+    program.int('uPart', this.on === 'hat' ? PART.tie : PART.body)
     /* Cloth goes where the body under it goes. */
     program.num('uCloth', this.on === 'scarf' ? 1 : 0)
     program.num('uCheek', nib.p.cheek.v)
@@ -276,8 +276,8 @@ export class Wardrobe {
     const [ex, ey] = EYE_AT
     const [nose, eye] = [nib.seat([0, ey, FRONT]), nib.seat([ex, ey, FRONT])]
     const facial = this.on === 'glasses'
-    /* The young have less of a neck to their pleats, so a hat rides higher on them, clear of the fur. */
-    const ride = this.on === 'hat' ? 0.11 * smooth(2, 0, nib.p.age.v) : 0
+    /* The young have less of a neck to their pleats, so a hat rides higher on them, clear of the fur. So it does when the fur swells in sleep. */
+    const ride = this.on === 'hat' ? 0.11 * smooth(2, 0, nib.p.age.v) + 0.05 * nib.melt : 0
     program.vec3('uShift', facial ? [nose[0], nose[1] - ey, nose[2] - FRONT - 0.035 * nib.melt] : [0, ride, 0])
     program.num('uPitch', facial ? tipped(nib) : 0)
     program.vec3('uHinge', [0, ey, FRONT])
