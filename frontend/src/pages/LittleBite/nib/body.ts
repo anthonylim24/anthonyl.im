@@ -170,8 +170,8 @@ const ENDS: readonly Roll[] = [
 /** An elder's topknot, in place of the first: one thick rope turned over on itself, with its loose ends fanned out under it.
  * `ropePoints` and `ends` in the app's `NibShape.h` are the same curves. */
 const ROPE: readonly Roll[] = [strand(CORE, 0), strand(CORE, 1), strand(CORE, 2), ...ENDS]
-/** The middles of the loose ends, near their tips, for touch. */
-export const TIPS: readonly { at: Vec3; lift: number }[] = ENDS.flatMap(({ path, lift = 0 }) => [0.65, 0.9].map((v) => ({ at: path(v), lift })))
+/** Places along the middles of the loose ends, for touch. */
+export const TIPS: readonly { at: Vec3; lift: number }[] = ENDS.flatMap(({ path, lift = 0 }) => [0.35, 0.65, 0.95].map((v) => ({ at: path(v), lift })))
 /** Places along the middle of the rope itself. */
 export const COIL: readonly Vec3[] = Array.from({ length: 11 }, (_, i) => CORE(0.04 + i * 0.092))
 /** Hairs go to a rope's strands and ends by how much of each shows. */

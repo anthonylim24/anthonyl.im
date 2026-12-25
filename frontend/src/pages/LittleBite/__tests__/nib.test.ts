@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { tipped } from '../nib/wear'
 import { ACTS, FACES, type ActName, type Pose } from '../nib/acts'
-import { COIL, form, layHairs, PLEATS, TIPS } from '../nib/body'
+import { form, layHairs, PLEATS, TIPS } from '../nib/body'
 import { Coat, pigment, wears, type Morsel } from '../nib/coat'
 import { lightAt } from '../nib/light'
 import { apply, Spring, type Vec3 } from '../nib/math'
@@ -152,15 +152,21 @@ describe('the creature', () => {
       const [x, y, z] = apply(nib.M[PART.tie], ...middle)
       return nib.touch((x * 7) / (7 - z), (y * 7) / (7 - z))
     }
-    const top: Vec3 = [0, 0.52, 0]
+    const { at, n, count } = layHairs(6000)
+    const rope = Array.from({ length: count }, (_, i) => i).filter((i) => Math.floor(at[i * 4 + 3]) === PART.rope)
     nib.still()
-    expect(touch(top)).toBeNull()
+    expect(touch([0, 0.52, 0])).toBeNull()
     nib.p.age.v = nib.p.age.to = 4
     nib.pose()
     for (const hatted of [false, true]) {
       nib.hatted = hatted
-      for (const at of [top, ...COIL.filter((at) => at[2] > -0.05)]) expect(touch(at)?.knot, `${at}`).toBe(true)
-      for (const { at, lift } of TIPS.filter(({ at }) => at[2] > -0.1)) expect(touch(hatted ? gather(at, lift) : at)?.knot, `${at}`).toBe(true)
+      for (const i of rope) {
+        const [x, y, z, part] = at.subarray(i * 4, i * 4 + 4)
+        const lift = part - PART.rope
+        const root: Vec3 = hatted && lift ? gather([x, y, z], lift) : [x, y, z]
+        const tip = root.map((v, k) => v + n[i * 4 + k] * 0.03) as Vec3
+        if (tip[2] > 0) expect(touch(tip)?.knot, `${tip}`).toBe(true)
+      }
     }
     expect(nib.touch(0, 0)?.knot).toBe(false)
   })
