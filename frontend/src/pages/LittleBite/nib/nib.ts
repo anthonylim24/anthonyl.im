@@ -93,8 +93,8 @@ export class Nib {
   /** How tall its upper half stands against the baked body. */
   tall = 1
   tuft = 1
-  /** The topknot is inside a hat. */
-  tucked = false
+  /** A hat holds the foot of its topknot upright. */
+  hatted = false
   /** A scarf presses its fur down. */
   wrapped = false
   /** Holds still: every spring is where it is going, and nothing breathes. */
@@ -266,7 +266,7 @@ export class Nib {
     const knot = build('knot')
     M[PART.knot] = all(body, move(...tied), turn(p.nod.v * 0.2, 0, -p.lean.v * 0.2), size(knot))
     R[PART.knot] = [0.24, 0.3, 0.24]
-    M[PART.tier] = all(M[PART.knot], size(this.tucked ? 0.001 : Math.max(0.001, build('tier'))))
+    M[PART.tier] = all(M[PART.knot], size(Math.max(0.001, build('tier'))))
     R[PART.tier] = [0.3, 0.42, 0.26]
 
     const shut = this.shut

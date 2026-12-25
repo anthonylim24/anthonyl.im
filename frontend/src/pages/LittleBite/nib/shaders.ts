@@ -104,7 +104,7 @@ vec3 haze(vec3 c, float d) {
  * topknot's droop. `seat` in nib.ts does the same to whatever is pinned to the body. */
 const FURSHAPE = HEAD + PROJ + BODY + /* glsl */ `
 
-uniform float uDecay, uBelly, uCheek, uCheekS, uFluff, uTuft, uMelt, uPerk, uTip, uClose, uTucked, uTall;
+uniform float uDecay, uBelly, uCheek, uCheekS, uFluff, uTuft, uMelt, uPerk, uTip, uClose, uHat, uTall;
 uniform vec2 uLean;
 uniform vec4 uMouth, uEyes;
 const vec2 EYE = vec2(0.30, 0.167);
@@ -124,11 +124,10 @@ vec3 live(vec3 p, int part) {
     p.y = -1.0 + (p.y + 1.0) * (1.0 - 0.4 * uMelt);
     p.xz += uLean * h * h * 0.3;
   } else if (part == 1 || part == 2) {
-    p *= uTucked;
     float wilt = max(0.0, -uPerk), h = max(0.0, p.y);
     p.y *= 1.0 + 0.16 * max(0.0, uPerk) + 0.22 * wilt;
     p.xz *= 1.0 - 0.07 * max(0.0, uPerk);
-    float a = (uTip * 0.85 + wilt * 1.5) * smoothstep(-0.02, 0.30, h);
+    float a = (uTip * 0.85 + wilt * 1.5) * smoothstep(-0.02 + uHat, 0.30 + uHat, h);
     float c = cos(a), s = sin(a);
     p.xy = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
     p.z += wilt * h * 0.45;
@@ -156,7 +155,7 @@ vec3 liveN(vec3 n, vec3 p, int part) {
       n += vec3(sign(p.x) * q.x, q.y, 0.0) * exp(-dot(q, q) * 13.0) * smoothstep(0.18, 0.42, abs(p.x)) * uCheek * 4.6;
     }
   } else if (part == 1 || part == 2) {
-    float a = (uTip * 0.85 + max(0.0, -uPerk) * 1.5) * smoothstep(-0.02, 0.30, p.y), c = cos(a), s = sin(a);
+    float a = (uTip * 0.85 + max(0.0, -uPerk) * 1.5) * smoothstep(-0.02 + uHat, 0.30 + uHat, p.y), c = cos(a), s = sin(a);
     n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y);
   }
   return normalize(n);

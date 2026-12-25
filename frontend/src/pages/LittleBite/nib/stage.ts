@@ -225,7 +225,7 @@ export class Stage {
 
   dress(garment: Garment) {
     if (!this.wardrobe.put(garment)) return
-    this.nib.tucked = garment === 'hat'
+    this.nib.hatted = garment === 'hat'
     this.nib.wrapped = garment === 'scarf'
     if (garment !== 'none') this.nib.kick(1.8, 1.6)
     this.draw()

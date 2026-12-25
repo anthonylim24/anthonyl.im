@@ -141,7 +141,10 @@ function scarf(): Mesh {
   return m
 }
 
-/** Deep enough in the crown to take the topknot. */
+/** The radius of the straw hat's crown, wide enough for an elder's heavy topknot. */
+const WELL = 0.37
+
+/** Open at the crown: it sits round the foot of the topknot, which stands out of the top. */
 function hat(): Mesh {
   const m = new Mesh()
   const tilt = -0.13
@@ -158,9 +161,12 @@ function hat(): Mesh {
       return seat(Math.cos(a) * r, height(v) + wave * v * v * Math.sin(a * 2 + 0.6), Math.sin(a) * r)
     }, (_u, v) => color(v), [90, rows], stuff)
   const straw = (v: number) => (Math.floor(v * 9) % 2 ? STRAW_GOLD : (STRAW_GOLD.map((c, i) => lerp(c, STRAW_DARK[i], 0.4)) as Vec3))
-  lathe((v) => 0.31 + v * 0.31, (v) => -0.02 - 0.05 * v + 0.05 * v * v, 0.035, straw, 13, STRAW)
-  lathe((v) => 0.31 * Math.sqrt(1 - Math.max(0, (v - 0.55) / 0.45) ** 2.6) + 0.001, (v) => 0.33 * Math.min(1, v / 0.72) + 0.035 * smooth(0.7, 1, v), 0, straw, 16, STRAW)
-  lathe((v) => 0.327 - 0.004 * v, (v) => 0.012 + v * 0.085, 0, () => INK_BLUE, 4, RIBBON)
+  lathe((v) => WELL + v * 0.3, (v) => -0.05 - 0.05 * v + 0.05 * v * v, 0.035, straw, 13, STRAW)
+  /* The crown goes up, over a rounded lip, and a little way back down inside. */
+  lathe((v) => WELL - 0.02 * v - 0.05 * smooth(0.6, 0.85, v), (v) => -0.05 + 0.17 * Math.sin(Math.min(1, v / 0.72) * Math.PI * 0.5) - 0.09 * smooth(0.76, 1, v), 0, (v) => straw(v).map((c) => c * lerp(1, 0.45, smooth(0.8, 0.92, v))) as Vec3, 16, STRAW)
+  /* Seen from under the brim, the inside of the crown is in shade. */
+  lathe((v) => WELL - 0.001 - 0.075 * v, (v) => -0.053 + v * 0.08, 0, () => STRAW_DARK.map((c) => c * 0.45) as Vec3, 6, STRAW)
+  lathe((v) => WELL + 0.014 - 0.008 * v, (v) => -0.035 + v * 0.085, 0, () => INK_BLUE, 4, RIBBON)
   return m
 }
 
@@ -182,7 +188,7 @@ function glasses(): Mesh {
     m.tube((v) => {
       const a = lerp(0.47, 1.15, v)
       const at = form(norm([Math.sin(a), ey + 0.02 + v * 0.06, Math.cos(a)]))
-      const off = lerp(0.1, -0.42, smooth(0.45, 1, v))
+      const off = lerp(0.1, -0.42, smooth(0.15, 0.75, v))
       const hinge = [ex + 0.17 * Math.cos(turn * side), ey + 0.02, front + 0.085 - 0.17 * Math.sin(0.3)]
       const back = smooth(0, 0.55, v)
       return [side * lerp(hinge[0], at[0] + off, back), lerp(hinge[1], at[1], back), lerp(hinge[2], at[2] + off, back)]
@@ -261,7 +267,9 @@ export class Wardrobe {
     const [ex, ey] = EYE_AT
     const [nose, eye] = [nib.seat([0, ey, FRONT]), nib.seat([ex, ey, FRONT])]
     const facial = this.on === 'glasses'
-    program.vec3('uShift', facial ? [nose[0], nose[1] - ey, nose[2] - FRONT + 0.09 * nib.melt] : [0, 0, 0])
+    /* The young have less of a neck to their pleats, so a hat rides higher on them, clear of the fur. */
+    const ride = this.on === 'hat' ? 0.11 * smooth(2, 0, nib.p.age.v) : 0
+    program.vec3('uShift', facial ? [nose[0], nose[1] - ey, nose[2] - FRONT + 0.09 * nib.melt] : [0, ride, 0])
     program.num('uSpread', facial ? (eye[0] - nose[0]) / ex : 1)
     program.num('uSettle', settle.v)
     program.vec3('uDrag', [drag.v, 0, 0])

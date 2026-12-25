@@ -8,6 +8,7 @@ const gl = new Proxy({}, { get: () => () => ({}) }) as unknown as GL
 describe('the butterfly', () => {
   it.each([
     ['desktop', { width: 1440, height: 900 }, { left: 72, top: 150, width: 620, height: 680 }],
+    ['small window', { width: 960, height: 600 }, { left: 48, top: 120, width: 413, height: 440 }],
     ['phone', { width: 390, height: 844 }, { left: 16, top: 80, width: 358, height: 250 }],
   ])('keeps clear of the opening words on a %s', (_, size, panel) => {
     const screen = { ...size, canvas: size.height }
