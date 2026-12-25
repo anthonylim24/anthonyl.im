@@ -1,5 +1,5 @@
 import { ACTS, FACES, type ActName, type Mood, type Pose } from './acts'
-import { DEPTH, facing, form, PART, TIE, TIPS } from './body'
+import { COIL, DEPTH, facing, form, PART, TIE, TIPS } from './body'
 import { Coat, type Morsel } from './coat'
 import { all, apply, clamp, dot, lerp, move, norm, size, smooth, Spring, TAU, turn, type Mat4, type Vec3 } from './math'
 
@@ -339,13 +339,16 @@ export class Nib {
       const M = this.M[part]
       return meet(apply(M, ...middle), Math.hypot(M[4], M[5], M[6]) * k)
     }
-    /* The tips of an elder's rope lie out over its pleats, and are still the topknot's. */
-    const tip = TIPS.map(({ at, lift }) => tuft(PART.rope, this.hatted ? gather(at, lift) : at, 0.1)).find((at) => at && at[2] > -0.2) ?? null
+    /* An elder's rope rests on its pleats and its tips lie out over them, and all of it is still the topknot. */
+    const rope = [
+      ...COIL.map((at) => tuft(PART.rope, at, 0.14)),
+      ...TIPS.map(({ at, lift }) => tuft(PART.rope, this.hatted ? gather(at, lift) : at, 0.1)),
+    ].find((at) => at && at[2] > -0.2) ?? null
     /* The coat hangs lower than the body it grows on, to between the feet, and the feet lower still. */
     const low = apply(this.M[PART.body], 0, -0.45, 0)
     const foot = (part: number) => meet(apply(this.M[part], 0, 0, 0), this.R[part][0] * wide * 0.8)
-    const body = tip ? null : (meet(c, wide * (1.05 + (this.tall - 1) / 2)) ?? meet(low, wide * 0.76) ?? foot(PART.footL) ?? foot(PART.footR))
-    const at = tip ?? body ?? tuft(PART.tie, [0, 0.14, 0], 0.3) ?? tuft(PART.rope, [0, 0.34, 0], 0.28)
+    const body = rope ? null : (meet(c, wide * (1.05 + (this.tall - 1) / 2)) ?? meet(low, wide * 0.76) ?? foot(PART.footL) ?? foot(PART.footR))
+    const at = rope ?? body ?? tuft(PART.tie, [0, 0.14, 0], 0.3)
     if (!at) return null
     const l = at.map((v, i) => v - c[i])
     return { at, knot: !body, d: norm([0, 1, 2].map((i) => l[0] * m[i * 4] + l[1] * m[i * 4 + 1] + l[2] * m[i * 4 + 2])) }

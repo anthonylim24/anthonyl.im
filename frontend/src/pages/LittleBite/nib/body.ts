@@ -172,6 +172,8 @@ const ENDS: readonly Roll[] = [
 const ROPE: readonly Roll[] = [strand(CORE, 0), strand(CORE, 1), strand(CORE, 2), ...ENDS]
 /** The middles of the loose ends, near their tips, for touch. */
 export const TIPS: readonly { at: Vec3; lift: number }[] = ENDS.flatMap(({ path, lift = 0 }) => [0.65, 0.9].map((v) => ({ at: path(v), lift })))
+/** Places along the middle of the rope itself. */
+export const COIL: readonly Vec3[] = Array.from({ length: 11 }, (_, i) => CORE(0.04 + i * 0.092))
 /** Hairs go to a rope's strands and ends by how much of each shows. */
 const ropeTurn = (i: number) => (i % 20 < 13 ? (i % 20) % 3 : 3 + (((i % 20) - 13) % 5))
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { tipped } from '../nib/wear'
 import { ACTS, FACES, type ActName, type Pose } from '../nib/acts'
-import { form, layHairs, PLEATS, TIPS } from '../nib/body'
+import { COIL, form, layHairs, PLEATS, TIPS } from '../nib/body'
 import { Coat, pigment, wears, type Morsel } from '../nib/coat'
 import { lightAt } from '../nib/light'
 import { apply, Spring, type Vec3 } from '../nib/math'
@@ -159,7 +159,7 @@ describe('the creature', () => {
     nib.pose()
     for (const hatted of [false, true]) {
       nib.hatted = hatted
-      expect(touch(top)?.knot).toBe(true)
+      for (const at of [top, ...COIL.filter((at) => at[2] > -0.05)]) expect(touch(at)?.knot, `${at}`).toBe(true)
       for (const { at, lift } of TIPS.filter(({ at }) => at[2] > -0.1)) expect(touch(hatted ? gather(at, lift) : at)?.knot, `${at}`).toBe(true)
     }
     expect(nib.touch(0, 0)?.knot).toBe(false)
