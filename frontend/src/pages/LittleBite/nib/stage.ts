@@ -546,8 +546,8 @@ export class Stage {
       const tapped = !held.moved || (performance.now() - held.began < TAP.ms && held.strayed < TAP.px)
       /* Judged by the hand, not by the food trailing after it. Near the mouth will do, and so will anywhere on Nib. */
       const near = Math.hypot(held.x - mouth.x, held.y - 18 - mouth.y) < this.view.R * 1.1
-      /* The foods wait at its feet, so one brought back to where it was picked up is being put back. */
-      const home = Math.hypot(held.x - held.x0, held.y - held.y0) < TAP.px
+      /* The foods wait at its feet, so one carried out and back to where it was picked up is being put back. */
+      const home = held.strayed >= TAP.px && Math.hypot(held.x - held.x0, held.y - held.y0) < TAP.px
       const given = tapped || (!home && (near || !!this.touch(held.x, held.y)))
       const fed = !cancelled && given && this.serve(held.food)
       if (!fed) held.piece?.begin('return')

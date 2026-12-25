@@ -123,8 +123,14 @@ describe.each([['moving', false], ['with reduced motion', true]])('feeding from 
     await run(3)
     expect(eaten).toEqual([])
     expect(await drag('berry', feet)).toBe(true)
-    await run(3)
-    expect(eaten).toEqual(['berry'])
+    await run(6)
+    /* A slow short drag never left, so it is meant for Nib. */
+    stage.grab(1, 'berry', feet.x, feet.y)
+    stage.move(1, feet.x, feet.y - 12, false)
+    await run(0.6)
+    expect(stage.up(1, false)).toBe(true)
+    await run(6)
+    expect(eaten).toEqual(['berry', 'berry'])
   })
 
   it('takes a food let go on its pleats or topknot', async () => {

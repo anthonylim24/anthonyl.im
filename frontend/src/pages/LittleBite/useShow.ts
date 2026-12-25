@@ -433,7 +433,7 @@ export function useShow(calm: boolean) {
       }, { signal: done.signal })
     on('pointermove', (e) => {
       moved ||= away(e) > 8
-      strayed ||= away(e) > TAP.px
+      strayed ||= away(e) >= TAP.px
       take(e)
       holder?.move(id, ...place(e), false)
     })
