@@ -450,7 +450,7 @@ export function useShow(calm: boolean) {
       const l = layout.current
       const hero = l?.chapters.find((c) => c.id === 'hero')
       if (!box || !l || !hero) return
-      if (onPainted(paintedAt({ ...box, wide: l.screen.wide }, placeFor(hero, l.screen)), ...place(e))) feed(food)
+      if (onPainted(paintedAt({ width: box.width, height: box.height, wide: l.screen.wide }, placeFor(hero, l.screen)), ...place(e))) feed(food)
     })
     on('pointercancel', () => {
       done.abort()
