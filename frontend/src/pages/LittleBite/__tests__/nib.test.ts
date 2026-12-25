@@ -134,6 +134,19 @@ describe('the creature', () => {
     expect(nib.touch(0, 0)?.knot).toBe(false)
   })
 
+  it('feels a touch on the tier an elder grows on its topknot', () => {
+    const nib = new Nib(true)
+    const tip = () => {
+      const [x, y, z] = apply(nib.M[PART.knot], 0, 0.52, 0)
+      return nib.touch((x * 7) / (7 - z), (y * 7) / (7 - z))
+    }
+    nib.still()
+    expect(tip()).toBeNull()
+    nib.p.age.v = nib.p.age.to = 4
+    nib.pose()
+    expect(tip()?.knot).toBe(true)
+  })
+
   it('feels a touch from its toes to its crown at every age', () => {
     AGES.forEach((_, age) => {
       const nib = new Nib(true)

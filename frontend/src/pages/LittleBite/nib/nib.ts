@@ -324,12 +324,16 @@ export class Nib {
       const h = b * b - dot(q, q) + k * k
       return h > 0 ? (eye.map((v, i) => v + ray[i] * (-b - Math.sqrt(h))) as Vec3) : null
     }
-    const knot = this.M[PART.knot]
+    /* A ball of the topknot, or of the second tier an elder grows on it. */
+    const tuft = (part: number, up: number, k: number) => {
+      const M = this.M[part]
+      return meet(apply(M, 0, up, 0), Math.hypot(M[4], M[5], M[6]) * k)
+    }
     /* The coat hangs lower than the body it grows on, to between the feet, and the feet lower still. */
     const low = apply(this.M[PART.body], 0, -0.45, 0)
     const foot = (part: number) => meet(apply(this.M[part], 0, 0, 0), this.R[part][0] * wide * 0.8)
     const body = meet(c, wide * (1.05 + (this.tall - 1) / 2)) ?? meet(low, wide * 0.76) ?? foot(PART.footL) ?? foot(PART.footR)
-    const at = body ?? meet(this.topknot(), Math.hypot(knot[4], knot[5], knot[6]) * 0.3)
+    const at = body ?? tuft(PART.knot, 0.14, 0.3) ?? tuft(PART.tier, 0.4, 0.22)
     if (!at) return null
     const l = at.map((v, i) => v - c[i])
     return { at, knot: !body, d: norm([0, 1, 2].map((i) => l[0] * m[i * 4] + l[1] * m[i * 4 + 1] + l[2] * m[i * 4 + 2])) }

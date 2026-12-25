@@ -144,7 +144,7 @@ const styles = stylex.create({
     opacity: 'var(--lb-names, 1)',
     position: { default: 'relative', [WIDE]: 'absolute' },
     right: { default: 'auto', [WIDE]: 'calc(100% - var(--nib-x, 68vw) + var(--nib-r, 240px) * 1.12)' },
-    bottom: { default: 'auto', [WIDE]: 'max(251px, 100svh - var(--nib-y, 60svh) + var(--nib-r, 240px) * .12 - 3.6em)' },
+    bottom: { default: 'auto', [WIDE]: 'min(max(251px, 100svh - var(--nib-y, 60svh) + var(--nib-r, 240px) * .12 - 3.6em), 100svh - 5em)' },
     alignSelf: 'center',
     boxSizing: 'border-box',
     margin: 0,
