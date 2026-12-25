@@ -30,6 +30,8 @@ export interface ReviewProgress {
 
 export const FIRST_TRY_HINT = "This usually takes about a minute."
 const RETRY_HINT = "It keeps going if you leave this page."
+/** A draft of more than four days is outlined, then drafted in parts. */
+export const LONG_DRAFT_HINT = "A trip this long takes a few minutes."
 
 /**
  * What the busy line says about a review. `live` is the run as the server

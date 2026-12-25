@@ -113,7 +113,7 @@ describe("OverviewPanel bookings", () => {
     expect(second).toHaveTextContent("Skipped")
   })
 
-  it("offers to paste a confirmation or enter a booking by hand", () => {
+  it("offers to paste a confirmation or enter a booking by hand", async () => {
     const { onAddBooking, onPasteBookings } = renderPanel()
     fireEvent.click(screen.getByRole("button", { name: "Add booking" }))
     fireEvent.click(screen.getByRole("menuitem", { name: "Paste a confirmation" }))
@@ -121,7 +121,7 @@ describe("OverviewPanel bookings", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Add booking" }))
     fireEvent.click(screen.getByRole("menuitem", { name: "Enter by hand" }))
-    const dialog = screen.getByRole("dialog", { name: "Add a booking" })
+    const dialog = await screen.findByRole("dialog", { name: "Add a booking" })
     pickOption(within(dialog).getByRole("combobox", { name: "What it is" }), "Car rental")
     pickOption(within(dialog).getByRole("combobox", { name: "Starts on" }), /^Day 2 · /)
     fireEvent.click(within(dialog).getByRole("button", { name: "Add and open" }))
