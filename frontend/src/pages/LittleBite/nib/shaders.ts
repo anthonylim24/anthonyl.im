@@ -104,20 +104,21 @@ vec3 haze(vec3 c, float d) {
  * topknot's droop. `seat` in nib.ts does the same to whatever is pinned to the body. */
 const FURSHAPE = HEAD + PROJ + BODY + /* glsl */ `
 
-uniform float uDecay, uBelly, uCheek, uCheekS, uFluff, uTuft, uMelt, uPerk, uTip, uClose, uTucked;
+uniform float uDecay, uBelly, uCheek, uCheekS, uFluff, uTuft, uMelt, uPerk, uTip, uClose, uTucked, uTall;
 uniform vec2 uLean;
 uniform vec4 uMouth, uEyes;
-const vec2 EYE = vec2(0.30, 0.10);
-const vec2 BLUSH = vec2(0.475, -0.015);
+const vec2 EYE = vec2(0.30, 0.167);
+const vec2 BLUSH = vec2(0.475, 0.06);
 vec3 live(vec3 p, int part) {
   if (part == 0) {
     vec3 m = vec3(abs(p.x), p.yz), q = p - vec3(0.0, -0.5, 0.78);
     p.z += uBelly * exp(-dot(q, q) * 2.4);
     if (uCheek > 0.001) {
-      q = m - vec3(0.57, -0.03, 0.68);
+      q = m - vec3(0.57, 0.045, 0.68);
       float w = exp(-dot(q, q) * 13.0) * smoothstep(0.18, 0.42, m.x) * uCheek * (0.95 + 0.05 * sign(p.x) * uCheekS);
       p += vec3(sign(p.x) * 0.15, 0.02, 0.22) * w;
     }
+    p.y *= p.y > 0.0 ? uTall : 1.0;
     float h = clamp((p.y + 1.0) * 0.5, 0.0, 1.3);
     p.xz *= 1.0 + uMelt * (0.5 * pow(1.0 - min(1.0, h), 1.4));
     p.y = -1.0 + (p.y + 1.0) * (1.0 - 0.4 * uMelt);
@@ -138,7 +139,7 @@ vec3 live(vec3 p, int part) {
 float lamp(vec3 q, vec3 n, int part) {
   if (part != 0)
     return 0.0;
-  vec3 d = (q - vec3(0.0, -0.12, 0.88)) * vec3(1.0, 0.85, 1.0);
+  vec3 d = (q - vec3(0.0, -0.05, 0.88)) * vec3(1.0, 0.85, 1.0);
   return exp(-dot(d, d) * 1.7) * smoothstep(0.1, 0.85, n.z);
 }
 /* An arm's upper end takes the body's own slope, so the two are one piece of cloth. */
@@ -149,9 +150,9 @@ vec3 joined(vec3 n, vec3 p, vec3 at, int part) {
 }
 vec3 liveN(vec3 n, vec3 p, int part) {
   if (part == 0) {
-    n = vec3(n.x / (1.0 + 0.3 * uMelt), n.y / (1.0 - 0.4 * uMelt), n.z / (1.0 + 0.3 * uMelt));
+    n = vec3(n.x / (1.0 + 0.3 * uMelt), n.y / (p.y > 0.0 ? uTall : 1.0) / (1.0 - 0.4 * uMelt), n.z / (1.0 + 0.3 * uMelt));
     if (uCheek > 0.001) {
-      vec3 q = vec3(abs(p.x), p.yz) - vec3(0.57, -0.03, 0.68);
+      vec3 q = vec3(abs(p.x), p.yz) - vec3(0.57, 0.045, 0.68);
       n += vec3(sign(p.x) * q.x, q.y, 0.0) * exp(-dot(q, q) * 13.0) * smoothstep(0.18, 0.42, abs(p.x)) * uCheek * 4.6;
     }
   } else if (part == 1 || part == 2) {
@@ -246,9 +247,9 @@ void main() {
     float front = step(0.0, q0.z), b = distance(m * vec2(1.0, 1.08), BLUSH * vec2(1.0, 1.08));
     vec2 eye = m - EYE - vec2(uEyes.x * sign(q0.x), uEyes.y), gape = (q0.xy - uMouth.xy) / max(uMouth.zw, vec2(0.02));
     float e = length(eye / uEyes.zw), mo = length(gape);
-    near = front * max(smoothstep(3.6, 1.2, e), smoothstep(0.42, 0.12, length((q0.xy - vec2(0.0, 0.045)) * vec2(0.8, 1.2))));
+    near = front * max(smoothstep(3.6, 1.2, e), smoothstep(0.42, 0.12, length((q0.xy - vec2(0.0, 0.112)) * vec2(0.8, 1.2))));
     /* The face is the shortest pile, so it never hides what it says. */
-    L *= mix(1.0, 0.42, near) * mix(1.0, 0.74, front * smoothstep(0.85, 0.5, length((q0.xy - vec2(0.0, -0.1)) * vec2(1.0, 0.95))));
+    L *= mix(1.0, 0.42, near) * mix(1.0, 0.74, front * smoothstep(0.85, 0.5, length((q0.xy - vec2(0.0, -0.04)) * vec2(1.0, 0.95))));
     /* The belly's is longer and lies flatter, so it reads as nap and not as dashes. */
     float nap = front * smoothstep(-0.12, -0.35, q0.y) * smoothstep(0.75, 0.5, abs(q0.x));
     L *= 1.0 + 0.5 * nap;
@@ -422,7 +423,7 @@ out vec4 o;
 
 void main() {
   vec3 n = normalize(vN), c = vC * mix(0.86, 0.95, step(0.0, vQ.z));
-  float pink = step(0.0, vQ.z) * smoothstep(0.155, 0.085, distance(vec2(abs(vQ.x), vQ.y) * vec2(1.0, 1.08), vec2(0.475, -0.016)));
+  float pink = step(0.0, vQ.z) * smoothstep(0.155, 0.085, distance(vec2(abs(vQ.x), vQ.y) * vec2(1.0, 1.08), vec2(0.475, 0.059)));
   c = mix(c, vec3(0.93, 0.40, 0.35), pink * 0.7);
   c = lin(sick(c));
   float k = clamp(dot(n, uSun) * 0.62 + 0.38, 0.0, 1.0);
@@ -1226,7 +1227,7 @@ out float vL;
 void main() {
   float loose = uCloth * smoothstep(-0.5, -0.85, aP.y);
   vec3 q = aP * mix(0.92, 1.0, uSettle) + vec3(0.0, (1.0 - uSettle) * 0.4, 0.0) + uDrag * loose;
-  q = q * vec3(uSpread, 1.0, 1.0) + uShift;
+  q = q * vec3(uSpread, 1.0, 1.0) + uShift * vec3(1.0, 1.0, clamp(aP.z * 1.3, 0.0, 1.0));
   if (uCloth > 0.5) {
     /* A scarf comes on loose and is pulled snug. */
     float slack = max(0.0, 1.0 - uSettle);

@@ -46,7 +46,7 @@ function depthOf(d: Vec3) {
 export function form(d: Vec3): Vec3 {
   const [x, y, z] = d
   const deep = depthOf(d)
-  const wide = (1 + 0.12 * smooth(0.1, -0.7, y) - 0.07 * smooth(0.05, 0.6, y) - 0.36 * smooth(0.72, 1, y) ** 1.6) * (1 + deep * (ridge(pleatAt(d)) - 0.68))
+  const wide = (0.98 + 0.12 * smooth(0.1, -0.7, y) - 0.06 * smooth(0.05, 0.6, y) - 0.36 * smooth(0.72, 1, y) ** 1.6) * (1 + deep * (ridge(pleatAt(d)) - 0.68))
   const up = y < 0 ? -(1 - (1 + y) ** 1.16) : y + 0.1 * smooth(0.8, 1, y)
   return [x * wide, up, z * wide * DEPTH]
 }

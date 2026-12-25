@@ -8,7 +8,7 @@ import { greeting, nearestHour, openingHour, skyInk, skyTime } from '../hours'
 import scan from '../scan.manifest.json'
 import { SCREENS } from '../screens'
 import { pageAddress, sharePage } from '../share'
-import { readVisit } from '../visit'
+import { forgetVisit, keepVisit, lastVisit, readVisit, type Visit } from '../visit'
 
 const onDisk = (path: string) => existsSync(resolve(process.cwd(), 'public', path.replace(/^\//, '')))
 
@@ -212,22 +212,36 @@ describe('coming back', () => {
   })
 })
 
+describe('lastVisit', () => {
+  it('resumes after Back or a reload, and starts a fresh arrival over', () => {
+    const visit = { y: 900, fed: ['strawberry'], tasted: [], age: 3, wearable: 'scarf' } satisfies Visit
+    keepVisit(visit)
+    const arrived = vi.spyOn(performance, 'getEntriesByType')
+    for (const [type, kept] of [['back_forward', visit], ['reload', visit], ['navigate', null]] as const) {
+      arrived.mockReturnValue([{ type }] as unknown as PerformanceEntryList)
+      expect(lastVisit()).toEqual(kept)
+    }
+    arrived.mockRestore()
+    forgetVisit()
+  })
+})
+
 describe('onPainted', () => {
   it('counts the body and the topknot, and not the sky beside it', () => {
-    const nib = { x: 1066, y: 491, R: 249 }
+    const nib = { x: 1066, y: 508, R: 239 }
     const { x, y, R } = nib
     const at = (across: number, up: number) => onPainted(nib, x + across * R, y - up * R)
-    expect([at(0, 0), at(-1.15, -0.2), at(0.6, 0.98), at(-0.6, 0.98), at(0, 1.55)]).toEqual([true, true, true, true, true])
-    expect([at(0.6, 1.2), at(-0.6, 1.2), at(0, 1.8), at(1.3, 0)]).toEqual([false, false, false, false])
+    expect([at(0, 0), at(-1.15, -0.2), at(0.6, 1.05), at(-0.6, 1.05), at(0, 1.7)]).toEqual([true, true, true, true, true])
+    expect([at(0.6, 1.3), at(-0.6, 1.3), at(0, 1.95), at(1.3, 0)]).toEqual([false, false, false, false])
   })
 })
 
 describe('paintedAt', () => {
   it('follows the still as it is scaled and cropped from the top', () => {
     const live = { x: 195, y: 602, R: 117 }
-    expect(paintedAt({ width: 1440, height: 900 }, live)).toEqual({ x: 1066, y: 491, R: 249 })
+    expect(paintedAt({ width: 1440, height: 900 }, live)).toEqual({ x: 1066, y: 508, R: 239 })
     const { x, y, R } = paintedAt({ width: 2880, height: 900 }, live)
-    expect([x, y, R]).toEqual([2132, 82, 498])
+    expect([x, y, R]).toEqual([2132, 116, 478])
   })
 
   it('puts the phone still where the live creature will be, whatever the browser bars take', () => {

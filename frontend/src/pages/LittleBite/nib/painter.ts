@@ -49,7 +49,7 @@ const SLEEVE = 2
 function pale(x: number, y: number, z: number, wobble: number) {
   if (z < 0) return 0
   const across = Math.abs(x)
-  const u = y > -0.12 ? Math.hypot(across / 0.7, (y + 0.12) / 0.56) : across / (0.7 - 0.22 * smooth(-0.2, -1, y))
+  const u = y > -0.08 ? Math.hypot(across / 0.7, (y + 0.08) / 0.604) : across / (0.7 - 0.22 * smooth(-0.2, -1, y))
   return smooth(1.07, 0.93, u + wobble) * smooth(0.02, 0.3, z)
 }
 
@@ -262,6 +262,7 @@ export class Painter {
     program.num('uClose', nib.shut)
     program.num('uTuft', nib.tuft)
     program.num('uMelt', nib.melt)
+    program.num('uTall', nib.tall)
     program.num('uPerk', nib.tucked ? 0 : clamp(p.perk.v, -1.2, 1.6))
     program.num('uWrap', nib.wrapped ? 1 : 0)
     program.num('uTucked', nib.tucked ? 0.56 : 1)

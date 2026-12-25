@@ -40,7 +40,7 @@ export function whereabouts(chapters: readonly Pick<Chapter, 'id' | 'top' | 'hei
 }
 
 /** Room the creature needs around its center, in radii: the topknot above, toes and grass below, a raised arm to the side. */
-const ABOVE = 1.6
+const ABOVE = 1.75
 const BELOW = 1.3
 const ASIDE = 1.5
 
@@ -74,7 +74,7 @@ export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: S
 }
 
 /** Where the wide still was painted with the creature. `scripts/littlebite/stills.mjs` paints it at this size. */
-const PAINTED = { w: 1440, h: 900, x: 1066, y: 491, R: 249 } as const
+const PAINTED = { w: 1440, h: 900, x: 1066, y: 508, R: 239 } as const
 
 /**
  * Where the creature is in the opening's still. The wide one covers its box and keeps to the bottom of it. The tall one is
@@ -87,7 +87,7 @@ export function paintedAt({ width: w, height: h }: Pick<Screen, 'width' | 'heigh
 }
 
 /** The painted Nib's outline as circles, in body radii: the body, the slope of its pleats, and the topknot. */
-const OUTLINE = [{ up: 0, r: 1.2 }, { up: 0.42, r: 0.87 }, { up: 1.3, r: 0.36 }] as const
+const OUTLINE = [{ up: 0, r: 1.2 }, { up: 0.5, r: 0.87 }, { up: 1.42, r: 0.38 }] as const
 
 /** Whether a point is on the painted Nib, and not on the sky beside its topknot. */
 export function onPainted(nib: Place, x: number, y: number): boolean {

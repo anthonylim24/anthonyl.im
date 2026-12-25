@@ -11,6 +11,8 @@ export type Age = (typeof AGES)[number]
 
 interface Build {
   size: number
+  /** How tall its upper half stands. */
+  tall: number
   eyes: number
   limbs: number
   /** The topknot, and how much of an elder's second tier has come in. */
@@ -21,11 +23,11 @@ interface Build {
   shag: number
 }
 const BUILDS: readonly Build[] = [
-  { size: 0.46, eyes: 1.16, limbs: 0.8, knot: 0.78, tier: 0, tuft: 1.1, shag: 1.12 },
-  { size: 0.62, eyes: 1.1, limbs: 0.9, knot: 0.88, tier: 0, tuft: 1.15, shag: 1.05 },
-  { size: 0.8, eyes: 1.04, limbs: 0.96, knot: 1, tier: 0, tuft: 2.3, shag: 1 },
-  { size: 1, eyes: 1, limbs: 1, knot: 1.06, tier: 0, tuft: 1, shag: 1 },
-  { size: 1.1, eyes: 0.98, limbs: 1.05, knot: 1.22, tier: 1, tuft: 1.15, shag: 1.12 },
+  { size: 0.46, tall: 0.94, eyes: 1.16, limbs: 0.8, knot: 0.78, tier: 0, tuft: 1.1, shag: 1.12 },
+  { size: 0.62, tall: 1.17, eyes: 1.1, limbs: 0.9, knot: 0.9, tier: 0, tuft: 1.15, shag: 1.05 },
+  { size: 0.8, tall: 1.2, eyes: 1.04, limbs: 0.96, knot: 1, tier: 0, tuft: 2.3, shag: 1 },
+  { size: 1, tall: 1.12, eyes: 1, limbs: 1, knot: 1.16, tier: 0, tuft: 1, shag: 1 },
+  { size: 1.1, tall: 1.09, eyes: 0.98, limbs: 1.05, knot: 1.22, tier: 1, tuft: 1.15, shag: 1.12 },
 ]
 
 const spring = (v: number, k: number, c: number) => new Spring(v, k, c)
@@ -59,8 +61,8 @@ export interface Touch {
   knot: boolean
 }
 
-export const EYE_AT: Vec3 = [0.3, 0.1, 0]
-export const MOUTH_AT: Vec3 = [0, 0.045, 0]
+export const EYE_AT: Vec3 = [0.3, 0.167, 0]
+export const MOUTH_AT: Vec3 = [0, 0.112, 0]
 const EYE_DIR = facing(EYE_AT[0], EYE_AT[1])
 const EYE_SEAT = form(EYE_DIR)
 const MOUTH_SEAT = form(facing(0, MOUTH_AT[1]))
@@ -88,6 +90,8 @@ export class Nib {
   M: Mat4[] = []
   R: Vec3[] = []
   shag = 1
+  /** How tall its upper half stands against the baked body. */
+  tall = 1
   tuft = 1
   /** The topknot is inside a hat. */
   tucked = false
@@ -209,6 +213,7 @@ export class Nib {
     const s = build('size')
     const limbs = build('limbs')
     this.shag = build('shag')
+    this.tall = build('tall')
     this.tuft = build('tuft')
     const sy = p.sy.v + breath - decay * 0.05
     const sx = p.sx.v - breath * 0.5 + decay * 0.02
@@ -223,8 +228,8 @@ export class Nib {
     M[PART.body] = body
     R[PART.body] = [1, 1, DEPTH]
     const melt = this.melt
-    M[PART.cast] = all(body, move(0, -melt * 0.4, 0))
-    R[PART.cast] = [1 + melt * 0.3, 1 - melt * 0.4, DEPTH + melt * 0.24]
+    M[PART.cast] = all(body, move(0, (this.tall - 1) / 2 - melt * 0.4, 0))
+    R[PART.cast] = [1 + melt * 0.3, (this.tall + 1) / 2 - melt * 0.4, DEPTH + melt * 0.24]
 
     const arms = 1 + this.strength * 0.4
     const lift = Math.abs(p.foot.v) * 0.14
@@ -290,11 +295,12 @@ export class Nib {
   seat([x, y, z]: Vec3): Vec3 {
     const { melt, p } = this
     const g = Math.sign(x)
-    const near = (x * g - 0.57) ** 2 + (y + 0.03) ** 2 + (z - 0.68) ** 2
+    const near = (x * g - 0.57) ** 2 + (y - 0.045) ** 2 + (z - 0.68) ** 2
     const full = Math.exp(-near * 13) * smooth(0.18, 0.42, x * g) * p.cheek.v * (0.95 + 0.05 * g * this.chewSide)
     x += g * 0.15 * full
     y += 0.02 * full
     z += 0.22 * full
+    y *= y > 0 ? this.tall : 1
     const h = clamp((y + 1) / 2, 0, 1.3)
     const spread = 1 + melt * (0.5 * (1 - Math.min(1, h)) ** 1.4)
     return [x * spread + p.lean.v * h * h * 0.3, -1 + (y + 1) * (1 - 0.4 * melt), z * spread + p.nod.v * h * h * 0.3]

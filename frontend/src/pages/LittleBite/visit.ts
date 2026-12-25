@@ -29,11 +29,14 @@ export function readVisit(raw: string | null): Visit | null {
   }
 }
 
-/** The visit to pick up again. Only the browser's Back and Forward resume one; a fresh arrival starts over. */
+/**
+ * The visit to pick up again. Back, Forward and a reload resume one, since the browser keeps their place on the page too; a
+ * fresh arrival starts over.
+ */
 export function lastVisit(): Visit | null {
   try {
     const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
-    return entry?.type === 'back_forward' ? readVisit(sessionStorage.getItem(LITTLEBITE_VISIT_KEY)) : null
+    return entry?.type === 'back_forward' || entry?.type === 'reload' ? readVisit(sessionStorage.getItem(LITTLEBITE_VISIT_KEY)) : null
   } catch {
     return null
   }

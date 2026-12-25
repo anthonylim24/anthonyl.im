@@ -178,11 +178,11 @@ function glasses(): Mesh {
       const x = Math.cos(a) * 0.17
       return [side * ex + x * Math.cos(turn), ey - 0.004 + Math.sin(a) * 0.165, front + 0.085 - x * Math.sin(turn)]
     }, 0.019, 0.019, 64, TORTOISE, SHELL, [0, 0, 1])
-    /* The arm runs back into the fur. */
+    /* The arm lies along the fur, then dives into it. */
     m.tube((v) => {
-      const a = lerp(0.47, 1.3, v)
+      const a = lerp(0.47, 1.15, v)
       const at = form(norm([Math.sin(a), ey + 0.02 + v * 0.06, Math.cos(a)]))
-      const off = lerp(0.075, -0.03, v)
+      const off = lerp(0.1, -0.42, smooth(0.45, 1, v))
       const hinge = [ex + 0.17 * Math.cos(turn * side), ey + 0.02, front + 0.085 - 0.17 * Math.sin(0.3)]
       const back = smooth(0, 0.55, v)
       return [side * lerp(hinge[0], at[0] + off, back), lerp(hinge[1], at[1], back), lerp(hinge[2], at[2] + off, back)]
@@ -255,12 +255,13 @@ export class Wardrobe {
     program.num('uCheek', nib.p.cheek.v)
     program.num('uCheekS', nib.chewSide)
     program.num('uMelt', nib.melt)
+    program.num('uTall', nib.tall)
     program.vec2('uLean', nib.p.lean.v, nib.p.nod.v)
-    /* Glasses keep their shape, and go where the eyes go when the face sinks or spreads. */
+    /* Glasses keep their shape, and go where the eyes go when the face sinks or spreads. Asleep, they ride out on the fuller front. */
     const [ex, ey] = EYE_AT
     const [nose, eye] = [nib.seat([0, ey, FRONT]), nib.seat([ex, ey, FRONT])]
     const facial = this.on === 'glasses'
-    program.vec3('uShift', facial ? [nose[0], nose[1] - ey, nose[2] - FRONT] : [0, 0, 0])
+    program.vec3('uShift', facial ? [nose[0], nose[1] - ey, nose[2] - FRONT + 0.09 * nib.melt] : [0, 0, 0])
     program.num('uSpread', facial ? (eye[0] - nose[0]) / ex : 1)
     program.num('uSettle', settle.v)
     program.vec3('uDrag', [drag.v, 0, 0])
