@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { tipped } from '../nib/wear'
 import { ACTS, FACES, type ActName, type Pose } from '../nib/acts'
 import { form, layHairs, PLEATS } from '../nib/body'
 import { Coat, pigment, wears, type Morsel } from '../nib/coat'
@@ -132,6 +133,17 @@ describe('the creature', () => {
     const [x, y, z] = nib.topknot()
     expect(nib.touch((x * 7) / (7 - z), (y * 7) / (7 - z))?.knot).toBe(true)
     expect(nib.touch(0, 0)?.knot).toBe(false)
+  })
+
+  it('leans its glasses back with its face in sleep, at every age, and holds them level awake', () => {
+    const nib = new Nib(true)
+    for (const age of [0, 1, 2, 3, 4]) {
+      nib.p.age.v = nib.p.age.to = age
+      nib.p.melt.v = nib.p.melt.to = 0
+      expect(Math.abs(tipped(nib))).toBeLessThan(0.05)
+      nib.p.melt.v = nib.p.melt.to = 1
+      expect(tipped(nib)).toBeLessThan(-0.2)
+    }
   })
 
   it('feels a touch on the tier an elder grows on its topknot', () => {

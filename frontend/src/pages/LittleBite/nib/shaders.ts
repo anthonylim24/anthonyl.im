@@ -1217,8 +1217,8 @@ layout(location = 2) in vec2 aU;
 layout(location = 3) in vec3 aC;
 layout(location = 4) in vec4 aStuff;
 uniform int uPart;
-uniform float uSettle, uCloth, uSpread;
-uniform vec3 uDrag, uShift;
+uniform float uSettle, uCloth, uSpread, uPitch;
+uniform vec3 uDrag, uShift, uHinge;
 out vec3 vP, vN, vC;
 out vec2 vU;
 out vec4 vStuff;
@@ -1226,6 +1226,9 @@ out float vL;
 void main() {
   float loose = uCloth * smoothstep(-0.5, -0.85, aP.y);
   vec3 q = aP * mix(0.92, 1.0, uSettle) + vec3(0.0, (1.0 - uSettle) * 0.4, 0.0) + uDrag * loose;
+  vec3 arm = q - uHinge;
+  float cp = cos(uPitch), sp = sin(uPitch);
+  q = uHinge + vec3(arm.x, cp * arm.y - sp * arm.z, sp * arm.y + cp * arm.z);
   q = q * vec3(uSpread, 1.0, 1.0) + uShift * vec3(1.0, 1.0, clamp(aP.z * 1.3, 0.0, 1.0));
   if (uCloth > 0.5) {
     /* A scarf comes on loose and is pulled snug. */
@@ -1234,7 +1237,7 @@ void main() {
   }
   vec3 p = (M[uPart] * vec4(q, 1.0)).xyz;
   vP = p;
-  vN = normalize(mat3(M[uPart]) * aN);
+  vN = normalize(mat3(M[uPart]) * vec3(aN.x, cp * aN.y - sp * aN.z, sp * aN.y + cp * aN.z));
   vC = aC;
   vU = aU;
   vStuff = aStuff;

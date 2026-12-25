@@ -172,6 +172,15 @@ function hat(): Mesh {
 
 /** How far forward the face is at the eyes. */
 const FRONT = form(facing(EYE_AT[0], EYE_AT[1]))[2]
+/** The face between the eyes, as far up and down as the rims reach once it is squashed in sleep. */
+const BROW = form(facing(0, EYE_AT[1] + 0.29))
+const CHEEK = form(facing(0, EYE_AT[1] - 0.29))
+
+/** How far the face has tipped from upright: asleep it slopes back, and what sits on it leans the same way. */
+export function tipped(nib: Pick<Nib, 'seat'>) {
+  const slope = (top: Vec3, foot: Vec3) => Math.atan2(top[2] - foot[2], top[1] - foot[1])
+  return slope(nib.seat(BROW), nib.seat(CHEEK)) - slope(BROW, CHEEK)
+}
 
 function glasses(): Mesh {
   const m = new Mesh()
@@ -263,13 +272,15 @@ export class Wardrobe {
     program.num('uMelt', nib.melt)
     program.num('uTall', nib.tall)
     program.vec2('uLean', nib.p.lean.v, nib.p.nod.v)
-    /* Glasses keep their shape, and go where the eyes go when the face sinks or spreads. Asleep, they ride out on the fuller front. */
+    /* Glasses keep their shape, and go where the eyes go when the face sinks or spreads. */
     const [ex, ey] = EYE_AT
     const [nose, eye] = [nib.seat([0, ey, FRONT]), nib.seat([ex, ey, FRONT])]
     const facial = this.on === 'glasses'
     /* The young have less of a neck to their pleats, so a hat rides higher on them, clear of the fur. */
     const ride = this.on === 'hat' ? 0.11 * smooth(2, 0, nib.p.age.v) : 0
-    program.vec3('uShift', facial ? [nose[0], nose[1] - ey, nose[2] - FRONT + 0.09 * nib.melt] : [0, ride, 0])
+    program.vec3('uShift', facial ? [nose[0], nose[1] - ey, nose[2] - FRONT - 0.035 * nib.melt] : [0, ride, 0])
+    program.num('uPitch', facial ? tipped(nib) : 0)
+    program.vec3('uHinge', [0, ey, FRONT])
     program.num('uSpread', facial ? (eye[0] - nose[0]) / ex : 1)
     program.num('uSettle', settle.v)
     program.vec3('uDrag', [drag.v, 0, 0])
