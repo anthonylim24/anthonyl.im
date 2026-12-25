@@ -129,6 +129,7 @@ describe('where the creature stands', () => {
       expect(x - R, id).toBeGreaterThanOrEqual(-1)
       expect(x + R, id).toBeLessThanOrEqual(w + 1)
       expect(y - R).toBeGreaterThan(-R * 0.4)
+      if (id === 'grow') expect(y - R * 2.29, 'the elder topknot').toBeGreaterThan(0)
       if (w >= WIDE) {
         const clear = panel.left + panel.width / 2 < w / 2 ? x - R - (panel.left + panel.width) : panel.left - x - R
         expect(clear, id).toBeGreaterThan(0)
