@@ -26,6 +26,9 @@ export interface Screen {
 /** From here the words stand beside the creature instead of under it. */
 export const WIDE = 960
 
+/** A press shorter than this, in milliseconds, that strays less than this, in pixels, was meant as a tap. */
+export const TAP = { ms: 350, px: 18 } as const
+
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 
 /** Which chapter the page is on, and how far through it. A chapter takes over once it fills half the screen. */

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { useLatestCallback } from '@/hooks/useLatestCallback'
-import { onPainted, paintedAt, photoRoom, placeFor, whereabouts, type Chapter } from './chapters'
+import { onPainted, paintedAt, photoRoom, placeFor, TAP, whereabouts, type Chapter } from './chapters'
 import { CHAPTER_LINES, MENU, PHOTO, PHOTO_FOODS, SAMPLE_WEEKS, SECTION_IDS, WEEK_FOODS, type ChapterId, type SampleWeek, type Wearable } from './content'
 import { FOODS, type FoodId } from './foods'
 import { greeting, hourOf, nearestHour, openingHour } from './hours'
@@ -424,13 +424,16 @@ export function useShow(calm: boolean) {
     }
     take(event)
     let moved = false
+    let strayed = false
+    const away = (e: { clientX: number; clientY: number }) => Math.hypot(e.clientX - x0, e.clientY - y0)
     const done = new AbortController()
     const on = (name: 'pointermove' | 'pointerup' | 'pointercancel', run: (e: globalThis.PointerEvent) => void) =>
       held.addEventListener(name, (e) => {
         if (e.pointerId === id) run(e)
       }, { signal: done.signal })
     on('pointermove', (e) => {
-      moved ||= Math.hypot(e.clientX - x0, e.clientY - y0) > 8
+      moved ||= away(e) > 8
+      strayed ||= away(e) > TAP.px
       take(e)
       holder?.move(id, ...place(e), false)
     })
@@ -442,6 +445,7 @@ export function useShow(calm: boolean) {
       }
       if (!moved) return
       answered.current = e.timeStamp
+      if (strayed && away(e) < TAP.px) return
       const box = canvas.current?.getBoundingClientRect()
       const l = layout.current
       const hero = l?.chapters.find((c) => c.id === 'hero')

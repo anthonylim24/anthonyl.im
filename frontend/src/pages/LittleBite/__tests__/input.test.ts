@@ -112,6 +112,21 @@ describe.each([['moving', false], ['with reduced motion', true]])('feeding from 
     expect(eaten).toEqual(['berry'])
   })
 
+  it('takes a food let go at its feet, and puts back one brought to where it was picked up there', async () => {
+    const { stage, drag, eaten } = await open(calm)
+    const { x, y, R } = (stage as unknown as { view: { x: number; y: number; R: number } }).view
+    const feet = { x, y: y + R * 1.02 }
+    stage.grab(1, 'berry', feet.x, feet.y)
+    stage.move(1, x + R * 2, y, false)
+    stage.move(1, feet.x + 4, feet.y, false)
+    expect(stage.up(1, false)).toBe(false)
+    await run(3)
+    expect(eaten).toEqual([])
+    expect(await drag('berry', feet)).toBe(true)
+    await run(3)
+    expect(eaten).toEqual(['berry'])
+  })
+
   it('takes a food let go on its pleats or topknot', async () => {
     const { stage, drag, eaten } = await open(calm)
     const inside = stage as unknown as { at(p: Vec3): { x: number; y: number }; nib: Nib; view: { x: number; y: number; R: number } }

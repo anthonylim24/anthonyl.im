@@ -148,7 +148,7 @@ describe('the creature', () => {
         expect(nib.touch((x * 7) / (7 - z), (y * 7) / (7 - z)), `age ${age}, foot`).not.toBeNull()
       }
       const [, y, z] = apply(nib.M[PART.body], 0, -1.1, 0)
-      expect(nib.touch(0, (y * 7) / (7 - z)), `age ${age}, fringe`).toMatchObject({ hem: true })
+      expect(nib.touch(0, (y * 7) / (7 - z)), `age ${age}, fringe`).not.toBeNull()
       expect(nib.touch(0, -1.4), `age ${age}, grass`).toBeNull()
     })
   })

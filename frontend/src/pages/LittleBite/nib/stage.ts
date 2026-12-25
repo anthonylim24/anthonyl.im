@@ -1,3 +1,4 @@
+import { TAP } from '../chapters'
 import { ACT_LENGTH, IDLE, type ActName, type Mood, type Pose } from './acts'
 import type { Morsel } from './coat'
 import { compile, EYE_DISTANCE, type View } from './gl'
@@ -59,8 +60,6 @@ const LATE = 0.0215
 const EATING: readonly Phase[] = ['swell', 'fly', 'bite']
 /** When a food can be picked up or served. */
 const LOOSE: readonly Phase[] = ['stand', 'sprout', 'held', 'return']
-/** A press shorter than this, in milliseconds, that strays less than this, in pixels, was meant as a tap. */
-const TAP = { ms: 350, px: 18 }
 
 const picture = async (src: string) => {
   const image = new Image()
@@ -547,9 +546,9 @@ export class Stage {
       const tapped = !held.moved || (performance.now() - held.began < TAP.ms && held.strayed < TAP.px)
       /* Judged by the hand, not by the food trailing after it. Near the mouth will do, and so will anywhere on Nib. */
       const near = Math.hypot(held.x - mouth.x, held.y - 18 - mouth.y) < this.view.R * 1.1
-      /* The foods wait at its feet, so one let go down there is being put back. */
-      const under = this.touch(held.x, held.y)
-      const given = tapped || near || (!!under && !under.hem)
+      /* The foods wait at its feet, so one brought back to where it was picked up is being put back. */
+      const home = Math.hypot(held.x - held.x0, held.y - held.y0) < TAP.px
+      const given = tapped || (!home && (near || !!this.touch(held.x, held.y)))
       const fed = !cancelled && given && this.serve(held.food)
       if (!fed) held.piece?.begin('return')
       this.draw()
