@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { tipped } from '../nib/wear'
 import { ACTS, FACES, type ActName, type Pose } from '../nib/acts'
-import { form, layHairs, PLEATS, TIPS } from '../nib/body'
+import { facing, form, layHairs, PLEATS, TIPS } from '../nib/body'
 import { Coat, pigment, wears, type Morsel } from '../nib/coat'
 import { lightAt } from '../nib/light'
 import { apply, Spring, type Vec3 } from '../nib/math'
@@ -168,7 +168,15 @@ describe('the creature', () => {
         if (tip[2] > 0) expect(touch(tip)?.knot, `${tip}`).toBe(true)
       }
     }
-    expect(nib.touch(0, 0)?.knot).toBe(false)
+    for (const hatted of [false, true]) {
+      nib.hatted = hatted
+      for (const x of [-0.4, -0.2, 0, 0.2, 0.4]) {
+        for (const y of [0, 0.4, 0.7, 0.8]) {
+          const [px, py, pz] = apply(nib.M[PART.body], ...nib.seat(form(facing(x, y))))
+          expect(nib.touch((px * 7) / (7 - pz), (py * 7) / (7 - pz))?.knot, `forehead ${x}, ${y}`).toBe(false)
+        }
+      }
+    }
   })
 
   it('swaps its first topknot for the rope as it becomes an elder', () => {

@@ -343,11 +343,14 @@ export class Nib {
     const low = apply(this.M[PART.body], 0, -0.45, 0)
     const foot = (part: number) => meet(apply(this.M[part], 0, 0, 0), this.R[part][0] * wide * 0.8)
     const body = meet(c, wide * (1.05 + (this.tall - 1) / 2)) ?? meet(low, wide * 0.76) ?? foot(PART.footL) ?? foot(PART.footR)
+    /* How far up from where the topknot is tied. The pleats below that are the body's. */
+    const tie = this.M[PART.tie]
+    const above = (at: Vec3) => ((at[0] - tie[12]) * tie[4] + (at[1] - tie[13]) * tie[5] + (at[2] - tie[14]) * tie[6]) / (tie[4] ** 2 + tie[5] ** 2 + tie[6] ** 2)
     /* An elder's rope rests on its pleats and its ends lie out over them, and all of it down to its fur is the topknot. */
     const rope = [
       ...COIL.map((at) => tuft(PART.rope, at, 0.18)),
       ...TIPS.map(({ at, lift }) => tuft(PART.rope, this.hatted ? gather(at, lift) : at, 0.135)),
-    ].find((at) => at && (!body || at[2] > -0.2)) ?? null
+    ].find((at) => at && (!body || (at[2] > -0.2 && above(at) > -0.16))) ?? null
     const at = rope ?? body ?? tuft(PART.tie, [0, 0.14, 0], 0.3)
     if (!at) return null
     const l = at.map((v, i) => v - c[i])
