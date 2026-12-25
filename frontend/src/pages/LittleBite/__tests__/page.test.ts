@@ -139,6 +139,13 @@ describe('where the creature stands', () => {
     }
   })
 
+  it('stands beside the words wherever the styles put them there, scrollbar or not', () => {
+    const panel = { left: 47, top: 120, width: 414, height: 440 }
+    const { x, R } = placeFor({ id: 'hero', panel }, { width: 945, height: 600, canvas: 600, wide: true })
+    expect(x - R).toBeGreaterThan(panel.left + panel.width)
+    expect(R).toBeGreaterThan(120)
+  })
+
   it('stands the photo on the screen, behind it', () => {
     for (const [w, h] of sizes) {
       const panel = panelFor(w, h, 'photo')

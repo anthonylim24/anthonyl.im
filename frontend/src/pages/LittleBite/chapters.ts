@@ -21,10 +21,14 @@ export interface Screen {
   /** The height that is always visible, and the height of the canvas behind it. */
   height: number
   canvas: number
+  /** What the styles made of it. They count a scrollbar in the width, and `width` does not. */
+  wide?: boolean
 }
 
 /** From here the words stand beside the creature instead of under it. */
 export const WIDE = 960
+
+const isWide = ({ width, wide }: Pick<Screen, 'width' | 'wide'>) => wide ?? width >= WIDE
 
 /** A press shorter than this, in milliseconds, that strays less than this, in pixels, was meant as a tap. */
 export const TAP = { ms: 350, px: 18 } as const
@@ -59,7 +63,7 @@ export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: S
     const R = Math.max(48, Math.min((h - head - 12) / (ABOVE + BELOW), w * 0.3, 190))
     return { x: w * 0.5, y: head + R * ABOVE, R, air: { left: 0, right: w, top: head } }
   }
-  if (w >= WIDE) {
+  if (isWide(screen)) {
     const onLeft = panel.left + panel.width / 2 < w / 2
     const free = onLeft ? [panel.left + panel.width, w] : [0, panel.left]
     const room = free[1] - free[0]
@@ -86,8 +90,8 @@ const PAINTED = { w: 1440, h: 900, x: 1066, y: 508, R: 239 } as const
  * Where the creature is in the opening's still. The wide one covers its box and keeps to the bottom of it. The tall one is
  * laid so its creature is just where the live one will be, unless it would leave an edge bare (`stood` in Meadow.tsx).
  */
-export function paintedAt({ width: w, height: h }: Pick<Screen, 'width' | 'height'>, { x, y, R }: Place): Place {
-  if (w < WIDE) return { x, y, R: Math.max(R, w * 0.195, y / 6.3, (h - y) / 4.2) }
+export function paintedAt({ width: w, height: h, wide }: Pick<Screen, 'width' | 'height' | 'wide'>, { x, y, R }: Place): Place {
+  if (!isWide({ width: w, wide })) return { x, y, R: Math.max(R, w * 0.195, y / 6.3, (h - y) / 4.2) }
   const k = Math.max(w / PAINTED.w, h / PAINTED.h)
   return { x: w / 2 + (PAINTED.x - PAINTED.w / 2) * k, y: h - (PAINTED.h - PAINTED.y) * k, R: PAINTED.R * k }
 }
@@ -103,7 +107,7 @@ export function onPainted(nib: Place, x: number, y: number): boolean {
 /** Where the photo stands behind it, and how much of the grass its foods may use. */
 export function photoRoom({ panel }: Pick<Chapter, 'panel'>, place: Place, screen: Screen, aspect: number) {
   const { width: w, height: h } = screen
-  const wide = w >= WIDE
+  const wide = isWide(screen)
   const onLeft = panel.left + panel.width / 2 < w / 2
   const free = wide ? (onLeft ? [panel.left + panel.width, w] : [0, panel.left]) : [0, w]
   const top = wide ? h * 0.06 : 12

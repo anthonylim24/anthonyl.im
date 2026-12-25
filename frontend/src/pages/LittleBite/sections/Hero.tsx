@@ -112,7 +112,7 @@ const styles = stylex.create({
   },
   words: {
     paddingInline: 'var(--lb-side)',
-    paddingTop: { default: '14px', [WIDE]: 'clamp(24px, 9svh, 120px)' },
+    paddingTop: { default: '14px', [WIDE]: 'clamp(12px, min(9svh, 36svh - 170px), 120px)' },
     maxWidth: { default: '620px', [WIDE]: 'min(48vw, 720px)' },
     boxSizing: 'border-box',
     display: 'flex',
@@ -149,7 +149,7 @@ const styles = stylex.create({
     boxSizing: 'border-box',
     margin: 0,
     width: 'max-content',
-    maxWidth: { default: '100%', [WIDE]: '11.4em' },
+    maxWidth: { default: '100%', [WIDE]: '13.4em' },
     paddingBlock: { default: '10px', [WIDE]: '.64em' },
     paddingInline: { default: '18px', [WIDE]: '1em' },
     borderRadius: '24px',
