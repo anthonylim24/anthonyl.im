@@ -50,10 +50,12 @@ export interface StageEvents {
 /** Shares of hair and grass, and the sharpest the picture gets, from best to lightest. */
 const LEVELS: readonly (readonly [hair: number, grass: number, sharp: number])[] = [
   [1, 1, 2],
-  [0.8, 0.8, 1.75],
-  [0.6, 0.6, 1.5],
-  [0.42, 0.42, 1.2],
+  [0.8, 0.8, 2],
+  [0.6, 0.6, 1.75],
+  [0.42, 0.42, 1.5],
 ]
+/** Fewer pixels than this to a point and the fur's fine hairs break up into dots, even on a screen that shows no more. */
+const FINE = 1.5
 /** A frame that takes longer than this is late, in seconds. */
 const LATE = 0.0215
 
@@ -169,7 +171,7 @@ export class Stage {
   fit(w: number, h: number, places: readonly Place[]) {
     this.view.w = w
     this.view.h = h
-    const sharp = Math.min(devicePixelRatio || 1, LEVELS[this.level][2])
+    const sharp = Math.min(Math.max(devicePixelRatio || 1, FINE), LEVELS[this.level][2])
     this.canvas.width = Math.round(w * sharp)
     this.canvas.height = Math.round(h * sharp)
     this.world.fit(spanOf(places.map((p) => ({ ...p, w, h }))), sharp)

@@ -48,15 +48,16 @@ export function whereabouts(chapters: readonly Pick<Chapter, 'id' | 'top' | 'hei
 
 /** Room the creature needs around its center, in radii: the topknot above, toes and grass below, a raised arm to the side. */
 const ABOVE = 1.75
-/** An elder's topknot, which only the growing chapter shows, reaches this high. */
-const ELDER_ABOVE = 2.35
+/** An elder, which only the growing chapter shows: its topknot at the top of a stretch, and its arms as it dances. */
+const ELDER_ABOVE = 3.1
+const ELDER_ASIDE = 1.85
 const BELOW = 1.3
 const ASIDE = 1.5
 
 /** Where the creature stands for a chapter: beside the words on a wide screen, above them on a narrow one. */
 export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: Screen): Place {
   const { width: w, height: h } = screen
-  const above = id === 'grow' ? ELDER_ABOVE : ABOVE
+  const [above, aside] = id === 'grow' ? [ELDER_ABOVE, ELDER_ASIDE] : [ABOVE, ASIDE]
   if (id === 'app') {
     /* These words hang from the top, and it stands under them. */
     const head = panel.top + panel.height
@@ -67,7 +68,7 @@ export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: S
     const onLeft = panel.left + panel.width / 2 < w / 2
     const free = onLeft ? [panel.left + panel.width, w] : [0, panel.left]
     const room = free[1] - free[0]
-    const R = Math.min(room / (2 * ASIDE), (h - 40) / (above + BELOW + 0.55), 300) * (id === 'photo' ? 0.62 : 1)
+    const R = Math.min(room / (2 * aside), (h - 40) / (above + BELOW + (id === 'grow' ? 0.3 : 0.55)), 300) * (id === 'photo' ? 0.62 : 1)
     const x = free[0] + room / 2
     return { x, y: id === 'photo' ? h - R * 2.05 : h - R * (BELOW + 0.34), R, air: { left: free[0], right: free[1], top: 0 } }
   }
@@ -79,7 +80,7 @@ export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: S
     const R = Math.min(w * 0.165, room / 5.2)
     return { x: w / 2, y: foot - R * 1.96, R, air }
   }
-  const R = Math.min(w * 0.3, room / (above + BELOW))
+  const R = Math.min(w * (id === 'grow' ? 0.27 : 0.3), room / (above + BELOW))
   return { x: w / 2, y: foot - R * (BELOW - 0.12), R, air }
 }
 

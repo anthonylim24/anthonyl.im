@@ -319,7 +319,9 @@ void main() {
   vec3 a1 = normalize(cross(n, vec3(0.31, 0.9, 0.2))), a2 = cross(n, a1);
   vec3 f = normalize(n * (1.0 - dr * 0.55) * (part == 0 ? mix(1.0 - 0.6 * uOld, 1.0, fold_n.w * fold_n.w) : 1.0) + tang * dr +
                      (a1 * (aRnd.y - 0.5) + a2 * (aRnd.z - 0.5)) * mix(mix(part == 0 ? 0.62 - 0.3 * uOld : 0.62, 0.36, near), 0.16, max(parted, calm * 0.75)) * (1.0 + uDecay * 0.9 * (1.0 - parted)));
-  vec3 bend = vec3(0.0, -1.0, 0.0) * (0.06 + dr * 0.18) * L + uSway * (0.5 + aRnd.x * 0.6) * min(1.0, L * 6.0);
+  /* A turn combs the pile over. It never pulls it out from the body, where it would thin to streaks. */
+  vec3 swing = uSway - n * max(0.0, dot(uSway, n)) * 0.86;
+  vec3 bend = vec3(0.0, -1.0, 0.0) * (0.06 + dr * 0.18) * L + swing * (0.5 + aRnd.x * 0.6) * min(1.0, L * 6.0);
   float gust =
       sin(uTime * 1.25 + base.x * 2.2 - base.y * 1.1) + 0.5 * sin(uTime * 2.9 + base.x * 5.0 + base.y * 4.0);
   bend += vec3(gust, 0.0, cos(uTime * 1.1 + base.y * 3.0)) * L * 0.05;
