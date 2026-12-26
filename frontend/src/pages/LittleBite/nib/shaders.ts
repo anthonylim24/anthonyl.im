@@ -259,16 +259,12 @@ void main() {
   vec4 fold_n = aN;
   aged(aOld, part, at, fold_n, lock_);
   vec3 q0 = at;
-  float g = uTime - aT;
+  bool fade = aT > 5e4;
+  float g = uTime - (fade ? aT - 1e5 : aT);
   bool on = g > 0.0;
   vec4 cc = on ? aB : aA;
   int kind = int(cc.a * 255.0 + 0.5);
   vec4 k = K[kind];
-  bool fade = aT > 5e4;
-  if (fade) {
-    g = uTime - (aT - 1e5);
-    on = g >= 0.0;
-  }
   float grow = on ? min(1.0, g * 1.7) : 1.0;
   grow = on && !fade
              ? mix(0.35, 1.0, 1.0 - pow(1.0 - grow, 3.0)) + sin(min(1.0, g * 1.2) * 9.4) * 0.26 * (1.0 - min(1.0, g * 1.2))
