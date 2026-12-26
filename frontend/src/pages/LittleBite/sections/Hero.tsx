@@ -184,7 +184,7 @@ const styles = stylex.create({
     flexWrap: { default: 'wrap', [BESIDE]: 'nowrap' },
     right: { default: null, [WIDE]: 'max(2vw, calc(34vw - 390px))', [SIDE]: 'env(safe-area-inset-right)' },
     width: { default: null, [SIDE]: 'calc(46vw - env(safe-area-inset-right))' },
-    bottom: { default: '8px', [WIDE]: '18px', [SIDE]: '6px' },
+    bottom: { default: '8px', [WIDE]: '18px', [SIDE]: 'max(6px, env(safe-area-inset-bottom))' },
     marginBottom: 0,
     paddingInline: 0,
     paddingBottom: 0,

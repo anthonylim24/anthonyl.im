@@ -59,7 +59,7 @@ const styles = stylex.create({
     paddingInline: { default: '12px', [BESIDE]: 'var(--lb-side)' },
     /* Words too tall for a phone run off the bottom, never over the creature. */
     paddingTop: { default: '32svh', [WIDE]: '32px', [SIDE]: '12px' },
-    paddingBottom: { default: '12px', [WIDE]: '32px' },
+    paddingBottom: { default: '12px', [WIDE]: '32px', [SIDE]: 'max(12px, env(safe-area-inset-bottom))' },
   },
   /* On a phone on its side they are all on the left: a creature that changed sides would pass behind them. */
   right: { justifyContent: { default: 'center', [WIDE]: 'flex-end', [SIDE]: 'flex-start' } },

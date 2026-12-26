@@ -50,6 +50,35 @@ export function whereabouts(chapters: readonly Pick<Chapter, 'id' | 'top' | 'hei
   return { id: c.id, index: at, progress: clamp((scroll - c.top) / Math.max(1, c.height - height)) }
 }
 
+/** A visitor's place in the story, whatever shape the screen is: under 0 is screens before the chapter holds still, 0 to 1 is how far through it, and over 1 is screens past its end. */
+export interface Spot {
+  id: ChapterId
+  at: number
+}
+
+type Stop = Pick<Chapter, 'id' | 'top' | 'height'>
+
+export function spotAt(chapters: readonly Stop[], scroll: number, height: number): Spot | null {
+  const here = whereabouts(chapters, scroll, height)
+  if (!here) return null
+  const c = chapters[here.index]
+  const past = scroll - c.top
+  const held = Math.max(0, c.height - height)
+  if (past < 0) return { id: c.id, at: past / height }
+  return { id: c.id, at: past > held ? 1 + (past - held) / height : held && past / held }
+}
+
+/** How far down the page a spot is. */
+export function scrollOf({ id, at }: Spot, chapters: readonly Stop[], height: number): number | null {
+  const c = chapters.find((x) => x.id === id)
+  if (!c) return null
+  const held = Math.max(0, c.height - height)
+  return Math.max(0, c.top + (at < 0 ? at * height : clamp(at) * held + Math.max(0, at - 1) * height))
+}
+
+/** Whether the phone was turned between two layouts. An address bar that comes or goes changes the height alone. */
+export const turned = (a: Screen, b: Screen) => a.width !== b.width && a.width < a.height !== b.width < b.height
+
 /** Room the creature needs around its center, in radii: the topknot above, toes and grass below, a raised arm to the side. */
 const ABOVE = 1.75
 /** An elder, which only the growing chapter shows: its topknot at the top of a stretch, and its arms as it dances. */

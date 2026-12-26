@@ -46,7 +46,7 @@ export function InTheApp() {
 
 const styles = stylex.create({
   section: { position: 'relative', pointerEvents: 'none', minHeight: '165svh' },
-  held: { position: 'sticky', top: 0, boxSizing: 'border-box', minHeight: '100svh', paddingInline: { default: '12px', [WIDE]: 'var(--lb-side)', [SIDE]: 'var(--lb-side)' }, paddingBlock: { default: '12px', [WIDE]: '32px' } },
+  held: { position: 'sticky', top: 0, boxSizing: 'border-box', minHeight: '100svh', paddingInline: { default: '12px', [WIDE]: 'var(--lb-side)', [SIDE]: 'var(--lb-side)' }, paddingBlock: { default: '12px', [WIDE]: '32px', [SIDE]: '12px max(12px, env(safe-area-inset-bottom))' } },
   panel: {
     maxWidth: { default: '1180px', [SIDE]: '54vw' },
     marginInline: { default: 'auto', [SIDE]: 0 },

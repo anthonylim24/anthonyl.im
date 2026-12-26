@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { useLatestCallback } from '@/hooks/useLatestCallback'
-import { onPainted, paintedAt, photoRoom, placeFor, SIDEWAYS, TAP, whereabouts, WIDE, type Chapter } from './chapters'
+import { onPainted, paintedAt, photoRoom, placeFor, SIDEWAYS, spotAt, TAP, whereabouts, WIDE, type Chapter } from './chapters'
 import { CHAPTER_LINES, MENU, PHOTO, PHOTO_FOODS, SAMPLE_WEEKS, SECTION_IDS, WEEK_FOODS, type ChapterId, type SampleWeek, type Wearable } from './content'
 import { FOODS, type FoodId } from './foods'
 import { greeting, hourOf, nearestHour, openingHour } from './hours'
@@ -10,6 +10,7 @@ import type { Dish, Scan, Stage } from './nib/stage'
 import type { PhotoStep } from './nib/photo'
 import scanManifest from './scan.manifest.json'
 import { lbAsset } from './assets'
+import { PlaceKeeper, type Layout } from './turn'
 import { forgetVisit, keepVisit, lastVisit } from './visit'
 
 const CHAPTERS = Object.keys(SECTION_IDS) as ChapterId[]
@@ -83,7 +84,7 @@ export function useShow(calm: boolean) {
 
   /* ── Layout ──────────────────────────────────────────────── */
 
-  const measure = useCallback(() => {
+  const measure = useCallback((): Layout | null => {
     const el = root.current
     if (!el) return null
     const chapters: Chapter[] = []
@@ -104,7 +105,8 @@ export function useShow(calm: boolean) {
     return { chapters, screen: { width: el.clientWidth, sideways, wide: sideways || window.matchMedia(`(min-width: ${WIDE}px)`).matches, height: probe?.offsetHeight ?? window.innerHeight, canvas: c?.offsetHeight ?? window.innerHeight } }
   }, [])
 
-  const layout = useRef<ReturnType<typeof measure>>(null)
+  const layout = useRef<Layout>(null)
+  const place = useRef<PlaceKeeper>(null)
 
   const layTable = useLatestCallback(() => {
     const el = root.current
@@ -119,9 +121,11 @@ export function useShow(calm: boolean) {
   })
 
   const arrange = useLatestCallback((at?: 'once') => {
+    const was = layout.current
     const l = (layout.current = measure())
     const s = stage.current
     if (!l) return
+    place.current?.laid(was, l)
     const places = l.chapters.map((c) => placeFor(c, l.screen))
     if (places[0]) {
       for (const [name, v] of Object.entries(places[0])) root.current?.style.setProperty(`--nib-${name.toLowerCase()}`, `${Math.round(v)}px`)
@@ -331,6 +335,7 @@ export function useShow(calm: boolean) {
     if (!l) return
     const at = whereabouts(l.chapters, window.scrollY, l.screen.height)
     if (!at) return
+    place.current?.seen(spotAt(l.chapters, window.scrollY, l.screen.height))
     const opening = l.chapters[0]
     /* The foods stay in the grass as the page moves on, so their names bow out rather than drift over its face. */
     const gone = window.scrollY - (opening.height - l.screen.height)
@@ -350,19 +355,32 @@ export function useShow(calm: boolean) {
   })
   useEffect(() => {
     let frame = 0
-    const onScroll = () => {
+    const keeper = (place.current = new PlaceKeeper())
+    const soon = () => {
       frame ||= requestAnimationFrame(() => {
         frame = 0
         follow()
       })
     }
-    onScroll()
+    const onScroll = () => {
+      // Turning the phone can move the page before anything has said that its layout changed.
+      if (layout.current && root.current?.clientWidth !== layout.current.screen.width) arrange()
+      keeper.scrolled()
+      soon()
+    }
+    const onTake = () => keeper.yield()
+    soon()
     window.addEventListener('scroll', onScroll, { passive: true })
+    const takes = ['touchmove', 'wheel', 'keydown', 'pointerdown'] as const
+    for (const name of takes) window.addEventListener(name, onTake, { passive: true })
     return () => {
       window.removeEventListener('scroll', onScroll)
+      for (const name of takes) window.removeEventListener(name, onTake)
       cancelAnimationFrame(frame)
+      keeper.yield()
+      place.current = null
     }
-  }, [follow])
+  }, [follow, arrange])
 
   useEffect(() => {
     enter()
