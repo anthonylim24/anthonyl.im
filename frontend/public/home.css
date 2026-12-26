@@ -81,7 +81,6 @@ img {
   border-radius: 4px;
   box-shadow: 0 1px #d5d2c8, 0 2px #aba99e, 0 3px #eeeae1, 0 4px #aba99e, 1px 5px 6px #23130530, 4px 12px 20px -8px #23130548;
 }
-.pastry { background: #d63817; object-fit: contain; padding: 5% }
 h2 { margin: 1.65rem 0 .7rem; font-size: clamp(1.7rem, 2.7vw, 2.45rem) }
 h2::after { content: '↗'; margin-left: .4em; font: 400 .5em system-ui; vertical-align: .35em }
 li p { font-size: .94rem }

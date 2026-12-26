@@ -40,7 +40,7 @@ Page changes use short native view transitions, including Back and Forward. The 
 |-------|----------|----------------|--------|--------|
 | `/` Lim | Sorbet studio: cream, night indigo | Fredoka / Inter | Coral | Squash, stretch and bounce |
 | `/lab` | Bone card, ink | Archivo / Fragment Mono | Ultramarine | Taut springs, ink dissolve |
-| `/littlebite` | Porcelain, painted blue on ivory | Bricolage Grotesque / DM Sans | Ultramarine | Stickers pressed on, peeled and turned |
+| `/littlebite` | A meadow in real-time 3D, porcelain panels over it | Bricolage Grotesque / DM Sans | Ultramarine | A creature on springs: its whole round body, eyes and topknot |
 | `/breathwork` | Cotton paper, ink-blue at night | Fraunces / Geist | The technique's pigment | Wet paint spreading at the pace of a breath |
 | `/trips` | Chart paper | Instrument Serif / Inter, Fragment Mono for data | Signal orange for chrome, the trip's own accent for identity | Camera flights, springy pins |
 
@@ -57,19 +57,21 @@ Code: `frontend/src/pages/Landing/`.
 
 ## Design Context: `/littlebite` — Little Bite landing page
 
-Code: `frontend/src/pages/LittleBite/`. The page advertises an iPhone food journal that is not out yet; it says "Coming soon" plainly and makes no claim the app's store listing does not.
+Code: `frontend/src/pages/LittleBite/`. The page advertises an iPhone food journal that is not out yet. In the app you keep a creature called Nib alive by logging meals, and it grows a coat out of what you eat. The page says "coming soon" plainly and claims nothing the app's own docs and privacy policy do not. Every word lives in `content.ts`.
 
-- **Material:** Porcelain. A blue floral plate frames the iPhone journal and reappears under earned stickers. Broad waves connect breakfast blue, toasted beige, dinner blue and mist on ivory. At night the header turns ultramarine and the journal sits on navy.
-- **Type:** Bricolage Grotesque ExtraBold for the wordmark, display lines and giant figures. DM Sans Medium and Bold for copy and controls.
-- **Accent:** ultramarine ink (`#1135AE`) and camera blue (`#103AD5`). The smiling bitten circle identifies the app.
-- **Stickers:** food cutouts generated for the page and credited as such in the footer (the croissant and latte are studio shots laid into the sample photo, the croissant on its emptied plate, so the Scan cuts like for like) with a baked white die-cut edge and a separate lift shadow, so lifting is opacity and transform only. Only the phone, stickers, name tags and small stamps lean; type, rules and fields sit level.
-- **Words:** one display line a section, at most one line of support, and no eyebrow taglines; a sentence that restates the picture beside it is cut. Level caps are app UI, leaning caps are stamps. Rules are 2px under a head and 1px between rows; fine print is 14px regular.
-- **Motion:** nothing on an idle page moves. A sticker is pressed on, peeled, carried, or a page is turned. Each set piece (the hero's sticker heap, the scroll-driven Scan, the playable Stick it on, the page turn) fits alone in one viewport, so what is touched and what answers are on screen together, and may hold one still invitation: a corner resting slightly lifted until first use.
-- **Light:** fields are flat; only lifted things show light. The hero's stickers are vinyl drawn in WebGL2 (a lazy chunk; the DOM stickers are the fallback): a quiet sheen that follows the pointer, and a real curl with paper backing when one is peeled.
-- **The visitor's day:** what is stuck on in Stick it on is printed back by the widgets and the closing mark (`foundation/visitorDay.ts`).
-- **Reduced motion:** every word, figure and sticker stays; travel, scale and scroll-pinning go. The only animation left is a 0.3 s fade.
-- **Layout shift:** every sticker's place is printed as a ghost before its image exists, and the giant settings sit in boxes of fixed height. The boot screen and browser chrome follow the hero in both themes.
-- **Anti-references:** no WebGL beyond the hero's sticker material, no glow or plastic glare, no tape or torn edges, no hype words. Do not borrow BreathFlow's Fraunces or the Trips atlas.
+- **A place, not a brochure.** One live meadow holds to the screen behind the whole page, and Nib is in it from the first screen to the last. The chapters are porcelain panels over it: beside Nib on a wide screen, under it on a phone. A panel never covers its face.
+- **The pitch is the first ten seconds.** Food stands in the grass as flat pictures. Touched, one swells into a solid thing, gets eaten in two bites, and its color runs through the fur from the mouth. Nothing has to be read first.
+- **The story:** feed it; a photo turns into food and the food into fur; a scrolled week grows a coat; three sample weeks show how trends explain it, a rough one included; five ages and some clothes; the app's places; privacy, at night, with Nib asleep; morning, and the call to action.
+- **Light:** the opening is lit for the visitor's own hour. After that the light belongs to the story and always travels the short way round the clock. Minutes around sunrise and sunset when no ink reads on the sky are skipped (`hours.ts`).
+- **Material:** warm ivory `#FFFBF0` by day, deep navy `#0C1A3D` where the scene is dark or the visitor's system is. Large corners, one soft shadow, no borders, no glass, no gradient behind type. Color comes from food, fur and sky.
+- **Type:** Bricolage Grotesque ExtraBold for headlines and for what Nib says, DM Sans for the rest.
+- **Accent:** ultramarine `#103AD5`, for the one main action on a screen.
+- **Voice:** Nib speaks in the first person, in short dry sentences, only in its bubble and the live region. The page speaks as the page. Food is never called bad and eating less is never praised.
+- **Food is solid.** No die-cut borders, tape or paper. Pictures and relief are baked by `frontend/scripts/littlebite/`.
+- **Screenshots:** `screens.ts` is the one list. A place without a real capture says "Screenshot to come". Never draw one.
+- **Without the show:** a painted still of the same scene loads first and stays where WebGL cannot run. Under reduced motion the scene is drawn once per change and nothing moves; feeding, ages, clothes and sample weeks still work. Everything is a real button or radio; "Pet Nib" appears when tabbed to.
+- **Performance:** the renderer is a lazy chunk started when the browser is idle, stops off screen and in hidden tabs, and thins fur and grass a step when frames run late (`nib/stage.ts`).
+- **Anti-references:** no cards in cards, icon-and-label grids, badges, stock phone mockups or emoji.
 
 ---
 
