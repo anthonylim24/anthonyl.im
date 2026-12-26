@@ -1,4 +1,4 @@
-import { layFace, layHairs, laySkin, PART, type Surface } from './body'
+import { layFace, layHairs, laySkin, OLD_PLEATS, PART, PLEATS, type Surface } from './body'
 import type { Dye } from './coat'
 import { Face } from './face'
 import { attribute, byteColor, clampedTexture, indices, ribbon, vertexArray, vertices, type GL, type Program, type View } from './gl'
@@ -16,6 +16,8 @@ const HAIR_STEPS = 3
 const FACE_CELLS = 20
 /** Hairs given their color in one frame, so a new coat never costs a dropped one. */
 const HAIRS_PER_FRAME = 20_000
+/** Added to when a hair changes, it makes the change a fade. */
+const FADES = 1e5
 
 const CREAM = rgb('#FFC696')
 const COCOA = rgb('#66473A')
@@ -44,7 +46,7 @@ const color: Vec3 = [0, 0, 0]
 const other: Vec3 = [0, 0, 0]
 
 /** The pleat an arm hangs from. */
-const SLEEVE = 2
+const sleeve = (pleats: number) => (pleats === OLD_PLEATS ? 3 : 2)
 /** The pale front: the face and belly, which no food ever colors. */
 function pale(x: number, y: number, z: number, wobble: number) {
   if (z < 0) return 0
@@ -55,7 +57,7 @@ function pale(x: number, y: number, z: number, wobble: number) {
 
 /** The color at a place on the creature, left in `color`. Returns the food that gave it. */
 function paint(nib: Nib, s: Surface, i: number, tone: number): Dye | null {
-  const { coat } = nib
+  const { coat, pleats } = nib
   const [A, B, C] = coat.pigments
   const o = i * 4
   const [x, y, z, part] = [s.at[o], s.at[o + 1], s.at[o + 2], s.at[o + 3]]
@@ -66,13 +68,13 @@ function paint(nib: Nib, s: Surface, i: number, tone: number): Dye | null {
   }
   if (part === PART.armL || part === PART.armR) {
     /* A sleeve is cut from the pleat it hangs from. */
-    copy(color, coat.on(part === PART.armL ? -SLEEVE : SLEEVE)?.color ?? A)
+    copy(color, coat.on(sleeve(pleats) * (part === PART.armL ? -1 : 1), pleats)?.color ?? A)
     if (coat.dyes.length === 1) mixInto(color, A, 0.75)
     mixInto(color, COCOA, smooth(-0.2, -0.3, y + wobble))
     return null
   }
-  const pleat = s.pleat[i]
-  const dye = coat.on(pleat)
+  const pleat = part === PART.body ? (s.pleat[i] * pleats) / PLEATS : s.pleat[i]
+  const dye = coat.on(pleat, pleats)
   const newest = coat.dyes.length > 1 && dye === coat.dyes[coat.dyes.length - 1]
   if (part !== PART.body) {
     copy(color, B)
@@ -84,7 +86,7 @@ function paint(nib: Nib, s: Surface, i: number, tone: number): Dye | null {
   /* Each pleat keeps its food's color up to the crease, and they run together where the folds flatten out. */
   const near = Math.round(pleat)
   const off = pleat - near
-  const next = coat.on(near + Math.sign(off || 1))
+  const next = coat.on(near + Math.sign(off || 1), pleats)
   copy(color, dye?.color ?? A)
   if (coat.dyes.length === 1) mixInto(color, A, 0.75)
   if (next !== dye) {
@@ -118,10 +120,13 @@ export class Painter {
   private readonly brushAt = new Float32Array(32)
   private readonly brushBy = new Float32Array(32)
   private worn = -1
+  private pleats = 0
   /** How far a coat being put on has got, in hairs. */
   private cursor = 0
   private began = 0
   private growing = false
+  /** The same coat on other pleats: it fades from one to the other. */
+  private moving = false
 
   constructor(gl: GL, programs: CreaturePrograms) {
     this.gl = gl
@@ -141,6 +146,8 @@ export class Painter {
       attribute(gl, 7, 4, 1)
       vertices(gl, hairs.comb)
       attribute(gl, 8, 4, 1)
+      vertices(gl, hairs.old)
+      attribute(gl, 9, 4, 1)
     })
     this.hairs = this.strands(hairs, this.furArray, 3, 1)
 
@@ -151,6 +158,8 @@ export class Painter {
       attribute(gl, 0, 4)
       vertices(gl, skin.n)
       attribute(gl, 4, 4)
+      vertices(gl, skin.old)
+      attribute(gl, 5, 4)
       indices(gl, skin.index)
     })
     this.skin = this.strands(skin, this.skinArray, 1, 0)
@@ -200,9 +209,12 @@ export class Painter {
   /** Gives every hair its color. A new one pours from the topknot down the pleats, over a few frames. */
   dress(nib: Nib) {
     const { coat } = nib
-    if (coat.version !== this.worn) {
+    if (coat.version !== this.worn || nib.pleats !== this.pleats) {
       /* The first coat goes on whole: there is none under it to grow through. */
-      this.growing = coat.growing && this.worn >= 0
+      const same = coat.version === this.worn
+      this.moving = same && !nib.calm
+      this.growing = this.moving || (!same && coat.growing && this.worn >= 0)
+      this.pleats = nib.pleats
       this.worn = coat.version
       this.cursor = 0
       this.began = nib.t
@@ -230,7 +242,7 @@ export class Painter {
         from[o + 1] = to[o + 1]
         from[o + 2] = to[o + 2]
         from[o + 3] = to[o + 3]
-        since[i] = this.began + 0.1 + run[i] * 1.15 + (hairs ? tone[o + 2] * 0.12 : 0)
+        since[i] = this.moving ? FADES + this.began + 0.1 : this.began + 0.1 + run[i] * 1.15 + (hairs ? tone[o + 2] * 0.12 : 0)
       } else {
         since[i] = -99
       }
@@ -263,6 +275,7 @@ export class Painter {
     program.num('uTuft', nib.tuft)
     program.num('uMelt', nib.melt)
     program.num('uTall', nib.tall)
+    program.num('uOld', nib.old)
     program.num('uPerk', clamp(p.perk.v, -1.2, 1.6))
     program.num('uWrap', nib.wrapped ? 1 : 0)
     program.num('uHat', nib.hatted ? 0.13 : 0)

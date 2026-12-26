@@ -104,7 +104,7 @@ vec3 haze(vec3 c, float d) {
  * topknot's droop. `seat` in nib.ts does the same to whatever is pinned to the body. */
 const FURSHAPE = HEAD + PROJ + BODY + /* glsl */ `
 
-uniform float uDecay, uBelly, uCheek, uCheekS, uFluff, uTuft, uMelt, uPerk, uTip, uClose, uHat, uTall;
+uniform float uDecay, uBelly, uCheek, uCheekS, uFluff, uTuft, uMelt, uPerk, uTip, uClose, uHat, uTall, uOld;
 uniform vec2 uLean;
 uniform vec4 uMouth, uEyes;
 const vec2 EYE = vec2(0.30, 0.167);
@@ -122,6 +122,19 @@ float loose_ = 0.0;
 vec3 gather(vec3 p) {
   float r = length(p.xz), w = step(0.001, uHat) * smoothstep(0.02, 0.26, r) * smoothstep(0.02, 0.1, loose_);
   return vec3(p.x, p.y + loose_ * w, p.z) - vec3(p.x, 0.0, p.z) / max(r, 0.01) * 0.13 * w;
+}
+/* An elder's pleats are more and deeper, and laid beside the others: where this place is on them, and which way it faces. */
+void aged(vec4 old, int part, inout vec3 at, inout vec4 n, inout vec3 lock) {
+  if (part > 0 || uOld < 0.001)
+    return;
+  float swell = mix(1.0, fract(old.w) * 2.0, uOld);
+  at.xz *= swell;
+  lock.xz *= swell;
+  n = vec4(normalize(mix(n.xyz, old.xyz, uOld)), mix(n.w, floor(old.w) / 63.0, uOld));
+}
+/* The sun does not reach the bottom of a crease as deep as an elder's. */
+float creased(float fold, int part) {
+  return part > 0 ? 1.0 : mix(1.0, smoothstep(-0.1, 1.0, fold), 0.7 * uOld);
 }
 vec3 live(vec3 p, int part) {
   if (part == 0) {
@@ -188,7 +201,7 @@ float castOn(vec3 p, int self) {
 float ao(vec3 p, vec3 n, float fold, int part) {
   float a = mix(1.0, 0.46, smoothstep(-0.45, -1.10, p.y) * (0.6 - 0.4 * n.y));
   /* The gaps between a rope's rolls stay warm. */
-  a *= mix(part == 2 ? 0.62 : 0.34, 1.0, smoothstep(0.0, 0.62, fold));
+  a *= mix(part == 2 ? 0.62 : 0.34, 1.0, smoothstep(0.0, part == 0 ? 0.62 + 0.33 * uOld : 0.62, fold));
   if (part == 0)
     for (int i = 3; i < 7; i++) {
       vec3 q = transpose(mat3(M[i])) * (p - M[i][3].xyz) / dot(M[i][1].xyz, M[i][1].xyz) / rad[i];
@@ -219,6 +232,7 @@ layout(location = 5) in float aT;
 layout(location = 6) in vec3 aLock;
 layout(location = 7) in vec4 aN;
 layout(location = 8) in vec4 aComb;
+layout(location = 9) in vec4 aOld;
 uniform vec4 brush[8];
 uniform vec4 brushV[8];
 uniform vec3 uSway;
@@ -241,7 +255,10 @@ const vec4 K[6] = vec4[6](vec4(0.094, 0.0100, 0.002, 0.80), vec4(0.096, 0.0104, 
 void main() {
   int part = int(aAt.w + 0.5);
   loose_ = max(0.0, aAt.w - float(part));
-  vec3 q0 = aAt.xyz;
+  vec3 at = aAt.xyz, lock_ = aLock;
+  vec4 fold_n = aN;
+  aged(aOld, part, at, fold_n, lock_);
+  vec3 q0 = at;
   float g = uTime - aT;
   bool on = g > 0.0;
   vec4 cc = on ? aB : aA;
@@ -281,11 +298,11 @@ void main() {
     comb = normalize(mix(comb, vec3(normalize(eye / uEyes.zw + 1e-4) * vec2(sign(q0.x), 1.0), 0.0), round_ * 0.92));
     comb = normalize(mix(comb, vec3(normalize(gape + 1e-4), 0.0), lip * 0.85));
     parted = max(round_, lip);
-    L *= mix(1.0, 0.7, smoothstep(-0.72, -0.97, q0.y)) * mix(1.0, 0.5, smoothstep(0.70, 0.98, q0.y)) * mix(0.72, 1.0, aN.w);
+    L *= mix(1.0, 0.7, smoothstep(-0.72, -0.97, q0.y)) * mix(1.0, 0.5, smoothstep(0.70, 0.98, q0.y)) * mix(0.72 - 0.34 * uOld, 1.0, fold_n.w);
     pinkc = front * smoothstep(0.150, 0.088, b + (aRnd.x - 0.5) * 0.030) * (0.66 + 0.22 * uBlush);
     rim = front * smoothstep(1.35, 0.9, e) * seen;
   } else if (part < 3)
-    L *= mix(0.8, 1.0, aN.w) * (guard ? mix(1.0, uTuft, 0.6) : mix(1.0, uTuft, aRnd.y * aRnd.y));
+    L *= mix(0.8, 1.0, fold_n.w) * (guard ? mix(1.0, uTuft, 0.6) : mix(1.0, uTuft, aRnd.y * aRnd.y));
   float band = part == 0 && uWrap > 0.5 ? wrapped(q0) : 9.0;
   L *= mix(0.1, 1.0, band > 0.0 ? smoothstep(0.75, 1.15, band) : smoothstep(-0.55, -0.95, band));
   /* A sole is a smooth pad, and the pile thins into it. */
@@ -294,7 +311,7 @@ void main() {
   L *= 1.0 + uDecay * (guard ? 0.75 : 0.22) * (part == 0 ? smoothstep(-0.95, -0.55, q0.y) : 1.0);
   mat3 R = mat3(M[part]);
   float sc = length(R[1]);
-  vec3 rr = part > 2 ? rad[part] : vec3(1.0), q = live(q0 * rr, part), n0 = part > 2 ? aN.xyz / rr : liveN(aN.xyz, q0, part);
+  vec3 rr = part > 2 ? rad[part] : vec3(1.0), q = live(q0 * rr, part), n0 = part > 2 ? fold_n.xyz / rr : liveN(fold_n.xyz, q0, part);
   vec3 base = (M[part] * vec4(q, 1.0)).xyz, n = joined(normalize(R * n0), q0, base, part);
   /* Seen edge on, the pile stands up longer, finer and looser, which is what makes an outline soft. */
   float edge = pow(1.0 - abs(dot(n, normalize(vec3(0.0, 0.0, cam.w) - base))), 2.2) * (part > 4 ? 0.35 : part > 0 && part < 3 ? 0.5 : 1.0);
@@ -304,8 +321,8 @@ void main() {
   tang /= max(length(tang), 0.2);
   float dr = min(0.95, k.w + uDecay * 0.3 + near * 0.18) * (1.0 - edge * 0.1);
   vec3 a1 = normalize(cross(n, vec3(0.31, 0.9, 0.2))), a2 = cross(n, a1);
-  vec3 f = normalize(n * (1.0 - dr * 0.55) + tang * dr +
-                     (a1 * (aRnd.y - 0.5) + a2 * (aRnd.z - 0.5)) * mix(mix(0.62, 0.36, near), 0.16, max(parted, calm * 0.75)) * (1.0 + uDecay * 0.9 * (1.0 - parted)));
+  vec3 f = normalize(n * (1.0 - dr * 0.55) * (part == 0 ? mix(1.0 - 0.6 * uOld, 1.0, fold_n.w * fold_n.w) : 1.0) + tang * dr +
+                     (a1 * (aRnd.y - 0.5) + a2 * (aRnd.z - 0.5)) * mix(mix(part == 0 ? 0.62 - 0.3 * uOld : 0.62, 0.36, near), 0.16, max(parted, calm * 0.75)) * (1.0 + uDecay * 0.9 * (1.0 - parted)));
   vec3 bend = vec3(0.0, -1.0, 0.0) * (0.06 + dr * 0.18) * L + uSway * (0.5 + aRnd.x * 0.6) * min(1.0, L * 6.0);
   float gust =
       sin(uTime * 1.25 + base.x * 2.2 - base.y * 1.1) + 0.5 * sin(uTime * 2.9 + base.x * 5.0 + base.y * 4.0);
@@ -323,7 +340,7 @@ void main() {
 
   /* Tips gather into locks. */
 
-  vec3 cb = (M[part] * vec4(live(aLock * rr, part), 1.0)).xyz;
+  vec3 cb = (M[part] * vec4(live(lock_ * rr, part), 1.0)).xyz;
   vec3 pull = cb - base;
   pull -= n * dot(pull, n);
   float cl = min(0.8, mix(0.26, 0.08, near) + uDecay * 0.42) * (1.0 - parted) * (guard ? 0.5 : 1.0) * (1.0 - edge * 0.75);
@@ -336,7 +353,7 @@ void main() {
     p2 = p + (p - (AT(0.8)));
   vec3 T = normalize(p2 - p + 1e-6), V = normalize(vec3(0.0, 0.0, cam.w) - p),
        side = normalize(cross(T, V) + 1e-6);
-  float w = k.y * uWidth * sc * (part == 2 ? 1.35 : 1.0) * (1.0 - t * t * 0.45) * (0.75 + aRnd.y * 0.5) * (guard ? 0.66 : 1.0) * mix(1.0, 0.62, near) * (1.0 - edge * 0.5);
+  float w = k.y * uWidth * sc * (part == 2 ? 1.35 : part == 0 ? 1.0 + 0.25 * uOld * (1.0 - edge) : 1.0) * (1.0 - t * t * 0.45) * (0.75 + aRnd.y * 0.5) * (guard ? 0.66 : 1.0) * mix(1.0, 0.62, near) * (1.0 - edge * 0.5);
   w = max(w * mix(0.4, 1.0, pad), 0.55 / cam.z);
   p += side * aV.y * w * step(0.001, L);
   gl_Position = proj(p);
@@ -344,24 +361,24 @@ void main() {
     cc.rgb = mix(aA.rgb, aB.rgb, min(1.0, g * 1.2));
   /* The wet edge of a new dye is its strongest. */
   float wet = on && !fade ? 1.0 - smoothstep(0.0, 0.9, g) : 0.0;
-  vec3 c = cc.rgb * (0.94 + 0.055 * calm + aRnd.z * 0.11 * (1.0 - calm)) * (1.0 + wet * 0.35);
+  vec3 c = cc.rgb * (0.94 + 0.055 * calm + aRnd.z * 0.11 * (1.0 - max(calm, part == 0 ? 0.6 * uOld : 0.0))) * (1.0 + wet * 0.35);
   c = mix(c, vec3(0.96, 0.43, 0.38), pinkc);
   c *= 1.0 - 0.2 * rim;
   /* A crease holds more dye than a ridge. */
-  c = mix(c * c * 1.02, c, mix(part == 2 ? 0.72 : 0.35, 1.0, aN.w));
+  c = mix(c * c * 1.02, c, mix(part == 2 ? 0.72 : 0.35 + 0.08 * uOld, 1.0, fold_n.w));
   vC = c;
   vN = n;
   vT = T;
   vP = p;
   vt = t;
-  vV = max(near, calm);
+  vV = max(max(near, calm), part == 0 ? uOld : 0.0);
   vA = aV.y;
   vI = aRnd.x * 91.0 + aRnd.y * 37.0;
   vS = kind == 2 || kind == 4 ? 0.8 : 0.5;
-  vL = castOn(base + n * 0.05, part);
-  vG = ao(base, n, aN.w, part) * (guard ? 1.1 : 1.0);
+  vL = castOn(base + n * 0.05, part) * creased(fold_n.w, part);
+  vG = ao(base, n, fold_n.w, part) * (guard ? 1.1 - 0.1 * uOld : 1.0);
   vG *= mix(0.55, 1.0, smoothstep(0.9, 1.5, -band) + step(-0.9, band));
-  vF = lamp(aAt.xyz, n, part);
+  vF = lamp(at, n, part);
 }
 `, HEAD + /* glsl */ `
 in vec3 vC, vN, vT, vP;
@@ -411,25 +428,29 @@ layout(location = 1) in vec4 aA;
 layout(location = 2) in vec4 aB;
 layout(location = 3) in float aT;
 layout(location = 4) in vec4 aN;
+layout(location = 5) in vec4 aOld;
 out vec3 vC, vN, vP;
 out float vG, vL, vF;
 out vec3 vQ;
 void main() {
   int part = int(aAt.w + 0.5);
   loose_ = max(0.0, aAt.w - float(part));
+  vec3 at = aAt.xyz, lock_ = at;
+  vec4 fold_n = aN;
+  aged(aOld, part, at, fold_n, lock_);
   float g = clamp((uTime - aT) * 2.0, 0.0, 1.0);
   g = aT > 5e4 ? clamp(uTime - (aT - 1e5), 0.0, 1.0) : g;
   vC = mix(aA.rgb, aB.rgb, g);
   vec3 rr = part > 2 ? rad[part] : vec3(1.0);
-  vN = normalize(mat3(M[part]) * (part > 2 ? aN.xyz / rr : liveN(aN.xyz, aAt.xyz, part)));
-  vec3 p = (M[part] * vec4(live(aAt.xyz * rr, part), 1.0)).xyz;
+  vN = normalize(mat3(M[part]) * (part > 2 ? fold_n.xyz / rr : liveN(fold_n.xyz, at, part)));
+  vec3 p = (M[part] * vec4(live(at * rr, part), 1.0)).xyz;
   p -= vN * 0.006;
-  vN = joined(vN, aAt.xyz, p, part);
+  vN = joined(vN, at, p, part);
   vP = p;
-  vQ = vec3(aAt.xyz) + vec3(0.0, 0.0, part == 0 ? 0.0 : -9.0);
-  vL = castOn(p + vN * 0.03, part);
-  vG = ao(p, vN, aN.w, part);
-  vF = lamp(aAt.xyz, vN, part);
+  vQ = vec3(at) + vec3(0.0, 0.0, part == 0 ? 0.0 : -9.0);
+  vL = castOn(p + vN * 0.03, part) * creased(fold_n.w, part);
+  vG = ao(p, vN, fold_n.w, part);
+  vF = lamp(at, vN, part);
   gl_Position = proj(p);
 }
 `,

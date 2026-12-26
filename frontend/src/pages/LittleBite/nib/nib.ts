@@ -1,5 +1,5 @@
 import { ACTS, FACES, type ActName, type Mood, type Pose } from './acts'
-import { COIL, DEPTH, facing, form, PART, TIE, TIPS } from './body'
+import { COIL, DEPTH, facing, form, OLD_PLEATS, PART, PLEATS, TIE, TIPS } from './body'
 import { Coat, type Morsel } from './coat'
 import { all, apply, clamp, dot, lerp, move, norm, size, smooth, Spring, TAU, turn, type Mat4, type Vec3 } from './math'
 
@@ -105,6 +105,8 @@ export class Nib {
   hatted = false
   /** A scarf presses its fur down. */
   wrapped = false
+  /** How far its pleats have become an elder's. */
+  old = 0
   /** Holds still: every spring is where it is going, and nothing breathes. */
   calm: boolean
   private untilBlink = 2
@@ -273,6 +275,7 @@ export class Nib {
     const tied = this.seat(TIE)
     const knot = build('knot')
     const rope = build('rope')
+    this.old = rope
     M[PART.tie] = all(body, move(...tied), turn(p.nod.v * 0.2, 0, -p.lean.v * 0.2), size(knot))
     R[PART.tie] = [1, 1, 1]
     M[PART.knot] = all(M[PART.tie], size(Math.max(0.001, 1 - rope)))
@@ -296,6 +299,11 @@ export class Nib {
   get eyes(): readonly [number, number, number, number] {
     const { p, R } = this
     return [clamp(p.gx.v, -1.4, 1.4) * 0.016, clamp(p.gy.v, -1.4, 1.4) * 0.014, R[PART.eyeL][0], Math.max(0.012, R[PART.eyeL][1])]
+  }
+
+  /** How many pleats it has, or is growing. */
+  get pleats() {
+    return this.p.age.to > BUILDS.length - 1.5 ? OLD_PLEATS : PLEATS
   }
 
   get melt() {

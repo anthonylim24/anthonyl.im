@@ -6,6 +6,8 @@ export const PARTS = 11
 
 /** Folds around the body, gathered at the top. */
 export const PLEATS = 12
+/** An elder has more of them. They wind the same way, so a place on pleat `p` is on `p * OLD_PLEATS / PLEATS` of these. */
+export const OLD_PLEATS = 14
 /** How deep the body is for its width. */
 export const DEPTH = 0.88
 /** Where the topknot is tied. */
@@ -23,50 +25,64 @@ export interface Spot {
   pleat: number
   /** 0 at the top of the topknot and 1 underneath: how far a new color has to run. */
   run: number
+  /** The same place on an elder, whose pleats fall elsewhere: `swell` is how much farther out it is. */
+  old?: { n: Vec3; fold: number; swell: number }
 }
 
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 
-/** Where a direction falls among the pleats. They wind a little as they climb to the tie. */
-function pleatAt(d: Vec3) {
+/** How far around the tie a direction falls, in turns. The pleats wind a little as they climb to it. */
+function woundAt(d: Vec3) {
   const around = Math.atan2(d[0], d[2])
-  const wound = around + 0.62 * smooth(0.15, 1, d[1]) ** 1.4 + 0.07 * Math.sin(around * 3 + 1) + 0.05 * Math.sin(around * 5)
-  return (wound / TAU) * PLEATS
+  return (around + 0.62 * smooth(0.15, 1, d[1]) ** 1.4 + 0.07 * Math.sin(around * 3 + 1) + 0.05 * Math.sin(around * 5)) / TAU
 }
 const ridge = (pleat: number) => Math.abs(Math.cos(pleat * Math.PI)) ** 0.62
 /** The folds are deepest under the tie and gone by the middle, sooner over the face. */
-const FOLD = 0.23
-function depthOf(d: Vec3) {
+function foldsAt(d: Vec3) {
   const front = smooth(0.35, 0.9, d[2])
-  return FOLD * smooth(lerp(-0.35, 0.18, front), lerp(0.75, 0.86, front), d[1])
+  return smooth(lerp(-0.35, 0.18, front), lerp(0.75, 0.86, front), d[1])
 }
+const FOLD = 0.23
+/** An elder's are deeper. */
+const OLD_FOLD = 0.26
 
-/** The body's surface in a direction: round, wider below, drawn up into folds at the top. */
-export function form(d: Vec3): Vec3 {
+/** The body's surface in a direction, before and after it is an elder: round, wider below, drawn up into folds at the top. */
+function forms(d: Vec3): readonly [Vec3, Vec3] {
   const [x, y, z] = d
-  const deep = depthOf(d)
-  const wide = (0.98 + 0.12 * smooth(0.1, -0.7, y) - 0.06 * smooth(0.05, 0.6, y) - 0.36 * smooth(0.72, 1, y) ** 1.6) * (1 + deep * (ridge(pleatAt(d)) - 0.68))
+  const [wound, folds] = [woundAt(d), foldsAt(d)]
+  const girth = 0.98 + 0.12 * smooth(0.1, -0.7, y) - 0.06 * smooth(0.05, 0.6, y) - 0.36 * smooth(0.72, 1, y) ** 1.6
   const up = y < 0 ? -(1 - (1 + y) ** 1.16) : y + 0.1 * smooth(0.8, 1, y)
-  return [x * wide, up, z * wide * DEPTH]
+  const at = (deep: number, pleats: number): Vec3 => {
+    const wide = girth * (1 + deep * folds * (ridge(wound * pleats) - 0.68))
+    return [x * wide, up, z * wide * DEPTH]
+  }
+  return [at(FOLD, PLEATS), at(OLD_FOLD, OLD_PLEATS)]
 }
+export const form = (d: Vec3): Vec3 => forms(d)[0]
 
 function bodySpot(d: Vec3): Spot {
   const a = norm(cross(d, Math.abs(d[1]) > 0.98 ? [1, 0, 0] : [0, 1, 0]))
   const b = cross(a, d)
   const e = 0.004
-  const step = (v: Vec3, k: number) => form(norm([d[0] + v[0] * k, d[1] + v[1] * k, d[2] + v[2] * k]))
-  let n = norm(cross(less(step(b, e), step(b, -e)), less(step(a, e), step(a, -e))))
-  if (dot(n, d) < 0) n = n.map((v) => -v) as Vec3
-  const pleat = pleatAt(d)
-  const deep = depthOf(d)
-  const at = form(d)
+  const step = (v: Vec3, k: number) => forms(norm([d[0] + v[0] * k, d[1] + v[1] * k, d[2] + v[2] * k]))
+  const [up, low, left, right] = [step(b, e), step(b, -e), step(a, e), step(a, -e)]
+  const normal = (old: 0 | 1) => {
+    const n = norm(cross(less(up[old], low[old]), less(left[old], right[old])))
+    return dot(n, d) < 0 ? (n.map((v) => -v) as Vec3) : n
+  }
+  const [wound, folds] = [woundAt(d), foldsAt(d)]
+  const [at, old] = forms(d)
   /* The pile falls from the tie, and fans out from between the eyes over the face. */
-  const down = less(step(b, -e), step(b, e))
+  const down = less(low[0], up[0])
   const fan: Vec3 = [d[0], d[1] - 0.12, 0]
   const front = smooth(0.6, 0.9, d[2]) * smooth(0.55, 0.2, d[1])
   const comb = norm(mix3(norm(down), norm(fan), front * 0.4))
-  return { at, n, comb, fold: 1 - (deep / FOLD) * (1 - ridge(pleat)), pleat, run: 0.3 + 0.7 * (1 - (at[1] + 1) / 2) }
+  const fold = (pleats: number) => 1 - folds * (1 - ridge(wound * pleats))
+  return {
+    at, n: normal(0), comb, fold: fold(PLEATS), pleat: wound * PLEATS, run: 0.3 + 0.7 * (1 - (at[1] + 1) / 2),
+    old: { n: normal(1), fold: fold(OLD_PLEATS), swell: Math.hypot(old[0], old[2]) / Math.max(1e-6, Math.hypot(at[0], at[2])) },
+  }
 }
 
 /* ── The topknot ─────────────────────────────────────────────── */
@@ -225,11 +241,13 @@ export interface Surface {
   lock: Float32Array<ArrayBuffer>
   pleat: Float32Array
   run: Float32Array
+  /** An elder's normal. The whole part of the last number is its fold, of 63, and the fraction is half its swell. */
+  old: Float32Array<ArrayBuffer>
 }
 
 const surface = (count: number): Surface => {
   const four = () => new Float32Array(count * 4)
-  return { count, at: four(), n: four(), comb: four(), tone: four(), lock: new Float32Array(count * 3), pleat: new Float32Array(count), run: new Float32Array(count) }
+  return { count, at: four(), n: four(), comb: four(), tone: four(), lock: new Float32Array(count * 3), pleat: new Float32Array(count), run: new Float32Array(count), old: four() }
 }
 function put(s: Surface, i: number, spot: Spot, part: number, long: number) {
   s.at.set([...spot.at, part], i * 4)
@@ -237,6 +255,7 @@ function put(s: Surface, i: number, spot: Spot, part: number, long: number) {
   s.comb.set([...spot.comb, long], i * 4)
   s.pleat[i] = spot.pleat
   s.run[i] = spot.run
+  if (spot.old) s.old.set([...spot.old.n, Math.round(spot.old.fold * 63) + spot.old.swell / 2], i * 4)
 }
 
 /** Points spread evenly over a sphere. `part` of it when `low` is above −1. */

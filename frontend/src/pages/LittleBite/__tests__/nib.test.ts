@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { tipped } from '../nib/wear'
 import { ACTS, FACES, type ActName, type Pose } from '../nib/acts'
-import { facing, form, layHairs, PLEATS, TIPS } from '../nib/body'
+import { facing, form, layHairs, OLD_PLEATS, PLEATS, TIPS } from '../nib/body'
 import { Coat, pigment, wears, type Morsel } from '../nib/coat'
 import { lightAt } from '../nib/light'
 import { apply, Spring, type Vec3 } from '../nib/math'
@@ -24,6 +24,16 @@ describe('the coat', () => {
     expect(g).toBeGreaterThan(Math.max(r, b) + 20)
     coat.wear([], false)
     expect(coat.pigments).toEqual(own)
+  })
+
+  it('gives an elder fourteen pleats, each with one food all the way round, in the order the dozen had', () => {
+    for (let foods = 1; foods <= OLD_PLEATS; foods++) {
+      const worn = Array.from({ length: OLD_PLEATS }, (_, pleat) => wears(pleat, foods, OLD_PLEATS))
+      expect(new Set(worn).size).toBe(foods)
+      expect(wears(-3, foods, OLD_PLEATS)).toBe(worn[OLD_PLEATS - 3])
+      expect(wears(7, foods, OLD_PLEATS)).toBe(wears(-7, foods, OLD_PLEATS))
+      if (foods <= PLEATS / 2) for (const pleat of [-2, -1, 0, 1, 2]) expect(wears(pleat, foods, OLD_PLEATS)).toBe(wears(pleat, foods))
+    }
   })
 
   it('gives every food in a dozen a pleat of its own, and never takes one from a newer food', () => {
@@ -177,6 +187,31 @@ describe('the creature', () => {
         }
       }
     }
+  })
+
+  it('has an elder\'s pleats laid beside the others: deeper, fourteen of them, and none on the belly', () => {
+    const { at, n, old, count } = layHairs(20000)
+    let [deepest, creases] = [1, 0]
+    for (let i = 0; i < count; i++) {
+      if (at[i * 4 + 3] !== PART.body) continue
+      const fold = Math.floor(old[i * 4 + 3]) / 63
+      const swell = (old[i * 4 + 3] % 1) * 2
+      expect(Math.hypot(...old.subarray(i * 4, i * 4 + 3))).toBeCloseTo(1, 4)
+      expect(fold).toBeGreaterThanOrEqual(0)
+      expect(fold).toBeLessThanOrEqual(1)
+      expect(swell).toBeGreaterThan(0.7)
+      expect(swell).toBeLessThan(1.35)
+      if (at[i * 4 + 1] < -0.4) expect([swell, fold]).toEqual([expect.closeTo(1, 3), expect.closeTo(n[i * 4 + 3], 1)])
+      deepest = Math.min(deepest, fold)
+      if (fold < 0.5) creases++
+    }
+    expect(deepest).toBeLessThan(0.1)
+    expect(creases).toBeGreaterThan(200)
+    const nib = new Nib(true)
+    expect(nib.pleats).toBe(PLEATS)
+    nib.p.age.v = nib.p.age.to = 4
+    nib.pose()
+    expect([nib.pleats, nib.old]).toEqual([OLD_PLEATS, 1])
   })
 
   it('swaps its first topknot for the rope as it becomes an elder', () => {

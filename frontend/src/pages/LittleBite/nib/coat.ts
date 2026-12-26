@@ -1,4 +1,4 @@
-import { PLEATS } from './body'
+import { OLD_PLEATS, PLEATS } from './body'
 import { clamp, rgb, type Vec3 } from './math'
 
 /** The fur a food grows. The order is the shader's. */
@@ -38,15 +38,16 @@ export function pigment(hex: string): Vec3 {
 }
 
 /** Pleats in the order foods claim them: the front one first, then out to either side. */
-const RANK = Array.from({ length: PLEATS }, (_, i) => {
-  const from = i > PLEATS / 2 ? i - PLEATS : i
+const ranks = (pleats: number) => Array.from({ length: pleats }, (_, i) => {
+  const from = i > pleats / 2 ? i - pleats : i
   return from > 0 ? from * 2 - 1 : -from * 2
 })
+const [RANK, OLD_RANK] = [ranks(PLEATS), ranks(OLD_PLEATS)]
 /** Which of the foods a pleat wears. The first food has them all, and each one after claims its share for good. */
-export function wears(pleat: number, foods: number): number {
-  const rank = RANK[((Math.round(pleat) % PLEATS) + PLEATS) % PLEATS]
+export function wears(pleat: number, foods: number, pleats = PLEATS): number {
+  const rank = (pleats === PLEATS ? RANK : OLD_RANK)[((Math.round(pleat) % pleats) + pleats) % pleats]
   for (let j = foods - 1; j > 0; j--) {
-    const of = j < PLEATS ? 2 ** (Math.floor(Math.log2(j)) + 1) : PLEATS
+    const of = j < pleats ? 2 ** (Math.floor(Math.log2(j)) + 1) : pleats
     if (rank % of === j % of) return j
   }
   return 0
@@ -76,8 +77,8 @@ export class Coat {
   }
 
   /** The food a pleat is dyed with, or null on a coat of its own. */
-  on(pleat: number): Dye | null {
-    return this.dyes[wears(pleat, this.dyes.length)] ?? null
+  on(pleat: number, pleats = PLEATS): Dye | null {
+    return this.dyes[wears(pleat, this.dyes.length, pleats)] ?? null
   }
 }
 
