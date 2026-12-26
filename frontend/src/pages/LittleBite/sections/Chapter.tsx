@@ -61,7 +61,8 @@ const styles = stylex.create({
     paddingTop: { default: '32svh', [WIDE]: '32px', [SIDE]: '12px' },
     paddingBottom: { default: '12px', [WIDE]: '32px' },
   },
-  right: { justifyContent: { default: 'center', [BESIDE]: 'flex-end' } },
+  /* On a phone on its side they are all on the left: a creature that changed sides would pass behind them. */
+  right: { justifyContent: { default: 'center', [WIDE]: 'flex-end', [SIDE]: 'flex-start' } },
   panel: {
     width: '100%',
     maxWidth: { default: '560px', [WIDE]: 'min(42vw, 560px)', [SIDE]: '54vw' },

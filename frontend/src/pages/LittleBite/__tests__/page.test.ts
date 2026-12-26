@@ -152,11 +152,9 @@ describe('where the creature stands', () => {
   it.each([[568, 320], [667, 375], [844, 390], [932, 430]])('stands beside the words on a phone on its side, %i × %i', (w, h) => {
     const screen = { width: w, height: h, canvas: h, wide: true, sideways: true }
     for (const id of ids) {
-      const left = id === 'week' || id === 'grow' ? w * 0.46 - 20 : 20
-      const panel = id === 'hero' ? { left: 0, top: 58, width: w * 0.54, height: 260 } : { left, top: 12, width: w * 0.54, height: 480 }
+      const panel = id === 'hero' ? { left: 0, top: 58, width: w * 0.54, height: 260 } : { left: 20, top: 12, width: w * 0.54, height: 480 }
       const { x, y, R } = placeFor({ id, panel }, screen)
-      const clear = left > 20 ? panel.left - x - R : x - R - (panel.left + panel.width)
-      expect(clear, id).toBeGreaterThan(0)
+      expect(x - R - (panel.left + panel.width), id).toBeGreaterThan(0)
       expect(x - R * 1.3, id).toBeGreaterThan(-1)
       expect(x + R * 1.3, id).toBeLessThan(w + 1)
       expect(y - R * (id === 'grow' ? 3 : 1.75), id).toBeGreaterThan(0)

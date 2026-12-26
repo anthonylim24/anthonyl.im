@@ -13,7 +13,6 @@ import type { Show } from '../useShow'
 const WIDE = '@media (min-width: 960px)'
 /* A phone on its side: too short for words under the creature, so they stand beside it. The same shape as `SIDEWAYS` in chapters.ts. */
 const SIDE = '@media (min-width: 560px) and (max-width: 959.98px) and (max-height: 500px)'
-const BESIDE = '@media (min-width: 960px), (min-width: 560px) and (max-width: 959.98px) and (max-height: 500px)'
 const CALM = '@media (prefers-reduced-motion: reduce)'
 
 interface Props {
@@ -105,7 +104,7 @@ const styles = stylex.create({
     maxWidth: 'none',
   },
   /* The words are on the other side. */
-  flipped: { transform: { default: 'none', [BESIDE]: 'scaleX(-1)' } },
+  flipped: { transform: { default: 'none', [WIDE]: 'scaleX(-1)' } },
   canvas: {
     position: 'absolute',
     inset: 0,
