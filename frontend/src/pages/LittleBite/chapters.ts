@@ -23,10 +23,14 @@ export interface Screen {
   canvas: number
   /** What the styles made of it. They count a scrollbar in the width, and `width` does not. */
   wide?: boolean
+  /** A phone on its side, which is wide too. */
+  sideways?: boolean
 }
 
 /** From here the words stand beside the creature instead of under it. */
 export const WIDE = 960
+/** So they do on a phone on its side, which is too short for them to stand under it. */
+export const SIDEWAYS = '(min-width: 560px) and (max-width: 959.98px) and (max-height: 500px)'
 
 const isWide = ({ width, wide }: Pick<Screen, 'width' | 'wide'>) => wide ?? width >= WIDE
 
@@ -58,7 +62,7 @@ const ASIDE = 1.5
 export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: Screen): Place {
   const { width: w, height: h } = screen
   const [above, aside] = id === 'grow' ? [ELDER_ABOVE, ELDER_ASIDE] : [ABOVE, ASIDE]
-  if (id === 'app') {
+  if (id === 'app' && !screen.sideways) {
     /* These words hang from the top, and it stands under them. */
     const head = panel.top + panel.height
     const R = Math.max(48, Math.min((h - head - 12) / (ABOVE + BELOW), w * 0.3, 190))
@@ -70,6 +74,12 @@ export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: S
     const room = free[1] - free[0]
     const R = Math.min(room / (2 * aside), (h - 40) / (above + BELOW + (id === 'grow' ? 0.3 : 0.55)), 300) * (id === 'photo' ? 0.62 : 1)
     const x = free[0] + room / 2
+    if (screen.sideways && id === 'hero') {
+      /* Its foods lie along the bottom, and need most of the grass there is. */
+      const foot = h - 62
+      const R = Math.min(room / 3, (foot - 8) / (ABOVE + BELOW + 0.35))
+      return { x, y: foot - R * BELOW, R, air: { left: free[0], right: free[1], top: 0 } }
+    }
     return { x, y: id === 'photo' ? h - R * 2.05 : h - R * (BELOW + 0.34), R, air: { left: free[0], right: free[1], top: 0 } }
   }
   const head = id === 'hero' ? panel.top + panel.height : 16
@@ -91,7 +101,8 @@ const PAINTED = { w: 1440, h: 900, x: 1066, y: 508, R: 239 } as const
  * Where the creature is in the opening's still. The wide one covers its box and keeps to the bottom of it. The tall one is
  * laid so its creature is just where the live one will be, unless it would leave an edge bare (`stood` in Meadow.tsx).
  */
-export function paintedAt({ width: w, height: h, wide }: Pick<Screen, 'width' | 'height' | 'wide'>, { x, y, R }: Place): Place {
+export function paintedAt({ width: w, height: h, wide, sideways }: Pick<Screen, 'width' | 'height' | 'wide' | 'sideways'>, { x, y, R }: Place): Place {
+  if (sideways) return { x, y, R: Math.max(R, x / 7, (w - x) / 2.75, y / 2.5, (h - y) / 3) }
   if (!isWide({ width: w, wide })) return { x, y, R: Math.max(R, w * 0.195, y / 6.3, (h - y) / 4.2) }
   const k = Math.max(w / PAINTED.w, h / PAINTED.h)
   return { x: w / 2 + (PAINTED.x - PAINTED.w / 2) * k, y: h - (PAINTED.h - PAINTED.y) * k, R: PAINTED.R * k }

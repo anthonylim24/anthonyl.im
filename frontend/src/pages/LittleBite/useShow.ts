@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { useLatestCallback } from '@/hooks/useLatestCallback'
-import { onPainted, paintedAt, photoRoom, placeFor, TAP, whereabouts, WIDE, type Chapter } from './chapters'
+import { onPainted, paintedAt, photoRoom, placeFor, SIDEWAYS, TAP, whereabouts, WIDE, type Chapter } from './chapters'
 import { CHAPTER_LINES, MENU, PHOTO, PHOTO_FOODS, SAMPLE_WEEKS, SECTION_IDS, WEEK_FOODS, type ChapterId, type SampleWeek, type Wearable } from './content'
 import { FOODS, type FoodId } from './foods'
 import { greeting, hourOf, nearestHour, openingHour } from './hours'
@@ -100,7 +100,8 @@ export function useShow(calm: boolean) {
     }
     const c = canvas.current
     const probe = el.querySelector<HTMLElement>('[data-screen]')
-    return { chapters, screen: { width: el.clientWidth, wide: window.matchMedia(`(min-width: ${WIDE}px)`).matches, height: probe?.offsetHeight ?? window.innerHeight, canvas: c?.offsetHeight ?? window.innerHeight } }
+    const sideways = window.matchMedia(SIDEWAYS).matches
+    return { chapters, screen: { width: el.clientWidth, sideways, wide: sideways || window.matchMedia(`(min-width: ${WIDE}px)`).matches, height: probe?.offsetHeight ?? window.innerHeight, canvas: c?.offsetHeight ?? window.innerHeight } }
   }, [])
 
   const layout = useRef<ReturnType<typeof measure>>(null)
@@ -450,7 +451,7 @@ export function useShow(calm: boolean) {
       const l = layout.current
       const hero = l?.chapters.find((c) => c.id === 'hero')
       if (!box || !l || !hero) return
-      if (onPainted(paintedAt({ width: box.width, height: box.height, wide: l.screen.wide }, placeFor(hero, l.screen)), ...place(e))) feed(food)
+      if (onPainted(paintedAt({ width: box.width, height: box.height, wide: l.screen.wide, sideways: l.screen.sideways }, placeFor(hero, l.screen)), ...place(e))) feed(food)
     })
     on('pointercancel', () => {
       done.abort()

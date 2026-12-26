@@ -5,6 +5,9 @@ import { SECTION_IDS, type ChapterId } from '../content'
 import { panel, text, tokens } from '../tokens.stylex'
 
 const WIDE = '@media (min-width: 960px)'
+/* A phone on its side: too short for words under the creature, so they stand beside it. The same shape as `SIDEWAYS` in chapters.ts. */
+const SIDE = '@media (min-width: 560px) and (max-width: 959.98px) and (max-height: 500px)'
+const BESIDE = '@media (min-width: 960px), (min-width: 560px) and (max-width: 959.98px) and (max-height: 500px)'
 
 interface Props {
   id: ChapterId
@@ -51,20 +54,20 @@ const styles = stylex.create({
     boxSizing: 'border-box',
     minHeight: '100svh',
     display: 'flex',
-    alignItems: { default: 'flex-end', [WIDE]: 'center' },
-    justifyContent: { default: 'center', [WIDE]: 'flex-start' },
-    paddingInline: { default: '12px', [WIDE]: 'var(--lb-side)' },
+    alignItems: { default: 'flex-end', [BESIDE]: 'center' },
+    justifyContent: { default: 'center', [BESIDE]: 'flex-start' },
+    paddingInline: { default: '12px', [BESIDE]: 'var(--lb-side)' },
     /* Words too tall for a phone run off the bottom, never over the creature. */
-    paddingTop: { default: '32svh', [WIDE]: '32px' },
+    paddingTop: { default: '32svh', [WIDE]: '32px', [SIDE]: '12px' },
     paddingBottom: { default: '12px', [WIDE]: '32px' },
   },
-  right: { justifyContent: { default: 'center', [WIDE]: 'flex-end' } },
+  right: { justifyContent: { default: 'center', [BESIDE]: 'flex-end' } },
   panel: {
     width: '100%',
-    maxWidth: { default: '560px', [WIDE]: 'min(42vw, 560px)' },
+    maxWidth: { default: '560px', [WIDE]: 'min(42vw, 560px)', [SIDE]: '54vw' },
     display: 'flex',
     flexDirection: 'column',
-    gap: { default: '14px', [WIDE]: '22px' },
-    padding: { default: '24px 22px', [WIDE]: '40px' },
+    gap: { default: '14px', [WIDE]: '22px', [SIDE]: '10px' },
+    padding: { default: '24px 22px', [WIDE]: '40px', [SIDE]: '18px 20px' },
   },
 })

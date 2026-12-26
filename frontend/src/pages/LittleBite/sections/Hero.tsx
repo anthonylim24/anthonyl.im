@@ -10,6 +10,9 @@ import { Mark } from './Mark'
 
 const CALM = '@media (prefers-reduced-motion: reduce)'
 const WIDE = '@media (min-width: 960px)'
+/* A phone on its side: too short for words under the creature, so they stand beside it. The same shape as `SIDEWAYS` in chapters.ts. */
+const SIDE = '@media (min-width: 560px) and (max-width: 959.98px) and (max-height: 500px)'
+const BESIDE = '@media (min-width: 960px), (min-width: 560px) and (max-width: 959.98px) and (max-height: 500px)'
 const TINY = '@media (max-width: 359px)'
 
 /** The opening: type on the sky, the creature, and food standing in the grass for the visitor to feed it. */
@@ -112,15 +115,15 @@ const styles = stylex.create({
   },
   words: {
     paddingInline: 'var(--lb-side)',
-    paddingTop: { default: '14px', [WIDE]: 'clamp(12px, min(9svh, 36svh - 170px), 120px)' },
-    maxWidth: { default: '620px', [WIDE]: 'min(48vw, 720px)' },
+    paddingTop: { default: '14px', [WIDE]: 'clamp(12px, min(9svh, 36svh - 170px), 120px)', [SIDE]: '4px' },
+    maxWidth: { default: '620px', [WIDE]: 'min(48vw, 720px)', [SIDE]: '54vw' },
     boxSizing: 'border-box',
     display: 'flex',
     flexDirection: 'column',
     gap: { default: '10px', [WIDE]: '20px' },
   },
-  title: { fontSize: { default: 'clamp(2.5rem, 11.6vw, 4rem)', [WIDE]: 'clamp(3rem, min(6.6vw, 11.5svh), 7rem)' }, lineHeight: 0.92, letterSpacing: '-0.045em' },
-  /* On a wide screen this sits over the trees, so it gets porcelain under it. */
+  title: { fontSize: { default: 'clamp(2.5rem, 11.6vw, 4rem)', [WIDE]: 'clamp(3rem, min(6.6vw, 11.5svh), 7rem)', [SIDE]: 'min(6vw, 13svh)' }, lineHeight: 0.92, letterSpacing: '-0.045em' },
+  /* Beside the creature this sits over the trees, so it gets porcelain under it. */
   about: {
     display: 'flex',
     flexDirection: 'column',
@@ -130,14 +133,14 @@ const styles = stylex.create({
     left: 'var(--lb-side)',
     bottom: '40px',
     maxWidth: { default: '36rem', [WIDE]: 'min(36vw, 440px)' },
-    padding: { default: 0, [WIDE]: '26px 30px' },
-    borderRadius: '32px',
-    backgroundColor: { default: 'transparent', [WIDE]: '#FFFBF0' },
-    color: { default: 'inherit', [WIDE]: '#10243F' },
-    boxShadow: { default: 'none', [WIDE]: '0 18px 50px -12px rgba(8, 19, 50, .34)' },
+    padding: { default: 0, [WIDE]: '26px 30px', [SIDE]: '10px 16px' },
+    borderRadius: { default: '32px', [SIDE]: '22px' },
+    backgroundColor: { default: 'transparent', [BESIDE]: '#FFFBF0' },
+    color: { default: 'inherit', [BESIDE]: '#10243F' },
+    boxShadow: { default: 'none', [BESIDE]: '0 18px 50px -12px rgba(8, 19, 50, .34)' },
   },
-  body: { margin: 0, fontSize: { default: '1rem', [WIDE]: '1.1875rem' }, lineHeight: 1.42, fontWeight: 500, textWrap: 'pretty' },
-  status: { margin: 0, fontWeight: 700, fontSize: { default: '1rem', [WIDE]: '1.125rem' } },
+  body: { margin: 0, fontSize: { default: '1rem', [WIDE]: '1.1875rem', [SIDE]: '0.9375rem' }, lineHeight: 1.42, fontWeight: 500, textWrap: 'pretty' },
+  status: { margin: 0, fontWeight: 700, fontSize: { default: '1rem', [WIDE]: '1.125rem', [SIDE]: '0.9375rem' } },
   store: { pointerEvents: 'auto', alignSelf: 'flex-start' },
   /* Beside its mouth on a wide screen, but never down over the panel (its 239px, then a gap); over its head on a narrow one. */
   says: {
@@ -145,7 +148,7 @@ const styles = stylex.create({
     position: { default: 'relative', [WIDE]: 'absolute' },
     right: { default: 'auto', [WIDE]: 'calc(100% - var(--nib-x, 68vw) + var(--nib-r, 240px) * 1.12)' },
     bottom: { default: 'auto', [WIDE]: 'min(max(251px, 100svh - var(--nib-y, 60svh) + var(--nib-r, 240px) * .12 - 3.6em), 100svh - 5em)' },
-    alignSelf: 'center',
+    alignSelf: { default: 'center', [SIDE]: 'flex-end' },
     boxSizing: 'border-box',
     margin: 0,
     width: 'max-content',
@@ -168,19 +171,20 @@ const styles = stylex.create({
   },
   tail: {
     position: 'absolute',
-    right: { default: '50%', [WIDE]: '-14px' },
-    bottom: { default: '-13px', [WIDE]: '12px' },
-    transform: { default: 'rotate(74deg)', [WIDE]: 'none' },
+    right: { default: '50%', [BESIDE]: '-14px' },
+    bottom: { default: '-13px', [BESIDE]: '12px' },
+    transform: { default: 'rotate(74deg)', [BESIDE]: 'none' },
   },
   table: {
-    position: { default: 'relative', [WIDE]: 'absolute' },
+    position: { default: 'relative', [BESIDE]: 'absolute' },
     /* Holds room for the creature when large type makes the opening taller than the screen. */
-    marginTop: { default: 'auto', [WIDE]: 0 },
-    paddingTop: { default: 'min(40vw, 30svh)', [WIDE]: 0 },
-    marginInline: { default: '6px', [WIDE]: 0 },
-    flexWrap: { default: 'wrap', [WIDE]: 'nowrap' },
-    right: { default: null, [WIDE]: 'max(2vw, calc(34vw - 390px))' },
-    bottom: { default: '8px', [WIDE]: '18px' },
+    marginTop: { default: 'auto', [BESIDE]: 0 },
+    paddingTop: { default: 'min(40vw, 30svh)', [BESIDE]: 0 },
+    marginInline: { default: '6px', [BESIDE]: 0 },
+    flexWrap: { default: 'wrap', [BESIDE]: 'nowrap' },
+    right: { default: null, [WIDE]: 'max(2vw, calc(34vw - 390px))', [SIDE]: 'env(safe-area-inset-right)' },
+    width: { default: null, [SIDE]: 'calc(46vw - env(safe-area-inset-right))' },
+    bottom: { default: '8px', [WIDE]: '18px', [SIDE]: '6px' },
     marginBottom: 0,
     paddingInline: 0,
     paddingBottom: 0,
@@ -189,13 +193,13 @@ const styles = stylex.create({
     justifyContent: 'center',
     gap: { default: 0, [WIDE]: '10px' },
   },
-  place: { flex: { default: '1 1 min(18%, 4rem)', [WIDE]: '0 0 auto' }, maxWidth: '120px' },
+  place: { flex: { default: '1 1 min(18%, 4rem)', [BESIDE]: '0 0 auto' }, maxWidth: '120px' },
   food: {
     pointerEvents: 'auto',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    gap: { default: '4px', [WIDE]: '8px' },
+    gap: { default: '4px', [SIDE]: '2px', [WIDE]: '8px' },
     width: '100%',
     padding: 0,
     borderWidth: 0,
@@ -210,20 +214,20 @@ const styles = stylex.create({
   dish: {
     display: 'grid',
     placeItems: 'center',
-    width: { default: 'min(17vw, 84px)', [WIDE]: 'min(11.4vw - 12px, 116px)' },
-    height: { default: 'min(17vw, 84px)', [WIDE]: 'min(11.4vw - 12px, 116px)' },
+    width: { default: 'min(17vw, 84px)', [WIDE]: 'min(11.4vw - 12px, 116px)', [SIDE]: 'min(8vw, 60px)' },
+    height: { default: 'min(17vw, 84px)', [WIDE]: 'min(11.4vw - 12px, 116px)', [SIDE]: 'min(8vw, 60px)' },
   },
   picture: { width: '86%', height: '86%', objectFit: 'contain', minHeight: 0, transitionProperty: 'opacity', transitionDuration: '200ms' },
   gone: { opacity: 0 },
   name: {
     opacity: 'var(--lb-names, 1)',
-    paddingInline: { default: '4px', [TINY]: '2px', [WIDE]: 'clamp(8px, 2.4vw - 15px, 12px)' },
+    paddingInline: { default: '4px', [TINY]: '2px', [SIDE]: 'min(3px, .35vw)', [WIDE]: 'clamp(8px, 2.4vw - 15px, 12px)' },
     paddingBlock: '4px',
     borderRadius: '999px',
     backgroundColor: '#FFFBF0',
     fontFamily: 'var(--lb-body)',
     fontWeight: 700,
-    fontSize: { default: '0.75rem', [TINY]: '0.6875rem', [WIDE]: 'clamp(0.8125rem, 1.3vw, 0.9375rem)' },
+    fontSize: { default: '0.75rem', [TINY]: '0.6875rem', [SIDE]: 'clamp(0.625rem, 1.65vw, 0.6875rem)', [WIDE]: 'clamp(0.8125rem, 1.3vw, 0.9375rem)' },
     lineHeight: 1.3,
     whiteSpace: 'nowrap',
   },

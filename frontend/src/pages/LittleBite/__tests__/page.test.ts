@@ -149,6 +149,21 @@ describe('where the creature stands', () => {
     expect(R).toBeGreaterThan(120)
   })
 
+  it.each([[568, 320], [667, 375], [844, 390], [932, 430]])('stands beside the words on a phone on its side, %i × %i', (w, h) => {
+    const screen = { width: w, height: h, canvas: h, wide: true, sideways: true }
+    for (const id of ids) {
+      const left = id === 'week' || id === 'grow' ? w * 0.46 - 20 : 20
+      const panel = id === 'hero' ? { left: 0, top: 58, width: w * 0.54, height: 260 } : { left, top: 12, width: w * 0.54, height: 480 }
+      const { x, y, R } = placeFor({ id, panel }, screen)
+      const clear = left > 20 ? panel.left - x - R : x - R - (panel.left + panel.width)
+      expect(clear, id).toBeGreaterThan(0)
+      expect(x - R * 1.3, id).toBeGreaterThan(-1)
+      expect(x + R * 1.3, id).toBeLessThan(w + 1)
+      expect(y - R * (id === 'grow' ? 3 : 1.75), id).toBeGreaterThan(0)
+      expect(y + R * 1.3, id).toBeLessThanOrEqual(h)
+    }
+  })
+
   it('stands the photo on the screen, behind it', () => {
     for (const [w, h] of sizes) {
       const panel = panelFor(w, h, 'photo')
@@ -253,6 +268,19 @@ describe('paintedAt', () => {
     expect(paintedAt({ width: 1440, height: 900 }, live)).toEqual({ x: 1066, y: 508, R: 239 })
     const { x, y, R } = paintedAt({ width: 2880, height: 900 }, live)
     expect([x, y, R]).toEqual([2132, 116, 478])
+  })
+
+  it('covers a phone on its side with the still, and puts its creature where the live one will be', () => {
+    for (const [width, height] of [[568, 320], [667, 375], [844, 390], [932, 430]]) {
+      const live = placeFor({ id: 'hero', panel: { left: 0, top: 58, width: width * 0.54, height: 260 } }, { width, height, canvas: height, wide: true, sideways: true })
+      const { x, y, R } = paintedAt({ width, height, wide: true, sideways: true }, live)
+      expect([x, y]).toEqual([live.x, live.y])
+      expect(R / live.R).toBeLessThan(1.2)
+      expect(x - R * 7).toBeLessThanOrEqual(0.01)
+      expect(x + R * 2.75).toBeGreaterThanOrEqual(width - 0.01)
+      expect(y - R * 2.5).toBeLessThanOrEqual(0.01)
+      expect(y + R * 3).toBeGreaterThanOrEqual(height - 0.01)
+    }
   })
 
   it('puts the phone still where the live creature will be, whatever the browser bars take', () => {

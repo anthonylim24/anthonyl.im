@@ -56,7 +56,8 @@ const LEVELS: readonly (readonly [hair: number, grass: number, sharp: number])[]
 ]
 /** Below this the fur's fine hairs break up into dots. A phone has few enough pixels to always afford it; a big window doesn't. */
 const FINE = 1.75
-const PHONE = 700
+/** The short side of a phone's screen is under this, whichever way up it is held. */
+const PHONE = 500
 /** A frame that takes longer than this is late, in seconds. */
 const LATE = 0.0215
 
@@ -172,7 +173,7 @@ export class Stage {
   fit(w: number, h: number, places: readonly Place[]) {
     this.view.w = w
     this.view.h = h
-    const sharp = Math.min(devicePixelRatio || 1, Math.max(LEVELS[this.level][2], w < PHONE ? FINE : 0))
+    const sharp = Math.min(devicePixelRatio || 1, Math.max(LEVELS[this.level][2], Math.min(w, h) < PHONE ? FINE : 0))
     this.canvas.width = Math.round(w * sharp)
     this.canvas.height = Math.round(h * sharp)
     this.world.fit(spanOf(places.map((p) => ({ ...p, w, h }))), sharp)

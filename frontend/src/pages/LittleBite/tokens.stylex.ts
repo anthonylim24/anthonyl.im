@@ -2,6 +2,8 @@ import * as stylex from '@stylexjs/stylex'
 
 const DARK = '@media (prefers-color-scheme: dark)'
 const WIDE = '@media (min-width: 960px)'
+/* A phone on its side: too short for words under the creature, so they stand beside it. The same shape as `SIDEWAYS` in chapters.ts. */
+const SIDE = '@media (min-width: 560px) and (max-width: 959.98px) and (max-height: 500px)'
 const CALM = '@media (prefers-reduced-motion: reduce)'
 
 const DAY_PANEL = { paper: '#FFFBF0', deep: '#E4EDFB', ink: '#10243F', soft: '#42536D', link: '#103AD5', rule: '#D9E1EF' }
@@ -20,7 +22,7 @@ export const tokens = stylex.create({
     '--lb-accent': '#103AD5',
     '--lb-body': '"DM Sans", system-ui, sans-serif',
     '--lb-display': '"Bricolage Grotesque", "Arial Rounded MT Bold", system-ui, sans-serif',
-    '--lb-side': { default: '16px', '@media (min-width: 600px)': '24px', [WIDE]: 'clamp(32px, 5vw, 88px)' },
+    '--lb-side': { default: '16px', '@media (min-width: 600px)': '24px', [WIDE]: 'clamp(32px, 5vw, 88px)', [SIDE]: 'max(20px, env(safe-area-inset-left), env(safe-area-inset-right))' },
   },
   night: {
     '--lb-paper': NIGHT_PANEL.paper,
@@ -60,7 +62,7 @@ export const text = stylex.create({
     textWrap: 'balance',
     margin: 0,
   },
-  title: { fontSize: { default: 'clamp(1.75rem, 7.6vw, 2.25rem)', [WIDE]: 'clamp(2.5rem, 3.6vw, 3.5rem)' } },
+  title: { fontSize: { default: 'clamp(1.75rem, 7.6vw, 2.25rem)', [WIDE]: 'clamp(2.5rem, 3.6vw, 3.5rem)', [SIDE]: 'clamp(1.5rem, 3.6vw, 1.875rem)' } },
   body: { margin: 0, fontSize: { default: '1rem', [WIDE]: '1.125rem' }, lineHeight: 1.5, color: 'var(--lb-soft)', textWrap: 'pretty' },
   fine: { margin: 0, fontSize: '0.875rem', lineHeight: 1.45, color: 'var(--lb-soft)', textWrap: 'pretty' },
   strong: { fontWeight: 700, color: 'var(--lb-ink)' },

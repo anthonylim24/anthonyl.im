@@ -6,6 +6,8 @@ import { SCREENS } from '../screens'
 import { panel, ring, text, tokens } from '../tokens.stylex'
 
 const WIDE = '@media (min-width: 960px)'
+/* A phone on its side: too short for words under the creature, so they stand beside it. The same shape as `SIDEWAYS` in chapters.ts. */
+const SIDE = '@media (min-width: 560px) and (max-width: 959.98px) and (max-height: 500px)'
 
 const SHOWN = SCREENS.some((s) => s.image)
 
@@ -44,10 +46,10 @@ export function InTheApp() {
 
 const styles = stylex.create({
   section: { position: 'relative', pointerEvents: 'none', minHeight: '165svh' },
-  held: { position: 'sticky', top: 0, boxSizing: 'border-box', minHeight: '100svh', paddingInline: { default: '12px', [WIDE]: 'var(--lb-side)' }, paddingBlock: { default: '12px', [WIDE]: '32px' } },
+  held: { position: 'sticky', top: 0, boxSizing: 'border-box', minHeight: '100svh', paddingInline: { default: '12px', [WIDE]: 'var(--lb-side)', [SIDE]: 'var(--lb-side)' }, paddingBlock: { default: '12px', [WIDE]: '32px' } },
   panel: {
-    maxWidth: '1180px',
-    marginInline: 'auto',
+    maxWidth: { default: '1180px', [SIDE]: '54vw' },
+    marginInline: { default: 'auto', [SIDE]: 0 },
     display: 'flex',
     flexDirection: 'column',
     gap: { default: '12px', [WIDE]: '20px' },
