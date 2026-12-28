@@ -120,6 +120,14 @@ describe('where the creature stands', () => {
     return { left: 12, top: h * 0.45, width: w - 24, height: h * 0.55 - 12 }
   }
 
+  it.each(sizes.filter(([w]) => w >= WIDE))('stands beside the screenshots on a %i × %i screen', (w, h) => {
+    const width = Math.min(w * 0.66, 1080)
+    const { x, R } = placeFor({ id: 'app', panel: { left: 48, top: 32, width, height: h - 64 } }, { width: w, height: h, canvas: h })
+    expect(R).toBeGreaterThan(48)
+    expect(x - R).toBeGreaterThan(48 + width)
+    expect(x + R).toBeLessThan(w)
+  })
+
   it.each(sizes)('keeps the whole face on a %i × %i screen, clear of the words', (w, h) => {
     for (const id of ids.filter((i) => i !== 'app')) {
       const panel = panelFor(w, h, id)

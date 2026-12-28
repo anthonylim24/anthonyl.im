@@ -91,7 +91,7 @@ const ASIDE = 1.5
 export function placeFor({ id, panel }: Pick<Chapter, 'id' | 'panel'>, screen: Screen): Place {
   const { width: w, height: h } = screen
   const [above, aside] = id === 'grow' ? [ELDER_ABOVE, ELDER_ASIDE] : [ABOVE, ASIDE]
-  if (id === 'app' && !screen.sideways) {
+  if (id === 'app' && !isWide(screen) && !screen.sideways) {
     /* These words hang from the top, and it stands under them. */
     const head = panel.top + panel.height
     const R = Math.max(48, Math.min((h - head - 12) / (ABOVE + BELOW), w * 0.3, 190))
