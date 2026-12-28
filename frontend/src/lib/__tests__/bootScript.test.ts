@@ -9,6 +9,7 @@ function prefersDark(dark: boolean) {
 
 afterEach(() => {
   clearBoot()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -41,6 +42,7 @@ describe('the boot screen index.html paints', () => {
     ['/Trips/seoul-2026', 'trips', 'Loading Trips'],
   ])('at %s is the %s screen', (path, world, label) => {
     prefersDark(false)
+    vi.useFakeTimers({ now: new Date(2026, 5, 1, 12), toFake: ['Date'] })
     const boot = paintBoot(path)
     expect(boot).toHaveAttribute('data-world', world)
     expect(boot).toHaveAttribute('role', 'status')
@@ -103,13 +105,21 @@ describe('the boot screen index.html paints', () => {
     ['/', 'lim-chat-night', '1', false, 'dark'],
     ['/', 'lim-chat-night', '0', true, 'light'],
     ['/lab', 'lim-chat-night', '1', true, 'light'],
-    ['/littlebite', null, null, true, 'dark'],
-    ['/littlebite', null, null, false, 'light'],
-    ['/littlebite', 'lim-chat-night', '1', false, 'light'],
   ])('at %s with %s=%s (system dark: %s) is %s', (path, key, value, systemDark, theme) => {
     prefersDark(systemDark)
     if (key && value) localStorage.setItem(key, value)
     expect(paintBoot(path)).toHaveAttribute('data-theme', theme)
+  })
+
+  it.each([
+    [2, 'dark'],
+    [6, 'light'],
+    [13, 'light'],
+    [19, 'dark'],
+  ])('lights Little Bite for the visitor’s hour: %s:00 is %s', (hour, theme) => {
+    vi.useFakeTimers({ now: new Date(2026, 5, 1, hour), toFake: ['Date'] })
+    prefersDark(theme === 'light')
+    expect(paintBoot('/littlebite')).toHaveAttribute('data-theme', theme)
   })
 
   it('draws in web faces only for a world whose fonts this browser has loaded before', () => {

@@ -21,7 +21,7 @@ const scenes = {
   lim: { path: '/', ms: 12 },
   breath: { path: '/breathwork', ms: 8 },
   lab: { path: '/lab', ms: 10 },
-  vinyl: { path: '/littlebite', calls: 36 },
+  meadow: { path: '/littlebite', calls: 32 },
   trips: { path: '/scene-fixture', calls: 12 },
 }
 const names = positionals.length ? positionals : Object.keys(scenes)
@@ -80,7 +80,7 @@ async function run(name, still) {
   const context = await browser.newContext({
     viewport: args.cdp ? null : args.phone ? { width: 390, height: 844 } : { width: 1280, height: 800 },
     ...(args.phone ? { deviceScaleFactor: 2, hasTouch: true, isMobile: true } : {}),
-    colorScheme: 'light', reducedMotion: still && name !== 'vinyl' ? 'reduce' : 'no-preference',
+    colorScheme: 'light', reducedMotion: still ? 'reduce' : 'no-preference',
   })
   try {
     const page = await context.newPage()
@@ -95,7 +95,7 @@ async function run(name, still) {
     if (name === 'trips') await page.evaluate(city, still)
     await page.waitForSelector(name === 'lim' ? '[data-stage="live"] canvas' : 'canvas', { timeout: 45000 })
     await page.evaluate(() => document.fonts.ready)
-    await page.waitForTimeout(name === 'trips' || name === 'vinyl' ? 5500 : 3500)
+    await page.waitForTimeout(name === 'trips' || name === 'meadow' ? 5500 : 3500)
     if (still) {
       if (name === 'trips') {
         await page.evaluate(() => window.city.select('10'))
@@ -112,20 +112,9 @@ async function run(name, still) {
         window.sceneStats.active = true
         window.city?.select('10')
       })
-      if (name === 'vinyl') {
-        // Follow the actual die-cut across the desktop and phone layouts.
-        const sticker = page.locator('header [data-place="croissant"]')
-        await sticker.scrollIntoViewIfNeeded()
-        const box = await sticker.boundingBox()
-        if (!box) throw Error('Missing croissant sticker')
-        const x = box.x + box.width / 2
-        const y = box.y + box.height / 2
-        await page.evaluate(() => { window.sceneStats.draws.length = 0 })
-        await page.mouse.move(x, y)
-        await page.mouse.down()
-        await page.mouse.move(x + box.width * 0.8, y - box.height * 0.4, { steps: 40 })
-        if (!await page.evaluate(() => window.sceneStats.draws.length)) failures.push('vinyl: no draws during drag')
-        await page.mouse.up()
+      if (name === 'meadow') {
+        // Feeding is the busiest the scene gets: the food, crumbs and a coat growing in.
+        await page.getByRole('button', { name: /^Feed Nib/ }).first().click()
       }
       await page.waitForTimeout(3000)
       const result = await page.evaluate(() => {

@@ -19,9 +19,9 @@ export const LANDING_ROUTE_METADATA = {
 } as const
 
 export const LITTLEBITE_ROUTE_METADATA = {
-  title: 'Little Bite: your meals, cut into stickers',
+  title: 'Little Bite: Nib is made of what you eat',
   // Same text as appPreviews.littlebite in server/src/shellMeta.ts.
-  description: 'An iPhone food journal you fill with stickers. Photograph a meal and each food is cut out, named and counted. Coming soon.',
+  description: 'A food journal for iPhone with a creature living in it. Log a meal, Nib eats it, and the food grows in as fur. Coming soon.',
   favicon: '/favicon-littlebite.svg',
   pngIcon: '/icons/littlebite-192.png',
   touchIcon: '/apple-touch-icon-littlebite.png',

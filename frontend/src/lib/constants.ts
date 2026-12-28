@@ -51,3 +51,6 @@ export const BREATHFLOW_STORAGE_KEYS = [
   STORAGE_KEYS.SETTINGS,
   STORAGE_KEYS.PRACTICE,
 ] as const
+
+/** Session storage: where a Little Bite visitor was, for the browser's Back button. */
+export const LITTLEBITE_VISIT_KEY = 'littlebite-visit'

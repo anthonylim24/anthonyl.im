@@ -1,0 +1,254 @@
+{
+  "avocado": {
+    "width": 290,
+    "height": 400,
+    "color": "#ad9c57",
+    "crumbs": [
+      "#7d954a",
+      "#5e351c",
+      "#c7be71",
+      "#5d5812",
+      "#dad498"
+    ]
+  },
+  "bacon": {
+    "width": 400,
+    "height": 286,
+    "color": "#af5b3a",
+    "crumbs": [
+      "#993123",
+      "#b7662e",
+      "#9b3b29",
+      "#a25129",
+      "#b5572a"
+    ]
+  },
+  "beef-noodle-soup": {
+    "width": 399,
+    "height": 400,
+    "color": "#876e41",
+    "crumbs": [
+      "#a9854d",
+      "#a27f67",
+      "#6f4c35",
+      "#edbc77",
+      "#8c806d"
+    ]
+  },
+  "beets": {
+    "width": 255,
+    "height": 400,
+    "color": "#803e3f",
+    "crumbs": [
+      "#aa4f55",
+      "#6d4b49",
+      "#442825",
+      "#61463e",
+      "#b63c67"
+    ]
+  },
+  "blueberries": {
+    "width": 400,
+    "height": 284,
+    "color": "#586968",
+    "crumbs": [
+      "#37404e",
+      "#414c61",
+      "#576a81",
+      "#354351",
+      "#94b576"
+    ]
+  },
+  "broccoli": {
+    "width": 400,
+    "height": 398,
+    "color": "#6c8341",
+    "crumbs": [
+      "#172a09",
+      "#2d441e",
+      "#809537",
+      "#bbca7d",
+      "#7e9967"
+    ]
+  },
+  "chicken-curry": {
+    "width": 400,
+    "height": 400,
+    "color": "#a15b23",
+    "crumbs": [
+      "#613516",
+      "#5b2403",
+      "#814111",
+      "#e18835",
+      "#8d684d"
+    ]
+  },
+  "croissant": {
+    "width": 400,
+    "height": 275,
+    "color": "#ba723c",
+    "crumbs": [
+      "#e0a96e",
+      "#8a4924",
+      "#ad6a3b",
+      "#9c6540",
+      "#c16728"
+    ]
+  },
+  "cupcake": {
+    "width": 311,
+    "height": 400,
+    "color": "#ca9674",
+    "crumbs": [
+      "#bba797",
+      "#b96d1e",
+      "#cab29e",
+      "#9b6842",
+      "#e4bab6"
+    ]
+  },
+  "donut": {
+    "width": 399,
+    "height": 400,
+    "color": "#c77d6a",
+    "crumbs": [
+      "#c5747c",
+      "#dd8a98",
+      "#ce7f85",
+      "#c47178",
+      "#de968c"
+    ]
+  },
+  "fried-egg": {
+    "width": 388,
+    "height": 400,
+    "color": "#daaa53",
+    "crumbs": [
+      "#ee9c02",
+      "#f09904",
+      "#e0e1d7",
+      "#dadbd2",
+      "#d6c2a6"
+    ]
+  },
+  "latte": {
+    "width": 400,
+    "height": 375,
+    "color": "#ca9d66",
+    "crumbs": [
+      "#926231",
+      "#deb377",
+      "#b87c3e",
+      "#f4e7cf",
+      "#a17548"
+    ]
+  },
+  "matcha": {
+    "width": 400,
+    "height": 332,
+    "color": "#aaad7a",
+    "crumbs": [
+      "#f4f3f0",
+      "#dde0c0",
+      "#9b9383",
+      "#a39e92",
+      "#666b23"
+    ]
+  },
+  "orange": {
+    "width": 396,
+    "height": 400,
+    "color": "#e59e29",
+    "crumbs": [
+      "#d2913f",
+      "#d3821e",
+      "#e3971d",
+      "#f1c24c",
+      "#da7808"
+    ]
+  },
+  "pancake": {
+    "width": 399,
+    "height": 400,
+    "color": "#c88a44",
+    "crumbs": [
+      "#fef0c7",
+      "#cc853c",
+      "#ac6224",
+      "#bd9151",
+      "#eccd91"
+    ]
+  },
+  "rice": {
+    "width": 400,
+    "height": 399,
+    "color": "#838784",
+    "crumbs": [
+      "#d9d2c1",
+      "#b9af9b",
+      "#a5a398",
+      "#0b1116",
+      "#2d3b45"
+    ]
+  },
+  "salmon": {
+    "width": 400,
+    "height": 232,
+    "color": "#d18758",
+    "crumbs": [
+      "#c67346",
+      "#ae451d",
+      "#e2ab92",
+      "#d49577",
+      "#f7e3d5"
+    ]
+  },
+  "scrambled-eggs": {
+    "width": 396,
+    "height": 400,
+    "color": "#dcad43",
+    "crumbs": [
+      "#df9702",
+      "#be6202",
+      "#d29716",
+      "#d3aa41",
+      "#d4a341"
+    ]
+  },
+  "strawberry": {
+    "width": 276,
+    "height": 400,
+    "color": "#b03527",
+    "crumbs": [
+      "#c00e14",
+      "#c5070d",
+      "#bb121c",
+      "#a92022",
+      "#94a75d"
+    ]
+  },
+  "taco": {
+    "width": 400,
+    "height": 265,
+    "color": "#aa874e",
+    "crumbs": [
+      "#39190e",
+      "#c79c59",
+      "#e9e4cc",
+      "#cc9741",
+      "#e8d095"
+    ]
+  },
+  "watermelon": {
+    "width": 400,
+    "height": 338,
+    "color": "#d16755",
+    "crumbs": [
+      "#8c2b24",
+      "#b24c45",
+      "#da4737",
+      "#70803a",
+      "#ff7e66"
+    ]
+  }
+}
