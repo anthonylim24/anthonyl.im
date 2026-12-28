@@ -214,7 +214,7 @@ export const chatbot = stylex.create({
     flex: '1 1 auto',
     paddingLeft: '4px',
   },
-  brandMark: { width: '34px', height: '34px', flexShrink: 0 },
+  brandMark: { width: '38px', height: '38px', flexShrink: 0 },
   brandText: { display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.05 },
   brandName: {
     margin: 0,
@@ -259,7 +259,8 @@ export const chatbot = stylex.create({
     ...focusRing,
   },
   iconButtonLabel: {
-    display: { default: 'none', '@media (min-width: 560px)': 'inline' },
+    display: { default: 'none', '@media (min-width: 560px) and (max-width: 1023px)': 'inline', '@media (min-width: 1440px)': 'inline' },
+    whiteSpace: 'nowrap',
   },
   // Graphics: Auto, High or Low, in a popover under its header button.
   graphicsMenu: {
@@ -314,6 +315,54 @@ export const chatbot = stylex.create({
   },
   graphicsName: { display: 'block', fontFamily: DISPLAY, fontWeight: 600, fontSize: '15px' },
   graphicsNote: { display: 'block', marginBlockStart: '2px', fontSize: '13px', lineHeight: 1.35, color: 'var(--chat-mid)' },
+  // The character menu, laid out like the graphics one, with a picture for each jelly.
+  characterButton: {
+    position: 'relative',
+    display: 'grid',
+    placeItems: 'center',
+    width: '48px',
+    height: '48px',
+    marginInlineStart: '-4px',
+    padding: 0,
+    flexShrink: 0,
+    borderRadius: '16px',
+    borderWidth: 0,
+    cursor: 'pointer',
+    backgroundColor: { default: 'transparent', ':hover': { default: null, [HOVER]: 'var(--chat-chip-1)' } },
+    transform: { default: null, ':active': 'scale(0.94)' },
+    transitionProperty: 'transform, background-color',
+    transitionDuration: '220ms',
+    transitionTimingFunction: SPRING,
+    ...focusRing,
+  },
+  characterBadge: {
+    position: 'absolute',
+    insetInlineEnd: '1px',
+    insetBlockEnd: '3px',
+    display: 'grid',
+    placeItems: 'center',
+    width: '16px',
+    height: '16px',
+    borderRadius: '999px',
+    backgroundColor: 'var(--chat-text)',
+    color: 'var(--chat-panel)',
+  },
+  // Opens under its own button, wherever the layout put that (App.tsx measures `--menu-at`).
+  characterMenu: {
+    insetInlineStart: 'clamp(12px, var(--menu-at, 12px), calc(100vw - 312px))',
+    insetInlineEnd: 'auto',
+    maxHeight: 'calc(100dvh - 96px)',
+    overflowY: 'auto',
+    transformOrigin: 'top left',
+  },
+  characterOption: {
+    alignItems: 'center',
+    paddingBlock: '6px',
+    gap: '14px',
+    // The radio itself is hidden here, so the choice is a ring, not only a tint.
+    boxShadow: { default: 'none', ':has(input:checked)': 'inset 0 0 0 2px var(--chat-accent-deep)' },
+  },
+  characterArt: { width: '60px', height: '52px', flexShrink: 0 },
   // ── Stage ────────────────────────────────────────────────────────
   stageArea: {
     gridArea: 'stage',

@@ -3,7 +3,7 @@
  * fling it (mouse/pen, or touch when `touchDrag` is on), tap to poke. Links,
  * buttons and form fields under the pointer are left alone.
  */
-import * as THREE from 'three/webgpu'
+import * as THREE from 'three'
 import type { Jelly, Vec3 } from './jelly'
 
 type JellyPointerOptions = {

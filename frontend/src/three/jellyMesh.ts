@@ -3,7 +3,7 @@
  * position attribute *is* the jelly's particle array, so syncing is just
  * flagging it dirty and recomputing smooth normals.
  */
-import * as THREE from 'three/webgpu'
+import * as THREE from 'three'
 import type { Jelly } from './jelly'
 
 export function jellyGeometry(jelly: Jelly, index: ArrayLike<number>): THREE.BufferGeometry {

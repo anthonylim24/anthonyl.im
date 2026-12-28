@@ -1,8 +1,8 @@
 // bun scripts/jelly-bench.ts — compare the same two-second drop, without rendering.
 import { Jelly } from '../src/three/jelly'
-import { gumdropRest } from '../src/chat/scene/gumdrop'
+import { latticeRest } from '../src/chat/body/lattice'
 
-const { positions } = gumdropRest(4)
+const positions = latticeRest('mochi')
 function drop(fixedElastic: boolean, hz: number, record: boolean) {
   const body = new Jelly(positions, {
     stiffness: 0.085, beta: 0.3, damping: 0.9, gravity: [0, -14, 0],

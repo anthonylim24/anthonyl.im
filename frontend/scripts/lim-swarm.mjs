@@ -1,5 +1,5 @@
 // Lim's stage under many bodies: spawns N of them and records, per frame, the main thread's simulate step, the
-// update after it (skins, proxies, instance buffers), the submit, the rAF interval, draw calls and long tasks.
+// update after it (skins, instance buffers), the submit, the rAF interval, draw calls and long tasks.
 // Run headed under Xvfb so SwiftShader can stand in for a GPU:
 //
 //   xvfb-run -a node scripts/lim-swarm.mjs <out-dir> [--base http://localhost:5190] [--vs http://localhost:5191]

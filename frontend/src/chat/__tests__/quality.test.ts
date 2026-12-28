@@ -1,62 +1,50 @@
 import { describe, expect, it } from 'vitest'
-import { CRAWL_MS, GIVE_UP_MS, GRACE_MS, ours, parseFit, shed, startTier, strike, type Tier } from '../scene/quality'
+import { CRAWL_MS, GRACE_MS, ours, parseFit, shed, startTier, strike, type Tier } from '../scene/quality'
 
-const desk = { webgpu: true, still: false, phone: false }
-const gl2 = { webgpu: false, still: false, phone: false }
-const phone = { webgpu: true, still: false, phone: true }
-const slow = (median: number, dpr = 1, floor = 1) => ({ median, dpr, floor })
+const desk = { webgpu: true, phone: false }
+const gl2 = { webgpu: false, phone: false }
+const phone = { webgpu: true, phone: true }
+const slow = (median: number, density = 1, floor = 1) => ({ median, density, floor })
 
 describe('where the stage starts', () => {
-  it('starts Auto at full quality', () => {
-    expect(startTier('auto', desk, null)).toEqual({ look: 'lit', rung: 'ssr' })
+  it('starts Auto at full quality, or where it settled last time on this device', () => {
+    expect(startTier('auto', desk, null)).toBe('high')
+    expect(startTier('auto', desk, 'mid')).toBe('mid')
+    expect(startTier('auto', desk, 'low')).toBe('low')
   })
 
-  it('starts Auto where it settled last time on this device', () => {
-    expect(startTier('auto', desk, { look: 'lit', rung: 'ao' })).toEqual({ look: 'lit', rung: 'ao' })
-    expect(startTier('auto', desk, { look: 'toon' })).toEqual({ look: 'toon' })
-  })
-
-  it('starts Auto on a phone on the plain lit look, and never above ambient occlusion', () => {
-    expect(startTier('auto', phone, null)).toEqual({ look: 'lit', rung: 'lit' })
-    expect(startTier('auto', phone, { look: 'lit', rung: 'ao' })).toEqual({ look: 'lit', rung: 'ao' })
-    expect(startTier('auto', phone, { look: 'lit', rung: 'ssr' })).toEqual({ look: 'lit', rung: 'ao' })
-    expect(startTier('high', phone, null)).toEqual({ look: 'lit', rung: 'ssr' })
+  it('starts Auto on a phone on medium, and never goes above it', () => {
+    expect(startTier('auto', phone, null)).toBe('mid')
+    expect(startTier('auto', phone, 'high')).toBe('mid')
+    expect(startTier('auto', phone, 'low')).toBe('low')
+    expect(startTier('high', phone, null)).toBe('high')
   })
 
   it('gives High and Low exactly what they say, whatever Auto learned', () => {
-    expect(startTier('high', desk, { look: 'toon' })).toEqual({ look: 'lit', rung: 'ssr' })
-    expect(startTier('low', desk, null)).toEqual({ look: 'toon' })
+    expect(startTier('high', desk, 'low')).toBe('high')
+    expect(startTier('low', desk, 'high')).toBe('low')
   })
 
-  it('lights the WebGL2 fallback and reduced motion without the screen-space passes', () => {
-    expect(startTier('auto', gl2, null)).toEqual({ look: 'lit', rung: 'lit' })
-    expect(startTier('high', gl2, null)).toEqual({ look: 'lit', rung: 'lit' })
-    expect(startTier('auto', gl2, { look: 'lit', rung: 'ssr' })).toEqual({ look: 'lit', rung: 'lit' })
-    expect(startTier('high', { ...desk, still: true }, null)).toEqual({ look: 'lit', rung: 'lit' })
-    expect(startTier('auto', gl2, { look: 'toon' })).toEqual({ look: 'toon' })
+  it('has one picture on the WebGL2 fallback, unless Low is asked for', () => {
+    expect(startTier('auto', gl2, 'high')).toBe('mid')
+    expect(startTier('high', gl2, null)).toBe('mid')
+    expect(startTier('low', gl2, null)).toBe('low')
   })
 })
 
 describe('Auto shedding load', () => {
-  it('drops reflections, then ambient occlusion, one slow window at a time', () => {
-    let tier: Tier = { look: 'lit', rung: 'ssr' }
-    const seen: Tier[] = []
-    for (let i = 0; i < 2; i++) seen.push((tier = shed(tier, slow(40, 1.75))))
-    expect(seen).toEqual([{ look: 'lit', rung: 'ao' }, { look: 'lit', rung: 'lit' }])
+  it('gives up bounced light first, then pixels, then the lens', () => {
+    let tier: Tier = 'high'
+    tier = shed(tier, slow(25, 1.35, 0.8))
+    expect(tier).toBe('mid')
+    // The same tier back: the loop traces fewer pixels.
+    expect(shed(tier, slow(25, 1.35, 0.8))).toBe('mid')
+    expect(shed(tier, slow(25, 0.8, 0.8))).toBe('low')
+    expect(shed('low', slow(80, 0.55, 0.55))).toBe('low')
   })
 
-  it('drops every screen-space pass at once when frames crawl', () => {
-    expect(shed({ look: 'lit', rung: 'ssr' }, slow(CRAWL_MS + 10, 1.75))).toEqual({ look: 'lit', rung: 'lit' })
-  })
-
-  it('lets the stage lower its resolution before it gives up the lit look', () => {
-    expect(shed({ look: 'lit', rung: 'lit' }, slow(60, 1.5, 1))).toEqual({ look: 'lit', rung: 'lit' })
-  })
-
-  it('gives up the lit look only when still very slow at the lowest resolution', () => {
-    expect(shed({ look: 'lit', rung: 'lit' }, slow(GIVE_UP_MS - 5))).toEqual({ look: 'lit', rung: 'lit' })
-    expect(shed({ look: 'lit', rung: 'lit' }, slow(GIVE_UP_MS + 5))).toEqual({ look: 'toon' })
-    expect(shed({ look: 'toon' }, slow(80))).toEqual({ look: 'toon' })
+  it('drops every extra at once when frames crawl', () => {
+    expect(shed('high', slow(CRAWL_MS + 10, 1.35, 0.8))).toBe('low')
   })
 })
 
@@ -101,14 +89,15 @@ describe('when Auto acts', () => {
 describe('what Auto remembers', () => {
   const now = 1_000_000_000_000
   const day = 24 * 3600 * 1000
-  it('reads back a lit rung for a week, the toon look for a day, and forgets broken ones', () => {
-    expect(parseFit(JSON.stringify({ look: 'lit', rung: 'ao', at: now - 3 * day }), now)).toEqual({ look: 'lit', rung: 'ao' })
-    expect(parseFit(JSON.stringify({ look: 'toon', at: now - 1000 }), now)).toEqual({ look: 'toon' })
-    expect(parseFit(JSON.stringify({ look: 'toon', at: now - 2 * day }), now)).toBeNull()
-    expect(parseFit(JSON.stringify({ look: 'lit', rung: 'ao', at: now - 8 * 24 * 3600 * 1000 }), now)).toBeNull()
-    expect(parseFit(JSON.stringify({ look: 'lit', rung: 'ultra', at: now }), now)).toBeNull()
-    // The GI rung is gone: a device that settled there starts afresh.
-    expect(parseFit(JSON.stringify({ look: 'lit', rung: 'gi', at: now }), now)).toBeNull()
+  it('keeps medium for a week and low for a day, and forgets what it cannot read', () => {
+    const kept = (tier: unknown, age: number) => parseFit(JSON.stringify({ tier, at: now - age }), now)
+    expect(kept('mid', 3 * day)).toBe('mid')
+    expect(kept('mid', 8 * day)).toBeNull()
+    expect(kept('low', 1000)).toBe('low')
+    expect(kept('low', 2 * day)).toBeNull()
+    expect(kept('ultra', 0)).toBeNull()
+    // What the old renderer saved starts afresh.
+    expect(parseFit(JSON.stringify({ look: 'lit', rung: 'ssr', at: now }), now)).toBeNull()
     expect(parseFit('{', now)).toBeNull()
     expect(parseFit(null, now)).toBeNull()
   })

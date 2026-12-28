@@ -33,8 +33,8 @@ function appendVary(headers: Headers, value: string): void {
 /**
  * Native Bun gzip compression for dynamic HTML, JSON API responses, and static
  * text/JS/CSS/SVG assets. Skips SSE streams, `X-Accel-Buffering: no` streaming
- * responses (e.g. draft heartbeats), already-encoded bodies (e.g. precompressed
- * .hdr files), HEAD/204/304, binary formats, and tiny payloads.
+ * responses (e.g. draft heartbeats), already-encoded bodies,
+ * HEAD/204/304, binary formats, and tiny payloads.
  */
 export function gzipCompress(): MiddlewareHandler {
   return async (c, next) => {

@@ -1,16 +1,15 @@
 /**
  * Items for Lim's world, built from an ItemSpec: every shape is a smooth
- * deformation of one icosphere (so any of them can be a soft body), drawn in
- * the same gel shader and ink outline as the rest of the stage. The first
+ * deformation of one icosphere (so any of them can be a soft body), made of
+ * the same few surfaces (`render/look.ts`) as the rest of the stage. The first
  * part is the body; the others are light rigid meshes that ride on it.
  */
-import * as THREE from 'three/webgpu'
-import { attribute, normalize, positionLocal } from 'three/tsl'
+import * as THREE from 'three'
 import { Jelly, icosphere, type Vec3 } from '../../three/jelly'
 import { syncJellyGeometry } from '../../three/jellyMesh'
-import { ITEMS, PAINTS, type ItemSpec, type Paint, type Part, type Shape } from '../world/spec'
-import { drawnOnTop, drawnWidth, glassFill, hullMaterial, nearDepth, netMaterial, toyFill, type Drawn, type F, type LimUniforms, type V3 } from './limLook'
-import { ITEM_R, boundsOf, carryMatrix, fitToyMesh, isInk, outlineWidths, type Box, type ToyMesh } from './toyMesh'
+import { glassFill, inkFill, netMaterial, toyFill } from '../render/look'
+import { ITEMS, type ItemSpec, type Part, type Shape } from '../world/spec'
+import { ITEM_R, boundsOf, carryMatrix, fitToyMesh, isInk, type Box, type ToyMesh } from './toyMesh'
 
 const pw = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e
 export const smooth = (k: number) => {
@@ -126,17 +125,7 @@ export function bodyRest(spec: ItemSpec): Mesh & { radius: number; half: Vec3; l
   return { positions, index: base.index, radius: Math.max(0.12, (half[0] + half[1] + half[2]) / 3), half, lift: Math.min(1.2, low - part.scale[1]) * R }
 }
 
-/** Darker, slightly cooler version of a color for the shadow side. */
-function shadeOf(hex: string): string {
-  const c = new THREE.Color(hex)
-  const hsl = { h: 0, s: 0, l: 0 }
-  c.getHSL(hsl)
-  c.setHSL((hsl.h + 0.97) % 1, Math.min(1, hsl.s * 1.1 + 0.05), hsl.l * 0.68)
-  return `#${c.getHexString()}`
-}
-
-
-/** A unit shape stretched to real half-sizes, with smooth normals (so an ink hull closes at the corners). */
+/** A unit shape stretched to real half-sizes, with smooth normals. */
 export function solidGeometry(shape: Shape, sx: number, sy: number, sz: number): THREE.BufferGeometry {
   const { positions, index } = shapeMesh(shape, 2)
   const out = new Float32Array(positions.length)
@@ -170,120 +159,41 @@ function rigidGeometry(shape: Shape): THREE.BufferGeometry {
 type Paintwork = Pick<Part, 'color' | 'paint' | 'ink'>
 
 /**
- * Every material a toy, a hoop or a goal is drawn with, shared across the stage. There is one shader
- * per kind of surface (a fill per paint pattern, glass, ink, the outlines, a net); a color or a width
- * is data on a cheap material instance, so nothing new compiles when a toy arrives. `shaders()` lists
- * one material per shader for the stage to draw once while it loads. A model's geometry never changes
- * (its body moves it by matrix), so every toy of a kind shares one, built once.
+ * Every material a toy, a hoop or a goal is made of, shared across the stage: a color or a pattern is data,
+ * never a new shader. A model's geometry never changes (its body moves it by matrix), so every toy of a
+ * kind shares one, built once.
  */
 export type ItemMaterials = {
-  /**
-   * A part's fill. A `soft` body paints its pattern in rest space, so the pattern turns with the jelly; a `lamp`
-   * lights up at night; a `gummy` one is a sweet's body, its color deepening through its thickness.
-   */
-  fill(part: Paintwork, soft?: boolean, lamp?: boolean, gummy?: boolean): THREE.Material
+  /** A part's fill. A `lamp` lights up at night; a `gummy` one is a sweet's body, light glowing through it. */
+  fill(part: Paintwork, lamp?: boolean, gummy?: boolean): THREE.Material
   glass(hex: string): THREE.Material
   ink: THREE.Material
-  /** The ink outline, `width` out along the normals in the mesh's own units. */
-  hull(width: number): THREE.Material
-  /** The ink outline whose width each vertex carries (a model's `outline` attribute). */
-  outline: THREE.Material
   net(cells: [number, number]): THREE.Material
-  /** A catalog model fitted over `spec`'s body, with its outline widths and normals. */
+  /** A catalog model fitted over `spec`'s body. */
   model(mesh: ToyMesh, spec: ItemSpec): { geo: THREE.BufferGeometry; box: Box }
-  shaders(): THREE.Material[]
   dispose(): void
 }
 
-export function createItemMaterials(u: LimUniforms, ink: V3): ItemMaterials {
-  const onTop = drawnOnTop()
-  const made: THREE.Material[] = []
-  const keep = <M extends THREE.Material>(m: M) => (made.push(m), m)
-  const colors = (hex: string, inkHex = '#2B2140'): Partial<Drawn> => ({
-    base: new THREE.Color(hex),
-    shade: new THREE.Color(shadeOf(hex)),
-    ink: new THREE.Color(inkHex),
-    inkShade: new THREE.Color(shadeOf(inkHex)),
-  })
-  /** A material that shares `template`'s shader, carrying its own values. */
-  const instance = (template: THREE.Material, data: Partial<Drawn>) => {
-    // three r187's NodeMaterial.copy reads the deprecated `iridescenceThicknessRange` and warns; a
-    // hidden own property shadows it (non-enumerable, so it stays out of the shader's cache key).
-    if (!Object.prototype.hasOwnProperty.call(template, 'iridescenceThicknessRange')) Object.defineProperty(template, 'iridescenceThicknessRange', { value: undefined })
-    const m = keep(template.clone())
-    m.userData = data
+export function createItemMaterials(): ItemMaterials {
+  const made = new Map<string, THREE.Material>()
+  const once = (key: string, make: () => THREE.Material) => {
+    let m = made.get(key)
+    if (!m) made.set(key, (m = make()))
     return m
   }
-  const fillShaders = new Map<string, THREE.Material>()
-  const fillShader = (paint: Paint, soft: boolean) => {
-    const key = paint === 'plain' ? 'plain' : `${paint}|${soft}`
-    let m = fillShaders.get(key)
-    if (!m) {
-      const at = (soft ? attribute('rest', 'vec3') : positionLocal) as unknown as V3
-      m = keep(toyFill(u, onTop, paint === 'plain' ? undefined : { kind: paint, dir: normalize(at) }))
-      m.userData = colors('#FFFFFF')
-      fillShaders.set(key, m)
-    }
-    return m
-  }
-  const glassShader = u.lit ? keep(glassFill(u, onTop)) : null
-  if (glassShader) glassShader.userData = colors('#FFFFFF')
-  const inkMat = keep(new THREE.MeshBasicNodeMaterial())
-  inkMat.colorNode = ink
-  inkMat.vertexNode = nearDepth(onTop)
-  // The lit look draws its outlines inside each fill (`edgeDistance` in `limLook.ts`); the hulls are the toon look's.
-  const hullOf = (width: F) => {
-    if (u.lit) return HIDDEN
-    const m = keep(hullMaterial(ink, width))
-    m.vertexNode = nearDepth(onTop)
-    return m
-  }
-  const hullShader = hullOf(drawnWidth())
-  if (!u.lit) hullShader.userData = { width: 0.016 }
-  const outline = hullOf(attribute('outline', 'float') as unknown as F)
-  const nets = new Map<string, THREE.Material>()
-
-  const fills = new Map<string, THREE.Material>()
-  const glasses = new Map<string, THREE.Material>()
-  const hulls = new Map<number, THREE.Material>()
   const models = new Map<ToyMesh, { geo: THREE.BufferGeometry; box: Box }>()
   return {
-    fill(part, soft = false, lamp = false, gummy = false) {
-      const paint = part.paint ?? 'plain'
-      const key = `${part.color}|${paint}|${part.ink ?? ''}|${soft && paint !== 'plain'}|${lamp}|${gummy}`
-      let m = fills.get(key)
-      if (!m) fills.set(key, (m = instance(fillShader(paint, soft), { ...colors(part.color, part.ink), lamp: lamp ? 1 : 0, gummy: gummy ? 1 : 0 })))
-      return m
-    },
-    glass(hex) {
-      if (!glassShader) return this.fill({ color: hex })
-      let m = glasses.get(hex)
-      if (!m) glasses.set(hex, (m = instance(glassShader, colors(hex))))
-      return m
-    },
-    ink: inkMat,
-    hull(width) {
-      if (u.lit) return HIDDEN
-      const key = Math.round(width * 1000) / 1000
-      let m = hulls.get(key)
-      if (!m) hulls.set(key, (m = instance(hullShader, { width: key })))
-      return m
-    },
-    outline,
-    net(cells) {
-      const key = cells.join('x')
-      let m = nets.get(key)
-      if (!m) nets.set(key, (m = keep(netMaterial(u, '#FFFFFF', cells))))
-      return m
-    },
+    fill: ({ color, paint = 'plain', ink }, lamp = false, gummy = false) =>
+      once(`${color}|${paint}|${ink ?? ''}|${lamp}|${gummy}`, () => toyFill({ color, paint, ink, lamp, gummy })),
+    glass: (hex) => once(`glass|${hex}`, () => glassFill(hex)),
+    ink: once('ink', inkFill),
+    net: (cells) => once(`net|${cells.join('x')}`, () => netMaterial('#FFFFFF', cells)),
     model(mesh, spec) {
       let shape = models.get(mesh)
       if (!shape) {
         const fitted = fitToyMesh(mesh, spec)
         const geo = new THREE.BufferGeometry()
         geo.setAttribute('position', new THREE.BufferAttribute(fitted, 3))
-        geo.setAttribute('rest', new THREE.BufferAttribute(fitted, 3))
-        geo.setAttribute('outline', new THREE.BufferAttribute(outlineWidths(mesh, fitted, 0.016), 1))
         geo.setIndex(new THREE.BufferAttribute(mesh.index, 1))
         geo.computeVertexNormals()
         mesh.groups.forEach((g, i) => geo.addGroup(g.start, g.count, i))
@@ -291,14 +201,8 @@ export function createItemMaterials(u: LimUniforms, ink: V3): ItemMaterials {
       }
       return shape
     },
-    shaders() {
-      for (const paint of PAINTS) for (const soft of [false, true]) fillShader(paint, soft)
-      this.net([16, 3])
-      this.net([1, 1])
-      return [...fillShaders.values(), ...(glassShader ? [glassShader] : []), inkMat, ...(u.lit ? [] : [hullShader, outline]), ...nets.values()]
-    },
     dispose() {
-      for (const m of made) m.dispose()
+      for (const m of made.values()) m.dispose()
       for (const { geo } of models.values()) geo.dispose()
     },
   }
@@ -319,15 +223,9 @@ class ItemExtras {
 
   constructor(spec: ItemSpec, restCentre: Vec3, mats: ItemMaterials) {
     const R = ITEM_R * spec.size
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, part: Pick<Part, 'at' | 'scale' | 'tilt'>, hull: boolean) => {
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, part: Pick<Part, 'at' | 'scale' | 'tilt'>) => {
       const holder = new THREE.Group()
-      const mesh = new THREE.Mesh(geo, mat)
-      holder.add(mesh)
-      if (hull) {
-        // Outline width is in the part's local units, so thin parts keep a thin line.
-        const mean = (part.scale[0] + part.scale[1] + part.scale[2]) / 3
-        holder.add(new THREE.Mesh(geo, mats.hull(Math.min(0.2, 0.016 / (mean * R)))))
-      }
+      holder.add(new THREE.Mesh(geo, mat))
       holder.scale.set(part.scale[0] * R, part.scale[1] * R, part.scale[2] * R)
       this.group.add(holder)
       this.rides.push({
@@ -337,7 +235,7 @@ class ItemExtras {
         size: holder.scale.clone(),
       })
     }
-    spec.parts.slice(1).forEach((part) => add(rigidGeometry(part.shape), mats.fill(part), part, true))
+    spec.parts.slice(1).forEach((part) => add(rigidGeometry(part.shape), mats.fill(part), part))
     const face = spec.parts[spec.face]
     if (face) {
       const at = spec.face === 0 ? [0, 0, 0] : face.at
@@ -346,7 +244,7 @@ class ItemExtras {
           at: [at[0] + side * 0.32 * face.scale[0], at[1] + 0.12 * face.scale[1], at[2] + 0.9 * face.scale[2]],
           scale: [0.1, 0.12, 0.06],
           tilt: 0,
-        }, false)
+        })
       }
     }
     for (const o of this.group.children) o.traverse((m) => (m.frustumCulled = false))
@@ -379,7 +277,7 @@ export function buildItemModel(spec: ItemSpec, mats: ItemMaterials): { group: TH
   const extras = new ItemExtras(spec, [0, 0, 0], mats)
   extras.update(new Jelly(rest.positions))
   const group = new THREE.Group()
-  group.add(new THREE.Mesh(geo, mats.fill(spec.parts[0], true)), new THREE.Mesh(geo, mats.hull(0.016)), extras.group)
+  group.add(new THREE.Mesh(geo, mats.fill(spec.parts[0], false, isGummy(spec))), extras.group)
   return {
     group,
     dispose() {
@@ -404,25 +302,21 @@ type Rest = ReturnType<typeof bodyRest>
 /** How much of the particles' own squash a model takes on top of its body's goal shape. */
 const WOBBLE = 0.7
 
-/** A part that draws nothing (an outline left off glass). Never compiled, so one serves everywhere. */
-const HIDDEN = new THREE.MeshBasicNodeMaterial({ visible: false })
-
-/** A sweet or a squishy toy: its body is a gummy, not plastic (`toyFill`). */
+/** A sweet or a squishy toy: its body is a gummy, not plastic. */
 const isGummy = (spec: ItemSpec) => spec.traits.includes('edible') || spec.traits.includes('soft')
 
-/** In hand: every part of the look draws near the camera (`nearDepth`), in front of everything else. */
+/** In hand: every part of the look draws in front of everything else. */
 function drawOnTop(group: THREE.Group, on: boolean) {
   group.traverse((o) => (o.userData.onTop = on ? 1 : 0))
 }
 
 /** The toy as its jelly: the body drawn straight from the skin, the other parts and the eyes riding on it. */
 export function jellyLook(spec: ItemSpec, skin: THREE.BufferGeometry, mats: ItemMaterials): ToyLook {
-  const mesh = new THREE.Mesh(skin, mats.fill(spec.parts[0], true, spec.traits.includes('glowing'), isGummy(spec)))
-  const hull = new THREE.Mesh(skin, mats.hull(0.016))
-  mesh.frustumCulled = hull.frustumCulled = false
+  const mesh = new THREE.Mesh(skin, mats.fill(spec.parts[0], spec.traits.includes('glowing'), isGummy(spec)))
+  mesh.frustumCulled = false
   const extras = new ItemExtras(spec, [0, 0, 0], mats)
   const group = new THREE.Group()
-  group.add(mesh, hull, extras.group)
+  group.add(mesh, extras.group)
   return {
     group,
     skinned: true,
@@ -439,10 +333,10 @@ export function jellyLook(spec: ItemSpec, skin: THREE.BufferGeometry, mats: Item
 }
 
 /**
- * The toy as its Blender model (`toyMesh.ts`), in the same gel and ink: one fill per catalog
- * color, ink parts in ink, the body's paint where the model has no pattern of its own.
+ * The toy as its Blender model (`toyMesh.ts`), in the same surfaces: one fill per catalog
+ * color, glass as glass, the body's paint where the model has no pattern of its own.
  */
-export function modelLook(spec: ItemSpec, model: ToyMesh, rest: Rest, u: LimUniforms, mats: ItemMaterials): ToyLook {
+export function modelLook(spec: ItemSpec, model: ToyMesh, rest: Rest, mats: ItemMaterials): ToyLook {
   // The body's turn and squash are the group's matrix (`carryMatrix`).
   const { geo, box } = mats.model(model, spec)
   const body = spec.parts[0]
@@ -450,22 +344,18 @@ export function modelLook(spec: ItemSpec, model: ToyMesh, rest: Rest, u: LimUnif
   // The body's pattern, where the model has no ink of its own to show it.
   const painted = body.ink && own(body.ink) ? { color: body.color } : body
   const fills = model.groups.map((g) => {
-    // Both dark materials otherwise collapse into the same flat ink silhouette.
-    if (spec === ITEMS.sunglasses.spec) return mats.fill({ color: g.color === body.color ? '#35264E' : '#443F91' }, true)
+    // Both dark materials otherwise collapse into one flat black shape.
+    if (spec === ITEMS.sunglasses.spec) return mats.fill({ color: g.color === body.color ? '#35264E' : '#443F91' })
     if (isInk(g.color)) return mats.ink
-    if (g.glass && u.lit) return mats.glass(g.color)
+    if (g.glass) return mats.glass(g.color)
     const isBody = g.color === body.color.toUpperCase()
-    return mats.fill(isBody ? { ...painted, color: g.color } : { color: g.color }, true, isBody && spec.traits.includes('glowing'), isBody && isGummy(spec))
+    return mats.fill(isBody ? { ...painted, color: g.color } : { color: g.color }, isBody && spec.traits.includes('glowing'), isBody && isGummy(spec))
   })
   const fill = new THREE.Mesh(geo, fills)
-  // Lit glass shows what is behind it, and the hull's far side would show through as ink.
-  const hull = new THREE.Mesh(geo, model.groups.map((g) => (g.glass && u.lit ? HIDDEN : mats.outline)))
-  fill.frustumCulled = hull.frustumCulled = false
-  // The floor is transparent too and sorts nearer the camera, so lit glass must draw after it to show it through.
-  if (u.lit && model.groups.some((g) => g.glass)) fill.renderOrder = 1
+  fill.frustumCulled = false
   const group = new THREE.Group()
   group.matrixAutoUpdate = false
-  group.add(fill, hull)
+  group.add(fill)
   return {
     group,
     skinned: false,

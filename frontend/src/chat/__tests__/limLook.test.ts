@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { miniLook } from '../scene/limLook'
+import { miniLook } from '../render/look'
 
 const MINIS = 6
 const litter = Array.from({ length: MINIS }, (_, i) => miniLook(i))
@@ -17,12 +17,11 @@ describe('the litter of mini Lims', () => {
   })
 
   it('gives each of the six a face of its own', () => {
-    for (const key of ['eye', 'lid', 'apart', 'cast'] as const) {
+    for (const key of ['tall', 'apart', 'cast'] as const) {
       expect(new Set(litter.map((m) => m[key].toFixed(3))).size).toBe(MINIS)
     }
-    // Eyes stay eyes: a lid that comes most of the way down is a shut eye, not a sleepy one.
-    expect(Math.min(...litter.map((m) => m.lid))).toBeGreaterThan(0.6)
-    expect(Math.min(...litter.map((m) => m.eye))).toBeGreaterThan(0.75)
+    // Still Lim's face: never squeezed to a slit.
+    expect(Math.min(...litter.map((m) => m.tall))).toBeGreaterThan(0.75)
     expect(Math.max(...litter.map((m) => m.apart))).toBeLessThan(1.25)
   })
 

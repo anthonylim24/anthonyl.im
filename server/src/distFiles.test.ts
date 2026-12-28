@@ -2,7 +2,6 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync, zstdCompressSync, zstdDecompressSync } from "node:zlib"
 import { Hono } from "hono"
 import { createDistReader, mountSite, shouldSpaFallback } from "./distFiles"
 
@@ -47,7 +46,6 @@ describe("createDistReader", () => {
 })
 
 describe("mountSite", () => {
-  const studio = Buffer.from([35, 63, 82, 65, 68, 73, 65, 78, 67, 69, 0, 255])
 
   async function site() {
     const dir = await distWith({
@@ -64,10 +62,6 @@ describe("mountSite", () => {
     await mkdir(join(dir, "littlebite"))
     await mkdir(join(dir, ".vite"))
     await writeFile(join(dir, "assets", "app-abc123.js"), "export {}")
-    await writeFile(join(dir, "assets", "studio-abc123.hdr"), studio)
-    await writeFile(join(dir, "assets", "studio-abc123.hdr.br"), brotliCompressSync(studio))
-    await writeFile(join(dir, "assets", "studio-abc123.hdr.gz"), gzipSync(studio))
-    await writeFile(join(dir, "assets", "studio-abc123.hdr.zst"), zstdCompressSync(studio))
     await writeFile(join(dir, "littlebite", "sticker.webp"), "webp")
     await writeFile(
       join(dir, ".vite", "manifest.json"),
@@ -170,45 +164,6 @@ describe("mountSite", () => {
     const gone = await app.request("/assets/app-old999.js")
     expect(gone.status).toBe(404)
     expect(await gone.text()).toBe("Not found")
-  })
-
-  test("studio HDR negotiates lossless variants and caches them separately", async () => {
-    const app = await site()
-    const path = "/assets/studio-abc123.hdr"
-    for (const [accept, encoding] of [
-      ["br, zstd, gzip", "br"],
-      ["zstd, gzip", "zstd"],
-      ["zstd;q=0.2, gzip;q=1", "gzip"],
-      ["br;q=0, zstd;q=0, *;q=0.3", "gzip"],
-      ["gzip;q=0.3, identity;q=1", null],
-      ["gzip;q=0, zstd;q=0, br;q=0", null],
-      [null, null],
-    ] as const) {
-      const res = await app.request(path, { headers: accept ? { "Accept-Encoding": accept } : {} })
-      expect(res.status).toBe(200)
-      expect(res.headers.get("vary")).toBe("Accept-Encoding")
-      expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
-      expect(res.headers.get("content-type")).toBe("application/octet-stream")
-      expect(res.headers.get("content-encoding")).toBe(encoding)
-      const bytes = Buffer.from(await res.arrayBuffer())
-      expect(res.headers.get("content-length")).toBe(String(bytes.length))
-      const decoded =
-        encoding === "br"
-          ? brotliDecompressSync(bytes)
-          : encoding === "zstd"
-            ? zstdDecompressSync(bytes)
-            : encoding === "gzip"
-              ? gunzipSync(bytes)
-              : bytes
-      expect(decoded).toEqual(studio)
-    }
-    const rejected = await app.request(path, { headers: { "Accept-Encoding": "*;q=0" } })
-    expect(rejected.status).toBe(406)
-    expect(rejected.headers.get("vary")).toBe("Accept-Encoding")
-    const head = await app.request(path, { method: "HEAD", headers: { "Accept-Encoding": "gzip" } })
-    expect(head.headers.get("content-encoding")).toBe("gzip")
-    expect(head.headers.get("content-length")).toBe(String(gzipSync(studio).length))
-    expect(await head.text()).toBe("")
   })
 
   test("the shell injects per-route preloads and HTTP Link Early Hints from the Vite manifest", async () => {

@@ -10,7 +10,6 @@ import {
   fitToyMesh,
   itemBounds,
   MODELED,
-  outlineWidths,
   parseToyMesh,
   type ToyMesh,
 } from '../scene/toyMesh'
@@ -129,24 +128,5 @@ describe('carrying a model on its soft body', () => {
     const lifted = carried(jelly, 0.25)
     expect(Math.min(lifted[1], lifted[4], lifted[7])).toBeCloseTo(0.25, 6)
     expect(lifted[7] - lifted[1]).toBeCloseTo(squashed[7] - squashed[1], 6)
-  })
-})
-
-describe('the ink line on a model', () => {
-  it('is full on a whole shell, finer on a thin one, and absent on ink', () => {
-    const big = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]
-    const thin = [3, 0, 0, 3.02, 0, 0, 3, 1, 0, 3, 0, 0.02]
-    const eye = [5, 0, 0, 6, 0, 0, 5, 1, 0, 5, 0, 1]
-    const index = [0, 1, 2, 0, 1, 3, 4, 5, 6, 4, 5, 7, 8, 9, 10, 8, 9, 11]
-    const positions = new Float32Array([...big, ...thin, ...eye])
-    const mesh: ToyMesh = {
-      positions,
-      index: Uint16Array.from(index),
-      groups: [{ start: 0, count: 12, color: '#F0524F', glass: false }, { start: 12, count: 6, color: '#111111', glass: false }],
-    }
-    const width = outlineWidths(mesh, positions, 0.016)
-    expect(width[0]).toBeCloseTo(0.016, 6)
-    expect(width[4]).toBeCloseTo(0.006, 6)
-    expect(width[8]).toBe(0)
   })
 })

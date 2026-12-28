@@ -4,7 +4,7 @@
  */
 import { INK, ITEMS, MAX_ITEMS, PLACES, WORLD_MARK, cleanItem, cleanOps, cleanPlace, cleanTweak, type ItemSpec, type PlaceSpec, type Tweak, type WorldOp } from "./spec"
 
-type SavedWorld = { items: ItemSpec[]; place: PlaceSpec | null; tweak?: Tweak; score?: { you: number; lim: number } }
+type SavedWorld = { items: ItemSpec[]; place: PlaceSpec | null; tweak?: Tweak; wornAt?: number[]; score?: { you: number; lim: number } }
 
 /** A finished or streaming reply that carries an order: the marker and its opening brace, wherever the model put them (bare, fenced, quoted, after a preface). */
 export const hasWorldOrder = (content: string) => new RegExp(`^\\s*${WORLD_MARK}|${WORLD_MARK}\\s*\\{`).test(content)
@@ -105,13 +105,26 @@ const readPlace = (raw: unknown): PlaceSpec | null => {
 
 /** The world as it was left, or undefined on a first visit (so the starter toys appear). */
 export function loadWorld(): SavedWorld | undefined {
-  const raw = read(WORLD_KEY) as { items?: unknown; place?: unknown; tweak?: unknown; score?: { you?: unknown; lim?: unknown } | null } | null
+  const raw = read(WORLD_KEY) as { items?: unknown; place?: unknown; tweak?: unknown; worn?: unknown; wornAt?: unknown; score?: { you?: unknown; lim?: unknown } | null } | null
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.items)) return undefined
   // The stage collection, plus a hoop and a goal.
-  const items = raw.items.map(readItem).filter((x): x is ItemSpec => x !== null).slice(0, MAX_ITEMS + 2)
+  const kept = raw.items
+    .map((item, was) => ({ spec: readItem(item), was }))
+    .filter((x): x is { spec: ItemSpec; was: number } => x.spec !== null)
+    .slice(0, MAX_ITEMS + 2)
+  const items = kept.map((x) => x.spec)
   const points = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(999, Math.max(0, Math.round(v))) : 0)
   const score = raw.score && typeof raw.score === "object" ? { you: points(raw.score.you), lim: points(raw.score.lim) } : undefined
-  return { items, place: readPlace(raw.place), tweak: cleanTweak(raw.tweak) ?? undefined, score }
+  // A hat and a pair of glasses at most, where they are now that anything unreadable is gone.
+  // Worlds saved before December 2026 have only the names.
+  const places: unknown[] | null = Array.isArray(raw.wornAt) ? raw.wornAt : null
+  const names: unknown[] = Array.isArray(raw.worn) ? raw.worn : []
+  const wornAt = (["hat", "glasses"] as const).flatMap((slot) => {
+    const i = kept.findIndex(({ spec, was }) =>
+      (spec.traits.includes("hat") ? "hat" : spec.traits.includes("glasses") ? "glasses" : null) === slot && (places ? places.includes(was) : names.includes(spec.name)))
+    return i < 0 ? [] : [i]
+  })
+  return { items, place: readPlace(raw.place), tweak: cleanTweak(raw.tweak) ?? undefined, wornAt, score }
 }
 export const saveWorld = (world: SavedWorld) => write(WORLD_KEY, world)
 

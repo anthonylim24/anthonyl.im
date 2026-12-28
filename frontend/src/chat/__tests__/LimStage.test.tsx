@@ -20,7 +20,7 @@ let firstFrame: 'before' | 'after' = 'before'
 vi.mock('../scene/limScene', () => ({
   createLimScene: async (opts: LimSceneOptions) => {
     opts.onProgress?.('gpu', 0.2)
-    opts.onRenderer?.('webgl2', { look: 'lit', rung: 'lit' })
+    opts.onRenderer?.('webgl2', 'mid')
     opts.onProgress?.('toys', 0.35)
     if (firstFrame === 'before') opts.onFirstFrame?.({ left: 0, top: 0, right: 100, bottom: 100 })
     else setTimeout(() => opts.onFirstFrame?.({ left: 0, top: 0, right: 100, bottom: 100 }), 0)
@@ -41,7 +41,7 @@ describe('LimStage', () => {
   it('keeps the drawing when no usable backend exists', async () => {
     capability.mockResolvedValue(false)
     const onLoad = vi.fn()
-    const { container } = render(<LimStage mood="idle" night={false} graphics="auto" onLoad={onLoad} />)
+    const { container } = render(<LimStage mood="idle" night={false} graphics="auto" character="mochi" onLoad={onLoad} />)
     await waitFor(() => expect(stageKind(container)).toBe('failed'))
     await waitFor(() => expect(onLoad.mock.calls).toEqual([[{ kind: 'failed' }]]))
   })
@@ -52,22 +52,22 @@ describe('LimStage', () => {
 
   it('goes live when the first frame lands before the scene is handed back', async () => {
     firstFrame = 'before'
-    const { container } = render(<LimStage mood="idle" night={false} graphics="auto" />)
+    const { container } = render(<LimStage mood="idle" night={false} graphics="auto" character="mochi" />)
     await waitFor(() => expect(stageKind(container)).toBe('live'))
   })
 
   it('goes live when the first frame lands after the scene is handed back', async () => {
     firstFrame = 'after'
-    const { container } = render(<LimStage mood="idle" night={false} graphics="auto" />)
+    const { container } = render(<LimStage mood="idle" night={false} graphics="auto" character="mochi" />)
     await waitFor(() => expect(stageKind(container)).toBe('live'))
   })
 
   it('says what it draws with as soon as the GPU is up, for a report on a slow load', async () => {
     firstFrame = 'before'
     const loads: StageLoad[] = []
-    render(<LimStage mood="idle" night={false} graphics="auto" onLoad={(load) => loads.push(load)} />)
+    render(<LimStage mood="idle" night={false} graphics="auto" character="mochi" onLoad={(load) => loads.push(load)} />)
     await waitFor(() => expect(loads[loads.length - 1]).toEqual({ kind: 'ready' }))
-    const renderer = { backend: 'webgl2', tier: 'lit' }
+    const renderer = { backend: 'webgl2', tier: 'mid' }
     expect(loads.filter((load) => load.kind === 'loading')).toEqual([
       { kind: 'loading', step: 'code', done: 0 },
       { kind: 'loading', step: 'gpu', done: expect.any(Number) },
