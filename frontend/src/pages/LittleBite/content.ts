@@ -160,9 +160,7 @@ export type Wearable = (typeof WEARABLES)[number]['id']
 
 export const APP = {
   title: 'The rest of the meadow.',
-  body: 'The app is still being built, so there are no pictures of it here yet. These are the places in it.',
   places: 'Places in the app',
-  waiting: 'Screenshot to come',
 } as const
 
 export const PRIVACY = {

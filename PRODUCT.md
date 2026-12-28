@@ -68,7 +68,7 @@ Code: `frontend/src/pages/LittleBite/`. The page advertises an iPhone food journ
 - **Accent:** ultramarine `#103AD5`, for the one main action on a screen.
 - **Voice:** Nib speaks in the first person, in short dry sentences, only in its bubble and the live region. The page speaks as the page. Food is never called bad and eating less is never praised.
 - **Food is solid.** No die-cut borders, tape or paper. Pictures and relief are baked by `frontend/scripts/littlebite/`.
-- **Screenshots:** `screens.ts` is the one list. A place without a real capture says "Screenshot to come". Never draw one.
+- **Screenshots:** `screens.ts` is the one list. Each is a real capture of the app, by day and by night. Never draw one.
 - **Without the show:** a painted still of the same scene loads first and stays where WebGL cannot run. Under reduced motion the scene is drawn once per change and nothing moves; feeding, ages, clothes and sample weeks still work. Everything is a real button or radio; "Pet Nib" appears when tabbed to.
 - **Performance:** the renderer is a lazy chunk started when the browser is idle, stops off screen and in hidden tabs, and thins fur and grass a step when frames run late (`nib/stage.ts`).
 - **Anti-references:** no cards in cards, icon-and-label grids, badges, stock phone mockups or emoji.

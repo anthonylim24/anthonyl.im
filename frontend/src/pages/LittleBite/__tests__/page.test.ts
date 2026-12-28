@@ -47,8 +47,7 @@ describe('the food', () => {
 describe('screenshots', () => {
   it('shows only pictures that are there', () => {
     for (const { image } of SCREENS) {
-      if (!image) continue
-      expect(onDisk(`littlebite/screens/${image.file}`)).toBe(true)
+      expect(onDisk(`littlebite/screens/${image.file}`) && onDisk(`littlebite/screens/${image.darkFile}`)).toBe(true)
       expect(image.alt).not.toBe('')
     }
   })
