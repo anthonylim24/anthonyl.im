@@ -53,9 +53,9 @@ const styles = stylex.create({
   screens: {
     display: 'grid',
     gridAutoFlow: 'column',
-    /* All four side by side, until that would make them too small to read. */
-    /* Where Nib stands under them, they are short enough to leave it room. */
-    gridAutoColumns: { default: 'max(116px, min(46%, calc(46svh - 184px)))', [WIDE]: 'max(180px, calc((100% - 60px) / 4))', [SIDE]: '36%' },
+    /* All four side by side, until that would make them too small to read. Where Nib stands under them, they are short enough
+       to leave it room, and beside it they fit the screen's height. */
+    gridAutoColumns: { default: 'max(116px, min(46%, calc(46svh - 184px)))', [WIDE]: 'min(24svh, max(180px, calc((100% - 60px) / 4)))', [SIDE]: '36%' },
     justifyContent: 'space-between',
     gap: { default: '14px', [WIDE]: '20px' },
     margin: 0,
@@ -67,7 +67,10 @@ const styles = stylex.create({
     overflowX: 'auto',
     scrollSnapType: 'x proximity',
     scrollPaddingInline: { default: '22px', [WIDE]: '40px' },
-    scrollbarWidth: 'none',
+    /* Reached with Tab, the panel comes all the way up, off the creature's face. */
+    scrollMarginBottom: { default: '40svh', [WIDE]: 0, [SIDE]: 0 },
+    scrollbarWidth: { default: 'none', [WIDE]: 'thin' },
+    scrollbarColor: 'var(--lb-soft) transparent',
   },
   screen: { scrollSnapAlign: 'start', minWidth: 0 },
   image: { display: 'block', width: '100%', height: 'auto', borderRadius: '26px' },
