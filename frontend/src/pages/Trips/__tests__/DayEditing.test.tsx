@@ -215,10 +215,10 @@ describe("Done, Skip and Loved it on the card", () => {
     }
   })
 
-  it("offers Skipped among the statuses in the editor", () => {
+  it("offers Skipped among the statuses in the editor", async () => {
     renderDay(tripOf(days(FUTURE, [[lunch]])), "day-1")
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^(?!More for).*Lunch/ }))
-    fireEvent.click(within(card("lunch")).getByRole("button", { name: "Add status" }))
+    fireEvent.click(await within(card("lunch")).findByRole("button", { name: "Add status" }))
     fireEvent.click(within(card("lunch")).getByRole("combobox", { name: "Status" }))
     expect(screen.getByRole("option", { name: "Skipped" })).toBeInTheDocument()
   })
@@ -234,7 +234,7 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
     row("lunch").focus()
     fireEvent.click(row("lunch"))
 
-    const dialog = screen.getByRole("dialog", { name: "Edit stop" })
+    const dialog = await screen.findByRole("dialog", { name: "Edit stop" })
     const sheet = within(dialog)
     expect(dialog).toHaveFocus()
     expect(sheet.getByRole("textbox", { name: "Name" })).toHaveValue("Lunch")
@@ -244,17 +244,17 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
     expect(row("lunch")).toHaveFocus()
   })
 
-  it("opens an untitled stop on its name, the one thing it needs", () => {
+  it("opens an untitled stop on its name, the one thing it needs", async () => {
     renderDay(tripOf(days(FUTURE, [[makeItem({ id: "blank", title: "" })]])), "day-1", { surface: "sheet" })
     fireEvent.click(row("blank"))
-    expect(within(screen.getByRole("dialog")).getByRole("textbox", { name: "Name" })).toHaveFocus()
+    expect(within(await screen.findByRole("dialog")).getByRole("textbox", { name: "Name" })).toHaveFocus()
   })
 
-  it("closes a pinned stop's place search on Escape, keeps the sheet, and hands focus back to Change", () => {
+  it("closes a pinned stop's place search on Escape, keeps the sheet, and hands focus back to Change", async () => {
     const pinnedLunch = { ...lunch, location: { name: "Time Out Market", lat: 38.707, lng: -9.146, source: "user" as const } }
     renderDay(tripOf(days(FUTURE, [[pinnedLunch]])), "day-1", { surface: "sheet" })
     fireEvent.click(row("lunch"))
-    const sheet = within(screen.getByRole("dialog", { name: "Edit stop" }))
+    const sheet = within(await screen.findByRole("dialog", { name: "Edit stop" }))
     fireEvent.click(sheet.getByRole("button", { name: "Change" }))
     const search = sheet.getByRole("textbox", { name: "Search for a place to pin" })
     expect(search).toHaveFocus()
@@ -265,11 +265,11 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
     expect(sheet.getByRole("button", { name: "Change" })).toHaveFocus()
   })
 
-  it("removes a pin with an Undo that takes the focus, and puts the pin back", () => {
+  it("removes a pin with an Undo that takes the focus, and puts the pin back", async () => {
     const location = { name: "Time Out Market", address: "Av. 24 de Julho 49", lat: 38.707, lng: -9.146, source: "user" as const }
     const state = renderDay(tripOf(days(FUTURE, [[{ ...lunch, location }]])), "day-1", { surface: "sheet" })
     fireEvent.click(row("lunch"))
-    const sheet = within(screen.getByRole("dialog", { name: "Edit stop" }))
+    const sheet = within(await screen.findByRole("dialog", { name: "Edit stop" }))
     fireEvent.click(sheet.getByRole("button", { name: "Remove pin" }))
 
     expect(itemsOf(state, "day-1")[0]!.location).toEqual({ name: "Time Out Market", source: "user" })
@@ -286,19 +286,19 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
     expect(sheet.getByRole("button", { name: "Remove pin" })).toHaveFocus()
   })
 
-  it("shows a pinned place's country-first address street first, with all of it on hover", () => {
+  it("shows a pinned place's country-first address street first, with all of it on hover", async () => {
     const address = "Japan, 〒151-8557 Tokyo, Shibuya, Yoyogikamizonochō, 1−1"
     const shrine = makeItem({ id: "meiji", title: "Meiji Jingu", location: { name: "Meiji Jingu", address, lat: 35.676, lng: 139.699, source: "user" } })
     renderDay(tripOf(days(FUTURE, [[shrine]])), "day-1", { surface: "sheet" })
     fireEvent.click(row("meiji"))
-    const place = within(screen.getByRole("dialog", { name: "Edit stop" })).getByText("1−1 Yoyogikamizonochō, Shibuya, 〒151-8557 Tokyo")
+    const place = within(await screen.findByRole("dialog", { name: "Edit stop" })).getByText("1−1 Yoyogikamizonochō, Shibuya, 〒151-8557 Tokyo")
     expect(place).toHaveAttribute("title", address)
   })
 
-  it("keeps Delete, More and Done in its foot, with the rest under More", () => {
+  it("keeps Delete, More and Done in its foot, with the rest under More", async () => {
     renderDay(tripOf(days(FUTURE, [[lunch, tram], []])), "day-1", { surface: "sheet" })
     fireEvent.click(row("lunch"))
-    const dialog = screen.getByRole("dialog", { name: "Edit stop" })
+    const dialog = await screen.findByRole("dialog", { name: "Edit stop" })
     const foot = within(dialog.querySelector<HTMLElement>(".trips-dialog-foot")!)
     expect(foot.getAllByRole("button").map((b) => b.textContent)).toEqual(["Delete", "More", "Done"])
 
@@ -310,10 +310,10 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
     expect(panel.getAllByRole("button").map((b) => b.textContent)).toEqual(["Move up", "Move down", "Duplicate", "Move to another day…"])
   })
 
-  it("folds More away on Escape and keeps the sheet open", () => {
+  it("folds More away on Escape and keeps the sheet open", async () => {
     renderDay(tripOf(days(FUTURE, [[lunch, tram]])), "day-1", { surface: "sheet" })
     fireEvent.click(row("lunch"))
-    const sheet = within(screen.getByRole("dialog", { name: "Edit stop" }))
+    const sheet = within(await screen.findByRole("dialog", { name: "Edit stop" }))
     const more = sheet.getByRole("button", { name: "More" })
     fireEvent.click(more)
     fireEvent.keyDown(sheet.getByRole("button", { name: "Duplicate" }), { key: "Escape" })
@@ -322,10 +322,10 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
     expect(more).toHaveFocus()
   })
 
-  it("moves the stop from More and says so inside the sheet", () => {
+  it("moves the stop from More and says so inside the sheet", async () => {
     const state = renderDay(tripOf(days(FUTURE, [[lunch, tram]])), "day-1", { surface: "sheet" })
     fireEvent.click(row("lunch"))
-    const sheet = within(screen.getByRole("dialog", { name: "Edit stop" }))
+    const sheet = within(await screen.findByRole("dialog", { name: "Edit stop" }))
     fireEvent.click(sheet.getByRole("button", { name: "More" }))
     expect(sheet.getByRole("button", { name: "Move up" })).toBeDisabled()
     const down = sheet.getByRole("button", { name: "Move down" })
@@ -344,7 +344,7 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
     // Opened from the row, which is still there when the sheet closes: the copy comes first.
     row("lunch").focus()
     fireEvent.click(row("lunch"))
-    const sheet = within(screen.getByRole("dialog", { name: "Edit stop" }))
+    const sheet = within(await screen.findByRole("dialog", { name: "Edit stop" }))
     fireEvent.click(sheet.getByRole("button", { name: "More" }))
     fireEvent.click(sheet.getByRole("button", { name: "Duplicate" }))
 
@@ -356,10 +356,10 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
     expect(screen.getByText("Lunch duplicated. The copy is next in the day.", { selector: '[role="status"]' })).toBeInTheDocument()
   })
 
-  it("closes the editor under the card on Escape and hands focus back to its row", () => {
+  it("closes the editor under the card on Escape and hands focus back to its row", async () => {
     renderDay(tripOf(days(FUTURE, [[lunch, tram]])), "day-1")
     fireEvent.click(row("lunch"))
-    const name = within(card("lunch")).getByRole("textbox", { name: "Name" })
+    const name = await within(card("lunch")).findByRole("textbox", { name: "Name" })
     name.focus()
     fireEvent.keyDown(name, { key: "Escape" })
     expect(row("lunch")).toHaveAttribute("aria-expanded", "false")
@@ -367,20 +367,20 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
     expect(row("lunch")).toHaveFocus()
   })
 
-  it("keeps the editor under the card open when Escape closes a search inside it", () => {
+  it("keeps the editor under the card open when Escape closes a search inside it", async () => {
     const location = { name: "Time Out Market", lat: 38.707, lng: -9.146, source: "user" as const }
     renderDay(tripOf(days(FUTURE, [[{ ...lunch, location }]])), "day-1")
     fireEvent.click(row("lunch"))
-    fireEvent.click(within(card("lunch")).getByRole("button", { name: "Change" }))
+    fireEvent.click(await within(card("lunch")).findByRole("button", { name: "Change" }))
     fireEvent.keyDown(within(card("lunch")).getByRole("textbox", { name: "Search for a place to pin" }), { key: "Escape" })
     expect(row("lunch")).toHaveAttribute("aria-expanded", "true")
     expect(within(card("lunch")).getByRole("button", { name: "Change" })).toHaveFocus()
   })
 
-  it("duplicates under the card: the editor closes and the copy takes focus", () => {
+  it("duplicates under the card: the editor closes and the copy takes focus", async () => {
     const state = renderDay(tripOf(days(FUTURE, [[lunch, tram]])), "day-1")
     fireEvent.click(row("lunch"))
-    fireEvent.click(within(card("lunch")).getByRole("button", { name: "Duplicate" }))
+    fireEvent.click(await within(card("lunch")).findByRole("button", { name: "Duplicate" }))
 
     const copy = itemsOf(state, "day-1")[1]!
     expect(copy.title).toBe("Lunch")
@@ -392,19 +392,19 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
   it("sends the stop to another day, then hands focus to the stop after it", async () => {
     const state = renderDay(tripOf(days(FUTURE, [[lunch, tram], []])), "day-1", { surface: "sheet" })
     fireEvent.click(row("lunch"))
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Edit stop" })).getByRole("button", { name: "More" }))
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Edit stop" })).getByRole("button", { name: "More" }))
     fireEvent.click(within(screen.getByRole("dialog", { name: "Edit stop" })).getByRole("button", { name: "Move to another day…" }))
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Move “Lunch”" })).getByRole("button", { name: /Day 2/ }))
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Move “Lunch”" })).getByRole("button", { name: /Day 2/ }))
 
     expect(itemsOf(state, "day-2").map((i) => i.id)).toEqual(["lunch"])
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(row("tram")).toHaveFocus()
   })
 
-  it("shows a viewer the stop's details, with nothing to change", () => {
+  it("shows a viewer the stop's details, with nothing to change", async () => {
     renderDay(tripOf(days(FUTURE, [[{ ...lunch, notes: "Ask for the terrace" }]])), "day-1", { surface: "sheet", editable: false })
     fireEvent.click(row("lunch"))
-    const sheet = within(screen.getByRole("dialog", { name: "Lunch" }))
+    const sheet = within(await screen.findByRole("dialog", { name: "Lunch" }))
     expect(sheet.getByText("Ask for the terrace")).toBeInTheDocument()
     expect(sheet.queryByRole("textbox")).toBeNull()
     expect(sheet.queryByRole("button", { name: "Delete" })).toBeNull()
@@ -414,11 +414,11 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
 describe("a stop's editor asks only for what the stop needs", () => {
   const open = (id: string) => fireEvent.click(card(id).querySelector<HTMLElement>("[data-card-row]")!)
 
-  it("gives a place its name, time, location and notes; status, cost and links wait behind chips", () => {
+  it("gives a place its name, time, location and notes; status, cost and links wait behind chips", async () => {
     const state = renderDay(tripOf(days(FUTURE, [[lunch]])), "day-1")
     open("lunch")
     const editor = within(card("lunch"))
-    for (const name of ["Name", "Starts", "Notes"]) expect(editor.getByRole("textbox", { name })).toBeInTheDocument()
+    for (const name of ["Name", "Starts", "Notes"]) expect(await editor.findByRole("textbox", { name })).toBeInTheDocument()
     expect(editor.getByRole("textbox", { name: "Search for a place to pin" })).toBeInTheDocument()
     expect(editor.queryByRole("combobox", { name: "Status" })).toBeNull()
     expect(editor.queryByRole("textbox", { name: "Links" })).toBeNull()
@@ -433,31 +433,31 @@ describe("a stop's editor asks only for what the stop needs", () => {
     expect(itemsOf(state, "day-1")[0]!.links).toEqual(["https://example.com/menu"])
   })
 
-  it("shows a field that already holds something, with no chip for it", () => {
+  it("shows a field that already holds something, with no chip for it", async () => {
     renderDay(tripOf(days(FUTURE, [[{ ...lunch, status: "optional" as const, cost: { amount: 20, currency: "EUR" } }]])), "day-1")
     open("lunch")
     const editor = within(card("lunch"))
-    expect(editor.getByRole("combobox", { name: "Status" })).toHaveTextContent("Optional")
+    expect(await editor.findByRole("combobox", { name: "Status" })).toHaveTextContent("Optional")
     expect(editor.queryByRole("button", { name: "Add status" })).toBeNull()
     expect(editor.queryByRole("button", { name: "Add cost" })).toBeNull()
     expect(editor.getByRole("button", { name: "Add link" })).toBeInTheDocument()
   })
 
-  it("keeps a field it showed while it is emptied", () => {
+  it("keeps a field it showed while it is emptied", async () => {
     const state = renderDay(tripOf(days(FUTURE, [[{ ...lunch, notes: "Terrace" }]])), "day-1")
     open("lunch")
-    const notes = within(card("lunch")).getByRole("textbox", { name: "Notes" })
+    const notes = await within(card("lunch")).findByRole("textbox", { name: "Notes" })
     fireEvent.change(notes, { target: { value: "" } })
     expect(itemsOf(state, "day-1")[0]!.notes).toBeUndefined()
     expect(within(card("lunch")).getByRole("textbox", { name: "Notes" })).toBe(notes)
   })
 
-  it("gives a note its words, and a time, notes and a link only when asked", () => {
+  it("gives a note its words, and a time, notes and a link only when asked", async () => {
     const memo = makeItem({ id: "memo", kind: "note", title: "Bring cash" })
     renderDay(tripOf(days(FUTURE, [[memo]])), "day-1")
     open("memo")
     const editor = within(card("memo"))
-    expect(editor.getByRole("textbox", { name: "Note" })).toHaveValue("Bring cash")
+    expect(await editor.findByRole("textbox", { name: "Note" })).toHaveValue("Bring cash")
     expect(editor.queryByRole("textbox", { name: "Starts" })).toBeNull()
     expect(editor.queryByRole("textbox", { name: "Notes" })).toBeNull()
     fireEvent.click(editor.getByRole("button", { name: "Add time" }))
@@ -465,7 +465,7 @@ describe("a stop's editor asks only for what the stop needs", () => {
     expect(editor.getByRole("button", { name: "Add notes" })).toBeInTheDocument()
   })
 
-  it("shows a booking's type, status and times, and each detail once it is filled", () => {
+  it("shows a booking's type, status and times, and each detail once it is filled", async () => {
     const visit = makeItem({
       id: "visit",
       kind: "reservation",
@@ -477,7 +477,7 @@ describe("a stop's editor asks only for what the stop needs", () => {
     renderDay(tripOf(days(FUTURE, [[visit]])), "day-1")
     open("visit")
     const editor = within(card("visit"))
-    expect(editor.getByRole("combobox", { name: "Type" })).toBeInTheDocument()
+    expect(await editor.findByRole("combobox", { name: "Type" })).toBeInTheDocument()
     expect(editor.getByRole("combobox", { name: "Status" })).toBeInTheDocument()
     expect(editor.getByRole("textbox", { name: "Time" })).toBeInTheDocument()
     expect(editor.getByRole("textbox", { name: "Confirmation" })).toHaveValue("AP-221")
@@ -494,11 +494,11 @@ describe("a suggested start for a stop with no time", () => {
   const museum = makeItem({ id: "museum", title: "Gulbenkian" })
   const row = (id: string) => card(id).querySelector<HTMLElement>("[data-card-row]")!
 
-  it("follows the stop before, says why, and takes focus to the time it set", () => {
+  it("follows the stop before, says why, and takes focus to the time it set", async () => {
     const state = renderDay(tripOf(days(FUTURE, [[lunch, museum]])), "day-1")
     fireEvent.click(row("museum"))
     const editor = within(card("museum"))
-    const start = editor.getByRole("button", { name: "Start at 1:30 PM" })
+    const start = await editor.findByRole("button", { name: "Start at 1:30 PM" })
     expect(start).toHaveAccessibleDescription("after Lunch (about 1 h there)")
 
     fireEvent.click(start)
@@ -511,33 +511,34 @@ describe("a suggested start for a stop with no time", () => {
     expect(editor.queryByRole("button", { name: /^Start at/ })).toBeNull()
   })
 
-  it("is offered in the sheet too", () => {
+  it("is offered in the sheet too", async () => {
     renderDay(tripOf(days(FUTURE, [[lunch, museum]])), "day-1", { surface: "sheet" })
     fireEvent.click(row("museum"))
-    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Start at 1:30 PM" })).toBeInTheDocument()
+    expect(within(await screen.findByRole("dialog")).getByRole("button", { name: "Start at 1:30 PM" })).toBeInTheDocument()
   })
 
-  it("is not offered with no timed stop before it", () => {
+  it("is not offered with no timed stop before it", async () => {
     renderDay(tripOf(days(FUTURE, [[reel, museum]])), "day-1")
     fireEvent.click(row("museum"))
+    await within(card("museum")).findByRole("textbox", { name: "Name" })
     expect(within(card("museum")).queryByRole("button", { name: /^Start at/ })).toBeNull()
   })
 
-  it("waits while the AI is working on the day", () => {
+  it("waits while the AI is working on the day", async () => {
     renderDay(tripOf(days(FUTURE, [[lunch, museum]])), "day-1", { locked: true })
     fireEvent.click(row("museum"))
-    expect(within(card("museum")).getByRole("button", { name: "Start at 1:30 PM" })).toBeDisabled()
+    expect(await within(card("museum")).findByRole("button", { name: "Start at 1:30 PM" })).toBeDisabled()
   })
 })
 
 describe("a booking's status", () => {
-  it("is one control, and the card's chip says what it says", () => {
+  it("is one control, and the card's chip says what it says", async () => {
     const dinner = makeItem({ id: "dinner", kind: "reservation", title: "Dinner", status: "booked", reservation: { type: "restaurant", status: "confirmed" } })
     const state = renderDay(tripOf(days(FUTURE, [[dinner]])), "day-1")
     const row = card("dinner").querySelector<HTMLElement>("[data-card-row]")!
     expect(row).toHaveTextContent("Booked")
     fireEvent.click(row)
-    const status = within(card("dinner")).getByRole("combobox", { name: "Status" })
+    const status = await within(card("dinner")).findByRole("combobox", { name: "Status" })
     expect(within(card("dinner")).queryByRole("combobox", { name: "Booking status" })).toBeNull()
 
     pickOption(status, "Pending")
@@ -548,10 +549,10 @@ describe("a booking's status", () => {
 })
 
 describe("stop links", () => {
-  it("adds a pasted link as https, refuses anything that isn't a web link, and removes one", () => {
+  it("adds a pasted link as https, refuses anything that isn't a web link, and removes one", async () => {
     const state = renderDay(tripOf(days(FUTURE, [[lunch]])), "day-1")
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^(?!More for).*Lunch/ }))
-    fireEvent.click(within(card("lunch")).getByRole("button", { name: "Add link" }))
+    fireEvent.click(await within(card("lunch")).findByRole("button", { name: "Add link" }))
     const field = within(card("lunch")).getByRole("textbox", { name: "Links" })
     expect(field).toHaveAttribute("maxlength", String(LIMITS.link))
 
@@ -569,21 +570,21 @@ describe("stop links", () => {
     expect(itemsOf(state, "day-1")[0]!.links).toBeUndefined()
   })
 
-  it("waits for the input method before taking Enter", () => {
+  it("waits for the input method before taking Enter", async () => {
     const state = renderDay(tripOf(days(FUTURE, [[lunch]])), "day-1")
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^(?!More for).*Lunch/ }))
-    fireEvent.click(within(card("lunch")).getByRole("button", { name: "Add link" }))
+    fireEvent.click(await within(card("lunch")).findByRole("button", { name: "Add link" }))
     const field = within(card("lunch")).getByRole("textbox", { name: "Links" })
     fireEvent.change(field, { target: { value: "naver.me/abc" } })
     fireEvent.keyDown(field, { key: "Enter", keyCode: 229 })
     expect(itemsOf(state, "day-1")[0]!.links).toBeUndefined()
   })
 
-  it("shows a viewer each https link by its site, opening in a new tab", () => {
+  it("shows a viewer each https link by its site, opening in a new tab", async () => {
     const linked = { ...lunch, links: ["https://maps.app.goo.gl/abc", "http://plain.example.com/", "javascript:alert(1)"] }
     renderDay(tripOf(days(FUTURE, [[linked]])), "day-1", { editable: false })
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^(?!More for).*Lunch/ }))
-    const links = within(within(card("lunch")).getByRole("list", { name: "Links" })).getAllByRole("link")
+    const links = within(await within(card("lunch")).findByRole("list", { name: "Links" })).getAllByRole("link")
     expect(links).toHaveLength(1)
     expect(links[0]).toHaveAttribute("href", "https://maps.app.goo.gl/abc")
     expect(links[0]).toHaveAttribute("target", "_blank")
@@ -625,11 +626,11 @@ describe("the stop's own menu", () => {
     expect(state.marks[state.marks.length - 1]).toEqual({ label: "Saved “Tram 28” for later", toast: true })
   })
 
-  it("moves a stop to another day where its time falls, above that day's To schedule heading", () => {
+  it("moves a stop to another day where its time falls, above that day's To schedule heading", async () => {
     const state = renderDay(tripOf(days(FUTURE, [[lunch], [tram, heading, reel]])), "day-1")
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^More for / }))
     fireEvent.click(menuItem("Move to another day…"))
-    const dialog = screen.getByRole("dialog", { name: "Move “Lunch”" })
+    const dialog = await screen.findByRole("dialog", { name: "Move “Lunch”" })
     expect(dialog).toHaveAccessibleDescription("It keeps 12:30 PM and goes where that falls on that day’s route.")
     expect(within(dialog).getByRole("button", { name: /Day 1/ })).toBeDisabled()
     fireEvent.click(within(dialog).getByRole("button", { name: /Day 2/ }))
@@ -637,12 +638,12 @@ describe("the stop's own menu", () => {
     expect(itemsOf(state, "day-2").map((i) => i.id)).toEqual(["lunch", "tram", "park", "reel"])
   })
 
-  it("copies a stop to the days checked, keeping the original where it was", () => {
+  it("copies a stop to the days checked, keeping the original where it was", async () => {
     const three = tripOf(days(FUTURE.concat("2099-07-12"), [[lunch], [tram], []]), { endDate: "2099-07-12" })
     const state = renderDay(three, "day-1")
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^More for / }))
     fireEvent.click(menuItem("Copy to other days…"))
-    const dialog = screen.getByRole("dialog", { name: "Copy “Lunch”" })
+    const dialog = await screen.findByRole("dialog", { name: "Copy “Lunch”" })
     expect(within(dialog).getByRole("checkbox", { name: /Day 1/ })).toBeDisabled()
     const confirm = within(dialog).getByRole("button", { name: "Copy" })
     expect(confirm).toBeDisabled()
@@ -806,11 +807,11 @@ describe("the day's journal", () => {
 })
 
 describe("text limits and input methods", () => {
-  it("caps the day's own fields at the server's limits", () => {
+  it("caps the day's own fields at the server's limits", async () => {
     renderDay(tripOf(days(FUTURE, [[lunch]])), "day-1")
     expect(screen.getByRole("combobox", { name: "Add a place, note or booking" })).toHaveAttribute("maxlength", String(LIMITS.itemTitle))
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^(?!More for).*Lunch/ }))
-    expect(within(card("lunch")).getByRole("textbox", { name: "Name" })).toHaveAttribute("maxlength", String(LIMITS.itemTitle))
+    expect(await within(card("lunch")).findByRole("textbox", { name: "Name" })).toHaveAttribute("maxlength", String(LIMITS.itemTitle))
     expect(within(card("lunch")).getByRole("textbox", { name: "Notes" })).toHaveAttribute("maxlength", String(LIMITS.notes))
   })
 
