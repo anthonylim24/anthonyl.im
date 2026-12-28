@@ -215,10 +215,10 @@ describe("Done, Skip and Loved it on the card", () => {
     }
   })
 
-  it("offers Skipped among the statuses in the editor", () => {
+  it("offers Skipped among the statuses in the editor", async () => {
     renderDay(tripOf(days(FUTURE, [[lunch]])), "day-1")
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^(?!More for).*Lunch/ }))
-    fireEvent.click(within(card("lunch")).getByRole("button", { name: "Add status" }))
+    fireEvent.click(await within(card("lunch")).findByRole("button", { name: "Add status" }, { timeout: 5000 }))
     fireEvent.click(within(card("lunch")).getByRole("combobox", { name: "Status" }))
     expect(screen.getByRole("option", { name: "Skipped" })).toBeInTheDocument()
   })
@@ -234,7 +234,7 @@ describe("a stop's editor in a sheet (the timeline, a phone)", () => {
     row("lunch").focus()
     fireEvent.click(row("lunch"))
 
-    const dialog = screen.getByRole("dialog", { name: "Edit stop" })
+    const dialog = await screen.findByRole("dialog", { name: "Edit stop" })
     const sheet = within(dialog)
     expect(dialog).toHaveFocus()
     expect(sheet.getByRole("textbox", { name: "Name" })).toHaveValue("Lunch")
@@ -579,11 +579,11 @@ describe("stop links", () => {
     expect(itemsOf(state, "day-1")[0]!.links).toBeUndefined()
   })
 
-  it("shows a viewer each https link by its site, opening in a new tab", () => {
+  it("shows a viewer each https link by its site, opening in a new tab", async () => {
     const linked = { ...lunch, links: ["https://maps.app.goo.gl/abc", "http://plain.example.com/", "javascript:alert(1)"] }
     renderDay(tripOf(days(FUTURE, [[linked]])), "day-1", { editable: false })
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^(?!More for).*Lunch/ }))
-    const links = within(within(card("lunch")).getByRole("list", { name: "Links" })).getAllByRole("link")
+    const links = within(await within(card("lunch")).findByRole("list", { name: "Links" })).getAllByRole("link")
     expect(links).toHaveLength(1)
     expect(links[0]).toHaveAttribute("href", "https://maps.app.goo.gl/abc")
     expect(links[0]).toHaveAttribute("target", "_blank")
@@ -625,11 +625,11 @@ describe("the stop's own menu", () => {
     expect(state.marks[state.marks.length - 1]).toEqual({ label: "Saved “Tram 28” for later", toast: true })
   })
 
-  it("moves a stop to another day where its time falls, above that day's To schedule heading", () => {
+  it("moves a stop to another day where its time falls, above that day's To schedule heading", async () => {
     const state = renderDay(tripOf(days(FUTURE, [[lunch], [tram, heading, reel]])), "day-1")
     fireEvent.click(within(card("lunch")).getByRole("button", { name: /^More for / }))
     fireEvent.click(menuItem("Move to another day…"))
-    const dialog = screen.getByRole("dialog", { name: "Move “Lunch”" })
+    const dialog = await screen.findByRole("dialog", { name: "Move “Lunch”" })
     expect(dialog).toHaveAccessibleDescription("It keeps 12:30 PM and goes where that falls on that day’s route.")
     expect(within(dialog).getByRole("button", { name: /Day 1/ })).toBeDisabled()
     fireEvent.click(within(dialog).getByRole("button", { name: /Day 2/ }))

@@ -388,7 +388,8 @@ describe("TripWorkspace", () => {
 
       expect(await screen.findByRole("heading", { name: "Let AI draft all 2 days" })).toBeInTheDocument()
       expect(screen.getByRole("link", { name: "I’ll add stops myself" })).toHaveAttribute("href", "/trips/lisbon/day/day-1")
-      fireEvent.click(screen.getByRole("radio", { name: "Packed" }))
+      // First render of the lazy AiPanels chunk (BriefFields) pays for its cold module graph.
+      fireEvent.click(await screen.findByRole("radio", { name: "Packed" }, { timeout: 5000 }))
       fireEvent.click(screen.getByRole("button", { name: "Coffee" }))
       fireEvent.click(screen.getByRole("button", { name: "Draft itinerary" }))
 
@@ -597,7 +598,8 @@ describe("TripWorkspace", () => {
       fireEvent.click(within(screen.getByRole("complementary", { name: "Selected place" })).getByRole("button", { name: "Edit stop" }))
 
       expect(row).toHaveAttribute("aria-expanded", "true")
-      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Time Out Market")
+      // First open of the lazy StopEditor chunk pays for its cold module graph (radix-select, budget, etc.).
+      expect(await screen.findByRole("textbox", { name: "Name" }, { timeout: 5000 })).toHaveValue("Time Out Market")
     })
 
     describe("in the Timeline layout", () => {
@@ -609,7 +611,7 @@ describe("TripWorkspace", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Pin 1: Time Out Market" }))
         fireEvent.click(within(screen.getByRole("complementary", { name: "Selected place" })).getByRole("button", { name: "Edit stop" }))
 
-        const dialog = screen.getByRole("dialog", { name: "Edit stop" })
+        const dialog = await screen.findByRole("dialog", { name: "Edit stop" }, { timeout: 5000 })
         expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue("Time Out Market")
         expect(dialog).toHaveFocus()
         expect(screen.getByRole("radio", { name: "Timeline", hidden: true })).toHaveAttribute("aria-checked", "true")
@@ -617,10 +619,10 @@ describe("TripWorkspace", () => {
 
       it("edits a stop from its block, and Done closes the editor", async () => {
         renderWorkspace("/trips/lisbon/day/day-1")
-        const timeline = within(await screen.findByRole("region", { name: "Day 1 timeline" }))
+        const timeline = within(await screen.findByRole("region", { name: "Day 1 timeline" }, { timeout: 5000 }))
         fireEvent.click(timeline.getByRole("button", { name: "Edit Fado dinner" }))
 
-        const sheet = within(screen.getByRole("dialog", { name: "Edit booking" }))
+        const sheet = within(await screen.findByRole("dialog", { name: "Edit booking" }))
         fireEvent.change(sheet.getByRole("textbox", { name: "Name" }), { target: { value: "Fado at Clube" } })
         expect(timeline.getByRole("button", { name: /^8:00 PM, Fado at Clube/, hidden: true })).toBeInTheDocument()
 
@@ -633,7 +635,7 @@ describe("TripWorkspace", () => {
         renderWorkspace("/trips/lisbon/day/day-1")
         const timeline = within(await screen.findByRole("region", { name: "Day 1 timeline" }))
         fireEvent.click(timeline.getByRole("button", { name: /^Anytime, Mystery cafe/ }))
-        expect(within(screen.getByRole("dialog", { name: "Edit stop" })).getByRole("textbox", { name: "Name" })).toHaveValue("Mystery cafe")
+        expect(within(await screen.findByRole("dialog", { name: "Edit stop" })).getByRole("textbox", { name: "Name" })).toHaveValue("Mystery cafe")
         expect(localStorage.getItem("trips-day-view")).toBe("timeline")
       })
 
@@ -655,7 +657,7 @@ describe("TripWorkspace", () => {
         renderWorkspace("/trips/lisbon/day/day-1")
         const timeline = within(await screen.findByRole("region", { name: "Day 1 timeline" }))
         fireEvent.click(timeline.getByRole("button", { name: "Edit Mystery cafe" }))
-        expect(within(screen.getByRole("dialog", { name: "Edit stop" })).getByRole("textbox", { name: "Name" })).toHaveValue("Mystery cafe")
+        expect(within(await screen.findByRole("dialog", { name: "Edit stop" })).getByRole("textbox", { name: "Name" })).toHaveValue("Mystery cafe")
       })
 
       it("offers no edit to a viewer", async () => {
@@ -808,7 +810,7 @@ describe("TripWorkspace", () => {
       const items = screen.getAllByRole("menuitem").map((item) => item.textContent)
       expect(items.slice(0, 4)).toEqual(["Share", "Improve whole trip with AI", "Add places from Instagram", "Trip details"])
       fireEvent.click(screen.getByRole("menuitem", { name: "Share" }))
-      expect(await screen.findByRole("dialog", { name: "Share this trip" })).toBeInTheDocument()
+      expect(await screen.findByRole("dialog", { name: "Share this trip" }, { timeout: 5000 })).toBeInTheDocument()
     })
 
     it("switches between the itinerary and the map on a phone", async () => {
@@ -838,7 +840,7 @@ describe("TripWorkspace", () => {
 
       // The sheet, not its first field, takes the focus: no keyboard over the map yet.
       fireEvent.click(card.getByRole("button", { name: "Edit stop" }))
-      const dialog = screen.getByRole("dialog", { name: "Edit booking" })
+      const dialog = await screen.findByRole("dialog", { name: "Edit booking" })
       expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue("Fado dinner")
       expect(dialog).toHaveFocus()
       expect(views.getByRole("radio", { name: "Map", hidden: true })).toHaveAttribute("aria-checked", "true")
@@ -1484,7 +1486,7 @@ describe("TripWorkspace", () => {
 
       // Stops still open (read-only) and still locate on the map.
       fireEvent.click(screen.getByRole("button", { name: /Fado dinner/, expanded: false }))
-      expect(screen.getAllByText("FD-2291").length).toBeGreaterThan(0)
+      expect((await screen.findAllByText("FD-2291")).length).toBeGreaterThan(0)
       expect(screen.queryByRole("button", { name: "Delete" })).toBeNull()
       expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull()
       fireEvent.click(screen.getByRole("button", { name: "Show Fado dinner on the map" }))
@@ -1598,7 +1600,7 @@ describe("TripWorkspace", () => {
       renderWorkspace("/trips/lisbon")
 
       fireEvent.click(await screen.findByRole("button", { name: "Improve with AI" }))
-      fireEvent.click(within(screen.getByRole("dialog", { name: "Improve this trip" })).getByRole("button", { name: "Review trip" }))
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Improve this trip" }, { timeout: 5000 })).getByRole("button", { name: "Review trip" }))
 
       await waitFor(() => expect(mockEnhanceTrip).toHaveBeenCalledTimes(1))
       expect(mockUpdateTrip).not.toHaveBeenCalled()
