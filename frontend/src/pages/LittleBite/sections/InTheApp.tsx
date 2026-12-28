@@ -54,7 +54,9 @@ const styles = stylex.create({
     display: 'grid',
     gridAutoFlow: 'column',
     /* All four side by side, until that would make them too small to read. */
-    gridAutoColumns: { default: '46%', [WIDE]: 'max(180px, calc((100% - 60px) / 4))', [SIDE]: '36%' },
+    /* Where Nib stands under them, they are short enough to leave it room. */
+    gridAutoColumns: { default: 'max(116px, min(46%, calc(46svh - 184px)))', [WIDE]: 'max(180px, calc((100% - 60px) / 4))', [SIDE]: '36%' },
+    justifyContent: 'space-between',
     gap: { default: '14px', [WIDE]: '20px' },
     margin: 0,
     marginInline: { default: '-22px', [WIDE]: '-40px' },
