@@ -5,11 +5,17 @@ import { BaseSequencer, type TestSpecification } from 'vitest/node'
 // endTime - startTime). Other files, including newly discovered ones, use
 // the same baseline. Estimates only affect placement, never discovery.
 const slowMs: Record<string, number> = {
-  'src/pages/Trips/__tests__/saveProtocol.property.test.ts': 11400,
-  'src/pages/Trips/__tests__/TripWorkspace.test.tsx': 9500,
-  'src/pages/Trips/__tests__/TripCreate.test.tsx': 4400,
-  'src/pages/Trips/__tests__/TripChat.test.tsx': 1700,
-  'src/pages/Trips/__tests__/DayEditing.test.tsx': 1500,
+  'src/pages/Trips/__tests__/saveProtocol.property.test.ts': 14700,
+  'src/chat/__tests__/lattice.test.ts': 13200,
+  'src/pages/Trips/__tests__/TripWorkspace.test.tsx': 10900,
+  'src/pages/Trips/__tests__/TripCreate.test.tsx': 4200,
+  'src/three/swarmHost.test.ts': 3600,
+  'src/chat/__tests__/limSceneLoad.test.ts': 3300,
+  'src/pages/LittleBite/__tests__/painter.test.ts': 3000,
+  'src/pages/Trips/__tests__/InstagramSheet.test.tsx': 2800,
+  'src/three/swarm.test.ts': 2700,
+  'src/pages/Trips/__tests__/TripChat.test.tsx': 2100,
+  'src/pages/Trips/__tests__/DayEditing.test.tsx': 2100,
   'src/pages/Trips/__tests__/TripsIndex.test.tsx': 1200,
   'src/breathflow/pages/__tests__/SessionPage.test.tsx': 1200,
   'src/pages/Trips/__tests__/DetailsDialog.test.tsx': 1200,
@@ -17,9 +23,7 @@ const slowMs: Record<string, number> = {
   'src/pages/Trips/__tests__/CityField.test.tsx': 1000,
   'src/pages/Trips/__tests__/DateRange.test.tsx': 1000,
   'src/lib/__tests__/lazyRetry.test.ts': 900,
-  'src/pages/Trips/__tests__/InstagramSheet.test.tsx': 800,
   'src/__tests__/App.chat.test.tsx': 800,
-  'src/chat/__tests__/limSceneLoad.test.ts': 700,
   'src/pages/Trips/command/__tests__/CommandPalette.test.tsx': 700,
 }
 
