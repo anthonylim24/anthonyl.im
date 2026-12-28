@@ -164,14 +164,14 @@ export const APP = {
 } as const
 
 export const PRIVACY = {
-  title: 'What you eat stays on your iPhone.',
-  body: 'Scanning runs on the phone. There is no account to make, and there are no ads or trackers.',
+  title: 'Your journal starts on your iPhone.',
+  body: 'Feed Nib without an account. Choose what to share. No ads or cross-app tracking.',
   rows: [
-    { name: 'Photos and journal', value: 'Kept on your iPhone, and in its own backups' },
-    { name: 'Scanning', value: 'On the phone, after one 2.4 GB download' },
+    { name: 'Photos and journal', value: 'Local by default, with optional backups and exports' },
+    { name: 'Scanning', value: 'Works offline after one 2.4 GB download' },
     { name: 'Packaged foods', value: 'A search or barcode goes to our service to be looked up' },
     { name: 'Apple Health', value: 'Optional. The app adds to it and never reads it' },
-    { name: 'Cloud AI', value: 'Not in the TestFlight version. Later, only if you turn it on' },
+    { name: 'Cloud analysis', value: 'Only with permission, through Google, where available' },
   ],
   policy: 'Read the privacy policy',
 } as const
