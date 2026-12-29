@@ -30,222 +30,298 @@
     <div class="page">
       <main>
         <h1>Little Bite <br />privacy policy</h1>
-        <p class="date"><time datetime="2026-12-13">Effective December 13, 2026</time></p>
+        <p class="date"><time datetime="2026-12-28">Effective December 28, 2026</time></p>
 
         <p>
-          Little Bite is a food journal for iPhone, made by Anthelion LLC. The current TestFlight release uses
-          on-device scanning. The paid reader sections apply only to versions that offer Cloud AI subscriptions.
+          Little Bite is a food journal for iPhone, made by Anthelion LLC. You can keep a journal and scan
+          meals on your iPhone without creating an account. This policy covers the App Store and TestFlight.
+          Some versions offer optional features, including Bite Plus, account backups and usage analytics. The
+          sections below describe what happens if you use them.
         </p>
 
         <p>
-          This page says what the app does with your information. In short, your journal and your photos are kept on
-          your iPhone. They leave it only by your choice: while the paid reader is on, the photos you scan go through
-          our service to Google, and an export goes where you send it. Your iPhone's own backups include the journal.
-          If you turn on Apple Health, the foods you log are added to Health on your iPhone. The app also downloads
-          its two scan models, and the download sends nothing from your journal. When you search for a packaged food
-          or scan its barcode, the words or the barcode go to our service to be looked up.
+          By default, your journal and photos are stored on your iPhone. Little Bite asks iOS to exclude them
+          from device backups. You can choose to export your journal, back it up to an account or send scans
+          to Google for analysis. If you turn on Apple Health, the foods you log are added to Health on your
+          iPhone. The app also downloads its two scan models. Downloads send nothing from your journal.
+          Product searches send the words you submit. Barcode lookups send the number to our service when
+          needed, including when you choose automatic barcode lookup.
         </p>
 
         <h2 id="what-we-collect">What we collect</h2>
 
         <p>
-          Little Bite has no account, no analytics, no advertising, no tracking and no crash reporting. We, the makers
-          of Little Bite, receive something from the app in two cases. When you look up a packaged food, our service
-          receives the words you searched or the barcode you scanned, with no account and no install ID. While you use
-          the paid reader, each photo you scan then passes through our service on its way to Google, and our service
-          checks your subscription. The sections on product lookups and on the paid reader say exactly what each
-          receives. We cannot see your journal or your Health data.
+          We sell no personal information, show no ads and do not track you across apps or websites. When you
+          look up a packaged food, our service receives the words you searched or the barcode you scanned, with
+          no account and no install ID. If you turn on cloud analysis with Bite Plus, each photo you scan then
+          passes through our service on its way to Google, and our service checks your subscription. Account
+          backups and analytics are separate choices. Little Bite never reads Apple Health data.
         </p>
 
         <h2 id="photos-and-the-camera">Photos and the camera</h2>
 
         <p>
-          You take a photo with the camera or pick one with Apple's photo picker, which gives the app only the photo
-          you pick. The app cuts each food into a sticker on your iPhone, with a model that runs on it. Unless the
-          paid reader is on, it also names each food and estimates its calories and nutrients on your iPhone, with a
-          model that runs on it and a food table that comes with the app. The photo and its stickers are kept in your
-          journal. You can also point the camera at a packaged food's barcode, which the app reads on your iPhone.
+          You take a photo with the camera or pick one with Apple's photo picker, which gives the app only the
+          photo you pick. The app cuts each food into a sticker on your iPhone, with a model that runs on it.
+          Unless cloud analysis is on, it also names each food and estimates its calories and nutrients on your
+          iPhone, with a model that runs on it and a food table that comes with the app. The photo and its
+          stickers are kept in your journal. You can also point the camera at a packaged food's barcode, which
+          the app reads on your iPhone. When you dictate a meal, speech recognition runs on your iPhone. Little
+          Bite does not keep the recording.
         </p>
 
         <h2 id="your-journal">Your journal</h2>
 
         <p>
           Your journal is stored on your iPhone, in the app's own storage. It holds your days, foods, photos,
-          stickers, notes and goals. Your iPhone's own backups, to iCloud or to a computer, include it under Apple's
-          terms. We have no access to them. The Home Screen widgets read a summary of your journal that the app keeps
-          on your iPhone.
+          stickers, notes, goals and companion progress. Little Bite marks the journal and widget files for
+          exclusion from automatic device backups. To move your journal to another iPhone, keep an export or
+          make an account backup where available. The Home Screen widgets read a summary of your journal that
+          the app keeps on your iPhone. An export from Settings goes where you send it.
+        </p>
+
+        <h2 id="icloud-sync">iCloud Sync</h2>
+
+        <p>
+          If you enable iCloud Sync in Little Bite, Apple stores your Sounds and Haptics choices for other
+          devices on your Apple Account. Little Bite uses this sync only for those two switches. Turn it off in
+          your companion's settings to stop future changes on this device. Previously saved preferences may
+          remain in iCloud.
+        </p>
+
+        <h2 id="optional-account-backups">Optional account backups</h2>
+
+        <p>
+          Where account backup is available, you can sign in with Apple, Google or a phone number. Supabase
+          handles sign-in and private backup storage for us. The sign-in provider receives your sign-in
+          request. Our authentication service receives a user identifier and the contact information you share,
+          such as an email address or phone number. Phone sign-in sends your number to a messaging provider to
+          deliver a verification code.
         </p>
 
         <p>
-          The journal as a whole leaves your iPhone when you export it from Settings and choose where to send it, and
-          in your iPhone's backups. The sections on the paid reader and Apple Health say what each is given when you
-          turn it on.
+          Signing in alone does not upload your journal. If you choose to back it up, the archive can include
+          meals, photos, stickers, nutrition, notes, goals and companion progress. We link the backup to your
+          account so you can restore it after reinstalling. Anyone with access to that account could restore
+          the archive. You can delete the account and its backups in the app. Signing out, erasing the local
+          journal or removing Little Bite leaves your account and its backups in place.
+        </p>
+
+        <h2 id="optional-usage-analytics">Optional usage analytics</h2>
+
+        <p>
+          Where available, analytics starts off. If you opt in, Little Bite sends app interactions to PostHog
+          to understand where people have trouble. Examples include starting or leaving a tutorial step,
+          retrying a scan, using Undo and opening the subscription screen. Each visit gets a new random
+          identifier after 30 minutes of inactivity. Events include timing ranges and error categories.
+          PostHog receives your IP address with the request. We configure it to discard the address and skip
+          location lookup. We exclude meal text, searches, photos, recordings, nutrition, Health data,
+          account details and purchase records. We do not record your screen.
+        </p>
+
+        <p>
+          PostHog stores these events in the United States for up to seven years. Turning off Share app usage
+          in Settings stops collection, cancels pending events and clears the local analytics identifier.
+          This does not remove events PostHog has already received. For questions about retention or deletion,
+          contact us below.
         </p>
 
         <h2 id="downloading-the-scan-models">Downloading the scan models</h2>
 
         <p>
-          Little Bite cuts foods into stickers and names them with two models that run on your iPhone. You download
-          them once, from our own file host on Cloudflare, when you choose to in onboarding or Settings. Until the
-          food recognition model arrives, an iPhone with Apple Intelligence names foods with the model Apple builds
-          into the iPhone. The download has no account behind it and sends nothing from your journal. Like any web
-          request, it shows the host your iPhone's IP address, the app's name and version, your iOS version and your
-          language.
+          Little Bite cuts foods into stickers and names them with two models that run on your iPhone. You
+          download them once, from our own file host on Cloudflare, when you choose to in onboarding or
+          Settings. Until the food recognition model arrives, an iPhone with Apple Intelligence names foods
+          with the model Apple builds into the iPhone. The download has no account behind it and sends nothing
+          from your journal. Like any web request, it shows the host your iPhone's IP address, the app's name
+          and version, your iOS version and your language.
         </p>
 
         <h2 id="looking-up-packaged-foods">Looking up packaged foods</h2>
 
         <p>
-          As you type a food's name, the app suggests foods from the food table that comes with it, on your iPhone,
-          and sends nothing. When you tap Search products, the words you typed go to our service. When you scan a
-          barcode, the app reads it on your iPhone and sends only its number. Our service looks them up in its own
-          copy of two public food databases, USDA FoodData Central and Open Food Facts, and sends back the products
-          that match. Nothing is sent to the USDA or to Open Food Facts.
+          As you type a food's name, the app suggests foods from the food table that comes with it, on your
+          iPhone, and sends nothing. When you tap Search products, the words you typed go to our service.
+          Little Bite reads barcodes and nutrition labels on your iPhone. When you look up a barcode, it first
+          checks products in your journal, even offline. If a lookup needs our service, the app sends only the
+          barcode number. In the food camera you tap to look it up. When you enable automatic barcode lookup, a
+          steady barcode can start a lookup without another tap. You can also ask for a fresh lookup of a
+          product you saved. Some short barcodes have two possible readings, so the app may try both numbers.
+          Our service looks up the words or the number in its own copy of two public food databases, USDA
+          FoodData Central and Open Food Facts, and sends back the products that match. For a barcode with a
+          package photo, the app asks our service for the photo using the same number. If the photo is missing
+          from the cache, our service requests the image from Open Food Facts. The image address includes the
+          product number. Open Food Facts sees our service’s request and network address.
         </p>
 
         <p>
-          A lookup carries no install ID, no account and no token, and needs no subscription. Like any web request, it
-          shows our service your iPhone's IP address, the app's name and version, your iOS version and your language.
+          A lookup carries no install ID, no account and no token, and needs no subscription. Like any web
+          request, it shows our service your iPhone's IP address, the app's name and version, your iOS version
+          and your language.
         </p>
 
         <p>
-          Our service does not log or store the words or the barcode. Its log records only which kind of lookup it was
-          and whether it worked. To stop anyone from making too many lookups, it counts lookups from each network
-          address, hour by hour. It never stores the address itself. It counts under a code made from the address and
-          a random value that changes each day, and it deletes each day's random value the next day. The counts hold
-          no search and no barcode. Our host's backups of the database can keep a deleted random value for up to 30
-          days. Until those backups are gone, someone with access to our hosting account could use one to trace a
-          count back to an address.
+          Our service does not log or store the words or the barcode. The service logs the kind of request,
+          response status, elapsed time, error category and whether it used a cached result. To stop anyone
+          from making too many lookups, it counts lookups from each network address, hour by hour. It never
+          stores the address itself. It counts under a code made from the address and a random value that
+          changes each day, and it deletes each day's random value the next day. The counts hold no search
+          and no barcode. Our host's backups of the database can keep a deleted random value for up to 30
+          days. Until those backups are gone, someone with access to our hosting account could use one to
+          trace a count back to an address.
         </p>
 
         <p>
-          Our service runs on Cloudflare. To answer the same lookup again quickly, Cloudflare's cache keeps each
-          answer, filed under the words searched for five minutes, and under the barcode for up to a day. A cached
-          answer holds the products and nothing about who asked.
+          Our service runs on Cloudflare. To answer the same lookup again quickly, Cloudflare's cache keeps
+          each answer, filed under the words searched for five minutes, and under the barcode for up to a day.
+          A cached answer holds the products and nothing about who asked.
         </p>
 
         <p>
-          The app keeps each answer in memory for ten minutes, so going back does not look it up again. A product you
-          add is saved in your journal with its name, its nutrition and its barcode, like any food you log.
+          The app keeps each answer in memory for ten minutes, so going back does not look it up again. A
+          product you add is saved in your journal with its name, its nutrition and its barcode. The app saves
+          the package sticker on your iPhone with a food you scan. When you confirm a nutrition label and add
+          the food, its numbers are stored with the barcode in your journal. The photos used to read the label
+          stay on your iPhone.
         </p>
 
-        <h2 id="the-paid-reader">The paid reader (optional, a subscription, off unless you turn it on)</h2>
+        <h2 id="testflight-preview">TestFlight preview</h2>
 
         <p>
-          The paid reader reads your photos with Google's Gemini API instead of on your iPhone. You get it with a
-          subscription bought through the App Store. Before the subscription is offered, a consent screen says what is
-          sent, and asks you to confirm that you are 18 or older. The paid reader stays off until you agree. Without
-          it, every scan is read on your iPhone, and the app works in full.
-        </p>
-
-        <p>
-          While it is on, each photo you scan goes from your iPhone to our service, and from our service to Google. In
-          Low Data Mode, a photo your iPhone can read itself is read on it and not sent. A photo is redrawn first, at
-          most 1,536 pixels on its long side, with no location or other photo details. With each photo the app sends
-          the meal and the time of day (for example "lunch, 12:40"). It may also send the cut-out of a food, to ask
-          its name, and a food name Gemini gave, to ask for its nutrition. Names you type yourself are never sent to
-          Google.
+          Some TestFlight builds offer a cloud analysis preview with your own Google key. If you opt in, the
+          app keeps your key in the iPhone Keychain and sends scans directly to Google with that key, the meal
+          and time of day. It redraws photos to remove metadata and may ask about cutouts and food names. When
+          you request a new estimate, Google receives the photo again with your description. Ordinary edits
+          stay on your phone. You can turn off cloud analysis or remove your key in Settings.
         </p>
 
         <p>
-          Our service checks that the photo comes from an iPhone with a subscription, passes it to Google, and passes
-          Google's answer back. It does not keep the photo or the answer. To check, it receives a random number the
-          app makes once and keeps on your iPhone (an install ID, which names no person and no device), and the App
-          Store's signed record of your subscription (which product, when it was bought and when it renews or ends,
-          with nothing about who you are or how you paid). It gives the app a token that lasts a day at most, which
-          the app sends with each photo. It keeps the install ID with your subscription, so the two can be matched the
+          Google may use free-tier photos and descriptions to improve its products and people may review them.
+          With billing enabled, Google charges your project for requests and says it does not use them for
+          product improvement. Google may retain inputs for abuse monitoring.
+        </p>
+
+        <h2 id="the-paid-reader">Bite Plus (optional monthly subscription)</h2>
+
+        <p>
+          Bite Plus offers premium food photo analysis through Google. You can buy a subscription through the
+          App Store. Before you enable analysis, Little Bite explains what it sends and asks you to agree and
+          confirm that you are 18 or older. With cloud analysis off, scans are read on your iPhone.
+        </p>
+
+        <p>
+          While it is on, each cloud scan goes from your iPhone to our service, and from our service to Google.
+          In Low Data Mode, a photo your iPhone can read itself is read on it and not sent. A photo is redrawn
+          first, at most 1,536 pixels on its long side, with no location or other photo details. With each
+          photo the app sends the meal and the time of day (for example "lunch, 12:40"). It may also send the
+          cut-out of a food, to ask its name, and a food name Google gave, to ask for its nutrition. When you
+          request a new estimate, the service passes the photo and your description to Google. Ordinary name
+          edits stay on your phone.
+        </p>
+
+        <p>
+          Our service checks that the photo comes from an iPhone with a subscription, passes it to Google, and
+          passes Google's answer back. It does not keep the photo or the answer. To check, it receives a random
+          number the app makes once and keeps on your iPhone (an install ID), and the App Store's signed record
+          of your subscription (which product, when it was bought and when it renews or ends, with nothing
+          about who you are or how you paid). It gives the app a token that lasts a day at most, which the app
+          sends with each photo. It keeps the install ID with your subscription, so the two can be matched the
           next time.
         </p>
 
         <p>
-          Our service runs on Cloudflare. The link between an install ID and a subscription or promotional code stays
-          until you erase your journal or we delete the link. We keep subscription records under Apple's original
-          transaction number and keep redemption records to prevent reuse of codes. Those records have no automatic
-          expiry. Erasing the journal removes the subscription link and replaces the install ID on any redeemed code
-          with a new random value.
+          Our service runs on Cloudflare. The link between an install ID and a subscription or promotional code
+          stays until you erase your journal or we delete the link. We keep subscription records under Apple's
+          original transaction number and keep redemption records to prevent reuse of codes. Those records have
+          no automatic expiration. Erasing the journal removes the subscription link and replaces the install
+          ID on any redeemed code with a new random value.
         </p>
 
         <p>
-          For paid use of the Gemini API, Google says it does not use photos to improve its products and keeps them
-          for a limited time to check for abuse. Google's terms are at <a
-          href="https://ai.google.dev/gemini-api/terms">https://ai.google.dev/gemini-api/terms</a>.
+          For paid analysis, Google says it does not use photos or descriptions to improve its products and
+          keeps them for a limited time to check for abuse. Google's terms are at <a href="https://ai.google.dev/terms">https://ai.google.dev/terms</a>.
         </p>
 
         <p>
-          The App Store takes the payment. We never see your name, your Apple Account or how you paid. The install ID
-          and the token are kept in your iPhone's Keychain, on this iPhone only, and are never synced to iCloud
-          Keychain. To stop sending photos, tap Turn off under Cloud AI in Settings. Nothing more is sent from then
-          on. To cancel the subscription, tap Manage there, or use your Apple Account settings.
+          The App Store takes the payment. That transaction gives us no name, Apple Account or payment details.
+          The install ID and the token are kept in your iPhone's Keychain, on this iPhone only, and are never
+          synced to iCloud Keychain. To stop sending photos, tap Turn off under Bite Plus in Settings. To
+          cancel the subscription, tap Manage there, or use your Apple Account settings.
         </p>
 
         <h2 id="apple-health">Apple Health (optional, off unless you turn it on)</h2>
 
         <p>
-          When you turn on Apple Health in Settings, Little Bite adds the foods you log to Health as nutrition, each
-          under its name with its calories, protein, carbs, fat, fiber and sodium. It only writes. It never reads
-          anything from Health.
+          When you turn on Apple Health in Settings, Little Bite writes each logged food under its name with
+          the nutrients you allow. These can include calories, protein, carbs, sugars, fiber, fats,
+          cholesterol, sodium, other minerals, vitamins, caffeine and water. Photo scans include estimates
+          based on the food and portion. Little Bite skips missing amounts. It never reads anything from
+          Health.
         </p>
 
         <p>
-          Little Bite never sends Health data anywhere, never uses it for advertising or marketing, and never sells or
-          shares it. To stop adding foods, tap Turn off. To delete everything Little Bite added to Health, tap Remove
-          from Health. You can also manage Little Bite's access in the Health app.
+          Little Bite never sends Health data anywhere, never uses it for advertising or marketing, and never
+          sells or shares it. To stop adding foods, tap Turn off. To delete everything Little Bite added to
+          Health, tap Remove from Health. You can also manage Little Bite's access in the Health app.
         </p>
 
         <h2 id="deleting-your-information">Deleting your information</h2>
 
         <ul>
           <li>
-            <strong>Erase journal.</strong> In Settings, under Journal, Erase journal deletes your days, photos,
-            stickers and the journal your last restore replaced, along with the app's copies of exports and stickers,
-            then starts the app over.
+            <strong>Erase journal.</strong> In Settings, under Backup &amp; erase, Erase journal deletes your
+            days, photos, stickers and the journal your last restore replaced, along with the app's copies of
+            exports and stickers, then starts the app over.
           </li>
           <li>
-            <strong>What erasing leaves.</strong> Foods already in Apple Health stay there, and turning Health on
-            again later does not delete them. To delete them, tap Remove from Health before you erase, or delete them
-            in the Health app. Remove from Health also deletes them later, while Health is on with everything allowed.
-            The downloaded models stay on your iPhone.
+            <strong>What erasing leaves.</strong> Foods already in Apple Health stay there, and turning Health
+            on again later does not delete them. To delete them, tap Remove from Health before you erase, or
+            delete them in the Health app. Remove from Health also deletes them later, while Health is on with
+            everything allowed. The downloaded models stay on your iPhone.
           </li>
           <li>
-            <strong>What erasing does to the paid reader.</strong> Erase journal also deletes the paid reader's token
-            and consent, replaces the install ID with a new one, and tells our service to delete what it keeps under
-            the old one: the link to your subscription and its usage counters. One exception: if you read with a
-            promotional code, the count of that day's reads stays under the old install ID for up to three days, so
-            that erasing cannot reset the daily limit, and is then deleted. Our host's backups of the database can
-            keep what was deleted for up to 30 days more. If our service does not answer, the app tells it again each
-            time it opens. A subscription belongs to your Apple Account, so it stays, and the next time the app opens
-            it links to the new install ID. The App Store's record of the purchase still holds the install ID it was
-            bought under, which Apple keeps with the purchase. To send photos again, agree to the consent screen
-            again. Copies in your iPhone's backups stay until those backups are replaced.
+            <strong>Bite Plus.</strong> Erasing your journal deletes this iPhone's access token and consent,
+            replaces the install ID and tells our service to delete what it keeps under the old ID. If our
+            service does not answer, the app tries again when it opens. The day's usage counts stay with the
+            subscription across devices and reinstalls. Promotional analysis counts stay with the old install
+            ID. Both kinds of counts expire after the following UTC day and are cleared on a scheduled cleanup.
+            Our host's backups of the database can keep what was deleted for up to 30 days more. Your
+            subscription stays with your Apple Account. Restoring access links the subscription to a new
+            install ID. Apple keeps the original install ID with the purchase. You must agree again before
+            sending photos.
           </li>
           <li>
-            <strong>Deleting the app</strong> deletes the journal and everything else the app stores, except possibly
-            the paid reader's install ID and token in the Keychain. To have our service delete what it keeps under
-            that install ID, erase the journal before you delete the app, or write to us. Deleting the app does not
-            cancel a subscription; cancel it in your Apple Account settings. Foods already in Apple Health stay in
-            Health. Exports you sent elsewhere are yours to delete.
+            <strong>Preferences and backups.</strong> Erasing your journal turns off iCloud Sync and usage
+            sharing here. To delete a recovery account and its backups, use the account controls. Device
+            backups made with earlier versions can retain copies until they are replaced.
+          </li>
+          <li>
+            <strong>Deleting the app</strong> deletes the journal and everything else the app stores, except
+            possibly the Bite Plus install ID and token in the Keychain. To have our service delete what it
+            keeps under that install ID, erase the journal before you delete the app, or write to us. Deleting
+            the app does not cancel a subscription. Cancel it in your Apple Account settings. Foods already in
+            Apple Health stay in Health. Exports you sent elsewhere are yours to delete.
           </li>
         </ul>
 
         <h2 id="children">Children</h2>
 
         <p>
-          The paid reader requires you to be 18 or older. If you believe a child has shared personal information with
-          our service, please contact us.
+          Cloud analysis requires you to be 18 or older. If you believe a child has shared personal information
+          with our service, please contact us.
         </p>
 
         <h2 id="changes">Changes</h2>
 
         <p>
-          If this policy changes, the new version will be posted here. A change to what leaves your iPhone will also
-          be described in the app's release notes.
+          If this policy changes, the new version will be posted here. A change to what leaves your iPhone will
+          also be described in the app's release notes.
         </p>
 
         <h2 id="contact">Contact</h2>
 
         <p>
-          For privacy questions or deletion requests, email Anthelion LLC at <a
-          href="mailto:me@anthonyl.im">me@anthonyl.im</a>.
+          For privacy questions or deletion requests, email Anthelion LLC at <a href="mailto:me@anthonyl.im">me@anthonyl.im</a>.
         </p>
       </main>
       <nav id="contents" aria-label="On this page">
@@ -253,9 +329,13 @@
         <a href="#what-we-collect">What we collect</a>
         <a href="#photos-and-the-camera">Photos and the camera</a>
         <a href="#your-journal">Your journal</a>
+        <a href="#icloud-sync">iCloud Sync</a>
+        <a href="#optional-account-backups">Optional account backups</a>
+        <a href="#optional-usage-analytics">Optional usage analytics</a>
         <a href="#downloading-the-scan-models">Downloading the scan models</a>
         <a href="#looking-up-packaged-foods">Looking up packaged foods</a>
-        <a href="#the-paid-reader">The paid reader</a>
+        <a href="#testflight-preview">TestFlight preview</a>
+        <a href="#the-paid-reader">Bite Plus</a>
         <a href="#apple-health">Apple Health</a>
         <a href="#deleting-your-information">Deleting your information</a>
         <a href="#children">Children</a>

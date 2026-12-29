@@ -6,7 +6,7 @@ import { Chapter } from './Chapter'
 
 const WIDE = '@media (min-width: 960px)'
 
-/** Night. The creature is asleep, and nothing it was told goes anywhere. */
+/** Night. Nib sleeps beside the journal’s sharing choices. */
 export function Privacy() {
   return (
     <Chapter id="privacy" title={PRIVACY.title} night>
